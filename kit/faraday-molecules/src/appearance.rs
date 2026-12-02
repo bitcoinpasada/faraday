@@ -13,7 +13,7 @@ use crate::chips::{self, ChipsModel};
 /// One row of segmented choices: the words of each segment, what a press on it sends and which
 /// is the chosen one.
 pub struct Segments<'s, A> {
-    /// The items.
+    /// The segments, each with its words and press.
     pub items: Vec<(Shown<'s>, A)>,
     /// The index chosen, if any.
     pub chosen: Option<usize>,
@@ -23,11 +23,11 @@ pub struct Segments<'s, A> {
 pub struct AppearanceModel<'s, A> {
     /// The words of the three rows: Theme, Mode and Contrast.
     pub labels: [Shown<'s>; 3],
-    /// The themes.
+    /// The theme chips.
     pub themes: ChipsModel<'s, A>,
-    /// The modes.
+    /// The Mode segments.
     pub modes: Segments<'s, A>,
-    /// The contrasts.
+    /// The Contrast segments.
     pub contrasts: Segments<'s, A>,
     /// Each row's label in a column this wide with its control beside it; none puts it over it.
     pub label_w: Option<f32>,
@@ -37,7 +37,7 @@ pub struct AppearanceModel<'s, A> {
 pub struct TextSizeModel<'s, A> {
     /// The text shown.
     pub label: Shown<'s>,
-    /// The sizes.
+    /// The text size segments.
     pub sizes: Segments<'s, A>,
     /// The label's column, as [`AppearanceModel::label_w`].
     pub label_w: Option<f32>,

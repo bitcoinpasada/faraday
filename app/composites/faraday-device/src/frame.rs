@@ -100,7 +100,7 @@ pub enum Child {
     Devices,
     /// The scan feature.
     Scan,
-    /// The guide sheet.
+    /// The guide sheet the frame holds.
     GuideSheet,
     /// The New key feature.
     KeyGen,
@@ -138,9 +138,9 @@ pub enum Child {
     Silent,
     /// The backup feature.
     Backup,
-    /// The backup flow.
+    /// The backup flow, which shows a seed or a wallet to be written down.
     BackupFlow,
-    /// The backups list.
+    /// The list of backups the person can open.
     BackupsList,
     /// The spend backup feature.
     SpendBackup,

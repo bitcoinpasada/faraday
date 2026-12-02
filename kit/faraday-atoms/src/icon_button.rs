@@ -36,7 +36,7 @@ pub enum TipKind {
 
 /// An icon button: Material's outlined one, or its filled tonal one (04 §12.1).
 pub struct IconButtonModel<'s, A> {
-    /// The icon.
+    /// The glyph drawn on the button.
     pub icon: Icon,
     /// Its plain tooltip.
     pub tip: Shown<'s>,

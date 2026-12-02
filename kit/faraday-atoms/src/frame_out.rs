@@ -23,11 +23,11 @@ pub struct FrameOut<R: Pressed> {
     pub step: Option<Anchor>,
     /// The screen's back link and the index in `hits` of its own press: the mouse's back button.
     pub back: Option<(R, usize)>,
-    /// The anchors.
+    /// The anchors the frame drew, each with its rectangle.
     pub anchors: Vec<(Anchor, Rect)>,
     /// Id, view, extent: what a wheel or a finger moves.
     pub regions: Vec<Scrolled>,
-    /// The laid.
+    /// The anchors the frame placed, each with how it was laid and its press.
     pub laid: Vec<(Anchor, Laid, R)>,
     /// The presses of the typed lines the frame drew: a key that edits or moves a caret is
     /// theirs when one is focused.

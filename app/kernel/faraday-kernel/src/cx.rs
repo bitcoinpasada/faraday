@@ -66,7 +66,7 @@ pub struct Ctx<'a> {
 
 /// What the screens read of the machine and its adapters.
 pub struct Facts {
-    /// The display.
+    /// The screen's size and shape.
     pub display: Display,
     /// The medium the app runs from.
     pub medium: Medium,
@@ -238,7 +238,7 @@ pub struct Running {
 /// Fixed for one build of the lock scope.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Mode {
-    /// The network.
+    /// The Bitcoin network the build works on.
     pub network: Network,
     /// Whether the app is in Practice.
     pub practice: bool,
@@ -369,7 +369,7 @@ impl<'a> Show<'a> {
 /// The note on show, with the id its rise and fade are keyed by.
 #[derive(Clone, Copy)]
 pub struct NoteUp<'a> {
-    /// The note.
+    /// The note being shown.
     pub note: &'a Note,
     /// The note's number.
     pub id: u32,

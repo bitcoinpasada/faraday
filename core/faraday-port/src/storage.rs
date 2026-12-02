@@ -18,9 +18,9 @@ pub struct Sha256(pub [u8; 32]);
 /// What a stick's device reports of itself; `None` where the adapter does not know.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StickMake {
-    /// The maker.
+    /// The device's maker.
     pub maker: Option<Text>,
-    /// The model.
+    /// The device's model name.
     pub model: Option<Text>,
     /// The size in bytes.
     pub size: Option<u64>,
@@ -93,21 +93,21 @@ pub enum NameRefused {
 pub enum StorageAsk {
     /// Read a file.
     Read {
-        /// The stick.
+        /// The stick the request is for.
         stick: StickId,
         /// The file's name.
         name: Text,
     },
     /// The codes in a picture on a stick; the adapter decodes it.
     ReadCodes {
-        /// The stick.
+        /// The stick the request is for.
         stick: StickId,
         /// The file's name.
         name: Text,
     },
     /// Write a file.
     Write {
-        /// The stick.
+        /// The stick the request is for.
         stick: StickId,
         /// The file's name.
         name: Text,
@@ -124,31 +124,31 @@ pub enum StorageAsk {
     },
     /// Wipe a file.
     Wipe {
-        /// The stick.
+        /// The stick the request is for.
         stick: StickId,
         /// The file's name.
         name: Text,
     },
     /// Ask a stick's free space.
     Space {
-        /// The stick.
+        /// The stick the request is for.
         stick: StickId,
     },
     /// Zero a stick's free space from a step.
     ZeroFree {
-        /// The stick.
+        /// The stick the request is for.
         stick: StickId,
         /// The first unit to zero.
         from: u32,
     },
     /// Make a stick's files empty.
     MakeEmpty {
-        /// The stick.
+        /// The stick the request is for.
         stick: StickId,
     },
     /// Rename a file.
     Rename {
-        /// The stick.
+        /// The stick the request is for.
         stick: StickId,
         /// The file's current name.
         from: Text,
@@ -159,14 +159,14 @@ pub enum StorageAsk {
     },
     /// Name a stick.
     Name {
-        /// The stick.
+        /// The stick the request is for.
         stick: StickId,
-        /// The new label.
+        /// The label to give the stick.
         label: Text,
     },
     /// Hash a file.
     Hash {
-        /// The stick.
+        /// The stick the request is for.
         stick: StickId,
         /// The file's name.
         name: Text,
@@ -265,7 +265,7 @@ pub type Files = Vec<(Text, Bytes)>;
 
 /// `StorageAsk::Read`'s own type.
 pub struct Read {
-    /// The stick.
+    /// The stick the request is for.
     pub stick: StickId,
     /// The file's name.
     pub name: Text,
@@ -277,7 +277,7 @@ request!(Read => Result<Bytes, Failure>;
 
 /// `StorageAsk::ReadCodes`'s own type.
 pub struct ReadCodes {
-    /// The stick.
+    /// The stick the request is for.
     pub stick: StickId,
     /// The file's name.
     pub name: Text,
@@ -289,7 +289,7 @@ request!(ReadCodes => Result<Codes, Failure>;
 
 /// `StorageAsk::Write`'s own type.
 pub struct Write {
-    /// The stick.
+    /// The stick the request is for.
     pub stick: StickId,
     /// The file's name.
     pub name: Text,
@@ -311,7 +311,7 @@ request!(Write => Result<Written, Failure>;
 
 /// `StorageAsk::Wipe`'s own type.
 pub struct Wipe {
-    /// The stick.
+    /// The stick the request is for.
     pub stick: StickId,
     /// The file's name.
     pub name: Text,
@@ -323,7 +323,7 @@ request!(Wipe => Result<Wiped, Failure>;
 
 /// `StorageAsk::Space`'s own type.
 pub struct Space {
-    /// The stick.
+    /// The stick the request is for.
     pub stick: StickId,
 }
 request!(Space => Result<Room, Failure>;
@@ -333,7 +333,7 @@ request!(Space => Result<Room, Failure>;
 
 /// `StorageAsk::ZeroFree`'s own type.
 pub struct ZeroFree {
-    /// The stick.
+    /// The stick the request is for.
     pub stick: StickId,
     /// The first unit to zero.
     pub from: u32,
@@ -345,7 +345,7 @@ request!(ZeroFree => Result<Zeroing, Failure>;
 
 /// `StorageAsk::MakeEmpty`'s own type.
 pub struct MakeEmpty {
-    /// The stick.
+    /// The stick the request is for.
     pub stick: StickId,
 }
 request!(MakeEmpty => Result<(), Failure>;
@@ -355,7 +355,7 @@ request!(MakeEmpty => Result<(), Failure>;
 
 /// `StorageAsk::Rename`'s own type.
 pub struct Rename {
-    /// The stick.
+    /// The stick the request is for.
     pub stick: StickId,
     /// The file's current name.
     pub from: Text,
@@ -371,9 +371,9 @@ request!(Rename => Result<(), Unrenamed>;
 
 /// `StorageAsk::Name`'s own type.
 pub struct Name {
-    /// The stick.
+    /// The stick the request is for.
     pub stick: StickId,
-    /// The new label.
+    /// The label to give the stick.
     pub label: Text,
 }
 request!(Name => Result<(), NameRefused>;
@@ -383,7 +383,7 @@ request!(Name => Result<(), NameRefused>;
 
 /// `StorageAsk::Hash`'s own type.
 pub struct Hash {
-    /// The stick.
+    /// The stick the request is for.
     pub stick: StickId,
     /// The file's name.
     pub name: Text,

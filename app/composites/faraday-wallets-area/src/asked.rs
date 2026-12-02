@@ -22,7 +22,7 @@ pub enum Asker {
     Silent,
     /// The backup feature.
     Backup,
-    /// The backup flow.
+    /// The backup flow, which asks for a reveal of what it backs up.
     BackupFlow,
     /// The spend backup feature.
     SpendBackup,

@@ -18,7 +18,7 @@ pub enum Kind {
     Parts,
     /// Write a passphrase on paper.
     Passphrase,
-    /// Make a vault.
+    /// The step of making a vault to hold the backup.
     Vault,
     /// Write the seed files.
     SeedFiles,
@@ -30,7 +30,7 @@ pub enum Kind {
     Wallet,
     /// Write the public files.
     PublicFiles,
-    /// Show the descriptor.
+    /// The step of showing the wallet's descriptor to write down.
     ShowDescriptor,
     /// Put the copies in envelopes.
     Envelopes,

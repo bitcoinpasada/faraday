@@ -346,7 +346,7 @@ pub enum Card {
     Machine(usize),
     /// A preset size.
     Preset(usize),
-    /// A size row.
+    /// A row of the size list, by its index.
     SizeRow(usize),
     /// Customise the size.
     Customise,

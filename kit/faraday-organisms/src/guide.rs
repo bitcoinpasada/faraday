@@ -39,9 +39,9 @@ use crate::nav;
 /// The Find field: what is typed, the hint until something is. Typing on its page always lands
 /// here, with no press to focus it first, so the caret is drawn whether or not anything is typed.
 pub struct Find<'s, A> {
-    /// The typed.
+    /// What is typed in the field.
     pub typed: Shown<'s>,
-    /// The hint.
+    /// The words shown while nothing is typed.
     pub hint: Shown<'s>,
     /// The press that places the caret.
     pub offered: Offered<A>,
@@ -53,9 +53,9 @@ pub enum SheetBody<'s, A> {
     Page(GuideBlockModel<'s, A>),
     /// The contents, under the Find field.
     Contents {
-        /// The find.
+        /// The Find field.
         find: Find<'s, A>,
-        /// The block.
+        /// The block of entries under the Find field.
         block: GuideBlockModel<'s, A>,
     },
     /// The How tab: the blocks of the screen's actions.

@@ -179,7 +179,7 @@ pub struct KeptIn {
 pub struct Put {
     /// The vault to put it in, or the current one.
     pub vault: Option<VaultId>,
-    /// The record.
+    /// The record to save into the vault.
     pub record: Record,
     /// The person has said yes to saving a codex32 share where the vault already holds a share of
     /// the same set at the same index (the same threshold, identifier, share index and key) under

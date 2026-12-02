@@ -43,9 +43,9 @@ pub struct Tab<'s, A> {
 
 /// A row of tabs.
 pub struct TabsModel<'s, A> {
-    /// The kind.
+    /// Which kind of tab row it is.
     pub kind: TabKind,
-    /// The items.
+    /// The tabs in the row.
     pub items: Vec<Tab<'s, A>>,
 }
 

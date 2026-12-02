@@ -88,11 +88,11 @@ impl Settings {
 /// `TextSize` when it builds the `Ui` (04 §12.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Appearance {
-    /// The theme.
+    /// The colour theme.
     pub theme: ThemeId,
     /// Whether the theme is dark.
     pub dark: bool,
-    /// The contrast.
+    /// The contrast level of the palette.
     pub contrast: Contrast,
     /// The text size.
     pub text: TextSize,

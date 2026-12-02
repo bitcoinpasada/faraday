@@ -92,6 +92,7 @@ pub struct Loss {
 }
 
 impl Loss {
+    /// A loss named `name`, whose words on the lock screen come from `words`.
     #[must_use]
     pub const fn new(name: &'static str, words: fn(&Strings) -> &'static str) -> Loss {
         Loss {
@@ -152,6 +153,7 @@ pub struct Losses {
 }
 
 impl Losses {
+    /// The set with no loss.
     pub const NONE: Losses = Losses {
         all: [None; MOST_LOSSES],
     };
@@ -191,11 +193,13 @@ impl Losses {
         out
     }
 
+    /// Whether no loss is held.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.all[0].is_none()
     }
 
+    /// Iterates the losses in the order they were added.
     pub fn iter(&self) -> impl Iterator<Item = Loss> + '_ {
         self.all.iter().flatten().copied()
     }
@@ -272,9 +276,9 @@ pub trait CarryValue: Public + Sized {
 /// Where a held file lives.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FileBox {
-    /// The Inbox.
+    /// The folder of files the person brought in.
     Inbox,
-    /// The Outbox.
+    /// The folder of files the app made for the person to take out.
     Outbox,
 }
 

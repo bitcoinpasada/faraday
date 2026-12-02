@@ -33,7 +33,7 @@ pub use faraday_molecules::destination::Badge;
 /// One destination: its icon, its label, what a press on it does, whether it is the one shown
 /// now, and its badge.
 pub struct Dest<'s, A> {
-    /// The icon.
+    /// The destination's icon.
     pub icon: Glyph,
     /// The text shown.
     pub label: Shown<'s>,
@@ -54,7 +54,7 @@ pub struct Dest<'s, A> {
 /// model, drawn as the rail, the bar or the sidebar as the screen template places it (04 V10).
 /// Only the destinations and the count's words are filled: the rail's other parts are not built.
 pub struct NavModel<'s, A> {
-    /// The dests.
+    /// The destinations, in order.
     pub dests: Vec<Dest<'s, A>>,
     /// A count past 999 as it is written ("999+").
     pub many: Shown<'s>,
@@ -101,7 +101,7 @@ pub struct TopBarModel<'s, A> {
 
 /// One tool of the bar: drawn as an icon button while it fits, as a row of the menu once not.
 pub struct BarTool<'s, A> {
-    /// The icon.
+    /// The tool's icon.
     pub icon: Glyph,
     /// Its tooltip on the bar.
     pub tip: Shown<'s>,
@@ -713,7 +713,7 @@ pub enum Raise {
 pub struct SearchBarModel<'s, A> {
     /// What is typed.
     pub typed: Shown<'s>,
-    /// The hint.
+    /// The words shown while nothing is typed.
     pub hint: Shown<'s>,
     /// The typing goes to it.
     pub focused: bool,
@@ -728,9 +728,9 @@ pub struct SearchBarModel<'s, A> {
 /// Home's first actions beside the field: the three pills (text-only) and the one Start button
 /// that stands for them where they do not fit. A pill not offered is drawn dimmed.
 pub struct WaysModel<'s, A> {
-    /// The pills.
+    /// The three text-only pills.
     pub pills: Vec<ButtonModel<'s, A>>,
-    /// The start.
+    /// The Start button that stands for the pills where they do not fit.
     pub start: ButtonModel<'s, A>,
     /// Whether the three pills may stand here at all (not in the page's row).
     pub pills_ok: bool,

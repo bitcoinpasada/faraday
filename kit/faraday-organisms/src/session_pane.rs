@@ -33,7 +33,7 @@ use crate::viewfinder::{self, ViewfinderModel};
 /// one button under the lines. `open` is what a press on a row with a button opens (its
 /// details); the button stays its own press.
 pub struct SessionRow<'s, A> {
-    /// The icon.
+    /// The row's icon.
     pub icon: Glyph,
     /// The head line.
     pub head: Shown<'s>,
@@ -69,7 +69,7 @@ impl<A> SessionRow<'_, A> {
 pub struct Group<'s, A> {
     /// The text shown.
     pub label: Shown<'s>,
-    /// The rows.
+    /// The rows of the group.
     pub rows: Vec<SessionRow<'s, A>>,
     /// Whether band.
     pub band: bool,
@@ -78,7 +78,7 @@ pub struct Group<'s, A> {
 /// What the scan in the pane's place holds: a title, then the camera's picture with its ways
 /// under it, or the card of what was read with its ways.
 pub struct ScanModel<'s, A> {
-    /// The title.
+    /// The scan's title.
     pub title: Shown<'s>,
     /// The body text.
     pub body: ScanBody<'s, A>,
@@ -86,27 +86,27 @@ pub struct ScanModel<'s, A> {
 
 /// The two states of a scan in the pane.
 pub enum ScanBody<'s, A> {
-    /// The camera.
+    /// The camera is showing its picture.
     Camera(Box<CameraModel<'s, A>>),
-    /// The read.
+    /// A card of what was read is showing.
     Read(Box<ReadModel<'s, A>>),
 }
 
 /// The camera's picture and the buttons under it (Paste, Cancel).
 pub struct CameraModel<'s, A> {
-    /// The finder.
+    /// The camera's viewfinder.
     pub finder: ViewfinderModel<'s, A>,
-    /// The ways in.
+    /// The buttons that use what the camera sees (Paste).
     pub ways: ButtonsModel<'s, A>,
 }
 
 /// What was read: its card, then the ways to use it and the buttons that leave the scan.
 pub struct ReadModel<'s, A> {
-    /// The card.
+    /// The card of what was read.
     pub card: Content<'s, A>,
-    /// The ways in.
+    /// The buttons that use what was read.
     pub ways: ButtonsModel<'s, A>,
-    /// The leaves.
+    /// The buttons that leave the scan (Cancel).
     pub leaves: ButtonsModel<'s, A>,
 }
 
@@ -120,13 +120,13 @@ pub struct SessionPaneModel<'s, A> {
     /// The search stands in the top bar: the card starts where a page's content does, with no
     /// gap over it.
     pub in_bar: bool,
-    /// The groups.
+    /// The groups of rows the session holds.
     pub groups: Vec<Group<'s, A>>,
     /// A scan stands in the pane's place.
     pub scan: Option<ScanModel<'s, A>>,
     /// The scroll of the groups, and of the band at the foot.
     pub scroll: Anchor,
-    /// The band scroll.
+    /// The scroll of the band at the foot.
     pub band_scroll: Anchor,
 }
 
@@ -823,13 +823,13 @@ pub enum PickKind {
 /// One row of a pick: a Material single-choice list row, the chosen one in the secondary
 /// container. A dimmed row stays, keeps its reason as its line and takes no press.
 pub struct PickRow<'s, A> {
-    /// The icon.
+    /// The row's icon.
     pub icon: Icon,
     /// The head line.
     pub head: Shown<'s>,
     /// The second line; the reason when the row is dimmed.
     pub line: Shown<'s>,
-    /// The kind.
+    /// Whether the row is a radio, a checkbox, a way in or an opener.
     pub kind: PickKind,
     /// Whether dimmed.
     pub dimmed: bool,
@@ -843,7 +843,7 @@ pub struct PickRow<'s, A> {
 pub struct PickGroup<'s, A> {
     /// The head line.
     pub head: Shown<'s>,
-    /// The rows.
+    /// The rows of the group.
     pub rows: Vec<PickRow<'s, A>>,
 }
 

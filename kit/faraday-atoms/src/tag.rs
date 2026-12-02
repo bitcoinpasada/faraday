@@ -36,7 +36,7 @@ impl Status {
 pub struct TagModel<'s> {
     /// The text shown.
     pub label: Shown<'s>,
-    /// The status.
+    /// The status that sets the tag's colours.
     pub status: Status,
 }
 

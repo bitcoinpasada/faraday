@@ -97,11 +97,11 @@ impl crate::lock::AtLock for Waiting {
 pub enum ScanFor {
     /// A PSBT to sign.
     Psbt,
-    /// A key.
+    /// The scan was opened for a key.
     Key,
-    /// A wallet.
+    /// The scan was opened for a wallet.
     Wallet,
-    /// An address.
+    /// The scan was opened for an address.
     Address,
     /// Sign a message's scan: plain text alone.
     Message,
@@ -111,7 +111,7 @@ pub enum ScanFor {
     Text,
     /// A Krux encrypted code (`docs/KEF.md`): the scan answers its bytes whole.
     Krux,
-    /// A file.
+    /// The scan was opened for a file.
     File,
     /// Anything the scanner can read.
     Any,
@@ -170,13 +170,13 @@ impl Gate {
 pub enum Tool {
     /// Sign a PSBT.
     Sign,
-    /// Create a wallet.
+    /// The tool that creates a wallet from keys.
     CreateWallet,
-    /// Add a key.
+    /// The tool that adds a key to the session.
     AddKey,
-    /// Make a new key.
+    /// The tool that generates a new key.
     NewKey,
-    /// Check.
+    /// The check page, which lists the checks of keys, wallets and backups.
     Check,
     /// Read or make a SeedQR.
     SeedQr,
@@ -190,19 +190,19 @@ pub enum Tool {
     Codex32,
     /// Combine a Seed XOR set.
     SeedXor,
-    /// Make a codex32 set.
+    /// The tool that makes a set of codex32 shares from a key.
     MakeCodex32,
-    /// Make a Seed XOR set.
+    /// The tool that splits a key into a Seed XOR set.
     MakeSeedXor,
     /// Explore a key or an address.
     Explore,
-    /// Check a seed.
+    /// The tool that checks a seed against its words and checksum.
     SeedCheck,
     /// Derive a child with BIP 85.
     Bip85,
     /// Convert between forms.
     Convert,
-    /// Make a Krux code.
+    /// The tool that makes a Krux encrypted code of a key.
     KruxCode,
     /// Search for a vanity address.
     Vanity,
@@ -218,31 +218,31 @@ pub enum Tool {
     TaprootMultisig,
     /// Make a MuSig2 wallet.
     Musig2,
-    /// Restore a wallet.
+    /// The tool that restores a wallet from a backup.
     RestoreWallet,
-    /// Back up a wallet.
+    /// The tool that backs up a wallet.
     BackUpWallet,
-    /// Read a Core wallet.
+    /// The tool that reads a wallet exported by Bitcoin Core.
     ReadCoreWallet,
     /// Check a multisig wallet.
     MultisigCheck,
     /// Spend from a backup.
     SpendBackup,
-    /// Check a nonce.
+    /// The tool that checks the nonce a signer uses.
     NonceCheck,
-    /// Check a signer.
+    /// The tool that checks a signing device.
     SignerCheck,
     /// Decode a transaction or a code.
     Decode,
     /// Read an invoice.
     Invoice,
-    /// Check an address.
+    /// The tool that checks an address against a key or wallet.
     CheckAddress,
-    /// Sign a message.
+    /// The tool that signs a message with a key.
     SignMessage,
     /// Check a signed message.
     CheckMessage,
-    /// Check a timestamp.
+    /// The tool that checks an OpenTimestamps proof.
     CheckTimestamp,
     /// Open the vaults.
     Vaults,
@@ -250,7 +250,7 @@ pub enum Tool {
     Codes,
     /// Make a Diceware passphrase.
     Diceware,
-    /// Make a GPG key.
+    /// The tool that makes a GPG key from a key.
     GpgKey,
     /// Work on Secure Boot.
     SecureBoot,

@@ -17,7 +17,7 @@ use faraday_tokens::palette::Role;
 
 /// The note on show: its words.
 pub struct SnackbarModel<'s> {
-    /// The text.
+    /// The words the snackbar shows.
     pub text: Shown<'s>,
 }
 

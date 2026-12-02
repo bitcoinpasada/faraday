@@ -35,7 +35,7 @@ pub enum Medium {
     #[default]
     /// A USB stick.
     Stick,
-    /// An SD card.
+    /// An SD card in the computer's card reader.
     SdCard,
     /// The desktop's own disk.
     Desktop,

@@ -15,7 +15,7 @@ pub struct KeptFrost<'a> {
     pub sheet: Anchor,
     /// The page's anchor.
     pub page: Anchor,
-    /// The pixels.
+    /// The frosted page's pixel bytes.
     pub pixels: &'a [u8],
 }
 
@@ -26,7 +26,7 @@ pub struct MadeFrost {
     pub sheet: Anchor,
     /// The page's anchor.
     pub page: Anchor,
-    /// The pixels.
+    /// The frosted page's pixel bytes.
     pub pixels: Vec<u8>,
 }
 
@@ -44,7 +44,7 @@ pub struct KeptRows<'a> {
     pub view: Rect,
     /// The offset in pixels.
     pub px: i32,
-    /// The rows.
+    /// The region's kept rows of bytes.
     pub rows: &'a [u8],
 }
 
@@ -59,7 +59,7 @@ pub struct MadeRows {
     pub view: Rect,
     /// The offset in pixels.
     pub px: i32,
-    /// The rows.
+    /// The region's rows of bytes taken from the frame.
     pub rows: Vec<u8>,
 }
 

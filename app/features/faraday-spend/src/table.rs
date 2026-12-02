@@ -55,9 +55,9 @@ pub struct OutRow {
 /// The inputs and outputs, and the fee (not known where the rate cannot be worked out).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Table {
-    /// The inputs.
+    /// The transaction's inputs, one row each.
     pub inputs: Vec<InRow>,
-    /// The outputs.
+    /// The transaction's outputs, one row each.
     pub outputs: Vec<OutRow>,
     /// The fee in satoshis, if it can be worked out.
     pub fee: Option<u64>,

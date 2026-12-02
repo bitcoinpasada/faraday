@@ -45,7 +45,7 @@ pub type State = Flow<OtsCheck>;
 /// The three cards that take a value, in the order of the steps.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Which {
-    /// The proof.
+    /// The card that takes the OpenTimestamps proof.
     Proof,
     /// The file the proof stamps.
     File,
@@ -67,9 +67,9 @@ pub enum Field {
 pub enum Named {
     /// A held file, by name.
     File(Text),
-    /// Typed in.
+    /// The value was typed in by the person.
     Typed,
-    /// Scanned.
+    /// The value was read from a scanned code.
     Scanned,
     /// A SHA-256 read from a text file of this name.
     DigestFrom(Text),

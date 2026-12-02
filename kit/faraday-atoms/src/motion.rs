@@ -387,7 +387,7 @@ impl MotionStore {
 /// the pan's first.
 #[derive(Clone, Copy, Debug)]
 pub struct Pan {
-    /// The by.
+    /// How far the fingers moved this step, in pixels.
     pub by: f32,
     /// The visible rectangle.
     pub view: f32,
@@ -400,15 +400,15 @@ pub struct Pan {
 pub enum Motion {
     /// A scrolling region's state.
     Region {
-        /// The offset.
+        /// How far the content is scrolled.
         offset: f32,
-        /// The velocity.
+        /// The speed of the coast after a fling.
         velocity: f32,
-        /// The stretch.
+        /// How far the content is pulled past its end.
         stretch: f32,
-        /// The extent.
+        /// The largest offset the content can scroll to.
         extent: f32,
-        /// The bar shown ms.
+        /// The time the scrollbar was last shown; 0 means the content has not moved.
         bar_shown_ms: u64,
     },
     /// The session pane, the guide's pane.
@@ -417,19 +417,19 @@ pub enum Motion {
         from: Rect,
         /// Where it ends.
         to: Rect,
-        /// The began ms.
+        /// The time the glide began, in milliseconds.
         began_ms: u64,
     },
     /// A sheet, a menu, the dice sheet, the snackbar.
     Shown {
-        /// The at.
+        /// How far shown it was when this motion began, 0 to 1.
         at: f32,
-        /// The began ms.
+        /// The time the motion began, in milliseconds.
         began_ms: u64,
     },
     /// Hold-to-confirm's fill.
     Hold {
-        /// The began ms.
+        /// The time the hold began, in milliseconds.
         began_ms: u64,
     },
     /// A segmented control's fill.
@@ -438,19 +438,19 @@ pub enum Motion {
         from: u16,
         /// Where it ends.
         to: u16,
-        /// The began ms.
+        /// The time the slide began, in milliseconds.
         began_ms: u64,
     },
     /// A page turn, a step's fade through.
     Fade {
-        /// The kind.
+        /// Which turn fades.
         kind: Turn,
-        /// The began ms.
+        /// The time the fade began, in milliseconds.
         began_ms: u64,
     },
     /// A last-frame measure of 04 §7.2's table.
     Laid {
-        /// The measure.
+        /// The measure taken in the last frame.
         measure: f32,
     },
 }

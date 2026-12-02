@@ -153,11 +153,11 @@ impl core::convert::From<Ending> for Out {
 pub enum Press {
     /// Scan the QR codes you have.
     Scan,
-    /// Scan the PSBT.
+    /// Opens the scan of the PSBT to spend.
     ScanPsbt,
-    /// Power off.
+    /// Powers the computer off.
     PowerOff,
-    /// Type the words.
+    /// Switches from scanning to typing the backup's words.
     TypeWords,
     /// Show the list of what each thing looks like.
     Unsure,
@@ -191,7 +191,7 @@ pub enum Press {
     Lock,
     /// Show the wallet as a QR code.
     ShowWallet,
-    /// Start over.
+    /// Returns the flow to its first step, dropping what was entered.
     StartOver,
     /// Open the sample spend.
     Sample,

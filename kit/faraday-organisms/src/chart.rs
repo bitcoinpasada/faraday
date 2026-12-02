@@ -26,7 +26,7 @@ fn taken<A: Clone>(o: &Option<Offered<A>>) -> Option<A> {
 pub struct LineModel<'s, A> {
     /// At the line's right: "To check".
     pub mark: Option<(Shown<'s>, Paint)>,
-    /// The text.
+    /// The line's text.
     pub text: Shown<'s>,
     /// The type role.
     pub role: TypeRole,
@@ -75,11 +75,11 @@ impl<'s, A> LineModel<'s, A> {
 /// A node as drawn: its title, the tag at its right, the lines under it, a button at its foot,
 /// and what a press on it does.
 pub struct NodeModel<'s, A> {
-    /// The title.
+    /// The node's title, at its top left.
     pub title: Shown<'s>,
     /// The tag, if any.
     pub tag: Option<(Shown<'s>, Paint)>,
-    /// The lines.
+    /// The lines of text under the title.
     pub lines: Vec<LineModel<'s, A>>,
     /// The button, if any.
     pub button: Option<(Shown<'s>, Look, Offered<A>)>,
@@ -250,11 +250,11 @@ impl Direction {
 /// How a source's lines are drawn.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LineLook {
-    /// The paint.
+    /// The colour the lines are drawn in.
     pub paint: Paint,
     /// On, off, on, off lengths; no off length is a solid line.
     pub dash: [f32; 4],
-    /// The stroke.
+    /// The lines' width.
     pub stroke: f32,
 }
 
@@ -299,11 +299,11 @@ pub struct Source {
 /// The model: the chart's three rows of nodes (0 the wallet, 1 its keys, 2 its backup) and the
 /// lines between them.
 pub struct ChartModel<'s, A> {
-    /// The direction.
+    /// Which of the wallet and its backup comes first.
     pub direction: Direction,
-    /// The rows.
+    /// The nodes of each row.
     pub rows: [Vec<NodeModel<'s, A>>; 3],
-    /// The sources.
+    /// The sources of lines between the rows.
     pub sources: Vec<Source>,
 }
 
@@ -332,11 +332,11 @@ type Edge = (usize, (usize, usize), (usize, usize));
 /// tall the chart is.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
-    /// The nodes.
+    /// The placed nodes of each row.
     pub nodes: [Vec<Placed>; 3],
-    /// The paths.
+    /// Each line's source and the points it passes through.
     pub paths: Vec<(usize, Vec<(f32, f32)>)>,
-    /// The height.
+    /// The chart's total height.
     pub height: f32,
 }
 
@@ -619,16 +619,16 @@ pub fn draw<A: Pressed>(
 pub enum CardName<'s, A> {
     /// The name, and Rename beside it.
     Shown {
-        /// The name.
+        /// The wallet's name.
         name: Shown<'s>,
-        /// The rename label.
+        /// The label of the Rename button.
         rename_label: Shown<'s>,
-        /// The rename.
+        /// Whether Rename is offered, and what a press sends.
         rename: Offered<A>,
     },
     /// The new name being typed, in a field that takes the keyboard.
     Typing {
-        /// The typed.
+        /// The new name as typed so far.
         typed: Shown<'s>,
         /// What a press sends.
         press: A,
@@ -637,9 +637,9 @@ pub enum CardName<'s, A> {
 
 /// A line of the card under its name: it says, or opens something and ends in a chevron.
 pub struct CardLine<'s, A> {
-    /// The text.
+    /// The line's text.
     pub text: Shown<'s>,
-    /// The tone.
+    /// The colour of the line's text.
     pub tone: Paint,
     /// What a press sends.
     pub press: Option<Offered<A>>,
@@ -670,9 +670,9 @@ impl Tone {
 pub enum Signing<'s, A> {
     /// Enough keys are here: a status tag.
     Can {
-        /// The tag.
+        /// The words of the status tag.
         tag: Shown<'s>,
-        /// The status.
+        /// The tone the tag is drawn in.
         status: Tone,
     },
     /// Short: the button that scans a key.
@@ -686,21 +686,21 @@ pub enum Signing<'s, A> {
 
 /// The signatures the keys here can make: pips for the quorum, the count line, then `Signing`.
 pub struct Signatures<'s, A> {
-    /// The needed.
+    /// How many keys the wallet needs to sign.
     pub needed: usize,
-    /// The here.
+    /// How many of those keys are here.
     pub here: usize,
     /// The line of text.
     pub line: Shown<'s>,
-    /// The signing.
+    /// What the box ends in: a status tag or a button.
     pub signing: Signing<'s, A>,
 }
 
 /// The model: a wallet's card.
 pub struct WalletCardModel<'s, A> {
-    /// The name.
+    /// The wallet's name line, with Rename or the field that renames.
     pub name: CardName<'s, A>,
-    /// The lines.
+    /// The lines under the name.
     pub lines: Vec<CardLine<'s, A>>,
     /// The signatures, if any.
     pub signatures: Option<Signatures<'s, A>>,

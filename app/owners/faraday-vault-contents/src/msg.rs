@@ -227,9 +227,9 @@ pub enum Press {
     FormFocus(usize),
     /// The eye of the form's secret fields.
     FormEye,
-    /// Save the form.
+    /// The form's Save: keeps the entry being edited.
     FormSave,
-    /// Cancel the form.
+    /// The form's Cancel: leaves it without saving.
     FormCancel,
     /// The entry's code row, with no clock checked: Set the time.
     SetTime,
@@ -243,7 +243,7 @@ pub enum Press {
     TrimAsk(u8),
     /// Take the field off.
     TrimGo,
-    /// Cancel the trim.
+    /// The trim's Cancel: leaves it without trimming.
     TrimCancel,
     /// Copy the item shown into another vault: the sheet of the vaults it can go to.
     CopyTo,
@@ -255,7 +255,7 @@ pub enum Press {
     CopyKeep(usize),
     /// The dialog's Copy or Move.
     CopyGo,
-    /// Cancel the copy.
+    /// The copy's Cancel: leaves it without copying.
     CopyCancel,
     /// The dialog that asks before a second share of a set is saved.
     SaveAlsoContinue,
@@ -269,7 +269,7 @@ pub enum Press {
     SaveGo,
     /// Hold the save of a record.
     SaveHold,
-    /// Cancel the save.
+    /// The save's Cancel: leaves it without saving.
     SaveCancel,
     /// The ⋮: its menu.
     More,

@@ -61,13 +61,13 @@ pub enum Narrow {
 /// A page's panes, declared once beside its code: what stands at the left (the session pane's
 /// model, or a pane of the page's own) and the width rule of the tile.
 pub struct Panes<'s, A> {
-    /// The left.
+    /// What stands at the left: the session pane or a pane of the page's own.
     pub left: Left<'s, A>,
-    /// The tile.
+    /// The tile and its width rule.
     pub tile: Tile,
     /// Whether the tile stands under This session's card where the window has the height.
     pub stacks: bool,
-    /// The narrow.
+    /// What the panes do on the narrow layout.
     pub narrow: Narrow,
     /// Where the tile's scroll stands where the tile is taller than the pair's height: a page that
     /// declares a pair declares this with it.
@@ -118,15 +118,15 @@ impl<A: Pressed> Parts<'_, '_, A> {
 /// Where a pair's two panes stand, from the room's left edge.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Place {
-    /// The card x.
+    /// The left edge of the session card.
     pub card_x: f32,
-    /// The card w.
+    /// The width of the session card.
     pub card_w: f32,
-    /// The pane x.
+    /// The left edge of the page's pane.
     pub pane_x: f32,
-    /// The pane w.
+    /// The width of the page's pane.
     pub pane_w: f32,
-    /// The gap.
+    /// The space between the card and the pane.
     pub gap: f32,
 }
 

@@ -12,11 +12,11 @@ use faraday_tokens::dims::*;
 pub struct StepperModel<'s, A> {
     /// The text shown.
     pub label: Shown<'s>,
-    /// The value.
+    /// The count shown between the buttons.
     pub value: usize,
-    /// The minus.
+    /// The press the minus button sends.
     pub minus: A,
-    /// The plus.
+    /// The press the plus button sends.
     pub plus: A,
     /// The tips of the minus and the plus button.
     pub tips: (&'s str, &'s str),

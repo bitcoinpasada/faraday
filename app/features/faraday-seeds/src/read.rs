@@ -27,7 +27,7 @@ pub enum ForSpendBackup {
 /// The form a seed was read in, for the sheet's title.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum ReadAs {
-    /// A SeedQR.
+    /// The seed was read from a SeedQR.
     SeedQr,
     /// Seed words.
     Words,

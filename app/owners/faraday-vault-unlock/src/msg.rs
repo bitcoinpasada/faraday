@@ -10,9 +10,9 @@ use crate::problem::Problem;
 
 /// The vault to unlock, as the vault area hands it over: the list's Open, or a vault just made.
 pub struct Open {
-    /// The file in Files.
+    /// The vault's file in Files.
     pub file: FileId,
-    /// Its name.
+    /// The file's name.
     pub name: Text,
     /// The vault was just made: it is unlocked once with its passphrase (F301).
     pub made: bool,

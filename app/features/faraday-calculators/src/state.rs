@@ -25,7 +25,7 @@ pub enum Tool {
     Encodings,
     /// Read a descriptor.
     Descriptor,
-    /// Convert a key.
+    /// The calculator that converts a key between its forms.
     ConvertKey,
     /// Convert between bitcoin units.
     Units,
@@ -158,7 +158,7 @@ pub enum Head {
     Fingerprint,
     /// The child index of the key.
     Child,
-    /// The descriptor.
+    /// A row that names the wallet descriptor.
     Descriptor,
     /// The ways the script can be spent.
     SpendPaths,
@@ -167,15 +167,15 @@ pub enum Head {
 /// A value that is words, not data.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Word {
-    /// Base58Check.
+    /// The name of the Base58Check encoding.
     Base58Check,
-    /// Base58.
+    /// The name of the Base58 encoding.
     Base58,
-    /// Bech32.
+    /// The name of the Bech32 encoding.
     Bech32,
-    /// Bech32m.
+    /// The name of the Bech32m encoding.
     Bech32m,
-    /// Hex.
+    /// The name of the hexadecimal encoding.
     Hex,
     /// The checksum holds.
     Holds,

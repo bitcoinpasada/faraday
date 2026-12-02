@@ -27,9 +27,9 @@ pub enum Kind {
 
 /// One entry of a field: a paragraph of its own.
 pub struct Line<'s> {
-    /// The text.
+    /// The entry's text.
     pub text: Shown<'s>,
-    /// The kind.
+    /// How the entry is drawn.
     pub kind: Kind,
 }
 
@@ -39,9 +39,9 @@ pub enum FieldBody<'s> {
     Lines(Vec<Line<'s>>),
     /// The cross-check: the independence lines first, then what it says.
     Cross {
-        /// The independence.
+        /// The lines that say how independent the cross-check is.
         independence: Vec<Line<'s>>,
-        /// The outcome.
+        /// What the cross-check says.
         outcome: Cross<'s>,
     },
 }
@@ -53,11 +53,11 @@ pub enum Cross<'s> {
     /// The area's parts: the heading, the area's line and each part, a part's name in the medium
     /// face over its lines.
     Area {
-        /// The heading.
+        /// The heading above the area.
         heading: Shown<'s>,
-        /// The area.
+        /// The line that names the area.
         area: Shown<'s>,
-        /// The parts.
+        /// Each part's name with the lines under it.
         parts: Vec<(Shown<'s>, Vec<Line<'s>>)>,
     },
 }
@@ -72,9 +72,9 @@ pub struct Field<'s> {
 
 /// One action's block: its name in Title S, then its fields in order.
 pub struct HowBlock<'s> {
-    /// The name.
+    /// The action's name.
     pub name: Shown<'s>,
-    /// The fields.
+    /// The fields under the name.
     pub fields: Vec<Field<'s>>,
 }
 
@@ -82,7 +82,7 @@ pub struct HowBlock<'s> {
 pub struct Table<'s> {
     /// The head line.
     pub head: Vec<Shown<'s>>,
-    /// The rows.
+    /// The rows of cells.
     pub rows: Vec<Vec<Shown<'s>>>,
 }
 
@@ -90,23 +90,23 @@ pub struct Table<'s> {
 pub enum Item<'s> {
     /// A paragraph.
     Para(Shown<'s>),
-    /// A table.
+    /// A table of heads and cells.
     Table(Table<'s>),
 }
 
 /// A construction's section: its heading and its paragraphs and tables.
 pub struct Section<'s> {
-    /// The heading.
+    /// The section's heading.
     pub heading: Shown<'s>,
-    /// The items.
+    /// The paragraphs and tables of the section.
     pub items: Vec<Item<'s>>,
 }
 
 /// A construction: its title and its sections.
 pub struct Construction<'s> {
-    /// The title.
+    /// The construction's title.
     pub title: Shown<'s>,
-    /// The sections.
+    /// The sections of the construction.
     pub sections: Vec<Section<'s>>,
 }
 
@@ -144,7 +144,7 @@ impl PageLook {
 
 /// The How tab's body.
 pub struct HowModel<'s> {
-    /// The parts.
+    /// The blocks and tables the tab draws, in order.
     pub parts: Vec<Part<'s>>,
     /// How it looks.
     pub look: PageLook,

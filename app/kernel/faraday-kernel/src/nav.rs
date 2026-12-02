@@ -102,7 +102,7 @@ pub enum FrameSheet {
     Devices,
     /// The power sheet.
     Power,
-    /// The guide.
+    /// The guide sheet.
     Guide,
     /// The restart sheet.
     Restart,

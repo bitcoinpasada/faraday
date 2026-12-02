@@ -236,9 +236,9 @@ pub enum FileKind {
     KeyWithSecret,
     /// A signed transaction.
     Transaction,
-    /// A sheet.
+    /// A sheet of paper, read as text.
     Sheet,
-    /// A message.
+    /// A message to sign or one that was signed.
     Message,
     /// A key file.
     Key,
@@ -250,7 +250,7 @@ pub enum FileKind {
     Vault,
     /// A file of vault entries.
     Entries,
-    /// An EFI image.
+    /// A bootable EFI image.
     EfiImage,
     /// A KeePass database.
     Kdbx,
@@ -258,7 +258,7 @@ pub enum FileKind {
     KdbxOther,
     /// A PDF document.
     Pdf,
-    /// A seed part.
+    /// A part of a seed that is split over several files.
     SeedPart,
     /// A line that holds a key.
     KeyLine,
@@ -268,7 +268,7 @@ pub enum FileKind {
     Gpg,
     /// A Core wallet file.
     CoreWallet,
-    /// A Krux code.
+    /// A Krux encrypted code.
     KruxCode,
     /// A file of another kind.
     Other,
@@ -409,7 +409,7 @@ pub enum MessageAt {
     /// Receive address `index` of a single-key wallet (`main`'s `Session::sign_message`). The
     /// receive chain only, held by this type: a wallet's change address is signed as `Key`.
     Wallet {
-        /// The wallet.
+        /// The wallet whose address signs.
         wallet: WalletId,
         /// The index of the receive address.
         index: u32,
@@ -562,7 +562,7 @@ pub struct Loaded {
 /// Takes a wallet out of the session.
 pub struct RemoveWallet(pub WalletId);
 
-/// Renames a wallet.
+/// Takes a wallet out of the session.
 pub struct RenameWallet {
     /// The wallet to rename.
     pub wallet: WalletId,
@@ -1169,7 +1169,7 @@ pub struct HeldIsDigest {
 /// Takes a file out of the session.
 pub struct RemoveFile(pub FileId);
 
-/// Renames a file.
+/// Takes a file out of the session.
 pub struct RenameFile {
     /// The file to rename.
     pub file: FileId,
@@ -1200,7 +1200,7 @@ pub struct Release(pub KeyId);
 pub struct ReadAezeed {
     /// The words of the aezeed.
     pub words: SecretText,
-    /// Its passphrase.
+    /// The passphrase the aezeed is encrypted with.
     pub passphrase: SecretText,
 }
 
@@ -1339,9 +1339,9 @@ pub enum Change {
     RemoveKey(RemoveKey),
     /// Takes every key out.
     RemoveAll(RemoveAll),
-    /// Adds a wallet.
+    /// Adds a wallet to the session.
     AddWallet(AddWallet),
-    /// Confirms a wallet.
+    /// Confirms a wallet the session was shown.
     ConfirmWallet(ConfirmWallet),
     /// Adds a kept wallet.
     AddKept(AddKept),
@@ -1349,7 +1349,7 @@ pub enum Change {
     AddLoaded(AddLoaded),
     /// Takes a wallet out.
     RemoveWallet(RemoveWallet),
-    /// Renames a wallet.
+    /// Gives a wallet a new name.
     RenameWallet(RenameWallet),
     /// Marks a wallet checked.
     MarkChecked(MarkChecked),
@@ -1369,13 +1369,13 @@ pub enum Change {
     KefTime(KefTime),
     /// Searches for an address.
     Search(Search),
-    /// Stops the search.
+    /// Stops the address search running.
     StopSearch(StopSearch),
     /// Follows a network.
     Follow(Follow),
     /// Signs a PSBT.
     Sign(Sign),
-    /// Signs a message.
+    /// Signs a message with a key or a wallet's address.
     SignMessage(SignMessage),
     /// Draws random bytes.
     Draw(Draw),
@@ -1397,9 +1397,9 @@ pub enum Change {
     ReadFile(ReadFile),
     /// Checks whether a held file is a digest.
     HeldIsDigest(HeldIsDigest),
-    /// Removes a file.
+    /// Takes a file out of the session.
     RemoveFile(RemoveFile),
-    /// Renames a file.
+    /// Gives a file a new name.
     RenameFile(RenameFile),
     /// Marks a file as written.
     MarkWritten(MarkWritten),
@@ -1407,13 +1407,13 @@ pub enum Change {
     Hold(Hold),
     /// Releases a key.
     Release(Release),
-    /// Reads an aezeed.
+    /// Decrypts an aezeed from its words and passphrase.
     ReadAezeed(ReadAezeed),
     /// Stops reading the aezeed.
     StopAezeed(StopAezeed),
     /// Forgets the aezeed read.
     ForgetAezeed(ForgetAezeed),
-    /// Holds a share.
+    /// Holds one share of a split key.
     HoldShare(HoldShare),
     /// Forgets the set of shares.
     ForgetSet(ForgetSet),

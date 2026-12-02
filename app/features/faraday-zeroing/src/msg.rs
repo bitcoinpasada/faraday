@@ -134,7 +134,7 @@ pub enum Why {
 pub enum Pulled {
     /// A USB stick.
     Stick,
-    /// An SD card.
+    /// The SD card was pulled.
     SdCard,
     /// The desktop's own folder.
     Desktop,

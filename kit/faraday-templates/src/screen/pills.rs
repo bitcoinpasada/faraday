@@ -11,13 +11,13 @@ use faraday_tokens::dims::{MODE_PILL_HEIGHT, MODE_PILL_PAD};
 pub struct StripPill<'s, A> {
     /// The stick's tone, counted from the boot stick's, which is 0.
     pub n: usize,
-    /// The state.
+    /// The stick's state, which sets how its pill is drawn.
     pub state: StickState,
-    /// The long.
+    /// The pill's longest form of words.
     pub long: Shown<'s>,
-    /// The short.
+    /// The pill's shorter form, used when the long one does not fit.
     pub short: Shown<'s>,
-    /// The number.
+    /// The pill's number alone, used when no words fit.
     pub number: Shown<'s>,
     /// A press on it, where the shell's sticks are its own; `Offered::No` for none.
     pub offered: Offered<A>,
@@ -31,16 +31,16 @@ pub enum PillsPlace {
     /// One row in the top app bar, ending at `right` (left of the bar's actions); the bar's
     /// `right` is left of them, by [`bar_room`].
     Bar {
-        /// The right.
+        /// The x where the row of pills ends, left of the bar's actions.
         right: f32,
     },
 }
 
 /// The pills to draw and where.
 pub struct PillsModel<'s, A> {
-    /// The pills.
+    /// The pills, one per stick.
     pub pills: Vec<StripPill<'s, A>>,
-    /// The place.
+    /// Whether the pills stand in a strip or in the top app bar.
     pub place: PillsPlace,
 }
 

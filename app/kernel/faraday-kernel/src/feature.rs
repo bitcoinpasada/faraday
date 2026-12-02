@@ -227,7 +227,7 @@ pub struct Lock {
 pub enum End {
     /// Power the computer off.
     PowerOff,
-    /// Restart the computer.
+    /// Reboots the machine.
     RestartComputer,
     /// Quit the app.
     Quit,

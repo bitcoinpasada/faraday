@@ -17,9 +17,9 @@ pub enum TimeZoneKind<'s, A> {
     },
     /// The zone between a minus and a plus button.
     Steps {
-        /// The minus.
+        /// The press of the minus button.
         minus: Offered<A>,
-        /// The plus.
+        /// The press of the plus button.
         plus: Offered<A>,
     },
 }
@@ -28,7 +28,7 @@ pub enum TimeZoneKind<'s, A> {
 pub struct TimeZoneModel<'s, A> {
     /// The zone as it reads ("UTC+01:00", or that it is not set), made by `present`.
     pub value: Shown<'s>,
-    /// The kind.
+    /// Whether the zone is a row or steppers.
     pub kind: TimeZoneKind<'s, A>,
 }
 

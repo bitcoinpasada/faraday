@@ -15,7 +15,7 @@ use faraday_tokens::dims::{BUTTON_PAD, GAP, ICON_GAP, ICON_GLYPH_BUTTON, LABEL_L
 pub struct ButtonModel<'s, A> {
     /// The text shown.
     pub label: Shown<'s>,
-    /// The style.
+    /// Which Material button the press is drawn as.
     pub style: Style,
     /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,

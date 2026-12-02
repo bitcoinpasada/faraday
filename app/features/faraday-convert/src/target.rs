@@ -21,9 +21,9 @@ pub enum Target {
     Xprv,
     /// The seed's words.
     Words,
-    /// A SeedQR.
+    /// A SeedQR, the digits that encode a seed's words, is written.
     SeedQr,
-    /// A CompactSeedQR.
+    /// A CompactSeedQR, the binary form of a SeedQR, is written.
     CompactSeedQr,
     /// The entropy as hexadecimal.
     HexEntropy,

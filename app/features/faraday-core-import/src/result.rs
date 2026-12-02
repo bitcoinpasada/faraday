@@ -33,7 +33,7 @@ pub enum Faulted {
     NotHeld,
     /// A key appears twice.
     Repeated,
-    /// A key is malformed.
+    /// A key in the wallet file cannot be parsed.
     KeyMalformed,
     /// A key's hash does not match.
     KeyHash,

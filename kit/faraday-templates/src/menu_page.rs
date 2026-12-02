@@ -40,15 +40,15 @@ pub enum Mark {
 /// What a tile shows: its icon, its name, the line under it, whether the line is a warning, its
 /// small tags and what a press does.
 pub struct Face<'s, A> {
-    /// The mark.
+    /// The icon of the tile and where it stands.
     pub mark: Mark,
-    /// The name.
+    /// The tile's name, the first line of its text.
     pub name: Shown<'s>,
     /// The line of text.
     pub line: Shown<'s>,
     /// Whether warn.
     pub warn: bool,
-    /// The tags.
+    /// Small tags shown on the tile.
     pub tags: Vec<Shown<'s>>,
     /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,
@@ -71,11 +71,11 @@ pub enum Body<'s, A> {
 /// The box of what is loaded: a heading, the lead card, the rows, then as many key rows as the
 /// room holds.
 pub struct RowsBox<'s, A> {
-    /// The heading.
+    /// The box's heading, shown over its rows.
     pub heading: Shown<'s>,
     /// The lead, if any.
     pub lead: Option<Content<'s, A>>,
-    /// The rows.
+    /// The session rows the box lists.
     pub rows: Vec<SessionRow<'s, A>>,
     /// Key rows, shown after the rows up to `HOME_BOX_KEYS` and as many as the room holds.
     pub keys: Vec<SessionRow<'s, A>>,
@@ -110,7 +110,7 @@ pub struct MenuPageModel<'s, A: Pressed> {
     /// The page's panes on the wide layout: a session pane beside its tile; none where the page
     /// has no pane.
     pub panes: Option<Panes<'s, A>>,
-    /// The sections.
+    /// The page's own sections, in order.
     pub sections: Vec<Section<'s, A>>,
     /// What stands above the search bar (Home's lead), across the page's width.
     pub above: Option<Content<'s, A>>,
@@ -133,7 +133,7 @@ pub type OwnFn<'s, A> = &'s dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 /// A typed search's results: sections in the place of the page's own, placed as the page is, or
 /// as `panes` where the page has none of its own.
 pub struct Results<'s, A> {
-    /// The sections.
+    /// The sections shown in place of the page's own while a search is typed.
     pub sections: Vec<Section<'s, A>>,
     /// The panes, if any.
     pub panes: Option<Panes<'s, A>>,

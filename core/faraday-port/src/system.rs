@@ -12,9 +12,9 @@ use crate::ask::request;
 /// The operating system the Starter runs on.
 pub enum Os {
     #[default]
-    /// Linux.
+    /// Linux, one of the two systems the Starter runs on.
     Linux,
-    /// Windows.
+    /// Windows, one of the two systems the Starter runs on.
     Windows,
 }
 
@@ -25,7 +25,7 @@ pub struct Computer {
     pub os: Os,
     /// The computer's maker.
     pub maker: Text,
-    /// The model.
+    /// The computer's model name as its firmware reports it.
     pub model: Text,
     /// The product family.
     pub family: Text,
@@ -162,9 +162,9 @@ pub struct Disk {
     pub id: Text,
     /// The disk's device name.
     pub device: Text,
-    /// The vendor.
+    /// The maker of the disk as the system reports it.
     pub vendor: Text,
-    /// The model.
+    /// The disk's model name as the system reports it.
     pub model: Text,
     /// The disk's serial number.
     pub serial: Text,
@@ -204,11 +204,11 @@ pub enum InstallItem {
     App,
     /// The menu entry.
     Menu,
-    /// The icon.
+    /// The Starter icon the install puts in place.
     Icon,
-    /// The uninstall entry.
+    /// The entry that removes the Starter from the system.
     UninstallEntry,
-    /// The settings.
+    /// The Starter settings the install writes.
     Settings,
 }
 
@@ -226,7 +226,7 @@ pub struct Installed {
 pub enum WriteStage {
     /// Writing the image.
     Writing,
-    /// Reading it back.
+    /// The write is reading the stick back to compare it with the image.
     ReadingBack,
     /// Clearing the stick.
     Clearing,
@@ -328,7 +328,7 @@ pub enum FatBoot {
     ClusterSize,
     /// There is no FAT.
     NoFat,
-    /// The FAT is empty.
+    /// The FAT holds no entries.
     EmptyFat,
     /// The FATs are larger than the volume.
     FatsLarger,
@@ -363,15 +363,15 @@ pub enum FatCorrupt {
     FolderLong,
     /// A file's chain is longer than its size.
     FileLonger,
-    /// The root is empty.
+    /// The root folder lists no files.
     EmptyRoot,
     /// A cluster is not written.
     Unwritten,
-    /// A cluster is shared.
+    /// Two files or folders claim the same cluster.
     SharedCluster,
     /// A chain's end is free.
     FreeEnd,
-    /// Hidden entries.
+    /// The stick holds hidden entries.
     HiddenEntries,
 }
 
@@ -410,7 +410,7 @@ pub enum Reason {
     BootOnly,
     /// The disk is too small.
     TooSmall {
-        /// The disk.
+        /// The disk's size in bytes.
         disk: u64,
         /// The image size in bytes.
         image: u64,
@@ -502,9 +502,9 @@ pub enum Reason {
     },
     /// The source could not be read.
     SourceRead(Text),
-    /// The write failed.
+    /// Writing to the disk failed; the text says why.
     WriteFailed(Text),
-    /// The payload changed.
+    /// The image's bytes differ from those first read.
     PayloadChanged,
     /// The image is damaged.
     Damaged(Text),
@@ -575,9 +575,9 @@ pub enum Reason {
     BootFileOther,
     /// The boot file was not judged.
     NotJudged,
-    /// The boot file is unsigned.
+    /// The boot file's signature is missing.
     BootFileUnsigned,
-    /// The boot file is broken.
+    /// The boot file's signature does not verify.
     BootFileBroken,
     /// The boot file could not be read.
     BootFileNotRead,
@@ -585,7 +585,7 @@ pub enum Reason {
     BootFileLayout,
     /// The boot file could not be read; the text says why.
     BootFileRead(Text),
-    /// The boot file changed.
+    /// The boot file's bytes differ from those judged.
     BootFileChanged(Text),
     /// The boot file is too large.
     BootFileLarge(Text),
@@ -620,18 +620,18 @@ pub enum ConcernKind {
     Kvm,
     /// A wireless receiver.
     Receiver,
-    /// A Bolt receiver.
+    /// A Logitech Bolt wireless receiver.
     BoltReceiver,
-    /// A virtual machine.
+    /// The computer is a virtual machine, not a physical one.
     VirtualMachine,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 /// A device the check worries about.
 pub struct Concern {
-    /// The kind.
+    /// What kind of device it is.
     pub kind: ConcernKind,
-    /// The name.
+    /// The device's name as the system reports it.
     pub name: Text,
     /// The identifier.
     pub id: Text,
@@ -665,7 +665,7 @@ pub enum ImageFinding {
 pub struct FoundImage {
     /// The file path.
     pub path: Text,
-    /// The name.
+    /// The image's file name.
     pub name: Text,
     /// The SHA-256 of the compressed image.
     pub xz_sha256: Text,
@@ -738,7 +738,7 @@ pub struct BootSigner {
 pub struct WriteOrder {
     /// Where the image comes from.
     pub source: Source,
-    /// The disk.
+    /// The disk's identifier.
     pub disk: Text,
     /// The disk's device name.
     pub device: Text,
@@ -752,7 +752,7 @@ pub struct WriteOrder {
     pub clear_first: bool,
     /// The boot file to put on the stick.
     pub boot_file: Option<BootFile>,
-    /// The name.
+    /// The name to give the stick, if any.
     pub name: Option<Text>,
 }
 
@@ -765,11 +765,11 @@ pub enum SystemAsk {
     Install,
     /// Uninstall the Starter.
     Uninstall,
-    /// Remove the boot entry.
+    /// Remove the Starter's boot entry from the firmware's list.
     RemoveBootEntry,
-    /// Restart into the firmware.
+    /// Restart the computer into its firmware setup.
     RestartIntoFirmware,
-    /// Restart from a stick.
+    /// Restart the computer from the named stick.
     RestartFromStick {
         /// The disk's device name.
         device: Text,
@@ -782,7 +782,7 @@ pub enum SystemAsk {
     ReadRecoveryKey,
     /// Read the version a stick holds.
     ReadVersion {
-        /// The disk.
+        /// The disk's identifier.
         disk: Text,
         /// The disk's serial number.
         serial: Text,
@@ -795,7 +795,7 @@ pub enum SystemAsk {
     ListBootFiles,
     /// Judge a boot file's signature.
     JudgeBoot {
-        /// The disk.
+        /// The disk's identifier.
         disk: Text,
         /// The disk's serial number.
         serial: Text,
@@ -808,19 +808,19 @@ pub enum SystemAsk {
         /// Where the image comes from.
         source: Source,
     },
-    /// Check a boot file.
+    /// Read a boot file and judge its signature.
     CheckBootFile {
         /// The file path.
         path: Text,
         /// Where the image comes from.
         source: Source,
     },
-    /// Find images.
+    /// Look for image files among the dropped paths.
     FindImages {
         /// The paths dropped on the window.
         dropped: Vec<Text>,
     },
-    /// Check again.
+    /// Run the computer check again.
     CheckAgain,
     /// The desktop adapter makes the Demo's sticks folder, `BOOTSTICK` and `STICK-2`.
     PrepareDemoSticks,
@@ -862,16 +862,16 @@ pub enum SystemAnswer {
     ReadBitLocker(Option<BitLocker>),
     /// The step's result.
     BitLocker {
-        /// The step.
+        /// The outcome of one BitLocker step.
         step: BitLockerStep,
-        /// The result.
+        /// Whether the step succeeded, or why not.
         result: Result<(), Reason>,
     },
     /// The recovery keys, or why not.
     RecoveryKey(Result<Vec<RecoveryKey>, Reason>),
     /// The version a stick holds.
     VersionRead {
-        /// The disk.
+        /// The version found on the stick.
         disk: Text,
         /// The disk's serial number.
         serial: Text,
@@ -882,14 +882,14 @@ pub enum SystemAnswer {
     },
     /// The boot files found.
     BootFiles {
-        /// The folder.
+        /// The boot files found in the folder.
         folder: Text,
         /// Whether the volume holds files.
         files: Vec<Text>,
     },
     /// The boot file's judgement.
     BootJudged {
-        /// The disk.
+        /// The signature judgement of the boot file on the stick.
         disk: Text,
         /// The disk's serial number.
         serial: Text,
@@ -906,10 +906,10 @@ pub enum SystemAnswer {
     BootFileChecked {
         /// The file path.
         path: Text,
-        /// The result.
+        /// Whether the boot file is signed and by whom, or why not.
         result: Result<(BootFile, BootSigner), Reason>,
     },
-    /// The images found.
+    /// The image files found, each with its verdict.
     ImagesFound(Vec<ImageFinding>),
     /// The check was made again.
     CheckedAgain,
@@ -960,7 +960,7 @@ request!(ReadRecoveryKey => Result<Vec<RecoveryKey>, Reason>);
 
 /// The version read ask.
 pub struct ReadVersion {
-    /// The disk.
+    /// The ask to read the version a stick holds.
     pub disk: Text,
     /// The disk's serial number.
     pub serial: Text,
@@ -977,7 +977,7 @@ request!(ListBootFiles => (Text, Vec<Text>));
 
 /// The boot judgement ask.
 pub struct JudgeBoot {
-    /// The disk.
+    /// The ask to judge the signature of the boot file on a stick.
     pub disk: Text,
     /// The disk's serial number.
     pub serial: Text,

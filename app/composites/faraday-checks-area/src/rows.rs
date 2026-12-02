@@ -11,7 +11,7 @@ use crate::Press;
 /// Add a key's own tile, so they are not a choice here and have no variant.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Backup {
-    /// A SeedQR.
+    /// A SeedQR file, the backup form that is a QR code of the seed's words.
     SeedQr,
     /// A codex32 share set.
     Codex32,

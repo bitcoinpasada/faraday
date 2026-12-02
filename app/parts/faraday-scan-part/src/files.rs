@@ -540,6 +540,6 @@ pub fn line_form(c: &Compute, text: &str) -> Option<LineForm> {
 pub enum LineForm {
     /// An extended private key.
     Xprv,
-    /// A hex seed.
+    /// A seed written as hex digits.
     HexSeed,
 }

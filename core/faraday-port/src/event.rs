@@ -135,7 +135,7 @@ pub struct Abilities {
     pub host_files: bool,
     /// Opening a folder, a file or the one fixed address.
     pub opens: bool,
-    /// The camera.
+    /// Whether a camera can be opened.
     pub camera: bool,
     /// False for folders standing for sticks.
     pub names_sticks: bool,
@@ -154,7 +154,7 @@ pub struct Abilities {
 #[derive(Clone, Debug, PartialEq, Eq)]
 /// What the computer says it is.
 pub struct Machine {
-    /// The maker.
+    /// The computer's maker.
     pub maker: Option<Text>,
     /// The product name.
     pub product: Option<Text>,
@@ -269,13 +269,13 @@ pub enum TouchPhase {
 pub enum Key {
     /// A typed character.
     Char(char),
-    /// Backspace.
+    /// The Backspace key: deletes before the cursor.
     Backspace,
-    /// Delete.
+    /// The Delete key: deletes at the cursor.
     Delete,
-    /// Enter.
+    /// The Enter key: confirms or breaks the line.
     Enter,
-    /// Escape.
+    /// The Escape key: cancels or goes back.
     Escape,
     /// Up arrow.
     Up,
@@ -285,21 +285,21 @@ pub enum Key {
     Left,
     /// Right arrow.
     Right,
-    /// Tab.
+    /// The Tab key: moves focus to the next control.
     Tab,
     /// Shift and Tab.
     BackTab,
-    /// Home.
+    /// The Home key: moves to the start.
     Home,
-    /// End.
+    /// The End key: moves to the end.
     End,
-    /// Page up.
+    /// The Page Up key: moves a page up.
     PageUp,
-    /// Page down.
+    /// The Page Down key: moves a page down.
     PageDown,
-    /// Select all.
+    /// The select-all shortcut.
     SelectAll,
-    /// Paste.
+    /// The paste shortcut.
     Paste,
 }
 
@@ -395,15 +395,15 @@ pub enum CameraFact {
     /// A running stream's frame, for the preview and New key's noise.
     /// A frame of a running stream.
     Frame {
-        /// The stream.
+        /// The camera stream this belongs to.
         stream: AskId,
-        /// The frame.
+        /// The frame the stream produced.
         frame: CameraFrame,
     },
     /// A code the adapter's scanner read in this stream.
     /// A code the scanner read.
     Code {
-        /// The stream.
+        /// The camera stream this belongs to.
         stream: AskId,
         /// The code's payload.
         bytes: Bytes,
@@ -411,7 +411,7 @@ pub enum CameraFact {
     /// What one scan pass saw.
     /// What a scan pass saw.
     Seen {
-        /// The stream.
+        /// The camera stream this belongs to.
         stream: AskId,
         /// What the pass saw.
         seen: QrSeen,
@@ -419,7 +419,7 @@ pub enum CameraFact {
     /// The stream ended without being asked to.
     /// The stream ended.
     Ended {
-        /// The stream.
+        /// The camera stream this belongs to.
         stream: AskId,
         /// Why it ended.
         why: camera::Failure,

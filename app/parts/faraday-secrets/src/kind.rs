@@ -64,21 +64,21 @@ pub fn may_be_secret(kind: FileKind) -> bool {
 /// names, and `Wallet` for a wallet file holding a secret.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SecretKind {
-    /// Seed words.
+    /// A BIP-39 mnemonic seed phrase.
     SeedWords,
-    /// A SeedQR.
+    /// A SeedQR, the QR code of a seed phrase.
     SeedQr,
-    /// A compact SeedQR.
+    /// A compact SeedQR, the QR code of the seed phrase's entropy bytes.
     CompactSeedQr,
-    /// A codex32 secret.
+    /// A codex32 master secret (BIP-93).
     Codex32Secret,
-    /// A codex32 share.
+    /// One share of a codex32 split secret.
     Codex32Share,
     /// A SLIP-39 share.
     Slip39Share,
     /// A code whose checksum is wrong.
     BadChecksum,
-    /// An aezeed.
+    /// An aezeed, the Lightning node's seed phrase.
     Aezeed,
     /// A key in wallet import format.
     Wif,
@@ -88,14 +88,14 @@ pub enum SecretKind {
     UrSeed,
     /// A Nostr key.
     Nostr,
-    /// A spend key.
+    /// A silent payments spend key.
     SpendKey,
-    /// A paperkey.
+    /// A paperkey, the printable secret of a GPG key.
     Paperkey,
     /// A TOTP secret.
     Totp,
     /// A file of entries.
     Entries,
-    /// A wallet.
+    /// A wallet file that holds a secret.
     Wallet,
 }

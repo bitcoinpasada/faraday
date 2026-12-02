@@ -205,13 +205,13 @@ impl<R: Root> Addr<R> {
 
 /// A port fact that goes to one feature, not into `Facts` (§2.2).
 pub enum Stream {
-    /// The devices.
+    /// A fact from the devices port.
     Devices(DevicesFact),
-    /// The camera.
+    /// A fact from the camera port.
     Camera(CameraFact),
-    /// The host.
+    /// A fact from the host port.
     Host(HostFact),
-    /// The system.
+    /// A fact from the system port.
     System(SystemFact),
 }
 

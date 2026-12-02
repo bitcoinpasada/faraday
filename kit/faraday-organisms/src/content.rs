@@ -36,7 +36,7 @@ pub struct Content<'s, A>(pub Vec<Block<'s, A>>);
 
 /// One block of a column.
 pub enum Block<'s, A> {
-    /// A heading.
+    /// A heading line.
     Heading(Shown<'s>),
     /// A headline: a dialog's head in Material's headline (headline small, title large on a
     /// small panel), for a feature that says "headline" without naming a type role.
@@ -51,7 +51,7 @@ pub enum Block<'s, A> {
     Fact {
         /// The text shown.
         label: Shown<'s>,
-        /// The value.
+        /// The fact's value.
         value: Shown<'s>,
         /// Whether mono.
         mono: bool,
@@ -94,17 +94,17 @@ pub enum Block<'s, A> {
 /// The bespoke organisms a `Block::Part` holds, one variant per model: every organism a step's
 /// card draws, since a card is content alone (09 §3.3).
 pub enum Organism<'s, A> {
-    /// A worksheet.
+    /// A worksheet of rows to fill in.
     Worksheet(WorksheetModel<'s, A>),
-    /// A dice sheet.
+    /// A sheet for entering dice rolls.
     DiceSheet(DiceSheetModel<'s, A>),
     /// Boxes of string characters.
     StringBoxes(StringBoxesModel<'s, A>),
-    /// A chart.
+    /// A chart of a wallet, its keys and its backup.
     Chart(ChartModel<'s, A>),
-    /// A wallet card.
+    /// A card for one wallet.
     WalletCard(WalletCardModel<'s, A>),
-    /// A board.
+    /// A board of cards.
     Board(BoardModel<'s, A>),
     /// The ways in to a key.
     WaysIn(WaysInModel<'s, A>),

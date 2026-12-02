@@ -46,11 +46,11 @@ impl HeadTone {
 
 /// A sheet's title: its icon and its words.
 pub struct Head<'s> {
-    /// The icon.
+    /// The glyph drawn at the head's start.
     pub icon: Glyph,
-    /// The tone.
+    /// The palette paint the icon is drawn in.
     pub tone: Paint,
-    /// The title.
+    /// The title words beside the icon.
     pub title: Shown<'s>,
 }
 
@@ -74,7 +74,7 @@ pub struct SheetModel<'s, A> {
 pub struct DialogModel<'s, A> {
     /// The sheet's anchor.
     pub sheet: SheetModel<'s, A>,
-    /// The want.
+    /// The dialog's wanted width, clamped between the dialog minimum and maximum.
     pub want: f32,
 }
 
@@ -89,9 +89,9 @@ pub struct SideSheetModel<'s, A> {
     pub close: ButtonModel<'s, A>,
     /// The body text.
     pub body: Content<'s, A>,
-    /// The foot.
+    /// Buttons kept at the side sheet's foot, outside what scrolls.
     pub foot: ButtonsModel<'s, A>,
-    /// The scroll.
+    /// The anchor that keys the scroll of what is above the foot.
     pub scroll: Anchor,
 }
 

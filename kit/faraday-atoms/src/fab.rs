@@ -11,7 +11,7 @@ use faraday_draw::icons::Icon;
 
 /// The floating action button: nothing is drawn where it is not offered.
 pub struct FabModel<'s, A> {
-    /// The icon.
+    /// The glyph drawn on the button.
     pub icon: Icon,
     /// The text shown.
     pub label: Shown<'s>,

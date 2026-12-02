@@ -61,9 +61,9 @@ pub struct Chip<'s, A> {
 /// A step's pick as the pane holds it in place of Your choices: the question, then groups of
 /// rows each under a heading.
 pub struct Pick<'s, A> {
-    /// The question.
+    /// The question the step asks, shown above the groups.
     pub question: Shown<'s>,
-    /// The groups.
+    /// The choices, each group of rows under its heading.
     pub groups: Vec<(Shown<'s>, Vec<RowModel<'s, A>>)>,
 }
 

@@ -30,9 +30,9 @@ pub enum Unread {
 pub enum Secret {
     /// Mnemonic words.
     Words,
-    /// A private key.
+    /// A wallet-import-format private key was pasted.
     PrivateKey,
-    /// A SeedQR.
+    /// A SeedQR, the digits that encode a seed's words, was pasted.
     SeedQr,
     /// A codex32 share.
     Share,

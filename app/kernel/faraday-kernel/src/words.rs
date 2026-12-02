@@ -40,9 +40,9 @@ pub trait Refused: Worded + Public {
 /// kernel may not name the kit.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Drawn {
-    /// Dimmed.
+    /// The refused control is drawn dimmed.
     Dimmed,
-    /// As usual.
+    /// The refused control keeps its usual look.
     AsUsual,
 }
 

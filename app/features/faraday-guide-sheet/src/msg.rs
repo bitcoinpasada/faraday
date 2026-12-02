@@ -84,9 +84,9 @@ pub enum Out {
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// The Guide tab.
+    /// A press on the Guide tab, which shows the guide.
     TabGuide,
-    /// The How tab.
+    /// A press on the How tab, which shows how the app is used.
     TabHow,
     /// The contents list.
     Contents,

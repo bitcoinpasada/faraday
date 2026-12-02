@@ -43,7 +43,7 @@ pub struct Pill {
 
 /// What the pills are worked out from.
 pub struct PillsFor<'a> {
-    /// The sticks that are in.
+    /// The sticks currently plugged in, as the host reports them.
     pub sticks: &'a [StickInfo],
     /// The sticks are folders in a host (`Abilities::names_sticks` is false).
     pub folders: bool,

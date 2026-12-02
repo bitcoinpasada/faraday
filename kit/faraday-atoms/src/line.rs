@@ -71,7 +71,7 @@ pub struct WrapBasis(faraday_draw::text::Font, faraday_draw::Scale, i32);
 
 /// One line of text in a type role and a colour.
 pub struct LineModel<'s> {
-    /// The text.
+    /// The text drawn on the line.
     pub text: Shown<'s>,
     /// The type role.
     pub role: TypeRole,

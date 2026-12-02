@@ -3,7 +3,6 @@
 //! them: `asked`, `changed` and `work`, which open an ask, a change and a job the way the
 //! runtime does, since a test outside the application directories may call `into_parts` (A16).
 
-
 use std::cell::RefCell;
 
 use faraday_atoms::ui::testing::canvas_sized;
@@ -971,7 +970,7 @@ pub enum Kind {
     Change,
     /// The answer to a change.
     Done,
-    /// A job.
+    /// A job the update started.
     Job,
     /// A stop of a job.
     Stop,
@@ -979,7 +978,7 @@ pub enum Kind {
     Then,
     /// A message to the parent.
     Out,
-    /// A note.
+    /// A note the update posted.
     Note,
     /// A withdrawal of notes.
     DropNotes,
@@ -989,19 +988,19 @@ pub enum Kind {
 
 /// What an update returned, by kind, in order.
 pub struct Seen<M, O> {
-    /// The orders.
+    /// The orders to the view the update returned.
     pub orders: Vec<port::Order>,
     /// The requests.
     pub asks: Vec<AskFor<M>>,
-    /// The changes.
+    /// The changes for shared owners the update returned.
     pub changes: Vec<ChangeFor<M>>,
-    /// The jobs.
+    /// The jobs the update started.
     pub jobs: Vec<Job<M>>,
     /// The messages to the same feature.
     pub thens: Vec<M>,
     /// The messages to the parent.
     pub outs: Vec<O>,
-    /// The notes.
+    /// The notes the update posted.
     pub notes: Vec<Note>,
     /// An owner's answers to a change it was given.
     pub dones: Vec<(shared::ChangeId, shared::Done)>,

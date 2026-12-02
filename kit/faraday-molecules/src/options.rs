@@ -22,7 +22,7 @@ pub struct OptionTip<'s, A> {
 /// One option: its name, the line that says what it is, whether it is the chosen one and what a
 /// press on it sends.
 pub struct OptionRow<'s, A> {
-    /// The name.
+    /// The option's name.
     pub name: Shown<'s>,
     /// The line of text.
     pub line: Shown<'s>,
@@ -36,7 +36,7 @@ pub struct OptionRow<'s, A> {
 
 /// A list of options, and the button after it that shows more of them.
 pub struct ChoiceModel<'s, A> {
-    /// The rows.
+    /// The options listed.
     pub rows: Vec<OptionRow<'s, A>>,
     /// The words and press of the button that shows more options, under the last.
     pub more: Option<(Shown<'s>, A)>,

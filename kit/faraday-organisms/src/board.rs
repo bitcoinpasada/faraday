@@ -41,11 +41,11 @@ pub struct FormModel<'s, A> {
 
 /// A chip: a thing of the plan.
 pub struct ChipModel<'s, A> {
-    /// The name.
+    /// The chip's name.
     pub name: Shown<'s>,
     /// Where it is kept, or how many, or what it holds (empty: none).
     pub line: Shown<'s>,
-    /// The tone.
+    /// The colour tone of the chip.
     pub tone: ChipTone,
     /// Picks it up.
     pub press: Option<A>,
@@ -53,7 +53,7 @@ pub struct ChipModel<'s, A> {
     pub off: Option<A>,
     /// Opens its menu.
     pub menu: Option<A>,
-    /// The forms.
+    /// The key forms the chip offers.
     pub forms: Vec<FormModel<'s, A>>,
     /// What a vault holds, said before it is taken off, the Take off button's label and its press.
     pub asks: Option<(Shown<'s>, Shown<'s>, A)>,
@@ -75,7 +75,7 @@ pub struct KeepsModel<'s, A> {
 pub struct ZoneModel<'s, A> {
     /// The text shown.
     pub label: Shown<'s>,
-    /// The chips.
+    /// The chips placed in the box.
     pub chips: Vec<ChipModel<'s, A>>,
     /// What a press on the box does: puts the held chip there.
     pub drop: Option<A>,
@@ -87,7 +87,7 @@ pub struct VaultModel<'s, A> {
     pub head: ChipModel<'s, A>,
     /// "Sealed" and what it was sealed with.
     pub sealed: Shown<'s>,
-    /// The inside.
+    /// The box of chips the vault holds.
     pub inside: ZoneModel<'s, A>,
 }
 
@@ -97,9 +97,9 @@ pub struct StickModel<'s, A> {
     pub label: Shown<'s>,
     /// What a press to remove sends.
     pub remove: Option<A>,
-    /// The vaults.
+    /// The vaults on the stick.
     pub vaults: Vec<VaultModel<'s, A>>,
-    /// The files.
+    /// The box of files on the stick.
     pub files: ZoneModel<'s, A>,
 }
 
@@ -116,17 +116,17 @@ pub enum Fact {
 
 /// A place: its paper and its sticks.
 pub struct PlaceModel<'s, A> {
-    /// The name.
+    /// The place's name.
     pub name: Shown<'s>,
     /// What a press to remove sends.
     pub remove: Option<A>,
-    /// The paper.
+    /// The box for what is kept on paper.
     pub paper: ZoneModel<'s, A>,
-    /// The sticks.
+    /// The sticks kept at the place.
     pub sticks: Vec<StickModel<'s, A>>,
     /// The add stick, if any.
     pub add_stick: Option<(Shown<'s>, A)>,
-    /// The facts.
+    /// What the place can do alone, each with its kind.
     pub facts: Vec<(Shown<'s>, Fact)>,
     /// What the place holds, asked of before it goes.
     pub asks: Option<(Shown<'s>, Shown<'s>, A)>,
@@ -134,11 +134,11 @@ pub struct PlaceModel<'s, A> {
 
 /// The watch-only software's boxes.
 pub struct SoftwareModel<'s, A> {
-    /// The title.
+    /// The software's title.
     pub title: Shown<'s>,
     /// What a press to remove sends.
     pub remove: Option<A>,
-    /// The scanned.
+    /// The box of what was scanned in.
     pub scanned: ZoneModel<'s, A>,
     /// The stick, if any.
     pub stick: Option<ZoneModel<'s, A>>,
@@ -148,7 +148,7 @@ pub struct SoftwareModel<'s, A> {
 pub struct GroupModel<'s, A> {
     /// The head line.
     pub head: Shown<'s>,
-    /// The chips.
+    /// The chips listed under the head.
     pub chips: Vec<ChipModel<'s, A>>,
 }
 
@@ -174,13 +174,13 @@ pub enum SheetRow<'s, A> {
 
 /// What the board has open over its boxes: a chip's menu or a question.
 pub struct SheetModel<'s, A> {
-    /// The title.
+    /// The sheet's title.
     pub title: Shown<'s>,
     /// The line of text.
     pub line: Shown<'s>,
-    /// The rows.
+    /// The rows of the sheet.
     pub rows: Vec<SheetRow<'s, A>>,
-    /// The buttons.
+    /// The buttons at the foot of the sheet.
     pub buttons: Vec<ButtonRow<'s, A>>,
 }
 
@@ -190,7 +190,7 @@ pub struct BoardModel<'s, A> {
     pub buttons: Vec<ButtonRow<'s, A>>,
     /// The sheet's anchor.
     pub sheet: Option<SheetModel<'s, A>>,
-    /// The places.
+    /// The places the board shows.
     pub places: Vec<PlaceModel<'s, A>>,
     /// The add place, if any.
     pub add_place: Option<(Shown<'s>, A)>,

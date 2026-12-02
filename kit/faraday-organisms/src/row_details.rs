@@ -16,7 +16,7 @@ use faraday_tokens::palette::Role;
 pub struct OfferModel<'s, A> {
     /// The text shown.
     pub label: Shown<'s>,
-    /// The icon.
+    /// The offer's icon, if any.
     pub icon: Option<Icon>,
     /// What a press sends.
     pub press: A,
@@ -38,13 +38,13 @@ pub struct FactsModel<'s> {
 
 /// The details of the open row.
 pub struct RowDetailsModel<'s, A> {
-    /// The offers heading.
+    /// The heading over the offers.
     pub offers_heading: Shown<'s>,
-    /// The offers.
+    /// The things the open item offers.
     pub offers: Vec<OfferModel<'s, A>>,
-    /// The facts heading.
+    /// The heading over the facts.
     pub facts_heading: Shown<'s>,
-    /// The facts.
+    /// What is known of the open item, if anything.
     pub facts: Option<FactsModel<'s>>,
     /// Keys the scroll of the card's content.
     pub scroll: Anchor,

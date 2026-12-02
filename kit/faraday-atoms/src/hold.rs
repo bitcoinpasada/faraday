@@ -53,7 +53,7 @@ impl HoldTone {
 pub struct HoldModel<'s, A> {
     /// The text shown.
     pub label: Shown<'s>,
-    /// The tone.
+    /// How the hold is coloured.
     pub tone: HoldTone,
     /// The hold's place in the motion store (K10): the page's anchor and this make its
     /// `Motion::Hold`, which fills it while its press is held.
