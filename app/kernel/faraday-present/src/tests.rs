@@ -156,7 +156,7 @@ impl StepFlow for Two {
         if self.on(CANCEL_NOT_OFFERED) {
             CancelOffer::NotOffered
         } else if self.on(CANCEL_ASKS) {
-            CancelOffer::Ask(Loss("the step's work"))
+            CancelOffer::Ask(Loss::new("test.work", |s| s.flow_loss_keygen_entries))
         } else {
             CancelOffer::Now
         }
@@ -499,16 +499,15 @@ fn a_row_the_flow_cannot_open_is_refused() {
     assert!(!flow.shut(Step::C));
 }
 
-/// Invariant: The Cancel dialog words what a Cancel loses with its own wording, and never shows the loss's raw name.
+/// Invariant: The Cancel dialog words what a Cancel loses in the words its feature gave it, and never shows the loss's name.
 /// Regression: The loss's name was pasted into the dialog's headline.
 /// Owner: app
 #[test]
 fn the_cancel_dialog_words_the_loss() {
     let s = &faraday_strings::EN;
-    let known = crate::flow::cancel_headline(s, Loss("a vault with changes"));
+    let known =
+        crate::flow::cancel_headline(s, Loss::new("test.raw_name", |s| s.flow_loss_vault_changes));
     assert_eq!(known.as_str(), "Cancel and lose a vault with changes?");
-    let other = crate::flow::cancel_headline(s, Loss("test.raw_name"));
-    assert_eq!(other.as_str(), "Cancel this flow?");
 }
 
 /// Invariant: A step flow's heading counts "Step N of M" where the count is known and "Step N" where it is not, and a refusal of the runner is worded and dimmed.

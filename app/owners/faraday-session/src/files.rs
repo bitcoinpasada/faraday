@@ -603,7 +603,7 @@ impl AtLock for Files {
                 .views
                 .iter()
                 .any(|v| may_be_secret(v.kind) || v.secret),
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }

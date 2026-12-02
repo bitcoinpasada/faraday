@@ -206,7 +206,7 @@ impl AtLock for Held {
             kept: false,
             typed: self.parts.is_some() || self.vault.is_some(),
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }
@@ -228,7 +228,7 @@ impl AtLock for MadeParts {
             kept: false,
             typed: self.0.is_some(),
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }

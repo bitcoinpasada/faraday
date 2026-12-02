@@ -14,8 +14,8 @@ use crate::state::MakeWallet;
 use crate::steps::{Answer, Step};
 
 /// The Lock sheet's line for a key made here and not yet kept, and Cancel's question.
-const ENTRIES: Loss = Loss("create.entries");
-const ANSWERS: Loss = Loss("create.answers");
+const ENTRIES: Loss = Loss::new("create.entries", |s| s.flow_loss_create_entries);
+const ANSWERS: Loss = Loss::new("create.answers", |s| s.flow_loss_create_answers);
 
 impl MakeWallet {
     /// The steps a kind lists: Kind, then Quorum for a multisig or Backup form for a single key,

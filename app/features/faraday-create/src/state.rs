@@ -1,5 +1,5 @@
 use faraday_kernel::session::Confirm;
-use faraday_kernel::{AtLock, Flow, Holds, Loss, WalletId};
+use faraday_kernel::{AtLock, Flow, Holds, Loss, Losses, WalletId};
 use faraday_keys::Refusal as KeyRefusal;
 
 use crate::draft::{Draft, Paths};
@@ -8,7 +8,7 @@ use crate::refusal::Refusal;
 use crate::steps::Step;
 
 /// The Lock sheet's line for a creation whose keys are kept nowhere (`main`'s `lock_held`).
-pub(crate) const KEYS_KEPT_NOWHERE: Loss = Loss("create.keys");
+pub(crate) const KEYS_KEPT_NOWHERE: Loss = Loss::new("create.keys", |s| s.flow_loss_key_nowhere);
 
 /// A key being made on the Keys card, for one slot: the words, the passphrase pair and what the
 /// session answered. Every secret of it is the making's, wiped at a lock.
@@ -110,7 +110,7 @@ impl AtLock for MakeWallet {
             kept: false,
             typed,
             session: false,
-            asks_first: self.keys_kept_nowhere().then_some(KEYS_KEPT_NOWHERE),
+            asks_first: Losses::when(self.keys_kept_nowhere(), KEYS_KEPT_NOWHERE),
             holds_idle_off: self.keys_kept_nowhere(),
         }
     }

@@ -19,6 +19,9 @@ use crate::state::Pending;
 use crate::work::Work;
 use crate::{Out, Own, Press, Spend};
 
+/// What Cancel in Spend loses.
+const SPEND: Loss = Loss::new("spend.spend", |s| s.flow_loss_spend);
+
 pub use crate::kind::Step;
 
 /// Why a step or a message is refused.
@@ -96,7 +99,7 @@ impl StepFlow for Spend {
 
     fn cancel(&self) -> CancelOffer {
         if self.open.is_some() {
-            CancelOffer::Ask(Loss("spend.Spend"))
+            CancelOffer::Ask(SPEND)
         } else {
             CancelOffer::Now
         }

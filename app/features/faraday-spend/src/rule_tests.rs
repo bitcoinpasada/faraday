@@ -146,3 +146,81 @@ fn the_part_files_answer_is_dropped_when_the_waiting_file_changed() {
     let (reads, puts) = takes(s.waiting_answered(ticket, Ok(waiting()), &later.ctx()));
     assert_eq!((reads.len(), puts), (0, 1));
 }
+
+/// The unsigned spend of `kit` with its first input stating `extra` more distinct key places
+/// (chain 0, indexes from 5000) under keys of no wallet.
+fn with_more_places(kit: &faraday_testkit::TestWallet, extra: u32) -> Vec<u8> {
+    use faraday_bip::bitcoin::bip32::{ChildNumber, DerivationPath};
+    use faraday_bip::bitcoin::secp256k1::{PublicKey, Scalar, Secp256k1};
+    let secp = Secp256k1::new();
+    let generator = PublicKey::from_slice(&[
+        0x02, 0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87,
+        0x0b, 0x07, 0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16,
+        0xf8, 0x17, 0x98,
+    ])
+    .expect("the generator");
+    let mut psbt = parsed_for(&unsigned(kit).expect("a spend"));
+    let (fp, path) = psbt.inputs[0]
+        .bip32_derivation
+        .values()
+        .next()
+        .map(|(f, p)| (*f, p.clone()))
+        .or_else(|| {
+            psbt.inputs[0]
+                .tap_key_origins
+                .values()
+                .next()
+                .map(|(_, (f, p))| (*f, p.clone()))
+        })
+        .expect("an origin");
+    let parent: Vec<ChildNumber> = path.into_iter().copied().collect();
+    let parent = &parent[..parent.len() - 1];
+    for i in 0..extra {
+        let key = generator
+            .mul_tweak(
+                &secp,
+                &Scalar::from_be_bytes([(i + 1) as u8; 32]).expect("a scalar"),
+            )
+            .expect("a key");
+        let mut p = parent.to_vec();
+        p.push(ChildNumber::from_normal_idx(5000 + i).expect("an index"));
+        psbt.inputs[0]
+            .bip32_derivation
+            .insert(key, (fp, DerivationPath::from(p)));
+    }
+    psbt.serialize()
+}
+
+fn parsed_for(bytes: &[u8]) -> faraday_bip::bitcoin::Psbt {
+    faraday_psbt::Psbt::parse_bytes(faraday_app_test::test_compute(), bytes)
+        .expect("a PSBT")
+        .inner()
+        .clone()
+}
+
+/// Invariant: An input that states more than twenty distinct key places has no wallet read from it, and an input within the cap still finds its wallet.
+/// Regression: A PSBT whose input states thousands of key places makes the device derive a script for each one before the person sees anything, stalling an offline device on a file from the online side.
+/// Owner: app
+#[test]
+fn an_input_with_too_many_key_places_finds_no_wallet() {
+    let kit = &kits()[0];
+    let tv = TestView::demo()
+        .with_key(faraday_testkit::test_seeds()[1])
+        .with_loaded_wallet(kit.clone());
+    let real = crate::held::input_place(&parsed_for(&unsigned(kit).expect("a spend")), 0)
+        .expect("a place")
+        .1
+        .len() as u32;
+    let wallet_of = |extra: u32| {
+        let mut flow = crate::sign_tests::offered_flow(&tv, with_more_places(kit, extra));
+        crate::sign_tests::tap_continue(&mut flow, &tv);
+        let work = &flow.inner().open().expect("opened").work;
+        (work.wallet, work.review_owed(), work.reviewed_now())
+    };
+    // Twenty places in all: still read.
+    assert!(wallet_of(20 - real).0.is_some());
+    // Twenty-one: none is read, so no wallet is found.
+    let (wallet, owed, reviewed) = wallet_of(21 - real);
+    assert!(wallet.is_none());
+    assert!(owed.is_none() && reviewed);
+}

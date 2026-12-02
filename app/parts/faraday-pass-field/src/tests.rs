@@ -202,7 +202,7 @@ fn a_lock_empties_both_texts_and_hide_only_closes_the_eye() {
     let _ = seen(update(&mut s, Msg::Press(Press::Eye), &cx));
     s.at_lock();
     let held = s.holds();
-    assert!(!held.kept && !held.typed && !held.session && held.asks_first.is_none());
+    assert!(!held.kept && !held.typed && !held.session && held.asks_first.is_empty());
     assert!(s.secret().is_empty() && !s.holds_any() && !s.shown() && !s.waits() && !s.on_again());
     assert!(s.read(Which::Again, true, false).revealed().is_none());
 }

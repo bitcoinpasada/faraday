@@ -60,7 +60,7 @@ impl AtLock for Shape {
             kept: false,
             typed: false,
             session: !self.keys.is_empty() || self.cosigner_typed(),
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }
