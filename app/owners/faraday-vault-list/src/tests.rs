@@ -591,7 +591,30 @@ fn a_vault_with_a_drawn_key_file_is_made_only_by_its_hold() {
     ));
     assert!(!state.held_go);
 
-    // A make with a drawn key file that began with no hold: no vault, no key file put.
+    // Enter on the last passphrase box is the same gate: no hold, no draw, no stretch, no ask.
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::KeyMake),
+        &cx,
+    ));
+    state.create.focus = Some(crate::form::Focus::Phrase(0, true));
+    let fx = seen(VaultList::update(
+        &mut state,
+        Msg::Key(faraday_port::event::Key::Enter),
+        &cx,
+    ));
+    assert!(fx.asks.is_empty() && fx.changes.is_empty() && fx.jobs.is_empty() && !state.busy());
+    // A refused hold (no key file drawn) leaves no hold behind.
+    state.held_go = true;
+    state.create.form.as_mut().unwrap().key = crate::form::KeyChoice::None;
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::GoHold),
+        &cx,
+    ));
+    assert!(!state.held_go);
+
+    // A make with a drawn key file that began with no hold (an old state): no vault, no key file put.
     let mut state = making_abc(&view);
     let mut making = state.making.clone().unwrap();
     making.key = true;

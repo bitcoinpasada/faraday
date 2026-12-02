@@ -218,6 +218,7 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
                 state.held_go = true;
                 return go(state);
             }
+            state.held_go = false;
         }
     }
     Effects::none()
@@ -358,7 +359,12 @@ fn after_key(form: &CreateForm, free: Option<u32>) -> Option<(Option<Step>, Prob
 
 /// The press of Create: what this computer has free now is asked, and the refusals run on it.
 fn go(state: &mut State) -> Effects<Msg, Out> {
-    if state.busy() || state.create.form.is_none() {
+    let Some(form) = state.create.form.as_ref() else {
+        return Effects::none();
+    };
+    // One gate for the press, the hold and Enter on the last box: a drawn key file is made only
+    // after its completed hold.
+    if state.busy() || (matches!(form.key, KeyChoice::Make) && !state.held_go) {
         return Effects::none();
     }
     Effects::none().ask(Memory, false, |_, free| Msg::Checked(free))
