@@ -1561,6 +1561,37 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
     });
 }
 
+/// Invariant: While the self-test has failed the frame draws the failed page alone, whatever page the navigation is on: no destination, no sheet and no control but Power off has a hit.
+/// Regression: The product presents the navigation's page and its bar whatever the self-test said, so a failed device still offers every page and every key load.
+/// Owner: app
+#[test]
+fn a_failed_self_test_draws_its_page_alone_over_any_page() {
+    use faraday_app_test::{TestView, hits_of};
+    use faraday_kernel::Feature;
+
+    use crate::{App, Body};
+    let view = TestView::device().with_selftest_failed("aes");
+    let cx = view.ctx();
+    let (app, _) = <App as Feature>::start(&mut faraday_kernel::Carried::empty(), &cx);
+    let (settings, _) =
+        <faraday_settings::Settings as Feature>::start(&mut faraday_kernel::Carried::empty(), &cx);
+    assert_eq!(
+        app.frame().nav().shown(),
+        Page::Device(faraday_device::Page::Home)
+    );
+    faraday_app_test::with_show(|show| {
+        let screen = crate::present::screen(&app, &settings, None, &cx.view, show)
+            .expect("the failed page is drawn");
+        assert!(matches!(screen.body, Body::SelfTestFailed(_)));
+        assert!(screen.over.is_empty());
+        let hits = hits_of((480, 640), |ui| faraday_present::draw(&screen, ui));
+        let off = Press::App(AppPress::Device(faraday_device::Press::Power(
+            faraday_power::Press::PowerOff,
+        )));
+        assert!(!hits.is_empty() && hits.iter().all(|h| h.press == off));
+    });
+}
+
 /// The picture's pixel at (x, y), on a display 1366 wide.
 fn pixel(rgba: &[u8], (x, y): (usize, usize)) -> [u8; 3] {
     let i = (y * 1366 + x) * 4;

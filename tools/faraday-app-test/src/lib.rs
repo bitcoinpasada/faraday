@@ -763,6 +763,13 @@ impl TestView {
         self
     }
 
+    /// The self-test has failed, naming this check: the frame shows its page alone.
+    #[must_use]
+    pub fn with_selftest_failed(mut self, check: &'static str) -> Self {
+        self.facts.selftest = faraday_kernel::SelfTest::Failed(check);
+        self
+    }
+
     /// The samples Practice takes, as the product gives them.
     #[must_use]
     pub fn with_samples(mut self, samples: &'static faraday_kernel::PracticeSamples) -> Self {

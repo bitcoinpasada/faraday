@@ -130,3 +130,26 @@ fn a_public_sample_is_refused_on_mainnet() {
         );
     }
 }
+
+/// Invariant: While the self-test has failed the Demo's frame draws the failed page alone, whatever page the navigation is on: no destination, no sheet, no strip and a single control, the way out.
+/// Regression: The Demo presents the navigation's page and its bar whatever the self-test said, so a failed Demo still offers every page and every key load.
+/// Owner: app
+#[test]
+fn a_failed_self_test_draws_its_page_alone_over_any_page() {
+    use faraday_app_test::hits_of;
+    let view = TestView::device().with_selftest_failed("aes");
+    let cx = view.ctx();
+    let (app, _) = <faraday_online::Online as Feature>::start(&mut Carried::empty(), &cx);
+    let (settings, _) = <faraday_settings::Settings as Feature>::start(&mut Carried::empty(), &cx);
+    faraday_app_test::with_show(|show| {
+        let screen = crate::present::screen(&app, &settings, None, &cx.view, show)
+            .expect("the failed page is drawn");
+        assert!(matches!(
+            screen.body,
+            crate::Body::Online(faraday_online::Body::SelfTestFailed(_))
+        ));
+        assert!(screen.over.is_empty());
+        let hits = hits_of((1024, 600), |ui| faraday_present::draw(&screen, ui));
+        assert!(!hits.is_empty() && hits.iter().all(|h| h.press == hits[0].press));
+    });
+}

@@ -1,4 +1,4 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::menu::MenuLine;
 use faraday_organisms::nav::WaysModel;
 use faraday_organisms::nav::{
@@ -30,7 +30,14 @@ pub(crate) fn screen<'s>(
     view: &View<'s>,
     show: &Show<'s>,
 ) -> Option<ScreenModel<'s, Body<'s>, Over<'s>, Press>> {
-    let shown = app.frame().nav().shown();
+    // A failed self-test draws its page alone (06 §7): whatever the navigation shows, no other
+    // page, sheet or control is drawn, so none has a hit target.
+    let failed = matches!(view.facts.selftest, SelfTest::Failed(_));
+    let shown = if failed {
+        Page::SelfTestFailed
+    } else {
+        app.frame().nav().shown()
+    };
     let (body, page) = match shown {
         Page::Device(page) => (
             Body::Device(Box::new(faraday_device::body(
@@ -73,6 +80,15 @@ pub(crate) fn screen<'s>(
             faraday_power::ANCHORS[0],
         ),
     };
+    if failed {
+        return Some(ScreenModel {
+            page,
+            frame: FrameModel::alone(Shown::plain(show.strings().nav_badge_many)),
+            body,
+            over: Vec::new(),
+            note: None,
+        });
+    }
     let mut over: Vec<(Anchor, Over<'s>)> = faraday_device::over(app.device(), view, show)
         .into_iter()
         .map(|(anchor, sheet)| (anchor, Over::Device(sheet)))

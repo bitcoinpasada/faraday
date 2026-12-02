@@ -6,7 +6,7 @@ use faraday_kernel::{
     AnyChange, Carried, ChangeId, Ctx, Done, Effects, FactsChanged, Feature, Notice, Owner, Public,
     Top, View,
 };
-use faraday_kernel::{Job, JobKind};
+use faraday_kernel::{Job, JobKind, SelfTest};
 use faraday_keys::{Keys, Refusal as KeyRefusal};
 use faraday_port::Failure;
 use faraday_port::ask::Entropy as AskEntropy;
@@ -172,6 +172,11 @@ pub(crate) fn answer(id: ChangeId, done: session::Done) -> Effects<Msg, Out> {
     Effects::none().done(id, Done::Session(done))
 }
 
+/// Whether the self-test has passed: until it has, no key is added.
+fn self_test_passed(cx: &Ctx<'_>) -> bool {
+    matches!(cx.view.facts.selftest, SelfTest::Passed)
+}
+
 /// One change given to the session, answered once on every path (A22).
 fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let AnyChange::Session(change) = change else {
@@ -187,6 +192,20 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         }
         Change::AddChild(_) if state.moving() => {
             answer(id, session::Done::AddChild(Err(KeyRefusal::Moving)))
+        }
+        // No key joins the session before the self-test has passed, whoever sends the change: a
+        // sender that forgets its own check is still refused here.
+        Change::AddKey(_) if !self_test_passed(cx) => {
+            answer(id, session::Done::AddKey(Err(KeyRefusal::SelfTest)))
+        }
+        Change::AddFound(_) if !self_test_passed(cx) => {
+            answer(id, session::Done::AddFound(Err(KeyRefusal::SelfTest)))
+        }
+        Change::AddChild(_) if !self_test_passed(cx) => {
+            answer(id, session::Done::AddChild(Err(KeyRefusal::SelfTest)))
+        }
+        Change::AddLoaded(_) if !self_test_passed(cx) => {
+            answer(id, session::Done::AddLoaded(Err(KeyRefusal::SelfTest)))
         }
         Change::AddWallet(_) if state.moving() => answer(
             id,
