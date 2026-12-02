@@ -14,8 +14,8 @@ use faraday_organisms::row_details::{self, RowDetailsModel};
 use faraday_organisms::session_pane::{self, SessionPaneModel};
 use faraday_tokens::dims::{
     CHOICES_PANE_MAX, CHOICES_PANE_MIN, CHOICES_PANE_SHARE, COLUMN_MAX, FLOW_CARD_MIN, LIST_PANE,
-    MARGIN_WIDE, MENU_TILE_WIDE_MAX, PAD, PAGE_INSET, PANE_TOP_BAR, READING_MENU_W,
-    READING_VISIT_W, SHAPE_L, SHAPE_M, SPACER, SUPPORT_PANE, SUPPORT_PANE_TOP, TOUCH, VISIT_GAP,
+    MARGIN_WIDE, MENU_TILE_WIDE_MAX, PAD, PAGE_INSET, READING_MENU_W, READING_VISIT_W, SHAPE_L,
+    SHAPE_M, SPACER, SUPPORT_PANE, SUPPORT_PANE_TOP, TOUCH, VISIT_GAP,
 };
 use faraday_tokens::elevation::{ELEVATION_FAB, ELEVATION_SHEET};
 use faraday_tokens::motion::MOTION_MEDIUM2;
@@ -639,40 +639,6 @@ fn one_column<A: Pressed>(
         Left::Own => 0.0,
     };
     above + tile(ui, (x0 + ox, y + above, w))
-}
-
-/// Draws the body alone in the place of a flow's card (a typed search's results): no This
-/// session beside it. `body` draws from `(x, y)`, `w` wide, and returns its height; the tile
-/// stands raised and padded, from the pair's left edge to its right if the room holds the pair,
-/// else margin to margin, and scrolls whole in `scroll` within an area `cw` wide from `x0`, `h`
-/// tall. Returns the content's height.
-pub fn draw_alone<A: Pressed>(
-    ui: &mut Ui<'_, A>,
-    scroll: Anchor,
-    (x0, cw, h): (f32, f32, f32),
-    guide: bool,
-    body: impl Fn(&mut Ui<'_, A>, (f32, f32), f32) -> f32,
-) -> f32 {
-    let (cx, w) = pair_by(cw, guide).map_or_else(
-        || detail_alone(cw),
-        |p| {
-            let left = p.pane_x - PAD;
-            (left, p.card_x + p.card_w + PAD - left)
-        },
-    );
-    let top = PANE_TOP_BAR;
-    let inner = |ui: &mut Ui<'_, A>, x: f32, y: f32| {
-        body(ui, (x + PAD, y + PAD), w - 2.0 * PAD) + 2.0 * PAD
-    };
-    let tile_h = ui.measured(|ui| inner(ui, 0.0, 0.0));
-    let clip = ui.rect(x0, 0.0, cw, h);
-    let content = top + tile_h + MARGIN_WIDE;
-    ui.region(Region::new(scroll, clip), |ui| {
-        tile_surface(ui, (x0 + cx, top, w, tile_h));
-        inner(ui, x0 + cx, top);
-        content - h
-    });
-    content
 }
 
 /// How a change of page looks under the Motion setting.

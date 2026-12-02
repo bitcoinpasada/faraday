@@ -88,8 +88,7 @@ page that does not stack is measured as a pair.
 `draw` and `draw_with` draw the panes placed: stacked, side by side, or the pane above the tile in
 the menu page's one column; the session pane through its organism, the page's own pane, an open
 row's details in the tile's place (both panes the window's height) and Guide's pane through
-`Parts`. `draw_alone` draws a typed search's results with no pane beside them, raised and padded
-in the pair's place (a search typed in a flow, every height at level 1: F331 point 6 on `main`).
+`Parts`. A typed search's results stand in the tile beside the page's pane: every menu page declares its panes.
 What fills the tile is the page's (`docs/MENU-PAGE.md` on `main`, the menu-page template).
 
 Where the page stood comes back as `Laid::Placed` (`Stacked`, `Beside` or `OneColumn`) for the
