@@ -34,7 +34,7 @@ fn files(dir: &Path, base: &Path, out: &mut Vec<String>) {
 }
 
 /// What this build makes of one file, in the lines of `outcomes.txt` (without its `slot` lines,
-/// which are the key file's keys placed by the wallet creator, not read here).
+/// which are the key file's keys placed by the wallet creator: `faraday-create`'s tests hold them).
 fn outcome(rel: &str) -> String {
     let c = test_compute();
     let bytes = std::fs::read(root().join(rel)).expect("file");

@@ -25,37 +25,65 @@ fn wallet(path: &str) -> (String, String) {
     read(path).unwrap_or_else(|why| panic!("{path} was refused: {why}"))
 }
 
-/// Invariant: A multisig wallet Coldcard's own test data holds in three forms (its setup file, its descriptor and Electrum's wallet file) reads as one wallet, with one first address, for each of the three script kinds.
-/// Regression: One of the forms is read with another script, another key order or another derivation, so the same wallet is shown as two.
+/// Coldcard's own descriptor for a wallet, as Faraday writes a wallet: without its checksum, and
+/// with the receive and change chains in one `<0;1>`.
+fn as_written(desc: &str) -> String {
+    let body = desc.trim().split('#').next().unwrap_or_default();
+    body.replace("/0/*", "/<0;1>/*")
+}
+
+/// Invariant: A multisig wallet Coldcard's own test data holds in three forms (its setup file, its descriptor and Electrum's wallet file) reads as the descriptor Coldcard wrote for it, for each of the three script kinds.
+/// Regression: One of the forms is read with another script, another key order or another derivation, so the same wallet is shown as two or as a wallet Coldcard does not describe.
 /// Owner: domain
 #[test]
-fn coldcards_three_forms_of_a_multisig_wallet_read_as_one() {
+fn coldcards_three_forms_of_a_multisig_wallet_read_as_the_descriptor_coldcard_wrote() {
     for kind in ["p2sh", "p2sh-p2wsh", "p2wsh"] {
-        let export = wallet(&format!("{CC}/export-{kind}-myself.txt"));
-        let desc = wallet(&format!("{CC}/desc-{kind}-myself.txt"));
-        let electrum = wallet(&format!("{CC}/el-{kind}-myself.json"));
-        assert!(!export.1.is_empty(), "{kind}: no first address");
-        assert_eq!(export, desc, "{kind}: setup file and descriptor");
-        assert_eq!(export, electrum, "{kind}: setup file and Electrum file");
+        let want = as_written(&tools_vector(&format!("{CC}/desc-{kind}-myself.txt")));
+        for form in [
+            format!("{CC}/export-{kind}-myself.txt"),
+            format!("{CC}/desc-{kind}-myself.txt"),
+            format!("{CC}/el-{kind}-myself.json"),
+        ] {
+            let (text, first) = wallet(&form);
+            assert_eq!(text, want, "{form}");
+            assert!(!first.is_empty(), "{form}: no first address");
+        }
     }
 }
 
-/// Invariant: Caravan's wallet configuration and Coldcard's setup file written for Caravan's tests, of one script kind and network, read as the same wallet.
-/// Regression: Caravan's configuration is read at the wrong network or script, so its wallet differs from the one its Coldcard file describes.
+/// Invariant: Caravan's wallet configuration reads as a sortedmulti wallet of the script kind and network it names, over each cosigner's key under that cosigner's fingerprint and path.
+/// Regression: Caravan's configuration is read at the wrong network or script, or a cosigner's fingerprint or path is dropped or taken from another cosigner.
 /// Owner: domain
 #[test]
-fn a_caravan_configuration_is_the_wallet_its_coldcard_file_describes() {
-    for (name, short) in [
-        ("P2SH", "p2sh"),
-        ("P2SH-P2WSH", "p2sh-p2wsh"),
-        ("P2WSH", "p2wsh"),
-    ] {
-        for (net, letter) in [("MAINNET", "m"), ("TESTNET", "t")] {
-            let caravan = wallet(&format!(
-                "{CARAVAN}/caravan/bitcoin-2-of-2-{name}_{net}.json"
-            ));
-            let coldcard = wallet(&format!("{CARAVAN}/coldcard/wc-{short}_{letter}.txt"));
-            assert_eq!(caravan, coldcard, "{name} {net}");
+fn a_caravan_configuration_is_the_wallet_it_names() {
+    for name in ["P2SH", "P2SH-P2WSH", "P2WSH"] {
+        for net in ["MAINNET", "TESTNET"] {
+            let path = format!("{CARAVAN}/caravan/bitcoin-2-of-2-{name}_{net}.json");
+            let file: serde_json::Value = serde_json::from_str(&tools_vector(&path)).expect("json");
+            let (text, first) = wallet(&path);
+            let (open, close) = match name {
+                "P2SH" => ("sh(sortedmulti(", "))"),
+                "P2SH-P2WSH" => ("sh(wsh(sortedmulti(", ")))"),
+                _ => ("wsh(sortedmulti(", "))"),
+            };
+            let quorum = file["quorum"]["requiredSigners"].as_u64().expect("quorum");
+            assert!(
+                text.starts_with(&format!("{open}{quorum},")) && text.ends_with(close),
+                "{path}: {text}"
+            );
+            let keys = file["extendedPublicKeys"].as_array().expect("keys");
+            assert_eq!(keys.len(), 2, "{path}");
+            for k in keys {
+                let origin = k["bip32Path"].as_str().expect("path").replacen("m", "", 1);
+                let origin = origin.replace('\'', "h");
+                let want = format!(
+                    "[{}{origin}]{}",
+                    k["xfp"].as_str().expect("xfp"),
+                    k["xpub"].as_str().expect("xpub")
+                );
+                assert!(text.contains(&want), "{path}: {want} not in {text}");
+            }
+            assert!(!first.is_empty(), "{path}: no first address");
         }
     }
 }
@@ -82,9 +110,16 @@ fn keys_and_settings_are_refused_and_the_wallets_around_them_are_read() {
     for file in [
         "wallet-files/coldcard/docs/sample-electrum-wallets/electrum-2-of-4.json",
         "wallet-files/coldcard/docs/sample-electrum-wallets/electrum-single.json",
+    ] {
+        let _ = wallet(file);
+    }
+    // A generic export reads as its BIP-84 account, at the first address Coldcard derived.
+    for file in [
         "wallet-files/coldcard/testing/data/coldcard-export.json",
         "wallet-files/liana/liana-gui/test_assets/coldcard-export.json",
     ] {
-        let _ = wallet(file);
+        let export: serde_json::Value = serde_json::from_str(&tools_vector(file)).expect("json");
+        let want = export["bip84"]["first"].as_str().expect("bip84 first");
+        assert_eq!(wallet(file).1, want, "{file}");
     }
 }

@@ -37,6 +37,10 @@ fn the_bip44_and_bip48_accounts_are_the_ones_bitcoin_core_derives() {
     let legacy = m.account_xpub(&c, ScriptType::Legacy, 0).unwrap();
     assert_eq!(legacy.xpub_string().as_str(), text(&v["bip44"], "xpub"));
     assert_eq!(
+        legacy.path().to_string().replace('\'', "h"),
+        text(&v["bip44"], "origin")
+    );
+    assert_eq!(
         legacy.address(false, 0).unwrap().to_string(),
         text(&v["bip44"], "receive")
     );
@@ -48,6 +52,10 @@ fn the_bip44_and_bip48_accounts_are_the_ones_bitcoin_core_derives() {
         .multisig_account_xpub(&c, MultisigScriptType::NativeSegwit, 0)
         .unwrap();
     assert_eq!(multi.xpub().to_string(), text(&v["bip48"], "xpub"));
+    assert_eq!(
+        multi.path().to_string().replace('\'', "h"),
+        text(&v["bip48"], "origin")
+    );
 }
 
 /// Invariant: Three BIP-48 cosigners' keys and fingerprints, and the BIP-84 change address at index 7, are the ones btclib and Bitcoin Core's reference bech32 give for the same phrases.
@@ -65,6 +73,7 @@ fn the_cosigner_keys_and_a_change_address_are_those_other_implementations_give()
     );
     let cosigners = v["cosigners"].as_array().expect("cosigners");
     assert_eq!(cosigners.len(), 3);
+    let mut keys = Vec::new();
     for cosigner in cosigners {
         let k = master(text(cosigner, "phrase"));
         let x = k
@@ -75,5 +84,16 @@ fn the_cosigner_keys_and_a_change_address_are_those_other_implementations_give()
             text(cosigner, "fingerprint")
         );
         assert_eq!(x.xpub().to_string(), text(cosigner, "xpub"));
+        keys.push(format!(
+            "[{}/{}]{}/<0;1>/*",
+            x.master_fingerprint(),
+            x.path().to_string().replace('\'', "h"),
+            x.xpub()
+        ));
     }
+    // The three keys, at their origins, are the wallet the Compare is held to.
+    assert_eq!(
+        format!("wsh(sortedmulti(2,{}))", keys.join(",")),
+        text(&v, "wallet").split('#').next().unwrap()
+    );
 }
