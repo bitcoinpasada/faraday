@@ -662,7 +662,7 @@ changed = []
 main = "tools/costs-lint"
 fate = "copy"
 next = ["tools/costs-lint"]
-changed = []
+changed = ["`Cargo.toml`: `main`'s with `[package.metadata.faraday] layer = \"tool\"`; `src/walk.rs`: `SHIPPED_DIRS` (`core`, `kit`, `app`, `runtime`, `adapters`, `roots`) replace the walk of `core/` and `faraday/`; `src/main.rs`: rule 2 refuses either `Compute` constructor in a shipped crate's non-test source but at the three places of `MINTS` (the work counter's own, `Runtime::new`, the pool's `lane`; 09 5.2), the scan of every `faraday/` file for `unchecked` and the manifest check go (tests and tools may mint, 01 R2; the feature in the normal graph is `lint-keys-tests`), the one token field is the runtime's `Runtime.compute`, `counter_itself` has the crypto crate's alone; `src/inventory.rs`: the app's call sites are those of the crates under `app/` (`is_app`); `src/secret_types.rs`: the scopes are core, kit, app and runtime (and the disk, storage, scanner and grant adapters for types), without test modules, the Starter's crates and the derive crate, and the allowed types are at their next files; `src/selftest.rs`: its fixture tree in next's directories"]
 
 [[module]]
 main = "tools/fontbake"
@@ -674,13 +674,13 @@ changed = []
 main = "tools/op-cost"
 fate = "copy"
 next = ["tools/op-cost"]
-changed = []
+changed = ["`Cargo.toml`: next's edges (09 8: no `faraday-core`), `layer = \"tool\"`; `src/main.rs`: `#![expect(clippy::disallowed_methods, clippy::disallowed_types)]` for a measurement that calls the domain functions with a token that counts nothing, and the operation `classify-short-lines-32kib` is not carried (`faraday_core::wallet::classify_read` is not in `faraday-intake` yet, 10 9.2), so the table has seven operations"]
 
 [[module]]
 main = "tools/crosscheck"
 fate = "copy"
 next = ["tools/crosscheck"]
-changed = []
+changed = ["`Cargo.toml`: the crates at `core/`, `faraday-core` out and `faraday-draw` in for the picture requests (09 8, 10 9.1), `layer = \"tool\"`; `src/main.rs`: `#![expect(clippy::disallowed_methods, clippy::disallowed_types)]` (the server calls the domain functions with a token that counts nothing); `src/hash.rs`: `file` through `faraday_crypto::sha256_whole`; `src/seedqr.rs`: the pictures through `faraday_draw::picture::labelled_png`; `src/tx.rs`: `decode` answers an error until `faraday-psbt` has the Decode view (10 9.1); `core_wallet.rs`, `lightning.rs`: `SecretText` from `faraday_text::secret`; `stamp.py`: the crates at `core/`, the interop vectors at `tools/vectors/interop`; `area_import.py`: the same path; `facts.py`: crates and files are looked for in the shipped directories; `judges.py`, `run.sh`: `tools/sb-ovmf-check.py`; `test_harness.py`: `core/faraday-keys`; the areas' `faraday` attributes and the README name `faraday_crypto::sha256_whole`, `faraday_draw::picture` and the Decode view"]
 
 [[module]]
 main = "tools/vectors"
@@ -838,7 +838,7 @@ changed = ["the entry reads the `**Open:**` line of a Spec and takes no `**Statu
 main = "tools/fuzz-common.sh"
 fate = "copy"
 next = ["tools/fuzz-common.sh"]
-changed = []
+changed = ["the second fuzz workspace is `fuzz/faraday`"]
 
 [[module]]
 main = "tools/fuzz-corpus-export.sh"
@@ -856,13 +856,13 @@ changed = []
 main = "tools/fuzz-plan.py"
 fate = "copy"
 next = ["tools/fuzz-plan.py"]
-changed = []
+changed = ["the second fuzz workspace is `fuzz/faraday` (its files and the target pattern)"]
 
 [[module]]
 main = "tools/fuzz-release.sh"
 fate = "copy"
 next = ["tools/fuzz-release.sh"]
-changed = []
+changed = ["the second fuzz workspace is `fuzz/faraday`"]
 
 [[module]]
 main = "tools/image-metadata.py"
@@ -886,7 +886,7 @@ changed = []
 main = "tools/lint-builds.py"
 fate = "copy"
 next = ["tools/lint-builds.py"]
-changed = []
+changed = ["`faraday/builds.toml` is `build/builds.toml`, `faraday/image/` is `build/image/`"]
 
 [[module]]
 main = "tools/lint-crosscheck.sh"
@@ -904,7 +904,7 @@ changed = ["rules 1, 2 and 5 as 08 4.6 says: the headers of 4.1 (a Record has St
 main = "tools/lint-fuzz-parsers.py"
 fate = "copy"
 next = ["tools/lint-fuzz-parsers.py"]
-changed = []
+changed = ["the folders are `fuzz` and `fuzz/faraday`; a folder with no `Cargo.toml` is skipped (next has the corpora before the crates)"]
 
 [[module]]
 main = "tools/lint-guide.allow"
@@ -994,7 +994,7 @@ changed = []
 main = "tools/vet-refresh.py"
 fate = "copy"
 next = ["tools/vet-refresh.py"]
-changed = []
+changed = ["the fuzz workspace is `fuzz/faraday/Cargo.toml`"]
 
 [[module]]
 main = "tools/warm-compile.sh"
@@ -3333,7 +3333,7 @@ changed = ["rewritten by `tools/lint-tokens.sh --write` over next's files (the b
 main = "tools/op-cost.counts"
 fate = "copy"
 next = ["tools/op-cost.counts"]
-changed = []
+changed = ["the line of `classify-short-lines-32kib` is not carried (see `tools/op-cost`)"]
 
 [[module]]
 main = "tools/touch-targets.counts"
@@ -3345,7 +3345,7 @@ contract = "07 §5.2: next's counts file starts empty"
 main = "tools/test_lint_all.py"
 fate = "copy"
 next = ["tools/tests/test_lint_all.py"]
-changed = []
+changed = ["at `tools/tests/`: it loads `tools/lint-all.py` from the parent folder, and the recipe test reads next's `lint` and `lint-carried` recipes"]
 
 [[module]]
 main = "tools/leak-entries.toml"

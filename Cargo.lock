@@ -457,7 +457,12 @@ checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
 name = "costs-lint"
-version = "0.0.0"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "cpubits"
@@ -1110,8 +1115,9 @@ dependencies = [
 
 [[package]]
 name = "faraday-crosscheck"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
+ "bitcoin",
  "faraday-bip",
  "faraday-codec",
  "faraday-core-wallet",
@@ -1127,6 +1133,7 @@ dependencies = [
  "faraday-sqlite",
  "faraday-text",
  "faraday-vault",
+ "serde_json",
 ]
 
 [[package]]
@@ -3778,7 +3785,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "op-cost"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "faraday-bip",
  "faraday-codec",

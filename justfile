@@ -34,6 +34,12 @@ lint:
     bash tools/lint-tokens.sh
     bash tools/lint-themes.sh
     bash tools/lint-tree.sh
+    # Each fuzz crate's README table lists exactly its targets.
+    python3 -I -B tools/lint-fuzz-parsers.py
+    # The named costly operations, each run once under valgrind (F238); needs valgrind.
+    python3 -I -B tools/op-cost.py
+    # Each cross-check area's facts are stated, their paths resolve, and the README's table is what they say.
+    python3 -I -B tools/crosscheck/facts.py check
     just lint-tests
 
 # The lints' own tests: each rule refused on a fixture tree.
@@ -54,3 +60,20 @@ lint-carried:
     bash tools/lint-strings.sh
     python3 -I -B tools/lint-guide.py
     python3 -I -B tools/lint-docs.py
+    cargo run -q --locked -p costs-lint
+    python3 -I -B tools/lint-upstream.py
+    python3 -I -B tools/lint-builds.py
+    python3 -I -B tools/crosscheck/judges.py harness
+
+# Before a release, after the cross-check's fresh run (F197): the crypto has not changed since it ran.
+lint-release:
+    bash tools/lint-crosscheck.sh
+
+# Every lint of `lint`, each to the end (tools/lint-all.py); `lint-all.py lint-carried` runs the carried ones.
+lint-all:
+    python3 -I -B tools/lint-all.py
+
+# Fetch the audit sets supply-chain/config.toml imports, write them to imports.lock and drop the exemptions
+# they now cover (F71); online, run when chosen (tools/vet-refresh.py).
+vet-refresh:
+    python3 tools/vet-refresh.py

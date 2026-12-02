@@ -1,26 +1,48 @@
 [package]
 name = "faraday-crosscheck"
-version = "0.0.0"
+version = "0.1.0"
+description = "Answers the crypto cross-check's requests with Faraday's own code; test-only, never shipped (F79, docs/CROSSCHECK.md §10)"
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 publish = false
+
+[[bin]]
+name = "faraday-crosscheck"
+path = "src/main.rs"
 
 [dependencies]
 faraday-bip = { path = "../../core/faraday-bip" }
 faraday-entropy = { path = "../../core/faraday-entropy" }
-faraday-codec = { path = "../../core/faraday-codec" }
+# SeedQR and the QR encoder, and the reader (rqrr) that reads the codes
+# the area draws.
+faraday-codec = { path = "../../core/faraday-codec", features = ["decode"] }
+# BBQr and the numbered text parts.
 faraday-qr = { path = "../../core/faraday-qr" }
 faraday-psbt = { path = "../../core/faraday-psbt" }
+# Another wallet's file read as a wallet, as every screen that takes one
+# reads it (`wallet::read_wallet`).
 faraday-intake = { path = "../../core/faraday-intake" }
 faraday-keys = { path = "../../core/faraday-keys" }
 faraday-vault = { path = "../../core/faraday-vault" }
+# Krux's encrypted code (KEF), sealed and opened.
 faraday-kef = { path = "../../core/faraday-kef" }
+# The SQLite reader, read against Python's `sqlite3`.
 faraday-sqlite = { path = "../../core/faraday-sqlite" }
-faraday-core-wallet = { path = "../../core/faraday-core-wallet" }
+faraday-core-wallet = { path = "../../core/faraday-core-wallet", features = ["crosscheck"] }
+# OpenTimestamps proofs read and walked against a block header.
 faraday-ots = { path = "../../core/faraday-ots" }
+# The wiping text the vault crate holds its entries in.
 faraday-text = { path = "../../core/faraday-text" }
-faraday-crypto = { path = "../../core/faraday-crypto" }
+# The labelled picture a SeedQR is written as (the picture requests alone, section 10 9.1).
 faraday-draw = { path = "../../kit/faraday-draw" }
+# The token that counts nothing (docs/COMPUTE.md §3): this command is a
+# test, and `tools/lint-keys-tests.sh` keeps the feature out of every
+# shipped binary.
+faraday-crypto = { path = "../../core/faraday-crypto", features = ["unchecked"] }
+bitcoin.workspace = true
+serde_json = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true
