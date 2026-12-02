@@ -610,9 +610,10 @@ fn glided<A: Pressed>(ui: &mut Ui<'_, A>, at: (f32, f32, f32, f32)) -> (f32, f32
     let to = ui.rect(at.0, at.1, at.2, at.3);
     let r = ui.glide_rect(id, to, STEP_MS);
     let f = ui.f;
+    // `Ui::rect` puts the page's offset on the box and the drawing puts it on again.
     (
-        r.x as f32 / f,
-        r.y as f32 / f,
+        r.x as f32 / f - ui.ox,
+        (r.y - ui.oy_px) as f32 / f - ui.oy,
         r.w as f32 / f,
         r.h as f32 / f,
     )

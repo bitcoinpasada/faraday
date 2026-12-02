@@ -20,7 +20,7 @@ A page or a flow gives one `Panes<'s, A>` in its model, filled by its `present`:
 
 | Field | What it says |
 |---|---|
-| `left` | what stands at the left: the session pane (`Left::Session`, holding the session pane organism's model in the page's mode, which the container draws), or a pane the page draws itself at the place it is given (`Left::Own`: Your choices, Explore's and Lightning's keys, Check an address' scanner frame) |
+| `left` | what stands at the left: the session pane (`Left::Session`, which holds no model: the session owner presents the pane, the product frame fills it into the page's `MenuPageModel` through the composites' `fill_session` in the page's own press, and the container draws it in the page's mode), or a pane the page draws itself at the place it is given (`Left::Own`: Your choices, Explore's and Lightning's keys, Check an address' scanner frame) |
 | `tile` | the width rule of what stands at its right: `Tile::Card`, a flow's step card, up to `COLUMN_MAX`; `Tile::Fill`, the room in two columns or more, up to `MENU_TILE_WIDE_MAX` (Tools and Check); `Tile::Detail`, a detail beside a list pane: the pane at the left margin, the detail to the right margin, none where the room holds less than both (List and detail); `Tile::Equal`, two columns as wide as each other a `VISIT_GAP` apart, in `READING_VISIT_W` between two `PAGE_INSET`s, centred in the room, none under the pair's least (Files) |
 | `stacks` | whether the tile stands under This session's card where the window has the height |
 | `narrow` | what a room too narrow for the pair gets: `Narrow::PaneAtRight` (a flow: the card, then its pane at the right) or `Narrow::OneColumn` (no pair) |
