@@ -61,16 +61,19 @@ pub struct Fixtures {
 }
 
 impl Fixtures {
+    /// Fixtures for the device product.
     #[must_use]
     pub fn device(kit: &Path) -> Self {
         Fixtures::new(Product::Device, kit)
     }
 
+    /// Fixtures for Faraday Demo.
     #[must_use]
     pub fn demo(kit: &Path) -> Self {
         Fixtures::new(Product::Demo, kit)
     }
 
+    /// Fixtures for the Starter.
     #[must_use]
     pub fn starter(kit: &Path) -> Self {
         Fixtures::new(Product::Starter, kit)
@@ -581,6 +584,7 @@ impl Adapters for Fixtures {
 pub enum Scripted {
     /// A press and its release at the point.
     Touch(Point),
+    /// A press of the key.
     Key(Key),
     /// Typed, one key a character.
     Text(Text),

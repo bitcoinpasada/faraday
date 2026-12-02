@@ -964,27 +964,45 @@ pub use faraday_testkit::test_seeds;
 /// The kind of one effect, for the order an update returned them in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
+    /// An order to an adapter.
     Order,
+    /// A request to an adapter.
     Ask,
+    /// A change for a shared owner.
     Change,
+    /// The answer to a change.
     Done,
+    /// A job.
     Job,
+    /// A stop of a job.
     Stop,
+    /// A message to the same feature.
     Then,
+    /// A message to the parent.
     Out,
+    /// A note.
     Note,
+    /// A withdrawal of notes.
     DropNotes,
+    /// An order to the view.
     View,
 }
 
 /// What an update returned, by kind, in order.
 pub struct Seen<M, O> {
+    /// The orders.
     pub orders: Vec<port::Order>,
+    /// The requests.
     pub asks: Vec<AskFor<M>>,
+    /// The changes.
     pub changes: Vec<ChangeFor<M>>,
+    /// The jobs.
     pub jobs: Vec<Job<M>>,
+    /// The messages to the same feature.
     pub thens: Vec<M>,
+    /// The messages to the parent.
     pub outs: Vec<O>,
+    /// The notes.
     pub notes: Vec<Note>,
     /// An owner's answers to a change it was given.
     pub dones: Vec<(shared::ChangeId, shared::Done)>,
@@ -1006,6 +1024,7 @@ pub fn left<F: faraday_kernel::StepFlow>(flow: &mut F, cx: &Ctx<'_>) -> faraday_
     fx
 }
 
+/// Sorts the effects an update returned by kind.
 #[must_use]
 pub fn seen<M: Message, O: Message>(fx: Effects<M, O>) -> Seen<M, O> {
     let mut seen = Seen {

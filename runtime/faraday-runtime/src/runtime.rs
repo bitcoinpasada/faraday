@@ -16,6 +16,7 @@ use crate::pool::Pool;
 use crate::queue::{Part, Queue};
 use crate::root::{Addr, OwnerState, Root};
 
+/// The runtime of a product.
 pub struct Runtime<R: Root> {
     pub(crate) root: R,
     pub(crate) waker: Arc<dyn port::Waker>,
@@ -94,6 +95,7 @@ impl<R: Root> Built<R> {
 }
 
 impl<R: Root> Runtime<R> {
+    /// Makes a runtime for the product, with the waker and the workers.
     pub fn new(root: R, waker: Arc<dyn port::Waker>, workers: Workers) -> Self {
         #[expect(
             clippy::disallowed_methods,
@@ -203,17 +205,25 @@ fn no_progress(_done: u32, _of: u32) {}
 /// Closed: the Starter's scope is not built. Ended: the process is over.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Phase {
+    /// The scope is starting.
     Starting,
+    /// The scope is running.
     Running,
+    /// The scope is locking.
     Locking,
+    /// The scope is ending.
     Ending,
+    /// The scope is closed.
     Closed,
+    /// The process is over.
     Ended,
 }
 
 /// `Inline`: the tour root and runtime tests (§5.1).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Workers {
+    /// Jobs run on threads.
     Threads,
+    /// Jobs run inline.
     Inline,
 }

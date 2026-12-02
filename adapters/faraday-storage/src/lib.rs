@@ -84,15 +84,25 @@ pub trait Sticks: Send {
     fn problems(&mut self) -> Vec<(StickId, bool)> {
         Vec::new()
     }
+    /// Reads a file.
     fn read(&mut self, ask: storage::Read) -> Result<Bytes, Failure>;
+    /// Reads the codes in a picture on the stick.
     fn read_codes(&mut self, ask: storage::ReadCodes) -> Result<Codes, Failure>;
+    /// Writes a file.
     fn write(&mut self, ask: storage::Write) -> Result<Written, Failure>;
+    /// Wipes a file.
     fn wipe(&mut self, ask: storage::Wipe) -> Result<Wiped, Failure>;
+    /// Asks a stick's free space.
     fn space(&mut self, ask: storage::Space) -> Result<Room, Failure>;
+    /// Zeroes a stick's free space.
     fn zero_free(&mut self, ask: storage::ZeroFree) -> Result<Zeroing, Failure>;
+    /// Makes a stick's files empty.
     fn make_empty(&mut self, ask: storage::MakeEmpty) -> Result<(), Failure>;
+    /// Renames a file.
     fn rename(&mut self, ask: storage::Rename) -> Result<(), Unrenamed>;
+    /// Names a stick.
     fn name(&mut self, ask: storage::Name) -> Result<(), NameRefused>;
+    /// Hashes a file on the stick.
     fn hash(&mut self, ask: storage::Hash) -> Result<Sha256, Failure>;
     /// The stick a folder stands for, by id.
     fn has(&self, stick: &StickId) -> bool;

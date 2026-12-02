@@ -67,6 +67,7 @@ impl<R: Root> Runtime<R> {
     }
 }
 
+/// What the runtime saw of a frame.
 pub struct Seen<'a> {
     /// The last frame's `FrameOut::ink`; `None` unless the record is on.
     pub ink: Option<&'a Ink>,
@@ -82,16 +83,25 @@ pub struct Seen<'a> {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mark {
+    /// A lock began.
     LockBegun,
+    /// A screen was hidden.
     Hidden,
+    /// Screens were hidden.
     Hides,
+    /// A model was dropped.
     ModelDropped,
+    /// A model was built.
     ModelBuilt,
 }
 
 pub struct KeptImage<'a> {
+    /// The component's id.
     pub id: ComponentId,
+    /// The time the image was taken.
     pub taken_at: u64,
+    /// Whether it shows a secret.
     pub secret: bool,
+    /// The image's pixels.
     pub pixels: &'a [u8],
 }

@@ -65,12 +65,17 @@ pub use crate::touch::Calibration;
 /// An option that can be left unsaid is an `Option`; where one cannot (`depth` 0, `dpi` 0,
 /// `pointer_speed` 0 for the default of 10, `mount` empty) it is the unsaid value.
 pub struct StickOptions {
+    /// The framebuffer device.
     pub fb: Text,
+    /// The display size, if given.
     pub size: Option<(u16, u16)>,
+    /// The colour depth.
     pub depth: u8,
+    /// The display's dots per inch.
     pub dpi: u16,
     /// The panel's native orientation, as `--native` says; `None` detects it.
     pub native: Option<Orientation>,
+    /// The place the stick is mounted.
     pub mount: Text,
     /// Tenths of a device pixel per unit of pointer motion; 0 is 10.
     pub pointer_speed: u8,
@@ -81,9 +86,13 @@ pub struct StickOptions {
     /// How the controller's axes lie against the panel's (`--touch-swap`, `--touch-invert-x`,
     /// `--touch-invert-y`).
     pub calibration: Calibration,
+    /// The folder the files are in.
     pub files: Text,
+    /// Whether to report what the adapter does.
     pub verbose: bool,
+    /// Whether to report timings.
     pub timings: bool,
+    /// Whether to report the boot.
     pub boot_report: bool,
     /// Files of recorded input standing in for devices, each `PATH` (a touchscreen) or
     /// `KIND:PATH` with the kind `touch`, `mouse`, `pad` or `keys` (`--input`); any given, no

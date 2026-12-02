@@ -24,11 +24,13 @@ pub fn from_plane(
     todo!()
 }
 
+/// The failure an HRESULT stands for, if it stands for one.
 #[must_use]
 pub fn failure_of_hresult(_hr: u32) -> Option<Failure> {
     todo!()
 }
 
+/// The failure a stream status stands for, if it stands for one.
 #[must_use]
 pub fn failure_of_status(_status: i32) -> Option<Failure> {
     todo!()
@@ -37,27 +39,34 @@ pub fn failure_of_status(_status: i32) -> Option<Failure> {
 /// What a running `Camera` sends.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Message {
+    /// A frame was captured.
     Frame(Frame),
+    /// The camera is unavailable, with the failure if one is known.
     Unavailable(Option<Failure>),
 }
 
 /// A video capture device, as the scan sheet offers it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
+    /// The camera's name.
     pub name: String,
+    /// The link that opens it.
     pub link: String,
 }
 
+/// The cameras found.
 #[must_use]
 pub fn devices() -> Vec<Device> {
     todo!()
 }
 
+/// A camera that is open.
 pub struct Camera {
     _private: (),
 }
 
 impl Camera {
+    /// Starts a camera and sends its frames down the channel.
     pub fn start(_link: Option<&str>, _tx: SyncSender<Message>) -> Camera {
         todo!()
     }
