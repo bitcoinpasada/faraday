@@ -1,4 +1,4 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Line, Refused, Show, View, Worded, wired};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::nav::{Raise, SearchBarModel, WaysModel};
 use faraday_organisms::{ButtonModel, Icon, Offered, Shown, Style};
@@ -89,7 +89,7 @@ fn ways<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> WaysModel<'s, Pre
         icon: Some(icon),
     };
     WaysModel {
-        pills: vec![
+        pills: [
             button(Icon::Flag, s.home_ways_new_short, Press::Make, Style::Tonal),
             button(
                 Icon::Wallet,
@@ -97,13 +97,18 @@ fn ways<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> WaysModel<'s, Pre
                 Press::Restore,
                 Style::Tonal,
             ),
+        ]
+        .into_iter()
+        // A way whose page is not wired is not drawn (`faraday_kernel::wired`).
+        .chain(wired::SPEND_BACKUP.then(|| {
             button(
                 Icon::Sign,
                 s.home_ways_spend_short,
                 Press::SpendBackup,
                 Style::Tonal,
-            ),
-        ],
+            )
+        }))
+        .collect(),
         start: ButtonModel {
             label: Shown::plain(s.home_ways_start),
             style: Style::Filled,
@@ -261,11 +266,23 @@ fn first_run<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section
     };
     vec![Section {
         label: None,
-        body: Body::Tiles(vec![
-            face(Icon::Flag, s.home_ways_make_a_new, "", Press::Make),
-            face(Icon::Wallet, s.home_ways_restore_wallet, "", Press::Restore),
-            face(Icon::Sign, s.home_ways_spend_backup, "", Press::SpendBackup),
-        ]),
+        body: Body::Tiles(
+            [
+                Some(face(Icon::Flag, s.home_ways_make_a_new, "", Press::Make)),
+                Some(face(
+                    Icon::Wallet,
+                    s.home_ways_restore_wallet,
+                    "",
+                    Press::Restore,
+                )),
+                // A way whose page is not wired is not drawn (`faraday_kernel::wired`).
+                wired::SPEND_BACKUP
+                    .then(|| face(Icon::Sign, s.home_ways_spend_backup, "", Press::SpendBackup)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+        ),
     }]
 }
 

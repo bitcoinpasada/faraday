@@ -16,7 +16,7 @@ pub(crate) mod built {
     pub(crate) const CREATE: bool = true;
     pub(crate) const RESTORE: bool = true;
     pub(crate) const SEEDS: bool = true;
-    pub(crate) const PUBLIC_FILES: bool = false;
+    pub(crate) const PUBLIC_FILES: bool = faraday_kernel::wired::PUBLIC_FILES;
     pub(crate) const CORE_IMPORT: bool = true;
     /// Check an address and what a scan's answer is for.
     pub(crate) const CHECK_ADDRESS: bool = true;
@@ -29,7 +29,7 @@ pub(crate) mod built {
     pub(crate) const BACKUP: bool = true;
     pub(crate) const BACKUP_FLOW: bool = true;
     pub(crate) const BACKUPS_LIST: bool = true;
-    pub(crate) const SPEND_BACKUP: bool = false;
+    pub(crate) const SPEND_BACKUP: bool = faraday_kernel::wired::SPEND_BACKUP;
 }
 
 #[derive(AtLock)]

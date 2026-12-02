@@ -1078,7 +1078,7 @@ is built and finds none on a screen the walk does not reach.
 | A refused press's reason (§12.6.2) | `route` and the runner give it; the runtime keeps it; the product frame words it; the template of the layer pressed draws it at its foot | the refusal from `refuses` or `forward` | `Offered` (V11); no block draws a refusal of a press | no |
 | A field's refusal | the content organism: `FieldModel::error`, `Block::Refused` | the refusal of the value | only these draw in the error role; `Block::Heading` takes no role | no |
 | Notes and the stick's toasts | the runtime's queue, the product frame, the screen template's snackbar | `Fx::Note` | §10; V8 | the queue; not the frame's part |
-| A press not wired or a feature not built (§12.6.4) | the composite that routes the out; the catalog | nothing: the control is left out | `lint-layers` refuses `Route::Drop` of an out a press makes; `built::` gates `present`, `draw` and `go` | no |
+| A press not wired or a feature not built (§12.6.4) | the composite that routes the out; the catalog | nothing: the control is left out | `lint-layers` refuses `Route::Drop` of an out a press makes; `kernel::wired` gates `present`, `draw` and `go` | no |
 | Back and Escape over a sheet (§12.6.5) | the sheet organism and the screen template; the runtime | each sheet's and view's `close` | a sheet model has no constructor without `close` | the frame's sheets only |
 | The scroll of a page | the template that draws the page: flow, menu page, pane, screen | the page is a flow or a menu page (the plain pages become flows, FLOW-CONTAINER §8) | K8; `lint-layers` refuses `content::draw` in a page box a template did not give | no |
 | The field typing goes to, and the keys (§12.6.7) | the runtime's focus, the field atom, the root | `FieldModel::keys` | `lint-layers` refuses a match on `Key` in an app crate but the root's frame keys and the field parts | no |
@@ -1185,17 +1185,28 @@ Cancel, Lock and what changes how the screen is drawn (03 A29), so the controls 
 
 The owner (2026-12-02): nothing on screen does nothing, so a button whose way on is not built is
 not drawn at all, rather than drawn dimmed. A child cannot see how its parent routes its outs
-(A7), so the channel is the child's own `built` constants, which the composite routes by.
+(A7), so the channel is the kernel's `wired` module (`Tool::wired` and the constants it holds),
+which the composite routes by and every feature draws by.
 
 - **Rule V28.** No out a press makes is dropped: `lint-layers` refuses `Route::Drop` in a
   composite's out routing but for the outs it lists as quiet, with a reason, none of which a press
-  makes. A press whose way on is not built is left out of its model by the feature, from a
-  constant of the feature's own `built` module, which the composite's routing reads too, so the
-  two cannot disagree. A page of a child not built is not opened: `built::` gates `present`, `draw`
-  and `go`, and the catalog lists no tile for it. Held by that lint, the compiler and the product
-  walk (a drawn control whose press changes nothing fails, 07).
+  makes. A press whose way on is not built is left out of its model by the feature, from the
+  kernel's `wired` module, which the composite's routing reads too, so the two cannot disagree; a
+  way or a menu form not wired is left out of the model the feature fills, never drawn and then
+  dropped. A page of a child not built is not opened: `wired` gates `present`, `draw` and `go`, and the catalog lists no tile for it. Held by that
+  lint, the compiler and the product walk (a drawn control whose press changes nothing a person
+  sees fails, 07).
 - `Offered::No` stays what it is: a control drawn dimmed for a state of the page (nothing chosen
   yet), never for work not built.
+
+  **Built:** Tools' tiles and Find a tool, Check's rows, Home's Spend from a backup way and its
+  pill, the Check a backup menu's forms and Wallets start's Spend from a backup read
+  `kernel::wired` (a tool not wired is not drawn, found or routed; the composite's `go` drops it,
+  and a stale press of it does nothing). Home's Spend from a backup opens the Wallets page of that
+  name, not Spend. Check a signer and Nonce check open Decode's landing, so `wired` says false for
+  both. **Open:** `Route::Drop` of an out a press makes is not yet refused by a lint: the press of
+  Restore's open slot (Add a key) is drawn and not pressable, and the backup flow's Lock and write
+  card is the flow container's Continue (its own ticket).
 
 #### 12.6.5 Back over a sheet
 
@@ -1356,7 +1367,7 @@ How `main`'s cases land (inventory file in brackets):
 | V25 | a step says its way on; a card holds no Forward, Back or Cancel | the compiler (`onward` required, `CardPress`); `lint-layers`; product walks |
 | V26 | a refused press's reason at the foot of its layer until the next press | `Fx::Refused`; the content organism's types; update tests |
 | V27 | busy lines only from the fill and the frame | the type; `disallowed-methods` on `BusyModel` |
-| V28 | a press not wired is not drawn | `lint-layers` (`Route::Drop`); `built::`; product walks |
+| V28 | a press not wired is not drawn | `lint-layers` (`Route::Drop`); `kernel::wired`; product walks |
 | V29 | Back and Escape close the top layer first | the models' constructors; the screens check (07 §5.3) |
 | V30, K20 | keys go to the focused field; the keyboard is the screen template's | `lint-layers`; a product test |
 | V31 | a held press only from a completed hold | `#[derive(Pressed)]`; the runtime; a runtime test |

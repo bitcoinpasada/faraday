@@ -271,6 +271,8 @@ impl Feature for Tools {
             }
             // A tile that cannot open is refused before it gets here; one that can opens its
             // page or is the parent's to route.
+            // A tool that is not wired has no tile, so this press is stale: it does nothing.
+            Msg::Press(Press::Catalog(tool)) if !tool.wired() => Effects::none(),
             Msg::Press(Press::Catalog(tool)) => match own_page(tool) {
                 Some(page) => Effects::none()
                     .out(Out::Open(page))

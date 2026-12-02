@@ -503,6 +503,12 @@ pub const TILES: &[Tool] = &[
     Tool::Scan,
 ];
 
+/// The tiles the page draws: every tile whose tool is wired. A tool that is not wired is not
+/// drawn, found or pressed (`faraday_kernel::wired`).
+pub fn drawn() -> impl Iterator<Item = Tool> {
+    TILES.iter().copied().filter(|t| t.wired())
+}
+
 /// Letters, digits and spaces, lower-cased: punctuation like the hyphen in "BIP-85" is dropped,
 /// so it does not have to be typed to find a tile ("bip85" and "bip-85" search alike).
 fn fold(s: &str) -> String {
@@ -543,9 +549,5 @@ pub fn found(s: &Strings, find: &str) -> Vec<Tool> {
     if find.trim().is_empty() {
         return Vec::new();
     }
-    TILES
-        .iter()
-        .copied()
-        .filter(|&t| matches(s, t, find))
-        .collect()
+    drawn().filter(|&t| matches(s, t, find)).collect()
 }

@@ -29,7 +29,7 @@ pub use state::State;
 pub use update::Refusal;
 
 /// Which of the ways in this feature opens have their child built: a way in whose child is not
-/// built is drawn dimmed and takes no press (a page that is not built has nothing to show).
+/// built is not drawn.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct Ways {
     pub create: bool,

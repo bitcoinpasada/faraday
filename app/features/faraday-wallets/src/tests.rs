@@ -848,7 +848,7 @@ fn pressing_the_name_again_keeps_what_is_typed() {
     assert_eq!(state.renaming(), Some((other, "Joint")));
 }
 
-/// Invariant: The Wallets pages list the wallets held and offer a way in only where the child it opens is built: an unbuilt one is drawn dimmed and takes no press; a press on a built one asks the parent for its flow.
+/// Invariant: The Wallets pages list the wallets held and offer a way in only where the child it opens is built: an unbuilt one is not drawn; a press on a built one asks the parent for its flow.
 /// Regression: A way in was drawn and pressed and opened a page nothing could draw, or a held wallet was left off the page.
 /// Owner: app
 #[test]
@@ -875,9 +875,8 @@ fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
         let Body::Tiles(ways) = &model.page.sections()[0].body else {
             panic!("the ways are tiles");
         };
-        assert!(matches!(ways[0].offered, Offered::No));
-        assert!(matches!(ways[1].offered, Offered::Yes(Press::Restore)));
-        assert!(matches!(ways[2].offered, Offered::No));
+        assert_eq!(ways.len(), 1);
+        assert!(matches!(ways[0].offered, Offered::Yes(Press::Restore)));
     });
     let (held, state, _, _) = pass_check();
     let mut cx = view.ctx();
