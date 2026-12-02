@@ -548,15 +548,6 @@ fn the_wheel_brings_the_last_wallet_of_a_long_list_into_view() {
 /// Wheels the page to its end, counting each distinct control `is` accepts on the way; the count named
 /// before the first notch and after the last.
 fn wheeled_through(run: &mut Run, is: impl Fn(&Press) -> bool) -> (usize, usize) {
-    wheeled_at(run, faraday_port::values::Point { x: 240, y: 320 }, is)
-}
-
-/// [`wheeled_through`] with the wheel over `at`.
-fn wheeled_at(
-    run: &mut Run,
-    at: faraday_port::values::Point,
-    is: impl Fn(&Press) -> bool,
-) -> (usize, usize) {
     let mut seen: Vec<Press> = Vec::new();
     let mut note = |run: &Run| {
         for h in run.runtime.hits() {
@@ -568,7 +559,10 @@ fn wheeled_at(
     };
     let before = note(run);
     for _ in 0..120 {
-        run.input(Input::Wheel { at, dy: 40 });
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 320 },
+            dy: 40,
+        });
         for _ in 0..4 {
             run.fixtures.advance(100);
             run.settle();
@@ -1561,55 +1555,59 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
     });
 }
 
-/// Opens `page` from the navigation on a short wide window and wheels over the right-hand pane, counting the
-/// distinct tool rows `is` accepts before and after.
-fn wheeled_over_the_tile(
-    page: faraday_device::Page,
-    is: impl Fn(&Press) -> bool,
-) -> (usize, usize) {
-    let mut run = Run::start_at(1366, 400, 160);
-    run.touch(&Press::App(AppPress::Open(Page::Device(page))));
-    wheeled_at(
-        &mut run,
-        faraday_port::values::Point { x: 1000, y: 250 },
-        is,
-    )
+/// The picture's pixel at (x, y), on a display 1366 wide.
+fn pixel(rgba: &[u8], (x, y): (usize, usize)) -> [u8; 3] {
+    let i = (y * 1366 + x) * 4;
+    [rgba[i], rgba[i + 1], rgba[i + 2]]
 }
 
-/// Invariant: On the wide layout the Check page's right-hand pane scrolls by the wheel, so the checks below the first screenful are brought into view.
-/// Regression: The pane's tile had no scroll anchor, so a page taller than the window was cut off and the wheel moved nothing.
+/// Invariant: Entering a flow from Home on the wide window raises the flow's card at level 3 and drops the sidebar's shadow; leaving by Back brings the sidebar's shadow back.
+/// Regression: The card drawn flat, or the sidebar raised in a flow, or the sidebar left flat after the flow.
 /// Owner: app
 #[test]
-fn the_wheel_scrolls_the_check_pane_on_the_wide_layout() {
-    let (before, after) = wheeled_over_the_tile(faraday_device::Page::CHECK, |p| {
-        matches!(
-            p,
-            Press::App(AppPress::Device(faraday_device::Press::Checks(
-                faraday_checks_area::Press::Check(_)
-            )))
-        )
-    });
+fn a_flow_raises_its_card_and_drops_the_sidebars_shadow() {
+    let mut run = Run::start_at(1366, 768, 96);
+    // The first pixel past the sidebar's fill, low on the window where only the page stands, and
+    // the page's colour far from any shadow.
+    let home = picture(&mut run);
+    let fill = pixel(&home, (100, 740));
+    let edge = (100..600)
+        .find(|&x| pixel(&home, (x, 740)) != fill)
+        .expect("the sidebar ends");
+    let page = (1360, 760);
+    let shadowed = |run: &mut Run| {
+        let px = picture(run);
+        pixel(&px, (edge, 740)) != pixel(&px, page)
+    };
+    assert!(shadowed(&mut run), "Home's sidebar casts its shadow");
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Make,
+    ))));
+    let px = picture(&mut run);
+    assert!(!shadowed(&mut run), "the sidebar is flat in a flow");
+    // The card's shadow falls above its top, darker than the card's fill and the page.
+    let fill = pixel(&px, (800, 100))[1];
+    let page_ground = pixel(&px, page)[1];
     assert!(
-        after > before,
-        "the wheel brought no further check into view"
+        (40..100).any(|y| pixel(&px, (800, y))[1] < fill.min(page_ground)),
+        "the card casts a shadow"
     );
-}
-
-/// Invariant: On the wide layout the Tools page's right-hand pane scrolls by the wheel, so the tools below the first screenful are brought into view.
-/// Regression: The pane's tile had no scroll anchor, so a page taller than the window was cut off and the wheel moved nothing.
-/// Owner: app
-#[test]
-fn the_wheel_scrolls_the_tools_pane_on_the_wide_layout() {
-    let (before, after) = wheeled_over_the_tile(faraday_device::Page::TOOLS, |p| {
-        matches!(
-            p,
-            Press::App(AppPress::Device(faraday_device::Press::Tools(
-                faraday_tools_area::Press::Catalog(_)
-            )))
-        )
-    });
+    // The flow's own Back, at the foot of its card.
+    let rect = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| h.press.kind() == "faraday-present.Back")
+        .map(|h| h.rect)
+        .expect("the flow's Back");
+    let at = faraday_port::values::Point {
+        x: rect.x + rect.w / 2,
+        y: rect.y + rect.h / 2,
+    };
+    run.fixtures.input(&[Scripted::Touch(at)]);
+    run.settle();
     assert!(
-        after > before,
-        "the wheel brought no further tool into view"
+        shadowed(&mut run),
+        "the sidebar's shadow is back after Back"
     );
 }

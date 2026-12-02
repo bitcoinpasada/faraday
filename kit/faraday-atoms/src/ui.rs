@@ -495,6 +495,12 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.step = Some(id);
     }
 
+    /// Whether a step flow was drawn this frame: the frame's own parts, drawn after the page,
+    /// rest flat then (F331).
+    pub fn flow_shown(&self) -> bool {
+        self.step.is_some()
+    }
+
     /// A sheet drawn over the page, lowest first, set by the screen template.
     pub fn add_sheet(&mut self, id: Anchor) {
         self.sheets.push(id);

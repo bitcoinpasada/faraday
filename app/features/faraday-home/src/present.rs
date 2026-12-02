@@ -12,7 +12,7 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::lead::{Lead, jobs, make, nothing_loaded, pick, small_panel, wallets};
-use crate::{Home, Model, Msg, Place, Press, Refusal, SCROLL, State, TILE_SCROLL};
+use crate::{Home, Model, Msg, Place, Press, Refusal, SCROLL, State};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
@@ -76,7 +76,6 @@ impl Present for Home {
                     // The stacked arm is not built.
                     stacks: false,
                     narrow: Narrow::OneColumn,
-                    tile_scroll: TILE_SCROLL,
                 }),
                 sections,
                 above,
@@ -84,6 +83,7 @@ impl Present for Home {
                 details: None,
                 on_placed: None,
                 glide: None,
+                tile_scroll: None,
                 own: None,
             },
         }

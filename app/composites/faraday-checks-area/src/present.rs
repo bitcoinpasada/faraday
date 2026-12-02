@@ -11,9 +11,7 @@ use faraday_templates::panes::{Left, Narrow, Panes, Tile};
 
 use crate::rows::{Backup, groups};
 use crate::state::Menu;
-use crate::{
-    BACKUPS, Body, Checks, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, TILE_SCROLL,
-};
+use crate::{BACKUPS, Body, Checks, Model, Msg, Over, Page, Press, Refusal, SCROLL, State};
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -80,7 +78,6 @@ fn check<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
                 // The stacked arm is not built.
                 stacks: false,
                 narrow: Narrow::OneColumn,
-                tile_scroll: TILE_SCROLL,
             }),
             sections,
             above: None,
@@ -88,6 +85,7 @@ fn check<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
             details: None,
             on_placed: None,
             glide: None,
+            tile_scroll: None,
             own: None,
         },
     }

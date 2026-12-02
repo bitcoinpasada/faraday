@@ -312,14 +312,15 @@ The layers, what each may depend on and what holds each rule are
   names the Material page it was checked against. A new component is in
   `docs/DESIGN.md` §4 under its level, a new feature's page in §5 (the
   impact pairs `design.new-component`, `design.new-screen`). Step flows
-  draw on the step-flow template (`docs/FLOW-CONTAINER.md`);
-  menu pages draw on the menu-page template (`docs/MENU-PAGE.md`). Held by `lint-layers` (a page has nothing else to draw with).
+  draw on the step-flow template (`docs/FLOW-CONTAINER.md` on `main`);
+  menu pages draw on the menu-page template (`docs/MENU-PAGE.md` on
+  `main`). Held by `lint-layers` (a page has nothing else to draw with).
 - **The pane container:** a page or flow declares its panes; only the
   pane-container template places them and times a change of page
-  (`docs/HUB-LAYOUT.md`). Held by `lint-layers`.
+  (`docs/HUB-LAYOUT.md` on `main`). Held by `lint-layers`.
 - **The session pane:** what the session holds (keys, wallets, what
   waits) is drawn only by the session pane organism
-  (`docs/SESSION-PANE.md`); no page keeps a list of its own.
+  (`docs/SESSION-PANE.md` on `main`); no page keeps a list of its own.
   Held by `lint-layers`.
 - **Key forms and passphrases:** a key form is a row of the registry
   (`faraday-forms`, `forms::Form`) and of `docs/KEY-FORMS.md` (the
