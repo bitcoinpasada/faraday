@@ -2005,6 +2005,31 @@ fn files_press_visit(is: impl Fn(&faraday_stick_visit::Press) -> bool) -> impl F
     }
 }
 
+/// Invariant: A single-key wallet is made by presses alone: from Home, Make a new wallet through Kind, Backup form and Keys, each Continue shown on its card, to Check, and Check's Continue ends the creation and hands the wallet on to Back up.
+/// Regression: Keys and Check never offered Continue, so a new wallet could not be finished by touch or click.
+/// Owner: app
+#[test]
+fn a_new_single_key_wallet_is_finished_by_presses_alone() {
+    use faraday_present::FlowPress;
+    let mut run = making_a_wallet_with_a_key();
+    // Keys: the slot is filled, so Continue is offered.
+    let forward = create_flow(FlowPress::Forward);
+    run.scroll_to(&forward);
+    run.touch(&forward);
+    run.rest();
+    // Check is open: its Back and Cancel are drawn.
+    assert!(in_make_a_wallet(&run), "Keys' Continue opens Check");
+    assert!(has(&run, &create_flow(faraday_present::FlowPress::Back)));
+    // Check: Continue marks the wallet checked and Back up begins.
+    run.scroll_to(&forward);
+    run.touch(&forward);
+    run.rest();
+    assert!(
+        !in_make_a_wallet(&run),
+        "Check's Continue ends Make a new wallet"
+    );
+}
+
 /// Opens `page` from the navigation on a short wide window and wheels over the right-hand pane, counting the
 /// distinct tool rows `is` accepts before and after.
 fn wheeled_over_the_tile(

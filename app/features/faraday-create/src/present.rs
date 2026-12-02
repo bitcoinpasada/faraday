@@ -173,6 +173,21 @@ impl MakeWallet {
         )
     }
 
+    /// The step's Continue, as the flow container sends it: refused as the flow's own Forward
+    /// would refuse it.
+    fn forward_button<'s>(&self, label: &'static str, why: Option<Refusal>) -> Block<'s, Pressing> {
+        Block::Buttons(vec![ButtonModel {
+            label: Shown::plain(label),
+            style: Style::Filled,
+            offered: match why {
+                None => Offered::Yes(FlowPress::Forward),
+                Some(why) => Offered::Refused(FlowPress::Forward, faraday_present::refused(&why)),
+            },
+            chosen: false,
+            icon: None,
+        }])
+    }
+
     fn rows<'s>(
         &self,
         rows: Vec<OptionRow<'s, Pressing>>,
@@ -369,6 +384,7 @@ impl MakeWallet {
         };
         blocks.push(Block::Heading(Shown::made(sentence)));
         blocks.extend(self.path_blocks(view, s, Step::Quorum));
+        blocks.push(self.forward_button(s.create_continue, None));
         blocks
     }
 
@@ -440,6 +456,9 @@ impl MakeWallet {
         }
         if let Some(why) = self.failed.as_ref() {
             blocks.push(Block::Heading(Shown::made(why.text(s))));
+        }
+        if self.confirm.is_none() {
+            blocks.push(self.forward_button(s.create_continue, self.keys_unready()));
         }
         if self.confirm.is_some() {
             blocks.push(Block::Heading(Shown::plain(s.create_make_the_wallet)));
@@ -722,6 +741,7 @@ impl MakeWallet {
         if !list.is_empty() {
             blocks.push(self.buttons(view, list));
         }
+        blocks.push(self.forward_button(s.create_continue, None));
         if let Some(why) = self.failed.as_ref() {
             blocks.push(Block::Heading(Shown::made(why.text(s))));
         }

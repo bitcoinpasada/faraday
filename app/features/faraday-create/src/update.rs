@@ -51,6 +51,25 @@ impl MakeWallet {
         }
     }
 
+    /// Why Keys' Continue is refused: a slot still empty or left for later, the backup form
+    /// unanswered. The make itself checks the keys again.
+    pub(crate) fn keys_unready(&self) -> Option<Refusal> {
+        if self.draft.built() {
+            return None;
+        }
+        if !self.draft.kind.multi() && self.draft.backup.is_none() {
+            return Some(Refusal::BackupFormUnanswered);
+        }
+        self.draft.slots.iter().enumerate().find_map(|(i, s)| {
+            let slot = u8::try_from(i).unwrap_or(u8::MAX);
+            match s {
+                Source::Empty => Some(Refusal::SlotEmpty(slot)),
+                Source::Later => Some(Refusal::SlotLater(slot)),
+                _ => None,
+            }
+        })
+    }
+
     /// A press on a step the flow is not on, or that is not drawn there, is refused.
     fn on(&self, step: Step) -> Option<Refusal> {
         if self.at != step {
