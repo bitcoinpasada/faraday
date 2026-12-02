@@ -922,31 +922,31 @@ changed = []
 main = "tools/lint-keys-tests.sh"
 fate = "copy"
 next = ["tools/lint-keys-tests.sh"]
-changed = []
+changed = ["the shipped list drops nothing and names next's packages; the `faraday-core` `testkit` check reads `faraday-kernel`'s `testkit` feature; the `handwriting` feature loop names `faraday-demo` alone; the comment names the test-support crates (01 7.3)"]
 
 [[module]]
 main = "tools/lint-leak-reveals.py"
 fate = "copy"
 next = ["tools/lint-leak-reveals.py"]
-changed = []
+changed = ["the paths: `faraday-keys/src/session.rs` at `core/`, the leak flows at `tools/faraday-leaks/tests/leaks/` (`flows.rs` for `areas.rs`), `asked` reads every crate's `src/` outside faraday-keys; a missing file is a failure with its path, not a traceback"]
 
 [[module]]
 main = "tools/lint-secrets.sh"
 fate = "copy"
 next = ["tools/lint-secrets.sh"]
-changed = []
+changed = ["the header names next's crates; `src_files` and `type_files` read `core/`, `app/`, `kit/` and `runtime/` (and the disk, storage, scanner and grant adapters for rule 3), leave out `tests.rs`, `*_tests.rs`, `tests_*.rs` and the derive crate; `UNHELD` is empty (no allowed file); `NAMELESS` loses `faraday-keys/src/parts.rs` (it names a secret type now) and `PATH_FILES` and `REPORT_FILES` are at their next paths, a report file that is not written yet is skipped; rule 1 passes the runtime's own `crate::log::` module"]
 
 [[module]]
 main = "tools/lint-standards.py"
 fate = "copy"
 next = ["tools/lint-standards.py"]
-changed = []
+changed = ["`in_app` (the crates that were under `faraday/` on `main`, by `MAIN_CORE_CRATES`) replaces the `faraday/` prefix in check 2 and its `unnamed` scan; the guide's `how.rs` is at `core/faraday-guide/`"]
 
 [[module]]
 main = "tools/lint-standards.toml"
 fate = "copy"
 next = ["tools/lint-standards.toml"]
-changed = []
+changed = ["every `crate` and path of a crate at its next directory; `faraday/image/` is `build/image/`; the per-file entries of `faraday-core` are left at their `main` paths (the crate is split; they fail until re-pointed)"]
 
 [[module]]
 main = "tools/lint-strings.sh"

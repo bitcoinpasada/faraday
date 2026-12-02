@@ -30,6 +30,7 @@ lint:
     python3 -I -B tools/lint-test-headers.py
     # The registry of what a change brings with it reads, and matches the tree (08 section 6).
     python3 -I -B tools/impact.py lint
+    bash tools/lint-keys-tests.sh
     just lint-tests
 
 # The lints' own tests: each rule refused on a fixture tree.
@@ -40,3 +41,10 @@ lint-tests:
 # it fails until the mapping is whole (the rows of the ported and rewritten crates are not written).
 lint-migration:
     python3 -I -B tools/migration.py check
+
+# The lints ported from `main` that fail on next's code or need what is not there yet: not in `lint` yet, each
+# fails until the gaps it lists are fixed, and then moves into `lint`. One command per line.
+lint-carried:
+    bash tools/lint-secrets.sh
+    python3 -I -B tools/lint-leak-reveals.py
+    python3 -I -B tools/lint-standards.py
