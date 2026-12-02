@@ -557,18 +557,15 @@ pub(crate) fn offered_flow(tv: &TestView, bytes: Vec<u8>) -> State {
 /// Presses the Continue the open step's card draws, through the flow's root.
 pub(crate) fn tap_continue(flow: &mut State, tv: &TestView) {
     let drawn = tv.showing(|view, show| {
-        ShowFlow::card(flow.inner(), view, show)
-            .0
-            .into_iter()
-            .any(|block| match block {
-                Block::Buttons(list) => list
-                    .into_iter()
-                    .any(|b| matches!(b.offered, Offered::Yes(FlowPress::Forward))),
-                _ => false,
-            })
+        faraday_present::onward_button(flow.inner(), view, show)
+            .is_some_and(|b| matches!(b.offered, Offered::Yes(_)))
     });
     assert!(drawn, "Continue is drawn");
-    let _ = route::<Spend>(flow, FlowPress::<Step, Press>::Forward.into(), &tv.ctx());
+    let _ = route::<Spend>(
+        flow,
+        FlowPress::<Step, Press>::continue_hit().into(),
+        &tv.ctx(),
+    );
 }
 
 /// The flow state of `bytes` offered and taken through every step before Sign by pressing each
