@@ -16,7 +16,7 @@ use crate::account::{Account, coin};
 use crate::flow::{Answer, Facts, Flow, Problem, Step, step};
 use crate::made::{self, Refused};
 use crate::path;
-use crate::{Out, Own, Page, Press, Said};
+use crate::{Field, Out, Own, Page, Press, Said};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -136,7 +136,7 @@ impl StepFlow for Flow {
             Own::Begin { for_check, on_keys } => begin(self, for_check, on_keys, cx),
             Own::OpenFile { words, on_keys } => open_file(self, words, on_keys, cx),
             Own::Scanned { words, passphrase } => scanned(self, &words, &passphrase, cx),
-            Own::Key(key) => typed(self, key, cx),
+            Own::Key(field, key) => typed(self, field, key, cx),
             Own::Press(p) => press(self, p, cx),
             Own::Kept { ticket, done } => kept(self, ticket, done, cx),
         }
@@ -200,7 +200,7 @@ impl StepFlow for Flow {
             }
             Own::Press(Press::Keep) if !view.facts.may_load_keys() => Some(Refusal::Stick(card)),
             Own::Press(_)
-            | Own::Key(_)
+            | Own::Key(..)
             | Own::Begin { .. }
             | Own::Scanned { .. }
             | Own::Kept { .. } => None,
@@ -580,7 +580,7 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
         Press::PathField => f.path_focus = true,
         // The grid is focused by its own caret; the press has nothing more to do.
         Press::WordsField => {}
-        Press::Key(t) => return typed(f, t, cx),
+        Press::Key(field, t) => return typed(f, field, t, cx),
         Press::Script(i) => {
             if let Some(&t) = ScriptType::ALL.get(usize::from(i)) {
                 f.script = t;
@@ -655,18 +655,18 @@ fn kept(f: &mut Flow, ticket: Ticket, done: Result<KeyId, NotKept>, cx: &Ctx<'_>
     }
 }
 
-/// A key typed goes to the field the open card shows: the word grid, the passphrase pair or the
-/// path.
-fn typed(f: &mut Flow, typed: Typed, cx: &Ctx<'_>) -> FlowFx<Flow> {
+/// A key typed goes to the field it was typed in, while the open card shows that field: the word
+/// grid, the passphrase pair or the path.
+fn typed(f: &mut Flow, field: Field, typed: Typed, cx: &Ctx<'_>) -> FlowFx<Flow> {
     let key = typed.key;
     if !f.begun {
         return FlowFx::<Flow>::none();
     }
-    match f.open {
-        step::SEED if f.typing => {
+    match field {
+        Field::Words if f.open == step::SEED && f.typing => {
             let _ = grid::update(f.ways.grid_mut(), grid::Msg::Key(key, false), cx);
         }
-        step::PASSPHRASE if f.adding => {
+        Field::Pass if f.open == step::PASSPHRASE && f.adding => {
             let _ = pass::update(&mut f.pass, pass::Msg::Key(key, typed.by.into()), cx);
             match f.pass.last() {
                 pass::Last::Enter => return press(f, Press::UsePass, cx),
@@ -677,7 +677,7 @@ fn typed(f: &mut Flow, typed: Typed, cx: &Ctx<'_>) -> FlowFx<Flow> {
                 | pass::Last::Ignored => {}
             }
         }
-        step::ACCOUNT if f.path_open && f.path_focus => match key {
+        Field::Path if f.open == step::ACCOUNT && f.path_open && f.path_focus => match key {
             Key::Enter => return press(f, Press::UsePath, cx),
             Key::Escape => f.path_focus = false,
             Key::Backspace => {

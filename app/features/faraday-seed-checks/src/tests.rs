@@ -20,7 +20,7 @@ type Done = Result<faraday_kernel::KeyId, faraday_kernel::session::NotKept>;
 use crate::flow::Flow;
 use crate::flow::{Problem, step};
 use crate::path::PathError;
-use crate::{Msg, Out, Own, Press, Refusal, SeedChecks, State, Step};
+use crate::{Field, Msg, Out, Own, Press, Refusal, SeedChecks, State, Step};
 
 /// BIP-84's published account 0 of the test seed: its zpub and the first receive and change
 /// addresses (`tools/vectors/addresses`).
@@ -58,10 +58,13 @@ fn type_in(state: &mut State, text: &str, v: &TestView) {
     for c in text.chars() {
         send(
             state,
-            Msg::Own(Own::Key(Typed {
-                key: Key::Char(c),
-                by: KeyBy::Hardware,
-            })),
+            Msg::Own(Own::Key(
+                Field::Path,
+                Typed {
+                    key: Key::Char(c),
+                    by: KeyBy::Hardware,
+                },
+            )),
             v,
         );
     }
@@ -200,10 +203,13 @@ fn a_stick_in_the_way_refuses_the_secret_entries() {
     press(&mut s, Press::AddPass, &none);
     send(
         &mut s,
-        Msg::Own(Own::Key(Typed {
-            key: Key::Char('x'),
-            by: KeyBy::Hardware,
-        })),
+        Msg::Own(Own::Key(
+            Field::Pass,
+            Typed {
+                key: Key::Char('x'),
+                by: KeyBy::Hardware,
+            },
+        )),
         &none,
     );
     assert!(matches!(
@@ -232,10 +238,13 @@ fn a_stick_arriving_clears_the_words_and_passphrase() {
     press(&mut s, Press::AddPass, &none);
     send(
         &mut s,
-        Msg::Own(Own::Key(Typed {
-            key: Key::Char('x'),
-            by: KeyBy::Hardware,
-        })),
+        Msg::Own(Own::Key(
+            Field::Pass,
+            Typed {
+                key: Key::Char('x'),
+                by: KeyBy::Hardware,
+            },
+        )),
         &none,
     );
     assert!(s.holds().typed);
@@ -278,10 +287,13 @@ fn a_lock_leaves_no_words_passphrase_or_key() {
     press(&mut s, Press::AddPass, &v);
     send(
         &mut s,
-        Msg::Own(Own::Key(Typed {
-            key: Key::Char('x'),
-            by: KeyBy::Hardware,
-        })),
+        Msg::Own(Own::Key(
+            Field::Pass,
+            Typed {
+                key: Key::Char('x'),
+                by: KeyBy::Hardware,
+            },
+        )),
         &v,
     );
     assert!(s.holds().typed);
@@ -391,10 +403,13 @@ fn leaving_the_page_drops_words_passphrase_and_key() {
     press(&mut s, Press::Type, &v);
     send(
         &mut s,
-        Msg::Own(Own::Key(Typed {
-            key: Key::Char('a'),
-            by: KeyBy::Hardware,
-        })),
+        Msg::Own(Own::Key(
+            Field::Words,
+            Typed {
+                key: Key::Char('a'),
+                by: KeyBy::Hardware,
+            },
+        )),
         &v,
     );
     assert!(s.holds().typed);

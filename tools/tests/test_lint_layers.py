@@ -508,6 +508,14 @@ class V30(Base):
         self.assertEqual(items, [])
         self.assertTrue(any("lower it" in n for n in notes))
 
+    def test_unrouted_passphrase_counts(self):
+        """Invariant: A passphrase drawn with `pass_model(` (no route) counts against the ceiling as `KeyFn::root()` does; `pass_model_keyed(` and the wrapper's own definition do not.
+        Regression: A new page drew a passphrase with the unkeyed wrapper, its keys left off the route, and the count stood still.
+        Owner: tool"""
+        src = {"src/present.rs": "fn pass_model() {}\nfn f() { let _ = pass_model(v, to); let _ = pass_model_keyed(v, to, k); }\n"}
+        self.assertEqual(self.v30(src, {"root": 1})[0], [])
+        self.assertTrue(self.v30(src, {"root": 0})[0])
+
 
 class K9(Base):
     KERNEL = app("faraday-kernel", "kernel")

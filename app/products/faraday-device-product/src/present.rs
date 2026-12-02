@@ -266,6 +266,9 @@ fn osk_keys(app: &DeviceApp) -> faraday_organisms::keyboard::Keys {
     }
 }
 
+/// The press of a keyboard key that is not typing: Shift and the symbol layer each their own.
+/// The keyboard sends this only for those two (Show and Hide press nothing on a field's
+/// keyboard, and the typing keys are the field's route), so any other is Shift's.
 fn osk_press(press: faraday_organisms::keyboard::OskPress) -> Press {
     use faraday_organisms::keyboard::OskPress;
     Press::App(match press {

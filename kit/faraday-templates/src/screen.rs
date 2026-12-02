@@ -251,17 +251,15 @@ pub fn draw<'s, R: Pressed, O>(
         Side::Sidebar(s) => s.w,
     };
     let area_w = w - side_w;
-    // The keyboard rises on the small panel while a typed field is focused (K20).
+    // The keyboard rises on the small panel while a typed field is focused (K20), of the kind
+    // that field takes: the runtime lends what the last frame's focused field took, so the page
+    // is given what that keyboard leaves before it is drawn.
     let osk = frame
         .keyboard
         .as_ref()
-        .filter(|k| k.always || (ui.compact && ui.typing()));
-    let kb_h = osk.map_or(0.0, |k| {
-        keyboard::height(
-            keyboard::kind_for(k.model.kind, ui.focus_keys()),
-            ui.compact,
-        )
-    });
+        .filter(|k| k.always || (ui.compact && ui.typing().is_some()));
+    let kb_kind = osk.map(|k| keyboard::kind_for(k.model.kind, ui.typing()));
+    let kb_h = kb_kind.map_or(0.0, |kind| keyboard::height(kind, ui.compact));
     // The small panel's keyboard takes the foot, so the page stands above it; the wide one
     // stands over the page.
     let kb_foot = if ui.compact { kb_h } else { 0.0 };
@@ -400,10 +398,18 @@ pub fn draw<'s, R: Pressed, O>(
         ui.ox = ox;
         keyboard_button(b, ui);
     }
-    // The keyboard over everything the page and its sheets drew, at the foot of the page's area.
-    if let Some(k) = osk {
-        let route = ui.focus_keys().cloned();
-        keyboard::draw(&k.model, ui, (side_w, h - kb_h, area_w), route.as_ref());
+    // The keyboard over everything the page and its sheets drew, at the foot of the page's area:
+    // the focused field's of the top layer, so none over a sheet with no field of its own.
+    let route = ui.focus_keys().cloned();
+    if let (Some(k), Some(kind)) = (osk, kb_kind)
+        && (k.always || route.is_some())
+    {
+        keyboard::draw(
+            &k.model,
+            ui,
+            (side_w, h - kb_h, area_w),
+            (kind, route.as_ref()),
+        );
     }
     // What was plugged in at start, over the page and any sheet at the foot of the window (above
     // the keyboard), the first lowest; the page's note above them.

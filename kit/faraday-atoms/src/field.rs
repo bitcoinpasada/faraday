@@ -24,7 +24,13 @@ use faraday_tokens::type_roles::TypeRole;
 /// focused field (04 §12.6.7). A page declares it with its field and never reads a key itself;
 /// the runtime sends each key the focused field takes through it, and the screen template fills
 /// the on-screen keyboard from it.
-pub struct KeyFn<A>(Option<Arc<dyn Fn(Typed) -> A + Send + Sync>>, KeyKind);
+pub struct KeyFn<A>(
+    Option<Arc<dyn Fn(Typed) -> A + Send + Sync>>,
+    KeyKind,
+    /// The field takes Tab now (a words field whose letters can be one word only): Tab goes to
+    /// it before the focus walk.
+    bool,
+);
 
 /// What a routed field takes, so the on-screen keyboard raised for it is the one that fits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -42,7 +48,7 @@ pub enum KeyKind {
 
 impl<A> Clone for KeyFn<A> {
     fn clone(&self) -> Self {
-        KeyFn(self.0.clone(), self.1)
+        KeyFn(self.0.clone(), self.1, self.2)
     }
 }
 
@@ -58,7 +64,7 @@ impl<A> core::fmt::Debug for KeyFn<A> {
 
 impl<A> PartialEq for KeyFn<A> {
     fn eq(&self, other: &Self) -> bool {
-        if self.1 != other.1 {
+        if self.1 != other.1 || self.2 != other.2 {
             return false;
         }
         match (&self.0, &other.0) {
@@ -74,14 +80,14 @@ impl<A> Eq for KeyFn<A> {}
 impl<A: 'static> KeyFn<A> {
     /// The press a key makes, as the page's press variant takes it (`KeyFn::new(Press::Key)`).
     pub fn new(press: fn(Typed) -> A) -> KeyFn<A> {
-        KeyFn(Some(Arc::new(press)), KeyKind::Text)
+        KeyFn(Some(Arc::new(press)), KeyKind::Text, false)
     }
 
     /// No route of its own: the key goes to the root's `input` as before. A field declared so is
     /// one a page has not moved onto the route yet; `lint-layers` counts it and the count only
     /// falls.
     pub fn root() -> KeyFn<A> {
-        KeyFn(None, KeyKind::Text)
+        KeyFn(None, KeyKind::Text, false)
     }
 
     /// The field takes `kind`: the keyboard that rises for it is that kind's.
@@ -94,6 +100,19 @@ impl<A: 'static> KeyFn<A> {
     /// What the field takes.
     pub fn kind(&self) -> KeyKind {
         self.1
+    }
+
+    /// The field takes Tab in this frame: a words field whose letters typed can be one word
+    /// only, which Tab finishes (04 §12.6.7). Otherwise Tab is the focus walk's.
+    #[must_use]
+    pub fn tab(mut self, takes: bool) -> KeyFn<A> {
+        self.2 = takes;
+        self
+    }
+
+    /// Whether the field takes Tab in this frame.
+    pub fn takes_tab(&self) -> bool {
+        self.2
     }
 
     /// Whether the field has a route.
@@ -113,6 +132,7 @@ impl<A: 'static> KeyFn<A> {
                 .clone()
                 .map(|f| Arc::new(move |t| lift(f(t))) as Arc<dyn Fn(Typed) -> B + Send + Sync>),
             self.1,
+            self.2,
         )
     }
 }

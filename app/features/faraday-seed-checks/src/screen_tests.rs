@@ -12,7 +12,7 @@ use faraday_text::secret::SecretText;
 
 use crate::flow::step;
 use crate::tests::{Begun, blank};
-use crate::{Msg, Out, Own, SeedChecks, State, Step};
+use crate::{Field, Msg, Out, Own, SeedChecks, State, Step};
 use faraday_present::PressOf;
 
 const ABOUT: &str =
@@ -149,10 +149,13 @@ fn type_in(state: &mut State, text: &str, view: &TestView) {
     for c in text.chars() {
         let _ = seen(<SeedChecks as Feature>::update(
             state,
-            Msg::Own(Own::Key(Typed {
-                key: Key::Char(c),
-                by: KeyBy::Hardware,
-            })),
+            Msg::Own(Own::Key(
+                Field::Words,
+                Typed {
+                    key: Key::Char(c),
+                    by: KeyBy::Hardware,
+                },
+            )),
             &view.ctx(),
         ));
     }

@@ -1236,11 +1236,21 @@ everywhere, a flow's Cancel dialog included.
 
 #### 12.6.7 The field typing goes to, and the keyboard
 
-This completes §7.1's reach order. The field typing goes to is the runtime's: the field whose
-hit `Pointer::focused` holds. A press on a field focuses it; an update moves the focus with
-`Fx::View(ViewOrder::Focus(anchor))`. `FieldModel` records how a key becomes its press
-(`keys: fn(Key) -> A`, lifted like every press, a `#[withheld]` message, V6); its `focused` is the
-kit's, read from `Ui`.
+This completes §7.1's reach order. A field declares its keys with its model: `keys: KeyFn<A>`
+(`FieldModel`, `PassModel`, the word grid's `Cells`), made from the page's press variant
+(`KeyFn::new(Press::Key)`), which takes a `Typed` (the key and `KeyBy`, a hardware key or the
+on-screen keyboard's) and becomes a `#[withheld]` message (V6), lifted like every press. It also
+names the field's `KeyKind` (text, words, hex, path) and whether the field takes Tab in this frame
+(`KeyFn::tab`: a words field whose letters can become one word only). `KeyFn::root()` declares
+no route: a page not yet on it, whose keys still reach `Root::input`.
+
+The field typing goes to is the runtime's, in the top layer alone: a sheet, a dialog or the idle
+warning clears the fields under it with its hits (`Ui::clear_hits`), so a covered field takes no
+key, and the focus comes back to it when the sheet is put away. It is the field the focus ring
+(`Pointer::focused`) is on; else, while the ring is on no field, the field the page draws focused.
+Where the ring is on a field the page has not focused, the field's own press goes before the key,
+so the keys follow the ring; a field touched takes the typing from the ring. An update moves the
+focus with `Fx::View(ViewOrder::Focus(anchor))`.
 
 A key goes, in order:
 
@@ -1249,19 +1259,28 @@ A key goes, in order:
 2. Enter or Space on a focused control that is not a field: its press; Up and Down in an open
    menu: its rows.
 3. A character, Backspace, Delete, Left, Right, Home, End, Up and Down in a field of several
-   lines, Enter where the field has one action, Tab where the field takes it (a word finished, a
-   passphrase to its repeat), select all: the focused field's `keys`.
-4. Tab and Shift+Tab: the focus moves along `reach` (§7.1).
+   lines, Enter where the field has one action, Tab where the field takes it now (a word
+   finished), select all, paste: the `keys` of the field typing goes to.
+4. Tab and Shift+Tab: the focus moves along `reach` (§7.1), on from the ring's control or from
+   the field drawn focused (a passphrase's eye, then its repeat box).
 5. Any other key: `Root::input` (the frame's keys).
 
 - **Rule V30.** No feature, composite or area routes keys by page or step: the root sends a key
-  to the focused field, and the field's `keys` names the press. Held by `lint-layers`, which
-  refuses a match on `Key` in an app crate but the product's frame keys and the field parts.
+  to the focused field, and the field's `keys` names the press, one press per field. Held by
+  `lint-layers`' ratchet (`tools/lint-layers-v30.json`, counts only fall): each `KeyFn::root()`
+  in an app crate and each call of `pass_model(` (the passphrase wrapper that declares no route)
+  is a field off the route.
+  **Open:** the pages still on `KeyFn::root()` or `pass_model(` route by page through
+  `Root::input`; the on-screen keyboard's Shift stays on until pressed again, not for one letter
+  (the product learns of no letter typed without carrying it).
 - **Rule K20.** The on-screen keyboard is drawn by the screen template alone. On the one-column
   layouts it rises while the focus is on a field that takes typing, and on a press on a bar that
   takes typing with no field to focus; on the wide layout only from the bar's keyboard button,
   whose state the frame keeps. It is put away by its button or by leaving the page. Its keys are
-  the focused field's `keys`, its kind (path, address, passphrase) the field's. Held by
+  the focused field's `keys`, its kind (path, address, passphrase) the field's, and the page has
+  the room that kind leaves (the runtime lends the last frame's `KeyKind`). It is not drawn over a
+  sheet with no field of its own. Show and Hide press nothing on a field's keyboard; Shift and
+  the symbol layer are the product's. Held by
   `lint-layers` (the keyboard organism drawn outside the screen template) and a product test that
   types on the Pi's panel by drawn keys.
 
@@ -1369,7 +1388,7 @@ How `main`'s cases land (inventory file in brackets):
 | V27 | busy lines only from the fill and the frame | the type; `disallowed-methods` on `BusyModel` |
 | V28 | a press not wired is not drawn | `lint-layers` (`Route::Drop`); `kernel::wired`; product walks |
 | V29 | Back and Escape close the top layer first | the models' constructors; the screens check (07 §5.3) |
-| V30, K20 | keys go to the focused field; the keyboard is the screen template's | `lint-layers`; a product test |
+| V30, K20 | keys go to the focused field of the top layer; the keyboard is the screen template's | `lint-layers` (the V30 ratchet); product tests |
 | V31 | a held press only from a completed hold | `#[derive(Pressed)]`; the runtime; a runtime test |
 | K21 | every list has its empty state | the type |
 | K22 | a screen declares; templates place and fill; components draw | the models' types; each row's holder in §12.6; `lint-layers`' checks from `main`'s `lint-components` (01 K8) |

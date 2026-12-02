@@ -28,7 +28,7 @@ pub use copy_check::{
 pub use flow::{Answer, Flow, Step};
 pub use made::Made;
 pub use model::Model;
-pub use msg::{Msg, Out, Own, Press};
+pub use msg::{Field, Msg, Out, Own, Press};
 pub use present::Said;
 pub use update::Refusal;
 

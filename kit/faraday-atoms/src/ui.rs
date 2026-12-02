@@ -146,9 +146,10 @@ pub struct Ui<'f, A: Pressed> {
     /// How a key typed in that field becomes a press (04 §12.6.7): the route the on-screen
     /// keyboard is filled from.
     pub focus_keys: Option<crate::field::KeyFn<A>>,
-    /// A typed field was drawn focused in the frame before: the runtime lends it, and the screen
-    /// template raises the on-screen keyboard on the small panel while it holds.
-    typing: bool,
+    /// What the field typing went to in the frame before takes, when one was focused: the
+    /// runtime lends it, and the screen template raises the on-screen keyboard of that kind on
+    /// the small panel while it holds.
+    typing: Option<crate::field::KeyKind>,
     /// The last label a field drew: its top and the foot of the gap under it, units.
     pub(crate) label_at: Option<(f32, f32)>,
     /// Where this frame's floating action button stands, in the window's units (x, y, width,
@@ -249,7 +250,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             focus_box: None,
             focus_action: None,
             focus_keys: None,
-            typing: false,
+            typing: None,
             label_at: None,
             primaries: 0,
             fab_at: None,
@@ -269,14 +270,14 @@ impl<'f, A: Pressed> Ui<'f, A> {
         }
     }
 
-    /// Whether a typed field was drawn focused in the frame before. The runtime's only.
-    pub fn set_typing(&mut self, typing: bool) {
+    /// What the field typing went to in the frame before takes. The runtime's only.
+    pub fn set_typing(&mut self, typing: Option<crate::field::KeyKind>) {
         self.typing = typing;
     }
 
-    /// Whether a typed field was drawn focused in the frame before: the screen template's, to
-    /// raise the on-screen keyboard.
-    pub fn typing(&self) -> bool {
+    /// What the field typing went to in the frame before takes, when one was focused: the
+    /// screen template's, to raise the on-screen keyboard of that kind.
+    pub fn typing(&self) -> Option<crate::field::KeyKind> {
         self.typing
     }
 
@@ -313,7 +314,11 @@ impl<'f, A: Pressed> Ui<'f, A> {
             .fields
             .iter()
             .filter(|f| f.keys.routed())
-            .map(|f| (f.action.clone(), f.keys.clone()))
+            .map(|f| crate::frame_out::Keyed {
+                press: f.action.clone(),
+                keys: f.keys.clone(),
+                lines: f.band.is_some(),
+            })
             .collect();
         let drawn_focus = match (self.focus_action.clone(), &self.focus_keys) {
             (Some(action), Some(keys)) if keys.routed() => Some(action),
@@ -427,7 +432,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             focus_box: None,
             focus_action: None,
             focus_keys: None,
-            typing: false,
+            typing: None,
             label_at: None,
             primaries: 0,
             fab_at: None,

@@ -2573,9 +2573,21 @@ fn keys_of(run: &mut Run, text: &str) {
 fn at_seed_type() -> Run {
     let mut run = Run::start();
     run.watch_text();
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Check),
-    ))));
+    to_seed_type(&mut run);
+    run
+}
+
+/// Opens Check a seed's Type way from wherever the run stands.
+fn to_seed_type(run: &mut Run) {
+    let home = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home)));
+    if has(run, &home) {
+        run.touch(&home);
+    }
+    go_to(
+        run,
+        faraday_device::Page::Checks(faraday_checks_area::Page::Check),
+        faraday_home::Place::Check,
+    );
     let tile = Press::App(AppPress::Device(faraday_device::Press::Checks(
         faraday_checks_area::Press::Check(faraday_kernel::Tool::SeedCheck),
     )));
@@ -2584,7 +2596,47 @@ fn at_seed_type() -> Run {
     run.rest();
     run.bring_where(seed_press(|p| matches!(p, SeedOwn::Type)));
     run.rest();
+}
+
+/// Check a seed's passphrase card, the words typed, the first box focused.
+fn at_seed_pass() -> Run {
+    let mut run = at_seed_type();
+    for w in SEED_WORDS.split(' ') {
+        keys_of(&mut run, w);
+        run.input(Input::Key(faraday_port::event::Key::Enter));
+    }
+    run.rest();
+    run.bring_where(seed_press(|p| matches!(p, SeedOwn::Words)));
+    run.rest();
+    run.bring_where(seed_press(|p| matches!(p, SeedOwn::AddPass)));
+    run.rest();
+    run.bring_where(seed_press(|p| {
+        matches!(
+            p,
+            SeedOwn::Pass(faraday_pass_field::Press::Box(
+                faraday_pass_field::Which::First
+            ))
+        )
+    }));
+    run.rest();
     run
+}
+
+/// A key of the on-screen keyboard typing into Check a seed's `field`.
+fn seed_osk(field: faraday_seed_checks::Field) -> impl Fn(&Press) -> bool {
+    seed_press(
+        move |p| matches!(p, SeedOwn::Key(f, t) if *f == field && t.by == faraday_port::event::KeyBy::Screen),
+    )
+}
+
+fn key(run: &mut Run, key: faraday_port::event::Key) {
+    run.input(Input::Key(key));
+    run.rest();
+}
+
+/// The drawn text that is exactly `t`.
+fn shows(run: &Run, t: &str) -> bool {
+    run.texts().iter().any(|x| x == t)
 }
 
 const SEED_WORDS: &str =
@@ -2682,15 +2734,16 @@ fn lightning_node_key_takes_the_caret_and_the_passphrase() {
     );
 }
 
-/// Invariant: With a typed field focused the on-screen keyboard is drawn on the small panel, its keys type into the field and Shift gives capitals.
+/// Invariant: With a typed field focused the on-screen keyboard is drawn on the small panel, its keys type into that field alone, and Shift gives one capital.
 /// Regression: The product declared no keyboard, so nothing was typed without a hardware keyboard, and Shift pressed nothing.
 /// Owner: app
 #[test]
 fn the_on_screen_keyboard_types_into_the_focused_field() {
     use faraday_port::event::{Key, KeyBy};
+    use faraday_seed_checks::Field;
     let typed = |c: char| {
         seed_press(
-            move |p| matches!(p, SeedOwn::Key(t) if t.by == KeyBy::Screen && t.key == Key::Char(c)),
+            move |p| matches!(p, SeedOwn::Key(Field::Words, t) if t.by == KeyBy::Screen && t.key == Key::Char(c)),
         )
     };
     let mut run = at_seed_type();
@@ -2698,9 +2751,11 @@ fn the_on_screen_keyboard_types_into_the_focused_field() {
         run.draws_where(typed('a')),
         "the keyboard is up for the words"
     );
+    // The word cell holds the two letters typed, which no key's label is.
     run.touch_where(typed('a'));
+    run.touch_where(typed('b'));
     run.rest();
-    assert!(run.texts().iter().any(|t| t.contains('a')));
+    assert!(shows(&run, "ab"), "{:?}", run.texts());
 
     let mut run = Run::start();
     run.watch_text();
@@ -2726,9 +2781,162 @@ fn the_on_screen_keyboard_types_into_the_focused_field() {
         run.draws_where(key('Q')) && !run.draws_where(key('q')),
         "Shift gives capitals"
     );
+    // The node's words are kept in small letters: the two keys typed are in the field.
     run.touch_where(key('Q'));
+    run.touch(&Press::App(AppPress::Shift));
+    run.touch_where(key('w'));
     run.rest();
-    assert!(run.texts().iter().any(|t| t == "Q"), "{:?}", run.texts());
+    assert!(shows(&run, "qw"), "{:?}", run.texts());
+}
+
+/// Invariant: A sheet over a page with a focused field takes the keys: the on-screen keyboard goes down, a key typed reaches no field under the sheet, and once the sheet is put away typing goes on in the same field.
+/// Regression: The key route sent a typed key, and the keyboard's keys, to the field under the ⋮ menu, so typing changed a frosted field.
+/// Owner: app
+#[test]
+fn a_sheet_over_a_typed_field_takes_the_keys() {
+    use faraday_port::event::Key;
+    use faraday_seed_checks::Field;
+    let mut run = at_seed_type();
+    keys_of(&mut run, "ab");
+    assert!(
+        run.draws_where(seed_osk(Field::Words)),
+        "the keyboard is up"
+    );
+    run.touch(&Press::App(AppPress::More));
+    run.rest();
+    assert_eq!(run.sheets(), 1, "the menu is up");
+    assert!(
+        !run.draws_where(seed_osk(Field::Words)) && !has(&run, &Press::App(AppPress::Shift)),
+        "the keyboard went down under a sheet with no field"
+    );
+    key(&mut run, Key::Char('x'));
+    run.input(Input::Back);
+    run.rest();
+    assert_eq!(run.sheets(), 0, "the menu is put away");
+    keys_of(&mut run, "a");
+    assert!(
+        shows(&run, "aba") && !run.texts().iter().any(|t| t.contains("abx")),
+        "{:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: The idle warning takes the next key typed and puts itself away; the key reaches no field under it.
+/// Regression: The key route sent the key to the words under the warning, which stayed up.
+/// Owner: app
+#[test]
+fn the_idle_warning_takes_the_next_key_over_a_typed_field() {
+    use faraday_port::event::Key;
+    // A vault open, nothing loaded from it: the session holds something, so the idle lock warns.
+    let mut run = at_vaults();
+    open_the_vault(&mut run);
+    run.typed("test vault");
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
+    run.watch_text();
+    to_seed_type(&mut run);
+    keys_of(&mut run, "ab");
+    for _ in 0..90 {
+        if run.sheets() == 1 {
+            break;
+        }
+        run.fixtures.advance(60_000);
+        run.settle();
+    }
+    assert_eq!(run.sheets(), 1, "the idle warning came up");
+    key(&mut run, Key::Char('c'));
+    assert_eq!(run.sheets(), 0, "the warning took the key and went");
+    assert!(
+        shows(&run, "ab") && !shows(&run, "abc"),
+        "{:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: The on-screen keyboard is the focused field's kind and stands at the panel's foot: the words keyboard is lower than the passphrase one, and the page has the room the keyboard leaves.
+/// Regression: The keyboard's room was the passphrase keyboard's whatever kind it drew, so a words keyboard stood two rows above the foot over a bare band.
+/// Owner: app
+#[test]
+fn the_keyboard_takes_the_room_of_its_kind() {
+    use faraday_seed_checks::Field;
+    // The top of the keyboard's keys and how far its lowest key stands from the foot, against a
+    // key's own height.
+    let keys = |run: &Run, field: Field| {
+        let is = seed_osk(field);
+        let hits: Vec<_> = run.runtime.hits().iter().filter(|h| is(&h.press)).collect();
+        assert!(!hits.is_empty(), "the keyboard is up");
+        let top = hits.iter().map(|h| h.rect.y).min().unwrap_or(0);
+        let low = hits.iter().max_by_key(|h| h.rect.y + h.rect.h).unwrap();
+        (top, 640 - (low.rect.y + low.rect.h), low.rect.h)
+    };
+    let run = at_seed_type();
+    let (words_top, words_gap, row) = keys(&run, Field::Words);
+    assert!(words_gap < row, "the words keyboard stands at the foot");
+    let run = at_seed_pass();
+    let (pass_top, pass_gap, row) = keys(&run, Field::Pass);
+    assert!(pass_gap < row, "the passphrase keyboard stands at the foot");
+    assert!(
+        pass_top < words_top,
+        "the passphrase keyboard is taller, so the page has less room"
+    );
+}
+
+/// Invariant: Tab finishes a word whose letters can be only one, and otherwise moves the focus ring; on the passphrase pair the keys follow the ring to the repeat box.
+/// Regression: Tab never reached a routed field, so a word was not finished, and the repeat box the ring moved to took no key (they went on into the first).
+/// Owner: app
+#[test]
+fn tab_finishes_a_word_and_the_keys_follow_the_ring() {
+    use faraday_port::event::Key;
+    let mut run = at_seed_type();
+    keys_of(&mut run, "aban");
+    key(&mut run, Key::Tab);
+    keys_of(&mut run, "ab");
+    assert!(
+        shows(&run, "abandon") && shows(&run, "ab") && !shows(&run, "abanab"),
+        "{:?}",
+        run.texts()
+    );
+
+    // The pair: the first box, then Tab past its eye to the repeat box, the same typed in each.
+    let mut run = at_seed_pass();
+    keys_of(&mut run, "pw 12");
+    key(&mut run, Key::Tab);
+    key(&mut run, Key::Tab);
+    keys_of(&mut run, "pw 12");
+    run.bring_where(seed_press(|p| matches!(p, SeedOwn::UsePass)));
+    run.rest();
+    assert!(
+        run.draws_where(seed_press(|p| matches!(p, SeedOwn::Other))),
+        "the two boxes match, so the passphrase is used and the account card is open"
+    );
+}
+
+/// Invariant: With the focus ring on a button, Space and Enter press it and type nothing into the field drawn focused.
+/// Regression: Space and Enter went into the passphrase drawn focused instead of pressing the button the ring was on.
+/// Owner: app
+#[test]
+fn a_focused_button_takes_space_and_enter() {
+    use faraday_port::event::Key;
+    let mut run = at_seed_pass();
+    keys_of(&mut run, "pw");
+    // Tab from the box drawn focused puts the ring on its eye, a button: Space presses it, so the
+    // passphrase is shown, and no space is typed into it.
+    key(&mut run, Key::Tab);
+    key(&mut run, Key::Char(' '));
+    assert!(shows(&run, "pw"), "{:?}", run.texts());
+    key(&mut run, Key::Enter);
+    assert!(
+        !shows(&run, "pw") && !run.texts().iter().any(|t| t.contains("pw")),
+        "Enter on the eye hides it again: {:?}",
+        run.texts()
+    );
 }
 
 /// Opens Home's place: its tile on the small panel, the navigation bar's entry on a wide window.

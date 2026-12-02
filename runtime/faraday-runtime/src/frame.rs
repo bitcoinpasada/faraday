@@ -157,9 +157,9 @@ pub(crate) struct Painted<R: Root> {
     pub(crate) hold_ready: Option<R::Press>,
     /// The press of the hold sent for the contact now down: a contact sends it once.
     hold_sent: bool,
-    /// A typed field was drawn focused in the last frame: the screen template raises the
-    /// on-screen keyboard while it holds (04 §12.6.7).
-    typing: bool,
+    /// What the field typing goes to in the last frame takes, when there is one: the screen
+    /// template raises the on-screen keyboard of that kind while it holds (04 §12.6.7).
+    typing: Option<faraday_atoms::KeyKind>,
     /// The focused hold Enter or Space is held down on: it fills as a held pointer fills it.
     key_hold: Option<R::Press>,
     /// The region the fingers are moving.
@@ -211,7 +211,7 @@ impl<R: Root> Painted<R> {
             whole_only: false,
             hold_ready: None,
             hold_sent: false,
-            typing: false,
+            typing: None,
             key_hold: None,
             pan: None,
             drag_last: None,
@@ -276,17 +276,34 @@ impl<R: Root> Painted<R> {
         };
     }
 
-    /// Whether a typed field is focused in the last frame: the pointer's focus on a typed line,
-    /// or a routed field drawn focused.
-    pub(crate) fn typing_now(&self) -> bool {
-        self.out.as_ref().is_some_and(|out| {
-            out.drawn_focus.is_some()
-                || self
-                    .pointer
-                    .focused
-                    .as_ref()
-                    .is_some_and(|f| out.keyed.iter().any(|(p, _)| p == f))
+    /// The focus ring's control, while the last frame still offers it within reach. Unlike
+    /// `focus_reachable` it keeps the focus: a control under a sheet has it back once the sheet
+    /// is put away.
+    fn ring(&self) -> Option<&R::Press> {
+        let out = self.out.as_ref()?;
+        self.pointer.focused.as_ref().filter(|f| {
+            out.reach
+                .iter()
+                .any(|&i| out.hits.get(i).is_some_and(|hit| hit.press == **f))
         })
+    }
+
+    /// The typed field of the top layer typing goes to (04 §12.6.7): the one the focus ring is
+    /// on, else the one drawn focused. `None` where the ring is on a typed line with no route of
+    /// its own (its keys are the root's), or no field is focused.
+    fn typing_field(&self) -> Option<&faraday_atoms::Keyed<R::Press>> {
+        let out = self.out.as_ref()?;
+        let routed = |p: &R::Press| out.keyed.iter().find(|k| k.press == *p);
+        match self.ring() {
+            Some(f) if routed(f).is_some() => routed(f),
+            Some(f) if out.typed.contains(f) => None,
+            _ => out.drawn_focus.as_ref().and_then(routed),
+        }
+    }
+
+    /// What the field typing goes to in the last frame takes, when there is one.
+    pub(crate) fn typing_now(&self) -> Option<faraday_atoms::KeyKind> {
+        self.typing_field().map(|k| k.keys.kind())
     }
 
     /// A frame is wanted by something that is not a region's motion.
@@ -815,7 +832,8 @@ impl<R: Root> Runtime<R> {
         frame.finish_hold();
         frame.wanted = false;
         frame.motion_only = false;
-        // The keyboard rises or goes with the focus on a typed field: one more frame shows it.
+        // The keyboard rises, goes or changes kind with the focus on a typed field: one more
+        // frame shows it.
         let typing = frame.typing_now();
         if typing != frame.typing {
             frame.typing = typing;
@@ -902,6 +920,16 @@ impl<R: Root> Runtime<R> {
                     && down == up
                     && !self.frame.is_hold(&up)
                 {
+                    // A field touched is the one typing goes to: the focus ring left on another
+                    // field by Tab would take the keys back to that one (04 §12.6.7).
+                    let field = self
+                        .frame
+                        .out
+                        .as_ref()
+                        .is_some_and(|out| out.keyed.iter().any(|k| k.press == up));
+                    if field {
+                        self.frame.pointer.focused = None;
+                    }
                     self.pressed(up);
                 }
             }
@@ -932,8 +960,9 @@ impl<R: Root> Runtime<R> {
     /// (§2.2), and so is Enter with no control to press. Tab and Back-tab go to the root first, and
     /// the focus moves only if the root takes nothing (`root_takes` says whether it did).
     fn key(&mut self, key: Key) {
-        // The one route to the focused field (04 §12.6.7): a key the field takes goes through its
-        // declared press, from the real keyboard here and from the on-screen one by its own hits.
+        // The one route to the focused field of the top layer (04 §12.6.7): a key the field
+        // takes goes through its declared press, from the real keyboard here and from the
+        // on-screen one by its own hits.
         if self.field_takes(key) {
             return;
         }
@@ -957,12 +986,15 @@ impl<R: Root> Runtime<R> {
                         self.frame.want();
                     }
                 }
-                Some(press) if key == Key::Enter => self.pressed(press),
+                // Enter, or Space on a control that is not a typed line, presses it (§12.6.7
+                // step 2); Space on a line with no route is its page's, through the root.
+                Some(press) if key == Key::Enter || !self.is_typed(&press) => self.pressed(press),
                 _ => self.root_input(&Input::Key(key)),
             },
             Key::Up | Key::Down | Key::PageUp | Key::PageDown | Key::Home | Key::End => {
-                // A focused typed line takes these first: they move its caret.
-                if self.focused_typing() || !self.key_scroll(key) {
+                // A focused typed line with no route takes these first: they move its caret. A
+                // routed one took what it takes above; a line of its own leaves them to the page.
+                if self.focused_unrouted() || !self.key_scroll(key) {
                     self.root_input(&Input::Key(key));
                 }
             }
@@ -970,49 +1002,45 @@ impl<R: Root> Runtime<R> {
         }
     }
 
-    /// Sends `key` to the focused typed field through its route, if there is one and it takes
-    /// the key: the field the pointer focused, or the one drawn focused while the pointer has
-    /// focused none. Enter goes only to a field that is itself focused, never over a focused
-    /// control. Tab and Escape are not the field's.
+    /// Sends `key` to the field typing goes to through its route (`typing_field`), if it takes
+    /// the key. Enter and Space with the focus ring on a control that is not a field are that
+    /// control's (§12.6.7 step 2); Up and Down are only a field's of several lines; Tab only a
+    /// field's that takes it now (a word to finish); Escape is never a field's. Where the ring
+    /// is on a field the page has not drawn focused, the field's own press goes first, so the
+    /// keys follow the ring.
     fn field_takes(&mut self, key: Key) -> bool {
-        if !matches!(
-            key,
-            Key::Char(_)
-                | Key::Backspace
-                | Key::Delete
-                | Key::Left
-                | Key::Right
-                | Key::Home
-                | Key::End
-                | Key::Up
-                | Key::Down
-                | Key::Enter
-                | Key::SelectAll
-                | Key::Paste
-        ) {
-            return false;
-        }
-        let Some(out) = self.frame.out.as_ref() else {
+        let Some(field) = self.frame.typing_field().cloned() else {
             return false;
         };
-        let focused = self.frame.pointer.focused.clone();
-        let route = |press: &R::Press| out.keyed.iter().find(|(p, _)| p == press).map(|(_, k)| k);
-        let field = match &focused {
-            Some(f) => route(f),
-            None => None,
+        let takes = match key {
+            Key::Char(_)
+            | Key::Backspace
+            | Key::Delete
+            | Key::Left
+            | Key::Right
+            | Key::Home
+            | Key::End
+            | Key::SelectAll
+            | Key::Paste => true,
+            Key::Up | Key::Down => field.lines,
+            Key::Tab => field.keys.takes_tab(),
+            Key::Enter => true,
+            _ => false,
+        };
+        let control = self.frame.ring().is_some_and(|f| *f != field.press);
+        if !takes || (control && matches!(key, Key::Enter | Key::Char(' '))) {
+            return false;
         }
-        .or_else(|| match (&focused, key) {
-            (Some(_), Key::Enter) => None,
-            _ => out.drawn_focus.as_ref().and_then(route),
-        });
-        let Some(press) = field.and_then(|k| {
-            k.press(port::event::Typed {
-                key,
-                by: port::event::KeyBy::Hardware,
-            })
+        let Some(press) = field.keys.press(port::event::Typed {
+            key,
+            by: port::event::KeyBy::Hardware,
         }) else {
             return false;
         };
+        let out = self.frame.out.as_ref();
+        if out.is_some_and(|out| out.drawn_focus.as_ref() != Some(&field.press)) {
+            self.pressed(field.press);
+        }
         self.frame.key_hold = None;
         self.pressed(press);
         true
@@ -1037,7 +1065,10 @@ impl<R: Root> Runtime<R> {
         if count == 0 {
             return;
         }
-        let at = self.frame.pointer.focused.as_ref().and_then(|focused| {
+        // The walk goes on from the ring's control, or from the field drawn focused where the
+        // ring is on nothing the frame still offers.
+        let from = self.frame.ring().or(out.drawn_focus.as_ref());
+        let at = from.and_then(|focused| {
             out.reach
                 .iter()
                 .position(|&i| out.hits.get(i).is_some_and(|hit| hit.press == *focused))
@@ -1209,12 +1240,22 @@ impl<R: Root> Runtime<R> {
         true
     }
 
-    /// Whether the focused press is a typed line of the last frame.
-    fn focused_typing(&self) -> bool {
+    /// Whether the focused press is a typed line of the last frame with no route of its own.
+    fn focused_unrouted(&self) -> bool {
         match (&self.frame.pointer.focused, self.frame.out.as_ref()) {
-            (Some(focused), Some(out)) => out.typed.contains(focused),
+            (Some(focused), Some(out)) => {
+                out.typed.contains(focused) && !out.keyed.iter().any(|k| k.press == *focused)
+            }
             _ => false,
         }
+    }
+
+    /// Whether `press` is a typed line's of the last frame.
+    fn is_typed(&self, press: &R::Press) -> bool {
+        self.frame
+            .out
+            .as_ref()
+            .is_some_and(|out| out.typed.contains(press))
     }
 
     /// The last region the top layer drew, as `region_at` gives one.

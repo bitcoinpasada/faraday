@@ -1058,12 +1058,9 @@ pub struct KeyboardModel<'s, A> {
 }
 
 /// The keyboard of a focused routed field: the kind its route declares, else the model's own.
-pub fn kind_for<A: 'static>(
-    own: KeyboardKind,
-    typing: Option<&faraday_atoms::KeyFn<A>>,
-) -> KeyboardKind {
+pub fn kind_for(own: KeyboardKind, typing: Option<faraday_atoms::KeyKind>) -> KeyboardKind {
     use faraday_atoms::KeyKind;
-    match typing.map(faraday_atoms::KeyFn::kind) {
+    match typing {
         None => own,
         Some(KeyKind::Text) => KeyboardKind::Passphrase,
         Some(KeyKind::Words) => KeyboardKind::Bip39,
@@ -1092,28 +1089,29 @@ fn row(kind: KeyboardKind, compact: bool) -> f32 {
 }
 
 /// Draws the keyboard across the panel from `x`, `w` wide, from `y` down; on a wide layout
-/// (not `compact`) its keys no wider than [`KEYS_MAX_W`], centred. Returns its height.
+/// (not `compact`) its keys no wider than [`KEYS_MAX_W`], centred, as `kind` (the model's own,
+/// or the focused field's: [`kind_for`]). Returns its height.
 pub fn draw<A: Pressed>(
     m: &KeyboardModel<'_, A>,
     ui: &mut Ui<'_, A>,
     at: (f32, f32, f32),
-    typing: Option<&faraday_atoms::KeyFn<A>>,
+    (kind, typing): (KeyboardKind, Option<&faraday_atoms::KeyFn<A>>),
 ) -> f32 {
     // The keys keep their size whatever the text size: they are set by what must fit on the
     // panel (`docs/TEXT-SIZE.md` §3). Where a field is focused its route gives the typing keys
     // their press (04 §12.6.7); no page builds one.
-    ui.fixed_text(|ui| keys_drawn(m, ui, at, typing));
-    height(kind_for(m.kind, typing), m.compact || ui.compact)
+    ui.fixed_text(|ui| keys_drawn(m, ui, at, (kind, typing)));
+    height(kind, m.compact || ui.compact)
 }
 
 fn keys_drawn<A: Pressed>(
     m: &KeyboardModel<'_, A>,
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
-    typing: Option<&faraday_atoms::KeyFn<A>>,
+    (kind, typing): (KeyboardKind, Option<&faraday_atoms::KeyFn<A>>),
 ) {
     let compact = m.compact || ui.compact;
-    let (kind, keys) = (kind_for(m.kind, typing), m.keys);
+    let keys = m.keys;
     let n_rows = rows(kind) as f32;
     ui.fill(
         x,
@@ -1180,13 +1178,16 @@ fn keys_drawn<A: Pressed>(
             })
         };
         use faraday_atoms::Key;
-        let action = match press {
-            OskPress::Char(c) => typed(Key::Char(c)),
-            OskPress::Back => typed(Key::Backspace),
-            OskPress::Done => typed(Key::Enter),
-            _ => None,
-        }
-        .or_else(|| m.act.map(|act| act(press)));
+        // Each key its own action: on a field's keyboard the typing keys are the field's route,
+        // Shift and the symbol layer the product's, and Show and Hide press nothing; a keyboard
+        // with no field (a keypad) sends every key through its model.
+        let action = match (press, typing.is_some()) {
+            (OskPress::Char(c), true) => typed(Key::Char(c)),
+            (OskPress::Back, true) => typed(Key::Backspace),
+            (OskPress::Done, true) => typed(Key::Enter),
+            (OskPress::Show | OskPress::Hide, true) => None,
+            _ => m.act.map(|act| act(press)),
+        };
         ui.key_in(shape, &label, look, action);
         let mid = |dx: f32| (kx + kw / 2.0 - dx, ky + kh / 2.0 - dx);
         let (ix, iy) = mid(9.0);
@@ -1778,7 +1779,7 @@ mod tests {
                 scramble: None,
                 act: Some(|_| P(1)),
             };
-            said = draw(&m, ui, (0.0, 0.0, 300.0), None);
+            said = draw(&m, ui, (0.0, 0.0, 300.0), (m.kind, None));
         });
         assert_eq!(said, height(KeyboardKind::Pin, true));
         assert!(out.hits.len() >= 12);
