@@ -7,7 +7,6 @@ use crate::cx::Edits;
 use crate::message::Public;
 
 /// The settings owner's pages (06 §4.2). The kernel's, as `vaults::Page` is.
-/// The settings pages.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
     /// The Settings page.
@@ -17,7 +16,6 @@ pub enum Page {
 }
 
 /// The person's choices: the settings owner's state, lent to `View`.
-/// What the person has chosen.
 #[derive(Public)]
 pub struct Settings {
     /// Minutes without input before the session locks; 0 for never.
@@ -88,7 +86,6 @@ impl Settings {
 
 /// The kernel's own appearance values, which the runtime maps to the kit's `Theme` and
 /// `TextSize` when it builds the `Ui` (04 §12.2).
-/// The look of the screens.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Appearance {
     /// The theme.
@@ -132,7 +129,6 @@ pub enum TextSize {
 }
 
 /// Off is Reduce motion: nothing slides, glides, coasts or stretches.
-/// How a page changes into another.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum MotionStyle {
     /// A smooth motion.
@@ -155,7 +151,6 @@ pub enum MotionSpeed {
 }
 
 /// One choice of `Settings`.
-/// One setting the person changes.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Choice {
     /// The idle time before the device locks.
@@ -194,7 +189,6 @@ pub enum Done {
 }
 
 /// What the settings owner says changed: the clock set or kept, or any other choice.
-/// What the settings owner reports changed.
 pub enum Changed {
     /// The clock changed.
     Clock,

@@ -282,6 +282,7 @@ pub enum WaitingItem {
     Held(KeyId),
 }
 
+/// What the session reports changed.
 pub enum Changed {
     /// A key came into the session.
     KeyCame(KeyId),
@@ -313,6 +314,7 @@ pub struct Confirm {
     pub source: WalletSource,
 }
 
+/// Why a wallet was not added.
 #[derive(Public)]
 #[expect(
     clippy::large_enum_variant,
@@ -406,8 +408,12 @@ pub struct SignMessage {
 pub enum MessageAt {
     /// Receive address `index` of a single-key wallet (`main`'s `Session::sign_message`). The
     /// receive chain only, held by this type: a wallet's change address is signed as `Key`.
-    /// A receive address of a single-key wallet.
-    Wallet { wallet: WalletId, index: u32 },
+    Wallet {
+        /// The wallet.
+        wallet: WalletId,
+        /// The index of the receive address.
+        index: u32,
+    },
     /// A loaded key's address at its full path, found by Check an address (`main`'s
     /// `Session::sign_message_at`): a single-key wallet's change address, or an address of a
     /// key's standard account outside any wallet. `address` is the address found.
@@ -1163,6 +1169,7 @@ pub struct HeldIsDigest {
 /// Takes a file out of the session.
 pub struct RemoveFile(pub FileId);
 
+/// Renames a file.
 pub struct RenameFile {
     /// The file to rename.
     pub file: FileId,
@@ -1170,6 +1177,7 @@ pub struct RenameFile {
     pub name: Text,
 }
 
+/// Marks a file as written out.
 pub struct MarkWritten {
     /// The file written out.
     pub file: FileId,
@@ -1317,6 +1325,7 @@ pub enum RecordRefusal {
     SameIdentifier,
 }
 
+/// What the session is asked to change.
 pub enum Change {
     /// Takes a key in.
     AddKey(AddKey),
@@ -1416,6 +1425,7 @@ pub enum Change {
     RecordSet(RecordSet),
 }
 
+/// The answers to the session's changes.
 #[expect(
     clippy::large_enum_variant,
     reason = "the kernel's enums carry the domain's real types, which differ in size; a value is moved once"

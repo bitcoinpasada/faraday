@@ -64,6 +64,7 @@ pub struct Ctx<'a> {
     pub compute: &'a Compute,
 }
 
+/// What the screens read of the machine and its adapters.
 pub struct Facts {
     /// The display.
     pub display: Display,
@@ -128,8 +129,8 @@ pub struct Downloads {
 }
 
 /// The self-test's result.
-/// The self-test passed.
 pub enum SelfTest {
+    /// The self-test passed.
     Passed,
     /// The name of the check that failed.
     Failed(&'static str),
@@ -176,6 +177,7 @@ pub enum FactsChanged {
     System,
 }
 
+/// The clock as the runtime reads it.
 pub struct Clock {
     /// The monotonic time in milliseconds.
     pub now_ms: u64,
@@ -221,6 +223,7 @@ impl Clock {
     }
 }
 
+/// A job that is running.
 pub struct Running {
     /// The kind of job.
     pub kind: JobKind,

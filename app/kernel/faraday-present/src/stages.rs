@@ -5,7 +5,6 @@ use faraday_organisms::{Pressed, Ui};
 
 /// The first stage. The model may name the kit's model types (`Offered`, `Content`, a template's
 /// model), never a drawing function.
-/// A feature that is shown.
 pub trait Present: Feature {
     /// The model the page is drawn from.
     type Model<'s>
@@ -18,7 +17,6 @@ pub trait Present: Feature {
 
 /// The second stage. `Press` is what a press on this page sends (04 §2.1); `Msg` is `From<Press>`,
 /// checked where `Page` is implemented.
-/// A feature whose page is drawn.
 pub trait Page: Present {
     /// The press the page gives.
     type Press: Pressed;

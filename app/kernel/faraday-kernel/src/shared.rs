@@ -47,7 +47,6 @@ macro_rules! change {
 pub(crate) use change;
 
 /// Every change's own type implements this; the mirror of `port::Request`.
-/// A change that a shared owner is asked for.
 pub trait Change: Into<AnyChange> {
     /// The answer to the change.
     type Done;
@@ -90,7 +89,6 @@ pub enum Done {
 }
 
 /// What a shared owner says came, went or changed; broadcast as `Notice::Shared`.
-/// A change any shared owner reports.
 pub enum Changed {
     /// A change the session reports.
     Session(session::Changed),
@@ -101,7 +99,6 @@ pub enum Changed {
 }
 
 /// Minted by the runtime, as `AskId` is.
-/// The number of a change.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct ChangeId {
     /// The build of the lock scope the change was made in.
@@ -111,7 +108,6 @@ pub struct ChangeId {
 }
 
 /// A shared owner: its `Msg` can carry a change it is given.
-/// A shared owner that is given changes.
 pub trait Owner: Feature {
     /// Makes the message that carries a change given to the owner.
     fn given(id: ChangeId, change: AnyChange) -> Self::Msg;

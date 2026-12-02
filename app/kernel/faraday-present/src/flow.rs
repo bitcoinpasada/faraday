@@ -46,7 +46,6 @@ where
 pub struct ChoiceLine(pub Line);
 
 /// A step flow's presses.
-/// What a person presses on a flow.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum FlowPress<S, P> {
     /// Go forward.

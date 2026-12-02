@@ -233,7 +233,6 @@ impl<F: StepFlow> AtLock for Flow<F> {
 }
 
 /// What the runner itself refuses (A29), or the flow's own refusal.
-/// A refusal of the runner or of the flow.
 #[derive(Public)]
 pub enum FlowRefusal<R: Refused> {
     /// Back, Open and Cancel while the step runs.
@@ -458,7 +457,6 @@ fn reaches<F: StepFlow>(
 }
 
 /// The steps in order, and whether their count is known ("Step N of M" or "Step N").
-/// The steps of a flow.
 pub struct Steps<S> {
     /// The steps, in order.
     pub list: Vec<S>,
@@ -487,7 +485,6 @@ pub enum Back {
 }
 
 /// How a flow ended: Back from its first step, a Cancel, or its last step done.
-/// How a flow ended.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Ending {
     /// The person went Back from the first step.
@@ -499,7 +496,6 @@ pub enum Ending {
 }
 
 /// How wide a step's card is (LAYOUT §14).
-/// How wide a step's card is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Width {
     /// The column width.

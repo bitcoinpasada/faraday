@@ -17,7 +17,6 @@ pub const AMOUNTS_CAP: usize = 1000;
 
 /// One signed transaction: the SHA-256 of its unsigned form and the amount each input stated, in
 /// satoshis. Not secret.
-/// The amounts a transaction signed here stated for its inputs.
 #[derive(Public, PartialEq, Eq)]
 pub struct SignedAmounts {
     /// The transaction's hash.

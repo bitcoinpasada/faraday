@@ -181,7 +181,6 @@ pub type Reply<M> = Box<dyn FnOnce(port::Answer) -> (M, Fault) + Send>;
 pub type ChangeReply<M> = Box<dyn FnOnce(shared::Done) -> (M, Fault) + Send>;
 
 /// P9: the runtime notes `WrongKind`.
-/// Whether the reply to a change was of the wrong kind.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Fault {
     /// The reply was of the kind asked for.
@@ -292,7 +291,6 @@ pub struct Job<M> {
 }
 
 /// A job opened by the runtime: its kind, its lane and flags, and the work to run.
-/// A job opened by the runtime.
 pub struct JobParts<M> {
     /// The kind of job.
     pub kind: JobKind,

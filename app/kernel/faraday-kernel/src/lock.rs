@@ -145,7 +145,6 @@ impl PartialEq for CarryName {
 }
 
 /// A carried value: Public, so no secret crosses a lock in an entry.
-/// A value that goes through a lock in the carry.
 pub trait CarryValue: Public + Sized {
     /// The value as bytes.
     fn encode(&self) -> Bytes;
@@ -154,7 +153,6 @@ pub trait CarryValue: Public + Sized {
 }
 
 /// Where a held file lives.
-/// Which box a file is in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FileBox {
     /// The Inbox.

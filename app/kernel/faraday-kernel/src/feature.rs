@@ -107,7 +107,6 @@ pub enum UnlockAnswer {
 
 /// Why an unlock of a vault the Files area's import brought stopped, public facts only
 /// (`main`'s `unlock_error`): the asker words each, with its own noun for the medium.
-/// Why an unlock stopped.
 #[derive(Public)]
 pub enum UnlockWhy {
     /// A stick is in the way, or the self-test has not passed.
@@ -121,14 +120,24 @@ pub enum UnlockWhy {
     /// The key file chosen is refused: why, and its name.
     KeyFile(faraday_vault::kdbx::keyfile::KeyFileError, UnlockName),
     /// This computer has not the memory free: what it needs and what it has, MiB.
-    /// The computer has not the memory free.
-    Memory { need: u32, free: u32 },
+    Memory {
+        /// The memory the vault needs, in MiB.
+        need: u32,
+        /// The memory the computer has free, in MiB.
+        free: u32,
+    },
     /// This computer does not say what it has free, and the vault is over Light: its memory, MiB.
-    /// The computer does not say what it has free.
-    MemoryUnknown { memory: u32 },
+    MemoryUnknown {
+        /// The computer's memory, in MiB.
+        memory: u32,
+    },
     /// The same vault is open already: its name and the file it was opened from.
-    /// The same vault is open already.
-    AlreadyOpen { label: UnlockName, file: UnlockName },
+    AlreadyOpen {
+        /// The name of the vault that is open.
+        label: UnlockName,
+        /// The file it was opened from.
+        file: UnlockName,
+    },
     /// The open stopped: the vault crate's reason, and what the computer had free, MiB.
     Stopped(faraday_vault::file::Error, Option<u32>),
 }
@@ -205,7 +214,6 @@ pub enum Top {
 }
 
 /// `seal: false` is "lock without saving".
-/// What a lock does.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Lock {
     /// Whether the vaults are sealed first.
