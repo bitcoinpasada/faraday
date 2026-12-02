@@ -1325,6 +1325,8 @@ dependencies = [
  "faraday-files",
  "faraday-strings",
  "faraday-text",
+ "libc",
+ "zeroize",
 ]
 
 [[package]]
