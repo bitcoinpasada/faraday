@@ -1,7 +1,7 @@
 # One menu page template
 
 **Kind:** Spec
-**Open:** The session pane filled from the session at the flow pair's place, the tile stacked or scrolling, one search on every menu page with its results in a tile, Check's way back, the blank wide Home with opened rows' details, Settings' tile and compact list, the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built.
+**Open:** The session pane filled from the session at the flow pair's place, the tile stacked or scrolling, one search on every menu page with its results in a tile, Check's way back, the blank wide Home with opened rows' details, Settings' compact list, the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built.
 
 The menu pages are the pages a person picks a place or a tool from:
 Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
@@ -71,8 +71,8 @@ counts.
   laid fact saying where the page stood, 04 §7.3) and
   `tile_scroll` (the tile's scroll, keyed by an `Anchor` in the motion store,
   04 §8.1). The session pane's glide is the pane container's, not the page's.
-  The model's fields are private: a page is built by `MenuPageModel::new`
-  and its `with_*` calls.
+  The model's fields are private: a page is built by `MenuPageModel::new`, which takes its `Panes` (a page without them does not compile: a `compile_fail`
+  doctest), and its `with_*` calls.
 - **A typed search's results** (`results: Option<Results>`): sections in
   the place of the page's own, placed as the page is (§4).
 
@@ -228,8 +228,8 @@ of the pair, This session at the left. The tile holds the one search's
 results: the tools, then Settings' cards, then the glossary words. On Home
 the pane is Home's own rows, on Tools Tools' mode. Where the search is not
 in the top bar (the phone-size window, the Pi's menu, a rail window of the
-compact class) the results take the page. A search typed on a wide page
-with no pane stands alone in a card's place (`panes::draw_alone`). Check
+compact class) the results take the page. Every menu page declares its panes
+(`MenuPageModel::new` takes them), so a search's results always stand in a tile beside the pane. Check
 has no search of its own.
 
 ## 5. Spacing and section labels

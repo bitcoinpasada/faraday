@@ -926,7 +926,7 @@ template says where (K8).
   dividers and the time of a change of page under the Motion and Speed settings. It reports
   `Laid::Placed` where the model asks (§7.3).
   Built (`panes.rs`): every tile rule (card, fill, detail, equal), the pane at the right of the card, Guide's pane's place and room, the stack under This session's card, the level ends, `pair_card` (drawn to the foot measured this frame, so no kept foot), the dividers, `Laid::Placed` and `turn_at`, the turn's progress from the frame's time; the page gives its own pane, the row details, Guide's pane, `on_placed` and the tile's scroll in `Parts`, not in `Panes`.
-  **Open:** `Parts` takes from the page its own pane and Guide's pane as closures, and the row details and the glide, which the table in §12.6 gives the page no part in; each breaks K22 until the template draws them from a model (Questions).
+  **Open:** `Parts` takes from the page its own pane and Guide's pane as closures, and the row details, which the table in §12.6 gives the page no part in; each breaks K22 until the template draws them from a model (Questions).
   Built (`session_pane.rs`): the groups, the Waiting band, rows with a vault's mark and Save, the pane in a page's mode, the scan in the pane and `draw_pick`; the small panel's tinted box is not.
   Built (`snackbar.rs`): the close action and `draw_timed`, which rises on the store's `Motion::Shown` and fades over the last `MOTION_SHORT4` of the note's time the runtime counts.
   Built (`screen.rs`, `screen/selftest.rs`, `menu_page.rs`): the notices that stay (`snackbar::draw_held`, the first at the window's foot and the rest above it, the note above them), the wide window's keyboard button, the held frame (no side, top bar or navigation bar, the page the whole window, the holder's way back), the failed self-test frame, the pills' room in the bar taken by the frame itself (`draw_top_less`), the page's own left pane through the menu page (`MenuPageModel::own`, a closure, which breaks K22 as `Parts`' do above) and a typed search on a wide page with no pane standing alone (`draw_alone`). Not built: `drop_edge` (Demo's drop target).
@@ -1376,10 +1376,7 @@ How `main`'s cases land (inventory file in brackets):
   product test that types on the Pi's panel by drawn keys (K20).
 - K22 (a screen declares; templates place and fill; components draw), what the templates still
   take from a page: which model replaces the closures `Left::Own`, `OwnFn` (`MenuPageModel::own`)
-  and `GuidePane` (perhaps `Content`), and how `Parts` loses the row details and the glide
-  (§12.4).
-- K22: whether `Panes` becomes required of every page (`main` had a `Panes` for each pane page,
-  none for Home or Settings).
+  and `GuidePane` (perhaps `Content`), and how `Parts` loses the row details (§12.4).
 - K22: whether `Page::draw` stays per screen at all, or becomes one template call made for every
   page.
 - K22: the small panel's one-column Home box, which `main` draws through its own rows

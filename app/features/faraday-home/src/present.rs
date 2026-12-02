@@ -59,18 +59,21 @@ impl Present for Home {
             (None, wide(state, view, show, lead))
         };
         Model {
-            page: MenuPageModel::new(SCROLL, 2, sections,
-Panes {
-            left: Left::Session,
-            tile: Tile::Fill,
-            // The stacked arm is not built.
-            stacks: false,
-            narrow: Narrow::OneColumn,
-            tile_scroll: TILE_SCROLL,
-        },
-)
-                .with_row(row)
-                .with_above(above),
+            page: MenuPageModel::new(
+                SCROLL,
+                2,
+                sections,
+                Panes {
+                    left: Left::Session,
+                    tile: Tile::Fill,
+                    // The stacked arm is not built.
+                    stacks: false,
+                    narrow: Narrow::OneColumn,
+                    tile_scroll: TILE_SCROLL,
+                },
+            )
+            .with_row(row)
+            .with_above(above),
         }
     }
 }

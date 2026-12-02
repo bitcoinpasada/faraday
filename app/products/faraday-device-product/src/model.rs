@@ -25,7 +25,7 @@ impl<'s> Body<'s> {
         match self {
             Body::Device(b) => b.fill_session(pane),
             Body::Settings(m) => m.fill_session(pane),
-            Body::Vaults(_)| Body::SelfTestFailed(_) => {}
+            Body::Vaults(_) | Body::SelfTestFailed(_) => {}
         }
     }
 }

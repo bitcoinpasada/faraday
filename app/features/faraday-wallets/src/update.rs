@@ -205,7 +205,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         Msg::Press(Press::ScanKey) => return Effects::none().out(Out::Scan(ScanFor::Key)),
         // The session answers a press on its pane's rows with nothing (04 §12.4).
-        Msg::Press(Press::Session(_)) => Effects::none(),
+        Msg::Press(Press::Session(_)) => return Effects::none(),
         Msg::Press(Press::Make) => return Effects::none().out(Out::CreateWallet),
         Msg::Press(Press::Restore) => return Effects::none().out(Out::RestoreWallet),
         Msg::Press(Press::SpendBackup) => return Effects::none().out(Out::SpendBackup),
@@ -347,7 +347,13 @@ impl Feature for Wallets {
                 .wallet(*wallet)
                 .is_none()
                 .then_some(Refusal::Gone),
-            Msg::Press(Press::Make | Press::Restore | Press::SpendBackup | Press::ScanKey)
+            Msg::Press(
+                Press::Make
+                | Press::Restore
+                | Press::SpendBackup
+                | Press::ScanKey
+                | Press::Session(_),
+            )
             | Msg::Key(_)
             | Msg::TicksKept(_)
             | Msg::PassChecked { .. }

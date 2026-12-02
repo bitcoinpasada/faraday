@@ -16,7 +16,7 @@ the pair's sizes and the stack are F322's.
 
 ## 1. How a page declares its panes
 
-A page or a flow gives one `Panes<'s, A>` in its model, filled by its `present`:
+A page or a flow gives one `Panes` in its model, filled by its `present`; a menu page cannot be built without it (`MenuPageModel::new` takes it, `Results` carries one):
 
 | Field | What it says |
 |---|---|
@@ -25,9 +25,8 @@ A page or a flow gives one `Panes<'s, A>` in its model, filled by its `present`:
 | `stacks` | whether the tile stands under This session's card where the window has the height |
 | `narrow` | what a room too narrow for the pair gets: `Narrow::PaneAtRight` (a flow: the card, then its pane at the right) or `Narrow::OneColumn` (no pair) |
 
-`Panes` is a field of the page's model (`MenuPageModel::panes`, `Results::panes`), not a
-constant beside the code as on `main`, because `left` carries the session pane's model; it holds
-no coordinate (spec 04 V9). What a page gives besides its panes is `Parts`, never a field of
+`Panes` is a field of the page's model (`MenuPageModel::panes`, `Results::panes`), declared in
+the page's `present` beside its code; it holds no model (the frame fills the session pane) and no coordinate (spec 04 V9). What a page gives besides its panes is `Parts`, never a field of
 `Panes` (spec 04 §12.4): its own left pane (`own`, drawn at `(x, y, w)`), an open row's details,
 Guide's pane, the anchor whose `Laid::Placed` it wants (`on_placed`), and the tile's scroll. A menu page gives them through its `MenuPageModel` (`with_own`, `with_details`,
 `with_on_placed`, `tile_scroll`), built only through `new` and `with_*`; the menu-page template passes
@@ -48,11 +47,10 @@ them on. The session pane's glide is the container's own: it keys its anchor and
 | Vaults (`faraday-vault-list`) | `Session`: Vaults' mode | `Card` | no | `OneColumn` |
 | A page whose work fills the room, its list a panel at the right (the backup board, `faraday-backup`) | `Own` | `Card` | no | `PaneAtRight`, asking only `pane_beside_work` |
 
-Settings has no pane (`docs/WORKSPACE.md` §4 rule 7 on `main`). On the small panel no page has
+Settings declares `Session` with `Fill` (its cards are the tile); Files' page without a stick declares `Session` with `Fill`, a stick's visit keeps `Own` with `Equal`. On the small panel no page has
 panes: the templates draw the compact layouts (spec 04 V10).
 
-Built: Tools, Check and Home declare theirs, with `stacks` off and Home's pair always standing; no
-other page declares its panes.
+Built: Tools, Check, Home, Wallets, Files and Settings declare theirs, with `stacks` off and Home's pair always standing; the other pages do not yet.
 
 ## 2. What it answers
 

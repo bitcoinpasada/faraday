@@ -9,7 +9,9 @@ use faraday_templates::panes::{Left, Narrow, Panes, Tile};
 use faraday_text::Text;
 
 use crate::sheets;
-use crate::{Body, Files, FilesPress, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, TILE_SCROLL};
+use crate::{
+    Body, Files, FilesPress, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, TILE_SCROLL,
+};
 
 /// The panes the Files page declares: This session at the left, the page's tile at the right
 /// (`docs/HUB-LAYOUT.md` §1).

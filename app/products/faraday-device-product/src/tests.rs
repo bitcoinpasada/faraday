@@ -2401,15 +2401,16 @@ fn home_tools_and_check_show_the_session_in_its_pane() {
                     faraday_device::Page::Checks(faraday_checks_area::Page::Check),
                     faraday_home::Place::Check,
                 ),
-                3 => open_wallets(&mut run),
-                4 => {
-                    run.touch(&Press::App(AppPress::Open(Page::Device(
-                        faraday_device::Page::Home,
-                    ))));
-                    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-                        faraday_home::Press::Place(faraday_home::Place::Files),
-                    ))));
-                }
+                3 => go_to(
+                    &mut run,
+                    faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart),
+                    faraday_home::Place::Wallets,
+                ),
+                4 => go_to(
+                    &mut run,
+                    faraday_device::Page::FILES,
+                    faraday_home::Place::Files,
+                ),
                 _ => run.touch(&settings_row()),
             }
             let shown = run
@@ -2427,9 +2428,7 @@ fn home_tools_and_check_show_the_session_in_its_pane() {
                 .iter()
                 .find(|h| is_session_row(&h.press))
                 .map(|h| h.press.clone());
-            if let Some(row) = row {
-                run.touch(&row);
-            }
+            run.touch(&row.expect("a session row to press"));
             assert_eq!(run.page(), before, "{size:?}: page {page}");
             assert_eq!(run.sheets(), 0, "{size:?}: page {page}");
         }

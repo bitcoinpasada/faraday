@@ -102,27 +102,30 @@ impl Tools {
     fn catalog<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
         Model {
-            page: MenuPageModel::new(SCROLL, usize::MAX, sections(state, view, show),
-Panes {
-            left: Left::Session,
-            tile: Tile::Fill,
-            // The stacked arm is not built.
-            stacks: false,
-            narrow: Narrow::OneColumn,
-            tile_scroll: TILE_SCROLL,
-        },
-)
-                .with_row(Some(BarSearch {
-                    field: SearchBarModel {
-                        typed: Shown::plain(state.find()),
-                        hint: Shown::plain(s.home_search_hint),
-                        focused: state.focused(),
-                        here: Press::Focus,
-                        clear: (Press::Clear, Shown::plain(s.vault_search_clear)),
-                        raise: Some(Raise::Level),
-                    },
-                    ways: None,
-                })),
+            page: MenuPageModel::new(
+                SCROLL,
+                usize::MAX,
+                sections(state, view, show),
+                Panes {
+                    left: Left::Session,
+                    tile: Tile::Fill,
+                    // The stacked arm is not built.
+                    stacks: false,
+                    narrow: Narrow::OneColumn,
+                    tile_scroll: TILE_SCROLL,
+                },
+            )
+            .with_row(Some(BarSearch {
+                field: SearchBarModel {
+                    typed: Shown::plain(state.find()),
+                    hint: Shown::plain(s.home_search_hint),
+                    focused: state.focused(),
+                    here: Press::Focus,
+                    clear: (Press::Clear, Shown::plain(s.vault_search_clear)),
+                    raise: Some(Raise::Level),
+                },
+                ways: None,
+            })),
         }
     }
 }
