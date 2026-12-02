@@ -597,7 +597,7 @@ impl LightningFlow {
         blocks
     }
 
-    fn words_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, LightningOf>> {
+    fn words_card<'s>(&'s self, _view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, LightningOf>> {
         let r = self.words().read(0);
         let e = r.window_edit();
         let typed = self.words().secret().as_str().split_whitespace().count();

@@ -1807,7 +1807,7 @@ fn leaving_make_a_new_wallet_empties_the_key_on_its_card() {
         faraday_home::Press::Make,
     ))));
     run.rest();
-    assert!(in_make_a_wallet(&run), "the creation is resumed");
+    assert!(in_make_a_wallet(&mut run), "the creation is resumed");
     assert!(!has(&run, &away), "the card is put away");
     let open = create_press(faraday_create::Press::KeyOnCard(0));
     run.scroll_to(&open);
@@ -2289,7 +2289,7 @@ fn leaving_sign_a_message_empties_the_message_typed_there() {
     run.touch(&vanity_press(faraday_vanity::Press::Use));
     run.rest();
     run.open_tool(faraday_kernel::Tool::SignMessage);
-    run.bring_where(sign_press(|s| matches!(s, F::Forward)));
+    run.bring_where(sign_press(|s| matches!(s, F::Forward(_))));
     run.rest();
     for c in "zebraword".chars() {
         run.input(Input::Key(faraday_port::event::Key::Char(c)));
@@ -2327,13 +2327,13 @@ fn a_message_is_signed_with_a_wallets_address_and_the_signature_verifies() {
         address.starts_with("bc1q"),
         "the card shows the address: {address}"
     );
-    run.bring_where(sign_press(|s| matches!(s, F::Forward)));
+    run.bring_where(sign_press(|s| matches!(s, F::Forward(_))));
     run.rest();
     for c in "hello".chars() {
         run.input(Input::Key(faraday_port::event::Key::Char(c)));
     }
     run.rest();
-    run.bring_where(sign_press(|s| matches!(s, F::Forward)));
+    run.bring_where(sign_press(|s| matches!(s, F::Forward(_))));
     run.rest();
     run.bring_where(sign_press(|s| matches!(s, F::Own(S::Format(_)))));
     run.rest();

@@ -72,12 +72,12 @@ fn gated<'s>(
     other_order: bool,
 ) -> ButtonModel<'s, Press2> {
     let offered = match BackUp::c32_refusal(&Own::from(press.clone()), view, other_order) {
-        None => Offered::Yes(FlowPress::Own(press)),
-        Some(r) => Offered::Refused(FlowPress::Own(press), refused(&r)),
+        None => Offered::Yes(FlowPress::Own(press.clone())),
+        Some(r) => Offered::Refused(FlowPress::Own(press.clone()), refused(&r)),
     };
     ButtonModel {
         offered,
-        ..button(label, style, Press::Checklist)
+        ..button(label, style, press)
     }
 }
 

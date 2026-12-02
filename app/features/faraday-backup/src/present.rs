@@ -1,8 +1,8 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, Organism};
-use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
+use faraday_organisms::{Offered, RowModel, Shown};
 use faraday_plan::Item;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow, refused};
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -69,20 +69,6 @@ impl Worded for Refusal {
 impl Refused for Refusal {}
 
 type Press2 = FlowPress<Step, Press>;
-
-fn button<'s>(
-    label: &'static str,
-    style: Style,
-    offered: Offered<Press2>,
-) -> ButtonModel<'s, Press2> {
-    ButtonModel {
-        label: Shown::plain(label),
-        style,
-        offered,
-        chosen: false,
-        icon: None,
-    }
-}
 
 /// A row of the checklist: its title; under it what it waits for, or Done once it is.
 fn row<'s>(r: &'s Row, waits: Option<&Text>, reachable: bool) -> RowModel<'s, Press2> {
