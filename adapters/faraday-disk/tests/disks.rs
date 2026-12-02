@@ -1097,7 +1097,79 @@ fn a_node_reads_back_what_was_written_at_any_offset_and_length() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// Invariant: the real binary answers a listing and a piece read of a file in the frames the storage adapter reads, and a refusal carries a kind.
+/// The real binary on two fifos over the machine's stand-in tree; killed when dropped.
+struct Served {
+    child: std::process::Child,
+    tx: fs::File,
+    rx: fs::File,
+}
+
+impl Served {
+    fn start(m: &Machine) -> Served {
+        let req = m.root.join("requests");
+        let resp = m.root.join("responses");
+        for p in [&req, &resp] {
+            let ok = std::process::Command::new("mkfifo")
+                .arg(p)
+                .status()
+                .unwrap();
+            assert!(ok.success());
+        }
+        let child = std::process::Command::new(env!("CARGO_BIN_EXE_faraday-disk"))
+            .arg(&req)
+            .arg(&resp)
+            .arg(m.sys())
+            .arg(m.dev())
+            .spawn()
+            .unwrap();
+        let open = |p: &Path| {
+            fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(p)
+                .unwrap()
+        };
+        Served {
+            child,
+            tx: open(&req),
+            rx: open(&resp),
+        }
+    }
+
+    /// One request and its answer, which must come within ten seconds.
+    fn ask(&mut self, seq: u32, r: Request) -> Response {
+        let mut tx = self.tx.try_clone().unwrap();
+        let mut rx = self.rx.try_clone().unwrap();
+        let (done, got) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            proto::send(&mut tx, seq, &r.encode()).unwrap();
+            let answer = proto::receive(&mut rx).unwrap().unwrap();
+            let _ = done.send(answer);
+        });
+        let (got_seq, frame) = got
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the disk process did not answer");
+        assert_eq!(got_seq, seq);
+        Response::decode(&frame).unwrap()
+    }
+}
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// The kind of the failure an answer is, or a panic.
+fn kind_of(r: Response) -> Kind {
+    match r {
+        Response::Failed { kind, .. } => kind,
+        other => panic!("not a failure: {other:?}"),
+    }
+}
+
+/// Invariant: the real binary answers a listing and a piece read of a file in the frames the storage adapter reads, and an unknown stick is refused as gone.
 /// Regression: a process that sent a failure without its kind would leave the app unable to tell a full stick from a gone one.
 /// Owner: adapter
 #[test]
@@ -1106,46 +1178,16 @@ fn the_binary_lists_a_stick_and_reads_a_file_in_next_frames() {
     let mut v = faraday_fat::Volume::open(fat16("TESTSTICK")).unwrap();
     v.create("note.txt", b"hello stick").unwrap();
     m.disk("sdb", 7, &[("", v.into_disk(), true)]);
-    let req = m.root.join("requests");
-    let resp = m.root.join("responses");
-    for p in [&req, &resp] {
-        let ok = std::process::Command::new("mkfifo")
-            .arg(p)
-            .status()
-            .unwrap();
-        assert!(ok.success());
-    }
-    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_faraday-disk"))
-        .arg(&req)
-        .arg(&resp)
-        .arg(m.sys())
-        .arg(m.dev())
-        .spawn()
-        .unwrap();
-    let open = |p: &Path| {
-        fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(p)
-            .unwrap()
-    };
-    let mut tx = open(&req);
-    let mut rx = open(&resp);
-    let mut ask = |seq: u32, r: Request| {
-        proto::send(&mut tx, seq, &r.encode()).unwrap();
-        let (got, frame) = proto::receive(&mut rx).unwrap().unwrap();
-        assert_eq!(got, seq);
-        Response::decode(&frame).unwrap()
-    };
-    let list = sticks(ask(1, Request::List));
+    let mut s = Served::start(&m);
+    let list = sticks(s.ask(1, Request::List));
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].label, "TESTSTICK");
     assert!(list[0].files.iter().any(|f| f.0 == "note.txt"));
     let id = list[0].id.clone();
-    match ask(
+    match s.ask(
         2,
         Request::ReadPart {
-            stick: id.clone(),
+            stick: id,
             name: Text::of("note.txt"),
             from: 0,
             len: 1 << 20,
@@ -1154,16 +1196,87 @@ fn the_binary_lists_a_stick_and_reads_a_file_in_next_frames() {
         Response::Part { bytes, .. } => assert_eq!(bytes, b"hello stick"),
         other => panic!("{other:?}"),
     }
-    match ask(
+    let gone = s.ask(
         3,
         Request::Read {
             stick: Text::of("sdz9@sdz#1"),
             name: Text::of("note.txt"),
         },
-    ) {
-        Response::Failed { kind, .. } => assert_eq!(kind, Kind::Gone),
-        other => panic!("{other:?}"),
-    }
-    child.kill().unwrap();
-    child.wait().unwrap();
+    );
+    assert_eq!(kind_of(gone), Kind::Gone);
+}
+
+/// Invariant: a write larger than the stick's room is sent back with the no-room kind.
+/// Regression: a full stick reported as gone would tell the person to look for the stick instead of freeing room.
+/// Owner: adapter
+#[test]
+fn a_write_that_does_not_fit_is_sent_as_no_room() {
+    let m = Machine::new("noroom");
+    m.disk("sdb", 7, &[("", fat16("TESTSTICK"), true)]);
+    let mut s = Served::start(&m);
+    let id = sticks(s.ask(1, Request::List))[0].id.clone();
+    let bytes = vec![7u8; 5 << 20];
+    let full = s.ask(
+        2,
+        Request::Write {
+            stick: id,
+            name: Text::of("big.bin"),
+            copies: Vec::new(),
+            replace: false,
+            renamed: false,
+            on_taken: faraday_files::OnTaken::Ask,
+            total: bytes.len() as u64,
+            bytes,
+        },
+    );
+    assert_eq!(kind_of(full), Kind::NoRoom);
+}
+
+/// Invariant: a read of a file longer than the read limit is sent back with the too-large kind.
+/// Regression: an oversize file reported as gone would read as a stick that was taken out.
+/// Owner: adapter
+#[test]
+fn a_read_over_the_limit_is_sent_as_too_large() {
+    let m = Machine::new("toolarge");
+    let mut img = {
+        let mut v = faraday_fat::Volume::open(fat16("TESTSTICK")).unwrap();
+        v.create("NOTE.TXT", b"small").unwrap();
+        v.into_disk()
+    };
+    // The directory entry says the file is 19 MiB; the read refuses it by that size.
+    let at = img
+        .windows(11)
+        .position(|w| w == b"NOTE    TXT")
+        .expect("the file's directory entry");
+    img[at + 28..at + 32].copy_from_slice(&(19u32 << 20).to_le_bytes());
+    m.disk("sdb", 7, &[("", img, true)]);
+    let mut s = Served::start(&m);
+    let id = sticks(s.ask(1, Request::List))[0].id.clone();
+    let big = s.ask(
+        2,
+        Request::Read {
+            stick: id,
+            name: Text::of("NOTE.TXT"),
+        },
+    );
+    assert_eq!(kind_of(big), Kind::TooLarge);
+}
+
+/// Invariant: a read on a handed-out partition that is not FAT is sent back with the not-FAT kind.
+/// Regression: an exFAT stick reported as gone would never tell the person to reformat it.
+/// Owner: adapter
+#[test]
+fn a_read_on_a_stick_that_is_not_fat_is_sent_as_not_fat() {
+    let m = Machine::new("notfat");
+    m.disk("sdb", 4, &[("", exfat(), true)]);
+    let mut s = Served::start(&m);
+    let id = sticks(s.ask(1, Request::List))[0].id.clone();
+    let r = s.ask(
+        2,
+        Request::Read {
+            stick: id,
+            name: Text::of("note.txt"),
+        },
+    );
+    assert_eq!(kind_of(r), Kind::NotFat);
 }
