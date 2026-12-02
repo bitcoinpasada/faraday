@@ -146,3 +146,66 @@ fn the_part_files_answer_is_dropped_when_the_waiting_file_changed() {
     let (reads, puts) = takes(s.waiting_answered(ticket, Ok(waiting()), &later.ctx()));
     assert_eq!((reads.len(), puts), (0, 1));
 }
+
+/// The unsigned spend of `kit` with its first input stating `extra` more distinct key places
+/// (chain 0, indexes from 5000) under keys of no wallet.
+fn with_more_places(kit: &faraday_testkit::TestWallet, extra: u32) -> Vec<u8> {
+    use faraday_bip::bitcoin::bip32::{ChildNumber, DerivationPath};
+    use faraday_bip::bitcoin::secp256k1::{Secp256k1, SecretKey};
+    let secp = Secp256k1::new();
+    let mut psbt = parsed_for(&unsigned(kit).expect("a spend"));
+    let (fp, path) = psbt.inputs[0]
+        .bip32_derivation
+        .values()
+        .next()
+        .map(|(f, p)| (*f, p.clone()))
+        .or_else(|| {
+            psbt.inputs[0]
+                .tap_key_origins
+                .values()
+                .next()
+                .map(|(_, (f, p))| (*f, p.clone()))
+        })
+        .expect("an origin");
+    let parent: Vec<ChildNumber> = path.into_iter().copied().collect();
+    let parent = &parent[..parent.len() - 1];
+    for i in 0..extra {
+        let key = SecretKey::from_slice(&[(i + 1) as u8; 32]).expect("a key");
+        let mut p = parent.to_vec();
+        p.push(ChildNumber::from_normal_idx(5000 + i).expect("an index"));
+        psbt.inputs[0]
+            .bip32_derivation
+            .insert(key.public_key(&secp), (fp, DerivationPath::from(p)));
+    }
+    psbt.serialize()
+}
+
+fn parsed_for(bytes: &[u8]) -> faraday_bip::bitcoin::Psbt {
+    faraday_psbt::Psbt::parse_bytes(faraday_app_test::test_compute(), bytes)
+        .expect("a PSBT")
+        .inner()
+        .clone()
+}
+
+/// Invariant: An input that states more than twenty distinct key places has no wallet read from it: its spend opens without a Check step owed, and an input within the cap still finds its wallet.
+/// Regression: A PSBT whose input states thousands of key places makes the device derive a script for each one before the person sees anything, stalling an offline device on a file from the online side.
+/// Owner: app
+#[test]
+fn an_input_with_too_many_key_places_finds_no_wallet() {
+    let kit = &kits()[0];
+    let tv = TestView::demo()
+        .with_key(faraday_testkit::test_seeds()[1])
+        .with_loaded_wallet(kit.clone());
+    let real = crate::held::input_place(&parsed_for(&unsigned(kit).expect("a spend")), 0)
+        .expect("a place")
+        .1
+        .len() as u32;
+    let wallet_of = |extra: u32| {
+        let s = crate::review_tests::at_review(&tv, with_more_places(kit, extra));
+        s.open().expect("opened").work.wallet
+    };
+    // Twenty places in all: still read.
+    assert!(wallet_of(20 - real).is_some());
+    // Twenty-one: none is read, so no wallet is found.
+    assert!(wallet_of(21 - real).is_none());
+}

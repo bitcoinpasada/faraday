@@ -499,3 +499,75 @@ fn a_pass_of_nonces_alone_notes_nothing() {
     );
     assert!(notes(fx).is_empty());
 }
+
+/// Review gone through, every step before Sign done except Check, and Sign open.
+fn reviewed_unchecked(tv: &TestView, bytes: Vec<u8>) -> Spend {
+    let mut s = at_review(tv, bytes);
+    let o = s.open.as_mut().expect("opened");
+    for step in o.work.steps.clone() {
+        if step == Step::Sign {
+            break;
+        }
+        o.work.done[step.index()] = step != Step::Check;
+    }
+    o.work.reviewed = Some(o.work.spend.psbt.clone());
+    assert!(o.work.wallet.is_some(), "the wallet is known");
+    assert!(StepFlow::open(&mut s, Step::Sign));
+    s
+}
+
+/// Invariant: Sign here asks the session for nothing while the Check step of a known wallet is not done, and the spend is not reviewed for the Outbox; once Check is done it signs.
+/// Regression: A spend whose wallet nobody checked against its other copy is signed because Review alone was gone through.
+/// Owner: app
+#[test]
+fn nothing_is_signed_until_the_wallets_check_is_done() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[0].clone());
+    let mut s = reviewed_unchecked(&tv, unsigned(&kits()[0]).expect("a spend"));
+    assert!(!s.open().expect("opened").work.reviewed_now());
+    assert_eq!(
+        s.open().expect("opened").work.review_owed().map(|(n, _)| n),
+        Some(Step::Check)
+    );
+    assert!(signings(press(&mut s, &tv, Press::SignHere)).is_empty());
+    assert!(s.pending.is_none());
+    assert_eq!(s.open().expect("opened").work.open, Some(Step::Check));
+    let o = s.open.as_mut().expect("opened");
+    o.work.done[Step::Check.index()] = true;
+    assert!(StepFlow::open(&mut s, Step::Sign));
+    assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
+}
+
+/// Invariant: A re-inspection that shows a warning or a key Review never showed undoes Review, and the person goes through it again before Sign; one that shows the same warnings and keys leaves it as it was.
+/// Regression: A wallet that is no longer loaded, or a key that joined, changes what the spend says after Review, and Sign goes on on a Review of a different transaction.
+/// Owner: app
+#[test]
+fn review_is_reopened_by_a_new_warning_and_not_by_the_same_ones() {
+    let bytes = registrable(&kits()[0]).expect("a spend");
+    let loaded = || {
+        TestView::demo()
+            .with_key(test_seeds()[0])
+            .with_loaded_wallet(kits()[0].clone())
+    };
+    let mut s = reviewed(&loaded(), bytes);
+    // What Review showed is what the lapse compares against.
+    s.open.as_mut().expect("opened").work.mark_reviewed();
+    // The session changed and the inspection says the same: Review stands.
+    let mut same = loaded();
+    same.edit_session();
+    let _ = press(&mut s, &same, Press::SignHere);
+    let o = s.open().expect("opened");
+    assert!(o.work.reviewed.is_some());
+    assert!(o.work.done[Step::Transaction.index()]);
+    // The wallet is gone from the session: the inspection shows a warning Review never showed.
+    let mut gone = TestView::demo().with_key(test_seeds()[0]);
+    gone.edit_session();
+    gone.edit_session();
+    let fx = press(&mut s, &gone, Press::SignHere);
+    assert!(signings(fx).is_empty());
+    let o = s.open().expect("opened");
+    assert!(o.work.reviewed.is_none());
+    assert!(!o.work.done[Step::Transaction.index()]);
+    assert!(o.work.review_owed().is_some());
+}
