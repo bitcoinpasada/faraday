@@ -42,8 +42,7 @@ pub use flow::{
 };
 pub use handle::{FileId, Gate, KeyId, SampleAsk, ScanFor, Ticket, Tool, Waiting, WalletId};
 pub use lock::{
-    AtLock, Carried, CarryName, CarryValue, FileBox, Holds, KEYS_KEPT_NOWHERE, Loss, MOVED, Moved,
-    Underway, Wiped,
+    AtLock, Carried, CarryName, CarryValue, FileBox, Holds, Loss, MOVED, Moved, Underway, Wiped,
 };
 pub use message::{Message, Never, Public};
 pub use nav::{Frame, FrameSheet, Holder, Nav};

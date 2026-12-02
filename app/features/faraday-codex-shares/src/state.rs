@@ -77,6 +77,7 @@ impl AtLock for State {
             typed: self.make.holds_any(),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

@@ -135,6 +135,8 @@ pub struct Holds {
     pub session: bool,  // something a lock loses that is not secret
     /// A lock would lose this; the Lock sheet names it and asks first.
     pub asks_first: Option<Loss>,
+    /// The idle timer's lock would lose this for good: the idle lock holds off while set.
+    pub holds_idle_off: bool,
 }
 
 /// What a lock or a Cancel would lose, by a name the asking sheet words ("<feature>.<what>").

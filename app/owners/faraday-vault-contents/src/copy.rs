@@ -187,6 +187,7 @@ impl AtLock for Copying {
             typed: self.hold.is_some(),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

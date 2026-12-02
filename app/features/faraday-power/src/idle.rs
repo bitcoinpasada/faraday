@@ -125,11 +125,11 @@ pub(crate) fn tick(state: &mut State, cx: &Ctx<'_>) -> Fx {
 
 /// Whether the idle lock holds off (`main`'s `lock_held`, `in_progress.rs:1130`): a Make a new
 /// wallet flow begun with its keys kept nowhere, and nothing else: a key held for its backup is
-/// idle-locked like any other. `faraday-create`'s state names the fact in its `Holds`, worked
+/// idle-locked like any other. A state sets `Holds::holds_idle_off` for it (`faraday-create`'s), worked
 /// out where the flow's state lives; the Lock sheet's ask (`lock_asks`) reads the same fact, as
 /// `main`'s `lock_ends_create` does.
 fn lock_held(view: &View<'_>) -> bool {
-    view.facts.holds.keys_kept_nowhere()
+    view.facts.holds.holds_idle_off
 }
 
 /// The idle warning comes up over any sheet but a lock's own (a code on the QR sheet goes too),
@@ -346,16 +346,17 @@ mod tests {
     #[test]
     fn keys_kept_nowhere_hold_the_idle_lock_off_whatever_else_is_named() {
         let keys = Holds {
-            asks_first: Some(faraday_kernel::KEYS_KEPT_NOWHERE),
+            asks_first: Some(Loss("create.keys")),
+            holds_idle_off: true,
             ..Holds::NONE
         };
         let vault = Holds {
             asks_first: Some(Loss("a vault with changes")),
             ..Holds::NONE
         };
-        assert!(vault.merge(keys).keys_kept_nowhere());
-        assert!(keys.merge(vault).keys_kept_nowhere());
-        assert!(!vault.keys_kept_nowhere());
+        assert!(vault.merge(keys).holds_idle_off);
+        assert!(keys.merge(vault).holds_idle_off);
+        assert!(!vault.holds_idle_off);
         let (mut state, hold) = (State::new(None), vault.merge(keys));
         let at = |now| TestView::device().with_holds(hold).with_now(now);
         let _ = tick_at(&mut state, &at(0));

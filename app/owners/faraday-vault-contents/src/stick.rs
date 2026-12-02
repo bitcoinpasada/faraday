@@ -107,6 +107,7 @@ impl AtLock for Stick {
             typed: false,
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

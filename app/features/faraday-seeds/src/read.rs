@@ -264,6 +264,7 @@ impl AtLock for Read {
             typed,
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

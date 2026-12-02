@@ -280,6 +280,7 @@ impl AtLock for Exports {
                 .is_some_and(|p| AtLock::holds(&p.pass).typed),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

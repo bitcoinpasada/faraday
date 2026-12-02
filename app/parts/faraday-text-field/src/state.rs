@@ -146,6 +146,7 @@ impl AtLock for State {
             typed: !self.text.is_empty(),
             session: false,
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 

@@ -600,6 +600,7 @@ impl AtLock for Files {
                 .iter()
                 .any(|v| may_be_secret(v.kind) || v.secret),
             asks_first: None,
+            holds_idle_off: false,
         }
     }
 
