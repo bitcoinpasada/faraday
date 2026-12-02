@@ -29,7 +29,6 @@ GAPS = {
     ("flows", "CopyByHand"): "not asked by any flow on next",
     ("flows", "KefCode"): "not asked by any flow on next",
     ("flows", "PaperForm"): "no flow yet: the paper forms of Convert, the codex32 shares and the backup",
-    ("flows", "Bip85Child"): "no flow yet: the BIP-85 child's page",
     ("flows", "LightningKey"): "no flow yet: the Lightning node key's page",
     ("flows", "GpgPaperkey"): "no flow yet: the GPG paper key's page",
     ("flows", "VaultLent"): "no flow yet: a vault entry's lent note and parts, needing a vault loaded",

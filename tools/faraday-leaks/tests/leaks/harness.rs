@@ -175,6 +175,11 @@ pub fn device(press: faraday_device::Press) -> impl Fn(&Press) -> bool {
     move |p| *p == Press::App(AppPress::Device(press.clone()))
 }
 
+/// A press of the keys area's page.
+pub fn keys(is: impl Fn(&faraday_keys_area::Press) -> bool) -> impl Fn(&Press) -> bool {
+    move |p| matches!(p, Press::App(AppPress::Device(faraday_device::Press::Keys(k))) if is(k))
+}
+
 /// The Tools tile of `tool`, wheeled into view and touched.
 pub fn open_tool(run: &mut Run, tool: faraday_kernel::Tool) {
     let rail = |p: &Press| matches!(p, Press::App(AppPress::Open(Page::Device(d))) if *d == faraday_device::Page::TOOLS);

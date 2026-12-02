@@ -181,3 +181,67 @@ fn explore_seed_eye() {
     harness::lock(&mut run);
     harness::nothing_live("seed after a lock");
 }
+
+/// The lines drawn now that were not drawn in `before`: what a reveal added to the screen.
+fn fresh(run: &Run, before: &[String]) -> Vec<String> {
+    faraday_app_test::ink_texts(run.runtime.seen().ink)
+        .into_iter()
+        .filter(|l| l.len() >= 8 && !before.contains(l))
+        .collect()
+}
+
+fn lines(run: &Run) -> Vec<String> {
+    faraday_app_test::ink_texts(run.runtime.seen().ink)
+}
+
+/// Invariant: A child key's value shown behind Child keys' eye is not live in any block once the eye is closed, nor after a lock.
+/// Regression: The child shown was kept in a string the page held after the eye closed.
+/// Owner: app
+#[test]
+fn child_keys_eye() {
+    use faraday_bip85::Press as P;
+    use faraday_present::FlowPress;
+    let mut run = Run::tall();
+    harness::add_key(&mut run, WORDS);
+    harness::open_tool(&mut run, faraday_kernel::Tool::Bip85);
+    run.ink(true);
+    run.touch_where(harness::keys(|k| {
+        matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Own(P::Pick(_))))
+    }));
+    let forward = harness::keys(|k| matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Forward)));
+    let show = harness::keys(|k| {
+        matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Own(P::Show)))
+    });
+    run.touch_where(&forward);
+    run.touch_where(harness::keys(|k| {
+        matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Own(P::App(0))))
+    }));
+    for _ in 0..6 {
+        if run.draws_where(&show) {
+            break;
+        }
+        run.touch_where(&forward);
+    }
+    let before = lines(&run);
+    // The first eye press asks the screen caution; once understood, the eye is pressed again.
+    run.touch_where(&show);
+    harness::understood(&mut run);
+    run.rest();
+    run.touch_where(&show);
+    run.rest();
+    let child = fresh(&run, &before);
+    assert!(!child.is_empty(), "the eye drew nothing: the flow does not reach the reveal");
+    let forms: Vec<&[u8]> = child.iter().map(|l| l.as_bytes()).collect();
+    harness::watch(&forms);
+    drop(forms);
+    drop(child);
+    run.ink(false);
+    run.touch_where(&show);
+    run.rest();
+    harness::no_more_than("the child after the eye closed", 0);
+    run.touch_where(harness::keys(|k| matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Cancel))));
+    run.rest();
+    harness::no_more_than("the child after the page was left", 0);
+    harness::lock(&mut run);
+    harness::nothing_live("the child after a lock");
+}
