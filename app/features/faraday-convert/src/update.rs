@@ -55,6 +55,8 @@ pub enum Refusal {
     Waiting,
     /// A stick is attached: no copy is typed or used.
     Stick,
+    /// Practice takes no set's shares: a set typed in is a key typed in.
+    Practice,
 }
 
 /// The value an answered step shows in Your choices.
@@ -1145,10 +1147,11 @@ impl StepFlow for Convert {
             | Own::Cleared(_)
             | Own::ReadAezeed { .. }
             | Own::Aezeed { .. }
-            | Own::HoldShare(_)
             | Own::Share { .. }
             | Own::VaultKey { .. }
             | Own::Forgot => None,
+            Own::HoldShare(_) if view.mode.practice => Some(Refusal::Practice),
+            Own::HoldShare(_) => None,
             Own::Typed(key) => {
                 let typing = matches!(
                     key,
