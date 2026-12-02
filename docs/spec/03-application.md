@@ -134,14 +134,19 @@ pub struct Holds {
     pub kept: bool,     // a key store or an open vault holds material
     pub typed: bool,    // a secret on its way: typed, rolled, scanned, shown
     pub session: bool,  // something a lock loses that is not secret
-    /// A lock would lose this; the Lock sheet names it and asks first.
-    pub asks_first: Option<Loss>,
+    /// A lock would lose these; the Lock sheet names each and asks first.
+    pub asks_first: Losses,
     /// The idle timer's lock would lose this for good: the idle lock holds off while set.
     pub holds_idle_off: bool,
 }
 
-/// What a lock or a Cancel would lose, by a name the asking sheet words ("<feature>.<what>").
-#[derive(Clone, Copy, PartialEq, Eq, Debug)] pub struct Loss(pub &'static str);
+/// What a lock or a Cancel would lose: a name ("<feature>.<what>") and the words for it, which the
+/// feature gives where it declares the loss (`Loss::new(name, |s| s.<string>)`). The Cancel dialog
+/// and the Lock sheet draw those words; no sheet matches a loss by its name.
+#[derive(Clone, Copy, Eq)] pub struct Loss { /* name, words */ }
+
+/// Every loss a state or a scope holds, each once (merging two keeps both).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)] pub struct Losses { /* up to eight */ }
 ```
 
 **Decision: `AtLock` has `holds`, `hide` and `at_lock`.** Reason: `main`'s clean state, idle lock,

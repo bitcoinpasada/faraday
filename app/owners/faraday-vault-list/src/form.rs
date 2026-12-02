@@ -382,7 +382,7 @@ impl AtLock for Create {
             // Typed passphrases, and the dice rolls: the passphrase they make.
             typed: self.form.as_ref().is_some_and(CreateForm::holds_secret) || self.dice.holds(),
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }

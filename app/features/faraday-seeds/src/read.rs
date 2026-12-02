@@ -263,7 +263,7 @@ impl AtLock for Read {
             kept: false,
             typed,
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }

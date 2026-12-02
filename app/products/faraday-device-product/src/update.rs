@@ -272,7 +272,9 @@ mod tests {
     /// A key kept nowhere: a Lock asks first.
     fn something_to_lose() -> faraday_kernel::Holds {
         faraday_kernel::Holds {
-            asks_first: Some(faraday_kernel::Loss("a key kept nowhere")),
+            asks_first: faraday_kernel::Losses::one(faraday_kernel::Loss::new("test.loss", |s| {
+                s.flow_loss_key_nowhere
+            })),
             ..faraday_kernel::Holds::NONE
         }
     }

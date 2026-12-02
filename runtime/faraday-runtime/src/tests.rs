@@ -186,7 +186,7 @@ impl<P: Place> AtLock for ProbeState<P> {
             kept: false,
             typed: self.typed,
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }

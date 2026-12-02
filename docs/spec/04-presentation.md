@@ -1069,7 +1069,7 @@ is built and finds none on a screen the walk does not reach.
 | A step's way on and its kind: one choice, several values, an act, the end card (§12.6.1) | the fill and the step-flow template | `StepFlow::onward`, required; `ShowFlow::onward_label` | `card` and `under` take `CardPress`, which has no Forward, Back or Cancel (compiler); `lint-layers` refuses a call of `StepFlow::forward` outside the kernel | no |
 | Back and Cancel of a flow, and where they land | the runner, the fill; the screen template in the top bar | `back_stop`, `cancel`; the page a flow was begun from is `Nav`'s (06 §4.3) | `CardPress`; V12 | at the foot; not in the bar |
 | Your choices: its rows, empty while no step is finished, a button and sheet on one-column windows | the fill and the step-flow template | `answer`, `ShowFlow::choice` | V12; `lint-layers` refuses the session's keys or wallets iterated in a flow's `present` for rows | the rows; not the sheet |
-| What a Cancel or a lock loses (`Loss`) | the kernel's `Loss`, worded by its feature; the fill's asking dialog and the Lock sheet draw it | `cancel()`'s `Ask(loss)`; `Holds::asks_first` | `Loss` is a worded value, never a name matched in the fill (§12.6.6) | no |
+| What a Cancel or a lock loses (`Loss`) | the kernel's `Loss`: a name and the words its feature gives it; the fill's asking dialog and the Lock sheet draw it | `cancel()`'s `Ask(loss)`; `Holds::asks_first` | `Loss` is a worded value, never a name matched in the fill (§12.6.6) | no |
 | What leaving a flow drops | the runner, at `Notice::Left` | `StepFlow::left`, required | the compiler | no |
 | A flow's busy line (§12.6.3) | the fill | `StepFlow::JOBS`, `running()` | `Block::Busy` is not a block of the content organism | no |
 | A step's width and wide content (LAYOUT §14, F114) | the step-flow template | `width(step)`, and whether any step is wide | V9; the template alone places the card | no |
@@ -1211,9 +1211,12 @@ everywhere, a flow's Cancel dialog included.
 
 #### 12.6.6 Loss, Left and reveals
 
-- `Loss` is a worded value (`Worded + Public`, a `&'static` of its feature's), so the fill's
-  asking dialog and the Lock sheet word each flow's own loss; `Holds::asks_first` keeps every loss,
-  not the first.
+- `Loss` is a name and the words its feature gives it (`Loss::new(name, |s| s.<string>)`, 03 §2.3;
+  it is not `Worded`), so the fill's asking dialog and the Lock sheet word each flow's own loss and
+  nothing matches a sentence; `Holds::asks_first` keeps every loss (`Losses`, each by its name, up
+  to eight), not the first. A feature declares a loss a sealing Lock keeps (`kept_by_seal`, a
+  vault's changes), and the Lock sheet leaves it out: it names a vault's changes only by its own
+  seal and block lines (05 §1.1).
 - `StepFlow::left(&mut self)` is required; the runner calls it at `Notice::Left` after `hide()`,
   and it empties what was typed (03 A13).
 - A reveal is the kernel's reveal part: it asks the gate, takes `Cleared(gate)` only for its own

@@ -1046,7 +1046,11 @@ fn go_to(run: &mut Run, page: faraday_device::Page, place: faraday_home::Place) 
 }
 
 fn with_typed_at(size: (u16, u16, u16), words: &str) -> Run {
-    let mut run = Run::start_at(size.0, size.1, size.2);
+    key_typed_on(Run::start_at(size.0, size.1, size.2), words)
+}
+
+/// `words` typed in on Add key of a run, and its Add pressed.
+fn key_typed_on(mut run: Run, words: &str) -> Run {
     go_to(
         &mut run,
         faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
@@ -1309,6 +1313,45 @@ fn a_digit_typed_on_new_keys_dice_step_changes_what_is_drawn() {
     run.input(Input::Key(faraday_port::event::Key::Char('3')));
     run.rest();
     assert_ne!(run.last, before);
+}
+
+/// Invariant: Cancel in New key with entries typed asks first and the dialog names what the cancel loses in keygen's own words.
+/// Regression: The dialog fell back to a generic line, or named a loss matched by its sentence, so the person was not told what the entries were.
+/// Owner: app
+#[test]
+fn cancel_in_new_key_with_entries_typed_names_the_loss() {
+    use faraday_key_making::{Press as M, Way};
+    use faraday_keygen::Press as P;
+    use faraday_present::FlowPress;
+    let mut run = with_the_key_loaded();
+    run.watch_text();
+    open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Start(0))))
+    }));
+    run.rest();
+    run.touch_where(keys_press(|k| {
+        matches!(
+            k,
+            KeysPress::KeyGen(FlowPress::Own(P::Making(M::Words(12))))
+        )
+    }));
+    let dice = Way::DiceHashed.index();
+    run.touch_where(keys_press(
+        |k| matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Making(M::Way(w)))) if *w == dice),
+    ));
+    run.rest();
+    run.input(Input::Key(faraday_port::event::Key::Char('3')));
+    run.rest();
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::KeyGen(FlowPress::Cancel))
+    }));
+    run.rest();
+    let drawn = run.texts().join(" ");
+    assert!(
+        drawn.contains("Cancel and lose the entries typed for this key?"),
+        "{drawn}"
+    );
 }
 
 /// Invariant: A person with a touch screen alone reaches New key's Entries step by choosing a way, enters flips by their pads, makes the words with the card's own Next and reaches Lock in.
@@ -1709,8 +1752,12 @@ fn create_flow(
 /// under way and nothing has backed it up. (The fixtures give the device no randomness yet, so
 /// the key is not drawn on the card.)
 fn making_a_wallet_with_a_key() -> Run {
+    making_a_wallet_on(with_the_key_loaded())
+}
+
+/// `making_a_wallet_with_a_key` on a run that already holds a key.
+fn making_a_wallet_on(mut run: Run) -> Run {
     use faraday_create::{BackupForm, NewKind, Press as C};
-    let mut run = with_the_key_loaded();
     run.touch(&Press::App(AppPress::Open(Page::Device(
         faraday_device::Page::Home,
     ))));
@@ -2376,4 +2423,74 @@ fn home_tools_and_check_show_the_session_in_its_pane() {
             assert_eq!(run.sheets(), 0, "{size:?}");
         }
     }
+}
+
+/// The test vault unlocked with one record added by the contents page's own Add, so it holds a
+/// change a seal would write.
+fn with_a_vault_change() -> Run {
+    let mut run = at_vaults();
+    open_the_vault(&mut run);
+    run.typed("test vault");
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    if run.draws_where(contents(|c| matches!(c, Contents::LoadNotNow))) {
+        run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
+    }
+    run.rest();
+    run.watch_text();
+    run.touch_where(contents(|c| matches!(c, Contents::Kind(2))));
+    run.rest();
+    run.touch_where(contents(|c| matches!(c, Contents::Add)));
+    run.rest();
+    run.touch_where(contents(|c| matches!(c, Contents::FormFocus(0))));
+    run.typed("a note");
+    run.rest();
+    let save = Press::Vaults(faraday_vaults::Press::Contents(Contents::FormSave));
+    run.scroll_to(&save);
+    run.touch(&save);
+    run.rest();
+    run.touch(&Press::App(AppPress::Open(Page::Device(
+        faraday_device::Page::Home,
+    ))));
+    run
+}
+
+/// The Lock sheet a mode change asks, reached by Home's Settings and its Testnet row: the device
+/// draws no other press that asks a Lock, and the sheet is the plain Lock sheet's loss lines.
+fn lock_sheet(run: &mut Run) -> Vec<String> {
+    run.touch(&Press::App(AppPress::Open(Page::Device(
+        faraday_device::Page::Home,
+    ))));
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Settings),
+    ))));
+    let ask = Press::Settings(faraday_settings::Press::ModeAsk(
+        faraday_settings::ModeAsked::Testnet,
+    ));
+    run.scroll_to(&ask);
+    run.touch(&ask);
+    run.rest();
+    assert_eq!(run.sheets(), 1);
+    run.texts()
+}
+
+/// Invariant: With a new wallet's key kept nowhere and an open vault whose changes the seals cannot write for want of randomness, the Lock sheet names each loss once: the key in its feature's words, and the vault's changes by the line that waits for randomness.
+/// Regression: The sheet named only one of the two, or named a vault's changes a second time beside its own line, so the person was told too little or the same loss twice.
+/// Owner: app
+#[test]
+fn the_lock_sheet_names_a_key_kept_nowhere_and_a_vault_the_seals_cannot_write() {
+    let mut run = making_a_wallet_on(key_typed_on(with_a_vault_change(), ORDINARY));
+    assert!(in_make_a_wallet(&run));
+    let lines = lock_sheet(&mut run);
+    let drawn = lines.join(" | ");
+    let count = |what: &str| lines.iter().filter(|l| l.contains(what)).count();
+    assert_eq!(count("Lock loses a key kept nowhere"), 1, "{drawn}");
+    assert_eq!(count("Waiting for randomness"), 1, "{drawn}");
+    assert_eq!(count("a vault with changes"), 0, "{drawn}");
 }

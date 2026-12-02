@@ -899,11 +899,11 @@ fn cancel_asks_once_something_is_answered_and_only_a_confirmed_one_ends_the_crea
     // Not confirmed: the question leaves everything as it was.
     assert_eq!(f.draft.filled(), 1);
     assert_eq!(f.at, Step::Keys);
-    assert!(AtLock::holds(&f).asks_first.is_some());
+    assert!(!AtLock::holds(&f).asks_first.is_empty());
     // Confirmed: the creation ends and the next Lock does not ask.
     let _ = StepFlow::cancelled(&mut f);
     assert!(!StepFlow::begun(&f));
-    assert!(AtLock::holds(&f).asks_first.is_none());
+    assert!(AtLock::holds(&f).asks_first.is_empty());
     assert_eq!(f.at, Step::Kind);
     assert_eq!(f.draft.filled(), 0);
     // Entries made on the card.
@@ -941,9 +941,9 @@ fn cancel_asks_while_back_up_runs_and_a_confirmed_one_ends_the_lock_question() {
     );
     assert!(f.draft.made.as_ref().is_some_and(|m| m.handed));
     assert!(asks(&f));
-    assert!(AtLock::holds(&f).asks_first.is_some());
+    assert!(!AtLock::holds(&f).asks_first.is_empty());
     let _ = StepFlow::cancelled(&mut f);
-    assert!(AtLock::holds(&f).asks_first.is_none());
+    assert!(AtLock::holds(&f).asks_first.is_empty());
 }
 
 /// Invariant: A Lock asks while keys made on the card are kept nowhere, until Back up has finished: Check's Continue, which begins Back up, does not end it.
@@ -963,13 +963,16 @@ fn the_lock_asks_until_back_up_has_finished() {
         |_| {},
     );
     assert!(matches!(after.outs.as_slice(), [Out::Checked { .. }]));
-    assert!(AtLock::holds(&f).asks_first.is_some(), "Back up has begun");
+    assert!(
+        !AtLock::holds(&f).asks_first.is_empty(),
+        "Back up has begun"
+    );
     let done = seen(StepFlow::own(&mut f, Own::BackedUp, &c));
     assert!(matches!(
         done.outs.as_slice(),
         [Out::Leave(faraday_kernel::Ending::Finished)]
     ));
-    assert!(AtLock::holds(&f).asks_first.is_none());
+    assert!(AtLock::holds(&f).asks_first.is_empty());
 }
 
 /// Invariant: The card for a key made on this device opens on the device's generator, the one way drawn live: it is the selected way and its Generator press is drawn.

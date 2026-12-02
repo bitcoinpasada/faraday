@@ -222,14 +222,9 @@ fn width(w: Width) -> flow::Width {
     }
 }
 
-/// The Cancel dialog's headline: the loss worded by its name's own string, never the raw name.
+/// The Cancel dialog's headline: the loss in the words its feature gave it.
 pub(crate) fn cancel_headline(strings: &faraday_strings::Strings, loss: Loss) -> Text {
-    let lost = match loss.0 {
-        "a key kept nowhere" => strings.flow_loss_key_nowhere,
-        "a vault with changes" => strings.flow_loss_vault_changes,
-        _ => return Text::of(strings.flow_cancel_asks),
-    };
-    Text::fill(strings.flow_cancel_loses, &[lost])
+    Text::fill(strings.flow_cancel_loses, &[loss.words(strings)])
 }
 
 /// "Step N of M" where the count is known, else "Step N".

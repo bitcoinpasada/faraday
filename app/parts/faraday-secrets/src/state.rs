@@ -146,7 +146,7 @@ impl AtLock for State {
             kept: false,
             typed: self.out.as_ref().is_some_and(|o| !o.to_visit),
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
     }
