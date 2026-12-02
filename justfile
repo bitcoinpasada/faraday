@@ -34,6 +34,8 @@ vet:
 lint:
     python3 -I -B tools/lint-layers.py
     python3 -I -B tools/lint-test-headers.py
+    # Every reveal of a secret has a leak flow or a named gap (docs/SECRET-LEAKS.md §4).
+    python3 -I -B tools/lint-leak-reveals.py
     # The registry of what a change brings with it reads, and matches the tree (08 section 6).
     python3 -I -B tools/impact.py lint
     bash tools/lint-keys-tests.sh
@@ -61,7 +63,6 @@ lint-migration:
 # fails until the gaps it lists are fixed, and then moves into `lint`. One command per line.
 lint-carried:
     bash tools/lint-secrets.sh
-    python3 -I -B tools/lint-leak-reveals.py
     python3 -I -B tools/lint-standards.py
     bash tools/lint-strings.sh
     python3 -I -B tools/lint-guide.py

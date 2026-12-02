@@ -30,19 +30,14 @@ pub struct Run {
 }
 
 impl Run {
-    /// The product started with the scan armed over this thread, so every block the run keeps is
-    /// listed from the first.
-    pub fn start() -> Run {
-        Run::start_at(480, 640, 286)
-    }
-
     /// The small panel's width on a tall display, where Explore's eyes are drawn (on the 640 high
     /// panel Explore has no scrolling region and its eyes are never a hit).
     pub fn tall() -> Run {
         Run::start_at(480, 2400, 286)
     }
 
-    /// The same on a display of `width` by `height` pixels at `dpi`.
+    /// The product on a display of `width` by `height` pixels at `dpi`, started with the scan
+    /// armed over this thread, so every block the run keeps is listed from the first.
     pub fn start_at(width: u16, height: u16, dpi: u16) -> Run {
         Leak::arm();
         let mut fixtures = Fixtures::device(Path::new(""));
@@ -155,10 +150,6 @@ impl Run {
 
     /// Turns the ink record on or off. A flow reads it to know a reveal was reached, and turns it
     /// off before the scan: the record is a copy of what was drawn.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the flow reads the text the page drew to know the reveal was reached"
-    )]
     pub fn ink(&mut self, on: bool) {
         self.runtime.record_ink(on);
         self.rest();

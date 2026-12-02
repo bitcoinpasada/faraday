@@ -25,6 +25,22 @@ KEYS = ROOT / "core/faraday-keys/src/session.rs"
 # these gets a flow, so the entry is removed.
 GAPS = {
     ("backup_stick", "Passphrase"): "a passphrase file written for a stick is a plain file let out into the Outbox, which keeps it after Lock",
+    ("flows", "SeedQr"): "not asked by any flow on next",
+    ("flows", "CopyByHand"): "not asked by any flow on next",
+    ("flows", "KefCode"): "not asked by any flow on next",
+    ("flows", "Passphrase"): "no flow yet: Explore's secret eye shows it, with a key added with a passphrase",
+    ("flows", "SeedShown"): "no flow yet: Explore's secret eye shows it for a key added without words",
+    ("flows", "PaperForm"): "no flow yet: the paper forms of Convert, the codex32 shares and the backup",
+    ("flows", "Bip85Child"): "no flow yet: the BIP-85 child's page",
+    ("flows", "LightningKey"): "no flow yet: the Lightning node key's page",
+    ("flows", "GpgPaperkey"): "no flow yet: the GPG paper key's page",
+    ("flows", "VaultLent"): "no flow yet: a vault entry's lent note and parts, needing a vault loaded",
+    ("vault_entry", "Words"): "no flow yet: a vault's words entry, needing a vault loaded",
+    ("vault_entry", "Totp"): "no flow yet: a vault's one-time-code entry, needing a vault loaded",
+    ("vault_entry", "ScanKey"): "no flow yet: a vault's scan key entry, needing a vault loaded",
+    ("outbox_file", "Words"): "no flow yet: a words file let out to the Outbox from a vault",
+    ("outbox_file", "KeyFile"): "no flow yet: a key file let out to the Outbox from a vault",
+    ("backup_stick", "Words"): "no flow yet: the words written to a backup stick",
 }
 LEAKS = ROOT / "tools/faraday-leaks/tests/leaks"
 
