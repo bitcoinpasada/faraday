@@ -27,6 +27,23 @@ pub enum Refusal {
     SelfTest,
 }
 
+impl Flow {
+    /// The press the open card's Continue makes: none where the card is one choice (a way in, a
+    /// passphrase or no passphrase, an account row). Both `onward` and `forward` read it.
+    fn onward_press(&self) -> Option<Press> {
+        if !self.begun {
+            return None;
+        }
+        match self.at() {
+            Step::Seed => self.typing.then_some(Press::Words),
+            Step::Passphrase if self.facts.is_some() => Some(Press::Done),
+            Step::Passphrase => self.adding.then_some(Press::UsePass),
+            Step::Account => self.path_open.then_some(Press::UsePath),
+            Step::Result => Some(Press::Done),
+        }
+    }
+}
+
 /// What the key store is told when a stick is in the way: the medium's noun in its line, as
 /// `main` told it (the Stick refusal's own line picks the same noun).
 fn stick_noun(view: &View<'_>) -> Option<&'static str> {
@@ -96,13 +113,21 @@ impl StepFlow for Flow {
         (Flow::idle(fresh_keys(&cx.view)), FlowFx::<Flow>::none())
     }
 
-    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
-        Onward::Hidden
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        match self.onward_press() {
+            None => Onward::Hidden,
+            Some(p) => Onward::of(self.refuses(&Own::Press(p), view)),
+        }
     }
 
-    /// Nothing draws Forward: each card has its own buttons.
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Flow>, Refusal> {
-        Ok(FlowFx::<Flow>::none())
+    fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Flow>, Refusal> {
+        let Some(p) = self.onward_press() else {
+            return Ok(FlowFx::<Flow>::none());
+        };
+        if let Some(why) = self.refuses(&Own::Press(p.clone()), &cx.view) {
+            return Err(why);
+        }
+        Ok(press(self, p, cx))
     }
 
     /// The card before: the later cards are dropped, as a press on its row always did. Back from

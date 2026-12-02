@@ -333,13 +333,6 @@ fn typing_blocks<'s>(
             words,
         }));
     }
-    blocks.push(Block::Buttons(vec![button(
-        f,
-        view,
-        s.seed_check_continue,
-        Style::Filled,
-        Press::Words,
-    )]));
     blocks
 }
 
@@ -352,16 +345,13 @@ fn passphrase_card<'s>(
         // Check a multisig setup's flow ends here: the key is read.
         return vec![
             Block::Heading(Shown::made(summary(f, step::PASSPHRASE, s))),
-            Block::Buttons(vec![
-                button(
-                    f,
-                    view,
-                    s.seed_check_another_seed,
-                    Style::Tonal,
-                    Press::AnotherSeed,
-                ),
-                button(f, view, s.seed_check_done, Style::Filled, Press::Done),
-            ]),
+            Block::Buttons(vec![button(
+                f,
+                view,
+                s.seed_check_another_seed,
+                Style::Tonal,
+                Press::AnotherSeed,
+            )]),
         ];
     }
     if !f.adding {
@@ -391,13 +381,6 @@ fn passphrase_card<'s>(
         f.pass.read(pass::Which::Again, typing, view.mode.practice),
         |p| FlowPress::Own(Press::Pass(p)),
     )));
-    blocks.push(Block::Buttons(vec![button(
-        f,
-        view,
-        s.seed_check_use_passphrase,
-        Style::Filled,
-        Press::UsePass,
-    )]));
     blocks
 }
 
@@ -453,13 +436,6 @@ fn account_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
             })
             .collect(),
     ));
-    blocks.push(Block::Buttons(vec![button(
-        f,
-        view,
-        s.seed_check_use_path,
-        Style::Filled,
-        Press::UsePath,
-    )]));
     blocks
 }
 
@@ -558,13 +534,23 @@ fn result_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Blo
             Press::AnotherSeed,
         ),
         button(f, view, s.seed_check_keep, Style::Tonal, Press::Keep),
-        button(f, view, s.seed_check_done, Style::Filled, Press::Done),
     ]));
     blocks
 }
 
 impl ShowFlow for Flow {
     type Press = Press;
+
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Seed => s.seed_check_continue,
+            Step::Passphrase if self.facts.is_some() => s.seed_check_done,
+            Step::Passphrase => s.seed_check_use_passphrase,
+            Step::Account => s.seed_check_use_path,
+            Step::Result => s.seed_check_done,
+        }
+    }
 
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
         Line::Fixed(card_title(step.number(), show.strings()))
