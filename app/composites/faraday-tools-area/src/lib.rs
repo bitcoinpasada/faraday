@@ -44,8 +44,15 @@ pub enum Page {
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];
-/// Each page and sheet (06 §4.2): the catalog's scroll.
-pub const ANCHORS: &[Anchor] = &[SCROLL];
+/// Each page and sheet (06 §4.2): the catalog's scroll and the right-hand pane's own.
+pub const ANCHORS: &[Anchor] = &[SCROLL, TILE_SCROLL];
+
+/// Where the right-hand pane's scroll stands on the wide layout, where the pane is as tall as the
+/// window and holds more than it shows.
+pub(crate) const TILE_SCROLL: Anchor = Anchor {
+    scope: "tools.Catalog",
+    n: 1,
+};
 
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "tools.Catalog",
