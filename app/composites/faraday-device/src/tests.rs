@@ -1206,3 +1206,20 @@ fn the_scan_sheet_draws_through_the_device_composite() {
     });
     assert!(drawn > 0);
 }
+
+/// Invariant: Every tool the kernel says is wired, and Tools has a tile for, is routed to something when pressed.
+/// Regression: A tool set wired without a route in the device's tool routing was drawn live and its press dropped, a tile that does nothing.
+/// Owner: app
+#[test]
+fn every_wired_tool_with_a_tile_is_routed() {
+    for tool in faraday_tools_area::TILES
+        .iter()
+        .copied()
+        .filter(|t| t.wired())
+    {
+        assert!(
+            !matches!(crate::update::go(tool), faraday_kernel::Route::Drop),
+            "{tool:?} is wired and dropped"
+        );
+    }
+}

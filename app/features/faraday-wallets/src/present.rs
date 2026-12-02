@@ -163,43 +163,42 @@ fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
 }
 
 /// The ways in this feature opens. Add a key and Make a new key belong to the keys area.
-/// A way in whose child is not built is drawn dimmed and takes no press.
+/// A way in whose child is not built is not drawn.
 fn ways<'s>(state: &State, built: Ways, view: &View<'s>, s: &'s Strings) -> Vec<Face<'s, Press>> {
-    let way = |on: bool, icon: Icon, name: &'static str, line: &'static str, press: Press| Face {
+    let way = |icon: Icon, name: &'static str, line: &'static str, press: Press| Face {
         mark: Mark::Beside(icon.into()),
         name: Shown::plain(name),
         line: Shown::plain(line),
         warn: false,
         tags: Vec::new(),
-        offered: if on {
-            gate(state, view, press)
-        } else {
-            Offered::No
-        },
+        offered: gate(state, view, press),
     };
-    vec![
-        way(
-            built.create,
+    let mut ways = Vec::new();
+    if built.create {
+        ways.push(way(
             Icon::Flag,
             s.start_make_a_new_wallet,
             s.start_create_line,
             Press::Make,
-        ),
-        way(
-            built.restore,
+        ));
+    }
+    if built.restore {
+        ways.push(way(
             Icon::Wallet,
             s.start_restore_an_existing,
             s.start_from_its_backups,
             Press::Restore,
-        ),
-        way(
-            built.spend_backup,
+        ));
+    }
+    if built.spend_backup {
+        ways.push(way(
             Icon::Sign,
             s.start_spend_backup,
             s.start_a_stick_words,
             Press::SpendBackup,
-        ),
-    ]
+        ));
+    }
+    ways
 }
 
 impl Present for Wallets {

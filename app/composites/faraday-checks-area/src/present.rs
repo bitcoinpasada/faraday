@@ -40,9 +40,7 @@ fn check<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         .filter_map(|(label, rows)| {
             let faces: Vec<_> = rows
                 .into_iter()
-                .filter(|row| {
-                    row.built() && !matches!(row.press(), Press::Check(tool) if !tool.wired())
-                })
+                .filter(|row| !matches!(row.press(), Press::Check(tool) if !tool.wired()))
                 .map(|row| {
                     let (name, line) = row.words(s);
                     Face {
@@ -115,8 +113,8 @@ fn way<'s>(show: &Show<'s>, form: Backup) -> WayModel<'s, Press> {
     }
 }
 
-/// The Check a backup menu: the forms `main` lists, SeedQR and codex32 first, the rest under
-/// Other forms, and Cancel.
+/// The Check a backup menu: the forms `main` lists whose tool is wired, SeedQR and codex32
+/// first, the rest under Other forms, and Cancel.
 fn backups<'s>(
     state: &State,
     view: &View<'_>,
@@ -125,8 +123,16 @@ fn backups<'s>(
 ) -> DialogModel<'s, Press> {
     let s = show.strings();
     let ways = WaysInModel {
-        first: Backup::UP_FRONT.iter().map(|f| way(show, *f)).collect(),
-        others: Backup::OTHER.iter().map(|f| way(show, *f)).collect(),
+        first: Backup::UP_FRONT
+            .iter()
+            .filter(|f| f.tool().wired())
+            .map(|f| way(show, *f))
+            .collect(),
+        others: Backup::OTHER
+            .iter()
+            .filter(|f| f.tool().wired())
+            .map(|f| way(show, *f))
+            .collect(),
         other_label: Shown::plain(s.entry_other_forms),
         other_open: menu == Menu::Other,
         sheet_only: false,

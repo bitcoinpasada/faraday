@@ -2462,13 +2462,107 @@ fn drawn_presses(run: &mut Run) -> Vec<Press> {
     all
 }
 
-/// Invariant: Every tile, button and way the Home, Tools, Check, Wallets start and Settings pages draw does something when pressed at the small panel and at a laptop window: a page opens, a sheet comes up or the screen changes, and nothing panics.
-/// Regression: A tile whose feature was not built was drawn, and pressing it panicked (Sign a transaction) or did nothing (Spend from a backup, tiles the composite dropped).
+/// What a person sees of the run: the page, the sheets, the controls the top layer draws and the
+/// words drawn, never raw pixels (the hover tint changes them for any press).
+#[derive(PartialEq)]
+struct Seen {
+    page: (&'static str, u32),
+    sheets: usize,
+    layer: Option<u8>,
+    hits: Vec<Press>,
+    texts: Vec<String>,
+}
+
+fn seen_of(run: &Run) -> Seen {
+    let hits = run.runtime.hits();
+    let layer = hits.iter().map(|h| h.layer).max();
+    Seen {
+        page: run.page(),
+        sheets: run.sheets(),
+        layer,
+        hits: hits
+            .iter()
+            .filter(|h| Some(h.layer) == layer)
+            .map(|h| h.press.clone())
+            .collect(),
+        texts: run.texts(),
+    }
+}
+
+/// Scrolls down, then up, until the control is drawn.
+fn reach(run: &mut Run, press: &Press) -> bool {
+    for dy in [40, -40] {
+        for _ in 0..60 {
+            if has(run, press) {
+                return true;
+            }
+            run.input(Input::Wheel {
+                at: faraday_port::values::Point { x: 240, y: 320 },
+                dy,
+            });
+            for _ in 0..2 {
+                run.fixtures.advance(100);
+                run.settle();
+            }
+        }
+    }
+    false
+}
+
+/// Brings the control the page drew into reach. A press that changed a value (a toggle) is no
+/// longer the one drawn, so the page is opened afresh; a control still not drawn fails the walk.
+fn reach_again(
+    run: &mut Run,
+    size: (u16, u16, u16),
+    place: Option<faraday_home::Place>,
+    press: &Press,
+) {
+    if reach(run, press) {
+        return;
+    }
+    *run = run_at_place(size.0, size.1, size.2, place).0;
+    assert!(
+        reach(run, press),
+        "{size:?} {place:?}: a drawn control cannot be reached again: {}",
+        press.kind()
+    );
+}
+
+/// A run at the place, its text watched.
+fn run_at_place(w: u16, h: u16, dpi: u16, place: Option<faraday_home::Place>) -> (Run, Press) {
+    let mut run = Run::start_at(w, h, dpi);
+    run.watch_text();
+    let here = at_place(&mut run, place);
+    run.rest();
+    (run, here)
+}
+
+/// Back to the page the press was made on, with nothing open over it: Back, or a new run.
+fn back_on(
+    run: &mut Run,
+    size: (u16, u16, u16),
+    place: Option<faraday_home::Place>,
+    page: (&'static str, u32),
+) {
+    for _ in 0..3 {
+        if run.page() == page && run.sheets() == 0 {
+            return;
+        }
+        run.input(Input::Back);
+        run.rest();
+    }
+    if run.page() != page || run.sheets() != 0 {
+        *run = run_at_place(size.0, size.1, size.2, place).0;
+    }
+}
+
+/// Invariant: Every tile, button and way the Home, Tools, Check, Wallets start and Settings pages draw, and every control of the sheet or menu one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the small panel and at a laptop window.
+/// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
 /// Owner: app
 #[test]
 fn every_drawn_press_of_the_menu_pages_does_something() {
     use faraday_home::Place;
-    for (w, h, dpi) in [(480, 640, 286), (1366, 768, 96)] {
+    for size in [(480, 640, 286), (1366, 768, 96)] {
         for place in [
             None,
             Some(Place::Tools),
@@ -2476,29 +2570,64 @@ fn every_drawn_press_of_the_menu_pages_does_something() {
             Some(Place::Wallets),
             Some(Place::Settings),
         ] {
-            let mut run = Run::start_at(w, h, dpi);
-            let here = at_place(&mut run, place);
+            let (mut run, here) = run_at_place(size.0, size.1, size.2, place);
+            let page = run.page();
             let presses = drawn_presses(&mut run);
-            assert!(!presses.is_empty(), "{w}x{h} {place:?}: nothing drawn");
+            assert!(!presses.is_empty(), "{size:?} {place:?}: nothing drawn");
             for press in presses {
                 // The navigation entry of the page already open has nowhere to go.
                 if press == here {
                     continue;
                 }
-                let mut run = Run::start_at(w, h, dpi);
-                at_place(&mut run, place);
-                run.scroll_to(&press);
-                if !has(&run, &press) {
-                    continue;
-                }
-                let before = (run.page(), run.sheets(), run.last.clone());
+                back_on(&mut run, size, place, page);
+                reach_again(&mut run, size, place, &press);
+                run.rest();
+                let before = seen_of(&run);
                 run.touch(&press);
-                let after = (run.page(), run.sheets(), run.last.clone());
+                run.rest();
+                let after = seen_of(&run);
+                // The option of a choice already chosen has nothing to change, the self-test run
+                // again shows the result it showed, and the search field takes the typing and
+                // shows only its caret; every other press changes the page.
+                let chosen = matches!(
+                    press,
+                    Press::Settings(
+                        faraday_settings::Press::ModeAsk(_)
+                            | faraday_settings::Press::Choose(_)
+                            | faraday_settings::Press::SelfTest
+                    ) | Press::App(AppPress::Device(faraday_device::Press::Home(
+                        faraday_home::Press::Focus
+                    )))
+                );
                 assert!(
-                    before != after,
-                    "{w}x{h} {place:?}: pressing {} changed nothing",
+                    before != after || chosen,
+                    "{size:?} {place:?}: pressing {} changed nothing",
                     press.kind()
                 );
+                // A press that opened a sheet or a menu: each of its controls does something too.
+                if after.layer == before.layer && after.sheets == before.sheets {
+                    continue;
+                }
+                for inside in after.hits.iter().filter(|p| **p != press) {
+                    back_on(&mut run, size, place, page);
+                    reach_again(&mut run, size, place, &press);
+                    run.touch(&press);
+                    run.rest();
+                    let open = seen_of(&run);
+                    assert!(
+                        open.hits.contains(inside),
+                        "{size:?} {place:?}: what {} opened is not drawn again",
+                        press.kind()
+                    );
+                    run.touch(inside);
+                    run.rest();
+                    assert!(
+                        open != seen_of(&run),
+                        "{size:?} {place:?}: pressing {} in what {} opened changed nothing",
+                        inside.kind(),
+                        press.kind()
+                    );
+                }
             }
         }
     }

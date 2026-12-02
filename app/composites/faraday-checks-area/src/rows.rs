@@ -63,25 +63,6 @@ pub(crate) enum Row {
 }
 
 impl Row {
-    /// Whether the tool the row opens is built on this branch (a tool with no `Built` line in
-    /// the manifest is not): a row whose tool is not built is not drawn.
-    pub(crate) fn built(self) -> bool {
-        match self {
-            // Check a signer and the nonce check are on `faraday-decode`'s Open line: its pages
-            // for them show Decode's own, so the rows go in with the tools.
-            Row::Signed | Row::Signatures => false,
-            Row::SeedCheck
-            | Row::Multisig
-            | Row::Address
-            | Row::Transaction
-            | Row::Dice
-            | Row::Backup
-            | Row::Message
-            | Row::Child
-            | Row::Xpub => true,
-        }
-    }
-
     /// What a press on the row sends.
     pub(crate) fn press(self) -> Press {
         match self {
