@@ -56,7 +56,9 @@ fn messages_out(out: faraday_messages::Out) -> Route<Msg, Out> {
 /// The scan's text, given to the child that asked.
 fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match who {
-        Asker::Decode => Signing::update(state, Msg::Decode(faraday_decode::Msg::Scanned(text)), cx),
+        Asker::Decode => {
+            Signing::update(state, Msg::Decode(faraday_decode::Msg::Scanned(text)), cx)
+        }
         Asker::Message => Signing::update(
             state,
             Msg::Messages(faraday_messages::Msg::Sign(FlowMsg::Own(
@@ -67,10 +69,7 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
         Asker::CheckMessage => Signing::update(
             state,
             Msg::Messages(faraday_messages::Msg::Check(FlowMsg::Own(
-                faraday_messages::CheckOwn::Brought {
-                    name: Text::of(faraday_strings::EN.decode_scanned_source),
-                    text: Text::of(&text),
-                },
+                faraday_messages::CheckOwn::Scanned(Text::of(&text)),
             ))),
             cx,
         ),
@@ -79,10 +78,17 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
 
 /// A key typed on a page goes to the feature whose field that page holds: Decode's field, Sign a
 /// message's message, and the register sheet's name on Spend. No other page has a field.
-fn typed(state: &mut State, page: Page, key: faraday_port::event::Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn typed(
+    state: &mut State,
+    page: Page,
+    key: faraday_port::event::Key,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
     let msg = match page {
         Page::Spend => Msg::Spend(FlowMsg::Own(faraday_spend::Own::Key(key))),
-        Page::Decode => Msg::Decode(faraday_decode::Msg::Field(faraday_text_field::Msg::Key(key))),
+        Page::Decode => Msg::Decode(faraday_decode::Msg::Field(faraday_text_field::Msg::Key(
+            key,
+        ))),
         Page::Message => Msg::Messages(faraday_messages::Msg::Sign(FlowMsg::Own(
             faraday_messages::SignOwn::Field(faraday_text_field::Msg::Key(key)),
         ))),
@@ -103,8 +109,9 @@ impl Feature for Signing {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Spend(m) => route::<faraday_spend::Spend>(&mut state.spend, m, cx)
-                .lift(Msg::Spend, spend_out),
+            Msg::Spend(m) => {
+                route::<faraday_spend::Spend>(&mut state.spend, m, cx).lift(Msg::Spend, spend_out)
+            }
             Msg::Decode(m) => route::<faraday_decode::Decode>(&mut state.decode, m, cx)
                 .lift(Msg::Decode, decode_out),
             Msg::Messages(m) => route::<faraday_messages::Messages>(&mut state.messages, m, cx)

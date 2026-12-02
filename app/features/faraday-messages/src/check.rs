@@ -136,6 +136,10 @@ pub enum CheckOwn {
     /// one Sign a message just made): checked at once. The text is withheld from the log.
     #[withheld]
     Brought { name: Text, text: Text },
+    /// A signed message a scan read: named as a scan is (a scan has no file name), checked at
+    /// once. Withheld from the log.
+    #[withheld]
+    Scanned(Text),
     /// Another message: back to the pick.
     Another,
     /// Open the wallet the signing address matched.
@@ -253,15 +257,12 @@ impl StepFlow for CheckFlow {
 
     fn own(&mut self, m: CheckOwn, cx: &Ctx<'_>) -> FlowFx<CheckFlow> {
         match m {
-            CheckOwn::Brought { name, text } => {
-                self.outcome = Some(match check_message(cx, &text) {
-                    Some(report) => Outcome::Checked(Box::new(report)),
-                    None => Outcome::NotSigned,
-                });
-                self.name = Some(name);
-                self.at = CheckStep::Result;
-                FlowFx::<CheckFlow>::none()
-            }
+            CheckOwn::Brought { name, text } => self.bring(cx, name, &text),
+            CheckOwn::Scanned(text) => self.bring(
+                cx,
+                Text::of(faraday_strings::EN.decode_scanned_source),
+                &text,
+            ),
             CheckOwn::Another => {
                 self.again();
                 FlowFx::<CheckFlow>::none()
@@ -285,6 +286,7 @@ impl StepFlow for CheckFlow {
             CheckOwn::OpenWallet if self.matched().is_none() => Some(CheckRefusal::NoWallet),
             CheckOwn::OpenWallet
             | CheckOwn::Brought { .. }
+            | CheckOwn::Scanned(_)
             | CheckOwn::Another
             | CheckOwn::Scan => None,
         }
@@ -296,6 +298,17 @@ impl StepFlow for CheckFlow {
 }
 
 impl CheckFlow {
+    /// A message came in under a name: checked, and its result on show.
+    fn bring(&mut self, cx: &Ctx<'_>, name: Text, text: &Text) -> FlowFx<CheckFlow> {
+        self.outcome = Some(match check_message(cx, text) {
+            Some(report) => Outcome::Checked(Box::new(report)),
+            None => Outcome::NotSigned,
+        });
+        self.name = Some(name);
+        self.at = CheckStep::Result;
+        FlowFx::<CheckFlow>::none()
+    }
+
     /// Back to the pick, with nothing on show.
     fn again(&mut self) {
         *self = CheckFlow::new();

@@ -28,6 +28,10 @@ faraday-keys-area = { path = "../../composites/faraday-keys-area" }
 faraday-checks-area = { path = "../../composites/faraday-checks-area" }
 faraday-tools-area = { path = "../../composites/faraday-tools-area" }
 faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
+faraday-create = { path = "../../features/faraday-create" }
+faraday-messages = { path = "../../features/faraday-messages" }
+faraday-psbt = { path = "../../../core/faraday-psbt" }
+faraday-signing-area = { path = "../../composites/faraday-signing-area" }
 faraday-addresses = { path = "../../features/faraday-addresses" }
 faraday-bip85 = { path = "../../features/faraday-bip85" }
 faraday-vanity = { path = "../../features/faraday-vanity" }

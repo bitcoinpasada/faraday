@@ -328,6 +328,27 @@ fn a_published_signature_checks_for_its_message_alone() {
     });
 }
 
+/// Invariant: A signed message a scan read is checked like one that came by file and is shown under the scan's own name, not under an empty or a file's name.
+/// Regression: The scan's answer reached Check a signed message under a name of the parent's making, so a scan was either unnamed or the page held strings outside its presenter.
+/// Owner: app
+#[test]
+fn a_scanned_signed_message_is_checked_and_named_as_a_scan() {
+    let s = main_session();
+    with_cx(&s, |cx| {
+        let mut flow = CheckFlow::new();
+        let _ = flow.own(CheckOwn::Scanned(trezor(TREZOR_MESSAGE)), cx);
+        assert_eq!(
+            checked(&flow).map(|r| r.verdict),
+            Some(Verdict::Valid(Format::Bip137))
+        );
+        let name = flow.shown().map(|(name, _)| name.as_str().to_string());
+        assert_eq!(
+            name.as_deref(),
+            Some(faraday_strings::EN.decode_scanned_source)
+        );
+    });
+}
+
 /// Invariant: A text that is not a signed message for the loaded network (seed words, an address of another network) is "not signed", with no verdict and no wallet.
 /// Regression: Seed words under an address title, or a mainnet address on testnet, read as a signed message and are verified or matched to a wallet.
 /// Owner: app

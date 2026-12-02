@@ -95,9 +95,11 @@ impl Feature for Device {
                 Page::Tools(p) => {
                     Self::update(state, Msg::Tools(faraday_tools_area::Msg::Key(p, key)), cx)
                 }
-                Page::Signing(p) => {
-                    Self::update(state, Msg::Signing(faraday_signing_area::Msg::Key(p, key)), cx)
-                }
+                Page::Signing(p) => Self::update(
+                    state,
+                    Msg::Signing(faraday_signing_area::Msg::Key(p, key)),
+                    cx,
+                ),
                 Page::Home | Page::Checks(_) | Page::Files(_) => Effects::none(),
             },
             Msg::Keys(m) => {

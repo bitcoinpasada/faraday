@@ -1670,3 +1670,124 @@ fn the_wheel_scrolls_the_tools_pane_on_the_wide_layout() {
         "the wheel brought no further tool into view"
     );
 }
+
+type SignPress =
+    faraday_present::FlowPress<faraday_messages::SignStep, faraday_messages::SignPress>;
+
+fn sign_press(is: impl Fn(&SignPress) -> bool) -> impl Fn(&Press) -> bool {
+    move |p| {
+        matches!(p, Press::App(AppPress::Device(faraday_device::Press::Signing(
+            faraday_signing_area::Press::Messages(faraday_messages::Press::Sign(s))
+        ))) if is(s))
+    }
+}
+
+impl Run {
+    /// Scrolls until a control whose press `is` is drawn, then touches it.
+    fn bring_where(&mut self, is: impl Fn(&Press) -> bool) {
+        for _ in 0..60 {
+            if self.runtime.hits().iter().any(|h| is(&h.press)) {
+                break;
+            }
+            self.input(Input::Wheel {
+                at: faraday_port::values::Point { x: 240, y: 320 },
+                dy: 40,
+            });
+            for _ in 0..4 {
+                self.fixtures.advance(100);
+                self.settle();
+            }
+        }
+        self.touch_where(is);
+    }
+
+    /// A tool's tile on Tools, touched.
+    fn open_tool(&mut self, tool: faraday_kernel::Tool) {
+        self.touch(&Press::App(AppPress::Open(Page::Device(
+            faraday_device::Page::Home,
+        ))));
+        self.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+            faraday_home::Press::Place(faraday_home::Place::Tools),
+        ))));
+        let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
+            faraday_tools_area::Press::Catalog(tool),
+        )));
+        self.scroll_to(&tile);
+        self.touch(&tile);
+        self.rest();
+    }
+}
+
+/// The lines drawn after the first line `from` matches, up to the first line `until` matches: a
+/// long value wraps over lines on the small panel, so they are one value.
+fn joined(lines: &[String], from: impl Fn(&str) -> bool, until: impl Fn(&str) -> bool) -> String {
+    lines
+        .iter()
+        .skip_while(|t| !from(t))
+        .skip(1)
+        .take_while(|t| !until(t))
+        .map(String::as_str)
+        .collect()
+}
+
+/// Invariant: A person signs a message with a loaded key's wallet on the device: Tools' Sign a message opens its page, the wallet's receive address, the typed text and a format are carried to Sign, and the signature that is drawn verifies for that address and that text alone.
+/// Regression: The signing area's messages arm was switched off and dropped every message, so Sign a message opened no page and no signature was ever made on the device.
+/// Owner: app
+#[test]
+fn a_message_is_signed_with_a_wallets_address_and_the_signature_verifies() {
+    use faraday_messages::SignPress as S;
+    use faraday_present::FlowPress as F;
+    // A wallet over the loaded key, made by Vanity's Use at an account of the key itself: its
+    // key waits for no backup, so Sign a message is offered for it.
+    let mut run = vanity_searched('q');
+    run.watch_text();
+    run.touch(&vanity_press(faraday_vanity::Press::Use));
+    run.rest();
+    run.open_tool(faraday_kernel::Tool::SignMessage);
+    assert_eq!(run.page().0, "device.Signing", "the tile opened the page");
+    let address = joined(
+        &run.texts(),
+        |t| t.starts_with("Receive address"),
+        |t| t == "Previous address",
+    );
+    assert!(
+        address.starts_with("bc1q"),
+        "the card shows the address: {address}"
+    );
+    run.bring_where(sign_press(|s| matches!(s, F::Forward)));
+    run.rest();
+    for c in "hello".chars() {
+        run.input(Input::Key(faraday_port::event::Key::Char(c)));
+    }
+    run.rest();
+    run.bring_where(sign_press(|s| matches!(s, F::Forward)));
+    run.rest();
+    run.bring_where(sign_press(|s| matches!(s, F::Own(S::Format(_)))));
+    run.rest();
+    run.bring_where(sign_press(|s| matches!(s, F::Own(S::Sign))));
+    run.rest();
+    let signature = joined(
+        &run.texts(),
+        |t| t == "hello",
+        |t| t == faraday_strings::EN.message_sign_the_message,
+    );
+    let signature = signature
+        .strip_prefix(faraday_strings::EN.app_signature)
+        .unwrap_or(&signature);
+    assert!(
+        !signature.is_empty(),
+        "the Signature card draws a signature"
+    );
+    let address = address
+        .parse::<faraday_psbt::bitcoin::Address<_>>()
+        .expect("the card's address parses")
+        .assume_checked();
+    assert!(
+        faraday_psbt::message::verify(&address, "hello", signature).is_ok(),
+        "the signature verifies for the address and the text"
+    );
+    assert!(
+        faraday_psbt::message::verify(&address, "hello!", signature).is_err(),
+        "it verifies for no other text"
+    );
+}
