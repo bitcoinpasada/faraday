@@ -156,8 +156,11 @@ impl StepFlow for BackupFlow {
     fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
         match self.shown() {
             Step::Where => {
-                let min = self.kind.min_places();
-                Onward::of((self.plan.stick_places().len() < min).then_some(Refusal::AtLeast(min)))
+                // The check `forward` makes (a wallet may keep nothing on a stick).
+                Onward::of(
+                    (!edit::can_continue(&self.plan, self.kind))
+                        .then_some(Refusal::AtLeast(self.kind.min_places())),
+                )
             }
             // An earlier card of the flow, looked at again, has none: the step's own moves on.
             // A session still holding what was made or typed brings in no stick.

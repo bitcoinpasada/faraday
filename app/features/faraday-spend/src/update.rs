@@ -29,6 +29,8 @@ pub use crate::kind::Step;
 pub enum Refusal {
     /// No spend is open.
     NoSpend,
+    /// Review's Continue stops: the reason Review gives.
+    Stopped(crate::review::Stop),
 }
 
 /// The value an answered step shows in Your choices.
@@ -114,15 +116,22 @@ impl StepFlow for Spend {
     }
 
     fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
-        if self.open.is_none() {
+        let Some(o) = self.open.as_ref() else {
+            return Onward::Hidden;
+        };
+        // The register sheet's own press goes on; no Continue stands under it.
+        if o.work.register.is_some() {
             return Onward::Hidden;
         }
         match self.at() {
+            // What `forward` would refuse with: Review's stop.
+            Step::Transaction => Onward::of(
+                crate::review::review_stop(&o.work.inspection, &o.work.held).map(Refusal::Stopped),
+            ),
             // Signing and finishing press their own acts (Sign here, the files out).
             Step::Sign | Step::Finish => Onward::Hidden,
             Step::Wallet
             | Step::Check
-            | Step::Transaction
             | Step::Txid
             | Step::Signers
             | Step::Collect
@@ -134,6 +143,15 @@ impl StepFlow for Spend {
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Spend>, Refusal> {
         let at = self.at();
         let o = self.open.as_mut().ok_or(Refusal::NoSpend)?;
+        if o.work.register.is_some() {
+            return Ok(FlowFx::<Spend>::none());
+        }
+        let stop = (at == Step::Transaction)
+            .then(|| crate::review::review_stop(&o.work.inspection, &o.work.held))
+            .flatten();
+        if let Some(stop) = stop {
+            return Err(Refusal::Stopped(stop));
+        }
         o.work.continue_step(at);
         Ok(FlowFx::<Spend>::none())
     }

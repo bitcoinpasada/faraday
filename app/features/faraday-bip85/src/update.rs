@@ -199,6 +199,11 @@ impl Bip85 {
             Press::Pick(fp) => {
                 self.key = Some(fp);
                 self.changed();
+                // A key is the step's one choice: it goes straight on.
+                if self.at == Step::Key {
+                    self.done[Step::Key.place()] = true;
+                    self.at = Step::App;
+                }
             }
             Press::App(i) => {
                 if let Some(&app) = App::ALL.get(usize::from(i)) {
@@ -418,7 +423,7 @@ impl StepFlow for Bip85 {
     fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
         match self.at {
             // A step of one choice moves on by itself (a WIF or xprv has no length to set).
-            Step::Value => Onward::Hidden,
+            Step::Key | Step::Value => Onward::Hidden,
             Step::App if matches!(self.app, App::Wif | App::Xprv) => Onward::Hidden,
             _ => Onward::of(self.onward_refusal()),
         }

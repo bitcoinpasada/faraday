@@ -53,19 +53,28 @@ impl MakeWallet {
 
     /// Why Keys' Continue is refused: a slot still empty or left for later, the backup form
     /// unanswered. The make itself checks the keys again.
-    pub(crate) fn keys_unready(&self) -> Option<Refusal> {
+    pub(crate) fn keys_unready(&self, view: &View<'_>) -> Option<Refusal> {
         if self.draft.built() {
             return None;
         }
         if !self.draft.kind.multi() && self.draft.backup.is_none() {
             return Some(Refusal::BackupFormUnanswered);
         }
+        if self.draft.vault == Some(true) && view.vaults.current().is_none() {
+            return Some(Refusal::VaultStickPending);
+        }
         self.draft.slots.iter().enumerate().find_map(|(i, s)| {
             let slot = u8::try_from(i).unwrap_or(u8::MAX);
             match s {
                 Source::Empty => Some(Refusal::SlotEmpty(slot)),
                 Source::Later => Some(Refusal::SlotLater(slot)),
-                _ => None,
+                Source::Here(fp) => view
+                    .session
+                    .keys()
+                    .position(*fp)
+                    .is_none()
+                    .then_some(Refusal::KeyGone(slot)),
+                Source::Cosigner(_) => None,
             }
         })
     }
@@ -412,12 +421,12 @@ impl StepFlow for MakeWallet {
     /// each and move on by themselves. Keys is the act of making the wallet and Check's is the
     /// person's answer that it matches: each has its own word. While the make waits on its
     /// Confirm sheet, the sheet's own Continue stands instead.
-    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
         match self.at {
             Step::Kind | Step::BackupForm => Onward::Hidden,
             Step::Quorum => Onward::Ready,
             Step::Keys if self.confirm.is_some() => Onward::Hidden,
-            Step::Keys => Onward::of(self.keys_unready()),
+            Step::Keys => Onward::of(self.keys_unready(view)),
             Step::Check if self.draft.made.is_some() => Onward::Ready,
             Step::Check => Onward::Hidden,
         }

@@ -33,6 +33,7 @@ impl Worded for Refusal {
         match self {
             // A press with no spend open: no PSBT is there to act on.
             Refusal::NoSpend => Line::Fixed(show.strings().spend_no_transaction),
+            Refusal::Stopped(stop) => Line::Fixed(stop.words(show.strings())),
         }
     }
 }

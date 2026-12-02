@@ -5,7 +5,7 @@ use faraday_psbt::{Inspection, Level, Warning, WarningKind as K};
 use faraday_strings::Strings;
 
 /// Why Review does not go on.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(PartialEq, Eq, faraday_kernel::Public)]
 pub enum Stop {
     /// Every warning that stops is a lock not yet met.
     Timelock,
@@ -21,7 +21,7 @@ pub enum Stop {
 impl Stop {
     /// Said in the strings file's words.
     #[must_use]
-    pub fn words(self, s: &'static Strings) -> &'static str {
+    pub fn words(&self, s: &'static Strings) -> &'static str {
         match self {
             Stop::Timelock => s.step_review_timelock,
             Stop::Register => s.step_review_register,

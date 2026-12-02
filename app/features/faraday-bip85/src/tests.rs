@@ -234,7 +234,6 @@ fn eye(flow: &mut Bip85, cx: &Ctx<'_>) -> Option<String> {
 
 fn to_value(flow: &mut Bip85, fp: [u8; 4], app: u8, length: usize, cx: &Ctx<'_>) {
     let _ = flow.own(Own::Press(Press::Pick(fp)), cx);
-    assert!(flow.forward(cx).is_ok());
     let _ = flow.own(Own::Press(Press::App(app)), cx);
     if flow.app.has_length() {
         let up = length > flow.length;
