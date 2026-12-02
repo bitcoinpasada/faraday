@@ -160,6 +160,15 @@ repository = "https://github.com/bitcoinpasada/faraday"
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
+# A function has no length limit: it is split by what it does. What keeps one
+# from becoming several jobs is its cognitive complexity (branching and
+# nesting, not lines), over the threshold in the crate's clippy.toml a function
+# carries `#[expect(clippy::cognitive_complexity, reason = "...")]`
+# (docs/STRUCTURE-PASS.md §7.2). An allow or expect says why.
+[workspace.lints.clippy]
+cognitive_complexity = "warn"
+allow_attributes_without_reason = "deny"
+
 [workspace.dependencies]
 # Rendering (docs/deps/tiny-skia.md): pure Rust, no_std with `no-std-float` (libm).
 tiny-skia = { version = "0.12", default-features = false, features = ["no-std-float"] }

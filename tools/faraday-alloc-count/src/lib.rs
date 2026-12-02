@@ -42,7 +42,7 @@ fn note() {
     let _ = COUNT.try_with(|c| c.set(c.get().wrapping_add(1)));
 }
 
-#[allow(unsafe_code)]
+#[allow(unsafe_code, reason = "the audited unsafe of this module, each use has its safety comment")]
 // SAFETY: every call is passed to `System` unchanged; the count touches
 // no memory the caller owns and allocates nothing itself.
 unsafe impl GlobalAlloc for Counting {

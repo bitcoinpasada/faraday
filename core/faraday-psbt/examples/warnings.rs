@@ -14,7 +14,7 @@
 //! Each fixture is built the way `tests/all/inspect.rs` builds the same
 //! warning. A few warnings cannot appear alone; where a file carries
 //! more than one, its note says so.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "shared helpers: each test binary or example uses some")]
 
 use std::process::ExitCode;
 

@@ -161,7 +161,7 @@ const LINUX_CAPABILITY_VERSION_3: u32 = 0x2008_0522;
 /// Every capability out of the bounding and ambient sets, while still
 /// root: none can ever be gained back, by this process or anything it
 /// could start.
-#[allow(unsafe_code)]
+#[allow(unsafe_code, reason = "the audited unsafe of this module, each use has its safety comment")]
 fn drop_bounding() -> std::io::Result<()> {
     for cap in 0..64 {
         // SAFETY: prctl with integer arguments only.
@@ -184,7 +184,7 @@ fn drop_bounding() -> std::io::Result<()> {
 
 /// Sets this process's capabilities to `keep` alone, effective and
 /// permitted.
-#[allow(unsafe_code)]
+#[allow(unsafe_code, reason = "the audited unsafe of this module, each use has its safety comment")]
 fn set_caps(keep: u32) -> std::io::Result<()> {
     let mut header = CapHeader {
         version: LINUX_CAPABILITY_VERSION_3,
@@ -214,7 +214,7 @@ fn set_caps(keep: u32) -> std::io::Result<()> {
 }
 
 /// Everything but `keep` given up, for good, as the user and group `id`.
-#[allow(unsafe_code)]
+#[allow(unsafe_code, reason = "the audited unsafe of this module, each use has its safety comment")]
 fn drop_privilege(id: u32, keep: u32) -> std::io::Result<()> {
     drop_bounding()?;
     // SAFETY: prctl with integer arguments only.

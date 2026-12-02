@@ -223,7 +223,7 @@ pub fn handle(name: &str, req: &Value) -> Answer {
         // Which AES round this command runs: `soft` when the cross-check
         // built it with the aes crate's software backend (`run.sh`).
         "backend" => {
-            #[allow(unexpected_cfgs)]
+            #[allow(unexpected_cfgs, reason = "the cfg is set by the build machine, not a declared feature")]
             let soft = cfg!(aes_backend = "soft");
             Ok(json!({"aes": if soft { "soft" } else { "default" }}))
         }

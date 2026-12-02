@@ -2,7 +2,7 @@
 //! while it is open: every seal writes a file that opens with the same one,
 //! taking it out is a change the next seal writes, and a seal that fails
 //! changes nothing.
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use faraday_crypto::work::Compute;
 use faraday_keys::job::StretchJob;

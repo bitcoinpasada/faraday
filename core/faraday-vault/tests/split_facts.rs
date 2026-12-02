@@ -2,7 +2,7 @@
 //! no part or share (`docs/VAULT.md` §7): written and read in a key
 //! record and in a file vault's custom data, refused when they are not a
 //! set, and a key record without them reads as it always did.
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use faraday_vault::contents::{
     Why, read_slip39_facts, read_xor_facts, write_slip39_facts, write_xor_facts,

@@ -23,7 +23,7 @@
 //! sealed at the smallest size that holds it, then opened; the sizes and
 //! the seconds of each are printed. The contents are filler and a throwaway
 //! passphrase: this is a measuring tool, not a vector.
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use std::time::Instant;
 

@@ -20,6 +20,12 @@ faraday-payload = { path = "../../core/faraday-payload" }
 [lints.rust]
 unsafe_code = "deny"
 
+[lints.clippy]
+# The workspace's: a function over the complexity threshold carries an expect,
+# an allow or expect says why.
+cognitive_complexity = "warn"
+allow_attributes_without_reason = "deny"
+
 [package.metadata.faraday]
 layer = "adapter"
 online = true

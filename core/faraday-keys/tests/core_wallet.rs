@@ -1,7 +1,7 @@
 //! The private keys of Bitcoin Core's own descriptor wallets
 //! (`tools/vectors/core-wallet/`): each key passes, a wrong passphrase is
 //! its own outcome, and a changed byte fails the key.
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use faraday_crypto::work::Compute;
 use faraday_keys::core_wallet::{KeyVerdict, OpenError, check_encrypted_keys, check_private_key};

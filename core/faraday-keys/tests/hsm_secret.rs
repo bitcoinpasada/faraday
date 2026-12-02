@@ -1,6 +1,6 @@
 //! Core Lightning's `hsm_secret` as a source of Lightning node key
 //! (`docs/decisions/F228.md`).
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use faraday_bip::bip39::Language;
 use faraday_crypto::work::Compute;

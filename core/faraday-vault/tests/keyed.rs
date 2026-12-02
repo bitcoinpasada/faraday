@@ -3,7 +3,7 @@
 //! and pykeepass (`tools/vectors/kdbx/keyed.py`) opening a file Faraday
 //! sealed and the other way. The pykeepass checks are skipped, and said,
 //! where it is not installed.
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

@@ -21,7 +21,7 @@
 //! finalizes it, and so does the Sign flow, which hands over the
 //! finished transaction. `tests/all/tapmulti.rs` checks the committed files
 //! against this code.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "shared helpers: each test binary or example uses some")]
 
 use std::path::Path;
 use std::process::ExitCode;

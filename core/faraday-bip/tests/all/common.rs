@@ -1,5 +1,5 @@
 //! Helpers shared by the integration tests.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "shared helpers: each test binary or example uses some")]
 
 use faraday_bip::bip39::Language;
 use serde_json::Value;

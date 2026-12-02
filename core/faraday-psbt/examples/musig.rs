@@ -20,7 +20,7 @@
 //!   `wallet-musig-device-first-core.psbt` —
 //!   `wallet-musig-device-first-signed.psbt`, round 2 with the session
 //!   round 1 opened, aggregated and final.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "shared helpers: each test binary or example uses some")]
 
 use std::path::Path;
 use std::process::ExitCode;

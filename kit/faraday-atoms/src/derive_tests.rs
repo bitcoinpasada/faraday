@@ -4,7 +4,7 @@ use crate::Pressed;
 
 /// A page's presses: some hide a secret.
 #[derive(Clone, PartialEq, crate::Pressed)]
-#[allow(dead_code)]
+#[allow(dead_code, reason = "shared helpers: each test binary or example uses some")]
 enum Press {
     Back,
     #[hides]

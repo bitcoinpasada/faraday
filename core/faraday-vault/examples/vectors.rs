@@ -30,8 +30,8 @@
 //! `file::seal` always writes the 64 MiB step. The words are BIP-39's
 //! all-`abandon` test phrase; no coin is behind anything here, and the GPG
 //! and Secure Boot keys are placeholders.
-#![allow(dead_code)]
-#![allow(clippy::disallowed_methods)]
+#![allow(dead_code, reason = "shared helpers: each test binary or example uses some")]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use faraday_crypto::work::Compute;
 use faraday_vault::child::{self, ChildOf};

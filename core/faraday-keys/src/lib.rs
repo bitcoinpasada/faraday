@@ -30,7 +30,7 @@
 //! non-secret data carries `#[expect(clippy::disallowed_methods, reason = ...)]`.
 //! Test code (`#[cfg(test)]` and `tests/`) has both off; the costs lint still
 //! refuses `Compute::unchecked` and a mint outside its list there.
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "test code has the refusal off; the secret files turn it on")]
 
 pub mod bip85;
 pub mod codex32;

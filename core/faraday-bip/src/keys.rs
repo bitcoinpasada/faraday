@@ -250,7 +250,7 @@ pub enum Error {
 /// key. Both halves are the existing vocabulary: the decoder's reason, or
 /// the master-key rule [`Error::NotMaster`] states.
 // `allow`, not `expect`: a derive copies `allow` onto what it writes, not `expect`.
-#[allow(clippy::disallowed_methods)]
+#[allow(clippy::disallowed_methods, reason = "a derive copies the allow onto what it writes; the type holds public data")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImportError {
     /// The text is not a valid extended private key.

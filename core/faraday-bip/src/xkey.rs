@@ -56,7 +56,7 @@ pub const TPUB: [u8; 4] = [0x04, 0x35, 0x87, 0xcf];
 /// The same vocabulary reports a BIP-32 key and a SLIP-132 one; both go
 /// through the rules above.
 // `allow`, not `expect`: a derive copies `allow` onto what it writes, not `expect`.
-#[allow(clippy::disallowed_methods)]
+#[allow(clippy::disallowed_methods, reason = "a derive copies the allow onto what it writes; the type holds public data")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
     /// Not valid base58, or the checksum does not hold.

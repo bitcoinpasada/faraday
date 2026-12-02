@@ -3,7 +3,7 @@
 // The examples are standalone programs that include the shared builder;
 // the tests include the same files, so a file is loaded as a module more
 // than once on purpose.
-#![allow(clippy::duplicate_mod)]
+#![allow(clippy::duplicate_mod, reason = "the example files are also compiled into the test binary")]
 
 mod bip375;
 mod bips;

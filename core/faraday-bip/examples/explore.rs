@@ -9,7 +9,7 @@
 //!
 //! This is a demo for humans at a terminal. It prints secrets. Examples
 //! are outside the secret lint's scope (`src/` only) and may use `std`.
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use std::process::ExitCode;
 

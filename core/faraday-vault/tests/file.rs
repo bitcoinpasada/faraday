@@ -3,7 +3,7 @@
 //! lengths of a file at its step and at the ceiling; a file a KeePass app saved opened and sealed
 //! as Faraday writes a vault; a read-only vault refused; a seal that does
 //! not fit named by the bytes over.
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use std::cell::Cell;
 use std::path::PathBuf;

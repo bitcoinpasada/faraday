@@ -5,7 +5,7 @@
 //! Shared by the integration tests (`mod common`) and the `inspect`
 //! example (`#[path]` include), so the desktop demo can load the same
 //! regtest example the tests sign.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "shared helpers: each test binary or example uses some")]
 
 use bitcoin::absolute::LockTime;
 use bitcoin::bip32::{ChildNumber, DerivationPath, KeySource};

@@ -2,7 +2,7 @@
 //! would notice when it is read back (F300, `docs/KEY-FORMS.md` §6),
 //! against BIP 32's published test vectors 1 to 3 (`vectors.json`) and
 //! vector 5 (`invalid-keys.txt`), both in `tools/vectors/bip32/`.
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_crypto::work::Compute;

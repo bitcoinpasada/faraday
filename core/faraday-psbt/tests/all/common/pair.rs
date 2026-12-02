@@ -1,6 +1,6 @@
 //! Pairs of PSBTs for the compare and fee bump tests: one payment with
 //! change from the "abandon … about" key, and edits of it.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "shared helpers: each test binary or example uses some")]
 
 use bitcoin::{OutPoint, ScriptBuf};
 use faraday_bip::keys::{Fingerprint, Network, ScriptType};

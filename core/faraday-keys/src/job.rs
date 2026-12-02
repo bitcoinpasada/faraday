@@ -642,7 +642,7 @@ impl Signing {
     }
 
     /// The PSBT, the MuSig2 round as it stands and the result.
-    #[allow(clippy::type_complexity)]
+    #[allow(clippy::type_complexity, reason = "a one-use tuple, a named type would only restate it")]
     pub fn into_parts(
         self,
     ) -> (

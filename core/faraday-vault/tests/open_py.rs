@@ -4,7 +4,7 @@
 //! bytes and nothing else, to a new file only its owner can read
 //! (`docs/VAULT.md` §10). The file vectors are skipped, and it is said, where
 //! Python or pykeepass is missing (DEVELOPING.md).
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 #[path = "../examples/vectors.rs"]
 mod vectors;

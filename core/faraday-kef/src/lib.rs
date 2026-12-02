@@ -18,7 +18,7 @@
 // (docs/SECRET-LEAKS.md §6); it is on for the whole crate outside tests. A
 // legitimate use carries `#[expect(clippy::disallowed_methods, reason = "...")]`.
 #![cfg_attr(not(test), warn(clippy::disallowed_methods))]
-#![cfg_attr(test, allow(clippy::disallowed_methods))]
+#![cfg_attr(test, allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not"))]
 
 extern crate alloc;
 

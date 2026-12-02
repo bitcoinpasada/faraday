@@ -11,7 +11,7 @@
 //! tools find them on PATH (`paperkey` also as `FARADAY_PAPERKEY`) and
 //! fail without them. Every call to `gpg` sets its clock
 //! (`--faked-system-time`).
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use std::ops::Deref;
 use std::path::{Path, PathBuf};

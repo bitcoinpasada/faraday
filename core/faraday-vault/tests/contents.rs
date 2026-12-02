@@ -1,7 +1,7 @@
 //! The TOML inside a vault (`docs/VAULT.md` §7): the three TOML values a
 //! file vault keeps in KDBX custom data (a backup
 //! plan, a seed's codex32 facts and its BIP-85 facts) written, read back and refused as §7 says.
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use faraday_vault::Record;
 use faraday_vault::child::ChildOf;

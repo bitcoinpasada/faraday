@@ -202,7 +202,7 @@ impl<T: Pod> Pinned<T> {
 
     /// Borrows the plaintext.
     #[inline]
-    #[allow(unsafe_code)]
+    #[allow(unsafe_code, reason = "the audited unsafe of this module, each use has its safety comment")]
     pub fn expose(&self) -> &T {
         // SAFETY: `self.ptr` is non-null and aligned to at least
         // `align_of::<T>()` — `raw::hold` allocated it at `PAGE` or more
@@ -216,7 +216,7 @@ impl<T: Pod> Pinned<T> {
 
     /// Mutably borrows the plaintext, for filling a buffer in place.
     #[inline]
-    #[allow(unsafe_code)]
+    #[allow(unsafe_code, reason = "the audited unsafe of this module, each use has its safety comment")]
     pub fn expose_mut(&mut self) -> &mut T {
         // SAFETY: as in `expose` — non-null, aligned, one initialised
         // `T`, live until `drop` frees it — and `self` is borrowed
@@ -251,10 +251,10 @@ impl<T: Pod> ZeroizeOnDrop for Pinned<T> {}
 // (see `ptr`), and the pages it holds are not tied to a thread. It is
 // `Send` and `Sync` exactly when `T` is, so a signing job on the worker
 // can share a key the store holds through an `Arc` (`docs/WORKERS.md` §6).
-#[allow(unsafe_code)]
+#[allow(unsafe_code, reason = "the audited unsafe of this module, each use has its safety comment")]
 unsafe impl<T: Pod + Send> Send for Pinned<T> {}
 // SAFETY: as for `Send`; shared access only reads through `expose`.
-#[allow(unsafe_code)]
+#[allow(unsafe_code, reason = "the audited unsafe of this module, each use has its safety comment")]
 unsafe impl<T: Pod + Sync> Sync for Pinned<T> {}
 
 impl<T: Pod + AsRef<[u8]>> PartialEq for Pinned<T> {
@@ -289,7 +289,7 @@ mod raw {
     ///
     /// A refused allocation aborts, as any other allocation here does; a
     /// refused `mlock` is noted and carried on from.
-    #[allow(unsafe_code)]
+    #[allow(unsafe_code, reason = "the audited unsafe of this module, each use has its safety comment")]
     pub fn hold<T: Pod>(mut value: T) -> NonNull<T> {
         let layout = layout::<T>();
         // SAFETY: `layout` has a non-zero size — a whole number of pages,
@@ -321,7 +321,7 @@ mod raw {
 
     /// Unpins and frees the pages `held` occupies. The caller has
     /// zeroized the value; nothing else reads it afterwards.
-    #[allow(unsafe_code)]
+    #[allow(unsafe_code, reason = "the audited unsafe of this module, each use has its safety comment")]
     pub fn release<T: Pod>(held: NonNull<T>) {
         let layout = layout::<T>();
         // SAFETY: `held` came from `hold` and names an allocation of

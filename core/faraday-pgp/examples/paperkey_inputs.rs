@@ -9,7 +9,7 @@
 //! The key is `tests/paperkey.rs`'s: fixed seeds with leading zero bytes
 //! (a shorter secret MPI), made at 1,780,000,000 with one user ID and a
 //! two-year term. It guards nothing.
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use faraday_pgp::Key;
 

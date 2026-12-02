@@ -79,7 +79,7 @@ pub enum NotChecked {
 /// is named as the review names a key (`SignaturePresent::name`). Each
 /// variant's fields are the values its id's wording states.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(missing_docs)]
+#[allow(missing_docs, reason = "each variant's fields are the values its id's wording states")]
 pub enum Kind {
     /// T1: the version.
     Version { sent: i32, returned: i32 },
@@ -262,7 +262,7 @@ impl Finding {
 
 /// A line the report states that is not a finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(missing_docs)]
+#[allow(missing_docs, reason = "each variant's fields are the values its id's wording states")]
 pub enum Info {
     /// A MuSig2 public nonce was added for this participant.
     NonceAdded { input: usize, key: String },
@@ -303,7 +303,7 @@ pub enum Stated {
 
 /// What the check came to, in the screen's terms (SIGNER-CHECK §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(missing_docs)]
+#[allow(missing_docs, reason = "each variant's fields are the values its id's wording states")]
 pub enum Verdict {
     /// No finding: only signatures (and nonces) were added, and `finalized`
     /// inputs were finalized from them.

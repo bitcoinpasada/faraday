@@ -3,7 +3,7 @@
 //! codes that open again and match Krux's byte for byte, and no other
 //! version is written; what Krux refuses to write is refused, what is not a
 //! code is not taken for one, and a count of 100,000,000 stops when told.
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use faraday_crypto::work::Compute;
 use faraday_kef::*;

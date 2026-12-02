@@ -535,7 +535,7 @@ enum Step {
 // Public data only (keys, paths, session values); the signing secret is the
 // `SecNonce`, which has no `Clone`. `allow`, not `expect`: a derive copies `allow`
 // onto what it writes, not `expect`.
-#[allow(clippy::disallowed_methods)]
+#[allow(clippy::disallowed_methods, reason = "a derive copies the allow onto what it writes; the type holds public data")]
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct Path {
     steps: Vec<Step>,
@@ -579,7 +579,7 @@ impl Path {
 // Public data only (keys, paths, session values); the signing secret is the
 // `SecNonce`, which has no `Clone`. `allow`, not `expect`: a derive copies `allow`
 // onto what it writes, not `expect`.
-#[allow(clippy::disallowed_methods)]
+#[allow(clippy::disallowed_methods, reason = "a derive copies the allow onto what it writes; the type holds public data")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ParticipantKey {
     Plain(PublicKey),
@@ -590,7 +590,7 @@ enum ParticipantKey {
 // Public data only (keys, paths, session values); the signing secret is the
 // `SecNonce`, which has no `Clone`. `allow`, not `expect`: a derive copies `allow`
 // onto what it writes, not `expect`.
-#[allow(clippy::disallowed_methods)]
+#[allow(clippy::disallowed_methods, reason = "a derive copies the allow onto what it writes; the type holds public data")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Participant {
     origin: Option<Text>,
@@ -636,7 +636,7 @@ impl Participant {
 // Public data only (keys, paths, session values); the signing secret is the
 // `SecNonce`, which has no `Clone`. `allow`, not `expect`: a derive copies `allow`
 // onto what it writes, not `expect`.
-#[allow(clippy::disallowed_methods)]
+#[allow(clippy::disallowed_methods, reason = "a derive copies the allow onto what it writes; the type holds public data")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MusigExpr {
     participants: Vec<Participant>,
@@ -1204,7 +1204,7 @@ pub fn nonce_gen<C: Verification + bitcoin::secp256k1::Signing>(
 // Public data only (keys, paths, session values); the signing secret is the
 // `SecNonce`, which has no `Clone`. `allow`, not `expect`: a derive copies `allow`
 // onto what it writes, not `expect`.
-#[allow(clippy::disallowed_methods)]
+#[allow(clippy::disallowed_methods, reason = "a derive copies the allow onto what it writes; the type holds public data")]
 #[derive(Debug, Clone)]
 pub struct SessionValues {
     pubkeys: Vec<PublicKey>,

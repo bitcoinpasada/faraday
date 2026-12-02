@@ -15,7 +15,7 @@
 //! Each property runs a fixed number of cases from a fixed seed, sized by the
 //! cost of the form (SLIP-39's key stretching is the dearest), so a run is
 //! the same everywhere and leaves no regression files.
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_bip::codex32::Codex32;

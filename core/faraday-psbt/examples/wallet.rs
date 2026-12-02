@@ -9,7 +9,7 @@
 //! about" seed with "zoo … wrong" and "legal … yellow" as its two
 //! cosigners, on regtest, and one fake funding output. `tests/all/fixtures.rs`
 //! checks the committed files against this code.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "shared helpers: each test binary or example uses some")]
 
 use std::process::ExitCode;
 

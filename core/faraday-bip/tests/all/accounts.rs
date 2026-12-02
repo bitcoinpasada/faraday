@@ -453,7 +453,7 @@ mod no_leaky_traits {
 
 #[test]
 // The probes resolve at compile time; asserting on them is the point.
-#[allow(clippy::assertions_on_constants)]
+#[allow(clippy::assertions_on_constants, reason = "the assertion pins a constant on purpose")]
 fn secret_key_types_have_no_debug_clone_or_display() {
     use faraday_bip::keys::DerivedKey;
     use no_leaky_traits::{DoesNotImpl, IsClone, IsDebug, IsDisplay};

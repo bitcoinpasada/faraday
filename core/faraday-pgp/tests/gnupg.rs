@@ -11,7 +11,7 @@
 //! not running; nothing skips them. Every call
 //! to `gpg` sets its clock (`--faked-system-time`), so no date in a test
 //! depends on the day it runs.
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, reason = "tests and examples mint their own work token and keys; library code does not")]
 
 use std::ops::Deref;
 use std::path::{Path, PathBuf};

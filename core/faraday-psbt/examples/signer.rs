@@ -18,7 +18,7 @@
 //! A signature the crate's own signer would refuse to make (a `NONE`
 //! sighash, a repeated or non-deterministic nonce, a key no origin names)
 //! is made here with the secp256k1 API directly, and verifies.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "shared helpers: each test binary or example uses some")]
 
 use std::process::ExitCode;
 

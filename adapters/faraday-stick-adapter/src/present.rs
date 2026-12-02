@@ -604,7 +604,7 @@ fn move_rows(
 /// a quarter) one band of its columns down every row, from the first
 /// changed column to the last. A stale panel shows nothing known: the
 /// whole frame goes out, changed or not. `None`: nothing changed.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, reason = "a one-use tuple, a named type would only restate it")]
 fn panel_bands(
     changed: &[(usize, usize)],
     turn: Turn,
