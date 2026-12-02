@@ -13,6 +13,7 @@ mod input;
 mod lens;
 mod pace;
 mod panel;
+pub mod start;
 pub mod system32;
 mod view;
 
@@ -21,7 +22,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use faraday_port::bytes::{Bytes, Entropy, EntropyBytes, EntropySource};
-use faraday_port::event::HostFact;
+use faraday_port::event::{HostFact, Time};
 use faraday_port::frame::{Rect, Region};
 use faraday_port::values::{Display, Pace, Preview};
 use faraday_port::{Adapters, Answer, Ask, Effect, Event, Exit, Failure, Frame, Order, Waker};
@@ -93,6 +94,10 @@ pub struct Window {
     _waker: Arc<dyn Waker>,
     /// The window system ended the loop.
     ended: bool,
+    /// The `Start` went out (P17: once, first).
+    started: bool,
+    /// The camera is not offered (`--no-camera`).
+    no_camera: bool,
 }
 
 impl Window {
@@ -147,6 +152,8 @@ impl Window {
             shell,
             _waker: waker,
             ended: false,
+            started: false,
+            no_camera: o.no_camera,
         })
     }
 
@@ -187,6 +194,21 @@ impl Adapters for Window {
     }
 
     fn poll(&mut self) -> Option<Event> {
+        // The first event, once; what the window queued before it waits (P17).
+        if !self.started {
+            self.started = true;
+            let time = Time {
+                now_ms: self.shell.pace.now_ms(),
+                unix_secs: std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs()),
+            };
+            return Some(Event::Start(start::start(
+                self.display(),
+                time,
+                self.no_camera,
+            )));
+        }
         if self.shell.queue.is_empty() && !self.ended {
             let status = self
                 .event_loop

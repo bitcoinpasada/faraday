@@ -830,7 +830,7 @@ down: keeping `Clone` for tests, which can build two from the same array.
 - **Rule P17.** `Start` is the first event of every process, exactly once; an adapter queues
   anything that comes before it, and no adapter sends a second. A scope built again in process
   starts from the runtime's kept facts and the carry (section 05, §7.6). Held by the runtime,
-  which refuses to build the model without it, and by a journey test of each root.
+  which refuses to build the model without it, and by a journey test of each root. Faraday Demo's `Start` is the window adapter's (06 §5.2).
 - **Rule P18.** The effects of one `update` are carried in the order it returned them; a
   composite keeps its children's order. Events from one adapter arrive in the order it made them,
   and the runtime handles one event at a time.
