@@ -1,7 +1,7 @@
 use super::*;
 
 /// Invariant: A key with no origin is never compared: a bare xpub, and a bare SLIP-132 key (a zpub) are each refused with the words that say the key has no fingerprint and path, a key with a fingerprint and no path is never matched (it differs, at the master), while the same key with its origin is compared (a zpub with its origin too).
-/// Regression: A bare key was matched or differed by its bytes alone, taking the account's key for a key whose origin nobody had shown.
+/// Regression: The master path was written "m/", and a bare key was matched or differed by its bytes alone, taking the account's key for a key whose origin nobody had shown.
 /// Owner: app
 #[test]
 fn a_key_with_no_origin_is_refused_and_with_its_origin_is_compared() {
