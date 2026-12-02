@@ -286,7 +286,7 @@ This answers section 04's question.
 
 | Organism or template (04 §12.1, §12.3, §12.4) | Crate | Module | Model |
 |---|---|---|---|
-| the content organism | `faraday-organisms` | `content` | `Content<'s, A>`, `Block<'s, A>` (04 §12.3) |
+| the content organism | `faraday-organisms` | `content` | `Content<'s, A>`, `Block<'s, A>`, `EmptyModel` (04 §12.3) |
 | the session pane (rows, the Waiting band, pick rows, vault marks, details, the scan in the pane) | `faraday-organisms` | `session_pane` | `SessionPaneModel<'s, A>` |
 | sheets, dialogs, the side sheet | `faraday-organisms` | `sheet` | `SheetModel<'s, A>`, `DialogModel<'s, A>` |
 | menus | `faraday-organisms` | `menu` | `MenuModel<'s, A>` |

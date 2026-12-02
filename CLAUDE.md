@@ -313,7 +313,7 @@ The layers, what each may depend on and what holds each rule are
   `docs/DESIGN.md` §4 under its level, a new feature's page in §5 (the
   impact pairs `design.new-component`, `design.new-screen`). Step flows
   draw on the step-flow template (`docs/FLOW-CONTAINER.md`);
-  menu pages draw on the menu-page template (`docs/MENU-PAGE.md`). Held by `lint-layers` (a page has nothing else to draw with).
+  menu pages draw on the menu-page template (`docs/MENU-PAGE.md`). A page, flow or sheet only declares; templates place and fill; components draw (`docs/spec/04-presentation.md` §12.6, K22). Held by `lint-layers` (a page has nothing else to draw with).
 - **The pane container:** a page or flow declares its panes; only the
   pane-container template places them and times a change of page
   (`docs/HUB-LAYOUT.md`). Held by `lint-layers`.
