@@ -166,4 +166,18 @@ mod tests {
             assert!(read_flags(bad).is_err(), "{bad}");
         }
     }
+
+    /// Invariant: the boot report is written only when the app is started with its flag, which only the dev image's arguments carry.
+    /// Regression: a boot report on by default, writing the device's kernel log to the stick of a release image.
+    /// Owner: root
+    #[test]
+    fn the_boot_report_is_off_unless_asked() {
+        assert!(!read_flags("").expect("parses").stick.boot_report);
+        assert!(
+            read_flags("--verbose --timings --boot-report")
+                .expect("parses")
+                .stick
+                .boot_report
+        );
+    }
 }

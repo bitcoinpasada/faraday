@@ -55,7 +55,7 @@ use faraday_text::Text;
 use crate::cursor::{Cursor, Pointed};
 use crate::panel::{Panel, lock};
 
-pub use crate::stick::Stick;
+pub use crate::stick::{RESTART_CODE, RESTART_COMPUTER_CODE, Stick};
 pub use crate::touch::Calibration;
 
 /// The stick shell's command line, as the adapter takes it (06 §5.1).
