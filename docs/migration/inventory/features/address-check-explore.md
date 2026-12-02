@@ -193,6 +193,7 @@ Search (`address_find`)
   - Open the wallet not for a listed row;
   - Sign a message only for wallets in `message_wallets()` (a single-key wallet with an origin, change chain included), or for a loaded account key.
 - Sign a message is disabled while the key waits for its backup (`sign_waits`, `EN.message_waits_backup`).
+- Explore of a key waiting for its backup (made here, its backup not yet written) gives no address, public key or xpub code: the code views of Explore are not opened for it (fix 6b6f01d22, held in `lock`). The port that adds Explore's code views carries a test that a held key opens none of the three codes and a loaded key that is not held still opens them.
 - `same_wallet` guards the wallet case.
 - Wide pane (`faraday/faraday-core/src/address_check/pane.rs:~102-115`):
   - the scanner shows in the pane only when wide, on page CheckAddress, with sheet Scan, one camera, a scan asking for an address and no read card;
