@@ -338,9 +338,9 @@ The `forward`, `refused` and `busy` rows are settled by §12.6.1 to §12.6.3: th
 busy line from the flow's own jobs.
 
 **Built:** `FlowPress` into `FlowMsg`, `present`, `draw` and the fill of heading, title, card,
-Your choices (a row the flow cannot open drawn refused), under, Back, Cancel, the asking dialog
+Your choices (a row the flow cannot open drawn refused), forward (Continue from the required `onward`, a refused one's reason at the foot), under, Back, Cancel, the asking dialog
 (its loss worded through the strings), the refusal, width, the step anchor and words.
-**Open:** the fill of `busy`, `forward`, `lead`, `chip`, `note` and the pick and the take; a test
+**Open:** the fill of `busy`, `lead`, `chip`, `note` and the pick and the take; a test
 that draws a flow (the model's fields are private and the atoms' frame helper takes the test
 press only).
 

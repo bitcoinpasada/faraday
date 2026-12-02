@@ -1282,6 +1282,7 @@ dependencies = [
  "faraday-key-making",
  "faraday-keygen",
  "faraday-keys-area",
+ "faraday-krux",
  "faraday-lightning",
  "faraday-messages",
  "faraday-organisms",

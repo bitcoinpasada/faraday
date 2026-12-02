@@ -19,6 +19,10 @@ pub enum Own {
     /// secret.
     #[withheld]
     Pass(Slot, PassMsg),
+    /// A key typed on the page: it goes to the field the open step asks, if one. Withheld: its
+    /// character is a secret.
+    #[withheld]
+    Typed(faraday_port::event::Key),
     /// The session's answer to a file asked for, with the ticket of the ask that made it.
     /// Withheld: the bytes are a code, and a lock must not find them in a log.
     #[withheld]

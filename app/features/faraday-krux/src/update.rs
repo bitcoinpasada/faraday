@@ -750,6 +750,24 @@ impl StepFlow for Krux {
         match m {
             Own::Press(p) => self.press(p, cx),
             Own::Pass(slot, msg) => self.pass_msg(slot, msg, cx),
+            Own::Typed(key) => match self.at {
+                Step::Read => self.pass_msg(
+                    Slot::Read,
+                    PassMsg::Key(key, faraday_pass_field::By::Hardware),
+                    cx,
+                ),
+                Step::Contents => self.pass_msg(
+                    Slot::Text,
+                    PassMsg::Key(key, faraday_pass_field::By::Hardware),
+                    cx,
+                ),
+                Step::Make => self.pass_msg(
+                    Slot::Make,
+                    PassMsg::Key(key, faraday_pass_field::By::Hardware),
+                    cx,
+                ),
+                Step::Code => FlowFx::<Krux>::none(),
+            },
             Own::Taken { ticket, got } => self.taken(ticket, got),
             Own::Opened { ticket, got } => {
                 self.opened(ticket, got, cx);
