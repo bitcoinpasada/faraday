@@ -549,6 +549,103 @@ fn a_vault_file_of_the_list_is_opened() {
     assert!(fx.outs.is_empty());
 }
 
+/// Invariant: Create with a key file drawn for the vault makes nothing on the plain press: only the hold that saves the key file without encryption starts the make, and a make that began with no completed hold keeps no vault and puts no key file in the Outbox.
+/// Regression: Create with Make a key file put the drawn key file in the Outbox with no hold (the bypass `vault_key_file` consent).
+/// Owner: app
+#[test]
+fn a_vault_with_a_drawn_key_file_is_made_only_by_its_hold() {
+    use crate::{Msg, Press, VaultList};
+    use faraday_keys::job::StretchJob;
+    use faraday_keys::vault::SEAL_RANDOM_LEN;
+    use faraday_text::Text;
+
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let mut state = State::new();
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::Create),
+        &cx,
+    ));
+    typed(state.create.form.as_mut().unwrap(), "abc", "abc");
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::KeyMake),
+        &cx,
+    ));
+    // The plain press asks nothing and starts nothing.
+    let fx = seen(VaultList::update(&mut state, Msg::Press(Press::Go), &cx));
+    assert!(fx.asks.is_empty() && fx.changes.is_empty() && fx.jobs.is_empty() && !state.busy());
+    // The hold starts the make.
+    let fx = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::GoHold),
+        &cx,
+    ));
+    assert_eq!(fx.asks.len(), 1);
+    // Choosing another key afterwards gives the hold up: it is not carried to a later make.
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::KeyNone),
+        &cx,
+    ));
+    assert!(!state.held_go);
+
+    // Enter on the last passphrase box is the same gate: no hold, no draw, no stretch, no ask.
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::KeyMake),
+        &cx,
+    ));
+    state.create.focus = Some(crate::form::Focus::Phrase(0, true));
+    let fx = seen(VaultList::update(
+        &mut state,
+        Msg::Key(faraday_port::event::Key::Enter),
+        &cx,
+    ));
+    assert!(fx.asks.is_empty() && fx.changes.is_empty() && fx.jobs.is_empty() && !state.busy());
+    // A refused hold (no key file drawn) leaves no hold behind.
+    state.held_go = true;
+    state.create.form.as_mut().unwrap().key = crate::form::KeyChoice::None;
+    let _ = seen(VaultList::update(
+        &mut state,
+        Msg::Press(Press::GoHold),
+        &cx,
+    ));
+    assert!(!state.held_go);
+
+    // A make with a drawn key file that began with no hold (an old state): no vault, no key file put.
+    let mut state = making_abc(&view);
+    let mut making = state.making.clone().unwrap();
+    making.key = true;
+    making.held = false;
+    making.id = [3; 16];
+    making.cost.memory_kib = faraday_vault::file::STEPS_KIB[0];
+    making.cost.passes = 1;
+    state.making = Some(making.clone());
+    let phrase = state.pending.phrase.take().unwrap();
+    let job = StretchJob::make(
+        making.id,
+        Text::of("a"),
+        making.cost,
+        phrase,
+        faraday_crypto::Zeroizing::new([5u8; SEAL_RANDOM_LEN]),
+        None,
+    )
+    .making_key_file(&[9; 32]);
+    let stretched = job.run(faraday_app_test::test_compute());
+    let fx = seen(VaultList::update(
+        &mut state,
+        Msg::Made(Box::new(stretched)),
+        &cx,
+    ));
+    assert!(fx.changes.is_empty() && state.waiting.file.is_none());
+    assert_eq!(
+        state.form().and_then(|f| f.error),
+        Some(Problem::KeyNotKept)
+    );
+}
+
 /// Invariant: a vault made with a key file puts the key file in the Outbox as a secret first and the vault only once that is kept, and ends as made only when the vault is kept too; a refused key file puts no vault.
 /// Regression: a vault put before its key file, or after a refused one, kept a vault nobody could open, or a key file with no mark as a secret.
 /// Owner: app
@@ -568,6 +665,7 @@ fn a_made_vault_puts_its_key_file_before_the_vault() {
     let mut state = making_abc(&view);
     let mut making = state.making.clone().unwrap();
     making.key = true;
+    making.held = true;
     making.id = [3; 16];
     making.cost.memory_kib = faraday_vault::file::STEPS_KIB[0];
     making.cost.passes = 1;

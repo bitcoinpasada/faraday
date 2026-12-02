@@ -989,7 +989,7 @@ K8_PANES = ("list_detail", "pair", "pair_by", "fill", "equal", "level", "side_pa
 K8_RULES = {
     "a": "calls `panes::{list_detail, pair, pair_by, fill, equal, level, side_panel_w, pane_at_right, home_area}` outside the pane container",
     "b": "`menu_page::page_span` beside a hand-drawn `content::draw`: a menu page draws on the menu-page template",
-    "c": "a session pane row or model made outside the session owner (`SessionPaneModel::empty`, `SessionRow`, `RowsBox`)",
+    "c": "a session pane row or model made outside the session owner (`SessionPaneModel::empty`, a `SessionPaneModel {` literal, `.holding(`, `SessionRow`, `RowsBox`): the session owner presents the pane and the frame fills it",
     "d": "a flow's `present` iterates `session.keys()` or `session.wallets()` for rows: the session pane draws what the session holds",
     "e": "a `FlowPress::Forward` button built outside the flow container",
     "f": "a page calls a `ui` drawing method itself (only `ui.within`): it draws something itself instead of with a component",
@@ -1019,6 +1019,10 @@ def _k8_hits(c, sfs, flow_crate):
             out += [("b", f"{sf.where}:{line}") for line in page_span]
         for i, t in enumerate(toks):
             if not owner and t.kind == "id" and t.text in ("SessionRow", "RowsBox"):
+                out.append(("c", f"{sf.where}:{t.line}"))
+            if not owner and _seq(toks, i, ("SessionPaneModel", "{")):
+                out.append(("c", f"{sf.where}:{t.line}"))
+            if not owner and _seq(toks, i, (".", "holding", "(")) and not _seq(toks, i + 3, (")",)):
                 out.append(("c", f"{sf.where}:{t.line}"))
             if module_of(c, sf.f) == "page" and _seq(toks, i, ("ui", ".")) and i + 2 < len(toks):
                 if toks[i + 2].kind == "id" and toks[i + 2].text != "within" and _seq(toks, i + 3, ("(",)):

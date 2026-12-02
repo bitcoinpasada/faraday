@@ -347,3 +347,4 @@ Read this table, then only the decision you need.
 | [F336](decisions/F336.md) | The leak tests look at live memory, the secret types' own wipe and the screen, never at freed memory in general: the freed scan and its named entries go | 2026-11-27 | Active | keys |
 | [F337](decisions/F337.md) | A step's fade through from or to a card that shows a secret runs; away from one it reads one kept, wiped copy of the last frame, emptied when its fade out ends | 2026-11-27 | Active | design |
 | [F339](decisions/F339.md) | Every behaviour many screens share has one owner that a page cannot bypass; a refused press's reason stands at the foot until the next press, Back closes the open sheet first, a press not wired is not drawn, and a flow's card is raised | 2026-12-02 | Active | design |
+| [F340](history/decisions/F340.md) | A press whose feature is not wired is not drawn, and the kernel's `wired` module says which | 2026-12-02 | Withdrawn | design |

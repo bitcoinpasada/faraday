@@ -25,6 +25,15 @@ KEYS = ROOT / "core/faraday-keys/src/session.rs"
 # these gets a flow, so the entry is removed.
 GAPS = {
     ("backup_stick", "Passphrase"): "a passphrase file written for a stick is a plain file let out into the Outbox, which keeps it after Lock",
+    ("flows", "SeedQr"): "not asked by any flow on next",
+    ("flows", "CopyByHand"): "not asked by any flow on next",
+    ("flows", "KefCode"): "not asked by any flow on next",
+    ("flows", "GpgPaperkey"): "no flow yet: the test vault holds no GPG key; a vault with one is needed",
+    ("vault_entry", "Totp"): "no flow yet: the codes page asks the device check, and its Understood leaves for Set the time on the test vault (clock unset); a route needs the time set first",
+    ("vault_entry", "ScanKey"): "no flow yet: a vault's scan key entry, needing a vault loaded",
+    ("outbox_file", "Words"): "no flow yet: a words file let out to the Outbox from a vault",
+    ("outbox_file", "KeyFile"): "no flow yet: a key file let out to the Outbox from a vault",
+    ("backup_stick", "Words"): "no flow yet: the words written to a backup stick",
 }
 LEAKS = ROOT / "tools/faraday-leaks/tests/leaks"
 

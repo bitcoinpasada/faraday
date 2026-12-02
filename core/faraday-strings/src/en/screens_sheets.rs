@@ -256,6 +256,8 @@ macro_rules! words_screens_sheets {
     locked_secret_waiting: "Waiting files with a secret in the clear: {}. A lock does not wipe them.",
     /// Line in `locked_sheet`, after a vault's changes were lost.
     locked_changes_lost: "Changes to a vault were not saved. They did not fit in the vault, or the vault could not be written.",
+    /// Line in `locked_sheet`, after an idle lock with no randomness let a vault go unsealed.
+    locked_changes_no_seed: "Changes to a vault were not saved. There was no randomness to seal them with.",
     /// Line in `locked_sheet`, after a vault was sealed without its new memory step.
     locked_step_dropped: "A vault was sealed at its earlier memory setting. This computer did not have the memory for the new one.",
     /// Text in `locked_sheet`. `{}`: `clock_text(off.saturating_sub(app.idl…`.

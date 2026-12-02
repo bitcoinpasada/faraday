@@ -447,6 +447,24 @@ class K8(Base):
             self.assertTrue(any(f"rule {k}:" in i[2] for i in items), f"{k}: {items}")
             self.assertIn(ll.K8_KIND[k], items[0][2])
 
+    def test_a_page_never_builds_the_session_pane(self):
+        """Invariant: A model literal of the session pane, or a pane's `holding` filled with groups, outside the session owner is refused as rule c; the session owner and a `holding()` with no groups are not.
+        Regression: A page builds its own session pane model beside the frame's, so the pane differs from page to page.
+        Owner: tool"""
+        for src in (
+            "fn f() { let _ = SessionPaneModel { heading: h }; }\n",
+            "fn f(p: P) { let _ = p.holding(groups); }\n",
+        ):
+            items, _ = self.k8({"src/present.rs": src})
+            self.assertTrue(any("rule c:" in i[2] for i in items), f"{src}: {items}")
+        items, _ = self.k8({"src/present.rs": "fn f(s: S) { s.check().holding(); }\nfn g(m: SessionPaneModel<'s, P>) {}\n"})
+        self.assertEqual(items, [])
+        crates = [self.KERNEL, app("faraday-session", "feature", deps=["faraday-kernel"], files={"src/present.rs": "fn f() { SessionPaneModel::empty(h, n, false).holding(g); }\n"})]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        _, items = ll.run(ws.meta, ws.root)
+        self.assertEqual([i for i in items if i[0] == "K8"], [])
+
     def test_clean_page_passes(self):
         """Invariant: A page that draws only through `ui.within` and a template passes.
         Regression: A rule matches a clean page.

@@ -278,6 +278,14 @@ impl Root for Demo {
         else {
             return;
         };
+        // The page declares its session pane; the frame fills it with the session owner's.
+        if let Some(session) = tops.session() {
+            let pane = <faraday_session::Session as faraday_present::Present>::present(
+                session, view, show,
+            )
+            .into_pane();
+            screen.body.fill_session(pane);
+        }
         // The strip rests along the foot, drawn after the page; with its Samples sheet open it
         // stays a sheet of the screen.
         let at = screen.over.iter().position(

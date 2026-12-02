@@ -29,7 +29,7 @@ pub use state::State;
 pub use update::Refusal;
 
 /// Which of the ways in this feature opens have their child built: a way in whose child is not
-/// built is drawn dimmed and takes no press (a page that is not built has nothing to show).
+/// built is not drawn.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct Ways {
     pub create: bool,
@@ -51,6 +51,12 @@ pub enum Page {
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "wallets.WalletsStart",
     n: 2,
+};
+
+/// Where the tile's scroll stands beside the session pane on the wide layout.
+pub(crate) const TILE_SCROLL: Anchor = Anchor {
+    scope: "wallets.WalletsStart",
+    n: 3,
 };
 
 pub const JOBS: &[JobKind] = &[];

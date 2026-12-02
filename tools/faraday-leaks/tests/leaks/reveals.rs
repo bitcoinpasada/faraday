@@ -1,0 +1,96 @@
+//! Every reveal of `faraday_keys::Reveal` and the flows that end it clean (`tools/lint-leak-reveals.py`
+//! reads this file: an arm per variant, no wildcard, the flow names after `=>`).
+
+use faraday_keys::{Part, Reveal};
+
+/// The flows of each reveal: the names of the tests of `flows.rs` that drive it.
+#[expect(
+    dead_code,
+    reason = "the lint reads the arms; the compiler holds that none is missing"
+)]
+fn flows(reveal: Reveal) -> &'static [&'static str] {
+    match reveal {
+        Reveal::Words => &["explore_words_eye"],
+        Reveal::Passphrase => &["explore_passphrase_eye"],
+        Reveal::SeedQr => &[],
+        Reveal::CopyByHand => &[],
+        Reveal::PaperForm => &["convert_paper_words"],
+        Reveal::Bip85Child => &["child_keys_eye"],
+        Reveal::LightningKey => &["lightning_node_key"],
+        Reveal::GpgPaperkey => &[],
+        Reveal::VaultEntry(_) => &[],
+        Reveal::VaultLent(_) => &["vault_note_heading"],
+        Reveal::OutboxFile(_) => &[],
+        Reveal::BackupStick(_) => &[],
+        Reveal::SeedShown => &["explore_seed_eye"],
+        Reveal::ExtendedPrivateKey => &["explore_xprv_eye"],
+        Reveal::AddressKey => &["explore_wif_eye"],
+        Reveal::KefCode => &[],
+    }
+}
+
+/// The parts of a vault entry the app asks for, and the flows that end each clean.
+#[expect(
+    dead_code,
+    reason = "the lint reads the arms; the compiler holds that none is missing"
+)]
+fn vault_entry(part: Part) -> &'static [&'static str] {
+    match part {
+        Part::Words => &["vault_key_words_eye"],
+        Part::Passphrase => &[],
+        Part::SeedQr => &[],
+        Part::Password => &[],
+        Part::Totp => &[],
+        Part::Note => &[],
+        Part::EntryNotes => &[],
+        Part::Revocation => &[],
+        Part::ScanKey => &[],
+        Part::NodeKey => &[],
+        Part::Codex32 => &[],
+        Part::KeyFile => &[],
+    }
+}
+
+/// The parts of an Outbox file the app asks for.
+#[expect(
+    dead_code,
+    reason = "the lint reads the arms; the compiler holds that none is missing"
+)]
+fn outbox_file(part: Part) -> &'static [&'static str] {
+    match part {
+        Part::Words => &[],
+        Part::Passphrase => &[],
+        Part::SeedQr => &[],
+        Part::Password => &[],
+        Part::Totp => &[],
+        Part::Note => &[],
+        Part::EntryNotes => &[],
+        Part::Revocation => &[],
+        Part::ScanKey => &[],
+        Part::NodeKey => &[],
+        Part::Codex32 => &[],
+        Part::KeyFile => &[],
+    }
+}
+
+/// The parts of a backup stick the app asks for.
+#[expect(
+    dead_code,
+    reason = "the lint reads the arms; the compiler holds that none is missing"
+)]
+fn backup_stick(part: Part) -> &'static [&'static str] {
+    match part {
+        Part::Words => &[],
+        Part::Passphrase => &[],
+        Part::SeedQr => &[],
+        Part::Password => &[],
+        Part::Totp => &[],
+        Part::Note => &[],
+        Part::EntryNotes => &[],
+        Part::Revocation => &[],
+        Part::ScanKey => &[],
+        Part::NodeKey => &[],
+        Part::Codex32 => &[],
+        Part::KeyFile => &[],
+    }
+}

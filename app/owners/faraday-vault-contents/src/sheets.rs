@@ -58,6 +58,11 @@ pub const KEY_SHEET: Anchor = Anchor {
     scope: "vault-contents.KeyFile",
     n: 9,
 };
+/// The hold that saves a made key file without encryption.
+pub const KEY_HOLD: Anchor = Anchor {
+    scope: "vault-contents.KeyHold",
+    n: 10,
+};
 /// Where the sheets' scroll stands.
 const SCROLL: Anchor = Anchor {
     scope: "vault-contents.SheetScroll",
@@ -610,29 +615,14 @@ fn save_sheet<'s>(
         return dialog(Vec::new(), Vec::new(), None);
     };
     if save.asking {
-        let noun = match view.facts.medium {
-            faraday_port::values::Medium::SdCard => s.medium_card_or_stick_inline,
-            _ => s.medium_stick_inline,
-        };
         let names = Text::joined(&save.secret_names(), ", ");
-        let body = vec![
-            Block::Headline(Shown::plain(s.plain_title)),
-            Block::Heading(Shown::made(Text::fill(
-                s.plain_goes_on,
-                &[names.as_str(), noun, noun],
-            ))),
-            Block::Heading(Shown::made(Text::fill(s.plain_as_safe, &[noun]))),
-            Block::Heading(Shown::made(Text::fill(
-                s.plain_stick_exposed,
-                &[noun, noun],
-            ))),
-            Block::Hold(faraday_organisms::HoldModel {
-                label: Shown::plain(s.plain_hold),
-                tone: faraday_organisms::HoldTone::Warning,
-                id: SAVE_HOLD,
-                offered: gate(state, view, Press::SaveHold),
-            }),
-        ];
+        let body = faraday_present::plain_hold(
+            s,
+            view.facts.medium,
+            &names,
+            SAVE_HOLD,
+            gate(state, view, Press::SaveHold),
+        );
         let foot = vec![button(
             state,
             view,
@@ -747,6 +737,20 @@ fn key_sheet<'s>(state: &'s State, view: &View<'s>, s: &'static Strings) -> Dial
                 Block::Heading(Shown::plain(s.vault_key_file_warning)),
                 Block::Rows(rows),
             ];
+            dialog(body, vec![cancel()], Some(Press::KeyCancel))
+        }
+        More::Hold => {
+            let names = state
+                .current()
+                .and_then(|id| crate::key_file::keyx_name(state, view, id))
+                .unwrap_or_default();
+            let body = faraday_present::plain_hold(
+                s,
+                view.facts.medium,
+                &names,
+                KEY_HOLD,
+                gate(state, view, Press::KeyHold),
+            );
             dialog(body, vec![cancel()], Some(Press::KeyCancel))
         }
         More::Pick => {
