@@ -1,0 +1,396 @@
+# One menu page template
+
+**Kind:** Spec
+**Open:** The session pane filled from the session at the flow pair's place, the tile stacked or scrolling, one search on every menu page with its results in a tile, Check's way back, the blank wide Home with opened rows' details, Settings' tile and compact list, the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built.
+
+The menu pages are the pages a person picks a place or a tool from:
+Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
+Check (`faraday-checks-area`), Wallets start (`faraday-wallets`'
+`Page::WalletsStart`, Wallets with none chosen) and Settings
+(`faraday-settings`); Files (`faraday-files-area`) draws on it too. They are
+drawn by one template, Material 3's feed layout: equal items in a grid whose
+column count follows the room. Vault contents is not a menu page; it is list
+and detail (`docs/LAYOUT.md` §5 on `main`). The decision is F298, one menu
+page container for the five pages; this document is how the template draws
+and what each page gives it. Section 04 §12.4 of the specification names the
+template, and 08 §3.2 makes it the only way a menu page draws: a menu page's
+width and columns are the template's alone (rules K6 and K8 of section 01).
+
+Checked against Material 3's feed canonical layout as Android's adaptive
+guidance states it (Material's own feed page, m3.material.io, could not be
+read when this was written): "A feed layout arranges equivalent content
+elements in a configurable grid for quick, convenient viewing of a large
+amount of content", and "the grid can adapt from a single, scrolling column
+to a multi-column scrolling feed of content" (developer.android.com,
+"Canonical layouts"); its sample sizes the grid by a minimum item width
+(`GridCells.Adaptive`), not by a fixed column count.
+
+## 1. What a menu page declares
+
+A page's `present` builds, each frame, a `MenuPageModel`
+(`faraday_templates::menu_page`) holding only what it alone knows, and its
+`page` draws it with `menu_page::draw`. The model holds no coordinate, size
+or rectangle (04 V9): widths are what the template works out, columns are
+counts.
+
+- **Its name and its way back** are the screen template's, not the menu
+  page's (04 §12.4): the product's frame model (`FrameModel::top`, a
+  `TopBarModel`) carries the title of the destination shown, and the way
+  back where the page has one (Check's does).
+- **Its search.** On the wide layout the one search and Home's three pills
+  stand in the top app bar, which the frame model carries
+  (`FrameModel::search`, a `BarSearch`, §3). On the one-column layouts the
+  page's own row (`MenuPageModel::row`, a `BarSearch`: the field, and
+  `ways`, Home's three first actions) is drawn by the template, and only
+  there. What typing shows is §4's results.
+- **Its sections, in order** (`sections: Vec<Section>`). Each section has
+  an optional label and one body (`menu_page::Body`):
+  - `Tiles(Vec<Face>)`: faces (`Face`: a `Mark`, the name, the line under
+    it, whether the line is a warning, its small tags and an `Offered`
+    press), drawn as one section card of list rows (§4);
+  - `Cards(Vec<Content>)`: blocks of the content organism (04 §12.3), each
+    measured at the column's width and laid out by column (§6; Settings);
+  - `Block(Content)`: something drawn across the page's width (Home's lead
+    on the small panel, a line saying a search found nothing);
+  - `Box(RowsBox)`: the box of what is loaded on the one-column layouts: a
+    heading, the lead, the session's rows, then as many key rows as the
+    room holds (§7).
+- **The most columns it takes** (`most_columns`), where fewer than the
+  grid's: Settings takes two at most (§6). `fixed_columns` is the Pi's
+  panel's: a page that sets it holds one column (§7).
+- **What stands above the search row** on a one-column layout
+  (`above: Option<Content>`): Home's lead on the Pi's panel, and on the
+  phone-size window the box of what is loaded (§7).
+- **Its panes on the wide layout** (`panes: Option<Panes>`, the pane
+  container's model, `docs/HUB-LAYOUT.md`): the session pane at the left
+  (`Left::Session`, its model in the page's mode, `docs/SESSION-PANE.md`)
+  or a pane of the page's own (`Left::Own`, drawn by `own`), the tile's
+  width rule (`Tile::Fill` for Tools and Check), whether the tile stacks
+  under This session's card, and what a narrow room gets. With these come
+  `details` (an open row's details, in the tile's place), `on_placed` (the
+  laid fact saying where the page stood, 04 §7.3), `glide` and
+  `tile_scroll` (the session pane's glide and the tile's scroll, each keyed
+  by an `Anchor` in the motion store, 04 §8.1).
+- **A typed search's results** (`results: Option<Results>`): sections in
+  the place of the page's own, placed as the page is (§4).
+
+A page draws nothing of the page's frame itself: not its width, its inset,
+its centring, the bar's place, a column count or a gap. 08 §3.2 makes this a
+type: the template's model has no field for any of them.
+
+A plain page that is not a menu page but stands in the menu page's width
+(Set the time, Add a key's ways in, a vault's list today) draws one
+`Content` through `menu_page::draw_content`, which scrolls it under the top
+bar in the same span.
+
+## 2. Width and centring
+
+- **On the wide layout** (the expanded rail, `docs/LAYOUT.md` §3 on
+  `main`) the page is at most `MENU_PAGE_W` wide (`faraday_tokens::dims`):
+  three tiles at the minimum and the two gaps between them
+  (3 × `CATALOG_TILE_MIN` + 2 × `MENU_GAP`, 1112 dp). It stands
+  `PAGE_INSET` in from each side of the room beside the navigation and is
+  centred in that room where the room is wider (`menu_page::page_span`).
+  All the menu pages start and end at the same edges, so a person moving
+  between them sees the grid stay where it was. `READING_MENU_W` is that
+  area, `MENU_PAGE_W` between two `PAGE_INSET`s.
+- Home's top row (the search and three pills) stands in the top app bar on
+  the wide layout (F314, Home's search bar and three buttons on one row, as
+  amended by F323 point 4, the search in the top app bar); its page pane
+  is blank there (§8).
+- **On the one-column layouts** (the rail's windows, the phone-size window
+  and the Pi's panel) the page takes the area less `MARGIN_COMPACT` at each
+  side. The template reads which layout it is from `Ui::compact`; on
+  `main` that was every one-column layout, the rail's windows among them.
+
+## 3. The search bar's place
+
+Material's search bar (`nav::SearchBarModel`, drawn by the navigation
+organism, `SEARCH_BAR_H`), 48 dp tall:
+
+- **On the wide layout** it stands in the top app bar on every menu page,
+  the same search at the same place, with Home's three pills beside it
+  (`main`'s `bar_search`, its seven menu pages: Home, Tools, Check,
+  Wallets start, Files, Vaults and Settings; `docs/WORKSPACE.md` §4 on
+  `main`). It is the screen template's (`FrameModel::search`): centred over
+  the page's centre line where the bar has room, at most `LEAD_MAX` wide,
+  shrinking to what the page's name, the pills and the bar's actions leave.
+  The page draws none, and its content starts just under the bar. The
+  search and the pills rest at level 1 (F331 point 1, everything raised
+  rests at one level), go flat in a flow and are never dimmed there (F331
+  point 4).
+- **On the one-column layouts** Home and Tools draw it as their row
+  (`MenuPageModel::row`), the page's full width; Home's three first actions
+  are then its top row (`docs/HOME.md` §5 on `main`, F314); on the
+  phone-size window it stands under what Home puts above it (§1). Check has
+  no search. The Pi's Home has none (its head, lead, places and Scan are
+  all there is).
+- **It stays still while the page scrolls under it** where the window
+  leaves room under it for about three rows (`menu_page::home_pinned`:
+  what stands above, the bar and `HOME_RESULTS_ROWS` rows of `TILE_H`), or
+  where the page says so (`bar_still`); otherwise the whole page scrolls as
+  one. Tools takes Home's rule.
+- The wide Home's page does not scroll with its rows: on `main` its box of
+  what is going on scrolled within itself under the fixed part, and the
+  rail's Home draws no place tiles (`docs/HOME.md` §3 on `main`, F313,
+  Home's page stays still and only its box scrolls). On `next` the wide
+  Home's page pane is blank (§8), so what scrolls within itself there is
+  the session pane.
+
+## 4. Section cards and columns
+
+Each section of a page that lists places or tools (Common, Keys and seeds,
+The wallet, Signing, ...) is one flat card, Material's outlined card
+(`SurfaceContainer` fill, no shadow, a 1 dp `OutlineVariant` line at its
+edge drawn over its rows, m3.material.io/components/cards), holding a
+Material list (F317, each section one flat card holding a list). The
+section's label is the card's heading inside it, Title S. A row is an icon
+in its container where the face has one (`Mark::Beside`, or `Mark::Above`
+for a tile too narrow for the text beside it; `Mark::None` starts the text
+at the edge), its name, the line under it and a chevron (and a face's small
+tags before the chevron, dropped where they meet the text); a press and its
+hover are the state layer across the whole row, not a pill. A face not
+offered is drawn in the disabled ink and takes no press; a refused one is
+drawn dimmed and still takes its press, answered with the refusal's note
+(04 V11). A warning face's line is `Role::Warning`. Thin inset dividers
+stand between rows; `MENU_ROW_DIVIDERS` false draws none. A row is
+Material's two-line list item (`LIST_2`), taller where its name or line
+wraps; a section with no label (Wallets start's ways in) has no heading. A
+card out of view is not drawn.
+
+The page takes as many columns as `CATALOG_TILE_MIN` (360 dp) leaves room
+for with `MENU_GAP` between them (`menu_page::grid`), at least one and at
+most `MENU_CARD_COLUMNS` (three) and the page's `most_columns`; a page
+under two `CATALOG_TILE_MIN` takes one. Each card is as tall as its own
+list. A run of tile sections divides into the columns in reading order
+where the columns come out shortest, then closest in height. The Pi's panel
+and the phone-size window take one column of the same cards.
+
+By width class (`docs/LAYOUT.md` §2 on `main`) this gives, at one dp a
+pixel:
+
+| Class | Window | Columns |
+|---|---|---|
+| Compact | the Pi's panel, 480 × 640, any window under 600 dp | one |
+| Medium | 600 to 839 dp | one (two need 760 dp beside the rail) |
+| Expanded | 840 to 1199 dp, a 1024 × 768 window | two |
+| Large | 1280 × 800, the desktop app's default | two, three from about 1448 dp |
+| Extra-large | 1920 × 1080 and over | three, the page at `MENU_PAGE_W` |
+
+So no page holds more than three columns, and Settings two (§6). The
+column count follows the page's width alone, never the window's class, so
+a larger text size steps it down as a narrower window would.
+
+### On Tools and Check, one tile
+
+On the wide layout every section of Tools and Check stands in one tile,
+placed by the pane container (`faraday_templates::panes`,
+`docs/HUB-LAYOUT.md`): a raised card resting at level 1
+(`panes::tile_surface`, F331 point 1; an outline in its place at High
+contrast), the sections `PAD` in from its edge in the columns that fit its
+width, `MENU_GAP` apart, with no search in it (the search is in the top
+bar). The tile stands under This session's card, as wide as the card and
+`SPACER` under it, ending a `MARGIN_WIDE` above the window's foot, where
+all of it fits (`Panes::stacks`, `Panes::stack`); otherwise it is the
+right of the pair, level with the pane, scrolling within its own region
+(`MenuPageModel::tile_scroll`) where the window cuts it.
+
+In the pair the pane stands at the flow's place (`docs/HUB-LAYOUT.md`: the
+session pane has one place on every menu page side by side) and the tile
+fills the room at its right (`Tile::Fill`): `SPACER`, then to the right
+page margin and at most `MENU_TILE_WIDE_MAX` (984 dp, the width a 1920 dp
+window gives it; a wider window keeps it), its sections in as many columns
+as fit (two at 1920). Where the room holds one column, the tile is as wide
+as a flow's card and scrolls. (`main` at its frozen commit set the pane at
+the left page margin, the pair centred and the tile at most 1248 dp, three
+columns at 1920; the owner's later work moved the pane to the flow's place
+so it does not move when a tool opens.)
+
+Once a page or flow has stood side by side, the tile stands beside the
+pane even where it fits under the card, until Home is shown
+(`docs/WORKSPACE.md` §4 rule 5 on `main`); a typed search's results follow
+it. The page reports where it stood with `on_placed` (`Laid::Placed`, a
+message to the frame's navigation, 04 §7.2), and `present` sets `stacks`
+from it.
+
+A change of menu page does not glide the session pane: it stands at each
+page's one place and the new page fades through (the owner's call of
+2026-11-26, on the owner's later work, `docs/HUB-LAYOUT.md`). The pane
+glides only into and out of a flow and with Guide's pane; the menu page's
+`glide` anchor is for those.
+
+While a search is typed, its results stand in a tile of their own at the
+same place by the same rule (`MenuPageModel::results`, `Results::panes`):
+under This session's card where the tile fits under it, else at the right
+of the pair, This session at the left. The tile holds the one search's
+results: the tools, then Settings' cards, then the glossary words. On Home
+the pane is Home's own rows, on Tools Tools' mode. Where the search is not
+in the top bar (the phone-size window, the Pi's menu, a rail window of the
+compact class) the results take the page. A search typed on a wide page
+with no pane stands alone in a card's place (`panes::draw_alone`). Check
+has no search of its own.
+
+## 5. Spacing and section labels
+
+- **Between tiles and cards**, across and down, one gap: `MENU_GAP`, 16 dp
+  (2 × `GRID`).
+- **A section's label**: in Title S, `OnSurfaceVariant`, `GRID` under it
+  to the first row; inside a section card, the card's heading at
+  `LIST_PAD` from its edge. A section without a label starts at the gap.
+- **The page's top**: `PANE_TOP_BAR` under the top app bar on every
+  layout, except where the row carries Home's first actions, which start
+  at the top (as `main`'s container drew it).
+- **The page's foot**: `MARGIN_WIDE` under the last section, and on a page
+  with Scan room for it (`docs/LAYOUT.md` §15 on `main`).
+- **A row's height** is Material's two-line list item, and a face that
+  does not fit its line wraps and its row grows (the card with it).
+
+## 6. Cards of different heights (Settings)
+
+A page of cards (`Body::Cards`) stands in the same page, at the same edges
+and with the same gap as the others. Its columns are worked out as tiles'
+are, with `CATALOG_TILE_MIN` the least width of a card, at most the page's
+own most (Settings: two): one column on a narrow page, two where two fit.
+
+Cards are of different heights and are not set in rows: each column is a
+stack, a card under the one before it with `MENU_GAP` between. The template
+divides them where the two columns' heights come out closest (the shorter
+taller column on a tie, at least one card in each), at the page's width and
+the person's text size and scale, so a card may move from one column to the
+other as these change (Settings; owner, 2026-11-21). The order reads down
+the first column and then the second, and on one column down the one. The
+division is worked out when the width, text size, scale or a card's height
+changes, kept in the motion store under the page's anchor (04 §7.2's table:
+the menu card split is the menu-page template's), and read while drawing
+(`docs/SPEED.md` §3.3): a card whose height drawn differs from the one kept,
+its content having changed, is divided afresh by the next frame. Each card
+stays reading content (`docs/LAYOUT.md` §14 on `main`): at two columns in
+`MENU_PAGE_W` it is under `COLUMN_MAX`.
+
+On the wide layout Settings' cards stand in one tile of their own, the
+raised surface of Tools' tile resting at level 1 (F331 point 1) with each
+card in it filled `SurfaceContainer` and outlined, the columns divided as
+above inside the tile's padding. A compact window keeps the list of
+sections (§7).
+
+## 7. The one-column layouts and the small panel
+
+On every one-column layout, the 480 × 640 panel and the phone-size window
+among them, the template draws the same sections in the area less
+`MARGIN_COMPACT` at each side: the top app bar names the page (the screen
+template's), what the page puts above the search row, the row full width
+(§3), then the sections, tiles by the rule of §4. A compact window is under
+600 dp, so it is one column there; a rail window wide enough takes two.
+
+- **Home** on the one-column layouts is drawn by the template too: its
+  places are a tiles section. The Pi's panel menu (the screen template's
+  `Nav::Menu`, chosen by the display's size, 04 V10) keeps its places in
+  one column of rows, as the panel's navigation, in the panel's order
+  (Wallets, Check, Files, Vaults, Tools, Guide, Settings, each with what it
+  holds), its mark and name and the mode pill above, Lock and Power off at
+  its foot (the panel's ⋮ holds them on every other page, 06 §4.5) and
+  Scan with room for it under the page's foot. On the phone-size window
+  the box of what is loaded (`Body::Box`) stands above the search row; on
+  the rail's windows the box takes the room under the fixed part and
+  scrolls within itself (`RowsBox::fit`).
+- **Settings** keeps Material's list and detail one pane at a time on a
+  compact window: the list is a section of list items, and a section
+  opened is its card alone on the page, the top app bar naming it, Back
+  returning to the list where it was scrolled. This is the template's path
+  for a page of cards on a compact window; from medium up §6 holds.
+
+## 8. What each page gives it
+
+- **Tools** (`faraday-tools-area`, `present.rs`): one tiles section per
+  group, in the order of the catalog's groups, each face from the tool's
+  tile (`catalog::tile`, an exhaustive match over the kernel's `Tool`,
+  06 §3.3), its line replaced by what it needs first where it does, drawn
+  as a warning; the session pane in Tools' mode and `Tile::Fill`; the
+  search's typed words, which filter the tiles on the one-column layouts.
+- **Check** (`faraday-checks-area`, `present.rs`): its way back, one tiles
+  section per group of built rows, a row that works from the seed tagged
+  Seed; the session pane and `Tile::Fill`, as Tools.
+- **Home** (`faraday-home`): on the wide layout the search and its three
+  pills in the top bar (the frame's), the session pane at Home's own place,
+  and a page pane that is blank: no lead, heading, button or line (the
+  owner's call after testing the stick: the first actions are in the bar
+  and the jobs in the session pane's Waiting group). A row opened from the
+  session pane takes the place a typed search's results have: the row's
+  details, under the card or beside it (`MenuPageModel::details`,
+  `docs/WORKSPACE.md` §7 on `main`). On the one-column layouts: the box of
+  what is loaded above the row (the phone-size window), the row with the
+  three first actions, the lead as a block, the places as a tiles section;
+  on the Pi's panel its places in one column (§7).
+- **Wallets start** (`faraday-wallets`, `Page::WalletsStart`): its name,
+  the five ways in as a tiles section (Make a new wallet, Restore an
+  existing wallet, Spend from a backup, Add a key, Make a new key), its
+  wallets as a section ordered ready first, each saying whether it does not
+  match, another key can spend, it can spend, n of m here, or watch only,
+  and on the small panel the keys in no wallet, each with From this key. On
+  the wide layout it is the pair, never stacked: the session pane in
+  Wallets' mode at the left, and a tile of the wallets only at the flow
+  pair's place, headed "Wallets", its wallets with a chevron each and the
+  four neutral ways in under them in Home's order (Make a new wallet,
+  Restore an existing wallet, Spend from a backup, Add a key: at the list's
+  foot where the list fits, pinned at the tile's foot where it scrolls). A
+  press on a wallet opens its page in the tile's place, Back returning the
+  tile.
+- **Vaults** (`faraday-vault-list`): on the wide layout the pair, never
+  stacked, as Wallets start is: the session pane in Vaults' mode (Keys,
+  then Wallets) at the left, and at the flow pair's place a tile headed
+  "Vaults" with a card for each vault file (View contents and Lock, or
+  Unlock), the sample offer where none is held, and the neutral row Make a
+  new vault, at the list's foot where it fits and pinned at the tile's foot
+  where it scrolls (the ways' row of Wallets start; not shown in a vault
+  made from another flow). The phone-size window and the Pi keep their
+  list.
+- **Settings** (`faraday-settings`, `present.rs`): its sections' cards
+  (Mode, Appearance, Lock and power, Time, Display, What is remembered,
+  About) as a `Cards` section of at most two columns, the cards a search
+  matched where words are typed, and on a compact window the list (§7).
+- **Files** (`faraday-files-area`) draws its one column on the template;
+  its pair (In Faraday beside the stick, `Tile::Equal`) is the pane
+  container's (`docs/HUB-LAYOUT.md`).
+
+Tokens (`kit/faraday-tokens/src/dims.rs`): `MENU_PAGE_W`, `READING_MENU_W`,
+`MENU_GAP`, `MENU_CARD_COLUMNS`, `MENU_ROW_DIVIDERS`, `MENU_TILE_WIDE_MAX`
+and `CATALOG_TILE_MIN`, the one tile minimum.
+
+The template is a module of the kit's templates crate beside the step-flow
+template and the pane container: `kit/faraday-templates/src/menu_page.rs`,
+called from each page's `page` with the page's `MenuPageModel`. It draws
+through organisms (the content organism, the navigation organism's search
+row, the session pane's rows for the box) and the pane container, and names
+no feature (01 K6).
+
+## 9. What the tests hold
+
+What a person sees and does, at the snapshot sizes (the Pi's panel,
+480 × 640, a rail window, 1280 × 800, 1920 × 1080), driven through the
+product's real frame (`Runtime` with the device or the Demo product) and
+the tour root's renders (section 07):
+
+- every tile's name and line show whole, none cut, on every menu page;
+- no two tiles or cards overlap, and none runs under the navigation, the
+  search bar or Scan, at any scroll position;
+- a press on a tile opens what its face says, on every page and layout,
+  and a tile not offered takes no press;
+- typing on a menu page shows the matching tools, Settings' cards and
+  words, a result opens its tool, and clearing the bar brings the page
+  back; on the wide layout the results stand under This session's card,
+  or beside it where the window is too short;
+- the search bar stays in view while the page scrolls under it;
+- on the wide layout Tools' and Check's tile scrolls to its last row where
+  the window cuts it;
+- Settings' cards read in their order down the first column and then the
+  second, the two columns come out about equal in height, and on a compact
+  window a section opens from the list and Back returns to the list where
+  it was scrolled;
+- the Pi's panel Home shows its places and Lock and Power off.
+
+The template's own tests (`menu_page.rs`) hold that each offered tile takes
+its press, a typed search's results stand in place of the sections, cards
+divide into the shortest columns, the box shows only the key rows the room
+holds, the search row pins only where three rows fit under it, and a page's
+own left pane is drawn beside its tile. Tests never state a column count, a
+width, a token's value or one page's geometry against another's.
