@@ -11,10 +11,15 @@ pub struct Model<'s> {
 
 /// The page under the sheets: one variant per page.
 pub enum Body<'s> {
+    /// Opens a tool of the catalog.
     Catalog(Box<Model<'s>>),
+    /// The tools page's model.
     Tools(Box<faraday_calculators::Model<'s>>),
+    /// The lightning page's model.
     Lightning(faraday_lightning::Model<'s>),
+    /// The invoice page's model.
     Invoice(faraday_lightning::Model<'s>),
+    /// The ots check page's model.
     OtsCheck(Box<faraday_ots_check::Model<'s>>),
 }
 

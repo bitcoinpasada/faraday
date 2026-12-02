@@ -1,6 +1,6 @@
 //! A step-flow feature of the app: Krux codes.
 //! Section 09 §4.4: the `StepFlow` type in place of the unit struct, and its `Step`.
-
+#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -26,7 +26,9 @@ pub use rules::{
 pub use state::{Krux, Made, Said, Slot, Source, State};
 pub use update::{Answer, Refusal, Step};
 
+/// The feature runs no job.
 pub const JOBS: &[JobKind] = &[];
+/// The feature carries nothing across a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {

@@ -9,32 +9,52 @@ use faraday_text::Text;
 pub enum Why {
     /// A stick is in the way.
     Stick,
+    /// The key is already held: its fingerprint.
     Duplicate(Fingerprint),
+    /// The words are not a valid key: why.
     Words(Text),
+    /// The key is not one this wallet takes: why.
     NotAllowed(Text),
+    /// The key is of another network than the wallet's: the key's and the wallet's.
     Network(Network, Network),
     /// The session is moving to another network and takes no key until it has (03 §7.4).
     Moving,
     /// The self-test has not passed: no key is taken before it has.
     SelfTest,
+    /// The words give another key than the one asked for.
     WrongKey {
+        /// The fingerprint asked for.
         wanted: Text,
+        /// The fingerprint the words give.
         got: Text,
     },
+    /// The words are of no key of the wallet.
     NotOfWallet {
+        /// The fingerprint the words give.
         got: Text,
+        /// The wallet's name.
         wallet: Text,
     },
+    /// The words do not name a wallet: why.
     NotAWallet(Text),
+    /// The key differs from the silent record's: its fingerprint.
     SilentDiffers(Text),
+    /// The key is not the one the silent record names.
     SilentOtherKey {
+        /// The key's fingerprint.
         key: Text,
+        /// The record's fingerprint.
         record: Text,
     },
+    /// The key is not one of the person's: its fingerprint.
     NotYourKey(Text),
+    /// The key has not been backed up: its fingerprint.
     NotBackedUp(Text),
+    /// The confirmation was not made.
     Unconfirmed,
+    /// No account was chosen.
     AccountUnchosen,
+    /// A MuSig wallet takes one seed.
     MuSigOneSeed,
     /// A refusal about a file, which the domain words itself (03 §10), or none.
     File(Option<Text>),

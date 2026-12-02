@@ -34,11 +34,17 @@ pub enum Refusal {
     KeptAs(Text, Text),
     /// What the boot import brought in, said (`main`'s `import_toast`).
     Imported {
+        /// How many wallets came in.
         wallets: usize,
+        /// How many keys came in.
         keys: usize,
+        /// How many files came in.
         files: usize,
+        /// How many items failed.
         failed: usize,
+        /// Why the import stopped short, if it did.
         why: Option<faraday_boot_import::Short>,
+        /// The names of files kept under another name.
         renamed: Vec<Text>,
     },
     /// The stick visit's own refusal (no stick in, a secret held).

@@ -31,13 +31,21 @@ pub enum Answer {
     /// The kind chosen.
     Kind(NewKind),
     /// m of n, and the account where the creation is not at account 0.
-    Quorum { m: usize, n: usize },
+    Quorum {
+        /// How many keys sign.
+        m: usize,
+        /// How many keys the wallet has.
+        n: usize,
+    },
     /// The backup form chosen.
     Backup(BackupForm),
     /// How many slots hold a key, how many there are and how many wait for a cosigner.
     Keys {
+        /// How many slots hold a key.
         filled: usize,
+        /// How many slots there are.
         of: usize,
+        /// How many slots wait for a cosigner.
         waiting: usize,
     },
     /// The wallet made, by its handle: its name is the session's, drawn from the view.

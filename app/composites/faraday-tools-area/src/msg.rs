@@ -5,11 +5,16 @@ use faraday_text::secret::SecretText;
 
 use crate::{Ask, Page};
 
+/// A message the area's update takes.
 #[derive(Message)]
 pub enum Msg {
+    /// A message from the calculators page.
     Calculators(faraday_calculators::Msg),
+    /// A message from the lightning page.
     Lightning(faraday_lightning::Msg),
+    /// A message from the ots check page.
     OtsCheck(faraday_ots_check::Msg),
+    /// A press on a drawn hit.
     Press(Press),
     /// A key typed on a page of the area: the page's feature takes it for its field.
     #[withheld]
@@ -46,10 +51,15 @@ impl From<Press> for Msg {
 /// What the composite tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// Opens a page.
     Open(Page),
+    /// Leaves the area with the given ending.
     Leave(Ending),
+    /// Asks for a scan for the given purpose.
     Scan(ScanFor),
+    /// Asks for a sample of the given kind.
     Sample(SampleAsk),
+    /// Opens the chosen tool.
     Go(Tool),
     /// A descriptor was taken to Wallets: the parent shows them.
     ShowWallets,
@@ -57,7 +67,9 @@ pub enum Out {
     Reveal(Gate),
     /// The words typed in Find a tool and whether the typing goes to it: the bar shows them.
     Search {
+        /// The words typed.
         typed: faraday_text::Text,
+        /// Whether the typing goes to the field.
         focused: bool,
     },
 }
@@ -65,12 +77,16 @@ pub enum Out {
 /// What a press on a child's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// Opens a tool of the catalog.
     Catalog(Tool),
     /// Find a tool is pressed: the typing goes to it.
     Focus,
     /// Find a tool's x.
     Clear,
+    /// A press on the calculators page.
     Calculators(faraday_calculators::Press),
+    /// A press on the lightning page.
     Lightning(faraday_lightning::Press),
+    /// A press on the ots check page.
     OtsCheck(FlowPress<faraday_ots_check::Step, faraday_ots_check::Press>),
 }

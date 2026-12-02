@@ -8,7 +8,9 @@ use faraday_text::secret::SecretText;
 use crate::{ExplorePress, Page, Step, Stepped};
 
 #[derive(Message)]
+/// What the feature's pages send.
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
     /// A key, a pointer press, Shift or what the last frame drew, for the address field: the
     /// text-field part's own message. Withheld: it carries typed characters.

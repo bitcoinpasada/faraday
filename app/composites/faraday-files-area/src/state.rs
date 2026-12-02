@@ -88,6 +88,7 @@ impl Menus {
     }
 }
 
+/// The area's state.
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]

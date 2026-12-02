@@ -17,6 +17,7 @@ pub(crate) mod built {
     pub(crate) const SECURE_BOOT: bool = false;
 }
 
+/// The area's state.
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]

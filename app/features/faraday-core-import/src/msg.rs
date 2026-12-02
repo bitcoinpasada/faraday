@@ -23,13 +23,25 @@ pub enum Own {
     /// The session's answer to the chosen file's bytes asked for, under the ticket of the ask:
     /// none where the file is gone.
     #[withheld]
-    Taken { ticket: Ticket, got: Option<Bytes> },
+    Taken {
+        /// The ticket of the ask that this answers.
+        ticket: Ticket,
+        /// The file's bytes, none where the file is gone.
+        got: Option<Bytes>,
+    },
     /// The job's answer: what the file read as, under the ticket of the read.
     #[withheld]
-    Read { ticket: Ticket, done: Box<Done> },
+    Read {
+        /// The ticket of the read that this answers.
+        ticket: Ticket,
+        /// What the file read as.
+        done: Box<Done>,
+    },
     /// The session's answer to the wallet added, under the ticket of the ask.
     Added {
+        /// The ticket of the ask that this answers.
         ticket: Ticket,
+        /// The wallet added, or why it was refused.
         done: Result<WalletId, Box<AddRefusal>>,
     },
 }

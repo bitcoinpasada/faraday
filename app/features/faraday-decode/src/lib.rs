@@ -1,6 +1,6 @@
 //! A feature of the app: Decode, the nonce and signer checks.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
-
+#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -33,12 +33,17 @@ pub struct Decode;
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The page that decodes a transaction.
     Decode,
+    /// The page that checks a nonce.
     NonceCheck,
+    /// The page that checks a signer.
     SignerCheck,
 }
 
+/// The feature runs no job.
 pub const JOBS: &[JobKind] = &[];
+/// The feature carries nothing across a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

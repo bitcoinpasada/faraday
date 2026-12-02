@@ -15,6 +15,7 @@ pub struct Entry {
     pub sum: Text,
     /// Which wallet it is; for one a locked vault's summary names, the id the summary keeps.
     pub id: Text,
+    /// The wallet's name.
     pub name: Text,
     /// "2 of 3 · native SegWit".
     pub shape: Text,
@@ -29,12 +30,17 @@ pub struct Entry {
 /// A wallet known from the session or from an open vault, its map already worked out from its
 /// record or the plan an open vault keeps.
 pub struct Known {
+    /// The descriptor checksum.
     pub sum: Text,
+    /// The wallet's id.
     pub id: Text,
+    /// The wallet's name.
     pub name: Text,
+    /// The wallet's shape, as the list writes it.
     pub shape: Text,
     /// Loaded: its index in the session; from an open vault: `None`.
     pub wallet: Option<usize>,
+    /// The wallet's map, a line per place.
     pub lines: Option<Vec<Line>>,
 }
 

@@ -5,10 +5,12 @@ use faraday_text::secret::SecretText;
 use crate::{Backup, Page};
 
 #[derive(Message)]
+/// A message the checks composite takes.
 pub enum Msg {
     /// Withheld: the seed checks' own message carries typed keys, words and a passphrase.
     #[withheld]
     SeedChecks(faraday_seed_checks::Msg),
+    /// A press on a page of the area.
     Press(Press),
     /// The seed checks asked for a scan: the answer comes back to them.
     SeedAsked(ScanFor),
@@ -48,9 +50,13 @@ impl From<Press> for Msg {
 /// What the composite tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// Open a page of the area.
     Open(Page),
+    /// The composite was left with this ending.
     Leave(Ending),
+    /// Ask for a scan for this purpose.
     Scan(ScanFor),
+    /// Go to this tool.
     Go(Tool),
 }
 
@@ -67,5 +73,6 @@ pub enum Press {
     Other,
     /// The menu's Cancel, and a press beside it.
     Cancel,
+    /// A press on the seed checks' page.
     SeedChecks(faraday_present::PressOf<faraday_seed_checks::SeedChecks>),
 }

@@ -4,16 +4,26 @@ use faraday_text::secret::SecretText;
 
 use crate::{Ask, Page};
 
+/// A message the area's update takes.
 #[derive(Message)]
 pub enum Msg {
+    /// A message from the key gen page.
     KeyGen(faraday_keygen::Msg),
+    /// A message from the randomness page.
     Randomness(faraday_randomness::Msg),
+    /// A message from the codex shares page.
     CodexShares(faraday_codex_shares::Msg),
+    /// A message from the add key page.
     AddKey(faraday_add_key::Msg),
+    /// A message from the krux page.
     Krux(faraday_krux::Msg),
+    /// A message from the bip85 page.
     Bip85(faraday_bip85::Msg),
+    /// A message from the convert page.
     Convert(faraday_convert::Msg),
+    /// A message from the vanity page.
     Vanity(faraday_vanity::Msg),
+    /// A message from the secure boot page.
     SecureBoot(faraday_secure_boot::Msg),
     /// New key chose Make codex32 shares: the worksheet begins, told what the device holds.
     OpenCodex32,
@@ -21,6 +31,7 @@ pub enum Msg {
     Left,
     /// The Devices sheet was put away without an answer: no reveal waits.
     Dropped,
+    /// A press on a drawn hit.
     Press(Press),
     /// A key typed on a page of the area: the page's feature takes it for its field.
     #[withheld]
@@ -67,11 +78,17 @@ impl From<Press> for Msg {
 /// What the composite tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// Opens a page.
     Open(Page),
+    /// Leaves the area with the given ending.
     Leave(Ending),
+    /// Asks for a scan for the given purpose.
     Scan(ScanFor),
+    /// Turns the camera on or off.
     Camera(bool),
+    /// Asks for a reveal behind the given gate.
     Reveal(Gate),
+    /// Asks for a sample of the given kind.
     Sample(SampleAsk),
     /// A secret Convert made, offered to the Secret out sheet. Withheld: it is the secret.
     #[withheld]
@@ -81,13 +98,22 @@ pub enum Out {
 /// What a press on a child's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the key gen page.
     KeyGen(FlowPress<faraday_keygen::Step, faraday_keygen::Press>),
+    /// A press on the randomness page.
     Randomness(faraday_randomness::Press),
+    /// A press on the codex shares page.
     CodexShares(faraday_codex_shares::Press),
+    /// A press on the add key page.
     AddKey(faraday_add_key::Press),
+    /// A press on the krux page.
     Krux(FlowPress<faraday_krux::Step, faraday_krux::Press>),
+    /// A press on the bip85 page.
     Bip85(FlowPress<faraday_bip85::Step, faraday_bip85::Press>),
+    /// A press on the convert page.
     Convert(FlowPress<faraday_convert::Step, faraday_convert::Press>),
+    /// A press on the vanity page.
     Vanity(FlowPress<faraday_vanity::Step, faraday_vanity::Press>),
+    /// A press on the secure boot page.
     SecureBoot(faraday_secure_boot::Press),
 }

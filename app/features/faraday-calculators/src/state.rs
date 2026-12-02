@@ -19,15 +19,22 @@ pub const MAX_SATS: u64 = 2_100_000_000_000_000;
 /// The calculators, in the order Tools lists them.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Tool {
+    /// Hash a value.
     Hashes,
+    /// Encode and decode values.
     Encodings,
+    /// Read a descriptor.
     Descriptor,
+    /// Convert a key.
     ConvertKey,
+    /// Convert between bitcoin units.
     Units,
+    /// Compile a miniscript policy.
     Miniscript,
 }
 
 impl Tool {
+    /// Every calculator, in the order Tools lists them.
     pub const ALL: [Tool; 6] = [
         Tool::Hashes,
         Tool::Encodings,
@@ -46,30 +53,39 @@ impl Tool {
 /// How the Hashes field is read.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Read {
+    /// Read the field as it looks: hex or text.
     Auto,
+    /// Read the field as text.
     Text,
+    /// Read the field as hex.
     Hex,
 }
 
 impl Read {
+    /// Every reading, in the order drawn.
     pub const ALL: [Read; 3] = [Read::Auto, Read::Text, Read::Hex];
 }
 
 /// What a compiled policy is wrapped in.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Script {
+    /// A segwit script.
     Segwit,
+    /// A taproot script.
     Taproot,
 }
 
 impl Script {
+    /// Every script wrapping, in the order drawn.
     pub const ALL: [Script; 2] = [Script::Segwit, Script::Taproot];
 }
 
 /// Which card of a calculator is drawn.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Card {
+    /// The input card.
     Input,
+    /// The result card.
     Result,
 }
 
@@ -102,57 +118,95 @@ impl Entry {
 /// What a row names.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Head {
+    /// The bytes hashed.
     Bytes,
+    /// The SHA-256 hash.
     Sha256,
+    /// The double SHA-256 hash.
     Sha256d,
+    /// The HASH160 hash.
     Hash160,
+    /// The encoding the value is in.
     Encoding,
+    /// The prefix of the value.
     Prefix,
+    /// The version of the value.
     Version,
+    /// The checksum of the value.
     Checksum,
+    /// The checksum the descriptor was given with.
     Given,
+    /// The descriptor with its checksum.
     WithChecksum,
+    /// Whether the descriptor loads as a wallet.
     Wallet,
+    /// The keys of the descriptor.
     Keys,
+    /// The BIP-32 form of the key.
     Bip32,
+    /// The legacy address.
     Legacy,
+    /// The nested segwit address.
     NestedSegwit,
+    /// The native segwit address.
     NativeSegwit,
+    /// The taproot address.
     Taproot,
+    /// The depth of the key.
     Depth,
+    /// The fingerprint of the key.
     Fingerprint,
+    /// The child index of the key.
     Child,
+    /// The descriptor.
     Descriptor,
+    /// The ways the script can be spent.
     SpendPaths,
 }
 
 /// A value that is words, not data.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Word {
+    /// Base58Check.
     Base58Check,
+    /// Base58.
     Base58,
+    /// Bech32.
     Bech32,
+    /// Bech32m.
     Bech32m,
+    /// Hex.
     Hex,
+    /// The checksum holds.
     Holds,
+    /// The checksum does not hold.
     DoesNotHold,
+    /// The descriptor loads as a wallet on this device.
     OneThisDevice,
+    /// The descriptor cannot be loaded.
     NotLoadable,
+    /// The descriptor's keys need their origins.
     KeysNeedOrigins,
 }
 
 /// Why a calculator shows a line in place of rows.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Note {
+    /// The value is not hex.
     NotHex,
+    /// The value is in no encoding the calculator reads.
     NotEncoded,
+    /// The value is not a descriptor.
     NotDescriptor,
+    /// The value is an extended private key.
     ExtendedPrivate,
+    /// The value is not a key.
     NotKey,
     /// The compiler refused: the policy.
     NotPolicy,
     /// The compiler refused: no script compiles.
     NoScript,
+    /// A taproot script on a lone key.
     LoneKeyTaproot,
 }
 

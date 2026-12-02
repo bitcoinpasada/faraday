@@ -1,6 +1,6 @@
 //! The device composite: every feature of the device app that is not a shared owner.
 //! Section 09 §4.6: the composite's shape (03 §6, 06 §3.1, §4.2).
-
+#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -39,12 +39,19 @@ pub struct Device;
 /// Its screens (06 §4.2): each a child's own page type.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The Home page.
     Home,
+    /// A page of the keys area.
     Keys(faraday_keys_area::Page),
+    /// A page of the wallets area.
     Wallets(faraday_wallets_area::Page),
+    /// A page of the signing area.
     Signing(faraday_signing_area::Page),
+    /// A page of the checks area.
     Checks(faraday_checks_area::Page),
+    /// A page of the tools area.
     Tools(faraday_tools_area::Page),
+    /// A page of the files area.
     Files(faraday_files_area::Page),
 }
 
@@ -65,6 +72,9 @@ impl Page {
     pub const TOOLS: Page = Page::Tools(faraday_tools_area::Page::Catalog);
 }
 
+/// The jobs the composite starts: none.
 pub const JOBS: &[JobKind] = &[];
+/// The values the composite carries over a lock: none.
 pub const CARRY: &[CarryName] = &[];
+/// The anchors the composite declares: none.
 pub const ANCHORS: &[Anchor] = &[];

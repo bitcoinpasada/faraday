@@ -1,6 +1,6 @@
 //! A feature of the app: Home and the bar search.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
-
+#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -26,7 +26,9 @@ pub use update::Refusal;
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Home;
 
+/// The feature runs no job.
 pub const JOBS: &[JobKind] = &[];
+/// The feature carries nothing across a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Where the page's scroll stands, keyed in the motion store beside the page's own anchor.
 pub(crate) const SCROLL: Anchor = Anchor {

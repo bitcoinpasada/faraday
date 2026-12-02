@@ -1,6 +1,6 @@
 //! The Starter's composite: home, install, appearance, templates, its guide, make-stick and start.
 //! Section 09 §4.7: the composite's shape (06 §3.2, §4.2, §5.3).
-
+#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -28,20 +28,33 @@ pub struct Starter;
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The home page.
     Home,
+    /// The make stick page.
     Make(faraday_make_stick::Page),
+    /// The start page.
     Start,
+    /// The tools page.
     Tools,
+    /// The print templates page.
     Templates(faraday_print_templates::Page),
+    /// The guide page.
     Guide,
+    /// The install page.
     Install(faraday_install::Page),
+    /// The appearance page.
     Appearance,
+    /// The about page.
     About,
+    /// The transfer page.
     Transfer,
     /// The lock scope's own page, shown by its own `Nav`.
     Demo,
 }
 
+/// The jobs the area starts: none.
 pub const JOBS: &[JobKind] = &[];
+/// What the area keeps across a lock: nothing.
 pub const CARRY: &[CarryName] = &[];
+/// The anchors the area declares: none.
 pub const ANCHORS: &[Anchor] = &[];

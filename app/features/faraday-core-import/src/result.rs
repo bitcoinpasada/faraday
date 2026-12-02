@@ -15,25 +15,45 @@ pub(crate) const MAX_LINES: usize = 12;
 /// carry, kept here for the refusal that names the first failure.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Faulted {
+    /// The record has the wrong layout.
     Layout,
+    /// The record sets flags this reader does not know.
     UnknownFlags,
+    /// The descriptor does not read.
     Descriptor,
+    /// A checksum does not match.
     Checksum,
+    /// The wallet id does not match.
     Id,
+    /// A value is out of range.
     Range,
+    /// A key is of another network.
     KeyNetwork,
+    /// A key is not held in the session.
     NotHeld,
+    /// A key appears twice.
     Repeated,
+    /// A key is malformed.
     KeyMalformed,
+    /// A key's hash does not match.
     KeyHash,
+    /// A key's public part does not match.
     KeyPublic,
+    /// The record has no master key.
     NoMasterKey,
+    /// The record has several master keys.
     ManyMasterKeys,
+    /// A key that should be plain is encrypted.
     PlainKeyEncrypted,
+    /// The master key's method is not known.
     MasterMethod,
+    /// The master key's rounds are out of range.
     MasterRounds,
+    /// The cache entry is missing.
     CacheMissing,
+    /// The cache entry's key does not match.
     CacheKey,
+    /// The cache entry is not checked.
     CacheUnchecked,
 }
 

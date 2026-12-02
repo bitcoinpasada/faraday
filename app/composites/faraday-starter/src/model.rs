@@ -5,22 +5,36 @@ pub struct Model<'s>(PhantomData<&'s ()>);
 
 /// The page under the sheets: one variant per page, the Demo's apart (06 §4.2).
 pub enum Body<'s> {
+    /// The home page's model.
     Home(faraday_starter_home::Model<'s>),
+    /// The make page's model.
     Make(Box<faraday_make_stick::Model<'s>>),
+    /// The start page's model.
     Start(faraday_starter_start::Model<'s>),
+    /// The tools page's model.
     Tools(Model<'s>),
+    /// The templates page's model.
     Templates(faraday_print_templates::Model<'s>),
+    /// The guide page's model.
     Guide(faraday_starter_guide::Model<'s>),
+    /// The install page's model.
     Install(faraday_install::Model<'s>),
+    /// The appearance page's model.
     Appearance(faraday_starter_appearance::Model<'s>),
+    /// The about page's model.
     About(faraday_starter_appearance::Model<'s>),
+    /// The transfer page's model.
     Transfer(faraday_transfer::Model<'s>),
 }
 
 /// The sheets over a page.
 pub enum Over<'s> {
+    /// The scan sheet's model.
     Scan(faraday_scan::Model<'s>),
+    /// The install sheet's model.
     Install(faraday_install::Model<'s>),
+    /// The start sheet's model.
     Start(faraday_starter_start::Model<'s>),
+    /// The guide sheet's model.
     Guide(faraday_starter_guide::Model<'s>),
 }

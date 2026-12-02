@@ -246,6 +246,7 @@ pub enum Kind {
     Public,
 }
 
+/// The kind of place a zone is, where it is one.
 pub fn kind(z: Zone) -> Option<Kind> {
     match z {
         Zone::Paper(_) => Some(Kind::Paper),
