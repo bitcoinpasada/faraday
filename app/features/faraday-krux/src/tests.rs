@@ -1338,3 +1338,46 @@ fn the_working_card_draws_the_opens_bar() {
     let v = view();
     assert!(!drawn(&k, &v).iter().any(|d| matches!(d, Drawn::Busy(_))));
 }
+
+/// Opens a read to a note (or, with bytes that are not text, to bytes) and returns the app.
+fn opened_to(v: &TestView, plain: &[u8]) -> Krux {
+    let mut k = on_a_read(v);
+    let (_, answer) = opening(&mut k, v);
+    let done = Done::OpenKef(Ok(KefOpened {
+        plaintext: Bytes::new(plain.to_vec()),
+        retried: false,
+    }));
+    let _ = give(&mut k, v, answer(done));
+    k
+}
+
+/// Invariant: The eye opens only on the device check's answer to this read's own ask; a check answer nobody here asked for, or one that comes after the page was left, leaves the contents hidden.
+/// Regression: Any cleared gate of the right number opened the eye of a note or bytes (a reveal another feature asked for, or one answered after Left).
+/// Owner: app
+#[test]
+fn the_eye_opens_only_on_the_answer_to_its_own_ask() {
+    let v = view();
+    for plain in [&b"buy milk"[..], &[0xff, 0xfe, 0x01][..]] {
+        let open = |k: &Krux| k.read().is_some_and(|r| r.eye.is_open());
+        // Not asked: shut.
+        let mut k = opened_to(&v, plain);
+        let _ = give(&mut k, &v, Own::Cleared(faraday_kernel::Gate::app(1)));
+        assert!(!open(&k));
+        // Asked, then answered: open.
+        let gate = match press(&mut k, &v, Press::Eye).outs.as_slice() {
+            [Out::Reveal(g)] => *g,
+            _ => panic!("the eye asks the device check"),
+        };
+        let _ = give(&mut k, &v, Own::Cleared(gate));
+        assert!(open(&k));
+        // Asked, page left, a late answer: shut.
+        let mut k = opened_to(&v, plain);
+        let gate = match press(&mut k, &v, Press::Eye).outs.as_slice() {
+            [Out::Reveal(g)] => *g,
+            _ => panic!("the eye asks the device check"),
+        };
+        StepFlow::left(&mut k);
+        let _ = give(&mut k, &v, Own::Cleared(gate));
+        assert!(!open(&k));
+    }
+}

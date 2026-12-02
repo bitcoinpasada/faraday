@@ -104,6 +104,8 @@ pub struct Read {
 pub enum Eye {
     #[default]
     Shut,
+    /// The reveal ask is out; only the answer to it opens the eye.
+    Asked,
     Open,
 }
 
@@ -112,8 +114,16 @@ impl Eye {
         matches!(self, Self::Open)
     }
 
-    pub fn open(&mut self) {
-        *self = Self::Open;
+    /// The reveal ask was sent.
+    pub fn ask(&mut self) {
+        *self = Self::Asked;
+    }
+
+    /// The answer to the reveal ask: opens the eye only if this read asked.
+    pub fn answered(&mut self) {
+        if matches!(self, Self::Asked) {
+            *self = Self::Open;
+        }
     }
 }
 

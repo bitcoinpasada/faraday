@@ -208,6 +208,7 @@ impl Krux {
                     none
                 }
                 Some(read) if matches!(read.stage(), Stage::Note | Stage::Bytes) => {
+                    read.eye.ask();
                     none.out(Out::Reveal(eye_gate()))
                 }
                 Some(_) | None => none,
@@ -758,7 +759,7 @@ impl StepFlow for Krux {
                     && let Some(read) = self.read.as_mut()
                     && matches!(read.stage(), Stage::Note | Stage::Bytes)
                 {
-                    read.eye.open();
+                    read.eye.answered();
                 }
                 FlowFx::<Krux>::none()
             }
