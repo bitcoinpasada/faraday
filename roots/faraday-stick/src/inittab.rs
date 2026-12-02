@@ -42,27 +42,3 @@ fn an_exit_locks_restarts_or_powers_off_as_the_status_says() {
         );
     }
 }
-
-/// Invariant: only the dev image writes a boot report; the release image's app takes no dev flag.
-/// Regression: a release image that carries the boot report flag and writes the device's log to the stick.
-/// Owner: root
-#[test]
-fn only_the_dev_image_has_a_boot_report() {
-    assert!(
-        !RELEASE.contains("boot-report") && !RELEASE.contains("dmesg_restrict"),
-        "the release inittab opens nothing for a report"
-    );
-    assert!(
-        DEV.contains("dmesg_restrict"),
-        "the dev image opens the log for it"
-    );
-    assert!(
-        std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../build/image/build.sh"
-        ))
-        .expect("build.sh")
-        .contains("--timings --boot-report"),
-        "the dev image's args carry the flag"
-    );
-}

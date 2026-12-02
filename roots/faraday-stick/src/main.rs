@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 use faraday_device_product::Device;
-use faraday_port::{Adapters, Effect, Text, Waker};
+use faraday_port::{Adapters, Effect, Frame, Text, Waker};
 use faraday_runtime::{Phase, Root, Runtime, Workers};
 use faraday_stick_adapter::{DeviceAdapters, Stick};
 use faraday_storage::Storage;
@@ -76,20 +76,40 @@ fn adapters(options: options::Options, waker: &Arc<dyn Waker>) -> Result<DeviceA
     Ok(DeviceAdapters::new(stick, storage, Arc::clone(waker)))
 }
 
+/// What the loop asks of its adapters besides carrying effects: the panel and the process's end.
+trait Ends: Adapters {
+    fn present(&mut self, frame: &Frame);
+    fn ended(&mut self) -> Option<u8>;
+}
+
+impl Ends for DeviceAdapters {
+    fn present(&mut self, frame: &Frame) {
+        self.stick().present(frame);
+    }
+
+    fn ended(&mut self) -> Option<u8> {
+        self.stick().ended()
+    }
+}
+
 /// What one handling of the runtime gave: its effects to the adapters in the order made (P18),
-/// the frame to the panel, and whether the process is over.
-fn settle<R: Root>(
+/// the frame to the panel, and whether the process is over. Once the process is over (the panic
+/// chord was held, 06 §1) nothing is carried: the status is returned first.
+fn settle<R: Root, A: Ends>(
     rt: &mut Runtime<R>,
-    adapters: &mut DeviceAdapters,
+    adapters: &mut A,
     effects: Vec<Effect>,
 ) -> Option<u8> {
+    if let Some(status) = adapters.ended() {
+        return Some(status);
+    }
     for effect in effects {
         adapters.carry(effect);
     }
     if let Some(frame) = rt.frame() {
-        adapters.stick().present(&frame);
+        adapters.present(&frame);
     }
-    adapters.stick().ended()
+    adapters.ended()
 }
 
 /// The loop, shared in form by each root and by a journey (06 §8): events from the adapters, the
@@ -111,5 +131,55 @@ fn run<R: Root>(rt: &mut Runtime<R>, mut adapters: DeviceAdapters, gate: &Gate) 
             return ExitCode::SUCCESS;
         }
         gate.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use faraday_port::{Event, Exit, Order};
+
+    struct Ended {
+        status: Option<u8>,
+        carried: usize,
+    }
+
+    impl Adapters for Ended {
+        fn carry(&mut self, _effect: Effect) {
+            self.carried += 1;
+        }
+
+        fn poll(&mut self) -> Option<Event> {
+            None
+        }
+    }
+
+    impl Ends for Ended {
+        fn present(&mut self, _frame: &Frame) {}
+
+        fn ended(&mut self) -> Option<u8> {
+            self.status
+        }
+    }
+
+    struct NoWake;
+
+    impl Waker for NoWake {
+        fn wake(&self) {}
+    }
+
+    /// Invariant: once the process is over (the panic chord was held), the root carries none of the runtime's pending effects and exits with the status.
+    /// Regression: after the chord the root still sent a finished job's storage asks to the disk process before exiting.
+    /// Owner: root
+    #[test]
+    fn nothing_is_carried_once_the_process_is_over() {
+        let mut rt = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
+        let mut adapters = Ended {
+            status: Some(0),
+            carried: 0,
+        };
+        let pending = vec![Effect::Order(Order::Exit(Exit::Lock))];
+        assert_eq!(settle(&mut rt, &mut adapters, pending), Some(0));
+        assert_eq!(adapters.carried, 0);
     }
 }
