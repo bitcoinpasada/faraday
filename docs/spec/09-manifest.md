@@ -456,6 +456,7 @@ pub fn line<'s>(l: &'s Line) -> Shown<'s>;
 /// Called only by the step-flow fill and the product frame (04 V27).
 pub fn busy<'s>(running: &[Running], kind: JobKind, show: &Show<'s>) -> Option<BusyModel<'s>>;
 pub fn pass_model<'s, A: Pressed>(v: faraday_pass_field::Read<'s>, to: fn(PassPress) -> A) -> PassModel<'s, A>;
+pub fn pass_model_keyed<'s, A: Pressed>(v: faraday_pass_field::Read<'s>, to: fn(PassPress) -> A, keys: KeyFn<A>) -> PassModel<'s, A>; // `pass_model` with `KeyFn::root()`: the route a typed key takes (04 §12.6.7)
 
 // flow
 /// One line of Your choices, worded by `ShowFlow::choice` (04 §5).

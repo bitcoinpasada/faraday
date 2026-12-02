@@ -62,3 +62,4 @@ pub enum Pace {
     Rest,
     Moving,
 }
+pub use crate::event::{Key, KeyBy, Typed};

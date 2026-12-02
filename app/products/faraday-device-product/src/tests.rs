@@ -2132,11 +2132,17 @@ fn lightning_press(
 fn drawn_after_leaving_and_back(run: &mut Run, secret: &str) -> (bool, bool) {
     let drawn = |run: &Run| run.texts().iter().any(|t| t.contains(secret));
     let before = drawn(run);
-    run.touch(&Press::App(AppPress::Open(Page::Device(
-        faraday_device::Page::Home,
-    ))));
-    run.rest();
-    run.input(Input::Back);
+    // With a field focused the keyboard takes the panel's foot and the navigation is not drawn: Back and Forward leave and return.
+    let home = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home)));
+    if run.runtime.hits().iter().any(|h| h.press == home) {
+        run.touch(&home);
+        run.rest();
+        run.input(Input::Back);
+    } else {
+        run.input(Input::Back);
+        run.rest();
+        run.input(Input::Forward);
+    }
     run.rest();
     (before, drawn(run))
 }

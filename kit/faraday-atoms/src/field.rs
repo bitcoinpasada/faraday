@@ -5,7 +5,7 @@ use faraday_tokens::palette::{Paint, Role};
 
 use std::sync::Arc;
 
-use faraday_port::event::Typed;
+use faraday_port::values::Typed;
 
 use crate::Pressed;
 use crate::hits::Shape;

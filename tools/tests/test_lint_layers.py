@@ -466,6 +466,31 @@ class K8(Base):
         self.assertTrue(any("lower it" in n for n in notes))
 
 
+class V30(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+
+    def v30(self, files, ceiling=None):
+        crates = [self.KERNEL, app("f", "feature", deps=["faraday-kernel"], files=files)]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.V30_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "V30"], ll.run.notes
+
+    def test_unrouted_field_ratchet(self):
+        """Invariant: A field built with `KeyFn::root()` counts against the ceiling: above it fails, at it passes, below it passes and says to lower it.
+        Regression: A new page leaves its keys to the root's per-page routing while the ceiling stands.
+        Owner: tool"""
+        src = {"src/present.rs": "fn f() { let _ = KeyFn::root(); }\n"}
+        self.assertTrue(self.v30(src, {"root": 0})[0])
+        self.assertEqual(self.v30(src, {"root": 1})[0], [])
+        items, notes = self.v30(src, {"root": 2})
+        self.assertEqual(items, [])
+        self.assertTrue(any("lower it" in n for n in notes))
+
+
 class K9(Base):
     KERNEL = app("faraday-kernel", "kernel")
     # Per rule: (rule, file, a violating source, a clean source). Every shape the rule must see and

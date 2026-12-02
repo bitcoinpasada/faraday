@@ -61,20 +61,18 @@ impl DeviceApp {
         self.find_focused = focused;
     }
 
-    /// The on-screen keyboard's layers.
+    /// The on-screen keyboard's layers: Shift and the symbol layer.
     #[must_use]
-    pub fn osk(&self) -> faraday_organisms::keyboard::Keys {
-        faraday_organisms::keyboard::Keys {
-            shift: self.osk_shift,
-            symbols: self.osk_symbols,
-            ..Default::default()
-        }
+    pub fn osk_layers(&self) -> (bool, bool) {
+        (self.osk_shift, self.osk_symbols)
     }
 
-    pub(crate) fn osk_press(&mut self, press: faraday_organisms::keyboard::OskPress) {
-        let mut keys = self.osk();
-        keys.press(press);
-        (self.osk_shift, self.osk_symbols) = (keys.shift, keys.symbols);
+    pub(crate) fn toggle_shift(&mut self) {
+        self.osk_shift = !self.osk_shift;
+    }
+
+    pub(crate) fn toggle_symbols(&mut self) {
+        self.osk_symbols = !self.osk_symbols;
     }
 
     pub(crate) fn parts(&mut self) -> (&mut faraday_device::State, &mut Frame<Page>) {

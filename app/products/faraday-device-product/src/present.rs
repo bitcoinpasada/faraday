@@ -252,6 +252,15 @@ fn more<'s>(
 /// The navigation, the top app bar and, on the wide layout, the bar's search (06 §4.4). Home's
 /// model holds the page's search row only, so the bar's is built here from the same state.
 /// The on-screen keyboard's Shift and symbol layer, as presses of the app.
+fn osk_keys(app: &DeviceApp) -> faraday_organisms::keyboard::Keys {
+    let (shift, symbols) = app.osk_layers();
+    faraday_organisms::keyboard::Keys {
+        shift,
+        symbols,
+        ..Default::default()
+    }
+}
+
 fn osk_press(press: faraday_organisms::keyboard::OskPress) -> Press {
     use faraday_organisms::keyboard::OskPress;
     Press::App(match press {
@@ -391,7 +400,7 @@ fn frame_model<'s>(app: &'s DeviceApp, view: &View<'s>, show: &Show<'s>) -> Fram
         side,
         keyboard: Some(Keyboard::for_fields(
             Shown::plain(s.app_done),
-            app.osk(),
+            osk_keys(app),
             osk_press,
         )),
         pills: None,

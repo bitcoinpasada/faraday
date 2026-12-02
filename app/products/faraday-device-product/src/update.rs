@@ -62,11 +62,11 @@ impl Feature for App {
                 left_settings(left, state)
             }
             Msg::Press(AppPress::Shift) => {
-                state.osk_press(faraday_organisms::keyboard::OskPress::Shift);
+                state.toggle_shift();
                 Effects::none()
             }
             Msg::Press(AppPress::Symbols) => {
-                state.osk_press(faraday_organisms::keyboard::OskPress::Symbols);
+                state.toggle_symbols();
                 Effects::none()
             }
             Msg::Press(AppPress::More) => {
