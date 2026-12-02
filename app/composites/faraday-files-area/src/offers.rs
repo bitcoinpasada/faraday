@@ -85,10 +85,11 @@ impl Offer {
     #[must_use]
     pub fn routed(self) -> bool {
         match self {
-            Offer::Decode(_) | Offer::CheckAddress(_) | Offer::ReadWallet(_) => true,
-            // Check a signer is not built: its offer is not drawn.
-            Offer::CheckSigner(_)
-            | Offer::LoadWallet(_)
+            Offer::Decode(_)
+            | Offer::CheckSigner(_)
+            | Offer::CheckAddress(_)
+            | Offer::ReadWallet(_) => true,
+            Offer::LoadWallet(_)
             | Offer::SpendFromBackup(_)
             | Offer::UseKey(_)
             | Offer::LoadKey(_)

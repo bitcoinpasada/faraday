@@ -1682,6 +1682,14 @@ fn a_press_on_a_files_row_opens_its_offer() {
         faraday_signing_area::Page::Decode,
     ));
     assert_eq!(run.page(), (decode.scope, decode.n));
+    // The page took the file: its transaction is taken apart, named by the file.
+    let texts = run.texts();
+    for want in ["spend.psbt", faraday_strings::EN.decode_card_transaction] {
+        assert!(
+            texts.iter().any(|t| t.contains(want)),
+            "Decode does not show {want:?}: {texts:?}"
+        );
+    }
 }
 
 /// A stick in a folder of its own holding the test wallet's unsigned spend, taken away with the guard.
@@ -1755,6 +1763,14 @@ fn a_file_brought_in_from_the_stick_is_offered_to_decode() {
         faraday_signing_area::Page::Decode,
     ));
     assert_eq!(run.page(), (decode.scope, decode.n));
+    // The page took the file: its transaction is taken apart, named by the file.
+    let texts = run.texts();
+    for want in ["spend.psbt", faraday_strings::EN.decode_card_transaction] {
+        assert!(
+            texts.iter().any(|t| t.contains(want)),
+            "Decode does not show {want:?}: {texts:?}"
+        );
+    }
 }
 
 fn files_press_visit(is: impl Fn(&faraday_stick_visit::Press) -> bool) -> impl Fn(&Press) -> bool {

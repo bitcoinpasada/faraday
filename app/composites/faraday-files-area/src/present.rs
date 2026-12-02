@@ -133,10 +133,17 @@ fn face<'s>(state: &State, view: &View<'s>, file: &FileView) -> Face<'s, Press> 
 /// What `present` works out for the page the frame's navigation shows.
 pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
     match page {
-        // A stick in is the visit (`main`'s one Files page): what it holds beside what waits for it.
-        Page::Files if !view.facts.sticks.listed.is_empty() => Body::Visit(Box::new(
-            <faraday_stick_visit::StickVisit as Present>::present(&state.stick_visit, view, show),
-        )),
+        // A stick in is the visit (`main`'s one Files page): what it holds beside what waits for
+        // it; one attached and not listed is the visit's line that it cannot be read.
+        Page::Files if !view.facts.sticks.listed.is_empty() || view.facts.sticks.attached => {
+            Body::Visit(Box::new(
+                <faraday_stick_visit::StickVisit as Present>::present(
+                    &state.stick_visit,
+                    view,
+                    show,
+                ),
+            ))
+        }
         Page::Files => {
             let mut sections = Vec::new();
             let found = crate::panel::rows(view);

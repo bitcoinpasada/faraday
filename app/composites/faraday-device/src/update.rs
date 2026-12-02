@@ -221,6 +221,9 @@ impl Feature for Device {
                 }
                 None => Effects::none(),
             },
+            Msg::Camera(on) => Effects::none()
+                .out(Out::Camera(on))
+                .then(Msg::Files(faraday_files_area::Msg::camera(on))),
             Msg::Secrets(m) => secrets(state, m, cx),
             Msg::SecretsLeft => {
                 <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
@@ -500,7 +503,7 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Open(page) => Route::Up(Out::Open(Page::Keys(page))),
         K::Leave(ending) => Route::Up(Out::Leave(ending)),
         K::Scan(scan) => Route::To(Msg::AreaAsked(Area::Keys, Ask::Scan(scan))),
-        K::Camera(on) => Route::Up(Out::Camera(on)),
+        K::Camera(on) => Route::To(Msg::Camera(on)),
         K::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Keys, Ask::Reveal(gate))),
         K::Sample(sample) => Route::Up(Out::Sample(sample)),
         K::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
@@ -635,7 +638,8 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         F::Scan(scan) => Route::To(Msg::AreaAsked(Area::Files, Ask::Scan(scan))),
         F::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Files, Ask::Reveal(gate))),
         // A file's offer opens the feature that takes the file; an offer of a feature not built
-        // here is not drawn (`Offer::routed`), so none is dropped by this arm but a stale one.
+        // here is drawn neither in a file's menu nor on the Found panel (`Offer::routed`), so none
+        // is dropped by this arm but a stale one.
         F::Open(offer) => Route::To(Msg::Offered(offer)),
         // The stick visit's outs: a stick that came in shows the Files page; one that came in
         // while a lock would lose something shows the Lock sheet (`main`'s
@@ -661,7 +665,7 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
 }
 
 /// The page and the message that give a file's offer to its feature, for the offers a feature
-/// built here takes (`Offer::routed`). Decode opens its page and is given the file; Check an address and Read a wallet file open their page and choose the file on
+/// built here takes (`Offer::routed`). Decode and Check a signer open their page and are given the file; Check an address and Read a wallet file open their page and choose the file on
 /// it. `None` for an offer no feature takes yet.
 pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Page>, Msg)> {
     use faraday_files_area::Offer as O;
@@ -669,6 +673,10 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         O::Decode(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::Decode)),
             Msg::Signing(faraday_signing_area::Msg::decode_file(id, false)),
+        )),
+        O::CheckSigner(id) => Some((
+            Some(Page::Signing(faraday_signing_area::Page::SignerCheck)),
+            Msg::Signing(faraday_signing_area::Msg::decode_file(id, true)),
         )),
         O::CheckAddress(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::CheckAddress)),
@@ -678,10 +686,8 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             Some(Page::Wallets(faraday_wallets_area::Page::CoreWallet)),
             Msg::Wallets(faraday_wallets_area::Msg::read_wallet_file(id)),
         )),
-        // Check a signer and Load the wallet are not built (the signer check; the wallet's public
-        // files): their offers are not drawn.
-        O::CheckSigner(_)
-        | O::LoadWallet(_)
+        // Load the wallet is not built (the wallet's public files): its offer is not drawn.
+        O::LoadWallet(_)
         | O::SpendFromBackup(_)
         | O::UseKey(_)
         | O::LoadKey(_)
@@ -703,7 +709,7 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
 /// area that asked.
 pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
     match out {
-        faraday_scan::Out::Camera(on) => Route::Up(Out::Camera(on)),
+        faraday_scan::Out::Camera(on) => Route::To(Msg::Camera(on)),
         faraday_scan::Out::Read(text) => Route::To(Msg::Scanned(text)),
         // A whole code that is no UTF-8 and a way over from the read card have no area to take
         // them yet: nothing here answers them.
