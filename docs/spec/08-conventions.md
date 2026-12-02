@@ -101,14 +101,15 @@ The document this points to is section 01 (and, once built, the Reference it bec
 `main` holds the flow container, the menu page container, the pane container, the session pane,
 the ways-in component and the passphrase field by `lint-components`' counted patterns, which
 find hand-made copies in `faraday-core`. On `next` each is a kit template, a kit organism or an
-application part, and a page has nothing else to draw with:
+application part, and a page only declares (section 04 K22); `lint-layers` carries `main`'s
+patterns as the checks section 01 K8 names:
 
 | Part | `main`'s rule | `next`'s rule | Held by |
 |---|---|---|---|
-| Step flows | draw on the flow container (`docs/FLOW-CONTAINER.md`) | draw on the step-flow template | section 01 K6, K8 |
-| Menu pages | draw on the menu page container (`docs/MENU-PAGE.md`) | draw on the menu-page template | K6, K8 |
-| Panes | only `screens/hub_layout/` places them and times a change of page | only the pane-container template places them and times a change of page | K6, K8 |
-| What the session holds | drawn only by `screens/session_pane/` | drawn only by the session pane organism | K8 |
+| Step flows | draw on the flow container (`docs/FLOW-CONTAINER.md`) | draw on the step-flow template | section 04 K22; 01 K8's check of a flow's own layout |
+| Menu pages | draw on the menu page container (`docs/MENU-PAGE.md`) | draw on the menu-page template | K22; K8's check of a menu page's own grid |
+| Panes | only `screens/hub_layout/` places them and times a change of page | only the pane-container template places them and times a change of page | K22; K8's checks of a pane's own place and a page's own timing |
+| What the session holds | drawn only by `screens/session_pane/` | drawn only by the session pane organism, presented by the session owner and filled by the product frame | K22; K8's checks of session pane rows and pick rows |
 | A way in to a key | drawn by `ways_in` | drawn by the ways-in organism, its state the ways-in part | K8; A2 |
 | A typed passphrase | held and filtered only by `pass_field` | held and filtered only by the passphrase field part | A3 in `lint-layers` |
 | A key form | a row of `faraday-forms` and of `docs/KEY-FORMS.md` | unchanged | the impact pair `keys.forms-registry` |

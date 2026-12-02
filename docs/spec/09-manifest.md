@@ -447,12 +447,13 @@ the organisms' re-exports (K7).
 | `stages` | `Present`, `Page` (04 §2) |
 | `screen` | `ScreenModel`, `Drawn`, `draw` (04 §4) |
 | `flow` | `ShowFlow`, `FlowPress`, the blanket `Present` and `Page` for every `ShowFlow`, `fill` (04 §5) |
-| `help` | `offer`, `line`, `busy`, `pass_model`, `refused` (04 §2; `Refused::drawn` to the kit's `Drawn`) |
+| `help` | `offer`, `line`, `busy`, `pass_model`, `refused` (04 §2; `Refused::drawn` to the kit's `Drawn`); `busy` is the fill's and the product frame's alone, refused elsewhere by `disallowed-methods` (04 V27) |
 | `lock_read` | `Wiped`, `keys_and_wallets`, `seal_waits`: what a lock keeps and wipes, worded once for the Lock card and the Power sheet from the vaults' read (03 §7, `KeptIn`) |
 
 ```rust
 pub fn offer<P: Pressed, F: Feature>(state: &F::State, msg: &F::Msg, press: P, view: &View<'_>) -> Offered<P>;
 pub fn line<'s>(l: &'s Line) -> Shown<'s>;
+/// Called only by the step-flow fill and the product frame (04 V27).
 pub fn busy<'s>(running: &[Running], kind: JobKind, show: &Show<'s>) -> Option<BusyModel<'s>>;
 pub fn pass_model<'s, A: Pressed>(v: faraday_pass_field::Read<'s>, to: fn(PassPress) -> A) -> PassModel<'s, A>;
 

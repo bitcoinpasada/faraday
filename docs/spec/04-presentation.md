@@ -53,7 +53,8 @@ application crate between them.
 
 **Decision: a presentation kernel crate (`layer = "app"`, `role = "present"`) holds `Present`,
 `Page`, `Drawn`, `ScreenModel`, `ShowFlow`, `FlowPress` and the step-flow fill (§4, §5), and
-the helpers every `present` shares (`offer`, `line`, `busy`).** It depends on the kernel, the
+the helpers every `present` shares (`offer`, `line`), and `busy`, which only the fill and the
+product frame call (V27).** It depends on the kernel, the
 port, the domain and the kit (its templates and organisms, and the atoms' `Pressed`, `Ui`,
 `Shown`, `Offered` and `Laid`); it never depends on a feature, the runtime, an adapter or a root.
 Every feature crate and every product crate depends on it. The runtime does not: it calls
@@ -856,7 +857,7 @@ pub enum Block<'s, A> {
     Heading(Shown<'s>),
     Para(FlowText<'s>),                 // bold and plain runs
     Fact { label: Shown<'s>, value: Shown<'s>, mono: bool },
-    Rows(Vec<RowModel<'s, A>>),         // list items: icon, headline, line, tags, chevron, press
+    Rows { rows: Vec<RowModel<'s, A>>, empty: EmptyModel<'s, A> }, // list items: icon, headline, line, tags, chevron, press; `empty` required (K21)
     Choose(ChoiceModel<'s, A>),         // one or several of a list; segmented
     Appearance(AppearanceModel<'s, A>), // Settings' Theme chips, Mode and Contrast rows
     Segmented(TextSizeModel<'s, A>),    // one labelled row of segmented choices; `dim` draws it dimmed, taking no press
@@ -869,10 +870,14 @@ pub enum Block<'s, A> {
     Address(Shown<'s>),
     Buttons(Vec<ButtonModel<'s, A>>),
     Hold(HoldModel<'s, A>),
-    Busy(BusyModel<'s>),
+    Refused(Shown<'s>),                 // a field's refusal, in the error role (§12.6)
     Caution(Shown<'s>),
     Part(Organism<'s, A>),              // a bespoke organism (09 §3.3)
 }
+
+/// In the kit's organisms. A list's empty state (DESIGN §4.14): its line and the ways that start
+/// the list (K21).
+pub struct EmptyModel<'s, A> { pub line: Shown<'s>, pub ways: Vec<ButtonModel<'s, A>> }
 
 /// In the kit's atoms (`button`).
 pub struct ButtonModel<'s, A> { pub label: Shown<'s>, pub style: Style, pub offered: Offered<A> }
@@ -915,14 +920,16 @@ template says where (K8).
   drawing, which would put atoms in a root.
 - **The pane container** (`docs/HUB-LAYOUT.md` on `main`, `features/pane-container.md`): a model
   of `Panes { left, tile, stacks, narrow }` as on `main`, the left pane's content (the session
-  pane's model in its mode, or a pane the page gives), the tile's content and the guide's pane.
+  pane in the mode the page names, filled by the product frame, or a pane's `Content` the page
+  gives and the template draws), the tile's content and the guide's pane.
   It owns where the pair stands, the stack under This session's card, the level ends, the
   dividers and the time of a change of page under the Motion and Speed settings. It reports
   `Laid::Placed` where the model asks (§7.3).
   Built (`panes.rs`): every tile rule (card, fill, detail, equal), the pane at the right of the card, Guide's pane's place and room, the stack under This session's card, the level ends, `pair_card` (drawn to the foot measured this frame, so no kept foot), the dividers, `Laid::Placed` and `turn_at`, the turn's progress from the frame's time; the page gives its own pane, the row details, Guide's pane, `on_placed` and the tile's scroll in `Parts`, not in `Panes`.
+  **Open:** `Parts` takes from the page its own pane and Guide's pane as closures, and the row details and the glide, which the table in §12.6 gives the page no part in; each breaks K22 until the template draws them from a model (Questions).
   Built (`session_pane.rs`): the groups, the Waiting band, rows with a vault's mark and Save, the pane in a page's mode, the scan in the pane and `draw_pick`; the small panel's tinted box is not.
   Built (`snackbar.rs`): the close action and `draw_timed`, which rises on the store's `Motion::Shown` and fades over the last `MOTION_SHORT4` of the note's time the runtime counts.
-  Built (`screen.rs`, `screen/selftest.rs`, `menu_page.rs`): the notices that stay (`snackbar::draw_held`, the first at the window's foot and the rest above it, the note above them), the wide window's keyboard button, the held frame (no side, top bar or navigation bar, the page the whole window, the holder's way back), the failed self-test frame, the pills' room in the bar taken by the frame itself (`draw_top_less`), the page's own left pane through the menu page (`MenuPageModel::own`) and a typed search on a wide page with no pane standing alone (`draw_alone`). Not built: `drop_edge` (Demo's drop target).
+  Built (`screen.rs`, `screen/selftest.rs`, `menu_page.rs`): the notices that stay (`snackbar::draw_held`, the first at the window's foot and the rest above it, the note above them), the wide window's keyboard button, the held frame (no side, top bar or navigation bar, the page the whole window, the holder's way back), the failed self-test frame, the pills' room in the bar taken by the frame itself (`draw_top_less`), the page's own left pane through the menu page (`MenuPageModel::own`, a closure, which breaks K22 as `Parts`' do above) and a typed search on a wide page with no pane standing alone (`draw_alone`). Not built: `drop_edge` (Demo's drop target).
 - **The step-flow template** (`docs/FLOW-CONTAINER.md` on `main`, `features/flow-container.md`):
   `FlowModel` (§5). It owns the card's place, a tall card's scroll, the step heading, the fade
   through (`STEP_MS`, a token), Your choices as the pane on the wide layout and as the bar's button
@@ -1013,6 +1020,26 @@ Built (`nav.rs`, `menu.rs`, `screen.rs`): `TopBarModel::tools` and `more`, the �
 
 ### 12.6 Behaviours many screens share, and their one owner
 
+A screen is a page, a flow or a sheet. The kit's words are atomic design's (§12.1):
+**components** (atoms, molecules and organisms) say what a thing looks like; **templates** (the
+screen, the pane container, the step-flow and the menu page, §12.4) say where things go and what
+fills them. As much as can be is a reusable component, and no one screen draws anything of its
+own: a drawing only one screen needs is still an organism with a model (§12.3).
+
+- **Rule K22.** A screen declares; templates place and fill; components draw. A page or flow
+  gives only its declaration: its model, its `Panes` (§12.4) and the session pane's mode
+  (`Left::Session(mode)`). It never builds a session row, a destination badge, a way on
+  (Continue), a busy line, an empty line or a pane's place, and every part it shows is a model a
+  template or a component draws. The fill is on the application's side and handed to the
+  template, since the kit names no application type (01 K3): the presentation kernel's step-flow
+  fill (§5) fills a flow's model, and the product frame (06 §4.4) calls each owner's `present`,
+  the session owner's for the session pane and its own for the destination badges, the pane's
+  glide, the busy lines and the notices that stay. A part counts as owned only where a new screen
+  could not get it wrong: an owner held by review alone, or by "there is nothing else to draw
+  with", does not count. Held by the models' types (a model has no field for what its owner
+  fills), by each holder in the table below, and by `lint-layers`' checks that carry `main`'s
+  `lint-components` patterns (01 K8).
+
 A behaviour many screens share is one that two or more pages, flows or sheets show the same way:
 a step's way on, a refused press's reason, a busy line, Back over a sheet, the field typing goes
 to, a list with nothing in it. Each has exactly one owner, which draws it or decides it for every
@@ -1046,7 +1073,7 @@ is built and finds none on a screen the walk does not reach.
 | What leaving a flow drops | the runner, at `Notice::Left` | `StepFlow::left`, required | the compiler | no |
 | A flow's busy line (§12.6.3) | the fill | `StepFlow::JOBS`, `running()` | `Block::Busy` is not a block of the content organism | no |
 | A step's width and wide content (LAYOUT §14, F114) | the step-flow template | `width(step)`, and whether any step is wide | V9; the template alone places the card | no |
-| A step's raised card (F331; F39's flat steps give way, F339) | the step-flow template | nothing | K8 | yes |
+| A step's raised card (F331; F39's flat steps give way, F339) | the step-flow template | nothing | `card` is a `Content` (§5), which has no surface block; `lint-layers` refuses a flow's own layout (01 K8) | yes |
 | The scroll of a step's card and of Your choices | the step-flow template, keyed by the page's anchor and the step | nothing | K10 | keyed by the step alone |
 | A refused press's reason (§12.6.2) | `route` and the runner give it; the runtime keeps it; the product frame words it; the template of the layer pressed draws it at its foot | the refusal from `refuses` or `forward` | `Offered` (V11); no block draws a refusal of a press | no |
 | A field's refusal | the content organism: `FieldModel::error`, `Block::Refused` | the refusal of the value | only these draw in the error role; `Block::Heading` takes no role | no |
@@ -1059,7 +1086,7 @@ is built and finds none on a screen the walk does not reach.
 | Holds (§12.6.8) | the hold atom and the runtime | a press marked `#[held]` | the runtime drops a held press that no completed hold sent | the hold; not the mark |
 | Reveals: asked, cleared, shown, hidden | the kernel's reveal part | `Out::Reveal` through the part | `lint-layers` refuses a feature matching `Cleared` outside the part | no |
 | The empty state of a list (DESIGN §4.14) | the content organism's list block | its `empty` line and ways, required | the type | no |
-| The segmented choice, tags and pills (F332) | the kit's atoms | `Block::Segmented` for two to five choices that fit | the outlined pill with no press is removed (a fact is a tag); review | the atoms |
+| The segmented choice, tags and pills (F332) | the kit's atoms | `Block::Segmented` for two to five choices that fit | the outlined pill with no press is removed (a fact is a tag); the segmented choice is not yet held against a `Choose` of two to five (Questions, K22) | the atoms |
 | Fingerprints and amounts (DESIGN §4.4, §4.5) | the kit's atoms: `fp_text`, `btc`, beside `grouped` and `short` | the value | `lint-layers` counts a feature's own formatting of either, a ratchet | no |
 | A passphrase field, a list of key forms, a way in (KEYS §2, KEY-FORMS) | the pass-field part, the forms registry, the ways-in organism | the field's place; the forms asked for | `lint-layers`: main's component rules (a passphrase outside the part, a hand list of two or more forms, a way-in row outside the organism) | the parts; not the rules |
 | The panes a page has, one supporting pane at a time | the pane container | a declaration of which panes and how they stand | the pane arithmetic is the template's own (`pub(crate)`), and `lint-layers` refuses it outside | Home, Tools and Check |
@@ -1331,6 +1358,7 @@ How `main`'s cases land (inventory file in brackets):
 | V30, K20 | keys go to the focused field; the keyboard is the screen template's | `lint-layers`; a product test |
 | V31 | a held press only from a completed hold | `#[derive(Pressed)]`; the runtime; a runtime test |
 | K21 | every list has its empty state | the type |
+| K22 | a screen declares; templates place and fill; components draw | the models' types; each row's holder in §12.6; `lint-layers`' checks from `main`'s `lint-components` (01 K8) |
 | K17 | the ⋮ at the bar's end; tools go into its menu by `goes` where they do not fit | the model's types; kit tests of the top app bar |
 | K18 | the open ⋮ menu is the lowest sheet, drawn by the screen template as a sheet | the screen template's tests; the screens check (07 §5.3) |
 
@@ -1343,3 +1371,16 @@ How `main`'s cases land (inventory file in brackets):
   drawn presses at both sizes (V25, V28), a runtime test that a held press from a tap or a key is
   dropped (V31), the screens check seeing a sheet go at Back while the page stays (V29), and a
   product test that types on the Pi's panel by drawn keys (K20).
+- K22 (a screen declares; templates place and fill; components draw), what the templates still
+  take from a page: which model replaces the closures `Left::Own`, `OwnFn` (`MenuPageModel::own`)
+  and `GuidePane` (perhaps `Content`), and how `Parts` loses the row details and the glide
+  (§12.4).
+- K22: whether `Panes` becomes required of every page (`main` had a `Panes` for each pane page,
+  none for Home or Settings).
+- K22: whether `Page::draw` stays per screen at all, or becomes one template call made for every
+  page.
+- K22: the small panel's one-column Home box, which `main` draws through its own rows
+  (`compact_rows`): a mode of the session pane organism, or a template's.
+- K22: what holds the segmented choice (F332) against a `Choose` of two to five options that fit,
+  now held by review alone (§12.6's table): the content organism drawing such a `Choose` as
+  segmented itself, or a `lint-layers` check.

@@ -417,20 +417,25 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
 - **Rule K8.** Step flows draw on the step-flow template, menu pages on the menu-page template,
   and a page's panes are placed only by the pane container (inventory `features/flow-container.md`,
   `features/menu-pages.md`, `features/pane-container.md`). What the session holds is drawn only
-  by the session pane organism (`features/session-pane.md`). Held by K6 (there is nothing else to
-  draw them with), by the templates' and organisms' own signatures, and by `lint-layers`, which
-  counts two kinds apart, each its own ratchet to zero: "not template-owned" (a screen calls the
-  `panes` placing functions, draws a menu page's content by hand beside `page_span`, builds session
-  rows or a `SessionPaneModel`, iterates the session for rows in a flow's `present`, or builds a
-  `FlowPress::Forward` button) and "missing component" (a page calls a `ui` drawing method other than
-  `within`). The ceilings are in `tools/lint-layers-k8.json`; the lint fails when a count rises and
-  says so when one falls, and the ceiling is lowered in that change.
+  by the session pane organism (`features/session-pane.md`). The rule is section 04's K22 (a screen
+  declares; templates place and fill; components draw), stated there once. Held by K6 (there is
+  nothing else to draw them with), by the templates' and organisms' own signatures, and by
+  `lint-layers`, which counts two kinds apart, each its own ratchet to zero: "not template-owned" (a
+  screen calls the `panes` placing functions, draws a menu page's content by hand beside
+  `page_span`, builds session rows or a `SessionPaneModel`, iterates the session for rows in a
+  flow's `present`, or builds a `FlowPress::Forward` button) and "missing component" (a page calls a
+  `ui` drawing method other than `within`). The ceilings are in `tools/lint-layers-k8.json`; the
+  lint fails when a count rises and says so when one falls, and the ceiling is lowered in that
+  change. K6 alone does not hold K22, since a template still takes a page's closures and options
+  (04 §12.4, **Open**).
 
 ### 6.5 Kit models
 
 An organism or template that shows structured content takes a model the kit defines: the session
 pane takes a `SessionPaneModel<'s, A>` of rows, each a label, a value, an icon and the action its
-press returns. A feature's `present` fills it; its `page` passes it.
+press returns. A page names only the session pane's mode (`Left::Session(mode)`), never its model:
+the session owner presents the pane and the product frame fills it (section 04 §12.6's row, 06
+§4.4), by 04 K22.
 
 Every text a kit model holds is a `Shown<'s>`, a kit atoms type whose variants are private
 (section 04 §11). `Shown::plain` takes only a `&'s Text` or a `&'static str`; `Shown::secret`
