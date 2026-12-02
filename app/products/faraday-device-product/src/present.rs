@@ -7,7 +7,9 @@ use faraday_organisms::nav::{
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_present::{Present, ScreenModel, offer};
-use faraday_templates::screen::{BarSearch, FrameModel, Nav, Notice, SIDEBAR_W, Side, nav_of};
+use faraday_templates::screen::{
+    BarSearch, FrameModel, Keyboard, Nav, Notice, SIDEBAR_W, Side, nav_of,
+};
 
 use crate::{App, AppPress, Body, DeviceApp, Msg, Over, Page, Press, Refusal};
 
@@ -182,11 +184,16 @@ fn ways<'s>(
         icon: Some(icon),
     };
     WaysModel {
-        pills: vec![
-            button(Icon::Flag, s.home_ways_new_short, H::Make),
-            button(Icon::Wallet, s.home_ways_restore_short, H::Restore),
-            button(Icon::Sign, s.home_ways_spend_short, H::SpendBackup),
-        ],
+        pills: [
+            Some(button(Icon::Flag, s.home_ways_new_short, H::Make)),
+            Some(button(Icon::Wallet, s.home_ways_restore_short, H::Restore)),
+            // A way whose page is not wired is not drawn (`faraday_kernel::wired`).
+            faraday_kernel::wired::SPEND_BACKUP
+                .then(|| button(Icon::Sign, s.home_ways_spend_short, H::SpendBackup)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
         start: ButtonModel {
             label: Shown::plain(s.home_ways_start),
             style: Style::Filled,
@@ -249,6 +256,27 @@ fn more<'s>(
 
 /// The navigation, the top app bar and, on the wide layout, the bar's search (06 §4.4). Home's
 /// model holds the page's search row only, so the bar's is built here from the same state.
+/// The on-screen keyboard's Shift and symbol layer, as presses of the app.
+fn osk_keys(app: &DeviceApp) -> faraday_organisms::keyboard::Keys {
+    let (shift, symbols) = app.osk_layers();
+    faraday_organisms::keyboard::Keys {
+        shift,
+        symbols,
+        ..Default::default()
+    }
+}
+
+/// The press of a keyboard key that is not typing: Shift and the symbol layer each their own.
+/// The keyboard sends this only for those two (Show and Hide press nothing on a field's
+/// keyboard, and the typing keys are the field's route), so any other is Shift's.
+fn osk_press(press: faraday_organisms::keyboard::OskPress) -> Press {
+    use faraday_organisms::keyboard::OskPress;
+    Press::App(match press {
+        OskPress::Symbols => AppPress::Symbols,
+        _ => AppPress::Shift,
+    })
+}
+
 fn frame_model<'s>(app: &'s DeviceApp, view: &View<'s>, show: &Show<'s>) -> FrameModel<'s, Press> {
     let s = show.strings();
     let shown = app.frame().nav().shown();
@@ -378,7 +406,11 @@ fn frame_model<'s>(app: &'s DeviceApp, view: &View<'s>, show: &Show<'s>) -> Fram
         busy: None,
         search,
         side,
-        keyboard: None,
+        keyboard: Some(Keyboard::for_fields(
+            Shown::plain(s.app_done),
+            osk_keys(app),
+            osk_press,
+        )),
         pills: None,
         tip: None,
         // The keyboards held back, named until a key is typed on a keyboard or the × is pressed.

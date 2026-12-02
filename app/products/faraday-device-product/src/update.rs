@@ -61,6 +61,14 @@ impl Feature for App {
                 let left = state.parts().1.nav_mut().forward();
                 left_settings(left, state)
             }
+            Msg::Press(AppPress::Shift) => {
+                state.toggle_shift();
+                Effects::none()
+            }
+            Msg::Press(AppPress::Symbols) => {
+                state.toggle_symbols();
+                Effects::none()
+            }
             Msg::Press(AppPress::More) => {
                 cover(state.parts().1, Some(FrameSheet::Menu));
                 hide_under(Some(FrameSheet::Menu))

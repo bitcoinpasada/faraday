@@ -41,11 +41,14 @@ pub mod ui;
 pub use faraday_atoms_derive::Pressed;
 pub use faraday_draw::icons::Icon;
 pub use faraday_port::values::Anchor;
+pub use faraday_port::values::{Key, KeyBy, Typed};
 pub use faraday_tokens::{TextSize, Theme};
 
 pub use button::{Look, Style};
+pub use field::{KeyFn, KeyKind};
 pub use focus::step as focus_step;
-pub use frame_out::{FrameOut, Laid, Placement};
+pub use focus::typing_field;
+pub use frame_out::{FrameOut, Keyed, Laid, Placement};
 pub use hits::{Hit, Plain, PressMark, Ring, Shape, Unpressed, hit_at};
 pub use icon_button::{TipAnchor, TipKind};
 pub use keeps::{KeptFrost, KeptRows, MadeFrost, MadeRows};

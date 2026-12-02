@@ -54,6 +54,8 @@ impl Feature for Home {
 
     fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
+            // The session answers a press on its pane's rows with nothing (04 §12.4).
+            Msg::Press(Press::Session(_)) => Effects::none(),
             Msg::Press(Press::Focus) => {
                 state.focus();
                 search(state)

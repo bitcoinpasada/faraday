@@ -1,3 +1,5 @@
+use faraday_organisms::session_pane::SessionPaneModel;
+use faraday_present::SessionPress;
 use faraday_templates::menu_page::MenuPageModel;
 
 use crate::Press;
@@ -7,4 +9,11 @@ use crate::Press;
 /// guide words found.
 pub struct Model<'s> {
     pub(crate) page: MenuPageModel<'s, Press>,
+}
+
+impl<'s> Model<'s> {
+    /// The frame fills the session pane into the page, in the page's own press.
+    pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {
+        self.page.fill_session(pane.map(Press::Session));
+    }
 }

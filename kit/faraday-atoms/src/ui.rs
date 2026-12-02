@@ -143,6 +143,14 @@ pub struct Ui<'f, A: Pressed> {
     pub focus_box: Option<Rect>,
     /// The press that field is pressed with: tells one focused field from another.
     pub focus_action: Option<A>,
+    /// How a key typed in that field becomes a press (04 §12.6.7).
+    pub focus_keys: Option<crate::field::KeyFn<A>>,
+    /// The field the on-screen keyboard types into and its keys' indices in `hits`.
+    pub(crate) keyboard: Option<(A, core::ops::Range<usize>)>,
+    /// What the field typing went to in the frame before takes, when one was focused: the
+    /// runtime lends it, and the screen template raises the on-screen keyboard of that kind on
+    /// the small panel while it holds.
+    typing: Option<crate::field::KeyKind>,
     /// The last label a field drew: its top and the foot of the gap under it, units.
     pub(crate) label_at: Option<(f32, f32)>,
     /// Where this frame's floating action button stands, in the window's units (x, y, width,
@@ -242,6 +250,9 @@ impl<'f, A: Pressed> Ui<'f, A> {
             caret_foot: None,
             focus_box: None,
             focus_action: None,
+            focus_keys: None,
+            keyboard: None,
+            typing: None,
             label_at: None,
             primaries: 0,
             fab_at: None,
@@ -261,6 +272,58 @@ impl<'f, A: Pressed> Ui<'f, A> {
         }
     }
 
+    /// What the field typing went to in the frame before takes. The runtime's only.
+    pub fn set_typing(&mut self, typing: Option<crate::field::KeyKind>) {
+        self.typing = typing;
+    }
+
+    /// What the field typing went to in the frame before takes, when one was focused: the
+    /// screen template's, to raise the on-screen keyboard of that kind.
+    pub fn typing(&self) -> Option<crate::field::KeyKind> {
+        self.typing
+    }
+
+    /// The press a key of the field drawn focused makes, when one is focused and has a route.
+    pub fn focus_keys(&self) -> Option<&crate::field::KeyFn<A>> {
+        self.focus_keys.as_ref().filter(|k| k.routed())
+    }
+
+    /// The routed field of the top layer typing goes to in this frame (04 §12.6.7, decided by
+    /// [`crate::focus::typing_field`]): its press and how its keys become presses, what the
+    /// screen template fills the on-screen keyboard from.
+    pub fn typing_field(&self) -> Option<(A, crate::field::KeyFn<A>)> {
+        let drawn = self
+            .focus_action
+            .as_ref()
+            .filter(|_| self.focus_keys().is_some());
+        crate::focus::typing_field(
+            self.fields.iter().map(|f| (&f.action, Some(&f.keys))),
+            (&self.hits, &self.tab),
+            |p| self.is_focused(p),
+            drawn,
+        )
+        .map(|(press, keys)| (press.clone(), keys.clone()))
+    }
+
+    /// How many presses this frame has drawn so far: where the on-screen keyboard's keys begin.
+    pub fn hits_drawn(&self) -> usize {
+        self.hits.len()
+    }
+
+    /// The presses drawn since `from` are the on-screen keyboard's keys, typing into `field`:
+    /// the runtime presses that field before a tap on one of them where the page has not drawn
+    /// it focused, so the keys follow the focus ring (04 §12.6.7). The screen template's only.
+    pub fn keyboard_types_into(&mut self, field: A, from: usize) {
+        self.keyboard = Some((field, from..self.hits.len()));
+    }
+
+    /// A grid of cells that is a typed field of its own marks itself the field typing goes to:
+    /// the press that places its caret, and how its keys become presses.
+    pub fn typing_here(&mut self, action: A, keys: crate::field::KeyFn<A>) {
+        self.focus_action = Some(action);
+        self.focus_keys = Some(keys);
+    }
+
     /// The frosted pages the runtime kept, for the sheets over them to put back (K16). The
     /// runtime's only.
     pub fn set_kept(&mut self, kept: &'f [crate::keeps::KeptFrost<'f>]) {
@@ -277,6 +340,20 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// The runtime's only.
     pub fn finish(self) -> FrameOut<A> {
         let typed = self.fields.iter().map(|f| f.action.clone()).collect();
+        let keyed = self
+            .fields
+            .iter()
+            .filter(|f| f.keys.routed())
+            .map(|f| crate::frame_out::Keyed {
+                press: f.action.clone(),
+                keys: f.keys.clone(),
+                lines: f.band.is_some(),
+            })
+            .collect();
+        let drawn_focus = match (self.focus_action.clone(), &self.focus_keys) {
+            (Some(action), Some(keys)) if keys.routed() => Some(action),
+            _ => None,
+        };
         let ink = self.ink.then(|| Ink(self.c.ink().to_vec()));
         FrameOut {
             hits: self.hits,
@@ -289,6 +366,9 @@ impl<'f, A: Pressed> Ui<'f, A> {
             regions: self.regions,
             laid: self.laid,
             typed,
+            keyed,
+            drawn_focus,
+            keyboard: self.keyboard,
             tips: self.tips,
             holds: self.keeps.holds,
             held: self.keeps.held,
@@ -382,6 +462,9 @@ impl<'f, A: Pressed> Ui<'f, A> {
             caret_foot: None,
             focus_box: None,
             focus_action: None,
+            focus_keys: None,
+            keyboard: None,
+            typing: None,
             label_at: None,
             primaries: 0,
             fab_at: None,
@@ -415,6 +498,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             caret_foot,
             focus_box,
             focus_action,
+            focus_keys,
             primaries,
             fab_at,
             tips,
@@ -434,6 +518,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.tab.extend(tab.into_iter().map(|i| base + i));
         self.regions.extend(regions);
         self.fields.extend(fields.into_iter().map(|f| FieldAt {
+            keys: f.keys.lifted(lift),
             action: lift(f.action),
             first: f.first,
             edges: f.edges,
@@ -450,6 +535,9 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.caret_foot = caret_foot.or(self.caret_foot);
         self.focus_box = focus_box.or(self.focus_box);
         self.focus_action = focus_action.map(lift).or_else(|| self.focus_action.take());
+        self.focus_keys = focus_keys
+            .map(|k| k.lifted(lift))
+            .or_else(|| self.focus_keys.take());
         self.primaries += primaries;
         self.fab_at = fab_at.or(self.fab_at);
         self.tips

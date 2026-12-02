@@ -263,7 +263,7 @@ impl WordCheck {
                 } else {
                     key
                 };
-                let _ = pass::update(p, pass::Msg::Key(key, pass::By::Screen), cx);
+                let _ = pass::update(p, pass::Msg::Key(key, pass::By::Hardware), cx);
                 match p.last() {
                     pass::Last::Typed => self.error = None,
                     pass::Last::Refused(_) => {

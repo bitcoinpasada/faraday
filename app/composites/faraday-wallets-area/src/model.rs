@@ -1,3 +1,6 @@
+use faraday_organisms::session_pane::SessionPaneModel;
+use faraday_present::SessionPress;
+
 /// The page under the sheets: one variant per page.
 pub enum Body<'s> {
     WalletsStart(faraday_wallets::Model<'s>),
@@ -17,4 +20,14 @@ pub enum Body<'s> {
 /// The sheets over a page.
 pub enum Over<'s> {
     Seeds(faraday_seeds::Model<'s>),
+}
+
+impl<'s> Body<'s> {
+    /// The frame fills the session pane into Wallets and its start page; a flow's page has its
+    /// own panes.
+    pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {
+        if let Body::WalletsStart(m) | Body::Wallets(m) = self {
+            m.fill_session(pane);
+        }
+    }
 }

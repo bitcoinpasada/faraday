@@ -1,7 +1,7 @@
 use faraday_kernel::session::NotKept;
 use faraday_kernel::{Ending, FlowMsg, KeyId, Message, ScanFor, Ticket};
 use faraday_pass_field as pass;
-use faraday_port::event::Key;
+use faraday_port::event::Typed;
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 use faraday_ways_in as ways;
@@ -12,14 +12,26 @@ use crate::{Page, Step};
 /// What the feature's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
 
+/// The page's typed fields, each with its own route for the keys typed in it (04 §12.6.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    /// The words typed.
+    Words,
+    /// The passphrase pair: the box `pass_field` has focused, which a press on a box moves.
+    Pass,
+    /// The path typed.
+    Path,
+}
+
 /// The flow's own messages: presses on a card, typed keys, and how the flow is opened and
 /// answered.
 #[derive(Message)]
 pub enum Own {
     Press(Press),
-    /// A key typed: a word, a passphrase or the path. A secret, so withheld.
+    /// A key typed in one of the page's fields: a word, a passphrase or the path. A secret, so
+    /// withheld.
     #[withheld]
-    Key(Key),
+    Key(Field, Typed),
     /// Open the flow: My seed makes my wallet, or its Check a multisig setup form; `on_keys` when
     /// the words are typed on an on-screen keyboard.
     Begin {
@@ -49,7 +61,11 @@ pub enum Own {
 
 impl From<Press> for Own {
     fn from(press: Press) -> Own {
-        Own::Press(press)
+        match press {
+            // A typed key can be a secret: it becomes the withheld message.
+            Press::Key(field, typed) => Own::Key(field, typed),
+            press => Own::Press(press),
+        }
     }
 }
 
@@ -97,6 +113,11 @@ pub enum Press {
     Other,
     /// The path field takes the keys.
     PathField,
+    /// The words typed take the keys: a press on the grid focuses it.
+    WordsField,
+    /// A key typed in a field of this page, from the route the runtime sends keys through
+    /// (04 §12.6.7): each field declares its own.
+    Key(Field, Typed),
     /// The script of another path, by its place in the list.
     Script(u8),
     /// Use the path typed.

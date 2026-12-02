@@ -64,6 +64,9 @@ pub enum Out {
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A row of the session pane, which the frame filled in: the session answers none, and so
+    /// does the page.
+    Session(faraday_present::SessionPress),
     /// Make a new wallet.
     Make,
     /// Open a wallet's card on the Wallets page.

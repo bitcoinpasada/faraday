@@ -41,7 +41,11 @@ impl Msg {
             AppPress::Lock => Msg::Device(faraday_device::Msg::Power(faraday_power::Msg::Lock {
                 asks_first: true,
             })),
-            AppPress::More | AppPress::Back | AppPress::Forward => Msg::Press(press),
+            AppPress::More
+            | AppPress::Back
+            | AppPress::Forward
+            | AppPress::Shift
+            | AppPress::Symbols => Msg::Press(press),
         }
     }
 }
@@ -60,6 +64,10 @@ pub enum AppPress {
     More,
     Back,
     Forward,
+    /// The on-screen keyboard's Shift: the next letter is a capital.
+    Shift,
+    /// The on-screen keyboard's symbol layer.
+    Symbols,
 }
 
 /// One variant per top state's press (`Root::Press`, 06 §4.2).

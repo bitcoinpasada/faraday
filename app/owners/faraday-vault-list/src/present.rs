@@ -247,6 +247,7 @@ fn create<'s>(
         )]));
     }
     blocks.push(Block::Field(FieldModel {
+        keys: faraday_organisms::KeyFn::root(),
         edit: None,
         label: Some(Shown::plain(s.vault_name)),
         text: Shown::made(form.name.clone()),

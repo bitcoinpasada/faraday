@@ -43,6 +43,9 @@ pub use faraday_kernel::Top as Out;
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A row of the session pane, which the frame filled in: the session answers none, and so
+    /// does the page.
+    Session(faraday_present::SessionPress),
     /// A mode picked on the sheet; the lock's own question follows (`main`'s `mode_act`).
     Mode(ModeAsked),
     /// A mode picked on Settings' Mode card: the Lock sheet asks at once (`Mode`, then

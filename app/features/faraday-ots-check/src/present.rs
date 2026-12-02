@@ -214,6 +214,7 @@ impl OtsCheck {
         let focused = self.typing == Some(f);
         vec![
             Block::Field(FieldModel {
+                keys: faraday_organisms::KeyFn::root(),
                 label: Some(Shown::plain(label)),
                 text: Shown::secret(read.window()),
                 focused,

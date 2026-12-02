@@ -392,6 +392,7 @@ impl Spend {
             ]));
         }
         blocks.push(Block::Field(FieldModel {
+            keys: faraday_organisms::KeyFn::root(),
             label: Some(Shown::plain(s.register_name)),
             text: Shown::made(Text::of(&ask.name)),
             focused: ask.typing,

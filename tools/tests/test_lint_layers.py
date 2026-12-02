@@ -452,6 +452,24 @@ class K8(Base):
             self.assertTrue(any(f"rule {k}:" in i[2] for i in items), f"{k}: {items}")
             self.assertIn(ll.K8_KIND[k], items[0][2])
 
+    def test_a_page_never_builds_the_session_pane(self):
+        """Invariant: A model literal of the session pane, or a pane's `holding` filled with groups, outside the session owner is refused as rule c; the session owner and a `holding()` with no groups are not.
+        Regression: A page builds its own session pane model beside the frame's, so the pane differs from page to page.
+        Owner: tool"""
+        for src in (
+            "fn f() { let _ = SessionPaneModel { heading: h }; }\n",
+            "fn f(p: P) { let _ = p.holding(groups); }\n",
+        ):
+            items, _ = self.k8({"src/present.rs": src})
+            self.assertTrue(any("rule c:" in i[2] for i in items), f"{src}: {items}")
+        items, _ = self.k8({"src/present.rs": "fn f(s: S) { s.check().holding(); }\nfn g(m: SessionPaneModel<'s, P>) {}\n"})
+        self.assertEqual(items, [])
+        crates = [self.KERNEL, app("faraday-session", "feature", deps=["faraday-kernel"], files={"src/present.rs": "fn f() { SessionPaneModel::empty(h, n, false).holding(g); }\n"})]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        _, items = ll.run(ws.meta, ws.root)
+        self.assertEqual([i for i in items if i[0] == "K8"], [])
+
     def test_clean_page_passes(self):
         """Invariant: A page that draws only through `ui.within` and a template passes.
         Regression: A rule matches a clean page.
@@ -469,6 +487,39 @@ class K8(Base):
         items, notes = self.k8(src, {"a": 2})
         self.assertEqual(items, [])
         self.assertTrue(any("lower it" in n for n in notes))
+
+
+class V30(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+
+    def v30(self, files, ceiling=None):
+        crates = [self.KERNEL, app("f", "feature", deps=["faraday-kernel"], files=files)]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.V30_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "V30"], ll.run.notes
+
+    def test_unrouted_field_ratchet(self):
+        """Invariant: A field built with `KeyFn::root()` counts against the ceiling: above it fails, at it passes, below it passes and says to lower it.
+        Regression: A new page leaves its keys to the root's per-page routing while the ceiling stands.
+        Owner: tool"""
+        src = {"src/present.rs": "fn f() { let _ = KeyFn::root(); }\n"}
+        self.assertTrue(self.v30(src, {"root": 0})[0])
+        self.assertEqual(self.v30(src, {"root": 1})[0], [])
+        items, notes = self.v30(src, {"root": 2})
+        self.assertEqual(items, [])
+        self.assertTrue(any("lower it" in n for n in notes))
+
+    def test_unrouted_passphrase_counts(self):
+        """Invariant: A passphrase drawn with `pass_model(` (no route) counts against the ceiling as `KeyFn::root()` does; `pass_model_keyed(` and the wrapper's own definition do not.
+        Regression: A new page drew a passphrase with the unkeyed wrapper, its keys left off the route, and the count stood still.
+        Owner: tool"""
+        src = {"src/present.rs": "fn pass_model() {}\nfn f() { let _ = pass_model(v, to); let _ = pass_model_keyed(v, to, k); }\n"}
+        self.assertEqual(self.v30(src, {"root": 1})[0], [])
+        self.assertTrue(self.v30(src, {"root": 0})[0])
 
 
 class K9(Base):

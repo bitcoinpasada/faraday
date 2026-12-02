@@ -929,10 +929,10 @@ template says where (K8).
   dividers and the time of a change of page under the Motion and Speed settings. It reports
   `Laid::Placed` where the model asks (§7.3).
   Built (`panes.rs`): every tile rule (card, fill, detail, equal), the pane at the right of the card, Guide's pane's place and room, the stack under This session's card, the level ends, `pair_card` (drawn to the foot measured this frame, so no kept foot), the dividers, `Laid::Placed` and `turn_at`, the turn's progress from the frame's time; the page gives its own pane, the row details, Guide's pane, `on_placed` and the tile's scroll in `Parts`, not in `Panes`.
-  **Open:** `Parts` takes from the page its own pane and Guide's pane as closures, and the row details and the glide, which the table in §12.6 gives the page no part in; each breaks K22 until the template draws them from a model (Questions).
+  **Open:** `Parts` takes from the page its own pane and Guide's pane as closures, and the row details, which the table in §12.6 gives the page no part in; each breaks K22 until the template draws them from a model (Questions).
   Built (`session_pane.rs`): the groups, the Waiting band, rows with a vault's mark and Save, the pane in a page's mode, the scan in the pane and `draw_pick`; the small panel's tinted box is not.
   Built (`snackbar.rs`): the close action and `draw_timed`, which rises on the store's `Motion::Shown` and fades over the last `MOTION_SHORT4` of the note's time the runtime counts.
-  Built (`screen.rs`, `screen/selftest.rs`, `menu_page.rs`): the notices that stay (`snackbar::draw_held`, the first at the window's foot and the rest above it, the note above them), the wide window's keyboard button, the held frame (no side, top bar or navigation bar, the page the whole window, the holder's way back), the failed self-test frame, the pills' room in the bar taken by the frame itself (`draw_top_less`), the page's own left pane through the menu page (`MenuPageModel::own`, a closure, which breaks K22 as `Parts`' do above) and a typed search on a wide page with no pane standing alone (`draw_alone`). Not built: `drop_edge` (Demo's drop target).
+  Built (`screen.rs`, `screen/selftest.rs`, `menu_page.rs`): the notices that stay (`snackbar::draw_held`, the first at the window's foot and the rest above it, the note above them), the wide window's keyboard button, the held frame (no side, top bar or navigation bar, the page the whole window, the holder's way back), the failed self-test frame, the pills' room in the bar taken by the frame itself (`draw_top_less`), the page's own left pane through the menu page (`MenuPageModel::own`, a closure, which breaks K22 as `Parts`' do above) (a typed search's results stand in the tile beside the page's pane: every menu page declares its panes). Not built: `drop_edge` (Demo's drop target).
 - **The step-flow template** (`docs/FLOW-CONTAINER.md` on `main`, `features/flow-container.md`):
   `FlowModel` (§5). It owns the card's place, a tall card's scroll, the step heading, the fade
   through (`STEP_MS`, a token), Your choices as the pane on the wide layout and as the bar's button
@@ -1081,7 +1081,7 @@ is built and finds none on a screen the walk does not reach.
 | A refused press's reason (§12.6.2) | `route` and the runner give it; the runtime keeps it; the product frame words it; the template of the layer pressed draws it at its foot | the refusal from `refuses` or `forward` | `Offered` (V11); no block draws a refusal of a press | no |
 | A field's refusal | the content organism: `FieldModel::error`, `Block::Refused` | the refusal of the value | only these draw in the error role; `Block::Heading` takes no role | no |
 | Notes and the stick's toasts | the runtime's queue, the product frame, the screen template's snackbar | `Fx::Note` | §10; V8 | the queue; not the frame's part |
-| A press not wired or a feature not built (§12.6.4) | the composite that routes the out; the catalog | nothing: the control is left out | `lint-layers` refuses `Route::Drop` of an out a press makes; `built::` gates `present`, `draw` and `go` | no |
+| A press not wired or a feature not built (§12.6.4) | the composite that routes the out; the catalog | nothing: the control is left out | `lint-layers` refuses `Route::Drop` of an out a press makes; `kernel::wired` gates `present`, `draw` and `go` | no |
 | Back and Escape over a sheet (§12.6.5) | the sheet organism and the screen template; the runtime | each sheet's and view's `close` | a sheet model has no constructor without `close` | the frame's sheets only |
 | The scroll of a page | the template that draws the page: flow, menu page, pane, screen | the page is a flow or a menu page (the plain pages become flows, FLOW-CONTAINER §8) | K8; `lint-layers` refuses `content::draw` in a page box a template did not give | no |
 | The field typing goes to, and the keys (§12.6.7) | the runtime's focus, the field atom, the root | `FieldModel::keys` | `lint-layers` refuses a match on `Key` in an app crate but the root's frame keys and the field parts | no |
@@ -1093,7 +1093,7 @@ is built and finds none on a screen the walk does not reach.
 | Fingerprints and amounts (DESIGN §4.4, §4.5) | the kit's atoms: `fp_text`, `btc`, beside `grouped` and `short` | the value | `lint-layers` counts a feature's own formatting of either, a ratchet | no |
 | A passphrase field, a list of key forms, a way in (KEYS §2, KEY-FORMS) | the pass-field part, the forms registry, the ways-in organism | the field's place; the forms asked for | `lint-layers` K9 (01 §6.4): a passphrase held or its field built outside the part, a hand list of two or more forms, a way-in row or model filled outside the part; ceilings per crate in `tools/lint-layers-k9.json` | the parts; not the rules |
 | The panes a page has, one supporting pane at a time | the pane container | a declaration of which panes and how they stand | the pane arithmetic is the template's own (`pub(crate)`), and `lint-layers` refuses it outside | Home, Tools and Check |
-| The session pane | the session owner presents it; the product frame fills it | nothing | `Left::Session` takes no model from a page; `lint-layers` refuses a `SessionPaneModel` or `SessionRow` built outside the session owner | no |
+| The session pane | the session owner presents it; the product frame fills it | nothing | `Left::Session` takes no model from a page; `SessionPaneModel`'s fields are private (`compile_fail`); `lint-layers` K8 rule c refuses a `SessionPaneModel` literal, `empty`, `.holding(` with groups or a `SessionRow` built outside the session owner | Home, Tools and Check |
 | A session row's details | the session pane organism; the open row kept by the frame | nothing | `RowDetailsModel` built only by the organism | the organism |
 | Destination badges | the product frame, from the session and the flows' `begun()` | nothing | the navigation's model is the frame's alone | no |
 | The pane's glide on a change of page | the pane container | nothing | `Panes` has no glide field | no |
@@ -1188,17 +1188,28 @@ Cancel, Lock and what changes how the screen is drawn (03 A29), so the controls 
 
 The owner (2026-12-02): nothing on screen does nothing, so a button whose way on is not built is
 not drawn at all, rather than drawn dimmed. A child cannot see how its parent routes its outs
-(A7), so the channel is the child's own `built` constants, which the composite routes by.
+(A7), so the channel is the kernel's `wired` module (`Tool::wired` and the constants it holds),
+which the composite routes by and every feature draws by.
 
 - **Rule V28.** No out a press makes is dropped: `lint-layers` refuses `Route::Drop` in a
   composite's out routing but for the outs it lists as quiet, with a reason, none of which a press
-  makes. A press whose way on is not built is left out of its model by the feature, from a
-  constant of the feature's own `built` module, which the composite's routing reads too, so the
-  two cannot disagree. A page of a child not built is not opened: `built::` gates `present`, `draw`
-  and `go`, and the catalog lists no tile for it. Held by that lint, the compiler and the product
-  walk (a drawn control whose press changes nothing fails, 07).
+  makes. A press whose way on is not built is left out of its model by the feature, from the
+  kernel's `wired` module, which the composite's routing reads too, so the two cannot disagree; a
+  way or a menu form not wired is left out of the model the feature fills, never drawn and then
+  dropped. A page of a child not built is not opened: `wired` gates `present`, `draw` and `go`, and the catalog lists no tile for it. Held by that
+  lint, the compiler and the product walk (a drawn control whose press changes nothing a person
+  sees fails, 07).
 - `Offered::No` stays what it is: a control drawn dimmed for a state of the page (nothing chosen
   yet), never for work not built.
+
+  **Built:** Tools' tiles and Find a tool, Check's rows, Home's Spend from a backup way and its
+  pill, the Check a backup menu's forms and Wallets start's Spend from a backup read
+  `kernel::wired` (a tool not wired is not drawn, found or routed; the composite's `go` drops it,
+  and a stale press of it does nothing). Home's Spend from a backup opens the Wallets page of that
+  name, not Spend. Check a signer and Nonce check open Decode's landing, so `wired` says false for
+  both. **Open:** `Route::Drop` of an out a press makes is not yet refused by a lint: the press of
+  Restore's open slot (Add a key) is drawn and not pressable, and the backup flow's Lock and write
+  card is the flow container's Continue (its own ticket).
 
 #### 12.6.5 Back over a sheet
 
@@ -1228,11 +1239,28 @@ everywhere, a flow's Cancel dialog included.
 
 #### 12.6.7 The field typing goes to, and the keyboard
 
-This completes §7.1's reach order. The field typing goes to is the runtime's: the field whose
-hit `Pointer::focused` holds. A press on a field focuses it; an update moves the focus with
-`Fx::View(ViewOrder::Focus(anchor))`. `FieldModel` records how a key becomes its press
-(`keys: fn(Key) -> A`, lifted like every press, a `#[withheld]` message, V6); its `focused` is the
-kit's, read from `Ui`.
+This completes §7.1's reach order. A field declares its keys with its model: `keys: KeyFn<A>`
+(`FieldModel`, `PassModel`, the word grid's `Cells`), made from the page's press variant
+(`KeyFn::new(Press::Key)`), which takes a `Typed` (the key and `KeyBy`, a hardware key or the
+on-screen keyboard's) and becomes a `#[withheld]` message (V6), lifted like every press. It also
+names the field's `KeyKind` (text, words, hex, path) and whether the field takes Tab in this frame
+(`KeyFn::tab`: a words field whose letters can become one word only; the lists typed on a
+keyboard of their own, the non-Latin ones, have no Tab key and take a whole word by themselves,
+so Tab finishes a word on a Latin list alone). `KeyFn::root()` declares
+no route: a page not yet on it, whose keys still reach `Root::input`.
+
+The field typing goes to is in the top layer alone: a sheet, a dialog or the idle warning clears
+the fields under it with its hits (`Ui::clear_hits`), so a covered field takes no key, and the
+focus comes back to it when the sheet is put away. It is the field the focus ring
+(`Pointer::focused`) is on while its press is among the frame's Tab-reachable hits; else (the
+ring on no field, or on one scrolled out of reach) the field the page draws focused. One function
+decides it, `faraday_atoms::typing_field`, for every use: the real keyboard's route (the
+runtime, on the last frame), the on-screen keyboard's keys (the screen template, through
+`Ui::typing_field`), its kind (the runtime lends the last frame's) and the field a tapped key
+goes to. Where that field is not the one the page has focused, the field's own press goes before
+the key, typed or tapped on a drawn key (`FrameOut::keyboard`), so the keys follow the ring; a
+tap on a drawn key never moves the ring, and a field touched takes the typing from the ring. An
+update moves the focus with `Fx::View(ViewOrder::Focus(anchor))`.
 
 A key goes, in order:
 
@@ -1241,21 +1269,30 @@ A key goes, in order:
 2. Enter or Space on a focused control that is not a field: its press; Up and Down in an open
    menu: its rows.
 3. A character, Backspace, Delete, Left, Right, Home, End, Up and Down in a field of several
-   lines, Enter where the field has one action, Tab where the field takes it (a word finished, a
-   passphrase to its repeat), select all: the focused field's `keys`.
-4. Tab and Shift+Tab: the focus moves along `reach` (§7.1).
+   lines, Enter where the field has one action, Tab where the field takes it now (a word
+   finished), select all, paste: the `keys` of the field typing goes to.
+4. Tab and Shift+Tab: the focus moves along `reach` (§7.1), on from the ring's control or from
+   the field drawn focused (a passphrase's eye, then its repeat box).
 5. Any other key: `Root::input` (the frame's keys).
 
 - **Rule V30.** No feature, composite or area routes keys by page or step: the root sends a key
-  to the focused field, and the field's `keys` names the press. Held by `lint-layers`, which
-  refuses a match on `Key` in an app crate but the product's frame keys and the field parts.
+  to the focused field, and the field's `keys` names the press, one press per field. Held by
+  `lint-layers`' ratchet (`tools/lint-layers-v30.json`, counts only fall): each `KeyFn::root()`
+  in an app crate and each call of `pass_model(` (the passphrase wrapper that declares no route)
+  is a field off the route.
+  **Open:** the pages still on `KeyFn::root()` or `pass_model(` route by page through
+  `Root::input`; the on-screen keyboard's Shift stays on until pressed again, not for one letter
+  (the product learns of no letter typed without carrying it).
 - **Rule K20.** The on-screen keyboard is drawn by the screen template alone. On the one-column
   layouts it rises while the focus is on a field that takes typing, and on a press on a bar that
   takes typing with no field to focus; on the wide layout only from the bar's keyboard button,
   whose state the frame keeps. It is put away by its button or by leaving the page. Its keys are
-  the focused field's `keys`, its kind (path, address, passphrase) the field's. Held by
-  `lint-layers` (the keyboard organism drawn outside the screen template) and a product test that
-  types on the Pi's panel by drawn keys.
+  the `keys` of the field typing goes to (the ring's field before the one drawn focused), its
+  kind (path, address, passphrase) that field's, and the page has the room that kind leaves
+  (the runtime lends the last frame's `KeyKind`). It is not drawn over a sheet with no field of
+  its own. Show and Hide press nothing on a field's keyboard; Shift and the symbol layer are the
+  product's. Held by `lint-layers` (the keyboard organism drawn outside the screen template) and product tests that
+  type on the Pi's panel by drawn keys, after Tab as well.
 
 #### 12.6.8 Holds
 
@@ -1359,9 +1396,9 @@ How `main`'s cases land (inventory file in brackets):
 | V25 | a step says its way on; a card holds no Forward, Back or Cancel | the compiler (`onward` required, `CardPress`); `lint-layers`; product walks |
 | V26 | a refused press's reason at the foot of its layer until the next press | `Fx::Refused`; the content organism's types; update tests |
 | V27 | busy lines only from the fill and the frame | the type; `disallowed-methods` on `BusyModel` |
-| V28 | a press not wired is not drawn | `lint-layers` (`Route::Drop`); `built::`; product walks |
+| V28 | a press not wired is not drawn | `lint-layers` (`Route::Drop`); `kernel::wired`; product walks |
 | V29 | Back and Escape close the top layer first | the models' constructors; the screens check (07 §5.3) |
-| V30, K20 | keys go to the focused field; the keyboard is the screen template's | `lint-layers`; a product test |
+| V30, K20 | keys go to the focused field of the top layer; the keyboard is the screen template's | `lint-layers` (the V30 ratchet); product tests |
 | V31 | a held press only from a completed hold | `#[derive(Pressed)]`; the runtime; a runtime test |
 | K21 | every list has its empty state | the type |
 | K22 | a screen declares; templates place and fill; components draw | the models' types; each row's holder in §12.6; `lint-layers`' checks from `main`'s `lint-components` (01 K8) |
@@ -1379,10 +1416,7 @@ How `main`'s cases land (inventory file in brackets):
   product test that types on the Pi's panel by drawn keys (K20).
 - K22 (a screen declares; templates place and fill; components draw), what the templates still
   take from a page: which model replaces the closures `Left::Own`, `OwnFn` (`MenuPageModel::own`)
-  and `GuidePane` (perhaps `Content`), and how `Parts` loses the row details and the glide
-  (§12.4).
-- K22: whether `Panes` becomes required of every page (`main` had a `Panes` for each pane page,
-  none for Home or Settings).
+  and `GuidePane` (perhaps `Content`), and how `Parts` loses the row details (§12.4).
 - K22: whether `Page::draw` stays per screen at all, or becomes one template call made for every
   page.
 - K22: the small panel's one-column Home box, which `main` draws through its own rows

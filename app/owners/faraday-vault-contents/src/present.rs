@@ -255,6 +255,7 @@ fn list<'s>(
     }
     if kinds::searchable(p.category) {
         blocks.push(Block::Field(FieldModel {
+            keys: faraday_organisms::KeyFn::root(),
             edit: None,
             label: Some(Shown::plain(match p.category {
                 1 => s.vault_search_wallets,

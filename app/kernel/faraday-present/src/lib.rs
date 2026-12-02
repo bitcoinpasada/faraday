@@ -10,6 +10,7 @@ pub mod flow;
 pub mod help;
 pub mod lock_read;
 pub mod screen;
+pub mod session_press;
 pub mod stages;
 
 /// The kit's press bound and its derive, for a feature's `msg` module, which names no kit crate
@@ -29,8 +30,9 @@ where
 {
     flow::onward_button(inner, view, show)
 }
-pub use help::{busy, line, offer, pass_model, plain_hold, refused};
+pub use help::{busy, line, offer, pass_model, pass_model_keyed, plain_hold, refused};
 pub use screen::{Drawn, ScreenModel, draw};
+pub use session_press::SessionPress;
 pub use stages::{Page, Present};
 
 #[cfg(test)]

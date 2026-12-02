@@ -62,6 +62,9 @@ pub struct LightningFlow {
     /// The passphrase; empty is none.
     #[lock(typed)]
     pass: faraday_pass_field::State,
+    /// Typing goes to the passphrase, not the words: the last box pressed.
+    #[lock(public)]
+    pass_focus: bool,
     /// The node key, once found.
     #[lock(typed)]
     node: Wiped<Option<Node>>,
@@ -147,6 +150,7 @@ impl LightningFlow {
             chosen: None,
             words: faraday_text_field::State::new(Rules::latin().capped(WORDS_MAX)),
             pass: faraday_pass_field::State::new(Kind::Lightning),
+            pass_focus: false,
             node: Wiped::new(None, |n| Holds::secret(n.is_some()), |n| *n = None),
             error: None,
             shown: Shown::Hidden,
@@ -159,6 +163,11 @@ impl LightningFlow {
 
     pub fn words(&self) -> &faraday_text_field::State {
         &self.words
+    }
+
+    /// Typing goes to the passphrase, not the words.
+    pub fn pass_focus(&self) -> bool {
+        self.pass_focus
     }
 
     pub fn pass(&self) -> &faraday_pass_field::State {
@@ -422,11 +431,20 @@ impl StepFlow for LightningFlow {
                 }
             }
             LightningOwn::Words(m) => {
+                if matches!(m, faraday_text_field::Msg::Press(_)) {
+                    self.pass_focus = false;
+                }
                 let _ = faraday_text_field::update(&mut self.words, m, cx);
                 self.set_node(None);
                 self.error = None;
             }
             LightningOwn::Pass(m) => {
+                if matches!(
+                    m,
+                    faraday_pass_field::Msg::Press(faraday_pass_field::Press::Box(_))
+                ) {
+                    self.pass_focus = true;
+                }
                 let _ = faraday_pass_field::update(&mut self.pass, m, cx);
                 self.set_node(None);
                 self.error = None;

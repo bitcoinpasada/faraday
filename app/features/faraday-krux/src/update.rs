@@ -296,6 +296,9 @@ impl Krux {
                 none
             }
             Press::Pass(slot, p) => self.pass_msg(slot, faraday_pass_field::Msg::Press(p), cx),
+            Press::Key(slot, t) => {
+                self.pass_msg(slot, faraday_pass_field::Msg::Key(t.key, t.by.into()), cx)
+            }
             Press::Version(v) => {
                 if self.at == Step::Make && !self.making() && WRITTEN_VERSIONS.contains(&v) {
                     self.options.version = v;

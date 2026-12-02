@@ -199,6 +199,7 @@ impl Bip85 {
     fn index_card<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         vec![
             Block::Field(FieldModel {
+                keys: faraday_organisms::KeyFn::root(),
                 label: Some(Shown::plain(s.bip85_index)),
                 text: Shown::made(self.index.clone()),
                 focused: true,

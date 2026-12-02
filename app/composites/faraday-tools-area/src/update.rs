@@ -259,6 +259,8 @@ impl Feature for Tools {
             Msg::OtsCheck(m) => when(built::OTS_CHECK, || {
                 route::<OtsCheck>(&mut state.ots_check, m, cx).lift(Msg::OtsCheck, ots_check_out)
             }),
+            // The session answers a press on its pane's rows with nothing (04 §12.4).
+            Msg::Press(Press::Session(_)) => Effects::none(),
             Msg::Press(Press::Focus) => {
                 state.focus();
                 search(state)
@@ -269,6 +271,8 @@ impl Feature for Tools {
             }
             // A tile that cannot open is refused before it gets here; one that can opens its
             // page or is the parent's to route.
+            // A tool that is not wired has no tile, so this press is stale: it does nothing.
+            Msg::Press(Press::Catalog(tool)) if !tool.wired() => Effects::none(),
             Msg::Press(Press::Catalog(tool)) => match own_page(tool) {
                 Some(page) => Effects::none()
                     .out(Out::Open(page))

@@ -997,7 +997,7 @@ K8_PANES = ("list_detail", "pair", "pair_by", "fill", "equal", "level", "side_pa
 K8_RULES = {
     "a": "calls `panes::{list_detail, pair, pair_by, fill, equal, level, side_panel_w, pane_at_right, home_area}` outside the pane container",
     "b": "`menu_page::page_span` beside a hand-drawn `content::draw`: a menu page draws on the menu-page template",
-    "c": "a session pane row or model made outside the session owner (`SessionPaneModel::empty`, `SessionRow`, `RowsBox`)",
+    "c": "a session pane row or model made outside the session owner (`SessionPaneModel::empty`, a `SessionPaneModel {` literal, `.holding(`, `SessionRow`, `RowsBox`): the session owner presents the pane and the frame fills it",
     "d": "a flow's `present` iterates `session.keys()` or `session.wallets()` for rows: the session pane draws what the session holds",
     "e": "a `FlowPress::Forward` button built outside the flow container",
     "f": "a page calls a `ui` drawing method itself (only `ui.within`): it draws something itself instead of with a component",
@@ -1027,6 +1027,10 @@ def _k8_hits(c, sfs, flow_crate):
             out += [("b", f"{sf.where}:{line}") for line in page_span]
         for i, t in enumerate(toks):
             if not owner and t.kind == "id" and t.text in ("SessionRow", "RowsBox"):
+                out.append(("c", f"{sf.where}:{t.line}"))
+            if not owner and _seq(toks, i, ("SessionPaneModel", "{")):
+                out.append(("c", f"{sf.where}:{t.line}"))
+            if not owner and _seq(toks, i, (".", "holding", "(")) and not _seq(toks, i + 3, (")",)):
                 out.append(("c", f"{sf.where}:{t.line}"))
             if module_of(c, sf.f) == "page" and _seq(toks, i, ("ui", ".")) and i + 2 < len(toks):
                 if toks[i + 2].kind == "id" and toks[i + 2].text != "within" and _seq(toks, i + 3, ("(",)):
@@ -1063,6 +1067,42 @@ def check_k8(crates, root, r):
                 r.add("K8", where, f"{K8_KIND[k]}: {why} (rule {k}: {n} hits, the ceiling in {K8_FILE} is {cap}; counts only fall)")
         elif n < cap:
             r.notes.append(f"K8 rule {k} ({K8_KIND[k]}): {n} hits, below the ceiling {cap}: lower it in {K8_FILE}")
+
+
+# V30 (04 §12.6.7): keys go to the focused field by the one route from the root. A page that has not
+# moved onto it builds its field with `KeyFn::root()`, or its passphrase with `pass_model(`, the
+# wrapper that declares no route (its keys still reach `Root::input` by page). Each such site is a
+# hit, held by a ratchet to zero in `tools/lint-layers-v30.json`.
+V30_FILE = "tools/lint-layers-v30.json"
+
+
+def check_v30(crates, root, r):
+    hits = []
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer != "app":
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            toks = sf.rest
+            hits += [f"{sf.where}:{t.line}" for i, t in enumerate(toks) if _seq(toks, i, ("KeyFn", "::", "root", "("))]
+            hits += [
+                f"{sf.where}:{t.line}"
+                for i, t in enumerate(toks)
+                if _seq(toks, i, ("pass_model", "(")) and not (i > 0 and toks[i - 1].text == "fn")
+            ]
+    try:
+        cap = json.loads((Path(root) / V30_FILE).read_text()).get("root", 0)
+    except (OSError, ValueError):
+        cap = 0
+    n = len(hits)
+    if n > cap:
+        for where in hits:
+            r.add("V30", where, f"missing route: a field whose keys are not on the route (`KeyFn::root()` or `pass_model(`: {n} hits, the ceiling in {V30_FILE} is {cap}; counts only fall)")
+    elif n < cap:
+        r.notes.append(f"V30: {n} hits, below the ceiling {cap}: lower it in {V30_FILE}")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1414,7 +1454,7 @@ def _k9_present_ok(sfs, hit):
             toks = sf.rest
             line = int(where.rsplit(":", 1)[1])
             return any(
-                t.text == "pass_model" and i > 0 and toks[i - 1].text == "fn" and t.line <= line <= _fn_end_line(toks, i)
+                t.text in ("pass_model", "pass_model_keyed") and i > 0 and toks[i - 1].text == "fn" and t.line <= line <= _fn_end_line(toks, i)
                 for i, t in enumerate(toks)
             )
     return False
@@ -1467,6 +1507,7 @@ def run(meta, root):
     check_roots(crates, r)
     check_sources(crates, root, r)
     check_k8(crates, root, r)
+    check_v30(crates, root, r)
     check_k9(crates, root, r)
     run.notes = r.notes
     return crates, r.items

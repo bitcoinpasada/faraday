@@ -750,7 +750,7 @@ fn typed_pass(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Effects::none()
         };
     }
-    let _ = pass::update(&mut s.pass, pass::Msg::Key(key, pass::By::Screen), cx);
+    let _ = pass::update(&mut s.pass, pass::Msg::Key(key, pass::By::Hardware), cx);
     match s.pass.last() {
         pass::Last::Enter => return press(state, Press::WithPass, cx),
         pass::Last::Refused(why) => {
