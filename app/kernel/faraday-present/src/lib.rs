@@ -16,7 +16,19 @@ pub mod stages;
 /// (01 §5).
 pub use faraday_organisms::Pressed;
 
-pub use flow::{ChoiceLine, FlowPress, PressOf, ShowFlow, fill, onward_button};
+pub use flow::{ChoiceLine, FlowPress, PressOf, ShowFlow, fill};
+/// The container's own Continue, for a test to read. Only a dev-dependency turns it on.
+#[cfg(feature = "test-support")]
+pub fn onward_button<'s, F: ShowFlow>(
+    inner: &F,
+    view: &faraday_kernel::View<'_>,
+    show: &faraday_kernel::Show<'s>,
+) -> Option<faraday_organisms::ButtonModel<'s, PressOf<F>>>
+where
+    <F as faraday_kernel::StepFlow>::Own: From<<F as ShowFlow>::Press>,
+{
+    flow::onward_button(inner, view, show)
+}
 pub use help::{busy, line, offer, pass_model, plain_hold, refused};
 pub use screen::{Drawn, ScreenModel, draw};
 pub use stages::{Page, Present};

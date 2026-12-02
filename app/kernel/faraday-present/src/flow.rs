@@ -54,6 +54,16 @@ pub struct ChoiceLine(pub Line);
 
 /// What only the flow container can make: it stands in `FlowPress::Forward`, so no page can build
 /// a Continue of its own (A42; a card holds `FlowPress::Own` and the like, never this).
+///
+/// A feature cannot build a Forward, with or without a value to put in it:
+///
+/// ```compile_fail
+/// let _ = faraday_present::FlowPress::<(), ()>::Forward(());
+/// ```
+///
+/// ```compile_fail
+/// let _ = faraday_present::flow::Seal(());
+/// ```
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Seal(());
 
@@ -64,8 +74,9 @@ impl Seal {
 }
 
 impl<S, P> FlowPress<S, P> {
-    /// The Continue the container draws, for a test to find among the drawn hits and press. A
-    /// page never names it (A42).
+    /// The Continue the container draws, for a test to find among the drawn hits and press. Only
+    /// a test builds it (`test-support` is on for dev-dependencies alone); a page never does (A42).
+    #[cfg(any(test, feature = "test-support"))]
     pub fn continue_hit() -> Self {
         FlowPress::Forward(Seal::drawn())
     }
@@ -131,8 +142,9 @@ where
 /// The step's Continue as the container draws it, from the step's own state: none for a step of
 /// one choice, live where `forward` would accept, refused with its reason otherwise. (`fill`
 /// puts the flow's own gate on it too, so it is refused while a step runs.) A feature's tests
-/// read the button here, the one place it is made.
-pub fn onward_button<'s, F: ShowFlow>(
+/// read the button here, the one place it is made. Private to the crate: outside it only a test
+/// reaches it, through the `test-support` wrapper in `lib.rs`.
+pub(crate) fn onward_button<'s, F: ShowFlow>(
     inner: &F,
     view: &View<'_>,
     show: &Show<'s>,

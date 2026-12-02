@@ -1781,7 +1781,7 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (Self, FlowFx<Self>);
     /// The open step's Continue, drawn by the container (F338): `Hidden` for a step of one choice,
     /// `Ready` or `Refused(what forward would refuse with)` for a step of several values or an act.
-    fn onward(&self, view: &View<'_>) -> Onward<Self::Refusal> { Onward::Hidden }
+    fn onward(&self, view: &View<'_>) -> Onward<Self::Refusal>;
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Self>, Self::Refusal>;
     fn back(&mut self) -> Back;                     // Stepped | Leave
     fn open(&mut self, s: Self::Step) -> bool;      // a row of Your choices; false: not reachable

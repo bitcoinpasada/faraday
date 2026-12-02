@@ -347,6 +347,11 @@ class Sources(Base):
         self.clean([port, kernel, f("use faraday_port::Order;\nfn a() { let _ = Order::Print; }\n")])
         self.refused("R6", [port, kernel, f("use faraday_kernel::Top;\nfn a() { let _ = Top::Shared; }\n")])
         self.clean([port, kernel, f("use faraday_kernel::Top;\nfn a() { let _ = Top::Shared; }\n", owner=True)])
+        # A42: a hand-placed Continue in a page fails (the type seals it; the lint names the ways round).
+        self.refused("A42", [port, kernel, f("fn a() { let _ = faraday_present::FlowPress::Forward; }\n")])
+        self.refused("A42", [port, kernel, f("fn a() { let _ = faraday_present::FlowPress::<u8, u8>::continue_hit(); }\n")])
+        self.refused("A42", [port, kernel, f("fn a() { let _ = faraday_present::onward_button; }\n")])
+        self.clean([port, kernel, f("#[cfg(test)]\nmod t { fn a() { let _ = faraday_present::onward_button; } }\n")])
         self.refused("A24", [port, kernel, f("use faraday_kernel::Fx;\nfn a() { let _ = Fx::Done; }\n")])
         self.refused("A24", [port, kernel, f("use faraday_kernel::Effects;\nfn a(e: Effects<u8, u8>) { let _ = e.done(1, 2); }\n")])
         self.refused("A24", [port, kernel, f("use faraday_kernel::Effects;\nfn a() { let _ = Effects::done; }\n")])

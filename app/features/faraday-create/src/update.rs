@@ -51,32 +51,14 @@ impl MakeWallet {
         }
     }
 
-    /// Why Keys' Continue is refused: a slot still empty or left for later, the backup form
-    /// unanswered. The make itself checks the keys again.
+    /// Why Keys' Continue is refused: what the make checks without a derivation (`cheap_refusal`,
+    /// the one function both read). The derivation's own refusal (a path or policy the keys
+    /// cannot make, the same key at two origins) shows at the foot after the press (F338).
     pub(crate) fn keys_unready(&self, view: &View<'_>) -> Option<Refusal> {
         if self.draft.built() {
             return None;
         }
-        if !self.draft.kind.multi() && self.draft.backup.is_none() {
-            return Some(Refusal::BackupFormUnanswered);
-        }
-        if self.draft.vault == Some(true) && view.vaults.current().is_none() {
-            return Some(Refusal::VaultStickPending);
-        }
-        self.draft.slots.iter().enumerate().find_map(|(i, s)| {
-            let slot = u8::try_from(i).unwrap_or(u8::MAX);
-            match s {
-                Source::Empty => Some(Refusal::SlotEmpty(slot)),
-                Source::Later => Some(Refusal::SlotLater(slot)),
-                Source::Here(fp) => view
-                    .session
-                    .keys()
-                    .position(*fp)
-                    .is_none()
-                    .then_some(Refusal::KeyGone(slot)),
-                Source::Cosigner(_) => None,
-            }
-        })
+        self.cheap_refusal(view)
     }
 
     /// A press on a step the flow is not on, or that is not drawn there, is refused.

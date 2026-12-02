@@ -23,6 +23,9 @@ impl MakeWallet {
     /// longer in the session refuses, and two slots with the same key are refused whatever their
     /// origins (disjoint derivations of one key stay allowed).
     pub(crate) fn key_texts(&self, cx: &Ctx<'_>) -> Result<Vec<Text>, Refusal> {
+        if let Some(refusal) = self.cheap_refusal(cx.view) {
+            return Err(refusal);
+        }
         let keys = cx.view.session.keys();
         let network = keys.network();
         let d = &self.draft;
@@ -30,8 +33,7 @@ impl MakeWallet {
         for (i, s) in d.slots.iter().enumerate() {
             let slot = u8::try_from(i).unwrap_or(u8::MAX);
             match s {
-                Source::Empty => return Err(Refusal::SlotEmpty(slot)),
-                Source::Later => return Err(Refusal::SlotLater(slot)),
+                Source::Empty | Source::Later => return Err(Refusal::SlotEmpty(slot)),
                 Source::Here(fp) => {
                     let place = keys.position(*fp).ok_or(Refusal::KeyGone(slot))?;
                     let spec = if d.at_bip87() {
@@ -61,15 +63,66 @@ impl MakeWallet {
         Ok(out)
     }
 
+    /// Every check of the make that costs nothing, in one place: Keys' Continue is drawn from it
+    /// and `make` runs it first. The backup form, the vault stick, a slot left empty or for later,
+    /// a chosen key no longer in the session, and the same key twice where the slots show it
+    /// without a derivation (one key chosen twice, one cosigner key pasted twice).
+    pub(crate) fn cheap_refusal(&self, view: &View<'_>) -> Option<Refusal> {
+        let d = &self.draft;
+        if !d.kind.multi() && d.backup.is_none() {
+            return Some(Refusal::BackupFormUnanswered);
+        }
+        if d.vault == Some(true) && view.vaults.current().is_none() {
+            return Some(Refusal::VaultStickPending);
+        }
+        let refused = d.slots.iter().enumerate().find_map(|(i, s)| {
+            let slot = u8::try_from(i).unwrap_or(u8::MAX);
+            match s {
+                Source::Empty => Some(Refusal::SlotEmpty(slot)),
+                Source::Later => Some(Refusal::SlotLater(slot)),
+                Source::Here(fp) => view
+                    .session
+                    .keys()
+                    .position(*fp)
+                    .is_none()
+                    .then_some(Refusal::KeyGone(slot)),
+                Source::Cosigner(_) => None,
+            }
+        });
+        if refused.is_some() {
+            return refused;
+        }
+        let here: Vec<Fingerprint> = d
+            .slots
+            .iter()
+            .filter_map(|s| match s {
+                Source::Here(fp) => Some(*fp),
+                _ => None,
+            })
+            .collect();
+        let cosigners: Vec<Text> = d
+            .slots
+            .iter()
+            .filter_map(|s| match s {
+                Source::Cosigner(text) => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        let mut seen = here.clone();
+        seen.sort();
+        seen.dedup();
+        let mut texts = cosigners.clone();
+        texts.sort();
+        texts.dedup();
+        (seen.len() != here.len()
+            || texts.len() != cosigners.len()
+            || !repeated_key_texts(&cosigners).is_empty())
+        .then_some(Refusal::Cosigner(CosignerRefusal::SameKeyTwice))
+    }
+
     /// Keys' Continue: the wallet the slots make, added to the session. The step runs until the
     /// session answers.
     pub(crate) fn make(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<MakeWallet>, Refusal> {
-        if !self.draft.kind.multi() && self.draft.backup.is_none() {
-            return Err(Refusal::BackupFormUnanswered);
-        }
-        if self.draft.vault == Some(true) && cx.view.vaults.current().is_none() {
-            return Err(Refusal::VaultStickPending);
-        }
         let keys = self.key_texts(cx)?;
         let descriptor = self.draft.kind.descriptor(self.draft.m, &keys);
         let policy = WalletPolicy::parse_any(cx.compute, &descriptor).map_err(Refusal::Policy)?;

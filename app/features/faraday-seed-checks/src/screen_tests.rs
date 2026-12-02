@@ -114,38 +114,22 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
                 _ => {}
             }
         }
+        // The container's Continue stands last, as it does on the screen.
+        if let Some(b) = faraday_present::onward_button(state.inner(), view, show) {
+            d.controls.push((b.label.as_str().to_owned(), b.offered));
+        }
         d
     })
 }
 
 /// Presses what the screen labels `label`; false where it is dimmed or not offered.
 pub(crate) fn tap(state: &mut State, view: &TestView, label: &str) -> bool {
-    let onward_labels = [
-        EN.seed_check_continue,
-        EN.seed_check_done,
-        EN.seed_check_use_passphrase,
-        EN.seed_check_use_path,
-    ];
     let found = drawn(state, view)
         .controls
         .into_iter()
         .find(|(l, _)| l == label);
     let Some(found) = found else {
-        // The Continue is the flow container's: found by what the step declares.
-        assert!(
-            onward_labels.contains(&label),
-            "no control {label} on the screen"
-        );
-        return match faraday_kernel::StepFlow::onward(state.inner(), &view.ctx().view) {
-            faraday_kernel::Onward::Ready => {
-                let hit: faraday_present::FlowPress<Step, crate::msg::Press> =
-                    faraday_present::FlowPress::continue_hit();
-                let _ = seen(route::<SeedChecks>(state, Msg::from(hit), &view.ctx()));
-                true
-            }
-            faraday_kernel::Onward::Refused(_) => false,
-            faraday_kernel::Onward::Hidden => panic!("no Continue is drawn for {label}"),
-        };
+        panic!("no control {label} on the screen");
     };
     match found.1 {
         Offered::Yes(p) => {
