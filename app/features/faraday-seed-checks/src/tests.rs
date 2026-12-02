@@ -152,12 +152,8 @@ fn each_published_account_gives_its_standard_xpub_and_first_receive_address() {
 /// Owner: app
 #[test]
 fn the_bip44_and_bip48_results_are_what_bitcoin_core_derives() {
-    let path = format!(
-        "{}/../../../tools/vectors/seed-check/vectors.json",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let file: serde_json::Value = serde_json::from_str(&text).expect("json");
+    let text = include_str!("../../../../tools/vectors/seed-check/vectors.json");
+    let file: serde_json::Value = serde_json::from_str(text).expect("json");
     let get = |v: &serde_json::Value, k: &str| -> String {
         v[k].as_str().unwrap_or_else(|| panic!("{k}")).to_owned()
     };
