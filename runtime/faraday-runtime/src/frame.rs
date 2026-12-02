@@ -1008,7 +1008,7 @@ impl<R: Root> Runtime<R> {
     /// field's that takes it now (a word to finish); Escape is never a field's. Where the ring
     /// is on a field the page has not drawn focused, the field's own press goes first, so the
     /// keys follow the ring.
-    fn field_takes(&mut self, key: Key) -> bool {
+    pub(crate) fn field_takes(&mut self, key: Key) -> bool {
         let Some(field) = self.frame.typing_field().cloned() else {
             return false;
         };

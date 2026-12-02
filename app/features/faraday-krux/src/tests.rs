@@ -1381,3 +1381,46 @@ fn the_eye_opens_only_on_the_answer_to_its_own_ask() {
         assert!(!open(&k));
     }
 }
+
+/// Invariant: A key typed in a Krux passphrase, from a hardware keyboard or the on-screen one, goes into that slot's box alone, and the repeat box takes the keys once it is pressed.
+/// Regression: Krux's passphrase slots were moved onto the key route with no test that a key reaches them, or a key reached another slot.
+/// Owner: app
+#[test]
+fn a_key_typed_reaches_its_passphrase_slot_alone() {
+    use faraday_pass_field::{Press as PassPress, Which};
+    use faraday_port::event::{Key, KeyBy, Typed};
+    let v = view();
+    let mut k = Krux::new();
+    assert!(StepFlow::forward(&mut k, &v.ctx()).is_ok());
+    fill(&mut k, &v, Slot::Text, "a text");
+    assert!(StepFlow::forward(&mut k, &v.ctx()).is_ok());
+    assert_eq!(k.at, Step::Make);
+    let typed = |k: &mut Krux, c, by| {
+        let _ = press(
+            k,
+            &v,
+            Press::Key(
+                Slot::Make,
+                Typed {
+                    key: Key::Char(c),
+                    by,
+                },
+            ),
+        );
+    };
+    typed(&mut k, 'p', KeyBy::Hardware);
+    typed(&mut k, 'w', KeyBy::Screen);
+    assert_eq!(k.pass(Slot::Make).secret().as_str(), "pw");
+    assert_eq!(k.pass(Slot::Text).secret().as_str(), "a text");
+    assert!(k.pass(Slot::Read).is_empty());
+    let _ = press(
+        &mut k,
+        &v,
+        Press::Pass(Slot::Make, PassPress::Box(Which::Again)),
+    );
+    assert!(k.pass(Slot::Make).differ(), "the repeat box is empty");
+    typed(&mut k, 'p', KeyBy::Screen);
+    typed(&mut k, 'w', KeyBy::Hardware);
+    assert!(!k.pass(Slot::Make).differ(), "the repeat box took the keys");
+    assert_eq!(k.pass(Slot::Make).secret().as_str(), "pw");
+}
