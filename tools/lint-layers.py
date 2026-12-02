@@ -14,6 +14,7 @@ Standard library only: run as `python3 -I -B tools/lint-layers.py`.
 import argparse
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 import tomllib
@@ -1058,6 +1059,174 @@ def check_k8(crates, root, r):
 
 # ---------------------------------------------------------------------------------------------
 
+# K9 (01 §6.4): the component rules. "A screen declares; templates place and fill; components draw."
+# Each is a ratchet from today's count in `tools/lint-layers-k9.json`, as K8's are, and each is a
+# "missing component": a screen draws or holds something itself instead of with the component that
+# owns it. K9 is its own rule (not K8's g to k) because three of its five rules read the kit's
+# source too and K8 reads the app layer's alone.
+K9_FILE = "tools/lint-layers-k9.json"
+K9_RULES = {
+    "a": "pass-field-outside: a passphrase held in a `SecretText` or text box field of its own, outside `faraday-pass-field`: a typed passphrase is held and filtered by the pass field alone",
+    "b": "form-list-outside: a hand list of two or more key forms outside the forms registry and the ways-in part: a list of forms is `Form::ALL` or an opener's forms",
+    "c": "way-in-outside: a way in to a key (a form or Other forms press of the ways-in part, Scan, Type the words) built in a page outside the ways-in part",
+    "d": "accent-in-status: text in the accent (`Role::Primary`) in a status, tag, chip or badge: accent text is for presses only and a status is a tag in its container's colours",
+    "e": "fact-in-outline: `Ui::pill` or `Ui::pill_in`, an outlined label that takes no press: a fact is a tag",
+}  # fmt: skip
+K9_KIND = {k: "missing component" for k in K9_RULES}
+# What stays outside the rules, each said once. a: fn parameters (a copy passed in, not a held
+# field) and the fields of `msg.rs` and of the kernel's `shared/` (a message's or a job's copy,
+# moved on from the pass field by `take`); the pass field's own crate. b: the ways-in part (its
+# openers are the lists). c: the ways-in part itself and a `match` arm or pattern that handles the
+# press. d and e: kit tests and `#[cfg(test)]` code, which the reader drops.
+K9_PASS_NAME = re.compile(r"^(pass\w*|\w*passphrase\w*|again)$")
+K9_TAG_NAME = re.compile(r"^(tag|status|chip|badge)\w*$")
+K9_FORMS = ("Words", "Slip39", "Codex32", "Xor", "Krux", "Xprv", "HexSeed")
+K9_WAYS_IN_CRATE = "faraday-ways-in"
+K9_FORMS_CRATE = "faraday-forms"
+K9_SCREEN_MODULES = ("present", "page")
+
+
+def _in_fn_params(toks, encl, i):
+    """Is token `i` inside a `fn`'s parameter list?"""
+    o = encl[i]
+    if o < 0 or toks[o].text != "(":
+        return False
+    for k in range(o - 1, max(-1, o - 40), -1):
+        if toks[k].text in (";", "{", "}"):
+            return False
+        if toks[k].kind == "id" and toks[k].text == "fn":
+            return True
+    return False
+
+
+def _enclosing(toks):
+    """For each token, the index of the innermost bracket that opens before it (-1 at the top)."""
+    out, stack = [], []
+    for i, t in enumerate(toks):
+        out.append(stack[-1] if stack else -1)
+        if t.kind == "p" and t.text in "([{":
+            stack.append(i)
+        elif t.kind == "p" and t.text in ")]}" and stack:
+            stack.pop()
+    return out
+
+
+def _is_pattern_at(toks, j):
+    """After a path ending at token `j-1`, with its argument list if any: does `=>` or `|` follow?"""
+    if j < len(toks) and toks[j].text == "(":
+        j = lex._match_close(toks, j) + 1
+    while j < len(toks) and toks[j].text == ")":
+        j += 1
+    return j < len(toks) and toks[j].text in ("=>", "|", "if")
+
+
+def _is_job(toks, encl, i):
+    """Is the field at `i` in a job's struct (`Work`, `...Job`, `...Work`): the copy a worker is handed?"""
+    o = encl[i]
+    if o < 1 or toks[o].text != "{" or toks[o - 1].kind != "id":
+        return False
+    name = toks[o - 1].text
+    return name.endswith(("Work", "Job"))
+
+
+def _k9_hits(c, sfs):
+    """(rule letter, where) for each K9 hit in one crate's library code."""
+    out = []
+    is_app = c.layer == "app"
+    for sf in sfs:
+        toks = sf.rest
+        encl = _enclosing(toks)
+        module = module_of(c, sf.f)
+        rel = _rel(sf.f, c.dir / "src")
+        way_in, scans = False, []
+        for i, t in enumerate(toks):
+            if t.kind == "chr" and is_app and c.name != PASS_FIELD_CRATE and _seq(toks, i, (t.text, "..", "=")):
+                # a: the printable-ASCII key filter `(' '..='~')` where a passphrase is named, on its line or the next
+                if i + 3 < len(toks) and toks[i + 3].kind == "chr" and t.text == "' '" and toks[i + 3].text == "'~'":
+                    if any(x.kind == "id" and "pass" in x.text.lower() for x in toks if t.line <= x.line <= t.line + 1):
+                        out.append(("a", f"{sf.where}:{t.line}"))
+            if t.kind != "id":
+                continue
+            if is_app and c.name != PASS_FIELD_CRATE and rel != "msg.rs" and not rel.startswith("shared/"):
+                # a: `name: [path::]SecretText|TextBox` closed by `,`, `}` or `)` in a type's fields
+                if (K9_PASS_NAME.match(t.text) or t.text == "text") and i + 1 < len(toks) and toks[i + 1].text == ":":
+                    j = i + 2
+                    while j + 1 < len(toks) and toks[j].kind == "id" and toks[j + 1].text == "::":
+                        j += 2
+                    ok_type = ("SecretText", "TextBox") if K9_PASS_NAME.match(t.text) else ("TextBox",)
+                    if (
+                        j + 1 < len(toks)
+                        and toks[j].text in ok_type
+                        and toks[j + 1].text in (",", "}", ")")
+                        and not _in_fn_params(toks, encl, i)
+                        and not _is_job(toks, encl, i)
+                    ):
+                        out.append(("a", f"{sf.where}:{t.line}"))
+            if is_app and c.name != K9_WAYS_IN_CRATE and module in K9_SCREEN_MODULES and t.text == "Press":
+                # c: the ways-in part's form pick built in a page, or a way in's own press (Type the words, Type);
+                # Scan counts where one stands beside it. A match arm or pattern that handles the press is not a way in.
+                after = i + 2 < len(toks) and toks[i + 1].text == "::"
+                if after and i >= 2 and toks[i - 1].text == "::" and toks[i - 2].text in ("ways", "faraday_ways_in"):
+                    if toks[i + 2].text in ("Form", "OtherForms"):
+                        wild = i + 4 < len(toks) and toks[i + 3].text == "(" and toks[i + 4].text == "_"
+                        if not wild and not _is_pattern_at(toks, i + 3):
+                            way_in = True
+                            out.append(("c", f"{sf.where}:{t.line}"))
+                elif after and toks[i + 2].text in ("TypeWords", "Type") and not _is_pattern_at(toks, i + 3):
+                    way_in = True
+                    out.append(("c", f"{sf.where}:{t.line}"))
+                elif after and toks[i + 2].text == "Scan" and not _is_pattern_at(toks, i + 3):
+                    scans.append(t.line)
+            if t.text == "Role" and i + 2 < len(toks) and toks[i + 1].text == "::" and toks[i + 2].text == "Primary":
+                near = [x for x in toks if x.kind == "id" and K9_TAG_NAME.match(x.text) and t.line <= x.line <= t.line + 1]
+                if near:
+                    out.append(("d", f"{sf.where}:{t.line}"))
+            if t.text in ("pill", "pill_in") and i >= 1 and toks[i - 1].text == "." and i + 1 < len(toks) and toks[i + 1].text == "(":
+                out.append(("e", f"{sf.where}:{t.line}"))
+        if way_in:
+            out += [("c", f"{sf.where}:{line}") for line in scans]
+        if is_app and c.name not in (K9_WAYS_IN_CRATE, K9_FORMS_CRATE):
+            # b: an array, slice or `vec!` that lists two or more forms (`|` patterns are not lists)
+            counts = {}
+            for i, t in enumerate(toks):
+                if t.text == "Form" and i + 2 < len(toks) and toks[i + 1].text == "::" and toks[i + 2].text in K9_FORMS:
+                    if i >= 1 and toks[i - 1].text == "::" and i >= 2 and toks[i - 2].text not in ("faraday_forms", "forms"):
+                        continue
+                    o = encl[i]
+                    if o >= 0 and toks[o].text == "[":
+                        counts.setdefault(o, []).append(t.line)
+            for lines in counts.values():
+                if len(lines) >= 2:
+                    out.append(("b", f"{sf.where}:{lines[0]}"))
+    return out
+
+
+def check_k9(crates, root, r):
+    hits = {k: [] for k in K9_RULES}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer not in ("app", "kit"):
+            continue
+        skip = test_only_files(c)
+        sfs = [SourceFile(c, f) for f in source_files(c) if f not in skip]
+        for k, where in _k9_hits(c, sfs):
+            if c.layer == "kit" and k not in "de":
+                continue
+            hits[k].append(where)
+    try:
+        ceiling = json.loads((Path(root) / K9_FILE).read_text())
+    except (OSError, ValueError):
+        ceiling = {}
+    for k, why in K9_RULES.items():
+        n, cap = len(hits[k]), ceiling.get(k, 0)
+        if n > cap:
+            for where in hits[k]:
+                r.add("K9", where, f"{K9_KIND[k]}: {why} (rule {k}: {n} hits, the ceiling in {K9_FILE} is {cap}; counts only fall)")
+        elif n < cap:
+            r.notes.append(f"K9 rule {k} ({K9_KIND[k]}): {n} hits, below the ceiling {cap}: lower it in {K9_FILE}")
+
+
+# ---------------------------------------------------------------------------------------------
+
 
 def run(meta, root):
     r = Refusals()
@@ -1069,6 +1238,7 @@ def run(meta, root):
     check_roots(crates, r)
     check_sources(crates, root, r)
     check_k8(crates, root, r)
+    check_k9(crates, root, r)
     run.notes = r.notes
     return crates, r.items
 
