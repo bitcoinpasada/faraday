@@ -898,7 +898,7 @@ changed = []
 main = "tools/lint-docs.py"
 fate = "copy"
 next = ["tools/lint-docs.py"]
-changed = []
+changed = ["rules 1, 2 and 5 as 08 4.6 says: the headers of 4.1 (a Record has Status and Area; History has Kind History or a Record header; `docs/plan/` and `docs/migration/` need none), a path of a Spec, a Record, a Migration document or a section of `docs/spec/` that does not resolve in next's tree resolves in main's tree at `d89dde5de` or the rule says the commit is missing, a decision above F335 has a `**Held by:**` of 5.6's form; the path prefixes are next's; the recipes file is `build/build.just`; a missing `docs-index.py` or `decisions-index.py` is said"]
 
 [[module]]
 main = "tools/lint-fuzz-parsers.py"
@@ -970,7 +970,7 @@ changed = ["the tokens are `kit/faraday-tokens/src/`; the widgets check (zero nu
 main = "tools/lint-tree.sh"
 fate = "copy"
 next = ["tools/lint-tree.sh"]
-changed = []
+changed = ["the top level is next's (`adapters`, `app`, `build`, `kit`, `roots`, `runtime` for `faraday`) and README.md's \"Repository layout\""]
 
 [[module]]
 main = "tools/lint-upstream.py"

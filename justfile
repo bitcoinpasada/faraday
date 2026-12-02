@@ -33,6 +33,7 @@ lint:
     bash tools/lint-keys-tests.sh
     bash tools/lint-tokens.sh
     bash tools/lint-themes.sh
+    bash tools/lint-tree.sh
     just lint-tests
 
 # The lints' own tests: each rule refused on a fixture tree.
@@ -52,3 +53,4 @@ lint-carried:
     python3 -I -B tools/lint-standards.py
     bash tools/lint-strings.sh
     python3 -I -B tools/lint-guide.py
+    python3 -I -B tools/lint-docs.py
