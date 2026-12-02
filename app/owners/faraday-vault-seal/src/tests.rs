@@ -507,7 +507,7 @@ fn the_draw_and_the_put_are_asked_through_the_kernel() {
             .unwrap_or_else(|| unreachable!()),
     );
     assert!(
-        matches!(change, AnyChange::Session(Change::PutOutbox(p)) if p.name.as_str() == "a.kdbx" && !p.secret && p.bytes.expose() == &vec![1, 2, 3])
+        matches!(change, AnyChange::Session(Change::PutOutbox(p)) if p.name.as_str() == "a.kdbx" && p.secret.is_none() && p.bytes.expose() == &vec![1, 2, 3])
     );
 }
 

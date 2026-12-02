@@ -480,7 +480,7 @@ fn enrolment(own_only: bool) -> Vec<(String, Vec<u8>)> {
         let SessionChange::PutOutbox(put) = change else {
             panic!("a file put")
         };
-        assert!(!put.secret);
+        assert!(put.secret.is_none());
         files.push((put.name.as_str().to_string(), put.bytes.expose().clone()));
         let msg = answered(reply, session::Done::PutOutbox(Ok(FileId::minted(1))));
         notes += step(&mut state, msg, &cx).notes.len();
@@ -669,7 +669,7 @@ fn signed() -> Signed {
         let SessionChange::PutOutbox(out) = change else {
             panic!("the signed image put")
         };
-        assert!(!out.secret);
+        assert!(out.secret.is_none());
         let done = step(
             &mut state,
             answered(reply, session::Done::PutOutbox(Ok(FileId::minted(5)))),

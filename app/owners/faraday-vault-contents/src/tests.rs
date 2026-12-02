@@ -2763,7 +2763,8 @@ fn puts(
             (
                 put.name.as_str().to_owned(),
                 put.bytes.expose().to_vec(),
-                put.secret,
+                put.secret
+                    .covers(&faraday_crypto::sha256(put.bytes.expose())),
                 reply,
             )
         })

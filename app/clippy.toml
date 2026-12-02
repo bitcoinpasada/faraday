@@ -106,6 +106,8 @@ disallowed-methods = [
     { path = "faraday_kernel::Gate::of_vaults", reason = "06 §7: only the vault owner makes a gate of its own space" },
     { path = "faraday_kernel::Job::heavy", reason = "A35: only the shared owners build heavy jobs" },
     { path = "faraday_kernel::Job::seal", reason = "A35: only the shared owners build the seal" },
+    { path = "faraday_kernel::session::Consent::held", reason = "R21a: only the shared owners make a consent, for a hold just completed" },
+    { path = "faraday_kernel::session::Consent::vault_key_file", reason = "R21a: only the shared owners make a consent, for a hold just completed" },
     { path = "faraday_keys::Keys::job_view", reason = "A35: a feature takes no copy of the session's keys for a job; the shared owners do" },
     { path = "faraday_keys::Keys::compare_view", reason = "A35: only the shared owners build a job or a view of the session's keys" },
     { path = "faraday_keys::Keys::compare_view_taken", reason = "A35: only the shared owners build a job or a view of the session's keys" },

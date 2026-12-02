@@ -761,6 +761,12 @@ impl Carried {
   bytes that may be secret, and only the session's crate puts them. Held by the compiler
   (`V: CarryValue`, so `Public`) and `clippy.toml`'s `disallowed-methods` on `put_file` and
   `mark_only_copy`, allowed in the session's crate.
+- **Rule R21a.** A file that reads as a secret enters the Outbox only with a `Consent` made by a
+  completed hold for those very bytes (it holds their SHA-256): a put without one is refused. A
+  held secret in the Outbox crosses every lock until it is written; a secret file that reaches the
+  Outbox by another path has no consent and is dropped at the lock. Held by the session's put
+  tests and the carry tests, and `clippy.toml`'s `disallowed-methods` on `Consent::held` and
+  `Consent::vault_key_file`, allowed in the shared owners (a part that calls it says why).
 - **Rule R22.** A start that cannot read an entry starts as if there were none: `take` removes the entry whether or not it reads, and its `decode` gives `None` or a value that holds nothing (the backup flow's unread entry, which only says that one kept backup was dropped; an empty one is `None`). Every entry no start took is dropped, its bytes wiped, after the last start. A renamed
   or removed feature therefore loses its entry and never misreads one. Held by an update test of
   each feature that carries.
@@ -789,7 +795,7 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | Entry | Put by | Holds | Taken at start by |
 |---|---|---|---|
 | Inbox files | the session | the files of kinds that cannot hold a secret; the others are dropped at the lock (inventory `features/files-inbox.md`) | the session |
-| Outbox files and their secret marks | the session | every file waiting to go to a stick, vaults sealed at this lock among them; a plain secret the person chose to take away (`PutOutbox` with `secret: true`, F129) stays, its mark carried beside the Outbox as the `session.secret-out` entry, and the next scope names it (inventory `features/lock.md`) | the session |
+| Outbox files and their secret marks | the session | every file waiting to go to a stick, vaults sealed at this lock among them; a plain secret the person held to take away (F129) stays, its mark carried beside the Outbox as the `session.secret-out` entry, the SHA-256 of each such file and never its name, so a reused name does not keep it; it crosses every later lock until it is written to a stick (inventory `features/lock.md`) | the session |
 | held keys, `first`, `session.held-keys` | the session | the identities (a hash of public values) of the keys the session holds for their backup (keygen's `Hold`), a version line then one line of hex each, at most 1024, kept whether the key is here or not; a line that is not 64 hex digits is dropped alone, and an unknown version is read, not dropped (dropping would release the holds). Built: this part of `main`'s `backup-gate` (`features/lock.md`, "Held keys"). Not here: the backup flows' subjects (GPG, Secure Boot, wallet) and the wallet flows' held lists are the backup flow's own entry (`backup_flow.holds`, next row). Not `any_mode`: `main` kept nothing at a lock that changes the mode | the session: a key typed in again with a carried identity is held again, and a lock carries the hold again until `Release` |
 | vault summaries | the vault owner | seal counts, what was sealed or failed, a memory step not raised (`features/vault-seal.md`) | the vault owner; the lock feature's Locked sheet reads them through `vaults::Read` |
 | settings, `any_mode` | the settings owner | the person's choices, the clock's offset and whether it was checked (`features/settings-time.md`) | the settings owner |

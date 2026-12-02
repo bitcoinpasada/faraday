@@ -3,6 +3,8 @@
 
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::policy::WalletPolicy;
+use faraday_crypto::sha256_whole;
+use faraday_crypto::work::Compute;
 use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::{Bytes, Entropy, EntropyBytes};
 use faraday_port::storage::Sha256;
@@ -821,13 +823,58 @@ pub struct AddOwn {
     pub commitment: EntropyBytes,
 }
 
-/// A file put in the Outbox. `secret` is the person's hold (F129, "Hold to save without
-/// encryption"): only a file that says so may read as a secret, and it is kept in
-/// `FileView::secret`. A file that reads as a secret without it is refused.
+/// What a completed hold consents to: the SHA-256 of each file the person held to save as it is
+/// (F129, "Hold to save without encryption"). Only a hold's press makes one (`Consent::held`); a
+/// file that reads as a secret is put in the Outbox only when a consent holds its digest, and the
+/// mark that keeps it across a lock follows the digest, never the name. Holds only digests.
+#[derive(Public, Default, PartialEq, Eq)]
+pub struct Consent {
+    digests: Vec<[u8; 32]>,
+}
+
+impl Consent {
+    /// No hold: a public file's.
+    #[must_use]
+    pub fn none() -> Consent {
+        Consent::default()
+    }
+
+    /// Costs a SHA-256 of each file. The person completed the hold for exactly these files.
+    pub fn held(c: &Compute, files: &[&[u8]]) -> Consent {
+        Consent {
+            digests: files.iter().map(|b| sha256_whole(c, b)).collect(),
+        }
+    }
+
+    /// Costs a SHA-256. A vault's key file, which Faraday draws and the person holds nothing for
+    /// today. This is the one place that passes without a hold: requiring the hold there is a
+    /// change of its call to [`Consent::held`].
+    pub fn vault_key_file(c: &Compute, bytes: &[u8]) -> Consent {
+        Consent {
+            digests: vec![sha256_whole(c, bytes)],
+        }
+    }
+
+    /// Whether a hold was completed for the file of this digest.
+    #[must_use]
+    pub fn covers(&self, digest: &[u8; 32]) -> bool {
+        self.digests.contains(digest)
+    }
+
+    /// Whether no hold was completed.
+    #[must_use]
+    pub fn is_none(&self) -> bool {
+        self.digests.is_empty()
+    }
+}
+
+/// A file put in the Outbox. `secret` is the person's hold ([`Consent`]): only a file whose digest
+/// it holds may read as a secret, and it is kept in `FileView::secret`. A file that reads as a
+/// secret without it is refused.
 pub struct PutOutbox {
     pub name: Text,
     pub bytes: Bytes,
-    pub secret: bool,
+    pub secret: Consent,
 }
 
 /// A file put in the Outbox beside one of its name and never over it: the owner picks the first
@@ -838,7 +885,7 @@ pub struct PutOutbox {
 pub struct PutOutboxBeside {
     pub name: Text,
     pub bytes: Bytes,
-    pub secret: bool,
+    pub secret: Consent,
 }
 
 /// A pair of files that share a stem (a code's picture and its `.kef` file, a PSBT and its signed
@@ -849,7 +896,7 @@ pub struct PutOutboxBeside {
 pub struct PutOutboxPairBeside {
     pub png: Option<(Text, Bytes)>,
     pub file: (Text, Bytes),
-    pub secret: bool,
+    pub secret: Consent,
 }
 
 /// Where a pair put beside placed its files.

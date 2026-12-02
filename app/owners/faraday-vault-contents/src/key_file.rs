@@ -12,7 +12,7 @@
 //! (the composite's, `faraday-vaults`).
 
 use faraday_crypto::Zeroizing;
-use faraday_kernel::session::{Draw, NoRandomness, PutOutbox, TakeFile};
+use faraday_kernel::session::{Consent, Draw, NoRandomness, PutOutbox, TakeFile};
 use faraday_kernel::{AtLock, Ctx, Effects, FileId, Holds, View};
 use faraday_keys::Refusal;
 use faraday_keys::session::{Part, Reveal};
@@ -396,13 +396,15 @@ pub(crate) fn applied(
             let keyx = free_keyx(&cx.view, file.as_str());
             let mut document = document;
             let bytes = Bytes::new(core::mem::take(&mut *document));
+            let secret = Consent::vault_key_file(cx.compute, bytes.expose());
             let ticket = state.key.begin(wait.vault, Stage::Put);
             Effects::none().change(
                 PutOutbox {
                     name: keyx,
                     bytes,
-                    // A key file is a secret let out (`outbox_secret`, F129).
-                    secret: true,
+                    // A key file is a secret let out. Faraday draws it and no hold is asked
+                    // today: `Consent::held` here would require one.
+                    secret,
                 },
                 ticket,
                 Msg::KeyPut,

@@ -523,79 +523,85 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         // A moved-in PSBT and round are answered once, and the round comes back whole (A22).
         Change::Sign(sign) => crate::signing::sign(state, id, sign, cx),
         Change::SignMessage(sign) => crate::signing::sign_message(state, id, sign),
-        Change::PutOutbox(put) => match state
-            .files
-            .put_outbox(cx.compute, &put.name, put.bytes, put.secret)
-        {
-            Err(refusal) => answer(id, session::Done::PutOutbox(Err(refusal))),
-            Ok(put) => {
-                let file = put.file;
-                let mut fx = answer(id, session::Done::PutOutbox(Ok(file)));
-                if put.changed {
-                    state.changed();
-                    // A replaced file is gone before its successor comes.
-                    if let Some(old) = put.replaced {
-                        fx = fx.out(said(session::Changed::FileGone(old)));
+        Change::PutOutbox(put) => {
+            match state
+                .files
+                .put_outbox(cx.compute, &put.name, put.bytes, &put.secret)
+            {
+                Err(refusal) => answer(id, session::Done::PutOutbox(Err(refusal))),
+                Ok(put) => {
+                    let file = put.file;
+                    let mut fx = answer(id, session::Done::PutOutbox(Ok(file)));
+                    if put.changed {
+                        state.changed();
+                        // A replaced file is gone before its successor comes.
+                        if let Some(old) = put.replaced {
+                            fx = fx.out(said(session::Changed::FileGone(old)));
+                        }
+                        fx = fx.out(said(session::Changed::FileCame(file)));
                     }
-                    fx = fx.out(said(session::Changed::FileCame(file)));
+                    fx
                 }
-                fx
             }
-        },
-        Change::PutOutboxBeside(put) => match state
-            .files
-            .put_outbox_beside(cx.compute, &put.name, put.bytes, put.secret)
-        {
-            Err(refusal) => answer(id, session::Done::PutOutboxBeside(Err(refusal))),
-            Ok(placed) => {
-                let mut fx = answer(
-                    id,
-                    session::Done::PutOutboxBeside(Ok(session::Placed {
-                        file: placed.file,
-                        name: placed.name,
-                    })),
-                );
-                if placed.changed {
-                    state.changed();
-                    fx = fx.out(said(session::Changed::FileCame(placed.file)));
+        }
+        Change::PutOutboxBeside(put) => {
+            match state
+                .files
+                .put_outbox_beside(cx.compute, &put.name, put.bytes, &put.secret)
+            {
+                Err(refusal) => answer(id, session::Done::PutOutboxBeside(Err(refusal))),
+                Ok(placed) => {
+                    let mut fx = answer(
+                        id,
+                        session::Done::PutOutboxBeside(Ok(session::Placed {
+                            file: placed.file,
+                            name: placed.name,
+                        })),
+                    );
+                    if placed.changed {
+                        state.changed();
+                        fx = fx.out(said(session::Changed::FileCame(placed.file)));
+                    }
+                    fx
                 }
-                fx
             }
-        },
-        Change::PutOutboxPairBeside(put) => match state
-            .files
-            .put_outbox_pair_beside(cx.compute, put.png, put.file, put.secret)
-        {
-            Err(refusal) => answer(id, session::Done::PutOutboxPairBeside(Err(refusal))),
-            Ok((png, file)) => {
-                let came: Vec<_> = png
-                    .iter()
-                    .chain([&file])
-                    .filter(|p| p.changed)
-                    .map(|p| p.file)
-                    .collect();
-                let mut fx = answer(
-                    id,
-                    session::Done::PutOutboxPairBeside(Ok(session::PlacedPair {
-                        png: png.map(|p| session::Placed {
-                            file: p.file,
-                            name: p.name,
-                        }),
-                        file: session::Placed {
-                            file: file.file,
-                            name: file.name,
-                        },
-                    })),
-                );
-                if !came.is_empty() {
-                    state.changed();
+        }
+        Change::PutOutboxPairBeside(put) => {
+            match state
+                .files
+                .put_outbox_pair_beside(cx.compute, put.png, put.file, &put.secret)
+            {
+                Err(refusal) => answer(id, session::Done::PutOutboxPairBeside(Err(refusal))),
+                Ok((png, file)) => {
+                    let came: Vec<_> = png
+                        .iter()
+                        .chain([&file])
+                        .filter(|p| p.changed)
+                        .map(|p| p.file)
+                        .collect();
+                    let mut fx = answer(
+                        id,
+                        session::Done::PutOutboxPairBeside(Ok(session::PlacedPair {
+                            png: png.map(|p| session::Placed {
+                                file: p.file,
+                                name: p.name,
+                            }),
+                            file: session::Placed {
+                                file: file.file,
+                                name: file.name,
+                            },
+                        })),
+                    );
+                    if !came.is_empty() {
+                        state.changed();
+                    }
+                    for file in came {
+                        fx = fx.out(said(session::Changed::FileCame(file)));
+                    }
+                    fx
                 }
-                for file in came {
-                    fx = fx.out(said(session::Changed::FileCame(file)));
-                }
-                fx
             }
-        },
+        }
         Change::PutInbox(put) => {
             let arrived = state.files.put_inbox(cx.compute, &put.name, put.bytes);
             let file = arrived.file;

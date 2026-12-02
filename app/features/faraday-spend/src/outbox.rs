@@ -5,7 +5,7 @@
 //! `put_outbox_beside`). A file goes beside a different file of its name, never over it; the
 //! part file of the same transaction replaces its earlier pass.
 
-use faraday_kernel::session::{FileView, PutOutbox, RemoveFile, TakeFile};
+use faraday_kernel::session::{Consent, FileView, PutOutbox, RemoveFile, TakeFile};
 use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -245,7 +245,7 @@ impl Spend {
             PutOutbox {
                 name,
                 bytes: Bytes::new(bytes),
-                secret: false,
+                secret: Consent::none(),
             },
             ticket,
             |ticket, done| {

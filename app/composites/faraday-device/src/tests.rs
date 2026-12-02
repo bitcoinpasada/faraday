@@ -836,7 +836,7 @@ fn a_secret_offered_opens_the_sheet_and_its_save_goes_to_the_outbox() {
         panic!("a write to the Outbox");
     };
     assert_eq!(&*put.name, "seed.txt");
-    assert!(put.secret);
+    assert!(!put.secret.is_none());
     // Until the Outbox answers, the secret stays on the sheet.
     assert!(state.secrets().out().is_some());
     let (msg, _) = reply(faraday_kernel::Done::Session(

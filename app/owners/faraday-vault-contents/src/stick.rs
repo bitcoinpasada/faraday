@@ -13,7 +13,7 @@ use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_bip::policy::{Template, Wrapper};
 use faraday_codec::{png, seedqr};
 use faraday_crypto::Zeroizing;
-use faraday_kernel::session::PutOutbox;
+use faraday_kernel::session::{Consent, PutOutbox};
 use faraday_kernel::{AtLock, Ctx, Effects, FileId, Holds};
 use faraday_keys::session::{Part, Reveal};
 use faraday_keys::vault::VaultId;
@@ -355,13 +355,18 @@ pub(crate) fn write(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 .collect(),
         };
         for (name, bytes) in files {
+            // The hold that was just completed, for these very bytes; a public file has none.
+            let secret = if line.what.secret() {
+                Consent::held(cx.compute, &[bytes.expose().as_slice()])
+            } else {
+                Consent::none()
+            };
             names.push(name.clone());
             fx = fx.change(
                 PutOutbox {
                     name,
                     bytes,
-                    // A secret let out unprotected, the person's hold; public files are not.
-                    secret: line.what.secret(),
+                    secret,
                 },
                 false,
                 |_, done| Msg::StickPut(done),

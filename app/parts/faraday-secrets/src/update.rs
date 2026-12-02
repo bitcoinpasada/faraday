@@ -1,7 +1,7 @@
 //! The sheet's messages (`main`'s `secret_act`, `secret_to_vault`, `secret_hold` and
 //! `secret_cancel`).
 
-use faraday_kernel::session::{PutOutbox, RemoveFile};
+use faraday_kernel::session::{Consent, PutOutbox, RemoveFile};
 use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{Ctx, Effects, Keep, Message, Never, Plain, Public, SecretOut, Then};
 use faraday_port::bytes::Bytes;
@@ -248,12 +248,17 @@ fn unprotected_now(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
                 .filter(|f| f.name == *name)
                 .map(|f| f.id),
         );
+        // The person held "save without encryption" (F129) for these very bytes.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "R21a: this is the hold just completed, for the bytes it put"
+        )]
+        let secret = Consent::held(cx.compute, &[bytes.expose().as_slice()]);
         fx = fx.change(
             PutOutbox {
                 name: name.clone(),
                 bytes: Bytes::new(bytes.expose().clone()),
-                // The person held "save without encryption" (F129): the file is kept marked.
-                secret: true,
+                secret,
             },
             earlier,
             |earlier, done| Msg::Outbox(done, earlier),

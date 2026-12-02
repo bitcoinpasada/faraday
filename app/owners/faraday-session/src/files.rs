@@ -5,7 +5,7 @@
 use faraday_crypto::sha256;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    Arrival, Arrived, FileKind, FileView, Found, HeldDigest, HeldHash, WalletView,
+    Arrival, Arrived, Consent, FileKind, FileView, Found, HeldDigest, HeldHash, WalletView,
 };
 use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, FileBox, FileId, Holds, Public};
 use faraday_keys::{Keys, Refusal};
@@ -90,38 +90,43 @@ fn reads_as_secret(c: &Compute, name: &str, bytes: &[u8], kind: FileKind) -> boo
     }
 }
 
-/// The names of the Outbox files the person held to save as they are (F129), carried beside the
-/// Outbox so that the next scope marks them again.
+/// The SHA-256 of each Outbox file the person held to save as it is (F129), carried beside the
+/// Outbox so that the next scope marks them again. The mark follows the bytes, never the name: a
+/// name can be reused by another file.
 #[derive(Public, Default)]
-pub(crate) struct SecretOut(Vec<Text>);
+pub(crate) struct SecretOut(Vec<[u8; 32]>);
 
 pub(crate) const SECRET_OUT: CarryName = CarryName::new("session.secret-out", false, true);
 
 impl CarryValue for SecretOut {
-    /// Each name: its length in four bytes, then its bytes.
+    /// Each digest, 32 bytes.
     fn encode(&self) -> Bytes {
-        let mut out = Vec::new();
-        for n in &self.0 {
-            out.extend_from_slice(&(n.as_str().len() as u32).to_le_bytes());
-            out.extend_from_slice(n.as_str().as_bytes());
-        }
-        Bytes::new(out)
+        Bytes::new(self.0.iter().flatten().copied().collect())
     }
 
-    fn decode(mut bytes: &[u8]) -> Option<Self> {
-        let mut names = Vec::new();
-        while !bytes.is_empty() {
-            let (len, rest) = bytes.split_first_chunk::<4>()?;
-            let len = u32::from_le_bytes(*len) as usize;
-            if rest.len() < len {
-                return None;
-            }
-            let (name, rest) = rest.split_at(len);
-            names.push(Text::of(core::str::from_utf8(name).ok()?));
-            bytes = rest;
-        }
-        Some(SecretOut(names))
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        let (digests, rest) = bytes.as_chunks::<32>();
+        rest.is_empty().then(|| SecretOut(digests.to_vec()))
     }
+}
+
+/// Costs a classification. Whether a file put in the Outbox is marked as a secret the person held
+/// for these very bytes (`consent` holds their digest), or `Err` when it reads as a secret and
+/// no hold covers it (`main`'s `put_item` dropped one).
+fn judged(
+    c: &Compute,
+    name: &str,
+    bytes: &Bytes,
+    kind: FileKind,
+    consent: &Consent,
+) -> Result<bool, Refusal> {
+    if consent.covers(&sha256(bytes.expose())) {
+        return Ok(true);
+    }
+    if reads_as_secret(c, name, bytes.expose(), kind) {
+        return Err(Refusal::SecretNotHeld);
+    }
+    Ok(false)
 }
 
 /// The files the session holds, and the count of handles it has minted.
@@ -237,9 +242,12 @@ impl Files {
         let marks: SecretOut = from.take(SECRET_OUT).unwrap_or_default();
         for (name, bytes) in from.take_files(FileBox::Outbox) {
             let kind = classify(c, name.as_str(), bytes.expose());
-            // A file the person held, or one that reads as a secret now: both keep the mark.
-            let secret = marks.0.iter().any(|n| n.as_str() == name.as_str())
-                || reads_as_secret(c, name.as_str(), bytes.expose(), kind);
+            // A file the person held for these bytes keeps its mark; one that reads as a secret
+            // without a hold has no consent and is dropped here (`bytes` wipes as it drops).
+            let secret = marks.0.contains(&sha256(bytes.expose()));
+            if !secret && reads_as_secret(c, name.as_str(), bytes.expose(), kind) {
+                continue;
+            }
             let id = files.add(FileBox::Outbox, name, bytes, kind);
             if secret && let Some(at) = files.outbox.place(id) {
                 files.outbox.views[at].secret = true;
@@ -321,12 +329,10 @@ impl Files {
         c: &Compute,
         name: &Text,
         bytes: Bytes,
-        secret: bool,
+        consent: &Consent,
     ) -> Result<Put, Refusal> {
         let kind = classify(c, name.as_str(), bytes.expose());
-        if !secret && reads_as_secret(c, name.as_str(), bytes.expose(), kind) {
-            return Err(Refusal::SecretNotHeld);
-        }
+        let secret = judged(c, name.as_str(), &bytes, kind, consent)?;
         let mut replaced = None;
         if let Some(at) = self.outbox.named(name.as_str()) {
             let same = self.outbox.bytes[at].expose() == bytes.expose();
@@ -361,12 +367,10 @@ impl Files {
         c: &Compute,
         name: &Text,
         bytes: Bytes,
-        secret: bool,
+        consent: &Consent,
     ) -> Result<Placed, Refusal> {
         let kind = classify(c, name.as_str(), bytes.expose());
-        if !secret && reads_as_secret(c, name.as_str(), bytes.expose(), kind) {
-            return Err(Refusal::SecretNotHeld);
-        }
+        let secret = judged(c, name.as_str(), &bytes, kind, consent)?;
         // `main` compared the name as it is written, not in letters of either case.
         if let Some(at) = self
             .outbox
@@ -406,20 +410,20 @@ impl Files {
         c: &Compute,
         png: Option<(Text, Bytes)>,
         file: (Text, Bytes),
-        secret: bool,
+        consent: &Consent,
     ) -> Result<(Option<Placed>, Placed), Refusal> {
         let files: Vec<(Text, Bytes)> = png.into_iter().chain([file]).collect();
         let has_png = files.len() == 2;
+        // Each file's own mark, in the order of `files`.
+        let mut marks = Vec::new();
         for (name, bytes) in &files {
             let kind = classify(c, name.as_str(), bytes.expose());
-            if !secret && reads_as_secret(c, name.as_str(), bytes.expose(), kind) {
-                return Err(Refusal::SecretNotHeld);
-            }
+            marks.push(judged(c, name.as_str(), bytes, kind, consent)?);
         }
         // A name is free when no file of the Outbox holds it, or the one that does is the same
         // file (the same bytes and the same hold), and when no Inbox file of other bytes holds it.
         let fits = |n: u32, this: &Files| {
-            files.iter().all(|(name, bytes)| {
+            files.iter().zip(&marks).all(|((name, bytes), &secret)| {
                 let taken = suffixed(name.as_str(), n);
                 let same = |v: &FileView, b: &Bytes| {
                     !v.name.as_str().eq_ignore_ascii_case(taken.as_str())
@@ -443,7 +447,7 @@ impl Files {
             n += 1;
         }
         let mut placed = Vec::new();
-        for (name, bytes) in files {
+        for ((name, bytes), secret) in files.into_iter().zip(marks) {
             let name = suffixed(name.as_str(), n);
             // The same file waiting, in either case of its name, is left as it is.
             if let Some(at) = self.outbox.named(name.as_str())
@@ -578,7 +582,7 @@ impl Files {
         let mut marks = SecretOut::default();
         for (view, bytes) in outbox.views.into_iter().zip(outbox.bytes) {
             if view.secret {
-                marks.0.push(Text::of(view.name.as_str()));
+                marks.0.push(sha256(bytes.expose()));
             }
             into.put_file(FileBox::Outbox, view.name, bytes);
         }
