@@ -1,6 +1,7 @@
 //! What stops a press on the spend, typed (A30: an update forms no text); `words` says it in the
 //! strings file's words, where it is shown.
 
+use faraday_kernel::Public;
 use faraday_port::Text;
 use faraday_strings::Strings;
 
@@ -99,7 +100,7 @@ pub enum Cause {
 }
 
 /// Why an offered file does not open.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub enum NotOpened {
     NotAPsbt,
     SilentPayments,
