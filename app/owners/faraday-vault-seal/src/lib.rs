@@ -7,7 +7,6 @@
 //! functions that take it (`lock`, `lock_one`, `drive`) and the composite calls them.
 
 #![warn(missing_docs)]
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

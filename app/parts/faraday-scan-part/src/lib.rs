@@ -10,7 +10,6 @@
 //! part holds no wording: its refusals, notes and kinds are values the owner words.
 
 #![warn(missing_docs)]
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

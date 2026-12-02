@@ -2,7 +2,6 @@
 //! lock and the frame (05; 09 §5).
 
 #![warn(missing_docs)]
-
 #![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),

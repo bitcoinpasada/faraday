@@ -3,7 +3,6 @@
 //! its `Press`; the vaults and the settings re-export the kernel's `Page`.
 
 #![warn(missing_docs)]
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

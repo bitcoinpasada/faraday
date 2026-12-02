@@ -10,7 +10,6 @@
 //! owner's `present` maps to the kit's keyboard.
 
 #![warn(missing_docs)]
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

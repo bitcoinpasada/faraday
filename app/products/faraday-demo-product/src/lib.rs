@@ -2,7 +2,6 @@
 //! Section 09 §4.8: the product's shape (06 §2, §4, §5.2).
 
 #![warn(missing_docs)]
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

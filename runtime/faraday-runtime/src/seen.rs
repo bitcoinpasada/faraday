@@ -81,6 +81,7 @@ pub struct Seen<'a> {
     pub marks: &'a [Mark],
 }
 
+/// What the runtime marked as it worked.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mark {
     /// A lock began.
@@ -95,6 +96,7 @@ pub enum Mark {
     ModelBuilt,
 }
 
+/// An image of a component kept for a test.
 pub struct KeptImage<'a> {
     /// The component's id.
     pub id: ComponentId,
