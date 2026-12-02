@@ -12,9 +12,12 @@ use faraday_strings::{Strings, fill};
 use faraday_text::Text;
 
 /// One line of what a lock wipes, and whether it is kept nowhere else.
+/// What a lock wiped.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wiped {
+    /// The line that says it.
     pub line: Text,
+    /// Whether nothing was held at all.
     pub nowhere: bool,
 }
 

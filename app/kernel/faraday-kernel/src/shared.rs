@@ -47,52 +47,73 @@ macro_rules! change {
 pub(crate) use change;
 
 /// Every change's own type implements this; the mirror of `port::Request`.
+/// A change that a shared owner is asked for.
 pub trait Change: Into<AnyChange> {
+    /// The answer to the change.
     type Done;
+    /// Takes the answer to this change from a reply, or gives it back.
     #[expect(
         clippy::result_large_err,
         reason = "the kernel's enums carry the domain's real types, which differ in size; a value is moved once"
     )]
     fn take(done: Done) -> Result<Self::Done, Done>;
+    /// The answer a wrong kind of reply stands for.
     fn fault() -> Self::Done;
 }
 
+/// A change to any shared owner.
 #[expect(
     clippy::large_enum_variant,
     reason = "the kernel's enums carry the domain's real types, which differ in size; a value is moved once"
 )]
 pub enum AnyChange {
+    /// A change to the session.
     Session(session::Change),
+    /// A change to the vaults.
     Vaults(vaults::Change),
+    /// A change to the settings.
     Settings(settings::Change),
 }
 
+/// An answer from any shared owner.
 #[expect(
     clippy::large_enum_variant,
     reason = "the kernel's enums carry the domain's real types, which differ in size; a value is moved once"
 )]
 pub enum Done {
+    /// An answer from the session.
     Session(session::Done),
+    /// An answer from the vaults.
     Vaults(vaults::Done),
+    /// An answer from the settings.
     Settings(settings::Done),
 }
 
 /// What a shared owner says came, went or changed; broadcast as `Notice::Shared`.
+/// A change any shared owner reports.
 pub enum Changed {
+    /// A change the session reports.
     Session(session::Changed),
+    /// A change the vaults report.
     Vaults(vaults::Changed),
+    /// A change the settings report.
     Settings(settings::Changed),
 }
 
 /// Minted by the runtime, as `AskId` is.
+/// The number of a change.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct ChangeId {
+    /// The build of the lock scope the change was made in.
     pub generation: u32,
+    /// The change's number in that build.
     pub n: u32,
 }
 
 /// A shared owner: its `Msg` can carry a change it is given.
+/// A shared owner that is given changes.
 pub trait Owner: Feature {
+    /// Makes the message that carries a change given to the owner.
     fn given(id: ChangeId, change: AnyChange) -> Self::Msg;
 }
 
@@ -106,6 +127,7 @@ pub struct Empty {
 }
 
 impl Empty {
+    /// Makes an empty set.
     pub fn new() -> Empty {
         Empty {
             keys: Keys::on(Network::Mainnet),

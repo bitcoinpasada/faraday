@@ -12,6 +12,7 @@ pub struct Nav<P: Copy + Eq + Public> {
 }
 
 impl<P: Copy + Eq + Public> Nav<P> {
+    /// A stack of pages that starts at the home page.
     pub fn new(home: P) -> Self {
         Nav {
             shown: home,
@@ -52,6 +53,7 @@ impl<P: Copy + Eq + Public> Nav<P> {
         Some(left)
     }
 
+    /// The page shown.
     pub fn shown(&self) -> P {
         self.shown
     }
@@ -88,16 +90,27 @@ impl<P: Copy + Eq + Public> Nav<P> {
 /// The frame sheets by kind (06 §4.4); the stack's order is `Ord`.
 #[derive(Public, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FrameSheet {
+    /// The Lock sheet.
     Lock,
+    /// The sheet that asks before a lock.
     LockAsk,
+    /// The warning that the idle lock is near.
     IdleWarn,
+    /// The sheet that takes a new input device.
     NewInput,
+    /// The devices sheet.
     Devices,
+    /// The power sheet.
     Power,
+    /// The guide.
     Guide,
+    /// The restart sheet.
     Restart,
+    /// The uninstall sheet.
     Uninstall,
+    /// The sheet that lets a device through.
     LetThrough,
+    /// The sheet that tells how.
     How,
     /// The top app bar's ⋮ menu: the lowest of the stack (06 §4.5).
     Menu,
@@ -107,6 +120,7 @@ pub enum FrameSheet {
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Holder(pub u8);
 
+/// The frame around the pages.
 #[derive(Public)]
 pub struct Frame<P: Copy + Eq + Public> {
     nav: Nav<P>,
@@ -124,10 +138,12 @@ impl<P: Copy + Eq + Public> Frame<P> {
         }
     }
 
+    /// The frame's page stack.
     pub fn nav(&self) -> &Nav<P> {
         &self.nav
     }
 
+    /// The frame's page stack, to change.
     pub fn nav_mut(&mut self) -> &mut Nav<P> {
         &mut self.nav
     }
@@ -155,10 +171,12 @@ impl<P: Copy + Eq + Public> Frame<P> {
         }
     }
 
+    /// Which child holds the camera, if one does.
     pub fn camera(&self) -> Option<Holder> {
         self.camera
     }
 
+    /// Records which child holds the camera.
     pub fn hold_camera(&mut self, holder: Option<Holder>) {
         self.camera = holder;
     }

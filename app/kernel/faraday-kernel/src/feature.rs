@@ -8,9 +8,11 @@ use crate::message::{Message, Public};
 use crate::shared;
 use crate::words::Refused;
 
+/// A part of the app with its own state, messages and effects.
 pub trait Feature {
     /// Never Clone (L1). Its fields are private to the feature's crate (A7).
     type State: AtLock;
+    /// The messages the feature handles.
     type Msg: Message;
     /// What the feature tells its parent (A6).
     type Out: Message;
@@ -44,6 +46,7 @@ pub trait Feature {
     fn carry(_state: &mut Self::State, _into: &mut Carried) {}
 }
 
+/// What every feature is told.
 pub enum Notice<'a> {
     /// None of this feature's pages is shown any more: a press elsewhere, Back, Home, a sheet's
     /// Cancel. Drop what only a screen needed.
@@ -104,6 +107,7 @@ pub enum UnlockAnswer {
 
 /// Why an unlock of a vault the Files area's import brought stopped, public facts only
 /// (`main`'s `unlock_error`): the asker words each, with its own noun for the medium.
+/// Why an unlock stopped.
 #[derive(Public)]
 pub enum UnlockWhy {
     /// A stick is in the way, or the self-test has not passed.
@@ -117,10 +121,13 @@ pub enum UnlockWhy {
     /// The key file chosen is refused: why, and its name.
     KeyFile(faraday_vault::kdbx::keyfile::KeyFileError, UnlockName),
     /// This computer has not the memory free: what it needs and what it has, MiB.
+    /// The computer has not the memory free.
     Memory { need: u32, free: u32 },
     /// This computer does not say what it has free, and the vault is over Light: its memory, MiB.
+    /// The computer does not say what it has free.
     MemoryUnknown { memory: u32 },
     /// The same vault is open already: its name and the file it was opened from.
+    /// The same vault is open already.
     AlreadyOpen { label: UnlockName, file: UnlockName },
     /// The open stopped: the vault crate's reason, and what the computer had free, MiB.
     Stopped(faraday_vault::file::Error, Option<u32>),
@@ -198,15 +205,22 @@ pub enum Top {
 }
 
 /// `seal: false` is "lock without saving".
+/// What a lock does.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Lock {
+    /// Whether the vaults are sealed first.
     pub seal: bool,
+    /// Whether the idle timer started the lock.
     pub idle: bool,
 }
 
+/// How the app ends.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum End {
+    /// Power the computer off.
     PowerOff,
+    /// Restart the computer.
     RestartComputer,
+    /// Quit the app.
     Quit,
 }

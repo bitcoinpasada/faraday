@@ -19,6 +19,7 @@ where
     /// What a press on the flow's own controls sends.
     type Press: Pressed;
 
+    /// The title of the given step.
     fn title(&self, s: Self::Step, show: &Show<'_>) -> Line;
 
     /// One line of Your choices: never a secret (`Answer: Public`).
@@ -45,15 +46,24 @@ where
 pub struct ChoiceLine(pub Line);
 
 /// A step flow's presses.
+/// What a person presses on a flow.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum FlowPress<S, P> {
+    /// Go forward.
     Forward,
+    /// Go back.
     Back,
+    /// Go forward again after a refusal.
     ForwardAgain,
+    /// Open the given step from Your choices.
     Open(S),
+    /// Ask to cancel.
     Cancel,
+    /// Confirm the cancel.
     CancelSure,
+    /// Decline the cancel.
     CancelNot,
+    /// One of the flow's own presses.
     Own(P),
 }
 
@@ -72,6 +82,7 @@ impl<S, M: From<P>, P> From<FlowPress<S, P>> for FlowMsg<S, M> {
     }
 }
 
+/// The press of a flow's step, or of the flow itself.
 pub type PressOf<F> = FlowPress<<F as StepFlow>::Step, <F as ShowFlow>::Press>;
 
 impl<F: ShowFlow> Present for F

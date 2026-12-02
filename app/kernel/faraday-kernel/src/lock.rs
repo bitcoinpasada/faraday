@@ -9,6 +9,7 @@ use crate::shared::HeldFiles;
 
 pub use faraday_kernel_derive::AtLock;
 
+/// What a state does at a lock.
 pub trait AtLock {
     /// What this state holds now; read by the runtime for the clean marker (`Order::Clean`),
     /// handing a stick out, the idle lock and the Lock sheet.
@@ -25,6 +26,7 @@ pub trait AtLock {
     fn held_files(&self, _into: &mut HeldFiles) {}
 }
 
+/// What a state holds that a lock would lose.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Holds {
     /// A key store or an open vault holds material.
@@ -143,18 +145,25 @@ impl PartialEq for CarryName {
 }
 
 /// A carried value: Public, so no secret crosses a lock in an entry.
+/// A value that goes through a lock in the carry.
 pub trait CarryValue: Public + Sized {
+    /// The value as bytes.
     fn encode(&self) -> Bytes;
+    /// The value from bytes, or none if they are not its.
     fn decode(bytes: &[u8]) -> Option<Self>;
 }
 
 /// Where a held file lives.
+/// Which box a file is in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FileBox {
+    /// The Inbox.
     Inbox,
+    /// The Outbox.
     Outbox,
 }
 
+/// What goes through a lock, and the files in it.
 impl Carried {
     /// What the first build of a process starts from: nothing carried (05 §7.5).
     pub fn empty() -> Carried {
@@ -198,6 +207,7 @@ impl Carried {
         }
     }
 
+    /// Takes the files of one box out of the carry.
     pub fn take_files(&mut self, from: FileBox) -> Files {
         match from {
             FileBox::Inbox => core::mem::take(&mut self.inbox),

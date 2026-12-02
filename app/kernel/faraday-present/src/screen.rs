@@ -23,6 +23,7 @@ pub struct ScreenModel<'s, B, O, R: Pressed> {
 /// A body or sheet enum draws the variant it holds, each page's presses lifted into the root's
 /// `R` (`Ui::within`).
 pub trait Drawn<R: Pressed> {
+    /// Draws the screen onto a surface.
     fn draw(&self, ui: &mut Ui<'_, R>);
 }
 

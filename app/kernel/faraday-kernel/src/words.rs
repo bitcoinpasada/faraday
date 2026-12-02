@@ -10,7 +10,9 @@ use crate::message::Public;
 /// A typed value the person is told about. Implemented in the feature's `present` module, by an
 /// exhaustive match. Object-safe: a `Note` boxes one. Worded only where a `Show` is, so never in
 /// `update`.
+/// A value that says itself as a line.
 pub trait Worded: Send + 'static {
+    /// The line, in the product's language.
     fn words(&self, show: &Show<'_>) -> Line;
     /// The key this note is about, where it names one (a key added): a note naming a key that
     /// is removed is withdrawn (`Fx::DropNotes`). No other note names one.
@@ -20,13 +22,18 @@ pub trait Worded: Send + 'static {
 }
 
 /// `Filled` is `faraday_strings::fill` of a template.
+/// A line of text.
 pub enum Line {
+    /// A line known at compile time.
     Fixed(&'static str),
+    /// A line filled at run time.
     Filled(Text),
 }
 
 /// A refusal: worded, and how a control it refuses is drawn.
+/// A refusal.
 pub trait Refused: Worded + Public {
+    /// How the refusal is drawn.
     fn drawn(&self) -> Drawn {
         Drawn::Dimmed
     }
@@ -34,9 +41,12 @@ pub trait Refused: Worded + Public {
 
 /// How a refused control is drawn. The presentation kernel maps it to the kit's own, since the
 /// kernel may not name the kit.
+/// How a refusal is drawn.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Drawn {
+    /// Dimmed.
     Dimmed,
+    /// As usual.
     AsUsual,
 }
 
