@@ -1,6 +1,7 @@
 """Tests of tools/lint-layers.py: each rule has a fixture workspace that breaks it, which the lint
 must refuse under that rule's number, and the same workspace mended, which must pass whole."""
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -414,6 +415,55 @@ class Sources(Base):
         self.refused("A11", [app("f", "feature", files={"src/lib.rs": alias})])
         an_enum = "pub enum Step { A }\nimpl AtLock for Step {}\n"
         self.clean([app("f", "feature", files={"src/lib.rs": an_enum})])
+
+
+class K8(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+
+    def k8(self, files, ceiling=None):
+        crates = [self.KERNEL, app("f", "feature", deps=["faraday-kernel"], files=files)]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.K8_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "K8"], ll.run.notes
+
+    def test_each_rule_refuses_its_hit(self):
+        """Invariant: A screen that places panes, draws a menu page's content, builds session rows, iterates the session for rows or builds a Forward button itself is refused, and each refusal names its kind.
+        Regression: Pages call the pane functions and build shared parts themselves instead of through their template.
+        Owner: tool"""
+        cases = {
+            "a": ("page", "use faraday_templates::panes::list_detail;\n"),
+            "b": ("page", "use faraday_templates::menu_page::page_span;\nfn f() { content::draw(); }\n"),
+            "c": ("present", "fn f() { let _ = SessionPaneModel::empty(); }\n"),
+            "d": ("present", "impl StepFlow for X {}\nfn f(view: V) { for k in view.session.keys().iter() {} }\n"),
+            "e": ("present", "fn f() { let _ = B { press: FlowPress::Forward }; }\n"),
+            "f": ("page", "fn f(ui: &mut Ui) { ui.clear_hits(); }\n"),
+        }
+        for k, (module, src) in cases.items():
+            items, _ = self.k8({f"src/{module}.rs": src})
+            self.assertTrue(any(f"rule {k}:" in i[2] for i in items), f"{k}: {items}")
+            self.assertIn(ll.K8_KIND[k], items[0][2])
+
+    def test_clean_page_passes(self):
+        """Invariant: A page that draws only through `ui.within` and a template passes.
+        Regression: A rule matches a clean page.
+        Owner: tool"""
+        items, notes = self.k8({"src/page.rs": "fn f(ui: &mut Ui) { ui.within(); }\n"})
+        self.assertEqual((items, notes), ([], []))
+
+    def test_ratchet_rise_fails_and_fall_passes(self):
+        """Invariant: A count above its ceiling fails, one at it passes, and one below it passes and says to lower the ceiling.
+        Regression: A new page calls a pane function while the ceiling stands, or a fixed hit leaves the ceiling high.
+        Owner: tool"""
+        src = {"src/page.rs": "use faraday_templates::panes::list_detail;\n"}
+        self.assertTrue(self.k8(src, {"a": 0})[0])
+        self.assertEqual(self.k8(src, {"a": 1})[0], [])
+        items, notes = self.k8(src, {"a": 2})
+        self.assertEqual(items, [])
+        self.assertTrue(any("lower it" in n for n in notes))
 
 
 class ModuleRule(Base):

@@ -418,7 +418,13 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   and a page's panes are placed only by the pane container (inventory `features/flow-container.md`,
   `features/menu-pages.md`, `features/pane-container.md`). What the session holds is drawn only
   by the session pane organism (`features/session-pane.md`). Held by K6 (there is nothing else to
-  draw them with) and by the templates' and organisms' own signatures.
+  draw them with), by the templates' and organisms' own signatures, and by `lint-layers`, which
+  counts two kinds apart, each its own ratchet to zero: "not template-owned" (a screen calls the
+  `panes` placing functions, draws a menu page's content by hand beside `page_span`, builds session
+  rows or a `SessionPaneModel`, iterates the session for rows in a flow's `present`, or builds a
+  `FlowPress::Forward` button) and "missing component" (a page calls a `ui` drawing method other than
+  `within`). The ceilings are in `tools/lint-layers-k8.json`; the lint fails when a count rises and
+  says so when one falls, and the ceiling is lowered in that change.
 
 ### 6.5 Kit models
 

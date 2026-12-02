@@ -145,6 +145,7 @@ def _rel(path, root):
 class Refusals:
     def __init__(self):
         self.items = []
+        self.notes = []
 
     def add(self, rule, where, why):
         self.items.append((rule, where, why))
@@ -978,6 +979,85 @@ def _owner_rules(c, sfs, r):
 
 # ---------------------------------------------------------------------------------------------
 
+# K8 (01 §6.4): step flows draw on the flow template, menu pages on the menu-page template, panes are
+# placed by the pane container, and the session pane organism alone draws what the session holds.
+# Today's callers are held by a ratchet: `tools/lint-layers-k8.json` names each rule's ceiling, the
+# lint fails when a count rises and says so when one falls, and the ceiling is lowered in that change.
+K8_FILE = "tools/lint-layers-k8.json"
+K8_PANES = ("list_detail", "pair", "pair_by", "fill", "equal", "level", "side_panel_w", "pane_at_right", "home_area")
+K8_RULES = {
+    "a": "calls `panes::{list_detail, pair, pair_by, fill, equal, level, side_panel_w, pane_at_right, home_area}` outside the pane container",
+    "b": "`menu_page::page_span` beside a hand-drawn `content::draw`: a menu page draws on the menu-page template",
+    "c": "a session pane row or model made outside the session owner (`SessionPaneModel::empty`, `SessionRow`, `RowsBox`)",
+    "d": "a flow's `present` iterates `session.keys()` or `session.wallets()` for rows: the session pane draws what the session holds",
+    "e": "a `FlowPress::Forward` button built outside the flow container",
+    "f": "a page calls a `ui` drawing method itself (only `ui.within`): it draws something itself instead of with a component",
+}  # fmt: skip
+# The two kinds the owner counts apart (2026-12-02), each its own ratchet to zero: "missing component"
+# (a screen draws something itself) and "not template-owned" (a screen places or fills a shared part).
+K8_KIND = {k: "not template-owned" for k in "abcde"} | {"f": "missing component"}
+
+
+def _seq(toks, i, texts):
+    return all(i + k < len(toks) and toks[i + k].text == t for k, t in enumerate(texts))
+
+
+def _k8_hits(c, sfs, flow_crate):
+    """(rule letter, where) for each K8 hit in one app crate's library code."""
+    out = []
+    owner = c.name == "faraday-session"
+    for sf in sfs:
+        toks = sf.rest
+        for p, line in sf.named:
+            if any(lex.has_seq(p, ("panes", n)) and p[-1] == n for n in K8_PANES):
+                out.append(("a", f"{sf.where}:{line}"))
+            if not owner and lex.has_seq(p, ("SessionPaneModel", "empty")):
+                out.append(("c", f"{sf.where}:{line}"))
+        page_span = [line for p, line in sf.named if lex.has_seq(p, ("menu_page", "page_span"))]
+        if page_span and any(_seq(toks, i, ("content", "::", "draw")) for i in range(len(toks))):
+            out += [("b", f"{sf.where}:{line}") for line in page_span]
+        for i, t in enumerate(toks):
+            if not owner and t.kind == "id" and t.text in ("SessionRow", "RowsBox"):
+                out.append(("c", f"{sf.where}:{t.line}"))
+            if module_of(c, sf.f) == "page" and _seq(toks, i, ("ui", ".")) and i + 2 < len(toks):
+                if toks[i + 2].kind == "id" and toks[i + 2].text != "within" and _seq(toks, i + 3, ("(",)):
+                    out.append(("f", f"{sf.where}:{t.line}"))
+            if _seq(toks, i, ("press", ":", "FlowPress", "::", "Forward")):
+                out.append(("e", f"{sf.where}:{t.line}"))
+            if flow_crate and module_of(c, sf.f) == "present" and _seq(toks, i, ("session", ".")):
+                if i + 5 < len(toks) and toks[i + 2].text in ("keys", "wallets") and _seq(toks, i + 3, ("(", ")")):
+                    after = toks[i + 5].text == "." and i + 6 < len(toks) and toks[i + 6].text in ("iter", "all", "into_iter")
+                    before = any(x.text == "in" for x in toks[max(0, i - 3) : i])
+                    if after or before:
+                        out.append(("d", f"{sf.where}:{t.line}"))
+    return out
+
+
+def check_k8(crates, root, r):
+    hits = {k: [] for k in K8_RULES}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer != "app":
+            continue
+        skip = test_only_files(c)
+        sfs = [SourceFile(c, f) for f in source_files(c) if f not in skip]
+        flow = any(row[0] == "StepFlow" for sf in sfs for row in _impl_rows(sf.toks))
+        for k, where in _k8_hits(c, sfs, flow):
+            hits[k].append(where)
+    try:
+        ceiling = json.loads((Path(root) / K8_FILE).read_text())
+    except (OSError, ValueError):
+        ceiling = {}
+    for k, why in K8_RULES.items():
+        n, cap = len(hits[k]), ceiling.get(k, 0)
+        if n > cap:
+            for where in hits[k]:
+                r.add("K8", where, f"{K8_KIND[k]}: {why} (rule {k}: {n} hits, the ceiling in {K8_FILE} is {cap}; counts only fall)")
+        elif n < cap:
+            r.notes.append(f"K8 rule {k} ({K8_KIND[k]}): {n} hits, below the ceiling {cap}: lower it in {K8_FILE}")
+
+
+# ---------------------------------------------------------------------------------------------
+
 
 def run(meta, root):
     r = Refusals()
@@ -988,6 +1068,8 @@ def run(meta, root):
     check_manifests(crates, root, r)
     check_roots(crates, r)
     check_sources(crates, root, r)
+    check_k8(crates, root, r)
+    run.notes = r.notes
     return crates, r.items
 
 
@@ -1009,6 +1091,8 @@ def main(argv=None):
             return 2
         meta = json.loads(p.stdout)
     crates, items = run(meta, args.root)
+    for n in run.notes:
+        print(f"lint-layers: {n}", file=sys.stderr)
     for rule, where, why in sorted(items, key=lambda x: (x[0], x[1])):
         print(f"{rule}: {where}: {why}")
     if items:
