@@ -1270,6 +1270,7 @@ dependencies = [
  "faraday-bip",
  "faraday-bip85",
  "faraday-codex-shares",
+ "faraday-create",
  "faraday-device",
  "faraday-devices",
  "faraday-fixture-adapters",

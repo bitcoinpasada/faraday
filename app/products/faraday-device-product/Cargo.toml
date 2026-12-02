@@ -27,6 +27,7 @@ faraday-keys-area = { path = "../../composites/faraday-keys-area" }
 [dev-dependencies]
 faraday-tools-area = { path = "../../composites/faraday-tools-area" }
 faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
+faraday-create = { path = "../../features/faraday-create" }
 faraday-addresses = { path = "../../features/faraday-addresses" }
 faraday-bip85 = { path = "../../features/faraday-bip85" }
 faraday-vanity = { path = "../../features/faraday-vanity" }

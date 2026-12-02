@@ -62,8 +62,14 @@ impl Holds {
             kept: self.kept || other.kept,
             typed: self.typed || other.typed,
             session: self.session || other.session,
-            asks_first: self.asks_first.or(other.asks_first),
+            asks_first: Loss::first(self.asks_first, other.asks_first),
         }
+    }
+
+    /// Whether a new wallet's keys are kept nowhere: the idle lock holds off while so.
+    #[must_use]
+    pub fn keys_kept_nowhere(self) -> bool {
+        self.asks_first == Some(KEYS_KEPT_NOWHERE)
     }
 
     /// Whether a lock would wipe or lose anything (`main`'s `holds().any()`).
@@ -76,6 +82,22 @@ impl Holds {
 /// What a lock would lose, for the Lock sheet.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Loss(pub &'static str);
+
+/// A new wallet's keys exist nowhere else: Make a new wallet has begun and its Back up has not
+/// finished. The Lock sheet asks first, and the idle lock holds off (`main`'s `lock_held`).
+pub const KEYS_KEPT_NOWHERE: Loss = Loss("create.keys");
+
+impl Loss {
+    /// The loss two states name together: keys kept nowhere before any other (the idle lock
+    /// reads that one, so a vault's loss named earlier must not hide it), else the first.
+    #[must_use]
+    pub fn first(a: Option<Loss>, b: Option<Loss>) -> Option<Loss> {
+        if a == Some(KEYS_KEPT_NOWHERE) || b == Some(KEYS_KEPT_NOWHERE) {
+            return Some(KEYS_KEPT_NOWHERE);
+        }
+        a.or(b)
+    }
+}
 
 /// What one build of the scope leaves the next, by name (05 §7.3).
 pub struct Carried {

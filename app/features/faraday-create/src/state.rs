@@ -1,14 +1,11 @@
 use faraday_kernel::session::Confirm;
-use faraday_kernel::{AtLock, Flow, Holds, Loss, WalletId};
+use faraday_kernel::{AtLock, Flow, Holds, KEYS_KEPT_NOWHERE, WalletId};
 use faraday_keys::Refusal as KeyRefusal;
 
 use crate::draft::{Draft, Paths};
 use crate::keyfile::{CosignerRefusal, XPUB_MOST};
 use crate::refusal::Refusal;
 use crate::steps::Step;
-
-/// The Lock sheet's line for a creation whose keys are kept nowhere (`main`'s `lock_held`).
-pub(crate) const KEYS_KEPT_NOWHERE: Loss = Loss("create.keys");
 
 /// A key being made on the Keys card, for one slot: the words, the passphrase pair and what the
 /// session answered. Every secret of it is the making's, wiped at a lock.

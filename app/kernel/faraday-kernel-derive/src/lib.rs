@@ -642,7 +642,7 @@ pub fn at_lock(input: TokenStream) -> TokenStream {
     for n in &marked {
         let f = format!("self.{n}");
         holds.push_str(&format!(
-            "let c = ::faraday_kernel::AtLock::holds(&{f}); h.kept |= c.kept; h.typed |= c.typed; h.session |= c.session; h.asks_first = h.asks_first.or(c.asks_first);"
+            "let c = ::faraday_kernel::AtLock::holds(&{f}); h.kept |= c.kept; h.typed |= c.typed; h.session |= c.session; h.asks_first = ::faraday_kernel::Loss::first(h.asks_first, c.asks_first);"
         ));
         hide.push_str(&format!("::faraday_kernel::AtLock::hide(&mut {f});"));
         wipe.push_str(&format!("::faraday_kernel::AtLock::at_lock(&mut {f});"));

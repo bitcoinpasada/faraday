@@ -125,11 +125,11 @@ pub(crate) fn tick(state: &mut State, cx: &Ctx<'_>) -> Fx {
 
 /// Whether the idle lock holds off (`main`'s `lock_held`, `in_progress.rs:1130`): a Make a new
 /// wallet flow begun with its keys kept nowhere, and nothing else: a key held for its backup is
-/// idle-locked like any other. Open: no state says so yet (`faraday-create`'s `MakeWallet` is a
-/// skeleton), so the idle lock never holds off; when it is built the Lock sheet's ask
-/// (`lock_asks`) reads the same fact, as `main`'s `lock_ends_create` does.
-fn lock_held(_view: &View<'_>) -> bool {
-    false
+/// idle-locked like any other. `faraday-create`'s state names the fact in its `Holds`, worked
+/// out where the flow's state lives; the Lock sheet's ask (`lock_asks`) reads the same fact, as
+/// `main`'s `lock_ends_create` does.
+fn lock_held(view: &View<'_>) -> bool {
+    view.facts.holds.keys_kept_nowhere()
 }
 
 /// The idle warning comes up over any sheet but a lock's own (a code on the QR sheet goes too),
@@ -338,6 +338,29 @@ mod tests {
             crate::Msg::Press(crate::Press::Away),
             &view.ctx(),
         ))
+    }
+
+    /// Invariant: A new wallet's keys kept nowhere hold the idle lock off even when a vault's changes are named first; only those keys do, and a loss alone does not.
+    /// Regression: A vault's loss named first hides the keys' from the idle lock, which then wipes keys that exist nowhere else.
+    /// Owner: app
+    #[test]
+    fn keys_kept_nowhere_hold_the_idle_lock_off_whatever_else_is_named() {
+        let keys = Holds {
+            asks_first: Some(faraday_kernel::KEYS_KEPT_NOWHERE),
+            ..Holds::NONE
+        };
+        let vault = Holds {
+            asks_first: Some(Loss("a vault with changes")),
+            ..Holds::NONE
+        };
+        assert!(vault.merge(keys).keys_kept_nowhere());
+        assert!(keys.merge(vault).keys_kept_nowhere());
+        assert!(!vault.keys_kept_nowhere());
+        let (mut state, hold) = (State::new(None), vault.merge(keys));
+        let at = |now| TestView::device().with_holds(hold).with_now(now);
+        let _ = tick_at(&mut state, &at(0));
+        let outs = tick_at(&mut state, &at(40 * MIN)).outs;
+        assert!(!locked_idle(&outs));
     }
 
     /// Invariant: The device powers off at the idle power-off time only when offline, with nothing lockable and the Outbox empty; a waiting file keeps the Locked sheet up instead.
