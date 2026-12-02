@@ -271,7 +271,7 @@ mod tests {
         assert!(locked_idle(&tick_at(&mut state, &later).outs));
     }
 
-    /// Invariant: A key held for its backup is idle-locked like any other: the warning comes and the lock follows; only a Make a new wallet flow with its keys kept nowhere holds the idle lock off, and that is not built.
+    /// Invariant: A key held for its backup is idle-locked like any other: the warning comes and the lock follows; only a Make a new wallet flow with its keys kept nowhere holds the idle lock off, and that flag is `Holds::holds_idle_off`.
     /// Regression: A held key keeps the device from ever locking, so it stays in memory while the person is away.
     /// Owner: app
     /// Holds: main `in_progress.rs:1130` (`lock_held` is the Create flow alone) and `state.rs:2572`.
@@ -340,11 +340,11 @@ mod tests {
         ))
     }
 
-    /// Invariant: A new wallet's keys kept nowhere hold the idle lock off even when a vault's changes are named first; only those keys do, and a loss alone does not.
-    /// Regression: A vault's loss named first hides the keys' from the idle lock, which then wipes keys that exist nowhere else.
+    /// Invariant: The idle lock holds off while a state sets the hold-off flag, even when a vault's changes are also named; a lost-changes ask alone does not hold it off, and the lock fires.
+    /// Regression: The idle lock holds on any named loss, so a vault's unsealed changes stop it, or it ignores the flag and wipes a new wallet's keys that exist nowhere else.
     /// Owner: app
     #[test]
-    fn keys_kept_nowhere_hold_the_idle_lock_off_whatever_else_is_named() {
+    fn only_the_hold_off_flag_holds_the_idle_lock_off() {
         let keys = Holds {
             asks_first: Some(Loss("create.keys")),
             holds_idle_off: true,
@@ -354,14 +354,21 @@ mod tests {
             asks_first: Some(Loss("a vault with changes")),
             ..Holds::NONE
         };
-        assert!(vault.merge(keys).holds_idle_off);
-        assert!(keys.merge(vault).holds_idle_off);
-        assert!(!vault.holds_idle_off);
-        let (mut state, hold) = (State::new(None), vault.merge(keys));
-        let at = |now| TestView::device().with_holds(hold).with_now(now);
-        let _ = tick_at(&mut state, &at(0));
-        let outs = tick_at(&mut state, &at(40 * MIN)).outs;
-        assert!(!locked_idle(&outs));
+        let idles = |hold: Holds| {
+            let mut state = State::new(None);
+            let at = |now| {
+                TestView::device()
+                    .with_idle(30, 60)
+                    .with_holds(hold)
+                    .with_now(now)
+            };
+            let _ = tick_at(&mut state, &at(0));
+            locked_idle(&tick_at(&mut state, &at(40 * MIN)).outs)
+        };
+        assert!(!idles(keys));
+        assert!(!idles(vault.merge(keys)));
+        assert!(!idles(keys.merge(vault)));
+        assert!(idles(vault), "a loss alone does not hold the idle lock off");
     }
 
     /// Invariant: The device powers off at the idle power-off time only when offline, with nothing lockable and the Outbox empty; a waiting file keeps the Locked sheet up instead.
