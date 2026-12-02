@@ -9,8 +9,10 @@ use faraday_present::Pressed;
 use crate::correct::Mark;
 use crate::types::{Begin, Cell, Given};
 
+/// A message to the codex32 worksheet flow.
 #[derive(Message)]
 pub enum Msg {
+    /// A press on a drawn control that carries nothing typed.
     Press(Press),
     /// A press that carries what the person rolled or typed: a face of the dice pad, a key of the
     /// codex32 keyboard on screen. Withheld from the log (spec rule V6); `From<Press>` puts these
@@ -29,9 +31,13 @@ pub enum Msg {
     /// they carry. The strings are secrets.
     #[withheld]
     Given {
+        /// Which strings were given: the kind of the form.
         kind: Given,
+        /// The codex32 strings typed in.
         strings: Vec<Codex32>,
+        /// The strongest mark the strings carry.
         mark: Option<Mark>,
+        /// How the flow begins.
         begin: Begin,
     },
     /// Practice's sample set, the answer to the ask for it.

@@ -1,6 +1,6 @@
 //! A step-flow feature of the app: the backup flow.
 //! Section 09 §4.4: the `StepFlow` type in place of the unit struct, and its `Step`.
-
+#![warn(missing_docs)]
 #![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
@@ -53,7 +53,9 @@ pub use sticks::{Bound, Confirm, Pick, Problem, Sealed, Slot, Subject, VaultRead
 pub use update::{Answer, Refusal};
 pub use wallet::{Again, ReadBack, SeedKept, ShapeKept, WalletPart};
 
+/// The jobs this feature runs.
 pub const JOBS: &[JobKind] = &[];
+/// The values this feature carries across a lock.
 pub const CARRY: &[CarryName] = &[HOLDS, KEPT];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {

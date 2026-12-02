@@ -60,9 +60,13 @@ struct UnderWay {
 /// The script of a place's addresses.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Script {
+    /// A legacy (P2PKH) address.
     Legacy,
+    /// A nested SegWit (P2SH-P2WPKH) address.
     Nested,
+    /// A native SegWit address.
     Native,
+    /// A Taproot address.
     Taproot,
 }
 
@@ -90,12 +94,15 @@ impl Script {
 /// Where the address is: the wallet, the chain and the index, and each key's path to it.
 #[derive(Public)]
 pub struct Found {
+    /// The place in the list of places looked through.
     pub place: usize,
     /// The wallet's name, or the key's, when `account`.
     pub name: Text,
     /// Whether the place is a loaded key's standard account, no wallet made from it.
     pub account: bool,
+    /// Whether the address is on the change chain.
     pub change: bool,
+    /// The address's index on its chain.
     pub index: u32,
     /// The script the place's addresses are of.
     pub script: Script,
@@ -108,7 +115,9 @@ pub struct Found {
 /// What a look's chunk found: the indices it went through to `next`, or the place of a find.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Stepped {
+    /// The index the next chunk starts at.
     pub next: u32,
+    /// The place, chain and index of a find, when the chunk made one.
     pub found: Option<(usize, bool, u32)>,
 }
 

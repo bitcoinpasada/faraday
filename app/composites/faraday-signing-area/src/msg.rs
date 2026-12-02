@@ -5,13 +5,17 @@ use faraday_text::secret::SecretText;
 
 use crate::Page;
 
+/// A message the area's update takes.
 #[derive(Message)]
 pub enum Msg {
+    /// A message from the spend page.
     Spend(faraday_spend::Msg),
     /// Withheld: Decode's own message carries the typed text, the clipboard's and a scan's.
     #[withheld]
     Decode(faraday_decode::Msg),
+    /// A message from the messages page.
     Messages(faraday_messages::Msg),
+    /// A press on a drawn hit.
     Press(Press),
     /// Decode asked for a scan: the answer comes back to it.
     DecodeAsked(ScanFor),
@@ -58,8 +62,11 @@ impl From<Press> for Msg {
 /// What the composite tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// Opens a page.
     Open(Page),
+    /// Leaves the area with the given ending.
     Leave(Ending),
+    /// Asks for a scan for the given purpose.
     Scan(ScanFor),
     /// Open this wallet (Check a signed message found its address in it).
     Wallet(WalletId),
@@ -68,7 +75,10 @@ pub enum Out {
 /// What a press on a child's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the spend page.
     Spend(FlowPress<faraday_spend::Step, faraday_spend::Press>),
+    /// A press on the decode page.
     Decode(faraday_decode::Press),
+    /// A press on the messages page.
     Messages(faraday_messages::Press),
 }

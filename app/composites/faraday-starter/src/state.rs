@@ -1,5 +1,6 @@
 use faraday_kernel::AtLock;
 
+/// The area's state.
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]

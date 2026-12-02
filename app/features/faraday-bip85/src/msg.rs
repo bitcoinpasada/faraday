@@ -10,6 +10,7 @@ pub type Msg = FlowMsg<Step, Own>;
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
 pub enum Own {
+    /// A press on a drawn control of a step's card.
     Press(Press),
     /// A key typed: digits go to the index on its card.
     #[withheld]

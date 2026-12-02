@@ -11,10 +11,15 @@ use crate::Press;
 /// Add a key's own tile, so they are not a choice here and have no variant.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Backup {
+    /// A SeedQR.
     SeedQr,
+    /// A codex32 share set.
     Codex32,
+    /// A SLIP-39 share set.
     Slip39,
+    /// A Seed XOR set.
     Xor,
+    /// A Krux backup.
     Krux,
 }
 

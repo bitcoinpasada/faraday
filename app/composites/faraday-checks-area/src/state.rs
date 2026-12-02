@@ -16,6 +16,7 @@ pub(crate) mod built {
 }
 
 #[derive(AtLock)]
+/// What the checks composite holds: the seed checks' state and whether their scan is in flight.
 pub struct State {
     #[lock(kept)]
     pub(crate) seed_checks: faraday_seed_checks::State,

@@ -25,9 +25,13 @@ use faraday_text::secret::SecretText;
 /// The flow's steps, in order: Settings only where the target pressed has any.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// Choose the key to convert.
     From,
+    /// Choose the form to write.
     To,
+    /// Set the form's settings.
     Settings,
+    /// Read the result.
     Result,
 }
 
@@ -62,19 +66,24 @@ pub enum Refusal {
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
 pub enum Answer {
+    /// The key converted, by its fingerprint.
     Key(Fingerprint),
     /// The SLIP-39 set held, by its identifier.
     Set(u16),
+    /// The form chosen.
     Target(Target),
     /// The action on the set held.
     Act(SetAct),
+    /// The settings chosen.
     Settings,
+    /// The result is made.
     Made,
 }
 
 /// What the flow tells with a note: nothing else changes.
 #[derive(Public, PartialEq, Eq)]
 pub enum Said {
+    /// The session had no randomness to give.
     NoRandomness,
     /// An aezeed read held nothing.
     Aezeed(NoAezeed),
@@ -82,7 +91,9 @@ pub enum Said {
     Share(Text),
     /// The key of an open vault is loaded and is the source.
     VaultKeyLoaded {
+        /// The fingerprint of the key loaded.
         fingerprint: Fingerprint,
+        /// The label of the vault it came from.
         vault: Text,
     },
     /// The key of an open vault was not loaded, for this reason.

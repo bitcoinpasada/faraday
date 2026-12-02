@@ -19,14 +19,23 @@ use crate::{Ask, Asker, Keys, Msg, Out, Page, State};
 /// Why a message is refused before `update` sees it: the child's own refusal.
 #[derive(Public)]
 pub enum Refusal {
+    /// A refusal from the key gen page.
     KeyGen(<KeyGen as Feature>::Refusal),
+    /// A refusal from the randomness page.
     Randomness(<Randomness as Feature>::Refusal),
+    /// A refusal from the codex shares page.
     CodexShares(<CodexShares as Feature>::Refusal),
+    /// A refusal from the add key page.
     AddKey(<AddKey as Feature>::Refusal),
+    /// A refusal from the krux page.
     Krux(<Krux as Feature>::Refusal),
+    /// A refusal from the bip85 page.
     Bip85(<Bip85 as Feature>::Refusal),
+    /// A refusal from the convert page.
     Convert(<Convert as Feature>::Refusal),
+    /// A refusal from the vanity page.
     Vanity(<Vanity as Feature>::Refusal),
+    /// A refusal from the secure boot page.
     SecureBoot(<SecureBoot as Feature>::Refusal),
 }
 

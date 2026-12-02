@@ -6,10 +6,14 @@ use faraday_text::Text;
 
 use crate::Offer;
 
+/// A message the area's update takes.
 #[derive(Message)]
 pub enum Msg {
+    /// A message from the boot import page.
     BootImport(faraday_boot_import::Msg),
+    /// A message from the stick visit page.
     StickVisit(faraday_stick_visit::Msg),
+    /// A message from the zeroing page.
     Zeroing(faraday_zeroing::Msg),
     /// A file zeroing deleted from a stick: the boot import's list and the visit's chosen files
     /// drop it, one after the other.
@@ -96,7 +100,9 @@ impl From<Press> for Msg {
 /// What the composite tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// Asks for a scan for the given purpose.
     Scan(ScanFor),
+    /// Asks for a reveal behind the given gate.
     Reveal(Gate),
     /// A file's menu opens another feature's page for the file: the parent routes it to the
     /// feature that answers.
@@ -120,9 +126,13 @@ pub enum Out {
 /// What a press on a child's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the files page.
     Files(FilesPress),
+    /// A press on the boot import page.
     BootImport(faraday_boot_import::Press),
+    /// A press on the stick visit page.
     StickVisit(faraday_stick_visit::Press),
+    /// A press on the zeroing page.
     Zeroing(faraday_zeroing::Press),
 }
 

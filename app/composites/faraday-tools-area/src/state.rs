@@ -14,6 +14,7 @@ pub(crate) mod built {
 /// The most characters Find a tool holds.
 pub(crate) const FIND_MAX: usize = 40;
 
+/// The area's state.
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]

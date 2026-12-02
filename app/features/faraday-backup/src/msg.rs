@@ -14,7 +14,12 @@ pub type Msg = FlowMsg<Step, Own>;
 #[derive(Message)]
 pub enum Own {
     /// Begin Back up of a wallet (03 §6.1).
-    Begin { wallet: WalletId, from: From },
+    Begin {
+        /// The wallet to back up.
+        wallet: WalletId,
+        /// Where the flow was begun from.
+        from: From,
+    },
     /// The plan is made into the checklist.
     Checklist,
     /// Open the row of this item, by what it is: a press from a frame drawn before the rows
@@ -25,15 +30,29 @@ pub enum Own {
     /// Seed `seed` is to be split again into Seed XOR parts: refused here, before anything is
     /// drawn, where the plan cannot keep the set the key has. The split itself comes with the
     /// Seed XOR card.
-    MakeParts { seed: usize },
+    MakeParts {
+        /// The seed's place in the plan.
+        seed: usize,
+    },
     /// The descriptor was shown to the watch-only software.
     Shown,
     /// Seed `seed`'s copy by hand matched.
-    Copied { seed: usize },
+    Copied {
+        /// The seed's place in the plan.
+        seed: usize,
+    },
     /// Seed `seed`'s passphrase on paper matched.
-    Phrased { seed: usize },
+    Phrased {
+        /// The seed's place in the plan.
+        seed: usize,
+    },
     /// Seed XOR part `part` of seed `seed` was typed back right.
-    PartChecked { seed: usize, part: usize },
+    PartChecked {
+        /// The seed's place in the plan.
+        seed: usize,
+        /// The part's place in the seed's set.
+        part: usize,
+    },
     /// The vault owner's answer to the plan Make the checklist put in the open vaults.
     PlanSaved(Result<(), faraday_kernel::vaults::PlanRefusal>),
     /// A press on the board.
@@ -43,13 +62,20 @@ pub enum Own {
     /// Seed `seed` was split again into Seed XOR parts with these master fingerprints, in the
     /// order of the parts: they are the seed's set now, and its old set is kept where the plan
     /// can keep it.
-    PartsMade { seed: usize, parts: Vec<[u8; 4]> },
+    PartsMade {
+        /// The seed's place in the plan.
+        seed: usize,
+        /// Each part's four-byte checksum.
+        parts: Vec<[u8; 4]>,
+    },
     /// Seed `seed`'s codex32 strings were made here, each with its share index (a bech32
     /// value): the item compares what is typed back with them, and a scan counts only when it
     /// equals one.
     #[withheld]
     StringsMade {
+        /// The seed's place in the plan.
         seed: usize,
+        /// Each string with its share index.
         strings: Vec<(usize, SecretText)>,
     },
     /// String `j` of the open codex32 item is to be typed back.
@@ -73,7 +99,12 @@ pub enum Own {
     /// **Rotate the set**.
     SetRotate,
     /// Old string `j` of a rotation is marked.
-    SetMark { j: usize, mark: Mark },
+    SetMark {
+        /// The old string's index.
+        j: usize,
+        /// The mark it was given.
+        mark: Mark,
+    },
     /// The old strings are marked: count them.
     SetCounted,
     /// Old string `j` is destroyed.

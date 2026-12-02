@@ -69,12 +69,15 @@ impl Menu {
 
 /// What a menu is worked out from.
 pub struct Input<'a> {
+    /// The wallet's shape.
     pub shape: &'a Shape,
+    /// What has been answered in the flow.
     pub answers: &'a Answers,
     /// The wallet's flow is past its lock.
     pub locked: bool,
     /// The empty sticks each place has on the board.
     pub empty: &'a [usize],
+    /// The removable medium in use.
     pub medium: Removable,
     /// Whether a Krux code can be made of seed `i`: 12 or 24 words of the English list, held
     /// here.

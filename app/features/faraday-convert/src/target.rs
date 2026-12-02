@@ -15,47 +15,70 @@ pub(crate) const TAKE_MAX: usize = ANSWER_POOL * 32;
 /// What a row that is offered writes.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Target {
+    /// The seed as hexadecimal.
     SeedHex,
+    /// The extended private key.
     Xprv,
+    /// The seed's words.
     Words,
+    /// A SeedQR.
     SeedQr,
+    /// A CompactSeedQR.
     CompactSeedQr,
+    /// The entropy as hexadecimal.
     HexEntropy,
+    /// The words as their numbers.
     WordNumbers,
+    /// The first letters of each word.
     Starts,
+    /// A set of seed XOR parts.
     SeedXor,
+    /// One SLIP-39 share.
     SlipOne,
+    /// A set of SLIP-39 shares.
     SlipSet,
+    /// A codex32 string.
     Codex32,
 }
 
 /// A row that is a line saying why a form is not offered.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum NotOffered {
+    /// SLIP-39 is not offered for a seed of 64 bytes.
     Slip39Of64,
+    /// The key has no words.
     NoWords,
+    /// The key has no shares.
     NoShares,
+    /// There is no list to read from.
     NoList,
+    /// SLIP-39 is not offered for a set of Shamir shares.
     NoShamir39,
 }
 
 /// What a row under To is.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum What {
+    /// A form that is offered.
     Target(Target),
+    /// A line saying why a form is not offered.
     Not(NotOffered),
 }
 
+/// A row under To.
 pub struct Row {
+    /// What the row is.
     pub what: What,
     applies: fn(&KeyInfo) -> bool,
 }
 
 impl Row {
+    /// Whether the row is offered for this key.
     pub fn applies(&self, key: &KeyInfo) -> bool {
         (self.applies)(key)
     }
 
+    /// The form the row writes, where it is offered.
     pub fn target(&self) -> Option<Target> {
         match self.what {
             What::Target(t) => Some(t),
@@ -156,9 +179,13 @@ pub(crate) fn slip_fit(t: u8, slip: &[(u8, u8)]) -> (u8, Vec<(u8, u8)>) {
 /// A change to the SLIP-39 shape.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Slip {
+    /// Change the number of groups.
     Groups(i8),
+    /// Change the number of groups needed.
     GroupK(i8),
+    /// Change the shares needed in a group.
     K(u8, i8),
+    /// Change the shares made in a group.
     N(u8, i8),
 }
 

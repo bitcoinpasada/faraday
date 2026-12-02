@@ -7,8 +7,10 @@ use faraday_text::secret::SecretText;
 
 use crate::state::{Read, Script, Tool};
 
+/// A message to the calculators: a press, a typed key, an answer.
 #[derive(Message)]
 pub enum Msg {
+    /// A press on a drawn control of the page.
     Press(Press),
     /// A key, a pointer press or what the last frame drew, for the field: the text-field part's
     /// own message. Withheld: it carries typed characters, which may be a mistyped secret.

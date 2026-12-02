@@ -1,6 +1,6 @@
 //! A feature of the app: Explore and Check an address.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
-
+#![warn(missing_docs)]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -45,7 +45,9 @@ pub struct Addresses;
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// Explore: the loaded key's accounts, path and addresses.
     Explore,
+    /// Check an address: whether an address is the device's own.
     CheckAddress,
 }
 
@@ -78,7 +80,9 @@ pub enum Why {
     NotMade,
 }
 
+/// The jobs this feature runs.
 pub const JOBS: &[JobKind] = &[LOOK, explore::find::FIND];
+/// The values this feature carries across a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

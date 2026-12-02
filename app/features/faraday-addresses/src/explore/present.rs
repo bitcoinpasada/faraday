@@ -67,6 +67,7 @@ pub enum Item<'s> {
 
 /// What Explore's page draws.
 pub struct ExploreModel<'s> {
+    /// The items of the page, in order.
     pub items: Vec<Item<'s>>,
 }
 

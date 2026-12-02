@@ -2,7 +2,9 @@ use faraday_kernel::Message;
 use faraday_present::Pressed;
 
 #[derive(Message)]
+/// What the list's page sends.
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
 }
 

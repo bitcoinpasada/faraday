@@ -21,9 +21,13 @@ use crate::{App, Bip85, Out, Own, Press};
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// Choose the parent key.
     Key,
+    /// Choose the application and its length.
     App,
+    /// Choose the child index.
     Index,
+    /// Read the derived value.
     Value,
 }
 
@@ -60,6 +64,7 @@ pub enum Refusal {
 /// What a toast says.
 #[derive(Public)]
 pub enum Toast {
+    /// There is no open vault to record the value in.
     NoVault,
     /// The vault refused the record, and the label of the vault it went to (none where it has none).
     Refused(PutRefusal, Option<Text>),
@@ -74,8 +79,11 @@ pub enum Toast {
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
 pub enum Answer {
+    /// The parent key, by its fingerprint.
     Key([u8; 4]),
+    /// The application and the length chosen for it.
     App(App, usize),
+    /// The child index.
     Index(u32),
 }
 

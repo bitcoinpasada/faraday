@@ -17,10 +17,12 @@ pub const KEPT: CarryName = CarryName::new("backups_list.records", false, true);
 pub struct Kept(Vec<u8>);
 
 impl Kept {
+    /// Encodes the records into the carried bytes.
     pub fn of(records: &[Record]) -> Kept {
         Kept(encode(records))
     }
 
+    /// Decodes the carried bytes into records.
     pub fn records(&self) -> Vec<Record> {
         decode(&self.0)
     }

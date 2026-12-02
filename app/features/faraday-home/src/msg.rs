@@ -4,8 +4,10 @@ use faraday_present::Pressed;
 
 use crate::Going;
 
+/// What the feature is told.
 #[derive(Message)]
 pub enum Msg {
+    /// The press of a drawn hit on the page.
     Press(Press),
     /// A key typed on a menu page goes to the search field.
     Typed(char),
@@ -44,7 +46,9 @@ pub enum Out {
     Place(Place),
     /// The words typed in the search and whether the typing goes to it: the bar shows them.
     Search {
+        /// The words typed in the search.
         typed: faraday_text::Text,
+        /// Whether the typing goes to the search.
         focused: bool,
     },
 }
@@ -56,8 +60,11 @@ pub enum Press {
     Focus,
     /// The search field's x.
     Clear,
+    /// The Make action.
     Make,
+    /// The Restore action.
     Restore,
+    /// The Spend a backup action.
     SpendBackup,
     /// A guide word found by the search, by its place in the glossary.
     Word(u32),
@@ -74,10 +81,16 @@ pub enum Press {
 /// The places the Pi's Home lists, in the panel's order.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Place {
+    /// The Wallets place.
     Wallets,
+    /// The Check place.
     Check,
+    /// The Files place.
     Files,
+    /// The Vaults place.
     Vaults,
+    /// The Tools place.
     Tools,
+    /// The Settings place.
     Settings,
 }

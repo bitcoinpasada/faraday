@@ -116,8 +116,11 @@ pub enum Said {
     Empty,
     /// A passphrase Faraday does not write.
     Passphrase,
+    /// The count is refused.
     Count,
+    /// The id is refused.
     Id,
+    /// The version is refused.
     Version,
     /// Another version gives the same code: the one that works.
     Duplicate(u8),

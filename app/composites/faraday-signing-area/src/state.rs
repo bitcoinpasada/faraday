@@ -8,6 +8,7 @@ pub(crate) enum Asker {
     CheckMessage,
 }
 
+/// The area's state.
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]
