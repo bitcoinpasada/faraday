@@ -119,7 +119,7 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
 }
 
 /// Presses what the screen labels `label`; false where it is dimmed or not offered.
-fn tap(state: &mut State, view: &TestView, label: &str) -> bool {
+pub(crate) fn tap(state: &mut State, view: &TestView, label: &str) -> bool {
     let found = drawn(state, view)
         .controls
         .into_iter()
@@ -527,4 +527,52 @@ fn a_stick_refusal_from_the_key_store_names_the_stick() {
         d.headings
     );
     assert!(d.headings.iter().all(|h| !h.contains("  ")));
+}
+
+/// Invariant: Pressing Check my seed's Account rows for BIP-48 and BIP-44 on the published test phrase shows the cosigner key at 48h/0h/0h/2h and the BIP-44 first change address that Bitcoin Core derives from the same phrase (`tools/vectors/seed-check`).
+/// Regression: The screen shows a Multisig key at another path, or a change address from the receive chain or another account, so a person compares a wallet against a key Core does not give.
+/// Owner: app
+#[test]
+fn the_result_shows_the_bip48_key_and_bip44_change_address_core_derives() {
+    let core: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tools/vectors/seed-check/vectors.json"
+    ))
+    .expect("json");
+    let text = |a: &str, k: &str| core[a][k].as_str().expect(k).to_owned();
+    let view = TestView::device();
+    for (label, bip, origin, change) in [
+        (EN.catalog_multisig, "bip48", "origin", false),
+        (EN.explore_legacy, "bip44", "origin", true),
+    ] {
+        let mut s = begun(&view, false);
+        assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+        type_in(&mut s, &text_of(&core), &view);
+        assert!(tap(&mut s, &view, EN.seed_check_continue));
+        assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
+        assert!(tap(&mut s, &view, label));
+        // The Result spells a key by its SLIP-132 prefix; the plain xpub is one press away.
+        if drawn(&s, &view).controls.iter().any(|(l, _)| l == "xpub") {
+            assert!(tap(&mut s, &view, "xpub"));
+        }
+        let d = drawn(&s, &view);
+        assert_eq!(
+            fact(&d, EN.seed_check_xpub),
+            Some(text(bip, "xpub").as_str())
+        );
+        assert_eq!(
+            fact(&d, EN.seed_check_path),
+            Some(format!("m/{}", text(bip, origin)).as_str()),
+            "{label}"
+        );
+        if change {
+            assert_eq!(
+                fact(&d, EN.seed_check_change_address),
+                Some(text(bip, "change").as_str())
+            );
+        }
+    }
+}
+
+fn text_of(core: &serde_json::Value) -> String {
+    core["phrase"].as_str().expect("phrase").to_owned()
 }

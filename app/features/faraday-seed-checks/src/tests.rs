@@ -13,6 +13,8 @@ use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
 use crate::account::Account;
+use crate::screen_tests::tap;
+use faraday_strings::EN;
 
 type Done = Result<faraday_kernel::KeyId, faraday_kernel::session::NotKept>;
 use crate::flow::Flow;
@@ -75,14 +77,14 @@ fn opened(v: &TestView) -> State {
 /// A flow read with no passphrase (the Account card is open).
 fn read_plain(v: &TestView) -> State {
     let mut s = opened(v);
-    press(&mut s, Press::NoPass, v);
+    assert!(tap(&mut s, v, EN.seed_check_no_passphrase));
     s
 }
 
 /// A flow at the Result of `account`.
 fn resulted(v: &TestView, account: Account) -> State {
     let mut s = read_plain(v);
-    press(&mut s, Press::Pick(account), v);
+    assert!(tap(&mut s, v, account.name()));
     s
 }
 
