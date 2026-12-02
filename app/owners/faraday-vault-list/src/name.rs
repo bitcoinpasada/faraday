@@ -1,6 +1,7 @@
 //! The name a new vault's file gets (`main`'s `vault/area.rs:3325-3366` and
 //! `vault/mod.rs:2652-2674`).
 
+use faraday_kernel::View;
 use faraday_text::Text;
 
 /// The most characters of a file's name, before `.kdbx`.
@@ -78,4 +79,25 @@ pub fn label_of(typed: &str) -> Option<&str> {
         .find(|&i| typed.is_char_boundary(i))
         .unwrap_or(0);
     Some(&typed[..end])
+}
+
+/// The name the key file drawn for a vault typed as `typed` is put under: a free `.keyx` against
+/// the Outbox and Files, next to the vault's own free name.
+pub(crate) fn key_file_name(typed: &str, view: &View<'_>) -> Text {
+    let taken = |n: &str| {
+        view.session
+            .outbox()
+            .iter()
+            .chain(view.session.inbox())
+            .any(|f| f.name.as_str().eq_ignore_ascii_case(n))
+    };
+    let name = free_vault_name(
+        &vault_stem(typed),
+        view.session
+            .outbox()
+            .iter()
+            .chain(view.session.inbox())
+            .map(|f| f.name.as_str()),
+    );
+    faraday_vault::file::free_keyx(&name, taken)
 }

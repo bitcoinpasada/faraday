@@ -683,27 +683,6 @@ fn made(
     }
 }
 
-/// The name the key file drawn for a vault typed as `typed` is put under: a free `.keyx` against
-/// the Outbox and Files, next to the vault's own free name.
-pub(crate) fn key_file_name(typed: &str, view: &View<'_>) -> Text {
-    let taken = |n: &str| {
-        view.session
-            .outbox()
-            .iter()
-            .chain(view.session.inbox())
-            .any(|f| f.name.as_str().eq_ignore_ascii_case(n))
-    };
-    let name = free_vault_name(
-        &vault_stem(typed),
-        view.session
-            .outbox()
-            .iter()
-            .chain(view.session.inbox())
-            .map(|f| f.name.as_str()),
-    );
-    faraday_vault::file::free_keyx(&name, taken)
-}
-
 fn put_vault(state: &mut State) -> Effects<Msg, Out> {
     let (Some(name), Some(file)) = (state.waiting.name.clone(), state.waiting.file.take()) else {
         return Effects::none();

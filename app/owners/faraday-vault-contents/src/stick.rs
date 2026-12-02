@@ -24,6 +24,11 @@ use faraday_vault::records::{field, kind};
 use crate::said::Said;
 use crate::{Msg, Out, State};
 
+/// The files a seed's Save writes, in order: its words, then its SeedQR.
+fn seed_files() -> impl Iterator<Item = What> {
+    core::iter::once(What::Words).chain(core::iter::once(What::SeedQr))
+}
+
 /// What a file of the popup is made from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum What {
@@ -175,8 +180,7 @@ fn free_seed_number(view: &faraday_kernel::View<'_>) -> u32 {
     };
     (1u32..)
         .find(|n| {
-            [What::Words, What::SeedQr]
-                .into_iter()
+            seed_files()
                 .filter_map(|w| seed_name(w, *n))
                 .all(|name| !taken(name.as_str()))
         })
@@ -228,8 +232,7 @@ pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
             else {
                 return;
             };
-            [What::Words, What::SeedQr]
-                .into_iter()
+            seed_files()
                 .filter(|w| *w != What::SeedQr || language == Language::English)
                 .filter_map(|w| {
                     Some(Line {

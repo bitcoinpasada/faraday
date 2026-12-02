@@ -308,7 +308,7 @@ fn create<'s>(
     }
     if matches!(form.key, crate::form::KeyChoice::Make) {
         // The key file drawn is saved without encryption: the hold asks first and makes the vault.
-        let names = crate::update::key_file_name(&form.name, view);
+        let names = crate::name::key_file_name(&form.name, view);
         blocks.extend(faraday_present::plain_hold(
             s,
             view.facts.medium,
