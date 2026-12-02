@@ -20,8 +20,11 @@ pub enum Edit {
     /// A form saved: record `at` (or, with `None`, a new record of type `kind`) takes each field
     /// as it was typed; a field left empty is taken out.
     Form {
+        /// The record being edited, or none for a new one.
         at: Option<usize>,
+        /// The record's type.
         kind: u8,
+        /// Each field's number and the bytes typed.
         fields: Vec<(u8, Zeroizing<Vec<u8>>)>,
     },
     /// The vault's name: its slot label, cut to 64 bytes. Empty takes it away.
@@ -32,16 +35,27 @@ pub enum Edit {
     ToggleLoad(usize),
     /// The codex32 set or BIP-85 origin of key record `at` is taken off, if the vault is still at
     /// `version`.
-    Trim { at: usize, field: u8, version: u64 },
+    Trim {
+        /// The key record.
+        at: usize,
+        /// The field to take off.
+        field: u8,
+        /// The version the vault must still be at.
+        version: u64,
+    },
     /// A copy of an item of another vault goes into this one (`vault_put_in`).
     Copy(Staged),
     /// The item at place `at` of this vault, as it was at `version`, goes into vault `to` and then
     /// leaves this one; where this vault is no longer at `version`, or the store takes no removal
     /// from it, the record stays here and only the copy is made.
     Move {
+        /// The vault the copy goes into.
         to: VaultId,
+        /// The record's place in the vault.
         at: usize,
+        /// The version the vault must still be at.
         version: u64,
+        /// The record being copied.
         record: Staged,
     },
 }
@@ -52,13 +66,18 @@ pub enum Done {
     /// A form was saved: the record's place, whether it was an existing record, and whether it
     /// was a note.
     Saved {
+        /// The record's place in the vault.
         at: usize,
+        /// Whether the record was there before.
         was: bool,
+        /// Whether the record's note changed.
         note: bool,
     },
     /// The vault's name is this, or none (empty).
     Renamed(Text),
+    /// The record was taken out.
     Deleted,
+    /// The record's load flag was toggled.
     LoadToggled,
     /// The codex32 set (`field::KEY_CODEX32`) or the origin (`field::KEY_CHILD`) was taken off.
     Trimmed(u8),
@@ -67,7 +86,9 @@ pub enum Done {
     /// The record was put into vault `to`; `left` is whether the item then left the original, which
     /// it does only where the original was as it was and the store took the removal.
     Moved {
+        /// The vault the record went into.
         to: VaultId,
+        /// Whether the record left the vault it was in.
         left: bool,
     },
 }

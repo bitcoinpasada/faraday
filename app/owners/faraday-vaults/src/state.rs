@@ -16,6 +16,7 @@ use crate::summaries::Summaries;
 /// A vault open now: its handle in the store, what names it and the file it came from.
 #[derive(Clone, Debug)]
 pub struct OpenVault {
+    /// The vault's handle in the store.
     pub id: VaultId,
     /// The vault's identifier: the root group's UUID in hex.
     pub vault_id: [u8; 32],
@@ -824,8 +825,11 @@ impl vaults::Read for State {
 /// The child of the vault composite that asked the device check to show a secret.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Asker {
+    /// The vault's contents.
     Contents,
+    /// The codes.
     Totp,
+    /// The GPG keys.
     Gpg,
 }
 

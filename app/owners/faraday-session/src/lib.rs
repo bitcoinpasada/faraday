@@ -48,6 +48,7 @@ pub use update::Refusal;
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Session;
 
+/// The kinds of jobs the feature runs.
 pub const JOBS: &[JobKind] = &[
     signing::SIGN,
     signing::SIGN_MESSAGE,
@@ -62,5 +63,7 @@ pub const JOBS: &[JobKind] = &[
     held::HELD_HASH,
     vault_key::VAULT_KEY,
 ];
+/// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[files::SECRET_OUT];
+/// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[];

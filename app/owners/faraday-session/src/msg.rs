@@ -9,7 +9,9 @@ use faraday_present::Pressed;
     reason = "the enum carries the domain's real types, which differ in size; a value is moved once"
 )]
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
+    /// The answer to a change this owner was given.
     #[withheld]
     Given(ChangeId, AnyChange),
     /// The adapter's answer to the entropy the session asked for itself.

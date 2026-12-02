@@ -10,7 +10,9 @@ use crate::problem::Problem;
 /// The vault picked to unlock.
 #[derive(Public)]
 pub struct Pick {
+    /// The file in Files.
     pub file: FileId,
+    /// Its name.
     pub name: Text,
     /// It is the vault just made: Unlock says why it asks (F301).
     pub made: bool,
@@ -19,13 +21,16 @@ pub struct Pick {
 /// The key file chosen from Files: its handle and name. Nothing of it is read until Unlock.
 #[derive(Public)]
 pub struct KeyFile {
+    /// The file in Files.
     pub file: FileId,
+    /// Its name.
     pub name: Text,
 }
 
 /// Where an unlock stands between the press and the job's answer.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Stage {
+    /// Nothing is asked.
     Idle,
     /// The press asked what this computer has free.
     Free,

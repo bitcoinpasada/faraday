@@ -47,11 +47,14 @@ pub struct VaultList;
 /// The Argon2id run that makes a vault, on the heavy lane.
 pub const MAKE: JobKind = JobKind("vault-make");
 
+/// The kinds of jobs the feature runs.
 pub const JOBS: &[JobKind] = &[MAKE];
+/// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Where the page's scroll stands.
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "vaults.Vaults",
     n: 1,
 };
+/// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[];

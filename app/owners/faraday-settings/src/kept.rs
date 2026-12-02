@@ -19,10 +19,15 @@ pub const MODE: CarryName = CarryName::new("settings.mode", false, true);
 /// `modes::Mode`. The kernel's `Mode` is built only by a product crate (S9), which maps this one.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum ModeAsked {
+    /// Practice.
     Practice,
+    /// Mainnet.
     Mainnet,
+    /// Testnet.
     Testnet,
+    /// Signet.
     Signet,
+    /// Regtest.
     Regtest,
 }
 

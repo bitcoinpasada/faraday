@@ -29,11 +29,14 @@ pub use update::Refusal;
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Totp;
 
+/// The kinds of jobs the feature runs.
 pub const JOBS: &[JobKind] = &[];
+/// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Where the page's scroll stands.
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "vaults.Codes",
     n: 1,
 };
+/// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[];

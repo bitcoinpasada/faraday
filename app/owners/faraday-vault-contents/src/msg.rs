@@ -12,6 +12,7 @@ use crate::key_file::{KeyApplied, KeyEdit, KeyRefused};
 
 #[derive(Message)]
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
     /// A key typed in the search box.
     #[withheld]
@@ -199,7 +200,9 @@ pub enum Press {
     LoadWithPassphrase,
     /// The passphrase prompt's own box, and Load, and Cancel.
     Pass(faraday_pass_field::Press),
+    /// Load the key with the passphrase typed.
     PassLoad,
+    /// Cancel the passphrase prompt.
     PassCancel,
     /// The sheet of seeds kept with no passphrase: the seed at this place in the sheet's list.
     SeedPick(usize),
@@ -223,7 +226,9 @@ pub enum Press {
     FormFocus(usize),
     /// The eye of the form's secret fields.
     FormEye,
+    /// Save the form.
     FormSave,
+    /// Cancel the form.
     FormCancel,
     /// The entry's code row, with no clock checked: Set the time.
     SetTime,
@@ -235,7 +240,9 @@ pub enum Press {
     ToggleLoad,
     /// Ask before taking this field (`KEY_CODEX32` or `KEY_CHILD`) off the seed shown.
     TrimAsk(u8),
+    /// Take the field off.
     TrimGo,
+    /// Cancel the trim.
     TrimCancel,
     /// Copy the item shown into another vault: the sheet of the vaults it can go to.
     CopyTo,
@@ -247,9 +254,11 @@ pub enum Press {
     CopyKeep(usize),
     /// The dialog's Copy or Move.
     CopyGo,
+    /// Cancel the copy.
     CopyCancel,
     /// The dialog that asks before a second share of a set is saved.
     SaveAlsoContinue,
+    /// Cancel the save of a second share.
     SaveAlsoCancel,
     /// The key or wallet shown: Save to a stick, its popup.
     SaveToStick,
@@ -257,7 +266,9 @@ pub enum Press {
     SaveTick(usize),
     /// The popup's Save, and the hold that saves a seed without encryption.
     SaveGo,
+    /// Hold the save of a record.
     SaveHold,
+    /// Cancel the save.
     SaveCancel,
     /// The ⋮: its menu.
     More,
@@ -265,8 +276,11 @@ pub enum Press {
     KeyAsk,
     /// The key file dialog's three rows and its Cancel.
     KeyMake,
+    /// Choose a key file.
     KeyChoose,
+    /// Remove the key file.
     KeyRemove,
+    /// Cancel the key file sheet.
     KeyCancel,
     /// A file of the list a key file is chosen from.
     KeyPick(FileId, faraday_text::Text),

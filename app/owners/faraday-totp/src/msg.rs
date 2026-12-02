@@ -6,6 +6,7 @@ use faraday_text::Text;
 
 #[derive(Message)]
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
     /// A key typed in the search box.
     #[withheld]

@@ -8,12 +8,19 @@ use faraday_text::Text;
     reason = "the enum carries the domain's real types, which differ in size; a value is moved once"
 )]
 pub enum Msg {
+    /// A message for the vault list.
     List(faraday_vault_list::Msg),
+    /// A message for the unlock page.
     Unlock(faraday_vault_unlock::Msg),
+    /// A message for the vault's contents.
     Contents(faraday_vault_contents::Msg),
+    /// A message for the seal.
     Seal(faraday_vault_seal::Msg),
+    /// A message for the codes.
     Totp(faraday_totp::Msg),
+    /// A message for the GPG keys.
     Gpg(faraday_gpg::Msg),
+    /// A press on the page.
     Press(Press),
     /// A key typed: it goes to the page shown (Unlock's passphrase, a form's field, the list's).
     Key(faraday_port::event::Key),
@@ -57,6 +64,7 @@ pub enum Msg {
     KeyFileUsed(Text),
     /// The key file Unlock used was taken out of Files.
     Removed,
+    /// The answer to a change this owner was given.
     #[withheld]
     Given(ChangeId, AnyChange),
     /// The codes screen is opened over the vaults open (the frame's `Page::Codes`).
@@ -116,10 +124,16 @@ pub use faraday_kernel::Top as Out;
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the vault list.
     List(faraday_vault_list::Press),
+    /// A press on the unlock page.
     Unlock(faraday_vault_unlock::Press),
+    /// A press on the vault's contents.
     Contents(faraday_vault_contents::Press),
+    /// A press on the seal.
     Seal(faraday_vault_seal::Press),
+    /// A press on the codes.
     Totp(faraday_totp::Press),
+    /// A press on the GPG keys.
     Gpg(faraday_gpg::Press),
 }

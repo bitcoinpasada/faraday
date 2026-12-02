@@ -84,8 +84,11 @@ pub(crate) struct Row {
 /// identifier, and the file in Files that unlocks it, if one is at hand.
 #[derive(Clone)]
 pub struct Locked {
+    /// The vault's identifier.
     pub id: [u8; 32],
+    /// The vault's name.
     pub name: Text,
+    /// The file it was opened from, if one is in Files.
     pub file: Option<(FileId, Text)>,
 }
 
