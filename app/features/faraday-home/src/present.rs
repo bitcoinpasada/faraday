@@ -11,7 +11,7 @@ use faraday_templates::screen::BarSearch;
 use faraday_strings::Strings;
 use faraday_text::Text;
 
-use crate::lead::{Lead, jobs, make, nothing_loaded, pick, small_panel, wallets};
+use crate::lead::{Lead, jobs, make, pick, small_panel};
 use crate::{Home, Model, Msg, Place, Press, Refusal, SCROLL, State};
 
 impl Worded for Refusal {
@@ -46,18 +46,19 @@ impl Present for Home {
             },
             ways: Some(ways(state, view, s)),
         });
-        let mut waiting = jobs(view, s);
         let typed = !state.typed().trim().is_empty();
         let (above, sections) = if typed {
             (None, found(state, view, show))
         } else if small {
             // The Pi's lead falls back to Make a new wallet, the last job.
+            let mut waiting = jobs(view, s);
             waiting.push(make(s));
             let lead = lead_card(state, view, waiting);
             (lead, places(state, view, show))
         } else {
-            let lead = lead_card(state, view, waiting);
-            (None, wide(state, view, show, lead))
+            // The wide Home's page pane is blank: its first actions are the bar's and its jobs
+            // and wallets are the session pane's.
+            (None, Vec::new())
         };
         Model {
             page: MenuPageModel {
@@ -145,48 +146,6 @@ fn lead_card<'s>(state: &State, view: &View<'s>, jobs: Vec<Lead>) -> Option<Cont
     ])]))
 }
 
-/// The wide Home's sections: the lead, the wallets as cards and, while nothing is loaded, the
-/// three first actions.
-fn wide<'s>(
-    state: &State,
-    view: &View<'s>,
-    show: &Show<'s>,
-    lead: Option<Content<'s, Press>>,
-) -> Vec<Section<'s, Press>> {
-    let mut sections = Vec::new();
-    if let Some(lead) = lead {
-        sections.push(Section {
-            label: None,
-            body: Body::Block(lead),
-        });
-    }
-    let cards = wallet_cards(state, view, show);
-    if !cards.is_empty() {
-        sections.push(Section {
-            label: None,
-            body: Body::Tiles(cards),
-        });
-    }
-    sections.extend(first_run(state, view, show));
-    sections
-}
-
-/// The session's wallets as tiles: the name and the one line that matters now, a warning where
-/// the line is something to do.
-fn wallet_cards<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Face<'s, Press>> {
-    wallets(view, show.strings())
-        .into_iter()
-        .map(|card| Face {
-            mark: Mark::Beside(Icon::Wallet.into()),
-            name: Shown::made(card.name),
-            line: Shown::made(card.line),
-            warn: card.needs,
-            tags: Vec::new(),
-            offered: gate(state, view, Press::Place(Place::Wallets)),
-        })
-        .collect()
-}
-
 /// The places the Pi's Home lists, in the panel's order: Wallets, Check, Files, Vaults, Tools,
 /// Guide and Settings, each with what it holds.
 fn places<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<'s, Press>> {
@@ -253,30 +212,6 @@ fn places<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<'s
                 Shown::plain(""),
                 Press::Place(Place::Settings),
             ),
-        ]),
-    }]
-}
-
-/// Nothing loaded: the three first actions, the first of them Make a new wallet.
-fn first_run<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<'s, Press>> {
-    if !nothing_loaded(view) {
-        return Vec::new();
-    }
-    let s = show.strings();
-    let face = |icon: Icon, name: &'static str, line: &'static str, press: Press| Face {
-        mark: Mark::Beside(icon.into()),
-        name: Shown::plain(name),
-        line: Shown::plain(line),
-        warn: false,
-        tags: Vec::new(),
-        offered: gate(state, view, press),
-    };
-    vec![Section {
-        label: None,
-        body: Body::Tiles(vec![
-            face(Icon::Flag, s.home_ways_make_a_new, "", Press::Make),
-            face(Icon::Wallet, s.home_ways_restore_wallet, "", Press::Restore),
-            face(Icon::Sign, s.home_ways_spend_backup, "", Press::SpendBackup),
         ]),
     }]
 }

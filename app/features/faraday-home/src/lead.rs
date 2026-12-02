@@ -1,4 +1,4 @@
-//! Home's lead, the wallet cards and the size the Pi's Home is chosen by (`main`'s Home §2, §3).
+//! Home's lead and the size the Pi's Home is chosen by (`main`'s Home §2, §3).
 
 use faraday_kernel::session::{FileKind, WaitingItem};
 use faraday_kernel::{Public, View};
@@ -47,8 +47,8 @@ pub(crate) fn pick(jobs: Vec<Lead>, shown: &[Going]) -> Option<Lead> {
     jobs.into_iter().find(|j| !shown.contains(&j.going))
 }
 
-/// Make a new wallet as a lead: the one-column Home's last job (the wide Home has no such
-/// fallback: with nothing waiting no lead stands and the first actions are the page's).
+/// Make a new wallet as a lead: the small panel's last job (the wide Home has no lead: its page
+/// pane is blank).
 pub(crate) fn make(s: &Strings) -> Lead {
     Lead {
         going: Going::Create,
@@ -97,69 +97,6 @@ pub(crate) fn jobs(view: &View<'_>, s: &Strings) -> Vec<Lead> {
         });
     }
     jobs
-}
-
-/// Whether nothing is loaded: no key held, no wallet in the session and no vault open. Files
-/// brought in and a stick attached do not count (`main`'s Home §1).
-pub(crate) fn nothing_loaded(view: &View<'_>) -> bool {
-    !view.session.keys().holds_secret()
-        && view.session.keys().is_empty()
-        && view.session.wallets().is_empty()
-        && view.vaults.current().is_none()
-}
-
-/// A wallet's card: its name and the one line that matters now.
-pub(crate) struct WalletCard {
-    pub name: Text,
-    pub line: Text,
-    /// The line says something to do now, not only the wallet's shape.
-    pub needs: bool,
-}
-
-/// The session's wallets as cards: the ones that need something now first, then the session's
-/// order.
-pub(crate) fn wallets(view: &View<'_>, s: &Strings) -> Vec<WalletCard> {
-    let session = view.session;
-    let mut cards: Vec<WalletCard> = session
-        .wallets()
-        .iter()
-        .map(|w| {
-            let psbt = session
-                .waiting()
-                .iter()
-                .any(|i| matches!(i, WaitingItem::Psbt(id) if *id == w.id));
-            let unsaved = session.waiting().iter().any(|i| match i {
-                WaitingItem::Held(k) => session.key(*k).is_some_and(|k| {
-                    w.policy
-                        .keys()
-                        .iter()
-                        .any(|p| p.fingerprint() == Some(k.fingerprint))
-                }),
-                WaitingItem::Psbt(_) => false,
-            });
-            let (line, needs) = if psbt {
-                (Text::of(s.home_card_a_psbt_to_sign), true)
-            } else if unsaved {
-                (Text::of(s.home_card_not_backed_up), true)
-            } else {
-                let keys = w.policy.keys().len();
-                match w.policy.quorum() {
-                    Some((m, n)) if n > 1 || keys > 1 => (
-                        Text::fill(s.sidebar_count, &[&m.to_string(), &n.to_string()]),
-                        false,
-                    ),
-                    _ => (Text::of(s.sidebar_single_key), false),
-                }
-            };
-            WalletCard {
-                name: Text::of(w.name.as_str()),
-                line,
-                needs,
-            }
-        })
-        .collect();
-    cards.sort_by_key(|c| !c.needs);
-    cards
 }
 
 #[cfg(test)]

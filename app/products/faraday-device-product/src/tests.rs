@@ -1554,3 +1554,40 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
         assert!(hits.iter().any(|h| h.press == off));
     });
 }
+
+fn home_press(press: faraday_home::Press) -> Press {
+    Press::App(AppPress::Device(faraday_device::Press::Home(press)))
+}
+
+/// Invariant: On the wide Home the three first actions are the top bar's and the page pane beside the session pane holds no button of its own.
+/// Regression: The wide Home's page pane goes on drawing the first actions (or a lead) the bar already carries, or a duplicate of them.
+/// Owner: app
+#[test]
+fn the_wide_home_page_pane_holds_no_button() {
+    let run = Run::start_at(1280, 800, 96);
+    assert_eq!(run.page().0, "home");
+    for press in [
+        faraday_home::Press::Make,
+        faraday_home::Press::Restore,
+        faraday_home::Press::SpendBackup,
+    ] {
+        let hits: Vec<_> = run
+            .runtime
+            .hits()
+            .iter()
+            .filter(|h| h.press == home_press(press.clone()))
+            .collect();
+        // One only: the bar's; a second would be the page pane's.
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].rect.y < 100, "not in the bar");
+    }
+}
+
+/// Invariant: The small panel's Home still leads with Make a new wallet while nothing is loaded.
+/// Regression: Blanking the wide Home's page pane also blanks the Pi's Home, which has no top bar.
+/// Owner: app
+#[test]
+fn the_small_home_still_leads_with_make_a_wallet() {
+    let run = Run::start();
+    assert!(has(&run, &home_press(faraday_home::Press::Make)));
+}
