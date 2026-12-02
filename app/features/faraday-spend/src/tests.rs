@@ -41,6 +41,36 @@ fn a_file_that_is_no_psbt_opens_no_spend() {
     );
 }
 
+/// Invariant: No PSBT of BIP-375's vectors, valid or invalid, opens as a spend, and each valid one is refused as a silent payment's.
+/// Regression: Spend opens a silent payment's PSBT, its silent payment output reviewed as a plain script and signed without the ECDH shares the sender needs, or says "not a PSBT" of one.
+/// Owner: app
+#[test]
+fn no_bip375_psbt_opens_and_a_valid_one_is_refused_as_a_silent_payments() {
+    let file: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tools/vectors/bip375/bip375_test_vectors.json"
+    ))
+    .unwrap();
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    for kind in ["invalid", "valid"] {
+        for entry in file[kind].as_array().expect("entries") {
+            let what = entry["description"].as_str().unwrap();
+            let bytes = entry["psbt"].as_str().unwrap().as_bytes();
+            assert!(
+                crate::read_psbt_kept(&cx, bytes).is_none(),
+                "opened: {kind}: {what}"
+            );
+            if kind == "valid" {
+                assert_eq!(
+                    Spend::why_not(&cx, bytes),
+                    crate::NotOpened::SilentPayments,
+                    "{what}"
+                );
+            }
+        }
+    }
+}
+
 /// Invariant: A PSBT opens as a spend with Review owed, and its wallet step done.
 /// Regression: A spend opens already reviewed, so its signed file could go out without Review.
 /// Owner: app

@@ -1,6 +1,5 @@
 //! The Argon2id known answer of `tools/vectors/vault-primitives/vectors.json`, which
 //! argon2-cffi and OpenSSL agree on.
-#![allow(clippy::disallowed_methods)]
 
 use faraday_crypto::{Argon2FileCost, argon2id, work::Compute};
 
@@ -13,7 +12,7 @@ fn unhex(s: &str) -> Vec<u8> {
 }
 
 /// Invariant: Faraday's Argon2id (version 0x13, 32 bytes) over the vault's passphrase and salt gives the key the outside implementations give for every entry of the published vault-primitives vectors.
-/// Regression: A change to the Argon2 wrapper (version, variant, output length, parameter order) makes every vault written before it unopenable, which no vault test of Faraday's own would notice.
+/// Regression: A change to the argon2id primitive (version, variant, output length, parameter order) gives a key other implementations do not, which no test of Faraday's own would notice.
 /// Owner: domain
 #[test]
 fn argon2id_gives_the_published_key_for_every_entry() {
@@ -40,5 +39,7 @@ fn argon2id_gives_the_published_key_for_every_entry() {
     };
     let key =
         argon2id(&Compute::unchecked(), &cost, &hex("password"), &hex("salt")).expect("argon2id");
-    assert_eq!(key.expose().to_vec(), hex("key"));
+    #[expect(clippy::disallowed_methods, reason = "a published test key, no secret")]
+    let got = key.expose().to_vec();
+    assert_eq!(got, hex("key"));
 }

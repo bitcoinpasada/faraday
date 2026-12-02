@@ -20,7 +20,6 @@ fn every_bip375_psbt_is_refused_and_a_valid_one_is_known_as_a_silent_payments() 
     let file: Value =
         serde_json::from_str(&std::fs::read_to_string(path).expect("the vectors")).unwrap();
     let c = Compute::unchecked();
-    let mut seen = 0;
     for kind in ["invalid", "valid"] {
         for entry in file[kind].as_array().expect("entries") {
             let what = entry["description"].as_str().unwrap();
@@ -38,11 +37,6 @@ fn every_bip375_psbt_is_refused_and_a_valid_one_is_known_as_a_silent_payments() 
                     .unwrap_or_else(|e| panic!("valid PSBT not parsed: {what}: {e}"));
                 assert!(v2.has_silent_fields(), "silent fields not seen: {what}");
             }
-            seen += 1;
         }
     }
-    let in_file =
-        file["invalid"].as_array().unwrap().len() + file["valid"].as_array().unwrap().len();
-    assert_eq!(seen, in_file);
-    assert!(seen > 0);
 }

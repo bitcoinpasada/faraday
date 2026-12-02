@@ -72,7 +72,7 @@ fn the_cosigner_keys_and_a_change_address_are_those_other_implementations_give()
         text(&v, "bip84_change_7")
     );
     let cosigners = v["cosigners"].as_array().expect("cosigners");
-    assert!(!cosigners.is_empty());
+    assert_eq!(cosigners.len(), 3);
     let mut keys = Vec::new();
     for cosigner in cosigners {
         let k = master(text(cosigner, "phrase"));

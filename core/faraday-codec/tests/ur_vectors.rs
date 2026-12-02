@@ -32,12 +32,37 @@ fn make_message(length: usize) -> Vec<u8> {
         .collect()
 }
 
+/// A vector file of the keys read here and no others: a key added when the file is refreshed
+/// would go unread.
+fn expect_keys(v: &serde_json::Value) {
+    let mut top: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
+    top.sort_unstable();
+    assert_eq!(top, ["multipart", "single_part", "source"]);
+    for (part, keys) in [
+        ("single_part", &["message_length", "ur"][..]),
+        (
+            "multipart",
+            &["max_fragment_len", "message_length", "parts"][..],
+        ),
+    ] {
+        let mut found: Vec<&str> = v[part]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        found.sort_unstable();
+        assert_eq!(found, keys, "{part}");
+    }
+}
+
 /// Invariant: the single-part `ur:bytes` of the vector's 50-byte message is the published string, and reading it back gives the message.
 /// Regression: a wrong CBOR framing, byteword or checksum in the single-part writer or reader would make every `ur:bytes` Faraday shows unreadable by other wallets.
 /// Owner: domain
 #[test]
 fn the_single_part_ur_is_the_published_one() {
     let v: serde_json::Value = serde_json::from_str(VECTORS).unwrap();
+    expect_keys(&v);
     let single = &v["single_part"];
     let message = make_message(single["message_length"].as_u64().unwrap() as usize);
     let ur = single["ur"].as_str().unwrap();
@@ -54,6 +79,7 @@ fn the_single_part_ur_is_the_published_one() {
 #[test]
 fn the_animation_parts_are_the_published_ones() {
     let v: serde_json::Value = serde_json::from_str(VECTORS).unwrap();
+    expect_keys(&v);
     let multi = &v["multipart"];
     let message = make_message(multi["message_length"].as_u64().unwrap() as usize);
     let max = multi["max_fragment_len"].as_u64().unwrap() as usize;

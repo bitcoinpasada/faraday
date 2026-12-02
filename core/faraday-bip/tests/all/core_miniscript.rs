@@ -1,10 +1,10 @@
 //! Bitcoin Core's miniscript unit tests (`tools/vectors/miniscript/`),
-//! read through the way a miniscript wallet's descriptor is read.
+//! read through `WalletPolicy::parse_any`, the reader a wallet or descriptor import goes through.
+//! Core's keys are bare public keys, which a wallet takes no key as (its keys are extended keys
+//! with an origin): so a miniscript that is sane is read as a miniscript and then refused for
+//! its keys (`Error::Key`, or `Error::Placeholder` when it names none), and one that is not is refused as a template (`Error::Template`).
 
-use bitcoin::PublicKey;
-use bitcoin::secp256k1::XOnlyPublicKey;
-use faraday_bip::miniscript::Descriptor;
-use faraday_bip::policy::parse_script_descriptor;
+use faraday_bip::policy::{Error, WalletPolicy};
 use faraday_crypto::work::Compute;
 use serde_json::Value;
 
@@ -80,32 +80,22 @@ fn x_only(text: &str) -> String {
     out
 }
 
-/// The script Faraday reads `ms` as under `ctx`, hex, or `None` when the
-/// descriptor is refused.
-fn script(ms: &str, tap: bool) -> Option<String> {
+/// What the wallet reader says of `ms` under `ctx`, the error it refuses with.
+fn refusal(ms: &str, tap: bool) -> Error {
     let c = Compute::unchecked();
-    if tap {
-        let text = format!("tr({NUMS},{})", x_only(ms));
-        let d = parse_script_descriptor::<XOnlyPublicKey>(&c, &text).ok()?;
-        let Descriptor::Tr(tr) = d else { return None };
-        let mut leaves = tr.iter_scripts();
-        let leaf = leaves.next()?;
-        assert!(leaves.next().is_none(), "one leaf");
-        Some(hex(leaf.1.encode().as_bytes()))
+    let text = if tap {
+        format!("tr({NUMS},{})", x_only(ms))
     } else {
-        let text = format!("wsh({ms})");
-        let d = parse_script_descriptor::<PublicKey>(&c, &text).ok()?;
-        let Descriptor::Wsh(w) = d else { return None };
-        Some(hex(w.inner_script().as_bytes()))
+        format!("wsh({ms})")
+    };
+    match WalletPolicy::parse_any(&c, &text) {
+        Ok(_) => panic!("{text}: a wallet of bare keys is read"),
+        Err(e) => e,
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// Invariant: A miniscript Bitcoin Core calls valid and sane under a context is read as a descriptor, its script is Core's where the test states one, and one Core calls invalid or not sane is refused.
-/// Regression: A rule of the miniscript reader loosened or tightened away from Core's, a valid wallet refused or an unspendable one accepted.
+/// Invariant: A miniscript Bitcoin Core calls valid and sane under a context passes the wallet reader's miniscript rules (and is refused only for its bare keys), and one Core calls invalid or not sane is refused as a template.
+/// Regression: A rule of the wallet reader's miniscript check (types, sanity, timelock mixing, repeated keys) loosened or tightened away from Core's, a valid wallet refused or an unspendable one accepted.
 /// Owner: domain
 #[test]
 fn bitcoin_cores_miniscripts_are_read_as_core_reads_them() {
@@ -140,26 +130,32 @@ fn bitcoin_cores_miniscripts_are_read_as_core_reads_them() {
                 && distinct.len() == names.len()
                 && !(!tap && ops.is_some_and(|n| n > 201))
                 && !(!tap && stack.is_some_and(|n| n > 100));
-            let got = script(ms, tap);
+            let got = refusal(ms, tap);
             let line = case["line"].as_u64().unwrap_or(0);
             if NOT_READ.contains(&(ctx, ms)) {
                 assert!(
-                    sane && got.is_none(),
+                    sane && got == Error::Template,
                     "{ctx} {ms} (line {line}) was refused by name and is now read or not sane"
                 );
                 not_read += 1;
                 continue;
             }
             if !sane {
-                assert!(got.is_none(), "{ctx} {ms} (line {line}): Core refuses it");
+                assert_eq!(
+                    got,
+                    Error::Template,
+                    "{ctx} {ms} (line {line}): Core refuses it"
+                );
                 refused += 1;
                 continue;
             }
-            let got = got.unwrap_or_else(|| panic!("{ctx} {ms} (line {line}): Core reads it"));
-            let want = case[ctx].as_str().expect("a script or ?");
-            if want != "?" {
-                assert_eq!(got, want, "{ctx} {ms} (line {line}): the script");
-            }
+            // A sane one is refused for its bare keys, or, naming none, for being no wallet.
+            let why = if names.is_empty() {
+                Error::Placeholder
+            } else {
+                Error::Key
+            };
+            assert_eq!(got, why, "{ctx} {ms} (line {line}): Core reads it");
             read += 1;
         }
     }

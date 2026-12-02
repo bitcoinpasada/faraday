@@ -1,6 +1,7 @@
 //! My seed makes my wallet: the Seed, Passphrase, Account and Result cards, the refusals a stick
 //! makes, the cards a step back drops, and what a lock leaves. The published vectors are
-//! `tools/vectors/addresses`.
+//! `tools/vectors/addresses` and, for Bitcoin Core's BIP-44 account, `tools/vectors/seed-check`
+//! (all of Core's rows are read in core/faraday-bip/tests/all/core_accounts.rs).
 
 use faraday_app_test::{TestView, seen};
 use faraday_bip::keys::Network;
@@ -112,12 +113,19 @@ fn the_published_bip84_account_gives_its_xpub_and_addresses() {
 /// Owner: app
 #[test]
 fn each_published_account_gives_its_standard_xpub_and_first_receive_address() {
+    // BIP-44's row is what Bitcoin Core derives, read from its vector file.
+    let core: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tools/vectors/seed-check/vectors.json"
+    ))
+    .expect("json");
+    let bip44 = |k: &str| core["bip44"][k].as_str().expect(k).to_owned();
+    let (legacy_xpub, legacy_receive) = (bip44("xpub"), bip44("receive"));
     let cases = [
         (
             Network::Mainnet,
             Account::Legacy,
-            "xpub6BosfCnifzxcFwrSzQiqu2DBVTshkCXacvNsWGYJVVhhawA7d4R5WSWGFNbi8Aw6ZRc1brxMyWMzG3DSSSSoekkudhUd9yLb6qx39T9nMdj",
-            "1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA",
+            legacy_xpub.as_str(),
+            legacy_receive.as_str(),
         ),
         (
             Network::Testnet,
@@ -143,46 +151,6 @@ fn each_published_account_gives_its_standard_xpub_and_first_receive_address() {
             Some(receive),
             "{}",
             account.name()
-        );
-    }
-}
-
-/// Invariant: Read at the BIP-44 account and at the BIP-48 cosigner account, the test phrase's Result shows the key (and, for BIP-44, the first receive and change addresses) that Bitcoin Core derives from the same phrase, as `tools/vectors/seed-check/vectors.json` lists them.
-/// Regression: The Account card derives the BIP-44 or BIP-48 account at the wrong path, so a person compares a wallet against a key that is not the seed's.
-/// Owner: app
-#[test]
-fn the_bip44_and_bip48_results_are_what_bitcoin_core_derives() {
-    let text = include_str!("../../../../tools/vectors/seed-check/vectors.json");
-    let file: serde_json::Value = serde_json::from_str(text).expect("json");
-    let get = |v: &serde_json::Value, k: &str| -> String {
-        v[k].as_str().unwrap_or_else(|| panic!("{k}")).to_owned()
-    };
-    assert_eq!(get(&file, "phrase"), ABOUT);
-    let rows = file.as_object().expect("object");
-    let accounts = [("bip44", Account::Legacy), ("bip48", Account::Multisig)];
-    // Every account row of the file is exercised, and a new one fails here until it is.
-    let named: Vec<&str> = rows
-        .keys()
-        .map(String::as_str)
-        .filter(|k| *k != "phrase")
-        .collect();
-    assert_eq!(named.len(), accounts.len(), "{named:?}");
-    for (key, account) in accounts {
-        let row = &file[key];
-        let v = TestView::device();
-        let s = resulted(&v, account);
-        let made = s.flow().and_then(|f| f.made.as_ref()).unwrap();
-        assert_eq!(made.plain.as_str(), get(row, "xpub"), "{key}");
-        let (receive, change) = (row.get("receive"), row.get("change"));
-        assert_eq!(
-            made.receive.as_ref().map(|t| t.as_str().to_owned()),
-            receive.map(|r| r.as_str().unwrap().to_owned()),
-            "{key}"
-        );
-        assert_eq!(
-            made.change.as_ref().map(|t| t.as_str().to_owned()),
-            change.map(|r| r.as_str().unwrap().to_owned()),
-            "{key}"
         );
     }
 }

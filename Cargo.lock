@@ -2410,6 +2410,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",
+ "serde_json",
 ]
 
 [[package]]
