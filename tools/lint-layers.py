@@ -1077,8 +1077,7 @@ K9_RULES = {
 K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component"}
 # What stays outside the rules, each said once. a: fn parameters (a copy passed in, not a held
 # field); the variants of the top-level `msg.rs`'s enums and the fields of the kernel's `shared/`
-# (a message's or a job's copy, moved on from the pass field by `take`); a struct named exactly
-# `Work` or `Job` (a worker's argument); the pass field's own crate and `faraday-present`, which
+# (a message's or a job's copy, moved on from the pass field by `take`); the pass field's own crate and `faraday-present`, which
 # maps the pass field's read view to the kit's model. b: the forms registry and the ways-in part
 # (its openers are the lists). c: the ways-in part itself and a `match` arm or pattern that handles
 # the press. d and e: `#[cfg(test)]` code, which the reader drops.
@@ -1206,19 +1205,6 @@ def _k9_local_names(sfs, targets):
     return names
 
 
-def _k9_held_by_struct(sfs):
-    """The type names some struct holds as a field (a worker's payload is moved into its job, never held)."""
-    out = set()
-    for sf in sfs:
-        toks, encl = sf.rest, _enclosing(sf.rest)
-        for i, t in enumerate(toks):
-            if t.kind == "id" and i + 2 < len(toks) and toks[i + 1].text == ":" and toks[i + 2].text != ":":
-                o = encl[i]
-                if o >= 0 and toks[o].text == "{" and _head_of(toks, o, "struct"):
-                    out |= {x.text for x in _type_span(toks, i + 2)[0] if x.kind == "id"}
-    return out
-
-
 def _k9_doc_says_pass(sf, line):
     """Does the doc comment directly above source line `line` say it holds a passphrase?"""
     try:
@@ -1253,7 +1239,6 @@ def _k9_a(c, sfs):
     kernel = c.name == K9_KERNEL_CRATE
     helpers = {}
     models, views = _k9_local_names(sfs, ("PassModel",)), _k9_local_names(sfs, ("PassView",))
-    held_work = _k9_held_by_struct(sfs)
     for sf in sfs:
         encl = _enclosing(sf.rest)
         for i in range(len(sf.rest)):
@@ -1287,9 +1272,22 @@ def _k9_a(c, sfs):
             )
             held_field = is_field and (by_name or by_what or t.text == "text")
             tuple_field = t.text == "struct" and i + 2 < len(toks) and toks[i + 2].text == "("
-            if not (held_field or tuple_field):
+            variant_field = (
+                not tuple_field
+                and i + 1 < len(toks)
+                and toks[i + 1].text == "("
+                and encl[i] >= 0
+                and toks[encl[i]].text == "{"
+                and bool(_head_of(toks, encl[i], "enum"))
+                and (
+                    _k9_doc_says_pass(sf, t.line)
+                    or "pass" in _parts(t.text)
+                    or "pass" in _parts(_head_of(toks, encl[i], "enum"))
+                )
+            )
+            if not (held_field or tuple_field or variant_field):
                 continue
-            span, end = _type_span(toks, i + 2 if held_field else i + 3)
+            span, end = _type_span(toks, i + 2 if held_field or variant_field else i + 3)
             ok_held = held if (not held_field or by_name or by_what) else {"TextBox"}
             held_type = any(
                 x.kind == "id" and x.text in ok_held and not (k + 1 < len(span) and span[k + 1].text in ("::", "(", "."))
@@ -1300,10 +1298,6 @@ def _k9_a(c, sfs):
             if held_field and _in_fn_params(toks, encl, i):
                 continue
             if kernel and rel.startswith("shared/"):
-                continue
-            o = encl[i]
-            holder = _head_of(toks, o, "struct") if o >= 0 and toks[o].text == "{" else ""
-            if holder in ("Work", "Job") and Path(sf.f).name != "state.rs" and holder not in held_work:
                 continue
             if rel == "msg.rs" and any(_head_of(toks, a, "enum") for a in _ancestors(encl, i)):
                 continue
