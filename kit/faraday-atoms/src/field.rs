@@ -34,7 +34,11 @@ impl<A> Clone for KeyFn<A> {
 
 impl<A> core::fmt::Debug for KeyFn<A> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(if self.0.is_some() { "KeyFn(routed)" } else { "KeyFn(root)" })
+        f.write_str(if self.0.is_some() {
+            "KeyFn(routed)"
+        } else {
+            "KeyFn(root)"
+        })
     }
 }
 
@@ -75,9 +79,11 @@ impl<A: 'static> KeyFn<A> {
 
     /// The same route lifted to the parent's press, as every press is lifted.
     pub fn lifted<B: 'static>(&self, lift: fn(A) -> B) -> KeyFn<B> {
-        KeyFn(self.0.clone().map(|f| {
-            Arc::new(move |t| lift(f(t))) as Arc<dyn Fn(Typed) -> B + Send + Sync>
-        }))
+        KeyFn(
+            self.0
+                .clone()
+                .map(|f| Arc::new(move |t| lift(f(t))) as Arc<dyn Fn(Typed) -> B + Send + Sync>),
+        )
     }
 }
 

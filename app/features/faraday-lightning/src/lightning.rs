@@ -427,7 +427,10 @@ impl StepFlow for LightningFlow {
                 self.error = None;
             }
             LightningOwn::Pass(m) => {
-                if matches!(m, faraday_pass_field::Msg::Press(faraday_pass_field::Press::Box(_))) {
+                if matches!(
+                    m,
+                    faraday_pass_field::Msg::Press(faraday_pass_field::Press::Box(_))
+                ) {
                     self.pass_focus = true;
                 }
                 let _ = faraday_pass_field::update(&mut self.pass, m, cx);

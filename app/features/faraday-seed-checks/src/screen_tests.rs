@@ -5,7 +5,7 @@ use faraday_app_test::{TestView, seen};
 use faraday_kernel::{Feature, ScanFor, route};
 use faraday_organisms::content::Block;
 use faraday_organisms::{Offered, WordGridModel};
-use faraday_port::event::Key;
+use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_present::ShowFlow;
 use faraday_strings::EN;
 use faraday_text::secret::SecretText;
@@ -149,7 +149,10 @@ fn type_in(state: &mut State, text: &str, view: &TestView) {
     for c in text.chars() {
         let _ = seen(<SeedChecks as Feature>::update(
             state,
-            Msg::Own(Own::Key(Key::Char(c))),
+            Msg::Own(Own::Key(Typed {
+                key: Key::Char(c),
+                by: KeyBy::Hardware,
+            })),
             &view.ctx(),
         ));
     }

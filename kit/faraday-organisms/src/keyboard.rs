@@ -1762,7 +1762,7 @@ mod tests {
                 scramble: None,
                 act: Some(|_| P(1)),
             };
-            said = draw(&m, ui, (0.0, 0.0, 300.0));
+            said = draw(&m, ui, (0.0, 0.0, 300.0), None);
         });
         assert_eq!(said, height(KeyboardKind::Pin, true));
         assert!(out.hits.len() >= 12);

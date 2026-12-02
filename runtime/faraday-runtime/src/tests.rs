@@ -2077,6 +2077,7 @@ fn draw_typed_in_region(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
             focused: true,
             error: None,
             offered: faraday_atoms::Offered::Yes(Press(false)),
+            keys: faraday_atoms::KeyFn::root(),
         };
         faraday_atoms::field::draw(&model, ui, (10.0, 10.0, 150.0));
         400.0_f32
