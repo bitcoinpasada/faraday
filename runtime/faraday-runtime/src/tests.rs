@@ -1827,7 +1827,7 @@ fn a_failed_self_test_gives_the_root_no_key() {
         runtime.event(Event::Start(start));
         let before = ROOT_INPUTS.with(std::cell::Cell::get);
         for input in &keys {
-            runtime.event(Event::Input(input.clone()));
+            runtime.event(Event::Input(*input));
         }
         ROOT_INPUTS.with(std::cell::Cell::get) - before
     };
