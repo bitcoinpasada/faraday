@@ -55,7 +55,7 @@ Read this table, then only the decision you need.
 | [F36](history/decisions/F36.md) | Numbered stick pills on every device | 2026-10-15 | Superseded by F268 | stick |
 | [F37](decisions/F37.md) | The backup plan is a board of places | 2026-10-15 | Active | backup |
 | [F38](history/decisions/F38.md) | Access layers | 2026-10-16 | Withdrawn | backup |
-| [F39](decisions/F39.md) | One page colour; steps are sections, not cards | 2026-10-16 | Active | design |
+| [F39](decisions/F39.md) | One page colour; steps are sections, not cards | 2026-10-16 | Amended by F324, F339 | design |
 | [F40](decisions/F40.md) | The plan is what the places keep | 2026-10-16 | Active | backup |
 | [F41](decisions/F41.md) | A flow in progress is always one press away | 2026-10-16 | Amended by F334 | design |
 | [F42](decisions/F42.md) | Restart beside Power off, with the BIOS key | 2026-10-16 | Active | stick |
@@ -302,7 +302,7 @@ Read this table, then only the decision you need.
 | [F288](decisions/F288.md) | While a wallet is being made, every way of making its key opens inside Make a new wallet | 2026-11-18 | Active | wallets |
 | [F290](decisions/F290.md) | One Files page whether a stick is in or not | 2026-11-19 | Active | stick |
 | [F291](decisions/F291.md) | Home shows what is loaded, under its search bar and the first actions; the sidebar no longer lists keys and wallets | 2026-11-19 | Active | design |
-| [F292](decisions/F292.md) | A control Practice refuses answers a press with one toast | 2026-11-19 | Active | design |
+| [F292](decisions/F292.md) | A control Practice refuses answers a press with one toast | 2026-11-19 | Amended by F339 | design |
 | [F293](decisions/F293.md) | A plan whose SLIP-39 set is not its key's keeps that set's placed shares as kept old shares | 2026-11-19 | Active | backup |
 | [F294](decisions/F294.md) | The QR vault is removed from Faraday; a code or file made as one is refused as an unknown code | 2026-11-19 | Active | security |
 | [F295](decisions/F295.md) | No Cryptography button on the top app bar: the Guide's tab is the way in | 2026-11-19 | Active | screens |
@@ -346,3 +346,4 @@ Read this table, then only the decision you need.
 | [F335](decisions/F335.md) | A silent payments wallet's record is kept in the vault file's `silent` field | 2026-11-25 | Active | vault |
 | [F336](decisions/F336.md) | The leak tests look at live memory, the secret types' own wipe and the screen, never at freed memory in general: the freed scan and its named entries go | 2026-11-27 | Active | keys |
 | [F337](decisions/F337.md) | A step's fade through from or to a card that shows a secret runs; away from one it reads one kept, wiped copy of the last frame, emptied when its fade out ends | 2026-11-27 | Active | design |
+| [F339](decisions/F339.md) | Every behaviour many screens share has one owner that a page cannot bypass; a refused press's reason stands at the foot until the next press, Back closes the open sheet first, a press not wired is not drawn, and a flow's card is raised | 2026-12-02 | Active | design |

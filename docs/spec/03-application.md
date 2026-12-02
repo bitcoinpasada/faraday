@@ -91,8 +91,9 @@ step flow, the flow's own state type, which gets `Feature` from the kernel (§9)
 pub fn route<F: Feature>(state: &mut F::State, msg: F::Msg, cx: &Ctx<'_>) -> Effects<F::Msg, F::Out>;
 ```
 
-`route` calls `F::refuses`; a refused message gives one note (the refusal's words) and nothing
-else, as `main`'s Practice toast does; otherwise it calls `F::update`.
+`route` calls `F::refuses`; a refused message gives one `Fx::Refused` (the refusal, whose words
+stand at the foot of the card, page or sheet pressed until the next press, section 04 §12.6.2) and
+nothing else; otherwise it calls `F::update`.
 
 - **Rule A9.** A message reaches a feature's `update` only through `route`, so `update` is never
   given a message `refuses` refuses and does not check again. Held by `lint-layers`' module rule:
@@ -1715,8 +1716,9 @@ impl Waiting {
 ### 8.2 Busy lines and progress
 
 A job's progress is reported by the work through `Compute::progress(done, of)`, which the runtime
-reads into `View::running`. A feature's `present` draws its own busy line from its waiting state
-and the `Running` of its `JobKind`; a `quiet` job shows none.
+reads into `View::running`. No feature draws a busy line: a step flow's is the fill's, from the
+`Running` of its own job kinds and `running()`, and every other job's is the product frame's,
+along the window's foot (section 04 §12.6.3, V27); a `quiet` job shows none.
 
 ### 8.3 Stopping, and a lock that does not end the process
 
@@ -1944,8 +1946,10 @@ pub enum Drawn { Dimmed, AsUsual }
 - The kernel words `port::Failure` once (`Worded for Failure`), so a failed read or write reads
   alike everywhere. A domain refusal the domain already words (section 01, §2.2) passes its text
   through as `Line::Filled`.
-- A refusal shown at the foot of a step (§9.2), beside a slot, or as a note are the same value;
-  where it shows is `present`'s.
+- A refusal is one value wherever it shows, and where it shows is fixed by its kind, not by the
+  feature (section 04 §12.6.2): a refused press's reason at the foot of the card, page or sheet
+  pressed, until the next press; a refused value under its field in the error role; a note in the
+  snackbar.
 
 ## 11. Practice
 

@@ -373,8 +373,9 @@ writing its own, three copies of the same rules.
   Demo and the Starter's Demo: the same and Transfer (shown when `mode.online`, which is always).
   The Starter: Home, Make, Tools, Guide. A destination pressed while a flow of it is begun resumes
   the flow (inventory `features/screen-frame.md`).
-- **Back.** Back goes first to the top sheet of the frame's stack, then to the shown page's
-  feature (a step flow's `FlowMsg::Back`); a flow that ends with `Ending::Left` returns to the
+- **Back.** Back goes first to the top layer's close, whatever sheet, dialog, menu or view it is
+  (a frame sheet, a feature's sheet, a flow's Cancel dialog: section 04 §12.6.5, V29), then to the
+  shown page's feature (a step flow's `FlowMsg::Back`); a flow that ends with `Ending::Left` returns to the
   page it was first begun from, kept by `Nav` (F77 as amended); otherwise `Nav` goes back one
   page. In the Starter, Back over `Page::Demo` goes to the Demo's own frame (`Addr::App`); at the
   Demo's Home it is the power feature's Quit, which asks first where the Lock sheet would
