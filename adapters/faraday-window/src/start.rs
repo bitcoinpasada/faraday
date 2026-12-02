@@ -56,8 +56,7 @@ mod tests {
     use super::*;
     use faraday_port::values::Preview;
 
-    /// Invariant: the Start the window builds says the Demo's abilities, opens no carry and no
-    /// settings, and takes the camera away with `--no-camera`.
+    /// Invariant: the Start the window builds says the Demo's abilities, opens no carry and no settings, and takes the camera away with `--no-camera`.
     /// Regression: nothing sent a Start, so the runtime stayed in Starting and never drew a frame.
     /// Owner: adapter
     #[test]

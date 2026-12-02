@@ -174,8 +174,7 @@ mod tests {
     use faraday_port::event::Time;
     use faraday_port::values::{Display, Orientation, Preview};
 
-    /// Invariant: the Start the window adapter builds takes the runtime out of Starting to a
-    /// first frame, as the loop in `run` drives it.
+    /// Invariant: the Start the window adapter builds takes the runtime out of Starting to a first frame, as the loop in `run` drives it.
     /// Regression: no adapter sent a Start, so the window opened and nothing was ever drawn.
     /// Owner: root
     #[test]
