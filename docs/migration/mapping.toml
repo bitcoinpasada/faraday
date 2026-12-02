@@ -910,13 +910,13 @@ changed = []
 main = "tools/lint-guide.allow"
 fate = "copy"
 next = ["tools/lint-guide.allow"]
-changed = []
+changed = ["the strings path in its comment"]
 
 [[module]]
 main = "tools/lint-guide.py"
 fate = "copy"
 next = ["tools/lint-guide.py"]
-changed = []
+changed = ["the strings, the starter page enum and the guide-key source are at their next paths (`core/faraday-strings/src/en`, `app/composites/faraday-starter/src/lib.rs`, `core/faraday-guide/src/guide.rs`)"]
 
 [[module]]
 main = "tools/lint-keys-tests.sh"
@@ -952,19 +952,19 @@ changed = ["every `crate` and path of a crate at its next directory; `faraday/im
 main = "tools/lint-strings.sh"
 fate = "copy"
 next = ["tools/lint-strings.sh"]
-changed = []
+changed = ["the strings crate is `core/faraday-strings/src/en`; the screen code is every `src/` of `app/`, `kit/` and `adapters/` (but test modules named `tests.rs`, `*_tests.rs`, `tests_*.rs`), the same `core/` crates as on `main` and the Demo and Starter shell roots (08 7.1); the keys' use scan reads `core`, `app`, `kit`, `runtime`, `adapters`, `roots` and `tools`"]
 
 [[module]]
 main = "tools/lint-themes.sh"
 fate = "copy"
 next = ["tools/lint-themes.sh"]
-changed = []
+changed = ["the table is the body of `pub mod schemes` in `kit/faraday-tokens/src/palette.rs`, compared with the generated file indented one level"]
 
 [[module]]
 main = "tools/lint-tokens.sh"
 fate = "copy"
 next = ["tools/lint-tokens.sh"]
-changed = []
+changed = ["the tokens are `kit/faraday-tokens/src/`; the widgets check (zero numbers under `faraday-draw/src/widgets/`) is gone with the directory; the numbers counted are the kit components' files and the app's `present*`, `page*` and `screen*` files, the colours counted the app's (key `app:colour` for `faraday-core:colour`), and the Starter's crates and shell hold none"]
 
 [[module]]
 main = "tools/lint-tree.sh"
@@ -3327,7 +3327,7 @@ changed = []
 main = "tools/lint-tokens.counts"
 fate = "copy"
 next = ["tools/lint-tokens.counts"]
-changed = []
+changed = ["rewritten by `tools/lint-tokens.sh --write` over next's files (the baseline of the ratchet; the entries of `main` named files that are not there)"]
 
 [[module]]
 main = "tools/op-cost.counts"

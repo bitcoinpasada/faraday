@@ -31,6 +31,8 @@ lint:
     # The registry of what a change brings with it reads, and matches the tree (08 section 6).
     python3 -I -B tools/impact.py lint
     bash tools/lint-keys-tests.sh
+    bash tools/lint-tokens.sh
+    bash tools/lint-themes.sh
     just lint-tests
 
 # The lints' own tests: each rule refused on a fixture tree.
@@ -48,3 +50,5 @@ lint-carried:
     bash tools/lint-secrets.sh
     python3 -I -B tools/lint-leak-reveals.py
     python3 -I -B tools/lint-standards.py
+    bash tools/lint-strings.sh
+    python3 -I -B tools/lint-guide.py
