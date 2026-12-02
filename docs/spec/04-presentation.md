@@ -1192,8 +1192,8 @@ which the composite routes by and every feature draws by.
   composite's out routing but for the outs it lists as quiet, with a reason, none of which a press
   makes. A press whose way on is not built is left out of its model by the feature, from the
   kernel's `wired` module, which the composite's routing reads too, so the two cannot disagree; a
-  way or a menu form reads it through its container. A page of a child not built is not opened:
-  `wired` gates `present`, `draw` and `go`, and the catalog lists no tile for it. Held by that
+  way or a menu form not wired is left out of the model the feature fills, never drawn and then
+  dropped. A page of a child not built is not opened: `wired` gates `present`, `draw` and `go`, and the catalog lists no tile for it. Held by that
   lint, the compiler and the product walk (a drawn control whose press changes nothing a person
   sees fails, 07).
 - `Offered::No` stays what it is: a control drawn dimmed for a state of the page (nothing chosen

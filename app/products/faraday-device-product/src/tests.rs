@@ -2556,6 +2556,61 @@ fn back_on(
     }
 }
 
+/// The picture with the pointer parked where nothing is hit, settled: the hover tint is not in it.
+fn parked_picture(run: &mut Run) -> Vec<u8> {
+    // A touch where nothing is hit takes the focus and the pressed tint off the last control.
+    let hits = run.runtime.hits();
+    let at = (0..40)
+        .flat_map(|i| (0..40).map(move |j| (i * 37 + 3, j * 19 + 3)))
+        .map(|(x, y)| faraday_port::values::Point { x, y })
+        .find(|p| {
+            hits.iter().all(|h| {
+                p.x < h.rect.x
+                    || p.x >= h.rect.x + h.rect.w
+                    || p.y < h.rect.y
+                    || p.y >= h.rect.y + h.rect.h
+            })
+        });
+    if let Some(at) = at {
+        run.fixtures.input(&[Scripted::Touch(at)]);
+        run.settle();
+    }
+    run.input(Input::Hover(None));
+    picture(run)
+}
+
+/// A press of a Settings choice (an option, or the mode asked for).
+fn is_choice(press: &Press) -> bool {
+    matches!(
+        press,
+        Press::Settings(faraday_settings::Press::ModeAsk(_) | faraday_settings::Press::Choose(_))
+    )
+}
+
+/// Whether the option is the one a first start has selected, so pressing it changes nothing.
+fn selected_at_first_start(press: &Press) -> bool {
+    use faraday_kernel::settings::Choice as C;
+    let d = faraday_kernel::settings::Settings::default();
+    match press {
+        // The device product starts in Mainnet.
+        Press::Settings(faraday_settings::Press::ModeAsk(m)) => {
+            *m == faraday_settings::ModeAsked::Mainnet
+        }
+        Press::Settings(faraday_settings::Press::Choose(c)) => match *c {
+            C::IdleLock(v) => v == d.idle_lock_min,
+            C::IdleOff(v) => v == d.idle_off_min,
+            C::QrFrame(v) => v == d.qr_frame_ms,
+            C::Zone(v) => Some(v) == d.zone_min,
+            C::Appearance(a) => a == d.appearance,
+            C::Scale(v) => v == d.scale_pct,
+            C::Rotation(o) => o == d.rotation,
+            C::SealAmounts(v) => v == d.seal_amounts,
+            C::NonceHistory(v) => v == d.nonce_history,
+        },
+        _ => false,
+    }
+}
+
 /// Invariant: Every tile, button and way the Home, Tools, Check, Wallets start and Settings pages draw, and every control of the sheet or menu one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the small panel and at a laptop window.
 /// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
 /// Owner: app
@@ -2579,28 +2634,36 @@ fn every_drawn_press_of_the_menu_pages_does_something() {
                 if press == here {
                     continue;
                 }
+                // A choice changes the settings the run keeps, so each one starts from a fresh run
+                // at the first-start values, which is what `selected_at_first_start` reads.
+                let choice = is_choice(&press);
+                if choice {
+                    run = run_at_place(size.0, size.1, size.2, place).0;
+                }
                 back_on(&mut run, size, place, page);
                 reach_again(&mut run, size, place, &press);
                 run.rest();
                 let before = seen_of(&run);
+                let parked_before = parked_picture(&mut run);
                 run.touch(&press);
                 run.rest();
                 let after = seen_of(&run);
-                // The option of a choice already chosen has nothing to change, the self-test run
-                // again shows the result it showed, and the search field takes the typing and
-                // shows only its caret; every other press changes the page.
-                let chosen = matches!(
-                    press,
-                    Press::Settings(
-                        faraday_settings::Press::ModeAsk(_)
-                            | faraday_settings::Press::Choose(_)
-                            | faraday_settings::Press::SelfTest
-                    ) | Press::App(AppPress::Device(faraday_device::Press::Home(
-                        faraday_home::Press::Focus
-                    )))
-                );
+                let parked_after = parked_picture(&mut run);
+                // Exempt: an option already selected (nothing to change); the self-test run again
+                // (it shows the result it showed); Home's search field (it takes the typing and
+                // shows only its caret). Every other press changes what is seen or, for a choice,
+                // the pixels with the pointer parked where nothing is hit (the hover tint is gone).
+                let exempt = selected_at_first_start(&press)
+                    || matches!(
+                        press,
+                        Press::Settings(faraday_settings::Press::SelfTest)
+                            | Press::App(AppPress::Device(faraday_device::Press::Home(
+                                faraday_home::Press::Focus
+                            )))
+                    );
+                let changed = before != after || (choice && parked_before != parked_after);
                 assert!(
-                    before != after || chosen,
+                    changed || exempt,
                     "{size:?} {place:?}: pressing {} changed nothing",
                     press.kind()
                 );
@@ -2609,6 +2672,9 @@ fn every_drawn_press_of_the_menu_pages_does_something() {
                     continue;
                 }
                 for inside in after.hits.iter().filter(|p| **p != press) {
+                    if choice {
+                        run = run_at_place(size.0, size.1, size.2, place).0;
+                    }
                     back_on(&mut run, size, place, page);
                     reach_again(&mut run, size, place, &press);
                     run.touch(&press);
