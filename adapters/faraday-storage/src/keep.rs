@@ -181,7 +181,7 @@ mod tests {
     }
 
     /// Invariant: a failed keep leaves no file or temporary file, and the carry comes back.
-    /// Regression: a write that fails removes what it wrote (main 535390cc8d).
+    /// Regression: a keep's failed write removes what it wrote (P11, spec 02-port).
     /// Owner: adapter
     #[test]
     fn a_failed_keep_leaves_nothing_and_hands_the_carry_back() {

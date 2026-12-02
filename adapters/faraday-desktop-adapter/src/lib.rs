@@ -408,28 +408,46 @@ fn save_download(dir: &Path, name: &str, bytes: &[u8]) -> Result<Text, Failure> 
         Some(i) if i > 0 => (&name[..i], &name[i..]),
         _ => (name, ""),
     };
-    let tmp = stage(dir, name, bytes).map_err(|e| io_failure(&e))?;
-    let placed = place_new(dir, &tmp, name, stem, ext);
+    let tmp = stage(dir, bytes).map_err(|e| io_failure(&e))?;
+    let placed = place_new(dir, &tmp, bytes, name, stem, ext);
     let _ = fs::remove_file(&tmp);
     placed
 }
 
-/// Writes `bytes` to a temporary file beside `name` and makes them durable, so a later rename
-/// or link puts a whole file at a name. A failed write removes what it wrote.
-fn stage(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
-    let tmp = dir.join(format!(".{name}.tmp"));
-    let wrote = fs::File::create(&tmp).and_then(|mut f| {
-        f.write_all(bytes)?;
-        f.sync_all()
-    });
-    if wrote.is_err() {
-        let _ = fs::remove_file(&tmp);
+/// Writes `bytes` to a new temporary file in `dir`, under a name of its own that no file has, and
+/// makes them durable, so a later rename or link puts a whole file at a name. A failed write
+/// removes what it wrote; no file already there is touched.
+fn stage(dir: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    for n in 0..1000u32 {
+        let tmp = dir.join(format!(".faraday-{}-{n}.part", std::process::id()));
+        let mut f = match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+        {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        };
+        let wrote = f.write_all(bytes).and_then(|()| f.sync_all());
+        if wrote.is_err() {
+            drop(f);
+            let _ = fs::remove_file(&tmp);
+        }
+        return wrote.map(|()| tmp);
     }
-    wrote.map(|()| tmp)
+    Err(std::io::ErrorKind::AlreadyExists.into())
 }
 
 /// Gives the staged file the first free name of `name`, `name (2)` and on, never over a file.
-fn place_new(dir: &Path, tmp: &Path, name: &str, stem: &str, ext: &str) -> Result<Text, Failure> {
+fn place_new(
+    dir: &Path,
+    tmp: &Path,
+    bytes: &[u8],
+    name: &str,
+    stem: &str,
+    ext: &str,
+) -> Result<Text, Failure> {
     for n in 1..1000 {
         let candidate = if n == 1 {
             name.to_string()
@@ -443,14 +461,29 @@ fn place_new(dir: &Path, tmp: &Path, name: &str, stem: &str, ext: &str) -> Resul
         match fs::hard_link(tmp, &path) {
             Ok(()) => return Ok(Text::of(&path.display().to_string())),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            // A folder that cannot link (exFAT, FAT): rename, the name was just seen free.
-            Err(_) => match fs::rename(tmp, &path) {
+            // A folder that cannot link (exFAT, FAT): write the name itself, new or not at all.
+            Err(_) => match write_new(&path, bytes) {
                 Ok(()) => return Ok(Text::of(&path.display().to_string())),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
                 Err(e) => return Err(io_failure(&e)),
             },
         }
     }
     Err(Failure::NoRoom)
+}
+
+/// Writes `bytes` as a new file at `path`, never over one; a failed write removes the file.
+fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut f = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
+    let wrote = f.write_all(bytes).and_then(|()| f.sync_all());
+    if wrote.is_err() {
+        drop(f);
+        let _ = fs::remove_file(path);
+    }
+    wrote
 }
 
 /// Saves a PDF in the print folder, which is made if it is not there: whole under its name, or
@@ -459,7 +492,7 @@ fn save_pdf(dir: &Path, name: &str, pdf: &[u8]) -> Result<Text, Failure> {
     let name = faraday_files::checked(name).map_err(|_| Failure::Gone)?;
     fs::create_dir_all(dir).map_err(|e| io_failure(&e))?;
     let path = dir.join(name);
-    let tmp = stage(dir, name, pdf).map_err(|e| io_failure(&e))?;
+    let tmp = stage(dir, pdf).map_err(|e| io_failure(&e))?;
     if let Err(e) = fs::rename(&tmp, &path) {
         let _ = fs::remove_file(&tmp);
         return Err(io_failure(&e));
@@ -925,6 +958,23 @@ mod tests {
         save_pdf(&dir, "a.pdf", b"new").unwrap();
         assert_eq!(fs::read(dir.join("a.pdf")).unwrap(), b"new");
         assert_eq!(names(&dir), vec!["a.pdf".to_string()]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Invariant: a file of the person's that looks like a temporary file is left as it was.
+    /// Regression: a staging file made at a fixed name truncated and then deleted such a file.
+    /// Owner: adapter
+    #[test]
+    fn a_file_named_like_a_temporary_one_is_left_alone() {
+        let dir = scratch("lookalike");
+        fs::write(dir.join(".r.pdf.tmp"), b"mine").unwrap();
+        save_download(&dir, "r.pdf", b"theirs").unwrap();
+        save_pdf(&dir, "r.pdf", b"print").unwrap();
+        assert_eq!(fs::read(dir.join(".r.pdf.tmp")).unwrap(), b"mine");
+        assert_eq!(
+            names(&dir),
+            vec![".r.pdf.tmp".to_string(), "r.pdf".to_string()]
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
