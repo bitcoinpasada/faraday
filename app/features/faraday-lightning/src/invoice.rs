@@ -260,12 +260,13 @@ impl StepFlow for InvoiceFlow {
         FlowFx::<InvoiceFlow>::none()
     }
 
-    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<InvoiceFlow> {
-        // Leaving the page starts it afresh, as `main` does (`tools/mod.rs`).
-        if matches!(n, Notice::Left) {
-            *self = InvoiceFlow::new();
-        }
+    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<InvoiceFlow> {
         FlowFx::<InvoiceFlow>::none()
+    }
+
+    /// Leaving the page starts it afresh.
+    fn left(&mut self) {
+        *self = InvoiceFlow::new();
     }
 
     fn refuses(&self, m: &InvoiceOwn, _view: &View<'_>) -> Option<InvoiceRefusal> {

@@ -60,6 +60,31 @@ impl Msg {
         Msg::Keys(faraday_keys_area::Msg::Left)
     }
 
+    /// A page of the device was left (A13): the area that owns it is told, so every page of
+    /// every area sends its flows `Notice::Left` through this one place, whatever the page and
+    /// however it was left. The menu pages that hold nothing (Home, the Tools catalog, the Check
+    /// menu) tell no one: the flow of the page just opened is begun before this reaches the
+    /// area, and a Left then would end it. Files has one page, so it is never opened by the
+    /// page it leaves, and is told.
+    #[must_use]
+    pub fn page_left(page: &Page) -> Option<Msg> {
+        use faraday_checks_area::Page as C;
+        use faraday_tools_area::Page as T;
+        match page {
+            Page::Keys(_) => Some(Msg::keys_left()),
+            Page::Wallets(_) => Some(Msg::wallets_left()),
+            Page::Signing(_) => Some(Msg::Signing(faraday_signing_area::Msg::Left)),
+            Page::Checks(C::SeedCheck | C::MultisigCheck) => {
+                Some(Msg::Checks(faraday_checks_area::Msg::Left))
+            }
+            Page::Tools(T::Tools | T::Lightning | T::Invoice | T::OtsCheck) => {
+                Some(Msg::Tools(faraday_tools_area::Msg::Left))
+            }
+            Page::Files(_) => Some(Msg::Files(faraday_files_area::Msg::Left)),
+            Page::Checks(C::Check) | Page::Tools(T::Catalog) | Page::Home => None,
+        }
+    }
+
     /// A page of the device was left: the Secret out sheet over it closes.
     #[must_use]
     pub fn secrets_left() -> Msg {

@@ -29,6 +29,8 @@ faraday-checks-area = { path = "../../composites/faraday-checks-area" }
 faraday-tools-area = { path = "../../composites/faraday-tools-area" }
 faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
 faraday-messages = { path = "../../features/faraday-messages" }
+faraday-seed-checks = { path = "../../features/faraday-seed-checks" }
+faraday-lightning = { path = "../../features/faraday-lightning" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
 faraday-signing-area = { path = "../../composites/faraday-signing-area" }
 faraday-create = { path = "../../features/faraday-create" }

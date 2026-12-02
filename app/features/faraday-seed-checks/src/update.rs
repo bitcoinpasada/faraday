@@ -144,8 +144,6 @@ impl StepFlow for Flow {
 
     fn notice(&mut self, notice: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Flow> {
         match notice {
-            // The page is gone: the words, the passphrase and the key go.
-            Notice::Left => self.end(),
             // A stick arriving: the words typed and the passphrase go, and a card that waited for
             // them goes back to the Seed card.
             Notice::Facts(FactsChanged::Sticks) => {
@@ -161,7 +159,7 @@ impl StepFlow for Flow {
                     }
                 }
             }
-            Notice::Hide => {}
+            Notice::Hide | Notice::Left => {}
             Notice::Facts(
                 FactsChanged::Display
                 | FactsChanged::Cameras
@@ -173,6 +171,11 @@ impl StepFlow for Flow {
             | Notice::LockStopped => {}
         }
         FlowFx::<Flow>::none()
+    }
+
+    /// The page is gone: the words, the passphrase and the key go.
+    fn left(&mut self) {
+        self.end();
     }
 
     fn refuses(&self, msg: &Own, view: &View<'_>) -> Option<Refusal> {

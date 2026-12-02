@@ -79,6 +79,9 @@ impl StepFlow for MakeStick {
         todo!()
     }
 
+    /// The page is left: the flow holds no typed secret.
+    fn left(&mut self) {}
+
     fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
         todo!()
     }

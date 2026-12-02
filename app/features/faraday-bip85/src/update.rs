@@ -483,11 +483,15 @@ impl StepFlow for Bip85 {
 
     fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Bip85> {
         match n {
-            // Leaving the screen takes the value and every ask in flight away.
-            Notice::Left | Notice::Hide => self.changed(),
-            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            Notice::Hide => self.changed(),
+            Notice::Left | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<Bip85>::none()
+    }
+
+    /// Leaving the screen takes the value and every ask in flight away.
+    fn left(&mut self) {
+        self.changed();
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

@@ -26,6 +26,8 @@ pub enum Msg {
     /// A key typed on a page of the area: the page's feature takes it for its field.
     #[withheld]
     Key(Page, Key),
+    /// A page of the area was left (A13): its flows drop what they held.
+    Left,
 }
 
 impl Msg {

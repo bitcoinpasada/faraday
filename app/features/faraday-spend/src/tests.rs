@@ -2,7 +2,7 @@
 //! needs, when Review is owed again, and what a lock or a leave does to the spend and its round.
 
 use faraday_app_test::TestView;
-use faraday_kernel::{AtLock, Ctx, Notice, StepFlow};
+use faraday_kernel::{AtLock, Ctx, StepFlow};
 use faraday_port::bytes::Bytes;
 use faraday_psbt::MusigSession;
 use faraday_strings::EN;
@@ -141,7 +141,7 @@ fn a_lock_drops_the_spend_and_its_round_but_leaving_keeps_them() {
     let txid = psbt.unsigned_tx().compute_txid();
     let open = s.open.as_mut().expect("opened");
     assert!(open.keep_round(&psbt, Some(MusigSession::new(txid, &[7; 32]))));
-    let _ = StepFlow::notice(&mut s, &Notice::Left, &cx);
+    let _ = faraday_app_test::left(&mut s, &cx);
     assert!(s.open().is_some_and(|o| o.round_held()));
     assert!(s.holds().typed);
     s.at_lock();

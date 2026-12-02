@@ -195,6 +195,11 @@ fn empty_shape() -> Shape {
 pub type State = Flow<BackUp>;
 
 impl BackUp {
+    /// The codex32 strings made or typed back are wiped (the page is left, A13).
+    pub(crate) fn forget_typed(&mut self) {
+        AtLock::at_lock(&mut self.codex);
+    }
+
     pub(crate) fn new() -> BackUp {
         BackUp {
             wallet: Lost::new(|| None),

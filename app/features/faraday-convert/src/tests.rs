@@ -580,7 +580,7 @@ fn leaving_the_page_drops_every_converted_form() {
     let _ = press(&mut c, &v, Press::Check);
     let _ = StepFlow::own(&mut c, Own::Typed(Key::Char('a')), &v.ctx());
     assert!(c.check.as_ref().is_some_and(|t| !t.text.is_empty()));
-    let _ = StepFlow::notice(&mut c, &Notice::Left, &v.ctx());
+    let _ = faraday_app_test::left(&mut c, &v.ctx());
     assert!(!c.holds_value());
     assert!(c.check.is_none() && c.at == Step::From);
     assert!(c.shown().is_none());
@@ -737,13 +737,13 @@ mod aezeed {
         assert!(forgets(&mut fx));
 
         let mut c = holding(&v, fp);
-        let mut left = seen(StepFlow::notice(&mut c, &Notice::Left, &v.ctx()));
+        let mut left = seen(faraday_app_test::left(&mut c, &v.ctx()));
         assert!(forgets(&mut left));
 
         // A read asked and not yet answered is forgotten too; a flow with neither asks nothing.
         let mut c = Convert::new(None);
         let _ask = typed(&mut c, &v);
-        let mut left = seen(StepFlow::notice(&mut c, &Notice::Left, &v.ctx()));
+        let mut left = seen(faraday_app_test::left(&mut c, &v.ctx()));
         assert!(forgets(&mut left));
         let mut plain = made(&v, 0, Target::SeedHex);
         assert!(press(&mut plain, &v, Press::Another).changes.is_empty());
@@ -822,7 +822,7 @@ mod aezeed {
     #[test]
     fn a_cancel_or_a_reset_still_owes_the_forget_at_the_leave() {
         let v = holding_view();
-        let left = |c: &mut Convert| seen(StepFlow::notice(c, &Notice::Left, &v.ctx()));
+        let left = |c: &mut Convert| seen(faraday_app_test::left(c, &v.ctx()));
 
         // Cancelled after the read: the aezeed is held and the flow was reset.
         let mut c = on_aezeed(&v);
@@ -846,6 +846,28 @@ mod aezeed {
         let _ = StepFlow::notice(&mut c, &gone, &v.ctx());
         assert!(c.target.is_none());
         assert!(forgets(&mut left(&mut c)));
+    }
+
+    /// Invariant: A Convert that holds an aezeed or a SLIP-39 set owes the session the forget at its cancel itself, where no page behind it sends `Notice::Left`; one that holds none owes nothing.
+    /// Regression: The forget was sent only at `Notice::Left`, which a cancel with no page behind Convert never raises, so the secret stayed held in the session.
+    /// Owner: app
+    #[test]
+    fn a_cancel_pays_the_forget_without_a_page_left() {
+        let v = holding_view();
+        let mut c = on_aezeed(&v);
+        assert!(forgets(&mut seen(StepFlow::owes(&mut c).into_effects())));
+        let _ = StepFlow::cancelled(&mut c);
+        assert!(
+            seen(StepFlow::owes(&mut c).into_effects())
+                .changes
+                .is_empty()
+        );
+        let mut none = Convert::new(None);
+        assert!(
+            seen(StepFlow::owes(&mut none).into_effects())
+                .changes
+                .is_empty()
+        );
     }
 
     /// Invariant: A press on a row of the held aezeed makes the conversion from it: its 16 bytes of entropy are the seed hex, and a SLIP-39 set on it asks for the randomness of a 16-byte seed.
@@ -1133,7 +1155,7 @@ mod slip39_set {
     #[test]
     fn the_flow_forgets_the_set_where_main_did_and_a_cancel_owes_it() {
         let v = base().with_key(seed(TWELVE)).with_slip39_set(&[A, B]);
-        let left = |c: &mut Convert| seen(StepFlow::notice(c, &Notice::Left, &v.ctx()));
+        let left = |c: &mut Convert| seen(faraday_app_test::left(c, &v.ctx()));
 
         let mut c = on_set(&v);
         assert!(forgets(&mut press(&mut c, &v, Press::SetAgain)));

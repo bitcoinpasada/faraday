@@ -67,6 +67,9 @@ pub enum Msg {
     Loaded(faraday_kernel::shared::session::FileKind, bool),
     /// The session answered a remove: why not, in words, when it did not.
     Removed(Result<(), Text>),
+    /// The Files page was left (A13): the menus, the rename, the boot import's typed passphrase and
+    /// the visit's sheets go, as at a lock.
+    Left,
 }
 
 impl Msg {

@@ -593,6 +593,31 @@ fn a_lock_empties_the_files_read_for_a_check() {
     assert!(!state.holds().any());
 }
 
+/// Invariant: A page left empties the transaction files read for a check that has not finished.
+/// Regression: The bytes of files read for a check stayed in the page after it was left, because only the lock reached them.
+/// Owner: app
+#[test]
+fn a_page_left_empties_the_files_read_for_a_check() {
+    let view = inbox_view();
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let cx = view.ctx();
+    let fx = seen(Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Press(Press::Check(tx_file()))),
+        &cx,
+    ));
+    let mut changes = fx.changes.into_iter();
+    let (_, reply) = changed(changes.next().expect("a file asked for"));
+    let got = Ok(Bytes::new(b"half".to_vec()));
+    let (msg, _) = reply(Done::Session(session::Done::TakeFile(got)));
+    let _ = Silent::update(&mut state, msg, &cx);
+    assert!(state.holds().any());
+    let _ =
+        <Silent as faraday_kernel::Feature>::notice(&mut state, &faraday_kernel::Notice::Left, &cx);
+    assert!(!state.holds().any());
+}
+
 fn handed_three() -> SilentWallet {
     SilentWallet {
         labels: 3,

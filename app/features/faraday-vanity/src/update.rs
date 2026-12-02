@@ -637,12 +637,7 @@ impl StepFlow for Vanity {
                 }
             }
             Notice::Left => {
-                let stopped = self.stop();
-                let waiting = std::mem::take(&mut self.waiting);
-                *self = Vanity::new();
-                self.waiting = waiting;
-                self.waiting.begin();
-                return stopped;
+                return self.stop();
             }
             Notice::Hide
             | Notice::Shared(_)
@@ -656,6 +651,15 @@ impl StepFlow for Vanity {
             ) => {}
         }
         Fx::none()
+    }
+
+    /// The page is left (after `notice` stopped the search): the field, the prefix and the found
+    /// key go, the waiting stays.
+    fn left(&mut self) {
+        let waiting = std::mem::take(&mut self.waiting);
+        *self = Vanity::new();
+        self.waiting = waiting;
+        self.waiting.begin();
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
