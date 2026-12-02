@@ -478,7 +478,7 @@ fn a_key_with_no_origin_is_not_signed_with() {
     });
 }
 
-/// Invariant: A key typed while a card other than Text is open changes nothing: the message the person confirmed on the Text card is the one that is signed, and a signature stays.
+/// Invariant: A key typed while a card other than Text is open changes nothing: the message the person confirmed on the Text card is the one that is signed.
 /// Regression: Keys reached the message's field on every card, so Backspace on the Signature card deleted the text out of sight and a letter on Format changed what Sign signed.
 /// Owner: app
 #[test]

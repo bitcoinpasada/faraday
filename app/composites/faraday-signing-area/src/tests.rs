@@ -51,30 +51,69 @@ fn a_lock_wipes_what_decode_holds() {
     assert_eq!(field(&view, &state), None);
 }
 
-/// Invariant: A message page's scan is answered to the page that asked, once, and leaving the pages ends the ask: an answer after it goes nowhere.
+/// Whether Check a signed message's page, as the composite draws it, shows a checked result: its Another control is drawn, which the Pick card has not.
+fn check_page_shows_a_result(view: &TestView, state: &State) -> bool {
+    use faraday_present::Drawn as _;
+    let hits = view.showing(|v, s| {
+        let body = body(state, Page::CheckMessage, v, s);
+        faraday_app_test::hits_of((480, 3000), |ui| body.draw(ui))
+    });
+    hits.iter().any(|h| {
+        h.press
+            == crate::Press::Messages(faraday_messages::Press::Check(
+                faraday_present::FlowPress::Own(faraday_messages::CheckPress::Another),
+            ))
+    })
+}
+
+/// Invariant: A scan of a signed message is answered to the page that asked, once: a Check a signed message scan brings Check's checked result, a Sign a message scan leaves Check as it was, and leaving the pages ends the ask.
 /// Regression: A scan of a signed message reached Sign a message (or the reverse), or an answer that came after the person left the pages was still taken.
 /// Owner: app
 #[test]
-fn a_message_scan_is_answered_to_its_page_and_ends_when_the_pages_are_left() {
-    use crate::state::Asker;
+fn a_message_scan_is_answered_to_its_page_once_and_ends_when_the_pages_are_left() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Signing::start(&mut Carried::empty(), &cx).0;
+    // The signature of a published example: Trezor's, for its address and message.
+    let signed = SecretText::of(
+        "bc1qannfxke2tfd4l7vhepehpvt05y83v3qsf6nfkk\nILVddgDZ6afipJFV3fPP2455bCB/qrgzAQ+kH7eCiIm8R89iNIp6qgkjwIMqWJ+rVB6PEutU+3EckOIwfw9msZQ=\nThis is an example of a signed message.",
+    );
+    assert!(!check_page_shows_a_result(&view, &state));
+
+    // Sign a message's scan does not reach Check.
     let fx = Signing::update(&mut state, Msg::Asked(ScanFor::Message), &cx);
     assert!(matches!(
         seen(fx).outs.as_slice(),
         [Out::Scan(ScanFor::Message)]
     ));
-    assert!(matches!(state.scan, Some(Asker::Message)));
+    let _ = Signing::update(&mut state, Msg::Scanned(signed.clone()), &cx);
+    assert!(!check_page_shows_a_result(&view, &state));
+
+    // Check's scan brings its result, once.
     let _ = Signing::update(&mut state, Msg::Asked(ScanFor::CheckMessage), &cx);
-    assert!(matches!(state.scan, Some(Asker::CheckMessage)));
+    let _ = Signing::update(&mut state, Msg::Scanned(signed.clone()), &cx);
+    assert!(check_page_shows_a_result(&view, &state));
+    let _ = Signing::update(&mut state, Msg::Show(Page::CheckMessage), &cx);
+    let _ = Signing::update(
+        &mut state,
+        Msg::Messages(faraday_messages::Msg::Check(faraday_kernel::FlowMsg::Own(
+            faraday_messages::CheckOwn::Another,
+        ))),
+        &cx,
+    );
+    assert!(!check_page_shows_a_result(&view, &state));
+    let _ = Signing::update(&mut state, Msg::Scanned(signed.clone()), &cx);
+    assert!(
+        !check_page_shows_a_result(&view, &state),
+        "the answer was taken once"
+    );
+
+    // Leaving the pages ends an ask.
+    let _ = Signing::update(&mut state, Msg::Asked(ScanFor::CheckMessage), &cx);
     let _ = Signing::notice(&mut state, &Notice::Hide, &cx);
-    assert!(state.scan.is_some(), "a hide leaves the ask");
     let _ = Signing::notice(&mut state, &Notice::Left, &cx);
-    assert!(state.scan.is_none());
-    let _ = Signing::update(&mut state, Msg::Asked(ScanFor::Message), &cx);
-    let _ = Signing::update(&mut state, Msg::Scanned(SecretText::of("hello")), &cx);
-    assert!(state.scan.is_none(), "the answer is taken once");
+    let _ = Signing::update(&mut state, Msg::Scanned(signed), &cx);
+    assert!(!check_page_shows_a_result(&view, &state));
 }
 
 /// Invariant: Each message page draws its own flow, whichever page the area was last told of: Back or Forward to Sign a message after Check a signed message draws Sign's cards.
