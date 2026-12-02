@@ -6,6 +6,8 @@
 //! effects of the window's family (the camera, the clipboard, randomness, the preview size, the
 //! reset and the end); `paint` shows the runtime's frame.
 
+#![warn(missing_docs)]
+
 mod camera;
 mod clipboard;
 mod drag;

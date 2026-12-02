@@ -14,6 +14,7 @@ impl KeyId {
     }
 }
 
+/// A wallet, by id minted by the session.
 #[derive(Public, Copy, PartialEq, Eq, Hash)]
 pub struct WalletId(u32);
 
@@ -24,6 +25,7 @@ impl WalletId {
     }
 }
 
+/// A file, by id minted by the session.
 #[derive(Public, Copy, PartialEq, Eq, Hash)]
 pub struct FileId(u32);
 
@@ -35,6 +37,7 @@ impl FileId {
     }
 }
 
+/// A pending job, by number minted by the kernel.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Ticket(u32);
 
@@ -92,18 +95,25 @@ impl crate::lock::AtLock for Waiting {
 /// `Out::Scan` that opened it, as the camera's holder (06 §6.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum ScanFor {
+    /// A PSBT to sign.
     Psbt,
+    /// A key.
     Key,
+    /// A wallet.
     Wallet,
+    /// An address.
     Address,
     /// Sign a message's scan: plain text alone.
     Message,
     /// Check a message's scan: a signed message, or plain text.
     CheckMessage,
+    /// A piece of text.
     Text,
     /// A Krux encrypted code (`docs/KEF.md`): the scan answers its bytes whole.
     Krux,
+    /// A file.
     File,
+    /// Anything the scanner can read.
     Any,
     /// A private key to sweep (Sweep's sheet).
     Sweep,
@@ -158,60 +168,115 @@ impl Gate {
 /// each of which `faraday-tools-area` gives a name, a line and a group.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Tool {
+    /// Sign a PSBT.
     Sign,
+    /// Create a wallet.
     CreateWallet,
+    /// Add a key.
     AddKey,
+    /// Make a new key.
     NewKey,
+    /// Check.
     Check,
+    /// Read or make a SeedQR.
     SeedQr,
+    /// Split a key into new shares.
     NewShares,
+    /// Restore a SLIP-39 set.
     RestoreSlip39,
+    /// Sweep a key's funds.
     Sweep,
+    /// Read a codex32 share.
     Codex32,
+    /// Combine a Seed XOR set.
     SeedXor,
+    /// Make a codex32 set.
     MakeCodex32,
+    /// Make a Seed XOR set.
     MakeSeedXor,
+    /// Explore a key or an address.
     Explore,
+    /// Check a seed.
     SeedCheck,
+    /// Derive a child with BIP 85.
     Bip85,
+    /// Convert between forms.
     Convert,
+    /// Make a Krux code.
     KruxCode,
+    /// Search for a vanity address.
     Vanity,
+    /// Make a silent payment key.
     Silent,
+    /// Work with a Lightning node key.
     LightningNode,
+    /// Make a single-key wallet.
     SingleKey,
+    /// Make a multisig wallet.
     Multisig,
+    /// Make a taproot multisig wallet.
     TaprootMultisig,
+    /// Make a MuSig2 wallet.
     Musig2,
+    /// Restore a wallet.
     RestoreWallet,
+    /// Back up a wallet.
     BackUpWallet,
+    /// Read a Core wallet.
     ReadCoreWallet,
+    /// Check a multisig wallet.
     MultisigCheck,
+    /// Spend from a backup.
     SpendBackup,
+    /// Check a nonce.
     NonceCheck,
+    /// Check a signer.
     SignerCheck,
+    /// Decode a transaction or a code.
     Decode,
+    /// Read an invoice.
     Invoice,
+    /// Check an address.
     CheckAddress,
+    /// Sign a message.
     SignMessage,
+    /// Check a signed message.
     CheckMessage,
+    /// Check a timestamp.
     CheckTimestamp,
+    /// Open the vaults.
     Vaults,
+    /// Make or read codes.
     Codes,
+    /// Make a Diceware passphrase.
     Diceware,
+    /// Make a GPG key.
     GpgKey,
+    /// Work on Secure Boot.
     SecureBoot,
+    /// Export to KeePass.
     KeepassExport,
+    /// Compute hashes.
     Hashes,
+    /// Encode and decode.
     Encodings,
+    /// Read or build a descriptor.
     Descriptor,
+    /// Convert an extended public key.
     ConvertXpub,
+    /// Convert units.
     Units,
+    /// Work with miniscript.
     Miniscript,
+    /// Pick BIP 39 words.
     Bip39Words,
+    /// Pick from the large EFF list.
     EffLarge,
+    /// Pick from the first short EFF list.
     EffShort1,
+    /// Pick from the second short EFF list.
     EffShort2,
+    /// Scan a code.
     Scan,
 }
 

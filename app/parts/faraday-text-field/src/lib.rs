@@ -7,6 +7,8 @@
 //! last frame drew. Which field typing goes to is the owner's call (`main`'s `typing_target`), and
 //! so are the screen's own keys: Enter, Escape and a paste come back as [`Last`].
 
+#![warn(missing_docs)]
+
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

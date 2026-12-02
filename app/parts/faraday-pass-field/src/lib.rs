@@ -7,6 +7,8 @@
 //! in `SecretText` alone: never `Clone`, never printed, never copied into a `String`, wiped by a
 //! clear, a lock and a drop. The owner drives it with `Msg`: a key, a press, a fill, a clear.
 
+#![warn(missing_docs)]
+
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

@@ -9,6 +9,8 @@
 //! clear, a lock and a drop. The keys that can be pressed are given as characters, which the
 //! owner's `present` maps to the kit's keyboard.
 
+#![warn(missing_docs)]
+
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

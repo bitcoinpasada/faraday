@@ -1,5 +1,7 @@
 //! An adapter: Media Foundation capture (09 §6).
 
+#![warn(missing_docs)]
+
 use std::sync::mpsc::SyncSender;
 
 pub use faraday_camera::{Failure, Frame};

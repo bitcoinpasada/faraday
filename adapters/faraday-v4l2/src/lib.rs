@@ -1,5 +1,7 @@
 //! An adapter: V4L2 capture (09 §6).
 
+#![warn(missing_docs)]
+
 mod ioctl;
 
 use std::io;

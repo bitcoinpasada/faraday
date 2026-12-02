@@ -3,6 +3,8 @@
 //! them: `asked`, `changed` and `work`, which open an ask, a change and a job the way the
 //! runtime does, since a test outside the application directories may call `into_parts` (A16).
 
+#![warn(missing_docs)]
+
 use std::cell::RefCell;
 
 use faraday_atoms::ui::testing::canvas_sized;

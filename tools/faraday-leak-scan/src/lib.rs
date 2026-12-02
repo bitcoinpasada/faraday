@@ -6,6 +6,8 @@
 //! looked at with [`Leak::arm`], and asks [`Leak::live`] after the run. The table of live blocks
 //! is fixed in the binary and touches nothing the allocator itself would allocate.
 
+#![warn(missing_docs)]
+
 #![expect(
     unsafe_code,
     reason = "a global allocator is an unsafe impl, and a scan reads the blocks it holds (U2, 07 §6.1)"

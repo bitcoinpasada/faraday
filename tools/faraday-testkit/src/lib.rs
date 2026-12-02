@@ -4,6 +4,8 @@
 //! Everything is on testnet. The seeds are dummies: each is one word repeated twenty-four times,
 //! the QR test kit's signers 1 to 3.
 
+#![warn(missing_docs)]
+
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_text::Text;

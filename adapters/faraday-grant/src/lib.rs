@@ -40,6 +40,8 @@
 //! started from among the USB disks with a Faraday stick's layout, by the
 //! build its boot partition holds, and writes the record the rest reads.
 
+#![warn(missing_docs)]
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;

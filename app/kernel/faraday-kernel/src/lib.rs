@@ -2,6 +2,8 @@
 //! shared owners' traits, step flows, locks, navigation, handles and the wording of refusals.
 //! It holds no feature's types (A1) and names no root and no kit crate.
 
+#![warn(missing_docs)]
+
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)

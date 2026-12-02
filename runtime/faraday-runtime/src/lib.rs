@@ -1,6 +1,8 @@
 //! The runtime: the model's owner. The queue, effect dispatch, the worker pool, the memo, the
 //! lock and the frame (05; 09 §5).
 
+#![warn(missing_docs)]
+
 #![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),

@@ -12,6 +12,8 @@
 //! sends nothing, and the two orders are not acted on. `WatchDevices` is acted on
 //! (`devices_watch`): the USB list and the screen's EDID are told when they change, and a look
 //! that failed tells nothing.
+
+#![warn(missing_docs)]
 #![allow(
     dead_code,
     reason = "the copied files hold the frame grid, the clock boost and the timing hooks whose \
