@@ -47,10 +47,10 @@ them on. The session pane's glide is the container's own: it keys its anchor and
 | Vaults (`faraday-vault-list`) | `Session`: Vaults' mode | `Card` | no | `OneColumn` |
 | A page whose work fills the room, its list a panel at the right (the backup board, `faraday-backup`) | `Own` | `Card` | no | `PaneAtRight`, asking only `pane_beside_work` |
 
-Settings declares `Session` with `Fill` (its cards are the tile); Files' page without a stick declares `Session` with `Fill`, a stick's visit keeps `Own` with `Equal`. On the small panel no page has
+Settings declares `Session` with `Fill` (its cards are the tile); Files declares its row's `Own` with `Equal`, with or without a stick, and shows no session pane. On the small panel no page has
 panes: the templates draw the compact layouts (spec 04 V10).
 
-Built: Tools, Check, Home, Wallets, Files and Settings declare theirs, with `stacks` off and Home's pair always standing; the other pages do not yet.
+Built: Tools, Check, Home, Wallets, Files and Settings declare theirs, with `stacks` off and Home's pair always standing; the other pages do not yet. Files' own pane (In Faraday) is declared but not yet drawn.
 
 ## 2. What it answers
 

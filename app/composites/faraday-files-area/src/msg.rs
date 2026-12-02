@@ -85,8 +85,6 @@ impl From<Press> for Msg {
     /// A child whose page presses nothing has no press to route (`match p {}`); the ticket that gives a child presses maps them to its message here, and this stops compiling until it does.
     fn from(press: Press) -> Msg {
         match press {
-            // Handled where it arrives (`update`): the session answers no press on its rows.
-            Press::Session(p) => Msg::Press(Press::Session(p)),
             Press::Files(p) => Msg::File(p),
             Press::BootImport(p) => Msg::BootImport(p.into()),
             Press::StickVisit(p) => Msg::StickVisit(p.into()),
@@ -122,9 +120,6 @@ pub enum Out {
 /// What a press on a child's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// A row of the session pane, which the frame filled in: the session answers none, and so
-    /// does the page.
-    Session(faraday_present::SessionPress),
     Files(FilesPress),
     BootImport(faraday_boot_import::Press),
     StickVisit(faraday_stick_visit::Press),

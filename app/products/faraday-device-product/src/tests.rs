@@ -2399,15 +2399,14 @@ fn session_press(p: &Press) -> Option<&faraday_present::SessionPress> {
             D::Home(faraday_home::Press::Session(s))
             | D::Tools(faraday_tools_area::Press::Session(s))
             | D::Checks(faraday_checks_area::Press::Session(s))
-            | D::Wallets(faraday_wallets_area::Press::Wallets(faraday_wallets::Press::Session(s)))
-            | D::Files(faraday_files_area::Press::Session(s)),
+            | D::Wallets(faraday_wallets_area::Press::Wallets(faraday_wallets::Press::Session(s))),
         ))
         | Press::Settings(faraday_settings::Press::Session(s)) => Some(s),
         _ => None,
     }
 }
 
-/// Invariant: With a key loaded, Home, Tools, Check, Wallets, Files and Settings each show them as rows of the session pane, on a wide window, and a press on a row opens nothing.
+/// Invariant: With a key loaded, Home, Tools, Check, Wallets and Settings each show them as rows of the session pane, on a wide window, and a press on a row opens nothing.
 /// Regression: A page that declares the session pane is drawn with no model filled by the frame, so the pane is missing or reads Nothing loaded while the session holds a key.
 /// Owner: app
 #[test]
@@ -2418,7 +2417,7 @@ fn home_tools_and_check_show_the_session_in_its_pane() {
         let mut run = vanity_searched_on(with_typed_at(size, ORDINARY), 'q');
         run.touch(&vanity_press(faraday_vanity::Press::Use));
         run.rest();
-        for page in 0..6 {
+        for page in 0..5 {
             match page {
                 0 => home(&mut run),
                 1 => go_to(
@@ -2435,11 +2434,6 @@ fn home_tools_and_check_show_the_session_in_its_pane() {
                     &mut run,
                     faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart),
                     faraday_home::Place::Wallets,
-                ),
-                4 => go_to(
-                    &mut run,
-                    faraday_device::Page::FILES,
-                    faraday_home::Place::Files,
                 ),
                 _ => run.touch(&settings_row()),
             }

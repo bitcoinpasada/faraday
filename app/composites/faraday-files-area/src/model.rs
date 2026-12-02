@@ -1,6 +1,4 @@
-use faraday_organisms::session_pane::SessionPaneModel;
 use faraday_organisms::sheet::DialogModel;
-use faraday_present::SessionPress;
 use faraday_templates::menu_page::MenuPageModel;
 
 use crate::Press;
@@ -9,13 +7,6 @@ use crate::Press;
 /// files waiting for the stick and the files that came from it.
 pub struct Model<'s> {
     pub(crate) page: MenuPageModel<'s, Press>,
-}
-
-impl<'s> Model<'s> {
-    /// The frame fills the session pane into the page, in the page's own press.
-    pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {
-        self.page.fill_session(pane.map(Press::Session));
-    }
 }
 
 /// The page under the sheets: one variant per page.
@@ -31,14 +22,4 @@ pub enum Body<'s> {
 pub enum Over<'s> {
     File(DialogModel<'s, Press>),
     Zeroing(faraday_zeroing::Model<'s>),
-}
-
-impl<'s> Body<'s> {
-    /// The frame fills the session pane into the Files page; a stick visit's page has its own
-    /// panes (the visit's), and none for the session.
-    pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {
-        if let Body::Files(m) = self {
-            m.fill_session(pane);
-        }
-    }
 }

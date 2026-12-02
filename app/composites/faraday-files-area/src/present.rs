@@ -13,12 +13,12 @@ use crate::{
     Body, Files, FilesPress, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, TILE_SCROLL,
 };
 
-/// The panes the Files page declares: This session at the left, the page's tile at the right
-/// (`docs/HUB-LAYOUT.md` §1).
+/// The panes the Files page declares: In Faraday at the left, the stick's column at the right,
+/// equal in width (`docs/HUB-LAYOUT.md` §1).
 fn panes() -> Panes {
     Panes {
-        left: Left::Session,
-        tile: Tile::Fill,
+        left: Left::Own,
+        tile: Tile::Equal,
         stacks: false,
         narrow: Narrow::OneColumn,
         tile_scroll: TILE_SCROLL,

@@ -28,7 +28,7 @@ pub enum Over<'s> {
 }
 
 impl<'s> Body<'s> {
-    /// The frame fills the session pane into the page that declares one (Home, Tools, Check, Wallets, Files), in
+    /// The frame fills the session pane into the page that declares one (Home, Tools, Check, Wallets), in
     /// the page's own press.
     pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {
         match self {
@@ -36,8 +36,7 @@ impl<'s> Body<'s> {
             Body::Checks(b) => b.fill_session(pane),
             Body::Tools(b) => b.fill_session(pane),
             Body::Wallets(b) => b.fill_session(pane),
-            Body::Files(b) => b.fill_session(pane),
-            Body::Keys(_) | Body::Signing(_) => {}
+            Body::Keys(_) | Body::Signing(_) | Body::Files(_) => {}
         }
     }
 }

@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets, Files and Settings), Vaults declares no pane, a row's press opens nothing, and the Waiting jobs, the page modes, the vault marks, a row's details, the scan in the pane, the small panel's box, the glide and the flows' pick are not built.
+**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a row's press opens nothing, and the Waiting jobs, the page modes, the vault marks, a row's details, the scan in the pane, the small panel's box, the glide and the flows' pick are not built.
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
