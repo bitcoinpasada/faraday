@@ -323,7 +323,7 @@ fn the_record_file_goes_to_the_outbox_and_the_person_is_told() {
     let AnyChange::Session(session::Change::PutOutbox(put)) = any else {
         panic!("a write to the Outbox");
     };
-    assert!(!put.secret);
+    assert!(put.secret.is_none());
     let fp = crate::state::fp_text(first_fp(&view));
     assert_eq!(&*put.name, &*format!("silent-{}.txt", &*fp));
     let text = String::from_utf8(put.bytes.expose().clone()).expect("text");

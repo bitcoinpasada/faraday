@@ -766,7 +766,7 @@ fn a_renewed_keys_file_goes_to_the_outbox_unless_its_name_waits() {
             .expose()
             .starts_with(b"-----BEGIN PGP PUBLIC KEY BLOCK-----")
     );
-    assert!(!put.secret);
+    assert!(put.secret.is_none());
     // A file of that name waits already, in other letters: nothing is put over it.
     let taken = held_in(
         TestView::device()

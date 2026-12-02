@@ -248,12 +248,17 @@ fn unprotected_now(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
                 .filter(|f| f.name == *name)
                 .map(|f| f.id),
         );
+        // The person held "save without encryption" (F129) for these very bytes.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "R21a: this is the hold just completed, for the bytes it put"
+        )]
+        let secret = Consent::held(cx.compute, &[bytes.expose().as_slice()]);
         fx = fx.change(
             PutOutbox {
                 name: name.clone(),
                 bytes: Bytes::new(bytes.expose().clone()),
-                // The person held "save without encryption" (F129) for these very bytes.
-                secret: Consent::held(cx.compute, &[bytes.expose().as_slice()]),
+                secret,
             },
             earlier,
             |earlier, done| Msg::Outbox(done, earlier),

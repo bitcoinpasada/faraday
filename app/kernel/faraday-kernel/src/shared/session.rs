@@ -827,7 +827,7 @@ pub struct AddOwn {
 /// (F129, "Hold to save without encryption"). Only a hold's press makes one (`Consent::held`); a
 /// file that reads as a secret is put in the Outbox only when a consent holds its digest, and the
 /// mark that keeps it across a lock follows the digest, never the name. Holds only digests.
-#[derive(Public, Default, Clone, Debug, PartialEq, Eq)]
+#[derive(Public, Default, PartialEq, Eq)]
 pub struct Consent {
     digests: Vec<[u8; 32]>,
 }

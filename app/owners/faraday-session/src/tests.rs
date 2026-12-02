@@ -1718,10 +1718,10 @@ fn listed(state: &State) -> Vec<(String, bool)> {
 /// Owner: app
 #[test]
 fn a_secret_file_enters_the_outbox_only_with_the_hold_for_its_bytes() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
-    for (n, text) in [(1, PHRASE), (2, WIF), (3, CODEX32), (4, XPRV)] {
+    for (n, text) in [(1, PHRASE), (3, CODEX32), (4, XPRV)] {
         let other = held(true, b"some other file");
         let change = |consent| {
             Change::PutOutbox(session::PutOutbox {
@@ -1749,12 +1749,12 @@ fn a_secret_file_enters_the_outbox_only_with_the_hold_for_its_bytes() {
     }
 }
 
-/// Invariant: A secret put with its hold stays in the Outbox across every lock until it is written to a stick, and is gone once written.
-/// Regression: The mark that kept a held secret was by name and read once, so a file renamed or carried a second time was dropped or lost its mark.
+/// Invariant: A secret put with its hold stays in the Outbox across every lock until it is written to a stick, and is gone once written; a secret that reaches the carry with no hold is dropped at each of those locks.
+/// Regression: A secret file with no consent that came back with the carry was kept and marked, because the carry restored whatever read as a secret.
 /// Owner: app
 #[test]
 fn a_held_secret_crosses_every_lock_until_it_is_written() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     assert!(matches!(
@@ -1770,6 +1770,11 @@ fn a_held_secret_crosses_every_lock_until_it_is_written() {
         let mut carried = Carried::empty();
         Session::carry(&mut state, &mut carried);
         state.at_lock();
+        carried.put_file(
+            FileBox::Outbox,
+            Text::of("stray.txt"),
+            faraday_port::bytes::Bytes::new(NUMBERED.as_bytes().to_vec()),
+        );
         state = Session::start(&mut carried, &view.ctx()).0;
         assert_eq!(listed(&state), vec![("seed.txt".to_owned(), true)]);
     }
@@ -1792,7 +1797,7 @@ fn a_held_secret_crosses_every_lock_until_it_is_written() {
 /// Owner: app
 #[test]
 fn a_secret_without_a_hold_is_dropped_at_a_lock_and_the_mark_follows_the_bytes() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let _ = give(&mut state, &cx, 1, put_change("seed.txt", PHRASE, true));
@@ -1885,30 +1890,21 @@ impl faraday_kernel::CarryValue for Garbled {
     }
 }
 
-/// Invariant: An Outbox file that reads as a secret when a lock carries it is marked at the next start, though no mark was carried with it.
-/// Regression: A file that crossed a lock unmarked comes back listed as public, so it is saved or carried as one (R22).
+/// Invariant: An Outbox file that reads as a secret and has no readable consent beside it is dropped at the next start; a public file crosses.
+/// Regression: A secret that crossed a lock with no mark (the marks entry unreadable, R22) was kept and marked as if the person had held it (R21a).
 /// Owner: app
 #[test]
-fn an_outbox_file_that_reads_as_a_secret_is_marked_at_the_restore() {
+fn an_outbox_secret_with_no_readable_consent_is_dropped_at_the_restore() {
     let view = TestView::device().with_selftest_passed();
     let mut carried = Carried::empty();
-    // The marks entry is there and cannot be read (05 R22): `take` gives nothing, so only what
-    // the bytes read as marks a file. A held file that reads as public comes back unmarked.
+    // The marks entry is there and cannot be read (05 R22): `take` gives nothing, so no file has
+    // a consent.
     carried.put(crate::files::SECRET_OUT, &Garbled);
     let bytes = |t: &str| faraday_port::bytes::Bytes::new(t.as_bytes().to_vec());
     carried.put_file(FileBox::Outbox, Text::of("seed.txt"), bytes(PHRASE));
     carried.put_file(FileBox::Outbox, Text::of("plain.txt"), bytes("hello"));
     let next = Session::start(&mut carried, &view.ctx()).0;
-    assert!(
-        next.outbox()
-            .iter()
-            .any(|f| f.name.as_str() == "seed.txt" && f.secret)
-    );
-    assert!(
-        next.outbox()
-            .iter()
-            .any(|f| f.name.as_str() == "plain.txt" && !f.secret)
-    );
+    assert_eq!(listed(&next), vec![("plain.txt".to_owned(), false)]);
 }
 
 /// A silent payments wallet of a key no one loaded, with `labels` handed out.

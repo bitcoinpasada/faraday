@@ -765,7 +765,8 @@ impl Carried {
   completed hold for those very bytes (it holds their SHA-256): a put without one is refused. A
   held secret in the Outbox crosses every lock until it is written; a secret file that reaches the
   Outbox by another path has no consent and is dropped at the lock. Held by the session's put
-  tests and the carry tests.
+  tests and the carry tests, and `clippy.toml`'s `disallowed-methods` on `Consent::held` and
+  `Consent::vault_key_file`, allowed in the shared owners (a part that calls it says why).
 - **Rule R22.** A start that cannot read an entry starts as if there were none: `take` removes the entry whether or not it reads, and its `decode` gives `None` or a value that holds nothing (the backup flow's unread entry, which only says that one kept backup was dropped; an empty one is `None`). Every entry no start took is dropped, its bytes wiped, after the last start. A renamed
   or removed feature therefore loses its entry and never misreads one. Held by an update test of
   each feature that carries.

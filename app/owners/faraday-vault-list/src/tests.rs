@@ -594,7 +594,11 @@ fn a_made_vault_puts_its_key_file_before_the_vault() {
     let AnyChange::Session(SessionChange::PutOutbox(put)) = any else {
         panic!("the first change is not a put in the Outbox");
     };
-    assert!(put.secret && put.name.as_str().ends_with(".keyx"));
+    assert!(
+        put.secret
+            .covers(&faraday_crypto::sha256(put.bytes.expose()))
+            && put.name.as_str().ends_with(".keyx")
+    );
     // The vault waits: nothing but the key file went.
     assert!(state.waiting.file.is_some());
 
@@ -610,7 +614,7 @@ fn a_made_vault_puts_its_key_file_before_the_vault() {
     let AnyChange::Session(SessionChange::PutOutbox(put)) = any else {
         panic!("the second change is not a put in the Outbox");
     };
-    assert!(!put.secret && put.name.as_str().ends_with(".kdbx"));
+    assert!(put.secret.is_none() && put.name.as_str().ends_with(".kdbx"));
 
     // The vault is kept: it is made.
     let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(FileId::minted(
@@ -914,7 +918,7 @@ fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files()
     let AnyChange::Session(SessionChange::PutOutbox(put)) = any else {
         panic!("the change is not a put in the Outbox");
     };
-    assert!(!put.secret && put.name.as_str().ends_with(".kdbx"));
+    assert!(put.secret.is_none() && put.name.as_str().ends_with(".kdbx"));
     // The vault is written under the key: its passphrase alone is refused, with the key it opens.
     let file = put.bytes.expose().to_vec();
     let open = |key: Option<&[u8]>| {
