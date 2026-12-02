@@ -172,7 +172,7 @@ fn idle_loses<'a>(view: &'a View<'_>) -> Vec<&'a Text> {
         .filter(|name| {
             all || blocks
                 .iter()
-                .any(|b| b.name == **name && chain_loses(&blocks, b))
+                .any(|b| b.name == **name && chain_loses(blocks, b))
         })
         .collect()
 }
