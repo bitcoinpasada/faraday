@@ -1,12 +1,11 @@
-use faraday_kernel::{AtLock, Carried, Ctx, Feature};
+use faraday_kernel::{AtLock, Carried, Ctx, Feature, Public};
 
-/// Whether a child is built: its `update`, `notice`, `refuses` and `carry` are no longer stubs.
-/// A child that is not built is told nothing and answers nothing, so no message or notice of
-/// its reaches a `todo!()`; the ticket that builds a child sets its line to `true` (09 §4.6).
-pub(crate) mod built {
-    pub(crate) const SPEND: bool = false;
-    pub(crate) const DECODE: bool = true;
-    pub(crate) const MESSAGES: bool = false;
+/// The child whose scan is in flight: the camera's answer is its, once.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub(crate) enum Asker {
+    Decode,
+    Message,
+    CheckMessage,
 }
 
 #[derive(AtLock)]
@@ -17,9 +16,9 @@ pub struct State {
     pub(crate) decode: faraday_decode::State,
     #[lock(kept)]
     pub(crate) messages: faraday_messages::State,
-    /// Decode's scan is in flight: the answer is its, once. A flag, no secret.
+    /// A scan is in flight: the answer is its asker's, once. A name, no secret.
     #[lock(public)]
-    pub(crate) decode_scan: bool,
+    pub(crate) scan: Option<Asker>,
 }
 
 impl State {
@@ -30,7 +29,7 @@ impl State {
             spend: <faraday_spend::Spend as Feature>::start(carried, cx).0,
             decode: <faraday_decode::Decode as Feature>::start(carried, cx).0,
             messages: <faraday_messages::Messages as Feature>::start(carried, cx).0,
-            decode_scan: false,
+            scan: None,
         }
     }
 }

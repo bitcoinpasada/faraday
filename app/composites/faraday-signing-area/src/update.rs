@@ -1,19 +1,28 @@
 use faraday_kernel::{
-    Carried, Ctx, Effects, Ending, Feature, Message, Notice, Public, Route, View, route,
+    Carried, Ctx, Effects, Ending, Feature, FlowMsg, Notice, Public, Route, View, route,
 };
+use faraday_text::Text;
+use faraday_text::secret::SecretText;
 
-use crate::state::built;
+use crate::state::Asker;
 use crate::{Msg, Out, Page, Signing, State};
 
-/// Why a message is refused before `update` sees it: the child's own refusal.
+/// Why a message is refused before `update` sees it: the child's own refusal. Messages' flows
+/// refuse by `route` on each flow, so the feature has none.
 #[derive(Public)]
 pub enum Refusal {
+    Spend(<faraday_spend::Spend as Feature>::Refusal),
     Decode(<faraday_decode::Decode as Feature>::Refusal),
 }
 
-/// What a child that is built does; a child that is not built does nothing.
-fn when<M: Message, O: Message>(built: bool, fx: impl FnOnce() -> Effects<M, O>) -> Effects<M, O> {
-    if built { fx() } else { Effects::none() }
+/// What Spend asks of the composite. It asks for a scan through `Out::Scan`, but its page sends
+/// none and no message of the flow takes a scan's text, so no answer comes back to it.
+fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
+    use faraday_spend::Out as S;
+    match out {
+        S::Leave(ending) => Route::Up(Out::Leave(ending)),
+        S::Scan(scan) => Route::Up(Out::Scan(scan)),
+    }
 }
 
 /// What Decode asks of the composite.
@@ -30,6 +39,64 @@ fn decode_out(out: faraday_decode::Out) -> Route<Msg, Out> {
     }
 }
 
+/// What the messages ask of the composite: a scan is remembered as the asking page's.
+fn messages_out(out: faraday_messages::Out) -> Route<Msg, Out> {
+    use faraday_messages::Out as M;
+    match out {
+        M::Open(page) => Route::Up(Out::Open(match page {
+            faraday_messages::Page::Message => Page::Message,
+            faraday_messages::Page::CheckMessage => Page::CheckMessage,
+        })),
+        M::Scan(scan) => Route::To(Msg::Asked(scan)),
+        M::Leave(ending) => Route::Up(Out::Leave(ending)),
+        M::Wallet(id) => Route::Up(Out::Wallet(id)),
+    }
+}
+
+/// The scan's text, given to the child that asked.
+fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match who {
+        Asker::Decode => {
+            Signing::update(state, Msg::Decode(faraday_decode::Msg::Scanned(text)), cx)
+        }
+        Asker::Message => Signing::update(
+            state,
+            Msg::Messages(faraday_messages::Msg::Sign(FlowMsg::Own(
+                faraday_messages::SignOwn::Message(Text::of(&text)),
+            ))),
+            cx,
+        ),
+        Asker::CheckMessage => Signing::update(
+            state,
+            Msg::Messages(faraday_messages::Msg::Check(FlowMsg::Own(
+                faraday_messages::CheckOwn::Scanned(Text::of(&text)),
+            ))),
+            cx,
+        ),
+    }
+}
+
+/// A key typed on a page goes to the feature whose field that page holds: Decode's field, Sign a
+/// message's message, and the register sheet's name on Spend. No other page has a field.
+fn typed(
+    state: &mut State,
+    page: Page,
+    key: faraday_port::event::Key,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let msg = match page {
+        Page::Spend => Msg::Spend(FlowMsg::Own(faraday_spend::Own::Key(key))),
+        Page::Decode => Msg::Decode(faraday_decode::Msg::Field(faraday_text_field::Msg::Key(
+            key,
+        ))),
+        Page::Message => Msg::Messages(faraday_messages::Msg::Sign(FlowMsg::Own(
+            faraday_messages::SignOwn::Field(faraday_text_field::Msg::Key(key)),
+        ))),
+        Page::NonceCheck | Page::SignerCheck | Page::CheckMessage => return Effects::none(),
+    };
+    Signing::update(state, msg, cx)
+}
+
 impl Feature for Signing {
     type State = State;
     type Msg = Msg;
@@ -42,53 +109,97 @@ impl Feature for Signing {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Spend(_) => when(built::SPEND, || todo!()),
-            Msg::Decode(m) => when(built::DECODE, || {
-                route::<faraday_decode::Decode>(&mut state.decode, m, cx)
-                    .lift(Msg::Decode, decode_out)
-            }),
-            Msg::Messages(_) => when(built::MESSAGES, || todo!()),
-            Msg::DecodeAsked(scan) => when(built::DECODE, || {
-                state.decode_scan = true;
+            Msg::Spend(m) => {
+                route::<faraday_spend::Spend>(&mut state.spend, m, cx).lift(Msg::Spend, spend_out)
+            }
+            Msg::Decode(m) => route::<faraday_decode::Decode>(&mut state.decode, m, cx)
+                .lift(Msg::Decode, decode_out),
+            Msg::Messages(m) => route::<faraday_messages::Messages>(&mut state.messages, m, cx)
+                .lift(Msg::Messages, messages_out),
+            Msg::DecodeAsked(scan) => {
+                state.scan = Some(Asker::Decode);
                 Effects::none().out(Out::Scan(scan))
-            }),
+            }
+            // A message's scan is remembered by the page that asked: Sign's or Check's.
+            Msg::Asked(scan) => {
+                state.scan = Some(match scan {
+                    faraday_kernel::ScanFor::CheckMessage => Asker::CheckMessage,
+                    _ => Asker::Message,
+                });
+                Effects::none().out(Out::Scan(scan))
+            }
             // The answer goes to the child that asked, once; with none waiting it is dropped.
-            Msg::Scanned(text) => {
-                if built::DECODE && core::mem::take(&mut state.decode_scan) {
-                    Self::update(state, Msg::Decode(faraday_decode::Msg::Scanned(text)), cx)
-                } else {
+            Msg::Scanned(text) => match state.scan.take() {
+                Some(who) => scanned(state, who, text, cx),
+                None => Effects::none(),
+            },
+            Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+            // Sign a message begins afresh where it is opened; the others stand as left.
+            Msg::Show(page) => match page {
+                Page::Message => Self::update(
+                    state,
+                    Msg::Messages(faraday_messages::Msg::Show(faraday_messages::Page::Message)),
+                    cx,
+                )
+                .and(Self::update(
+                    state,
+                    Msg::Messages(faraday_messages::Msg::Sign(FlowMsg::Own(
+                        faraday_messages::SignOwn::Begin {
+                            wallet: None,
+                            of_key: None,
+                        },
+                    ))),
+                    cx,
+                )),
+                Page::CheckMessage => Self::update(
+                    state,
+                    Msg::Messages(faraday_messages::Msg::Show(
+                        faraday_messages::Page::CheckMessage,
+                    )),
+                    cx,
+                ),
+                Page::Spend | Page::Decode | Page::NonceCheck | Page::SignerCheck => {
                     Effects::none()
                 }
-            }
-            Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+            },
+            Msg::Key(page, key) => typed(state, page, key, cx),
         }
     }
 
-    /// Every notice goes to each child that is built, in order (03 A21).
+    /// Every notice goes to each child, in order (03 A21).
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         if matches!(notice, Notice::Left) {
-            state.decode_scan = false;
+            state.scan = None;
         }
-        let mut fx = Effects::none();
-        fx = fx.and(when(built::SPEND, || todo!()));
-        fx = fx.and(when(built::DECODE, || {
-            <faraday_decode::Decode as Feature>::notice(&mut state.decode, notice, cx)
-                .lift(Msg::Decode, decode_out)
-        }));
-        fx.and(when(built::MESSAGES, || todo!()))
+        <faraday_spend::Spend as Feature>::notice(&mut state.spend, notice, cx)
+            .lift(Msg::Spend, spend_out)
+            .and(
+                <faraday_decode::Decode as Feature>::notice(&mut state.decode, notice, cx)
+                    .lift(Msg::Decode, decode_out),
+            )
+            .and(
+                <faraday_messages::Messages as Feature>::notice(&mut state.messages, notice, cx)
+                    .lift(Msg::Messages, messages_out),
+            )
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
-            Msg::Decode(m) if built::DECODE => {
+            Msg::Spend(m) => {
+                faraday_spend::Spend::refuses(&state.spend, m, view).map(Refusal::Spend)
+            }
+            Msg::Decode(m) => {
                 faraday_decode::Decode::refuses(&state.decode, m, view).map(Refusal::Decode)
             }
-            Msg::Spend(_)
-            | Msg::Decode(_)
-            | Msg::Messages(_)
-            | Msg::Press(_)
+            Msg::Messages(m) => {
+                faraday_messages::Messages::refuses(&state.messages, m, view).map(|r| match r {})
+            }
+            Msg::Press(_)
             | Msg::DecodeAsked(_)
-            | Msg::Scanned(_) => None,
+            | Msg::Asked(_)
+            | Msg::Scanned(_)
+            | Msg::Show(_)
+            | Msg::Key(..) => None,
         }
     }
 }

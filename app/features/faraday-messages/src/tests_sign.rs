@@ -477,3 +477,25 @@ fn a_key_with_no_origin_is_not_signed_with() {
         );
     });
 }
+
+/// Invariant: A key typed while a card other than Text is open changes nothing: the message the person confirmed on the Text card is the one that is signed.
+/// Regression: Keys reached the message's field on every card, so Backspace on the Signature card deleted the text out of sight and a letter on Format changed what Sign signed.
+/// Owner: app
+#[test]
+fn a_key_on_a_card_other_than_text_does_not_change_the_message() {
+    let s = session(&[OF_SPENDING], false);
+    with_cx(&s, |cx| {
+        let mut flow = ready(cx, SPENDING, "hello");
+        assert!(flow.forward(cx).is_ok(), "Text moves on to Format");
+        assert_eq!(flow.at(), crate::SignStep::Format);
+        let _ = flow.own(
+            SignOwn::Field(faraday_text_field::Msg::Key(Key::Backspace)),
+            cx,
+        );
+        let _ = flow.own(
+            SignOwn::Field(faraday_text_field::Msg::Key(Key::Char('x'))),
+            cx,
+        );
+        assert_eq!(flow.shown(), "hello");
+    });
+}

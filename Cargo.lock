@@ -1281,10 +1281,12 @@ dependencies = [
  "faraday-key-making",
  "faraday-keygen",
  "faraday-keys-area",
+ "faraday-messages",
  "faraday-organisms",
  "faraday-port",
  "faraday-power",
  "faraday-present",
+ "faraday-psbt",
  "faraday-runtime",
  "faraday-session",
  "faraday-settings",
@@ -2351,6 +2353,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-text-field",
 ]
 
 [[package]]

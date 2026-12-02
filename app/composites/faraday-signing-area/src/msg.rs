@@ -1,4 +1,5 @@
-use faraday_kernel::{Ending, Message, ScanFor};
+use faraday_kernel::{Ending, Message, ScanFor, WalletId};
+use faraday_port::event::Key;
 use faraday_present::{FlowPress, Pressed};
 use faraday_text::secret::SecretText;
 
@@ -14,9 +15,17 @@ pub enum Msg {
     Press(Press),
     /// Decode asked for a scan: the answer comes back to it.
     DecodeAsked(ScanFor),
+    /// Sign a message or Check a signed message asked for a scan: the answer comes back to it.
+    Asked(ScanFor),
     /// The camera's answer to the scan in flight.
     #[withheld]
     Scanned(SecretText),
+    /// A page of the area is opened: the opener sends this beside `Out::Open`'s page. Sign a
+    /// message begins afresh on it; Check a signed message stands as it was left.
+    Show(Page),
+    /// A key typed on a page of the area: the page's feature takes it for its field.
+    #[withheld]
+    Key(Page, Key),
 }
 
 impl Msg {
@@ -50,6 +59,8 @@ pub enum Out {
     Open(Page),
     Leave(Ending),
     Scan(ScanFor),
+    /// Open this wallet (Check a signed message found its address in it).
+    Wallet(WalletId),
 }
 
 /// What a press on a child's page sends.

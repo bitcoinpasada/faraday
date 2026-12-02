@@ -7,7 +7,7 @@ use faraday_strings::Strings;
 
 use crate::{
     CheckFlow, CheckPress, CheckRefusal, CheckStep, Format, Messages, Model, Outcome, Page,
-    Refusal, SignAnswer, SignFlow, SignPress, SignRefusal, SignStep, State, Verdict, Why,
+    Refusal, SignAnswer, SignFlow, SignPress, SignRefusal, SignStep, Source, State, Verdict, Why,
 };
 
 type SignOf = FlowPress<SignStep, SignPress>;
@@ -91,7 +91,20 @@ impl Present for Messages {
 
     /// The page on show: Sign a message, or Check a signed message.
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
-        match state.page {
+        Messages::present_page(state, state.page, view, show)
+    }
+}
+
+impl Messages {
+    /// The page the frame shows, whichever page the feature was last told of: the frame's Back
+    /// and Forward reopen a page without telling the feature.
+    pub fn present_page<'s>(
+        state: &'s State,
+        page: Page,
+        view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Model<'s> {
+        match page {
             Page::Message => Model::Sign(Box::new(<SignFlow as Present>::present(
                 &state.sign,
                 view,
@@ -397,7 +410,10 @@ impl CheckFlow {
             Some((name, Outcome::Checked(report))) => {
                 blocks.push(Block::Fact {
                     label: Shown::plain(s.check_file),
-                    value: Shown::plain(name),
+                    value: match name {
+                        Source::Named(name) => Shown::plain(name),
+                        Source::Scanned => Shown::plain(s.decode_scanned_source),
+                    },
                     mono: false,
                 });
                 blocks.push(Block::Fact {
@@ -483,8 +499,11 @@ impl ShowFlow for CheckFlow {
         })
     }
 
-    fn choice(&self, a: &Text, _show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(Line::Filled(a.duplicate()))
+    fn choice(&self, a: &Source, show: &Show<'_>) -> ChoiceLine {
+        ChoiceLine(match a {
+            Source::Named(name) => Line::Filled(name.duplicate()),
+            Source::Scanned => Line::Fixed(show.strings().decode_scanned_source),
+        })
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, CheckOf> {
