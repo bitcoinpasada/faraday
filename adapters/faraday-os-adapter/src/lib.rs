@@ -1,7 +1,6 @@
 //! An adapter: `SystemAsk`, `SystemFact`, `settings.txt`, the colour scheme, writing a stick
 //! (09 §6; 02 §4.10).
 
-
 use std::sync::Arc;
 
 use faraday_port::{Adapters, Effect, Event, Waker};

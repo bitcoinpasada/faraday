@@ -6,7 +6,6 @@
 //! `Start::carried`) and the memory read (`Memory`). `Host` and `Print` are the desktops' and
 //! answer `Unsupported`.
 
-
 mod disk;
 mod keep;
 mod memory;

@@ -1,6 +1,5 @@
 //! An adapter: V4L2 capture (09 §6).
 
-
 mod ioctl;
 
 use std::io;
