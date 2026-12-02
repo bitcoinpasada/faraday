@@ -11,6 +11,7 @@ use faraday_text::Text;
 pub struct QrShow {
     /// What the code holds, as the title.
     pub title: Text,
+    /// What the code or codes hold.
     pub source: Source,
     /// Whoever scans it can use it: a secret's view offers no format and is closed by a hide.
     pub secret: bool,
@@ -107,42 +108,52 @@ impl QrView {
             .collect()
     }
 
+    /// The format the codes are shown in.
     pub fn format_now(&self) -> Format {
         self.format
     }
 
+    /// The part shown, among the codes of a set.
     pub fn part_now(&self) -> usize {
         self.part
     }
 
+    /// The pace the codes change at, as a place in the list of paces.
     pub fn speed_now(&self) -> usize {
         self.speed
     }
 
+    /// Whether the content is shown as one code.
     pub fn one_code(&self) -> bool {
         self.show.one_code
     }
 
+    /// Whether whoever scans the code can use it.
     pub fn secret(&self) -> bool {
         self.show.secret
     }
 
+    /// The title shown over the code.
     pub fn title(&self) -> &Text {
         &self.show.title
     }
 
+    /// The caution shown with the code, if any.
     pub fn caution(&self) -> Option<&Text> {
         self.show.caution.as_ref()
     }
 
+    /// The whole text the codes hold, if shown.
     pub fn whole(&self) -> Option<&Text> {
         self.show.whole.as_ref()
     }
 
+    /// What the codes were made of.
     pub fn made(&self) -> Made {
         self.made
     }
 
+    /// The number of codes made.
     pub fn count(&self) -> usize {
         self.frames.len()
     }
@@ -155,6 +166,7 @@ impl QrView {
         usize::try_from((now_ms.saturating_sub(self.since_ms) / each) % n).unwrap_or(0)
     }
 
+    /// The code at this place, if there is one.
     pub fn code(&self, i: usize) -> Option<&faraday_codec::qr::QrMatrix> {
         self.frames.get(i)
     }
@@ -163,23 +175,36 @@ impl QrView {
 /// Why the sender made no codes, as a note holds it.
 #[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
 pub enum Fault {
+    /// The content is too large for BBQr.
     TooLargeForBbqr,
+    /// The code could not be made.
     Code,
+    /// The file envelope was refused.
     Envelope(Enveloped),
 }
 
 /// Why a Faraday file envelope was refused.
 #[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
 pub enum Enveloped {
+    /// The file is empty or too large.
     Size,
+    /// The kind is not one Faraday writes.
     Kind,
+    /// The name is not 1 to 128 letters, digits, dots, hyphens or underscores.
     Name,
+    /// The envelope is over BBQr's size limit.
     TooLarge,
+    /// It is not a Faraday file envelope.
     NotEnvelope,
+    /// The envelope has no name.
     NoName,
+    /// The envelope has no kind.
     NoKind,
+    /// The envelope has no data.
     NoData,
+    /// The envelope's data is not base64.
     NotBase64,
+    /// The envelope's size, hash or fields do not match its file.
     Mismatch,
 }
 

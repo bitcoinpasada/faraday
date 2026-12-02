@@ -12,7 +12,9 @@ pub enum Whose {
     Others,
     /// Verified as the wallet's own: change on the change chain, or an address that receives.
     Own {
+        /// Whether the output is on the change chain.
         change: bool,
+        /// The output's index on its chain.
         index: u32,
     },
 }
@@ -31,15 +33,20 @@ pub enum Pays {
 /// An input: the outpoint it spends (the transaction's id cut short) and its value, if known.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InRow {
+    /// The transaction id of the spent output, cut short, and its index.
     pub outpoint: String,
+    /// The input's value in satoshis, if known.
     pub sat: Option<u64>,
 }
 
 /// An output: its address, its value and whose it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutRow {
+    /// The address paid.
     pub address: String,
+    /// The value in satoshis.
     pub sat: u64,
+    /// Whose the output is.
     pub whose: Whose,
     /// The wallet it pays into, where it pays one of the person's own.
     pub pays: Option<Pays>,
@@ -48,8 +55,11 @@ pub struct OutRow {
 /// The inputs and outputs, and the fee (not known where the rate cannot be worked out).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Table {
+    /// The inputs.
     pub inputs: Vec<InRow>,
+    /// The outputs.
     pub outputs: Vec<OutRow>,
+    /// The fee in satoshis, if it can be worked out.
     pub fee: Option<u64>,
 }
 

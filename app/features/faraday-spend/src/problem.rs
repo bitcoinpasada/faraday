@@ -101,12 +101,15 @@ pub enum Cause {
 /// Why an offered file does not open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotOpened {
+    /// The file is not a PSBT.
     NotAPsbt,
+    /// The PSBT pays to silent payment addresses, which are not read.
     SilentPayments,
 }
 
 impl NotOpened {
     #[must_use]
+    /// The words for the refusal.
     pub fn words(self, s: &'static Strings) -> &'static str {
         match self {
             NotOpened::NotAPsbt => s.start_spend_not_a_psbt,
