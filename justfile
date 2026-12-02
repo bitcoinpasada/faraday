@@ -1,4 +1,6 @@
 # The check. Recipes for tests and the lints come with the code they check.
+import 'build/build.just'
+
 default: check clippy fmt deny vet test lint
 
 check:

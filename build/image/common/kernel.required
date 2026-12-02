@@ -1,0 +1,46 @@
+# Faraday: upstream's common/kernel.required at 96e2144 without VFAT_FS,
+# which docs/SECURITY-MODEL.md "What the kernel can reach" forbids: no stick is mounted.
+# What every Faraday image needs to come up and be used, whatever it
+# runs on. A driver that quietly loses a dependency — because the
+# subsystem above it went out — fails here rather than on the owner's desk.
+
+BLK_DEV_INITRD       the whole root filesystem is linked into the kernel image
+DEVTMPFS_MOUNT       the kernel makes /dev itself; nothing in the image could
+TMPFS                /run, the one place written after boot, while the root filesystem is read-only
+FB                   the interface the shell writes every frame through
+VT                   the framebuffer console owns the display until the app's first frame, and it needs a virtual terminal
+FRAMEBUFFER_CONSOLE  what paints the boot logo, so a black display means the firmware and not a silent working device
+INPUT_EVDEV          /dev/input/eventN, which is how the shell reads touches, keys and pointers
+VIDEO_DEV            /dev/video0, the V4L2 node the scanner opens
+USB_VIDEO_CLASS      a USB webcam is a camera every one of these devices supports
+
+# Hardening. The options only one architecture has
+# are in that board's list.
+INIT_ON_ALLOC_DEFAULT_ON              every page and slab object is zeroed when it is handed out
+INIT_ON_FREE_DEFAULT_ON               and when it is freed, so a kernel copy of a secret does not outlive its use
+HARDENED_USERCOPY                     copies between the kernel and a process are checked against the object they come from
+FORTIFY_SOURCE                        the kernel's memory and string functions are checked against the sizes the compiler knows
+SLAB_FREELIST_HARDENED                a corrupted slab free list is detected
+SLAB_FREELIST_RANDOM                  where a slab object lands is not predictable
+SHUFFLE_PAGE_ALLOCATOR                nor where a page lands
+RANDOM_KMALLOC_CACHES                 kernel heap caches split by call site, so one object is not placed beside another of a different kind
+LIST_HARDENED                         a corrupted kernel list is detected when it is walked
+BUG_ON_DATA_CORRUPTION                detected corruption stops the kernel instead of being stepped over
+SCHED_STACK_END_CHECK                 so does an overrun kernel stack
+PANIC_ON_OOPS                         a kernel that has oopsed is in a state nobody chose; on a signer, stopping is the safe result
+ZERO_CALL_USED_REGS                   registers are cleared on return, leaving fewer gadgets for a return-oriented chain
+SECURITY_DMESG_RESTRICT               the kernel log, with its addresses, is for root only
+SECURITY_YAMA                         rcS sets ptrace_scope to 3: no process traces another
+SECURITY_LOCKDOWN_LSM                 one switch for every interface that reads or writes kernel memory or raw hardware
+SECURITY_LOCKDOWN_LSM_EARLY           on before anything else starts
+LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY at its strictest level, and not one a process can lower
+
+# USB (docs/SECURITY-MODEL.md).
+USB_DEFAULT_AUTHORIZATION_MODE=2      only hard-wired USB devices are authorised without faraday-grant, even if the command line loses usbcore.authorized_default
+
+# The kernel's own self-protection, which each defconfig turns on by default.
+STACKPROTECTOR_STRONG                 a kernel stack overrun past an array is caught at the function's return
+STRICT_KERNEL_RWX                     the kernel's code is read-only and its data is not executable
+VMAP_STACK                            kernel stacks have guard pages, so an overrun faults instead of writing into the next stack
+INIT_STACK_ALL_ZERO                   every kernel stack variable is zeroed before use, so none carries an earlier call's data
+CPU_MITIGATIONS                       the mitigations for the CPU's own speculation and data-sampling bugs are built

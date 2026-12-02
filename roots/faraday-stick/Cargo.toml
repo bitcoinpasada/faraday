@@ -5,6 +5,11 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+# The image installs the app as /usr/bin/faraday (build/device/build.sh).
+[[bin]]
+name = "faraday"
+path = "src/main.rs"
+
 [dependencies]
 faraday-device-product = { path = "../../app/products/faraday-device-product" }
 faraday-runtime = { path = "../../runtime/faraday-runtime" }

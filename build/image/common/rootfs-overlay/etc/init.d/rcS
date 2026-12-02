@@ -1,0 +1,135 @@
+#!/bin/sh
+# Faraday's rcS, without a single mount of
+# storage (docs/SECURITY-MODEL.md "One program, not a desktop", "When root is used"). The kernel has no FAT driver; a stick's
+# partitions reach the disk process only through faraday-grant.
+#
+# The kernel mounts devtmpfs on /dev itself (CONFIG_DEVTMPFS_MOUNT), and
+# `mdev -s` applies /etc/mdev.conf's owners once. A stick's partition node
+# stays root's, mode 0600 or 0660, until faraday-grant decides; the first
+# partition of a disk laid out as a Faraday stick it makes readable to the
+# finder's group (root:offind 0640) while it is not handed out.
+#
+# Upstream's mounts at 96e2144: nothing on
+# /proc, /sys or /dev is a program or a set-uid file, so none of the three
+# runs or honours one, and `hidepid=invisible` hides every process from
+# the processes of another user. The app, the disk process and the grant
+# helper read only /proc/cmdline, /proc/mounts and /proc/meminfo.
+mount -t proc -o nosuid,nodev,noexec,hidepid=invisible proc /proc
+mount -t sysfs -o nosuid,nodev,noexec sysfs /sys
+mount -o remount,nosuid,noexec /dev
+# /run, where everything written after boot goes (docs/SECURITY-MODEL.md
+# "Stateless"): a RAM filesystem of its own, mounted before anything is made
+# in it, on which nothing is a program, a device or a set-uid file. The root
+# filesystem goes read-only at the end of this script.
+mkdir -p /run
+mount -t tmpfs -o nosuid,nodev,noexec,mode=0755 tmpfs /run
+# The screen (docs/IMAGES.md §3.4): on an image that lists screens, the
+# script finds the one attached, loads its overlays while configfs is
+# mounted, unmounts it again, and writes the shell's arguments for it to
+# /run/faraday-screen/args, which the inittab reads. It runs before
+# `mdev -s`, so the framebuffer and the touch controller's event node it
+# brings up are given their owners by that one pass (the app cannot open
+# a node that stays root's), and before anything else starts, so no
+# helper sees the overlays change.
+[ -f /etc/faraday/screens/order ] && /etc/init.d/screen
+
+/sbin/mdev -s
+
+# Kernel addresses are hidden from every process, root's included, and no
+# process may trace another (Yama). Scope 3 cannot be lowered again until
+# the next boot.
+echo 2 > /proc/sys/kernel/kptr_restrict
+echo 3 > /proc/sys/kernel/yama/ptrace_scope
+
+# USB interfaces (docs/SECURITY-MODEL.md "What the kernel can reach"): no root hub authorises an interface by
+# itself from here on. usbcore.authorized_default=2 already keeps every
+# device off a hard-wired port unauthorised; faraday-grant authorises
+# those devices and then their interfaces one class at a time.
+for f in /sys/bus/usb/devices/usb*/interface_authorized_default; do
+    [ -f "$f" ] && echo 0 > "$f"
+done
+
+# The clean marker's directory (docs/SECURITY-MODEL.md "Stateless"): the app writes the marker
+# while it is clean and removes it when it is not; faraday-grant reads it.
+mkdir -p /run/faraday-clean
+chown faraday:faraday /run/faraday-clean
+chmod 0755 /run/faraday-clean
+
+# On CPUs that run schedutil, the PC's and the Pi's, the app may raise
+# their lowest clock while something moves (docs/MOTION.md §3.2): the
+# clock otherwise rises only after work has run a while, and a fade
+# starts from idle. A CPU whose driver sets its own clock is left alone.
+for p in /sys/devices/system/cpu/cpufreq/policy*; do
+    [ "$(cat "$p/scaling_governor" 2>/dev/null)" = schedutil ] &&
+        chown faraday "$p/scaling_min_freq"
+done
+
+# The disk process's two pipes: requests from the app's shell, answers to
+# it. The disk process owns them and the app's group may use them; nobody
+# else can.
+mkdir -p /run/faraday-disk
+mkfifo -m 0660 /run/faraday-disk/requests /run/faraday-disk/responses
+chown ofdisk:faraday /run/faraday-disk /run/faraday-disk/requests \
+    /run/faraday-disk/responses
+chmod 0750 /run/faraday-disk
+
+# The medium the machine started from (docs/STICK-IDENTITY.md §5.2). On a
+# PC, /etc/faraday/exchange says `layout`, and this finds the one USB
+# stick with a Faraday stick's layout whose boot partition holds the
+# running build, and writes its data partition's node there, or that none
+# or two were found; on the Pi it names the card already and this adds
+# the card's disk sequence number. Before it reads anything it drops to its
+# own user and group, offind, with no capability: of /dev it reads only
+# the nodes the grant helper gives its group, and it writes the record in
+# its own directory, which the record becomes a link into, and nothing of
+# root's. Until it has written, the grant helper hands nothing out.
+if [ "$(cat /etc/faraday/exchange)" = layout ]; then
+    mkdir -m 0755 /run/faraday-find
+    echo layout > /run/faraday-find/exchange
+    chown offind:offind /run/faraday-find /run/faraday-find/exchange
+    ln -sf /run/faraday-find/exchange /etc/faraday/exchange
+fi
+if [ "$(cat /etc/faraday/exchange)" = layout ]; then
+    /usr/bin/faraday-grant --find-boot 2>/dev/kmsg &
+else
+    # The Pi: the record names the card's data partition; this adds the
+    # card's disk sequence number, and is done before init goes on. If it
+    # failed or wrote nothing, the image's own record stays.
+    mkdir -m 0755 /run/faraday-find
+    chown offind:offind /run/faraday-find
+    /usr/bin/faraday-grant --find-boot 2>/dev/kmsg &&
+        [ -f /run/faraday-find/exchange ] &&
+        ln -sf /run/faraday-find/exchange /etc/faraday/exchange
+fi
+
+# The grant helper starts as root and gives up all but CAP_CHOWN before it
+# reads anything. It is started once: if it dies, no stick is handed out
+# again, which fails closed.
+/usr/bin/faraday-grant 2>/dev/kmsg &
+
+# Both helpers say what they say in the kernel log: the console this
+# script runs on refuses writes once it has ended.
+#
+# The disk process, unprivileged, started again if it ends. init cannot
+# do this itself: its `respawn` entries start only after the app loop, a
+# `wait` entry, has ended. The file /run/faraday-disk-stop, made by init
+# when the app has ended for good, ends the loop with the process.
+(
+    while [ ! -e /run/faraday-disk-stop ]; do
+        /bin/setpriv --nnp /usr/bin/setuidgid ofdisk /usr/bin/faraday-disk \
+            /run/faraday-disk/requests /run/faraday-disk/responses 2>/dev/kmsg
+        sleep 1
+    done
+) &
+
+# The root filesystem goes read-only (docs/SECURITY-MODEL.md "Stateless"):
+# from here on what is written is in /run, /dev, /proc or /sys, and nothing
+# that runs can change a program, a library or the inittab init reads again
+# at every lock. Only init and its root shell loops, which read nothing
+# from outside, could mount it writable again; the helpers above dropped
+# every capability but CAP_CHOWN before reading anything.
+# The self-test finds this mark and then fails when / is not "ro" in
+# /proc/mounts, so a remount that did not take is shown at start.
+: > /run/faraday-stateless
+mount -o remount,ro / ||
+    echo "faraday rcS: the root filesystem stays writable" > /dev/kmsg
