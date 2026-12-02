@@ -206,15 +206,21 @@ fn child_keys_eye() {
     harness::open_tool(&mut run, faraday_kernel::Tool::Bip85);
     run.ink(true);
     run.touch_where(harness::keys(|k| {
-        matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Own(P::Pick(_))))
+        matches!(
+            k,
+            faraday_keys_area::Press::Bip85(FlowPress::Own(P::Pick(_)))
+        )
     }));
-    let forward = harness::keys(|k| matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Forward)));
-    let show = harness::keys(|k| {
-        matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Own(P::Show)))
-    });
+    let forward =
+        harness::keys(|k| matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Forward)));
+    let show =
+        harness::keys(|k| matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Own(P::Show))));
     run.touch_where(&forward);
     run.touch_where(harness::keys(|k| {
-        matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Own(P::App(0))))
+        matches!(
+            k,
+            faraday_keys_area::Press::Bip85(FlowPress::Own(P::App(0)))
+        )
     }));
     for _ in 0..6 {
         if run.draws_where(&show) {
@@ -230,7 +236,10 @@ fn child_keys_eye() {
     run.touch_where(&show);
     run.rest();
     let child = fresh(&run, &before);
-    assert!(!child.is_empty(), "the eye drew nothing: the flow does not reach the reveal");
+    assert!(
+        !child.is_empty(),
+        "the eye drew nothing: the flow does not reach the reveal"
+    );
     let forms: Vec<&[u8]> = child.iter().map(|l| l.as_bytes()).collect();
     harness::watch(&forms);
     drop(forms);
@@ -239,7 +248,9 @@ fn child_keys_eye() {
     run.touch_where(&show);
     run.rest();
     harness::no_more_than("the child after the eye closed", 0);
-    run.touch_where(harness::keys(|k| matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Cancel))));
+    run.touch_where(harness::keys(|k| {
+        matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Cancel))
+    }));
     run.rest();
     harness::no_more_than("the child after the page was left", 0);
     harness::lock(&mut run);
@@ -247,7 +258,9 @@ fn child_keys_eye() {
 }
 
 /// A press of the tools area's page.
-fn tools(is: impl Fn(&faraday_tools_area::Press) -> bool) -> impl Fn(&faraday_device_product::Press) -> bool {
+fn tools(
+    is: impl Fn(&faraday_tools_area::Press) -> bool,
+) -> impl Fn(&faraday_device_product::Press) -> bool {
     use faraday_device_product::{AppPress, Press};
     move |p| matches!(p, Press::App(AppPress::Device(faraday_device::Press::Tools(t))) if is(t))
 }
@@ -264,10 +277,19 @@ fn lightning_node_key() {
     harness::open_tool(&mut run, faraday_kernel::Tool::LightningNode);
     run.ink(true);
     let own = |f: fn(&L) -> bool| {
-        tools(move |t| matches!(t, faraday_tools_area::Press::Lightning(faraday_lightning::Press::Lightning(FlowPress::Own(l))) if f(l)))
+        tools(
+            move |t| matches!(t, faraday_tools_area::Press::Lightning(faraday_lightning::Press::Lightning(FlowPress::Own(l))) if f(l)),
+        )
     };
     run.touch_where(own(|l| matches!(l, L::Pick(NodeSource::Key(_)))));
-    let forward = tools(|t| matches!(t, faraday_tools_area::Press::Lightning(faraday_lightning::Press::Lightning(FlowPress::Forward))));
+    let forward = tools(|t| {
+        matches!(
+            t,
+            faraday_tools_area::Press::Lightning(faraday_lightning::Press::Lightning(
+                FlowPress::Forward
+            ))
+        )
+    });
     for _ in 0..4 {
         if run.draws_where(own(|l| matches!(l, L::Show))) {
             break;
@@ -287,7 +309,10 @@ fn lightning_node_key() {
         run.rest();
     }
     let shown = fresh(&run, &before);
-    assert!(!shown.is_empty(), "the eye drew nothing: the flow does not reach the reveal");
+    assert!(
+        !shown.is_empty(),
+        "the eye drew nothing: the flow does not reach the reveal"
+    );
     let forms: Vec<&[u8]> = shown.iter().map(|l| l.as_bytes()).collect();
     harness::watch(&forms);
     drop(forms);
@@ -315,9 +340,12 @@ fn convert_paper_words() {
     harness::open_tool(&mut run, faraday_kernel::Tool::Convert);
     run.ink(true);
     let own = |f: fn(&C) -> bool| {
-        harness::keys(move |k| matches!(k, faraday_keys_area::Press::Convert(FlowPress::Own(c)) if f(c)))
+        harness::keys(
+            move |k| matches!(k, faraday_keys_area::Press::Convert(FlowPress::Own(c)) if f(c)),
+        )
     };
-    let forward = harness::keys(|k| matches!(k, faraday_keys_area::Press::Convert(FlowPress::Forward)));
+    let forward =
+        harness::keys(|k| matches!(k, faraday_keys_area::Press::Convert(FlowPress::Forward)));
     run.touch_where(own(|c| matches!(c, C::Key(_))));
     run.touch_where(own(|c| matches!(c, C::To(0))));
     for _ in 0..4 {
@@ -341,7 +369,10 @@ fn convert_paper_words() {
         run.rest();
     }
     let shown = fresh(&run, &before);
-    assert!(!shown.is_empty(), "the eye drew nothing: the flow does not reach the reveal");
+    assert!(
+        !shown.is_empty(),
+        "the eye drew nothing: the flow does not reach the reveal"
+    );
     let forms: Vec<&[u8]> = shown.iter().map(|l| l.as_bytes()).collect();
     harness::watch(&forms);
     drop(forms);
@@ -355,4 +386,130 @@ fn convert_paper_words() {
     // (see the report); only the lock is asserted.
     harness::lock(&mut run);
     harness::nothing_live("the paper words after a lock");
+}
+
+type Contents = faraday_vault_contents::Press;
+
+fn contents(is: impl Fn(&Contents) -> bool) -> impl Fn(&faraday_device_product::Press) -> bool {
+    move |p| matches!(p, faraday_device_product::Press::Vaults(faraday_vaults::Press::Contents(c)) if is(c))
+}
+
+/// The test vault opened from Vaults, unlocked by its passphrase and loaded, its contents on screen.
+fn unlocked(run: &mut Run) {
+    use faraday_device_product::Press as P;
+    run.touch_where(|p| {
+        matches!(
+            p,
+            P::App(faraday_device_product::AppPress::Open(
+                faraday_device_product::Page::Vaults(_)
+            ))
+        )
+    });
+    run.touch_where(|p| {
+        matches!(
+            p,
+            P::Vaults(faraday_vaults::Press::List(
+                faraday_vault_list::Press::Open(_)
+            ))
+        )
+    });
+    run.typed(PASS_OF_VAULT);
+    run.touch_where(|p| {
+        matches!(
+            p,
+            P::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    for n in 0..64 {
+        if run.draws_where(contents(|c| matches!(c, Contents::LoadTick(i) if *i == n))) {
+            run.touch_where(contents(|c| matches!(c, Contents::LoadTick(i) if *i == n)));
+        }
+    }
+    if run.draws_where(contents(|c| matches!(c, Contents::LoadTicked))) {
+        run.touch_where(contents(|c| matches!(c, Contents::LoadTicked)));
+    }
+    if run.draws_where(contents(|c| matches!(c, Contents::LoadNotNow))) {
+        run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
+    }
+    run.rest();
+}
+
+/// The test vault's passphrase.
+const PASS_OF_VAULT: &str = "test vault";
+
+/// Invariant: The note a vault lends to its list's heading is not live in any block after a lock.
+/// Regression: The heading's note text was kept in a string the page held after it was left.
+/// Owner: app
+#[test]
+fn vault_note_heading() {
+    let mut run = Run::tall_with_vault();
+    unlocked(&mut run);
+    run.ink(true);
+    run.touch_where(contents(|c| matches!(c, Contents::Kind(3))));
+    for _ in 0..8 {
+        run.rest();
+    }
+    harness::understood(&mut run);
+    run.rest();
+    // The note's first line is the one drawn above its "Note · n characters" line.
+    let all = lines(&run);
+    let at = all
+        .iter()
+        .position(|l| l.starts_with("Note \u{b7}"))
+        .expect("the note's count line is drawn");
+    let shown: Vec<String> = all[..at].iter().rev().take(1).cloned().collect();
+    drop(all);
+    assert!(
+        !shown.is_empty(),
+        "the list drew no note: the flow does not reach the reveal"
+    );
+    let forms: Vec<&[u8]> = shown.iter().map(|l| l.as_bytes()).collect();
+    harness::watch(&forms);
+    drop(forms);
+    drop(shown);
+    run.ink(false);
+    harness::home(&mut run);
+    // The open vault keeps its records while the session lasts (5 copies live after the page is left);
+    // the lock ends it, and only that is asserted.
+    harness::lock(&mut run);
+    harness::nothing_live("the note after a lock");
+}
+
+/// Invariant: The words of a key held in a vault, shown behind the entry's eye, are not live in any block after a lock.
+/// Regression: The words shown were kept in a string the page held after the lock.
+/// Owner: app
+#[test]
+fn vault_key_words_eye() {
+    let mut run = Run::tall_with_vault();
+    unlocked(&mut run);
+    run.ink(true);
+    run.touch_where(contents(|c| matches!(c, Contents::Kind(0))));
+    run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
+    run.rest();
+    let before = lines(&run);
+    run.touch_where(contents(|c| matches!(c, Contents::Eye(..))));
+    harness::understood(&mut run);
+    run.rest();
+    if lines(&run) == before {
+        run.touch_where(contents(|c| matches!(c, Contents::Eye(..))));
+        run.rest();
+    }
+    let shown: Vec<String> = fresh(&run, &before)
+        .into_iter()
+        .filter(|l| !l.contains('\u{2022}'))
+        .collect();
+    assert!(
+        !shown.is_empty(),
+        "the eye drew nothing: the flow does not reach the reveal"
+    );
+    let forms: Vec<&[u8]> = shown.iter().map(|l| l.as_bytes()).collect();
+    harness::watch(&forms);
+    drop(forms);
+    drop(shown);
+    run.ink(false);
+    // The open vault keeps its records for the session: only the lock is asserted.
+    harness::lock(&mut run);
+    harness::nothing_live("the vault key's words after a lock");
 }

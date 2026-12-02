@@ -19,7 +19,7 @@ fn flows(reveal: Reveal) -> &'static [&'static str] {
         Reveal::LightningKey => &["lightning_node_key"],
         Reveal::GpgPaperkey => &[],
         Reveal::VaultEntry(_) => &[],
-        Reveal::VaultLent(_) => &[],
+        Reveal::VaultLent(_) => &["vault_note_heading"],
         Reveal::OutboxFile(_) => &[],
         Reveal::BackupStick(_) => &[],
         Reveal::SeedShown => &["explore_seed_eye"],
@@ -36,7 +36,7 @@ fn flows(reveal: Reveal) -> &'static [&'static str] {
 )]
 fn vault_entry(part: Part) -> &'static [&'static str] {
     match part {
-        Part::Words => &[],
+        Part::Words => &["vault_key_words_eye"],
         Part::Passphrase => &[],
         Part::SeedQr => &[],
         Part::Password => &[],

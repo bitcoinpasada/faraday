@@ -34,6 +34,10 @@ faraday-ways-in = { path = "../../app/parts/faraday-ways-in" }
 faraday-forms = { path = "../../core/faraday-forms" }
 faraday-pass-field = { path = "../../app/parts/faraday-pass-field" }
 faraday-bip85 = { path = "../../app/features/faraday-bip85" }
+faraday-testkit = { path = "../faraday-testkit" }
+faraday-vault-contents = { path = "../../app/owners/faraday-vault-contents" }
+faraday-vault-list = { path = "../../app/owners/faraday-vault-list" }
+faraday-vault-unlock = { path = "../../app/owners/faraday-vault-unlock" }
 faraday-convert = { path = "../../app/features/faraday-convert" }
 faraday-lightning = { path = "../../app/features/faraday-lightning" }
 

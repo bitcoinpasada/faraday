@@ -39,9 +39,40 @@ impl Run {
     /// The product on a display of `width` by `height` pixels at `dpi`, started with the scan
     /// armed over this thread, so every block the run keeps is listed from the first.
     pub fn start_at(width: u16, height: u16, dpi: u16) -> Run {
+        Run::start_with(width, height, dpi, None)
+    }
+
+    /// The tall display with the test vault already in the session's files, as a lock leaves the
+    /// Outbox.
+    pub fn tall_with_vault() -> Run {
+        let file = faraday_testkit::test_vault().unwrap_or_default();
+        Run::start_with(
+            480,
+            2400,
+            286,
+            Some(faraday_port::storage::Carry {
+                inbox: Vec::new(),
+                outbox: vec![(
+                    faraday_text::Text::of("test.kdbx"),
+                    faraday_port::bytes::Bytes::new(file),
+                )],
+                kept: Vec::new(),
+            }),
+        )
+    }
+
+    fn start_with(
+        width: u16,
+        height: u16,
+        dpi: u16,
+        carry: Option<faraday_port::storage::Carry>,
+    ) -> Run {
         Leak::arm();
         let mut fixtures = Fixtures::device(Path::new(""));
         fixtures.display_of(width, height, dpi);
+        if let Some(carry) = carry {
+            fixtures.carrying(carry);
+        }
         let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
         let wheel_at = Point {
             x: i32::from(width) * 3 / 4,
@@ -320,8 +351,6 @@ pub fn no_more_than(what: &str, before: usize) {
 /// Leaves the page for Home, through the drawn Home entry of the rail.
 pub fn home(run: &mut Run) {
     use faraday_device_product::{AppPress, Page};
-    run.touch_where(|p| {
-        *p == Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home)))
-    });
+    run.touch_where(|p| *p == Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home))));
     run.rest();
 }
