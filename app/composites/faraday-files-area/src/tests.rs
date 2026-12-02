@@ -298,6 +298,21 @@ fn a_sheet_goes_with_its_file_with_the_page_and_with_a_lock() {
     assert!(!rename_open(&state, &view) && !state.holds().session);
 }
 
+/// Invariant: Files draws the stick visit for a stick the kernel shows attached though the disk process listed nothing, which says it cannot be read, and the plain file list when no stick is in.
+/// Regression: Files drew the visit only for a listed stick, so a stick it could not read showed the plain list as though no stick were in.
+/// Owner: app
+#[test]
+fn a_stick_attached_but_not_listed_is_the_visit() {
+    let none = TestView::device();
+    let attached = TestView::device().with_stick_attached();
+    let state = start(&none);
+    let kind = |view: &TestView| {
+        view.showing(|v, s| matches!(body(&state, Page::Files, v, s), Body::Visit(_)))
+    };
+    assert!(!kind(&none));
+    assert!(kind(&attached));
+}
+
 /// What the page draws: each control's press, in order.
 fn page_presses(state: &State, view: &TestView) -> Vec<Press> {
     view.showing(|v, s| {
@@ -948,7 +963,7 @@ impl session::Read for Giving<'_> {
     }
 }
 
-/// Invariant: The Files page lists, above the files, the wallets the Inbox describes that are not loaded, the seeds no wallet names and the account keys no wallet uses; a press on a row asks for Load the wallet or Make a wallet of the first file that gives it, and a row the page does not list is refused.
+/// Invariant: The Files page lists, above the files, the wallets the Inbox describes that are not loaded, the seeds no wallet names and the account keys no wallet uses, with a press only for an offer a feature built here takes; a press for a row the page does not draw is refused, and a loaded wallet's file is not offered Check an address, which refuses a descriptor.
 /// Regression: Nothing the Inbox's files gave together was shown, so a wallet file, a words file or a key file in Files could only be opened one file at a time, and a loaded wallet was offered again.
 /// Owner: app
 #[test]
@@ -1002,26 +1017,15 @@ fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
     cx.view.session = &giving;
     let rows = crate::panel::rows(&cx.view);
     let offers: Vec<Option<Offer>> = rows.iter().map(|r| r.offer).collect();
-    assert_eq!(
-        offers,
-        vec![
-            Some(Offer::LoadWallet(w)),
-            Some(Offer::MakeWallet(s)),
-            Some(Offer::UseKey(k))
-        ]
-    );
+    // The rows are listed, and none draws a press: Load the wallet, Make a wallet and Use the key
+    // are offers of features not built here (`Offer::routed`).
+    assert_eq!(offers, vec![None, None, None]);
     assert!(rows[0].line.as_str().starts_with("Single key"));
     let mut state = Files::start(&mut Carried::empty(), &cx).0;
-    let ask = |state: &mut State, offer| {
-        let msg = Msg::Press(Press::Files(FilesPress::Found(offer)));
-        let fx = seen(route::<Files>(state, msg, &cx));
-        (refused(&fx), fx)
-    };
-    let (refused, fx) = ask(&mut state, Offer::LoadWallet(w));
-    assert!(!refused);
-    assert_eq!(out_of(fx), vec![Offer::LoadWallet(w)]);
-    // The loaded wallet's file is no row, so its Load is refused.
-    assert!(ask(&mut state, Offer::LoadWallet(l)).0);
+    assert!(!crate::update::offered(&cx.view, l).contains(&Offer::CheckAddress(l)));
+    let msg = Msg::Press(Press::Files(FilesPress::Found(Offer::LoadWallet(w))));
+    // A press for an offer no row draws is refused.
+    assert!(refused(&seen(route::<Files>(&mut state, msg, &cx))));
 }
 
 /// Invariant: The Files page lists a backup short of its parts as a line under "Not complete or sealed", a words file with its passphrase file and the parts of a split seed as one seed each, and offers a press on none of them; a press for the first file alone of one of those seeds, which does not make the seed, is refused.

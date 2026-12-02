@@ -82,10 +82,8 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     let tools = faraday_tools_area::over(&state.tools, view, show)
         .into_iter()
         .map(|(anchor, over)| (anchor, Over::Tools(over)));
-    let files = built::FILES
-        .then(|| faraday_files_area::over(&state.files, view, show))
+    let files = faraday_files_area::over(&state.files, view, show)
         .into_iter()
-        .flatten()
         .map(|(anchor, over)| (anchor, Over::Files(over)));
     // The Published words caution comes over whatever page is open, above the areas' sheets.
     let published = crate::published::sheet(view, show)

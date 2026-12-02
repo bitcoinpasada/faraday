@@ -8,7 +8,6 @@ use crate::{Msg, Out};
 /// `built` does for its children (09 §4.6).
 pub(crate) mod built {
     pub(crate) const CHECKS: bool = true;
-    pub(crate) const FILES: bool = false;
 }
 
 /// Every child's state.

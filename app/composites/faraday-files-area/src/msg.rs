@@ -69,6 +69,15 @@ pub enum Msg {
     Removed(Result<(), Text>),
 }
 
+impl Msg {
+    /// The camera went on or off: a stick put in while it is on is held back by the stick visit
+    /// until it is off.
+    #[must_use]
+    pub fn camera(on: bool) -> Msg {
+        Msg::StickVisit(faraday_stick_visit::Msg::Camera(on))
+    }
+}
+
 impl From<Press> for Msg {
     /// A child whose page presses nothing has no press to route (`match p {}`); the ticket that gives a child presses maps them to its message here, and this stops compiling until it does.
     fn from(press: Press) -> Msg {

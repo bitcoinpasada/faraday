@@ -37,6 +37,9 @@ pub enum Msg {
     PublishedDone,
     /// The session answered the record of a set saved: nothing more is done.
     SetRecorded,
+    /// The camera goes on or off (a scan, camera randomness): it goes up, and the stick visit is
+    /// told, which holds a stick back while it is on.
+    Camera(bool),
     /// A key typed on the shown page: the page's area takes it for its feature's field.
     #[withheld]
     Key(Page, faraday_port::event::Key),

@@ -12,6 +12,8 @@ pub struct Model<'s> {
 /// The page under the sheets: one variant per page.
 pub enum Body<'s> {
     Files(Box<Model<'s>>),
+    /// A stick is in: the visit's page, In Faraday beside the stick's files.
+    Visit(Box<faraday_stick_visit::Model<'s>>),
 }
 
 /// The sheets over a page: the file menu, the Rename popup or the Details sheet of a file, which

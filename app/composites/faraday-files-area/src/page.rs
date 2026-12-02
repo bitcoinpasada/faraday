@@ -9,6 +9,9 @@ impl Drawn<Press> for Body<'_> {
     fn draw(&self, ui: &mut Ui<'_, Press>) {
         match self {
             Body::Files(m) => menu_page::draw(&m.page, ui),
+            Body::Visit(m) => ui.within(Press::StickVisit, |ui| {
+                <faraday_stick_visit::StickVisit as faraday_present::Page>::draw(m, ui)
+            }),
         }
     }
 }
