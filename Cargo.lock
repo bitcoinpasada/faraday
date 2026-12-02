@@ -1708,17 +1708,27 @@ version = "0.0.0"
 name = "faraday-leaks"
 version = "0.0.0"
 dependencies = [
+ "faraday-addresses",
  "faraday-demo-product",
  "faraday-device",
  "faraday-device-product",
+ "faraday-devices",
  "faraday-fixture-adapters",
+ "faraday-home",
+ "faraday-kernel",
  "faraday-keys",
  "faraday-leak-scan",
+ "faraday-port",
+ "faraday-power",
+ "faraday-present",
  "faraday-runtime",
  "faraday-session",
  "faraday-settings",
  "faraday-starter-product",
+ "faraday-text",
+ "faraday-tools-area",
  "faraday-vaults",
+ "faraday-wallets-area",
 ]
 
 [[package]]

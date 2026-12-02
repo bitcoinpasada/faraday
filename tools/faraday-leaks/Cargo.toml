@@ -17,6 +17,16 @@ faraday-settings = { path = "../../app/owners/faraday-settings" }
 faraday-fixture-adapters = { path = "../faraday-fixture-adapters" }
 faraday-leak-scan = { path = "../faraday-leak-scan" }
 faraday-keys = { path = "../../core/faraday-keys" }
+faraday-port = { path = "../../core/faraday-port" }
+faraday-text = { path = "../../core/faraday-text" }
+faraday-present = { path = "../../app/kernel/faraday-present" }
+faraday-kernel = { path = "../../app/kernel/faraday-kernel" }
+faraday-home = { path = "../../app/features/faraday-home" }
+faraday-power = { path = "../../app/features/faraday-power" }
+faraday-tools-area = { path = "../../app/composites/faraday-tools-area" }
+faraday-wallets-area = { path = "../../app/composites/faraday-wallets-area" }
+faraday-addresses = { path = "../../app/features/faraday-addresses" }
+faraday-devices = { path = "../../app/features/faraday-devices" }
 
 [lints]
 workspace = true
