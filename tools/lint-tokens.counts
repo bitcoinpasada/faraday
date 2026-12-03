@@ -11,7 +11,7 @@ kit/faraday-atoms/src/mark.rs 9
 kit/faraday-atoms/src/motion.rs 9
 kit/faraday-atoms/src/region.rs 5
 kit/faraday-atoms/src/ui.rs 18
-kit/faraday-molecules/src/address.rs 3
+kit/faraday-molecules/src/address.rs 2
 kit/faraday-molecules/src/kind_rows.rs 6
 kit/faraday-molecules/src/options.rs 6
 kit/faraday-molecules/src/pads.rs 21
