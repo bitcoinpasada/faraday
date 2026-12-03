@@ -156,6 +156,7 @@ impl Run {
             }
             self.input(Input::Wheel {
                 at: self.wheel_at,
+                dx: 0,
                 dy: if step < 40 { 40 } else { -40 },
             });
             for _ in 0..4 {

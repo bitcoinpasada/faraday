@@ -905,6 +905,7 @@ impl<R: Root> Runtime<R> {
                 if let Some(last) = self.frame.drag_last {
                     self.frame.drag_last = Some(at);
                     self.pan(last, (last.y - at.y) as f32);
+                    self.pan_across(last, (last.x - at.x) as f32);
                 }
             }
             TouchPhase::Up => {
@@ -1006,6 +1007,13 @@ impl<R: Root> Runtime<R> {
                 Some(press) if key == Key::Enter || !self.is_typed(&press) => self.pressed(press),
                 _ => self.root_input(&Input::Key(key)),
             },
+            Key::Left | Key::Right => {
+                // A focused typed line took these above (its caret moves); one with no route of
+                // its own leaves them to the page; else the region the focus is in pans across.
+                if self.focused_unrouted() || !self.key_pan(key) {
+                    self.root_input(&Input::Key(key));
+                }
+            }
             Key::Up | Key::Down | Key::PageUp | Key::PageDown | Key::Home | Key::End => {
                 // A focused typed line with no route takes these first: they move its caret. A
                 // routed one took what it takes above; a line of its own leaves them to the page.
@@ -1139,11 +1147,22 @@ impl<R: Root> Runtime<R> {
             Input::Touch { at, phase } => self.touch(at, phase),
             Input::Hover(at) => self.frame.pointer.at = at,
             // The motion store moves against the last frame's regions (04 §8.1): no message.
-            Input::Scroll { at, dy } => self.pan(at, f32::from(dy)),
-            Input::Wheel { at, dy } => {
-                self.scroll(
+            Input::Scroll { at, dx, dy } => {
+                if dy != 0 {
+                    self.pan(at, f32::from(dy));
+                }
+                self.pan_across(at, f32::from(dx));
+            }
+            Input::Wheel { at, dx, dy } => {
+                if dy != 0 {
+                    self.scroll(
+                        at,
+                        f32::from(dy) / WHEEL_NOTCH_PX * WHEEL_NOTCH_UNITS * self.scale(),
+                    );
+                }
+                self.pan_across(
                     at,
-                    f32::from(dy) / WHEEL_NOTCH_PX * WHEEL_NOTCH_UNITS * self.scale(),
+                    f32::from(dx) / WHEEL_NOTCH_PX * WHEEL_NOTCH_UNITS * self.scale(),
                 );
             }
             Input::ScrollEnd { .. } => self.release_pan(),
@@ -1199,6 +1218,76 @@ impl<R: Root> Runtime<R> {
             return;
         };
         self.glide(id, dy / f, max);
+    }
+
+    /// The region of the top layer under `at` that pans across: its entry and how far it pans,
+    /// in units. The innermost comes first, as for [`Self::region_at`].
+    fn across_at(&self, at: Point) -> Option<(ComponentId, f32)> {
+        let f = self.scale().max(0.1);
+        let out = self.frame.out.as_ref()?;
+        let top = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
+        let region = out
+            .regions
+            .iter()
+            .find(|r| r.layer == top && r.view.contains(at.x, at.y) && r.extent.w > r.view.w)?;
+        Some((
+            ComponentId(out.page, region.id),
+            (region.extent.w - region.view.w) as f32 / f,
+        ))
+    }
+
+    /// Moves the region under `at` that pans across by `dx` pixels (right is positive), at once
+    /// and within its content. A region that does not pan across takes none of it.
+    fn pan_across(&mut self, at: Point, dx: f32) {
+        if dx == 0.0 {
+            return;
+        }
+        let f = self.scale().max(0.1);
+        let Some((id, max)) = self.across_at(at) else {
+            return;
+        };
+        if self.motion.pan_across(id, dx / f, max, self.clock.now_ms) {
+            self.frame.want_motion();
+        }
+    }
+
+    /// Left or Right pans the region the focused press is in, or else the top layer's last
+    /// region that pans across, a notch. Whether there was one to move.
+    fn key_pan(&mut self, key: Key) -> bool {
+        let at = self.frame.pointer.focused.as_ref().and_then(|focused| {
+            let out = self.frame.out.as_ref()?;
+            let hit = out.hits.iter().find(|hit| hit.press == *focused)?;
+            Some(Point {
+                x: hit.rect.x + hit.rect.w / 2,
+                y: hit.rect.y + hit.rect.h / 2,
+            })
+        });
+        let f = self.scale().max(0.1);
+        let found = at.and_then(|at| self.across_at(at)).or_else(|| {
+            let out = self.frame.out.as_ref()?;
+            let top = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
+            let region = out
+                .regions
+                .iter()
+                .rev()
+                .find(|r| r.layer == top && r.extent.w > r.view.w)?;
+            Some((
+                ComponentId(out.page, region.id),
+                (region.extent.w - region.view.w) as f32 / f,
+            ))
+        });
+        let Some((id, max)) = found else {
+            return false;
+        };
+        let by = if key == Key::Right {
+            WHEEL_NOTCH_UNITS
+        } else {
+            -WHEEL_NOTCH_UNITS
+        };
+        if self.motion.pan_across(id, by, max, self.clock.now_ms) {
+            self.frame.want_motion();
+        }
+        true
     }
 
     /// Asks the region `id` to glide `by` units (a jump under Reduce motion).

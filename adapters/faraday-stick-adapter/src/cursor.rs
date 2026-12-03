@@ -106,6 +106,8 @@ pub enum Pointed {
         x: u16,
         /// Pixels from the top edge.
         y: u16,
+        /// Pixels the content moves across; positive moves it left.
+        dx: i16,
         /// Pixels the content moves; positive moves it up.
         dy: i16,
     },
@@ -122,6 +124,8 @@ pub enum Pointed {
         x: u16,
         /// Pixels from the top edge.
         y: u16,
+        /// Pixels the content should move across; positive moves it left.
+        dx: i16,
         /// Pixels the content should move; positive moves it up.
         dy: i16,
     },
@@ -155,9 +159,23 @@ impl Pointed {
                 touch(x, y, TouchPhase::Up),
                 Some(touch(x, y, TouchPhase::Down)),
             ),
-            Pointed::Scroll { x, y, dy } => (Input::Scroll { at: at(x, y), dy }, None),
+            Pointed::Scroll { x, y, dx, dy } => (
+                Input::Scroll {
+                    at: at(x, y),
+                    dx,
+                    dy,
+                },
+                None,
+            ),
             Pointed::ScrollEnd { x, y } => (Input::ScrollEnd { at: at(x, y) }, None),
-            Pointed::Wheel { x, y, dy } => (Input::Wheel { at: at(x, y), dy }, None),
+            Pointed::Wheel { x, y, dx, dy } => (
+                Input::Wheel {
+                    at: at(x, y),
+                    dx,
+                    dy,
+                },
+                None,
+            ),
             Pointed::Hover { x, y } => (Input::Hover(Some(at(x, y))), None),
             Pointed::Back => (Input::Back, None),
             Pointed::Forward => (Input::Forward, None),
@@ -222,6 +240,7 @@ pub struct Cursor {
     tap: Tap,
     /// Fractions of a pixel two fingers have moved and not yet sent.
     pan_carry: f32,
+    pan_carry_x: f32,
     /// Fractions of a pixel the wheel has turned and not yet sent.
     wheel_carry: f32,
 }
@@ -242,6 +261,7 @@ impl Cursor {
             button: false,
             tap: Tap::Idle,
             pan_carry: 0.0,
+            pan_carry_x: 0.0,
             wheel_carry: 0.0,
         }
     }
@@ -350,20 +370,22 @@ impl Cursor {
             // Two fingers while a tap holds the button drag with it, as
             // one finger does.
             Motion::Pan { dx, dy } if self.pressed() => self.apply_at(Motion::Move { dx, dy }, now),
-            Motion::Pan { dy, .. } => {
+            Motion::Pan { dx, dy } => {
                 // Natural scrolling: two fingers drag the content the
                 // way one finger drags it on a touchscreen, so fingers
                 // moving toward the person move the content down, which
                 // is the core's negative.
                 let dy = whole(-(dy as f32) * self.speed, &mut self.pan_carry);
-                if dy == 0 {
+                let dx = whole(-(dx as f32) * self.speed, &mut self.pan_carry_x);
+                if dy == 0 && dx == 0 {
                     return None;
                 }
                 let (x, y) = self.at();
-                Some(Pointed::Scroll { x, y, dy })
+                Some(Pointed::Scroll { x, y, dx, dy })
             }
             Motion::PanEnd => {
                 self.pan_carry = 0.0;
+                self.pan_carry_x = 0.0;
                 let (x, y) = self.at();
                 Some(Pointed::ScrollEnd { x, y })
             }
@@ -379,7 +401,7 @@ impl Cursor {
                     return None;
                 }
                 let (x, y) = self.at();
-                Some(Pointed::Wheel { x, y, dy })
+                Some(Pointed::Wheel { x, y, dx: 0, dy })
             }
         }
     }
@@ -680,16 +702,31 @@ mod tests {
         let (x, y) = cursor.at();
         assert_eq!(
             cursor.apply(Motion::Wheel(120)),
-            Some(Pointed::Wheel { x, y, dy: -48 }),
+            Some(Pointed::Wheel {
+                x,
+                y,
+                dx: 0,
+                dy: -48
+            }),
             "turning the wheel away moves the content down"
         );
         assert_eq!(
             cursor.apply(Motion::Wheel(-240)),
-            Some(Pointed::Wheel { x, y, dy: 96 })
+            Some(Pointed::Wheel {
+                x,
+                y,
+                dx: 0,
+                dy: 96
+            })
         );
         assert_eq!(
             cursor.apply(Motion::Wheel(-60)),
-            Some(Pointed::Wheel { x, y, dy: 24 }),
+            Some(Pointed::Wheel {
+                x,
+                y,
+                dx: 0,
+                dy: 24
+            }),
             "half a notch of a fine wheel is half a notch's pixels"
         );
     }
@@ -873,7 +910,12 @@ mod tests {
         let (x, y) = cursor.at();
         assert_eq!(
             cursor.apply(Motion::Pan { dx: 0, dy: 30 }),
-            Some(Pointed::Scroll { x, y, dy: -60 })
+            Some(Pointed::Scroll {
+                x,
+                y,
+                dx: 0,
+                dy: -60
+            })
         );
     }
 
@@ -957,12 +999,22 @@ mod tests {
         let (x, y) = cursor.at();
         assert_eq!(
             cursor.apply(Motion::Pan { dx: 0, dy: 30 }),
-            Some(Pointed::Scroll { x, y, dy: -30 }),
+            Some(Pointed::Scroll {
+                x,
+                y,
+                dx: 0,
+                dy: -30
+            }),
             "fingers moving toward the person move the content with them, as on a touchscreen"
         );
         assert_eq!(
             cursor.apply(Motion::Pan { dx: 0, dy: -12 }),
-            Some(Pointed::Scroll { x, y, dy: 12 })
+            Some(Pointed::Scroll {
+                x,
+                y,
+                dx: 0,
+                dy: 12
+            })
         );
         assert_eq!(cursor.at(), (x, y), "and the pointer has not moved");
     }

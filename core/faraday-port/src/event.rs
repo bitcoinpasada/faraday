@@ -170,17 +170,20 @@ pub enum Input {
     },
     /// `None`: the pointer left.
     Hover(Option<Point>),
-    /// A trackpad, in whole pixels.
+    /// A trackpad, in whole pixels; `dx` is the sideways part, 0 where the device has none.
     Scroll {
         at: Point,
+        dx: i16,
         dy: i16,
     },
     ScrollEnd {
         at: Point,
     },
-    /// 48 px a notch.
+    /// 48 px a notch; `dx` is the sideways part (Shift with the wheel, a tilt wheel), 0 where
+    /// the device has none.
     Wheel {
         at: Point,
+        dx: i16,
         dy: i16,
     },
     Key(Key),

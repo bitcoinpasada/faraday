@@ -1748,6 +1748,7 @@ fn a_scrolled_region_shows_its_bar_after_a_scroll_and_it_fades() {
     assert_eq!(runtime.frame.pace(), Pace::Rest);
     runtime.event(Event::Input(port::event::Input::Scroll {
         at: port::values::Point { x: 50, y: 50 },
+        dx: 0,
         dy: 40,
     }));
     let shown = pixels(&mut runtime);
@@ -1926,6 +1927,7 @@ fn region_state(runtime: &Runtime<Device>) -> (f32, f32) {
 fn scroll(runtime: &mut Runtime<Device>, dy: i16) {
     runtime.event(Event::Input(port::event::Input::Scroll {
         at: port::values::Point { x: 50, y: 50 },
+        dx: 0,
         dy,
     }));
 }
@@ -2482,6 +2484,7 @@ fn draw_rows_at_power(view: &View<'_>, ui: &mut Ui<'_, Press>) {
 fn wheel(runtime: &mut Runtime<Device>, dy: i16) {
     runtime.event(Event::Input(port::event::Input::Wheel {
         at: port::values::Point { x: 50, y: 50 },
+        dx: 0,
         dy,
     }));
 }
@@ -2732,4 +2735,116 @@ fn a_note_about_a_removed_key_is_withdrawn_and_the_others_wait_their_turn() {
         .up()
         .expect("key 2's note comes up in its turn");
     assert_eq!(up.note.names_key(), Some(Fingerprint([2, 0, 0, 0])));
+}
+
+/// A region as tall as its view and wider than it: 400 units of content across a 200 wide view.
+fn draw_wide_region(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    let view = faraday_draw::geom::Rect::new(0, 0, 200, 200);
+    ui.region(faraday_atoms::region::Region::new(REGION, view), |_| {
+        faraday_atoms::region::Extent {
+            down: 0.0,
+            across: 400.0,
+        }
+    });
+}
+
+/// How far the region is panned across, units.
+fn across_state(runtime: &Runtime<Device>) -> f32 {
+    runtime
+        .motion
+        .across_of(&faraday_atoms::ComponentId(PAGE, REGION))
+}
+
+fn wheel_dx(runtime: &mut Runtime<Device>, dx: i16, dy: i16) {
+    runtime.event(Event::Input(port::event::Input::Wheel {
+        at: port::values::Point { x: 50, y: 50 },
+        dx,
+        dy,
+    }));
+}
+
+/// Invariant: A wheel or a trackpad with a sideways part pans a region whose content is wider than its view, at once and within its content, shows its bar along the foot until it fades, and moves a region that fits not at all.
+/// Regression: The sideways part of the input is dropped by the runtime, so a sheet wider than the view keeps its right part out of reach for good; or a page that fits is moved or redrawn by it.
+/// Owner: runtime
+#[test]
+fn a_sideways_wheel_pans_a_wide_region_and_a_region_that_fits_ignores_it() {
+    let mut runtime = drawing(draw_wide_region);
+    at(&mut runtime, 1_000);
+    let before = pixels(&mut runtime);
+    wheel_dx(&mut runtime, 48, 0);
+    assert!(across_state(&runtime) > 0.0, "a notch across pans it");
+    let shown = pixels(&mut runtime);
+    assert_ne!(before, shown, "the pan draws, with its bar along the foot");
+    at(&mut runtime, 11_000);
+    assert_ne!(shown, pixels(&mut runtime), "the bar along the foot fades");
+    for _ in 0..20 {
+        wheel_dx(&mut runtime, 48, 0);
+    }
+    assert!(
+        (across_state(&runtime) - 400.0).abs() < 1.0,
+        "it stops at the end of its content: {}",
+        across_state(&runtime)
+    );
+    wheel_dx(&mut runtime, -48, 0);
+    assert!(across_state(&runtime) < 400.0, "and comes back");
+    runtime.event(Event::Input(port::event::Input::Scroll {
+        at: port::values::Point { x: 50, y: 50 },
+        dx: -2000,
+        dy: 0,
+    }));
+    assert_eq!(across_state(&runtime), 0.0, "a trackpad too, to the start");
+
+    let mut runtime = drawing(draw_region);
+    at(&mut runtime, 1_000);
+    let before = pixels(&mut runtime);
+    wheel_dx(&mut runtime, 96, 0);
+    runtime.event(Event::Input(port::event::Input::Scroll {
+        at: port::values::Point { x: 50, y: 50 },
+        dx: 90,
+        dy: 0,
+    }));
+    assert_eq!(across_state(&runtime), 0.0);
+    assert!(
+        pixels(&mut runtime).is_empty(),
+        "nothing moved, so no frame was asked for"
+    );
+    assert!(!before.is_empty());
+}
+
+/// Invariant: Right and Left pan the region that is wider than its view by a notch with no typed line to take them, and a finger dragged sideways on it pans it with the finger.
+/// Regression: Only a wheel pans across, so a keyboard or a touch screen cannot reach the part of a wide sheet that is out of view.
+/// Owner: runtime
+#[test]
+fn the_arrow_keys_and_a_dragging_finger_pan_a_wide_region() {
+    use port::event::{Key, TouchPhase};
+    let mut runtime = drawing(draw_wide_region);
+    at(&mut runtime, 1_000);
+    runtime.event(Event::Input(port::event::Input::Key(Key::Right)));
+    let one = across_state(&runtime);
+    assert!(one > 0.0, "Right pans");
+    runtime.event(Event::Input(port::event::Input::Key(Key::Left)));
+    assert_eq!(across_state(&runtime), 0.0, "Left brings it back");
+    let start = port::values::Point { x: 150, y: 100 };
+    touch(&mut runtime, start, TouchPhase::Down);
+    touch(
+        &mut runtime,
+        port::values::Point { x: 100, y: 100 },
+        TouchPhase::Move,
+    );
+    touch(
+        &mut runtime,
+        port::values::Point { x: 60, y: 100 },
+        TouchPhase::Move,
+    );
+    touch(
+        &mut runtime,
+        port::values::Point { x: 60, y: 100 },
+        TouchPhase::Up,
+    );
+    assert!(
+        across_state(&runtime) > 40.0,
+        "dragging left pans right: {}",
+        across_state(&runtime)
+    );
 }

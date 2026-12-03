@@ -85,7 +85,6 @@ pub(crate) fn worksheet<'s>(
         char_of,
         fit: None,
         cap: None,
-        pan_x: 0.0,
         whole: true,
         follow: front.is_some(),
         front,

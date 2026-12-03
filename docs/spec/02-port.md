@@ -315,9 +315,9 @@ own: rule D1 and R3 keep every read of time in the adapters.
 pub enum Input {
     Touch { at: Point, phase: TouchPhase },   // a finger, or the left button
     Hover(Option<Point>),                     // None: the pointer left
-    Scroll { at: Point, dy: i16 },            // a trackpad, in whole pixels
+    Scroll { at: Point, dx: i16, dy: i16 },   // a trackpad, in whole pixels; dx the sideways part
     ScrollEnd { at: Point },
-    Wheel { at: Point, dy: i16 },             // 48 px a notch
+    Wheel { at: Point, dx: i16, dy: i16 },    // 48 px a notch; dx with Shift or a tilt
     Key(Key),
     KeyUp(Key),
     Shift { held: bool },

@@ -84,6 +84,7 @@ impl Run {
             for x in [240, 900] {
                 self.input(Input::Wheel {
                     at: faraday_port::values::Point { x, y: 320 },
+                    dx: 0,
                     dy: 40,
                 });
             }
@@ -538,6 +539,7 @@ fn the_wheel_brings_the_last_wallet_of_a_long_list_into_view() {
     for _ in 0..120 {
         run.input(Input::Wheel {
             at: faraday_port::values::Point { x: 240, y: 320 },
+            dx: 0,
             dy: 40,
         });
         for _ in 0..4 {
@@ -576,7 +578,7 @@ fn wheeled_at(
     };
     let before = note(run);
     for _ in 0..120 {
-        run.input(Input::Wheel { at, dy: 40 });
+        run.input(Input::Wheel { at, dx: 0, dy: 40 });
         for _ in 0..4 {
             run.fixtures.advance(100);
             run.settle();
@@ -1020,6 +1022,7 @@ fn open_keys_page(run: &mut Run, tool: faraday_kernel::Tool) {
     {
         run.input(Input::Wheel {
             at: faraday_port::values::Point { x: 900, y: 320 },
+            dx: 0,
             dy: 40,
         });
         for _ in 0..4 {
@@ -1347,7 +1350,6 @@ fn cancel_in_new_key_with_entries_typed_names_the_loss() {
     use faraday_keygen::Press as P;
     use faraday_present::FlowPress;
     let mut run = with_the_key_loaded();
-    run.watch_text();
     open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
     run.touch_where(keys_press(|k| {
         matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Start(0))))
@@ -2264,6 +2266,7 @@ impl Run {
             // Down the page first, then back up where the control was above.
             self.input(Input::Wheel {
                 at: faraday_port::values::Point { x: 240, y: 200 },
+                dx: 0,
                 dy: if i < 60 { 40 } else { -40 },
             });
             for _ in 0..4 {
@@ -3189,7 +3192,7 @@ fn both_keyboards_type_into_one_field_when_the_ring_s_is_out_of_view() {
         }
     };
     let wheel = |run: &mut Run, dy: i16| {
-        run.input(Input::Wheel { at, dy });
+        run.input(Input::Wheel { at, dx: 0, dy });
         for _ in 0..4 {
             run.fixtures.advance(100);
             run.settle();
@@ -3307,6 +3310,7 @@ fn drawn_presses(run: &mut Run) -> Vec<Press> {
         }
         run.input(Input::Wheel {
             at: faraday_port::values::Point { x: 240, y: 320 },
+            dx: 0,
             dy: 40,
         });
         for _ in 0..4 {
@@ -3356,6 +3360,7 @@ fn reach(run: &mut Run, press: &Press) -> bool {
             }
             run.input(Input::Wheel {
                 at: faraday_port::values::Point { x: 240, y: 320 },
+                dx: 0,
                 dy,
             });
             for _ in 0..2 {
@@ -3785,4 +3790,224 @@ fn the_search_works_on_the_small_panel() {
     run.touch(&field);
     type_words(&mut run, "lock");
     assert!(!results(&run).is_empty());
+}
+
+fn codex_press(p: faraday_codex_shares::Press) -> Press {
+    Press::App(AppPress::Device(faraday_device::Press::Keys(
+        KeysPress::CodexShares(p),
+    )))
+}
+
+/// Presses the codex32 worksheet's control `p`, scrolled to if need be.
+fn sheet_step(run: &mut Run, p: faraday_codex_shares::Press) {
+    let press = codex_press(p);
+    run.scroll_to(&press);
+    run.touch(&press);
+    run.rest();
+}
+
+/// A typed set's entry on a run of `size`: New key, Make codex32 shares, a name, the typed way
+/// and the strings of two shares typed in, so the checksum worksheet of the last one is drawn
+/// whole.
+fn at_codex_entry(size: (u16, u16, u16)) -> Run {
+    use faraday_codex_shares::Press as Sheet;
+    use faraday_keygen::Press as P;
+    use faraday_present::FlowPress;
+    let mut run = key_typed_on(Run::start_at(size.0, size.1, size.2), ORDINARY);
+    open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Start(1))))
+    }));
+    run.rest();
+    sheet_step(&mut run, Sheet::Next);
+    for c in "name".chars() {
+        run.input(Input::Key(Key::Char(c)));
+    }
+    sheet_step(&mut run, Sheet::Next);
+    sheet_step(&mut run, Sheet::Way(1));
+    sheet_step(&mut run, Sheet::Next);
+    for c in "320zyxwvutsrqpnmlkjhgfedcaacdefghjklmnpqrstuvwxyz023".chars() {
+        run.input(Input::Key(Key::Char(c)));
+    }
+    run.rest();
+    run
+}
+
+/// The worksheet's boxes the frame draws a press for.
+fn given_boxes(run: &Run) -> Vec<u8> {
+    use faraday_codex_shares::{Cell, Press as Sheet};
+    let mut boxes: Vec<u8> = run
+        .runtime
+        .hits()
+        .iter()
+        .filter_map(|h| match &h.press {
+            Press::App(AppPress::Device(faraday_device::Press::Keys(KeysPress::CodexShares(
+                Sheet::Cell(Cell::Sum { j, i, .. }),
+            )))) => Some(*j * 32 + *i),
+            _ => None,
+        })
+        .collect();
+    boxes.sort_unstable();
+    boxes
+}
+
+/// Where the worksheet's pressable cells stand along the window, left to right.
+fn sheet_xs(run: &Run) -> Vec<i32> {
+    use faraday_codex_shares::{Cell, Press as Sheet};
+    let mut xs: Vec<i32> = run
+        .runtime
+        .hits()
+        .iter()
+        .filter(|h| {
+            matches!(
+                &h.press,
+                Press::App(AppPress::Device(faraday_device::Press::Keys(
+                    KeysPress::CodexShares(Sheet::Cell(Cell::Sum { .. }))
+                )))
+            )
+        })
+        .map(|h| h.rect.x)
+        .collect();
+    xs.sort_unstable();
+    xs
+}
+
+fn given_box(b: u8) -> impl Fn(&Press) -> bool {
+    use faraday_codex_shares::{Cell, Press as Sheet};
+    move |p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Keys(
+                KeysPress::CodexShares(Sheet::Cell(Cell::Sum { j, i, .. }))
+            ))) if *j * 32 + *i == b
+        )
+    }
+}
+
+/// A finger dragged along the sheet, left or right, from a box in view to the window's edge on
+/// the way it goes (`width` wide).
+fn drag_sheet(run: &mut Run, left: bool, width: i32) {
+    use faraday_port::event::TouchPhase;
+    let boxes = given_boxes(run);
+    let from_box =
+        *if left { boxes.last() } else { boxes.first() }.expect("a box of the sheet is drawn");
+    let from = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| given_box(from_box)(&h.press))
+        .map(|h| faraday_port::values::Point {
+            x: h.rect.x + h.rect.w / 2,
+            y: h.rect.y + h.rect.h / 2,
+        })
+        .expect("the box has a hit");
+    let to = if left { 4 } else { width - 4 };
+    run.input(Input::Touch {
+        at: from,
+        phase: TouchPhase::Down,
+    });
+    for step in 1..=8 {
+        run.input(Input::Touch {
+            at: faraday_port::values::Point {
+                x: from.x + (to - from.x) * step / 8,
+                y: from.y,
+            },
+            phase: TouchPhase::Move,
+        });
+    }
+    run.input(Input::Touch {
+        at: faraday_port::values::Point { x: to, y: from.y },
+        phase: TouchPhase::Up,
+    });
+    run.rest();
+}
+
+fn cell_close() -> impl Fn(&Press) -> bool {
+    |p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Keys(
+                KeysPress::CodexShares(faraday_codex_shares::Press::CellClose)
+            )))
+        )
+    }
+}
+
+/// Invariant: A person drags the codex32 worksheet sideways by a finger, to its end and back to its start, and the cells that were out of view are drawn and pressed.
+/// Regression: The worksheet's across offset is a constant, so the part of a sheet wider than its view is out of reach for good.
+/// Owner: app
+#[test]
+fn a_wide_worksheet_is_reached_by_dragging() {
+    for size in [(1366, 768, 96), (480, 640, 286)] {
+        let width = i32::from(size.0);
+        let mut run = at_codex_entry(size);
+        if given_boxes(&run).is_empty() {
+            // The small panel's page holds the worksheet below the fold.
+            continue;
+        }
+        let first = sheet_xs(&run);
+        let ids = given_boxes(&run);
+        for _ in 0..6 {
+            drag_sheet(&mut run, true, width);
+        }
+        let end = given_boxes(&run);
+        assert!(
+            end.first() > ids.first(),
+            "dragged left, cells at the view's left edge are out of view: {ids:?} then {end:?}"
+        );
+        let reached = *end.last().unwrap_or(&0);
+        run.touch_where(given_box(reached));
+        assert!(
+            run.draws_where(cell_close()),
+            "a press on the cell opens its working"
+        );
+        run.touch_where(cell_close());
+        for _ in 0..6 {
+            drag_sheet(&mut run, false, width);
+        }
+        assert_eq!(
+            sheet_xs(&run),
+            first,
+            "dragged back, the start is drawn again"
+        );
+    }
+}
+
+/// Invariant: The wheel across and Left and Right pan the codex32 worksheet where it is wider than its view and draw the bar along its foot, which fades.
+/// Regression: Only the wheel's vertical part and the arrow keys Up and Down reach a region, and the bar along the foot is never drawn.
+/// Owner: app
+#[test]
+fn the_wheel_across_and_the_arrow_keys_pan_the_worksheet_and_draw_its_bar() {
+    let mut run = at_codex_entry((1366, 768, 96));
+    let on_sheet = given_boxes(&run)
+        .last()
+        .and_then(|b| {
+            run.runtime
+                .hits()
+                .iter()
+                .find(|h| given_box(*b)(&h.press))
+                .map(|h| faraday_port::values::Point {
+                    x: h.rect.x + h.rect.w / 2,
+                    y: h.rect.y + h.rect.h / 2,
+                })
+        })
+        .expect("a cell is drawn");
+    let start = sheet_xs(&run);
+    let rest = run.last.clone();
+    run.input(Input::Wheel {
+        at: on_sheet,
+        dx: 96,
+        dy: 0,
+    });
+    assert_ne!(
+        rest, run.last,
+        "the wheel across moves the sheet and shows its bar"
+    );
+    assert_ne!(start, sheet_xs(&run), "the cells moved left");
+    let right = sheet_xs(&run);
+    run.input(Input::Key(Key::Left));
+    let left = sheet_xs(&run);
+    assert_ne!(right, left, "Left pans it back");
+    run.input(Input::Key(Key::Right));
+    assert_ne!(left, sheet_xs(&run), "Right pans it on");
 }

@@ -88,13 +88,11 @@ pub struct WorksheetModel<'s, A> {
     pub fit: Option<f32>,
     /// The tallest the view is, where the room gives less than the class does.
     pub cap: Option<f32>,
-    /// How far the view is panned across, units.
-    pub pan_x: f32,
     /// Fit the whole sheet to the room where one cell of the fitted sizes does, on a window with
     /// more than one column; else it pans in its view.
     pub whole: bool,
-    /// The view follows the front box across: panned as far as brings it in, with `pan_x` where
-    /// it is already in.
+    /// The view follows the front box across: when the front box changes, panned as far as
+    /// brings it in, from where the person left it; a person who pans away after stays there.
     pub follow: bool,
     /// The box being filled, outlined in the accent.
     pub front: Option<usize>,
@@ -427,23 +425,29 @@ pub fn draw<A: Pressed>(
         )
     };
     let max = ((cw - sx - vw).max(0.0), (ch - vh).max(0.0));
-    let mut px = m.pan_x;
+    // Panned across by the person (the region's across entry, the runtime's wheel, finger and
+    // keys); the front box is brought in when it changes, not held there.
+    let mut px = ui.across_of(m.region);
     if let (true, Some(front), None) = (m.follow, m.front, fit) {
-        // The front box's side stays in the view, a cell of margin round it where it fits.
-        if let Some((left, _, side)) = g.box_spot(p, front) {
+        let key = u32::try_from(front).map_or(0, |b| b.saturating_add(1));
+        if ui.followed_of(m.region) != key
+            && let Some((left, _, side)) = g.box_spot(p, front)
+        {
+            // The front box's side stays in the view, a cell of margin round it where it fits.
             let margin = ((vw - side) / 2.0).max(0.0).min(g.cell);
             if left - margin < px {
                 px = left - margin;
             } else if left + side + margin > px + vw {
                 px = (left + side + margin - vw).min(left - margin);
             }
+            ui.follow_across(m.region, px.clamp(0.0, max.0), key);
         }
     }
     let px = px.clamp(0.0, max.0);
     let (ox, oy) = (x - sx - px, y);
     let clip = ui.rect(x, y, vw, vh);
     let mark = ui.presses_mark();
-    let open = ui.region_open(Region::new(m.region, clip).panned(px).own_bar());
+    let open = ui.region_open(Region::new(m.region, clip));
     let (cells, marks) = cells(m, &g);
     // The content is laid out from the view's top and moved by the region's scroll.
     let py = ui.scroll_of(m.region).clamp(0.0, max.1);
@@ -659,7 +663,6 @@ mod tests {
             char_of,
             fit: Some(24.0),
             cap: None,
-            pan_x: 0.0,
             whole: false,
             follow: false,
             front: Some(5),

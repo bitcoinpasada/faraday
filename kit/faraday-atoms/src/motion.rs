@@ -138,6 +138,70 @@ impl MotionStore {
         true
     }
 
+    /// Where the region `id` is panned across, units: the entry that goes with its own
+    /// ([`MotionStore::pan_across`]); none kept is 0.
+    pub fn across_of(&self, id: &ComponentId) -> f32 {
+        match self.get(&across_key(*id)) {
+            Some(Motion::Across { offset, .. }) => *offset,
+            _ => 0.0,
+        }
+    }
+
+    /// The region `id` is panned across by `by` units (right is positive) within `0..=max`, as a
+    /// wheel or a finger moves it: at once, no stretch and no coast. Keeps `now_ms` as the moment
+    /// it moved, which shows the bar along its foot. Returns whether the offset changed.
+    pub fn pan_across(&mut self, id: ComponentId, by: f32, max: f32, now_ms: u64) -> bool {
+        let key = across_key(id);
+        let (offset, followed, _) = self.across_entry(&key);
+        let moved = (offset + by).clamp(0.0, max.max(0.0));
+        if (moved - offset).abs() < f32::EPSILON {
+            return false;
+        }
+        self.set(
+            key,
+            Motion::Across {
+                offset: moved,
+                followed,
+                bar_shown_ms: now_ms.max(1),
+            },
+        );
+        true
+    }
+
+    /// Puts the region `id` across at `offset` units on the page's own account (a view that
+    /// follows what it shows), keeping `followed` as what it followed; the bar is not shown.
+    pub fn set_across(&mut self, id: ComponentId, offset: f32, followed: u32) {
+        let key = across_key(id);
+        let (_, _, last) = self.across_entry(&key);
+        self.set(
+            key,
+            Motion::Across {
+                offset,
+                followed,
+                bar_shown_ms: last,
+            },
+        );
+    }
+
+    /// What the region `id` last followed (0: nothing).
+    pub fn followed_of(&self, id: &ComponentId) -> u32 {
+        match self.get(&across_key(*id)) {
+            Some(Motion::Across { followed, .. }) => *followed,
+            _ => 0,
+        }
+    }
+
+    fn across_entry(&self, key: &ComponentId) -> (f32, u32, u64) {
+        match self.get(key) {
+            Some(Motion::Across {
+                offset,
+                followed,
+                bar_shown_ms,
+            }) => (*offset, *followed, *bar_shown_ms),
+            _ => (0.0, 0, 0),
+        }
+    }
+
     /// The region `id` as kept: offset, velocity, stretch, bar time; a fresh one at rest.
     fn region_of(&self, id: &ComponentId) -> (f32, f32, f32, u64) {
         match self.get(id) {
@@ -402,6 +466,13 @@ pub enum Motion {
         extent: f32,
         bar_shown_ms: u64,
     },
+    /// How far a region is panned across, units, what its view followed last, and when it
+    /// last moved (0: not since it opened). Kept beside the region's own entry.
+    Across {
+        offset: f32,
+        followed: u32,
+        bar_shown_ms: u64,
+    },
     /// The session pane, the guide's pane.
     Glide { from: Rect, to: Rect, began_ms: u64 },
     /// A sheet, a menu, the dice sheet, the snackbar.
@@ -430,6 +501,20 @@ pub type HeightsKey = [u32; 4];
 /// A component's key in the store: the page's anchor, the component's anchor.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct ComponentId(pub Anchor, pub Anchor);
+
+/// The key a region's across entry is kept under: its own with the top bit of the number set.
+fn across_key(id: ComponentId) -> ComponentId {
+    ComponentId(
+        id.0,
+        Anchor {
+            scope: id.1.scope,
+            n: id.1.n | ACROSS_BIT,
+        },
+    )
+}
+
+/// Marks the anchor a region's across entry is kept under; anchors are small numbers.
+const ACROSS_BIT: u32 = 1 << 31;
 
 /// How quickly a coast slows: its speed falls by e every this many milliseconds.
 const COAST_TAU_MS: f32 = 325.0;
@@ -660,6 +745,20 @@ impl<A: crate::Pressed> crate::Ui<'_, A> {
             Some(Motion::Region { bar_shown_ms, .. }) if *bar_shown_ms > 0 => *bar_shown_ms,
             _ => return 0,
         };
+        self.bar_fade(moved)
+    }
+
+    /// The same for the bar along a region's foot, which fades from when it was last panned
+    /// across.
+    pub(crate) fn bar_alpha_across_of(&mut self, id: Anchor) -> u8 {
+        let moved = match self.motion.get(&across_key(ComponentId(self.page, id))) {
+            Some(Motion::Across { bar_shown_ms, .. }) if *bar_shown_ms > 0 => *bar_shown_ms,
+            _ => return 0,
+        };
+        self.bar_fade(moved)
+    }
+
+    fn bar_fade(&mut self, moved: u64) -> u8 {
         let age = self.now_ms.saturating_sub(moved);
         if self.reduce {
             // No fade: the bar stays, then goes.

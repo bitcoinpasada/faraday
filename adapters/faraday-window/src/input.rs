@@ -30,6 +30,8 @@ pub struct Pointer {
     finger_up: Option<Instant>,
     /// Scrolling not yet sent: less than a pixel.
     wheel: f32,
+    /// The same across.
+    wheel_x: f32,
     /// Shift is held.
     shift: bool,
     /// Ctrl is held: Ctrl+A is [`Key::SelectAll`], as Shift+Tab is
@@ -182,23 +184,34 @@ impl Pointer {
                 // is 48 pixels, as on the stick, and glides; two fingers
                 // move the content with them and coast when they lift.
                 let at = point(self.cursor);
-                let (dy, notched) = match delta {
-                    MouseScrollDelta::LineDelta(_, lines) => (-lines * 48.0, true),
-                    MouseScrollDelta::PixelDelta(p) => (-(p.y as f32), false),
+                let (dx, dy, notched) = match delta {
+                    MouseScrollDelta::LineDelta(x, lines) => (-x * 48.0, -lines * 48.0, true),
+                    MouseScrollDelta::PixelDelta(p) => (-(p.x as f32), -(p.y as f32), false),
+                };
+                // Shift with a wheel turns it across (a trackpad has a sideways of its own).
+                let (dx, dy) = if self.shift && notched && dx == 0.0 {
+                    (dy, 0.0)
+                } else {
+                    (dx, dy)
                 };
                 self.wheel += dy;
+                self.wheel_x += dx;
                 let whole = self.wheel.round();
                 self.wheel -= whole;
-                if whole != 0.0 {
+                let whole_x = self.wheel_x.round();
+                self.wheel_x -= whole_x;
+                if whole != 0.0 || whole_x != 0.0 {
+                    let dx = whole_x.clamp(-32768.0, 32767.0) as i16;
                     let dy = whole.clamp(-32768.0, 32767.0) as i16;
                     out.push(if notched {
-                        Input::Wheel { at, dy }
+                        Input::Wheel { at, dx, dy }
                     } else {
-                        Input::Scroll { at, dy }
+                        Input::Scroll { at, dx, dy }
                     });
                 }
                 if !notched && *phase == winit::event::TouchPhase::Ended {
                     self.wheel = 0.0;
+                    self.wheel_x = 0.0;
                     out.push(Input::ScrollEnd { at });
                 }
             }
