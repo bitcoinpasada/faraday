@@ -212,10 +212,10 @@ fn child_keys_eye() {
         )
     }));
     let forward =
-        harness::keys(|k| matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Forward)));
+        harness::keys(|k| matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Forward(_))));
     let show =
         harness::keys(|k| matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Own(P::Show))));
-    run.touch_where(&forward);
+    // Picking the key is the step's one choice and goes on to the App step by itself.
     run.touch_where(harness::keys(|k| {
         matches!(
             k,
@@ -286,7 +286,7 @@ fn lightning_node_key() {
         matches!(
             t,
             faraday_tools_area::Press::Lightning(faraday_lightning::Press::Lightning(
-                FlowPress::Forward
+                FlowPress::Forward(_)
             ))
         )
     });
@@ -294,9 +294,8 @@ fn lightning_node_key() {
         if run.draws_where(own(|l| matches!(l, L::Show))) {
             break;
         }
-        if run.draws_where(own(|l| matches!(l, L::Read))) {
-            run.touch_where(own(|l| matches!(l, L::Read)));
-        } else if run.draws_where(&forward) {
+        // The container's drawn Continue reads the key (Read was the step's own button).
+        if run.draws_where(&forward) {
             run.touch_where(&forward);
         }
     }
@@ -345,19 +344,17 @@ fn convert_paper_words() {
         )
     };
     let forward =
-        harness::keys(|k| matches!(k, faraday_keys_area::Press::Convert(FlowPress::Forward)));
+        harness::keys(|k| matches!(k, faraday_keys_area::Press::Convert(FlowPress::Forward(_))));
     run.touch_where(own(|c| matches!(c, C::Key(_))));
     run.touch_where(own(|c| matches!(c, C::To(0))));
     for _ in 0..4 {
-        if run.draws_where(own(|c| matches!(c, C::Make))) {
-            run.touch_where(own(|c| matches!(c, C::Make)));
-            run.rest();
-        }
         if run.draws_where(own(|c| matches!(c, C::Show))) {
             break;
         }
+        // The container's drawn Continue makes the conversion (Make was the step's own button).
         if run.draws_where(&forward) {
             run.touch_where(&forward);
+            run.rest();
         }
     }
     let before = lines(&run);
