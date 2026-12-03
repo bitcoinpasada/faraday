@@ -303,10 +303,6 @@ impl Root for Device {
             .into_pane();
             screen.body.fill_session(pane);
         }
-        // The page declares its search; the frame fills it with the one search's words.
-        screen
-            .body
-            .fill_find(&faraday_device::find_model(app.device(), show));
         faraday_present::draw(&screen, ui);
     }
 }

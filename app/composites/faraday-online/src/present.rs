@@ -7,7 +7,8 @@ use faraday_organisms::nav::{
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Pressed, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_power::Power;
-use faraday_present::{Present, offer};
+use faraday_present::{Present, SearchPress, offer};
+use faraday_templates::menu_page::FindModel;
 use faraday_strip::Strip;
 use faraday_templates::screen::{FrameModel, Nav, Notice, SIDEBAR_W, Side, nav_of};
 
@@ -176,7 +177,7 @@ fn more<'s, R: Pressed>(
 /// app bar and, on the wide layout, the bar's search.
 pub fn frame_model<'s, R: Pressed>(
     app: &'s OnlineApp,
-    menu: bool,
+    find: Option<&FindModel<'s, SearchPress>>,
     view: &View<'s>,
     show: &Show<'s>,
     lift: fn(Press) -> R,
@@ -265,8 +266,8 @@ pub fn frame_model<'s, R: Pressed>(
         None => "",
     };
     // The one search is in the bar of every menu page, Home's first actions beside it.
-    let search = menu.then(|| {
-        faraday_device::find_model(app.device(), show).bar_search(
+    let search = find.map(|find| {
+        find.bar_search(
             move |p| lift(Press::Device(faraday_device::Press::Find(p))),
             Some(ways(app, view, s, lift)),
         )

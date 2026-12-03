@@ -303,10 +303,6 @@ impl Root for Demo {
             .into_pane();
             screen.body.fill_session(pane);
         }
-        // The page declares its search; the frame fills it with the one search's words.
-        screen
-            .body
-            .fill_find(&faraday_device::find_model(app.device(), show));
         // The strip rests along the foot, drawn after the page; with its Samples sheet open it
         // stays a sheet of the screen.
         let at = screen.over.iter().position(

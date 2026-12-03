@@ -96,7 +96,14 @@ fn holds(text: &str, find: &str) -> bool {
 
 /// The one search as the frame fills it into every menu page and the bar: the words, the field's
 /// presses and what the words found.
-pub fn find_model<'s>(state: &'s State, show: &Show<'s>) -> FindModel<'s, SearchPress> {
+///
+/// `cards` are the cards of Settings the words found, which the product names (an owner's crate is
+/// named by a product alone): each by its place in Settings' list and its title.
+pub fn find_model<'s>(
+    state: &'s State,
+    show: &Show<'s>,
+    cards: Vec<(u8, &'static str)>,
+) -> FindModel<'s, SearchPress> {
     let s = show.strings();
     let typed = state.find().as_str();
     let tools = faraday_tools_area::found(s, typed).into_iter().map(|tool| Found {
@@ -104,13 +111,11 @@ pub fn find_model<'s>(state: &'s State, show: &Show<'s>) -> FindModel<'s, Search
         kind: Shown::plain(s.search_kind_tool),
         press: SearchPress::Tool(tool),
     });
-    let cards = faraday_settings::found_cards(typed, s)
-        .into_iter()
-        .map(|(at, title)| Found {
-            name: Shown::plain(title),
-            kind: Shown::plain(s.search_kind_setting),
-            press: SearchPress::Setting(at),
-        });
+    let cards = cards.into_iter().map(|(at, title)| Found {
+        name: Shown::plain(title),
+        kind: Shown::plain(s.search_kind_setting),
+        press: SearchPress::Setting(at),
+    });
     let glossary = faraday_guide::glossary();
     let guide = words(typed).into_iter().filter_map(|at| {
         let word = glossary.get(usize::try_from(at).ok()?)?;

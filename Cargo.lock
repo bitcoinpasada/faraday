@@ -1254,7 +1254,6 @@ dependencies = [
  "faraday-present",
  "faraday-scan",
  "faraday-secrets",
- "faraday-settings",
  "faraday-signing-area",
  "faraday-strings",
  "faraday-templates",

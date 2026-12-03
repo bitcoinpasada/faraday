@@ -6,7 +6,8 @@ use faraday_organisms::nav::{
 };
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Shown, Style};
 use faraday_port::values::Anchor;
-use faraday_present::{Present, ScreenModel, offer};
+use faraday_present::{Present, ScreenModel, SearchPress, offer};
+use faraday_templates::menu_page::FindModel;
 use faraday_templates::screen::{
     FrameModel, Keyboard, Nav, Notice, SIDEBAR_W, Side, nav_of,
 };
@@ -40,7 +41,7 @@ pub(crate) fn screen<'s>(
     } else {
         app.frame().nav().shown()
     };
-    let (body, page) = match shown {
+    let (mut body, page) = match shown {
         Page::Device(page) => (
             Body::Device(Box::new(faraday_device::body(
                 app.device(),
@@ -110,6 +111,12 @@ pub(crate) fn screen<'s>(
             .map(|(anchor, sheet)| (anchor, Over::Frame(sheet))),
     );
     // The menu pages have the one search; Set the time, the vaults and the flows have none.
+    let find = faraday_device::find_model(
+        app.device(),
+        show,
+        faraday_settings::found_cards(app.device().find().as_str(), show.strings()),
+    );
+    body.fill_find(&find);
     let menu = match shown {
         Page::Device(page) => page.has_search(),
         Page::Settings(_) => settings.page() == faraday_settings::Page::Settings,
@@ -117,7 +124,7 @@ pub(crate) fn screen<'s>(
     };
     Some(ScreenModel {
         page,
-        frame: frame_model(app, menu, view, show),
+        frame: frame_model(app, menu.then_some(&find), view, show),
         body,
         over,
         note: None,
@@ -285,7 +292,7 @@ fn osk_press(press: faraday_organisms::keyboard::OskPress) -> Press {
 
 fn frame_model<'s>(
     app: &'s DeviceApp,
-    menu: bool,
+    find: Option<&FindModel<'s, SearchPress>>,
     view: &View<'s>,
     show: &Show<'s>,
 ) -> FrameModel<'s, Press> {
@@ -377,8 +384,8 @@ fn frame_model<'s>(
         None => "",
     };
     // The one search is in the bar of every menu page, Home's first actions beside it.
-    let search = menu.then(|| {
-        faraday_device::find_model(app.device(), show).bar_search(
+    let search = find.map(|find| {
+        find.bar_search(
             |p| Press::App(AppPress::Device(faraday_device::Press::Find(p))),
             Some(ways(app, view, s)),
         )
@@ -461,7 +468,7 @@ mod tests {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|view, show| {
-            let model = frame_model(&app, false, view, show);
+            let model = frame_model(&app, None, view, show);
             let opens = |d: &Dest<'_, Press>| {
                 matches!(
                     d.offered,
