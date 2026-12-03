@@ -45,6 +45,21 @@ fn whole(address: &str) -> faraday_text::Text {
     faraday_atoms::grouped(&raw)
 }
 
+/// The grouped address in its type, broken into lines `w` wide.
+fn laid<'a, A: Pressed>(
+    ui: &Ui<'_, A>,
+    address: &'a str,
+    w: f32,
+) -> faraday_atoms::line::Wrapped<'a> {
+    ui.wrapped_as(BODY_M.mono(), address, w)
+}
+
+/// How wide `s` is in the address's type.
+#[cfg(test)]
+fn width_of<A: Pressed>(ui: &Ui<'_, A>, s: &str) -> f32 {
+    ui.measure_as(BODY_M.mono(), s)
+}
+
 /// [`draw`] with the press the row takes, if any.
 fn lines<A: Pressed>(
     m: &AddressModel<'_>,
@@ -68,7 +83,7 @@ fn lines<A: Pressed>(
     } else {
         0.0
     };
-    let laid = ui.wrapped_as(BODY_M.mono(), address, w - ax - room);
+    let laid = laid(ui, address, w - ax - room);
     let natural = ay + laid.h.max(least);
     // A row that opens a code is a touch target tall, its text in its middle.
     let pad = if press.is_some() {
@@ -134,13 +149,10 @@ mod tests {
         let mut store = MotionStore::new();
         let pointer = at_rest(None);
         let mut ui: Ui<'_, P> = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
-        let (g, sp) = (
-            ui.measure_as(BODY_M.mono(), "bc1q"),
-            ui.measure_as(BODY_M.mono(), " "),
-        );
+        let (g, sp) = (width_of(&ui, "bc1q"), width_of(&ui, " "));
         let w = 4.0 * g + 3.0 * sp + (g + sp) / 2.0;
         let text = whole(RAW);
-        let laid = ui.wrapped_as(BODY_M.mono(), text.as_str(), w);
+        let laid = laid(&ui, text.as_str(), w);
         let counts: Vec<usize> = (0..laid.line_count())
             .map(|i| {
                 let line = laid.line(i);
