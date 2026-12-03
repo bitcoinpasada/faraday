@@ -2680,6 +2680,19 @@ fn seed_press(is: impl Fn(&SeedOwn) -> bool) -> impl Fn(&Press) -> bool {
     }
 }
 
+/// Check a seed's Continue, drawn by the flow container ("Words" on the words step, "Use this
+/// passphrase" on the passphrase card).
+fn seed_continue() -> impl Fn(&Press) -> bool {
+    |p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Checks(
+                faraday_checks_area::Press::SeedChecks(faraday_present::FlowPress::Forward(_))
+            )))
+        )
+    }
+}
+
 fn tools_tile(run: &mut Run, tool: faraday_kernel::Tool) {
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Tools),
@@ -2742,7 +2755,7 @@ fn at_seed_pass_on(mut run: Run) -> Run {
         run.input(Input::Key(faraday_port::event::Key::Enter));
     }
     run.rest();
-    run.bring_where(seed_press(|p| matches!(p, SeedOwn::Words)));
+    run.bring_where(seed_continue());
     run.rest();
     run.bring_where(seed_press(|p| matches!(p, SeedOwn::AddPass)));
     run.rest();
@@ -2794,7 +2807,7 @@ fn check_a_seed_takes_its_words_passphrase_and_path_typed() {
         "the words are drawn: {:?}",
         run.texts()
     );
-    run.bring_where(seed_press(|p| matches!(p, SeedOwn::Words)));
+    run.bring_where(seed_continue());
     run.rest();
     run.bring_where(seed_press(|p| matches!(p, SeedOwn::AddPass)));
     run.rest();
@@ -2816,7 +2829,7 @@ fn check_a_seed_takes_its_words_passphrase_and_path_typed() {
         )
     }));
     keys_of(&mut run, "hunter2");
-    run.bring_where(seed_press(|p| matches!(p, SeedOwn::UsePass)));
+    run.bring_where(seed_continue());
     run.rest();
     run.bring_where(seed_press(|p| matches!(p, SeedOwn::Other)));
     run.rest();
@@ -3046,7 +3059,7 @@ fn tab_finishes_a_word_and_the_keys_follow_the_ring() {
     key(&mut run, Key::Tab);
     key(&mut run, Key::Tab);
     keys_of(&mut run, "pw 12");
-    run.bring_where(seed_press(|p| matches!(p, SeedOwn::UsePass)));
+    run.bring_where(seed_continue());
     run.rest();
     assert!(
         run.draws_where(seed_press(|p| matches!(p, SeedOwn::Other))),
@@ -3084,7 +3097,7 @@ fn the_on_screen_keyboard_follows_the_ring() {
         "the first box is unchanged: {:?}",
         run.texts()
     );
-    run.bring_where(seed_press(|p| matches!(p, SeedOwn::UsePass)));
+    run.bring_where(seed_continue());
     run.rest();
     assert!(
         run.draws_where(seed_press(|p| matches!(p, SeedOwn::Other))),
@@ -3158,7 +3171,7 @@ fn both_keyboards_type_into_one_field_when_the_ring_s_is_out_of_view() {
     // repeat box drawn focused, then Shift+Tab past the eye puts the ring on the first.
     let mut run = at_seed_pass_on(Run::start_at(640, 400, 286));
     keys_of(&mut run, "ab");
-    run.touch_where(&again);
+    run.bring_where(&again);
     run.rest();
     keys_of(&mut run, "pw");
     key(&mut run, Key::BackTab);
