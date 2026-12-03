@@ -370,6 +370,10 @@ impl StepFlow for OtsCheck {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[
+        faraday_kernel::JobKind("ots_check.hash"),
+        faraday_kernel::JobKind("session.held_hash"),
+    ];
 
     fn steps(&self) -> Steps<Step> {
         Steps {

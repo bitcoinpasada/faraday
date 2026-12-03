@@ -1,4 +1,4 @@
-use faraday_kernel::{JobKind, Line, Refused, Show, StepFlow, View, Worded};
+use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, QrModel, RowModel, Shown, Style,
@@ -12,10 +12,6 @@ use crate::read::Stage;
 use crate::rules::{IdChoice, Problem, sizes};
 use crate::state::{Said, Source};
 use crate::{Answer, Krux, Own, Press, Refusal, Slot, Step};
-
-/// The session's jobs the cards show the bar of (`faraday-session`'s `KEF_OPEN`, `KEF_SEAL`).
-const OPEN_JOB: JobKind = JobKind("session.kef_open");
-const SEAL_JOB: JobKind = JobKind("session.kef_seal");
 
 type Pressed = FlowPress<Step, Press>;
 
@@ -121,12 +117,7 @@ fn open_button<'s>(
 
 impl Krux {
     /// The Read card: Files' codes, or the code held with its header and the passphrase asked.
-    fn read_card<'s>(
-        &'s self,
-        view: &View<'_>,
-        show: &Show<'s>,
-        s: &'static Strings,
-    ) -> Vec<Block<'s, Pressed>> {
+    fn read_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         let Some(read) = self.read.as_ref() else {
             let load = view.facts.may_load_keys();
             let rows = view
@@ -233,10 +224,6 @@ impl Krux {
                 ]));
             }
             Stage::Working => {
-                match faraday_present::busy(view.running, OPEN_JOB, show) {
-                    Some(bar) => blocks.push(Block::Busy(bar)),
-                    None => blocks.push(Block::Heading(Shown::plain(s.kef_working))),
-                }
                 blocks.push(Block::Buttons(vec![button(
                     self,
                     view,
@@ -306,27 +293,16 @@ impl Krux {
 
     /// The Make card: the passphrase twice, the options, and Make the code, which is not
     /// pressable until the session owner seals.
-    fn make_card<'s>(
-        &'s self,
-        view: &View<'_>,
-        show: &Show<'s>,
-        s: &'static Strings,
-    ) -> Vec<Block<'s, Pressed>> {
+    fn make_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         if self.making() {
-            return vec![
-                match faraday_present::busy(view.running, SEAL_JOB, show) {
-                    Some(bar) => Block::Busy(bar),
-                    None => Block::Heading(Shown::plain(s.kef_making)),
-                },
-                Block::Buttons(vec![button(
-                    self,
-                    view,
-                    s.kef_cancel,
-                    Style::Text,
-                    Press::CancelMake,
-                    false,
-                )]),
-            ];
+            return vec![Block::Buttons(vec![button(
+                self,
+                view,
+                s.kef_cancel,
+                Style::Text,
+                Press::CancelMake,
+                false,
+            )])];
         }
         let o = &self.options;
         let mut blocks = vec![
@@ -587,9 +563,9 @@ impl ShowFlow for Krux {
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {
         let s = show.strings();
         Content(match self.at {
-            Step::Read => self.read_card(view, show, s),
+            Step::Read => self.read_card(view, s),
             Step::Contents => self.contents_card(view, s),
-            Step::Make => self.make_card(view, show, s),
+            Step::Make => self.make_card(view, s),
             Step::Code => self.code_card(view, s),
         })
     }

@@ -298,6 +298,7 @@ impl StepFlow for LightningFlow {
     type Out = Out;
     type Refusal = LightningRefusal;
     type Answer = Text;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<LightningStep> {
         let list = match self.source {

@@ -380,6 +380,7 @@ impl StepFlow for Vanity {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[faraday_kernel::JobKind("session.search")];
 
     fn steps(&self) -> Steps<Step> {
         Steps {

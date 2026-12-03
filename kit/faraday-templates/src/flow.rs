@@ -211,6 +211,11 @@ impl<'s, A> FlowModel<'s, A> {
         self
     }
 
+    /// The busy line the model carries, for a test of the fill to read.
+    pub fn busy_line(&self) -> Option<&BusyModel<'s>> {
+        self.busy.as_ref()
+    }
+
     /// The busy line the flow shows while it works.
     pub fn with_busy(mut self, busy: BusyModel<'s>) -> Self {
         self.busy = Some(busy);

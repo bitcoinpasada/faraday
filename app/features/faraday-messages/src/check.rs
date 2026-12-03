@@ -201,6 +201,7 @@ impl StepFlow for CheckFlow {
     type Out = Out;
     type Refusal = CheckRefusal;
     type Answer = Source;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<CheckStep> {
         Steps {

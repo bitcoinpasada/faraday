@@ -130,6 +130,7 @@ impl StepFlow for Two {
     type Out = Out;
     type Refusal = Nope;
     type Answer = u8;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -601,4 +602,15 @@ fn a_running_job_shows_its_busy_line() {
         let model = crate::busy(&uncounted, MAKE, show).expect("an uncounted job shows its line");
         assert_eq!(model.done, None);
     });
+}
+
+/// Invariant: A flow's fill draws no busy line for a job the flow does not start, while it is not working itself.
+/// Regression: The fill draws the busy line of any running job, so a flow that starts none shows another feature's work.
+/// Owner: app
+#[test]
+fn a_flow_that_starts_no_job_draws_no_busy_line_for_anothers() {
+    let flow = started(0);
+    let tv = TestView::device().with_running(faraday_kernel::JobKind("session.kef_open"));
+    let drawn = tv.showing(|view, show| crate::fill(&flow, view, show).busy_line().is_some());
+    assert!(!drawn);
 }

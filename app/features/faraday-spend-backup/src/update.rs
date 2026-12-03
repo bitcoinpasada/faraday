@@ -212,6 +212,8 @@ impl StepFlow for SpendBackup {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] =
+        &[faraday_kernel::JobKind("session.with_passphrase")];
 
     fn steps(&self) -> Steps<Step> {
         Steps {

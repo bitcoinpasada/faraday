@@ -171,6 +171,7 @@ impl StepFlow for InvoiceFlow {
     type Out = Out;
     type Refusal = InvoiceRefusal;
     type Answer = Text;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<InvoiceStep> {
         Steps {

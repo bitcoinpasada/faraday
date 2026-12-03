@@ -1766,6 +1766,9 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// The value an answered step shows in Your choices. Public, so it can
     /// hold no secret.
     type Answer: Public;
+    /// The job kinds this flow starts, whose busy line the flow's fill draws (04 §12.6.3, V27);
+    /// `&[]` for a flow that starts none. Required, no default.
+    const JOBS: &'static [JobKind];
 
     // What the runner and present read.
     fn steps(&self) -> Steps<Self::Step>;            // in order; whether the count is known

@@ -658,6 +658,10 @@ impl StepFlow for Krux {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[
+        faraday_kernel::JobKind("session.kef_open"),
+        faraday_kernel::JobKind("session.kef_seal"),
+    ];
 
     fn steps(&self) -> Steps<Step> {
         Steps {

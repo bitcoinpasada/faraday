@@ -343,9 +343,11 @@ busy line from the flow's own jobs.
 **Built:** `FlowPress` into `FlowMsg`, `present`, `draw` and the fill of heading, title, card,
 Your choices (a row the flow cannot open drawn refused), forward (Continue from the required `onward`, a refused one's reason at the foot), under, Back, Cancel, the asking dialog
 (its loss worded through the strings), the refusal, width, the step anchor and words.
-**Open:** the fill of `busy`, `lead`, `chip`, `note` and the pick and the take; a test
-that draws a flow (the model's fields are private and the atoms' frame helper takes the test
-press only).
+**Open:** the fill of `lead`, `chip`, `note` and the pick and the take; a test
+that draws a flow (the model's fields are private, so a test reads the busy line through
+`busy_line`; the atoms' frame helper takes the test press only). The fill of `busy` is built
+(from `StepFlow::JOBS`, V27); pages that still draw `Block::Busy` themselves wait for the product
+frame's line.
 
 **Decision: the template has its own `Width`, the same three classes as the kernel's (03 §9.1),
 and the presentation kernel maps one to the other.** Reason: the kit may not name the kernel and

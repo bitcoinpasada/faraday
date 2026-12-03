@@ -339,7 +339,6 @@ enum Drawn {
     Code,
     Row(String, bool),
     Button(String, bool, bool),
-    Busy(String),
 }
 
 fn drawn(k: &Krux, v: &TestView) -> Vec<Drawn> {
@@ -368,7 +367,6 @@ fn cards(k: &Krux, v: &TestView) -> (Vec<Drawn>, Vec<(String, Press)>) {
                     value.as_str().to_string(),
                 )),
                 Block::Code(_) => out.push(Drawn::Code),
-                Block::Busy(b) => out.push(Drawn::Busy(b.line.as_str().to_string())),
                 Block::Rows(rows) => out.extend(rows.iter().map(|r| {
                     Drawn::Row(r.headline.as_str().to_string(), own(&r.offered).is_some())
                 })),
@@ -1247,32 +1245,6 @@ fn a_code_is_sealed_from_the_loaded_key_under_its_fingerprint() {
     assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_not_offered.to_string())));
 }
 
-/// Invariant: While a seal runs the Making card draws the job's bar once and no heading beside it, and with no seal job running it draws the heading alone and no bar.
-/// Regression: The card draws the job's line twice, or a bar while only the draw is out.
-/// Owner: app
-#[test]
-fn the_making_card_draws_the_job_once_and_no_bar_without_one() {
-    let strings = &faraday_strings::EN;
-    let seal = faraday_kernel::JobKind("session.kef_seal");
-    for (running, bar) in [(true, 1), (false, 0)] {
-        let v = if running {
-            view().with_running(seal)
-        } else {
-            view()
-        };
-        let mut k = on_make(&v);
-        let _ = forward(&mut k, &v);
-        assert!(k.making());
-        let card = drawn(&k, &v);
-        assert_eq!(
-            card.iter().filter(|d| matches!(d, Drawn::Busy(_))).count(),
-            bar
-        );
-        let heading = Drawn::Heading(strings.kef_making.to_string());
-        assert_eq!(card.contains(&heading), bar == 0);
-    }
-}
-
 /// Invariant: A key that is not loaded is not picked: its press is refused with the 12 or 24 words refusal and the contents stay the typed text; Next with it is refused.
 /// Regression: A press naming a key the session does not hold is taken and the seal is asked of a key that is gone.
 /// Owner: app
@@ -1335,20 +1307,52 @@ fn the_read_card_gives_the_time_the_count_takes() {
     assert!(fx.changes.is_empty());
 }
 
-/// Invariant: While an open runs, the Working card draws the progress bar of the session's open job, and none when no such job runs.
-/// Regression: The Working card draws no bar, or the bar of another job.
+/// A Krux flow as the runner holds it, on a read with its passphrase typed and Open pressed.
+fn flow_working(v: &TestView) -> faraday_kernel::Flow<Krux> {
+    use faraday_kernel::Feature;
+    let ctx = v.ctx();
+    let mut carried = faraday_kernel::Carried::empty();
+    let (mut flow, _) = <Krux as Feature>::start(&mut carried, &ctx);
+    let first = seen(<Krux as Feature>::update(
+        &mut flow,
+        FlowMsg::Own(Own::from(Press::File(0))),
+        &ctx,
+    ));
+    let own = answered(first, unhex(CODE_20));
+    let _ = <Krux as Feature>::update(&mut flow, FlowMsg::Own(own), &ctx);
+    for msg in [
+        Own::Pass(
+            Slot::Read,
+            PassMsg::FillFirst(SecretText::of("a passphrase")),
+        ),
+        Own::from(Press::Open),
+    ] {
+        let _ = <Krux as Feature>::update(&mut flow, FlowMsg::Own(msg), &ctx);
+    }
+    flow
+}
+
+/// The busy line the fill draws for `flow` under `v`, as text.
+fn busy_text(flow: &faraday_kernel::Flow<Krux>, v: &TestView) -> Option<String> {
+    v.showing(|view, show| {
+        faraday_present::fill(flow, view, show)
+            .busy_line()
+            .map(|b| b.line.as_str().to_string())
+    })
+}
+
+/// Invariant: While an open runs, the flow's fill draws the open job's working line, and none once the job ends or while only a job the flow does not start runs.
+/// Regression: Krux's working line is drawn by the card, or the fill draws none for Krux's job kinds.
 /// Owner: app
 #[test]
-fn the_working_card_draws_the_opens_bar() {
+fn the_fill_draws_the_working_line_while_the_open_runs() {
     let strings = &faraday_strings::EN;
     let v = view().with_running(faraday_kernel::JobKind("session.kef_open"));
-    let mut k = on_a_read(&v);
-    let _ = opening(&mut k, &v);
-    let card = drawn(&k, &v);
-    assert!(card.contains(&Drawn::Busy(strings.kef_working.to_string())));
-    assert!(!card.contains(&Drawn::Heading(strings.kef_working.to_string())));
-    let v = view();
-    assert!(!drawn(&k, &v).iter().any(|d| matches!(d, Drawn::Busy(_))));
+    let flow = flow_working(&v);
+    assert_eq!(busy_text(&flow, &v).as_deref(), Some(strings.kef_working));
+    assert_eq!(busy_text(&flow, &view()), None);
+    let quiet = view().with_running(faraday_kernel::JobKind("session.kef_time"));
+    assert_eq!(busy_text(&flow, &quiet), None);
 }
 
 /// Opens a read to a note (or, with bytes that are not text, to bytes) and returns the app.

@@ -310,6 +310,17 @@ where
     if let Some(refusal) = flow.refused() {
         model = model.with_refused(shown(refusal.words(show)));
     }
+    // The busy line is the fill's (V27): the first running job of a kind the flow starts.
+    if inner.running() || view.running.iter().any(|j| F::JOBS.contains(&j.kind)) {
+        let line = view
+            .running
+            .iter()
+            .filter(|j| F::JOBS.contains(&j.kind))
+            .find_map(|j| crate::help::busy(view.running, j.kind, show));
+        if let Some(busy) = line {
+            model = model.with_busy(busy);
+        }
+    }
     model
 }
 

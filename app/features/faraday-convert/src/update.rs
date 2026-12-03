@@ -925,6 +925,10 @@ impl StepFlow for Convert {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[
+        faraday_kernel::JobKind("session.aezeed"),
+        faraday_kernel::JobKind("session.vault_key"),
+    ];
 
     fn steps(&self) -> Steps<Step> {
         Steps {

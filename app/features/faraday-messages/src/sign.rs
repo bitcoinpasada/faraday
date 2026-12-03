@@ -563,6 +563,8 @@ impl StepFlow for SignFlow {
     type Out = Out;
     type Refusal = SignRefusal;
     type Answer = SignAnswer;
+    const JOBS: &'static [faraday_kernel::JobKind] =
+        &[faraday_kernel::JobKind("session.sign_message")];
 
     fn steps(&self) -> Steps<SignStep> {
         Steps {

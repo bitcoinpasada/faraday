@@ -1,7 +1,7 @@
 //! Step flows: a typed state machine driven by one runner (03 §9).
 
 use crate::cx::{Ctx, View};
-use crate::effects::Effects;
+use crate::effects::{Effects, JobKind};
 use crate::feature::{Feature, Notice};
 use crate::lock::{AtLock, Carried, Holds, Loss};
 use crate::message::{Message, Public};
@@ -17,6 +17,9 @@ pub trait StepFlow: AtLock + Sized + 'static {
     type Refusal: Refused;
     /// The value an answered step shows in Your choices. Public, so it can hold no secret.
     type Answer: Public;
+    /// The job kinds this flow starts, whose busy line the flow's fill draws. Required, with no
+    /// default: a flow that starts none says `&[]`.
+    const JOBS: &'static [JobKind];
 
     // What the runner and present read.
 

@@ -374,6 +374,7 @@ impl StepFlow for CoreImport {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[faraday_kernel::JobKind("core_import.read")];
 
     fn steps(&self) -> Steps<Step> {
         Steps {

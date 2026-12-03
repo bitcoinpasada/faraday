@@ -43,6 +43,7 @@ impl StepFlow for Spend {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[faraday_kernel::JobKind("session.sign")];
 
     fn steps(&self) -> Steps<Step> {
         match &self.open {
