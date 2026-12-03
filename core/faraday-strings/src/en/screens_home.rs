@@ -103,17 +103,11 @@ macro_rules! words_screens_home {
     // ----- home_ways (faraday-core/src/screens/home.rs) -----
     /// Home's one button that opens the three first actions where they do not stand as pills.
     home_ways_start: "Start",
-    /// Text in `home_ways`.
-    home_ways_make_a_new: "Make a new wallet",
-    /// Text in `home_ways`.
-    home_ways_restore_wallet: "Restore an existing wallet",
-    /// Text in `home_ways`.
-    home_ways_spend_backup: "Spend from a backup, step by step",
-    /// Home's top row button, with an icon: `home_ways_make_a_new`.
+    /// Home's top row button, with an icon.
     home_ways_new_short: "New wallet",
-    /// Home's top row button: `home_ways_restore_wallet`.
+    /// Home's top row button.
     home_ways_restore_short: "Restore",
-    /// Home's top row button: `home_ways_spend_backup`.
+    /// Home's top row button.
     home_ways_spend_short: "Spend from backup",
     /// The reason a way is off in the Start menu while its flow is on screen.
     home_ways_open_here: "Open here",
@@ -128,6 +122,14 @@ macro_rules! words_screens_home {
     home_box_heading: "This session",
     /// Hint in Home's search bar.
     home_search_hint: "Search",
+    /// What a result of the one search is, in the line under its name: a tool.
+    search_kind_tool: "Tool",
+    /// What a result of the one search is: a card of Settings.
+    search_kind_setting: "Setting",
+    /// What a result of the one search is: a word of the guide's glossary.
+    search_kind_word: "Guide word",
+    /// The line in the results' tile while the words found nothing.
+    search_none: "Nothing found",
     /// Title in `home`.
     home_home: "Home",
     /// Button in `home`.

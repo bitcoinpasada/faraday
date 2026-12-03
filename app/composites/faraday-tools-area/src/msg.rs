@@ -14,10 +14,6 @@ pub enum Msg {
     /// A key typed on a page of the area: the page's feature takes it for its field.
     #[withheld]
     Key(Page, faraday_port::event::Key),
-    /// A key typed on the Tools page goes to Find a tool.
-    Typed(char),
-    /// Backspace in Find a tool.
-    Erase,
     /// A child's reveal or scan on its way up: the composite records the child, then asks.
     Asked(Ask),
     /// The device check cleared a gate: Lightning is told if it asked under it.
@@ -38,7 +34,7 @@ impl From<Press> for Msg {
             Press::Calculators(p) => Msg::Calculators(p.into()),
             Press::Lightning(p) => Msg::Lightning(p.into()),
             Press::OtsCheck(p) => Msg::OtsCheck(p.into()),
-            Press::Catalog(_) | Press::Focus | Press::Clear | Press::Session(_) => {
+            Press::Catalog(_) | Press::Session(_) => {
                 Msg::Press(press)
             }
         }
@@ -57,11 +53,6 @@ pub enum Out {
     ShowWallets,
     /// Lightning's reveal of the node's private key waits on this gate.
     Reveal(Gate),
-    /// The words typed in Find a tool and whether the typing goes to it: the bar shows them.
-    Search {
-        typed: faraday_text::Text,
-        focused: bool,
-    },
 }
 
 /// What a press on a child's page sends.
@@ -71,10 +62,6 @@ pub enum Press {
     /// A row of the session pane, which the frame filled in: the session answers none, and so
     /// does the page.
     Session(faraday_present::SessionPress),
-    /// Find a tool is pressed: the typing goes to it.
-    Focus,
-    /// Find a tool's x.
-    Clear,
     Calculators(faraday_calculators::Press),
     Lightning(faraday_lightning::Press),
     OtsCheck(FlowPress<faraday_ots_check::Step, faraday_ots_check::Press>),

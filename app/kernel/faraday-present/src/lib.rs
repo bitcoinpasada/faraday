@@ -32,7 +32,7 @@ where
 }
 pub use help::{busy, line, offer, pass_model, pass_model_keyed, plain_hold, refused};
 pub use screen::{Drawn, ScreenModel, draw};
-pub use session_press::SessionPress;
+pub use session_press::{SearchPress, SessionPress};
 pub use stages::{Page, Present};
 
 #[cfg(test)]

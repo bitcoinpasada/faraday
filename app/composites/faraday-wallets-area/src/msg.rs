@@ -114,3 +114,16 @@ pub enum Press {
     BackupsList(faraday_backups_list::Press),
     SpendBackup(FlowPress<faraday_spend_backup::Step, faraday_spend_backup::Press>),
 }
+
+impl Press {
+    /// The press of the one search the Wallets page carries in its own, which the frame fills in.
+    #[must_use]
+    pub fn search(&self) -> Option<&faraday_present::SearchPress> {
+        match self {
+            Press::Wallets(faraday_wallets::Press::Session(faraday_present::SessionPress::Search(
+                p,
+            ))) => Some(p),
+            _ => None,
+        }
+    }
+}

@@ -7,10 +7,6 @@ use crate::Going;
 #[derive(Message)]
 pub enum Msg {
     Press(Press),
-    /// A key typed on a menu page goes to the search field.
-    Typed(char),
-    /// Backspace in the search field.
-    Erase,
     /// A flow's line stands above the lead now.
     FlowShown(Going),
     /// A flow's line no longer stands above the lead.
@@ -32,8 +28,6 @@ pub enum Out {
     RestoreWallet,
     /// Begin Spend from a backup.
     SpendBackup,
-    /// Open the guide at the glossary word in this place of `faraday_guide::glossary`.
-    GuideWord(u32),
     /// Open the guide.
     Guide,
     /// Sign the PSBT held in Files.
@@ -42,11 +36,6 @@ pub enum Out {
     FinishBackup(KeyId),
     /// Show one of the places the Pi's Home lists.
     Place(Place),
-    /// The words typed in the search and whether the typing goes to it: the bar shows them.
-    Search {
-        typed: faraday_text::Text,
-        focused: bool,
-    },
 }
 
 /// What a press on this feature's page sends.
@@ -55,15 +44,9 @@ pub enum Press {
     /// A row of the session pane, which the frame filled in: the session answers none, and so
     /// does the page.
     Session(faraday_present::SessionPress),
-    /// The search field is pressed: the typing goes to it.
-    Focus,
-    /// The search field's x.
-    Clear,
     Make,
     Restore,
     SpendBackup,
-    /// A guide word found by the search, by its place in the glossary.
-    Word(u32),
     /// The lead: sign a PSBT held in Files.
     Sign(FileId),
     /// The lead: finish a backup.

@@ -107,16 +107,10 @@ fn ots_check_out(out: faraday_ots_check::Out) -> Route<Msg, Out> {
     }
 }
 
-/// A key typed on a page goes to the feature whose field that page holds, and on the catalog to
-/// Find a tool. Lightning's field is the words' on its words card, as `main` routed it; its other
+/// A key typed on a page goes to the feature whose field that page holds. Lightning's field is the words' on its words card, as `main` routed it; its other
 /// cards have none, and the passphrase has no key route here.
 fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let msg = match (page, key) {
-        (Page::Catalog, Key::Char(c)) => Msg::Typed(c),
-        (Page::Catalog, Key::Backspace) => Msg::Erase,
-        _ => return field_key(state, page, key, cx),
-    };
-    Tools::update(state, msg, cx)
+    field_key(state, page, key, cx)
 }
 
 /// A key for the field of a feature's page.
@@ -229,14 +223,6 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     })
 }
 
-/// What Find a tool's field tells the bar.
-fn search(state: &State) -> Effects<Msg, Out> {
-    Effects::none().out(Out::Search {
-        typed: state.find().clone(),
-        focused: state.focused(),
-    })
-}
-
 impl Feature for Tools {
     type State = State;
     type Msg = Msg;
@@ -261,14 +247,6 @@ impl Feature for Tools {
             }),
             // The session answers a press on its pane's rows with nothing (04 §12.4).
             Msg::Press(Press::Session(_)) => Effects::none(),
-            Msg::Press(Press::Focus) => {
-                state.focus();
-                search(state)
-            }
-            Msg::Press(Press::Clear) => {
-                state.clear();
-                search(state)
-            }
             // A tile that cannot open is refused before it gets here; one that can opens its
             // page or is the parent's to route.
             // A tool that is not wired has no tile, so this press is stale: it does nothing.
@@ -283,14 +261,6 @@ impl Feature for Tools {
                 press @ (Press::Calculators(_) | Press::Lightning(_) | Press::OtsCheck(_)),
             ) => Self::update(state, Msg::from(press), cx),
             Msg::Key(page, key) => typed(state, page, key, cx),
-            Msg::Typed(c) => {
-                state.type_char(c);
-                search(state)
-            }
-            Msg::Erase => {
-                state.erase();
-                search(state)
-            }
             Msg::Asked(Ask::Reveal(gate)) => {
                 state.asked.ask_reveal(gate);
                 Effects::none().out(Out::Reveal(gate))
@@ -377,8 +347,6 @@ impl Feature for Tools {
             | Msg::OtsCheck(_)
             | Msg::Press(_)
             | Msg::Key(..)
-            | Msg::Typed(_)
-            | Msg::Erase
             | Msg::Asked(_)
             | Msg::Cleared(_)
             | Msg::Scanned(_)

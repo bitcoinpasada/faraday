@@ -30,4 +30,11 @@ impl<'s> Body<'s> {
             m.fill_session(pane);
         }
     }
+
+    /// The frame fills the one search into the page that declares it.
+    pub fn fill_find(&mut self, find: &faraday_templates::menu_page::FindModel<'s, faraday_present::SearchPress>) {
+        if let Body::WalletsStart(m) | Body::Wallets(m) = self {
+            m.fill_find(find);
+        }
+    }
 }

@@ -2,7 +2,8 @@
 //! shows it in its own press, which carries this one (`Press::Session`); the pane's model is
 //! generic over its press, so the page's press holds what the owner built.
 
-use faraday_kernel::{KeyId, WalletId};
+use faraday_kernel::{KeyId, Tool, WalletId};
+use faraday_port::values::Typed;
 use faraday_organisms::Pressed;
 
 /// What a press on the session pane sends. The session answers none of them: the frame routes
@@ -15,4 +16,24 @@ pub enum SessionPress {
     Wallet(WalletId),
     /// The Files row of the Waiting band.
     Files,
+    /// The one search's field or one of its results (it is the frame's, on every menu page).
+    Search(SearchPress),
+}
+
+/// What a press on the one search sends: the field, a key typed in it, or a result. The frame
+/// holds the words and answers each; the pages answer none.
+#[derive(Clone, PartialEq, Pressed)]
+pub enum SearchPress {
+    /// The field is pressed: the typing goes to it.
+    Focus,
+    /// The field's x.
+    Clear,
+    /// A key typed in the field.
+    Key(Typed),
+    /// A result: the tool, to open.
+    Tool(Tool),
+    /// A result: a Settings card, by its place in Settings' list, to open Settings.
+    Setting(u8),
+    /// A result: a guide word, by its place in the glossary, to open the guide at it.
+    Word(u32),
 }

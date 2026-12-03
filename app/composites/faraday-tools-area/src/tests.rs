@@ -342,50 +342,6 @@ fn a_tile_opens_its_childs_page_or_sends_its_tool_up() {
     assert!(goes(&press(&mut state, &cx, Tool::Check).1, Tool::Check));
 }
 
-/// Invariant: What is typed in Find a tool narrows the tiles to those that match every word, by name, standard or everyday word, and a line says so when none match.
-/// Regression: Find a tool left every tile drawn, or matched "bip85" only as typed with its hyphen.
-/// Owner: app
-#[test]
-fn find_a_tool_narrows_the_tiles() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = started(&cx);
-    for c in "bip85".chars() {
-        let _ = Tools::update(&mut state, Msg::Typed(c), &cx);
-    }
-    let shown = drawn(&state, &cx);
-    assert!(shown.contains(&Press::Catalog(Tool::Bip85)));
-    assert!(!shown.contains(&Press::Catalog(Tool::Sign)));
-    for c in "zzzz".chars() {
-        let _ = Tools::update(&mut state, Msg::Typed(c), &cx);
-    }
-    assert!(
-        !drawn(&state, &cx)
-            .iter()
-            .any(|p| matches!(p, Press::Catalog(_)))
-    );
-    let _ = Tools::update(&mut state, Msg::Press(Press::Clear), &cx);
-    assert!(drawn(&state, &cx).contains(&Press::Catalog(Tool::Sign)));
-}
-
-/// Invariant: Find a tool holds at most 40 characters, takes no control character, and tells the bar what is typed.
-/// Regression: a control character or a long paste filled the field.
-/// Owner: app
-#[test]
-fn find_a_tool_holds_forty_characters_and_no_control() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = started(&cx);
-    let _ = Tools::update(&mut state, Msg::Typed('\n'), &cx);
-    assert_eq!(state.find().as_str(), "");
-    let mut last = Vec::new();
-    for _ in 0..45 {
-        last = seen(Tools::update(&mut state, Msg::Typed('a'), &cx)).outs;
-    }
-    assert_eq!(state.find().as_str().chars().count(), 40);
-    assert!(matches!(&last[..], [Out::Search { focused: true, .. }]));
-}
-
 /// Invariant: A key typed on the calculators page reaches the calculator's field and one typed on the OTS check page reaches its hash field, and one typed on Lightning reaches the words' field on its words card and none on its source card.
 /// Regression: The area had no arm for a typed key, then none for Lightning, so no calculator's field and no Core Lightning words could be typed in on the device.
 /// Owner: app

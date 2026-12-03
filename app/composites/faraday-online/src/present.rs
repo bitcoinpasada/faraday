@@ -2,14 +2,14 @@ use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::menu::MenuLine;
 use faraday_organisms::nav::WaysModel;
 use faraday_organisms::nav::{
-    Badge, Dest, More, NavModel, RailModel, Raise, SearchBarModel, SidebarModel, TopBarModel,
+    Badge, Dest, More, NavModel, RailModel, Raise, SidebarModel, TopBarModel,
 };
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Pressed, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_power::Power;
 use faraday_present::{Present, offer};
 use faraday_strip::Strip;
-use faraday_templates::screen::{BarSearch, FrameModel, Nav, Notice, SIDEBAR_W, Side, nav_of};
+use faraday_templates::screen::{FrameModel, Nav, Notice, SIDEBAR_W, Side, nav_of};
 
 use crate::{Body, Msg, Online, OnlineApp, Over, Page, Press, Refusal};
 
@@ -176,6 +176,7 @@ fn more<'s, R: Pressed>(
 /// app bar and, on the wide layout, the bar's search.
 pub fn frame_model<'s, R: Pressed>(
     app: &'s OnlineApp,
+    menu: bool,
     view: &View<'s>,
     show: &Show<'s>,
     lift: fn(Press) -> R,
@@ -263,20 +264,12 @@ pub fn frame_model<'s, R: Pressed>(
         Some(Dest_::Settings) => s.compact_settings,
         None => "",
     };
-    let home_press = |p: faraday_home::Press| lift(Press::Device(faraday_device::Press::Home(p)));
-    let search = (page == Page::Device(faraday_device::Page::Home)).then(|| BarSearch {
-        field: SearchBarModel {
-            typed: Shown::plain(app.find()),
-            hint: Shown::plain(s.home_search_hint),
-            focused: app.find_focused(),
-            here: home_press(faraday_home::Press::Focus),
-            clear: (
-                home_press(faraday_home::Press::Clear),
-                Shown::plain(s.vault_search_clear),
-            ),
-            raise: Some(Raise::Level),
-        },
-        ways: Some(ways(app, view, s, lift)),
+    // The one search is in the bar of every menu page, Home's first actions beside it.
+    let search = menu.then(|| {
+        faraday_device::find_model(app.device(), show).bar_search(
+            move |p| lift(Press::Device(faraday_device::Press::Find(p))),
+            Some(ways(app, view, s, lift)),
+        )
     });
     FrameModel {
         nav: NavModel {

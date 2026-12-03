@@ -137,6 +137,18 @@ fn words_in(text: &str, find: &str) -> bool {
         .all(|word| hay.contains(&fold(word)))
 }
 
+/// The cards the typed words found, each by its place in Settings' list and with its title; none
+/// for nothing typed. The one search lists them after the tools.
+pub fn found(find: &str, s: &Strings) -> Vec<(u8, &'static str)> {
+    if find.trim().is_empty() {
+        return Vec::new();
+    }
+    matching(find, s)
+        .into_iter()
+        .filter_map(|p| Some((u8::try_from(PARTS.iter().position(|&q| q == p)?).ok()?, title(p, s))))
+        .collect()
+}
+
 /// The cards whose words hold every word of `find`.
 pub(crate) fn matching(find: &str, s: &Strings) -> Vec<Part> {
     PARTS

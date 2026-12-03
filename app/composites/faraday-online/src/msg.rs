@@ -15,11 +15,6 @@ pub enum Msg {
     Away(FrameSheet),
     /// A page is shown (06 §4.3), from a destination or a child's `Out::Open`.
     Open(Page),
-    /// Home's search field changed (from the device composite's `Out::Search`): the bar shows it.
-    Find {
-        typed: faraday_text::Text,
-        focused: bool,
-    },
     /// The wallet a load added first is shown on the Wallets page.
     ShowWallet(WalletId),
 }

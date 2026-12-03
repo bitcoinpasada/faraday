@@ -3506,17 +3506,12 @@ fn every_drawn_press_of_the_menu_pages_does_something() {
                 let after = seen_of(&run);
                 let parked_after = parked_picture(&mut run);
                 // Exempt: an option already selected (nothing to change); the self-test run again
-                // (it shows the result it showed); Home's search field (it takes the typing and
+                // (it shows the result it showed); the one search's field (it takes the typing and
                 // shows only its caret). Every other press changes what is seen or, for a choice,
                 // the pixels with the pointer parked where nothing is hit (the hover tint is gone).
                 let exempt = selected_at_first_start(&press)
-                    || matches!(
-                        press,
-                        Press::Settings(faraday_settings::Press::SelfTest)
-                            | Press::App(AppPress::Device(faraday_device::Press::Home(
-                                faraday_home::Press::Focus
-                            )))
-                    );
+                    || matches!(press, Press::Settings(faraday_settings::Press::SelfTest))
+                    || is_search_focus(&press);
                 let changed = before != after || (choice && parked_before != parked_after);
                 assert!(
                     changed || exempt,
@@ -3552,6 +3547,22 @@ fn every_drawn_press_of_the_menu_pages_does_something() {
                 }
             }
         }
+    }
+}
+
+/// Whether a press is the one search's field pressed, wherever it is drawn: the bar, or a page's row
+/// on the small panel.
+fn is_search_focus(press: &Press) -> bool {
+    use faraday_present::{SearchPress, SessionPress};
+    match press {
+        Press::Settings(faraday_settings::Press::Session(SessionPress::Search(
+            SearchPress::Focus,
+        ))) => true,
+        Press::App(AppPress::Device(p)) => matches!(
+            faraday_device::Msg::from(p.clone()),
+            faraday_device::Msg::Find(SearchPress::Focus)
+        ),
+        _ => false,
     }
 }
 

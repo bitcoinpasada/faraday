@@ -4,7 +4,6 @@ use faraday_kernel::settings::{
 use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::Offered;
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::nav::{Raise, SearchBarModel};
 use faraday_organisms::{
     AppearanceModel, ButtonModel, ChipsModel, ChoiceModel, FieldModel, OptionRow, Segments, Shown,
     Style, TextSizeModel, ThemeChip, TimeZoneKind, TimeZoneModel,
@@ -14,7 +13,6 @@ use faraday_strings::{Strings, fill};
 use faraday_templates::Theme;
 use faraday_templates::menu_page::{Body, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Narrow, Panes, Tile};
-use faraday_templates::screen::BarSearch;
 use faraday_text::Text;
 
 use crate::clock::{self, Focus, Source};
@@ -94,28 +92,11 @@ fn settings_page<'s>(
     view: &View<'s>,
     show: &Show<'s>,
 ) -> MenuPageModel<'s, Press> {
-    let s = show.strings();
-    let find = state.find();
-    let parts: Vec<Part> = if find.as_str().trim().is_empty() {
-        rows::PARTS.to_vec()
-    } else {
-        rows::matching(find.as_str(), s)
-    };
+    let parts: Vec<Part> = rows::PARTS.to_vec();
     let cards: Vec<Content<'s, Press>> = parts
         .into_iter()
         .map(|p| card(state, view, show, p))
         .collect();
-    let search = BarSearch {
-        field: SearchBarModel {
-            typed: Shown::plain(find),
-            hint: Shown::plain(s.home_search_hint),
-            focused: state.finding(),
-            here: Press::Find,
-            clear: (Press::FindClear, Shown::plain(s.vault_search_clear)),
-            raise: Some(Raise::Level),
-        },
-        ways: None,
-    };
     MenuPageModel::new(
         crate::SCROLL,
         2,
@@ -132,7 +113,7 @@ fn settings_page<'s>(
             tile_scroll: crate::TILE_SCROLL,
         },
     )
-    .with_row(Some(search))
+    .with_search(None)
 }
 
 fn card<'s>(state: &State, view: &View<'s>, show: &Show<'s>, p: Part) -> Content<'s, Press> {

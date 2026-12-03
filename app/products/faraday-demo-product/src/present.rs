@@ -59,9 +59,15 @@ pub(crate) fn screen<'s>(
             .into_iter()
             .map(|(anchor, sheet)| (anchor, Over::Online(sheet))),
     );
+    // The menu pages have the one search; Set the time, the vaults and the flows have none.
+    let menu = match shown {
+        Page::Device(page) => page.has_search(),
+        Page::Settings(_) => settings.page() == faraday_settings::Page::Settings,
+        _ => false,
+    };
     Some(ScreenModel {
         page,
-        frame: faraday_online::frame_model(app, view, show, Press::App),
+        frame: faraday_online::frame_model(app, menu, view, show, Press::App),
         body,
         over,
         note: None,

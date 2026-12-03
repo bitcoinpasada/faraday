@@ -7,6 +7,7 @@
 )]
 
 mod asked;
+mod find;
 pub mod frame;
 mod model;
 mod msg;
@@ -25,6 +26,7 @@ use faraday_port::values::Anchor;
 
 pub use asked::{Area, Ask};
 pub use faraday_guide_sheet::GuideSheet;
+pub use find::find_model;
 pub use frame::FailedModel;
 pub use model::{Body, Over};
 pub use msg::{Msg, Out, Press};
@@ -53,6 +55,21 @@ impl Page {
     #[must_use]
     pub fn is_new_key(&self) -> bool {
         matches!(self, Page::Keys(faraday_keys_area::Page::KeyGen))
+    }
+
+    /// Whether the page is a menu page, which has the one search: Home, Tools, Check, Wallets
+    /// start and the wallets page beside it.
+    #[must_use]
+    pub fn has_search(&self) -> bool {
+        matches!(
+            self,
+            Page::Home
+                | Page::Checks(faraday_checks_area::Page::Check)
+                | Page::Wallets(
+                    faraday_wallets_area::Page::WalletsStart | faraday_wallets_area::Page::Wallets
+                )
+                | Page::Tools(faraday_tools_area::Page::Catalog)
+        )
     }
 
     /// The page the Check destination opens.

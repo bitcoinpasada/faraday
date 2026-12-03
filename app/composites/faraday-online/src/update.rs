@@ -71,10 +71,6 @@ impl Feature for Online {
                     faraday_wallets_area::Press::Wallets(faraday_wallets::Press::Open(id)).into(),
                 )))
             }
-            Msg::Find { typed, focused } => {
-                state.set_find(typed, focused);
-                Effects::none()
-            }
             Msg::Press(Press::Back) => back(state, cx),
             Msg::Press(Press::Forward) => {
                 let left = state.parts().2.nav_mut().forward();
@@ -253,7 +249,6 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
         D::Front(sheet) => Route::To(Msg::Front(sheet)),
         D::Away(sheet) => Route::To(Msg::Away(sheet)),
         D::Top(top) => Route::Up(top),
-        D::Search { typed, focused } => Route::To(Msg::Find { typed, focused }),
         // A published sample asked for has no path to the strip's own load: dropped.
         D::Sample(_) => Route::Drop,
         // A flow that ends leaves its page, as Back does.

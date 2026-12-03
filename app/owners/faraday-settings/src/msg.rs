@@ -75,10 +75,6 @@ pub enum Press {
     Zone(i16),
     /// Run the self-test again.
     SelfTest,
-    /// The search field is pressed: the typing goes to it.
-    Find,
-    /// The search field's x.
-    FindClear,
     /// Lock, which asks first where something would be lost: the power feature's (the product
     /// routes it).
     Lock,

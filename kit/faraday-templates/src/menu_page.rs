@@ -107,6 +107,9 @@ pub struct MenuPageModel<'s, A: Pressed> {
     above: Option<Content<'s, A>>,
     /// What a typed search shows in place of the sections.
     results: Option<Results<'s, A>>,
+    /// The page has the one search: its ways (Home's three actions) beside the field, or none.
+    /// The frame fills the field and the results in ([`MenuPageModel::fill_find`]).
+    searching: Option<Option<nav::WaysModel<'s, A>>>,
     /// The open row's details, which stand in the tile's place beside or under This session.
     details: Option<RowDetailsModel<'s, A>>,
     /// Where the page stood, reported as `Laid::Placed`.
@@ -137,6 +140,7 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
             sections,
             above: None,
             results: None,
+            searching: None,
             details: None,
             on_placed: None,
             own: None,
@@ -178,6 +182,14 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
         self
     }
 
+    /// The page has the one search (the frame's words, typed in the bar's field): its row on the
+    /// small panel and its results in the tile are filled in by the frame; `ways` are Home's first
+    /// actions beside the field, none for any other page.
+    pub fn with_search(mut self, ways: Option<nav::WaysModel<'s, A>>) -> Self {
+        self.searching = Some(ways);
+        self
+    }
+
     /// The open row's details, which stand in the tile's place.
     pub fn with_details(mut self, details: RowDetailsModel<'s, A>) -> Self {
         self.details = Some(details);
@@ -195,6 +207,21 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
     /// that and holds no model.
     pub fn fill_session(&mut self, pane: SessionPaneModel<'s, A>) {
         self.session = Some(pane);
+    }
+
+    /// The frame fills the one search into the page that declares it: the field of the small
+    /// panel's row and, while words are typed, the results in the tile in place of the
+    /// sections, in the page's press by `lift`. A page that declared no search takes none.
+    pub fn fill_find<P: Pressed>(
+        &mut self,
+        find: &FindModel<'s, P>,
+        lift: impl Fn(P) -> A + Copy + Send + Sync + 'static,
+    ) {
+        let Some(ways) = self.searching.take() else {
+            return;
+        };
+        self.row = Some(find.bar_search(lift, ways));
+        self.results = find.results(lift);
     }
 
     /// The page's own left pane where its [`Panes`] say `Left::Own`.
@@ -241,7 +268,84 @@ pub type OwnFn<'s, A> = &'s dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 /// as `panes` where the page has none of its own.
 pub struct Results<'s, A> {
     pub sections: Vec<Section<'s, A>>,
-    pub panes: Panes,
+    /// The panes the results stand in; none: the page's own, the tile holding the results.
+    pub panes: Option<Panes>,
+}
+
+/// One thing the one search found: its name, what kind of thing it is, and its press.
+pub struct Found<'s, P> {
+    pub name: Shown<'s>,
+    pub kind: Shown<'s>,
+    pub press: P,
+}
+
+/// The one search, as the frame holds it: the words, whether the typing goes to the field, what
+/// the field presses, and what the words found in the order to list (tools, Settings' cards,
+/// guide words). Generic over the press of the frame, lifted into each page's by the page.
+pub struct FindModel<'s, P> {
+    pub typed: Shown<'s>,
+    pub hint: Shown<'s>,
+    pub focused: bool,
+    /// The press that focuses the field.
+    pub focus: P,
+    /// The press that clears it, and its tooltip.
+    pub clear: (P, Shown<'s>),
+    /// How a key typed in the field becomes a press.
+    pub keys: faraday_atoms::KeyFn<P>,
+    pub found: Vec<Found<'s, P>>,
+    /// The line shown while the words found nothing.
+    pub none: Shown<'s>,
+}
+
+impl<'s, P: Pressed> FindModel<'s, P> {
+    /// The field with Home's first actions beside it, in the press `lift` gives: the bar's on the
+    /// wide layout, the page's row on the small panel.
+    pub fn bar_search<A: Pressed>(
+        &self,
+        lift: impl Fn(P) -> A + Copy + Send + Sync + 'static,
+        ways: Option<nav::WaysModel<'s, A>>,
+    ) -> BarSearch<'s, A> {
+        BarSearch {
+            field: nav::SearchBarModel {
+                typed: self.typed.clone(),
+                hint: self.hint.clone(),
+                focused: self.focused,
+                here: lift(self.focus.clone()),
+                clear: (lift(self.clear.0.clone()), self.clear.1.clone()),
+                raise: Some(nav::Raise::Level),
+                keys: self.keys.lifted(lift),
+            },
+            ways,
+        }
+    }
+
+    /// What the words found as the tile's results, or none while nothing is typed.
+    fn results<A: Pressed>(&self, lift: impl Fn(P) -> A + Copy + Send + Sync + 'static) -> Option<Results<'s, A>> {
+        if self.typed.as_str().trim().is_empty() {
+            return None;
+        }
+        let body = if self.found.is_empty() {
+            Body::Block(Content(vec![content::Block::Heading(self.none.clone())]))
+        } else {
+            Body::Tiles(
+                self.found
+                    .iter()
+                    .map(|f| Face {
+                        mark: Mark::None,
+                        name: f.name.clone(),
+                        line: f.kind.clone(),
+                        warn: false,
+                        tags: Vec::new(),
+                        offered: Offered::Yes(lift(f.press.clone())),
+                    })
+                    .collect(),
+            )
+        };
+        Some(Results {
+            sections: vec![Section { label: None, body }],
+            panes: None,
+        })
+    }
 }
 
 /// Whether the page down to the search bar stays still while a search is typed, only the results
@@ -720,7 +824,11 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
     let compact = ui.compact;
     let (x, width) = page_span(compact, 0.0, cw);
     let row = m.row.as_ref().filter(|_| compact);
-    let panes = m.results.as_ref().map_or(&m.panes, |r| &r.panes);
+    let panes = m
+        .results
+        .as_ref()
+        .and_then(|r| r.panes.as_ref())
+        .unwrap_or(&m.panes);
     let panes = (!compact).then_some(panes);
     let all: &[Section<'_, A>] = m.results.as_ref().map_or(&m.sections, |r| &r.sections);
     let above_h = match (&m.above, panes) {
@@ -962,7 +1070,7 @@ mod tests {
                 label: None,
                 body: Body::Tiles(vec![face("Result", 2)]),
             }],
-            panes: test_panes(),
+            panes: Some(test_panes()),
         });
         let presses = presses_of(&m);
         assert!(presses.contains(&2));
@@ -1052,6 +1160,7 @@ mod tests {
                     here: P(50),
                     clear: (P(51), Shown::plain("Clear")),
                     raise: None,
+                    keys: faraday_atoms::KeyFn::root(),
                 },
                 ways: None,
             });

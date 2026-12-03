@@ -1,11 +1,10 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded, wired};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::nav::{Raise, SearchBarModel, WaysModel};
+use faraday_organisms::nav::{Raise, WaysModel};
 use faraday_organisms::{ButtonModel, Icon, Offered, Shown, Style};
 use faraday_present::{Present, offer};
 use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Narrow, Panes, Tile};
-use faraday_templates::screen::BarSearch;
 
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -32,23 +31,7 @@ impl Present for Home {
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
         let small = small_panel(&view.facts.display);
-        // The Pi's Home has no search field: its head, lead, places and Scan are all there is
-        // (`main`'s Pi menu model); the wide Home's search is the bar's.
-        let row = (!small).then(|| BarSearch {
-            field: SearchBarModel {
-                typed: Shown::plain(state.find()),
-                hint: Shown::plain(s.home_search_hint),
-                focused: state.focused(),
-                here: Press::Focus,
-                clear: (Press::Clear, Shown::plain(s.vault_search_clear)),
-                raise: Some(Raise::Level),
-            },
-            ways: Some(ways(state, view, s)),
-        });
-        let typed = !state.typed().trim().is_empty();
-        let (above, sections) = if typed {
-            (None, found(state, view, show))
-        } else if small {
+        let (above, sections) = if small {
             // The Pi's lead falls back to Make a new wallet, the last job.
             let mut waiting = jobs(view, s);
             waiting.push(make(s));
@@ -73,7 +56,10 @@ impl Present for Home {
                     tile_scroll: TILE_SCROLL,
                 },
             )
-            .with_row(row)
+            // The Pi's Home has no search field: its head, lead, places and Scan are all there is
+            // (`main`'s Pi menu model); the others' search is the frame's, with the three first
+            // actions beside it.
+            .with_search((!small).then(|| ways(state, view, s)))
             .with_above(above),
         }
     }
@@ -209,37 +195,3 @@ fn places<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<'s
     }]
 }
 
-/// The guide words the typed words found, each a row whose press opens the guide at it, or the
-/// line saying nothing matched.
-fn found<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<'s, Press>> {
-    let s = show.strings();
-    let glossary = faraday_guide::glossary();
-    let rows: Vec<_> = state
-        .found()
-        .iter()
-        .filter_map(|&at| {
-            let word = glossary.get(usize::try_from(at).ok()?)?;
-            Some(faraday_organisms::RowModel {
-                headline: Shown::plain(word.word),
-                supporting: Shown::plain(""),
-                trailing: None,
-                offered: gate(state, view, Press::Word(at)),
-                chosen: false,
-                whole: false,
-                chevron: true,
-            })
-        })
-        .collect();
-    let blocks = if rows.is_empty() {
-        vec![Block::Heading(Shown::plain(s.catalog_no_tool_matches))]
-    } else {
-        vec![
-            Block::Heading(Shown::plain(s.guide_words_found)),
-            Block::Rows(rows),
-        ]
-    };
-    vec![Section {
-        label: None,
-        body: Body::Block(Content(blocks)),
-    }]
-}

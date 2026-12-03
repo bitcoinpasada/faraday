@@ -47,6 +47,7 @@ impl Feature for Device {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Home(m) => route::<Home>(&mut state.home, m, cx).lift(Msg::Home, home_out),
+            Msg::Find(p) => crate::find::pressed(state, p),
             Msg::Power(m) => {
                 let covered = lock_up(state);
                 let fx = route::<Power>(&mut state.power, m, cx).lift(Msg::Power, power_out);
@@ -442,10 +443,6 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
             Page::Wallets(faraday_wallets_area::Page::SpendBackup),
         )),
         H::SpendBackup => Route::Drop,
-        H::GuideWord(i) => Route::To(Msg::Guide(faraday_guide_sheet::Msg::OpenWord(
-            home_place(),
-            i,
-        ))),
         H::Guide => Route::To(Msg::Guide(faraday_guide_sheet::Msg::Open(home_place()))),
         // The Spend flow has no way in for a PSBT yet (its Open line), so the lead's press shows
         // the Spend page and the file's handle goes no further; an unfinished backup is opened by
@@ -460,14 +457,13 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
             faraday_home::Place::Vaults => Route::Up(Out::Vaults),
             faraday_home::Place::Settings => Route::Up(Out::Settings),
         },
-        H::Search { typed, focused } => Route::Up(Out::Search { typed, focused }),
     }
 }
 
 /// Where the guide opens from Home: the Home page's section, in a window this composite knows
 /// nothing of. The window's class and what the page leaves free are the root's: its follow
 /// message carries them, and the guide becomes the pane then where the window holds one.
-fn home_place() -> faraday_guide_sheet::Place {
+pub(crate) fn home_place() -> faraday_guide_sheet::Place {
     faraday_guide_sheet::Place {
         key: faraday_text::Text::of("home"),
         how_screen: None,
@@ -569,8 +565,7 @@ pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
 }
 
 /// What the tools area asks of the composite: its page, ending and sample go up, a scan or a
-/// reveal goes to the scan feature or the device check, Wallets is shown, the search words go to
-/// the bar, and a tool of another area opens that area's page.
+/// reveal goes to the scan feature or the device check, Wallets is shown, and a tool of another area opens that area's page.
 pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
     use faraday_tools_area::Out as T;
     match out {
@@ -581,7 +576,6 @@ pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
         T::Sample(sample) => Route::Up(Out::Sample(sample)),
         T::Go(tool) => go(tool),
         T::ShowWallets => Route::Up(Out::Open(Page::WALLETS)),
-        T::Search { typed, focused } => Route::Up(Out::Search { typed, focused }),
     }
 }
 

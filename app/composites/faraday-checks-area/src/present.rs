@@ -75,7 +75,8 @@ fn check<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
                 narrow: Narrow::OneColumn,
                 tile_scroll: TILE_SCROLL,
             },
-        ),
+        )
+        .with_search(None),
     }
 }
 

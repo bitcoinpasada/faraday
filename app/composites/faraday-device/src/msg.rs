@@ -1,5 +1,5 @@
 use faraday_kernel::{Ending, FrameSheet, Message, SampleAsk, Top};
-use faraday_present::Pressed;
+use faraday_present::{Pressed, SearchPress};
 use faraday_text::secret::SecretText;
 
 use crate::{Area, Ask, Page};
@@ -7,6 +7,8 @@ use crate::{Area, Ask, Page};
 #[derive(Message)]
 pub enum Msg {
     Home(faraday_home::Msg),
+    /// The one search: a press on its field or one of its results, from any menu page.
+    Find(SearchPress),
     Power(faraday_power::Msg),
     Devices(faraday_devices::Msg),
     Scan(faraday_scan::Msg),
@@ -122,10 +124,28 @@ impl Msg {
     }
 }
 
+/// The press of the one search a menu page carries in its own (the frame fills the search into
+/// every one): the pages answer none, the composite holds the words.
+fn search_of(press: &Press) -> Option<SearchPress> {
+    use faraday_present::SessionPress::Search;
+    match press {
+        Press::Home(faraday_home::Press::Session(Search(p)))
+        | Press::Tools(faraday_tools_area::Press::Session(Search(p)))
+        | Press::Checks(faraday_checks_area::Press::Session(Search(p)))
+        => Some(p.clone()),
+        Press::Wallets(p) => p.search().cloned(),
+        _ => None,
+    }
+}
+
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
+        if let Some(p) = search_of(&press) {
+            return Msg::Find(p);
+        }
         match press {
             Press::Home(p) => Msg::Home(p.into()),
+            Press::Find(p) => Msg::Find(p),
             Press::Power(p) => Msg::Power(p.into()),
             Press::Devices(p) => Msg::Devices(p.into()),
             Press::Scan(p) => Msg::Scan(p.into()),
@@ -162,17 +182,14 @@ pub enum Out {
     Sample(SampleAsk),
     /// A lock, an end, a broadcast.
     Top(Top),
-    /// Home's search field changed: the words typed and whether the typing goes to it.
-    Search {
-        typed: faraday_text::Text,
-        focused: bool,
-    },
 }
 
 /// What a press on a child's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
     Home(faraday_home::Press),
+    /// The one search's field or a result, drawn in the bar.
+    Find(SearchPress),
     Power(faraday_power::Press),
     Devices(faraday_devices::Press),
     Scan(faraday_scan::Press),

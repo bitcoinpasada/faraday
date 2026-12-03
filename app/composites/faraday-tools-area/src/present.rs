@@ -1,17 +1,14 @@
 use faraday_calculators::Calculators;
 use faraday_kernel::{Line, Refused, Show, Tool, View, Worded};
 use faraday_lightning::Lightning;
-use faraday_organisms::content::{Block, Content};
-use faraday_organisms::nav::{Raise, SearchBarModel};
 use faraday_organisms::{Offered, Shown};
 use faraday_ots_check::OtsCheck;
 use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_templates::menu_page::{Body as Sections, Face, Mark, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Narrow, Panes, Tile};
-use faraday_templates::screen::BarSearch;
 
-use crate::catalog::{drawn, found, groups, tile};
+use crate::catalog::{drawn, groups, tile};
 use crate::needs::{Need, need};
 use crate::{Body, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, TILE_SCROLL, Tools};
 
@@ -66,25 +63,14 @@ fn face<'s>(state: &State, view: &View<'s>, show: &Show<'s>, tool: Tool) -> Face
     }
 }
 
-/// Every tile by group, or the tiles Find a tool found by group; the line saying nothing matched
-/// where it found none.
+/// Every tile by group; the one search's results replace them while words are typed.
 fn sections<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<'s, Press>> {
     let s = show.strings();
-    let typed = !state.find().as_str().trim().is_empty();
-    let hits = found(s, state.find().as_str());
-    if typed && hits.is_empty() {
-        return vec![Section {
-            label: None,
-            body: Sections::Block(Content(vec![Block::Heading(Shown::plain(
-                s.catalog_no_tool_matches,
-            ))])),
-        }];
-    }
     groups(s)
         .into_iter()
         .filter_map(|group| {
             let faces: Vec<_> = drawn()
-                .filter(|&t| tile(s, t).group == group && (!typed || hits.contains(&t)))
+                .filter(|&t| tile(s, t).group == group)
                 .map(|t| face(state, view, show, t))
                 .collect();
             (!faces.is_empty()).then(|| Section {
@@ -96,9 +82,8 @@ fn sections<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<
 }
 
 impl Tools {
-    /// The Tools page: every flow by group on the menu page, Find a tool in the bar over it.
+    /// The Tools page: every flow by group on the menu page, the one search over it.
     fn catalog<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
-        let s = show.strings();
         Model {
             page: MenuPageModel::new(
                 SCROLL,
@@ -113,17 +98,7 @@ impl Tools {
                     tile_scroll: TILE_SCROLL,
                 },
             )
-            .with_row(Some(BarSearch {
-                field: SearchBarModel {
-                    typed: Shown::plain(state.find()),
-                    hint: Shown::plain(s.home_search_hint),
-                    focused: state.focused(),
-                    here: Press::Focus,
-                    clear: (Press::Clear, Shown::plain(s.vault_search_clear)),
-                    raise: Some(Raise::Level),
-                },
-                ways: None,
-            })),
+            .with_search(None),
         }
     }
 }

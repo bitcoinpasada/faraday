@@ -75,6 +75,10 @@ impl Root for Device {
             Press::Settings(faraday_settings::Press::PowerAsk) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::Show(faraday_power::Which::Power)),
             )),
+            // The one search's field and results, drawn on Settings' page, are the frame's.
+            Press::Settings(faraday_settings::Press::Session(
+                faraday_present::SessionPress::Search(p),
+            )) => Addr::App(Msg::Device(faraday_device::Msg::Find(p))),
             Press::Settings(p) => Addr::Settings(p.into()),
             Press::Session(p) => Addr::Session(p.into()),
             Press::Vaults(p) => Addr::Vaults(p.into()),
@@ -84,15 +88,26 @@ impl Root for Device {
 
     fn input(&self, tops: &Tops<'_, Self>, input: &Input) -> Option<Addr<Self>> {
         let app = tops.app()?;
-        let home_shown = app.frame().sheets().is_empty()
-            && app.frame().nav().shown() == Page::Device(faraday_device::Page::Home);
         let vaults_shown =
             app.frame().sheets().is_empty() && matches!(app.frame().nav().shown(), Page::Vaults(_));
         let device_page = match app.frame().nav().shown() {
             Page::Device(page) if app.frame().sheets().is_empty() => Some(page),
             _ => None,
         };
-        let home = |m| Addr::App(Msg::Device(faraday_device::Msg::Home(m)));
+        let search_shown = app.frame().sheets().is_empty()
+            && match app.frame().nav().shown() {
+                Page::Device(page) => page.has_search(),
+                Page::Settings(_) => tops.settings().page() == faraday_settings::Page::Settings,
+                _ => false,
+            };
+        let search = |key| {
+            Addr::App(Msg::Device(faraday_device::Msg::Find(
+                faraday_present::SearchPress::Key(faraday_port::values::Typed {
+                    key,
+                    by: faraday_port::event::KeyBy::Hardware,
+                }),
+            )))
+        };
         // The idle warning takes the next key and puts itself away, and the key does nothing
         // else (06 gates table; `main`'s `put_away_idle_warning`).
         if warning_takes(app.frame().sheets().first(), input) {
@@ -136,9 +151,10 @@ impl Root for Device {
             Input::Key(k @ (Key::Backspace | Key::Enter)) if vaults_shown => {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(*k)))
             }
-            // Typing on Home goes to the bar's search (06 §4.3).
-            Input::Key(Key::Char(c)) if home_shown => Some(home(faraday_home::Msg::Typed(*c))),
-            Input::Key(Key::Backspace) if home_shown => Some(home(faraday_home::Msg::Erase)),
+            // Typing on a menu page goes to the one search (06 §4.3) before the field was
+            // pressed; once it is focused the field's own route takes the keys.
+            Input::Key(Key::Char(c)) if search_shown => Some(search(Key::Char(*c))),
+            Input::Key(Key::Backspace) if search_shown => Some(search(Key::Backspace)),
             // Typing on a page of the device app goes to the feature whose field it holds.
             // Tab and Shift-Tab stay with the focus ring; Enter goes only where the feature
             // uses it (Vanity's Start, Child keys' and New key's Next).
@@ -287,6 +303,10 @@ impl Root for Device {
             .into_pane();
             screen.body.fill_session(pane);
         }
+        // The page declares its search; the frame fills it with the one search's words.
+        screen
+            .body
+            .fill_find(&faraday_device::find_model(app.device(), show));
         faraday_present::draw(&screen, ui);
     }
 }

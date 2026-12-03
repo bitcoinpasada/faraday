@@ -48,11 +48,6 @@ pub struct State {
     /// Set the time's fields and zone list.
     #[lock(public)]
     form: Form,
-    /// The words typed in Settings' search, and whether the typing goes to it.
-    #[lock(public)]
-    find: Text,
-    #[lock(public)]
-    finding: bool,
 }
 
 impl State {
@@ -76,8 +71,6 @@ impl State {
             pending: false,
             page: Page::Settings,
             form: Form::default(),
-            find: Text::default(),
-            finding: false,
         }
     }
 
@@ -118,31 +111,6 @@ impl State {
 
     pub(crate) fn form_mut(&mut self) -> &mut Form {
         &mut self.form
-    }
-
-    /// The words typed in the search.
-    pub(crate) fn find(&self) -> &Text {
-        &self.find
-    }
-
-    pub(crate) fn finding(&self) -> bool {
-        self.finding
-    }
-
-    pub(crate) fn focus_find(&mut self, on: bool) {
-        self.finding = on;
-    }
-
-    pub(crate) fn type_find(&mut self, c: char) {
-        self.find.push(c);
-    }
-
-    pub(crate) fn erase_find(&mut self) {
-        self.find.pop();
-    }
-
-    pub(crate) fn clear_find(&mut self) {
-        self.find.clear();
     }
 
     pub(crate) fn settings(&self) -> &Settings {

@@ -19,6 +19,8 @@ faraday-devices = { path = "../../features/faraday-devices" }
 faraday-scan = { path = "../../features/faraday-scan" }
 faraday-secrets = { path = "../../parts/faraday-secrets" }
 faraday-guide-sheet = { path = "../../features/faraday-guide-sheet" }
+faraday-settings = { path = "../../owners/faraday-settings" }
+faraday-guide = { path = "../../../core/faraday-guide" }
 faraday-keys-area = { path = "../faraday-keys-area" }
 faraday-wallets-area = { path = "../faraday-wallets-area" }
 faraday-signing-area = { path = "../faraday-signing-area" }

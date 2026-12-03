@@ -45,6 +45,13 @@ pub struct State {
     /// The reveal and the scan an area asked, waiting for their answers.
     #[lock(kept)]
     pub(crate) waiting: crate::asked::Waiting,
+    /// The words typed in the one search, which every menu page shows the results of: not
+    /// secret, so a lock leaves them.
+    #[lock(public)]
+    pub(crate) find: faraday_text::Text,
+    /// The typing goes to the one search's field.
+    #[lock(public)]
+    pub(crate) find_focused: bool,
 }
 
 impl State {
@@ -70,6 +77,8 @@ impl State {
             secrets: faraday_secrets::State::new(),
             recording: crate::recording::Recording::Nothing,
             waiting: crate::asked::Waiting::default(),
+            find: faraday_text::Text::default(),
+            find_focused: false,
         };
         let effects = home_fx
             .lift(Msg::Home, crate::update::home_out)

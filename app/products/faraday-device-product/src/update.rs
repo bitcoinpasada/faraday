@@ -52,10 +52,6 @@ impl Feature for App {
                     _ => fx,
                 }
             }
-            Msg::Find { typed, focused } => {
-                state.set_find(typed, focused);
-                Effects::none()
-            }
             Msg::Press(AppPress::Back) => back(state, cx),
             Msg::Press(AppPress::Forward) => {
                 let left = state.parts().1.nav_mut().forward();
@@ -247,7 +243,6 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
         Out::Front(sheet) => Route::To(Msg::Front(sheet)),
         Out::Away(sheet) => Route::To(Msg::Away(sheet)),
         Out::Top(top) => Route::Up(top),
-        Out::Search { typed, focused } => Route::To(Msg::Find { typed, focused }),
         // The device app has no Practice and no strip: a sample asked for is dropped (09 §2.1).
         Out::Sample(_) => Route::Drop,
         // A flow that ends leaves its page, as Back does.

@@ -266,7 +266,7 @@ pub fn page<'s>(
             }
         }
         Model {
-            page: MenuPageModel::new(SCROLL, usize::MAX, sections, panes()),
+            page: MenuPageModel::new(SCROLL, usize::MAX, sections, panes()).with_search(None),
         }
     }
 }

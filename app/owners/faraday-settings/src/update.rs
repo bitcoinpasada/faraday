@@ -258,14 +258,6 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
         }
         Press::SelfTest => Effects::none().out(Out::SelfTest),
-        Press::Find => {
-            state.focus_find(true);
-            Effects::none()
-        }
-        Press::FindClear => {
-            state.clear_find();
-            Effects::none()
-        }
         // The power feature's: the product routes these presses there.
         Press::Lock | Press::PowerAsk => Effects::none(),
     }
@@ -308,15 +300,7 @@ fn set(state: &mut State, view: &View<'_>) -> Effects<Msg, Out> {
 /// A key typed on Set the time.
 fn key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if state.page() == settings::Page::Settings {
-        // The search takes what is typed while it is focused.
-        if state.finding() {
-            match key {
-                Key::Char(c) => state.type_find(c),
-                Key::Erase => state.erase_find(),
-                Key::Escape => state.focus_find(false),
-                _ => {}
-            }
-        }
+        // Settings' page takes no key: the one search is the frame's.
         return Effects::none();
     }
     match state.form_mut().key(key) {
