@@ -3166,27 +3166,45 @@ fn both_keyboards_type_into_one_field_when_the_ring_s_is_out_of_view() {
     let first = seed_press(|p| matches!(p, SeedOwn::Pass(Pass::Box(Which::First))));
     let again = seed_press(|p| matches!(p, SeedOwn::Pass(Pass::Box(Which::Again))));
     let eye = seed_press(|p| matches!(p, SeedOwn::Pass(Pass::Eye)));
-    // A short window, so the pair and the keyboard do not fit and the page scrolls: "ab" in the
-    // first box and "pw" in the repeat (each its own text, so which box took a key shows), the
-    // repeat box drawn focused, then Shift+Tab past the eye puts the ring on the first.
+    // A short window, so the pair, the Continue pinned under it and the keyboard do not fit and
+    // the page scrolls: "ab" in the first box and "pw" in the repeat (each its own text, so which
+    // box took a key shows), the repeat box drawn focused, then Shift+Tab past the eye puts the
+    // ring on the first. The wheel turns over the first box as first drawn: on the page, above
+    // the pinned Continue and the keyboard.
     let mut run = at_seed_pass_on(Run::start_at(640, 400, 286));
     keys_of(&mut run, "ab");
-    run.bring_where(&again);
-    run.rest();
-    keys_of(&mut run, "pw");
-    key(&mut run, Key::BackTab);
-    key(&mut run, Key::BackTab);
-    // The page moved until the first box, the ring's, has no hit.
+    let at = {
+        let r = run
+            .runtime
+            .hits()
+            .iter()
+            .find(|h| first(&h.press))
+            .map(|h| h.rect)
+            .expect("the first box is drawn");
+        faraday_port::values::Point {
+            x: r.x + r.w / 2,
+            y: r.y + r.h / 2,
+        }
+    };
     let wheel = |run: &mut Run, dy: i16| {
-        run.input(Input::Wheel {
-            at: faraday_port::values::Point { x: 240, y: 200 },
-            dy,
-        });
+        run.input(Input::Wheel { at, dy });
         for _ in 0..4 {
             run.fixtures.advance(100);
             run.settle();
         }
     };
+    for _ in 0..30 {
+        if run.draws_where(&again) {
+            break;
+        }
+        wheel(&mut run, 40);
+    }
+    run.touch_where(&again);
+    run.rest();
+    keys_of(&mut run, "pw");
+    key(&mut run, Key::BackTab);
+    key(&mut run, Key::BackTab);
+    // The page moved until the first box, the ring's, has no hit.
     for _ in 0..30 {
         if !run.draws_where(&first) {
             break;

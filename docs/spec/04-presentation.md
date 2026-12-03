@@ -261,6 +261,9 @@ where
     /// The word on the container's Continue: Continue, or the step's own word where the
     /// specification names one (F338).
     fn onward_label(&self, at: Self::Step, view: &View<'_>, show: &Show<'_>) -> &'static str;
+    /// The Continue's words where they carry a value (Vanity's "Search for {prefix}"); the
+    /// step's `onward_label` stands where this says none, the default.
+    fn onward_text(&self, at: Self::Step, view: &View<'_>, show: &Show<'_>) -> Option<Text> { None }
     /// What stands under Your choices and the foot pinned in the pane (FLOW-CONTAINER §1 on main).
     fn under<'s>(&'s self, view: &View<'s>, show: &Show<'s>)
         -> Option<Content<'s, CardPress<Self::Step, <Self as ShowFlow>::Press>>> { None }
@@ -302,7 +305,7 @@ Cancel while a step runs, 03 A29) is never drawn live:
 | `width` | `width(at())`, the kernel's `Width` mapped to the template's |
 | `step` | `at()` and its place in `steps()`: the anchor of the fade through (§8) |
 | `words` | the wording's "Your choices", Back and Cancel |
-| `forward` | the step's Continue, drawn by the container (F338): `StepFlow::onward` says `Hidden` (a step of one choice moves on by itself, F103), `Ready` or `Refused` (a step of several values, or a press that is itself the act), worded by `ShowFlow::onward_label` (Continue unless the step has its own word); its `Offered` is that of `FlowMsg::Forward`. A feature's card draws none and names no `FlowPress::Forward` (A42) |
+| `forward` | the step's Continue, drawn by the container (F338): `StepFlow::onward` says `Hidden` (a step of one choice moves on by itself, F103), `Ready` or `Refused` (a step of several values, or a press that is itself the act), worded by `ShowFlow::onward_label` (Continue unless the step has its own word) or, where the words carry a value, `ShowFlow::onward_text`; its `Offered` is that of `FlowMsg::Forward`. A feature's card draws none and names no `FlowPress::Forward` (A42) |
 
 The template's model, in `faraday-templates`' `flow` module:
 

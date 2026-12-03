@@ -41,6 +41,9 @@
 # by the recipes that build the shipped ones (faraday/tools/binary-crate.py,
 # F325 point 3).
 #
+# An eighth: faraday-present's `test-support` feature, which gives a flow's
+# tests the container's Continue to press, is on in no shipped binary.
+#
 # Every `cargo tree` here runs with --locked and fails the lint with its own
 # error when it fails; a tree that prints nothing fails too, since each one
 # asked for holds at least the package named. A renamed package therefore
@@ -148,6 +151,15 @@ fi
 tree "faraday-crypto" -e features,normal "${shipped[@]}" -i faraday-crypto
 if grep -q 'faraday-crypto feature "unchecked"' <<< "$out"; then
     echo "lint-keys-tests: a shipped binary enables faraday-crypto's unchecked feature"
+    echo "$out"
+    exit 1
+fi
+# faraday-present's `test-support` feature, which gives a flow's tests the
+# container's drawn Continue to press, is turned on only by
+# dev-dependencies: on in no shipped binary.
+tree "faraday-present" -e features,normal "${shipped[@]}" -i faraday-present
+if grep -q 'faraday-present feature "test-support"' <<< "$out"; then
+    echo "lint-keys-tests: a shipped binary enables faraday-present's test-support feature"
     echo "$out"
     exit 1
 fi

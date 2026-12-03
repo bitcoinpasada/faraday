@@ -496,47 +496,85 @@ fn drawn_continue(f: &MakeWallet, tv: &TestView, s: &Session) -> Option<(String,
     })
 }
 
+/// The press of the Continue the flow container draws on the open step, where it is live.
+fn live_continue(f: &MakeWallet, tv: &TestView, s: &Session) -> Option<FlowPress<Step, Press>> {
+    let c = cx(tv, s);
+    faraday_app_test::with_show(|show| {
+        faraday_present::onward_button(f, &c.view, show).and_then(|b| match b.offered {
+            faraday_organisms::Offered::Yes(p) => Some(p),
+            _ => None,
+        })
+    })
+}
+
 /// Invariant: A multisig is walked to its end by what the screen draws: Kind draws no Continue, Quorum a live one, Keys a refused one until the slots are filled by drawn key rows and a live "Make the wallet" after, and Check a live one only once the wallet is made.
 /// Regression: Keys and Check never declared a Continue, or Keys' Continue was live with a slot empty, so a new wallet could not be finished by touch or was offered when it would be refused.
 /// Owner: app
 #[test]
 fn a_multisig_is_walked_by_what_the_container_draws() {
+    use faraday_kernel::{Carried, Feature, route};
     let (tv, s) = (view(), Session::of(&[0, 1]));
     let c = cx(&tv, &s);
-    let mut f = MakeWallet::new();
-    assert_eq!(drawn_continue(&f, &tv, &s), None, "Kind: a choice moves on");
-    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
-    assert_eq!(f.at, Step::Quorum);
-    let (label, state) = drawn_continue(&f, &tv, &s).expect("Quorum draws Continue");
+    // The flow as the runner holds it: every press, the drawn Continue's too, goes through it.
+    let mut flow = <MakeWallet as Feature>::start(&mut Carried::empty(), &c).0;
+    let tap = |flow: &mut faraday_kernel::Flow<MakeWallet>, p: Press| {
+        assert!(
+            StepFlow::refuses(flow.inner(), &Own::from(p.clone()), &c.view).is_none(),
+            "the flow offers this press"
+        );
+        seen(route::<MakeWallet>(flow, FlowMsg::Own(Own::from(p)), &c))
+    };
+    let tap_continue = |flow: &mut faraday_kernel::Flow<MakeWallet>| {
+        let press = live_continue(flow.inner(), &tv, &s).expect("a live Continue is drawn");
+        seen(route::<MakeWallet>(flow, press.into(), &c))
+    };
+    assert_eq!(
+        drawn_continue(flow.inner(), &tv, &s),
+        None,
+        "Kind: a choice moves on"
+    );
+    let _ = tap(&mut flow, Press::Kind(NewKind::Multi.index()));
+    assert_eq!(flow.inner().at, Step::Quorum);
+    let (label, state) = drawn_continue(flow.inner(), &tv, &s).expect("Quorum draws Continue");
     assert_eq!(
         (label.as_str(), state),
         (faraday_strings::EN.create_continue, "live")
     );
-    let _ = press(&mut f, &c, Press::N(-1));
-    let _ = forward(&mut f, &c).expect("Quorum's Continue");
-    assert_eq!(f.at, Step::Keys);
+    let _ = tap(&mut flow, Press::N(-1));
+    let _ = tap_continue(&mut flow);
+    assert_eq!(flow.inner().at, Step::Keys);
     let make = faraday_strings::EN.create_make_the_wallet;
-    assert_eq!(drawn_continue(&f, &tv, &s), Some((make.into(), "refused")));
+    assert_eq!(
+        drawn_continue(flow.inner(), &tv, &s),
+        Some((make.into(), "refused"))
+    );
     for key in 0..2 {
-        let (row, _) = drawn_keys(&f, &tv, &s)
+        let (row, _) = drawn_keys(flow.inner(), &tv, &s)
             .into_iter()
             .find(|(p, _)| matches!(p, Press::SlotHere(_, fp) if *fp == s.fp(key)))
             .expect("the key's row is drawn");
-        let _ = press(&mut f, &c, row);
+        let _ = tap(&mut flow, row);
     }
-    assert_eq!(drawn_continue(&f, &tv, &s), Some((make.into(), "live")));
-    let mut fx = forward(&mut f, &c).expect("Keys' Continue makes the wallet");
-    assert_eq!(f.at, Step::Keys, "the make waits for the session");
-    let _ = answer(
-        &mut f,
-        &c,
-        &mut fx,
-        session_done(Done::AddWallet(Ok(WalletId::minted(0)))),
-        |_| {},
+    assert_eq!(
+        drawn_continue(flow.inner(), &tv, &s),
+        Some((make.into(), "live"))
     );
-    assert_eq!(f.at, Step::Check);
+    let mut fx = tap_continue(&mut flow);
+    assert!(flow.refused().is_none(), "Keys' Continue makes the wallet");
+    assert_eq!(
+        flow.inner().at,
+        Step::Keys,
+        "the make waits for the session"
+    );
+    let (_, reply) = changed(fx.changes.remove(0));
+    let (msg, _) = reply(session_done(Done::AddWallet(Ok(WalletId::minted(0)))));
+    let _ = seen(route::<MakeWallet>(&mut flow, msg, &c));
+    assert_eq!(flow.inner().at, Step::Check);
     let matches = faraday_strings::EN.create_it_matches;
-    assert_eq!(drawn_continue(&f, &tv, &s), Some((matches.into(), "live")));
+    assert_eq!(
+        drawn_continue(flow.inner(), &tv, &s),
+        Some((matches.into(), "live"))
+    );
 }
 
 /// Invariant: Keys' Continue is refused, as drawn, for the checks that cost nothing (an empty slot, a slot left for later) and live once every slot is filled.
