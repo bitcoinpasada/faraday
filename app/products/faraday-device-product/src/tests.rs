@@ -1350,6 +1350,7 @@ fn cancel_in_new_key_with_entries_typed_names_the_loss() {
     use faraday_keygen::Press as P;
     use faraday_present::FlowPress;
     let mut run = with_the_key_loaded();
+    run.watch_text();
     open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
     run.touch_where(keys_press(|k| {
         matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Start(0))))
