@@ -343,7 +343,9 @@ signers count).
 
 `StepFlow::onward` is required of every flow (no default), computed from the check `forward`
 makes. A Continue the step refuses is drawn refused; pressing it reaches `forward`, and the reason
-it returns fills the foot, drawn by the container. `FlowPress::Forward` holds a `Seal` only the
+it returns fills the foot, drawn by the container; the reason of any other press of the step
+that `route` refuses stands in the same place until the next press (spec 04 §12.6.2).
+`FlowPress::Forward` holds a `Seal` only the
 container makes, so a card cannot place one. Krux code and Silent payments declare their steps
 (Read and Contents Continue, Make the code, Done on the code; a key, Continue, Continue, Done), and
 a one-choice step (Child keys' Key, Convert's From) draws none.

@@ -1042,7 +1042,7 @@ fn type_the_words_waits_until_keys_may_load() {
     assert_eq!(words, Some(false));
     let refused = press(&mut flow, &blocked, "Type the words you have");
     assert!(refused.outs.is_empty());
-    assert_eq!(refused.notes.len(), 1);
+    assert_eq!(refused.refused.len(), 1);
     let free = TestView::device().with_selftest_passed();
     let mut flow = started(&free);
     let _ = press(&mut flow, &free, "Start");
@@ -1347,7 +1347,7 @@ fn copy_files_from_a_stick_waits_for_a_stick_and_for_a_lock() {
     );
     assert!(!d.iter().any(|d| d.0 == "Lock"));
     let refused = press(&mut flow, &none, COPY_FILES);
-    assert!(refused.outs.is_empty() && refused.notes.len() == 1);
+    assert!(refused.outs.is_empty() && refused.refused.len() == 1);
 
     let held = TestView::device()
         .with_sticks(vec![stick()])
@@ -1361,7 +1361,7 @@ fn copy_files_from_a_stick_waits_for_a_stick_and_for_a_lock() {
     );
     assert!(d.iter().any(|d| d.0 == "Lock"));
     let refused = press(&mut flow, &held, COPY_FILES);
-    assert!(refused.outs.is_empty() && refused.notes.len() == 1);
+    assert!(refused.outs.is_empty() && refused.refused.len() == 1);
     let lock = press(&mut flow, &held, "Lock");
     assert!(matches!(lock.outs.as_slice(), [Out::Ask(Ask::Lock)]));
 
@@ -1408,7 +1408,7 @@ fn copy_files_from_a_stick_waits_for_a_lock_with_a_vault_open() {
     );
     assert!(d.iter().any(|d| d.0 == "Lock"));
     let refused = press(&mut flow, &open, COPY_FILES);
-    assert!(refused.outs.is_empty() && refused.notes.len() == 1);
+    assert!(refused.outs.is_empty() && refused.refused.len() == 1);
 }
 
 /// Invariant: Storage the kernel shows attached but the disk process has not listed is no stick in: Copy files in from a stick is refused as with none, with no Lock beside it though a secret is held, and asks for nothing.
@@ -1430,7 +1430,7 @@ fn copy_files_from_a_stick_is_refused_as_none_while_it_is_attached_but_not_liste
         );
         assert!(!d.iter().any(|d| d.0 == "Lock"));
         let refused = press(&mut flow, &tv, COPY_FILES);
-        assert!(refused.outs.is_empty() && refused.notes.len() == 1);
+        assert!(refused.outs.is_empty() && refused.refused.len() == 1);
     }
 }
 
@@ -1452,7 +1452,7 @@ fn bring_copies_from_a_stick_only_with_a_stick_in_and_nothing_held() {
         let copy = d.iter().find(|d| d.0 == COPY_FILES).map(|d| d.2);
         let lock = d.iter().any(|d| d.0 == "Lock");
         let pressed = press_in(&mut flow, &cx, COPY_FILES);
-        (copy, lock, pressed.outs.len(), pressed.notes.len())
+        (copy, lock, pressed.outs.len(), pressed.refused.len())
     };
     let with_stick = TestView::device().with_sticks(vec![stick()]);
     // No stick: refused with its words, no Lock.

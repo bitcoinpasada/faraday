@@ -286,6 +286,7 @@ pub struct Show<'a> {
     strings: &'static Strings,
     memo: &'a Memo,
     note: Option<NoteUp<'a>>,
+    refused: Option<(&'a Note, u8)>,
 }
 
 impl<'a> Show<'a> {
@@ -301,12 +302,24 @@ impl<'a> Show<'a> {
         self.note
     }
 
+    /// The last refused press's reason and the layer it was pressed on (04 §12.6.2, V26): kept
+    /// until the next press, Back or a lock; the template of that layer draws it at its foot.
+    pub fn refused(&self) -> Option<(&'a Note, u8)> {
+        self.refused
+    }
+
     /// The runtime's and test support's only (clippy `disallowed-methods`).
-    pub fn new(strings: &'static Strings, memo: &'a Memo, note: Option<NoteUp<'a>>) -> Self {
+    pub fn new(
+        strings: &'static Strings,
+        memo: &'a Memo,
+        note: Option<NoteUp<'a>>,
+        refused: Option<(&'a Note, u8)>,
+    ) -> Self {
         Show {
             strings,
             memo,
             note,
+            refused,
         }
     }
 }

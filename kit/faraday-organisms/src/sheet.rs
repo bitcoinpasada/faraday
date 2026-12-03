@@ -10,6 +10,7 @@ use faraday_atoms::button::{self, ButtonModel};
 use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, Glyph, Pressed, Shown, Ui};
 use faraday_molecules::buttons::{self, ButtonsModel};
+use faraday_molecules::status;
 use faraday_tokens::dims::{
     BODY_M, BODY_S, BUTTON_H, DIALOG_MAX, DIALOG_MIN, DIALOG_PAD, GAP, GAP_SMALL, ICON, ICON_GAP,
     ICON_GLYPH_SMALL, LABEL_L, PAD, SHAPE_XL, SIDE_SHEET_PAD, TOUCH,
@@ -191,13 +192,34 @@ pub(crate) fn framed_by<A: Pressed>(
     let (ix, iw) = (sx + pad, sw - 2.0 * pad);
     // Measured first, drawing nothing: the body's height and the buttons'.
     let ch = ui.measured(|ui| body(ui, (ix, 0.0, iw)));
-    let has_foot = !held.foot.items.is_empty();
-    let bh = buttons::height_as(held.foot, end, ui, iw);
-    // The buttons' row, a pad above it and one below, is outside what scrolls: a control of the
-    // body cut at the scroll's edge is a pad from the buttons, and leaves each button its whole
-    // touch target. What scrolls is the body with a pad above it, and below it where there are
-    // no buttons; unscrolled, the sheet is laid out as if the row were simply under the body.
-    let foot = if has_foot { bh + 2.0 * pad } else { 0.0 };
+    // A refused press on this sheet: its reason stands in the foot, above the buttons (04
+    // §12.6.2, V26).
+    let refused = ui.take_refusal(ui.layer);
+    let rh = refused
+        .as_ref()
+        .map_or(0.0, |r| status::refused_height(r, ui, iw));
+    let has_buttons = !held.foot.items.is_empty();
+    let has_foot = has_buttons || refused.is_some();
+    let bh = if has_buttons {
+        buttons::height_as(held.foot, end, ui, iw)
+    } else {
+        0.0
+    };
+    let between = if has_buttons && refused.is_some() {
+        GAP
+    } else {
+        0.0
+    };
+    // The foot (the refusal's line and the buttons' row), a pad above it and one below, is
+    // outside what scrolls: a control of the body cut at the scroll's edge is a pad from the
+    // buttons, and leaves each button its whole touch target. What scrolls is the body with a
+    // pad above it, and below it where there is no foot; unscrolled, the sheet is laid out as if
+    // the foot were simply under the body.
+    let foot = if has_foot {
+        rh + between + bh + 2.0 * pad
+    } else {
+        0.0
+    };
     let content = ch + if has_foot { pad } else { 2.0 * pad };
     let sh = (content + foot).min(h - 2.0 * margin);
     let sy = ((h - sh) / 2.0).max(margin);
@@ -238,7 +260,13 @@ pub(crate) fn framed_by<A: Pressed>(
                 Role::OutlineVariant,
             );
         }
-        buttons::draw_as(held.foot, end, ui, (ix, sy + view + pad, iw));
+        let mut fy = sy + view + pad;
+        if let Some(r) = &refused {
+            fy += status::draw_refused(r, ui, (ix, fy, iw)) + between;
+        }
+        if has_buttons {
+            buttons::draw_as(held.foot, end, ui, (ix, fy, iw));
+        }
     }
 }
 
@@ -486,5 +514,39 @@ mod tests {
             }
         }
         assert!(short.is_empty(), "{short:#?}");
+    }
+
+    /// Invariant: A refused press's reason kept for the sheet's layer stands in the sheet's foot, above its buttons and under its body, and leaves the buttons their whole place; one kept for another layer is not drawn.
+    /// Regression: A refusal on a sheet reached no screen, or its line overlapped Cancel.
+    /// Owner: kit
+    #[test]
+    fn a_refused_press_on_a_sheet_stands_above_its_buttons() {
+        use faraday_atoms::ui::testing::{at_rest, frame, ink_text_at};
+        let drawn = |layer: u8| {
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                ui.compact = true;
+                ui.layer = 1;
+                ui.set_refusal(Some((layer, Shown::plain("Not now"))));
+                dialog(&dialog_of(2), ui, (0.0, 360.0, 480.0));
+            });
+            (ink_text_at(&c, "Not now"), out)
+        };
+        let (at, out) = drawn(1);
+        let (_, y, _, h) = at.expect("the reason is drawn");
+        let rect = |p: u8| {
+            out.hits
+                .iter()
+                .find(|hit| hit.press == P(p))
+                .expect("drawn")
+                .rect
+        };
+        let (cancel, body) = (rect(1), rect(2));
+        assert!(y + h <= cancel.y, "above Cancel: {y} {h} {cancel:?}");
+        assert!(y >= body.y + body.h, "under the body: {y} {body:?}");
+        assert!(
+            drawn(0).0.is_none(),
+            "the page's refusal is not the sheet's"
+        );
     }
 }

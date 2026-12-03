@@ -137,6 +137,15 @@ impl<R: Root> Runtime<R> {
                         self.frame.want();
                     }
                 }
+                // Kept with the layer pressed, the top layer of the last frame drawn (only it takes
+                // presses), never queued (04 §12.6.2).
+                Fx::Refused(note) => {
+                    let layer = self.frame.out.as_ref().map_or(0, |out| {
+                        out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0)
+                    });
+                    self.notes.refuse(note, layer);
+                    self.frame.want();
+                }
                 Fx::DropNotes(key) => {
                     if self
                         .notes

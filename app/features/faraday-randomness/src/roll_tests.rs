@@ -75,7 +75,7 @@ fn a_rolled_face_skips_the_bytes_that_would_favour_one() {
     assert!(rolls(&state).bytes().all(|b| (b'1'..=b'6').contains(&b)));
 }
 
-/// Invariant: The roller is offered only in Practice where the product offers it and keys may load; anywhere else its presses are refused with a note and nothing is drawn.
+/// Invariant: The roller is offered only in Practice where the product offers it and keys may load; anywhere else its presses are refused with their reason and nothing is drawn.
 /// Regression: The roller was pressed on the stick or in a real mode and drew randomness for passphrase rolls.
 /// Owner: app
 #[test]
@@ -87,14 +87,14 @@ fn the_roller_is_refused_where_it_is_not_offered() {
     open(&mut state, &view, 0);
     let s = pad(&mut state, &view, roll);
     assert!(s.changes.is_empty());
-    assert_eq!(s.notes.len(), 1);
+    assert_eq!(s.refused.len(), 1);
     // Practice, but the product does not offer it.
     let view = demo();
     let mut state = State::new(Offers::default());
     open(&mut state, &view, 0);
     let s = pad(&mut state, &view, roll);
     assert!(s.changes.is_empty());
-    assert_eq!(s.notes.len(), 1);
+    assert_eq!(s.refused.len(), 1);
     // Practice with the offer, but the self-test not passed: keys may not load.
     let view = TestView::demo();
     let mut state = offered();

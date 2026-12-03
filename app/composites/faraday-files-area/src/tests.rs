@@ -46,9 +46,9 @@ fn menu_open(state: &State, view: &TestView, id: FileId) -> bool {
     sheet_presses(state, view).contains(&Press::Files(FilesPress::Details(id)))
 }
 
-/// Whether a press was refused: the route gave a note and nothing else.
+/// Whether a press was refused: the route gave its refusal (`Fx::Refused`).
 fn refused(fx: &Fx) -> bool {
-    !fx.notes.is_empty()
+    !fx.refused.is_empty()
 }
 
 /// The ids of the Outbox's files, in order.
@@ -1173,7 +1173,7 @@ fn sticks_changed(state: &mut State, view: &TestView) {
     ));
 }
 
-/// Copy on the stick's card, by both routes a press takes: whether each is refused with a note
+/// Copy on the stick's card, by both routes a press takes: whether each is refused with its reason
 /// and nothing asked.
 fn copy_refused(state: &mut State, view: &TestView) -> bool {
     use faraday_stick_visit::{Msg as Visit, Press as VPress};
@@ -1195,7 +1195,7 @@ fn boot_press(press: faraday_boot_import::Press) -> Msg {
     Msg::Press(Press::BootImport(press))
 }
 
-/// Invariant: Import on the stick's card (copy in) is refused, with a note and nothing asked, from the boot stick's list coming up until Later is pressed; after Later it reads the stick's files.
+/// Invariant: Import on the stick's card (copy in) is refused, with its reason and nothing asked, from the boot stick's list coming up until Later is pressed; after Later it reads the stick's files.
 /// Regression: Copy in read a stick's files while the boot stick's list was up, or stayed refused after Later, which is what Later is for (`main`'s `import_tile_up`).
 /// Owner: app
 #[test]
@@ -1531,7 +1531,7 @@ fn what_zeroing_says_reaches_the_visits_log() {
     );
 }
 
-/// Invariant: a vault among the files chosen is a hold, not a tap: the sheet's tapped button is refused with a note and asks the stick nothing.
+/// Invariant: a vault among the files chosen is a hold, not a tap: the sheet's tapped button is refused with its reason and asks the stick nothing.
 /// Regression: The composite's refusal of a zeroing message was dropped, so a tap deleted a vault.
 /// Owner: app
 #[test]
@@ -1559,7 +1559,7 @@ fn a_tap_on_a_vault_chosen_to_delete_is_refused_by_the_composite() {
     ));
 }
 
-/// Invariant: while the boot import still reads a file, deleting it (in any case) and zeroing its stick are refused with a note and nothing asked; a file whose read is answered can be deleted at once, and the one still read stays refused.
+/// Invariant: while the boot import still reads a file, deleting it (in any case) and zeroing its stick are refused with their reason and nothing asked; a file whose read is answered can be deleted at once, and the one still read stays refused.
 /// Regression: The import's reads were never handed to zeroing, so Delete files deleted a file the import was reading (`main`'s `import_reads`).
 /// Owner: app
 #[test]

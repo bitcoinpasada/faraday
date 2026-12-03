@@ -77,6 +77,7 @@ pub(crate) fn screen<'s>(
         body,
         over,
         note: None,
+        refused: faraday_present::refused_line(show),
     })
 }
 

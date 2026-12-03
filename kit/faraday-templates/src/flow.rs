@@ -291,14 +291,14 @@ fn busy_line<A: Pressed>(busy: &BusyModel<'_>, ui: &mut Ui<'_, A>, at: (f32, f32
     status::draw_busy(busy, ui, at)
 }
 
-/// The foot of a step: the refusal's line, the busy line while the flow works, then Back and
-/// Cancel. Returns the height.
+/// The foot of a step: the refusal's line (the runner's refusal of Forward, else the refused
+/// press the runtime kept for the page, 04 §12.6.2), the busy line while the flow works, then
+/// Back and Cancel. Returns the height.
 fn foot<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32)) -> f32 {
     let mut cy = y;
-    if let Some(refused) = &m.refused {
-        cy += ui.showing(refused, |ui| {
-            ui.wrap_as((x, cy, w), BODY_S, Role::Error, refused.as_str())
-        }) + GAP;
+    let kept = ui.take_refusal(ui.layer);
+    if let Some(refused) = m.refused.as_ref().or(kept.as_ref()) {
+        cy += status::draw_refused(refused, ui, (x, cy, w)) + GAP;
     }
     if let Some(busy) = &m.busy {
         cy += busy_line(busy, ui, (x, cy, w)) + GAP;

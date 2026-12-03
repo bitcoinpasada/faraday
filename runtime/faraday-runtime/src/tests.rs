@@ -21,7 +21,7 @@ use faraday_port::event::{Event, Start, Time};
 use faraday_port::{Answer, Ask, AskId, Effect, Order, Request};
 
 use crate::facts::Kept;
-use crate::root::{Addr, NoRefusal, Nothing, Root, Stream, Tops};
+use crate::root::{Addr, Nothing, Root, Stream, Tops};
 use crate::runtime::{Phase, Runtime, Workers};
 
 /// What a test root draws as its frame (none: nothing).
@@ -32,7 +32,21 @@ thread_local! {
     static DRAW: core::cell::Cell<Option<Draw>> = const { core::cell::Cell::new(None) };
     /// The probe's vaults answer a Close as stopped (a vault that could not be sealed).
     static STOP_CLOSE: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// The probes refuse `Fan`, the message every press of the test root sends, as `Busy`.
+    static REFUSE_FAN: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
+
+/// The probes' refusal of a press while the test says so.
+#[derive(Public, Copy, PartialEq, Eq)]
+struct Busy;
+
+impl faraday_kernel::Worded for Busy {
+    fn words(&self, _show: &Show<'_>) -> faraday_kernel::Line {
+        faraday_kernel::Line::Fixed("busy")
+    }
+}
+
+impl faraday_kernel::Refused for Busy {}
 
 fn log(line: String) {
     LOG.with(|log| log.borrow_mut().push(line));
@@ -269,7 +283,7 @@ impl<P: Place> Feature for Probe<P> {
     type State = ProbeState<P>;
     type Msg = Msg;
     type Out = Top;
-    type Refusal = NoRefusal;
+    type Refusal = Busy;
 
     fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (ProbeState<P>, Effects<Msg, Top>) {
         log(format!("{}:start", P::NAME));
@@ -478,8 +492,8 @@ impl<P: Place> Feature for Probe<P> {
         Effects::none()
     }
 
-    fn refuses(_state: &ProbeState<P>, _msg: &Msg, _view: &View<'_>) -> Option<NoRefusal> {
-        None
+    fn refuses(_state: &ProbeState<P>, msg: &Msg, _view: &View<'_>) -> Option<Busy> {
+        (matches!(msg, Msg::Fan) && REFUSE_FAN.get()).then_some(Busy)
     }
 
     fn carry(state: &mut ProbeState<P>, into: &mut Carried) {
@@ -2847,4 +2861,91 @@ fn the_arrow_keys_and_a_dragging_finger_pan_a_wide_region() {
         "dragging left pans right: {}",
         across_state(&runtime)
     );
+}
+
+/// The reason the runtime keeps for the last refused press, as `present` reads it: the words and
+/// the layer.
+fn refused(runtime: &Runtime<Device>) -> Option<(String, u8)> {
+    let memo = faraday_kernel::Memo::new();
+    let show = crate::facts::show_of(&memo, None, runtime.notes.refused());
+    show.refused().map(|(note, layer)| {
+        let words = match note.words(&show) {
+            faraday_kernel::Line::Fixed(text) => text.to_string(),
+            faraday_kernel::Line::Filled(text) => text.as_str().to_string(),
+        };
+        (words, layer)
+    })
+}
+
+/// A touch down and up at the middle of the `n`th hit of the last frame.
+fn tap(runtime: &mut Runtime<Device>, n: usize, now_ms: u64) {
+    use port::event::TouchPhase::{Down, Up};
+    let rect = runtime.hits()[n].rect;
+    let on = port::values::Point {
+        x: rect.x + rect.w / 2,
+        y: rect.y + rect.h / 2,
+    };
+    touch(runtime, on, Down);
+    touch(runtime, on, Up);
+    at(runtime, now_ms);
+}
+
+/// Invariant: A refused press's reason is kept, with the layer pressed, until the next press: 0 on the page, 1 on a sheet over it; it is never put in the note queue, and a note sent while it is kept still goes to the queue.
+/// Regression: A refusal sent as a note reached no screen (the frames show no snackbar) or was gone in seconds on the Pi; one kept after the next press stood under a control that was no longer refused.
+/// Owner: runtime
+#[test]
+fn a_refused_press_is_kept_with_its_layer_until_the_next_press_and_never_queued() {
+    let mut runtime = drawing(draw_button_then_sheet);
+    at(&mut runtime, 1_000);
+    REFUSE_FAN.set(true);
+    tap(&mut runtime, 1, 1_100);
+    REFUSE_FAN.set(false);
+    assert_eq!(refused(&runtime), Some(("busy".to_string(), 0)));
+    assert!(runtime.notes.up().is_none(), "a refusal is not a note");
+    // A note meanwhile goes to the queue; the refusal stays where it is.
+    send(&mut runtime, Addr::App(Msg::Say));
+    assert!(runtime.notes.up().is_some());
+    assert_eq!(refused(&runtime), Some(("busy".to_string(), 0)));
+    // The next press, not refused, takes it away.
+    tap(&mut runtime, 1, 1_200);
+    assert_eq!(refused(&runtime), None);
+    // On the sheet over the page, it is kept with the sheet's layer.
+    at(&mut runtime, 5_000);
+    REFUSE_FAN.set(true);
+    tap(&mut runtime, 0, 5_100);
+    REFUSE_FAN.set(false);
+    assert_eq!(refused(&runtime), Some(("busy".to_string(), 1)));
+    take_log();
+}
+
+/// Invariant: A refused press's reason goes with Back, with Escape and with a lock.
+/// Regression: A reason kept past Back stood on the page it was not pressed on; one kept past a lock outlived the scope.
+/// Owner: runtime
+#[test]
+fn a_refused_press_goes_with_back_escape_and_a_lock() {
+    use port::event::{Input, Key};
+    let refuse = |runtime: &mut Runtime<Device>| {
+        REFUSE_FAN.set(true);
+        tap(runtime, 1, 1_100);
+        REFUSE_FAN.set(false);
+        assert!(refused(runtime).is_some());
+    };
+    let mut runtime = drawing(draw_two_buttons);
+    at(&mut runtime, 1_000);
+    refuse(&mut runtime);
+    runtime.event(Event::Input(Input::Back));
+    assert_eq!(refused(&runtime), None, "Back");
+    refuse(&mut runtime);
+    key(&mut runtime, Key::Escape, true);
+    assert_eq!(refused(&runtime), None, "Escape");
+    refuse(&mut runtime);
+    send(
+        &mut runtime,
+        Addr::App(Msg::Lock(Lock {
+            seal: true,
+            idle: false,
+        })),
+    );
+    assert_eq!(refused(&runtime), None, "a lock");
+    take_log();
 }

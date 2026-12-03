@@ -995,6 +995,7 @@ mod tests {
                 &[] as &[(Anchor, ())],
                 |_, _| {},
                 None,
+                None,
             );
         });
         let presses: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
@@ -1053,6 +1054,7 @@ mod tests {
                 |ui| draw(m, ui),
                 &[] as &[(Anchor, ())],
                 |_, _| {},
+                None,
                 None,
             );
         });
@@ -1130,6 +1132,7 @@ mod tests {
                 &[] as &[(Anchor, ())],
                 |_, _| {},
                 None,
+                None,
             );
         });
         out.hits.iter().filter(|h| h.press.0 >= 10).count()
@@ -1178,6 +1181,7 @@ mod tests {
                     |ui| draw(&m, ui),
                     &[] as &[(Anchor, ())],
                     |_, _| {},
+                    None,
                     None,
                 );
             });

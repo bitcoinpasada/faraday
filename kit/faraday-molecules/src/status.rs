@@ -1,10 +1,11 @@
-//! The status molecules: the status chip (04 §12.1) and the busy line (09 §3.2).
+//! The status molecules: the status chip (04 §12.1), the busy line (09 §3.2) and a refused
+//! press's line (04 §12.6.2).
 
 use faraday_atoms::hits::Shape;
 use faraday_atoms::{Glyph, Offered, Pressed, Shown, Ui, W};
 use faraday_text::Text;
 use faraday_tokens::dims::{
-    GAP, GAP_SMALL, GRID, ICON_SMALL, LABEL_L, NAV_ICON, PROGRESS_H, STATUS_CHIP_H,
+    BODY_S, GAP, GAP_SMALL, GRID, ICON_SMALL, LABEL_L, NAV_ICON, PROGRESS_H, STATUS_CHIP_H,
     STATUS_CHIP_PAD, TITLE_M,
 };
 use faraday_tokens::palette::Role;
@@ -148,4 +149,21 @@ pub fn draw_busy<A: Pressed>(
     });
     ui.progress((x, y + h - PROGRESS_H, w), m.done, m.phase);
     h
+}
+
+/// The height of a refused press's line at `w` wide, drawn nowhere.
+pub fn refused_height<A: Pressed>(line: &Shown<'_>, ui: &Ui<'_, A>, w: f32) -> f32 {
+    ui.wrap_height_as(BODY_S, line.as_str(), w)
+}
+
+/// Draws a refused press's reason from (x, y), `w` wide, wrapped, in the error colour: the line
+/// the template of the layer pressed puts at its foot (04 §12.6.2, V26). Returns its height.
+pub fn draw_refused<A: Pressed>(
+    line: &Shown<'_>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+) -> f32 {
+    ui.showing(line, |ui| {
+        ui.wrap_as((x, y, w), BODY_S, Role::Error, line.as_str())
+    })
 }

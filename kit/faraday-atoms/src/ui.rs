@@ -186,6 +186,9 @@ pub struct Ui<'f, A: Pressed> {
     /// The part of the clip the screen sees while a region is drawn as a moved frame: the whole
     /// view, though only the strip the move uncovered is painted.
     pub(crate) seen: Option<Rect>,
+    /// The last refused press's reason and the layer pressed (04 §12.6.2, V26), set by the
+    /// screen template and taken once by the template of that layer, which draws it at its foot.
+    pub(crate) refusal: Option<(u8, crate::shown::Shown<'static>)>,
 }
 
 impl<'f, A: Pressed> Ui<'f, A> {
@@ -269,6 +272,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             press: PhantomData,
             keeps: crate::keeps::Keeps::new(&[], &[]),
             seen: None,
+            refusal: None,
         }
     }
 
@@ -481,6 +485,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             press: PhantomData,
             keeps: crate::keeps::Keeps::new(self.keeps.kept, self.keeps.rows),
             seen: self.seen,
+            refusal: self.refusal.take(),
         };
         f(&mut child);
         let Ui {
@@ -506,8 +511,10 @@ impl<'f, A: Pressed> Ui<'f, A> {
             cut,
             back,
             keeps,
+            refusal,
             ..
         } = child;
+        self.refusal = refusal;
         let base = self.hits.len();
         self.hits.extend(hits.into_iter().map(|h| Hit {
             rect: h.rect,
@@ -677,6 +684,21 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// Whether Reduce motion is on.
     pub fn reduce_motion(&self) -> bool {
         self.reduce
+    }
+
+    /// The last refused press's reason and the layer pressed (04 §12.6.2, V26): the screen
+    /// template's only, at the start of a frame.
+    pub fn set_refusal(&mut self, r: Option<(u8, crate::shown::Shown<'static>)>) {
+        self.refusal = r;
+    }
+
+    /// The refused press's reason, given once and only to the template of the layer it was
+    /// pressed on, which draws it at its foot.
+    pub fn take_refusal(&mut self, layer: u8) -> Option<crate::shown::Shown<'static>> {
+        if self.refusal.as_ref().is_some_and(|(l, _)| *l == layer) {
+            return self.refusal.take().map(|(_, r)| r);
+        }
+        None
     }
 
     /// The frame's time, milliseconds on the runtime's clock; 0 where the runtime gave none.
@@ -1264,6 +1286,16 @@ pub mod testing {
             rotation_offered: None,
             external: false,
             preview: None,
+        })
+    }
+
+    /// Where `c` drew the line of text `text` (x, y, w, h in pixels), from its ink record.
+    pub fn ink_text_at(c: &Canvas, text: &str) -> Option<(i32, i32, i32, i32)> {
+        c.ink().iter().find_map(|i| match &i.kind {
+            faraday_draw::canvas::InkKind::Text { text: t, .. } if t.as_str() == text => {
+                Some((i.rect.x, i.rect.y, i.rect.w, i.rect.h))
+            }
+            _ => None,
         })
     }
 

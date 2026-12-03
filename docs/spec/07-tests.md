@@ -534,7 +534,7 @@ This answers section 03's question, and places the tests sections 01, 02 and 08 
 
 | Rule | Test | Owner | One invariant per |
 |---|---|---|---|
-| A9, A10 | a refused press gives one note and no other effect | `app` | refusal of each feature (with A32's, below) |
+| A9, A10 | a refused press gives one `Fx::Refused` and no other effect | `app` | refusal of each feature (with A32's, below) |
 | A12 | after `at_lock`, `holds()` is all false | `app` | feature that holds a secret |
 | A13 | `Notice::Left` drops every typed secret and shown value | `app` | feature with a typed secret |
 | A22 | a change given to an owner is answered once, also when refused | `app` | refusal of each owner's change (`faraday_keys::Refusal` and the owner's own variants, one test each) |

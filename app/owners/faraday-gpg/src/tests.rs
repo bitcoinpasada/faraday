@@ -258,7 +258,7 @@ fn sign_a_file_is_refused_for_an_unusable_key() {
     // No clock: refused before the update, with one note and no key looked at.
     let (fx, state) = sign(&usable, None);
     assert!(state.sign.is_none());
-    assert_eq!(fx.notes.len(), 1);
+    assert_eq!(fx.refused.len(), 1);
     let mut state = State::new();
     let cx = cx_at(&usable, None);
     drop(route::<Gpg>(
