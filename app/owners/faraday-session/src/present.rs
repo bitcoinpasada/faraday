@@ -5,7 +5,6 @@ use faraday_organisms::{Icon, Shown};
 use faraday_present::Present;
 use faraday_text::Text;
 
-use crate::wallets::fp_text;
 use crate::{Model, Press, Refusal, Session, State};
 
 impl Worded for Refusal {
@@ -78,7 +77,7 @@ fn key_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>>
         .store
         .infos()
         .map(|(id, k)| {
-            let fp = fp_text(k.fingerprint);
+            let fp = faraday_organisms::fp_text(k.fingerprint.0);
             let mut sub = Text::new();
             if !k.label.is_empty() && !k.label.eq_ignore_ascii_case(&fp) {
                 sub.push_str(&k.label);
@@ -152,7 +151,7 @@ fn waiting_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Pre
     });
     if let Some((id, k)) = held {
         let name = if k.label.is_empty() {
-            fp_text(k.fingerprint)
+            faraday_organisms::fp_text(k.fingerprint.0)
         } else {
             k.label.clone()
         };

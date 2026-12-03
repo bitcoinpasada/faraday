@@ -582,8 +582,13 @@ class K9(Base):
         "e method": ("e", "src/present.rs", "fn f(ui: &mut Ui) { ui.pill(0.0, 0.0, 1.0, l); }\n"),
         "e path": ("e", "src/present.rs", "fn f(ui: &mut Ui) { Ui::pill(ui, 0.0, 0.0, 1.0, l); }\n"),
         "e atom": ("e", "src/present.rs", "fn f(ui: &mut Ui) { faraday_atoms::pill::draw(&m, ui, at); }\n"),
+        "f fn": ("f", "src/present.rs", "fn fp_text(fp: Fingerprint) -> Text { t }\n"),
+        "f btc fn": ("f", "src/present.rs", "pub(crate) fn btc(sat: u64) -> Text { t }\n"),
+        "f to_btc": ("f", "src/present.rs", "fn f(a: Amount) { let _ = a.to_btc(); }\n"),
+        "f eight places": ("f", "src/present.rs", "fn f(s: u64) { let _ = format!(\"{}.{:08}\", s / 1, s % 1); }\n"),
     }  # fmt: skip
     GOOD = {
+        "f kit call": ("src/present.rs", "fn f(s: u64, k: [u8; 4]) { let _ = (btc(s), fp_text(k), faraday_organisms::btc(s)); }\n"),
         "a fn parameter": ("src/update.rs", "fn f(pass: SecretText) {}\n"),
         "a held elsewhere": ("src/state.rs", "pub struct S { pass: Held, key: SecretText }\n"),
         "a msg variant": ("src/msg.rs", "pub enum Msg { Go { pass: SecretText }, Take(SecretText) }\n"),

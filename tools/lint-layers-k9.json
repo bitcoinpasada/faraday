@@ -3,5 +3,6 @@
   "b": {"faraday-checks-area": 2, "faraday-convert": 1, "faraday-create": 1, "faraday-keygen": 2},
   "c": {"faraday-add-key": 2, "faraday-checks-area": 3, "faraday-decode": 2, "faraday-device": 1, "faraday-seed-checks": 2, "faraday-spend-backup": 5},
   "d": {},
-  "e": {"faraday-atoms": 3, "faraday-molecules": 1}
+  "e": {"faraday-atoms": 3, "faraday-molecules": 1},
+  "f": {}
 }

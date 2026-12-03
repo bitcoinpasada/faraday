@@ -2,7 +2,6 @@
 //! (`main`'s `screens/create.rs` and `create_making.rs`). Drawing reads the flow and works
 //! nothing out; every press goes through the flow's own gate.
 
-use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_key_making::{Press as Making, WAYS, Way};
 use faraday_organisms::content::{Block, Content};
@@ -17,10 +16,6 @@ use crate::ways::{Offer, SlotWay};
 use crate::{Answer, CosignerRefusal, MakeWallet, Own, Press, Refusal, Step};
 
 type Pressing = FlowPress<Step, Press>;
-
-fn fp_text(fp: Fingerprint) -> Text {
-    Text::formatted(format_args!("{fp}"))
-}
 
 fn num(n: usize) -> Text {
     Text::formatted(format_args!("{n}"))
@@ -44,9 +39,10 @@ fn cosigner_words(why: &CosignerRefusal, s: &'static Strings) -> Text {
 
 fn keys_words(why: &faraday_keys::Refusal, s: &'static Strings) -> Text {
     match why {
-        faraday_keys::Refusal::Duplicate(fp) => {
-            Text::fill(s.wallet_is_already_loaded, &[&fp_text(*fp)])
-        }
+        faraday_keys::Refusal::Duplicate(fp) => Text::fill(
+            s.wallet_is_already_loaded,
+            &[&faraday_organisms::fp_text(fp.0)],
+        ),
         faraday_keys::Refusal::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
         faraday_keys::Refusal::StickAttached(noun) => Text::fill(s.stick_keys_keys_load, &[*noun]),
         _ => Text::of(s.wallet_not_a_valid),
@@ -385,7 +381,11 @@ impl MakeWallet {
                     .map_or("", |k| k.label.as_str());
                 Text::fill(
                     s.create_loaded_here,
-                    &[name, &fp_text(*fp), &Text::num(i as u64 + 1)],
+                    &[
+                        name,
+                        &faraday_organisms::fp_text(fp.0),
+                        &Text::num(i as u64 + 1),
+                    ],
                 )
             }
             Source::Cosigner(text) => Text::of(text.as_str()),
@@ -485,7 +485,7 @@ impl MakeWallet {
                         s.create_slot_source,
                         &[s.create_key, &num(usize::from(other) + 1)],
                     ),
-                    _ => fp_text(k.fingerprint),
+                    _ => faraday_organisms::fp_text(k.fingerprint.0),
                 };
                 self.row(
                     Shown::made(Text::of(k.label.as_str())),

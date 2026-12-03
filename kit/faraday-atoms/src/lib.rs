@@ -55,7 +55,7 @@ pub use keeps::{KeptFrost, KeptRows, MadeFrost, MadeRows};
 pub use motion::{ComponentId, HeightsKey, Motion, MotionStore, Pan, Turn};
 pub use offered::{Drawn, Offered};
 pub use region::Scrolled;
-pub use shown::{PlainRef, Shown, btc, grouped, short, thousands};
+pub use shown::{PlainRef, Shown, btc, fp_text, grouped, short, thousands};
 pub use ui::{Glyph, Pointer, Ui, W};
 
 /// A press: copied into the frame's hit list, compared for hover, focus and the pressed layer.

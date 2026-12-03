@@ -52,9 +52,10 @@ impl Why {
                     s.medium_stick_inline
                 }],
             ),
-            Why::Duplicate(fp) => {
-                Text::fill(s.wallet_is_already_loaded, &[&crate::load::fp_text(*fp)])
-            }
+            Why::Duplicate(fp) => Text::fill(
+                s.wallet_is_already_loaded,
+                &[&faraday_organisms::fp_text(fp.0)],
+            ),
             Why::Words(e) => Text::fill(s.wallet_not_a_valid, &[e]),
             Why::NotAllowed(t) => Text::fill(s.wallet_is_not_a_key, &[t]),
             Why::Network(offered, loaded) => Text::fill(
@@ -265,7 +266,7 @@ impl Worded for Said {
                 from,
             } => counts(s, *keys, *wallets, from).unwrap_or_default(),
             Said::KeyLoaded(fp) => {
-                Text::fill(s.vaults_key_is_loaded, &[&crate::load::fp_text(*fp)])
+                Text::fill(s.vaults_key_is_loaded, &[&faraday_organisms::fp_text(fp.0)])
             }
             Said::Refused {
                 wallet,
@@ -283,7 +284,7 @@ impl Worded for Said {
             }
             Said::NotAKey { got, wallet } => Text::fill(
                 s.pass_seeds_not_a_key,
-                &[&crate::load::fp_text(*got), wallet],
+                &[&faraday_organisms::fp_text(got.0), wallet],
             ),
             Said::Saved { note, was } => Text::of(match (note, was) {
                 (true, true) => s.vault_note_saved,

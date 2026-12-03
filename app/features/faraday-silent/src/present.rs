@@ -7,8 +7,7 @@ use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 
 use crate::check::RecordCheck;
-use crate::payment::{Checked, btc, is_transaction};
-use crate::state::fp_text;
+use crate::payment::{Checked, is_transaction};
 use crate::{Answer, Own, Press, Refusal, Silent, Step, Toast};
 
 /// The session's own words for a wallet it refused (`main`'s `Refusal::text`), every refusal
@@ -17,7 +16,10 @@ fn refusal_words(s: &'static Strings, why: &faraday_keys::Refusal) -> Text {
     use faraday_keys::Refusal as R;
     match why {
         R::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
-        R::Duplicate(fp) => Text::fill(s.wallet_is_already_loaded, &[&fp_text(*fp)]),
+        R::Duplicate(fp) => Text::fill(
+            s.wallet_is_already_loaded,
+            &[&faraday_organisms::fp_text(fp.0)],
+        ),
         R::WrongKey { wanted, got } => Text::fill(s.wallet_these_words_give, &[got, wanted]),
         R::NotOfWallet { got, wallet } => Text::fill(s.wallet_these_words, &[got, wallet]),
         R::NotAWallet(e) => Text::fill(s.wallet_not_a_wallet, &[e]),
@@ -86,7 +88,10 @@ impl Worded for Toast {
                 PutRefusal::NoVault => Text::of(s.silent_no_vault_open),
             }),
             Toast::InVault(fp) => {
-                let title = Text::fill(s.silent_silent_payments_scan, &[&*fp_text(*fp)]);
+                let title = Text::fill(
+                    s.silent_silent_payments_scan,
+                    &[&*faraday_organisms::fp_text(fp.0)],
+                );
                 Line::Filled(Text::fill(s.silent_is_in_the_vault, &[&*title]))
             }
             Toast::Added => Line::Fixed(s.silent_added_to_your),
@@ -173,7 +178,7 @@ impl Silent {
             .map(|k| OptionRow {
                 name: Said::made(Text::fill(
                     s.silent_silent_payment,
-                    &[&fp_text(k.fingerprint)],
+                    &[&faraday_organisms::fp_text(k.fingerprint.0)],
                 )),
                 line: Said::made(k.label.clone()),
                 on: self.key == Some(k.fingerprint),
@@ -209,7 +214,10 @@ impl Silent {
                 mono: false,
             }),
             (None, false, Some(RecordCheck::Differs)) => {
-                let named = self.key.map(fp_text).unwrap_or_default();
+                let named = self
+                    .key
+                    .map(|k| faraday_organisms::fp_text(k.0))
+                    .unwrap_or_default();
                 let line = if view
                     .session
                     .keys()
@@ -233,7 +241,10 @@ impl Silent {
             }),
         }
         if shown.check == Some(RecordCheck::Unchecked) {
-            let named = self.key.map(fp_text).unwrap_or_default();
+            let named = self
+                .key
+                .map(|k| faraday_organisms::fp_text(k.0))
+                .unwrap_or_default();
             blocks.push(Block::Fact {
                 label: Said::plain(s.silent_key),
                 value: Said::made(Text::fill(s.silent_not_checked, &[&named])),
@@ -253,7 +264,10 @@ impl Silent {
             value: Said::plain(""),
             mono: false,
         });
-        let named = self.key.map(fp_text).unwrap_or_default();
+        let named = self
+            .key
+            .map(|k| faraday_organisms::fp_text(k.0))
+            .unwrap_or_default();
         blocks.push(Block::Buttons(vec![
             self.button(view, Said::plain("-"), Press::LabelDown),
             self.button(view, Said::plain("+"), Press::LabelUp),
@@ -300,7 +314,11 @@ impl Silent {
                             blocks.push(Block::Fact {
                                 label: Said::made(Text::fill(
                                     s.silent_output_row,
-                                    &[&Text::num(u64::from(p.vout)), &btc(p.sats), &to],
+                                    &[
+                                        &Text::num(u64::from(p.vout)),
+                                        &faraday_organisms::btc(p.sats),
+                                        &to,
+                                    ],
                                 )),
                                 value: Said::plain(""),
                                 mono: true,
@@ -382,7 +400,10 @@ impl ShowFlow for Silent {
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
         ChoiceLine(match a {
-            Answer::Key(fp) => Line::Filled(Text::fill(s.silent_silent_payment, &[&fp_text(*fp)])),
+            Answer::Key(fp) => Line::Filled(Text::fill(
+                s.silent_silent_payment,
+                &[&faraday_organisms::fp_text(fp.0)],
+            )),
         })
     }
 

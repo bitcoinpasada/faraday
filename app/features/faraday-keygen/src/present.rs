@@ -1,4 +1,3 @@
-use faraday_bip::keys::Fingerprint;
 use faraday_entropy::Source;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_key_making::{
@@ -14,14 +13,6 @@ use crate::start::Start;
 use crate::{Answer, KeyGen, Own, Press, Refusal, Step, Why};
 
 type Pressing = FlowPress<Step, Press>;
-
-fn fp_text(fp: Fingerprint) -> Text {
-    let mut out = Text::new();
-    for byte in fp.0 {
-        out.push_str(&format!("{byte:02x}"));
-    }
-    out
-}
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -56,7 +47,10 @@ impl Why {
     pub(crate) fn words(&self, s: &'static Strings) -> Text {
         match self {
             Why::Stick => Text::fill(s.stick_keys_keys_load, &[s.medium_stick_inline]),
-            Why::Duplicate(fp) => Text::fill(s.wallet_is_already_loaded, &[&fp_text(*fp)]),
+            Why::Duplicate(fp) => Text::fill(
+                s.wallet_is_already_loaded,
+                &[&faraday_organisms::fp_text(fp.0)],
+            ),
             Why::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
             Why::NotAllowed(t) => Text::fill(s.wallet_is_not_a_key, &[t]),
             Why::Network(a, b) => Text::fill(
@@ -333,7 +327,7 @@ impl KeyGen {
         {
             blocks.push(Block::Fact {
                 label: Shown::plain(s.keygen_fingerprint),
-                value: Shown::made(fp_text(k.fingerprint)),
+                value: Shown::made(faraday_organisms::fp_text(k.fingerprint.0)),
                 mono: true,
             });
         }

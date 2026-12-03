@@ -324,7 +324,7 @@ fn the_record_file_goes_to_the_outbox_and_the_person_is_told() {
         panic!("a write to the Outbox");
     };
     assert!(put.secret.is_none());
-    let fp = crate::state::fp_text(first_fp(&view));
+    let fp = faraday_organisms::fp_text(first_fp(&view).0);
     assert_eq!(&*put.name, &*format!("silent-{}.txt", &*fp));
     let text = String::from_utf8(put.bytes.expose().clone()).expect("text");
     assert_eq!(SilentWallet::parse(&text), Some(record_on_device()));
@@ -419,7 +419,7 @@ fn the_scan_key_goes_into_the_vault_under_its_title() {
     };
     assert_eq!(put.record.kind, kind::NOTE);
     let note = put.record.text(field::NOTE).expect("a note");
-    let fp = crate::state::fp_text(first_fp(&view));
+    let fp = faraday_organisms::fp_text(first_fp(&view).0);
     let (title, key) = note.split_once('\n').expect("two lines");
     assert_eq!(title, format!("Silent payments scan key \u{b7} {}", &*fp));
     assert!(key.starts_with("spscan1q"));

@@ -231,7 +231,7 @@ fn sweep<'s>(
                 (None, Some(r)) => {
                     blocks.push(Block::Heading(Shown::made(Text::fill(
                         EN.sweep_from,
-                        &[&r.from.0.to_string(), &crate::sweep::btc(r.from.1)],
+                        &[&r.from.0.to_string(), &faraday_organisms::btc(r.from.1)],
                     ))));
                     for (address, amount) in &r.inputs {
                         blocks.push(Block::Fact {

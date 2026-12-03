@@ -1121,14 +1121,16 @@ K9_RULES = {
     "c": "way-in-outside: a way in to a key (a form or Other forms press, Type the words, Type, Scan beside them, or a `WaysInModel`/`WayModel` filled) built in an app crate outside the ways-in part",
     "d": "accent-in-status: text in the accent (`Role::Primary`) in or beside a status, tag, chip or badge: accent text is for presses only and a status is a tag in its container's colours",
     "e": "fact-in-outline: `Ui::pill` or `Ui::pill_in`, or the pill atom's `draw`, an outlined label that takes no press: a fact is a tag",
+    "f": "own-fp-or-btc: a `fn` named `fp_text` or `btc`, a `.to_btc()` call or the format `\"{}.{:08}\"` in an app crate: a fingerprint and an amount are the kit's `fp_text` and `btc` (`faraday_organisms::`), spelled one way on every screen",
 }  # fmt: skip
-K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component"}
+K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component"}
 # What stays outside the rules, each said once. a: fn parameters (a copy passed in, not a held
 # field); the variants of the top-level `msg.rs`'s enums and the fields of the kernel's `shared/`
 # (a message's or a job's copy, moved on from the pass field by `take`); the pass field's own crate and `faraday-present`, which
 # maps the pass field's read view to the kit's model. b: the forms registry and the ways-in part
 # (its openers are the lists). c: the ways-in part itself and a `match` arm or pattern that handles
-# the press. d and e: `#[cfg(test)]` code, which the reader drops.
+# the press. d and e: `#[cfg(test)]` code, which the reader drops. f: the kit and core, which own
+# the spelling.
 K9_PASS_NAME = re.compile(r"^(\w*pass\w*|\w*passphrase\w*|\w*password\w*|\w*phrase|pp|again)$", re.I)
 K9_TAG_PARTS = ("tag", "tags", "status", "chip", "chips", "badge", "badges")
 K9_FORMS = ("Words", "Slip39", "Codex32", "Xor", "Krux", "Xprv", "HexSeed", "SeedQr")
@@ -1431,10 +1433,25 @@ def _k9_de(c, sfs):
     return out
 
 
+def _k9_f(c, sfs):
+    """Rule f, read in the app layer: a feature's own fingerprint or amount spelling."""
+    out = []
+    for sf in sfs:
+        toks = sf.rest
+        for i, t in enumerate(toks):
+            own_fn = t.kind == "id" and t.text in ("fp_text", "btc") and i > 0 and toks[i - 1].text == "fn"
+            to_btc = t.text == "to_btc" and i > 0 and toks[i - 1].text == "." and i + 1 < len(toks) and toks[i + 1].text == "("
+            eight = t.kind == "str" and "{}.{:08}" in t.text
+            if own_fn or to_btc or eight:
+                out.append(("f", f"{sf.where}:{t.line}"))
+    return out
+
+
 def _k9_hits(c, sfs):
     """(rule letter, where) for each K9 hit in one crate's library code."""
     out = _k9_de(c, sfs)
     if c.layer == "app":
+        out += _k9_f(c, sfs)
         if c.name not in (PASS_FIELD_CRATE, K9_PRESENT_CRATE):
             out += _k9_a(c, sfs)
         elif c.name == K9_PRESENT_CRATE:

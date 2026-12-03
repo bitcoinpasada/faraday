@@ -20,7 +20,7 @@ use faraday_vault::records::{field, kind};
 
 use crate::check::{RecordCheck, check_record, stepped};
 use crate::payment::{Verdict, answer, is_transaction, read_with};
-use crate::state::{Gather, Shown, fp_text, same_record};
+use crate::state::{Gather, Shown, same_record};
 use crate::{Out, Own, Press, Silent, Toast};
 
 /// The flow's steps, in order.
@@ -413,7 +413,7 @@ impl Silent {
                 };
                 // A file's name is the record's content, formed here as the Outbox's other names
                 // are (`sweep-final.txn`), not a screen's text.
-                let name = Text::fill("silent-{}.txt", &[&fp_text(w.fingerprint)]);
+                let name = Text::fill("silent-{}.txt", &[&crate::state::fp_name(w.fingerprint)]);
                 FlowFx::<Silent>::none().change(
                     PutOutbox {
                         name: name.clone(),
@@ -485,7 +485,7 @@ impl Silent {
                 let Some(w) = r.and_then(|r| self.wallet_of(&cx.view, &r)) else {
                     return FlowFx::<Silent>::none();
                 };
-                let name = fp_text(w.fingerprint);
+                let name = crate::state::fp_name(w.fingerprint);
                 self.adding = true;
                 FlowFx::<Silent>::none().change(
                     AddWallet {

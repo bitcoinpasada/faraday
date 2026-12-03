@@ -1,4 +1,3 @@
-use faraday_bip::bitcoin::Amount;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused as Refused_, Show, View, Worded};
 use faraday_present::Present;
@@ -45,10 +44,10 @@ fn why_words(show: &Show<'_>, why: Why) -> &'static str {
 }
 
 /// Satoshis as bitcoin, eight places.
-fn btc(show: &Show<'_>, sats: u64) -> Text {
+fn amount(show: &Show<'_>, sats: u64) -> Text {
     Text::fill(
         show.strings().decode_btc,
-        &[text!("{}", Amount::from_sat(sats).to_btc()).as_str()],
+        &[faraday_organisms::btc(sats).as_str()],
     )
 }
 
@@ -232,7 +231,7 @@ fn result<'s>(show: &Show<'_>, view: &View<'_>, on: &'s OnShow) -> model::Apart<
         .map(|(i, input)| model::Row {
             head: text!("{i} · {}:{}", input.outpoint.0, input.outpoint.1),
             under: input_line(show, input),
-            amount: input.amount.map(|a| btc(show, a)),
+            amount: input.amount.map(|a| amount(show, a)),
             whose: None,
             whole: false,
         })
@@ -245,7 +244,7 @@ fn result<'s>(show: &Show<'_>, view: &View<'_>, on: &'s OnShow) -> model::Apart<
             model::Row {
                 head: o.head.duplicate(),
                 under: Text::of(kind_name(show, o.kind)),
-                amount: Some(btc(show, o.amount)),
+                amount: Some(amount(show, o.amount)),
                 whose: Some((whose, tone)),
                 whole: true,
             }

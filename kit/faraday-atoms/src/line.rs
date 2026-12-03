@@ -44,6 +44,12 @@ impl Wrapped<'_> {
     pub fn line_count(&self) -> usize {
         self.lines.len()
     }
+
+    /// The text of line `i`, as it is drawn.
+    pub fn line(&self, i: usize) -> &str {
+        let (start, end) = self.lines[i];
+        &self.s[start..end]
+    }
 }
 
 /// The lines of a [`Wrapped`]: broken for it, or kept by the caller.

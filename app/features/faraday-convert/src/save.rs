@@ -158,7 +158,7 @@ impl Convert {
             k.language,
             k.has_passphrase && target.keeps_passphrase_apart(),
         );
-        let fp = fp_lower(key);
+        let fp = file_fp(key);
         let mut also = Vec::new();
         let mut recorded = None;
         let (name, bytes, keep) = match held {
@@ -292,7 +292,7 @@ impl Convert {
 }
 
 /// A fingerprint as eight lower-case hex digits.
-fn fp_lower(fp: Fingerprint) -> Text {
+fn file_fp(fp: Fingerprint) -> Text {
     Text::of(&format!(
         "{:02x}{:02x}{:02x}{:02x}",
         fp.0[0], fp.0[1], fp.0[2], fp.0[3]

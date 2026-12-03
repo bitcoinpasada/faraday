@@ -84,9 +84,9 @@ pub fn part_line(j: usize, k: usize) -> String {
     fill(EN.public_pictures_part, &[&j.to_string(), &k.to_string()])
 }
 
-/// A fingerprint as eight hex digits.
-fn fp_text(f: Fingerprint) -> String {
-    String::from_utf8_lossy(&f.to_hex()).into_owned()
+/// A fingerprint as eight hex digits, the kit's spelling.
+fn fp_string(f: Fingerprint) -> String {
+    faraday_organisms::fp_text(f.0).as_str().to_string()
 }
 
 /// "Key a" or "Keys a · b" for the fingerprints `fps`.
@@ -155,7 +155,7 @@ pub(crate) fn pictures(inp: &Inputs, backing: &dyn Backing, what: PublicFile) ->
         keys.iter()
             .enumerate()
             .filter(|(i, _)| pick(*i))
-            .filter_map(|(_, k)| k.fingerprint().map(fp_text))
+            .filter_map(|(_, k)| k.fingerprint().map(fp_string))
             .collect()
     };
     match what {

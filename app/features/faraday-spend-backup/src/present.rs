@@ -432,7 +432,7 @@ impl SpendBackup {
             for fp in strays(self, view) {
                 blocks.push(line(Text::fill(
                     s.spend_backup_seed_not_wallets,
-                    &[&fp_text(fp), w.name.as_str()],
+                    &[&faraday_organisms::fp_text(fp.0), w.name.as_str()],
                 )));
                 blocks.push(Block::Buttons(vec![button(
                     self,
@@ -547,7 +547,7 @@ impl SpendBackup {
                     let Some(key) = session.keys().find(*fp) else {
                         continue;
                     };
-                    let t = fp_text(*fp);
+                    let t = faraday_organisms::fp_text(fp.0);
                     let label = key.label.trim();
                     rows.push(if label.is_empty() || label.eq_ignore_ascii_case(&t) {
                         Text::fill(s.spend_backup_seed_row, &[&t])
@@ -871,13 +871,4 @@ impl SpendBackup {
         ]));
         blocks
     }
-}
-
-/// A fingerprint as its eight hexadecimal digits, upper case.
-fn fp_text(fp: faraday_bip::keys::Fingerprint) -> Text {
-    let mut t = String::new();
-    for b in fp.0 {
-        t.push_str(&format!("{b:02X}"));
-    }
-    Text::of(&t)
 }

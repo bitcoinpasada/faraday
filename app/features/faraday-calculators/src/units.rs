@@ -76,22 +76,9 @@ pub(crate) fn cut(typed: &str, unit: u8) -> &str {
 /// The four spellings of `sats`, in the order the unit row lists them.
 pub(crate) fn spelled(sats: u64) -> [String; 4] {
     [
-        thousands(sats),
-        format!("{}.{:08}", sats / 100_000_000, sats % 100_000_000),
+        faraday_organisms::thousands(sats).as_str().to_string(),
+        faraday_organisms::btc(sats).as_str().to_string(),
         format!("{}.{:05}", sats / 100_000, sats % 100_000),
         format!("{}.{:02}", sats / 100, sats % 100),
     ]
-}
-
-/// `1234567` as `1,234,567`.
-pub(crate) fn thousands(n: u64) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
 }

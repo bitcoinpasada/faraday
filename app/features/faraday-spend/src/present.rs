@@ -62,11 +62,6 @@ impl Worded for Said {
     }
 }
 
-/// Whole bitcoin of a count of satoshis, as eight places.
-fn btc(sat: u64) -> Text {
-    Text::of(&format!("{}.{:08}", sat / 100_000_000, sat % 100_000_000))
-}
-
 /// A step's title.
 fn name(s: &'static Strings, step: Step) -> &'static str {
     match step {
@@ -106,7 +101,7 @@ fn summary(s: &'static Strings, w: &Work, step: Step) -> Text {
         },
         Step::Check => Text::of(s.step_summary_addresses),
         Step::Transaction => {
-            let sends = btc(i.amount_to_others.to_sat());
+            let sends = faraday_organisms::btc(i.amount_to_others.to_sat());
             match i.fee_rate_sat_vb {
                 Some(rate) => Text::fill(
                     s.step_summary_sends,
@@ -296,7 +291,12 @@ impl Spend {
     /// wallet's own outputs say they are verified; then the fee.
     fn table_rows<'s>(s: &'static Strings, t: &crate::table::Table) -> Block<'s, P> {
         use crate::table::Whose;
-        let amount = |sat: u64| (Shown::made(btc(sat)), Role::OnSurface.paint());
+        let amount = |sat: u64| {
+            (
+                Shown::made(faraday_organisms::btc(sat)),
+                Role::OnSurface.paint(),
+            )
+        };
         let row = |headline: Shown<'s>, supporting: Shown<'s>, trailing, whole| RowModel {
             headline,
             supporting,
@@ -507,7 +507,7 @@ impl ShowFlow for Spend {
                     s.spend_panel_sends,
                     Text::fill(
                         s.spend_panel_btc,
-                        &[btc(i.amount_to_others.to_sat()).as_str()],
+                        &[faraday_organisms::btc(i.amount_to_others.to_sat()).as_str()],
                     ),
                 ));
                 blocks.push(Self::fact(

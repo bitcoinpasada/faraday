@@ -9,7 +9,7 @@ use faraday_tokens::palette::Role;
 pub struct AddressModel<'s> {
     /// What the address is, in the muted tone; empty for the address alone.
     pub label: Shown<'s>,
-    /// The address, whole.
+    /// The address, whole and raw: the molecule groups it in fours.
     pub address: Shown<'s>,
 }
 
@@ -36,6 +36,15 @@ pub fn draw<A: Pressed>(
     })
 }
 
+/// The address in groups of four, whatever whitespace it came with.
+fn whole(address: &str) -> faraday_text::Text {
+    let raw: String = address
+        .chars()
+        .filter(|c| !c.is_ascii_whitespace())
+        .collect();
+    faraday_atoms::grouped(&raw)
+}
+
 /// [`draw`] with the press the row takes, if any.
 fn lines<A: Pressed>(
     m: &AddressModel<'_>,
@@ -43,7 +52,9 @@ fn lines<A: Pressed>(
     (x, y, w): (f32, f32, f32),
     press: Option<A>,
 ) -> f32 {
-    let (label, address) = (m.label.as_str(), m.address.as_str());
+    let label = m.label.as_str();
+    let grouped = whole(m.address.as_str());
+    let address = grouped.as_str();
     // The address beside its label where the label leaves it room, else under it.
     let (ax, ay, least) = if label.is_empty() {
         (0.0, 0.0, 0.0)
@@ -83,7 +94,7 @@ mod tests {
     use faraday_atoms::ui::testing::{P, at_rest, canvas};
     use faraday_atoms::{MotionStore, Theme};
 
-    const ADDRESS: &str = "bc1q 8c6f d6u2 0r6m 5yq9 zz4k w2pv f0xt aw8c 6fd6 u20r 6m5y";
+    const ADDRESS: &str = "bc1q8c6fd6u20r6m5yq9zz4kw2pvf0xtaw8c6fd6u20r6m5y";
 
     /// Invariant: An address that opens its code takes a press over its whole row, a touch target tall at least, and an address that opens nothing takes none.
     /// Regression: A short address's row is only as tall as its text, a target too small to press, or a change address takes a press it does not act on.
@@ -108,5 +119,44 @@ mod tests {
         assert!(h >= touch, "{h} under {touch}");
         let (_, _, none) = drawn(Offered::No);
         assert!(none.is_empty());
+    }
+
+    /// Invariant: An address is grouped in fours by the molecule whether it comes raw or grouped, and a line breaks only between groups, every full line holding the same number of groups.
+    /// Regression: A caller passes an ungrouped address and it wraps at arbitrary characters, or groups differ between callers.
+    /// Owner: kit
+    #[test]
+    fn an_address_is_grouped_and_breaks_between_groups() {
+        const RAW: &str = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+        let grouped = faraday_atoms::grouped(RAW);
+        assert_eq!(whole(RAW).as_str(), grouped.as_str());
+        assert_eq!(whole(grouped.as_str()).as_str(), grouped.as_str());
+        let mut c = canvas(160);
+        let mut store = MotionStore::new();
+        let pointer = at_rest(None);
+        let mut ui: Ui<'_, P> = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+        let (g, sp) = (
+            ui.measure_as(BODY_M.mono(), "bc1q"),
+            ui.measure_as(BODY_M.mono(), " "),
+        );
+        let w = 4.0 * g + 3.0 * sp + (g + sp) / 2.0;
+        let text = whole(RAW);
+        let laid = ui.wrapped_as(BODY_M.mono(), text.as_str(), w);
+        let counts: Vec<usize> = (0..laid.line_count())
+            .map(|i| {
+                let line = laid.line(i);
+                assert!(
+                    line.split(' ').all(|g| !g.is_empty() && g.len() <= 4),
+                    "{line}"
+                );
+                line.split(' ').count()
+            })
+            .collect();
+        assert_eq!(counts, [4, 4, 3]);
+        let m = AddressModel {
+            label: Shown::plain(""),
+            address: Shown::plain(RAW),
+        };
+        let h = draw(&m, &mut ui, (0.0, 0.0, w), &Offered::No);
+        assert_eq!(h, laid.h);
     }
 }

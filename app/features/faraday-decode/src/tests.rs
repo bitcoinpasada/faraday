@@ -535,28 +535,28 @@ fn a_locktime_is_worded_as_a_height_or_a_time() {
     assert_eq!(at(1_700_000_000), "1700000000 · Unix time");
 }
 
-/// Invariant: Amounts are drawn in bitcoin, an input's where the source states it and each output's, and the fee in sat and sat per vbyte.
-/// Regression: An amount was drawn in sats under a BTC label, or an input's amount was left off.
+/// Invariant: Amounts are drawn in bitcoin with eight places, as every other screen draws them: an input's where the source states it and each output's, and the fee in sat and sat per vbyte.
+/// Regression: An amount was drawn in sats under a BTC label, an input's amount was left off, or 60 000 sat read "0.0006 BTC" (a float's shortest form) where the rest of the product reads "0.00060000".
 /// Owner: app
 #[test]
 fn amounts_are_drawn_in_bitcoin() {
     let view = TestView::device().with_selftest_passed();
-    let tx = paying(&[100_000_000, 50_000_000]);
+    let tx = paying(&[100_000_000, 60_000]);
     let spent = TxOut {
-        value: Amount::from_sat(150_001_000),
+        value: Amount::from_sat(100_061_000),
         script_pubkey: tx.output[0].script_pubkey.clone(),
     };
     let a = apart(&view, &on_show(&tx, &[Some(spent)]));
     assert_eq!(
         a.inputs[0].amount.as_ref().map(Text::as_str),
-        Some("1.50001 BTC")
+        Some("1.00061000 BTC")
     );
     let outs: Vec<_> = a
         .outputs
         .iter()
         .map(|o| o.amount.as_ref().map(Text::as_str))
         .collect();
-    assert_eq!(outs, [Some("1 BTC"), Some("0.5 BTC")]);
+    assert_eq!(outs, [Some("1.00000000 BTC"), Some("0.00060000 BTC")]);
     assert!(fact(&a, "Fee").starts_with("1000 sat · "));
 }
 

@@ -111,14 +111,9 @@ pub(crate) struct Run {
     pub(crate) opened: Option<WalletId>,
 }
 
-/// A fingerprint as eight hex digits.
-pub(crate) fn fp_text(fp: Fingerprint) -> Text {
-    Text::formatted(format_args!("{fp}"))
-}
-
 /// A key as a line: its fingerprint, then its label when the label is not the fingerprint itself.
 pub(crate) fn key_line(fp: Fingerprint, label: &str) -> Text {
-    let f = fp_text(fp);
+    let f = faraday_organisms::fp_text(fp.0);
     let label = label.trim();
     if label.is_empty() || label.eq_ignore_ascii_case(f.as_str()) {
         f
@@ -173,7 +168,10 @@ fn passphrase_line(
         .and_then(|r| r.public(field::PASSPHRASE_KEY))
         .and_then(|b| <[u8; 4]>::try_from(b).ok())
         .map_or(fp, Fingerprint);
-    let said = Text::fill(s.vault_related_passphrase, &[&fp_text(fp)]);
+    let said = Text::fill(
+        s.vault_related_passphrase,
+        &[&faraday_organisms::fp_text(fp.0)],
+    );
     match names.iter().find(|n| n.0 == vid) {
         Some((_, name)) if names.len() > 1 => Text::fill(s.vault_related_in, &[&said, name]),
         _ => said,

@@ -199,10 +199,8 @@ pub(crate) fn same_record(a: &SilentWallet, b: &SilentWallet) -> bool {
         && a.spend == b.spend
 }
 
-pub(crate) fn fp_text(fp: Fingerprint) -> Text {
-    let mut out = Text::new();
-    for byte in fp.0 {
-        out.push_str(&format!("{byte:02x}"));
-    }
-    out
+/// A wallet's fingerprint as the name a file or a wallet takes: the same eight hex digits the
+/// screens show.
+pub(crate) fn fp_name(fp: Fingerprint) -> Text {
+    Text::from_utf8_lossy(&fp.to_hex())
 }

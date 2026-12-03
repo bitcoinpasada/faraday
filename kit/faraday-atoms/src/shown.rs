@@ -96,6 +96,11 @@ pub fn short(s: &str) -> Text {
     out
 }
 
+/// A key fingerprint: eight lower-case hex digits, never split (DESIGN §4.4).
+pub fn fp_text(fp: [u8; 4]) -> Text {
+    faraday_text::text!("{:02x}{:02x}{:02x}{:02x}", fp[0], fp[1], fp[2], fp[3])
+}
+
 /// An amount in BTC with eight decimals.
 pub fn btc(sat: u64) -> Text {
     faraday_text::text!("{}.{:08}", sat / 100_000_000, sat % 100_000_000)
@@ -147,5 +152,15 @@ mod tests {
         assert_eq!(made.as_str(), "Step 2 of 3");
         assert!(!drawn(made));
         assert!(drawn(Shown::secret("abandon")));
+    }
+
+    /// Invariant: A fingerprint is eight lower-case hex digits and an amount is BTC with eight places, whichever screen shows it.
+    /// Regression: A screen keeps its own copy and shows a fingerprint in upper case or an amount as "0.0006".
+    /// Owner: kit
+    #[test]
+    fn a_fingerprint_and_an_amount_have_one_spelling() {
+        assert_eq!(fp_text([0x73, 0xc5, 0xda, 0x0a]).as_str(), "73c5da0a");
+        assert_eq!(btc(60_000).as_str(), "0.00060000");
+        assert_eq!(btc(2_100_000_000_000_000).as_str(), "21000000.00000000");
     }
 }

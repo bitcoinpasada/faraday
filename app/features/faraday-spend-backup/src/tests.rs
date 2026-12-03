@@ -505,6 +505,25 @@ fn add_its_passphrase_waits_for_keys_to_load_and_asks_only_for_a_stray() {
     assert!(fx.outs.is_empty());
 }
 
+/// Invariant: A seed that is not one of the described wallet's keys is named by its fingerprint in lower case, as every other screen shows one.
+/// Regression: This page kept its own fingerprint spelling in upper case, so one key read two ways between screens.
+/// Owner: app
+#[test]
+fn a_seed_not_in_the_wallet_is_named_by_its_fingerprint_in_lower_case() {
+    let (held, mut s, stray) = with_a_stray();
+    SpendBackup::card(&mut s, Page::Holding);
+    let tv = TestView::device();
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let said = said_in(&s, &cx);
+    let hex: String = stray.0.iter().map(|b| format!("{b:02x}")).collect();
+    let line = said
+        .iter()
+        .find(|t| t.contains("is not one of"))
+        .unwrap_or_else(|| panic!("the stray seed is named: {said:?}"));
+    assert!(line.contains(&hex), "{line} names {hex}");
+}
+
 /// Invariant: The passphrase question's Yes asks the passphrase sheet only while a guess is asking; with none it does nothing. No goes on to Taproot, and Again drops the guess and opens the camera (Scan more) or, with a seed held, the passphrase sheet that replaces it (Type a passphrase).
 /// Regression: A stale Yes, with no guess or after No, opened a passphrase sheet that added a key for no guess, or Again left a wallet guessed from seeds chosen after its guess was dropped, or opened the wrong thing.
 /// Owner: app

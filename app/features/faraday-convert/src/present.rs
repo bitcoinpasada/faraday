@@ -1,5 +1,5 @@
 use faraday_bip::bip39::Language;
-use faraday_bip::keys::{Fingerprint, Network};
+use faraday_bip::keys::Network;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_keys::KeyInfo;
 use faraday_organisms::content::{Block, Content};
@@ -17,14 +17,6 @@ use crate::value::place_in;
 use crate::{Answer, Convert, NoAezeed, NoVaultKey, Own, Press, Refusal, Said, Step, Target};
 
 type Pressing = FlowPress<Step, Press>;
-
-fn fp_text(fp: Fingerprint) -> Text {
-    let mut out = Text::new();
-    for byte in fp.0 {
-        out.push_str(&format!("{byte:02x}"));
-    }
-    out
-}
 
 /// What a loaded key was loaded from, as far as its facts say.
 fn source(s: &'static Strings, key: &KeyInfo) -> Text {
@@ -302,7 +294,7 @@ impl Convert {
         let mut rows: Vec<_> = keys
             .all()
             .map(|k| OptionRow {
-                name: Shown::made(fp_text(k.fingerprint)),
+                name: Shown::made(faraday_organisms::fp_text(k.fingerprint.0)),
                 line: Shown::made(source(s, k)),
                 on: !self.aezeed && self.key == Some(k.fingerprint),
                 press: FlowPress::Own(Press::Key(k.fingerprint)),
@@ -327,7 +319,7 @@ impl Convert {
             rows.push(OptionRow {
                 name: Shown::made(Text::formatted(format_args!(
                     "{} \u{b7} {}",
-                    fp_text(info.fingerprint).as_str(),
+                    faraday_organisms::fp_text(info.fingerprint.0).as_str(),
                     s.convert_lnd_aezeed
                 ))),
                 line: Shown::plain(s.convert_from_aezeed),
@@ -940,9 +932,12 @@ impl Convert {
         blocks.push(fact(
             s.convert_fingerprint,
             if self.aezeed {
-                fp_text(info.fingerprint)
+                faraday_organisms::fp_text(info.fingerprint.0)
             } else {
-                Text::fill(s.convert_same_as_source, &[&fp_text(info.fingerprint)])
+                Text::fill(
+                    s.convert_same_as_source,
+                    &[&faraday_organisms::fp_text(info.fingerprint.0)],
+                )
             },
         ));
         if target.lacks_list() && info.language != Language::English {
@@ -1036,7 +1031,7 @@ impl ShowFlow for Convert {
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
         ChoiceLine(match a {
-            Answer::Key(fp) => Line::Filled(fp_text(*fp)),
+            Answer::Key(fp) => Line::Filled(faraday_organisms::fp_text(fp.0)),
             Answer::Set(id) => {
                 Line::Filled(Text::fill(s.convert_set_summary, &[&text!("{id:04x}")]))
             }
