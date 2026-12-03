@@ -109,20 +109,24 @@ pub(crate) fn screen<'s>(
             .map(|(anchor, sheet)| (anchor, Over::Frame(sheet))),
     );
     // The menu pages have the one search; Set the time, the vaults and the flows have none.
-    let find = faraday_device::find_model(
-        app.device(),
-        show,
-        faraday_settings::found_cards(app.device().find().as_str(), show.strings()),
-    );
-    body.fill_find(&find);
     let menu = match shown {
         Page::Device(page) => page.has_search(),
         Page::Settings(_) => settings.page() == faraday_settings::Page::Settings,
         _ => false,
     };
+    let find = menu.then(|| {
+        faraday_device::find_model(
+            app.device(),
+            show,
+            faraday_settings::found_cards(app.device().find().as_str(), show.strings()),
+        )
+    });
+    if let Some(find) = &find {
+        body.fill_find(find);
+    }
     Some(ScreenModel {
         page,
-        frame: frame_model(app, menu.then_some(&find), view, show),
+        frame: frame_model(app, find.as_ref(), view, show),
         body,
         over,
         note: None,

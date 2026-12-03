@@ -1006,11 +1006,8 @@ fn open_keys_page(run: &mut Run, tool: faraday_kernel::Tool) {
         faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
         faraday_home::Place::Tools,
     );
-    // The one search lists the tool as a result in the page's tile.
     let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
-        faraday_tools_area::Press::Session(faraday_present::SessionPress::Search(
-            faraday_present::SearchPress::Tool(tool),
-        )),
+        faraday_tools_area::Press::Catalog(tool),
     )));
     run.scroll_to(&tile);
     // On a wide window a tile just come into view may stand under the window's edge: one more

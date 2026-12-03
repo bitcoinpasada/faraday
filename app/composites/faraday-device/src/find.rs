@@ -118,9 +118,9 @@ pub fn find_model<'s>(
         kind: Shown::plain(s.search_kind_setting),
         press: SearchPress::Setting(at),
     });
-    let glossary = faraday_guide::glossary();
+    // The glossary is parsed on its first use: with nothing typed it is not touched.
     let guide = words(typed).into_iter().filter_map(|at| {
-        let word = glossary.get(usize::try_from(at).ok()?)?;
+        let word = faraday_guide::glossary().get(usize::try_from(at).ok()?)?;
         Some(Found {
             name: Shown::plain(word.word),
             kind: Shown::plain(s.search_kind_word),
