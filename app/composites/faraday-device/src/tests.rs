@@ -562,11 +562,26 @@ fn explore_is_told_it_is_shown_and_the_wallets_area_can_open_a_tool() {
         outs.as_slice(),
         [Out::Open(crate::Page::Wallets(p))] if *p == explore
     ));
+    // Sign a message is told it is shown (it begins afresh), and the device adds the page's
+    // opening beside that message.
     assert!(matches!(
         wallets_out(faraday_wallets_area::Out::Go(Tool::SignMessage)),
-        Route::Up(Out::Open(crate::Page::Signing(
+        Route::To(Msg::Signing(faraday_signing_area::Msg::Show(
             faraday_signing_area::Page::Message
         )))
+    ));
+    let outs = settle(
+        &mut state,
+        Msg::Signing(faraday_signing_area::Msg::Show(
+            faraday_signing_area::Page::Message,
+        )),
+        &cx,
+    );
+    assert!(matches!(
+        outs.as_slice(),
+        [Out::Open(crate::Page::Signing(
+            faraday_signing_area::Page::Message
+        ))]
     ));
 }
 
@@ -641,7 +656,7 @@ fn the_vault_owners_unlock_answer_goes_down_to_the_files_area() {
 fn the_stick_visits_outs_show_the_page_and_ask_the_lock() {
     use crate::update::files_out;
     use faraday_files_area::Out as F;
-    use faraday_kernel::{Holds, Loss, Route, Top};
+    use faraday_kernel::{Holds, Route, Top};
     let to = |out| match files_out(out) {
         Route::To(msg) => msg,
         _ => panic!("the out is a message of the device's"),
@@ -666,7 +681,9 @@ fn the_stick_visits_outs_show_the_page_and_ask_the_lock() {
     assert!(state.power().sheet().is_none());
 
     let holding = TestView::device().with_holds(Holds {
-        asks_first: Some(Loss("a key kept nowhere")),
+        asks_first: faraday_kernel::Losses::one(faraday_kernel::Loss::new("test.loss", |s| {
+            s.flow_loss_key_nowhere
+        })),
         ..Holds::NONE
     });
     let cx = holding.ctx();
@@ -821,7 +838,7 @@ fn a_secret_offered_opens_the_sheet_and_its_save_goes_to_the_outbox() {
         panic!("a write to the Outbox");
     };
     assert_eq!(&*put.name, "seed.txt");
-    assert!(put.secret);
+    assert!(!put.secret.is_none());
     // Until the Outbox answers, the secret stays on the sheet.
     assert!(state.secrets().out().is_some());
     let (msg, _) = reply(faraday_kernel::Done::Session(
@@ -1040,7 +1057,7 @@ fn a_press_with_no_sheet_open_does_nothing() {
     assert!(secret_presses(&state, &cx).is_empty());
 }
 
-/// Invariant: A file's offer the Files area sends up opens the feature that takes the file: Decode and Check a signer are given the file at once, Check an address and Read a wallet file open their page and then choose the file on it, and an offer no feature takes is not drawn by the Files area (`routed`) and routes nowhere.
+/// Invariant: A file's offer the Files area sends up opens the feature that takes the file: Decode and Check a signer open their page and are given the file, Check an address and Read a wallet file open their page and then choose the file on it, and an offer no feature takes is not drawn by the Files area (`routed`) and routes nowhere.
 /// Regression: The device dropped every offer of a file's menu, so Decode, Check a signer, Check an address and Read a wallet file did nothing for a file of the Inbox.
 /// Owner: app
 #[test]
@@ -1057,10 +1074,16 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         files_out(faraday_files_area::Out::Open(Offer::Decode(id))),
         Route::To(Msg::Offered(Offer::Decode(f))) if f == id
     ));
-    // Decode and Check a signer give the file to Decode, which shows its page once it has read it.
-    for offer in [Offer::Decode(id), Offer::CheckSigner(id)] {
+    // Decode and Check a signer open their page and are given the file.
+    for (offer, page) in [
+        (Offer::Decode(id), faraday_signing_area::Page::Decode),
+        (
+            Offer::CheckSigner(id),
+            faraday_signing_area::Page::SignerCheck,
+        ),
+    ] {
         let fx = seen(Device::update(&mut state, Msg::Offered(offer), &cx));
-        assert!(fx.outs.is_empty());
+        assert!(matches!(fx.outs.as_slice(), [Out::Open(p)] if *p == crate::Page::Signing(page)));
         assert!(matches!(
             fx.thens.as_slice(),
             [Msg::Signing(faraday_signing_area::Msg::Decode(_))]
@@ -1107,6 +1130,54 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
     }
 }
 
+/// Invariant: The camera of a scan or of camera randomness is told to the stick visit, so a stick put in while it is on opens neither Files nor the Lock sheet over the camera, and Files opens once the camera is off.
+/// Regression: The composite sent the camera up only and never to the stick visit, so a stick put in during a scan opened Files over the scanner.
+/// Owner: app
+#[test]
+fn a_stick_put_in_while_the_camera_is_on_opens_nothing_until_it_is_off() {
+    use faraday_kernel::{FactsChanged, Notice, Route};
+    use faraday_port::storage::{StickId, StickInfo, StickMake};
+    let stick = StickInfo {
+        id: StickId(faraday_text::Text::of("a")),
+        label: faraday_text::Text::of("a"),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: StickMake::default(),
+    };
+    // Both ways the camera comes on reach the one message that tells the visit.
+    assert!(matches!(
+        crate::update::keys_out(faraday_keys_area::Out::Camera(true)),
+        Route::To(Msg::Camera(true))
+    ));
+    assert!(matches!(
+        crate::update::scan_out(faraday_scan::Out::Camera(true)),
+        Route::To(Msg::Camera(true))
+    ));
+    let quiet = TestView::device();
+    let with = TestView::device().with_sticks(vec![stick]);
+    let mut state = Device::start(&mut Carried::empty(), &quiet.ctx()).0;
+    let opened = |outs: &[Out]| {
+        outs.iter()
+            .any(|o| matches!(o, Out::Open(p) if *p == crate::Page::FILES))
+    };
+    let on = settle(&mut state, Msg::Camera(true), &quiet.ctx());
+    assert!(on.iter().any(|o| matches!(o, Out::Camera(true))));
+    let fx = seen(Device::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Sticks),
+        &with.ctx(),
+    ));
+    let mut outs = fx.outs;
+    for then in fx.thens {
+        outs.extend(settle(&mut state, then, &with.ctx()));
+    }
+    assert!(!opened(&outs), "Files opened over the camera");
+    let off = settle(&mut state, Msg::Camera(false), &with.ctx());
+    assert!(opened(&off), "Files did not open once the camera was off");
+}
+
 /// Invariant: A scan an area asked for opens the scan feature's sheet, and the composite draws it with the scan's own presses and a way out.
 /// Regression: The composite's `Over::Scan` arm was a `todo!()`, so drawing the scan's sheet panicked and ended the session on the device.
 /// Owner: app
@@ -1134,4 +1205,21 @@ fn the_scan_sheet_draws_through_the_device_composite() {
         .len()
     });
     assert!(drawn > 0);
+}
+
+/// Invariant: Every tool the kernel says is wired, and Tools has a tile for, is routed to something when pressed.
+/// Regression: A tool set wired without a route in the device's tool routing was drawn live and its press dropped, a tile that does nothing.
+/// Owner: app
+#[test]
+fn every_wired_tool_with_a_tile_is_routed() {
+    for tool in faraday_tools_area::TILES
+        .iter()
+        .copied()
+        .filter(|t| t.wired())
+    {
+        assert!(
+            !matches!(crate::update::go(tool), faraday_kernel::Route::Drop),
+            "{tool:?} is wired and dropped"
+        );
+    }
 }

@@ -1,14 +1,17 @@
 use faraday_kernel::session::Hold;
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId,
-    Loss, Notice, Public, StepFlow, Steps, View, Width,
+    Loss, Notice, Onward, Public, StepFlow, Steps, View, Width,
 };
-use faraday_key_making::{COUNTS, LockRefusal, Press as Making};
+use faraday_key_making::{COUNTS, LockRefusal, Press as Making, QuizState};
 
 use crate::start::Start;
 use crate::steps::{Answer, MADE, Step};
 use crate::why::Why;
 use crate::{KeyGen, Out, Own, Press};
+
+/// What Cancel in Make a key loses.
+const ENTRIES: Loss = Loss::new("keygen.entries", |s| s.flow_loss_keygen_entries);
 
 /// The gate the words' Show is asked under: the device check answers it before they show.
 pub(crate) fn reveal() -> Gate {
@@ -208,6 +211,7 @@ impl StepFlow for KeyGen {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -255,7 +259,7 @@ impl StepFlow for KeyGen {
 
     fn cancel(&self) -> CancelOffer {
         if self.making.entered_any() && !self.making.locked() {
-            CancelOffer::Ask(Loss("keygen.entries"))
+            CancelOffer::Ask(ENTRIES)
         } else {
             CancelOffer::Now
         }
@@ -270,6 +274,26 @@ impl StepFlow for KeyGen {
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (KeyGen, FlowFx<KeyGen>) {
         (KeyGen::new(false), FlowFx::<KeyGen>::none())
+    }
+
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        let making = &self.making;
+        match self.at {
+            // The foot button appears with the last entry (FLOWS: Make a new key, Enter).
+            Step::Enter if making.made() || making.ready() => Onward::Ready,
+            Step::Enter => Onward::Hidden,
+            Step::Words => Onward::Ready,
+            // Done stands once the quiz is skipped or passed; before it the same button answers
+            // the word asked, and Ask again stands where the answer was wrong.
+            Step::Quiz => match making.quiz() {
+                Some(q) if making.skipped() || q.state() == QuizState::Passed => Onward::Ready,
+                Some(q) if q.state() == QuizState::Wrong => Onward::Hidden,
+                Some(q) if q.picked().is_some() => Onward::Ready,
+                Some(_) => Onward::Refused(Refusal::QuizOpen),
+                None => Onward::Hidden,
+            },
+            Step::Start | Step::Length | Step::Source | Step::Key => Onward::Hidden,
+        }
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<KeyGen>, Refusal> {
@@ -318,7 +342,12 @@ impl StepFlow for KeyGen {
             }
             Step::Quiz => {
                 if !self.making.backed_up() {
-                    return Err(Refusal::QuizOpen);
+                    // Not yet done: Continue answers the word asked.
+                    let picked = self.making.quiz().is_some_and(|q| q.picked().is_some());
+                    if !picked {
+                        return Err(Refusal::QuizOpen);
+                    }
+                    return Ok(self.making_msg(faraday_key_making::Msg::Press(Making::Answer), cx));
                 }
                 Ok(FlowFx::<KeyGen>::none().out(Out::Leave(Ending::Finished)))
             }
@@ -411,9 +440,6 @@ impl StepFlow for KeyGen {
                     cx,
                 );
             }
-            // The screen is left: what only it needed goes, the words and entries too, unless
-            // the session's answer to the key is still awaited.
-            Notice::Left if !self.adding => *self = KeyGen::new(false),
             Notice::Left
             | Notice::Hide
             | Notice::Shared(_)
@@ -421,6 +447,14 @@ impl StepFlow for KeyGen {
             | Notice::LockStopped => {}
         }
         FlowFx::<KeyGen>::none()
+    }
+
+    /// The screen is left: what only it needed goes, the words and entries too, unless the
+    /// session's answer to the key is still awaited.
+    fn left(&mut self) {
+        if !self.adding {
+            *self = KeyGen::new(false);
+        }
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

@@ -263,7 +263,7 @@ impl WordCheck {
                 } else {
                     key
                 };
-                let _ = pass::update(p, pass::Msg::Key(key, pass::By::Screen), cx);
+                let _ = pass::update(p, pass::Msg::Key(key, pass::By::Hardware), cx);
                 match p.last() {
                     pass::Last::Typed => self.error = None,
                     pass::Last::Refused(_) => {
@@ -332,7 +332,8 @@ impl AtLock for Into {
                 Into::Value(v) => !v.is_empty(),
             },
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
+            holds_idle_off: false,
         }
     }
 

@@ -50,6 +50,12 @@ impl Msg {
         Msg::Addresses(faraday_addresses::Press::File(id).into())
     }
 
+    /// A wallet is opened: its page shows (Check a signed message found its address in it).
+    #[must_use]
+    pub fn open_wallet(id: faraday_kernel::WalletId) -> Msg {
+        Msg::Wallets(faraday_wallets::Press::Open(id).into())
+    }
+
     /// A Bitcoin Core wallet file of the Inbox is chosen on Read a wallet file.
     #[must_use]
     pub fn read_wallet_file(id: faraday_kernel::FileId) -> Msg {

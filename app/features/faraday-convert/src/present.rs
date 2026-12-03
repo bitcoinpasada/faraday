@@ -332,13 +332,18 @@ impl Convert {
                 ))),
                 line: Shown::plain(s.convert_from_aezeed),
                 on: true,
-                press: FlowPress::Forward,
+                press: FlowPress::Own(Press::Held),
                 tip: None,
             });
         }
         // The SLIP-39 set the session holds is not a key: its row opens To once an action is offered.
         let mut blocks = Vec::new();
-        if let Some(f) = self.set.as_ref().and_then(|_| keys.slip39_set_facts()) {
+        if let Some(f) = self
+            .set
+            .as_ref()
+            .filter(|_| self.done[Step::From.index()])
+            .and_then(|_| keys.slip39_set_facts())
+        {
             rows.push(OptionRow {
                 name: Shown::made(Text::fill(
                     s.convert_set_summary,
@@ -353,7 +358,7 @@ impl Convert {
                     ],
                 )),
                 on: true,
-                press: FlowPress::Forward,
+                press: FlowPress::Own(Press::Held),
                 tip: None,
             });
         }
@@ -462,7 +467,6 @@ impl Convert {
         let (Some(f), Some(x)) = (view.session.keys().slip39_set_facts(), self.set.as_ref()) else {
             return blocks;
         };
-        let mut make = true;
         if x.act == Some(SetAct::Rotate) {
             for g in 0..f.group_count {
                 blocks.extend(self.stepper(
@@ -482,7 +486,6 @@ impl Convert {
             );
             if count.may_be_in_other_hands {
                 blocks.push(Block::Heading(Shown::plain(s.convert_set_other_hands)));
-                make = false;
             } else {
                 let mut buttons = Vec::new();
                 for g in &f.groups {
@@ -519,8 +522,6 @@ impl Convert {
                         value: Shown::plain(s.convert_fresh_value),
                         mono: false,
                     });
-                } else {
-                    make = false;
                 }
             }
         } else {
@@ -543,14 +544,6 @@ impl Convert {
             if x.act == Some(SetAct::Add) {
                 blocks.push(Block::Heading(Shown::plain(s.convert_set_add_note)));
             }
-        }
-        if make {
-            blocks.push(Block::Buttons(vec![self.button(
-                view,
-                Shown::plain(s.convert_make),
-                Style::Filled,
-                Press::Make,
-            )]));
         }
         blocks
     }
@@ -726,12 +719,6 @@ impl Convert {
                 mono: false,
             });
         }
-        blocks.push(Block::Buttons(vec![self.button(
-            view,
-            Shown::plain(s.convert_make),
-            Style::Filled,
-            Press::Make,
-        )]));
         blocks
     }
 
@@ -830,6 +817,7 @@ impl Convert {
         let n = typed.chars().count();
         vec![
             Block::Field(FieldModel {
+                keys: faraday_organisms::KeyFn::root(),
                 label: Some(Shown::made(Text::fill(
                     s.convert_your_copy,
                     &[&Text::num(n as u64)],
@@ -869,20 +857,12 @@ impl Convert {
             None if self.set.is_some() => blocks.extend(self.set_value_blocks(view, s)),
             None => blocks.extend(self.value_blocks(view, s)),
         }
-        blocks.push(Block::Buttons(vec![
-            self.button(
-                view,
-                Shown::plain(s.convert_another),
-                Style::Tonal,
-                Press::Another,
-            ),
-            self.button(
-                view,
-                Shown::plain(s.convert_done),
-                Style::Tonal,
-                Press::Done,
-            ),
-        ]));
+        blocks.push(Block::Buttons(vec![self.button(
+            view,
+            Shown::plain(s.convert_another),
+            Style::Tonal,
+            Press::Another,
+        )]));
         blocks
     }
 
@@ -1033,6 +1013,15 @@ impl Convert {
 
 impl ShowFlow for Convert {
     type Press = Press;
+
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Settings => s.convert_make,
+            Step::Result => s.convert_done,
+            Step::From | Step::To => s.flow_continue,
+        }
+    }
 
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
         let s = show.strings();

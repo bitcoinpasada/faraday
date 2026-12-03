@@ -75,6 +75,8 @@ pub struct PassModel<'s, A> {
     pub press: Offered<A>,
     /// A press on the eye.
     pub eye: Offered<A>,
+    /// How a key typed in the field becomes a press (04 §12.6.7).
+    pub keys: faraday_atoms::KeyFn<A>,
 }
 
 /// The press an offer takes, and whether the control is drawn as off.
@@ -117,6 +119,19 @@ pub fn draw<A: Pressed>(
     ui.stroke(x, y, w, h, RADIUS_SMALL, edge);
     if let Some(press) = press {
         ui.press_box(x, y, w - h, h, press.clone());
+        // The box is a typed field with a route of its own, where its page declares one.
+        if m.keys.routed() {
+            ui.fields.push(faraday_atoms::field::FieldAt {
+                action: press.clone(),
+                first: 0,
+                edges: Vec::new(),
+                band: None,
+                keys: m.keys.clone(),
+            });
+            if m.focused {
+                ui.typing_here(press.clone(), m.keys.clone());
+            }
+        }
     }
     let room = w - TYPED_INSET - h;
     let empty = m.view.is_empty();
@@ -340,6 +355,7 @@ mod tests {
             eye_tip: Shown::plain("Show"),
             press: Offered::Yes(P(1)),
             eye: Offered::Yes(P(2)),
+            keys: faraday_atoms::KeyFn::root(),
         }
     }
 

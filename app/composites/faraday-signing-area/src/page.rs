@@ -9,13 +9,18 @@ impl Drawn<Press> for Body<'_> {
             Body::Decode(m) | Body::NonceCheck(m) | Body::SignerCheck(m) => {
                 ui.within(Press::Decode, |ui| faraday_decode::Decode::draw(m, ui))
             }
-            Body::Spend(_) | Body::Message(_) | Body::CheckMessage(_) => todo!(),
+            Body::Spend(m) => ui.within(Press::Spend, |ui| faraday_templates::flow::draw(&**m, ui)),
+            Body::Message(m) | Body::CheckMessage(m) => ui.within(Press::Messages, |ui| {
+                faraday_messages::Messages::draw(m, ui)
+            }),
         }
     }
 }
 
 impl Drawn<Press> for Over<'_> {
     fn draw(&self, _ui: &mut Ui<'_, Press>) {
-        todo!()
+        match self {
+            Over::None(never, _) => match *never {},
+        }
     }
 }

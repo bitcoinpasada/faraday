@@ -15,6 +15,7 @@ faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-spend = { path = "../../features/faraday-spend" }
 faraday-decode = { path = "../../features/faraday-decode" }
 faraday-text = { path = "../../../core/faraday-text" }
+faraday-text-field = { path = "../../parts/faraday-text-field" }
 faraday-messages = { path = "../../features/faraday-messages" }
 
 [dev-dependencies]

@@ -88,6 +88,8 @@ pub enum WordGridModel<'s, A> {
         candidates: Shown<'s>,
         /// The candidates line says nothing starts with what is typed.
         none_match: bool,
+        /// How a key typed in the grid becomes a press (04 §12.6.7).
+        keys: faraday_atoms::KeyFn<A>,
     },
     /// What the keys typed can be: a pill each, or `line` where there is none.
     Pills {
@@ -138,6 +140,7 @@ fn edges<A: Pressed>(
         first,
         edges,
         band: Some(band),
+        keys: faraday_atoms::KeyFn::root(),
     });
 }
 
@@ -169,6 +172,7 @@ fn cells<A: Pressed>(
         never,
         candidates,
         none_match,
+        keys,
     } = m
     else {
         return 0.0;
@@ -181,6 +185,7 @@ fn cells<A: Pressed>(
     let cellw = (w - (cols - 1) as f32 * gap) / cols as f32;
     let pitch = TOUCH;
     let press = ui.offered(offered, |_, press, _| press);
+    let before = ui.fields.len();
     for k in 0..*boxes {
         let cx = x + (k % cols) as f32 * (cellw + gap);
         let cy = y + (k / cols) as f32 * pitch;
@@ -211,6 +216,12 @@ fn cells<A: Pressed>(
                 press.as_ref(),
             );
         }
+    }
+    for f in &mut ui.fields[before..] {
+        f.keys = keys.clone();
+    }
+    if let (Some(a), true) = (&press, cells.iter().any(|c| c.caret.is_some())) {
+        ui.typing_here(a.clone(), keys.clone());
     }
     let rows_h = boxes.div_ceil(cols) as f32 * pitch;
     let mut cy = y + rows_h;
@@ -409,6 +420,7 @@ mod tests {
             never: Shown::plain(""),
             candidates: Shown::plain(""),
             none_match: false,
+            keys: faraday_atoms::KeyFn::root(),
         }
     }
 

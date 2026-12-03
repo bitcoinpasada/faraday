@@ -6,13 +6,13 @@ use faraday_organisms::{
     WordCell, WordGridModel,
 };
 use faraday_pass_field as pass;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model};
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::account::{ACCOUNTS, coin};
 use crate::flow::{Flow, Problem, Step, step};
-use crate::{Own, Press, Refusal};
+use crate::{Field, Own, Press, Refusal};
 
 type Pressing = FlowPress<Step, Press>;
 
@@ -232,6 +232,9 @@ fn typing_blocks<'s>(
     let mut cells: Vec<WordCell<'s>> = Vec::new();
     let mut candidates: Vec<u16> = Vec::new();
     let mut none_match = false;
+    // Tab finishes the word being typed where its letters can become only one (the grid's
+    // `completion`); otherwise Tab is the focus walk's.
+    let mut tab_finishes = false;
     let current;
     let layout;
     if let Some(keys) = read.keys() {
@@ -282,6 +285,7 @@ fn typing_blocks<'s>(
                 .take(faraday_word_grid::MAX_CANDIDATES),
         );
         none_match = !last.is_empty() && candidates.is_empty();
+        tab_finishes = !last.is_empty() && candidates.len() == 1;
         cells.push(WordCell {
             word: Shown::secret(last),
             tone: if none_match {
@@ -313,10 +317,17 @@ fn typing_blocks<'s>(
         boxes,
         cells,
         current,
-        offered: Offered::No,
+        offered: if f.typing {
+            Offered::Yes(FlowPress::Own(Press::WordsField))
+        } else {
+            Offered::No
+        },
         never: Shown::plain(""),
         candidates: Shown::made(Text::formatted(format_args!("{line}"))),
         none_match,
+        keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(Field::Words, t)))
+            .of(faraday_organisms::KeyKind::Words)
+            .tab(tab_finishes),
     }));
     if read.keys().is_some() {
         let words = candidates
@@ -333,13 +344,6 @@ fn typing_blocks<'s>(
             words,
         }));
     }
-    blocks.push(Block::Buttons(vec![button(
-        f,
-        view,
-        s.seed_check_continue,
-        Style::Filled,
-        Press::Words,
-    )]));
     blocks
 }
 
@@ -352,16 +356,13 @@ fn passphrase_card<'s>(
         // Check a multisig setup's flow ends here: the key is read.
         return vec![
             Block::Heading(Shown::made(summary(f, step::PASSPHRASE, s))),
-            Block::Buttons(vec![
-                button(
-                    f,
-                    view,
-                    s.seed_check_another_seed,
-                    Style::Tonal,
-                    Press::AnotherSeed,
-                ),
-                button(f, view, s.seed_check_done, Style::Filled, Press::Done),
-            ]),
+            Block::Buttons(vec![button(
+                f,
+                view,
+                s.seed_check_another_seed,
+                Style::Tonal,
+                Press::AnotherSeed,
+            )]),
         ];
     }
     if !f.adding {
@@ -383,21 +384,17 @@ fn passphrase_card<'s>(
         ])];
     }
     let typing = view.facts.may_load_keys();
-    let mut blocks = vec![Block::Pass(pass_model(
+    let keys = || faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(Field::Pass, t)));
+    let mut blocks = vec![Block::Pass(pass_model_keyed(
         f.pass.read(pass::Which::First, typing, view.mode.practice),
         |p| FlowPress::Own(Press::Pass(p)),
+        keys(),
     ))];
-    blocks.push(Block::Pass(pass_model(
+    blocks.push(Block::Pass(pass_model_keyed(
         f.pass.read(pass::Which::Again, typing, view.mode.practice),
         |p| FlowPress::Own(Press::Pass(p)),
+        keys(),
     )));
-    blocks.push(Block::Buttons(vec![button(
-        f,
-        view,
-        s.seed_check_use_passphrase,
-        Style::Filled,
-        Press::UsePass,
-    )]));
     blocks
 }
 
@@ -431,6 +428,8 @@ fn account_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
         return blocks;
     }
     blocks.push(Block::Field(FieldModel {
+        keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(Field::Path, t)))
+            .of(faraday_organisms::KeyKind::Path),
         edit: None,
         label: Some(Shown::plain(s.seed_check_path)),
         text: Shown::plain(&f.path),
@@ -453,13 +452,6 @@ fn account_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
             })
             .collect(),
     ));
-    blocks.push(Block::Buttons(vec![button(
-        f,
-        view,
-        s.seed_check_use_path,
-        Style::Filled,
-        Press::UsePath,
-    )]));
     blocks
 }
 
@@ -558,13 +550,23 @@ fn result_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Blo
             Press::AnotherSeed,
         ),
         button(f, view, s.seed_check_keep, Style::Tonal, Press::Keep),
-        button(f, view, s.seed_check_done, Style::Filled, Press::Done),
     ]));
     blocks
 }
 
 impl ShowFlow for Flow {
     type Press = Press;
+
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Seed => s.seed_check_continue,
+            Step::Passphrase if self.facts.is_some() => s.seed_check_done,
+            Step::Passphrase => s.seed_check_use_passphrase,
+            Step::Account => s.seed_check_use_path,
+            Step::Result => s.seed_check_done,
+        }
+    }
 
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
         Line::Fixed(card_title(step.number(), show.strings()))

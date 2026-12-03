@@ -20,6 +20,7 @@ pub mod message;
 pub mod nav;
 pub mod secret;
 pub mod shared;
+pub mod wired;
 pub mod words;
 
 /// What the derives name; `lint-secrets` refuses this path anywhere but in derive output (A14).
@@ -38,11 +39,13 @@ pub use effects::{
 };
 pub use feature::{End, Feature, Lock, Notice, Top, route};
 pub use flow::{
-    Back, CancelOffer, Ending, Flow, FlowFx, FlowMsg, FlowRefusal, StepFlow, Steps, Width,
+    Back, CancelOffer, Ending, Flow, FlowFx, FlowMsg, FlowRefusal, Forget, Onward, Owed, StepFlow,
+    Steps, Width,
 };
 pub use handle::{FileId, Gate, KeyId, SampleAsk, ScanFor, Ticket, Tool, Waiting, WalletId};
 pub use lock::{
-    AtLock, Carried, CarryName, CarryValue, FileBox, Holds, Loss, MOVED, Moved, Underway, Wiped,
+    AtLock, Carried, CarryName, CarryValue, FileBox, Holds, Loss, Losses, MOVED, Moved, Underway,
+    Wiped,
 };
 pub use message::{Message, Never, Public};
 pub use nav::{Frame, FrameSheet, Holder, Nav};

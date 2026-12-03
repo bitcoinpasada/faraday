@@ -62,7 +62,7 @@ fn for_the(medium: Medium, s: &Strings) -> &'static str {
 }
 
 /// Which sheet reads what is wiped: the Power sheet, the Lock sheet or the idle warning.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Leaving {
     Power,
     LockAsk,
@@ -72,8 +72,9 @@ enum Leaving {
 /// What a lock wipes, from what the session holds, as `main`'s `kept_wiped_now` lists it for a
 /// mode change: the files for the stick, each key by its name and where else it is, and each
 /// wallet (the one read the Lock card shares, `faraday_present::lock_read`); what is nowhere else
-/// first. There is no Kept list, and no line for Make a new wallet under way: nothing the session
-/// holds says which feature held a key (open: a read of whether Make a new wallet holds one).
+/// first. There is no line for Make a new wallet under way: nothing the session holds says which
+/// feature held a key (open: a read of whether Make a new wallet holds one). The Kept list is
+/// `kept_vaults`.
 fn wiped(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
     let mut lines = Vec::new();
     let n = view.session.outbox().len();
@@ -111,7 +112,7 @@ fn wiped(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
                 }
                 waits && at.is_none()
             }
-            Leaving::Idle => waits || losing.contains(&name),
+            Leaving::Idle => idle_loses(view).contains(&name),
         };
         if listed {
             lines.push(Wiped {
@@ -124,6 +125,23 @@ fn wiped(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
             });
         }
     }
+    // A vault unlocked from its file in the Outbox (a new vault is) has no other copy, and a
+    // power off wipes the Outbox.
+    if leaving == Leaving::Power {
+        let unsealed = view.vaults.unsealed();
+        for name in outbox_only(view) {
+            if !unsealed.contains(name) {
+                lines.push(Wiped {
+                    line: Text::of(&format!(
+                        "{} \u{b7} {}",
+                        name.as_str(),
+                        s.vaults_nowhere_else
+                    )),
+                    nowhere: true,
+                });
+            }
+        }
+    }
     lines.extend(keys_and_wallets(view, s));
     // What is nowhere else first, where it is read.
     lines.sort_by_key(|l| !l.nowhere);
@@ -131,6 +149,74 @@ fn wiped(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
 }
 
 /// The medium's words for where a file comes from, mid-sentence.
+/// The open vaults whose source file is in the Outbox, by name.
+fn outbox_only<'a>(view: &'a View<'_>) -> Vec<&'a Text> {
+    let outbox = view.session.outbox();
+    view.vaults
+        .open_names()
+        .iter()
+        .zip(view.vaults.open_sources())
+        .filter(|(_, source)| outbox.iter().any(|f| f.id == **source))
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// The changed vaults the idle lock loses: all of them where the seals wait for randomness or
+/// none has arrived, else those past the ceiling or that cannot be written (`lock_blocks`).
+fn idle_loses<'a>(view: &'a View<'_>) -> Vec<&'a Text> {
+    let all = !view.session.seeded() || seal_waits(view);
+    let blocks = view.vaults.lock_blocks();
+    view.vaults
+        .unsealed()
+        .iter()
+        .filter(|name| {
+            all || blocks
+                .iter()
+                .any(|b| b.name == **name && chain_loses(blocks, b))
+        })
+        .collect()
+}
+
+/// Whether the idle lock loses a block: it loses itself, or its item moved to a vault whose
+/// chain ends at one that is lost (a `short` target stops the lock rather than losing).
+fn chain_loses(
+    blocks: &[faraday_kernel::vaults::LockBlock],
+    start: &faraday_kernel::vaults::LockBlock,
+) -> bool {
+    let mut at = start;
+    for _ in 0..=blocks.len() {
+        match &at.moved {
+            None => return at.loses(),
+            Some(target) => match blocks.iter().find(|b| b.name == *target) {
+                Some(next) => at = next,
+                None => return false,
+            },
+        }
+    }
+    false
+}
+
+/// The Power sheet's Kept list: each open vault with no changes a seal would write and a copy
+/// outside the Outbox, which a power off leaves as it is (`main`'s `kept_wiped_now`). A vault
+/// with changes, or kept in the Outbox alone, is on the wiped list.
+fn kept_vaults(s: &Strings, view: &View<'_>) -> Vec<Wiped> {
+    let changed = view.vaults.unsealed();
+    let outbox = outbox_only(view);
+    view.vaults
+        .open_names()
+        .iter()
+        .filter(|name| !changed.contains(name) && !outbox.contains(name))
+        .map(|name| Wiped {
+            line: Text::of(&format!(
+                "{} \u{b7} {}",
+                name.as_str(),
+                s.vaults_lock_nothing_to_seal
+            )),
+            nowhere: false,
+        })
+        .collect()
+}
+
 fn from_the(medium: Medium, s: &Strings) -> &'static str {
     match medium {
         Medium::SdCard => s.medium_from_the_card_or_stick_inline,
@@ -176,7 +262,8 @@ fn wiped_block<'s>(line: Wiped) -> Block<'s, Press> {
     }
 }
 
-/// What a sealing Lock would lose, one line each in the error tone: the seals wait for randomness
+/// What a sealing Lock would lose, one line each in the error tone: each loss the session asks
+/// first about, in the words its feature gave it; the seals wait for randomness
 /// (`main`'s `waiting_for_randomness`), or a vault is named with how far past the ceiling its
 /// changes are, or that it cannot be written as it is.
 fn loss_blocks<'s>(s: &Strings, view: &View<'_>, blocks: &mut Vec<Block<'s, Press>>) {
@@ -186,6 +273,17 @@ fn loss_blocks<'s>(s: &Strings, view: &View<'_>, blocks: &mut Vec<Block<'s, Pres
             size: CautionSize::Body,
         })
     };
+    // A loss a sealing Lock keeps is not this Lock's (05 §1.1): the seal and block lines below
+    // name a vault's changes where they are lost.
+    for loss in view
+        .facts
+        .holds
+        .asks_first
+        .iter()
+        .filter(|l| !l.sealed_keeps())
+    {
+        blocks.push(line(Text::of(&fill(s.lock_sheet_loses, &[loss.words(s)]))));
+    }
     if seal_waits(view) {
         blocks.push(line(Text::of(s.waiting_for_randomness)));
     }
@@ -311,6 +409,12 @@ impl Present for Power {
                         items.push(on(s.power_restart, Style::Tonal, Press::Restart));
                     }
                     items.push(on(leave, Style::Filled, Press::PowerOff));
+                }
+                // Each open vault no power off loses stays as it is: kept.
+                let kept = kept_vaults(s, view);
+                if !kept.is_empty() {
+                    blocks.push(Block::Heading(Shown::plain(s.kept_sections_kept)));
+                    blocks.extend(kept.into_iter().map(wiped_block));
                 }
                 if !lines.is_empty() {
                     blocks.push(Block::Heading(Shown::plain(s.kept_sections_wiped)));
@@ -438,8 +542,8 @@ enum Titled<'s> {
 
 /// What the Locked sheet says (`main`'s `locked_sheet`, `sheets.rs:1809`): after an idle lock,
 /// that it was one; the power-off countdown where the device will power off; and where files wait
-/// in the Outbox, that the device stays on and which files. Open: the vault lines (changes lost,
-/// a memory step dropped) read the vault owner's summaries, which are not built.
+/// in the Outbox, that the device stays on and which files; and the vault lines (changes lost, a
+/// memory step dropped) from `vaults::Read::last_seal`.
 fn locked_blocks<'s>(
     state: &State,
     view: &View<'s>,
@@ -453,6 +557,25 @@ fn locked_blocks<'s>(
     };
     if matches!(state.locked(), Some(Locked::Idle(_))) {
         blocks.push(neutral(s.locked_locked_after));
+    }
+    // What the lock before this build did to the vaults it held.
+    let last = view.vaults.last_seal();
+    for (said, line) in [
+        (last.lost, s.locked_changes_lost),
+        (last.no_seed, s.locked_changes_no_seed),
+    ] {
+        if said {
+            blocks.push(Block::Lost(CautionModel {
+                text: Shown::plain(line),
+                size: CautionSize::Body,
+            }));
+        }
+    }
+    if last.step_dropped {
+        blocks.push(Block::Caution(CautionModel {
+            text: Shown::plain(s.locked_step_dropped),
+            size: CautionSize::Body,
+        }));
     }
     let files = view.session.outbox();
     if let Some(off) = idle::power_off_ms(view, !files.is_empty()) {
@@ -499,7 +622,7 @@ fn locked_blocks<'s>(
 
 /// What the idle warning says (`main`'s `idle_warn_sheet`, `sheets.rs:1705`): the minutes without
 /// input and when it locks, what is wiped, what is kept nowhere else, the files kept, and what
-/// follows. Open: the vault rows (the open vaults and the changes sealed) read no open vault.
+/// follows. The vault rows are the open vaults and the changes sealed.
 fn idle_warn_blocks<'s>(
     state: &State,
     view: &View<'s>,
@@ -533,7 +656,11 @@ fn idle_warn_blocks<'s>(
         s.idle_warn_wallet,
         s.idle_warn_wallets,
     );
-    let (vaults, vault) = counted(0, s.idle_warn_vault, s.idle_warn_vaults);
+    let (vaults, vault) = counted(
+        view.vaults.open_names().len(),
+        s.idle_warn_vault,
+        s.idle_warn_vaults,
+    );
     blocks.push(fact(
         s.idle_warn_wiped,
         fill(
@@ -541,6 +668,31 @@ fn idle_warn_blocks<'s>(
             &[&keys, key, &wallets, wallet, &vaults, vault],
         ),
     ));
+    // The changes the idle lock seals, and those it loses: every name the warning lists as kept
+    // nowhere is under Not sealed, none under Sealed.
+    let lost = idle_loses(view);
+    let join = |names: Vec<&Text>| {
+        names
+            .iter()
+            .map(|n| n.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let sealed: Vec<&Text> = view
+        .vaults
+        .unsealed()
+        .iter()
+        .filter(|n| !lost.contains(n))
+        .collect();
+    if !sealed.is_empty() {
+        blocks.push(fact(
+            s.idle_warn_sealed,
+            format!("{} \u{b7} {}", join(sealed), for_the(view.facts.medium, s)),
+        ));
+    }
+    if !lost.is_empty() {
+        blocks.push(fact(s.vault_not_sealed, join(lost)));
+    }
     let nowhere: Vec<String> = wiped(s, view, Leaving::Idle)
         .into_iter()
         .filter(|l| l.nowhere)
@@ -630,7 +782,12 @@ mod tests {
                 .chain(sheet.body.0.iter().map(|b| match b {
                     Block::Headline(t) => format!("headline:{}", t.as_str()),
                     Block::Heading(t) => format!("heading:{}", t.as_str()),
-                    Block::Fact { label, .. } => format!("fact:{}", label.as_str()),
+                    Block::Fact { label, value, .. } if value.as_str().is_empty() => {
+                        format!("fact:{}", label.as_str())
+                    }
+                    Block::Fact { label, value, .. } => {
+                        format!("fact:{}={}", label.as_str(), value.as_str())
+                    }
                     Block::Lost(c) => format!("lost:{}", c.text.as_str()),
                     Block::Caution(c) => format!("caution:{}", c.text.as_str()),
                     Block::Hold(h) => format!("hold:{}", h.label.as_str()),
@@ -682,6 +839,36 @@ mod tests {
             );
             // Neither sheet offers a lock without sealing: no vault can be open.
             assert!(foot.iter().all(|(label, _)| !label.contains("without")));
+        }
+    }
+
+    /// Invariant: The Lock sheet does not say a Lock loses what a sealing Lock keeps (a vault's changes) while the answers are pooled, and names a loss its Lock does cost.
+    /// Regression: The sheet drew a line for every loss the session asks first about, so it told the person a sealing Lock loses a vault's changes when it seals them.
+    /// Owner: app
+    #[test]
+    fn the_lock_sheet_leaves_out_what_a_sealing_lock_keeps() {
+        use faraday_kernel::{Holds, Loss, Losses};
+        let changes = Holds {
+            asks_first: Losses::one(
+                Loss::new("vaults.changes", |s| s.flow_loss_vault_changes).kept_by_seal(),
+            ),
+            ..Holds::NONE
+        };
+        let keys = Holds {
+            asks_first: Losses::one(Loss::new("create.keys", |s| s.flow_loss_key_nowhere)),
+            ..Holds::NONE
+        };
+        for mode in [Some(2), None] {
+            let (body, _) = read(&TestView::device().with_holds(changes), mode);
+            assert!(
+                body.iter().all(|l| !l.contains("a vault with changes")),
+                "{body:?}"
+            );
+            let (body, _) = read(&TestView::device().with_holds(changes.merge(keys)), mode);
+            assert!(
+                body.contains(&"lost:Lock loses a key kept nowhere".to_owned()),
+                "{body:?}"
+            );
         }
     }
 
@@ -1017,5 +1204,192 @@ mod tests {
                 .count();
             assert_eq!(named, 1, "{which:?}: {body:?}");
         }
+    }
+
+    /// Invariant: The Locked sheet says what the lock before it did to the vaults: that a vault's changes were not saved, and that a vault was sealed at its earlier memory step; and nothing of either after a lock that did neither.
+    /// Regression: The Locked sheet had no vault lines, so a lock that lost a vault's changes was followed by a sheet that did not say so.
+    /// Owner: app
+    #[test]
+    fn the_locked_sheet_names_a_vault_lost_and_a_memory_step_dropped() {
+        use faraday_kernel::vaults::LastSeal;
+        let locked = State::new(Some(Which::Locked));
+        let (quiet, _) = read_state(&TestView::device(), &locked);
+        assert!(!quiet.iter().any(|l| l.contains("vault")), "{quiet:?}");
+        let view = TestView::device().with_last_seal(LastSeal {
+            lost: true,
+            no_seed: false,
+            step_dropped: true,
+        });
+        let (body, _) = read_state(&view, &locked);
+        assert!(
+            body.iter()
+                .any(|l| l.starts_with("lost:Changes to a vault were not saved"))
+        );
+        assert!(
+            body.iter()
+                .any(|l| l.starts_with("caution:A vault was sealed at its earlier memory"))
+        );
+        // An idle lock with no randomness says so, and not that the changes did not fit.
+        let view = TestView::device().with_last_seal(LastSeal {
+            lost: false,
+            no_seed: true,
+            step_dropped: false,
+        });
+        let (body, _) = read_state(&view, &locked);
+        assert!(
+            body.iter().any(|l| l
+                .starts_with("lost:Changes to a vault were not saved. There was no randomness")),
+            "{body:?}"
+        );
+        assert!(!body.iter().any(|l| l.contains("did not fit")), "{body:?}");
+    }
+
+    /// Invariant: The idle warning counts the open vaults and names the vaults whose changes the idle lock seals, or says they are not sealed where there is no seed to seal with; no vault it lists as kept nowhere is also listed as sealed.
+    /// Regression: The warning counted no open vault ("0 vaults"), named no changes, and listed a vault past the ceiling under Sealed beside "Kept nowhere".
+    /// Owner: app
+    #[test]
+    fn the_idle_warning_counts_open_vaults_and_names_the_changes_sealed() {
+        use faraday_kernel::vaults::LockBlock;
+        let warn = State::new(Some(Which::IdleWarn));
+        let base = || {
+            TestView::device()
+                .with_open_vaults(&["Home", "Work"])
+                .with_unsealed_vaults(&["Home"])
+        };
+        // Each row the idle warning has, by its name, as `label=value`.
+        let row = |body: &[String], label: &str| -> Option<String> {
+            body.iter()
+                .find_map(|l| l.strip_prefix(&format!("fact:{label}=")).map(str::to_owned))
+        };
+        let nowhere = |body: &[String]| -> Option<String> {
+            body.iter()
+                .find_map(|l| l.strip_prefix("lost:Kept nowhere: ").map(str::to_owned))
+        };
+        // A seed and answers: the change is sealed, nothing is lost, and both vaults are counted.
+        let (body, _) = read_state(&base().with_seeded().with_answers(5), &warn);
+        assert_eq!(
+            row(&body, "Sealed").as_deref(),
+            Some("Home \u{b7} for the stick"),
+            "{body:?}"
+        );
+        assert_eq!(row(&body, "Not sealed"), None, "{body:?}");
+        assert!(
+            row(&body, "Wiped").is_some_and(|v| v.contains("2 open vaults")),
+            "{body:?}"
+        );
+        // No seed: nothing is sealed, and the changed vault is lost.
+        let (body, _) = read_state(&base(), &warn);
+        assert_eq!(row(&body, "Sealed"), None, "{body:?}");
+        assert_eq!(
+            row(&body, "Not sealed").as_deref(),
+            Some("Home"),
+            "{body:?}"
+        );
+        // Past the ceiling with a seed: lost, so under Not sealed and not under Sealed.
+        let block = || LockBlock {
+            name: Text::of("Home"),
+            over: Some(12),
+            short: None,
+            moved: None,
+        };
+        let seeded = || base().with_seeded().with_answers(5);
+        let over = seeded().with_vault_seal(vec![block()], 1);
+        let (body, _) = read_state(&over, &warn);
+        assert_eq!(
+            row(&body, "Not sealed").as_deref(),
+            Some("Home"),
+            "{body:?}"
+        );
+        assert_eq!(row(&body, "Sealed"), None, "{body:?}");
+        // Another vault the lock does seal is named as sealed, and only that one.
+        let both = || seeded().with_unsealed_vaults(&["Home", "Work"]);
+        let (body, _) = read_state(&both().with_vault_seal(vec![block()], 1), &warn);
+        assert_eq!(
+            row(&body, "Not sealed").as_deref(),
+            Some("Home"),
+            "{body:?}"
+        );
+        assert_eq!(
+            row(&body, "Sealed").as_deref(),
+            Some("Work \u{b7} for the stick"),
+            "{body:?}"
+        );
+        // An item moved from Work into Home, past the ceiling: the idle lock lets Work go with
+        // Home, so both are lost, neither is sealed, and both are kept nowhere else.
+        let moved = LockBlock {
+            name: Text::of("Work"),
+            over: None,
+            short: None,
+            moved: Some(Text::of("Home")),
+        };
+        let both_lost = both().with_vault_seal(vec![block(), moved.clone()], 1);
+        let (body, _) = read_state(&both_lost, &warn);
+        assert_eq!(
+            row(&body, "Not sealed").as_deref(),
+            Some("Home, Work"),
+            "{body:?}"
+        );
+        assert_eq!(row(&body, "Sealed"), None, "{body:?}");
+        let kept_nowhere = nowhere(&body).unwrap_or_default();
+        assert!(
+            kept_nowhere.contains("Home") && kept_nowhere.contains("Work"),
+            "{body:?}"
+        );
+        // Moved into a vault that is only short of memory: the idle lock stops rather than
+        // letting Work go, so Work is not named lost.
+        let short = LockBlock {
+            name: Text::of("Home"),
+            over: None,
+            short: Some(64),
+            moved: None,
+        };
+        let held = both().with_vault_seal(vec![short, moved], 1);
+        let (body, _) = read_state(&held, &warn);
+        assert_eq!(row(&body, "Not sealed"), None, "{body:?}");
+    }
+
+    /// Invariant: The Power sheet's Kept list has a line for each open vault a power off leaves as it is (a copy outside the Outbox, no changes), and none for one with changes or one whose only copy is in the Outbox, which are on the wiped list.
+    /// Regression: The Kept list said a new vault, open from its Outbox file, was "Already written", and a vault with changes was kept as well as lost.
+    /// Owner: app
+    #[test]
+    fn the_power_sheet_keeps_each_open_vault_without_changes() {
+        let power = State::new(Some(Which::Power));
+        let view = TestView::device()
+            .with_open_vaults(&["Home", "Work"])
+            .with_unsealed_vaults(&["Work"])
+            .with_outbox_vault("New.kdbx")
+            .with_open_vault_from_outbox("New.kdbx");
+        let (body, _) = read_state(&view, &power);
+        let at = body
+            .iter()
+            .position(|l| l == "heading:Kept")
+            .expect("a Kept list");
+        let kept: Vec<&String> = body[at + 1..]
+            .iter()
+            .take_while(|l| !l.starts_with("heading:"))
+            .collect();
+        assert_eq!(kept.len(), 1, "{body:?}");
+        assert!(kept[0].contains("Home"), "{body:?}");
+        assert!(body.contains(&"lost:Work \u{b7} Changes not sealed".to_owned()));
+        assert!(
+            body.contains(&"lost:New.kdbx \u{b7} nowhere else".to_owned()),
+            "{body:?}"
+        );
+    }
+
+    /// Invariant: With a vault open, the Lock sheet a key kept nowhere asks for names that key as nowhere else.
+    /// Regression: Lock asked first for an unsaved key with a vault open, and the sheet then listed nothing of it.
+    /// Owner: app
+    #[test]
+    fn the_lock_sheet_names_the_key_an_open_vault_does_not_hold() {
+        let seed = test_seeds()[0];
+        let view = TestView::device()
+            .with_key(seed)
+            .with_open_vaults(&["Home"]);
+        let (body, _) = read(&view, None);
+        assert!(
+            body.contains(&format!("lost:{} \u{b7} nowhere else", seed.name)),
+            "{body:?}"
+        );
     }
 }

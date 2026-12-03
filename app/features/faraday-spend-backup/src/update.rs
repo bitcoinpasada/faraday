@@ -2,8 +2,8 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{self, PassphraseThen, WalletView, WithPassphrase};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Notice, Public, StepFlow, Steps,
-    View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Notice, Onward, Public, StepFlow,
+    Steps, View, Width,
 };
 use faraday_text::secret::SecretText;
 
@@ -95,6 +95,24 @@ pub enum Answer {
 }
 
 impl SpendBackup {
+    /// Whether the Check card ends in its Continue: the wallet is chosen, and with it made from
+    /// the card, or free of the published-words caution and not mid-guess.
+    fn check_continues(&self, view: &View<'_>) -> bool {
+        let Some(wallet) = self.wallet().and_then(|id| view.session.wallet(id)) else {
+            return false;
+        };
+        if self.from_card() {
+            return true;
+        }
+        if withheld(wallet, view) == Withheld::Caution {
+            return false;
+        }
+        match self.guess(Around::of(self, view).standing()) {
+            Some(g) => !g.none() && !g.asking(),
+            None => true,
+        }
+    }
+
     /// The steps listed: the tab's pages, then Put everything away.
     fn step_list(&self) -> Vec<Step> {
         let mut list: Vec<Step> = self.pages().into_iter().map(Step::of).collect();
@@ -194,6 +212,8 @@ impl StepFlow for SpendBackup {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] =
+        &[faraday_kernel::JobKind("session.with_passphrase")];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -261,6 +281,20 @@ impl StepFlow for SpendBackup {
 
     /// Done with the open page: the next one that is not done opens. The last page's Done ends
     /// the flow where it was opened from; What do you have? goes on by choosing a wallet.
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        let has = match self.at() {
+            // Start, and Done at the end, stand under their cards.
+            Step::Map | Step::Away => true,
+            // The money question: its card draws no way to answer while a caution, a guess
+            // being asked or one left without a way is on it.
+            Step::Check => self.check_continues(view),
+            // Pasting the transaction in comes by Sparrow's file, not by Continue.
+            Step::Write => !self.from_card(),
+            Step::Holding | Step::Bring => false,
+        };
+        if has { Onward::Ready } else { Onward::Hidden }
+    }
+
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<SpendBackup>, Refusal> {
         let page = self.open_page();
         match page {
@@ -464,6 +498,10 @@ impl StepFlow for SpendBackup {
         }
         FlowFx::<SpendBackup>::none()
     }
+
+    /// The page is left: the flow holds no secret, only public values (the seed words and any
+    /// passphrase are the session's).
+    fn left(&mut self) {}
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {

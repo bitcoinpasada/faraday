@@ -1,4 +1,6 @@
+use faraday_organisms::session_pane::SessionPaneModel;
 use faraday_organisms::sheet::DialogModel;
+use faraday_present::SessionPress;
 use faraday_templates::menu_page::MenuPageModel;
 
 use crate::Press;
@@ -19,4 +21,14 @@ pub enum Body<'s> {
 pub enum Over<'s> {
     /// Check a backup: the forms it takes, as a dialog.
     Backups(Box<DialogModel<'s, Press>>),
+}
+
+impl<'s> Body<'s> {
+    /// The frame fills the session pane into the page that declares one, in the page's own press;
+    /// a page of a child has none.
+    pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {
+        if let Body::Check(m) = self {
+            m.page.fill_session(pane.map(Press::Session));
+        }
+    }
 }

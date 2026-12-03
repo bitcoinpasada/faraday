@@ -11,7 +11,7 @@
 
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{Draw, NoRandomness, PutOutbox};
+use faraday_kernel::session::{Consent, Draw, NoRandomness, PutOutbox};
 use faraday_kernel::{AtLock, Ctx, Effects, FileId, Holds, Job, JobKind};
 use faraday_keys::Refusal;
 use faraday_keys::job::{KdbxJob, StretchJob, Stretched};
@@ -279,7 +279,8 @@ impl AtLock for Exports {
                 .as_ref()
                 .is_some_and(|p| AtLock::holds(&p.pass).typed),
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
+            holds_idle_off: false,
         }
     }
 
@@ -544,7 +545,7 @@ pub(crate) fn made(state: &mut State, ticket: u32, made: ExportMade) -> Effects<
                 PutOutbox {
                     name,
                     bytes: Bytes::new(file),
-                    secret: false,
+                    secret: Consent::none(),
                 },
                 ticket,
                 Msg::ExportPut,

@@ -2,13 +2,13 @@ use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_bip::silent_wallet::{MAX_LABELS, SilentWallet};
 use faraday_kernel::session::{
-    AddRefusal, AddWallet, PutOutbox, TakeFile, WaitingItem, WalletSource,
+    AddRefusal, AddWallet, Consent, PutOutbox, TakeFile, WaitingItem, WalletSource,
 };
 use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{self, LabelsRefusal, Put, PutRefusal, RaiseLabels, Unraised};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Public, StepFlow,
-    Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Onward, Public,
+    StepFlow, Steps, View, Width,
 };
 use faraday_keys::silent::Receiver;
 use faraday_keys::{Part, Reveal};
@@ -418,7 +418,7 @@ impl Silent {
                     PutOutbox {
                         name: name.clone(),
                         bytes: Bytes::new(w.to_text().into_bytes()),
-                        secret: false,
+                        secret: Consent::none(),
                     },
                     name,
                     |name, done| FlowMsg::Own(Own::Written(name, done.is_ok())),
@@ -531,6 +531,7 @@ impl StepFlow for Silent {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -593,6 +594,14 @@ impl StepFlow for Silent {
                 Ok(FlowFx::<Silent>::none())
             }
             Step::Check => Ok(FlowFx::<Silent>::none().out(Out::Leave(Ending::Finished))),
+        }
+    }
+
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        match self.at {
+            // One choice: a press on a key opens Address.
+            Step::Key => Onward::Hidden,
+            Step::Address | Step::ScanKey | Step::Check => Onward::Ready,
         }
     }
 
@@ -697,6 +706,11 @@ impl StepFlow for Silent {
             Notice::Left | Notice::Hide | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<Silent>::none()
+    }
+
+    /// The page is left: the transaction files being read for a check go.
+    fn left(&mut self) {
+        self.gather = None;
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

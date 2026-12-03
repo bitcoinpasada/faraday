@@ -406,6 +406,11 @@ pub struct Keys {
     /// step with the sticks the shell reports by the one place they
     /// change ([`Keys::set_stick_attached`]).
     stick: Option<&'static str>,
+    /// Whether the app has said the self-test has not passed
+    /// ([`Keys::set_self_test_passed`]): while it has said so, no key is
+    /// added. `true` until it says otherwise, so a store the app does not
+    /// gate (the core's own tests) takes keys as before.
+    self_test_passed: bool,
     /// What every key's signing context is blinded from: the session's
     /// randomness as the app last handed it down ([`Keys::reblind`]), and
     /// how many blinds have been drawn from it, so that no two are the
@@ -458,6 +463,7 @@ impl Keys {
             network,
             demo: None,
             stick: None,
+            self_test_passed: true,
             blind: None,
             sweep: None,
             check: None,
@@ -610,6 +616,13 @@ impl Keys {
     /// before anything is derived.
     pub fn set_stick_attached(&mut self, noun: Option<&'static str>) {
         self.stick = noun;
+    }
+
+    /// Whether the self-test has passed, as the app last said: while it has not,
+    /// every way a key is added refuses ([`Refusal::SelfTest`]), before anything
+    /// is derived.
+    pub fn set_self_test_passed(&mut self, passed: bool) {
+        self.self_test_passed = passed;
     }
 
     /// The noun of the stick attached, if one is.
@@ -964,8 +977,11 @@ impl Keys {
         });
     }
 
-    /// No key is added while a stick is attached.
+    /// No key is added while a stick is attached or before the self-test has passed.
     pub(crate) fn no_stick(&self) -> Result<(), Refusal> {
+        if !self.self_test_passed {
+            return Err(Refusal::SelfTest);
+        }
         match self.stick {
             Some(noun) => Err(Refusal::StickAttached(noun)),
             None => Ok(()),

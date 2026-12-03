@@ -366,8 +366,12 @@ impl<A: Pressed> Ui<'_, A> {
         self.remove_hits(&gone);
     }
 
-    /// Forgets every press drawn so far this frame: what is under a sheet is out of reach.
+    /// Forgets every press drawn so far this frame: what is under a sheet is out of reach, and
+    /// its typed fields take no key (04 §12.6.7: the top layer first).
     pub fn clear_hits(&mut self) {
+        self.fields.clear();
+        self.focus_keys = None;
+        self.keyboard = None;
         self.hits.clear();
         self.tab.clear();
         self.tips.clear();

@@ -1,14 +1,14 @@
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, ScanFor, StepFlow, Steps,
-    View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, ScanFor, StepFlow,
+    Steps, View, Width,
 };
 use faraday_plan::sets;
 use faraday_plan::xor::Xor;
 use faraday_plan::{Answers, Item};
 
 use crate::checklist::Title;
-use crate::codex32::SetAction;
+use crate::codex32::{C32Onward, SetAction};
 use crate::state::Stage;
 use crate::{BackUp, Out, Own, Page};
 
@@ -71,6 +71,7 @@ impl StepFlow for BackUp {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -128,6 +129,16 @@ impl StepFlow for BackUp {
             (Stage::Plan, _) => self.make_checklist(cx),
             (Stage::Checklist, Some(n)) => {
                 let item = self.rows().get(n).map(|r| r.item);
+                if let Some(Item::Codex32(i)) = item {
+                    match self.c32_onward(i) {
+                        C32Onward::Counted => return Ok(self.set_action(SetAction::Counted)),
+                        C32Onward::String => {
+                            self.c32_next(cx);
+                            return Ok(FlowFx::<BackUp>::none());
+                        }
+                        C32Onward::Item => {}
+                    }
+                }
                 self.next(item.ok_or(Refusal::NotListed)?)?;
                 Ok(FlowFx::<BackUp>::none())
             }
@@ -135,6 +146,22 @@ impl StepFlow for BackUp {
                 Ok(FlowFx::<BackUp>::none().out(self.finished()))
             }
             (Stage::Checklist, None) => Err(Refusal::ItemsLeft),
+        }
+    }
+
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        match (self.stage(), self.open_row()) {
+            (Stage::Plan, _) => Onward::of(self.checklist_refusal()),
+            (Stage::Checklist, Some(n)) => match self.rows().get(n).map(|r| r.item) {
+                // A string typed back and the old strings counted are settled by the item's own
+                // card, through this Continue (`forward`).
+                Some(Item::Codex32(i)) if self.c32_onward(i) != C32Onward::Item => Onward::Ready,
+                Some(item) => Onward::of(self.next_refusal(item)),
+                None => Onward::Hidden,
+            },
+            // The rows are choices; the backup ends once every one is done.
+            (Stage::Checklist, None) if self.all_done() => Onward::Ready,
+            (Stage::Checklist, None) => Onward::Hidden,
         }
     }
 
@@ -214,6 +241,11 @@ impl StepFlow for BackUp {
                 FlowFx::<BackUp>::none()
             }
         }
+    }
+
+    /// The page is left: the codex32 strings typed back or made go.
+    fn left(&mut self) {
+        self.forget_typed();
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

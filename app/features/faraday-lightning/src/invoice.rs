@@ -8,8 +8,8 @@
 
 use faraday_codec::{bolt11, bolt12};
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Public,
-    ScanFor, StepFlow, Steps, View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Onward,
+    Public, ScanFor, StepFlow, Steps, View, Width,
 };
 use faraday_port::event::Key;
 use faraday_text::Text;
@@ -171,6 +171,7 @@ impl StepFlow for InvoiceFlow {
     type Out = Out;
     type Refusal = InvoiceRefusal;
     type Answer = Text;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<InvoiceStep> {
         Steps {
@@ -212,7 +213,15 @@ impl StepFlow for InvoiceFlow {
         (InvoiceFlow::new(), FlowFx::<InvoiceFlow>::none())
     }
 
+    fn onward(&self, _view: &View<'_>) -> Onward<InvoiceRefusal> {
+        // Decode with an empty field reads nothing and refuses nothing.
+        Onward::Ready
+    }
+
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<InvoiceFlow>, InvoiceRefusal> {
+        if self.at == InvoiceStep::Result {
+            return Ok(FlowFx::<InvoiceFlow>::none().out(Out::Leave(Ending::Finished)));
+        }
         self.decode();
         Ok(FlowFx::<InvoiceFlow>::none())
     }
@@ -260,12 +269,13 @@ impl StepFlow for InvoiceFlow {
         FlowFx::<InvoiceFlow>::none()
     }
 
-    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<InvoiceFlow> {
-        // Leaving the page starts it afresh, as `main` does (`tools/mod.rs`).
-        if matches!(n, Notice::Left) {
-            *self = InvoiceFlow::new();
-        }
+    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<InvoiceFlow> {
         FlowFx::<InvoiceFlow>::none()
+    }
+
+    /// Leaving the page starts it afresh.
+    fn left(&mut self) {
+        *self = InvoiceFlow::new();
     }
 
     fn refuses(&self, m: &InvoiceOwn, _view: &View<'_>) -> Option<InvoiceRefusal> {

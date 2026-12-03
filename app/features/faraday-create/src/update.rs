@@ -1,8 +1,8 @@
 use faraday_kernel::session::Changed;
 use faraday_kernel::shared::Changed as Shared;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Loss, Notice, StepFlow,
-    Steps, View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Loss, Notice, Onward,
+    StepFlow, Steps, View, Width,
 };
 
 use crate::cards::reveal;
@@ -14,8 +14,8 @@ use crate::state::MakeWallet;
 use crate::steps::{Answer, Step};
 
 /// The Lock sheet's line for a key made here and not yet kept, and Cancel's question.
-const ENTRIES: Loss = Loss("create.entries");
-const ANSWERS: Loss = Loss("create.answers");
+const ENTRIES: Loss = Loss::new("create.entries", |s| s.flow_loss_create_entries);
+const ANSWERS: Loss = Loss::new("create.answers", |s| s.flow_loss_create_answers);
 
 impl MakeWallet {
     /// The steps a kind lists: Kind, then Quorum for a multisig or Backup form for a single key,
@@ -49,6 +49,16 @@ impl MakeWallet {
             Step::Keys => self.draft.built(),
             Step::Check => self.draft.made.as_ref().is_some_and(|m| m.checked),
         }
+    }
+
+    /// Why Keys' Continue is refused: what the make checks without a derivation (`cheap_refusal`,
+    /// the one function both read). The derivation's own refusal (a path or policy the keys
+    /// cannot make, the same key at two origins) shows at the foot after the press (F338).
+    pub(crate) fn keys_unready(&self, view: &View<'_>) -> Option<Refusal> {
+        if self.draft.built() {
+            return None;
+        }
+        self.cheap_refusal(view)
     }
 
     /// A press on a step the flow is not on, or that is not drawn there, is refused.
@@ -183,9 +193,7 @@ impl MakeWallet {
                 (self.at != Step::Check || self.draft.moving.is_none() || !self.draft.built())
                     .then_some(Refusal::NotOffered)
             }
-            Press::Confirm | Press::Decline => {
-                self.confirm.is_none().then_some(Refusal::NotOffered)
-            }
+            Press::Decline => self.confirm.is_none().then_some(Refusal::NotOffered),
         }
     }
 
@@ -270,7 +278,6 @@ impl MakeWallet {
                     return FlowFx::<MakeWallet>::none().out(Out::MoveMoney { from });
                 }
             }
-            Press::Confirm => return self.confirm_sheet(),
             Press::Decline => self.confirm = None,
         }
         FlowFx::<MakeWallet>::none()
@@ -297,6 +304,7 @@ impl StepFlow for MakeWallet {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -389,6 +397,21 @@ impl StepFlow for MakeWallet {
         (MakeWallet::new(), FlowFx::<MakeWallet>::none())
     }
 
+    /// Quorum holds several values, so it has Continue. Kind and the backup form are one choice
+    /// each and move on by themselves. Keys is the act of making the wallet and Check's is the
+    /// person's answer that it matches: each has its own word. While the make waits on its
+    /// Confirm sheet, the container's Continue confirms it.
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        match self.at {
+            Step::Kind | Step::BackupForm => Onward::Hidden,
+            Step::Quorum => Onward::Ready,
+            Step::Keys if self.confirm.is_some() => Onward::Ready,
+            Step::Keys => Onward::of(self.keys_unready(view)),
+            Step::Check if self.draft.made.is_some() => Onward::Ready,
+            Step::Check => Onward::Hidden,
+        }
+    }
+
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<MakeWallet>, Refusal> {
         match self.at {
             Step::Kind => {
@@ -409,6 +432,7 @@ impl StepFlow for MakeWallet {
                 self.at = Step::Keys;
                 Ok(FlowFx::<MakeWallet>::none())
             }
+            Step::Keys if self.confirm.is_some() => Ok(self.confirm_sheet()),
             Step::Keys if self.draft.built() => {
                 self.at = Step::Check;
                 Ok(FlowFx::<MakeWallet>::none())
@@ -522,21 +546,26 @@ impl StepFlow for MakeWallet {
                     self.taken_back();
                 }
             }
-            // The screen is left: what only it needed goes. A creation begun keeps its answers
-            // and is resumed later, with its passphrase fields empty and the words put away,
-            // unless the session's answer to a key is still awaited.
-            Notice::Left => {
-                if let Some(card) = self.card.as_mut()
-                    && !card.adding
-                {
-                    AtLock::at_lock(&mut card.making);
-                    self.card = None;
-                }
-                self.close_xpub();
-            }
-            Notice::Facts(_) | Notice::Hide | Notice::Shared(_) | Notice::LockStopped => {}
+            Notice::Left
+            | Notice::Facts(_)
+            | Notice::Hide
+            | Notice::Shared(_)
+            | Notice::LockStopped => {}
         }
         FlowFx::<MakeWallet>::none()
+    }
+
+    /// The screen is left: what only it needed goes. A creation begun keeps its answers and is
+    /// resumed later, with the key-on-card's entries and passphrase pair empty and the words put
+    /// away, unless the session's answer to a key is still awaited.
+    fn left(&mut self) {
+        if let Some(card) = self.card.as_mut()
+            && !card.adding
+        {
+            AtLock::at_lock(&mut card.making);
+            self.card = None;
+        }
+        self.close_xpub();
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

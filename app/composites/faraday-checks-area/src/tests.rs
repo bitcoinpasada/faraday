@@ -111,7 +111,7 @@ fn check_a_signed_message_needs_a_message_to_check() {
     assert!(Checks::refuses(&state, &msg, &cx.view).is_none());
 }
 
-/// Invariant: Check a backup opens a menu of SeedQR and codex32 first and SLIP-39, Seed XOR and Krux under Other forms, and nothing else; a form closes the menu and opens its tool.
+/// Invariant: Check a backup opens a menu of the forms whose tool is wired: SeedQR and codex32 first and SLIP-39, Seed XOR and Krux under Other forms, and nothing else; a form closes the menu and opens its tool.
 /// Regression: The menu offered Words, an xprv or a hex seed, or a form's press left the menu open.
 /// Owner: app
 #[test]
@@ -123,7 +123,7 @@ fn the_backup_menu_offers_only_the_forms_main_lists() {
     assert!(send(&mut state, &cx, Press::Backup).is_empty());
     let shown = menu_drawn(&state, &cx);
     for form in Backup::UP_FRONT {
-        assert!(shown.contains(&Press::Form(form)));
+        assert_eq!(shown.contains(&Press::Form(form)), form.tool().wired());
     }
     for form in Backup::OTHER {
         assert!(!shown.contains(&Press::Form(form)));
@@ -132,10 +132,11 @@ fn the_backup_menu_offers_only_the_forms_main_lists() {
     assert!(send(&mut state, &cx, Press::Other).is_empty());
     let shown = menu_drawn(&state, &cx);
     for form in Backup::OTHER {
-        assert!(shown.contains(&Press::Form(form)));
+        assert_eq!(shown.contains(&Press::Form(form)), form.tool().wired());
     }
-    let outs = send(&mut state, &cx, Press::Form(Backup::Xor));
-    assert!(matches!(outs.as_slice(), [Out::Go(Tool::SeedXor)]));
+    assert!(shown.contains(&Press::Form(Backup::Krux)));
+    let outs = send(&mut state, &cx, Press::Form(Backup::Krux));
+    assert!(matches!(outs.as_slice(), [Out::Go(Tool::KruxCode)]));
     assert!(menu_drawn(&state, &cx).is_empty());
 }
 

@@ -3,8 +3,8 @@
 use faraday_app_test::{TestView, seen, with_show};
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, CarryName, CarryValue, Ctx, Drawn, Effects, Ending,
-    Feature, Flow, FlowFx, FlowMsg, FlowRefusal, Holds, Line, Loss, Message, Notice, Public,
-    Refused, Show, StepFlow, Steps, View, Width, Worded, route,
+    Feature, Flow, FlowFx, FlowMsg, FlowRefusal, Holds, Line, Loss, Message, Notice, Onward,
+    Public, Refused, Show, StepFlow, Steps, View, Width, Worded, route,
 };
 use faraday_organisms::Pressed;
 use faraday_organisms::content::Content;
@@ -99,6 +99,8 @@ struct Two {
     at: usize,
     setup: u8,
     hides: u32,
+    lefts: u32,
+    owed: u32,
     notices: u32,
     went: u32,
     mark: u8,
@@ -128,6 +130,7 @@ impl StepFlow for Two {
     type Out = Out;
     type Refusal = Nope;
     type Answer = u8;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -154,7 +157,7 @@ impl StepFlow for Two {
         if self.on(CANCEL_NOT_OFFERED) {
             CancelOffer::NotOffered
         } else if self.on(CANCEL_ASKS) {
-            CancelOffer::Ask(Loss("the step's work"))
+            CancelOffer::Ask(Loss::new("test.work", |s| s.flow_loss_keygen_entries))
         } else {
             CancelOffer::Now
         }
@@ -169,12 +172,18 @@ impl StepFlow for Two {
             at: 0,
             setup,
             hides: 0,
+            lefts: 0,
+            owed: 0,
             notices: 0,
             went: 0,
             mark: 7,
         };
         (two, Effects::none())
     }
+    fn onward(&self, _view: &View<'_>) -> Onward<Nope> {
+        Onward::Hidden
+    }
+
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Two>, Nope> {
         if self.on(FORWARD_BLOCKED) {
             return Err(Nope);
@@ -214,6 +223,15 @@ impl StepFlow for Two {
     fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Two> {
         self.notices += 1;
         Effects::none()
+    }
+    fn left(&mut self) {
+        self.lefts += 1;
+    }
+    fn owes(&mut self) -> faraday_kernel::Owed<Two> {
+        self.owed += 1;
+        faraday_kernel::Owed::none().forget(faraday_kernel::session::ForgetSet, |_, ()| {
+            FlowMsg::Own(Own::Go)
+        })
     }
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Nope> {
         (self.on(GO_DENIED) && matches!(m, Own::Go)).then_some(Nope)
@@ -261,6 +279,14 @@ fn sent(flow: &mut Flow<Two>, msg: Msg) -> (usize, Vec<Ending>) {
     let s = seen(route::<Two>(flow, msg, &cx));
     let ends = s.outs.into_iter().map(|Out::Ended(e)| e).collect();
     (s.notes.len(), ends)
+}
+
+/// One message through `route`: how many of what the flow owes were sent on, and the endings.
+fn paid(flow: &mut Flow<Two>, msg: Msg) -> (usize, usize) {
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let s = seen(route::<Two>(flow, msg, &cx));
+    (s.changes.len(), s.outs.len())
 }
 
 fn at(flow: &Flow<Two>) -> Step {
@@ -378,8 +404,8 @@ fn cancel_asks_where_the_flow_asks() {
     assert_eq!(sent(&mut none, FlowMsg::Cancel).0, 1);
 }
 
-/// Invariant: Every notice reaches the flow, and a notice that the flow's pages were left or that secrets must go takes its secrets off the screen.
-/// Regression: The blanket impl answered notices with nothing, or hid only at a step change.
+/// Invariant: Every notice reaches the flow, and a notice that the flow's pages were left or that secrets must go takes its secrets off the screen; the page left also calls the flow's `left`, once, and no other notice does.
+/// Regression: The blanket impl answered notices with nothing, or hid only at a step change, or the runner never called `left`, so a flow's typed entries and passphrase outlived its page.
 /// Owner: app
 #[test]
 fn notices_reach_the_flow_and_left_hides() {
@@ -391,6 +417,40 @@ fn notices_reach_the_flow_and_left_hides() {
     let _ = <Two as Feature>::notice(&mut flow, &Notice::Left, &cx);
     let _ = <Two as Feature>::notice(&mut flow, &Notice::Hide, &cx);
     assert_eq!((flow.inner().notices, flow.inner().hides), (3, 2));
+    assert_eq!(flow.inner().lefts, 1);
+}
+
+/// Invariant: A flow's page ending by a cancel, a confirmed cancel or a Back that leaves, with no page behind it to send `Notice::Left`, asks what the flow owes, sends it on and empties its secrets, once each, as does the page left; a step's Back does neither.
+/// Regression: Only `Notice::Left` reached `left`, or the runner dropped what the flow owed, so a cancelled flow's aezeed or set stayed held in the session until the next read, a forget or a lock.
+/// Owner: app
+#[test]
+fn every_ending_of_a_flow_pays_what_it_owes_and_empties_it() {
+    let mut cancel = started(0);
+    assert_eq!(paid(&mut cancel, FlowMsg::Cancel), (1, 1));
+    assert_eq!(cancel.inner().lefts, 1);
+
+    let mut sure = started(CANCEL_ASKS);
+    assert_eq!(paid(&mut sure, FlowMsg::Cancel), (0, 0));
+    assert_eq!(sure.inner().lefts, 0);
+    assert_eq!(paid(&mut sure, FlowMsg::CancelSure), (1, 1));
+    assert_eq!(sure.inner().lefts, 1);
+
+    let mut back = started(0);
+    paid(&mut back, FlowMsg::Forward);
+    assert_eq!(paid(&mut back, FlowMsg::Back), (0, 0));
+    assert_eq!(back.inner().lefts, 0);
+    assert_eq!(paid(&mut back, FlowMsg::Back), (1, 1));
+    assert_eq!(back.inner().lefts, 1);
+
+    // The page left: what is owed is sent on beside what the notice itself asked.
+    let mut gone = started(0);
+    let tv = TestView::device();
+    let sent_on = seen(<Two as Feature>::notice(
+        &mut gone,
+        &Notice::Left,
+        &tv.ctx(),
+    ));
+    assert_eq!((sent_on.changes.len(), gone.inner().lefts), (1, 1));
 }
 
 /// Invariant: At a lock a flow carries only what its own `carry` puts in, and the wipe leaves nothing of it in the state.
@@ -444,16 +504,15 @@ fn a_row_the_flow_cannot_open_is_refused() {
     assert!(!flow.shut(Step::C));
 }
 
-/// Invariant: The Cancel dialog words what a Cancel loses with its own wording, and never shows the loss's raw name.
+/// Invariant: The Cancel dialog words what a Cancel loses in the words its feature gave it, and never shows the loss's name.
 /// Regression: The loss's name was pasted into the dialog's headline.
 /// Owner: app
 #[test]
 fn the_cancel_dialog_words_the_loss() {
     let s = &faraday_strings::EN;
-    let known = crate::flow::cancel_headline(s, Loss("a vault with changes"));
+    let known =
+        crate::flow::cancel_headline(s, Loss::new("test.raw_name", |s| s.flow_loss_vault_changes));
     assert_eq!(known.as_str(), "Cancel and lose a vault with changes?");
-    let other = crate::flow::cancel_headline(s, Loss("test.raw_name"));
-    assert_eq!(other.as_str(), "Cancel this flow?");
 }
 
 /// Invariant: A step flow's heading counts "Step N of M" where the count is known and "Step N" where it is not, and a refusal of the runner is worded and dimmed.
@@ -543,4 +602,15 @@ fn a_running_job_shows_its_busy_line() {
         let model = crate::busy(&uncounted, MAKE, show).expect("an uncounted job shows its line");
         assert_eq!(model.done, None);
     });
+}
+
+/// Invariant: A flow's fill draws no busy line for a job the flow does not start, while it is not working itself.
+/// Regression: The fill draws the busy line of any running job, so a flow that starts none shows another feature's work.
+/// Owner: app
+#[test]
+fn a_flow_that_starts_no_job_draws_no_busy_line_for_anothers() {
+    let flow = started(0);
+    let tv = TestView::device().with_running(faraday_kernel::JobKind("session.kef_open"));
+    let drawn = tv.showing(|view, show| crate::fill(&flow, view, show).busy_line().is_some());
+    assert!(!drawn);
 }

@@ -109,20 +109,6 @@ fn button<'s>(
     }
 }
 
-fn next<'s>(s: &'static Strings, on: bool) -> Block<'s, Pressed> {
-    Block::Buttons(vec![ButtonModel {
-        label: Shown::plain(s.bip85_continue),
-        style: Style::Filled,
-        offered: if on {
-            Offered::Yes(FlowPress::Forward)
-        } else {
-            Offered::No
-        },
-        chosen: false,
-        icon: None,
-    }])
-}
-
 impl Bip85 {
     /// "Save into" the open vault's name: its label, where it has one.
     fn save_label<'s>(&self, view: &View<'_>, s: &'static Strings) -> Shown<'s> {
@@ -143,7 +129,7 @@ impl Bip85 {
         Some(Text::fill(fmt, &[&Text::num(self.length as u64)]))
     }
 
-    fn key_card<'s>(&self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+    fn key_card<'s>(&self, view: &View<'s>, _s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         let rows = view
             .session
             .keys()
@@ -166,7 +152,7 @@ impl Bip85 {
                 }
             })
             .collect();
-        vec![Block::Rows(rows), next(s, self.key.is_some())]
+        vec![Block::Rows(rows)]
     }
 
     fn app_card<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
@@ -206,7 +192,6 @@ impl Bip85 {
                 s.bip85_index_range,
                 &[&Text::num(lo as u64), &Text::num(hi as u64)],
             ))));
-            blocks.push(next(s, true));
         }
         blocks
     }
@@ -214,6 +199,7 @@ impl Bip85 {
     fn index_card<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         vec![
             Block::Field(FieldModel {
+                keys: faraday_organisms::KeyFn::root(),
                 label: Some(Shown::plain(s.bip85_index)),
                 text: Shown::made(self.index.clone()),
                 focused: true,
@@ -241,7 +227,6 @@ impl Bip85 {
                 },
             ]),
             Block::Heading(Shown::plain(s.bip85_type_the_digits)),
-            next(s, self.index().is_some()),
         ]
     }
 
@@ -343,6 +328,10 @@ impl Bip85 {
 
 impl ShowFlow for Bip85 {
     type Press = Press;
+
+    fn onward_label(&self, _at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        show.strings().bip85_continue
+    }
 
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
         let s = show.strings();

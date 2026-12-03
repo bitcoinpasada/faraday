@@ -1,6 +1,6 @@
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Notice, Public, StepFlow, Steps,
-    View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Notice, Onward, Public,
+    StepFlow, Steps, View, Width,
 };
 
 use crate::edit::{self, Gated};
@@ -9,6 +9,9 @@ use crate::holds::{HOLDS, Holds};
 use crate::kept::{KEPT, Kept};
 use crate::kind::Kind;
 use crate::{BackupFlow, Out, Own, Said, Step};
+
+/// What Cancel in a backup loses.
+const KEY_NOT_WRITTEN: Loss = Loss::new("backup.key", |s| s.flow_loss_backup_key);
 
 /// Why a step or a message is refused.
 #[derive(Public)]
@@ -66,6 +69,7 @@ impl StepFlow for BackupFlow {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn held_in(&self, into: &mut faraday_kernel::shared::HeldFiles) {
         self.held_files_of(into);
@@ -123,7 +127,7 @@ impl StepFlow for BackupFlow {
     /// A key made and not yet written has no other copy: the Cancel asks first.
     fn cancel(&self) -> CancelOffer {
         if self.waiting() {
-            CancelOffer::Ask(Loss("A key made and not yet written"))
+            CancelOffer::Ask(KEY_NOT_WRITTEN)
         } else {
             CancelOffer::Now
         }
@@ -148,6 +152,29 @@ impl StepFlow for BackupFlow {
             flow.take_holds(holds);
         }
         (flow, fx)
+    }
+
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        match self.shown() {
+            Step::Where => {
+                // The check `forward` makes (a wallet may keep nothing on a stick).
+                Onward::of(
+                    (!edit::can_continue(&self.plan, self.kind))
+                        .then_some(Refusal::AtLeast(self.kind.min_places())),
+                )
+            }
+            // An earlier card of the flow, looked at again, has none: the step's own moves on.
+            // A session still holding what was made or typed brings in no stick.
+            Step::Sticks if !view.facts.clean => Onward::Refused(Refusal::Waiting),
+            Step::Sticks if self.step != Step::Sticks => Onward::Hidden,
+            Step::Sticks => Onward::of((!self.sticks_ready()).then_some(Refusal::Waiting)),
+            // Not wired to the session yet: drawn refused.
+            Step::Vaults | Step::Make | Step::Lock | Step::Write => {
+                Onward::Refused(Refusal::Waiting)
+            }
+            Step::Done if self.all_written() => Onward::Ready,
+            Step::Done => Onward::Hidden,
+        }
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<BackupFlow>, Refusal> {
@@ -271,6 +298,12 @@ impl StepFlow for BackupFlow {
 
     fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         FlowFx::<BackupFlow>::none()
+    }
+
+    /// The page is left: the codex32 string offered to be typed in place goes, here and in the
+    /// flows beside.
+    fn left(&mut self) {
+        self.forget_typed();
     }
 
     fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {

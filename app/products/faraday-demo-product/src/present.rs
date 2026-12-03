@@ -14,7 +14,7 @@ pub(crate) fn screen<'s>(
     show: &Show<'s>,
 ) -> Option<ScreenModel<'s, Body<'s>, Over<'s>, Press>> {
     use faraday_online::Page;
-    let shown = faraday_online::shown(app);
+    let shown = faraday_online::shown(app, view);
     let (body, page) = match shown {
         Page::Device(page) => (
             Body::Online(faraday_online::body(app, view, show)?),

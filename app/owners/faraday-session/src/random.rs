@@ -242,7 +242,8 @@ impl AtLock for Random {
             kept: false,
             typed: false,
             session: self.own.is_some(),
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
+            holds_idle_off: false,
         }
     }
 

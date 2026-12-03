@@ -94,21 +94,38 @@ pub struct ReadModel<'s, A> {
 }
 
 /// The pane's model: its heading, the groups the session holds and, while nothing is held, the
-/// line that says so.
+/// line that says so. Its fields are private: only the session owner builds one
+/// ([`SessionPaneModel::empty`], [`SessionPaneModel::holding`]; `lint-layers` K8 holds who
+/// calls them), and the frame fills a page with it ([`SessionPaneModel::map`]); a page never
+/// builds one or reads one.
+///
+/// ```compile_fail,E0451
+/// use faraday_organisms::session_pane::SessionPaneModel;
+/// // A literal needs the private fields: no page can write one.
+/// let _ = SessionPaneModel::<()> { groups: Vec::new() };
+/// ```
+///
+/// ```compile_fail,E0616
+/// use faraday_organisms::session_pane::SessionPaneModel;
+/// // A field is not readable or writable from outside this crate.
+/// fn f(m: &mut SessionPaneModel<'static, ()>) {
+///     m.groups.clear();
+/// }
+/// ```
 pub struct SessionPaneModel<'s, A> {
     /// The card's heading.
-    pub heading: Shown<'s>,
+    heading: Shown<'s>,
     /// The line shown while the session holds nothing.
-    pub none: Shown<'s>,
+    none: Shown<'s>,
     /// The search stands in the top bar: the card starts where a page's content does, with no
     /// gap over it.
-    pub in_bar: bool,
-    pub groups: Vec<Group<'s, A>>,
+    in_bar: bool,
+    groups: Vec<Group<'s, A>>,
     /// A scan stands in the pane's place.
-    pub scan: Option<ScanModel<'s, A>>,
+    scan: Option<ScanModel<'s, A>>,
     /// The scroll of the groups, and of the band at the foot.
-    pub scroll: Anchor,
-    pub band_scroll: Anchor,
+    scroll: Anchor,
+    band_scroll: Anchor,
 }
 
 impl<'s, A> SessionPaneModel<'s, A> {
@@ -135,6 +152,50 @@ impl<'s, A> SessionPaneModel<'s, A> {
     pub fn holding(mut self, groups: Vec<Group<'s, A>>) -> Self {
         self.groups = groups;
         self
+    }
+
+    /// Whether a scan stands in the pane's place.
+    pub fn has_scan(&self) -> bool {
+        self.scan.is_some()
+    }
+
+    /// The same pane with each press (a row's, and the one its details open) taken to `B`: the
+    /// frame fills a page with the session owner's pane in the page's own press. The pane the
+    /// session owner builds holds no scan (a scan is a page's own); a scan is dropped here.
+    pub fn map<B>(self, lift: fn(A) -> B) -> SessionPaneModel<'s, B> {
+        debug_assert!(self.scan.is_none(), "a pane that is mapped holds no scan");
+        SessionPaneModel {
+            heading: self.heading,
+            none: self.none,
+            in_bar: self.in_bar,
+            groups: self
+                .groups
+                .into_iter()
+                .map(|g| Group {
+                    label: g.label,
+                    rows: g
+                        .rows
+                        .into_iter()
+                        .map(|r| SessionRow {
+                            icon: r.icon,
+                            head: r.head,
+                            sub: r.sub,
+                            trailing: r.trailing,
+                            accent: r.accent,
+                            press: lift(r.press),
+                            button: r.button,
+                            wrap: r.wrap,
+                            selected: r.selected,
+                            open: r.open.map(lift),
+                        })
+                        .collect(),
+                    band: g.band,
+                })
+                .collect(),
+            scan: None,
+            scroll: self.scroll,
+            band_scroll: self.band_scroll,
+        }
     }
 
     fn gap(&self) -> f32 {

@@ -417,14 +417,46 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
 - **Rule K8.** Step flows draw on the step-flow template, menu pages on the menu-page template,
   and a page's panes are placed only by the pane container (inventory `features/flow-container.md`,
   `features/menu-pages.md`, `features/pane-container.md`). What the session holds is drawn only
-  by the session pane organism (`features/session-pane.md`). Held by K6 (there is nothing else to
-  draw them with) and by the templates' and organisms' own signatures.
+  by the session pane organism (`features/session-pane.md`). The rule is section 04's K22 (a screen
+  declares; templates place and fill; components draw), stated there once. Held by K6 (there is
+  nothing else to draw them with), by the templates' and organisms' own signatures, and by
+  `lint-layers`, which counts two kinds apart, each its own ratchet to zero: "not template-owned" (a
+  screen calls the `panes` placing functions, draws a menu page's content by hand beside
+  `page_span`, builds session rows or a `SessionPaneModel`, iterates the session for rows in a
+  flow's `present`, or builds a `FlowPress::Forward` button) and "missing component" (a page calls a
+  `ui` drawing method other than `within`). The ceilings are in `tools/lint-layers-k8.json`; the
+  lint fails when a count rises and says so when one falls, and the ceiling is lowered in that
+  change. K6 alone does not hold K22, since a template still takes a page's closures and options
+  (04 §12.4, **Open**).
+- **Rule K9.** The component rules, each a ratchet per crate in `tools/lint-layers-k9.json`: a
+  crate's count above its ceiling fails, and one below it fails until the ceiling is lowered in
+  that change. Four are a "missing component" and one a "not template-owned", read in the app
+  layer (d and e also in the kit): (a) a passphrase held in a `SecretText` or text box field (named with
+  "pass" anywhere in it, case-insensitive, or ending in `phrase`, or `pp` or `again`, under `Option`, `Box`, an array,
+  a tuple struct, a type alias or a renamed import; or any `SecretText` field or tuple variant whose
+  doc comment says it holds a passphrase, or in a struct or enum, or a struct-like variant of one, named for one), a `PassModel` or `PassView` built under any
+  name (a rename, a type alias or a re-export), or a printable-ASCII key filter beside a
+  passphrase, outside `faraday-pass-field` and the `pass_model` and `pass_model_keyed` of `faraday-present` that maps
+  its read view to the kit's model (function parameters, the variants of the top-level `msg.rs`'s
+  enums and the kernel's `shared/` message copies stay outside; no struct, variant or tuple struct
+  is excepted by its name, and a worker job that carries a passphrase counts like any other, in the
+  ratchet, which only falls); (b) a hand list of two or
+  more key forms, under any enum or row type, in an array, slice or `vec!` (nested calls, tuples,
+  rows, aliases and `Form::*` included), outside `faraday-forms` and the ways-in part; (c) a way in
+  built in an app crate outside the ways-in part ("not template-owned"): a form or Other forms
+  press, Type the words, Type, and the Scan beside them, however the enum is imported, and a
+  `WaysInModel` or `WayModel` filled; (d) accent text (`Role::Primary`) within two lines of, or
+  inside the literal of, a status, tag, chip or badge name; (e) a call of the outlined `pill` or
+  `pill_in` or of the pill atom's `draw`, a label that takes no press (a fact is a tag). A `match`
+  arm or pattern handling a press is not a way in. Test code is not read.
 
 ### 6.5 Kit models
 
 An organism or template that shows structured content takes a model the kit defines: the session
 pane takes a `SessionPaneModel<'s, A>` of rows, each a label, a value, an icon and the action its
-press returns. A feature's `present` fills it; its `page` passes it.
+press returns. A page names only the session pane's mode (`Left::Session(mode)`), never its model:
+the session owner presents the pane and the product frame fills it (section 04 §12.6's row, 06
+§4.4), by 04 K22.
 
 Every text a kit model holds is a `Shown<'s>`, a kit atoms type whose variants are private
 (section 04 §11). `Shown::plain` takes only a `&'s Text` or a `&'static str`; `Shown::secret`

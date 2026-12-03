@@ -10,6 +10,7 @@ pub mod flow;
 pub mod help;
 pub mod lock_read;
 pub mod screen;
+pub mod session_press;
 pub mod stages;
 
 /// The kit's press bound and its derive, for a feature's `msg` module, which names no kit crate
@@ -17,8 +18,21 @@ pub mod stages;
 pub use faraday_organisms::Pressed;
 
 pub use flow::{ChoiceLine, FlowPress, PressOf, ShowFlow, fill};
-pub use help::{busy, line, offer, pass_model, refused};
+/// The container's own Continue, for a test to read. Only a dev-dependency turns it on.
+#[cfg(feature = "test-support")]
+pub fn onward_button<'s, F: ShowFlow>(
+    inner: &F,
+    view: &faraday_kernel::View<'_>,
+    show: &faraday_kernel::Show<'s>,
+) -> Option<faraday_organisms::ButtonModel<'s, PressOf<F>>>
+where
+    <F as faraday_kernel::StepFlow>::Own: From<<F as ShowFlow>::Press>,
+{
+    flow::onward_button(inner, view, show)
+}
+pub use help::{busy, line, offer, pass_model, pass_model_keyed, plain_hold, refused};
 pub use screen::{Drawn, ScreenModel, draw};
+pub use session_press::SessionPress;
 pub use stages::{Page, Present};
 
 #[cfg(test)]

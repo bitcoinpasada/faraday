@@ -742,10 +742,9 @@ fn a_key_typed_on_a_keys_page_reaches_its_field() {
     assert!(state.add_key.typed());
 
     let own = |p| Msg::Bip85(FlowMsg::Own(BipOwn::Press(p)));
+    // Picking the key goes on by itself (one choice); one Forward then reaches the index.
     let _ = Keys::update(&mut state, own(BipPress::Pick(fp.unwrap_or_default())), &cx);
-    for _ in 0..2 {
-        let _ = Keys::update(&mut state, Msg::Bip85(FlowMsg::Forward), &cx);
-    }
+    let _ = Keys::update(&mut state, Msg::Bip85(FlowMsg::Forward), &cx);
     typed(&mut state, Page::Bip85, '7');
     assert_eq!(state.bip85.inner().index(), Some(7));
 

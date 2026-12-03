@@ -5,10 +5,25 @@ use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_strings::EN;
 use faraday_templates::menu_page::{Body as Section_, Face, Mark, MenuPageModel, Section};
+use faraday_templates::panes::{Left, Narrow, Panes, Tile};
 use faraday_text::Text;
 
 use crate::sheets;
-use crate::{Body, Files, FilesPress, Model, Msg, Over, Page, Press, Refusal, SCROLL, State};
+use crate::{
+    Body, Files, FilesPress, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, TILE_SCROLL,
+};
+
+/// The panes the Files page declares: In Faraday at the left, the stick's column at the right,
+/// equal in width (`docs/HUB-LAYOUT.md` §1).
+fn panes() -> Panes {
+    Panes {
+        left: Left::Own,
+        tile: Tile::Equal,
+        stacks: false,
+        narrow: Narrow::OneColumn,
+        tile_scroll: TILE_SCROLL,
+    }
+}
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -131,8 +146,19 @@ fn face<'s>(state: &State, view: &View<'s>, file: &FileView) -> Face<'s, Press> 
 }
 
 /// What `present` works out for the page the frame's navigation shows.
-pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, _show: &Show<'s>) -> Body<'s> {
+pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
     match page {
+        // A stick in is the visit (`main`'s one Files page): what it holds beside what waits for
+        // it; one attached and not listed is the visit's line that it cannot be read.
+        Page::Files if !view.facts.sticks.listed.is_empty() || view.facts.sticks.attached => {
+            Body::Visit(Box::new(
+                <faraday_stick_visit::StickVisit as Present>::present(
+                    &state.stick_visit,
+                    view,
+                    show,
+                ),
+            ))
+        }
         Page::Files => {
             let mut sections = Vec::new();
             let found = crate::panel::rows(view);
@@ -184,22 +210,7 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, _show: &Show<'s>)
                 });
             }
             Body::Files(Box::new(Model {
-                page: MenuPageModel {
-                    scroll: SCROLL,
-                    row: None,
-                    most_columns: usize::MAX,
-                    fixed_columns: None,
-                    bar_still: false,
-                    panes: None,
-                    sections,
-                    above: None,
-                    results: None,
-                    details: None,
-                    on_placed: None,
-                    glide: None,
-                    tile_scroll: None,
-                    own: None,
-                },
+                page: MenuPageModel::new(SCROLL, usize::MAX, sections, panes()),
             }))
         }
     }

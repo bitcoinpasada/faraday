@@ -72,17 +72,6 @@ fn back_up_first<'s>(s: &'s Strings) -> Block<'s, Pressed> {
     })
 }
 
-/// A button that moves on: the flow's Forward.
-fn forward<'s>(label: &'static str, style: Style) -> ButtonModel<'s, Pressed> {
-    ButtonModel {
-        label: Shown::plain(label),
-        style,
-        offered: Offered::Yes(FlowPress::Forward),
-        chosen: false,
-        icon: None,
-    }
-}
-
 fn line<'s>(text: Text) -> Block<'s, Pressed> {
     Block::Heading(Shown::made(text))
 }
@@ -125,6 +114,17 @@ fn kind_name(s: &Strings, kind: Kind) -> &'static str {
 
 impl ShowFlow for SpendBackup {
     type Press = Press;
+
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Map => s.spend_backup_start,
+            Step::Check if self.from_card() => s.spend_backup_it_is_loaded,
+            Step::Check => s.spend_backup_yes_my_money,
+            Step::Write => s.spend_backup_have_psbt_button,
+            Step::Holding | Step::Bring | Step::Away => s.app_done,
+        }
+    }
 
     fn title(&self, s: Step, show: &Show<'_>) -> Line {
         let t = show.strings();
@@ -309,10 +309,6 @@ impl SpendBackup {
             });
         }
         blocks.push(say(s.spend_backup_the_words_are));
-        blocks.push(Block::Buttons(vec![forward(
-            s.spend_backup_start,
-            Style::Filled,
-        )]));
         blocks
     }
 
@@ -620,10 +616,6 @@ impl SpendBackup {
                     mono: true,
                 });
             }
-            blocks.push(Block::Buttons(vec![forward(
-                s.spend_backup_it_is_loaded,
-                Style::Filled,
-            )]));
             return blocks;
         }
         // Nothing of a wallet whose key waits on the published-words caution.
@@ -740,8 +732,6 @@ impl SpendBackup {
                 Press::NoMoney,
             ));
         }
-        // A wallet with a key held for its backup keeps the Yes beside the warning, as `main` did.
-        left.push(forward(s.spend_backup_yes_my_money, Style::Filled));
         blocks.push(Block::Buttons(left));
         blocks
     }
@@ -750,13 +740,7 @@ impl SpendBackup {
         if self.from_card() {
             return self.bring_card(view, s);
         }
-        vec![
-            say(s.spend_backup_in_sparrow_s),
-            Block::Buttons(vec![forward(
-                s.spend_backup_have_psbt_button,
-                Style::Filled,
-            )]),
-        ]
+        vec![say(s.spend_backup_in_sparrow_s)]
     }
 
     /// The stick's button, gated by the flow's own refusal, and beside it Lock where Faraday asks to
@@ -863,7 +847,6 @@ impl SpendBackup {
             .map(|f| line(Text::of(f.name.as_str())))
             .collect();
         blocks.push(Block::Buttons(vec![
-            forward(s.app_done, Style::Filled),
             button(
                 self,
                 view,

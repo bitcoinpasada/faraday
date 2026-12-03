@@ -2,6 +2,7 @@
 
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{Carry, Files};
+use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::message::Public;
@@ -33,8 +34,11 @@ pub struct Holds {
     pub typed: bool,
     /// Something a lock loses that is not secret.
     pub session: bool,
-    /// A lock would lose this; the Lock sheet names it and asks first.
-    pub asks_first: Option<Loss>,
+    /// A lock would lose these; the Lock sheet names each and asks first.
+    pub asks_first: Losses,
+    /// A lock the idle timer starts would lose this for good, so the idle lock holds off while
+    /// it is set (a person's own Lock still asks first). Merged by or.
+    pub holds_idle_off: bool,
 }
 
 impl Holds {
@@ -43,7 +47,8 @@ impl Holds {
         kept: false,
         typed: false,
         session: false,
-        asks_first: None,
+        asks_first: Losses::NONE,
+        holds_idle_off: false,
     };
 
     /// A secret on its way where `held`, nothing else.
@@ -55,27 +60,144 @@ impl Holds {
         }
     }
 
-    /// What two states hold together: each flag set where either sets it, the first loss named.
+    /// What two states hold together: each flag set where either sets it, every loss named once.
     #[must_use]
     pub fn merge(self, other: Holds) -> Holds {
         Holds {
             kept: self.kept || other.kept,
             typed: self.typed || other.typed,
             session: self.session || other.session,
-            asks_first: self.asks_first.or(other.asks_first),
+            asks_first: self.asks_first.merge(other.asks_first),
+            holds_idle_off: self.holds_idle_off || other.holds_idle_off,
         }
     }
 
     /// Whether a lock would wipe or lose anything (`main`'s `holds().any()`).
     #[must_use]
     pub fn any(self) -> bool {
-        self.kept || self.typed || self.session || self.asks_first.is_some()
+        self.kept || self.typed || self.session || !self.asks_first.is_empty()
     }
 }
 
-/// What a lock would lose, for the Lock sheet.
+/// What a lock would lose, for the Lock sheet and a flow's Cancel dialog: a name
+/// ("<feature>.<what>") and the words for it, which the feature gives when it declares the loss
+/// (03 §2.3). Two losses are the same where their names are.
+#[derive(Clone, Copy)]
+pub struct Loss {
+    name: &'static str,
+    words: fn(&Strings) -> &'static str,
+    sealed_keeps: bool,
+}
+
+impl Loss {
+    #[must_use]
+    pub const fn new(name: &'static str, words: fn(&Strings) -> &'static str) -> Loss {
+        Loss {
+            name,
+            words,
+            sealed_keeps: false,
+        }
+    }
+
+    /// This loss, which a sealing Lock keeps (a vault's changes): its feature declares it so, and
+    /// the Lock sheet leaves it to the lines that name what a Lock loses (05 §1.1).
+    #[must_use]
+    pub const fn kept_by_seal(mut self) -> Loss {
+        self.sealed_keeps = true;
+        self
+    }
+
+    /// Whether a sealing Lock keeps what is lost.
+    #[must_use]
+    pub fn sealed_keeps(self) -> bool {
+        self.sealed_keeps
+    }
+
+    /// The loss's name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        self.name
+    }
+
+    /// What is lost, as a noun phrase the dialogs and the sheet put into their own sentence.
+    #[must_use]
+    pub fn words(self, strings: &Strings) -> &'static str {
+        (self.words)(strings)
+    }
+}
+
+impl PartialEq for Loss {
+    fn eq(&self, other: &Loss) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for Loss {}
+
+impl core::fmt::Debug for Loss {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "Loss({})", self.name)
+    }
+}
+
+/// The most distinct losses one scope holds at once (each feature declares a few).
+pub const MOST_LOSSES: usize = 8;
+
+/// Every loss a lock would cost, each once, in the order they were named.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Loss(pub &'static str);
+pub struct Losses {
+    all: [Option<Loss>; MOST_LOSSES],
+}
+
+impl Losses {
+    pub const NONE: Losses = Losses {
+        all: [None; MOST_LOSSES],
+    };
+
+    /// This one loss.
+    #[must_use]
+    pub const fn one(loss: Loss) -> Losses {
+        let mut all = [None; MOST_LOSSES];
+        all[0] = Some(loss);
+        Losses { all }
+    }
+
+    /// This loss where `held`, else none.
+    #[must_use]
+    pub fn when(held: bool, loss: Loss) -> Losses {
+        if held {
+            Losses::one(loss)
+        } else {
+            Losses::NONE
+        }
+    }
+
+    /// These and those, each once.
+    #[must_use]
+    pub fn merge(self, other: Losses) -> Losses {
+        let mut out = self;
+        for loss in other.iter() {
+            if out.iter().any(|l| l == loss) {
+                continue;
+            }
+            let slot = out.all.iter_mut().find(|s| s.is_none());
+            debug_assert!(slot.is_some(), "more than MOST_LOSSES distinct losses");
+            if let Some(slot) = slot {
+                *slot = Some(loss);
+            }
+        }
+        out
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.all[0].is_none()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = Loss> + '_ {
+        self.all.iter().flatten().copied()
+    }
+}
 
 /// What one build of the scope leaves the next, by name (05 §7.3).
 pub struct Carried {
@@ -560,5 +682,24 @@ impl<T> AtLock for Wiped<T> {
     fn at_lock(&mut self) {
         (self.wipe)(&mut self.value);
         self.spent = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Invariant: A scope holding as many distinct losses as a scope may declare names every one of them; none is dropped.
+    /// Regression: `merge` dropped a loss past the cap without saying so, so a Lock or Cancel dialog left a loss unnamed while still asking.
+    /// Owner: app
+    #[test]
+    fn a_scope_holding_the_most_losses_names_each() {
+        const NAMES: [&str; MOST_LOSSES] = ["a", "b", "c", "d", "e", "f", "g", "h"];
+        let all = NAMES.iter().fold(Losses::NONE, |all, name| {
+            all.merge(Losses::one(Loss::new(name, |s| s.flow_loss_spend)))
+        });
+        assert_eq!(all.iter().map(Loss::name).collect::<Vec<_>>(), NAMES);
+        let again = all.merge(all);
+        assert_eq!(again, all, "a loss named twice is named once");
     }
 }

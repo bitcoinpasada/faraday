@@ -45,8 +45,8 @@ pub use model::Model;
 pub use msg::{Msg, Out, Press, Secret};
 pub use said::{KeyWhy, Said, Why};
 pub use sheets::{
-    COPY_SHEET, DELETE_HOLD, KEY_SHEET, LOAD_SHEET, PASS_SHEET, SAVE_ALSO_SHEET, SAVE_HOLD,
-    SAVE_SHEET, TRIM_SHEET, sheet,
+    COPY_SHEET, DELETE_HOLD, KEY_HOLD, KEY_SHEET, LOAD_SHEET, PASS_SHEET, SAVE_ALSO_SHEET,
+    SAVE_HOLD, SAVE_SHEET, TRIM_SHEET, sheet,
 };
 pub use state::{Place, Secrets, State};
 pub use update::Refusal;
@@ -72,5 +72,6 @@ pub const ANCHORS: &[Anchor] = &[
     SAVE_ALSO_SHEET,
     SAVE_SHEET,
     SAVE_HOLD,
+    KEY_HOLD,
     KEY_SHEET,
 ];

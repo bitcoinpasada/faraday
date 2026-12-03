@@ -8,7 +8,7 @@
 
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Gate, Holds, Message,
-    Notice, Public, StepFlow, Steps, View, Width, Wiped,
+    Notice, Onward, Public, StepFlow, Steps, View, Width, Wiped,
 };
 use faraday_keys::Reveal;
 use faraday_keys::hsm_node::{NodeRefusal, WordsRefusal};
@@ -62,6 +62,9 @@ pub struct LightningFlow {
     /// The passphrase; empty is none.
     #[lock(typed)]
     pass: faraday_pass_field::State,
+    /// Typing goes to the passphrase, not the words: the last box pressed.
+    #[lock(public)]
+    pass_focus: bool,
     /// The node key, once found.
     #[lock(typed)]
     node: Wiped<Option<Node>>,
@@ -147,6 +150,7 @@ impl LightningFlow {
             chosen: None,
             words: faraday_text_field::State::new(Rules::latin().capped(WORDS_MAX)),
             pass: faraday_pass_field::State::new(Kind::Lightning),
+            pass_focus: false,
             node: Wiped::new(None, |n| Holds::secret(n.is_some()), |n| *n = None),
             error: None,
             shown: Shown::Hidden,
@@ -159,6 +163,11 @@ impl LightningFlow {
 
     pub fn words(&self) -> &faraday_text_field::State {
         &self.words
+    }
+
+    /// Typing goes to the passphrase, not the words.
+    pub fn pass_focus(&self) -> bool {
+        self.pass_focus
     }
 
     pub fn pass(&self) -> &faraday_pass_field::State {
@@ -289,6 +298,7 @@ impl StepFlow for LightningFlow {
     type Out = Out;
     type Refusal = LightningRefusal;
     type Answer = Text;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<LightningStep> {
         let list = match self.source {
@@ -344,9 +354,21 @@ impl StepFlow for LightningFlow {
         (LightningFlow::new(), FlowFx::<LightningFlow>::none())
     }
 
+    fn onward(&self, _view: &View<'_>) -> Onward<LightningRefusal> {
+        match self.at {
+            // A source is one choice: a press on it moves on.
+            LightningStep::Source => Onward::Hidden,
+            LightningStep::Words | LightningStep::Node => Onward::Ready,
+        }
+    }
+
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<LightningFlow>, LightningRefusal> {
-        if self.at == LightningStep::Words {
-            self.read(cx);
+        match self.at {
+            LightningStep::Words => self.read(cx),
+            LightningStep::Node => {
+                return Ok(FlowFx::<LightningFlow>::none().out(Out::Leave(Ending::Finished)));
+            }
+            LightningStep::Source => {}
         }
         Ok(FlowFx::<LightningFlow>::none())
     }
@@ -410,11 +432,20 @@ impl StepFlow for LightningFlow {
                 }
             }
             LightningOwn::Words(m) => {
+                if matches!(m, faraday_text_field::Msg::Press(_)) {
+                    self.pass_focus = false;
+                }
                 let _ = faraday_text_field::update(&mut self.words, m, cx);
                 self.set_node(None);
                 self.error = None;
             }
             LightningOwn::Pass(m) => {
+                if matches!(
+                    m,
+                    faraday_pass_field::Msg::Press(faraday_pass_field::Press::Box(_))
+                ) {
+                    self.pass_focus = true;
+                }
                 let _ = faraday_pass_field::update(&mut self.pass, m, cx);
                 self.set_node(None);
                 self.error = None;
@@ -451,11 +482,14 @@ impl StepFlow for LightningFlow {
                     LightningStep::Source
                 };
             }
-            // Leaving drops the node, the words and the passphrase (A13).
-            Notice::Left => self.reset(),
-            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            Notice::Left | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<LightningFlow>::none()
+    }
+
+    /// Leaving drops the node, the words and the passphrase (A13).
+    fn left(&mut self) {
+        self.reset();
     }
 
     fn refuses(&self, m: &LightningOwn, view: &View<'_>) -> Option<LightningRefusal> {

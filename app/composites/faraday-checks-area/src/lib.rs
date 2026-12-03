@@ -39,8 +39,16 @@ pub enum Page {
 
 pub const JOBS: &[JobKind] = &[];
 pub const CARRY: &[CarryName] = &[];
-/// Each page and sheet (06 §4.2): the Check page's scroll and the backup menu's.
-pub const ANCHORS: &[Anchor] = &[SCROLL, BACKUPS];
+/// Each page and sheet (06 §4.2): the Check page's scroll, the backup menu's and the right-hand
+/// pane's own.
+pub const ANCHORS: &[Anchor] = &[SCROLL, BACKUPS, TILE_SCROLL];
+
+/// Where the right-hand pane's scroll stands on the wide layout, where the pane is as tall as the
+/// window and holds more than it shows.
+pub(crate) const TILE_SCROLL: Anchor = Anchor {
+    scope: "checks.Check",
+    n: 2,
+};
 
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "checks.Check",

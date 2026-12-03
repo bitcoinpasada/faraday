@@ -47,6 +47,7 @@ fn refusal_words(s: &'static Strings, why: &faraday_keys::Refusal) -> Text {
         R::AccountUnchosen => Text::of(s.wallet_account_unchosen),
         R::MuSigOneSeed => Text::of(s.wallet_musig_one_seed),
         R::Moving => Text::of(s.wallet_moving),
+        R::SelfTest => Text::of(s.vault_load_after_selftest),
         R::NameTaken(_)
         | R::NoSuchFile
         | R::OtherBytes(_)
@@ -166,17 +167,6 @@ impl CoreImport {
                 size: CautionSize::Body,
             }));
         }
-        let offered = match self.blocked(view) {
-            None => Offered::Yes(FlowPress::Forward),
-            Some(why) => Offered::Refused(FlowPress::Forward, faraday_present::refused(&why)),
-        };
-        blocks.push(Block::Buttons(vec![ButtonModel {
-            label: Said::plain(s.core_wallet_read),
-            style: Style::Filled,
-            offered,
-            chosen: false,
-            icon: None,
-        }]));
         blocks
     }
 
@@ -269,6 +259,13 @@ impl CoreImport {
 impl ShowFlow for CoreImport {
     type Press = Press;
 
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        match at {
+            Step::File => show.strings().core_wallet_read,
+            Step::Result => show.strings().app_done,
+        }
+    }
+
     fn title(&self, s: Step, show: &Show<'_>) -> Line {
         let w = show.strings();
         Line::Fixed(match s {
@@ -292,22 +289,13 @@ impl ShowFlow for CoreImport {
             Step::Result => {
                 let mut blocks = self.result_card(view, s);
                 if self.wallet().is_some() {
-                    blocks.push(Block::Buttons(vec![
-                        ButtonModel {
-                            label: Said::plain(s.core_import_another),
-                            style: Style::Tonal,
-                            offered: self.offered(view, Press::Another),
-                            chosen: false,
-                            icon: None,
-                        },
-                        ButtonModel {
-                            label: Said::plain(s.app_done),
-                            style: Style::Filled,
-                            offered: Offered::Yes(FlowPress::Forward),
-                            chosen: false,
-                            icon: None,
-                        },
-                    ]));
+                    blocks.push(Block::Buttons(vec![ButtonModel {
+                        label: Said::plain(s.core_import_another),
+                        style: Style::Tonal,
+                        offered: self.offered(view, Press::Another),
+                        chosen: false,
+                        icon: None,
+                    }]));
                 }
                 blocks
             }

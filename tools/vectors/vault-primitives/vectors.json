@@ -1,0 +1,10 @@
+{
+ "argon2id": {
+  "password": "70617373776f7264",
+  "salt": "736f6d6573616c74736f6d6573616c74",
+  "memory_kib": 256,
+  "passes": 2,
+  "lanes": 1,
+  "key": "cab746b4621993fdc91ec50787980b414a90a692f0bc68dfe19f9c25b3cba9ec"
+ }
+}

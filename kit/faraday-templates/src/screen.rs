@@ -100,12 +100,40 @@ pub enum Side<'s, R> {
     Sidebar(SidebarModel<'s, R>),
 }
 
-/// The on-screen keyboard: on the small panel it takes the foot and the page stands above it; on
-/// the wide window it stands over the page's foot, which keeps its height and is drawn `lift`
-/// units up to keep the focused field in view.
+/// The on-screen keyboard: on the small panel it takes the foot and the page stands above it,
+/// while a typed field is focused (04 §12.6.7, K20); its typing keys are the focused field's
+/// route and no page builds a press for them. On the wide window it stands over the page's foot,
+/// which keeps its height and is drawn `lift` units up to keep the focused field in view.
 pub struct Keyboard<'s, R> {
     pub model: KeyboardModel<'s, R>,
     pub lift: f32,
+    /// Up whether or not a typed field is focused (a keyboard of a page that is only a keypad).
+    pub always: bool,
+}
+
+impl<'s, R> Keyboard<'s, R> {
+    /// The keyboard of a product's frame: it rises for a focused typed field, its kind is the
+    /// field's, its typing keys are the field's route, and Shift and the symbol layer press
+    /// `act`'s presses with the layers as the product keeps them.
+    pub fn for_fields(
+        done: Shown<'s>,
+        keys: keyboard::Keys,
+        act: fn(keyboard::OskPress) -> R,
+    ) -> Keyboard<'s, R> {
+        Keyboard {
+            model: KeyboardModel {
+                kind: keyboard::KeyboardKind::Passphrase,
+                keys,
+                compact: false,
+                done,
+                enabled: keyboard::ALL_KEYS,
+                scramble: None,
+                act: Some(act),
+            },
+            lift: 0.0,
+            always: false,
+        }
+    }
 }
 
 /// A note that stays until it is closed (what was plugged in at start, the keyboards waiting):
@@ -151,6 +179,41 @@ pub struct FrameModel<'s, R> {
     pub held: Option<R>,
 }
 
+impl<'s, R> FrameModel<'s, R> {
+    /// The frame of a page that stands alone (the failed self-test's): no destination, no bar
+    /// control, no sheet, no notice, so no hit target but the page's own. `many` is the
+    /// navigation's badge word, which nothing draws here.
+    pub fn alone(many: Shown<'s>) -> Self {
+        FrameModel {
+            nav: NavModel {
+                dests: Vec::new(),
+                many,
+            },
+            top: TopBarModel {
+                back: None,
+                title: Shown::plain(""),
+                pill_w: 0.0,
+                item_name: false,
+                in_sheet: false,
+                under: None,
+                right: f32::MAX,
+                power: None,
+                tools: Vec::new(),
+                more: None,
+            },
+            busy: None,
+            search: None,
+            side: Side::None,
+            keyboard: None,
+            pills: None,
+            tip: None,
+            notices: Vec::new(),
+            keyboard_button: None,
+            held: None,
+        }
+    }
+}
+
 /// The room the page has, `(width, height)` in units, read inside the body closure of [`draw`]:
 /// the area between the top app bar and what stands at the foot.
 pub fn page_room<A: Pressed>(ui: &Ui<'_, A>) -> (f32, f32) {
@@ -188,10 +251,15 @@ pub fn draw<'s, R: Pressed, O>(
         Side::Sidebar(s) => s.w,
     };
     let area_w = w - side_w;
-    let kb_h = frame
+    // The keyboard rises on the small panel while a typed field is focused (K20), of the kind
+    // that field takes: the runtime lends what the last frame's focused field took, so the page
+    // is given what that keyboard leaves before it is drawn.
+    let osk = frame
         .keyboard
         .as_ref()
-        .map_or(0.0, |k| keyboard::height(k.model.kind, ui.compact));
+        .filter(|k| k.always || (ui.compact && ui.typing().is_some()));
+    let kb_kind = osk.map(|k| keyboard::kind_for(k.model.kind, ui.typing()));
+    let kb_h = kb_kind.map_or(0.0, |kind| keyboard::height(kind, ui.compact));
     // The small panel's keyboard takes the foot, so the page stands above it; the wide one
     // stands over the page.
     let kb_foot = if ui.compact { kb_h } else { 0.0 };
@@ -212,7 +280,7 @@ pub fn draw<'s, R: Pressed, O>(
 
     // The page, under the top app bar, which the page scrolls under, beside the rail or sidebar.
     let (ox, oy) = (ui.ox, ui.oy);
-    let lift = frame.keyboard.as_ref().map_or(0.0, |k| k.lift);
+    let lift = osk.map_or(0.0, |k| k.lift);
     ui.ox = ox + side_w;
     ui.oy = oy + strip;
     let clip = ui.rect(0.0, top, area_w, page_h);
@@ -330,9 +398,23 @@ pub fn draw<'s, R: Pressed, O>(
         ui.ox = ox;
         keyboard_button(b, ui);
     }
-    // The keyboard over everything the page and its sheets drew, at the foot of the page's area.
-    if let Some(k) = &frame.keyboard {
-        keyboard::draw(&k.model, ui, (side_w, h - kb_h, area_w));
+    // The keyboard over everything the page and its sheets drew, at the foot of the page's area:
+    // the keys of the field of the top layer typing goes to, the one the focus ring is on before
+    // the one drawn focused, so none over a sheet with no field of its own (04 §12.6.7).
+    let route = ui.typing_field();
+    if let (Some(k), Some(kind)) = (osk, kb_kind)
+        && (k.always || route.is_some())
+    {
+        let from = ui.hits_drawn();
+        keyboard::draw(
+            &k.model,
+            ui,
+            (side_w, h - kb_h, area_w),
+            (kind, route.as_ref().map(|(_, keys)| keys)),
+        );
+        if let Some((field, _)) = route {
+            ui.keyboard_types_into(field, from);
+        }
     }
     // What was plugged in at start, over the page and any sheet at the foot of the window (above
     // the keyboard), the first lowest; the page's note above them.
@@ -570,9 +652,10 @@ mod tests {
                 done: faraday_atoms::Shown::plain("Done"),
                 enabled: keyboard::ALL_KEYS,
                 scramble: None,
-                act,
+                act: Some(act),
             },
             lift: 0.0,
+            always: true,
         });
         let (room, out) = room_of(&m, true);
         let kb = keyboard::height(keyboard::KeyboardKind::Pin, true);

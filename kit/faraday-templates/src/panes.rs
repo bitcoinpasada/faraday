@@ -14,8 +14,8 @@ use faraday_organisms::row_details::{self, RowDetailsModel};
 use faraday_organisms::session_pane::{self, SessionPaneModel};
 use faraday_tokens::dims::{
     CHOICES_PANE_MAX, CHOICES_PANE_MIN, CHOICES_PANE_SHARE, COLUMN_MAX, FLOW_CARD_MIN, LIST_PANE,
-    MARGIN_WIDE, MENU_TILE_WIDE_MAX, PAD, PAGE_INSET, PANE_TOP_BAR, READING_MENU_W,
-    READING_VISIT_W, SHAPE_L, SHAPE_M, SPACER, SUPPORT_PANE, SUPPORT_PANE_TOP, TOUCH, VISIT_GAP,
+    MARGIN_WIDE, MENU_TILE_WIDE_MAX, PAD, PAGE_INSET, READING_MENU_W, READING_VISIT_W, SHAPE_L,
+    SHAPE_M, SPACER, SUPPORT_PANE, SUPPORT_PANE_TOP, TOUCH, VISIT_GAP,
 };
 use faraday_tokens::elevation::{ELEVATION_FAB, ELEVATION_SHEET};
 use faraday_tokens::motion::MOTION_MEDIUM2;
@@ -42,9 +42,10 @@ pub enum Tile {
 }
 
 /// What stands at a pair's left.
-pub enum Left<'s, A> {
-    /// The session pane, drawn by the container.
-    Session(SessionPaneModel<'s, A>),
+pub enum Left {
+    /// The session pane, drawn by the container from what the frame fills in ([`Parts::session`]):
+    /// a page declares it and holds no model of it.
+    Session,
     /// A pane the page draws itself at the place it is given ([`Parts::own`]).
     Own,
 }
@@ -60,12 +61,15 @@ pub enum Narrow {
 
 /// A page's panes, declared once beside its code: what stands at the left (the session pane's
 /// model, or a pane of the page's own) and the width rule of the tile.
-pub struct Panes<'s, A> {
-    pub left: Left<'s, A>,
+pub struct Panes {
+    pub left: Left,
     pub tile: Tile,
     /// Whether the tile stands under This session's card where the window has the height.
     pub stacks: bool,
     pub narrow: Narrow,
+    /// Where the tile's scroll stands where the tile is taller than the pair's height: a page that
+    /// declares a pair declares this with it.
+    pub tile_scroll: Anchor,
 }
 
 /// A pane the page draws itself, at `(x, y, w)`; returns its height.
@@ -90,9 +94,9 @@ pub struct Parts<'a, 's, A: Pressed> {
     pub on_placed: Option<OnPlaced<A>>,
     /// The scroll of the tile in a pair, which scrolls within the window's height.
     pub scroll: Option<Anchor>,
-    /// The session pane glides to its new place when the pair moves (a change of window or of
-    /// page layout), keyed by this anchor.
-    pub glide: Option<Anchor>,
+    /// The session pane the frame filled in, which a pair's `Left::Session` draws; none where
+    /// the frame holds no session.
+    pub session: Option<&'a SessionPaneModel<'s, A>>,
 }
 
 impl<A: Pressed> Parts<'_, '_, A> {
@@ -104,7 +108,7 @@ impl<A: Pressed> Parts<'_, '_, A> {
             guide: None,
             on_placed: None,
             scroll: None,
-            glide: None,
+            session: None,
         }
     }
 }
@@ -326,7 +330,7 @@ pub fn pane_at_right(room: f32, guide: bool) -> Place {
     }
 }
 
-impl<A> Panes<'_, A> {
+impl Panes {
     /// Where the panes stand side by side in a `room` wide; `None` where the page has one
     /// column there.
     pub fn place(&self, room: f32) -> Option<Place> {
@@ -468,7 +472,7 @@ pub fn divider<A: Pressed>(ui: &mut Ui<'_, A>, (at, top, end): (f32, f32, f32)) 
 /// page's width, centred). `tile` draws the tile in the place it is given, `(x, y, w)`, and
 /// returns its height. Returns the height of both.
 pub fn draw<A: Pressed>(
-    m: &Panes<'_, A>,
+    m: &Panes,
     ui: &mut Ui<'_, A>,
     (x0, room): (f32, f32),
     y: f32,
@@ -480,7 +484,7 @@ pub fn draw<A: Pressed>(
 /// [`draw`] with what the page gives besides its panes: its own left pane, the open row's
 /// details, Guide's pane, the report of where the page stood and the tile's scroll.
 pub fn draw_with<A: Pressed>(
-    m: &Panes<'_, A>,
+    m: &Panes,
     ui: &mut Ui<'_, A>,
     (x0, room): (f32, f32),
     y: f32,
@@ -507,7 +511,7 @@ pub fn draw_with<A: Pressed>(
         row_details::content_h(d, ui, w - 2.0 * PAD) + 2.0 * PAD
     };
     // Stacked: the tile under This session's card where it all fits.
-    if let Left::Session(left) = &m.left
+    if let (Left::Session, Some(left)) = (&m.left, parts.session)
         && m.stacks
     {
         let card_h = session_pane::height(left, ui, hw);
@@ -518,7 +522,7 @@ pub fn draw_with<A: Pressed>(
         if let Some(under) = m.stack(y, card_h, tile_h, h) {
             report(ui, &parts, Placement::Stacked);
             let first = session_pane::draw_stacked(left, ui, (x0 + hx, y, hw), h - y - MARGIN_WIDE);
-            let under = if left.scan.is_some() {
+            let under = if left.has_scan() {
                 y + first + SPACER
             } else {
                 under
@@ -536,7 +540,7 @@ pub fn draw_with<A: Pressed>(
     let placed = m.place_in_area(room, (0.0, beside), guide);
     let Some(p) = placed else {
         report(ui, &parts, Placement::OneColumn);
-        return one_column(m, ui, (x0, room), y, &tile);
+        return one_column(m, parts.session, ui, (x0, room), y, &tile);
     };
     report(ui, &parts, Placement::Beside);
     let tx = x0 + p.card_x;
@@ -544,8 +548,10 @@ pub fn draw_with<A: Pressed>(
     // A row's details stand in the tile's place, both panes the window's height.
     if let Some(d) = parts.details {
         match &m.left {
-            Left::Session(left) => {
-                session_pane::draw_page(left, ui, (x0 + p.pane_x, y, p.pane_w, avail))
+            Left::Session => {
+                if let Some(left) = parts.session {
+                    session_pane::draw_page(left, ui, (x0 + p.pane_x, y, p.pane_w, avail));
+                }
             }
             Left::Own => {
                 if let Some(own) = parts.own.as_deref_mut() {
@@ -558,12 +564,16 @@ pub fn draw_with<A: Pressed>(
     }
     let tile_need = ui.measured(|ui| tile(ui, (0.0, 0.0, p.card_w)));
     let both = match &m.left {
-        Left::Session(left) => {
-            let pane_need = session_pane::page_content_h(left, ui, p.pane_w);
+        Left::Session => {
+            let pane_need = parts
+                .session
+                .map_or(0.0, |left| session_pane::page_content_h(left, ui, p.pane_w));
             let both = level(pane_need, tile_need, avail);
             let at = (x0 + p.pane_x, y, p.pane_w, both);
-            let at = glided(ui, parts.glide, at);
-            session_pane::draw_page(left, ui, at);
+            let at = glided(ui, at);
+            if let Some(left) = parts.session {
+                session_pane::draw_page(left, ui, at);
+            }
             both
         }
         Left::Own => {
@@ -589,20 +599,21 @@ pub fn draw_with<A: Pressed>(
     both
 }
 
-/// The box `at` of the session pane, or, where the page asks for a glide, where the pane stands
-/// on its way from its last place ([`Ui::glide_rect`], a step's time).
-fn glided<A: Pressed>(
-    ui: &mut Ui<'_, A>,
-    id: Option<Anchor>,
-    at: (f32, f32, f32, f32),
-) -> (f32, f32, f32, f32) {
-    let Some(id) = id else { return at };
+/// The box `at` of the session pane, where the pane stands on its way from its last place when
+/// the pair moves (a change of window or of page layout): the container keys the glide itself,
+/// under the page's own id ([`Ui::glide_rect`], a step's time).
+fn glided<A: Pressed>(ui: &mut Ui<'_, A>, at: (f32, f32, f32, f32)) -> (f32, f32, f32, f32) {
+    let id = Anchor {
+        scope: "panes",
+        n: 1,
+    };
     let to = ui.rect(at.0, at.1, at.2, at.3);
     let r = ui.glide_rect(id, to, STEP_MS);
     let f = ui.f;
+    // `Ui::rect` puts the page's offset on the box and the drawing puts it on again.
     (
-        r.x as f32 / f,
-        r.y as f32 / f,
+        r.x as f32 / f - ui.ox,
+        (r.y - ui.oy_px) as f32 / f - ui.oy,
         r.w as f32 / f,
         r.h as f32 / f,
     )
@@ -610,7 +621,8 @@ fn glided<A: Pressed>(
 
 /// The pane above the tile in the menu page's one column, centred.
 fn one_column<A: Pressed>(
-    m: &Panes<'_, A>,
+    m: &Panes,
+    session: Option<&SessionPaneModel<'_, A>>,
     ui: &mut Ui<'_, A>,
     (x0, room): (f32, f32),
     y: f32,
@@ -622,45 +634,11 @@ fn one_column<A: Pressed>(
         (0.0, room)
     };
     let above = match &m.left {
-        Left::Session(left) => session_pane::draw(left, ui, (x0 + ox, y, w)),
+        Left::Session => session.map_or(0.0, |left| session_pane::draw(left, ui, (x0 + ox, y, w))),
         // A page with a pane of its own draws it in the column itself.
         Left::Own => 0.0,
     };
     above + tile(ui, (x0 + ox, y + above, w))
-}
-
-/// Draws the body alone in the place of a flow's card (a typed search's results): no This
-/// session beside it. `body` draws from `(x, y)`, `w` wide, and returns its height; the tile
-/// stands raised and padded, from the pair's left edge to its right if the room holds the pair,
-/// else margin to margin, and scrolls whole in `scroll` within an area `cw` wide from `x0`, `h`
-/// tall. Returns the content's height.
-pub fn draw_alone<A: Pressed>(
-    ui: &mut Ui<'_, A>,
-    scroll: Anchor,
-    (x0, cw, h): (f32, f32, f32),
-    guide: bool,
-    body: impl Fn(&mut Ui<'_, A>, (f32, f32), f32) -> f32,
-) -> f32 {
-    let (cx, w) = pair_by(cw, guide).map_or_else(
-        || detail_alone(cw),
-        |p| {
-            let left = p.pane_x - PAD;
-            (left, p.card_x + p.card_w + PAD - left)
-        },
-    );
-    let top = PANE_TOP_BAR;
-    let inner = |ui: &mut Ui<'_, A>, x: f32, y: f32| {
-        body(ui, (x + PAD, y + PAD), w - 2.0 * PAD) + 2.0 * PAD
-    };
-    let tile_h = ui.measured(|ui| inner(ui, 0.0, 0.0));
-    let clip = ui.rect(x0, 0.0, cw, h);
-    let content = top + tile_h + MARGIN_WIDE;
-    ui.region(Region::new(scroll, clip), |ui| {
-        tile_surface(ui, (x0 + cx, top, w, tile_h));
-        inner(ui, x0 + cx, top);
-        content - h
-    });
-    content
 }
 
 /// How a change of page looks under the Motion setting.
@@ -729,12 +707,16 @@ mod tests {
         )
     }
 
-    fn panes<'s>(tile: Tile, stacks: bool, narrow: Narrow) -> Panes<'s, P> {
+    fn panes(tile: Tile, stacks: bool, narrow: Narrow) -> Panes {
         Panes {
-            left: Left::Session(session()),
+            left: Left::Session,
             tile,
             stacks,
             narrow,
+            tile_scroll: Anchor {
+                scope: "panes.test",
+                n: 0,
+            },
         }
     }
 
@@ -885,7 +867,7 @@ mod tests {
         }
     }
 
-    /// Invariant: A pair that moves glides its session pane from its old place, and one that asks for no glide stands at its place at once.
+    /// Invariant: A pair that moves glides its session pane from its old place, under the container's own anchor.
     /// Regression: The pane jumping when the window changes size, or never reaching its place.
     /// Owner: kit
     #[test]
@@ -896,11 +878,9 @@ mod tests {
         for (now, room) in [(0, 1366.0_f32), (10, 1920.0), (5000, 1920.0)] {
             let out = frame_in(&mut c, &at_rest(None), (&mut store, now), |ui| {
                 let m = panes(Tile::Card, false, Narrow::OneColumn);
+                let pane = session();
                 let mut parts = Parts::none();
-                parts.glide = Some(Anchor {
-                    scope: "panes",
-                    n: 1,
-                });
+                parts.session = Some(&pane);
                 draw_with(&m, ui, (0.0, room), 8.0, parts, |_, _| 120.0);
             });
             hits.push(format!("{:?}", out.pace));

@@ -6,7 +6,7 @@ use faraday_kernel::session::{
 };
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId, Notice,
-    Public, StepFlow, Steps, View, Width,
+    Onward, Public, StepFlow, Steps, View, Width,
 };
 use faraday_keys::{Refusal as KeysRefusal, Spec};
 use faraday_port::Text;
@@ -380,6 +380,7 @@ impl StepFlow for Vanity {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[faraday_kernel::JobKind("session.search")];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -470,6 +471,17 @@ impl StepFlow for Vanity {
         }
     }
 
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        match self.at {
+            // One choice each: a key, a dial or a kind of address moves on by itself.
+            Step::Key | Step::Dial | Step::Script => Onward::Hidden,
+            Step::Prefix => Onward::of(self.start_refusal(view)),
+            // Done once something is found; while it runs the step has Stop.
+            Step::Search if self.found.is_some() => Onward::Ready,
+            Step::Search => Onward::Hidden,
+        }
+    }
+
     fn back(&mut self) -> Back {
         let before = self.at;
         self.at = match before {
@@ -530,13 +542,6 @@ impl StepFlow for Vanity {
                         }
                         Fx::none()
                     }
-                    Press::Start => match self.start_search(cx) {
-                        Ok(fx) => fx,
-                        Err(r) => {
-                            self.error = Some(r);
-                            Fx::none()
-                        }
-                    },
                     Press::Stop => {
                         if self.found.is_none() {
                             self.at = Step::Prefix;
@@ -561,7 +566,6 @@ impl StepFlow for Vanity {
                         self.reset_prefix(cx);
                         stopped
                     }
-                    Press::Done => Fx::none().out(Out::Leave(Ending::Finished)),
                     Press::AddKey => Fx::none().out(Out::AddKey),
                     Press::Field(p) => self.typed(FieldMsg::Press(p), cx),
                 }
@@ -637,12 +641,7 @@ impl StepFlow for Vanity {
                 }
             }
             Notice::Left => {
-                let stopped = self.stop();
-                let waiting = std::mem::take(&mut self.waiting);
-                *self = Vanity::new();
-                self.waiting = waiting;
-                self.waiting.begin();
-                return stopped;
+                return self.stop();
             }
             Notice::Hide
             | Notice::Shared(_)
@@ -658,13 +657,21 @@ impl StepFlow for Vanity {
         Fx::none()
     }
 
+    /// The page is left (after `notice` stopped the search): the field, the prefix and the found
+    /// key go, the waiting stays.
+    fn left(&mut self) {
+        let waiting = std::mem::take(&mut self.waiting);
+        *self = Vanity::new();
+        self.waiting = waiting;
+        self.waiting.begin();
+    }
+
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
             Own::Press(Press::Dial(i)) => (Dial::ALL.get(usize::from(*i))
                 == Some(&Dial::Passphrase)
                 && !words(view, self.key))
             .then_some(Refusal::NoWords),
-            Own::Press(Press::Start) => self.start_refusal(view),
             Own::Press(Press::Use) => {
                 if self.found.is_none() {
                     Some(Refusal::NoFind)

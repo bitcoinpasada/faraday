@@ -647,7 +647,8 @@ impl AtLock for State {
             kept: false,
             typed: self.entered_any(),
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
+            holds_idle_off: false,
         }
     }
 

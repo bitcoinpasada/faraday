@@ -91,15 +91,16 @@ step flow, the flow's own state type, which gets `Feature` from the kernel (§9)
 pub fn route<F: Feature>(state: &mut F::State, msg: F::Msg, cx: &Ctx<'_>) -> Effects<F::Msg, F::Out>;
 ```
 
-`route` calls `F::refuses`; a refused message gives one note (the refusal's words) and nothing
-else, as `main`'s Practice toast does; otherwise it calls `F::update`.
+`route` calls `F::refuses`; a refused message gives one `Fx::Refused` (the refusal, whose words
+stand at the foot of the card, page or sheet pressed until the next press, section 04 §12.6.2) and
+nothing else; otherwise it calls `F::update`.
 
 - **Rule A9.** A message reaches a feature's `update` only through `route`, so `update` is never
   given a message `refuses` refuses and does not check again. Held by `lint-layers`' module rule:
   outside the kernel, only the feature's own crate names its `update` (its tests included).
 - **Rule A10.** `present` asks `refuses` for each control it offers and draws a refused one dimmed
-  (or, where the refusal says `Drawn::AsUsual`, as usual: an eye or a Show button that answers
-  with the note). A control drawn enabled is never refused, and one refused is never drawn
+  (or, where the refusal says `Drawn::AsUsual`, as usual: an eye or a Show button whose press
+  gives the refusal, its reason at the foot, section 04 §12.6.2). A control drawn enabled is never refused, and one refused is never drawn
   enabled, since both read one function. Held by the signature (`refuses` takes `&View`, which
   `present` has) and by an update test of each refusal (section 07).
 - `refuses` decides from state, the message and `View` only. A message that is an answer (an
@@ -133,12 +134,19 @@ pub struct Holds {
     pub kept: bool,     // a key store or an open vault holds material
     pub typed: bool,    // a secret on its way: typed, rolled, scanned, shown
     pub session: bool,  // something a lock loses that is not secret
-    /// A lock would lose this; the Lock sheet names it and asks first.
-    pub asks_first: Option<Loss>,
+    /// A lock would lose these; the Lock sheet names each and asks first.
+    pub asks_first: Losses,
+    /// The idle timer's lock would lose this for good: the idle lock holds off while set.
+    pub holds_idle_off: bool,
 }
 
-/// What a lock or a Cancel would lose, by a name the asking sheet words ("<feature>.<what>").
-#[derive(Clone, Copy, PartialEq, Eq, Debug)] pub struct Loss(pub &'static str);
+/// What a lock or a Cancel would lose: a name ("<feature>.<what>") and the words for it, which the
+/// feature gives where it declares the loss (`Loss::new(name, |s| s.<string>)`). The Cancel dialog
+/// and the Lock sheet draw those words; no sheet matches a loss by its name.
+#[derive(Clone, Copy, Eq)] pub struct Loss { /* name, words */ }
+
+/// Every loss a state or a scope holds, each once (merging two keeps both).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)] pub struct Losses { /* up to eight */ }
 ```
 
 **Decision: `AtLock` has `holds`, `hide` and `at_lock`.** Reason: `main`'s clean state, idle lock,
@@ -187,10 +195,13 @@ pub enum FactsChanged { Sticks, Display, Cameras, Time, Downloads, System }
 ```
 
 - **Rule A13.** A screen left drops what it held, however it was left: the root's navigation
-  sends `Notice::Left` to the feature whose page was left, through its composites, and the
+  sends `Notice::Left` to the area whose page was left, which tells each of its features
+  (the device composite's `Msg::page_left` is the one rule for every area's page; only the
+  menu pages that hold nothing, Home, the Tools catalog and the Check menu, send nothing), and the
   feature wipes every typed secret and every shown value the screen needed. A flow begun keeps
   its answers (it is resumed later) but empties its passphrase fields and hides. Held by
-  `notice` having no default and by an update test of each feature with a typed secret.
+  `StepFlow::left` having no default (the runner calls it at `Notice::Left`, a cancel and a Back
+  that leaves) and by an update test of each feature with a typed secret.
 
 ## 3. Messages and handles
 
@@ -1086,7 +1097,7 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `WithPassphrase` | the fingerprint of a loaded key, the typed passphrase (`SecretText`, a `pass_field` value moved in, never a plain string) and `then`: `Fingerprint` or `Add` | after the session's job `session.with_passphrase` (built by the owner, A35: `Keys::passphrase_job` copies the key's words for the job's time and moves the passphrase in; a parse, a PBKDF2 and a master key), `Result<PassphrasedKey, Refusal>`: the fingerprint of the key the held words and the passphrase make, and with `Add` the key added beside the loaded one, as `AddKey` adds words with a passphrase, labelled "<the loaded key's label> · passphrase" (the loaded key stays: `main` kept the plain key when a seed became its key with a passphrase, and Spend from a backup's Replace repoints its own lists by the fingerprint). `Fingerprint` adds nothing: the wallet-key scanner and the sheet's key preview read the key before they decide. Refused as `main`'s `add_with_passphrase` and `add_words_with` were: `Words` (no key loaded under the fingerprint, or one with no words, with no job), a stick attached, a key the Practice does not take, a key worked out on another network, and a session that is moving. A key already held answers success with its own handle (`Duplicate`: both of `main`'s callers took the key the refusal named). The passphrase and the words copied wipe when the job ends, and a lock that comes first drops the answer unread (A23); a lock that stops (an open vault it cannot seal) answers each job it dropped with the `Moving` refusal, so the sheet that asked is freed |
 | `OpenKef`, `SealKef`, `StopKef`, `KefTime` | `OpenKef`: the envelope and the passphrase forms to try, typed form first (`Vec<Bytes>`, moved in). `SealKef`: the passphrase (`SecretText`), what is sealed (`SealFrom::Plaintext(Bytes)`, or `SealFrom::Key(KeyId)`, whose entropy `Keys::kef_entropy` gives inside the session), the version, the id (`KefId::Bytes`, or `WordsFingerprint` for a key) and count (with Krux's change already in it for a public id) and the IV the part drew with `Draw`. `StopKef`: `Open`, `Seal` or `Timing`. `KefTime`: none | after the session's jobs `session.kef_open`, `session.kef_seal` and `session.kef_time` (built by the owner, A35: `OpenJob::new`, `SealJob::new`), `Result<KefOpened, OpenFailure>` (the contents as `Bytes`, which wipes, and whether the check passed only with NULs put back; `Failed` once every form failed, `Stopped`, or `Refused(KefRefusal)`), `Result<Vec<u8>, SealFailure>` (the code, public; `Sealing(SealError)` for what the kef refuses before its work, `Stopped`, `Refused`), `()` and `Option<u64>` (the milliseconds the session's clock saw from the change to the job's end, none for a run stopped or not started). `KefRefusal`: `Moving`, `SelfTest`, `Stick`, `NoKey`, `NotOffered` (a key with no 12 or 24 English words), as `main`'s `may_load_keys` and `kef_make_seed` refused. Each answer carries the change's id; a newer ask of a kind, a stop, a stick arriving and a lock answer the one out `Stopped` (the run, `None`) at once and its job's result is dropped (A22, A23); an open or a seal stops a timed run as it starts and none starts beside one. The session keeps ids and stop flags only; the forms, the plaintext and the entropy wipe as the job ends. **Built.** The feature's seam: `Read::open` returns `Go::Open(ticket)` and `Read::opened(ticket, Result<KefOpened, OpenFailure>, c)` takes the answer. **Open:** the timed run's time is the session's clock from the change to the job's message (a job has no clock of its own, D1), so it includes the wait for the worker and for the message's turn, and reads long under load; `main` timed on the worker. |
 | `Search`, `StopSearch` | `Search`: the key's `KeyId`, the dial (`SearchDial::Account` or `Passphrase`), the kind (`faraday_bip::vanity::Kind`), the prefix as the feature checked it (fixed part included) and the first counter (0, or just past the last find). `StopSearch`: none | after the session's job `session.search`, `Searched`: `Found` (the counter, the account, the address as `Text` and the suffix as a `SecretText`, empty on the account dial), `Exhausted` (every counter tried, or a prefix no address can begin with, as `main`'s tick showed it), `NoKey` (not held, or no words on the passphrase dial), `Practice` (the passphrase dial in Practice, as `main` refused it), `Moving`, `Stopped`; `()` for the stop. Each job is one slice: a round of candidates (`main`'s shares: 32, 16 for a silent payment code, 1 on the passphrase dial, about 100 ms, as the other light-lane jobs, 05 §5.1) that answers a find, the end of the counters or the counter reached, and the owner starts the next slice from that answer until a find, the end of the counters or a stop, so no other light-lane job waits behind a search. Each slice reads the key as `Keys::job_view` (the master behind the same `Arc`) or, on the passphrase dial, `Keys::search_view` (a copy of its words and of its own passphrase, to which the suffix is appended as in `main`, wiped as the slice ends); nothing of the key is held between slices. Each slice reports the counter it starts at through `Compute::progress` (03 §8.2) before its grind, so `View::running` shows where the search is while a slice runs (the runtime's signal is new for each job, so the count is shown and a rate is the feature's to time from its own clock), out of 2^31 on the account dial and of what a `u32` holds on the passphrase dial. A stop, a newer search, a moving session, the searched key removed (or a move answered) and a lock answer the one out `Stopped` at once and the slice's result is dropped (A22, A23); the session keeps the id, the key's id, the cursor and the stop flag only, and the find moves to the asker. **Built.** `faraday-session` `search.rs`. |
-| `ReadAezeed`, `StopAezeed`, `ForgetAezeed` | `ReadAezeed`: the 24 words as typed (`SecretText`, spaced as the person typed them) and the aezeed's passphrase (`SecretText`, a `pass_field` value moved in), both moved into the job and wiped as it ends. `StopAezeed`, `ForgetAezeed`: none | after the session's job `session.aezeed`, `Result<Fingerprint, AezeedRefusal>`: the fingerprint of the BIP-32 seed the aezeed holds (LND's 16 bytes of entropy), or `Count` (the words are not 24; their number), `NotInList` (the place, from 1, of a word off the list), `Moving`, `Stopped`, `Refused` (the keys' own words: a stick attached, not an aezeed or a wrong passphrase, a published sample node, a node that is a wallet's, the self-test not yet passed); `()` for the stop and the forget. The owner reads the words into word numbers, builds the job through `Keys::aezeed_seed_job` (A35) and joins its read with `Keys::aezeed_hold` on arrival, so the aezeed is the source of a conversion (`Keys::AEZEED_SOURCE`), never a key: the key list does not change, and a read refused leaves an earlier source as it was. A stop, a newer read, a moving session and a lock answer the read out `Stopped` and its late result is dropped (A22, A23); a forget answers the read out `Stopped` and wipes the aezeed held; a lock wipes it with the keys. The owner keeps the id of the read out only. **Built.** `faraday-session` `aezeed.rs`. The owner refuses a read before any work while a stick is attached or the self-test has not passed, as `main` opened the entry only when keys may load. **Open:** a flow's cancel orders nothing (`StepFlow::cancelled` takes no effects), so Convert forgets the aezeed at its own presses, at the `Notice::Left` after a cancel (its debt survives a reset) and at a lock; with no page behind Convert no `Left` arrives. |
+| `ReadAezeed`, `StopAezeed`, `ForgetAezeed` | `ReadAezeed`: the 24 words as typed (`SecretText`, spaced as the person typed them) and the aezeed's passphrase (`SecretText`, a `pass_field` value moved in), both moved into the job and wiped as it ends. `StopAezeed`, `ForgetAezeed`: none | after the session's job `session.aezeed`, `Result<Fingerprint, AezeedRefusal>`: the fingerprint of the BIP-32 seed the aezeed holds (LND's 16 bytes of entropy), or `Count` (the words are not 24; their number), `NotInList` (the place, from 1, of a word off the list), `Moving`, `Stopped`, `Refused` (the keys' own words: a stick attached, not an aezeed or a wrong passphrase, a published sample node, a node that is a wallet's, the self-test not yet passed); `()` for the stop and the forget. The owner reads the words into word numbers, builds the job through `Keys::aezeed_seed_job` (A35) and joins its read with `Keys::aezeed_hold` on arrival, so the aezeed is the source of a conversion (`Keys::AEZEED_SOURCE`), never a key: the key list does not change, and a read refused leaves an earlier source as it was. A stop, a newer read, a moving session and a lock answer the read out `Stopped` and its late result is dropped (A22, A23); a forget answers the read out `Stopped` and wipes the aezeed held; a lock wipes it with the keys. The owner keeps the id of the read out only. **Built.** `faraday-session` `aezeed.rs`. The owner refuses a read before any work while a stick is attached or the self-test has not passed, as `main` opened the entry only when keys may load. |
 | `HoldShare`, `ForgetSet` | `HoldShare`: one typed share of a SLIP-39 set (`SecretText`, any case and spacing, moved in). `ForgetSet`: none | `Result<(), ShareRefusal>` and `()`: the share is trimmed and lowercased as `main` did and held with the shares before it as Convert's source (`Keys::slip39_set_hold`), never as a key: the key list does not change, an aezeed held as the source is dropped, and the facts of the set (identifier, groups and the members typed, thresholds, whether it recovers) are read from the keys' view, so the answer carries none. Refused as `ShareRefusal::Refused`, in `main`'s words: a stick attached, the self-test not yet passed, Practice, a published sample's set on Mainnet, and SLIP-39's own refusals (a share that does not parse or has a bad checksum, one of another set, a member typed already, a member beyond its group's threshold); what was held stays. `Moving` for a moving session. A forget wipes and drops the set held and a lock wipes it with the keys. No job is run (no stretch or decryption: the shares' EMS is not opened), so the answer is at once, and the owner keeps nothing. **Built.** `faraday-session` `slip39_set.rs`. |
 | `LoadVaultKey` | key record `record` of open vault `vault` and the `fingerprint` it showed when chosen | after the session's job `session.vault_key`, `Result<Fingerprint, VaultKeyRefusal>`: the key's fingerprint, or `Moving`, `Stopped` (a lock came first), `Gone` (no such open vault or key record, the vault closed or edited while the job waited, or the record's key is another than the one chosen), `SelfTest` (the self-test has not passed), `Keys` (the keys' own refusal: a stick attached, Practice, another network, a key held, which answers the held key as loaded). The owner refuses a stick or an early self-test before any work, builds the job over the record (`OpenVaults::load_job`, A35: the words with the passphrase the record stores, else the first one kept alone in an open vault for the words, or the master seed) and joins the key as `AddLoaded` does, so `KeyCame` is told and the keys' refusals stand; the vault is only read and stays open and unchanged. The owner keeps the id, the vault and its version and the fingerprint of the loads out only; a lock answers them `Stopped` and the late result is dropped (A22, A23). **Built.** `faraday-session` `vault_key.rs`. |
 | `RecordSet` | `key` (a fingerprint) and `made` (`SetMade`: `Xor(XorFacts)`, `Slip39(Slip39Facts)` or `Slip39Rotated { old: SetFacts, new }`), the public facts of a set Convert made and saved (`faraday_convert::facts_of` works them out of the parts) | at once, `Result<(), RecordRefusal>`: `Moving`, `NotHeld` (no held key has the fingerprint; for a rotated set none records the set rotated), `Kept` (the key has a set of that kind: the first stays), `Unsound` (facts the vault's layout cannot hold), `SameIdentifier` (a rotated set that kept its identifier). The owner sets the key's record (`Keys::set_xor`, `set_slip39`, `replace_slip39`), as `main` did; a rotated set replaces the record of the held key whose set is the one typed in (identifier, exponent, thresholds, group count), and the fingerprint is not used. Public values only, no part or share. **Built.** `faraday-session` `records.rs`. |
@@ -1668,6 +1679,11 @@ A vault that gains a record is changed, and is sealed as any changed vault is; `
   unreadable record and a read-only vault (§7.5's reason) and the ceiling's trim of signed amounts
   (a made vault cannot be brought to its ceiling).
 
+- **Rule A42.** A step flow declares each step's Continue in `StepFlow::onward` (`Hidden` for a
+  step of one choice, `Ready` or `Refused(reason)` for a step of several values or whose press is
+  the act, F338); the flow container draws it and no feature names `FlowPress::Forward`. Held by
+  `lint-layers` and by the update tests of each flow's `onward`.
+
 **Open:** built: `Amounts`, `NoteAmounts`, `vaults::Read::amounts`, the record's codec and the write
 at a sealing `Close` and at a vault's own Lock (`faraday-vault-seal` `amounts`, `faraday-vaults`
 `signed`), read where the owner keeps what Unlock opened and followed at `Settings(Choices)`, with what waits carried across a lock, and the refusal itself: the session's `Sign` calls `view.vaults.amounts().refused(&tx_hash,
@@ -1713,8 +1729,9 @@ impl Waiting {
 ### 8.2 Busy lines and progress
 
 A job's progress is reported by the work through `Compute::progress(done, of)`, which the runtime
-reads into `View::running`. A feature's `present` draws its own busy line from its waiting state
-and the `Running` of its `JobKind`; a `quiet` job shows none.
+reads into `View::running`. No feature draws a busy line: a step flow's is the fill's, from the
+`Running` of its own job kinds and `running()`, and every other job's is the product frame's,
+along the window's foot (section 04 §12.6.3, V27); a `quiet` job shows none.
 
 ### 8.3 Stopping, and a lock that does not end the process
 
@@ -1749,6 +1766,9 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// The value an answered step shows in Your choices. Public, so it can
     /// hold no secret.
     type Answer: Public;
+    /// The job kinds this flow starts, whose busy line the flow's fill draws (04 §12.6.3, V27);
+    /// `&[]` for a flow that starts none. Required, no default.
+    const JOBS: &'static [JobKind];
 
     // What the runner and present read.
     fn steps(&self) -> Steps<Self::Step>;            // in order; whether the count is known
@@ -1762,13 +1782,19 @@ pub trait StepFlow: AtLock + Sized + 'static {
 
     // What the runner calls.
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (Self, FlowFx<Self>);
+    /// The open step's Continue, drawn by the container (F338): `Hidden` for a step of one choice,
+    /// `Ready` or `Refused(what forward would refuse with)` for a step of several values or an act.
+    fn onward(&self, view: &View<'_>) -> Onward<Self::Refusal>;
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Self>, Self::Refusal>;
     fn back(&mut self) -> Back;                     // Stepped | Leave
     fn open(&mut self, s: Self::Step) -> bool;      // a row of Your choices; false: not reachable
     fn own(&mut self, m: Self::Own, cx: &Ctx<'_>) -> FlowFx<Self>;
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Self>;
     fn refuses(&self, m: &Self::Own, view: &View<'_>) -> Option<Self::Refusal>;
-    /// The flow is cancelled. No effects: a Cancel can order nothing.
+    fn left(&mut self);                             // required: empty every typed secret (A13)
+    /// What the flow owes others at any ending, a cancel with no page behind it included.
+    fn owes(&mut self) -> FlowFx<Self> { Effects::none() }
+    /// The flow is cancelled. No effects of its own: what it owes is `owes`.
     fn cancelled(&mut self) -> Ending;
     /// At a lock: what the next build's `start` needs (§2.1). Most flows carry nothing.
     fn carry(&mut self, into: &mut Carried) {}
@@ -1829,17 +1855,25 @@ could forget.
   - keeps the step Back left in `again`, which `ForwardAgain` (the mouse's forward button) opens;
   - on Cancel: `Now` ends at once with `cancelled()`; `Ask(loss)` keeps `asking` until
     `CancelSure` or `CancelNot`; `NotOffered` refuses. `cancelled()` has no effects, so a Cancel
-    can never remove a key, a vault or a file held: those go only by a change the person asked for;
+    can never remove a key, a vault or a file held: those go only by a change the person asked for.
+    What a flow owes at its ending is `owes()`, which returns `Owed`: a list of changes of the
+    sealed `Forget` kind only (the session forgets the aezeed or the set of shares it holds on
+    the flow's behalf), with no way to say a change of a key, a vault or a file; the runner sends
+    it at a Cancel, a confirmed Cancel, a Back that leaves and `Notice::Left`, then calls `left()`, which empties every typed secret of the flow;
   - refuses Forward too while `running()`, so a second press cannot send a second change (fail
     closed);
   - remembers a step `open` answered false for, in `shut`, until the step changes, and refuses
     an Open of it (`FlowRefusal::NotOpen`), so its row of Your choices is drawn not live;
-  - keeps a refusal from `forward` in `refused` until the next message, for the foot to show;
+  - keeps a refusal from `forward` in `refused` until the next press, for the foot to show
+    (section 04 §12.6.2);
   - compares `at()` before and after every call into the flow and calls `hide()` when the step
     changed, by any way (Back, Forward, Open, an answer, a choice that moves on by itself, F103);
-  - calls `hide()` at `Notice::Left` and `Notice::Hide`.
-  Held by the blanket impl (a flow cannot write another `update`) and the kernel's update tests of
-  the runner over a test flow.
+  - calls `hide()` at `Notice::Left`, a Cancel that ends the flow, a Back that leaves, and
+    `Notice::Hide`.
+  Held by the blanket impl (a flow cannot write another `update`), by the `Owed` type (it has no
+  constructor from effects and takes only a `Forget` change, a trait sealed to the kernel's two
+  forget changes, so what a flow owes cannot be a key, a vault or a file) and the kernel's update
+  tests of the runner over a test flow.
 - **Built:** the runner, `FlowMsg`'s `Message`, `FlowRefusal`'s words, and the refusals above.
   **Open:** the step's fade (the runtime's, 04 V19).
 - A step that exists only after something is made holds what it made in its own variant (below),
@@ -1942,8 +1976,10 @@ pub enum Drawn { Dimmed, AsUsual }
 - The kernel words `port::Failure` once (`Worded for Failure`), so a failed read or write reads
   alike everywhere. A domain refusal the domain already words (section 01, §2.2) passes its text
   through as `Line::Filled`.
-- A refusal shown at the foot of a step (§9.2), beside a slot, or as a note are the same value;
-  where it shows is `present`'s.
+- A refusal is one value wherever it shows, and where it shows is fixed by its kind, not by the
+  feature (section 04 §12.6.2): a refused press's reason at the foot of the card, page or sheet
+  pressed, until the next press; a refused value under its field in the error role; a note in the
+  snackbar.
 
 ## 11. Practice
 
@@ -2023,7 +2059,7 @@ hold a secret (P14).
 |---|---|---|
 | A9, A10 | one gate, `refuses`, for update and drawing | `route`; `lint-layers`' module rule; update tests |
 | A11, A12 | every state field says what a lock does; nothing held after `at_lock` | the `AtLock` derive; the runtime's debug assertion; update tests |
-| A13 | a screen left drops what it held | `notice` with no default; update tests |
+| A13 | a screen left drops what it held | `StepFlow::left` with no default; update tests |
 | A14 | only the derive makes a type `Public` | the derive; the compiler; `lint-secrets` |
 | A15 | an event settles before the next; no feature names the runtime's orders | the runtime; a runtime test; `lint-layers` (section 05, R6) |
 | A16 | replies hold a `Public` context and `fn`s | private fields; `clippy.toml` on `into_parts` |
@@ -2040,6 +2076,7 @@ hold a secret (P14).
 | A36 | only a feature that carries its item sends `Follow`, and carries it on `Moves` | update tests of each such feature and of the session |
 | A37, A38 | the nonce history is the vault owner's, kept only while the setting is on and a vault is open, written at a sealing lock | `lint-layers` (owner edges); `clippy.toml`; update tests of the vault owner |
 | A39 | a silent payments wallet's label count in a vault is raised, never lowered | update tests of the vault owner |
+| A42 | the flow container draws Continue from the step's `onward`; no feature names `FlowPress::Forward` | `lint-layers` |
 | A40, A41 | the signed amounts are the vault owner's, compared and noted whatever the setting says, written (setting on only) at a sealing lock and at a vault's own Lock, never over a record the vault holds | `lint-layers` (owner edges); `clippy.toml`; update tests of the vault owner |
 
 ## Changes asked of earlier sections

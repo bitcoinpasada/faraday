@@ -9,8 +9,8 @@
 
 use faraday_kernel::session::{MessageAt, MessageRefusal, SignMessage, WaitingItem, WalletView};
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Public,
-    ScanFor, StepFlow, Steps, View, WalletId, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Onward,
+    Public, ScanFor, StepFlow, Steps, View, WalletId, Width,
 };
 use faraday_port::Text;
 use faraday_psbt::message::{Error, Format as Standard, Signed, verify};
@@ -563,6 +563,8 @@ impl StepFlow for SignFlow {
     type Out = Out;
     type Refusal = SignRefusal;
     type Answer = SignAnswer;
+    const JOBS: &'static [faraday_kernel::JobKind] =
+        &[faraday_kernel::JobKind("session.sign_message")];
 
     fn steps(&self) -> Steps<SignStep> {
         Steps {
@@ -613,6 +615,17 @@ impl StepFlow for SignFlow {
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (SignFlow, FlowFx<SignFlow>) {
         (SignFlow::new(), FlowFx::<SignFlow>::none())
+    }
+
+    fn onward(&self, _view: &View<'_>) -> Onward<SignRefusal> {
+        match self.at {
+            SignStep::Address => {
+                Onward::of(self.wallet.is_none().then_some(SignRefusal::NoneChosen))
+            }
+            SignStep::Text => Onward::of(self.field.is_empty().then_some(SignRefusal::NotWritten)),
+            // A single choice moves on by itself; the signature is the end.
+            SignStep::Format | SignStep::Signature => Onward::Hidden,
+        }
     }
 
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<SignFlow>, SignRefusal> {
@@ -683,6 +696,8 @@ impl StepFlow for SignFlow {
                 self.drop_signature();
                 self.mark_message();
             }
+            // Only the Text card shows the field: a key on another card is not the message's.
+            SignOwn::Field(_) if self.at != SignStep::Text => return none,
             SignOwn::Field(m) => return self.typed(m, cx),
             SignOwn::Signed(ticket, answer) => self.signed(ticket, answer, cx),
             SignOwn::Scan => return none.out(Out::Scan(ScanFor::Message)),
@@ -708,6 +723,20 @@ impl StepFlow for SignFlow {
 
     fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<SignFlow> {
         FlowFx::<SignFlow>::none()
+    }
+
+    /// The page is left: the message typed, its marked copy and its signature go, and the
+    /// answers (the wallet, the index, the format) stay as A13 says; the ticket moves on, so an
+    /// answer of a signing still out is never live, and a step that needs the message goes back
+    /// to the text.
+    fn left(&mut self) {
+        self.field = faraday_text_field::State::new(Rules::any().capped(MESSAGE_MOST));
+        self.shown = SecretText::new();
+        self.drop_signature();
+        self.done[SignStep::Text.index()] = false;
+        if matches!(self.at, SignStep::Format | SignStep::Signature) {
+            self.at = SignStep::Text;
+        }
     }
 
     fn refuses(&self, m: &SignOwn, view: &View<'_>) -> Option<SignRefusal> {

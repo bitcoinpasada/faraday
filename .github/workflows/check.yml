@@ -7,7 +7,7 @@
 # never Faraday's own crates, written only by a push to next.
 #
 # The parts of main's check that next has no code for yet (the sharded tests,
-# the lints, the gate and warm jobs, the 32-bit target) come with that code.
+# the lints, the gate and warm jobs) come with that code.
 name: check
 
 on:

@@ -302,6 +302,7 @@ Wallets tab (`faraday/faraday-core/src/screens/wallets.rs` and neighbours)
   - "not checked" caution when no loaded key has the fingerprint (`~900-915`);
   - Load only when a vault key matches, else Add (`~972-987`);
   - no Show code for a held silent address (`faraday/faraday-core/src/screens/wallets/actions.rs:~61-66`).
+- A wallet's codes carry the warning "Back up before you receive" (`glance::RECEIVE_WARNING`, drawn as a warning) on the descriptor code and on the key codes when a key of the wallet is waiting for its backup, and a held key opens no address, public key or xpub code (fix 6b6f01d22, held in `lock`). The port that adds the wallet's code views carries a test for the warning and a test for the refused codes.
 - An address is shown whole on one line; the smaller mono size is used where the larger would split it (fix 1c11e9963).
 - Start page (`faraday/faraday-core/src/screens/wallets_start.rs`):
   - The empty page (ways only) shows only with no wallet, no open vault, no unfinished create and no spend (`~156-159`).

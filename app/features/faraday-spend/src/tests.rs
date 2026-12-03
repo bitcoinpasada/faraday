@@ -2,7 +2,7 @@
 //! needs, when Review is owed again, and what a lock or a leave does to the spend and its round.
 
 use faraday_app_test::TestView;
-use faraday_kernel::{AtLock, Ctx, Notice, StepFlow};
+use faraday_kernel::{AtLock, Ctx, StepFlow};
 use faraday_port::bytes::Bytes;
 use faraday_psbt::MusigSession;
 use faraday_strings::EN;
@@ -39,6 +39,83 @@ fn a_file_that_is_no_psbt_opens_no_spend() {
         Spend::why_not(&cx, b"not a psbt"),
         crate::NotOpened::NotAPsbt
     );
+}
+
+/// Invariant: No PSBT of BIP-375's vectors, valid or invalid, opens as a spend, and each valid one is refused as a silent payment's.
+/// Regression: Spend opens a silent payment's PSBT, its silent payment output reviewed as a plain script and signed without the ECDH shares the sender needs, or says "not a PSBT" of one.
+/// Owner: app
+#[test]
+fn no_bip375_psbt_opens_and_a_valid_one_is_refused_as_a_silent_payments() {
+    let file: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tools/vectors/bip375/bip375_test_vectors.json"
+    ))
+    .unwrap();
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    for kind in ["invalid", "valid"] {
+        for entry in file[kind].as_array().expect("entries") {
+            let what = entry["description"].as_str().unwrap();
+            let bytes = entry["psbt"].as_str().unwrap().as_bytes();
+            assert!(
+                crate::read_psbt_kept(&cx, bytes).is_none(),
+                "opened: {kind}: {what}"
+            );
+            if kind == "valid" {
+                assert_eq!(
+                    Spend::why_not(&cx, bytes),
+                    crate::NotOpened::SilentPayments,
+                    "{what}"
+                );
+            }
+        }
+    }
+}
+
+/// Invariant: A version 0 PSBT carrying one BIP-375 field (global 0x07, input 0x1d or output 0x09, which version 0 holds only among its unknown fields) opens no spend and is refused as a silent payment's, each field alone.
+/// Regression: Spend's version 0 refusal of silent payment fields is removed or narrowed to one kind of field, so a version 0 file carrying BIP-375 fields opens, and signs without the ECDH shares the sender needs.
+/// Owner: app
+#[test]
+fn a_version_0_psbt_with_a_bip375_field_opens_no_spend() {
+    use faraday_psbt::bitcoin::psbt::raw::Key;
+    let file: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tools/vectors/bip375/bip375_test_vectors.json"
+    ))
+    .unwrap();
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    // A valid vector's transaction as version 0, which leaves the version 2 silent fields out.
+    let plain = file["valid"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|e| {
+            faraday_psbt::v2::PsbtV2::parse_base64(cx.compute, e["psbt"].as_str().unwrap())
+                .ok()?
+                .to_v0(cx.compute)
+                .ok()
+        })
+        .expect("a valid vector with a script on every output");
+    assert!(crate::read_psbt_kept(&cx, &plain.to_bytes()).is_some());
+    for (field, kind) in [("global", 0x07u8), ("input", 0x1d), ("output", 0x09)] {
+        let mut p = plain.clone();
+        let key = Key {
+            type_value: kind,
+            key: vec![],
+        };
+        let inner = p.inner_mut();
+        match field {
+            "global" => inner.unknown.insert(key, vec![0]),
+            "input" => inner.inputs[0].unknown.insert(key, vec![0]),
+            _ => inner.outputs[0].unknown.insert(key, vec![0]),
+        };
+        let bytes = p.to_bytes();
+        assert!(crate::read_psbt_kept(&cx, &bytes).is_none(), "{field}");
+        assert_eq!(
+            Spend::why_not(&cx, &bytes),
+            crate::NotOpened::SilentPayments,
+            "{field}"
+        );
+    }
 }
 
 /// Invariant: A PSBT opens as a spend with Review owed, and its wallet step done.
@@ -141,7 +218,7 @@ fn a_lock_drops_the_spend_and_its_round_but_leaving_keeps_them() {
     let txid = psbt.unsigned_tx().compute_txid();
     let open = s.open.as_mut().expect("opened");
     assert!(open.keep_round(&psbt, Some(MusigSession::new(txid, &[7; 32]))));
-    let _ = StepFlow::notice(&mut s, &Notice::Left, &cx);
+    let _ = faraday_app_test::left(&mut s, &cx);
     assert!(s.open().is_some_and(|o| o.round_held()));
     assert!(s.holds().typed);
     s.at_lock();
@@ -256,7 +333,7 @@ fn put_in_outbox(fx: faraday_kernel::FlowFx<Spend>) -> Vec<(String, Vec<u8>, boo
             AnyChange::Session(Change::PutOutbox(put)) => Some((
                 String::from(put.name.as_str()),
                 put.bytes.expose().to_vec(),
-                put.secret,
+                !put.secret.is_none(),
             )),
             _ => None,
         })

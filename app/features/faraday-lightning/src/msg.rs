@@ -45,7 +45,6 @@ impl From<Ending> for Out {
 /// What a press on Decode a Lightning invoice's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum InvoicePress {
-    Decode,
     Scan,
     Clear,
 }
@@ -53,7 +52,6 @@ pub enum InvoicePress {
 impl From<InvoicePress> for InvoiceOwn {
     fn from(press: InvoicePress) -> InvoiceOwn {
         match press {
-            InvoicePress::Decode => InvoiceOwn::Decode,
             InvoicePress::Scan => InvoiceOwn::Scan,
             InvoicePress::Clear => InvoiceOwn::Clear,
         }
@@ -71,7 +69,6 @@ pub enum Press {
 #[derive(Clone, PartialEq, Pressed)]
 pub enum LightningPress {
     Pick(NodeSource),
-    Read,
     Show,
     Hide,
     Another,
@@ -79,18 +76,26 @@ pub enum LightningPress {
     Words(faraday_text_field::Press),
     /// The passphrase's box or eye.
     Pass(faraday_pass_field::Press),
+    /// A key typed in the words' box, from the route the runtime sends keys through (04 §12.6.7).
+    WordsKey(faraday_port::event::Typed),
+    /// A key typed in the passphrase's box, by the same route.
+    PassKey(faraday_port::event::Typed),
 }
 
 impl From<LightningPress> for LightningOwn {
     fn from(press: LightningPress) -> LightningOwn {
         match press {
             LightningPress::Pick(s) => LightningOwn::Pick(s),
-            LightningPress::Read => LightningOwn::Read,
             LightningPress::Show => LightningOwn::Show,
             LightningPress::Hide => LightningOwn::Hide,
             LightningPress::Another => LightningOwn::Another,
             LightningPress::Words(p) => LightningOwn::Words(faraday_text_field::Msg::Press(p)),
             LightningPress::Pass(p) => LightningOwn::Pass(faraday_pass_field::Msg::Press(p)),
+            // A typed key can be a secret: it becomes the part's withheld message.
+            LightningPress::WordsKey(t) => LightningOwn::Words(faraday_text_field::Msg::Key(t.key)),
+            LightningPress::PassKey(t) => {
+                LightningOwn::Pass(faraday_pass_field::Msg::Key(t.key, t.by.into()))
+            }
         }
     }
 }

@@ -95,7 +95,12 @@ impl Feature for Device {
                 Page::Tools(p) => {
                     Self::update(state, Msg::Tools(faraday_tools_area::Msg::Key(p, key)), cx)
                 }
-                Page::Home | Page::Signing(_) | Page::Checks(_) | Page::Files(_) => Effects::none(),
+                Page::Signing(p) => Self::update(
+                    state,
+                    Msg::Signing(faraday_signing_area::Msg::Key(p, key)),
+                    cx,
+                ),
+                Page::Home | Page::Checks(_) | Page::Files(_) => Effects::none(),
             },
             Msg::Keys(m) => {
                 if matches!(m, faraday_keys_area::Msg::Left) {
@@ -199,7 +204,17 @@ impl Feature for Device {
                 None => Effects::none(),
             },
             Msg::Signing(m) => {
-                route::<Signing>(&mut state.signing, m, cx).lift(Msg::Signing, signing_out)
+                // The page the area is told of opens beside that message, as Wallets' does.
+                let shown = match &m {
+                    faraday_signing_area::Msg::Show(page) => Some(*page),
+                    _ => None,
+                };
+                let fx =
+                    route::<Signing>(&mut state.signing, m, cx).lift(Msg::Signing, signing_out);
+                match shown {
+                    Some(page) => fx.out(Out::Open(Page::Signing(page))),
+                    None => fx,
+                }
             }
             Msg::Checks(m) => when(built::CHECKS, || {
                 route::<Checks>(&mut state.checks, m, cx).lift(Msg::Checks, checks_out)
@@ -210,9 +225,7 @@ impl Feature for Device {
                 }
                 route::<Tools>(&mut state.tools, m, cx).lift(Msg::Tools, tools_out)
             }
-            Msg::Files(m) => when(built::FILES, || {
-                route::<Files>(&mut state.files, m, cx).lift(Msg::Files, files_out)
-            }),
+            Msg::Files(m) => route::<Files>(&mut state.files, m, cx).lift(Msg::Files, files_out),
             Msg::Offered(offer) => match offer_route(offer) {
                 Some((page, msg)) => {
                     let fx = Effects::none().then(msg);
@@ -223,6 +236,9 @@ impl Feature for Device {
                 }
                 None => Effects::none(),
             },
+            Msg::Camera(on) => Effects::none()
+                .out(Out::Camera(on))
+                .then(Msg::Files(faraday_files_area::Msg::camera(on))),
             Msg::Secrets(m) => secrets(state, m, cx),
             Msg::SecretsLeft => {
                 <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
@@ -277,9 +293,10 @@ impl Feature for Device {
                 <Tools as Feature>::notice(&mut state.tools, notice, cx)
                     .lift(Msg::Tools, tools_out),
             )
-            .and(when(built::FILES, || {
-                <Files as Feature>::notice(&mut state.files, notice, cx).lift(Msg::Files, files_out)
-            }))
+            .and(
+                <Files as Feature>::notice(&mut state.files, notice, cx)
+                    .lift(Msg::Files, files_out),
+            )
     }
 
     /// Each child that is built puts what it carries, in the order the composite holds them
@@ -305,9 +322,7 @@ impl Feature for Device {
             Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
             Msg::Signing(m) => Signing::refuses(&state.signing, m, view).map(Refusal::Signing),
-            Msg::Files(m) if built::FILES => {
-                Files::refuses(&state.files, m, view).map(Refusal::Files)
-            }
+            Msg::Files(m) => Files::refuses(&state.files, m, view).map(Refusal::Files),
             Msg::Tools(m) => Tools::refuses(&state.tools, m, view).map(Refusal::Tools),
             // The Secret out sheet refuses nothing: a press it cannot act on is answered on it.
             Msg::Secrets(_) | Msg::SecretsLeft => None,
@@ -422,14 +437,19 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
         H::RestoreWallet => Route::Up(Out::Open(Page::Wallets(
             faraday_wallets_area::Page::Restore,
         ))),
-        H::SpendBackup => Route::Up(Out::Open(Page::Signing(faraday_signing_area::Page::Spend))),
+        // Home draws the way only while the page is wired (`faraday_kernel::wired`).
+        H::SpendBackup if faraday_kernel::wired::SPEND_BACKUP => Route::Up(Out::Open(
+            Page::Wallets(faraday_wallets_area::Page::SpendBackup),
+        )),
+        H::SpendBackup => Route::Drop,
         H::GuideWord(i) => Route::To(Msg::Guide(faraday_guide_sheet::Msg::OpenWord(
             home_place(),
             i,
         ))),
         H::Guide => Route::To(Msg::Guide(faraday_guide_sheet::Msg::Open(home_place()))),
-        // A PSBT in Files and an unfinished backup are opened by the Spend and Back up flows,
-        // which are not built here: the lead's press shows the page that holds the PSBT.
+        // The Spend flow has no way in for a PSBT yet (its Open line), so the lead's press shows
+        // the Spend page and the file's handle goes no further; an unfinished backup is opened by
+        // the Back up flow, which is not built here.
         H::SignPsbt(_) => Route::Up(Out::Open(Page::Signing(faraday_signing_area::Page::Spend))),
         H::FinishBackup(_) => Route::Up(Out::Open(Page::WALLETS)),
         H::Place(place) => match place {
@@ -503,7 +523,7 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Open(page) => Route::Up(Out::Open(Page::Keys(page))),
         K::Leave(ending) => Route::Up(Out::Leave(ending)),
         K::Scan(scan) => Route::To(Msg::AreaAsked(Area::Keys, Ask::Scan(scan))),
-        K::Camera(on) => Route::Up(Out::Camera(on)),
+        K::Camera(on) => Route::To(Msg::Camera(on)),
         K::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Keys, Ask::Reveal(gate))),
         K::Sample(sample) => Route::Up(Out::Sample(sample)),
         K::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
@@ -531,6 +551,8 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::Open(page) => Route::Up(Out::Open(Page::Signing(page))),
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::Scan(scan) => Route::To(Msg::AreaAsked(Area::Signing, Ask::Scan(scan))),
+        // The wallet's page opens as one the Core wallet import took.
+        S::Wallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
     }
 }
 
@@ -566,8 +588,12 @@ pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
 /// Where a tool of another area opens (06 §3.3): the page of the area that holds it. A tool that
 /// is a step of a flow on a page, not a page, shows nothing yet. The seed checks begin their flow,
 /// which opens its page; Explore is told it is shown, so its reading is worked out.
-fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
+pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
     use faraday_kernel::Tool as T;
+    // A tool that is not wired has no tile; a stale press of one opens nothing.
+    if !tool.wired() {
+        return Route::Drop;
+    }
     let page = match tool {
         T::SeedCheck => return Route::To(Msg::Checks(faraday_checks_area::Msg::begin(false))),
         T::MultisigCheck => return Route::To(Msg::Checks(faraday_checks_area::Msg::begin(true))),
@@ -577,11 +603,18 @@ fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
             )));
         }
         T::Sign => Page::Signing(faraday_signing_area::Page::Spend),
-        T::NonceCheck => Page::Signing(faraday_signing_area::Page::NonceCheck),
-        T::SignerCheck => Page::Signing(faraday_signing_area::Page::SignerCheck),
         T::Decode => Page::Signing(faraday_signing_area::Page::Decode),
-        T::SignMessage => Page::Signing(faraday_signing_area::Page::Message),
-        T::CheckMessage => Page::Signing(faraday_signing_area::Page::CheckMessage),
+        // The message pages are told they are shown: Sign a message begins afresh on its page.
+        T::SignMessage => {
+            return Route::To(Msg::Signing(faraday_signing_area::Msg::Show(
+                faraday_signing_area::Page::Message,
+            )));
+        }
+        T::CheckMessage => {
+            return Route::To(Msg::Signing(faraday_signing_area::Msg::Show(
+                faraday_signing_area::Page::CheckMessage,
+            )));
+        }
         T::Check => Page::Checks(faraday_checks_area::Page::Check),
         T::NewKey => Page::Keys(faraday_keys_area::Page::KeyGen),
         T::AddKey => Page::Keys(faraday_keys_area::Page::Entry),
@@ -603,8 +636,12 @@ fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
             Page::Tools(faraday_tools_area::Page::Tools)
         }
         T::Vaults => return Route::Up(Out::Vaults),
-        // Steps of a flow on a page, and the scan, have no page of their own.
-        T::SeedQr
+        // Steps of a flow on a page, and the scan, have no page of their own: `wired` says false
+        // for each, so the guard above has dropped them; these arms only keep the match complete
+        // (a test holds that every wired tool has an arm above).
+        T::NonceCheck
+        | T::SignerCheck
+        | T::SeedQr
         | T::NewShares
         | T::RestoreSlip39
         | T::Sweep
@@ -638,7 +675,8 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         F::Scan(scan) => Route::To(Msg::AreaAsked(Area::Files, Ask::Scan(scan))),
         F::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Files, Ask::Reveal(gate))),
         // A file's offer opens the feature that takes the file; an offer of a feature not built
-        // here is not drawn (`Offer::routed`), so none is dropped by this arm but a stale one.
+        // here is drawn neither in a file's menu nor on the Found panel (`Offer::routed`), so none
+        // is dropped by this arm but a stale one.
         F::Open(offer) => Route::To(Msg::Offered(offer)),
         // The stick visit's outs: a stick that came in shows the Files page; one that came in
         // while a lock would lose something shows the Lock sheet (`main`'s
@@ -664,18 +702,17 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
 }
 
 /// The page and the message that give a file's offer to its feature, for the offers a feature
-/// built here takes (`Offer::routed`). Decode and Check a signer show their own page once the
-/// file is read; Check an address and Read a wallet file open their page and choose the file on
+/// built here takes (`Offer::routed`). Decode and Check a signer open their page and are given the file; Check an address and Read a wallet file open their page and choose the file on
 /// it. `None` for an offer no feature takes yet.
 pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Page>, Msg)> {
     use faraday_files_area::Offer as O;
     match offer {
         O::Decode(id) => Some((
-            None,
+            Some(Page::Signing(faraday_signing_area::Page::Decode)),
             Msg::Signing(faraday_signing_area::Msg::decode_file(id, false)),
         )),
         O::CheckSigner(id) => Some((
-            None,
+            Some(Page::Signing(faraday_signing_area::Page::SignerCheck)),
             Msg::Signing(faraday_signing_area::Msg::decode_file(id, true)),
         )),
         O::CheckAddress(id) => Some((
@@ -686,6 +723,7 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             Some(Page::Wallets(faraday_wallets_area::Page::CoreWallet)),
             Msg::Wallets(faraday_wallets_area::Msg::read_wallet_file(id)),
         )),
+        // Load the wallet is not built (the wallet's public files): its offer is not drawn.
         O::LoadWallet(_)
         | O::SpendFromBackup(_)
         | O::UseKey(_)
@@ -708,7 +746,7 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
 /// area that asked.
 pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
     match out {
-        faraday_scan::Out::Camera(on) => Route::Up(Out::Camera(on)),
+        faraday_scan::Out::Camera(on) => Route::To(Msg::Camera(on)),
         faraday_scan::Out::Read(text) => Route::To(Msg::Scanned(text)),
         // A whole code that is no UTF-8 and a way over from the read card have no area to take
         // them yet: nothing here answers them.

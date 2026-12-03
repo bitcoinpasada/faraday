@@ -1,7 +1,7 @@
 use faraday_kernel::{Ending, FlowMsg, Message, ScanFor, WalletId};
-use faraday_present::{PressOf, Pressed};
+use faraday_present::{FlowPress, Pressed};
 
-use crate::{CheckFlow, CheckOwn, CheckStep, Format, Page, SignFlow, SignOwn, SignStep};
+use crate::{CheckOwn, CheckStep, Format, Page, SignOwn, SignStep};
 
 #[derive(Message)]
 pub enum Msg {
@@ -86,6 +86,6 @@ impl From<CheckPress> for CheckOwn {
 /// What a press on this feature's page sends: the flow shown's.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    Sign(PressOf<SignFlow>),
-    Check(PressOf<CheckFlow>),
+    Sign(FlowPress<SignStep, SignPress>),
+    Check(FlowPress<CheckStep, CheckPress>),
 }

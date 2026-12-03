@@ -3,7 +3,6 @@ use faraday_kernel::{Line, Refused, Show, Tool, View, Worded};
 use faraday_lightning::Lightning;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::nav::{Raise, SearchBarModel};
-use faraday_organisms::session_pane::SessionPaneModel;
 use faraday_organisms::{Offered, Shown};
 use faraday_ots_check::OtsCheck;
 use faraday_port::values::Anchor;
@@ -12,9 +11,9 @@ use faraday_templates::menu_page::{Body as Sections, Face, Mark, MenuPageModel, 
 use faraday_templates::panes::{Left, Narrow, Panes, Tile};
 use faraday_templates::screen::BarSearch;
 
-use crate::catalog::{TILES, found, groups, tile};
+use crate::catalog::{drawn, found, groups, tile};
 use crate::needs::{Need, need};
-use crate::{Body, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, Tools};
+use crate::{Body, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, TILE_SCROLL, Tools};
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -84,9 +83,7 @@ fn sections<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<
     groups(s)
         .into_iter()
         .filter_map(|group| {
-            let faces: Vec<_> = TILES
-                .iter()
-                .copied()
+            let faces: Vec<_> = drawn()
                 .filter(|&t| tile(s, t).group == group && (!typed || hits.contains(&t)))
                 .map(|t| face(state, view, show, t))
                 .collect();
@@ -103,42 +100,30 @@ impl Tools {
     fn catalog<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
         Model {
-            page: MenuPageModel {
-                scroll: SCROLL,
-                row: Some(BarSearch {
-                    field: SearchBarModel {
-                        typed: Shown::plain(state.find()),
-                        hint: Shown::plain(s.home_search_hint),
-                        focused: state.focused(),
-                        here: Press::Focus,
-                        clear: (Press::Clear, Shown::plain(s.vault_search_clear)),
-                        raise: Some(Raise::Level),
-                    },
-                    ways: None,
-                }),
-                most_columns: usize::MAX,
-                fixed_columns: None,
-                bar_still: false,
-                panes: Some(Panes {
-                    left: Left::Session(SessionPaneModel::empty(
-                        Shown::plain(s.home_box_heading),
-                        Shown::plain(s.session_nothing_loaded),
-                        false,
-                    )),
+            page: MenuPageModel::new(
+                SCROLL,
+                usize::MAX,
+                sections(state, view, show),
+                Panes {
+                    left: Left::Session,
                     tile: Tile::Fill,
                     // The stacked arm is not built.
                     stacks: false,
                     narrow: Narrow::OneColumn,
-                }),
-                sections: sections(state, view, show),
-                above: None,
-                results: None,
-                details: None,
-                on_placed: None,
-                glide: None,
-                tile_scroll: None,
-                own: None,
-            },
+                    tile_scroll: TILE_SCROLL,
+                },
+            )
+            .with_row(Some(BarSearch {
+                field: SearchBarModel {
+                    typed: Shown::plain(state.find()),
+                    hint: Shown::plain(s.home_search_hint),
+                    focused: state.focused(),
+                    here: Press::Focus,
+                    clear: (Press::Clear, Shown::plain(s.vault_search_clear)),
+                    raise: Some(Raise::Level),
+                },
+                ways: None,
+            })),
         }
     }
 }

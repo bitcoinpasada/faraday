@@ -100,5 +100,9 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<Row> {
             offer: None,
         });
     }
+    // A row whose feature is not built is listed, and offers nothing.
+    for row in &mut rows {
+        row.offer = row.offer.filter(|o| o.routed());
+    }
     rows
 }

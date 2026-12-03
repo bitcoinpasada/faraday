@@ -6,7 +6,7 @@ use faraday_bip::keys::{Fingerprint, Network};
 use faraday_kernel::session::{self, FileView, KeyView, WaitingItem, WalletView};
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::vaults::{self, Change as VaultChange};
-use faraday_kernel::{AtLock, Ctx, Edits, KeyId, Line, Notice, StepFlow, WalletId, Worded};
+use faraday_kernel::{AtLock, Ctx, Edits, KeyId, Line, Onward, StepFlow, WalletId, Worded};
 use faraday_keys::Keys;
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_organisms::Offered;
@@ -234,7 +234,6 @@ fn eye(flow: &mut Bip85, cx: &Ctx<'_>) -> Option<String> {
 
 fn to_value(flow: &mut Bip85, fp: [u8; 4], app: u8, length: usize, cx: &Ctx<'_>) {
     let _ = flow.own(Own::Press(Press::Pick(fp)), cx);
-    assert!(flow.forward(cx).is_ok());
     let _ = flow.own(Own::Press(Press::App(app)), cx);
     if flow.app.has_length() {
         let up = length > flow.length;
@@ -332,7 +331,7 @@ fn a_shown_child_goes_and_a_late_answer_shows_nothing() {
 
         to_value(&mut flow, fp, 0, 24, cx);
         assert!(eye(&mut flow, cx).is_some());
-        let _ = flow.notice(&Notice::Left, cx);
+        let _ = faraday_app_test::left(&mut flow, cx);
         assert!(!flow.shown());
 
         to_value(&mut flow, fp, 0, 24, cx);
@@ -419,7 +418,10 @@ fn an_invalid_index_does_not_open_the_value_card_and_enter_continues() {
             let _ = flow.own(Own::Key(Key::Char(c)), cx);
         }
         assert!(flow.index().is_none());
-        assert_eq!(drawn(&flow, cx, EN.bip85_continue), Some(Drawn::Off));
+        assert!(matches!(
+            flow.onward(&cx.view),
+            Onward::Refused(Refusal::BadIndex)
+        ));
         let _ = flow.open(Step::Value);
         assert_eq!(flow.at, Step::Index, "the Value row opens nothing");
         let _ = flow.own(Own::Key(Key::Enter), cx);
@@ -432,7 +434,7 @@ fn an_invalid_index_does_not_open_the_value_card_and_enter_continues() {
     });
 }
 
-/// Invariant: Next on the Key card is drawn off until a key is picked and refused by the flow; a refused Save is drawn refused with no vault open and live, naming the vault, with one open.
+/// Invariant: The Key step draws no Continue (picking a key goes on) and a Continue with no key is refused by the flow; a refused Save is drawn refused with no vault open and live, naming the vault, with one open.
 /// Regression: Next went on with no key, or Save was offered with no vault open, or its label read "Save into {}" with the placeholder unfilled.
 /// Owner: app
 #[test]
@@ -441,7 +443,8 @@ fn the_key_is_needed_and_save_names_the_open_vault() {
     let tv = TestView::device_on(Network::Mainnet);
     with_cx(&s, &tv, |cx| {
         let mut flow = Bip85::new();
-        assert_eq!(drawn(&flow, cx, EN.bip85_continue), Some(Drawn::Off));
+        // The Key step is one choice: picking a key goes on by itself, so it draws no Continue.
+        assert!(matches!(flow.onward(&cx.view), Onward::Hidden));
         assert!(matches!(flow.forward(cx), Err(Refusal::NoKey)));
         to_value(&mut flow, fp, 0, 12, cx);
         assert_eq!(drawn(&flow, cx, EN.bip85_save), Some(Drawn::Refused));

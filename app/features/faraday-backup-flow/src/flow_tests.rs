@@ -118,6 +118,25 @@ pub(crate) fn writing(held: Vec<(Text, Bytes)>) -> Writing {
     }
 }
 
+/// Invariant: A page left empties the codex32 string offered to be typed in place, in the flow and in the flows beside it, and leaves a write under way and the files it needs held.
+/// Regression: The wish outlived the page, or leaving it dropped the plain files a write under way still needs.
+/// Owner: app
+#[test]
+fn a_page_left_empties_the_wish_and_keeps_a_write_under_way() {
+    let mut f = places(2);
+    f.live.wish = Some(Bytes::new(b"ms10".to_vec()));
+    f.live.writing = Some(writing(vec![(t("x.txt"), Bytes::new(vec![9]))]));
+    let mut beside = places(2);
+    beside.live.wish = Some(Bytes::new(b"ms10".to_vec()));
+    f.beside.push(beside);
+    StepFlow::left(&mut f);
+    assert!(f.live.wish.is_none() && f.beside[0].live.wish.is_none());
+    assert!(
+        f.live.writing.is_some(),
+        "the write under way keeps its files"
+    );
+}
+
 /// Invariant: A lock leaves the flow holding none of the vault files read off a stick, the plain files waiting to be written or the codex32 wish; the lock is told they are there before it.
 /// Regression: `Live` is cloned or kept across a lock with a read file still in it, or one of the three secrets is left out of what the lock wipes or reports.
 /// Owner: app

@@ -245,21 +245,23 @@ fn back_up_a_wallet_is_refused_with_no_wallet() {
     ));
 }
 
-/// Invariant: Sweep a key, drawn in Practice, is refused when pressed; outside Practice it opens.
-/// Regression: the tile opened a sweep in a mode that makes no secrets.
+/// Invariant: A tile whose tool is not wired (Sweep a key) is not drawn, found or opened, whatever the mode.
+/// Regression: the tile was drawn and its press went up to a composite that dropped it, so it did nothing.
 /// Owner: app
 #[test]
-fn sweep_is_refused_in_practice() {
-    let view = TestView::demo();
-    let cx = view.ctx();
-    let mut state = started(&cx);
-    assert!(matches!(
-        press(&mut state, &cx, Tool::Sweep),
-        (Some(Refusal::Practice), _)
-    ));
-    let view = TestView::device();
-    let cx = view.ctx();
-    assert!(goes(&press(&mut state, &cx, Tool::Sweep).1, Tool::Sweep));
+fn a_tool_not_wired_has_no_tile_and_a_stale_press_opens_nothing() {
+    for view in [TestView::demo(), TestView::device()] {
+        let cx = view.ctx();
+        let mut state = started(&cx);
+        assert!(!drawn(&state, &cx).contains(&Press::Catalog(Tool::Sweep)));
+        let outs = seen(Tools::update(
+            &mut state,
+            Msg::from(Press::Catalog(Tool::Sweep)),
+            &cx,
+        ))
+        .outs;
+        assert!(outs.is_empty());
+    }
 }
 
 /// Invariant: Sign a message, drawn with no single-key wallet whose key is here, is refused when pressed; once one is loaded it opens, and while its key waits for its backup it is refused again.
@@ -321,11 +323,7 @@ fn a_vault_tile_with_no_vault_still_opens() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = started(&cx);
-    assert!(goes(&press(&mut state, &cx, Tool::Codes).1, Tool::Codes));
-    assert!(goes(
-        &press(&mut state, &cx, Tool::KeepassExport).1,
-        Tool::KeepassExport
-    ));
+    assert!(goes(&press(&mut state, &cx, Tool::Vaults).1, Tool::Vaults));
 }
 
 /// Invariant: A tile of the composite's own children opens that child's page, and every other tile sends its tool up.
@@ -341,7 +339,7 @@ fn a_tile_opens_its_childs_page_or_sends_its_tool_up() {
         Page::Invoice
     ));
     assert!(opens(&press(&mut state, &cx, Tool::Hashes).1, Page::Tools));
-    assert!(goes(&press(&mut state, &cx, Tool::Scan).1, Tool::Scan));
+    assert!(goes(&press(&mut state, &cx, Tool::Check).1, Tool::Check));
 }
 
 /// Invariant: What is typed in Find a tool narrows the tiles to those that match every word, by name, standard or everyday word, and a line says so when none match.

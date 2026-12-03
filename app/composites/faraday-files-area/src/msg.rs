@@ -67,6 +67,18 @@ pub enum Msg {
     Loaded(faraday_kernel::shared::session::FileKind, bool),
     /// The session answered a remove: why not, in words, when it did not.
     Removed(Result<(), Text>),
+    /// The Files page was left (A13): the menus, the rename, the boot import's typed passphrase and
+    /// the visit's sheets go, as at a lock.
+    Left,
+}
+
+impl Msg {
+    /// The camera went on or off: a stick put in while it is on is held back by the stick visit
+    /// until it is off.
+    #[must_use]
+    pub fn camera(on: bool) -> Msg {
+        Msg::StickVisit(faraday_stick_visit::Msg::Camera(on))
+    }
 }
 
 impl From<Press> for Msg {

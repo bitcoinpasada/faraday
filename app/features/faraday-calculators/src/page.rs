@@ -100,6 +100,7 @@ fn content<'a>(m: &'a Model<'a>) -> Content<'a, Press> {
     let on_input = m.tool == crate::Tool::Units || m.card == Card::Input;
     if on_input {
         b.push(Block::Field(FieldModel {
+            keys: faraday_organisms::KeyFn::root(),
             edit: Some(m.field.edit),
             label: Some(Shown::plain(m.field.label)),
             text: Shown::secret(m.field.text),

@@ -349,7 +349,7 @@ impl<A: Pressed> Ui<'_, A> {
         at: (f32, f32, Option<f32>, f32, f32),
         label: &str,
         style: Look,
-        action: A,
+        action: Option<A>,
     ) -> f32 {
         let size = faraday_tokens::dims::key_label(at.3);
         self.fixed_text(|ui| {
@@ -358,7 +358,7 @@ impl<A: Pressed> Ui<'_, A> {
                 size,
                 label,
                 style,
-                Some(action),
+                action,
                 Some(Unpressed::Keyboard),
                 None,
                 false,

@@ -13,6 +13,17 @@ use super::set::{Note, SetStep};
 use super::{Found, Strings, rules};
 use crate::{BackUp, Own, Refusal};
 
+/// What the container's Continue stands for on an open codex32 item.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum C32Onward {
+    /// The item itself: on to the next.
+    Item,
+    /// The old strings marked: counted, the set action goes on.
+    Counted,
+    /// A string typed back: checked, then the next string.
+    String,
+}
+
 impl BackUp {
     /// Seed `i`'s codex32 form, where the plan has one.
     pub(crate) fn c32_form(&self, i: usize) -> Option<C32> {
@@ -269,6 +280,25 @@ impl BackUp {
         }
         self.mark_checked(i, j);
         self.c32_next(cx);
+    }
+
+    /// What the container's Continue does on codex32 item `i`: the card of a set action counts the
+    /// old strings, the card of a string typed back checks it, any other card is the item's.
+    pub(crate) fn c32_onward(&self, i: usize) -> C32Onward {
+        let Some(st) = self.codex().item(i) else {
+            return C32Onward::Item;
+        };
+        match st.set() {
+            SetStep::Marking(_) => C32Onward::Counted,
+            SetStep::None if st.at().is_some() => C32Onward::String,
+            _ => C32Onward::Item,
+        }
+    }
+
+    /// `c32_onward` of the open item, `Item` where none is codex32.
+    pub(crate) fn open_c32_onward(&self) -> C32Onward {
+        self.open_codex()
+            .map_or(C32Onward::Item, |i| self.c32_onward(i))
     }
 
     /// **Continue** on a string: it must be typed back the same, or checked already. Once enough

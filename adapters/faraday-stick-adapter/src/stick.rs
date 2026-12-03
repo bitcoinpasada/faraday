@@ -48,8 +48,8 @@ const WAKES: usize = 64;
 
 /// The exit statuses init reads (`faraday/image/common/rootfs-overlay/etc/inittab`): a lock
 /// starts a fresh process, a restart restarts the computer, anything else powers off.
-const RESTART_CODE: u8 = 75;
-const RESTART_COMPUTER_CODE: u8 = 76;
+pub const RESTART_CODE: u8 = 75;
+pub const RESTART_COMPUTER_CODE: u8 = 76;
 
 /// Every device adapter but storage.
 pub struct Stick {
@@ -885,6 +885,12 @@ impl Adapters for Stick {
     }
 
     fn poll(&mut self) -> Option<Event> {
+        if self.ended.is_none() && self.panic_timer.due(Instant::now()) {
+            // The panic chord held long enough acts before anything queued is handed on:
+            // nothing more is drawn, asked or saved, whatever the app still has waiting.
+            self.end(0);
+            return None;
+        }
         if let Some(event) = self.queue.pop_front() {
             return Some(event);
         }
@@ -893,11 +899,6 @@ impl Adapters for Stick {
             return Some(Event::Start(self.start()));
         }
         if self.ended.is_some() {
-            return None;
-        }
-        if self.panic_timer.due(Instant::now()) {
-            // The panic chord held long enough: nothing more is drawn, asked or saved.
-            self.end(0);
             return None;
         }
         if let Ok(event) = self.answers.try_recv() {
@@ -1100,6 +1101,27 @@ mod tests {
         let (mut stick, path) = open("reset");
         stick.carry(Effect::Order(Order::Exit(Exit::Reset(1))));
         assert_eq!(stick.ended(), None, "a reset does not end the process");
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// Invariant: the panic chord held for its time powers the machine off at once, with events still queued for the app.
+    /// Regression: a chord that waits behind the app's queued events, so a busy app cannot be powered off.
+    /// Owner: adapter
+    #[test]
+    fn the_panic_chord_ends_the_process_with_events_still_queued() {
+        let (mut stick, path) = open("panic");
+        assert!(matches!(stick.poll(), Some(Event::Start(_))));
+        stick.tx.send(Wake::Key(Key::Char('a'))).expect("sent");
+        stick.tx.send(Wake::Key(Key::Char('b'))).expect("sent");
+        let _ = stick.poll();
+        stick.queue.push_back(Event::Time(stick.time()));
+        stick.queue.push_back(Event::Time(stick.time()));
+        let held = Instant::now()
+            .checked_sub(crate::keyboard::PANIC_HOLD * 2)
+            .expect("an earlier time");
+        stick.panic_timer.chord(true, held);
+        assert!(stick.poll().is_none());
+        assert_eq!(stick.ended(), Some(0));
         let _ = std::fs::remove_file(path);
     }
 

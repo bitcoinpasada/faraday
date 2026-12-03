@@ -1,6 +1,8 @@
 //! The step-flow template filled from `StepFlow` (04 §5).
 
-use faraday_kernel::{CancelOffer, Flow, FlowMsg, Line, Loss, Show, StepFlow, View, Width, Worded};
+use faraday_kernel::{
+    CancelOffer, Flow, FlowMsg, Line, Loss, Onward, Show, StepFlow, View, Width, Worded,
+};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Offered, Pressed, Shown, Style, Ui};
@@ -20,6 +22,18 @@ where
     type Press: Pressed;
 
     fn title(&self, s: Self::Step, show: &Show<'_>) -> Line;
+
+    /// The word on the container's Continue where the step has one; the step names its own
+    /// where the specification does (Spend's signers count).
+    fn onward_label(&self, _at: Self::Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        show.strings().flow_continue
+    }
+
+    /// The word on the Continue where it carries a value (Vanity's "Search for {prefix}"); the
+    /// step's `onward_label` stands where this says none.
+    fn onward_text(&self, _at: Self::Step, _view: &View<'_>, _show: &Show<'_>) -> Option<Text> {
+        None
+    }
 
     /// One line of Your choices: never a secret (`Answer: Public`).
     fn choice(&self, a: &Self::Answer, show: &Show<'_>) -> ChoiceLine;
@@ -44,10 +58,41 @@ where
 /// One line of Your choices, worded.
 pub struct ChoiceLine(pub Line);
 
+/// What only the flow container can make: it stands in `FlowPress::Forward`, so no page can build
+/// a Continue of its own (A42; a card holds `FlowPress::Own` and the like, never this).
+///
+/// A feature cannot build a Forward, with or without a value to put in it:
+///
+/// ```compile_fail
+/// let _ = faraday_present::FlowPress::<(), ()>::Forward(());
+/// ```
+///
+/// ```compile_fail
+/// let _ = faraday_present::flow::Seal(());
+/// ```
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Seal(());
+
+impl Seal {
+    fn drawn() -> Seal {
+        Seal(())
+    }
+}
+
+impl<S, P> FlowPress<S, P> {
+    /// The Continue the container draws, for a test to find among the drawn hits and press. Only
+    /// a test builds it (`test-support` is on for dev-dependencies alone); a page never does (A42).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn continue_hit() -> Self {
+        FlowPress::Forward(Seal::drawn())
+    }
+}
+
 /// A step flow's presses.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum FlowPress<S, P> {
-    Forward,
+    /// The container's Continue. Holds a `Seal` only this crate can make, so a card cannot build it.
+    Forward(Seal),
     Back,
     ForwardAgain,
     Open(S),
@@ -60,7 +105,7 @@ pub enum FlowPress<S, P> {
 impl<S, M: From<P>, P> From<FlowPress<S, P>> for FlowMsg<S, M> {
     fn from(press: FlowPress<S, P>) -> Self {
         match press {
-            FlowPress::Forward => FlowMsg::Forward,
+            FlowPress::Forward(_) => FlowMsg::Forward,
             FlowPress::Back => FlowMsg::Back,
             FlowPress::ForwardAgain => FlowMsg::ForwardAgain,
             FlowPress::Open(step) => FlowMsg::Open(step),
@@ -98,6 +143,52 @@ where
     fn draw(model: &Self::Model<'_>, ui: &mut Ui<'_, PressOf<F>>) {
         flow::draw(model, ui);
     }
+}
+
+/// The word on the step's Continue: its filled text where it has one, else its label.
+fn onward_shown<'s, F: ShowFlow>(
+    inner: &F,
+    at: F::Step,
+    view: &View<'_>,
+    show: &Show<'s>,
+) -> Shown<'s>
+where
+    <F as StepFlow>::Own: From<<F as ShowFlow>::Press>,
+{
+    match inner.onward_text(at, view, show) {
+        Some(text) => Shown::made(text),
+        None => Shown::plain(inner.onward_label(at, view, show)),
+    }
+}
+
+/// The step's Continue as the container draws it, from the step's own state: none for a step of
+/// one choice, live where `forward` would accept, refused with its reason otherwise. (`fill`
+/// puts the flow's own gate on it too, so it is refused while a step runs.) A feature's tests
+/// read the button here, the one place it is made. Private to the crate: outside it only a test
+/// reaches it, through the `test-support` wrapper in `lib.rs`.
+pub(crate) fn onward_button<'s, F: ShowFlow>(
+    inner: &F,
+    view: &View<'_>,
+    show: &Show<'s>,
+) -> Option<ButtonModel<'s, PressOf<F>>>
+where
+    <F as StepFlow>::Own: From<<F as ShowFlow>::Press>,
+{
+    let offered = match inner.onward(view) {
+        Onward::Hidden => return None,
+        Onward::Ready => Offered::Yes(FlowPress::Forward(Seal::drawn())),
+        Onward::Refused(why) => Offered::Refused(
+            FlowPress::Forward(Seal::drawn()),
+            crate::help::refused(&why),
+        ),
+    };
+    Some(ButtonModel {
+        label: onward_shown(inner, inner.at(), view, show),
+        style: Style::Filled,
+        offered,
+        chosen: false,
+        icon: None,
+    })
 }
 
 /// Fills the step-flow template's model from `StepFlow` and `ShowFlow`, once, for every flow.
@@ -166,6 +257,23 @@ where
     if let Some(under) = inner.under(view, show) {
         model = model.with_under(under);
     }
+    if !matches!(inner.onward(view), Onward::Hidden) {
+        model = model.with_forward(ButtonsModel::row(vec![ButtonModel {
+            label: onward_shown(inner, at, view, show),
+            style: Style::Filled,
+            offered: match gate(FlowMsg::Forward, FlowPress::Forward(Seal::drawn())) {
+                // Drawn refused with the step's reason; the press still reaches `forward`, whose
+                // refusal fills the foot.
+                Offered::Yes(press) => match inner.onward(view) {
+                    Onward::Refused(why) => Offered::Refused(press, crate::help::refused(&why)),
+                    Onward::Hidden | Onward::Ready => Offered::Yes(press),
+                },
+                other => other,
+            },
+            chosen: false,
+            icon: None,
+        }]));
+    }
     if inner.cancel() != CancelOffer::NotOffered {
         model = model.with_cancel(gate(FlowMsg::Cancel, FlowPress::Cancel));
     }
@@ -202,6 +310,17 @@ where
     if let Some(refusal) = flow.refused() {
         model = model.with_refused(shown(refusal.words(show)));
     }
+    // The busy line is the fill's (V27): the first running job of a kind the flow starts.
+    if inner.running() || view.running.iter().any(|j| F::JOBS.contains(&j.kind)) {
+        let line = view
+            .running
+            .iter()
+            .filter(|j| F::JOBS.contains(&j.kind))
+            .find_map(|j| crate::help::busy(view.running, j.kind, show));
+        if let Some(busy) = line {
+            model = model.with_busy(busy);
+        }
+    }
     model
 }
 
@@ -222,14 +341,9 @@ fn width(w: Width) -> flow::Width {
     }
 }
 
-/// The Cancel dialog's headline: the loss worded by its name's own string, never the raw name.
+/// The Cancel dialog's headline: the loss in the words its feature gave it.
 pub(crate) fn cancel_headline(strings: &faraday_strings::Strings, loss: Loss) -> Text {
-    let lost = match loss.0 {
-        "a key kept nowhere" => strings.flow_loss_key_nowhere,
-        "a vault with changes" => strings.flow_loss_vault_changes,
-        _ => return Text::of(strings.flow_cancel_asks),
-    };
-    Text::fill(strings.flow_cancel_loses, &[lost])
+    Text::fill(strings.flow_cancel_loses, &[loss.words(strings)])
 }
 
 /// "Step N of M" where the count is known, else "Step N".

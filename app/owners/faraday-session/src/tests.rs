@@ -1,7 +1,9 @@
 //! The session owner's rules for its keys, the keys held for their backup and its randomness.
 
 use faraday_app_test::{TestView, seen};
-use faraday_kernel::session::{self, AddKey, Change, Draw, KeyInput, NoRandomness, WaitingItem};
+use faraday_kernel::session::{
+    self, AddKey, Change, Consent, Draw, KeyInput, NoRandomness, WaitingItem,
+};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
     AnyChange, AtLock, Carried, ChangeId, Ctx, Done, Feature, KeyId, Notice, Top, session::Read,
@@ -65,7 +67,7 @@ fn started(view: &TestView) -> State {
 /// Owner: app
 #[test]
 fn a_lock_leaves_the_session_holding_nothing() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let key = add_words(&mut state, &cx, 1);
@@ -82,13 +84,13 @@ fn a_lock_leaves_the_session_holding_nothing() {
         }),
     );
     let held = state.holds();
-    assert!(held.kept && held.session && held.asks_first.is_none());
+    assert!(held.kept && held.session && held.asks_first.is_empty());
     assert!(state.seeded() && !state.waiting().is_empty());
 
     state.at_lock();
 
     let after = state.holds();
-    assert!(!after.kept && !after.typed && !after.session && after.asks_first.is_none());
+    assert!(!after.kept && !after.typed && !after.session && after.asks_first.is_empty());
     assert!(state.keys().is_empty());
     assert!(state.key(key).is_none());
     assert!(state.waiting().is_empty());
@@ -101,7 +103,7 @@ fn a_lock_leaves_the_session_holding_nothing() {
 #[test]
 fn the_persons_own_batches_are_counted_and_lost_at_a_lock() {
     use faraday_kernel::session::{OwnSource, Read};
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let batch = |source, n| {
@@ -134,7 +136,7 @@ fn the_persons_own_batches_are_counted_and_lost_at_a_lock() {
 /// Owner: app
 #[test]
 fn a_held_key_is_free_only_after_its_release() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let key = add_words(&mut state, &cx, 1);
@@ -160,7 +162,7 @@ fn a_held_key_is_free_only_after_its_release() {
 /// Owner: app
 #[test]
 fn a_held_key_removed_and_added_again_is_still_held() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let first = add_words(&mut state, &cx, 1);
@@ -197,7 +199,7 @@ fn a_held_key_removed_and_added_again_is_still_held() {
 /// Owner: app
 #[test]
 fn a_held_key_marks_the_carry_as_the_only_copy() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let key = add_words(&mut state, &cx, 1);
@@ -217,7 +219,7 @@ fn a_held_key_marks_the_carry_as_the_only_copy() {
 /// Owner: app
 #[test]
 fn a_key_is_refused_with_a_stick_in_and_when_it_is_already_here() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let _ = add_words(&mut state, &cx, 1);
@@ -264,7 +266,7 @@ fn a_key_is_refused_with_a_stick_in_and_when_it_is_already_here() {
 /// Owner: app
 #[test]
 fn a_passphrase_with_a_master_seed_is_refused() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let fx = give(
@@ -288,7 +290,7 @@ fn a_passphrase_with_a_master_seed_is_refused() {
 /// Owner: app
 #[test]
 fn a_draw_before_the_seed_waits_and_is_answered_once() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
 
@@ -348,7 +350,7 @@ fn a_draw_before_the_seed_waits_and_is_answered_once() {
 /// Owner: app
 #[test]
 fn the_session_asks_for_its_seed_at_start() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let (_state, fx) = Session::start(&mut Carried::empty(), &view.ctx());
     assert_eq!(seen(fx).asks.len(), POOL + 1);
 }
@@ -397,7 +399,7 @@ fn a_draw_gives_up_after_its_minute() {
 /// Owner: app
 #[test]
 fn a_draw_of_too_many_bytes_is_refused_as_too_long() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let fx = give(
@@ -423,7 +425,9 @@ fn a_draw_of_too_many_bytes_is_refused_as_too_long() {
 /// Owner: app
 #[test]
 fn a_draw_after_the_late_seed_minute_is_refused_at_once() {
-    let view = TestView::device().with_now(NO_SEED_MS);
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_now(NO_SEED_MS);
     let cx = view.ctx();
     let mut state = started(&view);
     state.random.begin(0);
@@ -450,7 +454,7 @@ fn a_draw_after_the_late_seed_minute_is_refused_at_once() {
 /// Owner: app
 #[test]
 fn a_tick_with_no_draw_waiting_asks_nothing() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let fx = seen(Session::notice(
@@ -495,7 +499,7 @@ fn add_shares(state: &mut State, cx: &Ctx<'_>, n: u32, strings: &[&str]) -> sess
 /// Owner: app
 #[test]
 fn codex32_strings_load_the_seed_of_bip_93s_vectors() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
 
     let mut state = started(&view);
@@ -575,7 +579,7 @@ fn add_codex(
 /// Owner: app
 #[test]
 fn a_codex32_set_locked_in_adds_its_key_and_is_refused_as_any_key_is() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let done = add_codex(&mut state, &cx, 1, None);
@@ -608,7 +612,7 @@ fn a_codex32_set_locked_in_adds_its_key_and_is_refused_as_any_key_is() {
         public: &[],
         nodes: &[],
     }));
-    let demo = TestView::demo().with_samples(set);
+    let demo = TestView::demo().with_selftest_passed().with_samples(set);
     let mut state = started(&demo);
     assert!(matches!(
         add_codex(&mut state, &demo.ctx(), 1, None),
@@ -625,7 +629,7 @@ fn slip39_shares_load_with_their_passphrase() {
     const SHARE: &str = "duckling enlarge academic academic agency result length solution \
                          fridge kidney coal piece deal husband erode duke ajar critical \
                          decision keyboard";
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut keys_seen = Vec::new();
     for pass in [Some("TREZOR"), None] {
@@ -663,7 +667,7 @@ fn practice_takes_only_the_published_samples() {
         public: public.leak(),
         nodes: &[],
     }));
-    let view = TestView::demo().with_samples(set);
+    let view = TestView::demo().with_selftest_passed().with_samples(set);
     let cx = view.ctx();
     let mut state = started(&view);
     let fx = give(
@@ -693,7 +697,7 @@ fn practice_takes_only_the_published_samples() {
 /// Owner: app
 #[test]
 fn an_xprv_that_does_not_read_is_refused_in_words() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let fx = give(
@@ -718,7 +722,7 @@ fn an_xprv_that_does_not_read_is_refused_in_words() {
 /// Owner: app
 #[test]
 fn practice_with_no_samples_takes_no_key() {
-    let view = TestView::demo();
+    let view = TestView::demo().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let fx = give(
@@ -747,7 +751,7 @@ fn codex32_strings_of_another_set_or_clashing_load_no_key() {
     const SHARE_A: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
     const SHARE_C: &str = "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn";
     const OTHER_SECRET: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
 
     let mut state = started(&view);
@@ -853,7 +857,7 @@ fn own_wallet(state: &State) -> WalletPolicy {
 /// Owner: app
 #[test]
 fn a_wallet_comes_in_once_and_is_told() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     add_words(&mut state, &cx, 1);
@@ -878,7 +882,7 @@ fn a_wallet_comes_in_once_and_is_told() {
 /// Owner: app
 #[test]
 fn a_wallet_with_a_forged_key_is_refused() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let key = add_words(&mut state, &cx, 1);
@@ -912,7 +916,7 @@ fn a_wallet_with_a_forged_key_is_refused() {
 /// Owner: app
 #[test]
 fn a_wallet_of_several_keys_comes_in_only_through_its_sheet() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     add_words(&mut state, &cx, 1);
@@ -966,7 +970,7 @@ fn a_wallet_of_several_keys_comes_in_only_through_its_sheet() {
 /// Owner: app
 #[test]
 fn the_named_way_past_the_sheet_keeps_the_other_refusals() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let key = add_words(&mut state, &cx, 1);
@@ -1009,7 +1013,7 @@ fn the_named_way_past_the_sheet_keeps_the_other_refusals() {
 /// Owner: app
 #[test]
 fn a_wallet_added_before_its_key_goes_when_the_key_shows_it_forged() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     add_words(&mut state, &cx, 1);
@@ -1033,7 +1037,7 @@ fn a_wallet_added_before_its_key_goes_when_the_key_shows_it_forged() {
 /// Owner: app
 #[test]
 fn a_lock_leaves_no_wallet_no_sheet_and_no_secret_file() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     add_words(&mut state, &cx, 1);
@@ -1099,7 +1103,7 @@ fn a_lock_leaves_no_wallet_no_sheet_and_no_secret_file() {
 /// Owner: app
 #[test]
 fn the_carry_is_the_only_copy_for_a_held_key_and_for_a_sealed_vault() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
 
     let mut state = started(&view);
@@ -1129,7 +1133,7 @@ fn the_carry_is_the_only_copy_for_a_held_key_and_for_a_sealed_vault() {
 /// Owner: app
 #[test]
 fn a_key_unwritten_at_a_lock_is_held_again_after_the_restart() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let key = add_words(&mut state, &cx, 1);
@@ -1162,7 +1166,7 @@ fn a_key_unwritten_at_a_lock_is_held_again_after_the_restart() {
 #[test]
 fn a_malformed_carried_hold_is_dropped_and_a_mode_change_keeps_none() {
     use faraday_kernel::CarryValue;
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let key = add_words(&mut state, &cx, 1);
@@ -1219,7 +1223,7 @@ fn vault_bytes() -> faraday_port::bytes::Bytes {
 /// Owner: app
 #[test]
 fn the_outbox_keeps_one_file_to_a_name_and_marks_only_what_was_written() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let bytes = |text: &str| faraday_port::bytes::Bytes::new(text.as_bytes().to_vec());
@@ -1231,7 +1235,7 @@ fn the_outbox_keeps_one_file_to_a_name_and_marks_only_what_was_written() {
             Change::PutOutbox(session::PutOutbox {
                 name: Text::of(name),
                 bytes: bytes(text),
-                secret: false,
+                secret: Consent::none(),
             }),
         );
         match fx.dones.into_iter().next() {
@@ -1287,7 +1291,7 @@ fn the_outbox_keeps_one_file_to_a_name_and_marks_only_what_was_written() {
 /// Owner: app
 #[test]
 fn a_file_put_beside_keeps_the_one_waiting_and_says_its_name() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let mut next = 0;
@@ -1300,7 +1304,7 @@ fn a_file_put_beside_keeps_the_one_waiting_and_says_its_name() {
             Change::PutOutboxBeside(session::PutOutboxBeside {
                 name: Text::of(name),
                 bytes: faraday_port::bytes::Bytes::new(text.as_bytes().to_vec()),
-                secret: false,
+                secret: Consent::none(),
             }),
         );
         match only_done(fx) {
@@ -1332,7 +1336,7 @@ fn a_file_put_beside_keeps_the_one_waiting_and_says_its_name() {
 /// Owner: app
 #[test]
 fn a_secret_put_beside_without_the_hold_is_refused() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let fx = give(
@@ -1342,7 +1346,7 @@ fn a_secret_put_beside_without_the_hold_is_refused() {
         Change::PutOutboxBeside(session::PutOutboxBeside {
             name: Text::of("words.txt"),
             bytes: faraday_port::bytes::Bytes::new(PHRASE.as_bytes().to_vec()),
-            secret: false,
+            secret: Consent::none(),
         }),
     );
     assert!(matches!(
@@ -1357,7 +1361,7 @@ fn a_secret_put_beside_without_the_hold_is_refused() {
 /// Owner: app
 #[test]
 fn a_pair_put_beside_keeps_one_stem_and_goes_beside_any_file() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let bytes = |t: &str| faraday_port::bytes::Bytes::new(t.as_bytes().to_vec());
@@ -1371,7 +1375,7 @@ fn a_pair_put_beside_keeps_one_stem_and_goes_beside_any_file() {
             Change::PutOutboxPairBeside(session::PutOutboxPairBeside {
                 png: Some((Text::of(png), bytes(text))),
                 file: (Text::of(kef), bytes(text)),
-                secret: false,
+                secret: Consent::none(),
             }),
         );
         assert!(
@@ -1417,12 +1421,21 @@ fn a_pair_put_beside_keeps_one_stem_and_goes_beside_any_file() {
     assert_eq!(names(&four), (Some("c-2.png".into()), "c-2.kef".into()));
 }
 
+/// The person's hold for exactly these bytes, or none.
+fn held(secret: bool, bytes: &[u8]) -> Consent {
+    if secret {
+        Consent::held(faraday_app_test::test_compute(), &[bytes])
+    } else {
+        Consent::none()
+    }
+}
+
 fn pair_change(png: &str, kef: &str, text: &str, secret: bool) -> Change {
     let bytes = || faraday_port::bytes::Bytes::new(text.as_bytes().to_vec());
     Change::PutOutboxPairBeside(session::PutOutboxPairBeside {
         png: Some((Text::of(png), bytes())),
         file: (Text::of(kef), bytes()),
-        secret,
+        secret: held(secret, text.as_bytes()),
     })
 }
 
@@ -1431,7 +1444,7 @@ fn pair_change(png: &str, kef: &str, text: &str, secret: bool) -> Change {
 /// Owner: app
 #[test]
 fn a_held_pair_goes_beside_an_unheld_file_of_the_same_bytes() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let first = match only_done(give(&mut state, &cx, 1, put_change("a.png", "x", false))) {
@@ -1460,7 +1473,7 @@ fn a_held_pair_goes_beside_an_unheld_file_of_the_same_bytes() {
 /// Owner: app
 #[test]
 fn a_pair_answers_the_name_the_outbox_lists_for_a_file_it_leaves() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let first = match only_done(give(&mut state, &cx, 1, put_change("A.PNG", "x", false))) {
@@ -1486,7 +1499,7 @@ fn a_pair_answers_the_name_the_outbox_lists_for_a_file_it_leaves() {
 /// Owner: app
 #[test]
 fn a_pair_with_a_secret_is_refused_whole() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let fx = give(
@@ -1502,7 +1515,7 @@ fn a_pair_with_a_secret_is_refused_whole() {
                 Text::of("a.txt"),
                 faraday_port::bytes::Bytes::new(PHRASE.as_bytes().to_vec()),
             ),
-            secret: false,
+            secret: Consent::none(),
         }),
     );
     assert!(matches!(
@@ -1518,7 +1531,7 @@ fn put_change(name: &str, text: &str, secret: bool) -> Change {
     Change::PutOutbox(session::PutOutbox {
         name: Text::of(name),
         bytes: faraday_port::bytes::Bytes::new(text.as_bytes().to_vec()),
-        secret,
+        secret: held(secret, text.as_bytes()),
     })
 }
 
@@ -1542,7 +1555,7 @@ fn put_bytes(name: &str, bytes: &[u8], secret: bool) -> Change {
     Change::PutOutbox(session::PutOutbox {
         name: Text::of(name),
         bytes: faraday_port::bytes::Bytes::new(bytes.to_vec()),
-        secret,
+        secret: held(secret, bytes),
     })
 }
 
@@ -1550,7 +1563,7 @@ const XPRV: &str = "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiC
 
 /// The name a wallet is held under after it is added or renamed with `name`.
 fn name_kept(name: &str, rename: bool) -> String {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     add_words(&mut state, &cx, 1);
@@ -1613,7 +1626,7 @@ fn a_wallet_name_that_reads_as_a_secret_is_not_kept() {
 /// Owner: app
 #[test]
 fn an_outbox_secret_needs_the_persons_hold_and_keeps_its_mark_across_a_lock() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     assert!(matches!(
@@ -1689,12 +1702,130 @@ fn an_outbox_secret_needs_the_persons_hold_and_keeps_its_mark_across_a_lock() {
     );
 }
 
+/// What the Outbox lists as (name, secret mark), sorted.
+fn listed(state: &State) -> Vec<(String, bool)> {
+    let mut rows: Vec<_> = state
+        .outbox()
+        .iter()
+        .map(|f| (f.name.as_str().to_owned(), f.secret))
+        .collect();
+    rows.sort();
+    rows
+}
+
+/// Invariant: A file that reads as a secret enters the Outbox only with a completed hold for those very bytes, whatever kind of secret it is: a hold for other bytes does not let it in.
+/// Regression: The hold was a flag the sender set, so a secret file put with the flag of another file's hold, or put by a path that never held, was kept.
+/// Owner: app
+#[test]
+fn a_secret_file_enters_the_outbox_only_with_the_hold_for_its_bytes() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    for (n, text) in [(1, PHRASE), (3, CODEX32), (4, XPRV)] {
+        let other = held(true, b"some other file");
+        let change = |consent| {
+            Change::PutOutbox(session::PutOutbox {
+                name: Text::of("secret.txt"),
+                bytes: faraday_port::bytes::Bytes::new(text.as_bytes().to_vec()),
+                secret: consent,
+            })
+        };
+        for (k, consent) in [Consent::none(), other].into_iter().enumerate() {
+            let done = only_done(give(&mut state, &cx, n * 10 + k as u32, change(consent)));
+            assert!(
+                matches!(done, session::Done::PutOutbox(Err(Refusal::SecretNotHeld))),
+                "{text} was kept without its hold"
+            );
+        }
+        let done = only_done(give(
+            &mut state,
+            &cx,
+            n * 10 + 5,
+            change(held(true, text.as_bytes())),
+        ));
+        assert!(matches!(done, session::Done::PutOutbox(Ok(_))));
+        assert_eq!(listed(&state), vec![("secret.txt".to_owned(), true)]);
+        state = started(&view);
+    }
+}
+
+/// Invariant: A secret put with its hold stays in the Outbox across every lock until it is written to a stick, and is gone once written; a secret that reaches the carry with no hold is dropped at each of those locks.
+/// Regression: A secret file with no consent that came back with the carry was kept and marked, because the carry restored whatever read as a secret.
+/// Owner: app
+#[test]
+fn a_held_secret_crosses_every_lock_until_it_is_written() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    assert!(matches!(
+        only_done(give(
+            &mut state,
+            &cx,
+            1,
+            put_change("seed.txt", PHRASE, true)
+        )),
+        session::Done::PutOutbox(Ok(_))
+    ));
+    for _ in 0..3 {
+        let mut carried = Carried::empty();
+        Session::carry(&mut state, &mut carried);
+        state.at_lock();
+        carried.put_file(
+            FileBox::Outbox,
+            Text::of("stray.txt"),
+            faraday_port::bytes::Bytes::new(NUMBERED.as_bytes().to_vec()),
+        );
+        state = Session::start(&mut carried, &view.ctx()).0;
+        assert_eq!(listed(&state), vec![("seed.txt".to_owned(), true)]);
+    }
+    let id = state.outbox()[0].id;
+    let sha = faraday_port::storage::Sha256(faraday_crypto::sha256(PHRASE.as_bytes()));
+    let _ = give(
+        &mut state,
+        &cx,
+        2,
+        Change::MarkWritten(session::MarkWritten { file: id, sha }),
+    );
+    let mut carried = Carried::empty();
+    Session::carry(&mut state, &mut carried);
+    state = Session::start(&mut carried, &view.ctx()).0;
+    assert!(state.outbox().is_empty());
+}
+
+/// Invariant: A secret file that reached the Outbox without a hold is dropped at a lock while a public file beside it crosses; the mark of a held secret follows its bytes, so a secret of another content under the same name has none and a renamed held one keeps it.
+/// Regression: The mark was the file's name, so a name reused by another secret file kept the mark and crossed.
+/// Owner: app
+#[test]
+fn a_secret_without_a_hold_is_dropped_at_a_lock_and_the_mark_follows_the_bytes() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let _ = give(&mut state, &cx, 1, put_change("seed.txt", PHRASE, true));
+    let mut carried = Carried::empty();
+    Session::carry(&mut state, &mut carried);
+    // The held file comes back under another name, and another secret under its old name.
+    let mut files = carried.take_files(FileBox::Outbox);
+    let (_, held_bytes) = files.remove(0);
+    let bytes = |t: &str| faraday_port::bytes::Bytes::new(t.as_bytes().to_vec());
+    carried.put_file(FileBox::Outbox, Text::of("renamed.txt"), held_bytes);
+    carried.put_file(FileBox::Outbox, Text::of("seed.txt"), bytes(NUMBERED));
+    carried.put_file(FileBox::Outbox, Text::of("note.txt"), bytes("hello"));
+    let next = Session::start(&mut carried, &view.ctx()).0;
+    assert_eq!(
+        listed(&next),
+        vec![
+            ("note.txt".to_owned(), false),
+            ("renamed.txt".to_owned(), true)
+        ]
+    );
+}
+
 /// Invariant: A wallet text with any piece its reader skips (a comment, a name line) is not a wallet file to the session, so a lock drops it from the Inbox; the same wallet with nothing unread crosses.
 /// Regression: A wallet file whose comment holds seed words is classed Wallet and carried past a lock.
 /// Owner: app
 #[test]
 fn a_wallet_file_with_unread_text_is_dropped_at_a_lock() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     add_words(&mut state, &cx, 1);
@@ -1759,30 +1890,21 @@ impl faraday_kernel::CarryValue for Garbled {
     }
 }
 
-/// Invariant: An Outbox file that reads as a secret when a lock carries it is marked at the next start, though no mark was carried with it.
-/// Regression: A file that crossed a lock unmarked comes back listed as public, so it is saved or carried as one (R22).
+/// Invariant: An Outbox file that reads as a secret and has no readable consent beside it is dropped at the next start; a public file crosses.
+/// Regression: A secret that crossed a lock with no mark (the marks entry unreadable, R22) was kept and marked as if the person had held it (R21a).
 /// Owner: app
 #[test]
-fn an_outbox_file_that_reads_as_a_secret_is_marked_at_the_restore() {
-    let view = TestView::device();
+fn an_outbox_secret_with_no_readable_consent_is_dropped_at_the_restore() {
+    let view = TestView::device().with_selftest_passed();
     let mut carried = Carried::empty();
-    // The marks entry is there and cannot be read (05 R22): `take` gives nothing, so only what
-    // the bytes read as marks a file. A held file that reads as public comes back unmarked.
+    // The marks entry is there and cannot be read (05 R22): `take` gives nothing, so no file has
+    // a consent.
     carried.put(crate::files::SECRET_OUT, &Garbled);
     let bytes = |t: &str| faraday_port::bytes::Bytes::new(t.as_bytes().to_vec());
     carried.put_file(FileBox::Outbox, Text::of("seed.txt"), bytes(PHRASE));
     carried.put_file(FileBox::Outbox, Text::of("plain.txt"), bytes("hello"));
     let next = Session::start(&mut carried, &view.ctx()).0;
-    assert!(
-        next.outbox()
-            .iter()
-            .any(|f| f.name.as_str() == "seed.txt" && f.secret)
-    );
-    assert!(
-        next.outbox()
-            .iter()
-            .any(|f| f.name.as_str() == "plain.txt" && !f.secret)
-    );
+    assert_eq!(listed(&next), vec![("plain.txt".to_owned(), false)]);
 }
 
 /// A silent payments wallet of a key no one loaded, with `labels` handed out.
@@ -1813,7 +1935,7 @@ fn silent_wallet(labels: u32) -> WalletPolicy {
 /// Owner: app
 #[test]
 fn a_silent_wallet_raised_with_more_labels_is_an_edit() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let first = add_wallet(&mut state, &cx, 1, silent_wallet(1));
@@ -1837,7 +1959,7 @@ fn a_silent_wallet_raised_with_more_labels_is_an_edit() {
 /// Owner: app
 #[test]
 fn file_refusals_and_sign_have_refusals_of_their_own() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let file = match only_done(give(&mut state, &cx, 1, put_change("a.txt", "one", false))) {
@@ -1916,7 +2038,7 @@ fn file_refusals_and_sign_have_refusals_of_their_own() {
 /// Owner: app
 #[test]
 fn a_replace_tells_the_old_file_gone_and_a_repeat_tells_nothing() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let first = match only_done(give(&mut state, &cx, 1, put_change("a.txt", "one", false))) {
@@ -1967,7 +2089,7 @@ fn follow_answer(fx: &seen_type::Seen) -> Result<session::Followed, Refusal> {
 fn an_empty_session_moves_once_and_then_takes_nothing() {
     use faraday_bip::keys::Network;
     use session::Followed;
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
 
@@ -2019,7 +2141,7 @@ fn a_session_that_holds_something_or_cannot_go_there_is_refused_naming_both_netw
         loaded: Network::Mainnet,
     });
 
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     add_words(&mut state, &cx, 1);
@@ -2040,7 +2162,7 @@ fn a_session_that_holds_something_or_cannot_go_there_is_refused_naming_both_netw
     assert_eq!(follow_answer(&fx), refused);
 
     // Practice whose product offers Mainnet: only the Practice check refuses the move.
-    let demo = TestView::demo();
+    let demo = TestView::demo().with_selftest_passed();
     let practice = started(&demo);
     let mode = faraday_kernel::Mode {
         offered: faraday_kernel::Modes::new(&[0, 1, 2, 3, 4]),
@@ -2099,7 +2221,7 @@ fn a_session_that_holds_something_or_cannot_go_there_is_refused_naming_both_netw
 #[test]
 fn the_answer_to_a_move_comes_before_the_move() {
     use faraday_app_test::Kind;
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let fx = follow(&mut state, &cx, 1, faraday_bip::keys::Network::Testnet);
@@ -2119,7 +2241,7 @@ fn follow_testnet(state: &mut State, cx: &Ctx<'_>, n: u32) -> Result<session::Fo
 #[test]
 fn a_session_holding_anything_the_restart_loses_is_not_moved() {
     use faraday_bip::keys::Network;
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let refused = Err(Refusal::Network {
         offered: Network::Testnet,
@@ -2239,12 +2361,90 @@ fn vault_load(network: faraday_bip::keys::Network) -> faraday_keys::job::KeysLoa
         .run(c)
 }
 
+/// Invariant: No key joins the session before the self-test has passed, whoever sends the change: each way a key is added (typed, found, a child, a vault's load) is refused with the self-test's refusal and adds nothing.
+/// Regression: A sender that forgets its own check (Files' load of a words file, Vanity's use of a find) puts a key into the session before the self-test has passed.
+/// Owner: app
+#[test]
+fn no_key_comes_in_before_the_self_test_has_passed() {
+    let passed = TestView::device().with_selftest_passed();
+    let early_view = TestView::device();
+    let mut state = started(&passed);
+    let held = add_words(&mut state, &passed.ctx(), 1);
+    let cx = early_view.ctx();
+    let refused = |fx: seen_type::Seen| fx.dones.into_iter().next().map(|(_, done)| done);
+    const OTHER: &str = "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong";
+    let words = || {
+        Change::AddKey(AddKey {
+            key: KeyInput::Words(SecretText::of(OTHER)),
+            passphrase: None,
+        })
+    };
+    let fx = give(&mut state, &cx, 2, words());
+    assert!(matches!(
+        refused(fx),
+        Some(Done::Session(session::Done::AddKey(Err(Refusal::SelfTest))))
+    ));
+    let fx = give(
+        &mut state,
+        &cx,
+        3,
+        Change::AddFound(session::AddFound {
+            key: held,
+            suffix: SecretText::of("x"),
+            label: faraday_text::Text::of("found"),
+        }),
+    );
+    assert!(matches!(
+        refused(fx),
+        Some(Done::Session(session::Done::AddFound(Err(
+            Refusal::SelfTest
+        ))))
+    ));
+    let fx = give(
+        &mut state,
+        &cx,
+        4,
+        Change::AddChild(session::AddChild {
+            parent: faraday_bip::keys::Fingerprint([0; 4]),
+            words: 12,
+            index: 0,
+            record: false,
+        }),
+    );
+    assert!(matches!(
+        refused(fx),
+        Some(Done::Session(session::Done::AddChild(Err(
+            Refusal::SelfTest
+        ))))
+    ));
+    let fx = give(
+        &mut state,
+        &cx,
+        5,
+        Change::AddLoaded(session::AddLoaded(vault_load(
+            faraday_bip::keys::Network::Mainnet,
+        ))),
+    );
+    assert!(matches!(
+        refused(fx),
+        Some(Done::Session(session::Done::AddLoaded(Err(
+            Refusal::SelfTest
+        ))))
+    ));
+    // Nothing came in: the same words are taken once the self-test has passed.
+    let fx = give(&mut state, &passed.ctx(), 6, words());
+    assert!(matches!(
+        refused(fx),
+        Some(Done::Session(session::Done::AddKey(Ok(_))))
+    ));
+}
+
 /// Invariant: The keys a vault's load worked out come in under handles, once each: a key already held, a stick attached and a load worked out on another network each leave the keys as they were and say why.
 /// Regression: The load adds a key twice, past a stick, or on a session of another network, or hands back no handle for the key it added.
 /// Owner: app
 #[test]
 fn a_vaults_loaded_keys_come_in_once_and_the_refusals_stand() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
 
@@ -2326,7 +2526,7 @@ fn a_vaults_loaded_keys_come_in_once_and_the_refusals_stand() {
 /// Owner: app
 #[test]
 fn practice_takes_no_loaded_key_that_is_not_a_sample() {
-    let view = TestView::demo();
+    let view = TestView::demo().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let fx = give(
@@ -2401,7 +2601,9 @@ fn a_codex32_string_typed_joins_the_open_vaults_strings_of_its_set() {
             )
             .with(field::CODEX32_KEY, &fp.0),
     );
-    let with_vault = TestView::device().with_vaults(Box::new(Shelf(store)));
+    let with_vault = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(Shelf(store)));
     let cx = with_vault.ctx();
     let mut state = started(&with_vault);
     let done = add_shares(
@@ -2414,7 +2616,7 @@ fn a_codex32_string_typed_joins_the_open_vaults_strings_of_its_set() {
     assert_eq!(state.keys().first().map(|k| k.fingerprint), Some(fp));
 
     // The same string with no vault open is one string of a set that needs two.
-    let bare = TestView::device();
+    let bare = TestView::device().with_selftest_passed();
     let cx = bare.ctx();
     let mut state = started(&bare);
     let done = add_shares(
@@ -2433,7 +2635,7 @@ fn a_codex32_string_typed_joins_the_open_vaults_strings_of_its_set() {
 #[test]
 fn a_passphrase_check_is_a_job_answered_with_whether_it_matches() {
     use faraday_app_test::work;
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let _ = add_words(&mut state, &cx, 1);
@@ -2540,7 +2742,7 @@ fn loaded_fingerprint(state: &State) -> [u8; 4] {
 #[test]
 fn a_passphrase_makes_the_published_key_beside_the_loaded_one() {
     use faraday_kernel::session::PassphraseThen::{Add, Fingerprint};
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let loaded = add_words(&mut state, &cx, 1);
@@ -2583,7 +2785,7 @@ fn a_passphrase_makes_the_published_key_beside_the_loaded_one() {
 #[test]
 fn a_key_without_words_makes_none_with_a_passphrase() {
     use faraday_kernel::session::PassphraseThen::Add;
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let fx = give(
@@ -2617,7 +2819,7 @@ fn a_key_without_words_makes_none_with_a_passphrase() {
 #[test]
 fn a_key_made_with_a_passphrase_is_refused_as_any_key_is() {
     use faraday_kernel::session::PassphraseThen::Add;
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     add_words(&mut state, &cx, 1);
@@ -2633,7 +2835,7 @@ fn a_key_made_with_a_passphrase_is_refused_as_any_key_is() {
 #[test]
 fn the_key_a_passphrase_made_is_gone_after_a_lock() {
     use faraday_kernel::session::PassphraseThen::Add;
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     add_words(&mut state, &cx, 1);
@@ -2744,7 +2946,7 @@ mod signing {
     }
 
     fn regtest() -> TestView {
-        TestView::device_on(Network::Regtest)
+        TestView::device_on(Network::Regtest).with_selftest_passed()
     }
 
     fn fp_of(state: &State) -> faraday_bip::keys::Fingerprint {
@@ -3041,7 +3243,7 @@ mod signing {
         round = back;
         let _ = give(&mut state, &cx, 8, Change::Release(session::Release(key)));
         // A PSBT of another kind of network, in a session on mainnet.
-        let main_view = TestView::device();
+        let main_view = TestView::device().with_selftest_passed();
         let main_cx = main_view.ctx();
         let mut main_state = started(&main_view);
         add_words(&mut main_state, &main_cx, 1);
@@ -3391,7 +3593,7 @@ mod signing {
     /// Owner: app
     #[test]
     fn a_message_is_signed_as_trezor_signs_it() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let words = "all all all all all all all all all all all all";
@@ -3459,7 +3661,7 @@ mod signing {
     /// Owner: app
     #[test]
     fn a_wallets_receive_address_signs_in_both_formats() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         add_words(&mut state, &cx, 1);
@@ -3506,7 +3708,7 @@ mod signing {
         let address = "bc1q9vza2e8x573nczrlzms0wvx3gsqjx7vavgkx0l";
         // The BIP's WIF as a master key: depth 0, no parent, child 0, a chain code of sevens.
         let xprv = "xprv9s21ZrQH143K28R2wd667RHH4jRK5oEyhWQyzPYNyNXY4XQDTAA9VY1umrQcuXVXrNNc7QWsExsVfCD21mchr6RNPKVxG92QZNdiSgpKNh4";
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let fx = give(
@@ -3795,7 +3997,7 @@ mod signing {
 #[test]
 fn a_stopped_lock_answers_the_passphrase_jobs_it_dropped() {
     use faraday_kernel::session::PassphraseThen::Add;
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let _ = add_words(&mut state, &cx, 1);
@@ -3846,7 +4048,7 @@ fn arrive(state: &mut State, cx: &Ctx<'_>, n: u32, name: &str, bytes: &[u8]) -> 
 /// Owner: app
 #[test]
 fn an_arrival_read_again_is_one_file_and_a_different_one_is_kept_by_a_new_name() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let one = arrive(&mut state, &cx, 1, "a.txt", b"one");
@@ -3866,7 +4068,7 @@ fn an_arrival_read_again_is_one_file_and_a_different_one_is_kept_by_a_new_name()
 /// Owner: app
 #[test]
 fn a_file_that_looks_like_a_vault_and_has_no_header_is_not_a_vault() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     // KDBX's signatures and major version 4, at a length a vault can have, and nothing else.
@@ -3884,7 +4086,7 @@ fn a_file_that_looks_like_a_vault_and_has_no_header_is_not_a_vault() {
 /// Owner: app
 #[test]
 fn an_arrival_that_may_hold_a_secret_does_not_cross_a_lock() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let _ = arrive(&mut state, &cx, 1, "seed.txt", PHRASE.as_bytes());
@@ -3901,7 +4103,7 @@ fn an_arrival_that_may_hold_a_secret_does_not_cross_a_lock() {
 /// Owner: app
 #[test]
 fn a_checked_key_is_kept_by_add_key_with_what_it_was_read_from() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let mut checked = faraday_keys::Keys::on(state.store.keys().network());
@@ -3948,7 +4150,7 @@ fn a_checked_key_is_kept_by_add_key_with_what_it_was_read_from() {
 /// Owner: app
 #[test]
 fn a_checked_seed_is_kept_by_add_key_with_its_seed() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let seed = [7u8; 32];
@@ -4065,7 +4267,7 @@ fn keep_check(
 /// Owner: app
 #[test]
 fn a_kept_check_joins_the_session_and_leaves_the_flows_store_empty() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let net = state.store.keys().network();
@@ -4098,7 +4300,7 @@ fn a_kept_check_joins_the_session_and_leaves_the_flows_store_empty() {
 /// Owner: app
 #[test]
 fn a_kept_check_is_refused_as_add_a_key_refuses_and_comes_back() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let net = state.store.keys().network();
@@ -4113,6 +4315,31 @@ fn a_kept_check_is_refused_as_add_a_key_refuses_and_comes_back() {
     assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
     let fx = keep_check(&mut state, &cx, 3, &mut flow);
     assert!(matches!(kept(&fx), Err((Refusal::StickAttached(_), true))));
+    assert!(state.store.keys().is_empty());
+}
+
+/// Invariant: A key a passphrase makes, and a key a check keeps, are refused once the self-test has failed (a re-run), and nothing is added.
+/// Regression: A way a key joins the session other than Add a key (Keep, a passphrase's Add) had no self-test refusal of its own, so a failed re-run left it open.
+/// Owner: app
+#[test]
+fn no_passphrase_key_and_no_kept_check_joins_after_the_self_test_fails() {
+    use faraday_kernel::session::PassphraseThen::Add;
+    let view = TestView::device().with_selftest_passed();
+    let failed = TestView::device().with_selftest_failed("aes");
+    let (cx, late) = (view.ctx(), failed.ctx());
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let plain = loaded_fingerprint(&state);
+    assert!(matches!(
+        with_passphrase(&mut state, &late, 2, plain, "TREZOR", Add),
+        Err(Refusal::SelfTest)
+    ));
+    assert_eq!(state.store.keys().len(), 1);
+    let _ = state.store.remove_all();
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network());
+    assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
+    let fx = keep_check(&mut state, &late, 3, &mut flow);
+    assert!(matches!(kept(&fx), Err((Refusal::SelfTest, true))));
     assert!(state.store.keys().is_empty());
 }
 
@@ -4154,7 +4381,7 @@ fn codex_facts(strings: &[String]) -> faraday_vault::codex32::SetFacts {
 /// Owner: app
 #[test]
 fn a_kept_check_of_a_codex32_set_keeps_its_strings() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let seed: Vec<u8> = (1..=16).collect();
@@ -4186,7 +4413,9 @@ fn a_kept_check_whose_set_makes_another_seed_is_refused() {
     let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
     keys.add_seed(c, &other, "").expect("a key");
     let of = keys.info(0).expect("info").fingerprint.0;
-    let view = TestView::device().with_vaults(Box::new(Vaults(vault_of_strings(of, &[&set[1]]))));
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(Vaults(vault_of_strings(of, &[&set[1]]))));
     let cx = view.ctx();
     let mut state = started(&view);
     let mut flow = faraday_keys::Keys::on(state.store.keys().network());
@@ -4210,11 +4439,13 @@ fn a_kept_check_of_a_set_finished_with_a_vaults_strings_keeps_what_add_a_key_kee
     let seed: Vec<u8> = (1..=16).collect();
     let set = codex_set(&seed, 1);
     let of = fingerprint_of_seed(&seed).0;
-    let view = TestView::device().with_vaults(Box::new(Vaults(vault_of_strings_marked(
-        of,
-        &[&set[1]],
-        true,
-    ))));
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(Vaults(vault_of_strings_marked(
+            of,
+            &[&set[1]],
+            true,
+        ))));
     let cx = view.ctx();
     let mut state = started(&view);
     let mut flow = faraday_keys::Keys::on(state.store.keys().network());
@@ -4260,7 +4491,7 @@ fn a_kept_check_of_a_set_finished_with_a_vaults_strings_keeps_what_add_a_key_kee
 fn a_keep_while_the_session_is_moving_is_refused_and_loads_nothing() {
     use faraday_bip::keys::Network;
     use session::Followed;
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let mut flow = faraday_keys::Keys::on(state.store.keys().network());
@@ -4281,7 +4512,7 @@ fn a_keep_while_the_session_is_moving_is_refused_and_loads_nothing() {
 /// Owner: app
 #[test]
 fn a_kept_check_wipes_at_lock_as_any_key() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let mut flow = faraday_keys::Keys::on(state.store.keys().network());
@@ -4295,6 +4526,8 @@ fn a_kept_check_wipes_at_lock_as_any_key() {
 }
 
 mod compare {
+    mod origin;
+
     use super::*;
     use faraday_app_test::work;
     use faraday_bip::bitcoin::bip32::{DerivationPath, Xpub};
@@ -4390,7 +4623,7 @@ mod compare {
     /// Owner: app
     #[test]
     fn a_checked_key_is_compared_with_a_key_an_address_and_the_key_without_its_passphrase() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let plain = account(&cx, "");
@@ -4447,7 +4680,7 @@ mod compare {
     /// Owner: app
     #[test]
     fn a_loaded_key_and_a_checked_seed_are_compared_with_their_own_account() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let loaded = add_words(&mut state, &cx, 1);
@@ -4519,7 +4752,7 @@ mod compare {
     /// Owner: app
     #[test]
     fn a_secret_or_too_long_a_value_is_refused_without_a_job() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let a = account(&cx, "");
@@ -4577,7 +4810,7 @@ mod compare {
     /// Owner: app
     #[test]
     fn a_taken_check_compares_as_its_words_do_and_comes_back_to_be_kept() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let plain = account(&cx, "");
@@ -4617,7 +4850,7 @@ mod compare {
     /// Owner: app
     #[test]
     fn a_refused_secret_gives_the_taken_check_back() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let a = account(&cx, "");
@@ -4649,7 +4882,7 @@ mod compare {
     /// Owner: app
     #[test]
     fn a_taken_check_is_given_back_only_by_the_answer_that_is_current() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let a = account(&cx, "");
@@ -4714,7 +4947,7 @@ mod compare {
     /// Owner: app
     #[test]
     fn every_compare_is_answered_once_and_a_replaced_one_at_once() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let a = account(&cx, "");
@@ -4762,7 +4995,7 @@ mod compare {
     /// Owner: app
     #[test]
     fn a_refused_newer_compare_drops_the_older_job() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let a = account(&cx, "");
@@ -4806,7 +5039,7 @@ mod compare {
     /// Owner: app
     #[test]
     fn a_stopped_lock_answers_the_compare_it_dropped() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let a = account(&cx, "");
@@ -4837,7 +5070,7 @@ mod compare {
 /// Owner: app
 #[test]
 fn a_read_of_a_held_file_leaves_it_listed() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let arrived = arrive(&mut state, &cx, 1, "a.txt", b"abc");
@@ -4894,7 +5127,7 @@ fn a_held_file_is_told_apart_by_a_sha256_without_giving_a_byte() {
             "0"
         },
     );
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let ask = |state: &mut State, n: u32, file, digest: [u8; 32]| match only_done(give(
@@ -4980,7 +5213,7 @@ fn a_held_key_line_is_told_apart_by_the_hash_the_proof_names() {
     use session::HeldHash::{Ripemd160, Sha1, Sha256};
     // 64 bytes in hex; the digests are from sha1sum, openssl and sha256sum.
     let line = "ab".repeat(64);
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let arrived = arrive(&mut state, &cx, 1, "seed.hex", line.as_bytes());
@@ -5028,7 +5261,7 @@ fn a_held_file_over_3_mib_is_hashed_as_a_job_and_answers_as_inline_does() {
     use faraday_app_test::work;
     use session::HeldDigest::{Gone, Neither, Whole};
     use session::HeldHash::{Sha1, Sha256};
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     // Zero bytes; the digests are from sha256sum and sha1sum of that many bytes.
@@ -5561,7 +5794,7 @@ const OTHER_WORDS: &str =
 /// Owner: app
 #[test]
 fn the_inbox_finds_what_its_files_give_and_forgets_it_with_them() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let _ = add_words(&mut state, &cx, 1);
@@ -5618,7 +5851,7 @@ fn the_inbox_finds_what_its_files_give_and_forgets_it_with_them() {
 fn a_codex32_set_is_a_waiting_line_until_its_strings_are_enough() {
     const SHARE_A: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
     const SHARE_C: &str = "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn";
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let a = arrive(&mut state, &cx, 1, "a.txt", SHARE_A.as_bytes());
@@ -5660,7 +5893,7 @@ fn a_codex32_set_is_a_waiting_line_until_its_strings_are_enough() {
 /// Owner: app
 #[test]
 fn a_words_file_and_its_passphrase_file_are_one_seed() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let c = faraday_app_test::test_compute();
     let with = faraday_keys::identity::fingerprint_of_words(c, WORDS, "pw").unwrap();
@@ -5691,7 +5924,7 @@ fn a_words_file_and_its_passphrase_file_are_one_seed() {
 /// Owner: app
 #[test]
 fn a_key_line_file_is_listed_as_its_seed() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let c = faraday_app_test::test_compute();
     let mut state = started(&view);
@@ -5731,7 +5964,7 @@ fn foreign_key_file(path: &str) -> String {
 /// Owner: app
 #[test]
 fn a_carried_wallet_file_still_gives_its_wallet_after_the_restart() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let _ = add_words(&mut state, &cx, 1);
@@ -5763,7 +5996,7 @@ fn a_carried_wallet_file_still_gives_its_wallet_after_the_restart() {
 /// Owner: app
 #[test]
 fn what_the_inbox_finds_follows_a_wallet_and_a_key_that_come_later() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let _ = add_words(&mut state, &cx, 1);
@@ -5795,7 +6028,7 @@ fn what_the_inbox_finds_follows_a_wallet_and_a_key_that_come_later() {
 /// Owner: app
 #[test]
 fn only_a_single_key_account_file_is_found_as_a_potential_wallet() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let single = arrive(
@@ -5824,7 +6057,7 @@ fn only_a_single_key_account_file_is_found_as_a_potential_wallet() {
 /// Owner: app
 #[test]
 fn an_arrival_read_as_a_secret_is_marked_and_a_public_file_beside_it_is_carried() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let mut stray = PHRASE.as_bytes().to_vec();
@@ -5927,7 +6160,7 @@ mod search {
     /// Owner: app
     #[test]
     fn an_account_search_finds_what_main_found() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let key = add_words(&mut state, &cx, 1);
@@ -5984,7 +6217,7 @@ mod search {
     /// Owner: app
     #[test]
     fn a_passphrase_search_finds_what_main_found() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let key = add_words(&mut state, &cx, 1);
@@ -6011,7 +6244,7 @@ mod search {
     /// Owner: app
     #[test]
     fn a_search_with_nothing_left_to_try_is_exhausted() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let key = add_words(&mut state, &cx, 1);
@@ -6032,7 +6265,7 @@ mod search {
     /// Owner: app
     #[test]
     fn a_search_over_no_key_is_refused_and_over_a_passphrased_key_appends_to_it() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let gone = KeyId::minted(99);
@@ -6085,7 +6318,7 @@ mod search {
     /// Owner: app
     #[test]
     fn a_stopped_search_is_answered_and_its_late_find_dropped() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let key = add_words(&mut state, &cx, 1);
@@ -6132,7 +6365,7 @@ mod search {
     /// Owner: app
     #[test]
     fn a_newer_search_drops_the_older_one() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let key = add_words(&mut state, &cx, 1);
@@ -6187,7 +6420,7 @@ mod search {
     /// Owner: app
     #[test]
     fn a_lock_stops_the_search_and_no_find_follows() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let key = add_words(&mut state, &cx, 1);
@@ -6226,7 +6459,7 @@ mod search {
     #[test]
     fn a_search_runs_one_slice_a_job_and_the_owner_starts_the_next() {
         faraday_app_test::forget_counts();
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let key = add_words(&mut state, &cx, 1);
@@ -6268,7 +6501,7 @@ mod search {
     #[test]
     fn a_running_slice_reports_where_it_started() {
         faraday_app_test::forget_counts();
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let key = add_words(&mut state, &cx, 1);
@@ -6296,7 +6529,7 @@ mod search {
     /// Owner: app
     #[test]
     fn removing_the_searched_key_stops_the_search() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let key = add_words(&mut state, &cx, 1);
@@ -6376,7 +6609,7 @@ mod search {
             public: public.leak(),
             nodes: &[],
         }));
-        let view = TestView::demo().with_samples(set);
+        let view = TestView::demo().with_selftest_passed().with_samples(set);
         let cx = view.ctx();
         let mut state = started(&view);
         let key = add_words(&mut state, &cx, 1);
@@ -6402,7 +6635,7 @@ mod search {
     /// Owner: app
     #[test]
     fn a_search_over_the_second_key_finds_its_address() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let first = add_words(&mut state, &cx, 1);
@@ -6503,7 +6736,7 @@ mod add_found {
     /// Owner: app
     #[test]
     fn a_found_suffix_adds_the_key_of_the_passphrase_and_the_suffix() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let base = add_with(&mut state, &cx, 1, "TRE");
@@ -6523,7 +6756,7 @@ mod add_found {
     /// Owner: app
     #[test]
     fn a_found_suffix_is_refused_as_main_refused_it() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let base = add_with(&mut state, &cx, 1, "TRE");
@@ -6550,7 +6783,7 @@ mod add_found {
             public: public.leak(),
             nodes: &[],
         }));
-        let demo = TestView::demo().with_samples(set);
+        let demo = TestView::demo().with_selftest_passed().with_samples(set);
         let dcx = demo.ctx();
         let mut practice = started(&demo);
         let key = add_words(&mut practice, &dcx, 1);
@@ -6567,7 +6800,7 @@ mod add_found {
     #[test]
     fn a_found_suffix_while_the_session_is_moving_is_refused() {
         use faraday_bip::keys::Network;
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let moves = follow(&mut state, &cx, 1, Network::Testnet);
@@ -6660,7 +6893,7 @@ mod add_child {
     /// Owner: app
     #[test]
     fn a_loaded_child_is_the_published_child() {
-        let view = TestView::device_on(Network::Mainnet);
+        let view = TestView::device_on(Network::Mainnet).with_selftest_passed();
         let cx = view.ctx();
         for (n, words, record) in [(12u8, TWELVE, false), (24, TWENTY_FOUR, true)] {
             let mut state = started(&view);
@@ -6683,7 +6916,7 @@ mod add_child {
     /// Owner: app
     #[test]
     fn a_loaded_child_carries_its_parent_s_mark() {
-        let view = TestView::device_on(Network::Mainnet);
+        let view = TestView::device_on(Network::Mainnet).with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let fx = give(
@@ -6714,7 +6947,7 @@ mod add_child {
     /// Owner: app
     #[test]
     fn a_child_the_session_cannot_take_is_refused() {
-        let view = TestView::device_on(Network::Mainnet);
+        let view = TestView::device_on(Network::Mainnet).with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let of = parent(&mut state, &cx, 1);
@@ -7021,7 +7254,7 @@ fn add_text(state: &mut State, cx: &Ctx<'_>, n: u32, words: &str) -> KeyId {
 /// Owner: app
 #[test]
 fn keep_ends_the_wait_for_a_published_key_and_never_for_a_sample() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let published = add_text(&mut state, &cx, 1, PUBLISHED);
@@ -7060,7 +7293,7 @@ fn keep_ends_the_wait_for_a_published_key_and_never_for_a_sample() {
 /// Owner: app
 #[test]
 fn the_hold_keeps_a_key_written_online() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let fx = give(
@@ -7096,7 +7329,7 @@ fn the_hold_keeps_a_key_written_online() {
 /// Owner: app
 #[test]
 fn no_key_waits_on_the_caution_off_mainnet() {
-    let view = TestView::device_on(faraday_bip::keys::Network::Testnet);
+    let view = TestView::device_on(faraday_bip::keys::Network::Testnet).with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
     let _ = add_text(&mut state, &cx, 1, PUBLISHED);
@@ -7607,7 +7840,7 @@ mod set_records {
     /// Owner: app
     #[test]
     fn a_saved_set_is_recorded_on_its_key_and_refusals_record_nothing() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let _ = add_words(&mut state, &cx, 1);
@@ -7656,7 +7889,7 @@ mod set_records {
     /// Owner: app
     #[test]
     fn a_rotate_replaces_the_record_it_rotated() {
-        let view = TestView::device();
+        let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let _ = add_words(&mut state, &cx, 1);

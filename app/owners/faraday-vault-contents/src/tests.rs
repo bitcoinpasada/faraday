@@ -2763,7 +2763,8 @@ fn puts(
             (
                 put.name.as_str().to_owned(),
                 put.bytes.expose().to_vec(),
-                put.secret,
+                put.secret
+                    .covers(&faraday_crypto::sha256(put.bytes.expose())),
                 reply,
             )
         })
@@ -2782,7 +2783,7 @@ fn key_page(h: &Held) -> State {
     state
 }
 
-/// Invariant: Save to a stick offers a key's words and its SeedQR under `seed-<fingerprint>.txt` and `seedqr-<fingerprint>.png`, holds no bytes of either until Save is held, and then writes both to the Outbox as secrets let out; an unticked line is not written and Cancel writes nothing.
+/// Invariant: Save to a stick offers a key's words and its SeedQR under neutral names (`seed-1.txt`, `seedqr-1.png`, no fingerprint), holds no bytes of either until Save is held, and then writes both to the Outbox as secrets let out; an unticked line is not written and Cancel writes nothing.
 /// Regression: Save wrote a seed to the Outbox without the hold, kept the words in the popup's state, or wrote a line the person had unticked.
 /// Owner: app
 #[test]
@@ -2798,7 +2799,7 @@ fn save_to_a_stick_makes_a_keys_words_and_seedqr_only_at_the_hold() {
         .iter()
         .map(|l| l.names[0].as_str().to_owned())
         .collect();
-    assert_eq!(names, ["seed-73c5da0a.txt", "seedqr-73c5da0a.png"]);
+    assert_eq!(names, ["seed-1.txt", "seedqr-1.png"]);
     // Nothing of the seed is held: the lines hold names, and no secret shows on the page.
     assert!(save.lines.iter().all(|l| l.made.is_empty()) && !state.secrets.any());
     // Save asks the hold first, and writes nothing.
@@ -2810,9 +2811,9 @@ fn save_to_a_stick_makes_a_keys_words_and_seedqr_only_at_the_hold() {
     assert!(state.stick.save.is_none());
     assert_eq!(written.len(), 2);
     assert!(written.iter().all(|w| w.2));
-    assert_eq!(written[0].0, "seed-73c5da0a.txt");
+    assert_eq!(written[0].0, "seed-1.txt");
     assert_eq!(written[0].1, format!("{WORDS}\n").into_bytes());
-    assert_eq!(written[1].0, "seedqr-73c5da0a.png");
+    assert_eq!(written[1].0, "seedqr-1.png");
     assert!(written[1].1.starts_with(&[0x89, b'P', b'N', b'G']));
     // Both answered: what waits for the stick is said once.
     let mut said = 0;
@@ -2864,6 +2865,41 @@ fn save_to_a_stick_writes_a_wallets_public_files_at_once() {
     assert!(written[0].1.ends_with(b"\n") && !written[0].2);
 }
 
+/// Make a key file as a person does: its row, then the hold the dialog asks.
+fn make_held(h: &Held, state: &mut State) -> faraday_app_test::Seen<Msg, Out> {
+    press(h, state, Press::KeyMake);
+    sent(h, state, Msg::Press(Press::KeyHold))
+}
+
+/// Invariant: Make a key file asks the hold that saves its file without encryption before it draws a byte or puts a file in the Outbox: the row alone, the hold with no dialog, and Cancel draw and write nothing.
+/// Regression: the key file was drawn and put in the Outbox on the row's press, with no completed hold (the bypass `vault_key_file` consent).
+/// Owner: app
+#[test]
+fn a_key_file_is_made_only_after_its_hold() {
+    let h = held();
+    let mut state = open(&h);
+    // The hold with no dialog up does nothing.
+    let fx = sent(&h, &mut state, Msg::Press(Press::KeyHold));
+    assert!(fx.changes.is_empty() && fx.outs.is_empty() && !state.key.busy());
+    for p in [Press::More, Press::KeyAsk] {
+        press(&h, &mut state, p);
+    }
+    // The row asks the hold; nothing is drawn.
+    let fx = sent(&h, &mut state, Msg::Press(Press::KeyMake));
+    assert!(fx.changes.is_empty() && fx.outs.is_empty() && !state.key.busy());
+    assert!(state.key.more == Some(crate::key_file::More::Hold));
+    // Cancel gives the hold up: a hold press after it does nothing.
+    press(&h, &mut state, Press::KeyCancel);
+    let fx = sent(&h, &mut state, Msg::Press(Press::KeyHold));
+    assert!(fx.changes.is_empty() && fx.outs.is_empty() && !state.key.busy());
+    // The hold draws.
+    for p in [Press::More, Press::KeyAsk] {
+        press(&h, &mut state, p);
+    }
+    let fx = make_held(&h, &mut state);
+    assert_eq!(fx.changes.len(), 1);
+}
+
 /// Invariant: Make a key file draws its 32 bytes from the session, the store makes the key, its KeePass document goes to the Outbox as a secret under `<vault name>.keyx` and is then pending for the seal, and a refused put takes the key back so no key file waits for a document that is not kept.
 /// Regression: the key file was made from bytes the session did not draw, written under another file's name, written as a public file, or left pending with no `.keyx` to open the vault by.
 /// Owner: app
@@ -2876,7 +2912,7 @@ fn make_a_key_file_draws_from_the_session_and_keeps_its_document_in_the_outbox()
     for p in [Press::More, Press::KeyAsk] {
         press(&h, &mut state, p);
     }
-    let mut fx = sent(&h, &mut state, Msg::Press(Press::KeyMake));
+    let mut fx = make_held(&h, &mut state);
     assert_eq!(fx.changes.len(), 1);
     let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
     let AnyChange::Session(SessionChange::Draw(draw)) = any else {
@@ -2918,7 +2954,7 @@ fn make_a_key_file_draws_from_the_session_and_keeps_its_document_in_the_outbox()
     let fx = sent(&h, &mut state, Msg::Press(Press::More));
     assert!(fx.outs.is_empty());
     press(&h, &mut state, Press::KeyAsk);
-    let mut fx = sent(&h, &mut state, Msg::Press(Press::KeyMake));
+    let mut fx = make_held(&h, &mut state);
     let (_, reply) = faraday_app_test::changed(fx.changes.remove(0));
     let (msg, _) = reply(Done::Session(SessionDone::Draw(Ok(
         faraday_port::bytes::Bytes::new(vec![6; 32]),
@@ -2957,7 +2993,7 @@ fn a_key_file_step_answered_after_a_lock_or_leaving_does_nothing() {
         for p in [Press::More, Press::KeyAsk] {
             press(&h, &mut state, p);
         }
-        let mut fx = sent(&h, &mut state, Msg::Press(Press::KeyMake));
+        let mut fx = make_held(&h, &mut state);
         let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
         assert!(matches!(any, AnyChange::Session(SessionChange::Draw(_))));
         if lock {
@@ -2990,7 +3026,7 @@ fn no_randomness_makes_no_key_file_and_remove_needs_one() {
     // The vault has no key file: Remove does nothing.
     let fx = sent(&h, &mut state, Msg::Press(Press::KeyRemove));
     assert!(fx.outs.is_empty() && state.key.more.is_some());
-    let mut fx = sent(&h, &mut state, Msg::Press(Press::KeyMake));
+    let mut fx = make_held(&h, &mut state);
     let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
     assert!(matches!(any, AnyChange::Session(SessionChange::Draw(_))));
     let (msg, _) = reply(Done::Session(SessionDone::Draw(Err(

@@ -364,11 +364,11 @@ fn cancel_and_leaving_drop_what_was_entered() {
     assert_eq!(StepFlow::cancelled(&mut kg), Ending::Cancelled);
     assert!(!kg.making().made());
     let mut left = entered(false);
-    let _ = StepFlow::notice(&mut left, &Notice::Left, &v.ctx());
+    let _ = faraday_app_test::left(&mut left, &v.ctx());
     assert!(!left.making().made() && !StepFlow::begun(&left));
     let mut waiting = entered(false);
     let _ = StepFlow::own(&mut waiting, Own::from(Press::Lock), &v.ctx());
-    let _ = StepFlow::notice(&mut waiting, &Notice::Left, &v.ctx());
+    let _ = faraday_app_test::left(&mut waiting, &v.ctx());
     assert!(waiting.making().made() && waiting.adding());
 }
 
@@ -790,40 +790,34 @@ fn typed_entries_make_the_words_tapped_entries_make() {
     });
 }
 
-/// What the card's buttons offer as the flow's Next: the label of each button that sends Forward and whether it is live.
+/// What the container's Continue offers on the step: its label and whether it is live; none where
+/// the step has no Continue.
 fn next_buttons(kg: &KeyGen) -> Vec<(String, bool)> {
     use faraday_organisms::Offered;
-    use faraday_organisms::content::Block;
-    use faraday_present::{FlowPress, ShowFlow};
     view().showing(|view, show| {
-        let mut out = Vec::new();
-        for block in kg.card(view, show).0 {
-            if let Block::Buttons(buttons) = block {
-                for b in buttons {
-                    match b.offered {
-                        Offered::Yes(FlowPress::Forward) => {
-                            out.push((b.label.as_str().to_owned(), true))
-                        }
-                        Offered::Refused(FlowPress::Forward, _) => {
-                            out.push((b.label.as_str().to_owned(), false))
-                        }
-                        _ => {}
-                    }
-                }
-            }
-        }
-        out
+        faraday_present::onward_button(kg, view, show)
+            .map(|b| {
+                (
+                    b.label.as_str().to_owned(),
+                    matches!(b.offered, Offered::Yes(_)),
+                )
+            })
+            .into_iter()
+            .collect()
     })
 }
 
-/// Invariant: Entries draws Make the words as Next, refused until the entries are in; Words draws I wrote them down; Quiz draws Done only once every word is answered or the quiz skipped, as `main`'s cards did.
+/// Invariant: Entries draws no foot button until the last entry is in, then Make the words; Words draws I wrote them down; Quiz draws Continue to answer the word (refused until one is picked) and Done only once every word is answered or the quiz skipped.
 /// Regression: A card drew no Next, so a touch screen could not move on from Entries, Words or Quiz, or Done was offered with the quiz still open.
 /// Owner: app
 #[test]
 fn each_step_draws_the_next_main_drew() {
     let v = view();
     let kg = at_the_dice(Way::DiceHashed);
-    assert_eq!(next_buttons(&kg), [("Make the words".to_owned(), false)]);
+    assert!(
+        next_buttons(&kg).is_empty(),
+        "no foot button before the last entry"
+    );
     let mut kg = entered(false);
     assert_eq!(kg.at, Step::Key);
     locked(&mut kg);
@@ -836,9 +830,11 @@ fn each_step_draws_the_next_main_drew() {
     );
     let _ = StepFlow::own(&mut kg, flows_own(msg), &v.ctx());
     assert_eq!(kg.at, Step::Quiz);
-    assert!(next_buttons(&kg).is_empty());
+    // The container's one button answers the word asked: refused until a word is picked.
+    let answer = [("Continue".to_owned(), false)];
+    assert_eq!(next_buttons(&kg), answer);
     let _ = making(&mut kg, Making::Skip);
-    assert!(next_buttons(&kg).is_empty());
+    assert_eq!(next_buttons(&kg), answer);
     let _ = making(&mut kg, Making::Skip);
     assert_eq!(next_buttons(&kg), [("Done".to_owned(), true)]);
 }

@@ -506,7 +506,7 @@ fn leaving_the_invoice_page_starts_it_afresh() {
         let mut flow = InvoiceFlow::new();
         brought(&mut flow, &coffee, cx);
         assert_eq!(flow.at(), InvoiceStep::Result);
-        let _ = flow.notice(&Notice::Left, cx);
+        let _ = faraday_app_test::left(&mut flow, cx);
         assert_eq!(flow.at(), InvoiceStep::Input);
         assert!(flow.read().is_none());
         assert!(flow.field().is_empty());

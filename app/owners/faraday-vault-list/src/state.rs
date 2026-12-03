@@ -24,6 +24,10 @@ pub struct State {
     /// The vault being made: its typed name, and whether a key file is drawn for it.
     #[lock(public)]
     pub(crate) making: Option<Making>,
+    /// The hold of Create with a drawn key file was completed and its make has not begun: the
+    /// make takes it, and nothing else does.
+    #[lock(public)]
+    pub(crate) held_go: bool,
     /// The press of Create waits for the chosen key file's bytes: the ticket of its ask, so that
     /// an answer of an earlier press is dropped (A25).
     #[lock(public)]
@@ -44,6 +48,7 @@ impl State {
             pending: Pending::default(),
             free_mib: None,
             making: None,
+            held_go: false,
             reading: None,
             ticket: 0,
             failed: None,
@@ -75,6 +80,8 @@ pub(crate) struct Making {
     pub(crate) typed: Text,
     /// A key file is drawn for it.
     pub(crate) key: bool,
+    /// The hold for the key file drawn for it was completed.
+    pub(crate) held: bool,
     /// The key file chosen from Files for it: it leaves Files with the vault.
     pub(crate) file: Option<FileId>,
     /// The cost it is made at, fixed at the press.
@@ -103,7 +110,8 @@ impl AtLock for Pending {
             kept: false,
             typed: self.phrase.is_some() || self.job_key.is_some(),
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
+            holds_idle_off: false,
         }
     }
 
@@ -152,7 +160,8 @@ impl AtLock for Waiting {
             kept: false,
             typed: self.file.is_some() || self.parts.is_some(),
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
+            holds_idle_off: false,
         }
     }
 

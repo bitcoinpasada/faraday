@@ -5,6 +5,7 @@
 // than once on purpose.
 #![allow(clippy::duplicate_mod)]
 
+mod bip375;
 mod bips;
 mod bump;
 mod common;
@@ -19,6 +20,7 @@ mod miniscript;
 mod multisig;
 mod musig;
 mod nonce;
+mod published_sighash;
 mod registered;
 mod satisfaction;
 mod sign;

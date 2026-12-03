@@ -49,7 +49,7 @@ fn leave(view: &View<'_>) -> End {
 /// is held until its backup is written, and Restart is not offered (Faraday Demo).
 fn nothing_waits(view: &View<'_>) -> bool {
     !view.facts.abilities.restart_computer
-        && view.facts.holds.asks_first.is_none()
+        && view.facts.holds.asks_first.is_empty()
         && view.session.outbox().is_empty()
         && !view
             .session
@@ -97,13 +97,14 @@ pub(crate) fn lock(state: &mut State, seal: bool, idle: bool) -> Fx {
 /// `Msg::ModeLock`, whether or not anything would be lost (its file case is inside it).
 fn lock_asks(view: &View<'_>) -> bool {
     // A vault with changes a seal would write (the vault owner names it) and a Create flow whose
-    // keys are kept nowhere (`lock_ends_create`; open: that state sets none yet): what the
+    // keys are kept nowhere (`lock_ends_create`; `faraday-create`'s state sets it): what the
     // states name in `Holds::asks_first`. A held key alone does not ask (the session owner's
     // `asks_first` is none for it).
-    let loses = view.facts.holds.asks_first.is_some();
-    // Open: unsaved keys or wallets (`main`'s `unsaved_now`, `idle.rs:228`): nothing reads them
-    // here.
-    let open_vault_unsaved = false;
+    let loses = !view.facts.holds.asks_first.is_empty();
+    // An open vault with a key or wallet saved nowhere else (`main`'s `unsaved_now`,
+    // `idle.rs:228`): the vault is where the person would keep it, and a Lock loses it.
+    let open_vault_unsaved =
+        !view.vaults.open_names().is_empty() && faraday_present::lock_read::kept_nowhere(view);
     loses || open_vault_unsaved
 }
 
@@ -291,7 +292,9 @@ mod tests {
         ));
 
         let view = TestView::device().with_holds(faraday_kernel::Holds {
-            asks_first: Some(faraday_kernel::Loss("a key kept nowhere")),
+            asks_first: faraday_kernel::Losses::one(faraday_kernel::Loss::new("test.loss", |s| {
+                s.flow_loss_key_nowhere
+            })),
             ..faraday_kernel::Holds::NONE
         });
         let mut state = State::new(None);
@@ -301,6 +304,34 @@ mod tests {
             [Out::Front(Some(faraday_kernel::FrameSheet::LockAsk))]
         ));
         assert_eq!(state.sheet(), Some(Which::LockAsk));
+    }
+
+    /// Invariant: With a vault open, a Lock the person asks for shows the Lock sheet first while a key is saved nowhere else, and locks at once once an open vault holds it.
+    /// Regression: The open-vault case read as false, so a Lock lost a key the person thought the open vault kept.
+    /// Owner: app
+    #[test]
+    fn lock_asks_first_for_a_key_kept_nowhere_while_a_vault_is_open() {
+        let seed = faraday_testkit::test_seeds()[0];
+        let asks = |view: &TestView| {
+            let mut state = State::new(None);
+            let outs = run(view, &mut state, Msg::Lock { asks_first: true }).outs;
+            !matches!(outs.as_slice(), [Out::Top(Top::Lock(_))])
+        };
+        // A key held and no vault open: the session owner's rule, no sheet.
+        assert!(!asks(&TestView::device().with_key(seed)));
+        // A vault open that holds nothing of the key.
+        assert!(asks(
+            &TestView::device()
+                .with_key(seed)
+                .with_open_vaults(&["Home"])
+        ));
+        // The open vault holds the key.
+        assert!(!asks(
+            &TestView::device()
+                .with_key(seed)
+                .with_open_vaults(&["Home"])
+                .with_vault_holding("Home", &[], &[0])
+        ));
     }
 
     /// Invariant: Lock without saving begins a lock that does not seal; Lock on the same sheet seals.
@@ -424,7 +455,9 @@ mod tests {
         assert_eq!(ended(&outs), Some(End::Quit));
         assert_eq!(state.sheet(), None);
         let loses = faraday_kernel::Holds {
-            asks_first: Some(faraday_kernel::Loss("a key kept nowhere")),
+            asks_first: faraday_kernel::Losses::one(faraday_kernel::Loss::new("test.loss", |s| {
+                s.flow_loss_key_nowhere
+            })),
             ..faraday_kernel::Holds::NONE
         };
         for view in [

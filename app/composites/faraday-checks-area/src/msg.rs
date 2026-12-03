@@ -15,6 +15,8 @@ pub enum Msg {
     /// The camera's answer to the scan in flight.
     #[withheld]
     Scanned(SecretText),
+    /// A page of the area was left (A13): the seed checks drop what they held.
+    Left,
 }
 
 impl Msg {
@@ -36,9 +38,12 @@ impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
         match press {
             Press::SeedChecks(p) => Msg::SeedChecks(p.into()),
-            Press::Check(_) | Press::Backup | Press::Form(_) | Press::Other | Press::Cancel => {
-                Msg::Press(press)
-            }
+            Press::Check(_)
+            | Press::Session(_)
+            | Press::Backup
+            | Press::Form(_)
+            | Press::Other
+            | Press::Cancel => Msg::Press(press),
         }
     }
 }
@@ -57,6 +62,9 @@ pub enum Out {
 pub enum Press {
     /// A row that opens a tool.
     Check(Tool),
+    /// A row of the session pane, which the frame filled in: the session answers none, and so
+    /// does the page.
+    Session(faraday_present::SessionPress),
     /// The Check a backup row: opens the menu of forms.
     Backup,
     /// A form in the backup menu.

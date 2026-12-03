@@ -323,6 +323,32 @@ fn a_lock_wipes_the_strings_the_item_holds() {
     assert!(flow.codex().item(0).is_none());
 }
 
+/// Invariant: A page left wipes every string the item holds, made or typed back.
+/// Regression: The item's strings stayed in memory after the page was left, because only the lock reached them.
+/// Owner: app
+#[test]
+fn a_page_left_wipes_the_strings_the_item_holds() {
+    let view = TestView::device();
+    let held = held(SEED);
+    let cx = on(&view, &held);
+    let mut flow = on_codex(&cx);
+    let made = vec![(A, SecretText::of(SHARE_A))];
+    let _ = flow.own(
+        Own::StringsMade {
+            seed: 0,
+            strings: made,
+        },
+        &cx,
+    );
+    let _ = flow.own(Own::OpenString(C), &cx);
+    type_in(&mut flow, &cx, &SHARE_C[..20]);
+    assert!(flow.holds().typed);
+    let _ = seen(flow.own(Own::StringList, &cx));
+    let _ = faraday_app_test::left(&mut flow, &cx);
+    assert!(!flow.holds().typed);
+    assert!(flow.codex().item(0).is_none());
+}
+
 fn set_of(flow: &BackUp) -> &SetStep {
     flow.codex().item(0).expect("the item").set()
 }

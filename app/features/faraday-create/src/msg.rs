@@ -122,8 +122,6 @@ pub enum Press {
     TakeBack,
     /// Check's Move the money: Spend from a backup, over the old wallet.
     MoveMoney,
-    /// The confirm sheet's Confirm.
-    Confirm,
     /// The confirm sheet's Cancel.
     Decline,
 }

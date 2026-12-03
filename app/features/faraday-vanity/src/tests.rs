@@ -5,6 +5,7 @@ use faraday_kernel::session::{self, Change, SearchFound, Searched};
 use faraday_kernel::shared::{AnyChange, Done};
 use faraday_kernel::{
     AtLock, Carried, ChangeReply, Ctx, Ending, Feature, FlowMsg, FlowRefusal, Gate, KeyId, Notice,
+    Onward,
 };
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_port::Text;
@@ -107,6 +108,14 @@ fn found_on_passphrase(view: &TestView) -> State {
     state
 }
 
+/// The refusal the Search Continue is drawn with (what Continue would be refused with), if any.
+fn start_refused(state: &State, view: &TestView) -> Option<Refusal> {
+    match faraday_kernel::StepFlow::onward(state.inner(), &view.ctx().view) {
+        Onward::Refused(why) => Some(why),
+        _ => None,
+    }
+}
+
 fn refused(state: &State, view: &TestView, m: Own) -> Option<Refusal> {
     match Vanity::refuses(state, &FlowMsg::Own(m), &view.ctx().view) {
         Some(FlowRefusal::Own(why)) => Some(why),
@@ -134,7 +143,7 @@ fn the_prefix_takes_only_characters_an_address_can_have() {
     key(&mut state, &cx, Key::Backspace);
     assert_eq!(state.inner().prefix_text(), "bc1q");
     assert!(matches!(
-        refused(&state, &view, Own::Press(Press::Start)),
+        start_refused(&state, &view),
         Some(Refusal::TypeAtLeast)
     ));
     let _ = seen(Vanity::update(&mut state, FlowMsg::Forward, &cx));
@@ -265,10 +274,10 @@ fn the_passphrase_dial_is_refused_without_a_key_with_words() {
     press(&mut state, &cx, Press::Dial(0));
     press(&mut state, &cx, Press::Script(2));
     key(&mut state, &cx, Key::Char('q'));
-    assert!(refused(&state, &device, Own::Press(Press::Start)).is_none());
+    assert!(start_refused(&state, &device).is_none());
     let without = TestView::device();
     assert!(matches!(
-        refused(&state, &without, Own::Press(Press::Start)),
+        start_refused(&state, &without),
         Some(Refusal::NoWords)
     ));
 }
@@ -366,7 +375,7 @@ fn use_on_the_passphrase_dial_adds_the_key_with_the_suffix_and_holds_it() {
     assert_eq!(add.suffix.as_str(), "ZZ");
     assert!(add.label.as_str().ends_with("vanity passphrase"));
     // Done while the session works, and the flow ends: the key is held all the same.
-    press(&mut state, &cx, Press::Done);
+    let _ = seen(Vanity::update(&mut state, FlowMsg::Forward, &cx));
     let _ = Vanity::notice(&mut state, &Notice::Left, &cx);
     let fx = answer(
         &mut state,

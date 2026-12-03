@@ -409,6 +409,33 @@ fn a_typed_message_is_what_is_signed_and_a_lock_empties_it() {
     });
 }
 
+/// Invariant: A page left empties the message typed, its marked copy and the signature made, keeps the wallet, the index and the format chosen, and a signing still out is answered to nothing.
+/// Regression: Left kept the typed message and the signature, or started the flow over and lost the wallet and format (A13: a flow begun keeps its answers).
+/// Owner: app
+#[test]
+fn a_page_left_empties_the_message_and_keeps_the_answers() {
+    let s = session(&[OF_SPENDING], false);
+    with_cx(&s, |cx| {
+        let mut flow = ready(cx, SPENDING, "bacon");
+        let _ = flow.own(SignOwn::Format(Format::Bip137), cx);
+        let mut asked = seen(flow.own(SignOwn::Sign, cx));
+        let _ = faraday_app_test::left(&mut flow, cx);
+        assert!(flow.message().is_empty());
+        assert!(flow.shown().is_empty());
+        assert!(flow.signature().is_none());
+        assert_eq!(flow.format(), Format::Bip137);
+        assert!(!flow.address().as_str().is_empty());
+        // The answer of the signing that was out is dropped.
+        deliver(
+            &mut flow,
+            cx,
+            &mut asked,
+            signed_as(SPENDING_0, Standard::Bip322),
+        );
+        assert!(flow.signature().is_none());
+    });
+}
+
 /// Invariant: Opened from a key's details, Sign a message lists and begins on the wallets of that key alone, and Another message keeps it so.
 /// Regression: Another key's wallet is offered or chosen from a key's details, or Another message forgets which key it was opened from.
 /// Owner: app
@@ -475,5 +502,27 @@ fn a_key_with_no_origin_is_not_signed_with() {
             flow.refuses(&SignOwn::Wallet(wallet(7)), &cx.view),
             Some(SignRefusal::KeyNotHeld)
         );
+    });
+}
+
+/// Invariant: A key typed while a card other than Text is open changes nothing: the message the person confirmed on the Text card is the one that is signed.
+/// Regression: Keys reached the message's field on every card, so Backspace on the Signature card deleted the text out of sight and a letter on Format changed what Sign signed.
+/// Owner: app
+#[test]
+fn a_key_on_a_card_other_than_text_does_not_change_the_message() {
+    let s = session(&[OF_SPENDING], false);
+    with_cx(&s, |cx| {
+        let mut flow = ready(cx, SPENDING, "hello");
+        assert!(flow.forward(cx).is_ok(), "Text moves on to Format");
+        assert_eq!(flow.at(), crate::SignStep::Format);
+        let _ = flow.own(
+            SignOwn::Field(faraday_text_field::Msg::Key(Key::Backspace)),
+            cx,
+        );
+        let _ = flow.own(
+            SignOwn::Field(faraday_text_field::Msg::Key(Key::Char('x'))),
+            cx,
+        );
+        assert_eq!(flow.shown(), "hello");
     });
 }

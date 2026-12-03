@@ -1,5 +1,8 @@
 # Developing Faraday
 
+**Kind:** Spec
+**Open:** the check, the desktop app and the other images' recipes, which are added to `build/build.just` as they are ported.
+
 How anyone builds, checks and tries Faraday. This file holds the stick image
 so far; the check, the desktop app and the other images are added as their
 recipes come to `build/build.just`.
@@ -35,6 +38,18 @@ dev build claim another version; the default is the version of
 `roots/faraday-stick`. `docs/IMAGES.md` describes the image, its partitions,
 the boards and panels, and the build. `build/builds.toml` lists every build
 the repository makes.
+
+## The tests
+
+```
+just test           every workspace test, then the vendored QR reader's (rqrr is not a workspace member)
+just test-i686      the parsers of untrusted input as 32-bit programs: faraday-sb, -fat, -files, -disk, -codec, -psbt, -bip and rqrr
+```
+
+The Pi is 32-bit, so a `usize` that wraps there is a crash or a wrong bound
+that a 64-bit run does not show. `test-i686` needs the `i686-unknown-linux-gnu`
+target (`rust-toolchain.toml` installs it) and, on Debian or Ubuntu,
+`gcc-multilib`. Both run in `just` and on GitHub.
 
 ## Trying the image
 

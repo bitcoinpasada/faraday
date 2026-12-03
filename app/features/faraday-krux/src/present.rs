@@ -1,10 +1,10 @@
-use faraday_kernel::{JobKind, Line, Refused, Show, StepFlow, View, Worded};
+use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, QrModel, RowModel, Shown, Style,
 };
 use faraday_pass_field::Which;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model};
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -12,10 +12,6 @@ use crate::read::Stage;
 use crate::rules::{IdChoice, Problem, sizes};
 use crate::state::{Said, Source};
 use crate::{Answer, Krux, Own, Press, Refusal, Slot, Step};
-
-/// The session's jobs the cards show the bar of (`faraday-session`'s `KEF_OPEN`, `KEF_SEAL`).
-const OPEN_JOB: JobKind = JobKind("session.kef_open");
-const SEAL_JOB: JobKind = JobKind("session.kef_seal");
 
 type Pressed = FlowPress<Step, Press>;
 
@@ -60,10 +56,23 @@ fn lost<'s>(text: &'static str) -> Block<'s, Pressed> {
 fn pass<'s>(flow: &'s Krux, slot: Slot, which: Which, view: &View<'_>) -> Block<'s, Pressed> {
     let typing = view.facts.may_load_keys();
     let read = flow.pass(slot).read(which, typing, view.mode.practice);
+    use faraday_organisms::KeyFn;
     Block::Pass(match slot {
-        Slot::Read => pass_model(read, |p| FlowPress::Own(Press::Pass(Slot::Read, p))),
-        Slot::Text => pass_model(read, |p| FlowPress::Own(Press::Pass(Slot::Text, p))),
-        Slot::Make => pass_model(read, |p| FlowPress::Own(Press::Pass(Slot::Make, p))),
+        Slot::Read => pass_model_keyed(
+            read,
+            |p| FlowPress::Own(Press::Pass(Slot::Read, p)),
+            KeyFn::new(|t| FlowPress::Own(Press::Key(Slot::Read, t))),
+        ),
+        Slot::Text => pass_model_keyed(
+            read,
+            |p| FlowPress::Own(Press::Pass(Slot::Text, p)),
+            KeyFn::new(|t| FlowPress::Own(Press::Key(Slot::Text, t))),
+        ),
+        Slot::Make => pass_model_keyed(
+            read,
+            |p| FlowPress::Own(Press::Pass(Slot::Make, p)),
+            KeyFn::new(|t| FlowPress::Own(Press::Key(Slot::Make, t))),
+        ),
     })
 }
 
@@ -108,12 +117,7 @@ fn open_button<'s>(
 
 impl Krux {
     /// The Read card: Files' codes, or the code held with its header and the passphrase asked.
-    fn read_card<'s>(
-        &'s self,
-        view: &View<'_>,
-        show: &Show<'s>,
-        s: &'static Strings,
-    ) -> Vec<Block<'s, Pressed>> {
+    fn read_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         let Some(read) = self.read.as_ref() else {
             let load = view.facts.may_load_keys();
             let rows = view
@@ -220,10 +224,6 @@ impl Krux {
                 ]));
             }
             Stage::Working => {
-                match faraday_present::busy(view.running, OPEN_JOB, show) {
-                    Some(bar) => blocks.push(Block::Busy(bar)),
-                    None => blocks.push(Block::Heading(Shown::plain(s.kef_working))),
-                }
                 blocks.push(Block::Buttons(vec![button(
                     self,
                     view,
@@ -274,28 +274,18 @@ impl Krux {
                 if read.retried {
                     blocks.push(Block::Heading(Shown::plain(s.kef_retried)));
                 }
-                blocks.push(Block::Buttons(vec![
-                    button(
-                        self,
-                        view,
-                        if read.eye.is_open() {
-                            s.krux_hide
-                        } else {
-                            s.krux_show
-                        },
-                        Style::Tonal,
-                        Press::Eye,
-                        read.eye.is_open(),
-                    ),
-                    button(
-                        self,
-                        view,
-                        s.kef_done,
-                        Style::Filled,
-                        Press::CancelRead,
-                        false,
-                    ),
-                ]));
+                blocks.push(Block::Buttons(vec![button(
+                    self,
+                    view,
+                    if read.eye.is_open() {
+                        s.krux_hide
+                    } else {
+                        s.krux_show
+                    },
+                    Style::Tonal,
+                    Press::Eye,
+                    read.eye.is_open(),
+                )]));
             }
         }
         blocks
@@ -303,27 +293,16 @@ impl Krux {
 
     /// The Make card: the passphrase twice, the options, and Make the code, which is not
     /// pressable until the session owner seals.
-    fn make_card<'s>(
-        &'s self,
-        view: &View<'_>,
-        show: &Show<'s>,
-        s: &'static Strings,
-    ) -> Vec<Block<'s, Pressed>> {
+    fn make_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         if self.making() {
-            return vec![
-                match faraday_present::busy(view.running, SEAL_JOB, show) {
-                    Some(bar) => Block::Busy(bar),
-                    None => Block::Heading(Shown::plain(s.kef_making)),
-                },
-                Block::Buttons(vec![button(
-                    self,
-                    view,
-                    s.kef_cancel,
-                    Style::Text,
-                    Press::CancelMake,
-                    false,
-                )]),
-            ];
+            return vec![Block::Buttons(vec![button(
+                self,
+                view,
+                s.kef_cancel,
+                Style::Text,
+                Press::CancelMake,
+                false,
+            )])];
         }
         let o = &self.options;
         let mut blocks = vec![
@@ -418,14 +397,6 @@ impl Krux {
         if let Some(said) = self.said {
             blocks.push(lost_filled(said, s));
         }
-        blocks.push(Block::Buttons(vec![button(
-            self,
-            view,
-            s.kef_form_make,
-            Style::Filled,
-            Press::Make,
-            false,
-        )]));
         blocks
     }
 }
@@ -556,6 +527,16 @@ impl Krux {
 impl ShowFlow for Krux {
     type Press = Press;
 
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Read if self.showing_code() => s.kef_done,
+            Step::Read | Step::Contents => s.flow_continue,
+            Step::Make => s.kef_form_make,
+            Step::Code => s.flow_done,
+        }
+    }
+
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
         let s = show.strings();
         Line::Fixed(match step {
@@ -582,9 +563,9 @@ impl ShowFlow for Krux {
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {
         let s = show.strings();
         Content(match self.at {
-            Step::Read => self.read_card(view, show, s),
+            Step::Read => self.read_card(view, s),
             Step::Contents => self.contents_card(view, s),
-            Step::Make => self.make_card(view, show, s),
+            Step::Make => self.make_card(view, s),
             Step::Code => self.code_card(view, s),
         })
     }

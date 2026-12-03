@@ -3,7 +3,7 @@
 
 use faraday_app_test::{TestView, test_compute};
 use faraday_kernel::session::{self, FileKind, FileView, HeldDigest};
-use faraday_kernel::{AtLock, Ctx, FileId, Notice, StepFlow, Ticket};
+use faraday_kernel::{AtLock, Ctx, FileId, StepFlow, Ticket};
 use faraday_organisms::content::Block;
 use faraday_ots::HashOp;
 use faraday_port::Text;
@@ -282,7 +282,7 @@ fn leaving_the_tool_ends_it() {
     let cx = v.ctx();
     let mut f = OtsCheck::new();
     all_three(&mut f, &cx, FILE);
-    let _ = f.notice(&Notice::Left, &cx);
+    let _ = faraday_app_test::left(&mut f, &cx);
     assert!(!f.begun() && f.at() == Step::Proof);
     all_three(&mut f, &cx, FILE);
     let _ = f.own(Own::Another, &cx);
@@ -423,7 +423,7 @@ fn an_answer_from_before_a_reset_is_dropped_by_a_newer_ask() {
         let old = f.waiting.begin();
         match reset {
             0 => drop(f.back()),
-            1 => drop(f.notice(&Notice::Left, &cx)),
+            1 => drop(faraday_app_test::left(&mut f, &cx)),
             _ => drop(f.own(Own::Another, &cx)),
         }
         let newer = f.waiting.begin();

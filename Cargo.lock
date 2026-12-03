@@ -457,7 +457,12 @@ checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
 name = "costs-lint"
-version = "0.0.0"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "cpubits"
@@ -1110,8 +1115,9 @@ dependencies = [
 
 [[package]]
 name = "faraday-crosscheck"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
+ "bitcoin",
  "faraday-bip",
  "faraday-codec",
  "faraday-core-wallet",
@@ -1127,6 +1133,7 @@ dependencies = [
  "faraday-sqlite",
  "faraday-text",
  "faraday-vault",
+ "serde_json",
 ]
 
 [[package]]
@@ -1141,6 +1148,7 @@ dependencies = [
  "hmac",
  "libc",
  "pbkdf2",
+ "serde_json",
  "sha2",
  "subtle",
  "zeroize",
@@ -1262,22 +1270,32 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-bip85",
+ "faraday-checks-area",
  "faraday-codex-shares",
+ "faraday-create",
  "faraday-device",
  "faraday-devices",
+ "faraday-files-area",
  "faraday-fixture-adapters",
  "faraday-home",
  "faraday-kernel",
  "faraday-key-making",
  "faraday-keygen",
  "faraday-keys-area",
+ "faraday-lightning",
+ "faraday-messages",
  "faraday-organisms",
+ "faraday-pass-field",
  "faraday-port",
  "faraday-power",
  "faraday-present",
+ "faraday-psbt",
  "faraday-runtime",
+ "faraday-seed-checks",
  "faraday-session",
  "faraday-settings",
+ "faraday-signing-area",
+ "faraday-stick-visit",
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",
@@ -1289,6 +1307,7 @@ dependencies = [
  "faraday-vault-list",
  "faraday-vault-unlock",
  "faraday-vaults",
+ "faraday-wallets",
  "faraday-wallets-area",
 ]
 
@@ -1312,6 +1331,7 @@ name = "faraday-dice"
 version = "0.0.0"
 dependencies = [
  "faraday-entropy",
+ "serde_json",
  "zeroize",
 ]
 
@@ -1690,17 +1710,40 @@ version = "0.0.0"
 name = "faraday-leaks"
 version = "0.0.0"
 dependencies = [
+ "faraday-add-key",
+ "faraday-addresses",
+ "faraday-app-test",
+ "faraday-bip85",
+ "faraday-convert",
  "faraday-demo-product",
  "faraday-device",
  "faraday-device-product",
+ "faraday-devices",
  "faraday-fixture-adapters",
+ "faraday-forms",
+ "faraday-home",
+ "faraday-kernel",
  "faraday-keys",
+ "faraday-keys-area",
  "faraday-leak-scan",
+ "faraday-lightning",
+ "faraday-pass-field",
+ "faraday-port",
+ "faraday-power",
+ "faraday-present",
  "faraday-runtime",
  "faraday-session",
  "faraday-settings",
  "faraday-starter-product",
+ "faraday-testkit",
+ "faraday-text",
+ "faraday-tools-area",
+ "faraday-vault-contents",
+ "faraday-vault-list",
+ "faraday-vault-unlock",
  "faraday-vaults",
+ "faraday-wallets-area",
+ "faraday-ways-in",
 ]
 
 [[package]]
@@ -2249,6 +2292,7 @@ dependencies = [
  "faraday-text",
  "faraday-ways-in",
  "faraday-word-grid",
+ "serde_json",
  "zeroize",
 ]
 
@@ -2339,6 +2383,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-text-field",
 ]
 
 [[package]]
@@ -2392,6 +2437,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",
+ "serde_json",
 ]
 
 [[package]]
@@ -2806,6 +2852,7 @@ dependencies = [
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
+ "faraday-forms",
  "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
@@ -3777,7 +3824,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "op-cost"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "faraday-bip",
  "faraday-codec",

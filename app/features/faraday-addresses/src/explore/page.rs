@@ -59,6 +59,7 @@ impl Addresses {
                     error,
                     press,
                 } => blocks.push(Block::Field(FieldModel {
+                    keys: faraday_organisms::KeyFn::root(),
                     edit: Some(*edit),
                     label: Some(Shown::plain(*label)),
                     text: Shown::secret(typed),

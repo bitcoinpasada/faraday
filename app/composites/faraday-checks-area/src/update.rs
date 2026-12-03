@@ -73,6 +73,7 @@ impl Feature for Checks {
                 }
             }
             Msg::Press(press) => press_on(state, press, cx),
+            Msg::Left => Self::notice(state, &Notice::Left, cx),
         }
     }
 
@@ -97,7 +98,7 @@ impl Feature for Checks {
             Msg::Press(Press::Check(Tool::CheckMessage)) if copy_signed(view) => {
                 Some(Refusal::CopySigned)
             }
-            Msg::SeedChecks(_) | Msg::SeedAsked(_) | Msg::Scanned(_) => None,
+            Msg::SeedChecks(_) | Msg::SeedAsked(_) | Msg::Scanned(_) | Msg::Left => None,
             // A press of the menu after it was put away is dropped, not refused.
             Msg::Press(_) => None,
         }
@@ -122,6 +123,8 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
         Press::Check(Tool::SeedCheck) => Effects::none().then(Msg::begin(false)),
         Press::Check(Tool::MultisigCheck) => Effects::none().then(Msg::begin(true)),
         Press::Check(tool) => Effects::none().out(Out::Go(tool)),
+        // The session answers a press on its pane's rows with nothing (04 §12.4).
+        Press::Session(_) => Effects::none(),
         Press::Backup => {
             state.set_menu(Menu::Up);
             Effects::none()

@@ -58,8 +58,6 @@ pub enum Press {
     Dial(u8),
     /// The kind of address, by its place in `Kind::ALL`.
     Script(u8),
-    /// Start searching.
-    Start,
     /// Stop searching.
     Stop,
     /// Show or hide the passphrase suffix of a find.
@@ -68,8 +66,6 @@ pub enum Press {
     Use,
     /// Start again on the same key.
     Another,
-    /// Leave the tool.
-    Done,
     /// The Key card's Add a key.
     AddKey,
     /// The Characters field's box: typing goes to it.

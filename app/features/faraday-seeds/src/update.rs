@@ -1,7 +1,7 @@
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    AddKey, AddRefusal, AddWallet, KeyInput, PassphraseThen, PassphrasedKey, PutOutbox,
+    AddKey, AddRefusal, AddWallet, Consent, KeyInput, PassphraseThen, PassphrasedKey, PutOutbox,
     WalletSource, WithPassphrase,
 };
 use faraday_kernel::{
@@ -196,6 +196,7 @@ fn taken(r: &faraday_keys::Refusal) -> Taken {
         | K::OtherBytes(_)
         | K::SigningUnavailable
         | K::Moving
+        | K::SelfTest
         | K::SecretNotHeld => Taken::Other,
     }
 }
@@ -749,7 +750,7 @@ fn typed_pass(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Effects::none()
         };
     }
-    let _ = pass::update(&mut s.pass, pass::Msg::Key(key, pass::By::Screen), cx);
+    let _ = pass::update(&mut s.pass, pass::Msg::Key(key, pass::By::Hardware), cx);
     match s.pass.last() {
         pass::Last::Enter => return press(state, Press::WithPass, cx),
         pass::Last::Refused(why) => {
@@ -1265,7 +1266,7 @@ pub(crate) fn sweep_sign(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         PutOutbox {
             name: Text::of("sweep-signed.psbt"),
             bytes: faraday_port::bytes::Bytes::new(bytes.clone()),
-            secret: false,
+            secret: Consent::none(),
         },
         false,
         |_, done| Msg::Put(done.is_ok()),
@@ -1275,7 +1276,7 @@ pub(crate) fn sweep_sign(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             PutOutbox {
                 name: Text::of("sweep-final.txn"),
                 bytes: faraday_port::bytes::Bytes::new(h.as_bytes().to_vec()),
-                secret: false,
+                secret: Consent::none(),
             },
             false,
             |_, done| Msg::Put(done.is_ok()),

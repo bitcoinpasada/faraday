@@ -105,7 +105,7 @@ pub(crate) fn effects(next: Next) -> Effects<Msg, Out> {
             faraday_kernel::session::PutOutbox {
                 name,
                 bytes,
-                secret: false,
+                secret: faraday_kernel::session::Consent::none(),
             },
             false,
             |_, result| Msg::Put(result),

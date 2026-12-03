@@ -6,9 +6,22 @@ use faraday_organisms::{Icon, Offered, Shown};
 use faraday_present::{Present, offer};
 use faraday_strings::Strings;
 use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, Section};
+use faraday_templates::panes::{Left, Narrow, Panes, Tile};
 use faraday_text::Text;
 
-use crate::{Model, Msg, Press, Refusal, SCROLL, State, Wallets, Ways};
+use crate::{Model, Msg, Press, Refusal, SCROLL, State, TILE_SCROLL, Wallets, Ways};
+
+/// The panes Wallets and a wallet's page declare: This session at the left, the page's tile at
+/// the right (`docs/HUB-LAYOUT.md` §1).
+fn panes() -> Panes {
+    Panes {
+        left: Left::Session,
+        tile: Tile::Card,
+        stacks: false,
+        narrow: Narrow::OneColumn,
+        tile_scroll: TILE_SCROLL,
+    }
+}
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -163,43 +176,42 @@ fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
 }
 
 /// The ways in this feature opens. Add a key and Make a new key belong to the keys area.
-/// A way in whose child is not built is drawn dimmed and takes no press.
+/// A way in whose child is not built is not drawn.
 fn ways<'s>(state: &State, built: Ways, view: &View<'s>, s: &'s Strings) -> Vec<Face<'s, Press>> {
-    let way = |on: bool, icon: Icon, name: &'static str, line: &'static str, press: Press| Face {
+    let way = |icon: Icon, name: &'static str, line: &'static str, press: Press| Face {
         mark: Mark::Beside(icon.into()),
         name: Shown::plain(name),
         line: Shown::plain(line),
         warn: false,
         tags: Vec::new(),
-        offered: if on {
-            gate(state, view, press)
-        } else {
-            Offered::No
-        },
+        offered: gate(state, view, press),
     };
-    vec![
-        way(
-            built.create,
+    let mut ways = Vec::new();
+    if built.create {
+        ways.push(way(
             Icon::Flag,
             s.start_make_a_new_wallet,
             s.start_create_line,
             Press::Make,
-        ),
-        way(
-            built.restore,
+        ));
+    }
+    if built.restore {
+        ways.push(way(
             Icon::Wallet,
             s.start_restore_an_existing,
             s.start_from_its_backups,
             Press::Restore,
-        ),
-        way(
-            built.spend_backup,
+        ));
+    }
+    if built.spend_backup {
+        ways.push(way(
             Icon::Sign,
             s.start_spend_backup,
             s.start_a_stick_words,
             Press::SpendBackup,
-        ),
-    ]
+        ));
+    }
+    ways
 }
 
 impl Present for Wallets {
@@ -254,22 +266,7 @@ pub fn page<'s>(
             }
         }
         Model {
-            page: MenuPageModel {
-                scroll: SCROLL,
-                row: None,
-                most_columns: usize::MAX,
-                fixed_columns: None,
-                bar_still: false,
-                panes: None,
-                sections,
-                above: None,
-                results: None,
-                details: None,
-                on_placed: None,
-                glide: None,
-                tile_scroll: None,
-                own: None,
-            },
+            page: MenuPageModel::new(SCROLL, usize::MAX, sections, panes()),
         }
     }
 }

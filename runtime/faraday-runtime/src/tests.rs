@@ -186,7 +186,8 @@ impl<P: Place> AtLock for ProbeState<P> {
             kept: false,
             typed: self.typed,
             session: false,
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
+            holds_idle_off: false,
         }
     }
 
@@ -1802,6 +1803,38 @@ fn key(runtime: &mut Runtime<Device>, key: port::event::Key, down: bool) {
     }));
 }
 
+/// Invariant: While the self-test has failed no key reaches the root, so no page behind the failed page moves or takes typing; with it passed the same keys do reach the root.
+/// Regression: A failed self-test left the root taking Escape, Back and typed characters for pages that are not drawn.
+/// Owner: runtime
+#[test]
+fn a_failed_self_test_gives_the_root_no_key() {
+    use port::event::{Input, Key};
+    let keys = [
+        Input::Back,
+        Input::Forward,
+        Input::Key(Key::Escape),
+        Input::Key(Key::Char('a')),
+        Input::Key(Key::Tab),
+        Input::Key(Key::Enter),
+    ];
+    let inputs = |read_only: Option<bool>| {
+        let mut runtime = Runtime::new(Device::new(), Arc::new(NoWake), Workers::Inline);
+        runtime.frame.skip = true;
+        let Event::Start(mut start) = start_event() else {
+            panic!("a start")
+        };
+        start.root_read_only = read_only;
+        runtime.event(Event::Start(start));
+        let before = ROOT_INPUTS.with(std::cell::Cell::get);
+        for input in &keys {
+            runtime.event(Event::Input(*input));
+        }
+        ROOT_INPUTS.with(std::cell::Cell::get) - before
+    };
+    assert_eq!(inputs(Some(false)), 0);
+    assert!(inputs(None) > 0);
+}
+
 /// Invariant: Enter or Space held down on a focused hold fills it over the hold's time and sends its press once at the end; a key let go early sends nothing, and a repeat of the key does not begin the fill again.
 /// Regression: A hold has no keyboard way; or a key repeat restarts the fill so it never completes; or the press is sent again at the key's lift.
 /// Owner: runtime
@@ -2044,6 +2077,7 @@ fn draw_typed_in_region(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
             focused: true,
             error: None,
             offered: faraday_atoms::Offered::Yes(Press(false)),
+            keys: faraday_atoms::KeyFn::root(),
         };
         faraday_atoms::field::draw(&model, ui, (10.0, 10.0, 150.0));
         400.0_f32
@@ -2074,6 +2108,54 @@ fn end_in_a_focused_typed_line_leaves_the_region_where_it_is() {
         region_state(&runtime).0 > 0.0,
         "and the page scrolls without one"
     );
+}
+
+/// A routed field drawn focused, of one line or of several (`lines`).
+fn draw_routed(ui: &mut Ui<'_, Press>, lines: bool) {
+    ui.set_page(PAGE);
+    let keys = faraday_atoms::KeyFn::new(|_| Press(true));
+    ui.press_box(10.0, 10.0, 150.0, 40.0, Press(false));
+    ui.fields.push(faraday_atoms::field::FieldAt {
+        action: Press(false),
+        first: 0,
+        edges: Vec::new(),
+        band: lines.then_some((10, 50)),
+        keys: keys.clone(),
+    });
+    ui.typing_here(Press(false), keys);
+}
+
+fn draw_one_line(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_routed(ui, false);
+}
+
+fn draw_lines(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_routed(ui, true);
+}
+
+/// Invariant: Up and Down go to the focused field only where it holds several lines; a one-line field leaves them to the page or the menu, and takes a character.
+/// Regression: The route sent Up and Down to any routed field, so a page with a one-line passphrase or path focused could not be moved by them.
+/// Owner: runtime
+#[test]
+fn up_and_down_reach_only_a_field_of_several_lines() {
+    use port::event::Key;
+    let mut runtime = drawing(draw_one_line);
+    at(&mut runtime, 1_000);
+    assert!(runtime.field_takes(Key::Char('a')), "the line takes typing");
+    for k in [Key::Up, Key::Down] {
+        assert!(
+            !runtime.field_takes(k),
+            "{k:?} goes on past a one-line field"
+        );
+    }
+    let mut runtime = drawing(draw_lines);
+    at(&mut runtime, 1_000);
+    for k in [Key::Up, Key::Down] {
+        assert!(
+            runtime.field_takes(k),
+            "{k:?} reaches a field of several lines"
+        );
+    }
 }
 
 /// Invariant: A wheel notch glides to its target over some frames and ends where a jump would have; with Reduce motion on it is the jump.

@@ -20,6 +20,7 @@ fn session_words(s: &'static Strings, why: &faraday_keys::Refusal) -> Text {
         R::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
         R::Duplicate(fp) => Text::fill(s.wallet_is_already_loaded, &[&Text::of(&fp.to_string())]),
         R::Moving => Text::of(s.wallet_moving),
+        R::SelfTest => Text::of(s.vault_load_after_selftest),
         R::Unconfirmed => Text::of(s.wallet_confirm_unconfirmed),
         other => other
             .file_text()
@@ -200,6 +201,7 @@ impl Vanity {
         let read = self.field.read(view.clock.now_ms);
         let edit = read.window_edit();
         let mut blocks = vec![Block::Field(FieldModel {
+            keys: faraday_organisms::KeyFn::root(),
             label: Some(Said::plain(s.vanity_characters)),
             text: Said::made(Text::of(read.window())),
             focused: true,
@@ -232,14 +234,6 @@ impl Vanity {
                 false,
             ));
         }
-        blocks.push(Block::Buttons(vec![self.button(
-            view,
-            Said::made(Text::fill(
-                s.vanity_search_prefix,
-                &[&Text::of(self.prefix())],
-            )),
-            Press::Start,
-        )]));
         blocks
     }
 
@@ -313,7 +307,6 @@ impl Vanity {
                 )),
             }
             buttons.push(self.button(view, Said::plain(s.vanity_another), Press::Another));
-            buttons.push(self.button(view, Said::plain(s.vanity_done), Press::Done));
             blocks.push(Block::Buttons(buttons));
             if let Some(why) = &self.failed {
                 blocks.push(fact(
@@ -375,14 +368,6 @@ impl Vanity {
                     false,
                 ));
             }
-            blocks.push(Block::Buttons(vec![self.button(
-                view,
-                Said::made(Text::fill(
-                    s.vanity_search_prefix,
-                    &[&Text::of(self.prefix())],
-                )),
-                Press::Start,
-            )]));
         }
         blocks
     }
@@ -390,6 +375,24 @@ impl Vanity {
 
 impl ShowFlow for Vanity {
     type Press = Press;
+
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Prefix => s.vanity_search,
+            Step::Search => s.vanity_done,
+            Step::Key | Step::Dial | Step::Script => s.flow_continue,
+        }
+    }
+
+    fn onward_text(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> Option<Text> {
+        (at == Step::Prefix).then(|| {
+            Text::fill(
+                show.strings().vanity_search_prefix,
+                &[&Text::of(self.prefix())],
+            )
+        })
+    }
 
     fn title(&self, st: Step, show: &Show<'_>) -> Line {
         let s = show.strings();

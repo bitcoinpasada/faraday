@@ -2,11 +2,11 @@ use faraday_bip::keys::{Network, ScriptType};
 use faraday_kernel::session::{KeepCheck, NotKept};
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice,
-    Public, ScanFor, SelfTest, StepFlow, Steps, Ticket, View, Width,
+    Onward, Public, ScanFor, SelfTest, StepFlow, Steps, Ticket, View, Width,
 };
 use faraday_keys::Keys;
 use faraday_pass_field as pass;
-use faraday_port::event::Key;
+use faraday_port::event::{Key, Typed};
 use faraday_port::values::Medium;
 use faraday_text::secret::SecretText;
 use faraday_ways_in as ways;
@@ -16,7 +16,7 @@ use crate::account::{Account, coin};
 use crate::flow::{Answer, Facts, Flow, Problem, Step, step};
 use crate::made::{self, Refused};
 use crate::path;
-use crate::{Out, Own, Page, Press, Said};
+use crate::{Field, Out, Own, Page, Press, Said};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -25,6 +25,23 @@ pub enum Refusal {
     Stick(bool),
     /// Keep this key before the self-test has passed.
     SelfTest,
+}
+
+impl Flow {
+    /// The press the open card's Continue makes: none where the card is one choice (a way in, a
+    /// passphrase or no passphrase, an account row). Both `onward` and `forward` read it.
+    fn onward_press(&self) -> Option<Press> {
+        if !self.begun {
+            return None;
+        }
+        match self.at() {
+            Step::Seed => self.typing.then_some(Press::Words),
+            Step::Passphrase if self.facts.is_some() => Some(Press::Done),
+            Step::Passphrase => self.adding.then_some(Press::UsePass),
+            Step::Account => self.path_open.then_some(Press::UsePath),
+            Step::Result => Some(Press::Done),
+        }
+    }
 }
 
 /// What the key store is told when a stick is in the way: the medium's noun in its line, as
@@ -45,6 +62,7 @@ impl StepFlow for Flow {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<Step> {
         let last = self.last();
@@ -96,9 +114,21 @@ impl StepFlow for Flow {
         (Flow::idle(fresh_keys(&cx.view)), FlowFx::<Flow>::none())
     }
 
-    /// Nothing draws Forward: each card has its own buttons.
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Flow>, Refusal> {
-        Ok(FlowFx::<Flow>::none())
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        match self.onward_press() {
+            None => Onward::Hidden,
+            Some(p) => Onward::of(self.refuses(&Own::Press(p), view)),
+        }
+    }
+
+    fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Flow>, Refusal> {
+        let Some(p) = self.onward_press() else {
+            return Ok(FlowFx::<Flow>::none());
+        };
+        if let Some(why) = self.refuses(&Own::Press(p.clone()), &cx.view) {
+            return Err(why);
+        }
+        Ok(press(self, p, cx))
     }
 
     /// The card before: the later cards are dropped, as a press on its row always did. Back from
@@ -136,7 +166,7 @@ impl StepFlow for Flow {
             Own::Begin { for_check, on_keys } => begin(self, for_check, on_keys, cx),
             Own::OpenFile { words, on_keys } => open_file(self, words, on_keys, cx),
             Own::Scanned { words, passphrase } => scanned(self, &words, &passphrase, cx),
-            Own::Key(key) => typed(self, key, cx),
+            Own::Key(field, key) => typed(self, field, key, cx),
             Own::Press(p) => press(self, p, cx),
             Own::Kept { ticket, done } => kept(self, ticket, done, cx),
         }
@@ -144,8 +174,6 @@ impl StepFlow for Flow {
 
     fn notice(&mut self, notice: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Flow> {
         match notice {
-            // The page is gone: the words, the passphrase and the key go.
-            Notice::Left => self.end(),
             // A stick arriving: the words typed and the passphrase go, and a card that waited for
             // them goes back to the Seed card.
             Notice::Facts(FactsChanged::Sticks) => {
@@ -161,7 +189,7 @@ impl StepFlow for Flow {
                     }
                 }
             }
-            Notice::Hide => {}
+            Notice::Hide | Notice::Left => {}
             Notice::Facts(
                 FactsChanged::Display
                 | FactsChanged::Cameras
@@ -173,6 +201,11 @@ impl StepFlow for Flow {
             | Notice::LockStopped => {}
         }
         FlowFx::<Flow>::none()
+    }
+
+    /// The page is gone: the words, the passphrase and the key go.
+    fn left(&mut self) {
+        self.end();
     }
 
     fn refuses(&self, msg: &Own, view: &View<'_>) -> Option<Refusal> {
@@ -197,7 +230,7 @@ impl StepFlow for Flow {
             }
             Own::Press(Press::Keep) if !view.facts.may_load_keys() => Some(Refusal::Stick(card)),
             Own::Press(_)
-            | Own::Key(_)
+            | Own::Key(..)
             | Own::Begin { .. }
             | Own::Scanned { .. }
             | Own::Kept { .. } => None,
@@ -575,6 +608,9 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
             f.problem = None;
         }
         Press::PathField => f.path_focus = true,
+        // The grid is focused by its own caret; the press has nothing more to do.
+        Press::WordsField => {}
+        Press::Key(field, t) => return typed(f, field, t, cx),
         Press::Script(i) => {
             if let Some(&t) = ScriptType::ALL.get(usize::from(i)) {
                 f.script = t;
@@ -649,18 +685,19 @@ fn kept(f: &mut Flow, ticket: Ticket, done: Result<KeyId, NotKept>, cx: &Ctx<'_>
     }
 }
 
-/// A key typed goes to the field the open card shows: the word grid, the passphrase pair or the
-/// path.
-fn typed(f: &mut Flow, key: Key, cx: &Ctx<'_>) -> FlowFx<Flow> {
+/// A key typed goes to the field it was typed in, while the open card shows that field: the word
+/// grid, the passphrase pair or the path.
+fn typed(f: &mut Flow, field: Field, typed: Typed, cx: &Ctx<'_>) -> FlowFx<Flow> {
+    let key = typed.key;
     if !f.begun {
         return FlowFx::<Flow>::none();
     }
-    match f.open {
-        step::SEED if f.typing => {
+    match field {
+        Field::Words if f.open == step::SEED && f.typing => {
             let _ = grid::update(f.ways.grid_mut(), grid::Msg::Key(key, false), cx);
         }
-        step::PASSPHRASE if f.adding => {
-            let _ = pass::update(&mut f.pass, pass::Msg::Key(key, pass::By::Screen), cx);
+        Field::Pass if f.open == step::PASSPHRASE && f.adding => {
+            let _ = pass::update(&mut f.pass, pass::Msg::Key(key, typed.by.into()), cx);
             match f.pass.last() {
                 pass::Last::Enter => return press(f, Press::UsePass, cx),
                 pass::Last::Typed => f.problem = None,
@@ -670,7 +707,7 @@ fn typed(f: &mut Flow, key: Key, cx: &Ctx<'_>) -> FlowFx<Flow> {
                 | pass::Last::Ignored => {}
             }
         }
-        step::ACCOUNT if f.path_open && f.path_focus => match key {
+        Field::Path if f.open == step::ACCOUNT && f.path_open && f.path_focus => match key {
             Key::Enter => return press(f, Press::UsePath, cx),
             Key::Escape => f.path_focus = false,
             Key::Backspace => {

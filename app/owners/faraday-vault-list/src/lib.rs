@@ -52,4 +52,9 @@ pub(crate) const SCROLL: Anchor = Anchor {
     scope: "vaults.Vaults",
     n: 1,
 };
-pub const ANCHORS: &[Anchor] = &[];
+/// The hold that makes a vault with a key file drawn for it.
+pub const CREATE_HOLD: Anchor = Anchor {
+    scope: "vaults.CreateHold",
+    n: 2,
+};
+pub const ANCHORS: &[Anchor] = &[CREATE_HOLD];

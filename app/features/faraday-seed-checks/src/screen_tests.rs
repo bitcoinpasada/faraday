@@ -5,14 +5,14 @@ use faraday_app_test::{TestView, seen};
 use faraday_kernel::{Feature, ScanFor, route};
 use faraday_organisms::content::Block;
 use faraday_organisms::{Offered, WordGridModel};
-use faraday_port::event::Key;
+use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_present::ShowFlow;
 use faraday_strings::EN;
 use faraday_text::secret::SecretText;
 
 use crate::flow::step;
 use crate::tests::{Begun, blank};
-use crate::{Msg, Out, Own, SeedChecks, State, Step};
+use crate::{Field, Msg, Out, Own, SeedChecks, State, Step};
 use faraday_present::PressOf;
 
 const ABOUT: &str =
@@ -114,17 +114,23 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
                 _ => {}
             }
         }
+        // The container's Continue stands last, as it does on the screen.
+        if let Some(b) = faraday_present::onward_button(state.inner(), view, show) {
+            d.controls.push((b.label.as_str().to_owned(), b.offered));
+        }
         d
     })
 }
 
 /// Presses what the screen labels `label`; false where it is dimmed or not offered.
-fn tap(state: &mut State, view: &TestView, label: &str) -> bool {
+pub(crate) fn tap(state: &mut State, view: &TestView, label: &str) -> bool {
     let found = drawn(state, view)
         .controls
         .into_iter()
-        .find(|(l, _)| l == label)
-        .unwrap_or_else(|| panic!("no control {label} on the screen"));
+        .find(|(l, _)| l == label);
+    let Some(found) = found else {
+        panic!("no control {label} on the screen");
+    };
     match found.1 {
         Offered::Yes(p) => {
             let _ = seen(route::<SeedChecks>(state, Msg::from(p), &view.ctx()));
@@ -149,7 +155,13 @@ fn type_in(state: &mut State, text: &str, view: &TestView) {
     for c in text.chars() {
         let _ = seen(<SeedChecks as Feature>::update(
             state,
-            Msg::Own(Own::Key(Key::Char(c))),
+            Msg::Own(Own::Key(
+                Field::Words,
+                Typed {
+                    key: Key::Char(c),
+                    by: KeyBy::Hardware,
+                },
+            )),
             &view.ctx(),
         ));
     }
@@ -527,4 +539,52 @@ fn a_stick_refusal_from_the_key_store_names_the_stick() {
         d.headings
     );
     assert!(d.headings.iter().all(|h| !h.contains("  ")));
+}
+
+/// Invariant: Pressing Check my seed's Account rows for BIP-48 and BIP-44 on the published test phrase shows the cosigner key at 48h/0h/0h/2h and the BIP-44 first change address that Bitcoin Core derives from the same phrase (`tools/vectors/seed-check`).
+/// Regression: The screen shows a Multisig key at another path, or a change address from the receive chain or another account, so a person compares a wallet against a key Core does not give.
+/// Owner: app
+#[test]
+fn the_result_shows_the_bip48_key_and_bip44_change_address_core_derives() {
+    let core: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tools/vectors/seed-check/vectors.json"
+    ))
+    .expect("json");
+    let text = |a: &str, k: &str| core[a][k].as_str().expect(k).to_owned();
+    let view = TestView::device();
+    for (label, bip, origin, change) in [
+        (EN.catalog_multisig, "bip48", "origin", false),
+        (EN.explore_legacy, "bip44", "origin", true),
+    ] {
+        let mut s = begun(&view, false);
+        assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+        type_in(&mut s, &text_of(&core), &view);
+        assert!(tap(&mut s, &view, EN.seed_check_continue));
+        assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
+        assert!(tap(&mut s, &view, label));
+        // The Result spells a key by its SLIP-132 prefix; the plain xpub is one press away.
+        if drawn(&s, &view).controls.iter().any(|(l, _)| l == "xpub") {
+            assert!(tap(&mut s, &view, "xpub"));
+        }
+        let d = drawn(&s, &view);
+        assert_eq!(
+            fact(&d, EN.seed_check_xpub),
+            Some(text(bip, "xpub").as_str())
+        );
+        assert_eq!(
+            fact(&d, EN.seed_check_path),
+            Some(format!("m/{}", text(bip, origin)).as_str()),
+            "{label}"
+        );
+        if change {
+            assert_eq!(
+                fact(&d, EN.seed_check_change_address),
+                Some(text(bip, "change").as_str())
+            );
+        }
+    }
+}
+
+fn text_of(core: &serde_json::Value) -> String {
+    core["phrase"].as_str().expect("phrase").to_owned()
 }

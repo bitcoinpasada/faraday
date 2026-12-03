@@ -2,8 +2,8 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{NotSigned, Sign, SignRefusal, WaitingItem};
 use faraday_kernel::vaults::{NoteAmounts, SignedAmounts};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Public, StepFlow,
-    Steps, Ticket, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Onward, Public,
+    StepFlow, Steps, Ticket, View, Width,
 };
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -19,6 +19,9 @@ use crate::state::Pending;
 use crate::work::Work;
 use crate::{Out, Own, Press, Spend};
 
+/// What Cancel in Spend loses.
+const SPEND: Loss = Loss::new("spend.spend", |s| s.flow_loss_spend);
+
 pub use crate::kind::Step;
 
 /// Why a step or a message is refused.
@@ -26,6 +29,8 @@ pub use crate::kind::Step;
 pub enum Refusal {
     /// No spend is open.
     NoSpend,
+    /// Review's Continue stops: the reason Review gives.
+    Stopped(crate::review::Stop),
 }
 
 /// The value an answered step shows in Your choices.
@@ -38,6 +43,7 @@ impl StepFlow for Spend {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[faraday_kernel::JobKind("session.sign")];
 
     fn steps(&self) -> Steps<Step> {
         match &self.open {
@@ -96,7 +102,7 @@ impl StepFlow for Spend {
 
     fn cancel(&self) -> CancelOffer {
         if self.open.is_some() {
-            CancelOffer::Ask(Loss("spend.Spend"))
+            CancelOffer::Ask(SPEND)
         } else {
             CancelOffer::Now
         }
@@ -110,9 +116,43 @@ impl StepFlow for Spend {
         (Spend::new(), FlowFx::<Spend>::none())
     }
 
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        let Some(o) = self.open.as_ref() else {
+            return Onward::Hidden;
+        };
+        // The register sheet's own press goes on; no Continue stands under it.
+        if o.work.register.is_some() {
+            return Onward::Hidden;
+        }
+        match self.at() {
+            // What `forward` would refuse with: Review's stop.
+            Step::Transaction => Onward::of(
+                crate::review::review_stop(&o.work.inspection, &o.work.held).map(Refusal::Stopped),
+            ),
+            // Signing and finishing press their own acts (Sign here, the files out).
+            Step::Sign | Step::Finish => Onward::Hidden,
+            Step::Wallet
+            | Step::Check
+            | Step::Txid
+            | Step::Signers
+            | Step::Collect
+            | Step::Path
+            | Step::Nonces => Onward::Ready,
+        }
+    }
+
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Spend>, Refusal> {
         let at = self.at();
         let o = self.open.as_mut().ok_or(Refusal::NoSpend)?;
+        if o.work.register.is_some() {
+            return Ok(FlowFx::<Spend>::none());
+        }
+        let stop = (at == Step::Transaction)
+            .then(|| crate::review::review_stop(&o.work.inspection, &o.work.held))
+            .flatten();
+        if let Some(stop) = stop {
+            return Err(Refusal::Stopped(stop));
+        }
         o.work.continue_step(at);
         Ok(FlowFx::<Spend>::none())
     }
@@ -150,6 +190,10 @@ impl StepFlow for Spend {
         }
         FlowFx::<Spend>::none()
     }
+
+    /// The page is left: the spend stays, a flow in progress, with its MuSig2 round (its nonces
+    /// are never made again and are no typed text); the flow holds no typed field.
+    fn left(&mut self) {}
 
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Refusal> {
         match m {

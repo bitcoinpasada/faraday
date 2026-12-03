@@ -55,6 +55,7 @@ pub struct Fixtures {
     settings: Option<Text>,
     ended: bool,
     size: Option<(u16, u16, u16)>,
+    root_writable: bool,
 }
 
 impl Fixtures {
@@ -117,6 +118,7 @@ impl Fixtures {
             settings: None,
             ended: false,
             size: None,
+            root_writable: false,
         }
     }
 
@@ -124,6 +126,12 @@ impl Fixtures {
     /// product's own. Set before the first `poll`.
     pub fn display_of(&mut self, width: u16, height: u16, dpi: u16) {
         self.size = Some((width, height, dpi));
+    }
+
+    /// The root file system is mounted writable: the self-test the run makes at its start
+    /// fails, as it does on a device whose root can be written. Set before the first `poll`.
+    pub fn root_writable(&mut self) {
+        self.root_writable = true;
     }
 
     /// What the next start gives back as `carried`, as if a lock had kept it: a journey that needs
@@ -239,7 +247,11 @@ impl Fixtures {
             carried: self.kept.take(),
             settings: self.settings.clone(),
             scheme: None,
-            root_read_only: device.then_some(true),
+            root_read_only: if self.root_writable {
+                Some(false)
+            } else {
+                device.then_some(true)
+            },
         })
     }
 

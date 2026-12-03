@@ -143,6 +143,35 @@ reads = [
 act = "the Starter is built again"
 
 [[rule]]
+id = "repo.security-scope"
+title = "CLAUDE.md's Security scope and SECURITY-MODEL's \"What this does not defend against\" say the same"
+source = ["CLAUDE.md"]
+when = ["docs/SECURITY-MODEL.md"]
+lines = '^[+-]- '
+kind = "pair"
+with = ["CLAUDE.md"]
+misses = "a change to the scope written only in one of the two"
+
+[[rule]]
+id = "repo.kernel-patches"
+title = "a kernel patch of Faraday's own added, changed or dropped is in docs/KERNEL-PATCHES.md, with what it does, why, where it is from, its trade-off and when it can go"
+source = ["docs/decisions/F221.md", "docs/decisions/F205.md"]
+when = ["build/image/boards/*/linux-patches/*.patch"]
+kind = "pair"
+with = ["docs/KERNEL-PATCHES.md"]
+misses = "a patch whose entry no longer says what it does"
+
+[[rule]]
+id = "repo.developing"
+title = "a recipe, prerequisite or output path changed is changed in docs/DEVELOPING.md"
+source = ["CLAUDE.md"]
+when = ["justfile", "build/build.just"]
+lines = '^[+-]( {4}[^\s#]|[a-z][A-Za-z0-9_-]*( [^:]*)?:( |$))'
+kind = "pair"
+with = ["docs/DEVELOPING.md"]
+misses = "a recipe changed whose text DEVELOPING.md does not show"
+
+[[rule]]
 id = "docs.no-silent-delete"
 title = "a decision or a docs/*.md document is moved to docs/history/, never deleted"
 source = ["CLAUDE.md"]
@@ -152,14 +181,85 @@ kind = "forbid"
 with = ["docs/history/decisions/{f}.md", "docs/history/{f}.md", "docs/history/spec/{f}.md"]
 
 [[rule]]
+id = "docs.readme-index"
+title = "a document added, deleted or changed in Kind has its line in docs/README.md"
+source = ["docs/README.md"]
+when = ["docs/*.md", "!docs/README.md"]
+lines = '^[+-]\*\*Kind:\*\*'
+kind = "pair"
+with = ["docs/README.md"]
+
+[[rule]]
+id = "keys.new-reveal"
+title = "a new reveal is listed in KEYS.md and AUDIT.md and has a leak flow in the leak tests' reveals.rs or a line in GAPS of tools/lint-leak-reveals.py"
+source = ["docs/KEYS.md §2"]
+when = ["core/faraday-keys/src/session.rs"]
+lines = '^\+ {4}[A-Z][A-Za-z0-9]*(\(.*\))?,'
+kind = "pair"
+with = ["tools/faraday-leaks/tests/leaks/reveals.rs", "tools/lint-leak-reveals.py"]
+with_each = ["docs/KEYS.md", "docs/AUDIT.md"]
+
+[[rule]]
+id = "keys.forms-registry"
+title = "a change to the key forms registry is in docs/KEY-FORMS.md"
+source = ["CLAUDE.md", "docs/KEY-FORMS.md"]
+when = ["core/faraday-forms/src/lib.rs"]
+kind = "pair"
+with = ["docs/KEY-FORMS.md"]
+
+[[rule]]
 id = "structure.ratchet-raised"
-title = "a ratchet count raised is the owner's decision, recorded in a decision that names the raised file or token"
+title = "a ratchet count or ceiling raised (touch targets, tokens, crypto, the K8 and K9 ceilings) is the owner's decision, recorded in a decision that names the raised file, token or crate"
 source = ["CLAUDE.md"]
-when = ["tools/touch-targets.counts"]
+when = [
+  "tools/touch-targets.counts", "tools/lint-tokens.counts", "tools/lint-crypto.counts",
+  "tools/lint-layers-k8.json", "tools/lint-layers-k9.json",
+]
 rises = true
 names_raised = true
 kind = "pair"
 with = ["docs/decisions/F{n}.md"]
+misses = "a K8 ceiling is named by its rule letter, which any decision's text may contain"
+
+[[rule]]
+id = "design.new-component"
+title = "a new component is in DESIGN.md §4"
+source = ["docs/DESIGN.md"]
+when = [
+  "kit/faraday-atoms/src/*.rs", "kit/faraday-molecules/src/*.rs", "kit/faraday-organisms/src/*.rs",
+  "!kit/*/src/lib.rs",
+]
+on = ["add"]
+kind = "pair"
+with = ["docs/DESIGN.md"]
+
+[[rule]]
+id = "design.new-screen"
+title = "a new page (a Feature impl) or Sheet is in DESIGN.md §5"
+source = ["docs/DESIGN.md"]
+when = ["app/**/*.rs"]
+lines = '^\+(pub enum Sheet\b|impl Feature for )'
+kind = "pair"
+with_each = ["docs/DESIGN.md"]
+
+[[rule]]
+id = "design.flow-row"
+title = "a new step flow has its row in the table of docs/FLOW-CONTAINER.md §8"
+source = ["docs/FLOW-CONTAINER.md"]
+when = ["app/**/*.rs"]
+lines = '^\+impl (\w+::)*StepFlow for '
+kind = "pair"
+with = ["docs/FLOW-CONTAINER.md"]
+misses = "a flow renamed or moved shows as new; a flow's row changed with no new flow is not asked for"
+
+[[rule]]
+id = "design.menu-page"
+title = "a change to the menu page template is in docs/MENU-PAGE.md (a new menu page is a row in its §8)"
+source = ["docs/MENU-PAGE.md"]
+when = ["kit/faraday-templates/src/menu_page.rs"]
+kind = "pair"
+with = ["docs/MENU-PAGE.md"]
+misses = "a new menu page declared on the template changes its own file, not menu_page.rs, and is not matched"
 
 [[rule]]
 id = "deps.page"

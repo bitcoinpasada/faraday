@@ -89,6 +89,7 @@ impl faraday_present::Page for Addresses {
         let mut blocks = vec![
             Block::Heading(Shown::plain(wd.title)),
             Block::Field(FieldModel {
+                keys: faraday_organisms::KeyFn::root(),
                 edit: Some(m.edit),
                 label: Some(Shown::plain(wd.field)),
                 text: Shown::secret(m.typed),

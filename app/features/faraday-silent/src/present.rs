@@ -38,6 +38,7 @@ fn refusal_words(s: &'static Strings, why: &faraday_keys::Refusal) -> Text {
         R::AccountUnchosen => Text::of(s.wallet_account_unchosen),
         R::MuSigOneSeed => Text::of(s.wallet_musig_one_seed),
         R::Moving => Text::of(s.wallet_moving),
+        R::SelfTest => Text::of(s.vault_load_after_selftest),
         R::NameTaken(_)
         | R::NoSuchFile
         | R::OtherBytes(_)
@@ -360,6 +361,13 @@ impl Silent {
 
 impl ShowFlow for Silent {
     type Press = Press;
+
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        match at {
+            Step::Check => show.strings().flow_done,
+            Step::Key | Step::Address | Step::ScanKey => show.strings().flow_continue,
+        }
+    }
 
     fn title(&self, s: Step, show: &Show<'_>) -> Line {
         let w = show.strings();

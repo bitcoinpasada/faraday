@@ -1,6 +1,7 @@
 //! My seed makes my wallet: the Seed, Passphrase, Account and Result cards, the refusals a stick
 //! makes, the cards a step back drops, and what a lock leaves. The published vectors are
-//! `tools/vectors/addresses`.
+//! `tools/vectors/addresses` and, for Bitcoin Core's BIP-44 account, `tools/vectors/seed-check`
+//! (all of Core's rows are read in core/faraday-bip/tests/all/core_accounts.rs).
 
 use faraday_app_test::{TestView, seen};
 use faraday_bip::keys::Network;
@@ -8,16 +9,18 @@ use faraday_kernel::{
     AtLock, Carried, Ending, FactsChanged, Feature, FlowMsg, FlowRefusal, Notice,
 };
 use faraday_pass_field as pass;
-use faraday_port::event::Key;
+use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_text::secret::SecretText;
 
 use crate::account::Account;
+use crate::screen_tests::tap;
+use faraday_strings::EN;
 
 type Done = Result<faraday_kernel::KeyId, faraday_kernel::session::NotKept>;
 use crate::flow::Flow;
 use crate::flow::{Problem, step};
 use crate::path::PathError;
-use crate::{Msg, Out, Own, Press, Refusal, SeedChecks, State, Step};
+use crate::{Field, Msg, Out, Own, Press, Refusal, SeedChecks, State, Step};
 
 /// BIP-84's published account 0 of the test seed: its zpub and the first receive and change
 /// addresses (`tools/vectors/addresses`).
@@ -53,7 +56,17 @@ fn press(state: &mut State, p: Press, v: &TestView) {
 
 fn type_in(state: &mut State, text: &str, v: &TestView) {
     for c in text.chars() {
-        send(state, Msg::Own(Own::Key(Key::Char(c))), v);
+        send(
+            state,
+            Msg::Own(Own::Key(
+                Field::Path,
+                Typed {
+                    key: Key::Char(c),
+                    by: KeyBy::Hardware,
+                },
+            )),
+            v,
+        );
     }
 }
 
@@ -74,14 +87,14 @@ fn opened(v: &TestView) -> State {
 /// A flow read with no passphrase (the Account card is open).
 fn read_plain(v: &TestView) -> State {
     let mut s = opened(v);
-    press(&mut s, Press::NoPass, v);
+    assert!(tap(&mut s, v, EN.seed_check_no_passphrase));
     s
 }
 
 /// A flow at the Result of `account`.
 fn resulted(v: &TestView, account: Account) -> State {
     let mut s = read_plain(v);
-    press(&mut s, Press::Pick(account), v);
+    assert!(tap(&mut s, v, account.name()));
     s
 }
 
@@ -112,12 +125,19 @@ fn the_published_bip84_account_gives_its_xpub_and_addresses() {
 /// Owner: app
 #[test]
 fn each_published_account_gives_its_standard_xpub_and_first_receive_address() {
+    // BIP-44's row is what Bitcoin Core derives, read from its vector file.
+    let core: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tools/vectors/seed-check/vectors.json"
+    ))
+    .expect("json");
+    let bip44 = |k: &str| core["bip44"][k].as_str().expect(k).to_owned();
+    let (legacy_xpub, legacy_receive) = (bip44("xpub"), bip44("receive"));
     let cases = [
         (
             Network::Mainnet,
             Account::Legacy,
-            "xpub6BosfCnifzxcFwrSzQiqu2DBVTshkCXacvNsWGYJVVhhawA7d4R5WSWGFNbi8Aw6ZRc1brxMyWMzG3DSSSSoekkudhUd9yLb6qx39T9nMdj",
-            "1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA",
+            legacy_xpub.as_str(),
+            legacy_receive.as_str(),
         ),
         (
             Network::Testnet,
@@ -181,7 +201,17 @@ fn a_stick_in_the_way_refuses_the_secret_entries() {
     let use_pass = Msg::Own(Own::Press(Press::UsePass));
     assert!(<SeedChecks as Feature>::refuses(&s, &use_pass, &stick.ctx().view).is_none());
     press(&mut s, Press::AddPass, &none);
-    send(&mut s, Msg::Own(Own::Key(Key::Char('x'))), &none);
+    send(
+        &mut s,
+        Msg::Own(Own::Key(
+            Field::Pass,
+            Typed {
+                key: Key::Char('x'),
+                by: KeyBy::Hardware,
+            },
+        )),
+        &none,
+    );
     assert!(matches!(
         <SeedChecks as Feature>::refuses(&s, &use_pass, &stick.ctx().view),
         Some(FlowRefusal::Own(Refusal::Stick(_)))
@@ -206,7 +236,17 @@ fn a_stick_arriving_clears_the_words_and_passphrase() {
     let stick = TestView::device().with_stick_attached();
     let mut s = opened(&none);
     press(&mut s, Press::AddPass, &none);
-    send(&mut s, Msg::Own(Own::Key(Key::Char('x'))), &none);
+    send(
+        &mut s,
+        Msg::Own(Own::Key(
+            Field::Pass,
+            Typed {
+                key: Key::Char('x'),
+                by: KeyBy::Hardware,
+            },
+        )),
+        &none,
+    );
     assert!(s.holds().typed);
     let _ = seen(<SeedChecks as Feature>::notice(
         &mut s,
@@ -245,7 +285,17 @@ fn a_lock_leaves_no_words_passphrase_or_key() {
     let v = TestView::device();
     let mut s = opened(&v);
     press(&mut s, Press::AddPass, &v);
-    send(&mut s, Msg::Own(Own::Key(Key::Char('x'))), &v);
+    send(
+        &mut s,
+        Msg::Own(Own::Key(
+            Field::Pass,
+            Typed {
+                key: Key::Char('x'),
+                by: KeyBy::Hardware,
+            },
+        )),
+        &v,
+    );
     assert!(s.holds().typed);
     s.at_lock();
     assert!(!s.holds().typed);
@@ -351,7 +401,17 @@ fn leaving_the_page_drops_words_passphrase_and_key() {
     let v = TestView::device();
     let mut s = opened(&v);
     press(&mut s, Press::Type, &v);
-    send(&mut s, Msg::Own(Own::Key(Key::Char('a'))), &v);
+    send(
+        &mut s,
+        Msg::Own(Own::Key(
+            Field::Words,
+            Typed {
+                key: Key::Char('a'),
+                by: KeyBy::Hardware,
+            },
+        )),
+        &v,
+    );
     assert!(s.holds().typed);
     let _ = seen(<SeedChecks as Feature>::notice(
         &mut s,

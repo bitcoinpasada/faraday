@@ -1,7 +1,6 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Line, Refused, Show, View, Worded, wired};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::nav::{Raise, SearchBarModel, WaysModel};
-use faraday_organisms::session_pane::SessionPaneModel;
 use faraday_organisms::{ButtonModel, Icon, Offered, Shown, Style};
 use faraday_present::{Present, offer};
 use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, Section};
@@ -12,7 +11,7 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::lead::{Lead, jobs, make, pick, small_panel};
-use crate::{Home, Model, Msg, Place, Press, Refusal, SCROLL, State};
+use crate::{Home, Model, Msg, Place, Press, Refusal, SCROLL, State, TILE_SCROLL};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
@@ -61,32 +60,21 @@ impl Present for Home {
             (None, Vec::new())
         };
         Model {
-            page: MenuPageModel {
-                scroll: SCROLL,
-                row,
-                most_columns: 2,
-                fixed_columns: None,
-                bar_still: false,
-                panes: Some(Panes {
-                    left: Left::Session(SessionPaneModel::empty(
-                        Shown::plain(s.home_box_heading),
-                        Shown::plain(s.session_nothing_loaded),
-                        false,
-                    )),
+            page: MenuPageModel::new(
+                SCROLL,
+                2,
+                sections,
+                Panes {
+                    left: Left::Session,
                     tile: Tile::Fill,
                     // The stacked arm is not built.
                     stacks: false,
                     narrow: Narrow::OneColumn,
-                }),
-                sections,
-                above,
-                results: None,
-                details: None,
-                on_placed: None,
-                glide: None,
-                tile_scroll: None,
-                own: None,
-            },
+                    tile_scroll: TILE_SCROLL,
+                },
+            )
+            .with_row(row)
+            .with_above(above),
         }
     }
 }
@@ -102,7 +90,7 @@ fn ways<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> WaysModel<'s, Pre
         icon: Some(icon),
     };
     WaysModel {
-        pills: vec![
+        pills: [
             button(Icon::Flag, s.home_ways_new_short, Press::Make, Style::Tonal),
             button(
                 Icon::Wallet,
@@ -110,13 +98,18 @@ fn ways<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> WaysModel<'s, Pre
                 Press::Restore,
                 Style::Tonal,
             ),
+        ]
+        .into_iter()
+        // A way whose page is not wired is not drawn (`faraday_kernel::wired`).
+        .chain(wired::SPEND_BACKUP.then(|| {
             button(
                 Icon::Sign,
                 s.home_ways_spend_short,
                 Press::SpendBackup,
                 Style::Tonal,
-            ),
-        ],
+            )
+        }))
+        .collect(),
         start: ButtonModel {
             label: Shown::plain(s.home_ways_start),
             style: Style::Filled,

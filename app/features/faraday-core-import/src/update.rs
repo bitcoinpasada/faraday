@@ -3,8 +3,8 @@ use faraday_core_wallet::{Passphrase, read_file};
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{AddRefusal, AddWallet, FileKind, TakeFile, WalletSource};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Job, JobKind, Notice, Public,
-    StepFlow, Steps, Ticket, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Job, JobKind, Notice, Onward,
+    Public, StepFlow, Steps, Ticket, View, Width,
 };
 use faraday_pass_field as pass;
 use faraday_port::Text;
@@ -374,6 +374,7 @@ impl StepFlow for CoreImport {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[faraday_kernel::JobKind("core_import.read")];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -415,6 +416,14 @@ impl StepFlow for CoreImport {
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (CoreImport, FlowFx<CoreImport>) {
         (CoreImport::new(), FlowFx::<CoreImport>::none())
+    }
+
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        match self.at {
+            Step::File => Onward::of(self.blocked(view)),
+            Step::Result if self.wallet().is_some() => Onward::Ready,
+            Step::Result => Onward::Hidden,
+        }
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<CoreImport>, Refusal> {
@@ -460,17 +469,24 @@ impl StepFlow for CoreImport {
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<CoreImport> {
         match n {
-            // The page is gone: the file chosen, the passphrase and the read go (`main`'s `tidy`).
-            Notice::Left => self.tidy(),
             // A stick arriving: the passphrase field loses what was typed.
             Notice::Facts(faraday_kernel::FactsChanged::Sticks) => {
                 if stick(&cx.view) {
                     let _ = pass::update(&mut self.pass, pass::Msg::Clear, cx);
                 }
             }
-            Notice::Hide | Notice::Facts(_) | Notice::Shared(_) | Notice::LockStopped => {}
+            Notice::Left
+            | Notice::Hide
+            | Notice::Facts(_)
+            | Notice::Shared(_)
+            | Notice::LockStopped => {}
         }
         FlowFx::<CoreImport>::none()
+    }
+
+    /// The page is gone: the file chosen, the passphrase and the read go.
+    fn left(&mut self) {
+        self.tidy();
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

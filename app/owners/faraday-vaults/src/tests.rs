@@ -345,14 +345,14 @@ fn a_vault_with_changes_asks_first_and_a_lock_leaves_nothing() {
     let mut state = start(&view);
     let id = kept_open(&mut state, "a.kdbx");
     assert!(state.holds().kept);
-    assert!(state.holds().asks_first.is_none());
+    assert!(state.holds().asks_first.is_empty());
     // An edit asks, and taken back it does not; a new passphrase asks on its own.
     state.open.edited(id);
-    assert!(state.holds().asks_first.is_some());
+    assert!(!state.holds().asks_first.is_empty());
     state.open.taken_back(id);
-    assert!(state.holds().asks_first.is_none());
+    assert!(state.holds().asks_first.is_empty());
     assert!(state.open.store.set_passphrase(id, SecretText::of("new")));
-    assert!(state.holds().asks_first.is_some());
+    assert!(!state.holds().asks_first.is_empty());
     state.at_lock();
     assert!(!state.open.is_open());
     assert!(state.open.store.vault_id(id).is_none());
@@ -398,6 +398,45 @@ fn a_close_without_sealing_closes_every_vault_and_is_answered_at_once() {
     Vaults::carry(&mut state, &mut carried);
     let lock = carried.take::<faraday_vault_seal::Outcomes>(faraday_vault_seal::SEALED);
     assert!(lock.is_some_and(|o| o.lost()));
+}
+
+/// Invariant: an idle lock of a device with no seed lets a changed vault go and the Locked sheet's read says so as no randomness (`no_seed`), not as a vault that did not fit (`lost`).
+/// Regression: the unseeded idle lock was read as a lost vault, and the Locked sheet said its changes did not fit.
+/// Owner: app
+#[test]
+fn an_idle_lock_with_no_seed_reads_as_no_randomness_and_not_as_lost() {
+    use faraday_text::secret::SecretText;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    assert!(state.open.store.set_passphrase(id, SecretText::of("new")));
+    state.open.edited(id);
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Time),
+        &cx,
+    ));
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Given(
+            ChangeId {
+                generation: 0,
+                n: 1,
+            },
+            AnyChange::Vaults(Change::Close(Close {
+                seal: true,
+                idle: true,
+            })),
+        ),
+        &cx,
+    ));
+    // The next build reads what the lock did.
+    let mut carried = faraday_kernel::Carried::empty();
+    Vaults::carry(&mut state, &mut carried);
+    let next = Vaults::start(&mut carried, &cx).0;
+    let last = vaults::Read::last_seal(&next);
+    assert!(last.no_seed && !last.lost, "{last:?}");
 }
 
 /// Invariant: a lock that lets a changed vault go unsealed removes the `.keyx` made for it from the Outbox when the lock is answered, and leaves a chosen key file in Files.
@@ -508,7 +547,7 @@ fn a_close_that_cannot_seal_is_answered_as_stopped_and_keeps_the_vault() {
     ));
     assert_eq!(fx.notes.len(), 1);
     assert!(state.open.is_open() && state.open.store.vault_id(id).is_some());
-    assert!(state.holds().asks_first.is_some());
+    assert!(!state.holds().asks_first.is_empty());
 }
 
 /// Invariant: the Lock sheet reads, never works out, what a sealing Lock cannot seal: a vault past the ceiling is named by the name it shows (its label) with its overflow once a wall second has passed after its edit, and the answers its seal draws are counted.
@@ -1237,7 +1276,7 @@ fn an_edit_from_the_contents_page_counts_the_vault_changed_where_it_was_made() {
     assert_eq!(state.open.each()[0].changes, 2);
     assert!(state.open.store.records(id).get(first).is_none());
     // A change a lock would write: the vault asks first.
-    assert!(faraday_kernel::AtLock::holds(&state).asks_first.is_some());
+    assert!(!faraday_kernel::AtLock::holds(&state).asks_first.is_empty());
 }
 
 /// Two vaults open and shown on the contents page, the first with a mail entry the page has chosen.

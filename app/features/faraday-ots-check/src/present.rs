@@ -214,6 +214,7 @@ impl OtsCheck {
         let focused = self.typing == Some(f);
         vec![
             Block::Field(FieldModel {
+                keys: faraday_organisms::KeyFn::root(),
                 label: Some(Shown::plain(label)),
                 text: Shown::secret(read.window()),
                 focused,
@@ -281,6 +282,10 @@ impl OtsCheck {
 
 impl ShowFlow for OtsCheck {
     type Press = Press;
+
+    fn onward_label(&self, _at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        show.strings().flow_done
+    }
 
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
         let s = show.strings();

@@ -201,6 +201,30 @@ pub enum TouchPhase {
     Up,
 }
 
+/// Where a typed key came from: the person's keyboard, or the on-screen keyboard. The route from
+/// the root to the focused field sets it from the real source; no page does (04 §12.6.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyBy {
+    /// A key of a keyboard the device holds.
+    Hardware,
+    /// A key of the on-screen keyboard.
+    Screen,
+}
+
+/// A key on its way to the focused field, with where it came from. It can be a secret's
+/// character, so its `Debug` shows nothing of it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Typed {
+    pub key: Key,
+    pub by: KeyBy,
+}
+
+impl core::fmt::Debug for Typed {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Typed(..)")
+    }
+}
+
 /// A physical keyboard key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {

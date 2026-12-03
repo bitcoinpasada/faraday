@@ -149,14 +149,23 @@ pub(crate) fn loses(file: &FileView, in_outbox: bool) -> bool {
     in_outbox && (file.kind == faraday_kernel::session::FileKind::Vault || file.secret)
 }
 
-/// The offers the menu of file `id` draws: its per-kind lines.
+/// The offers the menu of file `id` draws: its per-kind lines that a feature built here takes.
+/// Check an address reads a list of addresses, so a wallet's own file is not offered it: the page
+/// refuses a descriptor.
 pub(crate) fn offered(view: &View<'_>, id: FileId) -> Vec<crate::Offer> {
-    let all = match held(view, id) {
-        Some((true, f)) => crate::offers::outbox(f, view.session.file_len(id)),
-        Some((false, f)) => crate::offers::inbox(view, f),
-        None => Vec::new(),
+    use faraday_kernel::session::FileKind;
+    let (all, kind) = match held(view, id) {
+        Some((true, f)) => (
+            crate::offers::outbox(f, view.session.file_len(id)),
+            Some(f.kind),
+        ),
+        Some((false, f)) => (crate::offers::inbox(view, f), Some(f.kind)),
+        None => (Vec::new(), None),
     };
-    all.into_iter().filter(|o| o.routed()).collect()
+    let wallet = matches!(kind, Some(FileKind::Wallet | FileKind::SecretWallet));
+    all.into_iter()
+        .filter(|o| o.routed() && !(wallet && matches!(o, crate::Offer::CheckAddress(_))))
+        .collect()
 }
 
 impl Feature for Files {
@@ -219,6 +228,7 @@ impl Feature for Files {
             Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer),
             Msg::Fetched(id, kind, answer) => state.loader.fetched(id, kind, answer, cx),
             Msg::Loaded(kind, ok) => state.loader.loaded(kind, ok),
+            Msg::Left => Self::notice(state, &Notice::Left, cx),
             Msg::Arrived(Ok(None)) | Msg::Removed(Ok(())) => Effects::none(),
             Msg::Arrived(Err(why)) => Effects::none().note(Refusal::NotKept(why)),
             Msg::Removed(Err(why)) => Effects::none().note(Refusal::NotRemoved(why)),
@@ -348,7 +358,8 @@ impl Feature for Files {
             | Msg::Fetched(..)
             | Msg::Loaded(..)
             | Msg::Arrived(_)
-            | Msg::Removed(_) => None,
+            | Msg::Removed(_)
+            | Msg::Left => None,
         }
     }
 }

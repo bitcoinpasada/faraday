@@ -445,14 +445,7 @@ impl MakeWallet {
             blocks.push(Block::Heading(Shown::plain(s.create_make_the_wallet)));
             blocks.push(self.buttons(
                 view,
-                vec![
-                    (
-                        Shown::plain(s.create_continue),
-                        Style::Filled,
-                        Press::Confirm,
-                    ),
-                    (Shown::plain(s.create_clear), Style::Text, Press::Decline),
-                ],
+                vec![(Shown::plain(s.create_clear), Style::Text, Press::Decline)],
             ));
         }
         blocks
@@ -536,6 +529,7 @@ impl MakeWallet {
         }
         if d.xpub_slot == Some(slot_n) {
             blocks.push(Block::Field(faraday_organisms::FieldModel {
+                keys: faraday_organisms::KeyFn::root(),
                 edit: None,
                 label: Some(Shown::plain(s.create_type_xpub)),
                 text: Shown::made(Text::of(&self.xpub.read(0).shown())),
@@ -731,6 +725,16 @@ impl MakeWallet {
 
 impl ShowFlow for MakeWallet {
     type Press = Press;
+
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Keys if self.confirm.is_some() => s.create_continue,
+            Step::Keys => s.create_make_the_wallet,
+            Step::Check => s.create_it_matches,
+            Step::Kind | Step::Quorum | Step::BackupForm => s.create_continue,
+        }
+    }
 
     fn title(&self, st: Step, show: &Show<'_>) -> Line {
         let s = show.strings();

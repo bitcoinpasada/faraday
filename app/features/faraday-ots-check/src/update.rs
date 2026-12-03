@@ -1,7 +1,7 @@
 use faraday_crypto::work::Compute;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, Notice, Public, ScanFor,
-    StepFlow, Steps, Ticket, View, Width,
+    Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, Notice, Onward, Public,
+    ScanFor, StepFlow, Steps, Ticket, View, Width,
     session::{FileKind, FileView, HeldDigest, HeldHash, HeldIsDigest, TakeFile},
 };
 use faraday_ots::{HashOp, Proof};
@@ -370,6 +370,10 @@ impl StepFlow for OtsCheck {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[
+        faraday_kernel::JobKind("ots_check.hash"),
+        faraday_kernel::JobKind("session.held_hash"),
+    ];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -425,7 +429,18 @@ impl StepFlow for OtsCheck {
     }
 
     /// Moves on to the next card that is not filled.
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        match self.at {
+            // A proof, a file or a header taken moves on by itself: each is one value.
+            Step::Proof | Step::File | Step::Header => Onward::Hidden,
+            Step::Result => Onward::Ready,
+        }
+    }
+
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<OtsCheck>, Refusal> {
+        if self.at == Step::Result {
+            return Ok(FlowFx::<OtsCheck>::none().out(Out::Leave(Ending::Finished)));
+        }
         self.advance(self.at);
         Ok(FlowFx::<OtsCheck>::none())
     }
@@ -622,11 +637,18 @@ impl StepFlow for OtsCheck {
 
     fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<OtsCheck> {
         match n {
-            // The tool ends once it is not on show.
-            Notice::Left => self.reset(),
-            Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            Notice::Left
+            | Notice::Hide
+            | Notice::Shared(_)
+            | Notice::Facts(_)
+            | Notice::LockStopped => {}
         }
         FlowFx::<OtsCheck>::none()
+    }
+
+    /// The tool ends once it is not on show.
+    fn left(&mut self) {
+        self.reset();
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

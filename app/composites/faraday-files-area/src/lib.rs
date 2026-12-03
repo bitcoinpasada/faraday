@@ -55,6 +55,12 @@ pub const ANCHORS: &[Anchor] = &[
     },
 ];
 
+/// Where the tile's scroll stands beside the session pane on the wide layout.
+pub(crate) const TILE_SCROLL: Anchor = Anchor {
+    scope: "files.Files",
+    n: 3,
+};
+
 /// Where the Files page's scroll stands, keyed in the motion store beside the page's own anchor.
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "files.Files",

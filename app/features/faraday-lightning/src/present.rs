@@ -5,7 +5,7 @@ use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Offered, Shown, Style,
 };
-use faraday_present::{ChoiceLine, FlowPress, Present, ShowFlow};
+use faraday_present::{ChoiceLine, FlowPress, Present, ShowFlow, pass_model_keyed};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -443,6 +443,7 @@ impl InvoiceFlow {
         let r = self.field().read(0);
         let e = r.window_edit();
         let mut blocks = vec![Block::Field(FieldModel {
+            keys: faraday_organisms::KeyFn::root(),
             label: Some(Shown::plain(s.invoice_field)),
             text: Shown::made(Text::of(r.window())),
             focused: true,
@@ -454,10 +455,11 @@ impl InvoiceFlow {
                 anchor: e.anchor,
             }),
         })];
-        blocks.push(Block::Buttons(vec![
-            button(s.invoice_scan, Style::Tonal, InvoicePress::Scan),
-            button(s.invoice_decode, Style::Filled, InvoicePress::Decode),
-        ]));
+        blocks.push(Block::Buttons(vec![button(
+            s.invoice_scan,
+            Style::Tonal,
+            InvoicePress::Scan,
+        )]));
         if !self.field().is_empty() {
             blocks.push(Block::Buttons(vec![button(
                 s.invoice_clear,
@@ -471,6 +473,13 @@ impl InvoiceFlow {
 
 impl ShowFlow for InvoiceFlow {
     type Press = InvoicePress;
+
+    fn onward_label(&self, at: InvoiceStep, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        match at {
+            InvoiceStep::Input => show.strings().invoice_decode,
+            InvoiceStep::Result => show.strings().flow_done,
+        }
+    }
 
     fn title(&self, step: InvoiceStep, show: &Show<'_>) -> Line {
         let s = show.strings();
@@ -595,11 +604,16 @@ impl LightningFlow {
         let typed = self.words().secret().as_str().split_whitespace().count();
         let mut blocks = vec![
             Block::Field(FieldModel {
+                keys: faraday_organisms::KeyFn::new(|t| {
+                    FlowPress::Own(LightningPress::WordsKey(t))
+                }),
                 label: Some(Shown::plain(s.lightning_the_words)),
                 text: Shown::made(Text::of(r.window())),
-                focused: true,
+                focused: !self.pass_focus(),
                 error: None,
-                offered: Offered::No,
+                offered: Offered::Yes(FlowPress::Own(LightningPress::Words(
+                    faraday_text_field::Press::Field,
+                ))),
                 edit: Some(FieldEdit {
                     first: r.first(),
                     caret: e.caret,
@@ -611,29 +625,18 @@ impl LightningFlow {
                 &[num(typed as u64).as_str()],
             ))),
         ];
-        let dots = "\u{2022}".repeat(self.pass().bytes());
-        blocks.push(Block::Field(FieldModel {
-            label: Some(Shown::plain(s.lightning_passphrase)),
-            text: if self.pass().is_empty() {
-                Shown::plain(s.lightning_no_passphrase)
-            } else {
-                Shown::made(Text::of(&dots))
-            },
-            focused: false,
-            error: None,
-            offered: Offered::No,
-            edit: None,
-        }));
+        let typing = view.facts.may_load_keys();
+        let mut pass = pass_model_keyed(
+            self.pass()
+                .read(faraday_pass_field::Which::First, typing, view.mode.practice),
+            |p| FlowPress::Own(LightningPress::Pass(p)),
+            faraday_organisms::KeyFn::new(|t| FlowPress::Own(LightningPress::PassKey(t))),
+        );
+        pass.focused &= self.pass_focus();
+        blocks.push(Block::Pass(pass));
         if let Some(line) = self.error() {
             blocks.push(lost_line(line.duplicate()));
         }
-        blocks.push(Block::Buttons(vec![node_button(
-            self,
-            view,
-            Shown::plain(s.lightning_read_button),
-            Style::Filled,
-            LightningPress::Read,
-        )]));
         blocks
     }
 
@@ -690,6 +693,13 @@ impl LightningFlow {
 
 impl ShowFlow for LightningFlow {
     type Press = LightningPress;
+
+    fn onward_label(&self, at: LightningStep, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        match at {
+            LightningStep::Words => show.strings().lightning_read_button,
+            LightningStep::Source | LightningStep::Node => show.strings().flow_done,
+        }
+    }
 
     fn title(&self, step: LightningStep, show: &Show<'_>) -> Line {
         let s = show.strings();

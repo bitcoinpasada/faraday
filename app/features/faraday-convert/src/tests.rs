@@ -4,7 +4,7 @@
 use faraday_app_test::{TestView, done, seen};
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_kernel::session::{Done, NoRandomness};
-use faraday_kernel::{AtLock, Back, Done as Answer, FlowMsg, Gate, Line, Notice, StepFlow};
+use faraday_kernel::{AtLock, Back, Done as Answer, FlowMsg, Gate, Line, Notice, Onward, StepFlow};
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
@@ -59,6 +59,19 @@ fn row(t: Target) -> u8 {
     ROWS.iter()
         .position(|r| r.target() == Some(t))
         .expect("a row") as u8
+}
+
+/// Continue pressed, as the container's Continue does.
+fn forward(c: &mut Convert, v: &TestView) -> Seen {
+    seen(StepFlow::forward(c, &v.ctx()).expect("Continue is accepted"))
+}
+
+/// What the drawn Continue is refused with, if it is drawn refused.
+fn forward_refused(c: &Convert, v: &TestView) -> Option<Refusal> {
+    match StepFlow::onward(c, &v.ctx().view) {
+        Onward::Refused(why) => Some(why),
+        _ => None,
+    }
 }
 
 fn refused(c: &Convert, v: &TestView, p: Press) -> Option<Refusal> {
@@ -184,7 +197,7 @@ fn save_offers_what_was_made_to_the_secret_sheet_under_its_file_name() {
 fn saving_a_seed_xor_set_offers_a_file_for_each_part_with_its_facts() {
     let v = view(&[TWELVE]);
     let mut c = made(&v, 0, Target::SeedXor);
-    let mut s = press(&mut c, &v, Press::Make);
+    let mut s = forward(&mut c, &v);
     let change = s.changes.remove(0);
     let reply = own_of(done(
         change,
@@ -214,7 +227,7 @@ fn a_late_or_stale_randomness_answer_makes_nothing() {
     let mut c = made(&v, 0, Target::SeedXor);
     assert_eq!(c.at, Step::Settings);
     let ask = |c: &mut Convert| {
-        let mut s = press(c, &v, Press::Make);
+        let mut s = forward(c, &v);
         assert_eq!(s.changes.len(), 1);
         s.changes.remove(0)
     };
@@ -520,7 +533,7 @@ fn the_codex32_split_steppers_are_not_offered() {
     // on the row of a key loaded from codex32 leaves it.
     (c.target, c.settings, c.at) = (Some(Target::Codex32), true, Step::Settings);
     let presses = drawn(&c, &v);
-    assert!(presses.iter().any(|(p, _)| *p == Press::Make));
+    assert!(matches!(StepFlow::onward(&c, &v.ctx().view), Onward::Ready));
     assert!(
         presses
             .iter()
@@ -580,7 +593,7 @@ fn leaving_the_page_drops_every_converted_form() {
     let _ = press(&mut c, &v, Press::Check);
     let _ = StepFlow::own(&mut c, Own::Typed(Key::Char('a')), &v.ctx());
     assert!(c.check.as_ref().is_some_and(|t| !t.text.is_empty()));
-    let _ = StepFlow::notice(&mut c, &Notice::Left, &v.ctx());
+    let _ = faraday_app_test::left(&mut c, &v.ctx());
     assert!(!c.holds_value());
     assert!(c.check.is_none() && c.at == Step::From);
     assert!(c.shown().is_none());
@@ -732,18 +745,19 @@ mod aezeed {
         assert_eq!((c.key, c.aezeed), (Some(key), false));
 
         let mut c = holding(&v, fp);
-        let mut fx = press(&mut c, &v, Press::Done);
+        c.at = Step::Result;
+        let mut fx = forward(&mut c, &v);
         assert!(matches!(fx.outs.as_slice(), [Out::Leave(_)]));
         assert!(forgets(&mut fx));
 
         let mut c = holding(&v, fp);
-        let mut left = seen(StepFlow::notice(&mut c, &Notice::Left, &v.ctx()));
+        let mut left = seen(faraday_app_test::left(&mut c, &v.ctx()));
         assert!(forgets(&mut left));
 
         // A read asked and not yet answered is forgotten too; a flow with neither asks nothing.
         let mut c = Convert::new(None);
         let _ask = typed(&mut c, &v);
-        let mut left = seen(StepFlow::notice(&mut c, &Notice::Left, &v.ctx()));
+        let mut left = seen(faraday_app_test::left(&mut c, &v.ctx()));
         assert!(forgets(&mut left));
         let mut plain = made(&v, 0, Target::SeedHex);
         assert!(press(&mut plain, &v, Press::Another).changes.is_empty());
@@ -822,7 +836,7 @@ mod aezeed {
     #[test]
     fn a_cancel_or_a_reset_still_owes_the_forget_at_the_leave() {
         let v = holding_view();
-        let left = |c: &mut Convert| seen(StepFlow::notice(c, &Notice::Left, &v.ctx()));
+        let left = |c: &mut Convert| seen(faraday_app_test::left(c, &v.ctx()));
 
         // Cancelled after the read: the aezeed is held and the flow was reset.
         let mut c = on_aezeed(&v);
@@ -846,6 +860,28 @@ mod aezeed {
         let _ = StepFlow::notice(&mut c, &gone, &v.ctx());
         assert!(c.target.is_none());
         assert!(forgets(&mut left(&mut c)));
+    }
+
+    /// Invariant: A Convert that holds an aezeed or a SLIP-39 set owes the session the forget at its cancel itself, where no page behind it sends `Notice::Left`; one that holds none owes nothing.
+    /// Regression: The forget was sent only at `Notice::Left`, which a cancel with no page behind Convert never raises, so the secret stayed held in the session.
+    /// Owner: app
+    #[test]
+    fn a_cancel_pays_the_forget_without_a_page_left() {
+        let v = holding_view();
+        let mut c = on_aezeed(&v);
+        assert!(forgets(&mut seen(StepFlow::owes(&mut c).into_effects())));
+        let _ = StepFlow::cancelled(&mut c);
+        assert!(
+            seen(StepFlow::owes(&mut c).into_effects())
+                .changes
+                .is_empty()
+        );
+        let mut none = Convert::new(None);
+        assert!(
+            seen(StepFlow::owes(&mut none).into_effects())
+                .changes
+                .is_empty()
+        );
     }
 
     /// Invariant: A press on a row of the held aezeed makes the conversion from it: its 16 bytes of entropy are the seed hex, and a SLIP-39 set on it asks for the randomness of a 16-byte seed.
@@ -1043,7 +1079,7 @@ mod slip39_set {
                     .members
                     .contains(&at.1)
             );
-            let _ = press(&mut c, &v, Press::Make);
+            let _ = forward(&mut c, &v);
             assert_eq!((c.holds_value(), c.at), (true, Step::Result));
             let line = shown(&c, 0).expect("the share");
             let share = Share::parse(line.as_str()).expect("a share");
@@ -1080,17 +1116,17 @@ mod slip39_set {
         let _ = answered(&mut c, &v, ask, Ok(()));
         let _ = press(&mut c, &v, Press::SetAct(SetAct::Rotate));
         assert_eq!(c.at, Step::Settings);
-        assert_eq!(refused(&c, &v, Press::Make), Some(Refusal::NotOffered));
+        assert_eq!(forward_refused(&c, &v), Some(Refusal::NotOffered));
         for g in &facts.groups {
             for &m in &g.members {
                 let _ = press(&mut c, &v, Press::Destroy(g.index, m));
             }
         }
-        assert_eq!(refused(&c, &v, Press::Make), Some(Refusal::NotOffered));
+        assert_eq!(forward_refused(&c, &v), Some(Refusal::NotOffered));
         let _ = press(&mut c, &v, Press::DestroyOthers);
-        assert_eq!(refused(&c, &v, Press::Make), None);
+        assert_eq!(forward_refused(&c, &v), None);
 
-        let mut ask = press(&mut c, &v, Press::Make);
+        let mut ask = forward(&mut c, &v);
         assert_eq!(ask.changes.len(), 1);
         let ask = ask.changes.remove(0);
         let (any, _) = faraday_app_test::changed(ask);
@@ -1102,7 +1138,7 @@ mod slip39_set {
             faraday_keys::slip39_random_len(16, 1, &crate::target::groups(&[(2, 3)]))
         );
         // Answer by the ticket the flow gave, as the runtime does.
-        let mut again = press(&mut c, &v, Press::Make);
+        let mut again = forward(&mut c, &v);
         let ask = again.changes.remove(0);
         let reply = done(
             ask,
@@ -1133,7 +1169,7 @@ mod slip39_set {
     #[test]
     fn the_flow_forgets_the_set_where_main_did_and_a_cancel_owes_it() {
         let v = base().with_key(seed(TWELVE)).with_slip39_set(&[A, B]);
-        let left = |c: &mut Convert| seen(StepFlow::notice(c, &Notice::Left, &v.ctx()));
+        let left = |c: &mut Convert| seen(faraday_app_test::left(c, &v.ctx()));
 
         let mut c = on_set(&v);
         assert!(forgets(&mut press(&mut c, &v, Press::SetAgain)));
@@ -1142,7 +1178,8 @@ mod slip39_set {
         assert!(forgets(&mut press(&mut c, &v, Press::Key(fp(&v, 0)))));
         assert_eq!((c.set.is_none(), c.key.is_some()), (true, true));
         let mut c = on_set(&v);
-        assert!(forgets(&mut press(&mut c, &v, Press::Done)));
+        c.at = Step::Result;
+        assert!(forgets(&mut forward(&mut c, &v)));
         let mut c = Convert::new(None);
         assert!(press(&mut c, &v, Press::Another).changes.is_empty());
 
@@ -1159,7 +1196,7 @@ mod slip39_set {
         // The keys change under the flow with an action made.
         let mut c = on_set(&v);
         let _ = press(&mut c, &v, Press::SetAct(SetAct::Add));
-        let _ = press(&mut c, &v, Press::Make);
+        let _ = forward(&mut c, &v);
         let none = base();
         let gone = Notice::Shared(&faraday_kernel::shared::Changed::Session(
             faraday_kernel::session::Changed::KeyGone(faraday_kernel::KeyId::minted(0)),

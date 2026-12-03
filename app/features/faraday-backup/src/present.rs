@@ -1,12 +1,13 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, Organism};
-use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
+use faraday_organisms::{Offered, RowModel, Shown};
 use faraday_plan::Item;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow, refused};
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::EN;
 use faraday_text::Text;
 
 use crate::checklist::{Kind, Row, Title};
+use crate::codex32::C32Onward;
 use crate::state::Stage;
 use crate::{Answer, BackUp, Press, Refusal, Step};
 
@@ -70,20 +71,6 @@ impl Refused for Refusal {}
 
 type Press2 = FlowPress<Step, Press>;
 
-fn button<'s>(
-    label: &'static str,
-    style: Style,
-    offered: Offered<Press2>,
-) -> ButtonModel<'s, Press2> {
-    ButtonModel {
-        label: Shown::plain(label),
-        style,
-        offered,
-        chosen: false,
-        icon: None,
-    }
-}
-
 /// A row of the checklist: its title; under it what it waits for, or Done once it is.
 fn row<'s>(r: &'s Row, waits: Option<&Text>, reachable: bool) -> RowModel<'s, Press2> {
     let supporting = match (r.done, waits) {
@@ -111,6 +98,27 @@ fn row<'s>(r: &'s Row, waits: Option<&Text>, reachable: bool) -> RowModel<'s, Pr
 
 impl ShowFlow for BackUp {
     type Press = Press;
+
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Plan => s.plan_make_the_checklist,
+            Step::Checklist => s.flow_done,
+            Step::Item if self.open_c32_onward() != C32Onward::Item => s.item_action_continue,
+            Step::Item => match self
+                .open_row()
+                .and_then(|n| self.rows().get(n).map(|r| (n, r)))
+            {
+                Some((n, r))
+                    if n + 1 == self.rows().len()
+                        || (matches!(r.item, Item::Templates) && !r.done) =>
+                {
+                    s.item_action_done
+                }
+                _ => s.item_action_continue,
+            },
+        }
+    }
 
     fn title(&self, s: Step, _show: &Show<'_>) -> Line {
         match s {
@@ -146,10 +154,6 @@ impl ShowFlow for BackUp {
         )));
         match (self.stage(), self.open_row()) {
             (Stage::Plan, _) => {
-                let offered = match self.checklist_refusal() {
-                    None => Offered::Yes(FlowPress::Own(Press::Checklist)),
-                    Some(r) => Offered::Refused(FlowPress::Own(Press::Checklist), refused(&r)),
-                };
                 let mut blocks = vec![heading];
                 // The board: the plan as it stands, drawn once the backup is begun.
                 if let Some(v) = self.view() {
@@ -158,11 +162,6 @@ impl ShowFlow for BackUp {
                         self.board(),
                     ))));
                 }
-                blocks.push(Block::Buttons(vec![button(
-                    EN.plan_make_the_checklist,
-                    Style::Filled,
-                    offered,
-                )]));
                 Content(blocks)
             }
             (Stage::Checklist, None) => {
@@ -187,29 +186,14 @@ impl ShowFlow for BackUp {
                 let Some(r) = self.rows().get(n) else {
                     return Content(vec![heading]);
                 };
-                let last = n + 1 == self.rows().len();
-                let label = if last || (matches!(r.item, Item::Templates) && !r.done) {
-                    EN.item_action_done
-                } else {
-                    EN.item_action_continue
-                };
-                let offered = match self.next_refusal(r.item) {
-                    None => Offered::Yes(FlowPress::Own(Press::Next(r.item))),
-                    Some(refusal) => {
-                        Offered::Refused(FlowPress::Own(Press::Next(r.item)), refused(&refusal))
-                    }
-                };
                 let mut blocks = vec![Block::Heading(Shown::made(title_text(&r.title)))];
                 // The string open is typed back before the item goes on.
                 match r.item {
                     Item::Codex32(i) if self.codex().item(i).is_some_and(|s| s.at().is_some()) => {
                         blocks.extend(self.c32_blocks(i, r.item, view));
                     }
-                    Item::Codex32(i) => {
-                        blocks.extend(self.c32_blocks(i, r.item, view));
-                        blocks.push(Block::Buttons(vec![button(label, Style::Filled, offered)]));
-                    }
-                    _ => blocks.push(Block::Buttons(vec![button(label, Style::Filled, offered)])),
+                    Item::Codex32(i) => blocks.extend(self.c32_blocks(i, r.item, view)),
+                    _ => {}
                 }
                 Content(blocks)
             }

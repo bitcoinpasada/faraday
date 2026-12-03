@@ -5,8 +5,8 @@ use faraday_bip::bip85::MAX_INDEX;
 use faraday_kernel::session::AddChild;
 use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Gate, Notice, Public, StepFlow,
-    Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Gate, Notice, Onward, Public,
+    StepFlow, Steps, View, Width,
 };
 use faraday_keys::Reveal;
 use faraday_keys::bip85::App as KeysApp;
@@ -28,6 +28,17 @@ pub enum Step {
 }
 
 pub(crate) const ORDER: [Step; 4] = [Step::Key, Step::App, Step::Index, Step::Value];
+
+impl Bip85 {
+    /// Why the open step cannot go on: no key picked, or an index BIP-85 does not take.
+    fn onward_refusal(&self) -> Option<Refusal> {
+        match self.at {
+            Step::Key if self.key.is_none() => Some(Refusal::NoKey),
+            Step::Index if self.index().is_none() => Some(Refusal::BadIndex),
+            _ => None,
+        }
+    }
+}
 
 impl Step {
     pub(crate) fn place(self) -> usize {
@@ -188,6 +199,11 @@ impl Bip85 {
             Press::Pick(fp) => {
                 self.key = Some(fp);
                 self.changed();
+                // A key is the step's one choice: it goes straight on.
+                if self.at == Step::Key {
+                    self.done[Step::Key.place()] = true;
+                    self.at = Step::App;
+                }
             }
             Press::App(i) => {
                 if let Some(&app) = App::ALL.get(usize::from(i)) {
@@ -356,6 +372,7 @@ impl StepFlow for Bip85 {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -404,11 +421,18 @@ impl StepFlow for Bip85 {
         (Bip85::new(), FlowFx::<Bip85>::none())
     }
 
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Bip85>, Refusal> {
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
         match self.at {
-            Step::Key if self.key.is_none() => return Err(Refusal::NoKey),
-            Step::Index if self.index().is_none() => return Err(Refusal::BadIndex),
-            _ => {}
+            // A step of one choice moves on by itself (a WIF or xprv has no length to set).
+            Step::Key | Step::Value => Onward::Hidden,
+            Step::App if matches!(self.app, App::Wif | App::Xprv) => Onward::Hidden,
+            _ => Onward::of(self.onward_refusal()),
+        }
+    }
+
+    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Bip85>, Refusal> {
+        if let Some(why) = self.onward_refusal() {
+            return Err(why);
         }
         self.done[self.at.place()] = true;
         if let Some(next) = ORDER.get(self.at.place() + 1) {
@@ -483,11 +507,15 @@ impl StepFlow for Bip85 {
 
     fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Bip85> {
         match n {
-            // Leaving the screen takes the value and every ask in flight away.
-            Notice::Left | Notice::Hide => self.changed(),
-            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            Notice::Hide => self.changed(),
+            Notice::Left | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<Bip85>::none()
+    }
+
+    /// Leaving the screen takes the value and every ask in flight away.
+    fn left(&mut self) {
+        self.changed();
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

@@ -126,6 +126,11 @@ impl Store {
 
     /// The keys follow the sticks: no key is added while one is attached
     /// (`docs/SECURITY-MODEL.md`).
+    /// The keys follow the self-test: no key is added before it has passed.
+    pub(crate) fn set_self_test(&mut self, passed: bool) {
+        self.keys.set_self_test_passed(passed);
+    }
+
     pub(crate) fn set_stick(&mut self, noun: Option<&'static str>) {
         self.keys.set_stick_attached(noun);
     }
@@ -578,7 +583,8 @@ impl AtLock for Store {
             session: self.any_held(),
             // `main` asks first at a lock only for what a lock loses of the flows and the
             // vaults; a held key alone does not (its hold is the backup flow's).
-            asks_first: None,
+            asks_first: faraday_kernel::Losses::NONE,
+            holds_idle_off: false,
         }
     }
 

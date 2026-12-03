@@ -2,8 +2,8 @@
 //! `screens/check_message.rs`).
 
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Message, Notice, Public, StepFlow,
-    Steps, View, WalletId, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Message, Notice, Onward, Public,
+    StepFlow, Steps, View, WalletId, Width,
 };
 use faraday_port::Text;
 use faraday_psbt::bitcoin::Address;
@@ -121,13 +121,30 @@ pub struct CheckFlow {
     at: CheckStep,
     /// The name the message came under (a file's name, or the made message's).
     #[lock(session)]
-    name: Option<Text>,
+    name: Option<Source>,
     /// What the check made of the text on show: public, and gone at a lock.
     #[lock(session)]
     outcome: Option<Outcome>,
 }
 
 faraday_kernel::plain_at_lock!(Outcome);
+faraday_kernel::plain_at_lock!(Source);
+
+/// What a message on show came under: a name, or a scan, which `present` words.
+#[derive(Public, PartialEq, Eq)]
+pub enum Source {
+    Named(Text),
+    Scanned,
+}
+
+impl Source {
+    fn duplicate(&self) -> Source {
+        match self {
+            Source::Named(name) => Source::Named(name.duplicate()),
+            Source::Scanned => Source::Scanned,
+        }
+    }
+}
 
 /// The flow's own messages.
 #[derive(Message)]
@@ -136,6 +153,10 @@ pub enum CheckOwn {
     /// one Sign a message just made): checked at once. The text is withheld from the log.
     #[withheld]
     Brought { name: Text, text: Text },
+    /// A signed message a scan read: named as a scan is (a scan has no file name), checked at
+    /// once. Withheld from the log.
+    #[withheld]
+    Scanned(Text),
     /// Another message: back to the pick.
     Another,
     /// Open the wallet the signing address matched.
@@ -161,7 +182,7 @@ impl CheckFlow {
     }
 
     /// The name and the outcome on show.
-    pub fn shown(&self) -> Option<(&Text, &Outcome)> {
+    pub fn shown(&self) -> Option<(&Source, &Outcome)> {
         Some((self.name.as_ref()?, self.outcome.as_ref()?))
     }
 
@@ -179,7 +200,8 @@ impl StepFlow for CheckFlow {
     type Own = CheckOwn;
     type Out = Out;
     type Refusal = CheckRefusal;
-    type Answer = Text;
+    type Answer = Source;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<CheckStep> {
         Steps {
@@ -193,7 +215,7 @@ impl StepFlow for CheckFlow {
     }
 
     /// The pick is answered once a message is on show, by the name it came under.
-    fn answer(&self, s: CheckStep) -> Option<Text> {
+    fn answer(&self, s: CheckStep) -> Option<Source> {
         let (name, _) = self.shown()?;
         (s == CheckStep::Pick).then(|| name.duplicate())
     }
@@ -222,8 +244,19 @@ impl StepFlow for CheckFlow {
         (CheckFlow::new(), FlowFx::<CheckFlow>::none())
     }
 
+    fn onward(&self, _view: &View<'_>) -> Onward<CheckRefusal> {
+        match self.at {
+            // Bringing a message is a choice: a file or a scan moves on by itself.
+            CheckStep::Pick => Onward::Hidden,
+            CheckStep::Result => Onward::Ready,
+        }
+    }
+
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<CheckFlow>, CheckRefusal> {
-        Ok(FlowFx::<CheckFlow>::none())
+        match self.at {
+            CheckStep::Pick => Ok(FlowFx::<CheckFlow>::none()),
+            CheckStep::Result => Ok(FlowFx::<CheckFlow>::none().out(Out::Leave(Ending::Finished))),
+        }
     }
 
     fn back(&mut self) -> Back {
@@ -253,15 +286,8 @@ impl StepFlow for CheckFlow {
 
     fn own(&mut self, m: CheckOwn, cx: &Ctx<'_>) -> FlowFx<CheckFlow> {
         match m {
-            CheckOwn::Brought { name, text } => {
-                self.outcome = Some(match check_message(cx, &text) {
-                    Some(report) => Outcome::Checked(Box::new(report)),
-                    None => Outcome::NotSigned,
-                });
-                self.name = Some(name);
-                self.at = CheckStep::Result;
-                FlowFx::<CheckFlow>::none()
-            }
+            CheckOwn::Brought { name, text } => self.bring(cx, Source::Named(name), &text),
+            CheckOwn::Scanned(text) => self.bring(cx, Source::Scanned, &text),
             CheckOwn::Another => {
                 self.again();
                 FlowFx::<CheckFlow>::none()
@@ -280,11 +306,16 @@ impl StepFlow for CheckFlow {
         FlowFx::<CheckFlow>::none()
     }
 
+    /// The page is left: the flow holds no typed field (the name and outcome are public, the text
+    /// checked is the Files area's).
+    fn left(&mut self) {}
+
     fn refuses(&self, m: &CheckOwn, _view: &View<'_>) -> Option<CheckRefusal> {
         match m {
             CheckOwn::OpenWallet if self.matched().is_none() => Some(CheckRefusal::NoWallet),
             CheckOwn::OpenWallet
             | CheckOwn::Brought { .. }
+            | CheckOwn::Scanned(_)
             | CheckOwn::Another
             | CheckOwn::Scan => None,
         }
@@ -296,6 +327,17 @@ impl StepFlow for CheckFlow {
 }
 
 impl CheckFlow {
+    /// A message came in under a name: checked, and its result on show.
+    fn bring(&mut self, cx: &Ctx<'_>, name: Source, text: &Text) -> FlowFx<CheckFlow> {
+        self.outcome = Some(match check_message(cx, text) {
+            Some(report) => Outcome::Checked(Box::new(report)),
+            None => Outcome::NotSigned,
+        });
+        self.name = Some(name);
+        self.at = CheckStep::Result;
+        FlowFx::<CheckFlow>::none()
+    }
+
     /// Back to the pick, with nothing on show.
     fn again(&mut self) {
         *self = CheckFlow::new();

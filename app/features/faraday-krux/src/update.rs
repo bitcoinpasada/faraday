@@ -3,8 +3,8 @@ use faraday_kernel::session::{
     StopKef, TakeFile,
 };
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Notice, Public,
-    StepFlow, Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Notice, Onward,
+    Public, StepFlow, Steps, View, Width,
 };
 use faraday_kernel::{Gate, ScanFor, Ticket};
 use faraday_keys::kef::WRITTEN_VERSIONS;
@@ -13,6 +13,9 @@ use crate::read::{Go, Landing, OpenFailure, Read, Stage};
 use crate::rules::{Code, IdChoice, Problem, sizes};
 use crate::state::{Made, Said, Slot, Source, key_offer};
 use crate::{Krux, Out, Own, Press};
+
+/// What Cancel in the Krux flow loses.
+const TYPED: Loss = Loss::new("krux.typed", |s| s.flow_loss_krux_typed);
 
 /// The most bytes of typed text a code holds (`faraday_kef::COMPRESS_MAX`).
 pub(crate) const TEXT_MAX: usize = faraday_kef::COMPRESS_MAX;
@@ -148,8 +151,41 @@ impl Krux {
         }
     }
 
+    /// A code opened from Files stands on Read, its text or bytes on show.
+    pub(crate) fn showing_code(&self) -> bool {
+        self.read
+            .as_ref()
+            .is_some_and(|r| matches!(r.stage(), Stage::Note | Stage::Bytes))
+    }
+
     /// Why Make the code is refused, in `main`'s order: a stick, the passphrase typed twice and
     /// one Faraday writes, then the options (`compute.rs:729-745`, `worker/kef_make.rs:74-87`).
+    /// What `forward` refuses with on the open step, and so what Continue is drawn refused with.
+    fn forward_refusal(&self, view: &View<'_>) -> Option<Refusal> {
+        match self.at {
+            Step::Read | Step::Code => None,
+            Step::Contents => {
+                match self.source {
+                    Source::Typed => {
+                        if self.text.is_empty() {
+                            return Some(Refusal::Empty);
+                        }
+                        if self.text.bytes() > TEXT_MAX {
+                            return Some(Refusal::TooLong);
+                        }
+                    }
+                    Source::Key(id, fp) => {
+                        if key_offer(view, id).map(|(f, _)| f) != Some(fp) {
+                            return Some(Refusal::NoKey);
+                        }
+                    }
+                }
+                stick(view).then_some(Refusal::Stick)
+            }
+            Step::Make => self.make_refusal(view),
+        }
+    }
+
     fn make_refusal(&self, view: &View<'_>) -> Option<Refusal> {
         if stick(view) {
             return Some(Refusal::Stick);
@@ -208,11 +244,11 @@ impl Krux {
                     none
                 }
                 Some(read) if matches!(read.stage(), Stage::Note | Stage::Bytes) => {
+                    read.eye.ask();
                     none.out(Out::Reveal(eye_gate()))
                 }
                 Some(_) | None => none,
             },
-            Press::Make => self.make(),
             Press::Hex => {
                 if let Some(read) = self.read.as_mut()
                     && read.stage() == crate::read::Stage::Ask
@@ -260,6 +296,9 @@ impl Krux {
                 none
             }
             Press::Pass(slot, p) => self.pass_msg(slot, faraday_pass_field::Msg::Press(p), cx),
+            Press::Key(slot, t) => {
+                self.pass_msg(slot, faraday_pass_field::Msg::Key(t.key, t.by.into()), cx)
+            }
             Press::Version(v) => {
                 if self.at == Step::Make && !self.making() && WRITTEN_VERSIONS.contains(&v) {
                     self.options.version = v;
@@ -619,6 +658,10 @@ impl StepFlow for Krux {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[
+        faraday_kernel::JobKind("session.kef_open"),
+        faraday_kernel::JobKind("session.kef_seal"),
+    ];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -656,7 +699,7 @@ impl StepFlow for Krux {
 
     fn cancel(&self) -> CancelOffer {
         if self.text.holds_any() || self.make_pass.holds_any() || self.read_pass.holds_any() {
-            CancelOffer::Ask(Loss("krux.typed"))
+            CancelOffer::Ask(TYPED)
         } else {
             CancelOffer::Now
         }
@@ -673,41 +716,29 @@ impl StepFlow for Krux {
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Krux>, Refusal> {
+        // A code on show: the container's Done closes it, as the read's own Done did.
+        if self.at == Step::Read && self.showing_code() {
+            return Ok(self.press(Press::CancelRead, cx));
+        }
+        if let Some(why) = self.forward_refusal(&cx.view) {
+            return Err(why);
+        }
         match self.at {
             Step::Read => {
                 self.at = Step::Contents;
                 Ok(FlowFx::<Krux>::none())
             }
             Step::Contents => {
-                match self.source {
-                    Source::Typed => {
-                        if self.text.is_empty() {
-                            return Err(Refusal::Empty);
-                        }
-                        if self.text.bytes() > TEXT_MAX {
-                            return Err(Refusal::TooLong);
-                        }
-                    }
-                    Source::Key(id, fp) => {
-                        if key_offer(&cx.view, id).map(|(f, _)| f) != Some(fp) {
-                            return Err(Refusal::NoKey);
-                        }
-                    }
-                }
-                if stick(&cx.view) {
-                    return Err(Refusal::Stick);
-                }
                 self.at = Step::Make;
                 Ok(FlowFx::<Krux>::none())
             }
-            Step::Make => {
-                if let Some(why) = self.make_refusal(&cx.view) {
-                    return Err(why);
-                }
-                Ok(self.make())
-            }
-            Step::Code => Ok(FlowFx::<Krux>::none()),
+            Step::Make => Ok(self.make()),
+            Step::Code => Ok(FlowFx::<Krux>::none().out(Out::Leave(Ending::Finished))),
         }
+    }
+
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        Onward::of(self.forward_refusal(view))
     }
 
     fn back(&mut self) -> Back {
@@ -758,7 +789,7 @@ impl StepFlow for Krux {
                     && let Some(read) = self.read.as_mut()
                     && matches!(read.stage(), Stage::Note | Stage::Bytes)
                 {
-                    read.eye.open();
+                    read.eye.answered();
                 }
                 FlowFx::<Krux>::none()
             }
@@ -788,7 +819,6 @@ impl StepFlow for Krux {
             Notice::Left => {
                 let out = self.read.as_ref().is_some_and(Read::working);
                 let sealing = self.seal.live();
-                self.reset();
                 if out {
                     return FlowFx::<Krux>::none()
                         .change(StopKef(KefJob::Open), (), |(), ()| FlowMsg::Own(Own::Ended));
@@ -806,6 +836,11 @@ impl StepFlow for Krux {
             Notice::Facts(_) | Notice::Shared(_) | Notice::LockStopped => {}
         }
         FlowFx::<Krux>::none()
+    }
+
+    /// The page is left (after `notice` stopped what ran): every typed secret and the read go.
+    fn left(&mut self) {
+        self.reset();
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
@@ -827,7 +862,6 @@ impl StepFlow for Krux {
             {
                 Some(Refusal::NoKey)
             }
-            Own::Press(Press::Make) => self.make_refusal(view),
             Own::Press(_)
             | Own::Pass(..)
             | Own::Taken { .. }

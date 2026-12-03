@@ -211,9 +211,12 @@ impl Seed<'_> {
     }
 }
 
-/// The path as the Result writes it, `m/84h/0h/0h`.
+/// The path as the Result writes it, `m/84h/0h/0h`; the master is `m`.
 fn path_text(path: &DerivationPath) -> Text {
     let shown = Text::replaced(&Text::formatted(format_args!("{path}")), "'", "h");
+    if shown.as_str().is_empty() {
+        return Text::of("m");
+    }
     Text::formatted(format_args!("m/{}", shown.as_str()))
 }
 
@@ -226,8 +229,7 @@ fn network_is(kind: NetworkKind, network: Network) -> bool {
 /// spelling; `None` where it is none. A key with no origin is refused, and one whose origin is
 /// at another path than the account picked is not that account's key: the path is named.
 fn as_key(seed: &Seed<'_>, network: Network, text: &str) -> Option<Compared> {
-    // A bare key in a SLIP-132 spelling (`zpub`) names its script type in its version and
-    // nothing else: refused, as every bare key is.
+    // A bare extended public key in any spelling (`xpub`, `zpub`) has no origin: refused.
     if slip132::decode_xpub(text.trim()).is_ok() {
         return Some(Compared::Refused(Text::of(EN.create_scan_no_origin)));
     }

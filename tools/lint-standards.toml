@@ -1,0 +1,645 @@
+# What tools/lint-standards.py holds docs/STANDARDS.md §0 against: the
+# cryptography the F79 cross-check's stamp does not cover, the work kept out
+# of the app, every hold with its decision (F136), and the disagreements of
+# STANDARDS §8. A new entry is the change's author's statement, reviewed
+# with it.
+
+# ------------------------------------------------------------ uncovered
+# A crate whose normal dependencies include a primitive crate, or that has
+# a function the crypto inventory finds cryptographic, and that is not in
+# tools/crosscheck/stamp.py's CRATES; in faraday-core, a file not in its
+# FILES. A change here does not stale the stamp. Each says why.
+
+[[uncovered]]
+crate = "kit/faraday-draw"
+reason = "Names faraday-crypto's compute token (`work::Work`) to count drawing work; computes nothing cryptographic."
+
+[[uncovered]]
+crate = "core/faraday-selftest"
+reason = "The start-up self-test checks the app's own functions against fixed published answers (BIP 39, BIP 32, ECDSA, Schnorr, scrypt, Argon2id); the functions it calls are cross-checked in the bip39, bip32, sign and vault areas."
+
+[[uncovered]]
+crate = "core/faraday-plan"
+reason = "The backup plan's logic, moved from faraday-core: takes the compute token for its costly maps and writes hashes and fingerprints as hex with faraday-crypto's hex; computes nothing cryptographic."
+
+[[uncovered]]
+crate = "core/faraday-paper"
+reason = "The PDF sheets, the EDID rules and the build ID, moved from faraday-core: takes the compute token for the documents it writes; computes nothing cryptographic."
+
+[[uncovered]]
+crate = "core/faraday-strings"
+reason = "Writes the bytes of a refused key's version or pad as hex in an error message with faraday-crypto's hex; computes nothing cryptographic."
+
+[[uncovered]]
+crate = "tools/op-cost"
+reason = "Counts the instructions of named costly operations (F238) by calling faraday-bip, faraday-entropy and faraday-psbt on public test vectors, with the compute token that counts nothing; computes nothing of its own, and the functions it calls are cross-checked in their areas."
+
+[[uncovered]]
+crate = "adapters/faraday-disk"
+reason = "Takes the compute token for its file reads; computes nothing cryptographic."
+
+[[uncovered]]
+crate = "core/faraday-files"
+reason = "Takes the compute token for its file reads; computes nothing cryptographic."
+
+[[uncovered]]
+crate = "core/faraday-payload"
+reason = "The Starter's SHA-256 of the images it writes (sha2); the sums are compared with `sha256sum`'s in its tests, and no F79 area runs the decoder."
+
+[[uncovered]]
+crate = "core/faraday-pgp"
+reason = "OpenPGP keys, signatures, revocations and paperkey, judged end to end by real GnuPG and paperkey in its tests (`core/faraday-pgp/tests/gnupg.rs`, `paperkey.rs`), not by an F79 area."
+
+[[uncovered]]
+crate = "core/faraday-sb"
+reason = "Secure Boot keys and signed images (RSA, X.509, PKCS #7), judged by openssl, sbverify, sbsign and osslsigncode in `core/faraday-sb/tests/judged.rs`, not by an F79 area."
+
+[[uncovered]]
+crate = "app/composites/faraday-starter"
+reason = "Takes the compute token; the Starter's hashes are faraday-payload's."
+
+[[uncovered]]
+crate = "adapters/faraday-storage"
+reason = "Takes the compute token for the disk process's answers; computes nothing cryptographic."
+
+[[uncovered]]
+crate = "roots/faraday-demo"
+reason = "Turns on faraday-crypto's `pin-pages`; computes nothing cryptographic."
+
+[[uncovered]]
+crate = "roots/faraday-starter-shell"
+reason = "CRC-32 of a GPT header and its entries (faraday-crypto's `crc32`), a checksum the GPT format defines, not a cryptographic check."
+
+[[uncovered]]
+crate = "roots/faraday-stick"
+reason = "Turns on faraday-crypto's `pin-pages` and reports a pinning failure; computes nothing cryptographic."
+
+[[uncovered]]
+crate = "adapters/faraday-window"
+reason = "Fills the bytes the app asks for from the operating system (`getrandom`); what the app does with them is faraday-core's fresh.rs, Faraday's own specification, held by the frozen vectors in `tools/vectors/own-randomness` and the Rust tests that read them."
+
+[[uncovered]]
+crate = "tools/fontbake"
+reason = "A build tool: SHA-256 checks the downloaded fonts against their pinned sums; in no shipped binary."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/worker/kef.rs"
+reason = "A short timed PBKDF2 over fixed bytes, to say how long a Krux code takes to open; its output is thrown away. Sealing and opening are faraday-keys', which the kef area cross-checks."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/worker/kef_make.rs"
+reason = "SHA-256 over a Krux code's public `.kef` bytes, kept in the backup record to tell that file from another of the same name; no secret, and the hash is faraday-crypto's, cross-checked there. Sealing is faraday-keys', which the kef area cross-checks."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/vault/seal.rs"
+reason = "SHA-256 over a domain string, a fresh random answer and a counter, for the UUIDs of a seal's new entries and groups: they need to differ, not to be secret, and the hash is faraday-crypto's, cross-checked there."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/explore/make.rs"
+reason = "Explore's Make a wallet: compares a loaded wallet's key fingerprint, account path and script with the explored path's, by rust-bitcoin's derivation-path types; the wallet is made by Create (create.rs) and its keys by faraday-keys and faraday-bip, which the stamp covers. Computes nothing cryptographic."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/create.rs"
+reason = "Names rust-bitcoin's derivation-path types to write a new wallet's path; the keys at it are derived by faraday-keys and faraday-bip, which the stamp covers."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/signing.rs"
+reason = "Reads a part-signed PSBT's unsigned transaction with faraday-psbt, which the stamp covers, only to tell whether a file waiting in the Outbox is another pass of the same transaction. No secret; no signature is made or checked here."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/decode/check.rs"
+reason = "Check a signer's report in words and its view of the two PSBTs: the txids come from rust-bitcoin's `compute_txid`, and the comparison and the nonce recomputation are faraday-psbt's `signer::check` and faraday-keys' `recompute_signatures_all`, which the stamp covers. No secret; no F79 area runs it."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/decode/check_words.rs"
+reason = "Check a signer's findings in words: an outpoint is written as rust-bitcoin's `OutPoint` shows it; the findings are faraday-psbt's. No secret; no F79 area runs it."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/decode/check_others.rs"
+reason = "Finds the files in Files that spend the same inputs, by rust-bitcoin's `Txid` and `OutPoint` kept on each file (a PSBT's txid from rust-bitcoin's `compute_txid`), and hands each pair to faraday-psbt's `bump`, which the stamp covers. No secret; no F79 area runs it."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/decode/diff_words.rs"
+reason = "Compare's and the fee bump's results in words: amounts, sequences and outpoints written from rust-bitcoin's `Amount`, `Sequence` and `OutPoint`; the results are faraday-psbt's. No secret; no F79 area runs it."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/seeds/read.rs"
+reason = "The Sweep sheet's hold calls faraday-keys' `Keys::sweep_sign` and faraday-psbt's `finalize`, which the stamp covers (the sign area sweeps against Core); computes nothing itself."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/fresh.rs"
+reason = "The session's randomness: SHA-256 over a domain string, what a person added and the operating system's answer. Faraday's own specification, with no other implementation to check it against; held by the frozen vectors in `tools/vectors/own-randomness` and the Rust tests that read them, and the hash is faraday-crypto's, cross-checked there."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/keygen/mod.rs"
+reason = "The device's own draw mixed with a person's (`device_own`): SHA-256 over a domain string and the two. Faraday's own specification, with no other implementation to check it against; held by the frozen vectors and the Rust tests that read them, and the hash is faraday-crypto's, cross-checked there."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/seeds/sweep.rs"
+reason = "The Sweep sheet's review: each input's address with rust-bitcoin's `Address::from_script`, and each output's wallet by faraday-bip's `find_address`, which the stamp covers. No secret; no F79 area runs it."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/drawing/kept.rs"
+reason = "Reads a wallet's script kept on the state; the script is computed by faraday-bip."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/address_find/mod.rs"
+reason = "What Find an address and Look further share: an address at one index of a wallet, derived by faraday-bip's wallet policy, which the stamp covers, over rust-bitcoin's types. `Faraday::address_read` parses a typed address with rust-bitcoin to name its network; computes nothing on a secret."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/address_find/look.rs"
+reason = "Look further: each loaded wallet's policy parsed by faraday-bip and its addresses derived through address_find's one-index derivation, which the stamp covers; no secret."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/address_find/accounts.rs"
+reason = "Check an address's unmade accounts: asks faraday-keys for each loaded key's standard account key and faraday-bip to parse its policy, which the stamp covers; it derives nothing itself."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/wallet/confirm.rs"
+reason = "The wallet confirmation sheet's rows, shared with Check a multisig setup: reads a descriptor with faraday-bip and asks faraday-keys for the loaded key's xpub at a cosigner's path to compare, which the stamp covers; it derives nothing itself and holds no secret."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/scan_key.rs"
+reason = "A scanned key or address's card: reads it with faraday-bip's and faraday-codec's readers and hands an address to Check an address, which the stamp covers; computes nothing cryptographic itself."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/explore/addresses.rs"
+reason = "Explore's address pages: keys and addresses derived by faraday-keys and faraday-bip, which the stamp covers, over rust-bitcoin's types."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/explore/mod.rs"
+reason = "Explore's paths: keys derived by faraday-keys, written with rust-bitcoin's types."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/explore/shown.rs"
+reason = "Explore's shown keys: the xprv and WIF are faraday-keys' reveals, which the stamp covers."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/seed_check/mod.rs"
+reason = "My seed makes my wallet's accounts: reads a path typed by hand with Explore's path parser in faraday-core and asks faraday-keys for the account key and faraday-bip for its SLIP-132 spelling and addresses, which the stamp covers; it derives nothing itself."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/seed_check/compare.rs"
+reason = "My seed makes my wallet's Compare with the wallet app's: reads a typed or scanned key, address or wallet file with faraday-bip's and Files' readers and asks faraday-keys for the seed's public keys at the paths given, and faraday-bip for the addresses; it derives nothing itself."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/inbox.rs"
+reason = "Reads a derivation path's steps to tell a wallet's kind; computes nothing."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/memory/mod.rs"
+reason = "`tx_hash` and `stated`: SHA-256 of the unsigned transaction's serialization (rust-bitcoin), the key of the signed-amount memory (F136), which the device compares only with keys it made itself. No outside implementation computes it, so no area judges it; faraday-core's tests/all/amounts.rs pins that a spend signed once is recognised again and a changed one is not."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/receipt.rs"
+reason = "Calls faraday-crypto's `sha256_whole`, which the stamp covers, for a file's hash."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/register.rs"
+reason = "Writes a derivation path's steps as text; computes nothing."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/restore.rs"
+reason = "Derives the extended public key at a slot's path through faraday-keys, which the stamp covers, to compare it with the one stated."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/silent/check.rs"
+reason = "Matches the transactions a silent payments check asks for by their txids (rust-bitcoin's types); the scan is faraday-bip's and faraday-keys'."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/transfer/mod.rs"
+reason = "Calls faraday-crypto's `sha256_whole`, which the stamp covers, for a scanned transfer's hash."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/vault/mod.rs"
+reason = "Calls faraday-crypto's `sha256_whole`, which the stamp covers, for a vault file's hash."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/vault/seals.rs"
+reason = "Calls faraday-crypto's `sha256_whole`, which the stamp covers, for the hash of each copy of a vault it seals or sees."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/wallet.rs"
+reason = "Glue over rust-bitcoin's types: parses addresses, paths and sighash types and calls faraday-bip, faraday-psbt and faraday-keys, which the stamp covers."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/address_check/file.rs"
+reason = "Check an address's From a file: reads a text file for its addresses and looks each up among the scripts of the loaded wallets and key accounts, which faraday-bip derives and the stamp covers. Computes nothing cryptographic of its own."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/address_check/mod.rs"
+reason = "Check an address's page: reads typed, pasted or scanned text to an address and hands it to the search of the loaded wallets and keys; the addresses are derived by faraday-bip, which the stamp covers. Computes nothing cryptographic."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/address_find/accounts.rs"
+reason = "Names a loaded key's standard accounts for the address search; the keys and addresses at them are derived by faraday-keys and faraday-bip, which the stamp covers. Computes nothing cryptographic."
+
+[[uncovered]]
+file = "faraday/faraday-core/src/scan_key.rs"
+reason = "The scanner's read cards; the address check's hand-over reads a scanned address and passes it to the search, whose addresses are derived by faraday-bip, which the stamp covers. Computes nothing cryptographic."
+
+# ----------------------------------------------------------- out of app
+# STANDARDS §0: work whose standard is unpublished, or whose construction
+# is Faraday's own and unreviewed, stays in the repository, built and
+# tested, and no shipped code of the app reaches it. Its roots are the
+# manifest action's `functions`, or the ids given.
+
+# The app's crates never name the secret nonce's type, so none of them can
+# keep one (the vault, a file); faraday-psbt's session holds it in memory
+# for one transaction. Reading one back from bytes is reached by no app
+# code. (`SecNonce::serialize` is not a root: the inventory resolves a
+# method call by its name, and every `pk.serialize()` in musig.rs would
+# stand for it.)
+[[out_of_app]]
+what = "MuSig2 signing across places (STANDARDS §0.1): a secret nonce is never kept or read back"
+decision = "F234"
+functions = ["core/faraday-bip/src/musig.rs::SecNonce::from_bytes"]
+unnamed = '(?<![:\w])SecNonce\b|musig::SecNonce\b'
+
+# Work kept out of the app by a build switch (F325): a cargo feature, off in
+# every shipped build, that only Faraday Demo's dev build turns on (F326). An
+# entry that names a `feature` says which crate and which code compiled only
+# with the feature it holds out (`held`: files, or function ids): the crate
+# and that code are not roots, and no shipped function may reach them. The
+# first code is the reader's own; a screen or action compiled only with the
+# feature is added to `held` by the change that adds it.
+[[out_of_app]]
+what = "Reading handwritten words (the handwriting feature)"
+decision = "F325"
+feature = "handwriting"
+crate = "faraday-handwriting"
+held = []
+
+# ---------------------------------------------------------------- holds
+# Where the code says which actions are holds. Every action such a
+# function names (`A::B`, or an arm `A::B =>` whose answer is not `false`)
+# is a [[hold]] below.
+
+[[hold_source]]
+where = "app"
+file = "faraday/faraday-core/src/action.rs"
+function = "is_hold"
+
+[[hold_source]]
+where = "starter"
+file = "app/composites/faraday-starter/src/scroll.rs"
+function = "is_hold"
+arms = true
+
+[[hold_source]]
+where = "signing"
+file = "core/faraday-psbt/src/inspect.rs"
+function = "is_holdable"
+
+[[hold]]
+where = "app"
+hold = "Action::ReviewHold"
+decision = "F136"
+case = "Hold to pay this fee, past HighFee or AbsurdFeeRate: a child paying for its parent, a large batch, a consolidation"
+
+[[hold]]
+where = "app"
+hold = "Action::DevicesHold"
+decision = "F136"
+case = "Hold to continue, the stick's device check after Continue anyway: a TV or a KVM that is the person's own"
+
+[[hold]]
+where = "app"
+hold = "SweepAction::Hold"
+decision = "F171"
+case = "Hold to sign, the Sweep sheet: a WIF key's coins signed to an output no loaded wallet's address is, flagged on the review (a wallet not loaded, an exchange)"
+
+[[hold]]
+where = "app"
+hold = "Action::WalletHold"
+decision = "F254"
+case = "Hold to add this wallet: a wallet of several keys, one of which no loaded key gives, or a tr() wallet whose key path another key spends"
+
+[[hold]]
+where = "app"
+hold = "Action::PublishedHold"
+decision = "F136"
+case = "Hold to keep this key: a seed Faraday Demo wrote on an online computer, on Mainnet"
+
+[[hold]]
+where = "app"
+hold = "Action::OutboxDeleteHold"
+decision = "F136"
+case = "Delete a vault or an unprotected secret no stick holds: the person's own destructive act"
+
+[[hold]]
+where = "app"
+hold = "Action::RegisterHold"
+decision = "F135"
+case = "Hold to register: a wallet the coordinator's PSBT defines, its keys checked to be the person's"
+
+[[hold]]
+where = "app"
+hold = "Action::SecretHold"
+decision = "F129"
+case = "Hold to save without encryption: the person's own destructive act"
+
+[[hold]]
+where = "app"
+hold = "Action::HoldPowerOff"
+decision = "F136"
+case = "Power off with files waiting or a vault unsaved: the person's own destructive act"
+
+[[hold]]
+where = "app"
+hold = "Action::HoldRestart"
+decision = "F136"
+case = "Restart with files waiting or a vault unsaved: the person's own destructive act"
+
+[[hold]]
+where = "app"
+hold = "Action::RemoveKeysHold"
+decision = "F136"
+case = "Remove every key while a key is kept nowhere else: the person's own destructive act"
+
+[[hold]]
+where = "app"
+hold = "VaultAction::HoldDelete"
+decision = "F136"
+case = "Delete a vault's item: the person's own destructive act"
+
+[[hold]]
+where = "app"
+hold = "VaultAction::HoldWipe"
+decision = "F131"
+case = "Delete files, a vault among them, or zero a stick's free space or partition: the person's own destructive act"
+
+[[hold]]
+where = "app"
+hold = "VaultAction::SbHoldSign"
+decision = "F134"
+case = "Sign the boot program looked at, a release's own"
+
+[[hold]]
+where = "app"
+hold = "VaultAction::SbEnrol"
+decision = "F136"
+case = "Write Secure Boot enrolment files that leave out Microsoft's third-party certificates, so some computers may not start: the person's own destructive act"
+
+[[hold]]
+where = "app"
+hold = "VaultAction::GpgHoldSign"
+decision = "F63"
+case = "Sign the ticked files with a GPG key, from the sheet that shows the time"
+
+[[hold]]
+where = "app"
+hold = "VaultAction::GpgHoldRevoke"
+decision = "F136"
+case = "Revoke a GPG key: the person's own destructive act"
+
+[[hold]]
+where = "app"
+hold = "FlowAction::Hold"
+decision = "F37"
+case = "The backup plan's confirm: this is the stick for its place, or a second stick"
+
+[[hold]]
+where = "starter"
+hold = "StarterAction::LetThrough"
+decision = "F136"
+case = "Hold to continue, the Starter's Continue anyway: a TV or a KVM that is the person's own"
+
+[[hold]]
+where = "starter"
+hold = "StarterAction::Write"
+decision = "F136"
+case = "Hold to write the older release, keeping data over a stick holding a newer one: going back to an older release; Hold to erase the data partition, a new stick written over a Faraday stick: the person's own data, erased on purpose"
+
+[[hold]]
+where = "starter"
+hold = "StarterAction::RestartNow"
+decision = "F136"
+case = "Hold to restart without the recovery key, or with BitLocker not read: restarting into the BIOS while Windows may ask for a recovery key that was neither printed nor made unneeded by suspending BitLocker"
+
+[[hold]]
+where = "signing"
+hold = "WarningKind::HighFee"
+decision = "F136"
+case = "A fee of 20 % or more of what is sent, or over 0.01 BTC, paid on purpose"
+
+[[hold]]
+where = "signing"
+hold = "WarningKind::AbsurdFeeRate"
+decision = "F136"
+case = "A fee rate of 1000 sat/vB or more, paid on purpose"
+
+[[hold]]
+where = "app"
+hold = "Action::NameTakenOverwrite"
+decision = "F203"
+case = "Hold to overwrite: a file nothing proves is this vault, under the name a vault is written to, replaced on purpose"
+
+# ------------------------------------------------------- STANDARDS §8
+# One entry per bullet of STANDARDS §8: the text, in each file named,
+# that makes the disagreement. When a fix removes it, the bullet and the
+# entry go together.
+
+# ------------------------------------------------- cautions, notes, ways past
+# F136's table also lists ways past that are not holds. A `[[caution]]` is a
+# warning kind the code makes at Level::Caution (core/faraday-psbt/src/
+# inspect.rs, and signer.rs's Kind::level): it still signs. A `[[note]]` is a
+# kind whose levels include Info and not Caution. Each names the decision and
+# the case of F136's table; the lint fails on one the code makes that is not
+# listed, and on one the code no longer makes at that level.
+
+[[caution]]
+kind = "WarningKind::UnknownDerivation"
+decision = "F136"
+case = "Signs with a caution: a path under no loaded account, or the key in a script other than its account's; keys used at other paths, signing derives and checks the key itself"
+
+[[caution]]
+kind = "WarningKind::UnsupportedInput"
+decision = "F136"
+case = "Signs with a caution: another party's input, or one this signer cannot sign; it is not signed"
+
+[[caution]]
+kind = "WarningKind::NoWalletForScript"
+decision = "F141"
+case = "Signs with a caution: an input of the person's key in a miniscript or taproot tree whose wallet is not registered here; it is not signed, the rest is"
+
+[[caution]]
+kind = "WarningKind::MusigNonceReplaced"
+decision = "F136"
+case = "Signs with a caution: a nonce no open session holds is drawn again, and the old partial signatures dropped"
+
+[[caution]]
+kind = "WarningKind::HighFee"
+decision = "F136"
+case = "Signs with a caution from 5 to 20 % of what is sent: an ordinary fee on a small payment (20 % or more is a hold)"
+
+[[caution]]
+kind = "WarningKind::SignatureUnchecked"
+decision = "F136"
+case = "Signs with a caution: a signature with nothing to check it against; it signs nothing of the person's"
+
+[[caution]]
+kind = "WarningKind::UnusualSighash"
+decision = "F136"
+case = "Signs with a caution: ALL|ANYONECANPAY; adding inputs to a payment"
+
+[[caution]]
+kind = "WarningKind::SighashMismatch"
+decision = "F136"
+case = "Signs with a caution: a signature stricter than its input asks; a signer that committed to more"
+
+[[caution]]
+kind = "WarningKind::LocktimeInFuture"
+decision = "F136"
+case = "Signs with a caution: a time lock is set, stated as a date, and the signer has no clock to check it"
+
+[[caution]]
+kind = "WarningKind::RelativeLock"
+decision = "F136"
+case = "Signs with a caution: an input's sequence sets a relative wait (BIP 68), stated on the input"
+
+[[caution]]
+kind = "WarningKind::ChangeFarIndex"
+decision = "F242"
+case = "Signs with a caution: change at an address index of 10,000 or more, which a wallet with a gap limit does not find; it is still the wallet's own change"
+
+[[caution]]
+kind = "WarningKind::TransferToOwnWallet"
+decision = "F254"
+case = "Signs with a caution: an output to another of the person's wallets than the one the inputs spend, counted as sent; a consolidation they may mean"
+
+[[caution]]
+kind = "Kind::SignatureUnchecked"
+decision = "F84"
+case = "Check a signer's finding (F84): a removal or an unchecked signature is a Caution and fails the verdict; nothing is signed past it"
+
+[[caution]]
+kind = "Kind::SighashStricter"
+decision = "F84"
+case = "Check a signer's verdict (F84 is the decision for the verdict; its sentence names removed and unchecked, and SIGNER-CHECK §6.2's S4m makes this a Caution): a signature under a sighash that commits to more than the input asked for fails the verdict; nothing is signed past it"
+
+[[caution]]
+kind = "Kind::SignatureRemoved"
+decision = "F84"
+case = "Check a signer's finding (F84): a removal or an unchecked signature is a Caution and fails the verdict; nothing is signed past it"
+
+[[caution]]
+kind = "Kind::NoSignatureAdded"
+decision = "F84"
+case = "Check a signer's verdict (F84 is the decision for the verdict; its sentence names removed and unchecked, and SIGNER-CHECK §6.2's S9 makes this a Caution): a returned file with no signature or nonce added and no input finalized fails the verdict; nothing is signed past it"
+
+[[caution]]
+kind = "Kind::FinalRemoved"
+decision = "F84"
+case = "Check a signer's finding (F84): a removal or an unchecked signature is a Caution and fails the verdict; nothing is signed past it"
+
+[[caution]]
+kind = "Kind::FieldRemoved"
+decision = "F84"
+case = "Check a signer's finding (F84): a removal or an unchecked signature is a Caution and fails the verdict; nothing is signed past it"
+
+[[caution]]
+kind = "Kind::UnknownRemoved"
+decision = "F84"
+case = "Check a signer's finding (F84): a removal or an unchecked signature is a Caution and fails the verdict; nothing is signed past it"
+
+[[caution]]
+kind = "Kind::ProprietaryRemoved"
+decision = "F84"
+case = "Check a signer's finding (F84): a removal or an unchecked signature is a Caution and fails the verdict; nothing is signed past it"
+
+[[caution]]
+kind = "WarningKind::UnverifiedChange"
+decision = "F136"
+case = "Rule 5: an output that claims to be change and cannot be verified is drawn under Sends with its address and amount, never as Change"
+
+[[caution]]
+kind = "WarningKind::DustOutput"
+decision = "F136"
+case = "Listed in F136's table under Notes, though the code makes it at Caution: nothing is at risk that a check would keep"
+
+[[caution]]
+kind = "WarningKind::AddressReuse"
+decision = "F136"
+case = "Listed in F136's table under Notes, though the code makes it at Caution: nothing is at risk that a check would keep"
+
+[[caution]]
+kind = "WarningKind::NonStandardScript"
+decision = "F136"
+case = "Listed in F136's table under Notes, though the code makes it at Caution (Info for a data output): nothing is at risk that a check would keep"
+
+[[note]]
+kind = "WarningKind::UnknownFields"
+decision = "F84"
+case = "Unknown fields are Info in a review: a note that keeps nothing safe"
+
+[[note]]
+kind = "WarningKind::MixedScriptTypes"
+decision = "F136"
+case = "Inputs of more than one script type, or multisig inputs of different m-of-n: a note that keeps nothing safe (F136's rule 1)"
+
+[[note]]
+kind = "WarningKind::Inscription"
+decision = "F136"
+case = "An input carrying an inscription: a note that keeps nothing safe (F136's rule 1)"
+
+# A way past that is neither a hold nor a level. Each names a file and a
+# pattern that must still match; a new one of this kind cannot be found by a
+# pattern and is covered by review only.
+
+[[way_past]]
+what = "The dev image"
+decision = "F136"
+case = "A developer's own build, with a serial console: the dev variant's inittab starts a getty beside the app"
+file = "build/image/variants/dev/inittab.in"
+pattern = 'respawn:/sbin/getty'
+
+[[way_past]]
+what = "The dev image's build script"
+decision = "F136"
+case = "A developer's own build: the image build's dev variant is the build that carries the serial console"
+file = "build/image/build.sh"
+pattern = 'parts\+=\("\$dev_dir"\)'
+
+[[way_past]]
+what = "I have its rescue disk or password"
+decision = "F136"
+case = "The Starter, beside another encryption product: the person holds the way back into that disk"
+file = "app/composites/faraday-starter/src/lib.rs"
+pattern = 'StarterAction::Rescue => \{\n\s*if self\.page == Page::Start \{\n\s*self\.other_confirmed = true'
+
+[[way_past]]
+what = "Skip the quiz"
+decision = "F136"
+case = "The person's own backup: the quiz is skipped by a second press"
+file = "faraday/faraday-core/src/keygen/area.rs"
+pattern = 'A::KSkip => \{\n\s*if k\.skip_ask \{\n\s*k\.skipped = true'
+
+[[way_past]]
+what = "Skip the codex32 check"
+decision = "F136"
+case = "The person's own backup: the codex32 check is skipped by a second press"
+file = "faraday/faraday-core/src/codex32_backup/screen.rs"
+pattern = 'EN\.codex32_skip, Style::Ghost, a\(Press::Skip\)'
+
+[[way_past]]
+what = "Skip the person's own randomness"
+decision = "F136"
+case = "The person's own choice of randomness: the Generator card's Skip goes on to the words with nothing added"
+file = "faraday/faraday-core/src/fresh.rs"
+pattern = 'a == page::Act::Skip'
+
+[[way_past]]
+what = "The signed-amount memory's seal setting"
+decision = "F136"
+case = "Where the person keeps it: sealed into an open vault on lock, or not"
+file = "faraday/faraday-core/src/memory/mod.rs"
+pattern = 'crate::Action::SealAmounts\(on\) => self\.memory\.set_seals\(on\)'
+
+[[way_past]]
+what = "The nonce history's setting"
+decision = "F227"
+case = "Where the person keeps it: kept in an open vault, or Off, so nothing is recorded or compared across a lock (a refusal already found stays)"
+file = "faraday/faraday-core/src/memory/mod.rs"
+pattern = 'crate::Action::NonceHistory\(on\) => self\.set_nonce_history\(on\)'
+

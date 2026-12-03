@@ -14,6 +14,11 @@ faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-text = { path = "../../../core/faraday-text" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }
 
+[features]
+# What only a test of a flow reads (the container's Continue); a dev-dependency turns it on, never a
+# normal one.
+test-support = []
+
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 

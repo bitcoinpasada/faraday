@@ -1,0 +1,37 @@
+# Held by tools/lint-tokens.sh: per file, how many decimal literals it still
+# writes in place, and the app's colours written in place. A count
+# only falls; tools/lint-tokens.sh --write lowers it.
+app/features/faraday-devices/src/present.rs 1
+app/features/faraday-scan/src/page.rs 4
+app/features/faraday-vanity/src/present.rs 1
+app/features/faraday-zeroing/src/present.rs 2
+kit/faraday-atoms/src/frost.rs 2
+kit/faraday-atoms/src/hits.rs 1
+kit/faraday-atoms/src/mark.rs 9
+kit/faraday-atoms/src/motion.rs 9
+kit/faraday-atoms/src/region.rs 5
+kit/faraday-atoms/src/ui.rs 18
+kit/faraday-molecules/src/address.rs 3
+kit/faraday-molecules/src/kind_rows.rs 6
+kit/faraday-molecules/src/options.rs 6
+kit/faraday-molecules/src/pads.rs 21
+kit/faraday-molecules/src/pass.rs 11
+kit/faraday-molecules/src/qr.rs 5
+kit/faraday-molecules/src/time_zone.rs 7
+kit/faraday-molecules/src/words.rs 30
+kit/faraday-organisms-online/src/strip.rs 1
+kit/faraday-organisms/src/chart.rs 2
+kit/faraday-organisms/src/content.rs 1
+kit/faraday-organisms/src/demo_only.rs 1
+kit/faraday-organisms/src/guide.rs 22
+kit/faraday-organisms/src/keyboard.rs 16
+kit/faraday-organisms/src/menu.rs 1
+kit/faraday-organisms/src/nav.rs 17
+kit/faraday-organisms/src/sheet.rs 1
+kit/faraday-organisms/src/snackbar.rs 4
+kit/faraday-templates/src/flow/compact.rs 1
+kit/faraday-templates/src/flow.rs 8
+kit/faraday-templates/src/screen/pills.rs 12
+kit/faraday-templates/src/screen.rs 1
+kit/faraday-templates/src/screen/selftest.rs 10
+app:colour 0
