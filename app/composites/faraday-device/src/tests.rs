@@ -1223,3 +1223,47 @@ fn every_wired_tool_with_a_tile_is_routed() {
         );
     }
 }
+
+fn typed(c: char) -> Msg {
+    Msg::Find(faraday_present::SearchPress::Key(
+        faraday_port::values::Typed {
+            key: faraday_port::event::Key::Char(c),
+            by: faraday_port::event::KeyBy::Hardware,
+        },
+    ))
+}
+
+/// Invariant: The one search holds what is typed up to 40 characters and no control character, Backspace and the x take it away, and it lists the guide words that hold every word typed and none for a word that matches no guide word.
+/// Regression: The search lists every guide word whatever is typed, holds more than 40 characters, keeps a control character, or leaves the words found after the x.
+/// Owner: app
+#[test]
+fn the_one_search_holds_what_is_typed_and_finds_guide_words() {
+    use faraday_present::SearchPress as S;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let words = |state: &State| {
+        view.showing(|_, show| {
+            crate::find_model(state, show, Vec::new())
+                .found
+                .iter()
+                .filter(|f| matches!(f.press, S::Word(_)))
+                .count()
+        })
+    };
+    let _ = settle(&mut state, typed('\n'), &cx);
+    assert_eq!(state.find().as_str(), "");
+    for c in faraday_guide::glossary()[0].word.chars() {
+        let _ = settle(&mut state, typed(c), &cx);
+    }
+    assert!(words(&state) >= 1);
+    assert!(words(&state) < faraday_guide::glossary().len());
+    let _ = settle(&mut state, Msg::Find(S::Clear), &cx);
+    assert_eq!(words(&state), 0);
+    for _ in 0..45 {
+        let _ = settle(&mut state, typed('q'), &cx);
+    }
+    assert_eq!(state.find().as_str().chars().count(), 40);
+    assert_eq!(words(&state), 0, "no glossary word holds forty q");
+    assert!(state.find_focused());
+}

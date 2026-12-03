@@ -20,6 +20,7 @@ impl<'s> Model<'s> {
     /// The frame fills the one search into the page: its row on the small panel and, while words
     /// are typed, its results in the tile, in the page's own press.
     pub fn fill_find(&mut self, find: &FindModel<'s, SearchPress>) {
-        self.page.fill_find(find, |p| Press::Session(SessionPress::Search(p)));
+        self.page
+            .fill_find(find, |p| Press::Session(SessionPress::Search(p)));
     }
 }

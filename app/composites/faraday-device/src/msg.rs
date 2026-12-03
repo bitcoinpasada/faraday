@@ -131,8 +131,7 @@ fn search_of(press: &Press) -> Option<SearchPress> {
     match press {
         Press::Home(faraday_home::Press::Session(Search(p)))
         | Press::Tools(faraday_tools_area::Press::Session(Search(p)))
-        | Press::Checks(faraday_checks_area::Press::Session(Search(p)))
-        => Some(p.clone()),
+        | Press::Checks(faraday_checks_area::Press::Session(Search(p))) => Some(p.clone()),
         Press::Wallets(p) => p.search().cloned(),
         _ => None,
     }

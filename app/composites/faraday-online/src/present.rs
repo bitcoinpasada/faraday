@@ -8,8 +8,8 @@ use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Pressed, Shown, 
 use faraday_port::values::Anchor;
 use faraday_power::Power;
 use faraday_present::{Present, SearchPress, offer};
-use faraday_templates::menu_page::FindModel;
 use faraday_strip::Strip;
+use faraday_templates::menu_page::FindModel;
 use faraday_templates::screen::{FrameModel, Nav, Notice, SIDEBAR_W, Side, nav_of};
 
 use crate::{Body, Msg, Online, OnlineApp, Over, Page, Press, Refusal};

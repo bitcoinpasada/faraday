@@ -177,3 +177,36 @@ fn a_failed_self_test_leaves_only_quit() {
     run.touch(&quit);
     assert_eq!(run.runtime.phase(), faraday_runtime::Phase::Ended);
 }
+
+/// Invariant: The Demo's one search is the same one: its field is drawn on Home, keys typed after pressing it list the tools whose names match, and pressing a tool result opens that tool's page.
+/// Regression: The Demo's frame keeps a search of its own or none, so the words typed on its Home find nothing or its results press nothing.
+/// Owner: app
+#[test]
+fn the_demos_search_lists_tools_and_a_press_opens_one() {
+    use faraday_present::SearchPress as S;
+    let mut run = Run::start();
+    let find = |s: S| {
+        Press::App(faraday_online::Press::Device(faraday_device::Press::Find(
+            s,
+        )))
+    };
+    run.touch(&find(S::Focus));
+    for c in "lock".chars() {
+        run.fixtures
+            .input(&[Scripted::Key(faraday_port::event::Key::Char(c))]);
+        run.settle();
+    }
+    let tool = run
+        .runtime
+        .hits()
+        .iter()
+        .map(|h| h.press.clone())
+        .find(|p| {
+            matches!(p, Press::App(faraday_online::Press::Device(dp))
+                if matches!(faraday_device::Msg::from(dp.clone()), faraday_device::Msg::Find(S::Tool(_))))
+        })
+        .expect("a tool result is drawn");
+    let before = run.page();
+    run.touch(&tool);
+    assert_ne!(run.page(), before, "the tool's page opens");
+}

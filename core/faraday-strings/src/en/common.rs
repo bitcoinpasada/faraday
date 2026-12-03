@@ -950,8 +950,6 @@ macro_rules! words_common {
     /// Title in `catalog_screen`.
     catalog_tools: "Tools",
     /// Text in `catalog_screen`.
-    /// Line in `catalog_screen`.
-    catalog_no_tool_matches: "No tool matches",
     // ----- app (faraday-core/src/screens/) -----
     /// Text in `FROM_KEY`.
     app_wallet_from_key: "Make a wallet from this key",

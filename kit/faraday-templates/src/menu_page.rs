@@ -320,7 +320,10 @@ impl<'s, P: Pressed> FindModel<'s, P> {
     }
 
     /// What the words found as the tile's results, or none while nothing is typed.
-    fn results<A: Pressed>(&self, lift: impl Fn(P) -> A + Copy + Send + Sync + 'static) -> Option<Results<'s, A>> {
+    fn results<A: Pressed>(
+        &self,
+        lift: impl Fn(P) -> A + Copy + Send + Sync + 'static,
+    ) -> Option<Results<'s, A>> {
         if self.typed.as_str().trim().is_empty() {
             return None;
         }

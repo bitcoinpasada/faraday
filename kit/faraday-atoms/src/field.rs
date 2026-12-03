@@ -126,10 +126,7 @@ impl<A: 'static> KeyFn<A> {
     }
 
     /// The same route lifted to the parent's press, as every press is lifted.
-    pub fn lifted<B: 'static>(
-        &self,
-        lift: impl Fn(A) -> B + Send + Sync + 'static,
-    ) -> KeyFn<B> {
+    pub fn lifted<B: 'static>(&self, lift: impl Fn(A) -> B + Send + Sync + 'static) -> KeyFn<B> {
         KeyFn(
             self.0
                 .clone()

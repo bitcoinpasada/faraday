@@ -36,7 +36,7 @@ them on. The session pane's glide is the container's own: it keys its anchor and
 |---|---|---|---|---|
 | Tools, Check (`faraday-tools-area`, `faraday-checks-area`) | `Session`: the page's mode | `Fill` | yes | `OneColumn` |
 | Home (`faraday-home`): an open row's details or a typed search's results only | `Session`: Home's rows | `Fill` | yes | `OneColumn` |
-| A typed search's results (the page's `Results`) | `Session`: the page's, or Home's rows | `Fill` | yes | `OneColumn` |
+| A typed search's results (the one search's, filled in by the frame: `Results`) | `Session`: the page's, or Home's rows | `Fill` | yes | `OneColumn` |
 | A step flow (the step-flow template) | `Own`: Your choices | `Card` | no | `PaneAtRight` |
 | Explore (`faraday-addresses`) | `Own`: its keys | `Card` | no | `OneColumn` |
 | Lightning (`faraday-lightning`) | `Own`: its keys | `Card` | no | `OneColumn` |

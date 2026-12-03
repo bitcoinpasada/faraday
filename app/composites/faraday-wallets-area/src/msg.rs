@@ -120,9 +120,9 @@ impl Press {
     #[must_use]
     pub fn search(&self) -> Option<&faraday_present::SearchPress> {
         match self {
-            Press::Wallets(faraday_wallets::Press::Session(faraday_present::SessionPress::Search(
-                p,
-            ))) => Some(p),
+            Press::Wallets(faraday_wallets::Press::Session(
+                faraday_present::SessionPress::Search(p),
+            )) => Some(p),
             _ => None,
         }
     }

@@ -27,8 +27,8 @@ pub use file::{FILE, HEADER, MAX, is_file};
 
 pub use kept::{Kept, MODE, ModeAsked, SETTINGS};
 pub use model::Model;
-pub use rows::found as found_cards;
 pub use msg::{Msg, Out, Press};
+pub use rows::found as found_cards;
 pub use state::State;
 pub use update::Refusal;
 pub use version::{

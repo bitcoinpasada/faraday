@@ -145,7 +145,12 @@ pub fn found(find: &str, s: &Strings) -> Vec<(u8, &'static str)> {
     }
     matching(find, s)
         .into_iter()
-        .filter_map(|p| Some((u8::try_from(PARTS.iter().position(|&q| q == p)?).ok()?, title(p, s))))
+        .filter_map(|p| {
+            Some((
+                u8::try_from(PARTS.iter().position(|&q| q == p)?).ok()?,
+                title(p, s),
+            ))
+        })
         .collect()
 }
 

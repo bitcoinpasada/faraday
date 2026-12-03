@@ -39,7 +39,8 @@ impl<'s> Body<'s> {
     /// are typed, its results in the tile, in the page's own press.
     pub fn fill_find(&mut self, find: &FindModel<'s, SearchPress>) {
         if let Body::Catalog(m) = self {
-            m.page.fill_find(find, |p| Press::Session(SessionPress::Search(p)));
+            m.page
+                .fill_find(find, |p| Press::Session(SessionPress::Search(p)));
         }
     }
 }

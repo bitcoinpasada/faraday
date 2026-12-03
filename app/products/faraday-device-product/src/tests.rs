@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use faraday_fixture_adapters::{Fixtures, Scripted};
-use faraday_port::event::{Event, Input};
+use faraday_port::event::{Event, Input, Key};
 use faraday_port::{Adapters, Waker};
 use faraday_present::Pressed as _;
 use faraday_runtime::{Phase, Runtime, Workers};
@@ -1006,8 +1006,11 @@ fn open_keys_page(run: &mut Run, tool: faraday_kernel::Tool) {
         faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
         faraday_home::Place::Tools,
     );
+    // The one search lists the tool as a result in the page's tile.
     let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
-        faraday_tools_area::Press::Catalog(tool),
+        faraday_tools_area::Press::Session(faraday_present::SessionPress::Search(
+            faraday_present::SearchPress::Tool(tool),
+        )),
     )));
     run.scroll_to(&tile);
     // On a wide window a tile just come into view may stand under the window's edge: one more
@@ -1243,19 +1246,21 @@ fn a_character_typed_on_vanity_reaches_its_field_and_tab_moves_the_ring() {
     assert_ne!(run.last, before);
 }
 
-/// Whether a character typed on the tool's page, found by typing in the Tools catalog's Find a tool, changes what it draws.
+/// Whether a character typed on the tool's page, found by typing in the Tools catalog's search, changes what it draws.
 fn typing_changes(tool: faraday_kernel::Tool, find: &str) -> bool {
     let mut run = Run::start();
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Tools),
     ))));
-    // Find a tool narrows the catalog to the tile.
+    // The search lists the tool.
     for c in find.chars() {
         run.input(Input::Key(faraday_port::event::Key::Char(c)));
     }
     run.rest();
     let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
-        faraday_tools_area::Press::Catalog(tool),
+        faraday_tools_area::Press::Session(faraday_present::SessionPress::Search(
+            faraday_present::SearchPress::Tool(tool),
+        )),
     )));
     run.scroll_to(&tile);
     run.touch(&tile);
@@ -1266,7 +1271,7 @@ fn typing_changes(tool: faraday_kernel::Tool, find: &str) -> bool {
     run.last != before
 }
 
-/// Invariant: A character typed in the Tools catalog's Find a tool narrows its tiles, and one typed on Addresses' Check field, a calculator's field and Core wallet's passphrase reaches that field and the page draws it.
+/// Invariant: A character typed in the Tools catalog's search lists the tool as a result, and one typed on Addresses' Check field, a calculator's field and Core wallet's passphrase reaches that field and the page draws it.
 /// Regression: The device routed no key to the wallets and tools areas, so these fields and Find a tool could not be typed in on the device.
 /// Owner: app
 #[test]
@@ -3598,28 +3603,34 @@ fn home_press(press: faraday_home::Press) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Home(press)))
 }
 
-/// Invariant: On the wide Home the three first actions are the top bar's and the page pane beside the session pane holds no button of its own.
-/// Regression: The wide Home's page pane goes on drawing the first actions (or a lead) the bar already carries, or a duplicate of them.
+/// Invariant: On the wide Home the page pane holds no control of its own: every press Home draws, its first actions that are wired, stands in the top bar, and nothing else of Home (no lead, wallet card or first-run tile) is drawn below it.
+/// Regression: The wide Home's page pane goes on drawing the lead, the wallet cards or the three first actions the bar already carries.
 /// Owner: app
 #[test]
-fn the_wide_home_page_pane_holds_no_button() {
+fn the_wide_home_page_pane_holds_no_control() {
     let run = Run::start_at(1280, 800, 96);
-    assert_eq!(run.page().0, "home");
-    for press in [
-        faraday_home::Press::Make,
-        faraday_home::Press::Restore,
-        faraday_home::Press::SpendBackup,
-    ] {
-        let hits: Vec<_> = run
-            .runtime
-            .hits()
-            .iter()
-            .filter(|h| h.press == home_press(press.clone()))
-            .collect();
-        // One only: the bar's; a second would be the page pane's.
-        assert_eq!(hits.len(), 1);
-        assert!(hits[0].rect.y < 100, "not in the bar");
+    assert_eq!(run.page().0, "home.Home");
+    let home: Vec<_> = run
+        .runtime
+        .hits()
+        .iter()
+        .filter(|h| {
+            matches!(
+                &h.press,
+                Press::App(AppPress::Device(faraday_device::Press::Home(p)))
+                    if !matches!(p, faraday_home::Press::Session(_))
+            )
+        })
+        .collect();
+    // The pills are drawn (Make a new wallet and Restore are wired) ...
+    for press in [faraday_home::Press::Make, faraday_home::Press::Restore] {
+        assert!(home.iter().any(|h| h.press == home_press(press.clone())));
     }
+    // ... and every Home control stands in the bar.
+    assert!(
+        home.iter().all(|h| h.rect.y < 100),
+        "a Home control below the bar"
+    );
 }
 
 /// Invariant: The small panel's Home still leads with Make a new wallet while nothing is loaded.
@@ -3629,4 +3640,152 @@ fn the_wide_home_page_pane_holds_no_button() {
 fn the_small_home_still_leads_with_make_a_wallet() {
     let run = Run::start();
     assert!(has(&run, &home_press(faraday_home::Press::Make)));
+}
+
+/// The press of the one search a drawn hit makes, wherever it is drawn (the bar, or a page's row
+/// or results).
+fn search_of(press: &Press) -> Option<faraday_present::SearchPress> {
+    use faraday_present::SessionPress;
+    match press {
+        Press::Settings(faraday_settings::Press::Session(SessionPress::Search(p))) => {
+            Some(p.clone())
+        }
+        Press::App(AppPress::Device(p)) => match faraday_device::Msg::from(p.clone()) {
+            faraday_device::Msg::Find(p) => Some(p),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The presses of the results drawn now, in the order drawn.
+fn results(run: &Run) -> Vec<Press> {
+    use faraday_present::SearchPress as S;
+    let mut seen: Vec<Press> = Vec::new();
+    for h in run.runtime.hits() {
+        if matches!(
+            search_of(&h.press),
+            Some(S::Tool(_) | S::Setting(_) | S::Word(_))
+        ) && !seen.contains(&h.press)
+        {
+            seen.push(h.press.clone());
+        }
+    }
+    seen
+}
+
+/// The drawn press of the one search's field.
+fn search_field(run: &Run) -> Press {
+    run.runtime
+        .hits()
+        .iter()
+        .map(|h| h.press.clone())
+        .find(|p| matches!(search_of(p), Some(faraday_present::SearchPress::Focus)))
+        .expect("the search field is drawn")
+}
+
+fn type_words(run: &mut Run, words: &str) {
+    for c in words.chars() {
+        run.input(Input::Key(Key::Char(c)));
+    }
+    run.rest();
+}
+
+fn open_tools(run: &mut Run) {
+    run.touch(&Press::App(AppPress::Open(Page::Device(
+        faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+    ))));
+}
+
+/// Invariant: Words typed in the bar's search on Tools list the tools whose names match, then Settings' cards, then the glossary's words, in one tile; the same words stay when the page changes, and clearing the field empties the tile.
+/// Regression: Each page keeps a search of its own (Tools lists tools only, Home glossary words only, Settings filters its cards), or the results come in another order, or the words are lost on a change of page.
+/// Owner: app
+#[test]
+fn the_one_search_lists_tools_then_settings_then_guide_words() {
+    use faraday_present::SearchPress as S;
+    let mut run = Run::start_at(1280, 800, 96);
+    open_tools(&mut run);
+    let field = search_field(&run);
+    run.touch(&field);
+    // "lock" is in two tools, in Settings' Lock and power card and in two guide words.
+    type_words(&mut run, "lock");
+    let kinds: Vec<u8> = results(&run)
+        .iter()
+        .filter_map(|p| match search_of(p) {
+            Some(S::Tool(_)) => Some(0),
+            Some(S::Setting(_)) => Some(1),
+            Some(S::Word(_)) => Some(2),
+            _ => None,
+        })
+        .collect();
+    assert!(kinds.contains(&0) && kinds.contains(&1) && kinds.contains(&2));
+    assert!(
+        kinds.windows(2).all(|w| w[0] <= w[1]),
+        "tools, then cards, then words: {kinds:?}"
+    );
+    // The words stay on Settings: the one state.
+    run.touch(&settings_row());
+    assert!(!results(&run).is_empty());
+    // Clearing the field empties the results.
+    let clear = run
+        .runtime
+        .hits()
+        .iter()
+        .map(|h| h.press.clone())
+        .find(|p| matches!(search_of(p), Some(S::Clear)))
+        .expect("the field's x is drawn");
+    run.touch(&clear);
+    assert!(results(&run).is_empty());
+}
+
+/// Invariant: Typing on a menu page reaches the one search before its field was pressed, as typing on Home always did.
+/// Regression: The keys go only to the focused field, so the first letters typed on Home or Tools are lost.
+/// Owner: app
+#[test]
+fn typing_before_pressing_the_field_reaches_the_search() {
+    let mut run = Run::start_at(1280, 800, 96);
+    type_words(&mut run, "lock");
+    assert!(!results(&run).is_empty());
+}
+
+/// Invariant: Pressing a result opens what it names: the tool's page, Settings, the guide at the word.
+/// Regression: A result is drawn but its press is answered by the page, which answers none.
+/// Owner: app
+#[test]
+fn pressing_a_result_opens_what_it_names() {
+    use faraday_present::SearchPress as S;
+    for want in [0u8, 1, 2] {
+        let mut run = Run::start_at(1280, 800, 96);
+        open_tools(&mut run);
+        let before = run.page();
+        type_words(&mut run, "lock");
+        let result = results(&run)
+            .into_iter()
+            .find(|p| match search_of(p) {
+                Some(S::Tool(_)) => want == 0,
+                Some(S::Setting(_)) => want == 1,
+                Some(S::Word(_)) => want == 2,
+                _ => false,
+            })
+            .expect("a result of the kind");
+        run.touch(&result);
+        match want {
+            0 => assert_ne!(run.page(), before, "the tool's page opens"),
+            1 => assert_eq!(run.page().0, "settings.Settings"),
+            _ => assert_eq!(run.sheets(), 1, "the guide opens as a sheet"),
+        }
+    }
+}
+
+/// Invariant: On the small panel the page's own row is the search: typed there it lists the same results.
+/// Regression: The search works in the bar only, so the Pi's Tools has no way to search.
+/// Owner: app
+#[test]
+fn the_search_works_on_the_small_panel() {
+    let mut run = Run::start();
+    let _ = at_place(&mut run, Some(faraday_home::Place::Tools));
+    let field = search_field(&run);
+    run.touch(&field);
+    type_words(&mut run, "lock");
+    assert!(!results(&run).is_empty());
 }

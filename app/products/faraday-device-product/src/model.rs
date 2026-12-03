@@ -30,7 +30,10 @@ impl<'s> Body<'s> {
     }
 
     /// The frame fills the one search into the page that declares it.
-    pub fn fill_find(&mut self, find: &faraday_templates::menu_page::FindModel<'s, faraday_present::SearchPress>) {
+    pub fn fill_find(
+        &mut self,
+        find: &faraday_templates::menu_page::FindModel<'s, faraday_present::SearchPress>,
+    ) {
         match self {
             Body::Device(b) => b.fill_find(find),
             Body::Settings(m) => m.fill_find(find),

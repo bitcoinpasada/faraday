@@ -194,4 +194,3 @@ fn places<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<'s
         ]),
     }]
 }
-

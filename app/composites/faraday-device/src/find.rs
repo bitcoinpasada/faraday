@@ -3,8 +3,8 @@
 //! whose names match, Settings' cards that match, then the glossary's words.
 
 use faraday_kernel::{Effects, Show};
-use faraday_port::event::Key;
 use faraday_organisms::{KeyFn, Shown};
+use faraday_port::event::Key;
 use faraday_present::SearchPress;
 use faraday_templates::menu_page::{FindModel, Found};
 
@@ -106,11 +106,13 @@ pub fn find_model<'s>(
 ) -> FindModel<'s, SearchPress> {
     let s = show.strings();
     let typed = state.find().as_str();
-    let tools = faraday_tools_area::found(s, typed).into_iter().map(|tool| Found {
-        name: Shown::plain(faraday_tools_area::tile(s, tool).name),
-        kind: Shown::plain(s.search_kind_tool),
-        press: SearchPress::Tool(tool),
-    });
+    let tools = faraday_tools_area::found(s, typed)
+        .into_iter()
+        .map(|tool| Found {
+            name: Shown::plain(faraday_tools_area::tile(s, tool).name),
+            kind: Shown::plain(s.search_kind_tool),
+            press: SearchPress::Tool(tool),
+        });
     let cards = cards.into_iter().map(|(at, title)| Found {
         name: Shown::plain(title),
         kind: Shown::plain(s.search_kind_setting),

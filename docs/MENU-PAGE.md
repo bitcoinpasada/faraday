@@ -1,7 +1,7 @@
 # One menu page template
 
 **Kind:** Spec
-**Open:** The session pane filled from the session at the flow pair's place, the tile stacked or scrolling, one search on every menu page with its results in a tile, Check's way back, the blank wide Home with opened rows' details, Settings' compact list, the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built.
+**Open:** The session pane filled from the session at the flow pair's place, the tile stacked or scrolling, Check's way back, the blank wide Home with opened rows' details, Settings' compact list, the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built.
 
 The menu pages are the pages a person picks a place or a tool from:
 Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
@@ -39,10 +39,14 @@ counts.
   back where the page has one (Check's does).
 - **Its search.** On the wide layout the one search and Home's three pills
   stand in the top app bar, which the frame model carries
-  (`FrameModel::search`, a `BarSearch`, §3). On the one-column layouts the
-  page's own row (`MenuPageModel::row`, a `BarSearch`: the field, and
-  `ways`, Home's three first actions) is drawn by the template, and only
-  there. What typing shows is §4's results.
+  (`FrameModel::search`, a `BarSearch`, §3). A page declares that it has
+  the search (`MenuPageModel::with_search`, with Home's `ways` or none) and
+  builds no field and no results: the frame fills them in from the one
+  search's words (`MenuPageModel::fill_find` with a `FindModel`), the row of
+  the one-column layouts, drawn by the template and only there, and §4's
+  results. The words are one state, held by the device composite
+  (`faraday-device`), so they stay when the page changes; the Pi's Home
+  declares none.
 - **Its sections, in order** (`sections: Vec<Section>`). Each section has
   an optional label and one body (`menu_page::Body`):
   - `Tiles(Vec<Face>)`: faces (`Face`: a `Mark`, the name, the line under
@@ -73,8 +77,9 @@ counts.
   04 §8.1). The session pane's glide is the pane container's, not the page's.
   The model's fields are private: a page is built by `MenuPageModel::new`, which takes its `Panes` (a page without them does not compile: a `compile_fail`
   doctest), and its `with_*` calls.
-- **A typed search's results** (`results: Option<Results>`): sections in
-  the place of the page's own, placed as the page is (§4).
+- **A typed search's results** (`results: Option<Results>`), filled in by
+  the frame (`fill_find`): sections in the place of the page's own, in the
+  page's own panes (§4).
 
 A page draws nothing of the page's frame itself: not its width, its inset,
 its centring, the bar's place, a column count or a gap. 08 §3.2 makes this a
@@ -112,20 +117,22 @@ organism, `SEARCH_BAR_H`), 48 dp tall:
 
 - **On the wide layout** it stands in the top app bar on every menu page,
   the same search at the same place, with Home's three pills beside it
-  (`main`'s `bar_search`, its seven menu pages: Home, Tools, Check,
-  Wallets start, Files, Vaults and Settings; `docs/WORKSPACE.md` §4 on
-  `main`). It is the screen template's (`FrameModel::search`): centred over
+  (built on the five menu pages: Home, Tools, Check, Wallets start and
+  Settings; `main`'s `bar_search` had Files and Vaults too, not built here:
+  they have no search yet). It is the screen template's (`FrameModel::search`): centred over
   the page's centre line where the bar has room, at most `LEAD_MAX` wide,
   shrinking to what the page's name, the pills and the bar's actions leave.
   The page draws none, and its content starts just under the bar. The
   search and the pills rest at level 1 (F331 point 1, everything raised
   rests at one level), go flat in a flow and are never dimmed there (F331
   point 4).
-- **On the one-column layouts** Home and Tools draw it as their row
-  (`MenuPageModel::row`), the page's full width; Home's three first actions
-  are then its top row (`docs/HOME.md` §5 on `main`, F314); on the
-  phone-size window it stands under what Home puts above it (§1). Check has
-  no search. The Pi's Home has none (its head, lead, places and Scan are
+- **On the one-column layouts** the five menu pages draw it as their row
+  (`MenuPageModel::row`, filled by the frame), the page's full width; Home's
+  three first actions are then its top row (`docs/HOME.md` §5 on `main`,
+  F314); on the phone-size window it stands under what Home puts above it
+  (§1). Typed keys reach it by the key route (04 §12.6.7, the field's
+  `KeyFn`) once it is focused, and before it is, by the root's fallback on
+  a menu page. The Pi's Home has none (its head, lead, places and Scan are
   all there is).
 - **It stays still while the page scrolls under it** where the window
   leaves room under it for about three rows (`menu_page::home_pinned`:
@@ -230,7 +237,9 @@ the pane is Home's own rows, on Tools Tools' mode. Where the search is not
 in the top bar (the phone-size window, the Pi's menu, a rail window of the
 compact class) the results take the page. Every menu page declares its panes
 (`MenuPageModel::new` takes them), so a search's results always stand in a tile beside the pane. Check
-has no search of its own.
+has the same search as the other four menu pages (Home, Tools, Wallets start and
+Settings), and a result's press (`SearchPress::Tool`, `Setting`, `Word`) is the frame's:
+the device composite opens the tool, shows Settings or opens the guide at the word.
 
 ## 5. Spacing and section labels
 
@@ -308,7 +317,7 @@ template's), what the page puts above the search row, the row full width
   tile (`catalog::tile`, an exhaustive match over the kernel's `Tool`,
   06 §3.3), its line replaced by what it needs first where it does, drawn
   as a warning; the session pane in Tools' mode and `Tile::Fill`; the
-  search's typed words, which filter the tiles on the one-column layouts.
+  one search's results (§4) in place of the tiles while words are typed.
 - **Check** (`faraday-checks-area`, `present.rs`): its way back, one tiles
   section per group of built rows, a row that works from the seed tagged
   Seed; the session pane and `Tile::Fill`, as Tools.
@@ -348,8 +357,9 @@ template's), what the page puts above the search row, the row full width
   list.
 - **Settings** (`faraday-settings`, `present.rs`): its sections' cards
   (Mode, Appearance, Lock and power, Time, Display, What is remembered,
-  About) as a `Cards` section of at most two columns, the cards a search
-  matched where words are typed, and on a compact window the list (§7).
+  About) as a `Cards` section of at most two columns, the one search's
+  results in place of them where words are typed, and on a compact window
+  the list (§7).
 - **Files** (`faraday-files-area`) draws its one column on the template;
   its pair (In Faraday beside the stick, `Tile::Equal`) is the pane
   container's (`docs/HUB-LAYOUT.md`).

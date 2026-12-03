@@ -34,9 +34,7 @@ impl From<Press> for Msg {
             Press::Calculators(p) => Msg::Calculators(p.into()),
             Press::Lightning(p) => Msg::Lightning(p.into()),
             Press::OtsCheck(p) => Msg::OtsCheck(p.into()),
-            Press::Catalog(_) | Press::Session(_) => {
-                Msg::Press(press)
-            }
+            Press::Catalog(_) | Press::Session(_) => Msg::Press(press),
         }
     }
 }
