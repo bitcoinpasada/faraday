@@ -4012,3 +4012,101 @@ fn the_wheel_across_and_the_arrow_keys_pan_the_worksheet_and_draw_its_bar() {
     run.input(Input::Key(Key::Right));
     assert_ne!(left, sheet_xs(&run), "Right pans it on");
 }
+
+/// The appearance a person's choices start from: the first start's.
+fn first_appearance() -> faraday_kernel::settings::Appearance {
+    faraday_kernel::settings::Appearance {
+        theme: faraday_kernel::settings::ThemeId(0),
+        dark: false,
+        contrast: faraday_kernel::settings::Contrast::Standard,
+        text: faraday_kernel::settings::TextSize::Standard,
+        motion: None,
+        speed: faraday_kernel::settings::MotionSpeed::Relaxed,
+    }
+}
+
+fn chose_appearance(run: &mut Run, a: faraday_kernel::settings::Appearance) {
+    let press = Press::Settings(faraday_settings::Press::Choose(
+        faraday_kernel::settings::Choice::Appearance(a),
+    ));
+    run.scroll_to(&press);
+    run.touch(&press);
+}
+
+/// How many pixels of `rgba` are `color` in `theme`.
+fn pixels_of(
+    rgba: &[u8],
+    color: faraday_organisms::Role,
+    theme: faraday_templates::Theme,
+) -> usize {
+    let c = theme.role(color);
+    rgba.chunks_exact(4)
+        .filter(|p| p[0] == c.r && p[1] == c.g && p[2] == c.b)
+        .count()
+}
+
+/// Invariant: Choosing Dark and a theme other than the first in Settings draws the next frames in that scheme: the page's surface colour is the scheme's own.
+/// Regression: Every frame was drawn in the default theme, so the choice was saved and never seen.
+/// Owner: app
+#[test]
+fn the_chosen_theme_and_mode_colour_the_page() {
+    use faraday_organisms::Role;
+    use faraday_templates::Theme;
+    let mut run = at_settings();
+    let first = Theme::default();
+    let before = picture(&mut run);
+    assert!(pixels_of(&before, Role::Surface, first) > before.len() / 40);
+    let mut a = first_appearance();
+    a.dark = true;
+    chose_appearance(&mut run, a);
+    a.theme = faraday_kernel::settings::ThemeId(1);
+    chose_appearance(&mut run, a);
+    let chosen = Theme::from_row(6 + 3).expect("a row of the table");
+    assert_ne!(chosen.role(Role::Surface), first.role(Role::Surface));
+    let after = picture(&mut run);
+    assert!(pixels_of(&after, Role::Surface, chosen) > after.len() / 40);
+    assert_eq!(pixels_of(&after, Role::Surface, first), 0);
+}
+
+/// Invariant: Choosing High contrast in Settings draws the next frames in the High scheme: the text is its on-surface colour, not the Standard one.
+/// Regression: Every frame was drawn in the default theme, so a contrast chosen was saved and never seen.
+/// Owner: app
+#[test]
+fn the_chosen_contrast_colours_the_text() {
+    use faraday_organisms::Role;
+    use faraday_templates::Theme;
+    let mut run = at_settings();
+    let standard = Theme::default();
+    let high = Theme::from_row(2).expect("a row of the table");
+    assert_ne!(high.role(Role::OnSurface), standard.role(Role::OnSurface));
+    let before = picture(&mut run);
+    assert!(pixels_of(&before, Role::OnSurface, standard) > 0);
+    let mut a = first_appearance();
+    a.contrast = faraday_kernel::settings::Contrast::High;
+    chose_appearance(&mut run, a);
+    let after = picture(&mut run);
+    assert!(pixels_of(&after, Role::OnSurface, high) > 0);
+    assert_eq!(pixels_of(&after, Role::OnSurface, standard), 0);
+}
+
+/// Invariant: A scheme chosen in Settings holds on the other pages: Home, after Back, is drawn in it.
+/// Regression: The scheme reached only the page it was chosen on, or Home showed pixels kept from before the choice.
+/// Owner: app
+#[test]
+fn the_chosen_scheme_holds_on_home() {
+    use faraday_organisms::Role;
+    use faraday_templates::Theme;
+    let mut run = at_settings();
+    let light = Theme::default();
+    let dark = Theme::from_row(3).expect("a row of the table");
+    assert_ne!(dark.role(Role::Surface), light.role(Role::Surface));
+    let mut a = first_appearance();
+    a.dark = true;
+    chose_appearance(&mut run, a);
+    run.input(Input::Back);
+    let home = faraday_home::ANCHORS[0];
+    assert_eq!(run.page(), (home.scope, home.n));
+    let after = picture(&mut run);
+    assert!(pixels_of(&after, Role::Surface, dark) > after.len() / 40);
+    assert_eq!(pixels_of(&after, Role::Surface, light), 0);
+}

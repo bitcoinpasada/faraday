@@ -22,6 +22,7 @@ impl Waker for NoWake {
 struct Run {
     runtime: Runtime<Demo>,
     fixtures: Fixtures,
+    last: Vec<u8>,
 }
 
 impl Run {
@@ -33,7 +34,11 @@ impl Run {
             transfer: false,
         });
         let runtime = Runtime::new(demo, Arc::new(NoWake), Workers::Inline);
-        let mut run = Run { runtime, fixtures };
+        let mut run = Run {
+            runtime,
+            fixtures,
+            last: Vec::new(),
+        };
         run.settle();
         run
     }
@@ -56,7 +61,9 @@ impl Run {
             }
         }
         // The frame drawn, so its hits are the ones a touch meets.
-        let _ = self.runtime.frame();
+        if let Some(f) = self.runtime.frame() {
+            self.last = f.rgba.to_vec();
+        }
     }
 
     fn on_screen(&self, press: &Press) -> bool {
@@ -145,7 +152,11 @@ fn a_failed_self_test_leaves_only_quit() {
         transfer: false,
     });
     let runtime = Runtime::new(demo, Arc::new(NoWake), Workers::Inline);
-    let mut run = Run { runtime, fixtures };
+    let mut run = Run {
+        runtime,
+        fixtures,
+        last: Vec::new(),
+    };
     run.settle();
     let failed = faraday_power::ANCHORS[0];
     assert_eq!(run.page(), (failed.scope, failed.n));
@@ -209,4 +220,73 @@ fn the_demos_search_lists_tools_and_a_press_opens_one() {
     let before = run.page();
     run.touch(&tool);
     assert_ne!(run.page(), before, "the tool's page opens");
+}
+
+/// Invariant: Choosing Dark on the Demo's Settings page draws the next frames in the Dark scheme.
+/// Regression: Every frame was drawn in the default theme, so the Demo showed no scheme chosen.
+/// Owner: app
+#[test]
+fn the_demos_chosen_mode_colours_the_page() {
+    use faraday_organisms::Role;
+    use faraday_templates::Theme;
+    let mut run = Run::start();
+    let open = run
+        .runtime
+        .hits()
+        .iter()
+        .map(|h| h.press.clone())
+        .find(|p| {
+            matches!(
+                p,
+                Press::App(faraday_online::Press::Open(faraday_online::Page::Settings(
+                    _
+                )))
+            )
+        })
+        .expect("the way to Settings is drawn");
+    run.touch(&open);
+    let light = Theme::default();
+    let dark = Theme::from_row(3).expect("a row of the table");
+    assert_ne!(dark.role(Role::Surface), light.role(Role::Surface));
+    let count = |rgba: &[u8], t: Theme| {
+        let c = t.role(Role::Surface);
+        rgba.chunks_exact(4)
+            .filter(|p| p[0] == c.r && p[1] == c.g && p[2] == c.b)
+            .count()
+    };
+    assert!(count(&run.last, light) > run.last.len() / 40);
+    let mut a = faraday_kernel::settings::Appearance {
+        theme: faraday_kernel::settings::ThemeId(0),
+        dark: true,
+        contrast: faraday_kernel::settings::Contrast::Standard,
+        text: faraday_kernel::settings::TextSize::Standard,
+        motion: None,
+        speed: faraday_kernel::settings::MotionSpeed::Relaxed,
+    };
+    a.dark = true;
+    let press = Press::Settings(faraday_settings::Press::Choose(
+        faraday_kernel::settings::Choice::Appearance(a),
+    ));
+    for _ in 0..60 {
+        if run.on_screen(&press) {
+            break;
+        }
+        let wheel = faraday_port::event::Event::Input(faraday_port::event::Input::Wheel {
+            at: faraday_port::values::Point { x: 512, y: 300 },
+            dx: 0,
+            dy: 40,
+        });
+        for effect in run.runtime.event(wheel) {
+            run.fixtures.carry(effect);
+        }
+        run.fixtures.advance(100);
+        run.settle();
+    }
+    run.touch(&press);
+    for _ in 0..5 {
+        run.fixtures.advance(100);
+        run.settle();
+    }
+    assert!(count(&run.last, dark) > run.last.len() / 40);
+    assert_eq!(count(&run.last, light), 0);
 }

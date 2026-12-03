@@ -52,7 +52,21 @@ pub(crate) struct KeptCopy {
     /// The `secret` flag of the frame it was copied from: V19 refuses a frame that is set, so it
     /// is clear in every copy kept.
     pub(crate) secret: bool,
+    /// The scheme the copy was drawn in: a copy is lent only to a frame in the same one.
+    theme: Theme,
     pub(crate) pixels: Secret<Vec<u8>>,
+}
+
+/// The kit's scheme an appearance names; must agree with `faraday-settings`' `file::scheme`:
+/// theme, mode and contrast as one row of the table, a theme off it the default scheme.
+fn theme_of(a: &settings::Appearance) -> Theme {
+    let contrast = match a.contrast {
+        settings::Contrast::Standard => 0,
+        settings::Contrast::Medium => 1,
+        settings::Contrast::High => 2,
+    };
+    let row = usize::from(a.theme.0) * 6 + usize::from(a.dark) * 3 + contrast;
+    Theme::from_row(row).unwrap_or_default()
 }
 
 impl KeptCopy {
@@ -75,6 +89,8 @@ pub(crate) struct KeptRegion {
     scale: f32,
     /// The size of the display's buffer the rows were drawn on.
     display: usize,
+    /// The scheme the rows were drawn in, as the frame was.
+    theme: Theme,
     /// The `secret` flag of the frame the rows were copied from: V19 refuses a frame that is set,
     /// so it is clear in every copy kept.
     pub(crate) secret: bool,
@@ -435,7 +451,7 @@ impl<R: Root> Painted<R> {
     fn keep_rows(
         &mut self,
         out: &mut FrameOut<R::Press>,
-        (now_ms, scale): (u64, f32),
+        (now_ms, scale, theme): (u64, f32, Theme),
         keeping: bool,
         len: usize,
     ) {
@@ -465,6 +481,7 @@ impl<R: Root> Painted<R> {
                     taken_at: now_ms,
                     scale,
                     display: len,
+                    theme,
                     secret: false,
                     pixels: Secret::new(rows),
                 });
@@ -480,7 +497,7 @@ impl<R: Root> Painted<R> {
     fn keep_frosts(
         &mut self,
         out: &mut FrameOut<R::Press>,
-        now_ms: u64,
+        (now_ms, theme): (u64, Theme),
         keeping: bool,
         len: usize,
     ) {
@@ -513,6 +530,7 @@ impl<R: Root> Painted<R> {
                     page: made.page,
                     taken_at: now_ms,
                     secret: false,
+                    theme,
                     pixels: Secret::new(pixels),
                 });
             } else {
@@ -745,8 +763,8 @@ impl<R: Root> Runtime<R> {
         let view = build_view(lent, &facts.facts, mode, clock, running, started);
         let show = show_of(memo, notes.up());
         let mut canvas = Canvas::new(&facts.facts.display);
-        // The kit's `Theme` is mapped from `Settings::appearance` (04 §12.2) once the kit holds
-        // the scheme table; until then every frame is drawn in its default.
+        // The kit's `Theme` is mapped from `Settings::appearance` (04 §12.2).
+        let theme = theme_of(&settings.appearance);
         // The press under the pointer and the press a button or a finger is down on, from the
         // frame seen: what a control asks to draw its hovered and pressed state (04 §7.1).
         let under = frame.pointer.at.and_then(|at| frame.hit_at(at));
@@ -764,7 +782,7 @@ impl<R: Root> Runtime<R> {
         let lent_frosts: Vec<KeptFrost<'_>> = frame
             .frosts
             .iter()
-            .filter(|k| k.pixels.expose().len() == size)
+            .filter(|k| k.pixels.expose().len() == size && k.theme == theme)
             .map(|k| KeptFrost {
                 sheet: k.sheet,
                 page: k.page,
@@ -779,6 +797,7 @@ impl<R: Root> Runtime<R> {
                 may_move
                     && k.display == size
                     && k.scale == scale
+                    && k.theme == theme
                     && k.pixels.expose().len() == len_of(k.view)
             })
             .map(|k| KeptRows {
@@ -789,14 +808,7 @@ impl<R: Root> Runtime<R> {
                 rows: k.pixels.expose().as_slice(),
             })
             .collect();
-        let mut ui = Ui::new(
-            &mut canvas,
-            Theme::default(),
-            scale,
-            motion,
-            &frame.pointer,
-            frame.ink,
-        );
+        let mut ui = Ui::new(&mut canvas, theme, scale, motion, &frame.pointer, frame.ink);
         ui.set_kept(&lent_frosts);
         ui.set_rows(&lent_rows);
         ui.set_now_ms(clock.now_ms);
@@ -809,8 +821,8 @@ impl<R: Root> Runtime<R> {
         drop(lent_rows);
         let still = settings.appearance.motion == Some(settings::MotionStyle::Off);
         frame.step_fade(&mut out, &mut canvas, clock.now_ms, (still, keeping), size);
-        frame.keep_frosts(&mut out, clock.now_ms, keeping, size);
-        frame.keep_rows(&mut out, (clock.now_ms, scale), keeping, size);
+        frame.keep_frosts(&mut out, (clock.now_ms, theme), keeping, size);
+        frame.keep_rows(&mut out, (clock.now_ms, scale, theme), keeping, size);
         frame.slid(&out);
         frame.last_hot = frame.pointer.hovered.is_some() || frame.pointer.pressed.is_some();
         // The content came to rest under the pointer: the next frame shows what it is over.
