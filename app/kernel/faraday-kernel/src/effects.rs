@@ -32,6 +32,10 @@ pub enum Fx<M, O> {
     Out(O),
     /// A short line the frame shows (a snackbar), typed (§10).
     Note(Note),
+    /// A refused press's reason (04 §12.6.2, V26): the runtime keeps it with the layer pressed
+    /// until the next press, Back or a lock; the template of that layer draws it at its foot.
+    /// Given only by `route` (A9).
+    Refused(Note),
     /// To the runtime's motion store: where the view goes (04 §8.2).
     View(ViewOrder),
     /// The notes that name this key go, the one on show and the ones waiting; others stay.
@@ -113,6 +117,11 @@ impl<M: Message, O: Message> Effects<M, O> {
         self.push(Fx::Note(Note::new(n)))
     }
 
+    /// A refused press's reason: the kernel's only, so no feature words a refusal as one (A9).
+    pub(crate) fn refused<W: Worded + Public>(self, w: W) -> Self {
+        self.push(Fx::Refused(Note::new(w)))
+    }
+
     /// Withdraws the notes that name this key (a key added), the one on show and those waiting:
     /// a key that is gone is no longer news. Every other note keeps its turn.
     pub fn drop_notes(self, key: Fingerprint) -> Self {
@@ -146,6 +155,7 @@ impl<M: Message, O: Message> Effects<M, O> {
                     Route::Drop => {}
                 },
                 Fx::Note(n) => lifted.push(Fx::Note(n)),
+                Fx::Refused(n) => lifted.push(Fx::Refused(n)),
                 Fx::View(v) => lifted.push(Fx::View(v)),
                 Fx::DropNotes(k) => lifted.push(Fx::DropNotes(k)),
             }

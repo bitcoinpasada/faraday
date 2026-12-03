@@ -31,7 +31,7 @@ where
     flow::onward_button(inner, view, show)
 }
 pub use help::{busy, line, offer, pass_model, pass_model_keyed, plain_hold, refused};
-pub use screen::{Drawn, ScreenModel, draw};
+pub use screen::{Drawn, ScreenModel, draw, refused_line};
 pub use session_press::{SearchPress, SessionPress};
 pub use stages::{Page, Present};
 

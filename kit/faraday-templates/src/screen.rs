@@ -24,7 +24,7 @@ use faraday_organisms::nav::{
 use faraday_organisms::snackbar::{self, SnackbarModel};
 use faraday_organisms::tooltip::{self, TipModel};
 use faraday_tokens::dims::{
-    APP_BAR_H, GAP_SMALL, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH, KEYBOARD_BUTTON_TIP,
+    APP_BAR_H, GAP, GAP_SMALL, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH, KEYBOARD_BUTTON_TIP,
     KEYBOARD_BUTTON_Y, MARGIN_COMPACT, MENU_GAP, NAV_BAR_H, RAIL_W, SEARCH_BAR_H, SEARCH_FIELD_MAX,
 };
 use faraday_tokens::palette::{Role, on_selected, selected_or};
@@ -224,6 +224,10 @@ pub fn page_room<A: Pressed>(ui: &Ui<'_, A>) -> (f32, f32) {
 /// Draws the frame: the page's anchor, the page under the sheets, the sheets over it (each with
 /// its anchor, the lowest first), the keyboard, the note on show and the tooltip. A sheet's
 /// presses are the only ones taken: what is under it is frosted and its hits are cleared.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the frame's parts are the screen template's model, each in its own argument (04 §4)"
+)]
 pub fn draw<'s, R: Pressed, O>(
     page: Anchor,
     frame: &FrameModel<'s, R>,
@@ -232,9 +236,13 @@ pub fn draw<'s, R: Pressed, O>(
     over: &[(Anchor, O)],
     draw_over: impl Fn(&O, &mut Ui<'_, R>),
     note: Option<&SnackbarModel<'s>>,
+    refused: Option<(u8, Shown<'static>)>,
 ) {
     let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
     ui.set_page(page);
+    // The last refused press's reason, for the template of the layer pressed to take and draw
+    // at its foot: a step's card, a sheet's, else the page area's below (04 §12.6.2, V26).
+    ui.set_refusal(refused);
     ui.clear(Role::Surface);
 
     // The strip of pills across the top; everything else stands below it.
@@ -289,6 +297,16 @@ pub fn draw<'s, R: Pressed, O>(
     ui.anchor(page);
     body(ui);
     ui.c.pop_clip();
+    // A refused press on a page with no foot of its own (not a step flow, which took it): its
+    // reason stands pinned at the foot of the page area, over the page on its surface.
+    if let Some(line) = ui.take_refusal(0) {
+        ui.oy = oy + strip;
+        let lw = area_w - 2.0 * MARGIN_COMPACT;
+        let lh = status::refused_height(&line, ui, lw);
+        let y = top + page_h - lh - GAP;
+        ui.fill(0.0, y - GAP, area_w, lh + 2.0 * GAP, 0.0, Role::Surface);
+        status::draw_refused(&line, ui, (MARGIN_COMPACT, y, lw));
+    }
 
     if let Some(busy) = &frame.busy {
         let y = h - strip - kb_foot - bar_h - busy_h + MENU_GAP / 2.0;
@@ -484,7 +502,7 @@ fn keyboard_button<R: Pressed>(b: &KeyboardButton<'_, R>, ui: &mut Ui<'_, R>) {
 mod tests {
     use super::*;
     use faraday_atoms::Shown;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame};
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame, ink_text_at};
     use faraday_organisms::nav::Dest;
 
     fn model<'s>(title: &'static str, dests: usize) -> FrameModel<'s, P> {
@@ -559,6 +577,7 @@ mod tests {
                     )
                 },
                 None,
+                None,
             );
         });
         let presses: Vec<P> = out.hits.iter().map(|h| h.press).collect();
@@ -585,12 +604,68 @@ mod tests {
                 &[] as &[(Anchor, ())],
                 |_, _| {},
                 None,
+                None,
             );
         });
         for i in 0..3u8 {
             assert!(out.hits.iter().any(|h| h.press == P(i)));
         }
         assert!(room.1 > 0.0 && room.1 < 480.0);
+    }
+
+    /// Where the reason was drawn (x, y, w, h in pixels), and the frame.
+    type RefusedPage = (Option<(i32, i32, i32, i32)>, faraday_atoms::FrameOut<P>);
+
+    /// A plain page on the small panel, a control at its top, with the refusal `refused` kept.
+    fn refused_page(refused: Option<(u8, Shown<'static>)>) -> RefusedPage {
+        let mut c = canvas(160);
+        let m = model("Home", 3);
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            ui.compact = true;
+            draw(
+                anchor(1),
+                &m,
+                ui,
+                |ui| {
+                    ui.press(
+                        faraday_atoms::hits::Shape::new(10.0, 10.0, 80.0, 40.0, 4.0),
+                        faraday_atoms::ui::testing::page(),
+                        P(9),
+                    );
+                },
+                &[] as &[(Anchor, ())],
+                |_, _| {},
+                None,
+                refused,
+            );
+        });
+        (ink_text_at(&c, "Not now"), out)
+    }
+
+    /// Invariant: On a page that is not a step flow, a refused press's reason kept for the page stands at the foot of the page area, under the page's controls and above the navigation bar; one kept for a sheet's layer is not drawn on the page.
+    /// Regression: The reason of a refused press on a plain page reached no screen, stood under the navigation bar, or showed on the page for a press made on a sheet.
+    /// Owner: kit
+    #[test]
+    fn a_refused_press_on_a_plain_page_stands_at_the_page_areas_foot() {
+        let (at, out) = refused_page(Some((0, Shown::plain("Not now"))));
+        let (_, y, _, h) = at.expect("the reason is drawn");
+        let bar = out
+            .hits
+            .iter()
+            .filter(|h| h.press != P(9))
+            .map(|h| h.rect.y)
+            .min()
+            .expect("the bar's destinations");
+        let control = out
+            .hits
+            .iter()
+            .find(|h| h.press == P(9))
+            .expect("the control")
+            .rect;
+        assert!(y + h <= bar, "above the bar: {y} {h} {bar}");
+        assert!(y >= control.y + control.h, "under the page's controls: {y}");
+        let (on_a_sheet, _) = refused_page(Some((1, Shown::plain("Not now"))));
+        assert!(on_a_sheet.is_none(), "a sheet's refusal is not the page's");
     }
 
     fn room_of(m: &FrameModel<'_, P>, compact: bool) -> ((f32, f32), faraday_atoms::FrameOut<P>) {
@@ -605,6 +680,7 @@ mod tests {
                 |ui| room = page_room(ui),
                 &[] as &[(Anchor, ())],
                 |_, _| {},
+                None,
                 None,
             );
         });

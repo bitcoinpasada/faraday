@@ -4110,3 +4110,149 @@ fn the_chosen_scheme_holds_on_home() {
     assert!(pixels_of(&after, Role::Surface, dark) > after.len() / 40);
     assert_eq!(pixels_of(&after, Role::Surface, light), 0);
 }
+
+/// Child keys on its result: the key typed in, the first app picked, Forward on the Index card
+/// with its index as it stands.
+fn at_child_key_result(size: (u16, u16, u16)) -> Run {
+    use faraday_bip85::Press as P;
+    use faraday_present::FlowPress;
+    let mut run = with_typed_at(size, ORDINARY);
+    open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::Bip85(FlowPress::Own(P::Pick(_))))
+    }));
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::Bip85(FlowPress::Own(P::App(0))))
+    }));
+    for _ in 0..2 {
+        let forward = keys_press(|k| matches!(k, KeysPress::Bip85(FlowPress::Forward(_))));
+        if run.draws_where(&forward) {
+            run.touch_where(forward);
+            run.rest();
+        }
+    }
+    run
+}
+
+fn child_key_save(p: &Press) -> bool {
+    keys_press(|k| {
+        matches!(
+            k,
+            KeysPress::Bip85(faraday_present::FlowPress::Own(faraday_bip85::Press::Save))
+        )
+    })(p)
+}
+
+/// Where the last frame drew the line of text `text`, in pixels: (x, y, w, h).
+fn drawn_at(run: &Run, text: &str) -> Option<(i32, i32, i32, i32)> {
+    faraday_app_test::ink_text_at(run.runtime.seen().ink, text).map(|r| (r.x, r.y, r.w, r.h))
+}
+
+/// Presses Save on Child keys with no vault open and checks where its reason is drawn: below
+/// the card's content, on the screen, over no control; and gone after the next press.
+fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
+    let mut run = at_child_key_result((480, 640, 286));
+    if size != (480, 640, 286) {
+        // The same step on another panel: the display changes under it, and the page is turned
+        // until Save is drawn.
+        let display = faraday_port::values::Display {
+            width: size.0,
+            height: size.1,
+            dpi: size.2,
+            orientation: faraday_port::values::Orientation::Portrait,
+            rotation_offered: None,
+            external: false,
+            preview: None,
+        };
+        for effect in run.runtime.event(Event::Display(display)) {
+            run.fixtures.carry(effect);
+        }
+        run.rest();
+        let middle = faraday_port::values::Point {
+            x: i32::from(size.0 / 2),
+            y: i32::from(size.1 / 2),
+        };
+        for _ in 0..30 {
+            if run.draws_where(child_key_save) {
+                break;
+            }
+            run.input(Input::Wheel {
+                at: middle,
+                dx: 0,
+                dy: 40,
+            });
+            run.rest();
+        }
+    }
+    let reason = faraday_strings::EN.bip85_no_vault_is_open;
+    run.watch_text();
+    assert!(drawn_at(&run, reason).is_none(), "nothing before the press");
+    assert!(run.draws_where(child_key_save), "Save is drawn");
+    run.touch_where(child_key_save);
+    run.rest();
+    // On a panel too short for the whole card its foot is under the fold: the person turns the
+    // page down to it, as to Back and Cancel.
+    for _ in 0..30 {
+        if drawn_at(&run, reason).is_some() {
+            break;
+        }
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point {
+                x: i32::from(size.0 / 2),
+                y: i32::from(size.1 / 2),
+            },
+            dx: 0,
+            dy: 40,
+        });
+        run.rest();
+    }
+    // Where Save stands now, if the turn of the page left it in view.
+    let save_now = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| child_key_save(&h.press))
+        .map(|h| (h.rect.y, h.rect.h));
+    let (x, y, w, h) =
+        drawn_at(&run, reason).unwrap_or_else(|| panic!("the reason is drawn: {:?}", run.texts()));
+    if let Some((top, tall)) = save_now {
+        assert!(
+            y >= top + tall,
+            "below the card's content: {y} {top} {tall}"
+        );
+    }
+    assert!(y + h <= i32::from(size.1), "on the screen: {y} {h}");
+    let covers = run.runtime.hits().iter().any(|hit| {
+        let r = hit.rect;
+        x < r.x + r.w && r.x < x + w && y < r.y + r.h && r.y < y + h
+    });
+    assert!(!covers, "it covers no control: {x} {y} {w} {h}");
+    // The next press of any control takes it away.
+    run.touch_where(keys_press(|k| {
+        matches!(
+            k,
+            KeysPress::Bip85(faraday_present::FlowPress::Own(faraday_bip85::Press::Show))
+        )
+    }));
+    run.rest();
+    assert!(
+        drawn_at(&run, reason).is_none(),
+        "gone after the next press"
+    );
+}
+
+/// Invariant: A press the step refuses (Save with no vault open) draws its reason at the foot of the step's card, below its content and over no control, until the next press.
+/// Regression: The refusal went out as a note the frame never shows, so Save did nothing a person could see; or the line stayed after the next press.
+/// Owner: app
+#[test]
+fn a_refused_press_on_a_step_says_why_at_the_cards_foot_until_the_next_press() {
+    a_refused_save_stands_at_the_cards_foot((480, 640, 286));
+}
+
+/// Invariant: On the 240 by 320 panel the refused press's reason stands in the card's foot inside the page area, on the screen and over no control, the navigation bar's included, once the page is turned down to the foot.
+/// Regression: A foot laid out for the larger panel put the reason under the navigation bar or off the screen on the small one.
+/// Owner: app
+#[test]
+fn a_refused_press_on_the_small_panel_says_why_inside_the_page() {
+    a_refused_save_stands_at_the_cards_foot((240, 320, 160));
+}

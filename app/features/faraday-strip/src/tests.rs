@@ -104,7 +104,7 @@ fn load_ticked_sends_the_wallets_and_their_keys_to_the_session() {
     assert!(keys > 0);
 }
 
-/// Invariant: On Mainnet, where a public sample is never kept, the Samples sheet does not open and Load ticked sends nothing: the press is answered by the one note.
+/// Invariant: On Mainnet, where a public sample is never kept, the Samples sheet does not open and Load ticked sends nothing: the press is answered by its one refusal.
 /// Regression: A Mainnet session loads a published sample, whose coins anyone can take.
 /// Owner: app
 #[test]
@@ -115,7 +115,7 @@ fn a_sample_is_refused_on_mainnet() {
     let mut state = State::new();
     let opened = press(&mut state, &view, Press::Menu(Menu::Samples));
     assert_eq!(state.menu(), None);
-    assert_eq!(opened.notes.len(), 1);
+    assert_eq!(opened.refused.len(), 1);
     let loaded = press(&mut state, &view, Press::Load);
     assert!(loaded.jobs.is_empty() && loaded.changes.is_empty());
     assert_eq!(

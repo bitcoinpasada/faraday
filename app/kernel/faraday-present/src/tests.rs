@@ -272,13 +272,13 @@ fn started(setup: u8) -> Flow<Two> {
     <Two as Feature>::start(&mut carried, &cx).0
 }
 
-/// One message through `route`: the flow's effects seen, and how many notes and outs.
+/// One message through `route`: the flow's effects seen, and how many refusals and outs.
 fn sent(flow: &mut Flow<Two>, msg: Msg) -> (usize, Vec<Ending>) {
     let tv = TestView::device();
     let cx = tv.ctx();
     let s = seen(route::<Two>(flow, msg, &cx));
     let ends = s.outs.into_iter().map(|Out::Ended(e)| e).collect();
-    (s.notes.len(), ends)
+    (s.refused.len(), ends)
 }
 
 /// One message through `route`: how many of what the flow owes were sent on, and the endings.
@@ -310,11 +310,11 @@ fn a_step_that_changes_hides_what_the_old_one_showed() {
     assert_eq!(flow.inner().hides, 2);
 }
 
-/// Invariant: Back and Open while the step is working are refused with one note and change nothing, and Back to a step before the back stop is refused the same way.
+/// Invariant: Back and Open while the step is working are refused with one refusal (`Fx::Refused`) and change nothing, and Back to a step before the back stop is refused the same way.
 /// Regression: The runner's refusal of Back and Open was dropped, so a press went to the flow.
 /// Owner: app
 #[test]
-fn a_refused_press_gives_one_note_and_changes_nothing() {
+fn a_refused_press_gives_one_refusal_and_changes_nothing() {
     let mut running = started(RUNNING);
     sent(&mut running, FlowMsg::Own(Own::Skip));
     assert_eq!(at(&running), Step::C);
@@ -324,8 +324,8 @@ fn a_refused_press_gives_one_note_and_changes_nothing() {
         FlowMsg::Open(Step::A),
         FlowMsg::Cancel,
     ] {
-        let (notes, ends) = sent(&mut running, msg);
-        assert_eq!((notes, ends.len()), (1, 0));
+        let (refused, ends) = sent(&mut running, msg);
+        assert_eq!((refused, ends.len()), (1, 0));
         assert_eq!(at(&running), Step::C);
     }
     let mut stopped = started(STOP_AT_B);
@@ -338,13 +338,21 @@ fn a_refused_press_gives_one_note_and_changes_nothing() {
     assert_eq!(at(&stopped), Step::C);
 }
 
-/// Invariant: A flow's own refusal of one of its messages gives one note and the flow does not see the message.
-/// Regression: The runner answered `refuses` with nothing, so the flow's own gate was skipped.
+/// Invariant: A flow's own refusal of one of its messages gives one `Fx::Refused` with the refusal's words and no other effect, a note least of all, and the flow does not see the message.
+/// Regression: The runner answered `refuses` with nothing, so the flow's own gate was skipped; or `route` gave the refusal as a note, which the frames show nowhere, so the person never read why the press did nothing.
 /// Owner: app
 #[test]
 fn the_flows_own_refusal_stops_its_message() {
     let mut flow = started(GO_DENIED);
-    assert_eq!(sent(&mut flow, FlowMsg::Own(Own::Go)).0, 1);
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let s = seen(route::<Two>(&mut flow, FlowMsg::Own(Own::Go), &cx));
+    assert_eq!(s.order, [faraday_app_test::Kind::Refused]);
+    let words = tv.showing(|_, show| match s.refused[0].words(show) {
+        Line::Fixed(text) => text.to_string(),
+        Line::Filled(text) => text.as_str().to_string(),
+    });
+    assert_eq!(words, "Not now");
     assert_eq!(flow.inner().went, 0);
     assert_eq!(sent(&mut flow, FlowMsg::Own(Own::Skip)).0, 0);
 }
@@ -479,18 +487,18 @@ fn presses_become_the_messages_they_name() {
     assert!(matches!(own, FlowMsg::Own(Own::Go)));
 }
 
-/// Invariant: A step whose job is running takes no second Forward: it is refused with a note and nothing changes.
+/// Invariant: A step whose job is running takes no second Forward: it is refused, its reason given once, and nothing changes.
 /// Regression: Forward was never refused, so a second press while the step worked sent a second change.
 /// Owner: app
 #[test]
 fn forward_is_refused_while_the_step_runs() {
     let mut flow = started(RUNNING);
-    let (notes, ends) = sent(&mut flow, FlowMsg::Forward);
-    assert_eq!((notes, ends.len()), (1, 0));
+    let (refused, ends) = sent(&mut flow, FlowMsg::Forward);
+    assert_eq!((refused, ends.len()), (1, 0));
     assert_eq!(at(&flow), Step::A);
 }
 
-/// Invariant: A row of Your choices the flow could not open is refused from then on, with a note, until the step changes.
+/// Invariant: A row of Your choices the flow could not open is refused from then on, its reason given at each press, until the step changes.
 /// Regression: The runner ignored the flow's answer that it could not open a step, so the row stayed live.
 /// Owner: app
 #[test]

@@ -88,6 +88,7 @@ pub(crate) fn screen<'s>(
             body,
             over: Vec::new(),
             note: None,
+            refused: faraday_present::refused_line(show),
         });
     }
     let mut over: Vec<(Anchor, Over<'s>)> = faraday_device::over(app.device(), view, show)
@@ -130,6 +131,7 @@ pub(crate) fn screen<'s>(
         body,
         over,
         note: None,
+        refused: faraday_present::refused_line(show),
     })
 }
 

@@ -907,11 +907,11 @@ impl TestView {
 
 impl TestView {
     /// Runs `f` with the view and the `Show` a frame would give `present`: the English wording and
-    /// a memo of its own, no note up.
+    /// a memo of its own, no note up and no refusal kept.
     pub fn showing<R>(&self, f: impl FnOnce(&View<'_>, &Show<'_>) -> R) -> R {
         let memo = Memo::new();
         let ctx = self.ctx();
-        let show = Show::new(&faraday_strings::EN, &memo, None);
+        let show = Show::new(&faraday_strings::EN, &memo, None, None);
         f(&ctx.view, &show)
     }
 
@@ -989,10 +989,10 @@ pub fn forget_counts() {
 }
 
 /// Runs `f` with a `Show` made as the runtime makes one: the English strings, an empty memo and
-/// no note on show, for a test of what `present` draws.
+/// no note on show nor refusal kept, for a test of what `present` draws.
 pub fn with_show<R>(f: impl FnOnce(&Show<'_>) -> R) -> R {
     let memo = Memo::new();
-    let show = Show::new(&faraday_strings::EN, &memo, None);
+    let show = Show::new(&faraday_strings::EN, &memo, None, None);
     f(&show)
 }
 
@@ -1031,6 +1031,7 @@ pub enum Kind {
     Then,
     Out,
     Note,
+    Refused,
     DropNotes,
     View,
 }
@@ -1044,6 +1045,8 @@ pub struct Seen<M, O> {
     pub thens: Vec<M>,
     pub outs: Vec<O>,
     pub notes: Vec<Note>,
+    /// A refused message's reason, the kernel's `route` its only giver (A9).
+    pub refused: Vec<Note>,
     /// An owner's answers to a change it was given.
     pub dones: Vec<(shared::ChangeId, shared::Done)>,
     /// The jobs asked to stop.
@@ -1074,6 +1077,7 @@ pub fn seen<M: Message, O: Message>(fx: Effects<M, O>) -> Seen<M, O> {
         thens: Vec::new(),
         outs: Vec::new(),
         notes: Vec::new(),
+        refused: Vec::new(),
         dones: Vec::new(),
         stops: Vec::new(),
         views: Vec::new(),
@@ -1116,6 +1120,10 @@ pub fn seen<M: Message, O: Message>(fx: Effects<M, O>) -> Seen<M, O> {
             Fx::Note(n) => {
                 seen.order.push(Kind::Note);
                 seen.notes.push(n);
+            }
+            Fx::Refused(n) => {
+                seen.order.push(Kind::Refused);
+                seen.refused.push(n);
             }
             Fx::DropNotes(_) => seen.order.push(Kind::DropNotes),
             Fx::View(v) => {
@@ -1167,6 +1175,19 @@ pub fn answer<M: Message>(ask: AskFor<M>, a: port::Answer) -> M {
 pub fn done<M: Message>(change: ChangeFor<M>, d: shared::Done) -> M {
     let (_change, reply) = change.into_parts();
     reply(d).0
+}
+
+/// The box, in pixels, of the first line of text `text` in a frame's ink record: where a product
+/// test reads that a line was drawn.
+#[must_use]
+pub fn ink_text_at(
+    ink: Option<&faraday_draw::canvas::Ink>,
+    text: &str,
+) -> Option<faraday_draw::geom::Rect> {
+    ink?.0.iter().find_map(|i| match &i.kind {
+        faraday_draw::canvas::InkKind::Text { text: t, .. } if t.as_str() == text => Some(i.rect),
+        _ => None,
+    })
 }
 
 /// The lines of text a frame's ink record holds, in drawing order: what a product test reads of

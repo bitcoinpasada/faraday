@@ -359,7 +359,7 @@ children (A21).
 After an event that dispatched anything, at each tick while the last frame said `Pace::Moving`,
 and when the note on show changes, the runtime draws one frame, in this order (04 §1):
 
-1. It builds `View` (§4.1) and `Show` (04 §3) with the memo and the note up.
+1. It builds `View` (§4.1) and `Show` (04 §3) with the memo, the note up and the refusal kept.
 2. It builds a `Ui` over the canvas with the last frame's pointer state, the motion store and the
    theme from `view.settings`, and calls `R::frame`, which presents and draws (V5). The screen
    model is a local of `R::frame` and is dropped when it returns.
@@ -394,6 +394,10 @@ next frame. No model or state holds any of them (V3).
 - Notes: the runtime keeps the queue of 04 §10. A note comes up when the one before it has been
   up for `TOAST_SHOW_MS` by the runtime's clock, and the change draws a frame. `Fx::DropNotes(key)`
   withdraws the notes that name that key (04 §10), the next waiting coming up at once.
+- A refused press: the runtime keeps the last refused press's reason (`Fx::Refused`) beside the
+  note queue, never in it, with the layer of the frame's top hits it was pressed on, and lends it
+  to `Show::refused` (04 §12.6.2); the next press, Back (or Escape) and a lock clear it, and each
+  change draws a frame.
 - The motion store keeps a page's own region offset per page `Anchor` for the last 32 pages
   (04 K11). Held by a runtime test: after Back, the page lands where the person was.
 
@@ -414,6 +418,7 @@ The runtime takes a returned list with `Effects::into_list` (its only caller), w
 | `Out(top)` | handled as §1.1 says |
 | `Note(n)` | kept in the note queue (04 §10) |
 | `DropNotes(key)` | the notes naming `key` leave the note queue, the one up and those waiting (04 §10) |
+| `Refused(n)` | kept beside the note queue with the layer pressed, in place of the one kept, until the next press, Back or a lock (04 §12.6.2) |
 | `View(order)` | kept until a frame draws its anchor (§2.5 step 5) |
 
 ### 3.1 Asks and their answers

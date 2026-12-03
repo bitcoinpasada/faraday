@@ -592,6 +592,9 @@ pub(crate) struct Notes {
     waiting: VecDeque<Note>,
     up: Option<Up>,
     next_id: u32,
+    /// The last refused press's reason, with the layer pressed (04 §12.6.2, V26): kept beside
+    /// the queue, never in it, until the next press, Back or a lock.
+    refused: Option<(Note, u8)>,
 }
 
 struct Up {
@@ -606,7 +609,22 @@ impl Notes {
             waiting: VecDeque::new(),
             up: None,
             next_id: 0,
+            refused: None,
         }
+    }
+
+    /// `Fx::Refused`: the reason kept with the layer pressed, in place of any kept before.
+    pub(crate) fn refuse(&mut self, note: Note, layer: u8) {
+        self.refused = Some((note, layer));
+    }
+
+    /// The refusal kept goes (a press, Back, a lock). True when one was kept.
+    pub(crate) fn clear_refused(&mut self) -> bool {
+        self.refused.take().is_some()
+    }
+
+    pub(crate) fn refused(&self) -> Option<(&Note, u8)> {
+        self.refused.as_ref().map(|(n, layer)| (n, *layer))
     }
 
     /// A note kept: it comes up at once when none is up. True when the note on show changed.
@@ -673,6 +691,7 @@ impl Notes {
     pub(crate) fn drop_all(&mut self) {
         self.waiting.clear();
         self.up = None;
+        self.refused = None;
     }
 }
 
@@ -761,7 +780,7 @@ impl<R: Root> Runtime<R> {
         };
         let scale = f32::from(settings.scale_pct) / 100.0;
         let view = build_view(lent, &facts.facts, mode, clock, running, started);
-        let show = show_of(memo, notes.up());
+        let show = show_of(memo, notes.up(), notes.refused());
         let mut canvas = Canvas::new(&facts.facts.display);
         // The kit's `Theme` is mapped from `Settings::appearance` (04 §12.2).
         let theme = theme_of(&settings.appearance);
@@ -866,10 +885,14 @@ impl<R: Root> Runtime<R> {
     }
 
     /// A press of the last frame becomes its top state's message; a hiding press (`Pressed::hides`)
-    /// is recorded as `Mark::Hides` for the event (04 §11.1, 05 §9).
+    /// is recorded as `Mark::Hides` for the event (04 §11.1, 05 §9). A refusal kept from the press
+    /// before goes (04 §12.6.2).
     fn pressed(&mut self, press: R::Press) {
         if faraday_atoms::Pressed::hides(&press) {
             self.marks.push(Mark::Hides);
+        }
+        if self.notes.clear_refused() {
+            self.frame.want();
         }
         self.queue.push(Item::Msg(R::press(press)));
     }
@@ -1125,6 +1148,10 @@ impl<R: Root> Runtime<R> {
 
     /// Input the last frame did not take is `Root::input`'s.
     fn root_input(&mut self, input: &Input) {
+        // Back and Escape become the root's back: a refusal kept goes with them (04 §12.6.2).
+        if matches!(input, Input::Back | Input::Key(Key::Escape)) && self.notes.clear_refused() {
+            self.frame.want();
+        }
         self.root_takes(input);
     }
 

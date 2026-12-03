@@ -1,7 +1,8 @@
 //! The root's model for one frame (04 §4).
 
+use faraday_kernel::{Line, Show};
 use faraday_organisms::snackbar::SnackbarModel;
-use faraday_organisms::{Pressed, Ui};
+use faraday_organisms::{Pressed, Shown, Ui};
 use faraday_port::values::Anchor;
 use faraday_templates::screen::FrameModel;
 
@@ -18,6 +19,21 @@ pub struct ScreenModel<'s, B, O, R: Pressed> {
     pub over: Vec<(Anchor, O)>,
     /// The note on show (04 §10).
     pub note: Option<SnackbarModel<'s>>,
+    /// The last refused press's reason and the layer pressed (04 §12.6.2, V26), worded by
+    /// [`refused_line`]: the template of that layer draws it at its foot.
+    pub refused: Option<(u8, Shown<'static>)>,
+}
+
+/// The refused press's reason the runtime keeps, worded for the frame with its layer: every
+/// product's frame fills `ScreenModel::refused` with this, so none words it itself.
+pub fn refused_line(show: &Show<'_>) -> Option<(u8, Shown<'static>)> {
+    show.refused().map(|(note, layer)| {
+        let words = match note.words(show) {
+            Line::Fixed(text) => Shown::plain(text),
+            Line::Filled(text) => Shown::made(text),
+        };
+        (layer, words)
+    })
 }
 
 /// A body or sheet enum draws the variant it holds, each page's presses lifted into the root's
@@ -39,5 +55,6 @@ pub fn draw<B: Drawn<R>, O: Drawn<R>, R: Pressed>(
         &m.over,
         |sheet, ui| sheet.draw(ui),
         m.note.as_ref(),
+        m.refused.clone(),
     );
 }

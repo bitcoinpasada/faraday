@@ -61,15 +61,15 @@ pub enum Notice<'a> {
 
 /// How a composite or root passes a message to a child.
 ///
-/// A refused message gives one note, the refusal's words, and nothing else (A9); otherwise it
-/// reaches `update`.
+/// A refused message gives one `Fx::Refused`, the refusal's words, and nothing else (A9);
+/// otherwise it reaches `update`.
 pub fn route<F: Feature>(
     state: &mut F::State,
     msg: F::Msg,
     cx: &Ctx<'_>,
 ) -> Effects<F::Msg, F::Out> {
     match F::refuses(state, &msg, &cx.view) {
-        Some(refusal) => Effects::none().note(refusal),
+        Some(refusal) => Effects::none().refused(refusal),
         None => F::update(state, msg, cx),
     }
 }

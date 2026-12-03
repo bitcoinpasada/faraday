@@ -9,7 +9,8 @@ impl<A: Pressed> Ui<'_, A> {
     /// Runs `draw` into a zero clip, for what it returns (a height, its buttons), then takes back
     /// everything it recorded: the presses and the Tab order, the typed lines, the regions, the
     /// anchors and layout answers, the tooltip anchors, the cut presses, the focus box a field
-    /// typing goes to, the caret and the back link. Nothing it drew shows.
+    /// typing goes to, the caret, the back link and the refused press's reason a template took.
+    /// Nothing it drew shows.
     pub fn measured<T>(&mut self, draw: impl FnOnce(&mut Self) -> T) -> T {
         let marks = self.presses_mark();
         let lens = (
@@ -30,6 +31,7 @@ impl<A: Pressed> Ui<'_, A> {
             self.fab_at,
             self.back.clone(),
         );
+        let refusal = self.refusal.clone();
         self.c.push_clip(Rect::new(0, 0, 0, 0));
         let out = draw(self);
         self.c.pop_clip();
@@ -50,6 +52,7 @@ impl<A: Pressed> Ui<'_, A> {
             self.fab_at,
             self.back,
         ) = kept;
+        self.refusal = refusal;
         out
     }
 }

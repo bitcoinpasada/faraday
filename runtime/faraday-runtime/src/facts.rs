@@ -2,8 +2,8 @@
 
 use faraday_kernel::shared::HeldFiles;
 use faraday_kernel::{
-    AtLock, Clock, Downloads, Facts, FactsChanged, Holds, Memo, Mode, NoteUp, Running, SelfTest,
-    Show, Started, Sticks, SystemFacts, View, session, shared, vaults,
+    AtLock, Clock, Downloads, Facts, FactsChanged, Holds, Memo, Mode, Note, NoteUp, Running,
+    SelfTest, Show, Started, Sticks, SystemFacts, View, session, shared, vaults,
 };
 use faraday_port as port;
 use faraday_port::event::{
@@ -158,14 +158,18 @@ pub(crate) fn as_was(settings: &shared::Settings) -> shared::Settings {
     }
 }
 
-/// `Show` for a frame, with the memo and the note up (§4.1): the wording is the runtime's and
-/// goes to `present` alone.
-pub(crate) fn show_of<'a>(memo: &'a Memo, note: Option<NoteUp<'a>>) -> Show<'a> {
+/// `Show` for a frame, with the memo, the note up and the refusal kept (§4.1): the wording is
+/// the runtime's and goes to `present` alone.
+pub(crate) fn show_of<'a>(
+    memo: &'a Memo,
+    note: Option<NoteUp<'a>>,
+    refused: Option<(&'a Note, u8)>,
+) -> Show<'a> {
     #[expect(
         clippy::disallowed_methods,
         reason = "the runtime builds `Show` for each frame (04 §3)"
     )]
-    Show::new(&faraday_strings::EN, memo, note)
+    Show::new(&faraday_strings::EN, memo, note, refused)
 }
 
 impl<R: Root> Runtime<R> {
