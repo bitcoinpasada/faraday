@@ -68,6 +68,9 @@ enum Msg {
     /// An ask for entropy, as the session makes to keep its pool full.
     AskEntropy,
     Entropy(bool),
+    /// An ask for the camera, as the randomness feature makes, and whether it started.
+    AskCamera,
+    Camera(bool),
     Typed(bool),
     Look,
     Loop,
@@ -401,6 +404,15 @@ impl<P: Place> Feature for Probe<P> {
             }
             Msg::Entropy(ok) => {
                 log(format!("{name}:Entropy({ok})"));
+                Effects::none()
+            }
+            Msg::AskCamera => Effects::none().ask(
+                faraday_port::camera::On { camera: None },
+                0_u32,
+                |_, answer| Msg::Camera(answer.is_ok()),
+            ),
+            Msg::Camera(ok) => {
+                log(format!("{name}:Camera({ok})"));
                 Effects::none()
             }
             Msg::Mem(context, mib) => {
@@ -1133,6 +1145,69 @@ fn a_lock_that_stops_gives_back_answers_and_runs_no_job_it_dropped() {
     runtime.settle_with(|runtime| runtime.lock_next());
     assert!(runtime.held.is_empty());
     assert!(!take_log().iter().any(|l| l.contains("Mem(3")));
+}
+
+/// Invariant: A camera `Started` that answers while the scope locks is the running stream once the lock stops, and the lock that goes on orders `CameraOff` for it, as does an end it answers during.
+/// Regression: The held answer was dropped with no `CameraOff`, or given back unregistered, so the camera ran on past the lock with no part holding its stream.
+/// Owner: runtime
+#[test]
+fn a_camera_started_while_a_lock_goes_is_turned_off_or_kept_running() {
+    let lock = Lock {
+        seal: true,
+        idle: false,
+    };
+    let on = |id: AskId| Answer::Camera(Ok(port::camera::Started { stream: id }));
+    let camera_asked = |effects: &[Effect]| {
+        effects
+            .iter()
+            .find_map(|effect| match effect {
+                Effect::Ask(id, Ask::Camera(_)) => Some(*id),
+                _ => None,
+            })
+            .expect("the camera is asked")
+    };
+    let camera_off = |effects: &[Effect]| {
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Order(Order::CameraOff)))
+    };
+
+    // The lock stops: the stream is given back to the part and is the running one.
+    let mut runtime = started(Device::new());
+    let id = camera_asked(&send(&mut runtime, Addr::App(Msg::AskCamera)));
+    take_log();
+    runtime.phase = Phase::Locking;
+    runtime.scope.lock = Some((lock, crate::lock::Step::Seal));
+    runtime.event(Event::Answer(id, on(id)));
+    assert_eq!(runtime.scope.stream, None);
+    runtime.settle_with(|runtime| runtime.lock_stopped());
+    assert!(take_log().iter().any(|l| l == "app:Camera(true)"));
+    assert_eq!(runtime.scope.stream, Some(id));
+
+    // The lock goes on: the held answer is dropped and the camera is turned off.
+    let mut runtime = device_that_ends_its_process();
+    let id = camera_asked(&send(&mut runtime, Addr::App(Msg::AskCamera)));
+    take_log();
+    runtime.phase = Phase::Locking;
+    runtime.scope.lock = Some((lock, crate::lock::Step::Seal));
+    runtime.event(Event::Answer(id, on(id)));
+    let effects = runtime.settle_with(|runtime| runtime.lock_next());
+    assert!(
+        camera_off(&effects),
+        "the lock turns off the stream it dropped"
+    );
+    assert!(!take_log().iter().any(|l| l.contains("Camera(")));
+
+    // An end: the answer is not delivered and the camera is turned off.
+    let mut runtime = device_that_ends_its_process();
+    let id = camera_asked(&send(&mut runtime, Addr::App(Msg::AskCamera)));
+    take_log();
+    runtime.phase = Phase::Ending;
+    let effects = runtime.event(Event::Answer(id, on(id)));
+    assert!(
+        camera_off(&effects),
+        "an end turns off a stream it will not deliver"
+    );
 }
 
 /// Invariant: A Close the vault owner answers as stopped ends the lock where it stands: the scope runs on, nothing is carried, wiped or kept, every part is told, and the next Lock runs the whole order.

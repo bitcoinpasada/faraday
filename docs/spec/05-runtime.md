@@ -631,10 +631,12 @@ The runtime knows the running camera stream: the `AskId` of the `camera::On` ans
   `Root::fact` sees it, and its bytes wipe as they drop (P21). At the start of a lock the runtime
   itself appends `Order::CameraOff` if a stream runs. Held by a test of the runtime: a frame after
   `CameraOff` reaches no feature.
-  **Open:** a camera `Started` answer that comes while a lock goes is held, not registered, and
-  given back after a stop with `scope.stream` still none; the next lock then sends no `CameraOff`
-  and the stream outlives it. The scanner's feature must register the stream when it is given
-  back, and a held `Started` that is dropped must order `CameraOff`, before it lands.
+  A camera `Started` that answers while a lock goes is held with the other answers: if the lock
+  stops it is given back and its stream is the running one, so the feature that asked holds it
+  and the next lock turns it off; if the lock goes on, or the answer comes while the scope ends,
+  the runtime orders `CameraOff` for it as it drops. Held by a test of the runtime: a `Started`
+  held at a lock that stops is the running stream, and one dropped at a lock that goes on or at
+  an end orders `CameraOff`.
 
 ## 6. The memo
 
@@ -815,7 +817,7 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | moved, `any_mode` | the runtime | that this lock was a move (`Top::ModeMove`); nothing else | the runtime, which sets `View::started` to `Moved` (§7.5) |
 
 **Built:** the vault owner's seal at a lock (`faraday-vault-seal`, driven by `faraday-vaults` for the runtime's `Close`): every changed open vault is sealed one at a time on the heavy lane (`Job::seal`) from one session `Draw`, the file goes to the Outbox under a name no held file has, the vault closes when the Outbox has it, `Close` is answered when the last is met, and what became of each vault (sealed with its count and digest, closed unwritten, lost and why) is carried as `vault-seal.sealed`; a lock the person asked for stops at a vault it cannot seal (no seed, a short or refused draw, a full or unwritable vault, memory, a refused put) with it open, and the Lock sheet names a vault past the ceiling and the seals waiting for randomness; an idle lock lets such a vault go, or stops for memory after sealing again without a new memory step.
-**Open:** the `vault-summaries` entry with seal counts, older-copy warnings and `PLAN_ANSWERS` (`seals.rs`, `summaries.rs`, `plan_store.rs`); the memory check before a seal (`seal_refusal`: the job's own refusal stands in); a seal that replaces an earlier copy of the same vault in the Outbox (a `FileView` has no digest: a taken name gets `-2`); the five-minute limit on a seal (the runtime's bound); the passphrase and memory dialogs and the lock of one vault after them; the vault card's Lock (the list draws files, not open vaults); the working line while a seal runs; the camera stream held across a stop (§5.5 Open).
+**Open:** the `vault-summaries` entry with seal counts, older-copy warnings and `PLAN_ANSWERS` (`seals.rs`, `summaries.rs`, `plan_store.rs`); the memory check before a seal (`seal_refusal`: the job's own refusal stands in); a seal that replaces an earlier copy of the same vault in the Outbox (a `FileView` has no digest: a taken name gets `-2`); the five-minute limit on a seal (the runtime's bound); the passphrase and memory dialogs and the lock of one vault after them; the vault card's Lock (the list draws files, not open vaults); the working line while a seal runs.
 
 **Open:** `main`'s checked-wallets entry (`memory/mod.rs:419-430`, key `checked-wallets`: the wallets whose check passed, which stay checked across a lock). A wallet's identity that is the same across builds exists: `WalletView::policy.id()` is the content-derived `WalletId` (`faraday-bip`, `to_hex`/`from_hex`), the value `main` carries, and the session already sets `WalletView::checked`. What is missing is the session putting the ids of its checked wallets in its `carry` and marking them again after its `start`, or when a wallet is added. The wallet's descriptor is not carried: its xpubs would cross a lock that wipes the wallet, which `main` keeps only as a hash.
 

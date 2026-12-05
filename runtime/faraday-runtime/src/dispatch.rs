@@ -289,11 +289,20 @@ impl<R: Root> Runtime<R> {
             && part == Part::Session
             && matches!(answer, port::Answer::Entropy(_));
         let held = !self.delivers(part) && !refill;
+        let started = matches!(answer, port::Answer::Camera(Ok(_)));
         if held && self.phase != Phase::Locking {
+            // A stream started for a scope that ends is turned off: no part will hold it (R17).
+            if started {
+                self.order(port::Order::CameraOff);
+            }
             return;
         }
-        if matches!(answer, port::Answer::Camera(Ok(_))) && !held {
-            self.scope.stream = Some(id);
+        if started {
+            if held {
+                self.scope.held_stream = Some(id);
+            } else {
+                self.scope.stream = Some(id);
+            }
         }
         let (addr, fault) = reply(answer);
         if fault == Fault::WrongKind {
