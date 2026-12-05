@@ -1,7 +1,7 @@
 # Design system
 
 **Kind:** Spec
-**Open:** the Guide's Cryptography tab and its row of the components (`docs/CRYPTO-LEARN.md` §8), not built; one sign for each kind of press (F332: §4.8's facts, §4.13's kinds, §4.16's boxes), not built. On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the three products' pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the Guide's Cryptography tab and its row of the components (`docs/CRYPTO-LEARN.md` §8), not built; one sign for each kind of press (F332: §4.8's facts, §4.13's kinds, §4.16's boxes), not built. On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Faraday and the Starter follow Material 3 (F92, F91) in their
 components, type, spacing, touch targets, states, colour roles, shape,

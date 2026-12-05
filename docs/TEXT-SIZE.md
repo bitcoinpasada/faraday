@@ -1,7 +1,7 @@
 # Text size
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the three products' pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Settings › Appearance gains **Text size**: Standard, Large, Larger. It
 makes text larger and lets the layout make room for it. It is kept as

@@ -1,7 +1,7 @@
 # Material 3 checks: touch targets and state layers
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the three products' pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Two of Material 3's rules that Faraday follows (F91, F92, F108) are
 today held by review alone: a press is taken on at least 48 × 48 dp (44 × 44 dp on the compact and

@@ -1,7 +1,7 @@
 # Panel orientation
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the three products' pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 A 7-inch or 10-inch panel starts in landscape. Settings › Display has
 **Rotation**: Landscape, Portrait. A panel that is portrait natively is

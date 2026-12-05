@@ -1,7 +1,7 @@
 # Themes on Material 3's colour system
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the three products' pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every theme is made again from the ground up on Material 3's colour
 system, as if Faraday had used it from the start (owner, 2026-10-24). A
