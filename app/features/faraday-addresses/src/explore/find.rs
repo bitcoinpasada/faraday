@@ -30,8 +30,11 @@ pub const QUERY_MAX: usize = 90;
 /// One address that holds the search text: where, and which part of it is the text.
 #[derive(Public)]
 pub struct Match {
+    /// Whether the address is on the change chain.
     pub change: bool,
+    /// The address's index on its chain.
     pub index: u32,
+    /// The address as written.
     pub address: Text,
     /// The bytes of `address` that are the text looked for.
     pub mark: (usize, usize),
@@ -41,9 +44,13 @@ pub struct Match {
 /// the whole address, which ends the search there.
 #[derive(Public)]
 pub struct Step {
+    /// The index the next chunk starts at.
     pub next: u32,
+    /// The addresses of this chunk that hold the search text.
     pub matches: Vec<Match>,
+    /// How many addresses of this chunk matched.
     pub matched: u32,
+    /// Whether a match was the whole address.
     pub whole: bool,
 }
 

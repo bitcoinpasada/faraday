@@ -44,7 +44,9 @@ pub struct SecureBoot;
 /// The keys made on the pool: three RSA key generations and the enrolment's signatures.
 pub(crate) const JOB_MAKE: JobKind = JobKind("secure-boot.make");
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[JOB_MAKE];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 
 /// Where a page's scroll stands.

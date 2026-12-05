@@ -32,8 +32,11 @@ pub const PRESETS: [(&str, &str); 5] = [
 /// Explore's three pages.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Tab {
+    /// The derivation path page.
     Path,
+    /// The address list page.
     Addresses,
+    /// The search page.
     Find,
 }
 
@@ -48,6 +51,7 @@ pub enum ExplorePress {
     Script(u8),
     /// The path's last level up or down.
     Index(i8),
+    /// Show this page.
     Page(Tab),
     /// The address list's chain: `false` receive, `true` change.
     Chain(bool),
@@ -57,7 +61,9 @@ pub enum ExplorePress {
     Depth(u8),
     /// Search, or stop the search under way.
     Search,
+    /// Paste into the focused field.
     Paste,
+    /// Show or hide the field this eye belongs to.
     Eye(Eye),
     /// Make a wallet at the explored account.
     Make,

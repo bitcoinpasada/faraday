@@ -10,7 +10,9 @@ pub(crate) const LINES: usize = 512;
 
 /// One line: the time, the generation, and a kind, with the message whole where it is public.
 pub struct LogLine {
+    /// The time in milliseconds.
     pub time_ms: u64,
+    /// The build of the lock scope.
     pub generation: u32,
     /// `Event::kind()`, `Effect::kind()` or `Message::kind()`, as text.
     pub kind: String,

@@ -33,13 +33,17 @@ use crate::viewfinder::{self, ViewfinderModel};
 /// one button under the lines. `open` is what a press on a row with a button opens (its
 /// details); the button stays its own press.
 pub struct SessionRow<'s, A> {
+    /// The row's icon.
     pub icon: Glyph,
+    /// The head line.
     pub head: Shown<'s>,
     /// The line under the headline; empty for none.
     pub sub: Shown<'s>,
     /// The small text at the row's end; empty for none.
     pub trailing: Shown<'s>,
+    /// Whether accent.
     pub accent: bool,
+    /// What a press sends.
     pub press: A,
     /// The button under the row's lines at the text's start: its label and whether it can be
     /// pressed (a vault's Save).
@@ -48,6 +52,7 @@ pub struct SessionRow<'s, A> {
     pub wrap: bool,
     /// The row whose details stand open in the page's second pane.
     pub selected: bool,
+    /// What a press to open sends.
     pub open: Option<A>,
 }
 
@@ -62,34 +67,46 @@ impl<A> SessionRow<'_, A> {
 /// A group of rows under a small label. The band is the pane's last group, drawn across the
 /// foot of the card outside the part that scrolls.
 pub struct Group<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// The rows of the group.
     pub rows: Vec<SessionRow<'s, A>>,
+    /// Whether band.
     pub band: bool,
 }
 
 /// What the scan in the pane's place holds: a title, then the camera's picture with its ways
 /// under it, or the card of what was read with its ways.
 pub struct ScanModel<'s, A> {
+    /// The scan's title.
     pub title: Shown<'s>,
+    /// The body text.
     pub body: ScanBody<'s, A>,
 }
 
 /// The two states of a scan in the pane.
 pub enum ScanBody<'s, A> {
+    /// The camera is showing its picture.
     Camera(Box<CameraModel<'s, A>>),
+    /// A card of what was read is showing.
     Read(Box<ReadModel<'s, A>>),
 }
 
 /// The camera's picture and the buttons under it (Paste, Cancel).
 pub struct CameraModel<'s, A> {
+    /// The camera's viewfinder.
     pub finder: ViewfinderModel<'s, A>,
+    /// The buttons that use what the camera sees (Paste).
     pub ways: ButtonsModel<'s, A>,
 }
 
 /// What was read: its card, then the ways to use it and the buttons that leave the scan.
 pub struct ReadModel<'s, A> {
+    /// The card of what was read.
     pub card: Content<'s, A>,
+    /// The buttons that use what was read.
     pub ways: ButtonsModel<'s, A>,
+    /// The buttons that leave the scan (Cancel).
     pub leaves: ButtonsModel<'s, A>,
 }
 
@@ -847,9 +864,15 @@ pub fn scan_block<A: Pressed>(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PickKind {
     /// Something loaded the flow takes: a radio, ticked when `chosen`.
-    Pick { chosen: bool },
+    Pick {
+        /// The index chosen, if any.
+        chosen: bool,
+    },
     /// Something loaded a step that takes several uses: a checkbox.
-    Tick { ticked: bool },
+    Tick {
+        /// Whether ticked.
+        ticked: bool,
+    },
     /// A way to get what the flow takes (Add a key): no radio.
     WayIn,
     /// An item whose press leads on from it rather than chooses it: a chevron at the end.
@@ -859,20 +882,27 @@ pub enum PickKind {
 /// One row of a pick: a Material single-choice list row, the chosen one in the secondary
 /// container. A dimmed row stays, keeps its reason as its line and takes no press.
 pub struct PickRow<'s, A> {
+    /// The row's icon.
     pub icon: Icon,
+    /// The head line.
     pub head: Shown<'s>,
     /// The second line; the reason when the row is dimmed.
     pub line: Shown<'s>,
+    /// Whether the row is a radio, a checkbox, a way in or an opener.
     pub kind: PickKind,
+    /// Whether dimmed.
     pub dimmed: bool,
     /// The second line is drawn in the error role.
     pub error: bool,
+    /// What a press sends.
     pub press: A,
 }
 
 /// A group of pick rows under its heading.
 pub struct PickGroup<'s, A> {
+    /// The head line.
     pub head: Shown<'s>,
+    /// The rows of the group.
     pub rows: Vec<PickRow<'s, A>>,
 }
 

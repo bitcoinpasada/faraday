@@ -4,8 +4,11 @@ use faraday_present::{FlowPress, Pressed};
 use crate::{CheckOwn, CheckStep, Format, Page, SignOwn, SignStep};
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
+    /// A message of the sign flow.
     Sign(FlowMsg<SignStep, SignOwn>),
+    /// A message of the check flow.
     Check(FlowMsg<CheckStep, CheckOwn>),
     /// Show a page of the feature: its flow stands as it was left.
     Show(Page),
@@ -46,9 +49,13 @@ pub enum SignPress {
     Wallet(WalletId),
     /// The receive address one before or after.
     Index(i8),
+    /// Scan the message.
     Scan,
+    /// Pick the signature's format.
     Format(Format),
+    /// Sign the message.
     Sign,
+    /// Start again with another message.
     Another,
 }
 
@@ -68,8 +75,11 @@ impl From<SignPress> for SignOwn {
 /// What a press on Check a signed message's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum CheckPress {
+    /// Scan a signed message.
     Scan,
+    /// Start again with another message.
     Another,
+    /// Open the wallet the address was found in.
     OpenWallet,
 }
 
@@ -86,6 +96,8 @@ impl From<CheckPress> for CheckOwn {
 /// What a press on this feature's page sends: the flow shown's.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the sign flow's controls.
     Sign(FlowPress<SignStep, SignPress>),
+    /// A press on the check flow's controls.
     Check(FlowPress<CheckStep, CheckPress>),
 }

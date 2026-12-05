@@ -19,7 +19,9 @@ pub use vault::open_vault_of;
 /// One test seed: its name and its words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TestSeed {
+    /// The seed's name.
     pub name: &'static str,
+    /// The seed's words.
     pub words: &'static str,
 }
 
@@ -30,6 +32,7 @@ pub struct TestWallet {
     pub id: &'static str,
     /// The name the wallet is loaded under.
     pub name: &'static str,
+    /// The wallet's descriptor.
     pub descriptor: String,
     /// Which test seed signs the cosigner's copy, when there is one.
     pub cosigner: Option<usize>,

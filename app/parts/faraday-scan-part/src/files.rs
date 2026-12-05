@@ -538,6 +538,8 @@ pub fn line_form(c: &Compute, text: &str) -> Option<LineForm> {
 /// The two forms read from one line of text.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LineForm {
+    /// An extended private key.
     Xprv,
+    /// A seed written as hex digits.
     HexSeed,
 }

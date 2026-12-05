@@ -19,19 +19,24 @@ pub const MAX_FPS: u8 = 10;
 /// A capture size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
+    /// The width in pixels.
     pub width: u16,
+    /// The height in pixels.
     pub height: u16,
 }
 
 impl Size {
+    /// A VGA capture size.
     pub const VGA: Size = Size {
         width: 640,
         height: 480,
     };
+    /// A high-definition capture size.
     pub const HD: Size = Size {
         width: 1280,
         height: 720,
     };
+    /// A full high-definition capture size.
     pub const FULL_HD: Size = Size {
         width: 1920,
         height: 1080,
@@ -41,8 +46,11 @@ impl Size {
 /// Why a camera did not open, as far as the kernel's error says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Failure {
+    /// No camera was found.
     NotFound,
+    /// The camera is in use.
     InUse,
+    /// The camera refused.
     Refused,
 }
 
@@ -57,8 +65,11 @@ impl Failure {
 /// What a camera counted since it opened.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Stats {
+    /// The buffers taken from the camera.
     pub dequeued: u32,
+    /// The buffers the camera flagged.
     pub flagged: u32,
+    /// The buffers that came in short.
     pub short: u32,
 }
 
@@ -68,29 +79,35 @@ pub struct Camera {
 }
 
 impl Camera {
+    /// Opens the camera at the path, asking for the size.
     pub fn open(_path: &Path, _want: Size) -> io::Result<Camera> {
         todo!()
     }
 
+    /// The size the camera gives.
     #[must_use]
     pub fn size(&self) -> Size {
         todo!()
     }
 
+    /// Sets the most frames a second to take.
     pub fn set_max_fps(&mut self, _fps: u8) {
         todo!()
     }
 
+    /// What the camera counted so far.
     #[must_use]
     pub fn stats(&self) -> Stats {
         todo!()
     }
 
+    /// The pixel format the camera gives, as text.
     #[must_use]
     pub fn format(&self) -> String {
         todo!()
     }
 
+    /// Takes the next frame, waiting no longer than the timeout.
     pub fn frame(&mut self, _timeout: Duration) -> io::Result<Option<Frame>> {
         todo!()
     }
@@ -102,6 +119,7 @@ pub fn find() -> Option<PathBuf> {
     todo!()
 }
 
+/// Finds a camera, or gives the failure.
 pub fn find_or_failure() -> Result<PathBuf, Failure> {
     todo!()
 }

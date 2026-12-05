@@ -27,7 +27,12 @@ pub enum Note {
     /// The card was drawn already.
     CardAlreadyDrawn,
     /// Done pressed with entries still to come: how many are in and how many are needed.
-    EntryCount { have: usize, need: usize },
+    EntryCount {
+        /// The entries that are in.
+        have: usize,
+        /// The entries that are needed.
+        need: usize,
+    },
     /// This device's generator gave nothing (the session has no randomness yet).
     NoRandomness,
 }

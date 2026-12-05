@@ -9,7 +9,9 @@ use crate::outcome::Why;
 /// The note a lock puts up when it stops: the vault stays open with its changes.
 #[derive(Public, PartialEq, Eq)]
 pub struct Stopped {
+    /// The vault's name.
     pub name: Text,
+    /// Why the seal stopped.
     pub why: Why,
 }
 

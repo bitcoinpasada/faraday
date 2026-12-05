@@ -14,7 +14,9 @@ pub enum Menu {
 /// A row of the Samples sheet: a wallet's or a key's place in its list.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Pick {
+    /// The wallet at this place in the list.
     Wallet(u8),
+    /// The key at this place in the list.
     Key(u8),
 }
 

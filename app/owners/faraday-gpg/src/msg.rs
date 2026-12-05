@@ -7,8 +7,10 @@ use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
 
+/// The messages of the GPG page.
 #[derive(Message)]
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
     /// A GPG key of an open vault is shown: its page, by vault and place in it.
     #[withheld]

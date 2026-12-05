@@ -46,7 +46,9 @@ pub struct View<'a> {
 /// How this build of the scope began.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Started {
+    /// The device was powered on.
     Power,
+    /// The device was locked.
     Lock,
     /// In process after a failed keep (05 §7.6).
     Rebuilt,
@@ -56,23 +58,33 @@ pub enum Started {
 
 /// What `update` reads: the view, and the token for costly work.
 pub struct Ctx<'a> {
+    /// What the screens read.
     pub view: View<'a>,
     /// `faraday-crypto`'s; minted by the runtime (R2).
     pub compute: &'a Compute,
 }
 
+/// What the screens read of the machine and its adapters.
 pub struct Facts {
+    /// The screen's size and shape.
     pub display: Display,
+    /// The medium the app runs from.
     pub medium: Medium,
+    /// What the device can do.
     pub abilities: Abilities,
+    /// The machine the app runs on.
     pub machine: Machine,
+    /// Whether the root is read-only, if known.
     pub root_read_only: Option<bool>,
     /// Attached, listed, boot medium, problems.
     pub sticks: Sticks,
+    /// The cameras found.
     pub cameras: Vec<CameraInfo>,
     /// `HostFact::Downloads`, latest.
     pub downloads: Option<Downloads>,
+    /// Where the device gets its entropy, if known.
     pub entropy_source: Option<EntropySource>,
+    /// The self-test's outcome.
     pub selftest: SelfTest,
     /// The runtime's clean marker (05, R14).
     pub clean: bool,
@@ -98,8 +110,11 @@ impl Facts {
 
 /// The sticks the runtime knows of (`SticksFact`).
 pub struct Sticks {
+    /// Whether a stick is attached.
     pub attached: bool,
+    /// The sticks listed.
     pub listed: Vec<StickInfo>,
+    /// The medium the app booted from, if known.
     pub boot_medium: Option<BootMedium>,
     /// A stick the backup flow cannot use, and whether it is read-only.
     pub problems: Vec<(StickId, bool)>,
@@ -107,47 +122,72 @@ pub struct Sticks {
 
 /// `HostFact::Downloads`: the folder and its files with their sizes.
 pub struct Downloads {
+    /// The downloads folder.
     pub dir: Text,
+    /// The files in it, each with its size.
     pub files: Vec<(Text, u64)>,
 }
 
 /// The self-test's result.
 pub enum SelfTest {
+    /// The self-test passed.
     Passed,
     /// The name of the check that failed.
     Failed(&'static str),
+    /// The self-test was not run.
     NotRun,
 }
 
 /// The latest of each `port::SystemFact` but `WriteProgress`.
 pub struct SystemFacts {
+    /// The computer, if known.
     pub computer: Option<Computer>,
+    /// The disks found.
     pub disks: Vec<Disk>,
+    /// Whether there is nothing to write an image with.
     pub no_writer: bool,
+    /// What is installed, if known.
     pub installed: Option<Installed>,
+    /// The development image, if there is one.
     pub dev_image: Option<DevImage>,
+    /// The images still wanted.
     pub images_wanted: Vec<Text>,
+    /// What the system raises as a concern.
     pub concerns: Vec<Concern>,
+    /// Another disk encryption found, if any.
     pub other_encryption: Option<Text>,
+    /// Whether a boot entry exists, if known.
     pub boot_entry: Option<bool>,
 }
 
 /// Which fact of `View::facts` changed (`Notice::Facts`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FactsChanged {
+    /// The sticks changed.
     Sticks,
+    /// The display changed.
     Display,
+    /// The cameras changed.
     Cameras,
+    /// The time changed.
     Time,
+    /// The downloads changed.
     Downloads,
+    /// The system facts changed.
     System,
 }
 
+/// The clock as the runtime reads it.
 pub struct Clock {
+    /// The monotonic time in milliseconds.
     pub now_ms: u64,
+    /// The wall time in seconds since the Unix epoch.
     pub unix_secs: u64,
+    /// The offset applied to the wall time, in seconds.
     pub offset_secs: i64,
+    /// Whether the wall time was set.
     pub set: bool,
+    /// The monotonic time of the last input, in milliseconds.
     pub last_input_ms: u64,
 }
 
@@ -183,18 +223,26 @@ impl Clock {
     }
 }
 
+/// A job that is running.
 pub struct Running {
+    /// The kind of job.
     pub kind: JobKind,
+    /// When it began, in milliseconds.
     pub began_ms: u64,
+    /// The steps done.
     pub done: u32,
+    /// The steps in all.
     pub of: u32,
 }
 
 /// Fixed for one build of the lock scope.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Mode {
+    /// The Bitcoin network the build works on.
     pub network: Network,
+    /// Whether the app is in Practice.
     pub practice: bool,
+    /// Whether the app is online.
     pub online: bool,
     /// What Practice takes (03 §11, A33), as the product that offers it gives it: `None` in
     /// every mode that is not Practice, and the session takes no key in a Practice given none.
@@ -258,9 +306,13 @@ pub struct PracticeSamples {
 /// One sample New key hands out: the word it is made of, its word count and its two fingerprints.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Handout {
+    /// The handout's name.
     pub name: &'static str,
+    /// The number of words.
     pub words: u8,
+    /// The key's master fingerprint without a passphrase.
     pub plain: [u8; 4],
+    /// The key's master fingerprint with its passphrase.
     pub with_passphrase: [u8; 4],
 }
 
@@ -290,14 +342,17 @@ pub struct Show<'a> {
 }
 
 impl<'a> Show<'a> {
+    /// The strings of the product's language.
     pub fn strings(&self) -> &'static Strings {
         self.strings
     }
 
+    /// The memo the page is drawn from.
     pub fn memo(&self) -> &'a Memo {
         self.memo
     }
 
+    /// The note shown, if any.
     pub fn note(&self) -> Option<NoteUp<'a>> {
         self.note
     }
@@ -329,7 +384,9 @@ impl<'a> Show<'a> {
 /// The note on show, with the id its rise and fade are keyed by.
 #[derive(Clone, Copy)]
 pub struct NoteUp<'a> {
+    /// The note being shown.
     pub note: &'a Note,
+    /// The note's number.
     pub id: u32,
 }
 

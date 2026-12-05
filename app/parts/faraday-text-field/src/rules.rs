@@ -24,6 +24,7 @@ pub enum Refused {
 /// A field's rules.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Rules {
+    /// Which characters the field takes.
     pub chars: Chars,
     /// The most bytes the field takes; `None` for no cap.
     pub most: Option<usize>,

@@ -21,7 +21,12 @@ pub enum Refusal {
     /// The make with a chosen key no longer in the session: its slot.
     KeyGone(u8),
     /// A key held in another slot is not offered in this one: the slot it is in.
-    KeyTaken { slot: u8, other: u8 },
+    KeyTaken {
+        /// The slot that was asked for.
+        slot: u8,
+        /// The slot that holds the key.
+        other: u8,
+    },
     /// A key the session does not hold is no key a slot takes.
     NotHeld,
     /// A key's account text could not be worked out: the keys' own words.

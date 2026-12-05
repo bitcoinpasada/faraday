@@ -28,8 +28,10 @@ pub enum Press {
     Cancel,
 }
 
+/// The messages of the secrets part.
 #[derive(Message)]
 pub enum Msg {
+    /// A press on the part.
     Press(Press),
     /// A secret waits for the person to say where. Withheld: it holds the secret.
     #[withheld]
@@ -38,8 +40,10 @@ pub enum Msg {
     AskPlain(Plain),
     /// `Unprotected`, with where it goes named by the owner (the stick's noun).
     UnprotectedOn(Text),
+    /// The answer to a put into a vault.
     #[withheld]
     Put(Result<(), faraday_kernel::vaults::PutRefusal>),
+    /// The answer to a key's removal.
     #[withheld]
     Removed(Result<(), faraday_keys::Refusal>),
     #[withheld]
@@ -54,6 +58,7 @@ impl From<Press> for Msg {
     }
 }
 
+/// Handles one message and gives the effects.
 pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     match msg {
         Msg::Offer(out) => {

@@ -6,7 +6,9 @@ use crate::make::Make;
 /// What `present` works out for the screen (04 §2): the flow, read, and the blocks of its cards
 /// laid out from it, not worked out again.
 pub struct Model<'s> {
+    /// The flow, as it stands.
     pub make: &'s Make,
+    /// The blocks of the cards, laid out.
     pub blocks: Content<'s, Press>,
     /// The open cell's working, a dialog over the flow.
     pub cell: Option<faraday_organisms::sheet::DialogModel<'s, Press>>,

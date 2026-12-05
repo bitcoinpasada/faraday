@@ -4,7 +4,6 @@
 //! The list of every wallet's backups: each wallet's places, what each holds, what this device saw
 //! of it, and the records a lock keeps. The model and the rules are built; the screen's drawing and
 //! the composite's reads are not (the spec's Open line).
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -50,14 +49,18 @@ pub use vault_state::{summary_fits, summary_has_seed, vault_state};
 /// built is drawn dimmed and takes no press (a page that is not built has nothing to show).
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct Ways {
+    /// Whether the way in to make a backup is built.
     pub make: bool,
+    /// Whether the way in to restore a backup is built.
     pub restore: bool,
 }
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct BackupsList;
 
+/// The jobs this feature runs.
 pub const JOBS: &[JobKind] = &[];
+/// The values this feature carries across a lock.
 pub const CARRY: &[CarryName] = &[KEPT];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {

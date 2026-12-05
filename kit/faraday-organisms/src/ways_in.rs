@@ -13,8 +13,11 @@ use faraday_tokens::palette::Role;
 /// One way in: its words, how its button looks (the form shown chosen is selected) and what a
 /// press does.
 pub struct WayModel<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// How it looks.
     pub look: Look,
+    /// What a press sends.
     pub press: A,
 }
 

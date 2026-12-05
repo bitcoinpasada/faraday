@@ -16,6 +16,7 @@ pub enum Press {
     Field,
 }
 
+/// The messages of the text field.
 #[derive(Message)]
 pub enum Msg {
     /// A press on the part.
@@ -30,8 +31,11 @@ pub enum Msg {
     /// drag across an edge selects what it went over; with Shift held the selection runs from
     /// where it was.
     Placed {
+        /// Where the press began.
         from: (i32, i32),
+        /// Where the press ended.
         at: (i32, i32),
+        /// Whether it was a double press.
         double: bool,
     },
     /// Where the last frame drew each line of the field.
@@ -59,6 +63,7 @@ impl From<Press> for Msg {
 const DRAG_PX: i32 = 12;
 const DRAG_LEAST_PX: i32 = 3;
 
+/// Handles one message and gives the effects.
 pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     let now = cx.view.clock.now_ms;
     match msg {

@@ -5,7 +5,6 @@
 //! is one the session holds, one made here on the Keys card (the making is the part
 //! `faraday-key-making`) or a cosigner's account key whose origin is given; a bare xpub is
 //! refused. The model, the rules and the refusals are here; the screens are `present`'s.
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -46,7 +45,9 @@ pub use steps::{Answer, Step};
 pub use update::show_gate;
 pub use ways::{Offer, SlotWay};
 
+/// The feature runs no job.
 pub const JOBS: &[JobKind] = &[];
+/// The feature carries nothing across a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {

@@ -7,13 +7,21 @@ use faraday_kernel::Public;
 /// The kinds a guessed wallet is made as.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Kind {
+    /// A native SegWit wallet.
     NativeSegwit,
+    /// A Taproot wallet.
     Taproot,
+    /// A nested SegWit wallet.
     NestedSegwit,
+    /// A legacy wallet.
     Legacy,
+    /// A native SegWit multisig wallet.
     Multi,
+    /// A Taproot multisig wallet.
     TapMulti,
+    /// A nested SegWit multisig wallet.
     MultiNested,
+    /// A legacy multisig wallet.
     MultiLegacy,
 }
 
@@ -39,7 +47,9 @@ const SINGLE_WAYS: usize = 5;
 /// One way a guess tries: a kind, and whether the seed's key is the one made with a passphrase.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct GuessWay {
+    /// The kind of wallet to make.
     pub kind: Kind,
+    /// Whether the seed's key is the one made with a passphrase.
     pub passphrase: bool,
 }
 
@@ -108,6 +118,7 @@ impl Guess {
     }
 
     #[must_use]
+    /// Whether the guess is of a wallet of several keys.
     pub fn multi(&self) -> bool {
         self.multi
     }

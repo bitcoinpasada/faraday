@@ -5,6 +5,7 @@ use faraday_text::Text;
 /// What `present` works out for the screen (04 §2): Check an address, drawn from what it holds.
 /// Drawing reads it and works nothing out.
 pub struct Model<'s> {
+    /// The words typed or loaded.
     pub words: Words,
     /// What is typed, as far as is drawn; a mistyped secret, so shown as one.
     pub typed: &'s str,
@@ -16,6 +17,7 @@ pub struct Model<'s> {
     pub files: Vec<(FileId, Text)>,
     /// Whether the field is empty and nothing is shown of a check.
     pub empty: bool,
+    /// Whether the clipboard holds something to paste.
     pub can_paste: bool,
     /// Whether the address was not searched for want of a key and a wallet.
     pub load_first: bool,

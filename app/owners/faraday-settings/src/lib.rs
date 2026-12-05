@@ -41,7 +41,9 @@ pub struct Settings;
 /// Its pages: the kernel's, so the online app names them (06 §4.2).
 pub use faraday_kernel::settings::Page;
 
+/// The kinds of jobs the feature runs.
 pub const JOBS: &[JobKind] = &[];
+/// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[SETTINGS, MODE];
 /// Where Settings' scroll stands, keyed in the motion store beside the page's own anchor.
 pub(crate) const SCROLL: Anchor = Anchor {
@@ -75,6 +77,7 @@ pub fn anchor(page: Page) -> Anchor {
     }
 }
 
+/// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[
     Anchor {
         scope: "settings.Settings",

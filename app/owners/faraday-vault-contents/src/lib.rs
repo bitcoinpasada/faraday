@@ -56,13 +56,16 @@ pub struct VaultContents;
 
 /// The job that works a load's keys out over the open vault.
 pub const LOAD: JobKind = JobKind("vault-contents.load");
+/// The kinds of jobs the feature runs.
 pub const JOBS: &[JobKind] = &[LOAD, EXPORT, EXPORT_CHECK];
+/// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Where the contents page's scroll stands, beside the page's own anchor.
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "vaults.Contents",
     n: 1,
 };
+/// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[
     LOAD_SHEET,
     PASS_SHEET,

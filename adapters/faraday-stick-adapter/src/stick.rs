@@ -49,6 +49,7 @@ const WAKES: usize = 64;
 /// The exit statuses init reads (`faraday/image/common/rootfs-overlay/etc/inittab`): a lock
 /// starts a fresh process, a restart restarts the computer, anything else powers off.
 pub const RESTART_CODE: u8 = 75;
+/// The exit status that restarts the computer.
 pub const RESTART_COMPUTER_CODE: u8 = 76;
 
 /// Every device adapter but storage.

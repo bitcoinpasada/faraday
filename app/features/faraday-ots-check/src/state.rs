@@ -45,23 +45,31 @@ pub type State = Flow<OtsCheck>;
 /// The three cards that take a value, in the order of the steps.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Which {
+    /// The card that takes the OpenTimestamps proof.
     Proof,
+    /// The file the proof stamps.
     File,
+    /// The block header.
     Header,
 }
 
 /// The two fields typing goes to.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Field {
+    /// The field for a hash.
     Hash,
+    /// The field for a block header.
     Header,
 }
 
 /// Where a value came from.
 #[derive(Public, PartialEq, Eq)]
 pub enum Named {
+    /// A held file, by name.
     File(Text),
+    /// The value was typed in by the person.
     Typed,
+    /// The value was read from a scanned code.
     Scanned,
     /// A SHA-256 read from a text file of this name.
     DigestFrom(Text),
@@ -111,42 +119,67 @@ impl FileGiven {
 /// How the result stands.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Verdict {
+    /// The proof commits to the file.
     Committed,
+    /// The proof commits to the digest given, not to a file.
     CommittedDigest,
+    /// The proof does not commit to the file.
     NotCommitted,
+    /// The held file is not the one the proof stamps.
     FileDiffers,
+    /// The proof needs the file to be checked.
     NeedsFile,
 }
 
 #[derive(Public, Copy, PartialEq, Eq)]
+/// The Bitcoin block a proof's attestation names.
 pub struct BlockFacts {
+    /// The block's hash.
     pub hash: [u8; 32],
+    /// The block's height.
     pub height: u32,
+    /// The block's time.
     pub time: u32,
 }
 
 /// One line about an attestation that is not counted.
 #[derive(Public, PartialEq, Eq)]
 pub enum Item {
+    /// A second Bitcoin attestation that matches, at this height.
     CountedAlso(u32),
+    /// A Bitcoin attestation at this height that does not match the header.
     Mismatch(u32),
+    /// A Bitcoin attestation that is not counted.
     NotCounted {
+        /// Its block height.
         height: u32,
+        /// The hash the commitment came through.
         op: HashName,
+        /// Whether the commitment reaches the block.
         reaches: bool,
     },
+    /// A calendar attestation still pending, at this address.
     Pending(Text),
+    /// A Litecoin attestation at this height.
     Litecoin(u32),
+    /// An Ethereum attestation at this height.
     Ethereum(u32),
+    /// An attestation of a kind that is not known, by its tag.
     Unknown([u8; 8]),
+    /// This many more attestations than the list shows.
     More(usize),
+    /// The proof needs the file, hashed with this hash.
     NeedsFile(HashName),
 }
 
 #[derive(Public, PartialEq, Eq)]
+/// What the Result step shows.
 pub struct ResultShown {
+    /// How the result stands.
     pub verdict: Verdict,
+    /// The block the proof commits to, if it does.
     pub block: Option<BlockFacts>,
+    /// The lines about the other attestations.
     pub items: Vec<Item>,
 }
 
@@ -192,6 +225,7 @@ impl OtsCheck {
         }
     }
 
+    /// What the Result step shows, if it is reached.
     pub fn result(&self) -> Option<&ResultShown> {
         self.shown.as_ref()
     }

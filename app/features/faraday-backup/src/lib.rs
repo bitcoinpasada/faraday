@@ -1,6 +1,5 @@
 //! A step-flow feature of the app: Back up: the checklist, its codex32 item and its board.
 //! Section 09 §4.4: the `StepFlow` type in place of the unit struct, and its `Step`.
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -42,10 +41,13 @@ pub use update::{Answer, Refusal, Step};
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// Back up.
     Backup,
 }
 
+/// The jobs this feature runs.
 pub const JOBS: &[JobKind] = &[];
+/// The values this feature carries across a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {

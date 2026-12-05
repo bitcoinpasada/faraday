@@ -24,10 +24,13 @@ pub use update::{Answer, Refusal, Step};
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The make-stick flow.
     Make,
 }
 
+/// The kernel jobs this feature starts: none.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock: none.
 pub const CARRY: &[CarryName] = &[];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {

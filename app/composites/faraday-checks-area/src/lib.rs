@@ -1,6 +1,5 @@
 //! The checks composite of the device app: the Check page and the seed checks.
 //! Section 09 §4.6: the composite's shape (03 §6, 06 §4.2).
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -32,12 +31,17 @@ pub struct Checks;
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The Check page.
     Check,
+    /// The seed checks' page for checking my own seed.
     SeedCheck,
+    /// The seed checks' page for checking a multisig setup.
     MultisigCheck,
 }
 
+/// The jobs the composite starts: none.
 pub const JOBS: &[JobKind] = &[];
+/// The values the composite carries over a lock: none.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2): the Check page's scroll, the backup menu's and the right-hand
 /// pane's own.

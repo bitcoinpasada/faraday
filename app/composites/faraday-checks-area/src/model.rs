@@ -12,8 +12,11 @@ pub struct Model<'s> {
 
 /// The page under the sheets: one variant per page.
 pub enum Body<'s> {
+    /// The Check page.
     Check(Box<Model<'s>>),
+    /// The seed checks' page for my own seed.
     SeedCheck(Box<faraday_seed_checks::Model<'s>>),
+    /// The seed checks' page for a multisig setup.
     MultisigCheck(Box<faraday_seed_checks::Model<'s>>),
 }
 

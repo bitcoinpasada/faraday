@@ -8,7 +8,9 @@ use crate::QrShow;
 use faraday_text::secret::SecretText;
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
+    /// A press on one of the sheet's controls.
     Press(Press),
     /// A parent asks for a thing to be shown as a QR code. Withheld: it may be a secret.
     #[withheld]
@@ -27,7 +29,9 @@ pub enum Msg {
     /// that comes when no scan is open, is dropped. Withheld: it may be a seed.
     #[withheld]
     Code {
+        /// The stream the code was read in.
         stream: AskId,
+        /// The code's bytes.
         code: Bytes,
     },
     /// The clipboard's answer to Paste, of the ticket that asked: the text, or why there is none.
@@ -37,9 +41,13 @@ pub enum Msg {
     /// the whole frame, and how fine the modules were in tenths of a pixel.
     #[withheld]
     Pass {
+        /// The stream the pass was of.
         stream: AskId,
+        /// Whether a code was read.
         read: bool,
+        /// Whether the pass looked at the whole frame.
         whole: bool,
+        /// The module size in tenths of a pixel.
         module_tenths: u16,
     },
 }

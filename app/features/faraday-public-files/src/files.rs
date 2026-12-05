@@ -399,8 +399,11 @@ pub enum Part {
     /// its text where it has the text or the picture came to nothing; the text's files first,
     /// then the picture.
     Public {
+        /// The public file to show.
         what: PublicFile,
+        /// Its picture, where the chosen form has one.
         picture: Option<Shown>,
+        /// Whether its text is included.
         text: bool,
     },
     /// Files already made (the account keys').
@@ -415,9 +418,13 @@ pub enum Shown {
     /// The code of the wallet's text file `what` (the multisig config or BIP 129's), under
     /// `title`, named `name`, with `lines` beneath it.
     Code {
+        /// The public file the code is of.
         what: PublicFile,
+        /// The title set under the code.
         title: String,
+        /// The name of the picture's file.
         name: String,
+        /// The lines set beneath the title.
         lines: Vec<String>,
     },
 }

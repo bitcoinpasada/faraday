@@ -40,11 +40,17 @@ pub enum Mark {
 /// What a tile shows: its icon, its name, the line under it, whether the line is a warning, its
 /// small tags and what a press does.
 pub struct Face<'s, A> {
+    /// The icon of the tile and where it stands.
     pub mark: Mark,
+    /// The tile's name, the first line of its text.
     pub name: Shown<'s>,
+    /// The line of text.
     pub line: Shown<'s>,
+    /// Whether warn.
     pub warn: bool,
+    /// Small tags shown on the tile.
     pub tags: Vec<Shown<'s>>,
+    /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,
 }
 
@@ -65,8 +71,11 @@ pub enum Body<'s, A> {
 /// The box of what is loaded: a heading, the lead card, the rows, then as many key rows as the
 /// room holds.
 pub struct RowsBox<'s, A> {
+    /// The box's heading, shown over its rows.
     pub heading: Shown<'s>,
+    /// The lead, if any.
     pub lead: Option<Content<'s, A>>,
+    /// The session rows the box lists.
     pub rows: Vec<SessionRow<'s, A>>,
     /// Key rows, shown after the rows up to `HOME_BOX_KEYS` and as many as the room holds.
     pub keys: Vec<SessionRow<'s, A>>,
@@ -79,7 +88,9 @@ pub struct RowsBox<'s, A> {
 
 /// An optional label over one body.
 pub struct Section<'s, A> {
+    /// The text shown.
     pub label: Option<Shown<'s>>,
+    /// The body text.
     pub body: Body<'s, A>,
 }
 
@@ -267,6 +278,7 @@ pub type OwnFn<'s, A> = &'s dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 /// A typed search's results: sections in the place of the page's own, placed as the page is, or
 /// as `panes` where the page has none of its own.
 pub struct Results<'s, A> {
+    /// The sections shown in place of the page's own while a search is typed.
     pub sections: Vec<Section<'s, A>>,
     /// The panes the results stand in; none: the page's own, the tile holding the results.
     pub panes: Option<Panes>,
@@ -274,8 +286,11 @@ pub struct Results<'s, A> {
 
 /// One thing the one search found: its name, what kind of thing it is, and its press.
 pub struct Found<'s, P> {
+    /// Its name.
     pub name: Shown<'s>,
+    /// What kind of thing it is.
     pub kind: Shown<'s>,
+    /// Its press.
     pub press: P,
 }
 
@@ -283,8 +298,11 @@ pub struct Found<'s, P> {
 /// the field presses, and what the words found in the order to list (tools, Settings' cards,
 /// guide words). Generic over the press of the frame, lifted into each page's by the page.
 pub struct FindModel<'s, P> {
+    /// The words typed.
     pub typed: Shown<'s>,
+    /// The field's hint while it is empty.
     pub hint: Shown<'s>,
+    /// Whether the typing goes to the field.
     pub focused: bool,
     /// The press that focuses the field.
     pub focus: P,
@@ -292,6 +310,7 @@ pub struct FindModel<'s, P> {
     pub clear: (P, Shown<'s>),
     /// How a key typed in the field becomes a press.
     pub keys: faraday_atoms::KeyFn<P>,
+    /// What the words found, in the order to list.
     pub found: Vec<Found<'s, P>>,
     /// The line shown while the words found nothing.
     pub none: Shown<'s>,

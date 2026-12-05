@@ -9,7 +9,9 @@ use crate::message::Public;
 /// The settings owner's pages (06 §4.2). The kernel's, as `vaults::Page` is.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The Settings page.
     Settings,
+    /// The page that sets the time.
     SetTime,
 }
 
@@ -28,7 +30,9 @@ pub struct Settings {
     pub offset_secs: i64,
     /// The clock was set or kept by the person.
     pub checked: bool,
+    /// The look of the screens.
     pub appearance: Appearance,
+    /// The size of the screen's content, in percent.
     pub scale_pct: u16,
     /// Which way a panel that can turn shows the app.
     pub rotation: Orientation,
@@ -72,7 +76,9 @@ impl Default for Settings {
     }
 }
 
+/// The settings.
 impl Settings {
+    /// The count of changes to the settings.
     pub fn edits(&self) -> Edits {
         todo!()
     }
@@ -82,12 +88,17 @@ impl Settings {
 /// `TextSize` when it builds the `Ui` (04 §12.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Appearance {
+    /// The colour theme.
     pub theme: ThemeId,
+    /// Whether the theme is dark.
     pub dark: bool,
+    /// The contrast level of the palette.
     pub contrast: Contrast,
+    /// The text size.
     pub text: TextSize,
     /// `None` until the person chooses.
     pub motion: Option<MotionStyle>,
+    /// The speed of the motion.
     pub speed: MotionSpeed,
 }
 
@@ -95,63 +106,93 @@ pub struct Appearance {
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct ThemeId(pub u8);
 
+/// How strong the contrast is.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Contrast {
+    /// The standard contrast.
     Standard,
+    /// A stronger contrast.
     Medium,
+    /// The strongest contrast.
     High,
 }
 
+/// How large the text is.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum TextSize {
+    /// The standard text size.
     Standard,
+    /// A larger text size.
     Large,
+    /// The largest text size.
     Larger,
 }
 
 /// Off is Reduce motion: nothing slides, glides, coasts or stretches.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum MotionStyle {
+    /// A smooth motion.
     Smooth,
+    /// A cross-fade.
     Crossfade,
+    /// No motion.
     Off,
 }
 
+/// How fast a motion runs.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum MotionSpeed {
+    /// A quick motion.
     Quick,
+    /// A medium motion.
     Medium,
+    /// A relaxed motion.
     Relaxed,
 }
 
 /// One choice of `Settings`.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Choice {
+    /// The idle time before the device locks.
     IdleLock(u16),
+    /// The idle time before the screen turns off.
     IdleOff(u16),
+    /// The time one QR frame is shown.
     QrFrame(u32),
+    /// The time zone.
     Zone(i16),
+    /// The look of the screens.
     Appearance(Appearance),
+    /// The scale of the screens.
     Scale(u16),
+    /// The screen's orientation.
     Rotation(Orientation),
+    /// Whether amounts in a seal are kept.
     SealAmounts(bool),
+    /// Whether the nonce history is kept.
     NonceHistory(bool),
 }
 
 /// A choice set from outside the settings owner (the Starter's Appearance).
 pub struct Set(pub Choice);
 
+/// What the settings owner is asked to change.
 pub enum Change {
+    /// Sets one choice.
     Set(Set),
 }
 
+/// The answers to the settings owner's changes.
 pub enum Done {
+    /// The choice was set.
     Set(()),
 }
 
 /// What the settings owner says changed: the clock set or kept, or any other choice.
 pub enum Changed {
+    /// The clock changed.
     Clock,
+    /// The choices changed.
     Choices,
 }
 

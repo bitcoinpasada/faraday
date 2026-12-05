@@ -1,6 +1,5 @@
 //! A feature of the app: the Guide button and its side pane.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -24,7 +23,9 @@ pub use update::Refusal;
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct GuideSheet;
 
+/// The feature runs no job.
 pub const JOBS: &[JobKind] = &[];
+/// The feature carries nothing across a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

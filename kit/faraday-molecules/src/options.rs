@@ -15,21 +15,28 @@ pub struct OptionTip<'s, A> {
     pub word: Shown<'s>,
     /// What the tooltip says.
     pub text: Shown<'s>,
+    /// What a press sends.
     pub press: A,
 }
 
 /// One option: its name, the line that says what it is, whether it is the chosen one and what a
 /// press on it sends.
 pub struct OptionRow<'s, A> {
+    /// The option's name.
     pub name: Shown<'s>,
+    /// The line of text.
     pub line: Shown<'s>,
+    /// Whether it is on.
     pub on: bool,
+    /// What a press sends.
     pub press: A,
+    /// The tip shown with it, if any.
     pub tip: Option<OptionTip<'s, A>>,
 }
 
 /// A list of options, and the button after it that shows more of them.
 pub struct ChoiceModel<'s, A> {
+    /// The options listed.
     pub rows: Vec<OptionRow<'s, A>>,
     /// The words and press of the button that shows more options, under the last.
     pub more: Option<(Shown<'s>, A)>,

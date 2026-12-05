@@ -12,7 +12,9 @@ use crate::ui::Ui;
 
 /// The switch: on or off, and what it offers. Not offered, it is drawn and takes no press.
 pub struct SwitchModel<'s, A> {
+    /// Whether it is on.
     pub on: bool,
+    /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,
     /// The row's label, which the row draws.
     pub label: core::marker::PhantomData<&'s ()>,

@@ -6,19 +6,28 @@ use faraday_kernel::{AtLock, Gate, Public, ScanFor, plain_at_lock};
 /// A child that can ask for a reveal or a scan.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Asker {
+    /// The key gen feature, as the one that asked.
     KeyGen,
+    /// The add key feature, as the one that asked.
     AddKey,
+    /// The krux feature, as the one that asked.
     Krux,
+    /// The bip85 feature, as the one that asked.
     Bip85,
+    /// The convert feature, as the one that asked.
     Convert,
+    /// The vanity feature, as the one that asked.
     Vanity,
+    /// The secure boot feature, as the one that asked.
     SecureBoot,
 }
 
 /// A child's ask, on its way up with the child that made it.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Ask {
+    /// A reveal asked by a feature.
     Reveal(Asker, Gate),
+    /// A scan asked by a feature.
     Scan(Asker, ScanFor),
 }
 

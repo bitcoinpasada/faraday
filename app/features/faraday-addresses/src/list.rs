@@ -28,7 +28,9 @@ pub enum Outcome {
 /// One address of the list, as written.
 #[derive(Public)]
 pub struct Row {
+    /// The address as written.
     pub address: Text,
+    /// What the check answered for it.
     pub outcome: Outcome,
 }
 
@@ -37,6 +39,7 @@ pub struct Row {
 pub struct Listed {
     /// How many different addresses the file holds, past the ones read.
     pub total: usize,
+    /// The addresses read from the file.
     pub rows: Vec<Row>,
     /// The row whose answer is on show.
     pub shown: Option<usize>,

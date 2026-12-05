@@ -10,6 +10,7 @@ pub(crate) mod built {
     pub(crate) const OTS_CHECK: bool = true;
 }
 
+/// The area's state.
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]

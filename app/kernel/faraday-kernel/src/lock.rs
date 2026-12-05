@@ -10,6 +10,7 @@ use crate::shared::HeldFiles;
 
 pub use faraday_kernel_derive::AtLock;
 
+/// What a state does at a lock.
 pub trait AtLock {
     /// What this state holds now; read by the runtime for the clean marker (`Order::Clean`),
     /// handing a stick out, the idle lock and the Lock sheet.
@@ -26,6 +27,7 @@ pub trait AtLock {
     fn held_files(&self, _into: &mut HeldFiles) {}
 }
 
+/// What a state holds that a lock would lose.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Holds {
     /// A key store or an open vault holds material.
@@ -90,6 +92,7 @@ pub struct Loss {
 }
 
 impl Loss {
+    /// A loss named `name`, whose words on the lock screen come from `words`.
     #[must_use]
     pub const fn new(name: &'static str, words: fn(&Strings) -> &'static str) -> Loss {
         Loss {
@@ -150,6 +153,7 @@ pub struct Losses {
 }
 
 impl Losses {
+    /// The set with no loss.
     pub const NONE: Losses = Losses {
         all: [None; MOST_LOSSES],
     };
@@ -189,11 +193,13 @@ impl Losses {
         out
     }
 
+    /// Whether no loss is held.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.all[0].is_none()
     }
 
+    /// Iterates the losses in the order they were added.
     pub fn iter(&self) -> impl Iterator<Item = Loss> + '_ {
         self.all.iter().flatten().copied()
     }
@@ -261,17 +267,22 @@ impl PartialEq for CarryName {
 
 /// A carried value: Public, so no secret crosses a lock in an entry.
 pub trait CarryValue: Public + Sized {
+    /// The value as bytes.
     fn encode(&self) -> Bytes;
+    /// The value from bytes, or none if they are not its.
     fn decode(bytes: &[u8]) -> Option<Self>;
 }
 
 /// Where a held file lives.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FileBox {
+    /// The folder of files the person brought in.
     Inbox,
+    /// The folder of files the app made for the person to take out.
     Outbox,
 }
 
+/// What goes through a lock, and the files in it.
 impl Carried {
     /// What the first build of a process starts from: nothing carried (05 §7.5).
     pub fn empty() -> Carried {
@@ -315,6 +326,7 @@ impl Carried {
         }
     }
 
+    /// Takes the files of one box out of the carry.
     pub fn take_files(&mut self, from: FileBox) -> Files {
         match from {
             FileBox::Inbox => core::mem::take(&mut self.inbox),

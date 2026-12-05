@@ -82,7 +82,9 @@ pub enum Verdict {
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
 pub enum Answer {
+    /// The file chosen, by its name.
     File(Text),
+    /// The verdict of the check on the file.
     Verdict(Verdict),
 }
 

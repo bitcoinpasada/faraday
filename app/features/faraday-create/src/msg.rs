@@ -63,9 +63,15 @@ pub enum Out {
     /// A press that would show a secret.
     Reveal(Gate),
     /// The wallet was checked (03 §6.1).
-    Checked { wallet: WalletId },
+    Checked {
+        /// The wallet that was checked.
+        wallet: WalletId,
+    },
     /// Move the money: begin Spend from a backup (03 §6.1).
-    MoveMoney { from: WalletId },
+    MoveMoney {
+        /// The wallet whose money is moved.
+        from: WalletId,
+    },
 }
 
 impl core::convert::From<Ending> for Out {

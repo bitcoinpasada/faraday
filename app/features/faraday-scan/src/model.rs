@@ -6,9 +6,12 @@ use crate::Press;
 /// What `present` works out for the screen (04 §2): nothing while no scan is open, else the
 /// scan sheet.
 pub enum Model<'s> {
+    /// No scan is open.
     Closed,
     // Boxed: the sheets are large, and composites hold a `Model` in an enum beside small ones.
+    /// The scan sheet.
     Scan(Box<Sheet<'s>>),
+    /// The sheet that shows a code.
     Qr(Box<QrSheet<'s>>),
 }
 

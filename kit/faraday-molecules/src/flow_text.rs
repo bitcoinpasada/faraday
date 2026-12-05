@@ -10,6 +10,7 @@ use faraday_tokens::type_roles::TypeRole;
 pub struct FlowText<'s> {
     /// A run's text and whether it is bold (the role's medium face).
     pub runs: Vec<(Shown<'s>, bool)>,
+    /// The type role.
     pub role: TypeRole,
 }
 

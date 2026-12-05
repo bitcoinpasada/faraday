@@ -33,8 +33,11 @@ pub enum How {
     /// lock that could not allocate the vault's new memory step sealed again at the file's own
     /// cost: `step_dropped`, the changes kept and the step not.
     Sealed {
+        /// The number of vaults sealed.
         count: u64,
+        /// The digest of what was written.
         digest: [u8; 32],
+        /// Whether the step that came before was dropped.
         step_dropped: bool,
     },
     /// Nothing to write (unchanged, or read-only): closed as it is.
@@ -51,7 +54,9 @@ pub struct Outcome {
     /// The open vault it was, while the lock that made it runs; not carried (a handle means
     /// nothing to the next build).
     pub id: Option<VaultId>,
+    /// The vault's name.
     pub name: Text,
+    /// How it ended.
     pub how: How,
 }
 

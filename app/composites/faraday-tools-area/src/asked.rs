@@ -6,8 +6,11 @@ use faraday_kernel::{AtLock, Gate, Public, ScanFor, plain_at_lock};
 /// A child that can ask for a scan.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Asker {
+    /// The calculators feature, as the one that asked.
     Calculators,
+    /// The invoice feature, as the one that asked.
     Invoice,
+    /// The ots check feature, as the one that asked.
     OtsCheck,
 }
 
@@ -16,6 +19,7 @@ pub enum Asker {
 pub enum Ask {
     /// Lightning's reveal of the node's private key, under its gate.
     Reveal(Gate),
+    /// A scan asked by a feature.
     Scan(Asker, ScanFor),
 }
 

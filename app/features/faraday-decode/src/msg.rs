@@ -6,8 +6,10 @@ use faraday_text::secret::SecretText;
 
 use crate::Page;
 
+/// What the feature is told.
 #[derive(Message)]
 pub enum Msg {
+    /// The press of a drawn hit on the page.
     Press(Press),
     /// A key, a pointer press, Shift or what the last frame drew, for Type it's field: the
     /// text-field part's own message (the caret, a character mended in the middle, Enter as Next).

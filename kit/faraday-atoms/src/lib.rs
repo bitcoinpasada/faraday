@@ -75,10 +75,12 @@ pub trait Pressed: Clone + PartialEq + Send + 'static {
 pub mod kind_probe {
     use super::Pressed;
 
+    /// Wraps a reference so a probe can choose by the value's type.
     pub struct Probe<'a, T>(pub &'a T);
 
     /// Chosen for a value that is a press.
     pub trait Deeper {
+        /// The press's kind: the held press's own, or `own`.
         fn kind_of(&self, own: &'static str) -> &'static str;
     }
 
@@ -90,6 +92,7 @@ pub mod kind_probe {
 
     /// Chosen for any other value, by one more step of auto-reference.
     pub trait Leaf {
+        /// The press's kind: `own`.
         fn kind_of(&self, own: &'static str) -> &'static str;
     }
 

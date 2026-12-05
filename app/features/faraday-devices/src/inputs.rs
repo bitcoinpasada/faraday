@@ -181,7 +181,12 @@ pub enum Hit {
     /// Not a target: a wrong try.
     Beside,
     /// The target drawn as number `step` of `of`.
-    Target { step: u8, of: u8 },
+    Target {
+        /// The number of the target.
+        step: u8,
+        /// How many targets there are.
+        of: u8,
+    },
 }
 
 /// How a device announced is taken.
@@ -215,8 +220,11 @@ pub(crate) enum Tried {
 /// kept out, presses beside a target, wrong letters.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Counts {
+    /// Devices kept out.
     pub kept_out: u8,
+    /// Presses beside a target.
     pub beside: u8,
+    /// Wrong letters typed.
     pub wrong: u8,
 }
 

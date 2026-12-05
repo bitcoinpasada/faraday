@@ -17,15 +17,24 @@ pub enum Unread {
     /// An address's characters that fail its checksum.
     ChecksumFails,
     /// An address of another network: the network it is for and the one in use.
-    WrongNetwork { of: Network, here: Network },
+    WrongNetwork {
+        /// The network the address is for.
+        of: Network,
+        /// The network in use.
+        here: Network,
+    },
 }
 
 /// What a pasted secret is, as the refusal words it.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Secret {
+    /// Mnemonic words.
     Words,
+    /// A wallet-import-format private key was pasted.
     PrivateKey,
+    /// A SeedQR, the digits that encode a seed's words, was pasted.
     SeedQr,
+    /// A codex32 share.
     Share,
 }
 

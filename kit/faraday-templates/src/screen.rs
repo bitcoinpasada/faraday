@@ -55,7 +55,9 @@ const MENU_SCROLL: Anchor = Anchor {
 /// The search the top app bar holds on the wide layout, with Home's first actions beside it. The
 /// small panel's page draws its own (the menu-page template's).
 pub struct BarSearch<'s, A> {
+    /// The search bar model held in the top app bar.
     pub field: SearchBarModel<'s, A>,
+    /// The ways in shown beside the search, if any.
     pub ways: Option<WaysModel<'s, A>>,
 }
 
@@ -106,7 +108,9 @@ pub enum Side<'s, R> {
 /// route and no page builds a press for them. On the wide window it stands over the page's foot,
 /// which keeps its height and is drawn `lift` units up to keep the focused field in view.
 pub struct Keyboard<'s, R> {
+    /// The keyboard's keys and layout.
     pub model: KeyboardModel<'s, R>,
+    /// How many units up the page's foot is drawn to keep the focused field in view.
     pub lift: f32,
     /// Up whether or not a typed field is focused (a keyboard of a page that is only a keypad).
     pub always: bool,
@@ -140,24 +144,33 @@ impl<'s, R> Keyboard<'s, R> {
 /// A note that stays until it is closed (what was plugged in at start, the keyboards waiting):
 /// its words and the press of its ×.
 pub struct Notice<'s, R> {
+    /// The words of the note.
     pub text: Shown<'s>,
+    /// What a press to close sends.
     pub close: R,
 }
 
 /// The wide window's keyboard button, in the top row with its right edge at `right`: it brings
 /// the docked keyboard up and puts it away. `shown` is whether the keyboard is up.
 pub struct KeyboardButton<'s, R> {
+    /// Whether shown.
     pub shown: bool,
+    /// What a press sends.
     pub press: R,
+    /// The tip shown with it, if any.
     pub tip: Shown<'s>,
+    /// The x of the button's right edge.
     pub right: f32,
 }
 
 /// The screen template's model: the navigation, the top app bar with its pills, the busy line.
 /// The template chooses the bar or, on the wide layout, none, by the room (04 V10).
 pub struct FrameModel<'s, R> {
+    /// The navigation: rail or sidebar.
     pub nav: NavModel<'s, R>,
+    /// The top app bar and its pills.
     pub top: TopBarModel<'s, R>,
+    /// The busy, if any.
     pub busy: Option<BusyModel<'s>>,
     /// The search in the top app bar, wide layout only.
     pub search: Option<BarSearch<'s, R>>,

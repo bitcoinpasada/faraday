@@ -5,19 +5,31 @@ use faraday_text::secret::SecretText;
 use crate::{Area, Ask, Page};
 
 #[derive(Message)]
+/// A message the device composite takes.
 pub enum Msg {
+    /// A message for the Home page.
     Home(faraday_home::Msg),
     /// The one search: a press on its field or one of its results, from any menu page.
     Find(SearchPress),
+    /// A message for the power sheet.
     Power(faraday_power::Msg),
+    /// A message for the devices sheet.
     Devices(faraday_devices::Msg),
+    /// A message for the scan feature.
     Scan(faraday_scan::Msg),
+    /// A message for the guide sheet.
     Guide(faraday_guide_sheet::Msg),
+    /// A message for the keys area.
     Keys(faraday_keys_area::Msg),
+    /// A message for the wallets area.
     Wallets(faraday_wallets_area::Msg),
+    /// A message for the signing area.
     Signing(faraday_signing_area::Msg),
+    /// A message for the checks area.
     Checks(faraday_checks_area::Msg),
+    /// A message for the tools area.
     Tools(faraday_tools_area::Msg),
+    /// A message for the files area.
     Files(faraday_files_area::Msg),
     /// The Secret out sheet's: a secret offered, a press on its sheet, an answer to its save.
     Secrets(faraday_secrets::Msg),
@@ -29,6 +41,7 @@ pub enum Msg {
         faraday_kernel::Ticket,
         faraday_kernel::feature::UnlockAnswer,
     ),
+    /// A press on a child's page.
     Press(Press),
     /// A file's offer on its way to the feature that takes the file: the page opens and the
     /// feature is told the file (`Out::Open` of the Files area, routed).
@@ -170,6 +183,7 @@ pub enum Out {
     Vaults,
     /// Show Settings, which is the app's own.
     Settings,
+    /// The composite was left with this ending.
     Leave(Ending),
     /// A child turned the camera on or off (06 §6.2).
     Camera(bool),
@@ -186,19 +200,31 @@ pub enum Out {
 /// What a press on a child's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the Home page.
     Home(faraday_home::Press),
     /// The one search's field or a result, drawn in the bar.
     Find(SearchPress),
+    /// A press on the power sheet.
     Power(faraday_power::Press),
+    /// A press on the devices sheet.
     Devices(faraday_devices::Press),
+    /// A press on the scan feature.
     Scan(faraday_scan::Press),
+    /// A press on the guide sheet.
     Guide(faraday_guide_sheet::Press),
+    /// A press on the keys area.
     Keys(faraday_keys_area::Press),
+    /// A press on the wallets area.
     Wallets(faraday_wallets_area::Press),
+    /// A press on the signing area.
     Signing(faraday_signing_area::Press),
+    /// A press on the checks area.
     Checks(faraday_checks_area::Press),
+    /// A press on the tools area.
     Tools(faraday_tools_area::Press),
+    /// A press on the files area.
     Files(faraday_files_area::Press),
+    /// A press on the Published words caution.
     Published(crate::PublishedPress),
     /// A press on the Secret out sheet.
     Secrets(faraday_secrets::Press),

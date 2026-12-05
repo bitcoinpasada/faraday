@@ -59,6 +59,7 @@ missing_docs = "warn"
 [lints.clippy]
 # The workspace's: a function over the complexity threshold carries an expect.
 cognitive_complexity = "warn"
+allow_attributes_without_reason = "deny"
 
 [package.metadata.faraday]
 layer = "domain"

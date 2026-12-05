@@ -46,11 +46,19 @@ pub enum Answer {
     /// The option, by its place in `WAYS`.
     Source(u8),
     /// The entries in and the entries needed.
-    Entered { have: usize, need: usize },
+    Entered {
+        /// How many entries are in.
+        have: usize,
+        /// How many entries are needed.
+        need: usize,
+    },
     /// The key is added; its fingerprint is the session's, drawn from its view.
     Key,
     /// The words were written down.
     Words,
     /// The quiz was passed, or skipped.
-    Quiz { skipped: bool },
+    Quiz {
+        /// Whether the quiz was skipped.
+        skipped: bool,
+    },
 }

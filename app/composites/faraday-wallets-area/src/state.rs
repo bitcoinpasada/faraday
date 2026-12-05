@@ -33,6 +33,7 @@ pub(crate) mod built {
 }
 
 #[derive(AtLock)]
+/// What the wallets composite holds: each child's state and what is in flight.
 pub struct State {
     #[lock(kept)]
     pub(crate) wallets: faraday_wallets::State,

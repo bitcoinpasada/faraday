@@ -11,18 +11,29 @@ use crate::{Ask, Asker, Msg, Out, Page, State, Wallets};
 /// Why a message is refused before `update` sees it: the child's own refusal.
 #[derive(Public)]
 pub enum Refusal {
+    /// The Wallets feature's refusal.
     Wallets(<faraday_wallets::Wallets as Feature>::Refusal),
     /// Boxed: this refusal is far larger than the others.
     Create(Box<<faraday_create::MakeWallet as Feature>::Refusal>),
+    /// The Restore feature's refusal.
     Restore(<faraday_restore::Restore as Feature>::Refusal),
+    /// The seeds feature's refusal.
     Seeds(<faraday_seeds::Seeds as Feature>::Refusal),
+    /// The public files feature's refusal.
     PublicFiles(<faraday_public_files::PublicFiles as Feature>::Refusal),
+    /// The core import feature's refusal.
     CoreImport(<faraday_core_import::CoreImport as Feature>::Refusal),
+    /// The addresses feature's refusal.
     Addresses(<faraday_addresses::Addresses as Feature>::Refusal),
+    /// The silent payments feature's refusal.
     Silent(<faraday_silent::Silent as Feature>::Refusal),
+    /// The backup feature's refusal.
     Backup(<faraday_backup::BackUp as Feature>::Refusal),
+    /// The backup flow feature's refusal.
     BackupFlow(<faraday_backup_flow::BackupFlow as Feature>::Refusal),
+    /// The backups list feature's refusal.
     BackupsList(<faraday_backups_list::BackupsList as Feature>::Refusal),
+    /// The spend backup feature's refusal.
     SpendBackup(<faraday_spend_backup::SpendBackup as Feature>::Refusal),
     /// The chart's note was not written into the open vaults.
     PlanNotSaved(faraday_kernel::vaults::PlanRefusal),

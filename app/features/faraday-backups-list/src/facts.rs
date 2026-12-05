@@ -9,7 +9,9 @@ use faraday_text::Text;
 /// A file waiting in the Outbox: its name and whether it holds a secret.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Waiting {
+    /// The file's name.
     pub name: Text,
+    /// Whether it holds a secret.
     pub secret: bool,
 }
 
@@ -17,8 +19,11 @@ pub struct Waiting {
 /// whether it was read back (`verified`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Receipt {
+    /// The stick's label.
     pub label: Text,
+    /// The time of the visit, where the clock was set.
     pub time: Option<u64>,
+    /// Each file written and whether it was read back.
     pub files: Vec<(Text, bool)>,
 }
 
@@ -51,6 +56,7 @@ pub fn ages(
 /// bytes of its master id) and the wallets its records describe.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OpenVault {
+    /// The seeds the vault keeps, by fingerprint.
     pub keys: Vec<[u8; 4]>,
     /// (descriptor checksum, wallet id in hex).
     pub wallets: Vec<(Text, Text)>,
@@ -61,33 +67,43 @@ pub struct OpenVault {
 pub enum Currency {
     /// Written to the stick with this label and unchanged since.
     Current(Text),
+    /// The vault was never written to a stick.
     NeverWritten,
+    /// The vault changed since it was written.
     Changed,
+    /// The vault is unchanged since it was written.
     Unchanged,
 }
 
 /// A vault file seen this power-on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VaultFile {
+    /// The file's name.
     pub name: Text,
     /// The open vault it is, by index.
     pub open: Option<usize>,
+    /// The SHA-256 of the file, where it was read.
     pub sha: Option<[u8; 32]>,
     /// A summary is remembered of it.
     pub summarised: bool,
+    /// Where the file stands against what was written to a stick.
     pub currency: Option<Currency>,
 }
 
 /// What is remembered of a locked vault when it was open (`main`'s `VaultSummary`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Summary {
+    /// The vault's name.
     pub name: Text,
     /// The seeds it holds, by fingerprint, and each one's master id where one is kept.
     pub keys: Vec<[u8; 4]>,
+    /// The master id of each seed, where one is kept.
     pub ids: Vec<Option<[u8; 32]>>,
     /// Each wallet's name and shape.
     pub wallets: Vec<(Text, Text)>,
+    /// The descriptor checksum of each wallet.
     pub sums: Vec<Text>,
+    /// The id of each wallet, in hex.
     pub wallet_ids: Vec<Text>,
     /// The hashes of the files seen to be copies of it.
     pub copies: Vec<[u8; 32]>,
@@ -96,10 +112,12 @@ pub struct Summary {
 }
 
 impl Summary {
+    /// Whether the vault holds the wallet with this id.
     pub fn holds_wallet_id(&self, id: &str) -> bool {
         !id.is_empty() && self.wallet_ids.iter().any(|w| w == id)
     }
 
+    /// Whether the vault keeps the plan of the wallet with this id.
     pub fn plans_wallet_id(&self, id: &str) -> bool {
         self.plan_ids.iter().any(|w| w == id)
     }
@@ -108,19 +126,27 @@ impl Summary {
 /// The vaults, open and locked.
 #[derive(Default)]
 pub struct Vaults {
+    /// The vaults that are open.
     pub open: Vec<OpenVault>,
+    /// The vault files seen.
     pub files: Vec<VaultFile>,
+    /// What is remembered of the locked vaults.
     pub summaries: Vec<Summary>,
 }
 
 /// Everything the lines read besides the records.
 pub struct Facts<'a> {
+    /// The medium the device runs from.
     pub medium: Medium,
+    /// The time zone offset, in minutes.
     pub tz_min: i16,
+    /// The files waiting in the Outbox.
     pub outbox: &'a [Waiting],
+    /// What the last stick visit wrote.
     pub receipt: Option<&'a Receipt>,
     /// Each thing's date at a place (`None`: never checked) into how they read.
     pub age: &'a dyn Fn(&[Option<Text>]) -> Option<Age>,
+    /// The vaults, open and locked.
     pub vaults: &'a Vaults,
     /// The master id of each seed the session holds, by fingerprint.
     pub keys: &'a [([u8; 4], [u8; 32])],

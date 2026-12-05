@@ -15,6 +15,7 @@ pub struct Record {
     /// Which wallet this is: the policy id in hex. Empty in a record kept before it was written,
     /// matched by checksum only where one wallet has it.
     pub id: Text,
+    /// The wallet's name.
     pub name: Text,
     /// The map as the plan drew it.
     pub spots: Vec<Spot>,
@@ -49,6 +50,7 @@ pub type CopyRead = ([u8; 32], [u8; 32]);
 pub struct Dated {
     /// The place, by number from zero.
     pub place: usize,
+    /// The thing checked.
     pub what: What,
     /// `YYYY-MM-DD`, empty when the clock was not checked.
     pub date: Text,
@@ -65,23 +67,31 @@ pub struct Dated {
 /// A Krux code made in a wallet's backup, as its record keeps it.
 #[derive(Public, PartialEq, Eq)]
 pub struct KefMark {
+    /// The picture's file name, where one was made.
     pub png: Option<Text>,
+    /// The code's file name.
     pub file: Text,
+    /// Whether the code was checked.
     pub checked: bool,
     /// The SHA-256 of the `.kef` file's bytes: a file of that name with other bytes is not this
     /// code.
     pub sha: [u8; 32],
+    /// Whether the code was marked low.
     pub low: bool,
+    /// Whether the code was marked as labelled.
     pub label: bool,
+    /// Whether the code was scanned back.
     pub scanned: bool,
     /// The code's side in modules, 0 where the picture does not fit one code.
     pub side: u16,
+    /// Whether the code was marked as copied on paper.
     pub paper: bool,
 }
 
 /// One place of the map.
 #[derive(Public, PartialEq, Eq)]
 pub struct Spot {
+    /// The place on the map.
     pub at: At,
     /// What it holds, as the map names it.
     pub holds: Vec<Text>,

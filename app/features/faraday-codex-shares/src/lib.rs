@@ -1,6 +1,5 @@
 //! A feature of the app: codex32 shares: the worksheet in KeyGen and Entry.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -39,6 +38,9 @@ pub use update::Refusal;
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct CodexShares;
 
+/// The background jobs this feature runs: none.
 pub const JOBS: &[JobKind] = &[];
+/// The names this feature carries across a lock: none.
 pub const CARRY: &[CarryName] = &[];
+/// The anchors the feature's sheet is drawn at.
 pub const ANCHORS: &[Anchor] = &[body::SHEET];

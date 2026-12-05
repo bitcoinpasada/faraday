@@ -34,8 +34,11 @@ pub(crate) use surface::Surface;
 /// The pixels of a canvas: its width and height and the premultiplied RGBA rows, which the
 /// runtime puts in the port's frame.
 pub struct Pixels<'a> {
+    /// The width in pixels.
     pub width: u16,
+    /// The height in pixels.
     pub height: u16,
+    /// The premultiplied RGBA bytes, row by row.
     pub rgba: &'a [u8],
 }
 

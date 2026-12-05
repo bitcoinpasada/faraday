@@ -37,16 +37,19 @@ impl OnlineApp {
         (app, effects)
     }
 
+    /// The device composite's state.
     #[must_use]
     pub fn device(&self) -> &faraday_device::State {
         &self.online.device
     }
 
+    /// The strip's state.
     #[must_use]
     pub fn strip(&self) -> &faraday_strip::State {
         &self.online.strip
     }
 
+    /// The page frame the app shows.
     #[must_use]
     pub fn frame(&self) -> &Frame<Page> {
         &self.frame

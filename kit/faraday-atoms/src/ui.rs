@@ -198,8 +198,11 @@ pub struct Ui<'f, A: Pressed> {
 /// only while the layer still shows that.
 #[derive(Clone)]
 pub struct Refusal {
+    /// The layer whose press was refused.
     pub layer: u8,
+    /// What that layer showed when the press was refused.
     pub on: Anchor,
+    /// The reason, worded.
     pub line: crate::shown::Shown<'static>,
 }
 
@@ -885,6 +888,7 @@ impl<A: Pressed> Ui<'_, A> {
         }
     }
 
+    /// The font at a size and weight.
     pub fn font(&self, size: f32, w: W) -> Font {
         // Nothing is drawn under Material's smallest size.
         let size = match w {

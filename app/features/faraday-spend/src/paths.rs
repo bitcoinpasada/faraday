@@ -23,6 +23,7 @@ pub struct PathKey {
 /// What one way of a wallet with several needs, and whether this transaction can take it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PathView {
+    /// The keys the way needs.
     pub keys: Vec<PathKey>,
     /// Its waits.
     pub locks: Vec<Lock>,

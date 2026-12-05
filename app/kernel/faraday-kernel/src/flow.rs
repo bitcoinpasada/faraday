@@ -8,12 +8,15 @@ use crate::message::{Message, Public};
 use crate::shared::HeldFiles;
 use crate::words::{Drawn, Line, Refused, Worded};
 
+/// A flow of steps that the step-flow template runs and draws.
 pub trait StepFlow: AtLock + Sized + 'static {
     /// The flow's steps: one enum, Copy, Public.
     type Step: Copy + Eq + Public;
     /// The flow's own messages (presses on a step's card, answers).
     type Own: Message;
+    /// The messages the flow sends to its parent.
     type Out: Message + From<Ending>;
+    /// The refusals the flow gives of its own.
     type Refusal: Refused;
     /// The value an answered step shows in Your choices. Public, so it can hold no secret.
     type Answer: Public;
@@ -25,19 +28,26 @@ pub trait StepFlow: AtLock + Sized + 'static {
 
     /// In order; whether the count is known.
     fn steps(&self) -> Steps<Self::Step>;
+    /// The step the flow is at.
     fn at(&self) -> Self::Step;
+    /// The answer the given step shows in Your choices, if it has one.
     fn answer(&self, s: Self::Step) -> Option<Self::Answer>;
     /// The first step Back may not reach.
     fn back_stop(&self) -> Option<Self::Step>;
+    /// Whether a step is running.
     fn running(&self) -> bool;
     /// Listed among flows in progress.
     fn begun(&self) -> bool;
+    /// What Cancel offers at this point.
     fn cancel(&self) -> CancelOffer;
+    /// How wide the card of the given step is.
     fn width(&self, s: Self::Step) -> Width;
 
     // What the runner calls.
 
+    /// Starts the flow with what the page before it carried.
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (Self, FlowFx<Self>);
+    /// Goes forward from the current step, or refuses.
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Self>, Self::Refusal>;
     /// The open step's Continue, from the step's own state: the container draws it (F-owned
     /// here, never a feature's button). `Hidden` where the step goes on by its own presses.
@@ -45,15 +55,19 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// Required, with no default, so a flow that forgets to declare its steps does not compile
     /// (a silent `Hidden` left Krux and Silent payments with no way to their end).
     fn onward(&self, view: &View<'_>) -> Onward<Self::Refusal>;
+    /// Goes back one step, or says the flow is left.
     fn back(&mut self) -> Back;
     /// A row of Your choices; false: not reachable.
     fn open(&mut self, s: Self::Step) -> bool;
+    /// Takes one of the flow's own messages.
     fn own(&mut self, m: Self::Own, cx: &Ctx<'_>) -> FlowFx<Self>;
+    /// Takes a notice from the runtime.
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Self>;
     /// The page is left (`Notice::Left`, A13): empty every typed secret and passphrase field the
     /// flow holds, keeping the answers of a flow begun. Required, with no default, so a flow
     /// cannot forget it; the runner calls it after `notice`, then `hide`.
     fn left(&mut self);
+    /// The refusal the flow gives to a message, if it refuses it.
     fn refuses(&self, m: &Self::Own, view: &View<'_>) -> Option<Self::Refusal>;
     /// What the flow owes others once its page is done, whether or not a page is behind it: the
     /// order to a session owner to forget what it holds on the flow's behalf (an aezeed, a set of
@@ -95,17 +109,27 @@ impl<R> Onward<R> {
     }
 }
 
+/// What the runner sends a flow.
 pub enum FlowMsg<S, M> {
+    /// Go forward.
     Forward,
+    /// Go back.
     Back,
+    /// Go forward again after a refusal.
     ForwardAgain,
+    /// Open the given step from Your choices.
     Open(S),
+    /// Ask to cancel.
     Cancel,
+    /// Confirm the cancel.
     CancelSure,
+    /// Decline the cancel.
     CancelNot,
+    /// One of the flow's own messages.
     Own(M),
 }
 
+/// The effects a flow gives, in its own messages and its parent's.
 pub type FlowFx<F> =
     Effects<FlowMsg<<F as StepFlow>::Step, <F as StepFlow>::Own>, <F as StepFlow>::Out>;
 
@@ -184,18 +208,22 @@ pub struct Flow<F: StepFlow> {
 }
 
 impl<F: StepFlow> Flow<F> {
+    /// The flow the runner holds.
     pub fn inner(&self) -> &F {
         &self.inner
     }
 
+    /// The loss that Cancel asks the person to accept, while it asks.
     pub fn asking(&self) -> Option<Loss> {
         self.asking
     }
 
+    /// The refusal shown, if any.
     pub fn refused(&self) -> Option<&F::Refusal> {
         self.refused.as_ref()
     }
 
+    /// The step to go forward to again, if any.
     pub fn again(&self) -> Option<F::Step> {
         self.again
     }
@@ -244,6 +272,7 @@ pub enum FlowRefusal<R: Refused> {
     NotOpen,
     /// Cancel where `cancel()` is `NotOffered`.
     NotOffered,
+    /// The flow's own refusal.
     Own(R),
 }
 
@@ -462,35 +491,50 @@ fn reaches<F: StepFlow>(
 
 /// The steps in order, and whether their count is known ("Step N of M" or "Step N").
 pub struct Steps<S> {
+    /// The steps, in order.
     pub list: Vec<S>,
+    /// Whether the count is known.
     pub known: bool,
 }
 
+/// What Cancel offers.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CancelOffer {
+    /// Cancel ends the flow at once.
     Now,
+    /// Cancel asks first, naming what is lost.
     Ask(Loss),
+    /// Cancel is not offered.
     NotOffered,
 }
 
+/// What Back did.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Back {
+    /// Back moved to the step before.
     Stepped,
+    /// Back left the flow.
     Leave,
 }
 
 /// How a flow ended: Back from its first step, a Cancel, or its last step done.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Ending {
+    /// The person went Back from the first step.
     Left,
+    /// The person cancelled.
     Cancelled,
+    /// The last step was done.
     Finished,
 }
 
 /// How wide a step's card is (LAYOUT §14).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Width {
+    /// The column width.
     Column,
+    /// A wider card.
     Wide,
+    /// The full width of the page.
     Full,
 }

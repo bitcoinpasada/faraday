@@ -9,7 +9,9 @@ use crate::release::Judged;
 /// record whatever place it is at when the vault changes.
 #[derive(Public, PartialEq, Eq)]
 pub struct Subject {
+    /// The open vault that holds the keys.
     pub vault: VaultId,
+    /// The owner GUID.
     pub owner: [u8; 16],
 }
 

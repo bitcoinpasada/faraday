@@ -28,7 +28,12 @@ pub enum Refusal {
     /// Next on Length before a count is chosen.
     NoLength,
     /// Done with the entries while some are still to come: how many are in and how many needed.
-    EntriesShort { have: usize, need: usize },
+    EntriesShort {
+        /// How many entries are in.
+        have: usize,
+        /// How many entries are needed.
+        need: usize,
+    },
     /// Lock in refused, and why. Refused with no message of its own: the passphrase pair says it.
     Lock(LockRefusal),
     /// Done with the quiz before every word was answered or the person skipped.

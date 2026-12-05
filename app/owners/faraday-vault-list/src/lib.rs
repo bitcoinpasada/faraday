@@ -45,7 +45,9 @@ pub struct VaultList;
 /// The Argon2id run that makes a vault, on the heavy lane.
 pub const MAKE: JobKind = JobKind("vault-make");
 
+/// The kinds of jobs the feature runs.
 pub const JOBS: &[JobKind] = &[MAKE];
+/// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Where the page's scroll stands.
 pub(crate) const SCROLL: Anchor = Anchor {
@@ -57,4 +59,5 @@ pub const CREATE_HOLD: Anchor = Anchor {
     scope: "vaults.CreateHold",
     n: 2,
 };
+/// The anchors the feature declares: the create hold; the page's scroll is keyed beside the page.
 pub const ANCHORS: &[Anchor] = &[CREATE_HOLD];

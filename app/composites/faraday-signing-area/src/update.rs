@@ -11,7 +11,9 @@ use crate::{Msg, Out, Page, Signing, State};
 /// refuse by `route` on each flow, so the feature has none.
 #[derive(Public)]
 pub enum Refusal {
+    /// A refusal from the spend page.
     Spend(<faraday_spend::Spend as Feature>::Refusal),
+    /// A refusal from the decode page.
     Decode(<faraday_decode::Decode as Feature>::Refusal),
 }
 

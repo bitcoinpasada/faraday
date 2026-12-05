@@ -85,11 +85,17 @@ pub enum Refusal {
 /// What a step shows in Your choices.
 #[derive(Public)]
 pub enum Answer {
+    /// The key the search is for.
     Key(Fingerprint),
+    /// The dial setting chosen.
     Dial(Dial),
+    /// The script type chosen.
     Script(u8),
+    /// The prefix searched for.
     Prefix(Text),
+    /// The address found.
     Address(Text),
+    /// The backup step's answer.
     BackUp,
     /// This search's tries so far.
     Tried(u64),

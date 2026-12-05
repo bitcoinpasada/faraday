@@ -57,6 +57,7 @@ pub enum Focus {
 /// The key file Create is asked to make the vault need. Nothing is made or read until Create.
 #[derive(Public, PartialEq, Eq)]
 pub enum KeyChoice {
+    /// No key file.
     None,
     /// A key file drawn at Create.
     Make,
@@ -335,15 +336,25 @@ pub(crate) fn card(
 /// A press on the form's cards (`main`'s `VaultAction::C*`).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Card {
+    /// A step of the form.
     Step(Step),
+    /// The step after this one.
     Next(Step),
+    /// Here, on this computer.
     Here,
+    /// A machine to size the vault for.
     Machine(usize),
+    /// A preset size.
     Preset(usize),
+    /// A row of the size list, by its index.
     SizeRow(usize),
+    /// Customise the size.
     Customise,
+    /// A memory setting.
     Memory(usize),
+    /// A field gained or lost focus.
     Focus(usize, bool),
+    /// The vault's name.
     Name,
 }
 

@@ -23,16 +23,26 @@ pub enum PadModel<A> {
     /// The dice's faces, in a row of them or two rows of half. With `touch` given, a single
     /// row only where each face's target, the key and the gap beside it, reaches that side.
     Dice {
+        /// The dice's faces, one key each.
         faces: Vec<Face<A>>,
+        /// The touch, if any.
         touch: Option<f32>,
     },
     /// Heads and Tails side by side.
-    Coin { heads: Face<A>, tails: Face<A> },
+    Coin {
+        /// The Heads key.
+        heads: Face<A>,
+        /// The Tails key.
+        tails: Face<A>,
+    },
     /// The thirteen ranks, then the four suits, and the deck's count beside the suits (under
     /// them on a small panel).
     Cards {
+        /// The thirteen rank keys.
         ranks: Vec<Face<A>>,
+        /// The four suit keys.
         suits: Vec<Face<A>>,
+        /// The count of cards left in the deck.
         deck: Shown<'static>,
     },
 }

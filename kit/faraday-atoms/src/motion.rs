@@ -451,46 +451,90 @@ impl MotionStore {
 /// the pan's first.
 #[derive(Clone, Copy, Debug)]
 pub struct Pan {
+    /// How far the fingers moved this step, in pixels.
     pub by: f32,
+    /// The visible rectangle.
     pub view: f32,
+    /// Whether began.
     pub began: bool,
 }
 
 /// Numbers, rectangles and times only (K9).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Motion {
+    /// A scrolling region's state.
     Region {
+        /// How far the content is scrolled.
         offset: f32,
+        /// The speed of the coast after a fling.
         velocity: f32,
+        /// How far the content is pulled past its end.
         stretch: f32,
+        /// The largest offset the content can scroll to.
         extent: f32,
+        /// The time the scrollbar was last shown; 0 means the content has not moved.
         bar_shown_ms: u64,
     },
     /// How far a region is panned across, units, what its view followed last, and when it
     /// last moved (0: not since it opened). Kept beside the region's own entry.
     Across {
+        /// How far it is panned across, in units.
         offset: f32,
+        /// What its view followed last.
         followed: u32,
+        /// When it last moved (0: not since it opened).
         bar_shown_ms: u64,
     },
     /// The session pane, the guide's pane.
-    Glide { from: Rect, to: Rect, began_ms: u64 },
+    Glide {
+        /// Where it starts.
+        from: Rect,
+        /// Where it ends.
+        to: Rect,
+        /// The time the glide began, in milliseconds.
+        began_ms: u64,
+    },
     /// A sheet, a menu, the dice sheet, the snackbar.
-    Shown { at: f32, began_ms: u64 },
+    Shown {
+        /// How far shown it was when this motion began, 0 to 1.
+        at: f32,
+        /// The time the motion began, in milliseconds.
+        began_ms: u64,
+    },
     /// Hold-to-confirm's fill.
-    Hold { began_ms: u64 },
+    Hold {
+        /// The time the hold began, in milliseconds.
+        began_ms: u64,
+    },
     /// A segmented control's fill.
-    Slide { from: u16, to: u16, began_ms: u64 },
+    Slide {
+        /// Where it starts.
+        from: u16,
+        /// Where it ends.
+        to: u16,
+        /// The time the slide began, in milliseconds.
+        began_ms: u64,
+    },
     /// A page turn, a step's fade through.
-    Fade { kind: Turn, began_ms: u64 },
+    Fade {
+        /// Which turn fades.
+        kind: Turn,
+        /// The time the fade began, in milliseconds.
+        began_ms: u64,
+    },
     /// A last-frame measure of 04 §7.2's table.
-    Laid { measure: f32 },
+    Laid {
+        /// The measure taken in the last frame.
+        measure: f32,
+    },
 }
 
 /// What fades: a page turn, or a step's fade through.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Turn {
+    /// A page turn.
     Page,
+    /// A step's fade through.
     Step,
 }
 

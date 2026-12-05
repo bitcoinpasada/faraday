@@ -22,7 +22,9 @@ pub use msg::{Msg, Out, Own, Press};
 pub use state::{State, Vanity};
 pub use update::{Answer, Dial, Refusal, Step};
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {

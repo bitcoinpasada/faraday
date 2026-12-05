@@ -1,6 +1,5 @@
 //! A feature of the app: the device check and held-back inputs.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -37,10 +36,12 @@ pub use update::Refusal;
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Devices;
 
+/// The feature runs no job.
 pub const JOBS: &[JobKind] = &[];
 /// The door's counts: devices kept out, presses beside a target, wrong letters, kept across a
 /// lock (any mode).
 pub const COUNTS: CarryName = CarryName::new("devices.input-counts", false, true);
+/// The counts a lock carries to the next process.
 pub const CARRY: &[CarryName] = &[COUNTS];
 
 /// Where a sheet's scroll stands, keyed beside the sheet's own anchor.

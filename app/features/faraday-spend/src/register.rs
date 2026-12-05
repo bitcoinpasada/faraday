@@ -34,7 +34,9 @@ pub enum RegisterWhy {
     NotYours,
     /// A cosigner under a loaded key's fingerprint is not what that key gives at its path.
     NotYourKey {
+        /// The fingerprint of the cosigner.
         fingerprint: Fingerprint,
+        /// The path the key was expected at.
         path: DerivationPath,
     },
     /// The session refused the wallet.
@@ -256,6 +258,7 @@ pub(crate) fn name_of_file(file: &str) -> String {
 pub enum Said {
     /// The wallet is registered: its name.
     Registered {
+        /// The wallet's name.
         name: Text,
         /// How many of the wallet's keys nothing vouches for.
         unchecked: usize,

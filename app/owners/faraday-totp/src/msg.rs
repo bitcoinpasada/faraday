@@ -4,8 +4,10 @@ use faraday_port::event::Key;
 use faraday_present::Pressed;
 use faraday_text::Text;
 
+/// The messages of the codes page.
 #[derive(Message)]
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
     /// A key typed in the search box.
     #[withheld]

@@ -18,8 +18,10 @@ pub enum Press {
     Again,
 }
 
+/// The messages of the scan part.
 #[derive(Message)]
 pub enum Msg {
+    /// A press on the part.
     Press(Press),
     /// A scan begins afresh: the parts, the card and the line of the one before are wiped.
     Begin,
@@ -29,21 +31,28 @@ pub enum Msg {
     /// a seed.
     #[withheld]
     Code {
+        /// The bytes of the code scanned.
         code: Bytes,
+        /// What the scan was asked for.
         ask: ScanFor,
     },
     /// The clipboard's text, which Paste asked for, for a scan asked for `ask`. Withheld: it may
     /// be a seed.
     #[withheld]
     Paste {
+        /// The text pasted.
         text: Bytes,
+        /// What the scan was asked for.
         ask: ScanFor,
     },
     /// What one scan pass saw of a code: it read, it looked at the whole frame, and how fine the
     /// modules were in tenths of a pixel.
     Pass {
+        /// Whether anything was read.
         read: bool,
+        /// Whether the whole of the code was read.
         whole: bool,
+        /// The module size read, in tenths of a pixel.
         module_tenths: u16,
     },
 }
@@ -59,6 +68,7 @@ fn stick_in(facts: &Facts) -> bool {
     facts.sticks.attached || !facts.sticks.listed.is_empty()
 }
 
+/// Handles one message and gives the effects.
 pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     match msg {
         Msg::Begin => state.begin(),

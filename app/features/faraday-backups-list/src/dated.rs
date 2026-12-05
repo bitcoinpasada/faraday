@@ -24,15 +24,21 @@ pub fn copy_takes(
 
 /// A plan record of the vault as it keeps it: its places and the names it keeps.
 pub struct KeptPlan {
+    /// The places of the plan.
     pub places: Vec<faraday_plan::Spot>,
+    /// The names the vault keeps.
     pub names: Vec<Text>,
 }
 
 /// One check to write: a place, a thing, a date and the line of the plan it was checked under.
 pub struct Check {
+    /// The place checked.
     pub at: At,
+    /// The thing checked.
     pub what: What,
+    /// The date of the check.
     pub date: Text,
+    /// The place's line in the plan.
     pub line: Text,
 }
 

@@ -1,6 +1,5 @@
 //! The files composite of the device app: Files, the file menu, the boot import, sticks coming and going, delete and zeroing.
 //! Section 09 §4.6: the composite's shape (03 §6, 06 §4.2).
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -37,10 +36,13 @@ pub struct Files;
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The files page.
     Files,
 }
 
+/// The jobs the area starts: none.
 pub const JOBS: &[JobKind] = &[];
+/// What the area keeps across a lock: the stick visit's.
 pub const CARRY: &[CarryName] = faraday_stick_visit::CARRY;
 /// The Files page and the sheet over it that holds a file's menu, its Rename popup or its
 /// Details (06 §4.2); the page's scroll is keyed beside the page.

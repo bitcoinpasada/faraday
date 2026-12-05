@@ -21,6 +21,7 @@ where
     /// What a press on the flow's own controls sends.
     type Press: Pressed;
 
+    /// The title of the given step.
     fn title(&self, s: Self::Step, show: &Show<'_>) -> Line;
 
     /// The word on the container's Continue where the step has one; the step names its own
@@ -93,12 +94,19 @@ impl<S, P> FlowPress<S, P> {
 pub enum FlowPress<S, P> {
     /// The container's Continue. Holds a `Seal` only this crate can make, so a card cannot build it.
     Forward(Seal),
+    /// Go back.
     Back,
+    /// Go forward again after a refusal.
     ForwardAgain,
+    /// Open the given step from Your choices.
     Open(S),
+    /// Ask to cancel.
     Cancel,
+    /// Confirm the cancel.
     CancelSure,
+    /// Decline the cancel.
     CancelNot,
+    /// One of the flow's own presses.
     Own(P),
 }
 
@@ -117,6 +125,7 @@ impl<S, M: From<P>, P> From<FlowPress<S, P>> for FlowMsg<S, M> {
     }
 }
 
+/// The press of a flow's step, or of the flow itself.
 pub type PressOf<F> = FlowPress<<F as StepFlow>::Step, <F as ShowFlow>::Press>;
 
 impl<F: ShowFlow> Present for F

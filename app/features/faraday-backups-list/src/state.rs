@@ -18,10 +18,12 @@ impl State {
         }
     }
 
+    /// The list's area state.
     pub fn area(&self) -> &Area {
         &self.area
     }
 
+    /// The list's area state, to change.
     pub fn area_mut(&mut self) -> &mut Area {
         &mut self.area
     }

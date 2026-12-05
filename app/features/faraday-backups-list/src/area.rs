@@ -28,35 +28,49 @@ pub struct Area {
 
 /// What a plan gives its wallet's record when the checklist is made.
 pub struct Synced {
+    /// The descriptor checksum.
     pub sum: Text,
+    /// The wallet's id.
     pub id: Text,
     /// Exactly one loaded wallet has this checksum (an id-less record is taken over by it).
     pub adopt: bool,
+    /// The wallet's name.
     pub name: Text,
+    /// The places of its map.
     pub spots: Vec<Spot>,
+    /// Each seed's fingerprint with its master id.
     pub ids: Vec<([u8; 4], [u8; 32])>,
+    /// Whether the descriptor was shown.
     pub shown: bool,
+    /// The answers the plan was made with.
     pub answers: Text,
 }
 
 /// What a wallet's backup was marked with that nothing else holds.
 #[derive(Default, Debug, PartialEq, Eq)]
 pub struct Marks {
+    /// Whether the backup was printed.
     pub printed: bool,
+    /// Whether the copies are in envelopes.
     pub envelopes: bool,
+    /// Whether the descriptor was shown.
     pub shown: bool,
+    /// The fingerprints of the passphrases checked.
     pub passphrases: Vec<[u8; 4]>,
 }
 
 impl Area {
+    /// The place of the open wallet in the list.
     pub fn at(&self) -> usize {
         self.at
     }
 
+    /// Sets the place of the open wallet in the list.
     pub fn set_at(&mut self, at: usize) {
         self.at = at;
     }
 
+    /// The records kept.
     pub fn records(&self) -> &[Record] {
         &self.records
     }
@@ -142,6 +156,7 @@ impl Area {
         }
     }
 
+    /// The Krux code mark of the wallet with this id and seed fingerprint.
     pub fn kef_of(&self, id: &str, fp: [u8; 4]) -> Option<&KefMark> {
         self.record(id)?
             .kefs
@@ -150,6 +165,7 @@ impl Area {
             .map(|(_, m)| m)
     }
 
+    /// Whether a record is kept for the wallet with this id.
     pub fn has(&self, id: &str) -> bool {
         self.records.iter().any(|r| r.id == id)
     }
@@ -194,6 +210,7 @@ impl Area {
             .any(|(s, q, w)| s == id && *q == p && matches!(w, What::VaultStick(_)))
     }
 
+    /// Whether the record's date for the thing at the place is older than the plan's.
     pub fn is_older(&self, id: &str, p: usize, what: What) -> bool {
         self.older
             .iter()
@@ -236,10 +253,12 @@ impl Area {
         }
     }
 
+    /// Takes the checks that wait for a date.
     pub fn undated_take(&mut self) -> Vec<Held> {
         std::mem::take(&mut self.undated)
     }
 
+    /// How many checks wait for a date.
     pub fn undated_len(&self) -> usize {
         self.undated.len()
     }
@@ -262,12 +281,14 @@ impl Area {
         ids
     }
 
+    /// Marks the wallet's descriptor as shown.
     pub fn shown(&mut self, id: &str) {
         if let Some(r) = self.record_mut(id) {
             r.shown = true;
         }
     }
 
+    /// Marks the wallet's backup as printed or put in envelopes.
     pub fn marked(&mut self, id: &str, printed: bool, envelopes: bool) {
         if let Some(r) = self.record_mut(id) {
             r.printed |= printed;
@@ -275,6 +296,7 @@ impl Area {
         }
     }
 
+    /// Marks the passphrase with this fingerprint as checked.
     pub fn passphrase_checked(&mut self, id: &str, fp: [u8; 4]) {
         if let Some(r) = self.record_mut(id)
             && !r.passphrases.contains(&fp)
@@ -283,6 +305,7 @@ impl Area {
         }
     }
 
+    /// The marks of the wallet with this id.
     pub fn marks(&self, id: &str) -> Marks {
         self.record(id).map_or_else(Marks::default, |r| Marks {
             printed: r.printed,

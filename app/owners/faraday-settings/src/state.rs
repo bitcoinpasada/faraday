@@ -91,6 +91,7 @@ impl State {
         )
     }
 
+    /// The page shown.
     pub fn page(&self) -> Page {
         self.page
     }

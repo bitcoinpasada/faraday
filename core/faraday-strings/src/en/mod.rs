@@ -14,6 +14,7 @@
 macro_rules! strings {
     ([] $( $(#[doc = $doc:expr])* $(#[cfg($cfg:meta)])? $name:ident: $value:expr, )*) => {
         /// Every string Faraday shows, grouped by screen.
+        #[allow(missing_docs, reason = "each field is one string, named by its screen and use; its value is its documentation")]
         pub struct Strings {
             $( $(#[doc = $doc])* $(#[cfg($cfg)])? pub $name: &'static str, )*
         }

@@ -288,9 +288,19 @@ pub enum Headline {
     /// The transaction carries no signature.
     NoSignatures,
     /// This many of the signatures could not be checked.
-    Unchecked { unchecked: usize, total: usize },
+    Unchecked {
+        /// The signatures that could not be checked.
+        unchecked: usize,
+        /// The signatures the transaction carries.
+        total: usize,
+    },
     /// Every signature is valid, `here` of them recomputed here.
-    Valid { total: usize, here: usize },
+    Valid {
+        /// The signatures the transaction carries.
+        total: usize,
+        /// The signatures recomputed here.
+        here: usize,
+    },
 }
 
 /// A key whose nonce an open vault holds over another message ([`NonceCheck::against`]).

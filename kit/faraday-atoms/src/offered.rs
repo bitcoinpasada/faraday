@@ -15,7 +15,9 @@ pub enum Offered<R> {
 /// The kernel's `Refused::drawn` answer, mapped by the presentation kernel (03 §10).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Drawn {
+    /// Drawn dimmed.
     Dimmed,
+    /// Drawn as any other.
     AsUsual,
 }
 

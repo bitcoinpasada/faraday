@@ -47,7 +47,9 @@ pub fn guid_text(g: &[u8]) -> Text {
 /// the PK, KEK and db certificates (`main`'s `Shown`).
 #[derive(Public, PartialEq, Eq)]
 pub struct Shown {
+    /// The owner GUID, as text.
     pub owner: Text,
+    /// The common names of the PK, KEK and db certificates.
     pub names: [Text; 3],
 }
 

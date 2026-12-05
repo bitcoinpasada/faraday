@@ -4,8 +4,10 @@ use faraday_present::Pressed;
 
 use crate::Going;
 
+/// What the feature is told.
 #[derive(Message)]
 pub enum Msg {
+    /// The press of a drawn hit on the page.
     Press(Press),
     /// A flow's line stands above the lead now.
     FlowShown(Going),
@@ -44,8 +46,11 @@ pub enum Press {
     /// A row of the session pane, which the frame filled in: the session answers none, and so
     /// does the page.
     Session(faraday_present::SessionPress),
+    /// The Make action.
     Make,
+    /// The Restore action.
     Restore,
+    /// The Spend a backup action.
     SpendBackup,
     /// The lead: sign a PSBT held in Files.
     Sign(FileId),
@@ -60,10 +65,16 @@ pub enum Press {
 /// The places the Pi's Home lists, in the panel's order.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Place {
+    /// The Wallets place.
     Wallets,
+    /// The Check place.
     Check,
+    /// The Files place.
     Files,
+    /// The Vaults place.
     Vaults,
+    /// The Tools place.
     Tools,
+    /// The Settings place.
     Settings,
 }

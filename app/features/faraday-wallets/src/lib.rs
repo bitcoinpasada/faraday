@@ -32,8 +32,11 @@ pub use update::Refusal;
 /// built is not drawn.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct Ways {
+    /// Whether Create a wallet is built.
     pub create: bool,
+    /// Whether Restore a wallet is built.
     pub restore: bool,
+    /// Whether Spend from a backup is built.
     pub spend_backup: bool,
 }
 
@@ -43,7 +46,9 @@ pub struct Wallets;
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The Wallets start page, listing the ways in.
     WalletsStart,
+    /// The list of the wallets held.
     Wallets,
 }
 
@@ -59,7 +64,9 @@ pub(crate) const TILE_SCROLL: Anchor = Anchor {
     n: 3,
 };
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

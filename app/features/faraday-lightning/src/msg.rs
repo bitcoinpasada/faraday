@@ -7,8 +7,11 @@ use crate::{
 };
 
 #[derive(Message)]
+/// What the feature's `update` takes: one flow's messages.
 pub enum Msg {
+    /// A message of the Lightning keys flow.
     Lightning(FlowMsg<LightningStep, LightningOwn>),
+    /// A message of the invoice flow.
     Invoice(FlowMsg<InvoiceStep, InvoiceOwn>),
     /// Show a page of the feature: its flow stands as it was left.
     Show(Page),
@@ -45,7 +48,9 @@ impl From<Ending> for Out {
 /// What a press on Decode a Lightning invoice's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum InvoicePress {
+    /// Scan an invoice or offer.
     Scan,
+    /// Clear the field and the result.
     Clear,
 }
 
@@ -61,16 +66,22 @@ impl From<InvoicePress> for InvoiceOwn {
 /// What a press on this feature's page sends: the flow shown's.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the Lightning keys flow's controls.
     Lightning(PressOf<LightningFlow>),
+    /// A press on the invoice flow's controls.
     Invoice(PressOf<InvoiceFlow>),
 }
 
 /// What a press on Lightning node key's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum LightningPress {
+    /// Pick where the node key comes from.
     Pick(NodeSource),
+    /// Show the node key.
     Show,
+    /// Hide the node key.
     Hide,
+    /// Start again with another key.
     Another,
     /// The words' box: typing goes to it.
     Words(faraday_text_field::Press),

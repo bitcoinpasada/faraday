@@ -25,15 +25,21 @@ pub const FIELD_MAX: usize = bolt12::MAX_LEN + 64;
 /// The card the flow is on.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum InvoiceStep {
+    /// The invoice flow's first step: the field to paste or scan an invoice into.
     Input,
+    /// The invoice flow's second step: what the invoice or offer says.
     Result,
 }
 
 /// What reading the text gave: an invoice, an offer, or the standard's refusal of it.
 pub enum Read {
+    /// A BOLT 11 invoice that decoded.
     Invoice(Box<bolt11::Invoice>),
+    /// A BOLT 12 offer that decoded.
     Offer(Box<bolt12::Offer>),
+    /// A BOLT 11 invoice that was refused, with the reason.
     Refused(bolt11::Error),
+    /// A BOLT 12 offer that was refused, with the reason.
     OfferRefused(bolt12::Error),
 }
 

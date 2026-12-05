@@ -14,9 +14,13 @@ use crate::record::Record;
 /// How a place's state reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
+    /// The place is as it should be.
     Ok,
+    /// The place needs attention.
     Warn,
+    /// The place has failed.
     Err,
+    /// The place has nothing to say.
     Dim,
 }
 
@@ -25,11 +29,15 @@ pub enum Tone {
 pub struct Line {
     /// Where: "Place 1", "Vault", "Stick of files".
     pub place: Text,
+    /// What the place holds.
     pub holds: Text,
+    /// The most exposed of its things.
     pub tag: Option<Tag>,
     /// What this device saw of it.
     pub state: Text,
+    /// How the state reads.
     pub tone: Tone,
+    /// The place in the map, where it can be opened.
     pub at: Option<At>,
     /// A place that keeps a copy by hand of a seed.
     pub paper: bool,

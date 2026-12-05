@@ -10,7 +10,9 @@ use crate::outcome::{Outcome, Outcomes};
 /// under.
 #[derive(Public, PartialEq, Eq)]
 pub struct Target {
+    /// The vault's handle.
     pub id: VaultId,
+    /// The vault's name.
     pub name: Text,
     /// The edits of the vault not taken back (the vault area's count).
     pub edits: usize,
