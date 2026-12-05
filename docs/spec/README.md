@@ -1,7 +1,7 @@
 # The specification of Faraday next
 
 **Kind:** Spec
-**Open:** Not built.
+**Open:** each section's own **Open:** line says what is not built.
 
 The specification fills in `docs/plan/ARCHITECTURE-PLAN.md` from the inventory of `main`
 (`docs/migration/inventory/`): the layers and what each may depend on, the port, the

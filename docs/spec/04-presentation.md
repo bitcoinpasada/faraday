@@ -1,7 +1,7 @@
 # Presentation (present and draw) and the UI kit by atomic level
 
 **Kind:** Spec
-**Open:** Not built.
+**Open:** what this section's own **Open:** lines name, and the rows of §12.6's table whose Built column says what is not. The tokens, atoms, organisms, templates and the presentation kernel are built.
 
 This section gives presentation's two stages in full: `present`, which works out everything a
 screen shows into a model, and `draw`, which reads the model and paints through the kit. It says
@@ -83,6 +83,10 @@ pub trait Page: Present {
 pub trait Pressed: Clone + PartialEq + Send + 'static {
     /// Given by `#[derive(Pressed)]` from the `#[hides]` marks (§11.1).
     fn hides(&self) -> bool;
+    /// The variant's name with its crate ("faraday-power.Away"), given by the derive (07 TS17).
+    fn kind(&self) -> &'static str;
+    /// Given by the derive from the `#[held]` marks (V31). Not built.
+    fn held(&self) -> bool;
 }
 // with `<Self as Feature>::Msg: From<Self::Press>`, checked where `Page` is implemented
 ```
@@ -533,9 +537,23 @@ pub struct FrameOut<R: Pressed> {
     pub reach: Vec<usize>,            // the Tab order: indices into hits, in drawing order
     pub page: Anchor,                 // the page drawn, set by the screen template (§4)
     pub sheets: Vec<Anchor>,          // the sheets drawn over it, lowest first, set by the same
+    pub step: Option<Anchor>,         // the step drawn, set by the step-flow template (§8.3, V19)
+    pub back: Option<(R, usize)>,     // the screen's back link and its index in `hits`
     pub anchors: Vec<(Anchor, Rect)>,
     pub regions: Vec<Scrolled>,       // id, view, extent: what a wheel or a finger moves
     pub laid: Vec<(Anchor, Laid, R)>,
+    pub typed: Vec<R>,                // the typed lines drawn (§12.6.7)
+    pub keyed: Vec<Keyed<R>>,         // of those, the top layer's with a route of their own
+    pub drawn_focus: Option<R>,       // the routed field of the top layer drawn focused
+    pub keyboard: Option<(R, Range<usize>)>, // the field the on-screen keyboard types into, its keys
+    pub tips: Vec<TipAnchor<R>>,      // the tooltips the screen template did not take
+    pub holds: Vec<R>,                // the holds drawn (§12.6.8)
+    pub held: Vec<R>,                 // the holds full this frame
+    pub frosts: Vec<MadeFrost>,       // the frost under each sheet, for the runtime to keep (K16)
+    pub rows: Vec<MadeRows>,          // the rows of each region that moves (K16)
+    pub moved: usize,                 // how many regions were drawn as moved frames
+    pub slid: Vec<(Rect, i32)>,       // where each of them moved (05 §9)
+    pub caret: bool,                  // a caret was drawn
     pub secret: bool,                 // §11
     pub pace: Pace,                   // the port's value (02 §1): Rest | Moving, motion wants another frame
     pub ink: Option<Ink>,             // only when the record is on (§9, V21)
@@ -716,8 +734,13 @@ mark, a step opened starts at its top, the codex32 worksheet keeps the work in v
 pub enum ViewOrder {
     Reveal(Anchor),   // bring the anchor's place into view, gliding unless Reduce motion
     Top(Anchor),      // the region named starts at its top
+    Focus(Anchor),    // the focus ring moves to the anchor's field or control (§12.6.7)
 }
 ```
+
+`Focus` is carried out as the other orders are: kept until a frame draws its anchor (V18), then
+the runtime moves the focus there. **Open:** `Focus` is not built; the kernel's `ViewOrder` has
+`Reveal` and `Top` only.
 
 - **Rule V18.** A one-shot or a timed change is decided in `update` or by the runtime's clock,
   never consumed by drawing: a jump or follow is an `Fx::View`, carried out by the runtime at the
@@ -733,7 +756,7 @@ buffers (02 P13).
 
 - **Rule V19.** The runtime keeps one copy of a frame whose `FrameOut::secret` is set, and only
   one: the source of a step's fade through (`Turn::Step`) away from a card that shows a secret
-  (F337). That copy is read only while the fade out runs (about 48 ms of `STEP_MS`, which the
+  (F337). That copy is read only while the fade out runs (`STEP_FADE_OUT_MS`, about 48 ms of the 300 ms `STEP_FADE_MS`, which the
   Motion speed setting does not scale), and is emptied when the fade out ends, when it is cut
   short (another change, a lock, a hide, the page left), whichever comes first. A step's fade
   through towards a card that shows a secret runs too (F337 point 3): its incoming card is drawn
@@ -1010,8 +1033,8 @@ template says where (K8).
   Built (`screen.rs`, `screen/selftest.rs`, `menu_page.rs`): the notices that stay (`snackbar::draw_held`, the first at the window's foot and the rest above it, the note above them), the wide window's keyboard button, the held frame (no side, top bar or navigation bar, the page the whole window, the holder's way back), the failed self-test frame, the pills' room in the bar taken by the frame itself (`draw_top_less`), the page's own left pane through the menu page (`MenuPageModel::own`, a closure, which breaks K22 as `Parts`' do above) (a typed search's results stand in the tile beside the page's pane: every menu page declares its panes). Not built: `drop_edge` (Demo's drop target).
 - **The step-flow template** (`docs/FLOW-CONTAINER.md` on `main`, `features/flow-container.md`):
   `FlowModel` (§5). It owns the card's place, a tall card's scroll, the step heading, the fade
-  through (`STEP_MS`, a token), Your choices as the pane on the wide layout and as the bar's button
-  and sheet on every other, and the foot with its refusal. Only the current step's card is drawn.
+  through (`STEP_FADE_MS` and `STEP_FADE_OUT_MS`, §8.3), Your choices as the pane on the wide layout and as the bar's button
+  and sheet on one-column windows, and the foot with its refusal. Only the current step's card is drawn.
 - **The menu-page template** (`docs/MENU-PAGE.md` on `main`, `features/menu-pages.md`): the page's
   name, its search bar and pills, its sections (tiles, cards, a block across), the column count by
   the room, the card split and the one-column and small-panel forms. A menu page's width and
@@ -1107,12 +1130,13 @@ own: a drawing only one screen needs is still an organism with a model (§12.3).
 - **Rule K22.** A screen declares; templates place and fill; components draw. A page or flow
   gives only its declaration: its model, its `Panes` (§12.4) and the session pane's mode
   (`Left::Session(mode)`). It never builds a session row, a destination badge, a way on
-  (Continue), a busy line, an empty line or a pane's place, and every part it shows is a model a
+  (Continue), a busy line, an empty line, a pane's place, a refusal line, a reveal, a passphrase
+  field, or a list of key forms or ways in, and every part it shows is a model a
   template or a component draws. The fill is on the application's side and handed to the
   template, since the kit names no application type (01 K3): the presentation kernel's step-flow
   fill (§5) fills a flow's model, and the product frame (06 §4.4) calls each owner's `present`,
-  the session owner's for the session pane and its own for the destination badges, the pane's
-  glide, the busy lines and the notices that stay. A part counts as owned only where a new screen
+  the session owner's for the session pane and its own for the destination badges, the busy
+  lines and the notices that stay (the pane's glide is the pane container's own, §12.4). A part counts as owned only where a new screen
   could not get it wrong: an owner held by review alone, or by "there is nothing else to draw
   with", does not count. Held by the models' types (a model has no field for what its owner
   fills), by each holder in the table below, and by `lint-layers`' checks that carry `main`'s
@@ -1144,23 +1168,23 @@ is built and finds none on a screen the walk does not reach.
 
 | Behaviour | Owner | What the page or flow gives | What stops a page doing it by hand | Built |
 |---|---|---|---|---|
-| A step's way on and its kind: one choice, several values, an act, the end card (§12.6.1) | the fill and the step-flow template | `StepFlow::onward`, required; `ShowFlow::onward_label` | `card` and `under` take `CardPress`, which has no Forward, Back or Cancel (compiler); `lint-layers` refuses a call of `StepFlow::forward` outside the kernel | no |
+| A step's way on and its kind: one choice, several values, an act, the end card (§12.6.1) | the fill and the step-flow template | `StepFlow::onward`, required; `ShowFlow::onward_label` | `card` and `under` take `CardPress`, which has no Forward, Back or Cancel (compiler); `lint-layers` refuses a call of `StepFlow::forward` outside the kernel | `onward`, required, and the fill's button from it; not `CardPress` or the `forward` lint |
 | Back and Cancel of a flow, and where they land | the runner, the fill; the screen template in the top bar | `back_stop`, `cancel`; the page a flow was begun from is `Nav`'s (06 §4.3) | `CardPress`; V12 | at the foot; not in the bar |
 | Your choices: its rows, empty while no step is finished, a button and sheet on one-column windows | the fill and the step-flow template | `answer`, `ShowFlow::choice` | V12; `lint-layers` K8 rule d (01 K8) counts a flow that iterates the session's keys, wallets or held files for rows | the rows; not the sheet |
 | A step's pick: the loaded items a step takes (§12.6.10) | the fill and the session pane organism; the step-flow template places it | its declaration, `ShowFlow::pick` (`PickDecl`, a `PickTake` per item) | the template's `Pick` and the organism's pick rows are built by the fill alone (`disallowed-methods`); the declaration has no order field and names no row type; `lint-layers` K8 rule d | no |
-| What a Cancel or a lock loses (`Loss`) | the kernel's `Loss`: a name and the words its feature gives it; the fill's asking dialog and the Lock sheet draw it | `cancel()`'s `Ask(loss)`; `Holds::asks_first` | `Loss` is a worded value, never a name matched in the fill (§12.6.6) | no |
-| What leaving a flow drops | the runner, at `Notice::Left` | `StepFlow::left`, required | the compiler | no |
-| A flow's busy line (§12.6.3) | the fill | `StepFlow::JOBS`, `running()` | `Block::Busy` is not a block of the content organism | no |
+| What a Cancel or a lock loses (`Loss`) | the kernel's `Loss`: a name and the words its feature gives it; the fill's asking dialog and the Lock sheet draw it | `cancel()`'s `Ask(loss)`; `Holds::asks_first` | `Loss` is a worded value, never a name matched in the fill (§12.6.6) | yes (`Loss`, `Losses`) |
+| What leaving a flow drops | the runner, at `Notice::Left` | `StepFlow::left`, required | the compiler | yes |
+| A flow's busy line (§12.6.3) | the fill | `StepFlow::JOBS`, `running()` | `Block::Busy` is not a block of the content organism | the line, from `JOBS` and `with_busy`; not `Block::Busy`'s removal |
 | A step's width and wide content (LAYOUT §14, F114) | the step-flow template | `width(step)`, and whether any step is wide | V9; the template alone places the card | no |
 | A step's raised card (F331; F39's flat steps give way, F339) | the step-flow template | nothing | `card` is a `Content` (§5), which has no surface block; `lint-layers` refuses a flow's own layout (01 K8) | yes |
 | The scroll of a step's card and of Your choices | the step-flow template, keyed by the page's anchor and the step | nothing | K10 | keyed by the step alone |
 | A refused press's reason (§12.6.2) | `route` and the runner give it; the runtime keeps it; the product frame words it; the template of the layer pressed draws it at its foot | the refusal from `refuses` or `forward` | `Offered` (V11); no block draws a refusal of a press | no |
 | A field's refusal | the content organism: `FieldModel::error`, `Block::Refused` | the refusal of the value | only these draw in the error role; `Block::Heading` takes no role | no |
 | Notes and the stick's toasts | the runtime's queue, the product frame, the screen template's snackbar | `Fx::Note` | §10; V8 | the queue; not the frame's part |
-| A press not wired or a feature not built (§12.6.4) | the composite that routes the out; the catalog | nothing: the control is left out | `lint-layers` refuses `Route::Drop` of an out a press makes; `kernel::wired` gates `present`, `draw` and `go` | no |
+| A press not wired or a feature not built (§12.6.4) | the composite that routes the out; the catalog | nothing: the control is left out | `lint-layers` refuses `Route::Drop` of an out a press makes; `kernel::wired` gates `present`, `draw` and `go` | `kernel::wired`, read by the pages §12.6.4 names; not the `Route::Drop` lint |
 | Back and Escape over a sheet (§12.6.5) | the sheet organism and the screen template; the runtime | each sheet's and view's `close` | a sheet model has no constructor without `close` | the frame's sheets only |
 | The scroll of a page | the template that draws the page: flow, menu page, pane, screen | the page is a flow or a menu page (the plain pages become flows, FLOW-CONTAINER §8) | K8; `lint-layers` refuses `content::draw` in a page box a template did not give | no |
-| The field typing goes to, and the keys (§12.6.7) | the runtime's focus, the field atom, the root | `FieldModel::keys` | `lint-layers` refuses a match on `Key` in an app crate but the root's frame keys and the field parts | no |
+| The field typing goes to, and the keys (§12.6.7) | the runtime's focus, the field atom, the root | `FieldModel::keys` | `lint-layers` refuses a match on `Key` in an app crate but the root's frame keys and the field parts | the key route and its ratchet (`lint-layers-v30.json`); not `ViewOrder::Focus` |
 | The on-screen keyboard (§12.6.7) | the screen template | the field's keyboard kind | the keyboard organism is drawn by the screen template alone (`lint-layers`) | the drawing; not when it rises |
 | Holds (§12.6.8) | the hold atom and the runtime | a press marked `#[held]` | the runtime drops a held press that no completed hold sent | the hold; not the mark |
 | Reveals: asked, cleared, shown, hidden | the kernel's reveal part | `Out::Reveal` through the part | `lint-layers` refuses a feature matching `Cleared` outside the part | no |
@@ -1168,12 +1192,12 @@ is built and finds none on a screen the walk does not reach.
 | The segmented choice, tags and pills (F332) | the kit's atoms | `Block::Segmented` for two to five choices that fit | the outlined pill stands in the atoms and its press-less arm is counted: `lint-layers` K9 rules d and e (01 §6.4) hold a call of it and accent text in a status, tag, chip or badge as ratchets, and a fact is a tag; the segmented choice is not yet held against a `Choose` of two to five (Questions, K22) | the atoms |
 | Fingerprints and amounts (DESIGN §4.4, §4.5) | the kit's atoms: `fp_text`, `btc`, beside `grouped` and `short` | the value | `lint-layers` K9 rule f (01 §6.4) refuses a feature's own `fp_text`, `btc`, `.to_btc()` or eight-place format, ceiling zero | yes |
 | A passphrase field, a list of key forms, a way in (KEYS §2, KEY-FORMS) | the pass-field part, the forms registry, the ways-in organism | the field's place; the forms asked for | `lint-layers` K9 (01 §6.4): a passphrase held or its field built outside the part, a hand list of two or more forms, a way-in row or model filled outside the part; ceilings per crate in `tools/lint-layers-k9.json` | the parts; not the rules |
-| The panes a page has, one supporting pane at a time | the pane container | a declaration of which panes and how they stand | the pane arithmetic is the template's own (`pub(crate)`), and `lint-layers` refuses it outside | Home, Tools and Check |
-| The session pane | the session owner presents it; the product frame fills it | nothing | `Left::Session` takes no model from a page; `SessionPaneModel`'s fields are private (`compile_fail`); `lint-layers` K8 rule c refuses a `SessionPaneModel` literal, `empty`, `.holding(` with groups or a `SessionRow` built outside the session owner | Home, Tools and Check |
+| The panes a page has, one supporting pane at a time | the pane container | a declaration of which panes and how they stand | the pane arithmetic is the template's own (`pub(crate)`), and `lint-layers` refuses it outside | Home, Tools, Check, Files, Wallets and Settings |
+| The session pane | the session owner presents it; the product frame fills it | nothing | `Left::Session` takes no model from a page; `SessionPaneModel`'s fields are private (`compile_fail`); `lint-layers` K8 rule c refuses a `SessionPaneModel` literal, `empty`, `.holding(` with groups or a `SessionRow` built outside the session owner | on every page that declares its panes; the frame fills it |
 | A session row's details | the session pane organism; the open row kept by the frame | nothing | `RowDetailsModel` built only by the organism | the organism |
 | Destination badges | the product frame, from the session and the flows' `begun()` | nothing | the navigation's model is the frame's alone | no |
-| The pane's glide on a change of page | the pane container | nothing | `Panes` has no glide field | no |
-| A menu page's model | the menu-page template | `MenuPageModel::new` and `with_*` | private fields | no |
+| The pane's glide on a change of page | the pane container | nothing | `Panes` has no glide field | yes |
+| A menu page's model | the menu-page template | `MenuPageModel::new` and `with_*` | private fields | yes |
 | The stick pills, the notices that stay, the theme and Motion speed | the product frame and the runtime | nothing | `FrameModel` is built by the frame alone | scale and Reduce motion |
 | The camera's holder, and a stick held back while the camera is on (SCANNING §1) | the composites' records and the product frame (06 §6.2) | `Out::Camera` | `lint-layers` refuses `Route::Drop` of `Out::Camera` | no |
 | Device facts: a stick attached, capture devices, a new pointer | the runtime's `Facts`, from the adapters; the roots resolve a held press | nothing: `view.facts` | `Facts::stick_in()` is the one predicate (`lint-layers` counts copies, a ratchet) | in part |
@@ -1194,9 +1218,8 @@ Each step says how it moves on, from F103 and DESIGN §2 principle 7, which the 
 pub enum Onward<R> { Hidden, Ready, Refused(R) }
 pub trait StepFlow { /* … */ fn onward(&self, view: &View<'_>) -> Onward<Self::Refusal>; }
 
-/// In the presentation kernel. What the container's button reads.
-pub enum Word { Continue, Act(&'static str), Hold(&'static str), Done }
-pub trait ShowFlow { /* … */ fn onward_label(&self, at: Self::Step, show: &Show<'_>) -> Word; }
+/// In the presentation kernel. What the container's button reads: §5's `onward_label` and
+/// `onward_text` (Continue by default, the step's own word where the specification names one).
 
 /// In the presentation kernel: the presses a card may hold. No Forward, Back or Cancel.
 #[derive(Pressed)]
@@ -1216,6 +1239,9 @@ pub enum CardPress<S, P> { Open(S), Own(P) }
   is one the try alone finds (a session's answer), and it reaches the foot as §12.6.2 says.
 - On the small panel the button stands in the pin bar; a step of one choice there moves on by its
   option, so no step's only way on is a row of Your choices.
+- **Open:** where an act is a hold (DESIGN §2 principle 7), nothing yet tells the fill to draw the
+  container's button as a hold: `onward_label` gives words only, and V31's `#[held]` marks a
+  variant of a page's press type, not one step's `FlowPress::Forward`.
 
 #### 12.6.2 Where a refusal shows
 
@@ -1285,7 +1311,7 @@ which the composite routes by and every feature draws by.
   name, not Spend. Check a signer and Nonce check open Decode's landing, so `wired` says false for
   both. **Open:** `Route::Drop` of an out a press makes is not yet refused by a lint: the press of
   Restore's open slot (Add a key) is drawn and not pressable, and the backup flow's Lock and write
-  card is the flow container's Continue (its own ticket).
+  card is the flow container's Continue.
 
 #### 12.6.5 Back over a sheet
 
@@ -1298,6 +1324,8 @@ everywhere, a flow's Cancel dialog included.
   `FrameOut::close`; the runtime sends Back, Escape and the mouse's back button as that press when
   it is set, and to `Root::input` (06 §4.3) only when it is not. Held by the models' constructors
   and the screens check (07 §5.3), which sees a sheet go at Back while the page stays.
+  **Open:** `FrameOut::close` is not built; the frame's sheets close at Back through the screen
+  template, and `FrameOut::back` is the screen's back link only.
 
 #### 12.6.6 Loss, Left and reveals
 

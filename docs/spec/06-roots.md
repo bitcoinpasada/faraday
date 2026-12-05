@@ -1,7 +1,7 @@
 # The composition roots: the device app, Faraday Demo and the Starter
 
 **Kind:** Spec
-**Open:** Not built.
+**Open:** the Starter's root and product, and what this section's own **Open:** lines name. The device's and Faraday Demo's roots are built.
 
 This section fixes the three products and the tour root: for each, the root binary, the product
 crate that holds its model, the features and composites it holds (every inventory feature is
@@ -67,7 +67,7 @@ window's close to an `Addr`, and its frame (`Root::frame`, present then draw ove
 | `App` | the device app: the frame over the device composite | the online app: the frame over the online composite | the online app, inside the scope |
 | `Outside` | `Nothing` | `Nothing` | the Starter's composite, with its own frame |
 | `Press` | §4.2 | §4.2 | §4.2 |
-| `Options` | none (`()`) | `--text`, `--transfer` | `--uninstall`, `--image` |
+| `Options` | none (`NoOptions`, 09 §4.6) | `--text`, `--transfer` | `--uninstall`, `--image` |
 
 The product value carries its `Options`; the root binary builds it from the command line and
 gives it to `Runtime::new`. `Root::mode` gives the mode a scope starts in (S9).
@@ -464,7 +464,7 @@ comes up by itself while it is open (the Lock sheet, IdleWarn, NewInput, Devices
 
 Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::Menu` lowest in the stack, a press putting the menu away first, Back only putting it away, a page change putting it away and a menu hidden under another sheet not coming back; the ⋮ with Settings on the navigation bar's windows (`screen::bar_window`: compact and not short) and Lock (while something is held) and Power off on the small panel off Home; no power button on the small panel's bar.
 
-**Open:** the ⋮'s Cancel, Add randomness and the bar's tools that did not fit, whose features are not built; the rail and the sidebar are not presented (the frame model's `side` is `Side::None`), so windows 600 dp and wider, and short compact windows that are not the small panel, reach Settings only once the frame's rail and sidebar are built.
+**Open:** the ⋮'s Cancel, Add randomness and the bar's tools that did not fit, whose features are not built.
 
 ## 5. Each product
 
@@ -531,6 +531,14 @@ Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::
   for make-stick, as if dropped) are `Options`; `--downloads`, `--size`, `--timings`, `--no-camera` configure
   the adapters. Its Demo's sticks folder is a fixed one in the home directory, not a flag; the root's
   `Options` holds its path as a string.
+- **The elevated copy (S6's one exception):** on Windows the Starter's binary also runs as its own
+  elevated copy, which writes a stick, reads a stick's version, hashes a boot file and works the
+  BitLocker steps for the window's process (`docs/STARTER.md` §2, §4 and §6.2: `--write`,
+  `--read-version`, `--boot-file-sha256`, `--bitlocker`, `--record-bitlocker`). The root reads
+  these verbs first and hands them to the os adapter's elevated entry, which answers over the pipe
+  and gives the process's exit status, before it builds any other adapter, the product value or
+  the runtime: nothing else in the binary is initialised in that process. The window's process
+  asks for it through 02 §4.10's `SystemAsk`s. **Open:** not built.
 
 The Starter's Demo, in order (answering section 02's question):
 
@@ -648,7 +656,8 @@ scripted `Input`. It reads the runtime's frame (R4) and writes a picture at each
 - **Rule S6.** A root makes no event. It parses its command line, builds its adapters and its
   product value, and runs the loop of section 02, §1; every event the model sees came from an
   adapter's `poll`, and the command line reaches the model only as the product value's `Options`.
-  Held by `lint-layers`' module rule (a root crate builds no `port::Event` value).
+  Held by `lint-layers`' module rule (a root crate builds no `port::Event` value). The
+  Starter's elevated copy (§5.3) is the one exception: it runs no loop and builds no model.
 - **Rule S7.** The Starter depends on no crate of Faraday Demo's product or root; it holds the
   online app, a library, as its lock scope. Held by `lint-layers` (S3, and its edge rule refusing
   an edge from the Starter's crates to any crate of Faraday Demo's product).

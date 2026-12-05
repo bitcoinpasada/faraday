@@ -1,7 +1,7 @@
 # The runtime: the queue, the memo, the workers, the lock and the restart
 
 **Kind:** Spec
-**Open:** Not built.
+**Open:** what this section's own **Open:** lines name: the refused press's keeping (§3), the carry entries not yet ported (§7.4), lines of the Lock and Power sheets (§1) and a camera answer during a lock (§5.5). The runtime is built.
 
 This section gives the runtime (section 01, R1 to R5): the crate that owns the model, takes every
 event, dispatches every effect, runs the worker pool, keeps the memo and the last frame, and
@@ -17,8 +17,9 @@ runtime numbering: R6 onward.
 ## 1. The crate and its shape
 
 The runtime is one crate (`layer = "runtime"`). It depends on the kernel, the port, the kit's atoms
-(the `Ui`, `FrameOut`, the motion store and the frame) and the domain crates it calls
-(`faraday-crypto` for `Compute` and the wiping buffer, `faraday-selftest`). It does not depend on
+(the `Ui`, `FrameOut`, the motion store and the frame), the kit's tokens (`faraday-draw`) and the
+domain crates it calls (`faraday-crypto` for `Compute` and the wiping buffer, `faraday-selftest`,
+and `faraday-strings` for the `&'static Strings` it holds, §4.1). It does not depend on
 the presentation kernel (04 §2): the root's one frame function calls `present` and `draw`. It
 names no feature (R1), spawns only its pool's threads and does no I/O (R3).
 
@@ -149,6 +150,9 @@ outside it (§7.9). Only the scope's states are wiped, dropped and built again.
 **Decision: the `Out` of every top state (the three owners, the app and `Outside`) is the
 kernel's `Top`, and the runtime handles it.** A feature asks for a lock, an end or a broadcast by
 an `Out` its parents route up, as section 03 routes any out; no new kind of effect is needed.
+Reason: a lock must pass through the runtime's order (§7.2) and a broadcast must reach every top
+state, and both are already an `Out` in section 03's routing. Turned down: new `Fx` variants for
+lock and broadcast, which would give every feature a way to skip its parents.
 
 ```rust
 /// In the kernel's `feature` module.
@@ -232,10 +236,7 @@ Cancel and Lock) and "Lock and use X" from it, and drops it when the sheet close
 **Built:** `main`'s `seal_waits` case: while the pool holds fewer answers than the seals take (at most the pool's size), "Lock without sealing" takes the place of the sealing Lock, with the "Waiting for randomness" line (a state's `holds()` has no view to read the seed by, so an open vault with changes asks whether or not it would seal at once). A vault whose last seal ran short of memory is named, and Lock without saving is offered beside Lock.
 **Built:** the Create flow whose keys are kept nowhere (`main`'s `lock_ends_create` and `lock_held`): `faraday-create`'s state sets `Holds::asks_first` (the Lock sheet asks first) and `Holds::holds_idle_off`, a yes or no the kernel merges by or and knows no feature behind. The runtime's facts fold it into `view.facts.holds`, and the idle lock holds off while it is set (`idle.rs`, `lock_held`; a key held for its backup is idle-locked, as in `main`).
 **Built:** an open vault with a key or wallet kept nowhere else makes the Lock sheet ask first (`lock_read::kept_nowhere`, `main`'s `unsaved_now` except that a wallet whose file is held in Files is not asked about: the file survives a Lock); the Power sheet's Kept list has a line for each open vault with no changes and a copy outside the Outbox (`vaults::Read::open_names`, `open_sources`), and a vault whose only copy is its Outbox file is on the wiped list; the idle warning counts the open vaults and names the changes the idle lock seals, and lists under Not sealed those it loses (no seed, seals waiting, past the ceiling); the Locked sheet says that a vault's changes were not saved (or, after an idle lock with no randomness, that none was there to seal them with) and that a vault was sealed at its earlier memory step (`vaults::Read::last_seal`).
-**Open:** the "No randomness" line, which `main` showed once the system gave none (the port always says "Waiting for randomness"); the idle lock's `flow_screen` guard on power-off (no `View` fact says a flow screen is up). The Power sheet now shows, where it ended at once, for a vault with changes (`nothing_waits` reads `asks_first`), as `main`'s Power sheet asked; it names each such vault ("{vault} · Changes not sealed") and takes the hold for them (`main`'s `sheets.rs:1894`), as an end seals nothing (§7.7); the Lock sheet names one only while the seals wait for randomness, and not where its own block line names it; the idle warning, which draws no block lines, names one while the seals wait and also every vault a sealing lock would lose (`main`'s `kept_wiped_now(c, false)`). A Follow move is refused while a vault has changes (03 §11). Also open: the Secure Boot reminder and the BIOS key row of the Power sheet. No
-vault can be open yet, so the sheet offers Not now and Lock and use X alone. Reason: a lock must pass through the runtime's order (§7.2) and a broadcast must reach every top
-state, and both are already an `Out` in section 03's routing. Turned down: new `Fx` variants for
-lock and broadcast, which would give every feature a way to skip its parents.
+**Open:** the "No randomness" line, which `main` showed once the system gave none (the port always says "Waiting for randomness"); the idle lock's `flow_screen` guard on power-off (no `View` fact says a flow screen is up). The Power sheet now shows, where it ended at once, for a vault with changes (`nothing_waits` reads `asks_first`), as `main`'s Power sheet asked; it names each such vault ("{vault} · Changes not sealed") and takes the hold for them (`main`'s `sheets.rs:1894`), as an end seals nothing (§7.7); the Lock sheet names one only while the seals wait for randomness, and not where its own block line names it; the idle warning, which draws no block lines, names one while the seals wait and also every vault a sealing lock would lose (`main`'s `kept_wiped_now(c, false)`). A Follow move is refused while a vault has changes (03 §7.4). Also open: the Secure Boot reminder and the BIOS key row of the Power sheet.
 
 **Decision: a move reaches the settings owner as a message through the root, and its lock waits
 its turn in the queue.** On `Top::ModeMove(mode)` the runtime pushes `Root::mode_moved(mode)`'s
@@ -413,6 +414,7 @@ The runtime takes a returned list with `Effects::into_list` (its only caller), w
 | `Then(m)` | pushed, to the same top state |
 | `Out(top)` | handled as §1.1 says |
 | `Note(n)` | kept in the note queue (04 §10) |
+| `Refused(n)` | kept with the layer of the hit that sent it, in place of the one kept before, until the next press (04 §12.6.2). Not built |
 | `DropNotes(key)` | the notes naming `key` leave the note queue, the one up and those waiting (04 §10) |
 | `View(order)` | kept until a frame draws its anchor (§2.5 step 5) |
 
@@ -699,7 +701,7 @@ On `Top::Lock(lock)` from a state of the scope, the phase becomes `Locking`, and
 6. **Wipe.** `AtLock::at_lock` on the scope's top states; in debug builds the runtime asserts
    every `holds()` is all false (A12).
 7. **Drop.** Every waiting reply of the scope is dropped (their contexts are `Public`); the memo
-   is emptied; the log, the note queue and the `Fx::View` orders waiting are dropped. The frame's
+   is emptied; the log, the note queue, the refused press's note kept (§3) and the `Fx::View` orders waiting are dropped. The frame's
    output is dropped whole: the call list, the hits, the laid facts and the last laid fact kept
    per `Anchor`, the pointer and focus state, the motion state and the kept images; the frame
    buffer is zeroed. The scope's states are dropped.
@@ -1031,8 +1033,8 @@ pub enum Mark { LockBegun, Hidden, Hides, ModelDropped, ModelBuilt }
 pub struct KeptImage<'a> { pub id: ComponentId, pub taken_at: u64, pub secret: bool, pub pixels: &'a [u8] }
 ```
 
-- `Seen::kept` is empty until a feature keeps an image: nothing built yet keeps a sheet's frost
-  or a fade's frame.
+- `Seen::kept` holds the step fade's kept picture (§2, `Painted::fade`); nothing built yet keeps a
+  sheet's frost.
 - The ink record keeps every string the frame drew with its box, secret text too, marked secret
   (04 §11), so the screens check reads both. It is a wiping list, replaced at the next frame and
   dropped at a lock.
@@ -1058,7 +1060,7 @@ pub struct KeptImage<'a> { pub id: ComponentId, pub taken_at: u64, pub secret: b
 | Rule | What it says, short | Held by |
 |---|---|---|
 | R6 | only the runtime exits, marks clean, keeps and forgets; a lock reaches it as `Top::Lock` | `lint-layers`' module rule |
-| R7, R8 | an event settles first in first out before the next; the cascade is bounded, and a dropped change is answered with its fault | a runtime test |
+| R7, R8 | an event settles first in first out before the next; the cascade is bounded, and a message that answers a change or an ask is carried into the next event | a runtime test |
 | R9 | a press is hit-tested against the frame seen, then gated by `refuses` | a runtime test |
 | R10 | `Compute` minted at two sites | `costs-lint`; `clippy.toml` |
 | R11, R12, R15 | stale and wrong answers of asks, changes and jobs dropped and wiped | a runtime test with a test allocator |

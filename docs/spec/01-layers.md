@@ -1,7 +1,7 @@
 # The layers and their dependency rules
 
 **Kind:** Spec
-**Open:** Not built.
+**Open:** `lint-layers` K8 rule d's reading of a flow's `present` as tokens (§6.4). The layers, the crates' metadata and the rest of `lint-layers`' rules are built.
 
 This section fixes the layers of `next` named in `docs/plan/ARCHITECTURE-PLAN.md` §2: the
 domain, the port, the application, presentation in its two stages, the UI kit by atomic level,
@@ -25,10 +25,10 @@ on nothing else.
 | UI kit, tokens to templates | Faraday's look, by atomic level; no app types (`Ui<A>` is generic over the action) | Lower kit levels, port value types, domain | Application, runtime, adapters, roots |
 | Application kernel | The shared shapes every feature uses: `Ctx`, `Effects`, `Message`, `Public`, `AtLock`, the step-flow machine, the handles | Port, domain | Kit, features, runtime, adapters, roots |
 | Presentation kernel (`role = "present"`) | `Present`, `Page`, `ShowFlow`, the step-flow fill and the helpers every `present` shares (section 04 §2) | Kernel, port, domain, the passphrase part (for `pass_model`, through its read view, A3), the kit's templates and organisms | Features, other parts, runtime, adapters, roots |
-| Application parts | State machines a feature embeds and owns (a text field, the passphrase field, the scanner sheet's state) | Kernel, port, domain | Features, kit, runtime, adapters, roots |
+| Application parts | State machines a feature embeds and owns (a text field, the passphrase field, the scanner sheet's state) | Kernel, port, domain, other parts (no cycle, A2) | Features, kit, runtime, adapters, roots |
 | Application features | One feature each: `State`, `Msg`, `update`; and its presentation, `present` and its pages (§5) | Kernel, presentation kernel, parts, port, domain; its `model`, `present` and `page` also the kit's templates and organisms | Another feature (but a composite's children, §4.3), the kit below organisms, runtime, adapters, roots |
 | Product crates (`role = "product"`) | One per product: the runtime's `Root` for that product, its app composite's frame and the assertion of L1 (§7.2) | Runtime, composites, features, parts, the kernels, the kit's templates and organisms, port, domain | Adapters, roots |
-| Runtime | The model's owner: queue, effect dispatch, worker pool, memo, note queue, motion store, lock and restart, the frame's hit targets | Kernel, port, kit atoms (the `Ui` and its frame), domain | Any feature or composite, the presentation kernel, product crates, adapters, roots |
+| Runtime | The model's owner: queue, effect dispatch, worker pool, memo, note queue, motion store, lock and restart, the frame's hit targets | Kernel, port, kit atoms (the `Ui` and its frame) and tokens, domain | Any feature or composite, the presentation kernel, product crates, adapters, roots |
 | Adapters | The shells' I/O: the stick's framebuffer, input and disk client, the desktop window, sticks as folders, the camera, the scanner, the disk and grant processes, the Starter's operating-system side | Other adapters (no cycle; not a separate process, S2), port, domain, kit tokens | Kit above tokens, application, runtime, roots |
 | Composition roots | One binary per product (the device app, Faraday Demo, the Starter) and the tour root | Every layer above | Another root, a tool (but as a dev-dependency, §7.3, and the tour root, `ships = false`, through a normal edge, T1) |
 | Tools and test support | Bakers, lints, cross-check servers, cost measures, test allocators, fixture writers | Any library crate | A root; nothing that ships depends on a tool (§7.3) |
@@ -197,7 +197,9 @@ pub enum Fx<M, O> {
     Then(M),               // to this same feature, before the next event
     Out(O),                // to the parent
     Note(Note),            // a short typed line the frame shows
+    Refused(Note),         // a refused press's reason, at the foot of its layer (section 04 §12.6.2)
     View(ViewOrder),       // to the runtime's motion store; not answered (section 04 §8.2)
+    DropNotes(Fingerprint), // the notes that name this key go (section 03 §4.1)
 }
 
 /// A worker job: it owns its inputs (a secret moved in, never copied)

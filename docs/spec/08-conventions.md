@@ -1,7 +1,7 @@
 # Conventions for next: its CLAUDE.md, documents and decisions
 
 **Kind:** Spec
-**Open:** Not built.
+**Open:** the workspace's clippy lints and `missing_docs` (§3.1), the three decision records of §5.4, and `costs-lint`, `lint-docs`, `lint-secrets` and `lint-strings` passing in `lint` (they run in `lint-carried`). The rest is built.
 
 This section fixes the rules that `next` holds itself to as a repository, outside its code: the
 rules its `CLAUDE.md` carries, the documents it keeps and how they are checked, its decisions
@@ -388,6 +388,10 @@ its row says "Amended by".
 Each of the three is written with a `**Why.**` naming the plan's §2 and section 01, and its
 `**Decision**` stating the points above in the record's form. Their numbers follow DEC1.
 
+**Open:** none of the three records is written, and F170 and F272 still stand as Active and F74
+as amended by F196 only; the code already follows the new decisions (the vault features are
+separate crates).
+
 ### 5.5 A new decision's form
 
 As on `main`: one file, `docs/decisions/F<n>.md`; its row made by
@@ -447,7 +451,7 @@ alone, which checks the code's shape and not a pair of files.
 | `docs.no-silent-delete` | carried, its `when` widened to `docs/spec/*.md` |
 | `keys.new-reveal` | re-pointed: a new reveal in `faraday-keys` is in `docs/KEYS.md` and `docs/AUDIT.md` and names its leak test, at the path section 07 gives |
 | `keys.forms-registry` | carried |
-| `structure.ratchet-raised` | narrowed: its `when` keeps the counts that remain (`lint-tokens.counts`, `lint-crypto.counts`, the touch-target counts, which section 07 §5.2 keeps) and drops `lint-layout.counts` and `lint-components.counts` |
+| `structure.ratchet-raised` | narrowed: its `when` keeps the counts that remain (`lint-tokens.counts`, `lint-crypto.counts`, the touch-target counts, which section 07 §5.2 keeps) and adds the `lint-layers` ceilings (`lint-layers-k8.json`, `-k9.json`), and drops `lint-layout.counts` and `lint-components.counts` |
 | `design.new-component` | re-pointed: a new component file in a kit crate is in `docs/DESIGN.md` §4, under its level |
 | `design.new-screen` | re-pointed: a new feature's `page` module is in `docs/DESIGN.md` §5 |
 | `design.flow-row` | re-pointed: a new step-flow machine (the trait section 03 names) has its row in `docs/FLOW-CONTAINER.md` |

@@ -1,7 +1,7 @@
 # The skeleton manifest: crates, modules, types, traits and signatures
 
 **Kind:** Spec
-**Open:** Not built.
+**Open:** the crates whose features are not yet ported, each named in its own **Open:** paragraph, and the tour recipes of §9. The tree matches the tables.
 
 This section lays out the workspace of `next` from sections 01 to 08: the tree, every crate with
 its directory, its `[package.metadata.faraday]` values and its edges to other workspace crates,
@@ -60,8 +60,10 @@ carried documents cite.
 ### 1.3 The workspace manifest and the metadata
 
 The root `Cargo.toml` lists every crate of §2 to §8 as a member (resolver 2), sets
-`[workspace.lints.rust] unsafe_code = "forbid"` (U1), and holds the workspace's outside
-dependencies. Each crate carries `[lints] workspace = true`, but for the U2 list (§1.5), and its
+`[workspace.lints.rust] unsafe_code = "forbid"` (U1) and `missing_docs`, and
+`[workspace.lints.clippy] allow_attributes_without_reason` denied (08 §3.1), and holds the
+workspace's outside dependencies; the U2 crates, which do not inherit the workspace's lints, repeat
+`missing_docs` and the clippy lint in their own `[lints]`. **Open:** only `unsafe_code` is set. Each crate carries `[lints] workspace = true`, but for the U2 list (§1.5), and its
 `[package.metadata.faraday]` as section 01 §1 gives it, extended with the keys the earlier sections
 name: `no_std` (D2), `boundary` (§2.3 there), `wording` (§2.2 there), `owner` (A24), `online` and
 `offline` (S8), `ships` (S5), `checks` (07 TS13), `process` (S2), `values` (P4) and `reexports`
@@ -375,7 +377,7 @@ give only what a crate holds beyond it.
 
 | Crate | Directory | Metadata | Normal edges | Dev edges |
 |---|---|---|---|---|
-| `faraday-kernel` | `app/kernel/faraday-kernel/` | `role = "kernel"` | port, text, crypto, bip, psbt, keys, vault, plan, strings, kernel-derive | none |
+| `faraday-kernel` | `app/kernel/faraday-kernel/` | `role = "kernel"` | port, text, crypto, bip, psbt, keys, vault, plan, forms, strings, kernel-derive | none |
 | `faraday-kernel-derive` | `app/kernel/faraday-kernel-derive/` | `role = "kernel"`, proc-macro | none | none |
 
 Its modules and items are 03 §1's table, with shapes in 03 §2 to §9, 04 §3, §6, §8.2, §13 and 05
@@ -513,7 +515,7 @@ pub enum SecretKind { SeedWords, SeedQr, CompactSeedQr, Codex32Secret, Codex32Sh
 
 **Built:** `faraday-key-making` and `faraday-keygen`: the making of a BIP-39 key from dice (each procedure and flip mode), coin flips, playing cards, hex digits or this device's generator (asked by a press, never otherwise); the words it makes (checked against the published vectors); the quiz with its skip that takes two presses; Lock in's gate (the words made, the self-test passed, the passphrase pair equal where the key asks one, the eye having shown a hardware-typed passphrase once; Practice refused, a stick named on the card as `main` words it), which sends `AddKey` and then `Hold`; New key's steps Start, Length, Source, Enter, Key, Words and Quiz with Back stopping at Key once locked in; a key typed on the page (`Own::Key`, from the keys area's `Page::KeyGen` arm: Enter is the flow's Forward, which does nothing on Length; on the Entries step the keys `main`'s typing box took for each source are the press the pad sends: a digit a roll, or a die's flip where the dice are read as flips (any other digit is refused by the roll's own check), H, T, 1 and 0 a flip, a hex digit, a card's rank then its suit letter, and Backspace is Undo); each step's forward control through the flow container (a press on a count or a way moves on, Make the words, I wrote them down and Done are Next); and a lock that wipes every entry, the words, the passphrase pair and the quiz.
 
-**Open:** `faraday-key-making` and `faraday-keygen`: the Device source's "Waiting for randomness" button (F102), disabled while the generator's answer is awaited, where the Entries card draws the generator's own button, Quiz's typed 1 to 4 (`main` answered with them; they are dropped) and Delete as Undo on the Entries step (`main` read Delete as Backspace; it is dropped), the Mix source and the camera, the dice strip and Words so far, the Check card (SLIP-39 only), making SLIP-39 shares (not offered), the codex32 hand-off's cards (`codex-shares`), typed words and a scanned SeedQR (Add a key's, `Out::AddKey` and `Out::Scan` hand them over), the Pull sheet at the flow's opening, the result card of a key made from Tools, Practice's swap of the key made for the next sample, the Pull sheet's gate of 06 §7 (a stick in the way refuses the press at Lock in and the session refuses `AddKey` too; the sheet opens when the Pull sheet is ported), the passphrase typed with the on-screen keyboard's own fields, and the dice and coin pads as the kit's pads (an app crate cannot name `Face`, `Look` or `Listed`: the organisms re-export them); the step-flow runner and its fill of the template are the kernel's and present's, still unbuilt, so the cards of these steps (`present.rs`) are written and no render reaches them.
+**Open:** `faraday-key-making` and `faraday-keygen`: the Device source's "Waiting for randomness" button (F102), disabled while the generator's answer is awaited, where the Entries card draws the generator's own button, Quiz's typed 1 to 4 (`main` answered with them; they are dropped) and Delete as Undo on the Entries step (`main` read Delete as Backspace; it is dropped), the Mix source and the camera, the dice strip and Words so far, the Check card (SLIP-39 only), making SLIP-39 shares (not offered), the codex32 hand-off's cards (`codex-shares`), typed words and a scanned SeedQR (Add a key's, `Out::AddKey` and `Out::Scan` hand them over), the Pull sheet at the flow's opening, the result card of a key made from Tools, Practice's swap of the key made for the next sample, the Pull sheet's gate of 06 §7 (a stick in the way refuses the press at Lock in and the session refuses `AddKey` too; the sheet opens when the Pull sheet is ported), the passphrase typed with the on-screen keyboard's own fields, and the dice and coin pads as the kit's pads (an app crate cannot name `Face`, `Look` or `Listed`: the organisms re-export them).
 
 **Built:** `faraday-convert`: the model, rules and refusals of Convert a seed for a loaded key: the rows and which keys each applies to (SeedQR and Compact SeedQR for English words, 12 or 24 of them; Starts and Seed XOR for English words; SLIP-39 for 16 or 32 seed bytes; codex32 for any seed; the 64-byte SLIP-39 and a key with no words not offered), the settings' bounds (Seed XOR 2 to 4 parts, SLIP-39 groups, a shape the draw cannot pay for not taken), every conversion made with `Reveal::PaperForm` and a SeedQR shown only when it reads back as the same seed through the scanner's decoder, the randomness ask answered by ticket (a stale or late answer dropped, the key found again by its fingerprint), the eye, the parts, Check my copy and Compare (printable ASCII, constant-time, the stick's refusals), the lock's wipe and the idle warning's closing of the eye.
 
@@ -1104,7 +1106,7 @@ All in `roots/`, `layer = "root"`. Each is a binary with one `main.rs` and an `o
 |---|---|---|---|---|
 | `faraday-stick` | `offline` | device-product, runtime, port, stick-adapter, storage | fixture-adapters, testkit | `shells/stick`'s `main.rs` |
 | `faraday-demo` | `online` | demo-product, runtime, port, window, desktop-adapter, storage | fixture-adapters, testkit | `shells/demo` |
-| `faraday-starter-shell` | `online` | starter-product, runtime, port, window, desktop-adapter, storage, os-adapter | fixture-adapters, testkit | `shells/starter`'s `main.rs` |
+| `faraday-starter-shell` | `online` | starter-product, runtime, port, window, desktop-adapter, storage, os-adapter | fixture-adapters, testkit | `shells/starter`'s `main.rs`; its elevated copy's verbs go to the os adapter before anything else is built (06 §5.3) |
 | `faraday-snapshot` | `ships = false` | device-product, demo-product, starter-product, runtime, port, fixture-adapters, testkit | none | `shells/snapshot`, `faraday-starter`'s `snap` example |
 
 The package names are `main`'s, so the image build, the release staging and the installer keep

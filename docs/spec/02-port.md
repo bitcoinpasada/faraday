@@ -1,7 +1,7 @@
 # The port: events in, effects out, storage and camera behind it
 
 **Kind:** Spec
-**Open:** Not built.
+**Open:** P14's rule in `lint-secrets` (a port type holding `Vec<u8>`, `String` or `Zeroizing`), and `lint-secrets` passing in `lint`. The port's types are built.
 
 This section gives the one contract between the app and every shell (section 01, P1 to P4): the
 port crate grown from `main`'s `faraday-shell-api`. It fixes every event the shells send, every
@@ -17,7 +17,7 @@ port: P5 onward.
 ## 1. The crate and the loop
 
 - **Rule P5.** The port is one crate (`layer = "port"`, `no_std` with `alloc`, rule D2). It
-  depends on `faraday-text` (names, `SecretText`), `faraday-crypto` (`Secret`) and `zeroize`, and
+  depends on `faraday-text` (names, `SecretText`), `faraday-crypto` (`Secret`), and
   nothing else. Held by `lint-layers` and the attribute.
 - **Rule P6.** The port holds types and two small traits, no behaviour: no I/O, no thread, no
   clock, no wording. Every enum the app reads is plain data the app words. Held by D1's

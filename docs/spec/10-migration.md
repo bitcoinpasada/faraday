@@ -1,7 +1,7 @@
 # The migration method: how each of main's modules is copied, ported, rewritten or dropped
 
 **Kind:** Spec
-**Open:** Not built.
+**Open:** `docs/crypto/`'s rewrite to schema 6 (§8), and the ports of the features not yet ported. The tag, the mapping and `tools/migration.py`'s check, done, parity and diff are built.
 
 This section says how `main`'s code at `d89dde5de` becomes `next`'s. It gives the four fates a
 module of `main` can take (copy, port, rewrite, drop) and what decides which; for each fate, what
@@ -150,7 +150,7 @@ variants of 09 §4.4 are fixed; everything else below is written by the port, fr
 
 | Inventory section | Becomes on `next` | Checked by |
 |---|---|---|
-| Screens and sheets | the crate's `Page` variants; each page's model and its fields (labels, values and actions, never a geometry); its `ANCHORS` | the feature's tour (07 §5), reviewed by a person beside `main`'s tour of the same screen at the same size, with the Material page named |
+| Screens and sheets | the crate's `Page` variants; each page's declaration (04 K22): its model and its fields (labels, values and actions, never a geometry), its `Panes`, its `ANCHORS`; never a part a template or component draws (04 §12.6's table) | the feature's tour (07 §5), reviewed by a person beside `main`'s tour of the same screen at the same size, with the Material page named; `lint-layers`' K8 and K9 counts do not rise |
 | Actions | a `Press` variant for each press; a `Msg` variant for each thing typed or brought in, or the part's message it goes to; a press that reaches another feature is an `Out` variant (Reach) | review: every action of the file has a variant, and none has two |
 | Effects | the arms of `update`: asks, orders, jobs (`JOBS`), changes to owners, `Out`s; a worker's answer a `Msg` variant carrying its own context (03) | update tests for each effect a rule decides (TS3); journeys for a few (07) |
 | State and lock | `State`'s private fields with their `AtLock` marks; `CARRY` (05 §7.4) | the lock's update test and the leak flows (07 §6) |
@@ -165,7 +165,10 @@ variants of 09 §4.4 are fixed; everything else below is written by the port, fr
   organism or template from its component inventory file (`session-pane.md`, `sheets-parts.md`,
   `ui-*.md`, `pane-container.md`, `flow-container.md`, `menu-pages.md`): what `main`'s drawing
   function took as arguments or read from `Faraday`, as labels, values and actions. A later
-  feature that needs another field adds it in its own port.
+  feature that needs another field in a template's or organism's model has that kit change made
+  first, reviewed as a component, and a part a second screen shows is first a row of 04 §12.6's
+  table with its owner built (04 K19, K22, §11 step 5); a screen's port never grows a model for
+  itself alone.
 - **The `Tool` enum.** Its variants (09 §4.1, the kernel's `handle`) are written in one change,
   the port of the Tools page: one per tile of `tools.md` and per row of `check-page.md` that opens
   a tool, as `main`'s `catalog::TILES` lists them. A tool not yet ported opens a page whose body
@@ -321,6 +324,10 @@ screens   = ["SpendBackup"]
 - `gen.py` writes a path in `on_main` as "on `main`" in the generated places, which resolve at the
   tag (DOC5, 08 §4.6).
 - `lint-release` refuses a manifest with any `on_main` table. Held by `lint-release`.
+
+**Open:** `docs/crypto/` is copied but not rewritten: `actions.toml` is still schema 5, names
+`main`'s `faraday-core` paths, and has no `on_main` table, so MG10 and the schema-6 check are not
+built.
 
 Reason: the manifest stays whole and checked through the migration, and what is left is one table
 per action. Turned down: dropping the actions whose code is unported until it is, which would

@@ -1,7 +1,7 @@
 # The application layer: reducers and effects, step flows, worker answers
 
 **Kind:** Spec
-**Open:** Not built.
+**Open:** what this section's own **Open:** lines name, chiefly `Fx::Refused` (§4.1), a composite's start effects (A21), the carried mode and the carry rows (§7.4), and the parts of features not yet ported. The kernel, the owners and the step-flow runner are built.
 
 This section gives the application kernel's full shapes (section 01, §4.1): `Feature`, the
 messages and `Public`, `Effects` with its orders, asks, changes and jobs, `Ctx` and `View`,
@@ -35,6 +35,7 @@ types (A1).
 | `handle` | `KeyId`, `WalletId`, `FileId`, `Ticket`, `Waiting` (§3.3, §8); `ScanFor`, `Gate`, `SampleAsk` and `Tool`, the asks two composites name (section 06, section 09 §4.1) |
 | `secret` | `SecretOut`, `Keep`, `SecretFile`, `Ack`, `Then`, `Plain`: a secret on its way out, for a feature's `Out` to carry (section 09, `faraday-secrets`) |
 | `words` | `Worded`, `Refused`, `Line`, the wording of `port::Failure` (§10) |
+| `wired` | whether a feature, tool or way in can be opened: a press whose feature is not wired is not drawn (section 04, §12.6.4) |
 
 The derive crate (`role = "kernel"`, a proc-macro crate) derives `Message`, `Public` and `AtLock`.
 
@@ -297,6 +298,10 @@ pub enum Fx<M, O> {
     Out(O),
     /// A short line the frame shows (a snackbar), typed (§10).
     Note(Note),
+    /// What `route` gives for a refused press, and the step-flow runner for a refusal of
+    /// `forward`: its words stand at the foot of the layer pressed until the next press
+    /// (section 04, §12.6.2). Not built: a refused press gives a `Note` until it is.
+    Refused(Note),
     /// To the runtime's motion store: where the view goes (section 04, §8.2).
     View(ViewOrder),
     /// The notes that name this key go, the one on show and the ones waiting; others stay.
@@ -421,8 +426,9 @@ pub struct Note(Box<dyn Worded>);
 impl Note { pub fn new<W: Worded + Public>(w: W) -> Self; }
 ```
 
-A note is a typed value the frame's snackbar words when it is drawn (§10). It is how a refused
-press, a written file or a removed key tells the person, and the only text-like effect: an update
+A note is a typed value the frame's snackbar words when it is drawn (§10). It is how a written
+file or a removed key tells the person; a refused press's note goes in `Fx::Refused` instead and
+stands at the foot of the layer pressed (section 04, §12.6.2). It is the only text-like effect: an update
 forms no text (A30). `lift` keeps every note, and the runtime takes each at the top into its note
 queue, which puts one up at a time (section 04, §10).
 
@@ -465,6 +471,8 @@ pub struct Facts {
     pub entropy_source: Option<port::EntropySource>,
     pub selftest: SelfTest,                 // Passed | Failed(check) | NotRun
     pub clean: bool,                        // the runtime's clean marker (section 05, R14)
+    pub holds: Holds,                       // every top state's holds(), merged after each event (§2.3)
+    pub held_files: HeldFiles,              // the files held for something under way (§2.3)
     pub system: SystemFacts,                // the Starter's system facts, latest of each (port::SystemFact but WriteProgress)
 }
 
@@ -539,8 +547,13 @@ composite, handled before the next event (A15).
   by `Route::To`. Each `update` is then one step, its effects one list, and an update test of one
   feature sees every out it makes. Held by A9 (only `route` reaches `update`) and the module rule.
 - **Rule A21.** A composite forwards every `Notice` to each child in the order it holds them,
-  and its `AtLock` is the derive over its children's states (each `#[lock(...)]` field a child).
-  Held by A11.
+  its `start` lifts every child's start effects in that same order (a child's `Out::Open`,
+  `Follow` and change at start, §7.4, reach the runtime as section 05 §7.5 step 4 says), and its
+  `AtLock` is the derive over its children's states (each `#[lock(...)]` field a child).
+  Held by A11 and an update test of each composite's start.
+  **Open:** the device composite and the wallets, signing, keys and files areas keep only each
+  child's state from its `start` and drop its effects (the wallets area keeps the backup flow's
+  alone), so a carried item's `Follow` and `Out::Open` at start are lost.
 
 A product builds its own `frame_model`: a destination's press names the app's page, owner pages
 included, which the composite's `frame_model` cannot serve for two apps. What the bar shows of a
@@ -1143,6 +1156,7 @@ pub enum SignRefusal {
     BackupFirst(Vec<Fingerprint>),  // the signing keys held for their backup (`sign_here_backup_first`)
     NoSigningKey,                   // no key the session holds signs this PSBT (`wallet_no_signing_key`)
     NoRandomness,                   // the PSBT has a MuSig2 input and the session is not seeded (`no_randomness`)
+    OtherAmounts,                   // signed before with other amounts, or none for an input (§7.7, `amounts_refused`)
     Keys(faraday_keys::Refusal),    // `Network` (§7.4); `SigningUnavailable` is the `fault`
     Psbt(faraday_psbt::Error),      // the signing's own refusal (`main`'s `sign_error_text`)
 }
@@ -1282,13 +1296,13 @@ person scan or open the item twice.
 
 **Open:** built: `Followed`, `Mode::offered` (read by the settings owner's mode sheet), the
 session's `Follow` and `Refusal::Moving`, `Top::ModeMove` with `Root::mode_moved` and the runtime's
-queued lock (R27), and `Started::Moved` (no Locked sheet). Not built: the carry rows of section 05
-§7.4 and the features that send `Follow` (no feature on `next` adds a wallet, takes a cosigner's key
-or opens a PSBT yet, so the first of them to be built gets the first carry row; one with no row
-stays refused, A36); and the products' `Root::mode`, which reads no carried mode yet, so a move
-restarts in the mode in use until it does. It must read the carried mode before the first feature
-that sends `Follow` is built; until then a build that began as `Moved` answers no `Moves` (the
-refusal naming both networks), so a move never repeats.
+queued lock (R27), `Started::Moved` (no Locked sheet), Make a new wallet's `Follow` for a cosigner's
+key, and Faraday Demo's `Root::mode`, which reads the carried mode. Not built: the carry rows of
+section 05 §7.4, Make a new wallet's among them (it sends `Follow` but keeps nothing on `Moves`, so
+a cosigner's key that moves an empty session is lost, against A36), and the device's and the
+Starter's `Root::mode`, which read no carried mode, so on the device a move, and the mode sheet's
+Lock and use X, restart in Mainnet. The device's `Root::mode` and Make a new wallet's carry row
+come before any further feature that sends `Follow` (a PSBT opened in Spend).
 
 **Signing with a MuSig2 round.** Sign here in Spend sends
 `change(session::Sign { psbt, round: state.musig.take(), accepted: state.held.clone() }, Signing { spend, ticket }, Own::Signed)`.
@@ -1792,12 +1806,15 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Self>;
     fn refuses(&self, m: &Self::Own, view: &View<'_>) -> Option<Self::Refusal>;
     fn left(&mut self);                             // required: empty every typed secret (A13)
-    /// What the flow owes others at any ending, a cancel with no page behind it included.
-    fn owes(&mut self) -> FlowFx<Self> { Effects::none() }
+    /// What the flow owes others at any ending, a cancel with no page behind it included: only
+    /// changes of the `Forget` kind (A29).
+    fn owes(&mut self) -> Owed<Self> { Owed::none() }
     /// The flow is cancelled. No effects of its own: what it owes is `owes`.
     fn cancelled(&mut self) -> Ending;
     /// At a lock: what the next build's `start` needs (§2.1). Most flows carry nothing.
     fn carry(&mut self, into: &mut Carried) {}
+    /// The files this flow holds for something under way, beside its fields' (§2.3).
+    fn held_in(&self, into: &mut HeldFiles) { AtLock::held_files(self, into) }
 }
 
 pub enum FlowMsg<S, M> { Forward, Back, ForwardAgain, Open(S), Cancel, CancelSure, CancelNot, Own(M) }
@@ -2024,7 +2041,7 @@ every one of them.
 
 - **Rule A32.** Practice makes no secret a person could take away. A feature whose press would
   make one returns `Refusal::Practice` from `refuses` when `view.mode.practice`; `route` then
-  gives one note and nothing else, and `present` draws the control dimmed, or as usual for an eye
+  gives one `Fx::Refused` and nothing else (its words at the foot, section 04 §12.6.2), and `present` draws the control dimmed, or as usual for an eye
   or a Show button (`Drawn::AsUsual`). The presses `main` refuses carry over, each in its feature:
   Seed XOR parts; SLIP-39 in New key; the backup flow's Make for GPG and Secure Boot keys; the
   backup flow's Restore; every BIP-85 output; Vanity's passphrase; Lightning's show, vault and
