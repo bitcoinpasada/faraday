@@ -69,7 +69,12 @@ pub fn line<'s>(l: &'s Line) -> Shown<'s> {
 ///
 /// The line is the job kind's own working line (`main`'s); a kind with none shows no line. The
 /// bar fills by the share done where the job counts, else it moves; the moving phase needs the
-/// frame clock, which `Show` does not carry, so it is left to the template.
+/// frame clock, which `Show` does not carry, so it is left to the template. Called only by the
+/// step-flow fill and [`foot`] (04 V27).
+#[allow(
+    clippy::disallowed_methods,
+    reason = "V27: the presentation kernel makes every job's busy line"
+)]
 pub fn busy<'s>(running: &[Running], kind: JobKind, show: &Show<'s>) -> Option<BusyModel<'s>> {
     let job = running.iter().find(|job| job.kind == kind)?;
     let s = show.strings();
@@ -79,14 +84,29 @@ pub fn busy<'s>(running: &[Running], kind: JobKind, show: &Show<'s>) -> Option<B
         "session.kef_seal" => s.kef_making,
         "vault-unlock.stretch" => s.working_vault_open,
         "vault-make" => s.working_vault_make,
+        "strip.load" => s.working_samples,
         _ => return None,
     };
     let done = (job.of > 0).then(|| (job.done.min(job.of) as f32) / (job.of as f32));
-    Some(BusyModel {
-        line: Shown::plain(line),
-        done,
-        phase: None,
-    })
+    Some(BusyModel::new(Shown::plain(line), done))
+}
+
+/// The job kinds whose busy line is the product frame's: no step flow starts them, so no fill
+/// draws their line (04 §12.6.3). Opening a vault (`vault-unlock.stretch`) is not one: its owner
+/// says so in the page's own heading.
+const FRAME_KINDS: &[&str] = &["vault-make", "strip.load"];
+
+/// The product frame's busy line, along the window's foot: the first running job no step flow
+/// starts, none while none runs (04 §12.6.3, V27). Called only by the product frames.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "V27: the frame's line is the presentation kernel's busy"
+)]
+pub fn foot<'s>(running: &[Running], show: &Show<'s>) -> Option<BusyModel<'s>> {
+    running
+        .iter()
+        .filter(|job| FRAME_KINDS.contains(&job.kind.0))
+        .find_map(|job| busy(running, job.kind, show))
 }
 
 /// The passphrase part's read view mapped to the kit's model; the text only while the eye is

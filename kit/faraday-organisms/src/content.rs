@@ -14,7 +14,7 @@ use faraday_molecules::pads::PadModel;
 use faraday_molecules::pass::PassModel;
 use faraday_molecules::qr::QrModel;
 use faraday_molecules::row::RowModel;
-use faraday_molecules::status::BusyModel;
+use faraday_molecules::status::ProgressLineModel;
 use faraday_molecules::time_zone::TimeZoneModel;
 use faraday_molecules::words::WordGridModel;
 use faraday_molecules::{flow_text, row, status};
@@ -83,8 +83,9 @@ pub enum Block<'s, A> {
     Buttons(Vec<ButtonModel<'s, A>>),
     /// A press-and-hold control.
     Hold(HoldModel<'s, A>),
-    /// A busy line.
-    Busy(BusyModel<'s>),
+    /// A line of work that is not a job, with the share of it done (a stick being wiped). A job's
+    /// busy line is the step-flow fill's or the product frame's, never a block (04 V27).
+    Progress(ProgressLineModel<'s>),
     /// A caution line.
     Caution(CautionModel<'s>),
     /// A bespoke organism: worksheet, chart, board, ways-in.
@@ -159,7 +160,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         Block::Lost(m) => faraday_molecules::caution::draw_error(m, ui, at),
         Block::Good(m) => faraday_molecules::caution::draw_ok(m, ui, at),
         Block::Buttons(items) => draw_items(items, &[], false, ui, at),
-        Block::Busy(m) => status::draw_busy(m, ui, at),
+        Block::Progress(m) => status::draw_progress_line(m, ui, at),
         Block::Hold(m) => faraday_atoms::hold::draw(m, ui, at),
         Block::Field(m) => faraday_atoms::field::draw(m, ui, at),
         // The blocks below draw in the molecules and organisms that are not yet ported.

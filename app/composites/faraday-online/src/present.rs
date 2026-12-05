@@ -272,6 +272,12 @@ pub fn frame_model<'s, R: Pressed>(
             Some(ways(app, view, s, lift)),
         )
     });
+    // A job no step flow starts says so along the window's foot (04 §12.6.3).
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "V27: the product frame's busy line"
+    )]
+    let busy = faraday_present::foot(view.running, show);
     FrameModel {
         nav: NavModel {
             dests,
@@ -290,7 +296,7 @@ pub fn frame_model<'s, R: Pressed>(
             tools: Vec::new(),
             more: more(app, view, s, small, lift),
         },
-        busy: None,
+        busy,
         search,
         side,
         keyboard: None,

@@ -29,7 +29,7 @@ pub use update::Refusal;
 pub struct Strip;
 
 /// The job that reads the ticked sample wallets' descriptions.
-pub(crate) const LOAD: JobKind = JobKind("strip.Load");
+pub(crate) const LOAD: JobKind = JobKind("strip.load");
 
 /// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[LOAD];

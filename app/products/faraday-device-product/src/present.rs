@@ -294,7 +294,7 @@ fn osk_press(press: faraday_organisms::keyboard::OskPress) -> Press {
     })
 }
 
-fn frame_model<'s>(
+pub(crate) fn frame_model<'s>(
     app: &'s DeviceApp,
     find: Option<&FindModel<'s, SearchPress>>,
     view: &View<'s>,
@@ -394,6 +394,12 @@ fn frame_model<'s>(
             Some(ways(app, view, s)),
         )
     });
+    // A job no step flow starts says so along the window's foot (04 §12.6.3).
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "V27: the product frame's busy line"
+    )]
+    let busy = faraday_present::foot(view.running, show);
     FrameModel {
         nav: NavModel {
             dests,
@@ -414,7 +420,7 @@ fn frame_model<'s>(
             tools: Vec::new(),
             more: more(app, view, s, small),
         },
-        busy: None,
+        busy,
         search,
         side,
         keyboard: Some(Keyboard::for_fields(

@@ -53,8 +53,8 @@ application crate between them.
 
 **Decision: a presentation kernel crate (`layer = "app"`, `role = "present"`) holds `Present`,
 `Page`, `Drawn`, `ScreenModel`, `ShowFlow`, `FlowPress` and the step-flow fill (§4, §5), and
-the helpers every `present` shares (`offer`, `line`), and `busy`, which only the fill and the
-product frame call (V27).** It depends on the kernel, the
+the helpers every `present` shares (`offer`, `line`), and `busy` and `foot`, which only the
+fill and the product frame call (V27).** It depends on the kernel, the
 port, the domain and the kit (its templates and organisms, and the atoms' `Pressed`, `Ui`,
 `Shown`, `Offered` and `Laid`); it never depends on a feature, the runtime, an adapter or a root.
 Every feature crate and every product crate depends on it. The runtime does not: it calls
@@ -414,8 +414,7 @@ fields and draws them itself, so the flows that ask for a key, a wallet or a fil
 session's items as their own card's rows (§12.6.10); a test
 that draws a flow (the model's fields are private, so a test reads the busy line through
 `busy_line`; the atoms' frame helper takes the test press only). The fill of `busy` is built
-(from `StepFlow::JOBS`, V27); pages that still draw `Block::Busy` themselves wait for the product
-frame's line.
+(from `StepFlow::JOBS`, V27), and so is the product frame's line (§12.6.3).
 
 **Decision: the template has its own `Width`, the same three classes as the kernel's (03 §9.1),
 and the presentation kernel maps one to the other.** Reason: the kit may not name the kernel and
@@ -1150,7 +1149,8 @@ is built and finds none on a screen the walk does not reach.
 | A step's pick: the loaded items a step takes (§12.6.10) | the fill and the session pane organism; the step-flow template places it | its declaration, `ShowFlow::pick` (`PickDecl`, a `PickTake` per item) | the template's `Pick` and the organism's pick rows are built by the fill alone (`disallowed-methods`); the declaration has no order field and names no row type; `lint-layers` K8 rule d | no |
 | What a Cancel or a lock loses (`Loss`) | the kernel's `Loss`: a name and the words its feature gives it; the fill's asking dialog and the Lock sheet draw it | `cancel()`'s `Ask(loss)`; `Holds::asks_first` | `Loss` is a worded value, never a name matched in the fill (§12.6.6) | no |
 | What leaving a flow drops | the runner, at `Notice::Left` | `StepFlow::left`, required | the compiler | no |
-| A flow's busy line (§12.6.3) | the fill | `StepFlow::JOBS`, `running()` | `Block::Busy` is not a block of the content organism | no |
+| A flow's busy line (§12.6.3) | the fill | `StepFlow::JOBS`, `running()` | no block of the content organism draws a job's line; `disallowed-methods` on `BusyModel::new` (V27) | yes |
+| Every other job's busy line (§12.6.3) | the product frame, along the window's foot | nothing: the job's kind | the same | yes |
 | A step's width and wide content (LAYOUT §14, F114) | the step-flow template | `width(step)`, and whether any step is wide | V9; the template alone places the card | no |
 | A step's raised card (F331; F39's flat steps give way, F339) | the step-flow template | nothing | `card` is a `Content` (§5), which has no surface block; `lint-layers` refuses a flow's own layout (01 K8) | yes |
 | The scroll of a step's card and of Your choices | the step-flow template, keyed by the page's anchor and the step | nothing | K10 | keyed by the step alone |
@@ -1274,14 +1274,18 @@ impl<A: Pressed> Ui<'_, A> {
 
 This settles 03 §8.2 against §5. A flow's busy line is the fill's: `with_busy` from the entries
 of `view.running` whose kind is in the flow's `StepFlow::JOBS`, and `running()`. Every other job's
-line is the product frame's, along the window's foot where no sheet is open (DESIGN §4.14), from
-`view.running`. A `quiet` job shows none. While a job runs the gate refuses every press but Back,
+line is the product frame's, along the window's foot under any sheet (DESIGN §4.14): `help::foot`
+gives `FrameModel::busy` the first running job of a kind no step flow starts (making a vault,
+loading the samples), so no line is drawn twice. A `quiet` job shows none, and so does a kind
+`help::busy` has no words for. Work that is not a job (a stick being wiped, which the disk
+process counts) is drawn by its page as `Block::Progress`, a line and the share done. While a job runs the gate refuses every press but Back,
 Cancel, Lock and what changes how the screen is drawn (03 A29), so the controls are dimmed by V11.
 
-- **Rule V27.** No feature draws a busy line or a progress bar of a job: `Block::Busy` is not a
-  block of the content organism, and `BusyModel` is filled only by the fill and the frame. Held by
-  the type and `disallowed-methods` on `BusyModel`'s constructor outside the presentation kernel
-  and the product crates.
+- **Rule V27.** No feature draws a busy line or a progress bar of a job: no block of the content
+  organism takes a `BusyModel`, and `BusyModel` is filled only by the fill and the frame. Held by
+  the type (its fields are private) and `disallowed-methods` on `BusyModel::new`, `help::busy`
+  and `help::foot` in the application, allowed under `#[allow]` only in the presentation kernel
+  and the product frames (the device product's and Faraday Demo's `frame_model`).
 
 #### 12.6.4 A press not wired is not drawn
 

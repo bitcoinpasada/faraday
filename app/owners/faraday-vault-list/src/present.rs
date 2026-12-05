@@ -287,13 +287,6 @@ fn create<'s>(
         }));
     }
     blocks.extend(steps::warnings(state, form, s));
-    if state.making.is_some() {
-        blocks.push(Block::Busy(faraday_organisms::BusyModel {
-            line: Shown::made(creating_line(state, s)),
-            done: None,
-            phase: None,
-        }));
-    }
     if let Some(p) = form.error {
         let line = problem_line(
             p,
@@ -334,12 +327,4 @@ fn create<'s>(
         Press::Leave,
     )]));
     Content(blocks)
-}
-
-/// "Creating · ~1.8 s": a seal runs Argon2id twice, the second checks the key.
-fn creating_line(state: &State, s: &Strings) -> Text {
-    let secs = state.making.as_ref().map_or(0.0, |m| {
-        crate::cost::machine_seconds(0, m.cost.memory_kib / 1024, m.cost.passes * 2)
-    });
-    Text::fill(s.vault_creating, &[&steps::seconds_text(secs, s)])
 }

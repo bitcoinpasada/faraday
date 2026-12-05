@@ -289,12 +289,7 @@ fn nav_row<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, 
 /// the model carries.
 fn busy_line<A: Pressed>(busy: &BusyModel<'_>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32 {
     if ui.reduce_motion() {
-        let still = BusyModel {
-            line: busy.line.clone(),
-            done: busy.done,
-            phase: None,
-        };
-        return status::draw_busy(&still, ui, at);
+        return status::draw_busy(&busy.still(), ui, at);
     }
     status::draw_busy(busy, ui, at)
 }
@@ -709,11 +704,8 @@ mod tests {
     fn the_busy_bar_holds_still_under_reduce_motion() {
         let drawn = |phase: f32, reduce: bool| {
             let mut c = canvas(160);
-            let m = flow(2).with_busy(BusyModel {
-                line: Shown::plain("Working"),
-                done: None,
-                phase: Some(phase),
-            });
+            let m = flow(2)
+                .with_busy(BusyModel::new(Shown::plain("Working"), None).with_phase(Some(phase)));
             frame(&mut c, &at_rest(None), |ui| {
                 ui.compact = true;
                 ui.set_reduce_motion(reduce);

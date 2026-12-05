@@ -24,14 +24,61 @@ pub struct StatusModel<'s> {
     pub tail: Shown<'s>,
 }
 
-/// The line that says what the work that runs is, with the progress indicator under it.
+/// The line that says what the job that runs is, with the progress indicator under it. Its
+/// fields are private: only the step-flow fill and the product frame make one (04 V27), held by
+/// `disallowed-methods` on [`BusyModel::new`] in the application.
 pub struct BusyModel<'s> {
+    line: Shown<'s>,
+    done: Option<f32>,
+    phase: Option<f32>,
+}
+
+impl<'s> BusyModel<'s> {
+    /// A job's busy line: what the job is, and the share of it done, 0 to 1, or none for a job
+    /// with no count.
+    pub fn new(line: Shown<'s>, done: Option<f32>) -> Self {
+        BusyModel {
+            line,
+            done,
+            phase: None,
+        }
+    }
+
+    /// The same line with the moving bar `phase` of the way through its pass.
+    #[must_use]
+    pub fn with_phase(mut self, phase: Option<f32>) -> Self {
+        self.phase = phase;
+        self
+    }
+
+    /// The same line with the bar held still, as under Reduce motion.
+    #[must_use]
+    pub fn still(&self) -> Self {
+        BusyModel {
+            line: self.line.clone(),
+            done: self.done,
+            phase: None,
+        }
+    }
+
+    /// The line of text.
+    pub fn line(&self) -> &Shown<'s> {
+        &self.line
+    }
+
+    /// How much is done, 0 to 1, or none for a job with no count.
+    pub fn done(&self) -> Option<f32> {
+        self.done
+    }
+}
+
+/// A line that says what work goes on that is not a job (a stick being wiped), with a
+/// determinate progress indicator under it: the share of it done, 0 to 1.
+pub struct ProgressLineModel<'s> {
     /// The line of text.
     pub line: Shown<'s>,
-    /// How much is done, 0 to 1, or none for work with no count.
-    pub done: Option<f32>,
-    /// How far the moving bar is through its pass; none with reduce motion.
-    pub phase: Option<f32>,
+    /// How much is done, 0 to 1.
+    pub done: f32,
 }
 
 /// Draws the chip at (x, y), at most `max` wide: its icon, its head and, muted after it, its
@@ -150,6 +197,17 @@ pub fn draw_busy<A: Pressed>(
     });
     ui.progress((x, y + h - PROGRESS_H, w), m.done, m.phase);
     h
+}
+
+/// Draws a line of work that is not a job from (x, y), `w` wide, as [`draw_busy`] draws a job's:
+/// the line in the accent and the share done under it. Returns its height.
+pub fn draw_progress_line<A: Pressed>(
+    m: &ProgressLineModel<'_>,
+    ui: &mut Ui<'_, A>,
+    at: (f32, f32, f32),
+) -> f32 {
+    let busy = BusyModel::new(m.line.clone(), Some(m.done));
+    draw_busy(&busy, ui, at)
 }
 
 /// The height of a refused press's line at `w` wide, drawn nowhere.

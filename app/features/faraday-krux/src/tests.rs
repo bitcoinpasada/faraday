@@ -1337,7 +1337,7 @@ fn busy_text(flow: &faraday_kernel::Flow<Krux>, v: &TestView) -> Option<String> 
     v.showing(|view, show| {
         faraday_present::fill(flow, view, show)
             .busy_line()
-            .map(|b| b.line.as_str().to_string())
+            .map(|b| b.line().as_str().to_string())
     })
 }
 

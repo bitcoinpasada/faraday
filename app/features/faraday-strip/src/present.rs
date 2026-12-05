@@ -2,8 +2,7 @@ use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{Head, HeadTone, SheetModel};
 use faraday_organisms::{
-    BusyModel, ButtonModel, ButtonsModel, CautionModel, CautionSize, Icon, Offered, RowModel,
-    Shown, Style,
+    ButtonModel, ButtonsModel, CautionModel, CautionSize, Icon, Offered, RowModel, Shown, Style,
 };
 use faraday_organisms_online::PREVIEW_SIZES;
 use faraday_organisms_online::strip::{Fold, StripModel};
@@ -19,7 +18,7 @@ use crate::labels::{key_kind, key_name, wallet_kind, wallet_name};
 use crate::rows::{on, tickable};
 use crate::state::Row;
 use crate::sticks::pills;
-use crate::{LOAD, Menu, Model, Msg, Pick, Press, Refusal, SAMPLES_SHEET, State, Strip};
+use crate::{Menu, Model, Msg, Pick, Press, Refusal, SAMPLES_SHEET, State, Strip};
 
 /// The medium mid-sentence: "stick".
 fn noun(s: &Strings, card: bool) -> &'static str {
@@ -282,13 +281,6 @@ fn sheet<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> SheetModel<
         },
         Pick::Key,
     ));
-    if state.loading() || view.running.iter().any(|r| r.kind == LOAD) {
-        body.push(Block::Busy(BusyModel {
-            line: Shown::plain(s.working_samples),
-            done: None,
-            phase: None,
-        }));
-    }
     SheetModel {
         head: Some(Head {
             icon: Icon::Info.into(),

@@ -587,6 +587,10 @@ fn a_failed_read_or_write_is_worded() {
 /// Regression: The busy line was left unwritten, so a running job drew no line or the page panicked.
 /// Owner: app
 #[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "V27: a test of the kernel's own busy line"
+)]
 fn a_running_job_shows_its_busy_line() {
     use faraday_kernel::{JobKind, Running};
     const MAKE: JobKind = JobKind("vault-make");
@@ -604,11 +608,11 @@ fn a_running_job_shows_its_busy_line() {
         let counted = [run(MAKE, 1, 4)];
         let model = crate::busy(&counted, MAKE, show);
         let model = model.expect("a running job shows its line");
-        assert!(!model.line.as_str().is_empty());
-        assert_eq!(model.done, Some(0.25));
+        assert!(!model.line().as_str().is_empty());
+        assert_eq!(model.done(), Some(0.25));
         let uncounted = [run(MAKE, 0, 0)];
         let model = crate::busy(&uncounted, MAKE, show).expect("an uncounted job shows its line");
-        assert_eq!(model.done, None);
+        assert_eq!(model.done(), None);
     });
 }
 

@@ -91,6 +91,7 @@ the domain's tests and examples name these paths to read fixtures and to time, a
 | **app** | A16: `AskFor::into_parts`, `ChangeFor::into_parts`, `Effects::into_list`, `Job::into_parts`; R1 and 05 §6: `Memo::new`, `Memo::end_frame`, `Memo::clear`; 04: `Show::new`; R4: `Runtime::record_ink`; the vault owner's gate constructor `Gate::of_vaults` |
 | **owner** | A35: `Job::heavy`, `Job::seal`, and the key store's job builders and views (`Keys::job_view`, `Keys::compare_view`, `Keys::compare_view_taken`, `Keys::search_view`, `Keys::passphrase_job`, `Keys::aezeed_job`, `Keys::aezeed_seed_job`, `Keys::sign_job`, `Keys::sign_message`, `Keys::kef_entropy`, the Krux jobs `OpenJob::new` and `SealJob::new` and the seed's `seed_plaintext`, and `StretchJob`'s `open`, `open_within` and `make`) (a feature reads the session's keys for a job through the shared owners, never a copy of its own); A37: the nonce history's changers `Nonces::read_vault`, `Nonces::note`, `Nonces::keep_open` and `Nonces::set_on` (03 §7.5); R21a: `Consent::held`, a consent for a file the person held to save as it is (05 §7.3) |
 | **flow** | V12: `FlowModel::new` and its `with_*` methods, allowed in the presentation kernel under `#[allow]` |
+| **busy** | V27: `BusyModel::new`, `help::busy` and `help::foot`, allowed in the presentation kernel and the product frames under `#[allow]` |
 
 | Directory | `clippy.toml` holds | Notes |
 |---|---|---|
@@ -98,8 +99,8 @@ the domain's tests and examples name these paths to read fixtures and to time, a
 | `core/faraday-{bip,crypto,entropy,keys,vault,pgp,sb,kef}/` | `Compute::new`, and `main`'s own file of that crate | `main`'s per-crate copies |
 | `core/faraday-{psbt,codec,selftest}/` | `Compute::new` | below `faraday-keys`, so the keys set names nothing they can call |
 | `kit/` | io, mint, keys, flow | |
-| `app/` | io, mint, keys, app, owner, flow | every application crate but the owners |
-| `app/owners/` | io, mint, keys, app, flow | A35's calls allowed |
+| `app/` | io, mint, keys, app, owner, flow, busy | every application crate but the owners |
+| `app/owners/` | io, mint, keys, app, flow, busy | A35's calls allowed |
 | `runtime/` | io-rt, mint, keys, app (but the runtime's own calls: the `into_parts` and `into_list` entries and `Memo`) | `Compute::new` under `#[expect]` at the two sites of §5.2 |
 | `adapters/` | mint, keys, app | |
 | `roots/` | mint, keys, app | |
@@ -362,7 +363,7 @@ generics below (atoms and molecules; §3.3 gives the organisms and templates).
 | Crate | Text and presses, `<'s, A>` | Text only, `<'s>` | Presses only, `<A>`, or neither |
 |---|---|---|---|
 | `faraday-atoms` | `button::ButtonModel` (04 §12.3), `check::CheckModel`, `chip::ChipModel`, `fab::FabModel`, `field::FieldModel`, `hold::HoldModel`, `icon_button::IconButtonModel`, `line::LineModel`, `pill::PillModel`, `segmented::SegmentedModel`, `stepper::StepperModel`, `switch::SwitchModel` | `badge::BadgeModel`, `progress::ProgressModel`, `tag::TagModel` | `frost::FrostModel`, `mark::MarkModel`, `rule::RuleModel`, `shadow::ShadowModel` |
-| `faraday-molecules` | `appearance::AppearanceModel`, `buttons::ButtonsModel`, `chips::ChipsModel`, `destination::DestinationModel`, `guide_block::GuideBlockModel`, `kind_rows::KindRowsModel`, `multi::MultiModel`, `options::ChoiceModel`, `pass::PassModel`, `row::RowModel`, `tabs::TabsModel`, `time_zone::TimeZoneModel`, `words::WordGridModel` | `address::AddressModel`, `caution::CautionModel`, `code_box::CodeBoxModel`, `flow_text::FlowText`, `qr::QrModel`, `status::StatusModel`, `status::BusyModel`, `stick_pill::StickPillModel` | `pads::PadModel<A>` |
+| `faraday-molecules` | `appearance::AppearanceModel`, `buttons::ButtonsModel`, `chips::ChipsModel`, `destination::DestinationModel`, `guide_block::GuideBlockModel`, `kind_rows::KindRowsModel`, `multi::MultiModel`, `options::ChoiceModel`, `pass::PassModel`, `row::RowModel`, `tabs::TabsModel`, `time_zone::TimeZoneModel`, `words::WordGridModel` | `address::AddressModel`, `caution::CautionModel`, `code_box::CodeBoxModel`, `flow_text::FlowText`, `qr::QrModel`, `status::StatusModel`, `status::BusyModel`, `status::ProgressLineModel`, `stick_pill::StickPillModel` | `pads::PadModel<A>` |
 
 ## 4. The application
 
@@ -447,7 +448,7 @@ the organisms' re-exports (K7).
 | `stages` | `Present`, `Page` (04 §2) |
 | `screen` | `ScreenModel`, `Drawn`, `draw` (04 §4) |
 | `flow` | `ShowFlow`, `FlowPress`, the blanket `Present` and `Page` for every `ShowFlow`, `fill` (04 §5) |
-| `help` | `offer`, `line`, `busy`, `pass_model`, `refused` (04 §2; `Refused::drawn` to the kit's `Drawn`); `busy` is the fill's and the product frame's alone, refused elsewhere by `disallowed-methods` (04 V27) |
+| `help` | `offer`, `line`, `busy`, `foot`, `pass_model`, `refused` (04 §2; `Refused::drawn` to the kit's `Drawn`); `busy` is the fill's and `foot` the product frame's alone, refused elsewhere by `disallowed-methods` (04 V27) |
 | `lock_read` | `Wiped`, `keys_and_wallets`, `seal_waits`: what a lock keeps and wipes, worded once for the Lock card and the Power sheet from the vaults' read (03 §7, `KeptIn`) |
 
 ```rust
@@ -455,6 +456,8 @@ pub fn offer<P: Pressed, F: Feature>(state: &F::State, msg: &F::Msg, press: P, v
 pub fn line<'s>(l: &'s Line) -> Shown<'s>;
 /// Called only by the step-flow fill and the product frame (04 V27).
 pub fn busy<'s>(running: &[Running], kind: JobKind, show: &Show<'s>) -> Option<BusyModel<'s>>;
+/// The product frame's line: the first running job no step flow starts (04 §12.6.3, V27).
+pub fn foot<'s>(running: &[Running], show: &Show<'s>) -> Option<BusyModel<'s>>;
 pub fn pass_model<'s, A: Pressed>(v: faraday_pass_field::Read<'s>, to: fn(PassPress) -> A) -> PassModel<'s, A>;
 pub fn pass_model_keyed<'s, A: Pressed>(v: faraday_pass_field::Read<'s>, to: fn(PassPress) -> A, keys: KeyFn<A>) -> PassModel<'s, A>; // `pass_model` with `KeyFn::root()`: the route a typed key takes (04 §12.6.7)
 

@@ -44,7 +44,7 @@ pub use faraday_molecules::pads::{Face, PadModel};
 pub use faraday_molecules::pass::{PassModel, PassView};
 pub use faraday_molecules::qr::QrModel;
 pub use faraday_molecules::row::RowModel;
-pub use faraday_molecules::status::BusyModel;
+pub use faraday_molecules::status::{BusyModel, ProgressLineModel};
 pub use faraday_molecules::time_zone::{TimeZoneKind, TimeZoneModel};
 pub use faraday_molecules::words::Layout;
 pub use faraday_molecules::words::Pill;

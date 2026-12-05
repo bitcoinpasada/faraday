@@ -4527,3 +4527,30 @@ fn a_psbt_in_files_offers_sign_and_opens_spend() {
     run.rest();
     assert_eq!(run.page(), (spend.scope, spend.n), "Spend stays open");
 }
+
+/// Invariant: While a vault is being made, which no step flow does, the device app's frame carries the line that says so along the window's foot; a step flow's own job gives the frame no line.
+/// Regression: The vault list drew its own busy block in its page and the frame drew none, so the line moved with the page or was doubled by a flow's.
+/// Owner: app
+#[test]
+fn the_frame_carries_the_line_of_a_vault_being_made() {
+    use faraday_app_test::TestView;
+    use faraday_kernel::{Carried, Feature, JobKind};
+
+    use crate::App;
+    let busy = |view: TestView| {
+        let cx = view.ctx();
+        let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
+        view.showing(|v, show| {
+            crate::present::frame_model(&app, None, v, show)
+                .busy
+                .map(|b| b.line().as_str().to_string())
+        })
+    };
+    let making = TestView::device().with_running(faraday_vault_list::MAKE);
+    assert_eq!(
+        busy(making).as_deref(),
+        Some(faraday_strings::EN.working_vault_make)
+    );
+    let signing = TestView::device().with_running(JobKind("session.sign"));
+    assert!(busy(signing).is_none());
+}
