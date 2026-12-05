@@ -24,7 +24,7 @@ pub struct Chip {
 
 /// The Qr sheet: the title, what the codes are, the code on show now and the choices.
 pub struct QrSheet<'s> {
-    pub(crate) title: &'s Text,
+    pub(crate) title: Text,
     /// What the codes are, with the frame count when there are several.
     pub(crate) subtitle: Text,
     pub(crate) caution: Option<&'s Text>,

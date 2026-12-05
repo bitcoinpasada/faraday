@@ -500,6 +500,7 @@ fn vanity_out(out: faraday_vanity::Out) -> Route<Msg, Out> {
         V::Leave(ending) => Route::Up(Out::Leave(ending)),
         V::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Vanity, gate))),
         V::AddKey => Route::Up(Out::Open(Page::Entry)),
+        V::Code(of, text) => Route::Up(Out::Code(of, text)),
     }
 }
 

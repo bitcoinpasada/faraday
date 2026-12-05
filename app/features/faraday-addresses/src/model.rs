@@ -75,4 +75,6 @@ pub struct Fact {
     pub label: &'static str,
     pub lines: Vec<Text>,
     pub mono: bool,
+    /// The value is an address, drawn whole by the address block in groups of four.
+    pub address: bool,
 }

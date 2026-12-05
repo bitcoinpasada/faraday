@@ -93,6 +93,8 @@ pub enum Out {
     /// A secret Convert made, offered to the Secret out sheet. Withheld: it is the secret.
     #[withheld]
     Secret(Box<faraday_kernel::SecretOut>),
+    /// A public value to show as a code on the QR sheet: what it is, and its text.
+    Code(faraday_kernel::CodeOf, faraday_text::Text),
 }
 
 /// What a press on a child's page sends.

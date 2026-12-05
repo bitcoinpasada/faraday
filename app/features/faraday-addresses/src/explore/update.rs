@@ -8,7 +8,7 @@ use faraday_bip::bitcoin::bip32::{ChildNumber, DerivationPath};
 use faraday_bip::keys::{Fingerprint, ScriptType};
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::AddRefusal;
-use faraday_kernel::{Ctx, Effects, Ticket, View, WalletId};
+use faraday_kernel::{CodeOf, Ctx, Effects, Ticket, View, WalletId};
 use faraday_keys::{Held, Reveal};
 use faraday_port::Failure;
 use faraday_port::ask::Clipboard;
@@ -67,6 +67,37 @@ fn open(cx: &Ctx<'_>, id: Option<WalletId>) -> Fx {
         Some(id) => Effects::none().out(Out::OpenWallet(id)),
         None => Effects::none(),
     }
+}
+
+/// What the reading at the chosen key, path and script is keyed by.
+pub(crate) fn read_of(state: &State, view: &View<'_>, coin: u32) -> ReadOf {
+    let e = state.explore();
+    let keys = view.session.keys();
+    let key = e.key_of(keys);
+    ReadOf {
+        key,
+        path: Text::of(&e.path_text(coin)),
+        script: e.script(),
+        network: keys.network(),
+        loaded: key.is_some_and(|fp| keys.position(fp).is_some()),
+    }
+}
+
+/// The value at the path that a code row shows, as the page prints it, read as the page reads it.
+fn code_text(state: &State, view: &View<'_>, coin: u32, of: CodeOf) -> Option<Text> {
+    let r = state
+        .explore()
+        .reading()
+        .get(&read_of(state, view, coin))?
+        .as_ref()?;
+    Some(
+        match of {
+            CodeOf::Address => &r.address,
+            CodeOf::PublicKey => &r.public_key,
+            CodeOf::ExtendedKey => &r.xpub,
+        }
+        .clone(),
+    )
 }
 
 /// A press on Explore.
@@ -131,6 +162,13 @@ fn apply(state: &mut State, p: ExplorePress, cx: &Ctx<'_>) -> Fx {
         }
         ExplorePress::PathBox(p) => return path_field(state, FieldMsg::from(p), cx),
         ExplorePress::QueryBox(p) => return query_field(state, FieldMsg::from(p), cx),
+        // The value as the page prints it, read now; none is shown while the path reads nothing.
+        ExplorePress::Code(of) => {
+            return match code_text(state, &cx.view, c, of) {
+                Some(text) => Effects::none().out(Out::Code(of, text)),
+                None => Effects::none(),
+            };
+        }
     }
     Effects::none()
 }

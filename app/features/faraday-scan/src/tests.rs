@@ -323,7 +323,7 @@ fn long_text() -> faraday_text::Text {
 
 fn shown(title: &str, text: faraday_text::Text, secret: bool) -> crate::QrShow {
     crate::QrShow {
-        title: faraday_text::Text::of(title),
+        title: crate::Title::Made(faraday_text::Text::of(title)),
         source: faraday_qr::send::Source::Text(text),
         secret,
         caution: None,

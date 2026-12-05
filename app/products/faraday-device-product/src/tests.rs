@@ -1331,6 +1331,36 @@ fn a_character_typed_on_explore_reaches_its_path() {
     assert_ne!(run.last, before);
 }
 
+/// Invariant: Explore's address row opens the QR sheet over the page, and Back puts the sheet away and leaves Explore as it was.
+/// Regression: The row's press went nowhere, as no composite routed a code to the scan's QR sheet, or the sheet came up with no way out but its Done.
+/// Owner: app
+#[test]
+fn explore_s_address_opens_its_code_and_back_puts_it_away() {
+    // A tall panel, so the reading is in view under the path.
+    let mut run = with_typed_at((540, 1200, 210), ORDINARY);
+    open_keys_page(&mut run, faraday_kernel::Tool::Explore);
+    // The first preset's path, which reads the key's first receive address.
+    run.touch(&Press::App(AppPress::Device(
+        faraday_device::Press::Wallets(faraday_wallets_area::Press::Addresses(
+            faraday_addresses::Press::Explore(faraday_addresses::ExplorePress::Preset(0)),
+        )),
+    )));
+    run.rest();
+    let code = Press::App(AppPress::Device(faraday_device::Press::Wallets(
+        faraday_wallets_area::Press::Addresses(faraday_addresses::Press::Explore(
+            faraday_addresses::ExplorePress::Code(faraday_kernel::CodeOf::Address),
+        )),
+    )));
+    run.scroll_to(&code);
+    let page = run.page();
+    assert_eq!(run.sheets(), 0);
+    run.touch(&code);
+    assert_eq!(run.sheets(), 1);
+    run.input(Input::Back);
+    assert_eq!(run.sheets(), 0);
+    assert_eq!(run.page(), page);
+}
+
 /// Invariant: A digit typed on New key's dice step changes what the page draws, once Enter has moved the flow to that step.
 /// Regression: The keys area sent no typed key to New key, so dice could be rolled only by touch on the device.
 /// Owner: app
@@ -1543,8 +1573,9 @@ fn a_passphrase_dial_find_is_added_as_a_held_key_with_its_wallet() {
 
     vanity_finds_on_passphrase(&mut run, 0);
     let card = run.texts();
+    // The found address is drawn whole, in groups of four: its first line starts "bc1q q".
     assert!(
-        card.iter().any(|t| t.starts_with("bc1qq")),
+        card.iter().any(|t| t.starts_with("bc1q q")),
         "a key not held for its backup shows its find's address: {card:?}"
     );
     run.touch(&vanity_press(P::Use));
@@ -1567,7 +1598,7 @@ fn a_passphrase_dial_find_is_added_as_a_held_key_with_its_wallet() {
         "the key held for its backup says so: {card:?}"
     );
     assert!(
-        !card.iter().any(|t| t.starts_with("bc1qq")),
+        !card.iter().any(|t| t.starts_with("bc1q q")),
         "the key held for its backup shows no address: {card:?}"
     );
     run.touch(&vanity_press(P::Use));

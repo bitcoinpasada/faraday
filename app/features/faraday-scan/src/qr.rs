@@ -3,14 +3,23 @@
 //! `docs/QR.md`). What to show is the opener's: it holds the wallet, key or file, and hands it
 //! over as a `QrShow`; the refusals of what it may show stay with it.
 
-use faraday_kernel::Ctx;
+use faraday_kernel::{CodeOf, Ctx};
 use faraday_qr::send::{self, Error, Format, Made, PARTS, SPEEDS, Source};
 use faraday_text::Text;
+
+/// The sheet's title: words its opener made, or what a public value's code holds, which the
+/// sheet words.
+pub enum Title {
+    /// The opener's own words.
+    Made(Text),
+    /// A public value a page offers as a code.
+    Of(CodeOf),
+}
 
 /// What to show: the opener's request.
 pub struct QrShow {
     /// What the code holds, as the title.
-    pub title: Text,
+    pub title: Title,
     /// What the code or codes hold.
     pub source: Source,
     /// Whoever scans it can use it: a secret's view offers no format and is closed by a hide.
@@ -21,6 +30,24 @@ pub struct QrShow {
     pub whole: Option<Text>,
     /// One static code with no choice of format, speed or size.
     pub one_code: bool,
+}
+
+impl QrShow {
+    /// A public value a page offers as a code (`docs/QR.md` §7.1): one plain code of the text as
+    /// the page prints it, with no choice of format, and an address shown whole under it in groups
+    /// of four, to read against the code.
+    #[must_use]
+    pub fn public(of: CodeOf, text: Text) -> QrShow {
+        let whole = (of == CodeOf::Address).then(|| faraday_organisms::grouped(text.as_str()));
+        QrShow {
+            title: Title::Of(of),
+            source: Source::Text(text),
+            secret: false,
+            caution: None,
+            whole,
+            one_code: true,
+        }
+    }
 }
 
 /// The view on show: its codes and the choices made. Wiped with its codes, source and text when
@@ -134,7 +161,7 @@ impl QrView {
     }
 
     /// The title shown over the code.
-    pub fn title(&self) -> &Text {
+    pub fn title(&self) -> &Title {
         &self.show.title
     }
 

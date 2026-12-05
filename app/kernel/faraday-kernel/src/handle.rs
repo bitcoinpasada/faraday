@@ -128,6 +128,18 @@ pub enum ScanFor {
     Paperkey,
 }
 
+/// A public value a page offers as a code on the QR sheet (`docs/QR.md` §7.1): what the code
+/// holds, which the sheet's title names. The text itself travels beside it.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum CodeOf {
+    /// An address, exactly as the page prints it.
+    Address,
+    /// A public key, as hex.
+    PublicKey,
+    /// An extended public key, as printed.
+    ExtendedKey,
+}
+
 /// A feature's ask to show a secret; the device composite routes it to devices, and back
 /// (06 §7).
 #[derive(Public, Copy, PartialEq, Eq)]

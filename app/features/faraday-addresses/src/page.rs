@@ -3,8 +3,8 @@
 
 use faraday_organisms::content::{self, Block, Content};
 use faraday_organisms::{
-    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered, PlainRef,
-    RowModel, Shown, Style, Ui,
+    AddressModel, BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered,
+    PlainRef, RowModel, Shown, Style, Ui,
 };
 use faraday_templates::menu_page::page_span;
 use faraday_templates::screen::page_room;
@@ -68,6 +68,18 @@ fn card<'a>(c: &'a Card) -> Vec<Block<'a, Press>> {
         Block::Caution(head)
     }];
     for f in &c.facts {
+        if f.address {
+            for line in &f.lines {
+                blocks.push(Block::Address(
+                    AddressModel {
+                        label: Shown::plain(f.label),
+                        address: Shown::plain(line),
+                    },
+                    Offered::No,
+                ));
+            }
+            continue;
+        }
         for (i, line) in f.lines.iter().enumerate() {
             blocks.push(Block::Fact {
                 label: Shown::plain(if i == 0 { f.label } else { "" }),

@@ -1,4 +1,4 @@
-use faraday_kernel::{Facts, Line, Refused, ScanFor, Show, View, Worded};
+use faraday_kernel::{CodeOf, Facts, Line, Refused, ScanFor, Show, View, Worded};
 use faraday_organisms::{Offered, Style};
 use faraday_present::{Present, offer};
 use faraday_qr::send::Format;
@@ -7,7 +7,7 @@ use faraday_strings::EN;
 use faraday_text::Text;
 
 use crate::model::{CardView, Chip, Foot, QrSheet, Sheet};
-use crate::{Model, Msg, Press, QrView, Refusal, Said, Scan, State, label, way};
+use crate::{Model, Msg, Press, QrView, Refusal, Said, Scan, State, Title, label, way};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
@@ -121,7 +121,14 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
         made
     };
     QrSheet {
-        title: q.title(),
+        title: match q.title() {
+            Title::Made(t) => t.clone(),
+            Title::Of(of) => Text::of(match of {
+                CodeOf::Address => EN.explore_address,
+                CodeOf::PublicKey => EN.explore_public_key,
+                CodeOf::ExtendedKey => EN.explore_extended_key,
+            }),
+        },
         subtitle,
         caution: q.caution(),
         tag: if q.secret() {

@@ -100,6 +100,17 @@ fn fact(label: &'static str, value: Text, mono: bool) -> Fact {
         label,
         lines: vec![value],
         mono,
+        address: false,
+    }
+}
+
+/// The address checked, raw: the address block groups it.
+fn address_fact(s: &Strings, look: &Look) -> Fact {
+    Fact {
+        label: s.address_check_address,
+        lines: vec![look.address.clone()],
+        mono: true,
+        address: true,
     }
 }
 
@@ -142,11 +153,7 @@ fn found_card(s: &Strings, look: &Look, f: &Found, wallets: &[WalletView]) -> Ca
         &[Text::num(u64::from(f.index)).as_str()],
     );
     let mut facts = vec![
-        fact(
-            s.address_check_address,
-            grouped(look.address.as_str()),
-            true,
-        ),
+        address_fact(s, look),
         fact(s.address_check_place, place, false),
     ];
     let head = if f.account {
@@ -167,6 +174,7 @@ fn found_card(s: &Strings, look: &Look, f: &Found, wallets: &[WalletView]) -> Ca
             label: s.address_check_path,
             lines,
             mono: true,
+            address: false,
         });
         Text::fill(s.address_check_found_key, &[f.name.as_str()])
     } else {
@@ -191,6 +199,7 @@ fn found_card(s: &Strings, look: &Look, f: &Found, wallets: &[WalletView]) -> Ca
             },
             lines,
             mono: true,
+            address: false,
         });
         Text::fill(s.address_check_found, &[f.name.as_str()])
     };
@@ -253,11 +262,7 @@ fn card(s: &Strings, look: &Look, wallets: &[WalletView]) -> Card {
         found: false,
         head: Text::of(s.address_check_missed),
         facts: vec![
-            fact(
-                s.address_check_address,
-                grouped(look.address.as_str()),
-                true,
-            ),
+            address_fact(s, look),
             fact(s.address_check_searched, value, false),
         ],
         looks,

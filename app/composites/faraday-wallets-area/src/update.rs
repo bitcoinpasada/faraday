@@ -591,6 +591,7 @@ fn addresses_out(out: faraday_addresses::Out) -> Route<Msg, Out> {
             faraday_wallets::Press::Open(id),
         ))),
         A::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Addresses, scan))),
+        A::Code(of, text) => Route::Up(Out::Code(of, text)),
     }
 }
 

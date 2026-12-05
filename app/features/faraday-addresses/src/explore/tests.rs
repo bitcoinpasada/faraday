@@ -5,7 +5,7 @@ use faraday_app_test::{Seen, TestView, answer, changed, seen, work};
 use faraday_bip::keys::Network;
 use faraday_kernel::session;
 use faraday_kernel::shared::Done;
-use faraday_kernel::{AtLock, Feature, Notice};
+use faraday_kernel::{AtLock, CodeOf, Feature, Notice};
 use faraday_port::ask::Answer;
 use faraday_testkit::{TestSeed, kits};
 use faraday_text::secret::SecretText;
@@ -78,7 +78,8 @@ fn shown(view: &TestView, state: &State) -> Vec<(String, String)> {
         m.items
             .iter()
             .filter_map(|i| match i {
-                crate::explore::present::Item::Fact { label, value, .. } => {
+                crate::explore::present::Item::Fact { label, value, .. }
+                | crate::explore::present::Item::Address { label, value, .. } => {
                     Some(((*label).to_owned(), value.as_str().replace(' ', "")))
                 }
                 crate::explore::present::Item::Secret { label, value } => {
@@ -131,6 +132,43 @@ fn a_path_gives_the_published_addresses() {
     typed(&mut state, &view, "/");
     assert!(!has(&shown(&view, &state), FIRST));
     assert!(drawn(&view, &state).contains(&Press::Explore(X::Preset(0))));
+}
+
+/// Invariant: Explore draws the address, the public key and the extended key at the path each as a row that opens its code, and a row's press asks for that value as the page reads it now; a path that reads nothing offers no code and asks for none.
+/// Regression: A value is drawn as a fact that offers no code, or the press shows the code of the reading before an index step.
+/// Owner: app
+#[test]
+fn each_value_at_the_path_opens_its_code() {
+    let view = view();
+    let mut state = opened(&view);
+    let presses = drawn(&view, &state);
+    for of in [CodeOf::Address, CodeOf::PublicKey, CodeOf::ExtendedKey] {
+        assert!(presses.contains(&Press::Explore(X::Code(of))), "{of:?}");
+    }
+    let code = |state: &mut State| {
+        press(state, &view, X::Code(CodeOf::Address))
+            .outs
+            .into_iter()
+            .map(|o| match o {
+                Out::Code(CodeOf::Address, text) => text.as_str().to_owned(),
+                _ => String::new(),
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(code(&mut state), [FIRST]);
+    let _ = press(&mut state, &view, X::Index(1));
+    assert_eq!(code(&mut state), [SECOND]);
+    let xpub = press(&mut state, &view, X::Code(CodeOf::ExtendedKey)).outs;
+    assert!(
+        matches!(xpub.as_slice(), [Out::Code(CodeOf::ExtendedKey, t)] if t.as_str().starts_with("xpub"))
+    );
+    typed(&mut state, &view, "/");
+    assert!(code(&mut state).is_empty());
+    assert!(
+        !drawn(&view, &state)
+            .iter()
+            .any(|p| matches!(p, Press::Explore(X::Code(_))))
+    );
 }
 
 /// Invariant: The Addresses page lists ten addresses of the path's account from the first index on the chosen chain, and stepping and the change chain move the list; a multisig path has no account and no list.

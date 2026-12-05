@@ -41,6 +41,8 @@ pub enum Out {
     Reveal(Gate),
     /// Add a key: the Key card's button.
     AddKey,
+    /// Show the found address as a code on the QR sheet, as the card prints it.
+    Code(faraday_kernel::CodeOf, faraday_text::Text),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -68,6 +70,8 @@ pub enum Press {
     Another,
     /// The Key card's Add a key.
     AddKey,
+    /// The found address's row: its code on the QR sheet.
+    Code,
     /// The Characters field's box: typing goes to it.
     Field(faraday_text_field::Press),
 }

@@ -446,6 +446,32 @@ fn a_held_key_s_find_shows_no_address() {
     ));
 }
 
+/// Invariant: The found address's row asks for its code with the address as the card prints it; with no find it is refused, and a find whose key waits for its backup asks for none, as the card shows no address.
+/// Regression: The row showed the code of a key never backed up, or a press before any find asked for an empty code.
+/// Owner: app
+#[test]
+fn the_found_address_opens_its_code_only_when_it_is_shown() {
+    use faraday_kernel::CodeOf;
+    let view = view();
+    let cx = view.ctx();
+    let mut state = ready(&view, 'q');
+    assert!(matches!(
+        refused(&state, &view, Own::Press(Press::Code)),
+        Some(Refusal::NoFind)
+    ));
+    searched(&mut state, &cx, 0, "");
+    assert!(refused(&state, &view, Own::Press(Press::Code)).is_none());
+    let outs = press(&mut state, &cx, Press::Code);
+    assert!(
+        matches!(outs.as_slice(), [Out::Code(CodeOf::Address, t)] if t.as_str() == "bc1qqfound")
+    );
+    let held = held_view();
+    let cx = held.ctx();
+    let mut state = ready(&held, 'q');
+    searched(&mut state, &cx, 0, "");
+    assert!(press(&mut state, &cx, Press::Code).is_empty());
+}
+
 /// Invariant: Use says why when the wallet of a find cannot be made, instead of doing nothing.
 /// Regression: A step of adding the wallet failing cleared the press and said nothing.
 /// Owner: app

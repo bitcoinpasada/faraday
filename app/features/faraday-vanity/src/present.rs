@@ -4,7 +4,8 @@ use faraday_bip::vanity::{self, Kind};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow, Shown as Said, Style,
+    AddressModel, ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow,
+    Shown as Said, Style,
 };
 use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
@@ -249,10 +250,13 @@ impl Vanity {
                     false,
                 ));
             } else {
-                blocks.push(fact(
-                    Said::plain(""),
-                    Said::made(Text::of(f.address.as_str())),
-                    true,
+                // Whole, in groups of four, its row opening its code (`docs/QR.md` §7.1).
+                blocks.push(Block::Address(
+                    AddressModel {
+                        label: Said::plain(""),
+                        address: Said::made(Text::of(f.address.as_str())),
+                    },
+                    self.offered(view, Press::Code),
                 ));
             }
             match self.dial {

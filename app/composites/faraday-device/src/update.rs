@@ -522,7 +522,16 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Keys, Ask::Reveal(gate))),
         K::Sample(sample) => Route::Up(Out::Sample(sample)),
         K::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
+        K::Code(of, text) => code(of, text),
     }
+}
+
+/// A public value a page offers as a code: the QR sheet opens over the page with it
+/// (`docs/QR.md` §7.1).
+pub(crate) fn code(of: faraday_kernel::CodeOf, text: faraday_text::Text) -> Route<Msg, Out> {
+    Route::To(Msg::Scan(faraday_scan::Msg::Show(
+        faraday_scan::QrShow::public(of, text),
+    )))
 }
 
 /// What the wallets area asks of the composite, as the keys area's.
@@ -535,6 +544,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),
         W::Sample(sample) => Route::Up(Out::Sample(sample)),
         W::Go(tool) => go(tool),
+        W::Code(of, text) => code(of, text),
     }
 }
 

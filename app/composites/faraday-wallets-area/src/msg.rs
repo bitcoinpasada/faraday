@@ -115,6 +115,8 @@ pub enum Out {
     Sample(SampleAsk),
     /// A tool another area holds (Sign a message on a found address): the parent opens it.
     Go(Tool),
+    /// A public value to show as a code on the QR sheet: what it is, and its text.
+    Code(faraday_kernel::CodeOf, faraday_text::Text),
 }
 
 /// What a press on a child's page sends.

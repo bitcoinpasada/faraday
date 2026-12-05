@@ -3,7 +3,7 @@
 
 use faraday_bip::bitcoin::bip32::DerivationPath;
 use faraday_bip::keys::ScriptType;
-use faraday_kernel::{Show, View};
+use faraday_kernel::{CodeOf, Show, View};
 use faraday_keys::{Reveal, Revealed};
 use faraday_organisms::FieldEdit;
 use faraday_strings::Strings;
@@ -11,8 +11,8 @@ use faraday_text::Text;
 use faraday_text_field::State as Field;
 
 use super::shown::address_path;
-use super::state::{AccountOf, ListOf, MakeWhy, ReadOf, preset, script_of};
-use super::update::account_of;
+use super::state::{AccountOf, ListOf, MakeWhy, preset, script_of};
+use super::update::{account_of, read_of};
 use super::{ExplorePress, PRESETS, Tab};
 use crate::path::{DEPTHS, PAGE, PathError, account_of as account_of_path, implied_script};
 use crate::{Addresses, Script, State, Why};
@@ -59,6 +59,12 @@ pub enum Item<'s> {
         edit: FieldEdit,
         error: Option<Text>,
         press: ExplorePress,
+    },
+    /// A public value drawn whole by the address block, its row opening its code.
+    Address {
+        label: &'static str,
+        value: Text,
+        of: CodeOf,
     },
     Buttons(Vec<Btn>),
     Good(Text),
@@ -178,17 +184,7 @@ fn reading_facts(
     view: &View<'_>,
     coin: u32,
 ) {
-    let e = state.explore();
-    let keys = view.session.keys();
-    let key = e.key_of(keys);
-    let of = ReadOf {
-        key,
-        path: Text::of(&e.path_text(coin)),
-        script: e.script(),
-        network: keys.network(),
-        loaded: key.is_some_and(|fp| keys.position(fp).is_some()),
-    };
-    let Some(Some(r)) = e.reading().get(&of) else {
+    let Some(Some(r)) = state.explore().reading().get(&read_of(state, view, coin)) else {
         return;
     };
     items.push(Item::Fact {
@@ -196,21 +192,17 @@ fn reading_facts(
         value: Text::of(script_name(s, r.script)),
         mono: false,
     });
-    items.push(Item::Fact {
-        label: s.explore_address,
-        value: grouped(r.address.as_str()),
-        mono: true,
-    });
-    items.push(Item::Fact {
-        label: s.explore_public_key,
-        value: r.public_key.clone(),
-        mono: true,
-    });
-    items.push(Item::Fact {
-        label: s.explore_extended_key,
-        value: r.xpub.clone(),
-        mono: true,
-    });
+    for (label, value, of) in [
+        (s.explore_address, &r.address, CodeOf::Address),
+        (s.explore_public_key, &r.public_key, CodeOf::PublicKey),
+        (s.explore_extended_key, &r.xpub, CodeOf::ExtendedKey),
+    ] {
+        items.push(Item::Address {
+            label,
+            value: value.clone(),
+            of,
+        });
+    }
 }
 
 fn account_line(s: &Strings, of: &AccountOf) -> Text {

@@ -77,6 +77,8 @@ pub enum ExplorePress {
     PathBox(faraday_text_field::Press),
     /// The search's box: typing goes to it.
     QueryBox(faraday_text_field::Press),
+    /// The value at the path, shown as a code on the QR sheet.
+    Code(faraday_kernel::CodeOf),
 }
 
 #[cfg(test)]

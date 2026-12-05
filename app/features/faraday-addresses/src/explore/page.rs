@@ -3,11 +3,13 @@
 
 use faraday_organisms::content::{self, Block, Content};
 use faraday_organisms::{
-    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered, Shown, Style, Ui,
+    AddressModel, BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered,
+    Shown, Style, Ui,
 };
 use faraday_templates::menu_page::page_span;
 use faraday_templates::screen::page_room;
 
+use super::ExplorePress;
 use super::present::{Btn, ExploreModel, Item};
 use crate::{Addresses, Press};
 
@@ -67,6 +69,13 @@ impl Addresses {
                     error: error.as_ref().map(Shown::plain),
                     offered: Offered::Yes(Press::Explore(press.clone())),
                 })),
+                Item::Address { label, value, of } => blocks.push(Block::Address(
+                    AddressModel {
+                        label: Shown::plain(*label),
+                        address: Shown::plain(value),
+                    },
+                    Offered::Yes(Press::Explore(ExplorePress::Code(*of))),
+                )),
                 Item::Buttons(list) => {
                     if !list.is_empty() {
                         blocks.push(buttons(list));
