@@ -1,8 +1,8 @@
 # Images for each piece of hardware
 
 **Kind:** Spec
-**Status:** Specified (F185, F186), the PC's one build, the Pi's one build, the one Pi image for an HDMI screen and the 2.8-inch (its screen directories, overlays, boot script and kernel options) and the release's files and image list built
-**Open:** each screen tried on it (§9.11), a full release's size and staging time measured, the Starter's finder tried on a computer with a real release's images (§9.6), the website's choice; the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
+**Status:** Specified (F185, F186); on `main`, the PC's one build, the Pi's one build, the one Pi image for an HDMI screen and the 2.8-inch (its screen directories, overlays, boot script and kernel options) and the release's files and image list built
+**Open:** on next, the Pi's build and image recipes (`faraday-pi-bin`, `faraday-pi-image`) and the desktop and Starter builds that `build/builds.toml` marks built; each screen tried on it (§9.11), a full release's size and staging time measured, the Starter's finder tried on a computer with a real release's images (§9.6), the website's choice; the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
 
 A person picks their hardware, and gets the one signed image built for
 it: one for the PC stick, and one for the Pi that finds its screen at
@@ -700,7 +700,7 @@ with different boards:
 Nothing here is shared with any other project.
 
 
-The recipes and their outputs are in `docs/DEVELOPING.md` §4. The Pi is
+The recipes and their outputs are in `docs/DEVELOPING.md` ("The stick image"). The Pi is
 `pi3` and the panel `any` (`panels/any`, whose README gives the format of
 a screen's directory); the stick is `x86_64-uefi` and `efi-framebuffer`.
 The Pi's kernel, its patches and its options are in §2 and §3.5 and
@@ -1377,7 +1377,7 @@ daemon the build works but leaves root-owned files behind.
 and runs `build.sh` inside it, which merges the Buildroot fragments,
 configures the kernel, runs `check-kernel-config.sh` on the generated
 `.config` (§10.9) and only then builds. The first run and later runs:
-`docs/DEVELOPING.md` §4. To start a combination over, delete its directory
+`docs/DEVELOPING.md` ("The stick image"). To start a combination over, delete its directory
 under `out/pi/`.
 
 ### 10.21 Write it to a card or a stick

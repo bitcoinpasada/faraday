@@ -1,7 +1,7 @@
 # The Wallets tab
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The Wallets tab does every piece of cryptography and
 every format with `core/`'s library crates (`faraday-psbt`, `faraday-bip`), and
@@ -226,10 +226,13 @@ non-cryptographic and live in `faraday-core`:
   would be.
 - **Signed-amount memory**: the amounts each input stated are remembered
   against the unsigned transaction's hash. The same transaction stated
-  differently is refused with no override. The memory is kept in
-  `/run/faraday`, outside the app process, so it survives a lock; with
-  a vault open it is also sealed into that vault (on by default, a setting),
-  so it survives power-off. Decided 2026-10-04. What a vault remembers
+  differently is refused with no override, and so is a transaction
+  remembered that now states no amount for some input (a coordinator that
+  strips an amount on the second round gets no signature). The memory is
+  the vault owner's (`docs/spec/03-application.md` §7.7), carried across
+  a lock in the carry's `kept` (`docs/spec/02-port.md` §4.2); with a
+  vault open it is also sealed into that vault (on by default, a
+  setting), so it survives power-off. Decided 2026-10-04. What a vault remembers
   is read at its unlock and counts while the vault is open, for whichever
   wallet signs the transaction; it is not sealed into another vault or
   kept across a lock (the vault keeps it).
@@ -576,7 +579,10 @@ tested on its own; nothing is marked done that was not.
 `docs/BACKUP-FLOW.md` §17.21): a backup starts from The standard way
 only, on the board; Paper only, Paper and vault, and Paper, vault and
 watch-only software are offered nowhere, and vaults and the software
-are added on the board.* The flow opened on three presets, one tap
+are added on the board. Narrowed in turn by F279 (`docs/BACKUP-FLOW.md`
+§17.25): the read-only board offers three ready plans as buttons,
+**Paper only**, **Paper and a vault** and **Two vaults**; Paper, vault
+and watch-only software is still offered nowhere.* The flow opened on three presets, one tap
 each: **Paper only**, **Paper and vault**, **Paper, vault and watch-only
 software**. Each filled every card below; every answer stays changeable.
 The cards are shown one at a time by the flow container, each answer a
@@ -1177,7 +1183,9 @@ rule of its flow.
   plan opens on The standard way, on the board, with **Add watch-only
   software** and **Customize backup** (F53, `docs/BACKUP-FLOW.md`
   §17.21; the three presets Paper only, Paper and vault, and Paper,
-  vault and watch-only software are withdrawn). Before F53 the presets
+  vault and watch-only software are withdrawn; F279, §17.25, puts
+Paper only, Paper and a vault and Two vaults back as ready plans on the
+read-only board). Before F53 the presets
   filled the plan's questions, each a multi-choice
   list (DESIGN §4.2): where the seeds go, the places (how many, share or
   whole sheet, which keep the vault's stick, their names with a vault

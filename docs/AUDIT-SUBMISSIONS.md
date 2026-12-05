@@ -1,7 +1,7 @@
 # Audits: the request, the submission and the record
 
 **Kind:** Spec
-**Open:** the Audits page showing §10's outside reviews of Faraday's own specifications. On next also: the files it cites in main's `faraday-core` and `tools/` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
+**Open:** the Audits page showing §10's outside reviews of Faraday's own specifications. On next also: the files it cites in main's `faraday-core` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
 
 The process lives here; `SECURITY.md` and the issue form follow it, and
 the website's Audits page shows it.

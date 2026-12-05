@@ -1410,7 +1410,7 @@ refusals.
 The nonce check refuses a signature whose key used the same nonce over another message, in this
 session or one before it (F227; inventory `features/decode.md`, `spend-signing.md`,
 `settings-time.md`'s What is remembered). What it compares against is the nonce history: the
-entries each open vault holds in its nonce records (`main`'s `docs/VAULT.md` §7, record type 17,
+entries each open vault holds in its nonce records (`docs/VAULT.md` §7, record type 17,
 `faraday.nonces.{tx}`), and the entries noted here since, waiting for a seal.
 
 **Decision: the nonce history is the vault owner's, held in the vault composite's state
@@ -1492,7 +1492,7 @@ that vault's seal, as `main` wrote at each seal; for each vault so sealed that i
   is left as written, and the transaction is not written to this vault;
 - past 10,000 entries in the vault, its oldest transaction's record leaves first, the records
   put in by this seal kept; past the vault's ceiling, nonce records leave before signed amounts
-  (`main`'s `docs/VAULT.md` §5).
+  (`docs/VAULT.md` §5).
 
 A vault that gains a record is changed, and is sealed as any changed vault is. `seal_answers` and
 `lock_blocks` count a vault that `pending` would change as changed, so the Lock sheet and the
@@ -1604,8 +1604,8 @@ file); the retry rule above is the feature's.
 
 A transaction signed here is signed once with the amounts its inputs stated: a coordinator that
 shows one amount for an input to get a signature and another for the same transaction after it is
-the two-round attack (`main`'s `docs/WALLETS.md` §3.3). What `Sign` compares against is the signed
-amounts: the amounts each open vault holds in its signed-amount records (`main`'s `docs/VAULT.md`
+the two-round attack (`docs/WALLETS.md` §3.3). What `Sign` compares against is the signed
+amounts: the amounts each open vault holds in its signed-amount records (`docs/VAULT.md`
 §7, record type 10, `faraday.signed.{tx}`), and the amounts noted here since, waiting for a seal.
 `{tx}` is the SHA-256 of the unsigned transaction.
 
@@ -1671,7 +1671,7 @@ that vault's seal; for each vault so sealed that is neither read-only nor of rea
 - a transaction whose record in this vault does not read (an unreadable value under that title) is
   not written to this vault;
 - while the vault is past its ceiling by an exact count, the oldest nonce record leaves, and when
-  none is left the oldest signed-amount record (`main`'s `docs/VAULT.md` §5; the same trim as
+  none is left the oldest signed-amount record (`docs/VAULT.md` §5; the same trim as
   §7.5's).
 
 A vault that gains a record is changed, and is sealed as any changed vault is; `seal_answers` and

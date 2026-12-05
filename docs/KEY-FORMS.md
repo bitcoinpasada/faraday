@@ -1,7 +1,7 @@
 # Key forms: one registry of the forms a key comes in
 
 **Kind:** Spec
-**Open:** every list moved onto the registry; the ways-in component on the other openers of §4.2 (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways); the four copy-check camera purposes made one; what the xprv form shows of a master key before it loads (its depth, parent fingerprint, child number and fingerprint, §6.1). On next also: main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** every list moved onto the registry; the ways-in component on the other openers of §4.2 (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways); the four copy-check camera purposes made one; what the xprv form shows of a master key before it loads (its depth, parent fingerprint, child number and fingerprint, §6.1). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 A key comes into Faraday in one of a few forms: BIP-39 words, SLIP-39
 shares, codex32 strings, Seed XOR parts, a Krux code, and, by F300, an
@@ -70,7 +70,7 @@ has a master seed that Add a key does not.
 The table is read by `faraday-core`, and by two crates below it that do
 not depend on it: `faraday-plan` (copies, §5) and `faraday-keys` (what a
 form makes, for `Material`). It therefore lives in a small crate of its
-own under `faraday/`, `faraday-forms`, that depends only on
+own, `core/faraday-forms`, that depends only on
 `faraday-strings` (the names) and `faraday-text`. It holds the identifier
 and plain facts only: no secret, no parser, no reference to a type of
 `faraday-core`. `faraday-core`'s `forms` module keeps what types the
@@ -129,9 +129,9 @@ Add a key, a Krux code it opens on its passphrase sheet; `Kind::seed` is
 the first. Every scanner's seed branch reads `Kind::route` (built, with no
 change to what any scanner takes in that step). A key slot (Restore's, a new wallet's) takes a scanned codex32 or SLIP-39 share, opening that share's form with it in, and a Krux code read at a form's own Scan (codex32, SLIP-39, Seed XOR) opens its sheet: both built. A hex seed has no kind (§6.2).
 
-Not built, and each scanner's row in `docs/SCANNING.md` §4.3 changes with
-it: a master xprv shows the seed sheet with its fingerprint and no
-passphrase; anything else that is no form keeps its row of §4.2.
+A scanned master xprv never goes to the seed sheet: it loads on its own
+form, which has no passphrase step (§6.3); anything else that is no form
+keeps its row of §4.2.
 
 ### 3.4 Every list as a read of the table
 
@@ -207,12 +207,12 @@ A test for each opener checks what a person sees: that it offers every
 form it takes, up front or under Other forms, and nothing it does not
 take.
 
-`tools/lint-components.py` holds both: rule `form-list-outside` counts, in
-faraday-core outside `ways_in/` and `forms.rs`, an array or slice that lists
+`lint-layers` holds both (rule K9, `docs/spec/01-layers.md`): K9 b counts,
+outside the ways-in part and the forms registry, an array or slice that lists
 two or more forms by hand (an exhaustive `match` is the registry's own map and
-is not counted), and rule `way-in-outside` counts a row or button built with a
-way-in action (Type the words, Scan, a form, a word count) outside `ways_in/`.
-Their counts only fall.
+is not counted), and K9 c counts a row or button built with a way-in action
+(Type the words, Scan, a form, a word count) outside the ways-in organism and
+part. Their counts only fall.
 
 ## 5. Copies and their checks
 
@@ -261,7 +261,7 @@ the passphrase line, which is no form of the key, stays a copy of its own.
 - **Read** as BIP-32's seed, 16 to 64 bytes: an even count of 32 to 128
   hex digits, either case, spaces ignored. Anything else is refused with
   its length.
-- **Typed only, or scanned in its own form.** 64 hex digits are also a
+- **Typed only.** 64 hex digits are also a
   transaction id or a file's hash, and 32 or 64 may be BIP-39 entropy, so a
   hex seed has no scan kind and Scan never switches to it. It is read only
   where the person chose the hex seed form, and the form's name says it is

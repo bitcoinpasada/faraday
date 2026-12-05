@@ -218,7 +218,8 @@ samples compiled in (F126, §5.3).
   image beyond the one file named, nothing read from the environment.
   The writer checks the device again before it writes (§4.3) and never
   takes a path from anything but its arguments. (The BitLocker calls
-  that went through it as `--bitlocker <verb>` are removed by F33.)
+  that went through it as `--bitlocker <verb>` are removed by F33 and
+  brought back, in part, by F49, §6.2.)
 - On Windows, winit already brings in `windows-sys`; the Win32 calls
   the shell needs (disks, volumes, registry, shortcuts, elevation) go
   through it, and no other Windows crate is added.

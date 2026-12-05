@@ -1,7 +1,7 @@
 # Developing Faraday
 
 **Kind:** Spec
-**Open:** the check, the desktop app and the other images' recipes, which are added to `build/build.just` as they are ported.
+**Open:** the recipes of Faraday Demo, the Pi's image, the Starter and the tours, which are added to `build/build.just` as they are ported.
 
 How anyone builds, checks and tries Faraday. This file holds the stick image
 so far; the check, the desktop app and the other images are added as their
@@ -38,6 +38,26 @@ dev build claim another version; the default is the version of
 `roots/faraday-stick`. `docs/IMAGES.md` describes the image, its partitions,
 the boards and panels, and the build. `build/builds.toml` lists every build
 the repository makes.
+
+## The check
+
+```
+just                the whole check: check, clippy, fmt, deny, vet, test, test-i686 and lint
+just check          cargo check over the workspace, every target
+just clippy         clippy over the workspace, warnings as errors
+just fmt            rustfmt's check
+just deny           cargo deny
+just vet            cargo vet --locked (F71)
+just lint           every lint of tools/ over the whole workspace, then the lints' own tests
+just lint-tests     the lints' own tests, each rule refused on a fixture tree
+just lint-carried   the lints that do not pass on next yet
+just lint-migration the mapping of main's files (not in lint yet)
+just lint-release   before a release: the cross-check has run since the crypto last changed (F197)
+just lint-all       every lint of lint, each to the end
+just vet-refresh    online: fetch the imported audit sets and drop the exemptions they cover
+```
+
+GitHub Actions runs `just` on every push and pull request (F183).
 
 ## The tests
 

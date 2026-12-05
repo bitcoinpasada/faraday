@@ -1,8 +1,8 @@
 # Comparing two transactions, and the fee bump
 
 **Kind:** Spec
-**Status:** Built (F233, F270)
-**Open:** the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
+**Status:** Built on `main` (F233, F270)
+**Open:** on `next`, Compare and Check a signer are not ported: `faraday-decode` and `faraday-nonce-check` do not draw them (section 09 in `docs/spec/`, the Decode and nonce check rows), and the code this document cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is read on `main` at d89dde5de until they are (08 section 4.4)
 
 Two rules over two files. **The comparison** lists how two PSBTs or
 finished transactions differ, without judging them. The **fee bump**

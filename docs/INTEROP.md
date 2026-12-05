@@ -1,7 +1,7 @@
 # Interoperability with other wallets
 
 **Kind:** Spec
-**Status:** Tested; §2 lists what works; §5 is built except Electrum seed words
+**Status:** Tested on `main`; §2 lists what works there; §5 is built except Electrum seed words
 **Open:** Electrum seed words (§5, Electrum seed words) are not built; the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
 
 Faraday is a signer. Other wallets hand it a wallet description, a

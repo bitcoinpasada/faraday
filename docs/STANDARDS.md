@@ -1,7 +1,7 @@
 # Standards: what Faraday follows, how fully, and where it decides
 
 **Kind:** Spec
-**Open:** the files it cites in main's `faraday-core` and `tools/` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
+**Open:** the files it cites in main's `faraday-core` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
 
 For each wallet kind, key and backup method, signing and transfer
 format and tool: the standard it follows and that standard's status, how
@@ -386,7 +386,7 @@ Recorded in a decision:
 - A script of several keys is signed only for a registered wallet that holds a loaded key. (F135)
 - A miniscript or a taproot tree of one key is signed only through its registered wallet. (F141)
 - A SegWit v0 input with only a witness UTXO in a transaction of several inputs is refused, which BIP 174 allows. (F155)
-- The signed-amount memory refuses one transaction stated again with other amounts. (F155)
+- The signed-amount memory refuses one transaction stated again with other amounts, or stated again with no amount for an input. (F155)
 - NONE, SINGLE and non-standard sighashes are refused for signing; ALL with ANYONECANPAY is signed after a caution. (F136)
 - A WIF key is never loaded as a key or kept: it lives for one sweep. (F171)
 - A key comes from the PSBT's origin only, under the master key's fingerprint; a key whose derived public key differs from the one named, or that the script does not hold, is refused, and an origin under an account's fingerprint matches no key. (F155)
