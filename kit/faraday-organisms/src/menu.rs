@@ -9,7 +9,7 @@
 //! Drawn at rest: `Ui` has no frame time, so the popup's unroll from its top edge is not drawn.
 
 use faraday_atoms::region::Region;
-use faraday_atoms::{Anchor, Glyph, Icon, Offered, Plain, Pressed, Shown, Ui};
+use faraday_atoms::{Anchor, Close, Glyph, Icon, Offered, Plain, Pressed, Shown, Ui};
 use faraday_molecules::buttons::ButtonsModel;
 use faraday_tokens::dims::{
     DISABLED_CONTENT, FOCUS_RING, GAP, GAP_SMALL, GRID, ICON_GAP, ICON_GLYPH_BUTTON, LABEL_L,
@@ -57,6 +57,8 @@ pub struct MenuModel<'s, A> {
     pub cancel: ButtonsModel<'s, A>,
     /// The press taken on the page beside the menu.
     pub beside: Option<A>,
+    /// What Back and Escape do while it is open: the press that closes it (04 §12.6.5, V29).
+    pub close: Close<A>,
     /// Keys the scroll of what does not fit the popup.
     pub scroll: Anchor,
 }
@@ -291,6 +293,7 @@ pub fn draw_sheet<A: Pressed>(m: &MenuModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): 
     let held = sheet::Held {
         foot: &m.cancel,
         beside: m.beside.as_ref(),
+        close: &m.close,
         scroll: m.scroll,
     };
     sheet::framed_by(
@@ -337,6 +340,8 @@ pub fn draw<A: Pressed>(m: &MenuModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (f32, 
     }
     let max = (content - ph).max(0.0);
     let ph = ph.round();
+    // Open, it is the top layer: Back and Escape close it (04 §12.6.5, V29).
+    ui.close(m.close.clone());
     if ph <= 0.0 {
         return;
     }
@@ -396,6 +401,7 @@ mod tests {
             anchor: None,
             cancel: ButtonsModel::none(),
             beside: None,
+            close: Close::Held,
             scroll: Anchor {
                 scope: "menu",
                 n: 1,

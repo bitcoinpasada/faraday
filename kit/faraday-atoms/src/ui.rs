@@ -180,6 +180,8 @@ pub struct Ui<'f, A: Pressed> {
     pub cut: Vec<Rect>,
     /// The screen's back link and where in `hits` its own press is ([`Ui::back`]).
     pub(crate) back: Option<(A, usize)>,
+    /// The top layer's close, the last drawn ([`Ui::close`]).
+    pub(crate) close: Option<crate::frame_out::Close<A>>,
     pub(crate) press: PhantomData<fn(A)>,
     /// The kept frosts lent and the frosts and holds this frame gives back.
     pub(crate) keeps: crate::keeps::Keeps<'f, A>,
@@ -284,6 +286,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             answering: false,
             cut: Vec::new(),
             back: None,
+            close: None,
             press: PhantomData,
             keeps: crate::keeps::Keeps::new(&[], &[]),
             seen: None,
@@ -381,6 +384,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             sheets: self.sheets,
             step: self.step,
             back: self.back,
+            close: self.close,
             anchors: self.anchors,
             regions: self.regions,
             laid: self.laid,
@@ -497,6 +501,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             answering: false,
             cut: Vec::new(),
             back: None,
+            close: None,
             press: PhantomData,
             keeps: crate::keeps::Keeps::new(self.keeps.kept, self.keeps.rows),
             seen: self.seen,
@@ -525,6 +530,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             faded,
             cut,
             back,
+            close,
             keeps,
             refusal,
             ..
@@ -580,6 +586,18 @@ impl<'f, A: Pressed> Ui<'f, A> {
         if self.back.is_none() {
             self.back = back.map(|(a, i)| (lift(a), base + i));
         }
+        // The child drew over what was drawn before it: its close is the top layer's.
+        if let Some(close) = close {
+            self.close = Some(close.lifted(lift));
+        }
+    }
+
+    /// Records the close of the layer being drawn (04 §12.6.5, V29): the last drawn is the top
+    /// layer, so Back, Escape and the mouse's back button go to its close before the page. The
+    /// sheet, dialog and menu organisms record their models' own; a view that Back ends before
+    /// the page records its own.
+    pub fn close(&mut self, close: crate::frame_out::Close<A>) {
+        self.close = Some(close);
     }
 
     /// A place a later Reveal or glide names. Stable across frames.

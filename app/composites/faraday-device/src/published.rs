@@ -102,6 +102,7 @@ pub(crate) fn sheet<'s>(
                 foot: ButtonsModel::row(foot),
                 // The caution is answered, not put away.
                 beside: None,
+                close: faraday_organisms::Close::Held,
                 scroll: SCROLL,
             },
             want: 0.0,

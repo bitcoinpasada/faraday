@@ -2950,6 +2950,74 @@ fn a_refused_press_goes_with_back_escape_and_a_lock() {
     take_log();
 }
 
+thread_local! {
+    /// The way out the sheet of `draw_closing_sheet` records: none (no sheet), a press, or held.
+    static CLOSE: std::cell::Cell<Option<faraday_atoms::Close<bool>>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// A control on the page, and over it the sheet `CLOSE` asks for, recording its way out.
+fn draw_closing_sheet(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_two_buttons(view, ui);
+    if let Some(close) = CLOSE.get() {
+        ui.clear_hits();
+        ui.backdrop(SHEET);
+        ui.add_sheet(SHEET);
+        ui.layer += 1;
+        ui.hit(10.0, 400.0, 100.0, 60.0, Press(false));
+        ui.close(close.lifted(Press));
+    }
+}
+
+/// Invariant: Back, Escape and the mouse's back button over an open sheet send the sheet's close press and reach no root: the sheet goes and the page under it stays; a held sheet takes them and sends nothing; with no sheet up they are the root's back.
+/// Regression: Back over a sheet leaves the page behind it (each product's own back missed a sheet), or a held sheet such as a wipe in progress is closed by Back.
+/// Owner: runtime
+#[test]
+fn back_and_escape_close_the_top_sheet_first_and_a_held_one_takes_them() {
+    use port::event::{Input, Key};
+    let mut runtime = drawing(draw_closing_sheet);
+    let roots = || ROOT_INPUTS.with(std::cell::Cell::get);
+    for (n, input) in [Input::Back, Input::Key(Key::Escape)]
+        .into_iter()
+        .enumerate()
+    {
+        let now = 1_000 * (n as u64 + 1);
+        CLOSE.set(Some(faraday_atoms::Close::Press(false)));
+        at(&mut runtime, now);
+        take_log();
+        let before = roots();
+        runtime.event(Event::Input(input));
+        assert_eq!(presses(), 1, "{input:?} over a sheet presses its close");
+        assert_eq!(
+            roots(),
+            before,
+            "{input:?} over a sheet is not the root's back"
+        );
+
+        CLOSE.set(Some(faraday_atoms::Close::Held));
+        at(&mut runtime, now + 300);
+        take_log();
+        runtime.event(Event::Input(input));
+        assert_eq!(presses(), 0, "{input:?} over a held sheet sends nothing");
+        assert_eq!(
+            roots(),
+            before,
+            "{input:?} over a held sheet is not the root's back"
+        );
+
+        CLOSE.set(None);
+        at(&mut runtime, now + 600);
+        runtime.event(Event::Input(input));
+        assert_eq!(presses(), 0);
+        assert_eq!(
+            roots(),
+            before + 1,
+            "{input:?} with no sheet is the root's back"
+        );
+    }
+    take_log();
+}
+
 /// The page and its step at first; from the fifth second the flow is on another step; from the
 /// ninth, another page with a sheet over it; from the thirteenth, the same page with no sheet.
 fn draw_changing(view: &View<'_>, ui: &mut Ui<'_, Press>) {

@@ -315,6 +315,7 @@ fn sheet<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> SheetModel<
             ),
         ]),
         beside: Some(Press::NotNow),
+        close: faraday_organisms::Close::Press(Press::NotNow),
         scroll: SAMPLES_SHEET,
     }
 }

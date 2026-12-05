@@ -52,6 +52,7 @@ fn dialog<'s>(
             body: Content(blocks),
             foot: ButtonsModel::row(foot),
             beside: Some(Press::Files(FilesPress::Close)),
+            close: faraday_organisms::Close::Press(Press::Files(FilesPress::Close)),
             scroll: SCROLL,
         },
         want: 0.0,

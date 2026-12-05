@@ -24,8 +24,8 @@ pub mod ways_in;
 pub mod worksheet;
 
 pub use faraday_atoms::{
-    Drawn, Icon, Laid, Offered, Placement, PlainRef, Pressed, Shown, Style, Ui, btc, fp_text,
-    grouped, short, thousands,
+    Close, Drawn, Icon, Laid, Offered, Placement, PlainRef, Pressed, Shown, Style, Ui, btc,
+    fp_text, grouped, short, thousands,
 };
 
 pub use faraday_atoms::button::{ButtonModel, Look};

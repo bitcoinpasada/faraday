@@ -122,7 +122,8 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   the screen frame's to take over), and Back is not named after the step; Escape and the mouse's
   back and forward buttons go to the navigation's back and forward
   (`app/products/faraday-device-product/src/update.rs`, `back`), so they leave the page instead of
-  moving through its steps.
+  moving through its steps. Over Cancel's asking dialog, Back and Escape are its **Keep going**
+  (`FlowPress::CancelNot`): the dialog goes and the step stays (04 §12.6.5, V29).
 - **F103** (a choice that decides a step moves on by itself) stands: the flow's own
   message moves `at()`; the move is the fade.
 

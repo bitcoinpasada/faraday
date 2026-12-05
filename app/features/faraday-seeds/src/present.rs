@@ -53,6 +53,7 @@ fn dialog<'s>(
     blocks: Vec<Block<'s, Press>>,
     foot: Vec<ButtonModel<'s, Press>>,
     beside: Option<Press>,
+    close: faraday_organisms::Close<Press>,
 ) -> DialogModel<'s, Press> {
     DialogModel {
         sheet: SheetModel {
@@ -60,6 +61,7 @@ fn dialog<'s>(
             body: Content(blocks),
             foot: ButtonsModel::row(foot),
             beside,
+            close,
             scroll: SCROLL,
         },
         want: 0.0,
@@ -152,7 +154,12 @@ fn read<'s>(
         ));
         foot.push(on(EN.seed_read_use_without, Style::Filled, Press::Plain));
     }
-    dialog(blocks, foot, Some(Press::Cancel))
+    dialog(
+        blocks,
+        foot,
+        Some(Press::Cancel),
+        faraday_organisms::Close::Press(Press::Cancel),
+    )
 }
 
 /// The Sweep sheet: with no key read, the field; with one, the key's addresses; Scan until a PSBT is read; with a PSBT, its review and the hold; once signed, what was signed and Show as QR.
@@ -328,7 +335,12 @@ fn sweep<'s>(
     if let Some(p) = s.problem() {
         blocks.push(lost(line_text(p.words(show))));
     }
-    dialog(blocks, foot, None)
+    dialog(
+        blocks,
+        foot,
+        None,
+        faraday_organisms::Close::Press(Press::SweepDone),
+    )
 }
 
 impl Present for Seeds {

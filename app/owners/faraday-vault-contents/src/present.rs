@@ -97,7 +97,7 @@ impl Present for VaultContents {
                 Style::Text,
                 Press::Back,
             )]));
-            return Model(Content(blocks));
+            return Model(Content(blocks), None);
         };
         let p = &state.place;
         if p.each.len() > 1 {
@@ -121,7 +121,7 @@ impl Present for VaultContents {
         blocks.push(Block::Heading(Shown::made(vault_name(state, view, id))));
         if let Some(form) = state.forms.form.as_ref().filter(|f| f.vault == id) {
             form_page::page(state, view, form, s, &mut blocks);
-            return Model(Content(blocks));
+            return Model(Content(blocks), None);
         }
         head(state, view, id, s, &mut blocks);
         match p.item {
@@ -135,7 +135,11 @@ impl Present for VaultContents {
             Style::Text,
             Press::Back,
         )]));
-        Model(Content(blocks))
+        // The list's search is open while typing goes to it or it holds words.
+        let open = p.item.is_none()
+            && kinds::searchable(p.category)
+            && (p.typing || !p.query.as_str().is_empty());
+        Model(Content(blocks), open.then_some(Press::SearchAway))
     }
 }
 

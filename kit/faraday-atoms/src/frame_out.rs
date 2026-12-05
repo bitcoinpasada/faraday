@@ -23,6 +23,10 @@ pub struct FrameOut<R: Pressed> {
     pub step: Option<Anchor>,
     /// The screen's back link and the index in `hits` of its own press: the mouse's back button.
     pub back: Option<(R, usize)>,
+    /// What Back, Escape and the mouse's back button do over the top layer drawn: a sheet's,
+    /// dialog's, menu's or view's close (04 §12.6.5, V29). None: no layer is up, and they go to
+    /// the root.
+    pub close: Option<Close<R>>,
     /// The anchors the frame drew, each with its rectangle.
     pub anchors: Vec<(Anchor, Rect)>,
     /// Id, view, extent: what a wheel or a finger moves.
@@ -68,6 +72,28 @@ pub struct FrameOut<R: Pressed> {
     pub pace: Pace,
     /// Only when the record is on (04 §9, V21).
     pub ink: Option<Ink>,
+}
+
+/// What Back and Escape do over a layer (04 §12.6.5, V29): every sheet, dialog, menu and view
+/// that Back ends before the page gives one to its model.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Close<A> {
+    /// The layer's own close: the press of its way out (Cancel, Close, Keep going).
+    Press(A),
+    /// Back and Escape do nothing while the layer is up: a sheet that stays until it is answered
+    /// (the New input sheet, F202).
+    Held,
+}
+
+impl<A> Close<A> {
+    /// The same close with its press lifted into the parent's.
+    #[must_use]
+    pub fn lifted<B>(self, lift: impl FnOnce(A) -> B) -> Close<B> {
+        match self {
+            Close::Press(a) => Close::Press(lift(a)),
+            Close::Held => Close::Held,
+        }
+    }
 }
 
 /// A layout answer, never a coordinate (04 §7.3).

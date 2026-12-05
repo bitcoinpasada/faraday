@@ -1158,7 +1158,7 @@ is built and finds none on a screen the walk does not reach.
 | A field's refusal | the content organism: `FieldModel::error`, `Block::Refused` | the refusal of the value | only these draw in the error role; `Block::Heading` takes no role | no |
 | Notes and the stick's toasts | the runtime's queue, the product frame, the screen template's snackbar | `Fx::Note` | §10; V8 | the queue; not the frame's part |
 | A press not wired or a feature not built (§12.6.4) | the composite that routes the out; the catalog | nothing: the control is left out | `lint-layers` refuses `Route::Drop` of an out a press makes; `kernel::wired` gates `present`, `draw` and `go` | no |
-| Back and Escape over a sheet (§12.6.5) | the sheet organism and the screen template; the runtime | each sheet's and view's `close` | a sheet model has no constructor without `close` | the frame's sheets only |
+| Back and Escape over a sheet (§12.6.5) | the sheet organism and the screen template; the runtime | each sheet's and view's `close` | a sheet model has no constructor without `close` | yes, but Settings' open section on a compact window (its compact list is not built, MENU-PAGE) |
 | The scroll of a page | the template that draws the page: flow, menu page, pane, screen | the page is a flow or a menu page (the plain pages become flows, FLOW-CONTAINER §8) | K8; `lint-layers` refuses `content::draw` in a page box a template did not give | no |
 | The field typing goes to, and the keys (§12.6.7) | the runtime's focus, the field atom, the root | `FieldModel::keys` | `lint-layers` refuses a match on `Key` in an app crate but the root's frame keys and the field parts | no |
 | The on-screen keyboard (§12.6.7) | the screen template | the field's keyboard kind | the keyboard organism is drawn by the screen template alone (`lint-layers`) | the drawing; not when it rises |
@@ -1321,6 +1321,16 @@ everywhere, a flow's Cancel dialog included.
   `FrameOut::close`; the runtime sends Back, Escape and the mouse's back button as that press when
   it is set, and to `Root::input` (06 §4.3) only when it is not. Held by the models' constructors
   and the screens check (07 §5.3), which sees a sheet go at Back while the page stays.
+- **Built.** `SheetModel`, `MenuModel`, the board's and the guide's sheets carry `close`, a
+  `Close`: `Press(p)`, the way out Back presses, or `Held`, a sheet that stays until it is
+  answered, which takes Back and Escape and does nothing (the New input sheet, F202; a wipe in
+  progress; the published caution). The sheet and menu organisms record it through `Ui::close`
+  and the last layer drawn wins, so the top one's is `FrameOut::close`. The runtime sends Back,
+  Escape and the mouse's back button as that press, takes them for a held layer, and gives them to
+  `Root::input` only when no layer recorded one; a refusal kept goes with them as before (§12.6.2).
+  A search view (the codes' and a vault's list of items) records its close through the menu page
+  template's `search_view`, on a compact window only. The products' own back stays for a page
+  with no layer up.
 
 #### 12.6.6 Loss, Left and reveals
 

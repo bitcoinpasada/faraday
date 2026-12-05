@@ -85,6 +85,7 @@ fn dialog<'s>(
     foot: Vec<ButtonModel<'s, Press>>,
     scroll: faraday_port::values::Anchor,
     beside: Option<Press>,
+    close: faraday_organisms::Close<Press>,
 ) -> DialogModel<'s, Press> {
     DialogModel {
         sheet: SheetModel {
@@ -92,6 +93,7 @@ fn dialog<'s>(
             body: Content(blocks),
             foot: ButtonsModel::row(foot),
             beside,
+            close,
             scroll,
         },
         want: 0.0,
@@ -162,7 +164,13 @@ impl Devices {
         }
         let beside = waiting.then_some(Press::Cancel);
         Model {
-            sheet: Some(dialog(blocks, foot, scroll(0), beside)),
+            sheet: Some(dialog(
+                blocks,
+                foot,
+                scroll(0),
+                beside,
+                faraday_organisms::Close::Press(Press::Cancel),
+            )),
         }
     }
 
@@ -227,7 +235,13 @@ impl Devices {
             }
         }
         Model {
-            sheet: Some(dialog(blocks, foot, scroll(1), None)),
+            sheet: Some(dialog(
+                blocks,
+                foot,
+                scroll(1),
+                None,
+                faraday_organisms::Close::Held,
+            )),
         }
     }
 }

@@ -397,6 +397,7 @@ impl Present for GuideSheet {
                 contents: contents_button,
                 done,
                 beside: (!room.held && !pane).then_some(Press::Close),
+                close: faraday_organisms::Close::Press(Press::Close),
                 scroll: SCROLL,
                 target: Some(TARGET),
             }),

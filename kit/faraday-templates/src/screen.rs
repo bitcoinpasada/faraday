@@ -411,6 +411,7 @@ pub fn draw<'s, R: Pressed, O>(
                 icon: None,
             }]),
             beside: Some(more.close.clone()),
+            close: faraday_atoms::Close::Press(more.close.clone()),
             scroll: MENU_SCROLL,
         };
         ui.ox = ox;

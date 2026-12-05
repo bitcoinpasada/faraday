@@ -30,6 +30,7 @@ impl<A: Pressed> Ui<'_, A> {
             self.caret_foot,
             self.fab_at,
             self.back.clone(),
+            self.close.clone(),
         );
         let refusal = self.refusal.clone();
         self.c.push_clip(Rect::new(0, 0, 0, 0));
@@ -51,6 +52,7 @@ impl<A: Pressed> Ui<'_, A> {
             self.caret_foot,
             self.fab_at,
             self.back,
+            self.close,
         ) = kept;
         self.refusal = refusal;
         out

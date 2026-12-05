@@ -208,6 +208,7 @@ fn sheet<'s>(state: &'s BoardState) -> Option<SheetModel<'s, Act>> {
                 look: Look::Secondary,
                 press: act(BoardPress::MenuClose),
             }],
+            close: act(BoardPress::MenuClose),
         });
     }
     if let Some(s) = &state.sees {
@@ -227,6 +228,7 @@ fn sheet<'s>(state: &'s BoardState) -> Option<SheetModel<'s, Act>> {
                     press: act(BoardPress::SeesUndo),
                 },
             ],
+            close: act(BoardPress::SeesKeep),
         });
     }
     if let Some((line, off)) = &state.partials {
@@ -247,6 +249,7 @@ fn sheet<'s>(state: &'s BoardState) -> Option<SheetModel<'s, Act>> {
             line: Shown::plain(line),
             rows: Vec::new(),
             buttons,
+            close: act(BoardPress::PartialsKeep),
         });
     }
     None

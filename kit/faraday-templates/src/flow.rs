@@ -680,6 +680,7 @@ mod tests {
                 ))]),
                 foot: ButtonsModel::row(vec![button("Keep going", Style::Text, 9)]),
                 beside: None,
+                close: faraday_atoms::Close::Press(P(9)),
                 scroll: Anchor {
                     scope: "test dialog",
                     n: 1,

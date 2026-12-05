@@ -398,7 +398,10 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 state.place.typing = true;
             }
         }
-        Press::SearchClear => {
+        away @ (Press::SearchClear | Press::SearchAway) => {
+            if away == Press::SearchAway {
+                state.place.typing = false;
+            }
             state.place.query.clear();
             state.place.item = None;
             state.hide_secrets();

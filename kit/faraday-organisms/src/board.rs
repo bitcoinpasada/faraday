@@ -182,6 +182,8 @@ pub struct SheetModel<'s, A> {
     pub rows: Vec<SheetRow<'s, A>>,
     /// The buttons at the foot of the sheet.
     pub buttons: Vec<ButtonRow<'s, A>>,
+    /// What Back and Escape do while it is open: the press of its way out (04 §12.6.5, V29).
+    pub close: A,
 }
 
 /// The model. Its fields are those of `main`'s component, ported (09 §3.4).
@@ -576,6 +578,8 @@ fn sheet<A: Pressed>(m: &SheetModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32,
         }
     }
     buttons(&m.buttons, ui, (x + PAD, cy, w - PAD * 2.0));
+    // Open over the board, it is what Back and Escape close (04 §12.6.5, V29).
+    ui.close(faraday_atoms::Close::Press(m.close.clone()));
     h
 }
 
@@ -724,6 +728,7 @@ mod tests {
                     press: P(2),
                 },
             ],
+            close: P(1),
         });
         let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
         draw(&m, &mut ui, (16.0, 16.0, 448.0));

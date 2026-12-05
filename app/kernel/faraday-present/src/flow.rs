@@ -308,6 +308,7 @@ where
                     ),
                 ]),
                 beside: Some(FlowPress::CancelNot),
+                close: faraday_organisms::Close::Press(FlowPress::CancelNot),
                 scroll: Anchor {
                     scope: "flow asking",
                     n: 0,

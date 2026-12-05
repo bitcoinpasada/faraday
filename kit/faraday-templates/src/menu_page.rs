@@ -836,6 +836,16 @@ pub fn draw_content<A: Pressed>(body: &Content<'_, A>, ui: &mut Ui<'_, A>, scrol
     ui.region_close(open, used + MARGIN_WIDE - h);
 }
 
+/// A search view open over a page of content (04 §12.6.5, V29): on a compact window it is
+/// Material's search view, which Back and Escape put away before the page is left, so its `close`
+/// is recorded as the frame's way out; on a wide one the search is a bar in the page and Back is
+/// the page's. A sheet drawn over the page records its own close after this one.
+pub fn search_view<A: Pressed>(ui: &mut Ui<'_, A>, close: Option<A>) {
+    if let Some(press) = close.filter(|_| ui.compact) {
+        ui.close(faraday_atoms::Close::Press(press));
+    }
+}
+
 /// Draws the page in the room the screen template left it: Home's lead and the search row of the
 /// small panel (standing still above the sections where the page says so or the window has room
 /// for about three rows under it, else scrolling with them), then the sections or a typed

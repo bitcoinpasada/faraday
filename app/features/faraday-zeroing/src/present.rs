@@ -141,6 +141,7 @@ fn dialog<'s>(
     foot: Vec<ButtonModel<'s, Press>>,
     scroll: faraday_port::values::Anchor,
     beside: Option<Press>,
+    close: faraday_organisms::Close<Press>,
 ) -> DialogModel<'s, Press> {
     DialogModel {
         sheet: SheetModel {
@@ -148,6 +149,7 @@ fn dialog<'s>(
             body: Content(body),
             foot: ButtonsModel::row(foot),
             beside,
+            close,
             scroll,
         },
         want: 0.0,
@@ -336,7 +338,13 @@ fn delete_sheet<'s>(
         ));
     }
     foot.push(cancel);
-    dialog(blocks, foot, scroll(0), Some(Press::Cancel))
+    dialog(
+        blocks,
+        foot,
+        scroll(0),
+        Some(Press::Cancel),
+        faraday_organisms::Close::Press(Press::Cancel),
+    )
 }
 
 /// The sheet while zeroing: how far, how long left, and Stop. An outside press does not close it.
@@ -410,5 +418,11 @@ fn zeroing_sheet<'s>(
             false,
         )
     };
-    dialog(blocks, vec![stop], scroll(1), None)
+    dialog(
+        blocks,
+        vec![stop],
+        scroll(1),
+        None,
+        faraday_organisms::Close::Held,
+    )
 }

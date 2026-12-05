@@ -140,6 +140,7 @@ fn backups<'s>(
                 icon: None,
             }]),
             beside: Some(Press::Cancel),
+            close: faraday_organisms::Close::Press(Press::Cancel),
             scroll: BACKUPS,
         },
         want: 0.0,

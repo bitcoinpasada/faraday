@@ -8,7 +8,7 @@
 
 use faraday_atoms::button::{self, ButtonModel};
 use faraday_atoms::region::Region;
-use faraday_atoms::{Anchor, Glyph, Pressed, Shown, Ui};
+use faraday_atoms::{Anchor, Close, Glyph, Offered, Pressed, Shown, Ui};
 use faraday_molecules::buttons::{self, ButtonsModel};
 use faraday_molecules::status;
 use faraday_tokens::dims::{
@@ -66,6 +66,9 @@ pub struct SheetModel<'s, A> {
     pub foot: ButtonsModel<'s, A>,
     /// The press taken on the page beside the sheet.
     pub beside: Option<A>,
+    /// What Back and Escape do while it is the top layer: the press of its way out, or held
+    /// (04 §12.6.5, V29).
+    pub close: Close<A>,
     /// Keys the scroll of what is above the foot.
     pub scroll: Anchor,
 }
@@ -174,6 +177,7 @@ fn framed<A: Pressed>(
     let held = Held {
         foot: &m.foot,
         beside: m.beside.as_ref(),
+        close: &m.close,
         scroll: m.scroll,
     };
     framed_by(&body, &held, ui, place, frame, how);
@@ -182,11 +186,12 @@ fn framed<A: Pressed>(
 /// What draws a sheet's body from (x, y, w): its height.
 pub(crate) type Body<'a, A> = dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32 + 'a;
 
-/// What a sheet keeps outside its body: the buttons at its foot, the press beside it and the
-/// scroll's key.
+/// What a sheet keeps outside its body: the buttons at its foot, the press beside it, its close
+/// and the scroll's key.
 pub(crate) struct Held<'a, 's, A> {
     pub foot: &'a ButtonsModel<'s, A>,
     pub beside: Option<&'a A>,
+    pub close: &'a Close<A>,
     pub scroll: Anchor,
 }
 
@@ -279,6 +284,8 @@ pub(crate) fn framed_by<A: Pressed>(
             buttons::draw_as(held.foot, end, ui, (ix, fy, iw));
         }
     }
+    // Drawn last of what is under it: Back and Escape are its close (04 §12.6.5, V29).
+    ui.close(held.close.clone());
 }
 
 /// Draws the side sheet docked against `right`, from `top` down `h`, `w` wide. Its header holds
@@ -310,6 +317,12 @@ pub fn side_sheet<A: Pressed>(
     );
     let body_top = top + pad + th.max(touch - pad / 2.0);
     side_body(m, ui, (sx, body_top, w, top + h - body_top));
+    // Its Close is what Back and Escape do while it is up (04 §12.6.5, V29); a Close not offered
+    // holds them.
+    ui.close(match &m.close.offered {
+        Offered::Yes(press) | Offered::Refused(press, _) => Close::Press(press.clone()),
+        Offered::No => Close::Held,
+    });
 }
 
 /// A side sheet's body in the box (x, y, w, h): what the content draws, scrolled where it is
@@ -402,6 +415,7 @@ pub fn kv_sheet<'s, A: Pressed>(
     sub: Option<Shown<'s>>,
     rows: Vec<(Shown<'s>, Shown<'s>)>,
     foot: ButtonsModel<'s, A>,
+    close: Close<A>,
     scroll: Anchor,
 ) -> DialogModel<'s, A> {
     use crate::content::Block;
@@ -425,6 +439,7 @@ pub fn kv_sheet<'s, A: Pressed>(
             body: Content(blocks),
             foot,
             beside: None,
+            close,
             scroll,
         },
         want: DIALOG_MAX,
@@ -473,6 +488,7 @@ mod tests {
                 body: Content(blocks),
                 foot: ButtonsModel::row(vec![button("Cancel", Style::Text, 1)]),
                 beside: None,
+                close: Close::Press(P(1)),
                 scroll: SCROLL,
             },
             want: 360.0,

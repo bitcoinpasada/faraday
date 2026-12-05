@@ -1161,11 +1161,32 @@ impl<R: Root> Runtime<R> {
         self.frame.want();
     }
 
-    /// Input the last frame did not take is `Root::input`'s.
+    /// Input the last frame did not take is `Root::input`'s. Back and Escape go first to the top
+    /// layer's way out, the close press its sheet, dialog or menu recorded (04 §12.6.5, V29): the
+    /// layer closes and the page under it stays. A layer that is held (`Close::Held`) takes them
+    /// and does nothing; with no layer up they are the root's back.
     fn root_input(&mut self, input: &Input) {
-        // Back and Escape become the root's back: a refusal kept goes with them (04 §12.6.2).
-        if matches!(input, Input::Back | Input::Key(Key::Escape)) && self.notes.clear_refused() {
-            self.frame.want();
+        if matches!(input, Input::Back | Input::Key(Key::Escape)) {
+            let close = self.frame.out.as_ref().and_then(|out| out.close.clone());
+            match close {
+                // `pressed` lets a refusal kept go (04 §12.6.2).
+                Some(faraday_atoms::Close::Press(press)) => {
+                    self.pressed(press);
+                    return;
+                }
+                Some(faraday_atoms::Close::Held) => {
+                    if self.notes.clear_refused() {
+                        self.frame.want();
+                    }
+                    return;
+                }
+                // Back and Escape become the root's back: a refusal kept goes with them.
+                None => {
+                    if self.notes.clear_refused() {
+                        self.frame.want();
+                    }
+                }
+            }
         }
         self.root_takes(input);
     }

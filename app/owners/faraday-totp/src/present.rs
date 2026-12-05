@@ -204,6 +204,7 @@ impl Present for Totp {
             Style::Text,
             Press::Back,
         )]));
-        Model(Content(blocks))
+        let open = state.place.typing || !state.place.query.as_str().is_empty();
+        Model(Content(blocks), open.then_some(Press::SearchAway))
     }
 }

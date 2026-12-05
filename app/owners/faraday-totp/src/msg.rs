@@ -53,6 +53,9 @@ pub enum Press {
     Search,
     /// The search box emptied.
     SearchClear,
+    /// The search view put away, by Back or Escape over it on a compact window (04 §12.6.5): the
+    /// box is emptied and typing leaves it.
+    SearchAway,
     /// Set the time, the top row's button.
     SetTime,
     /// Add an entry.

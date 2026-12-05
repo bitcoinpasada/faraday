@@ -83,6 +83,9 @@ pub struct GuideSheetModel<'s, A> {
     pub done: Option<ButtonModel<'s, A>>,
     /// The press taken on the page beside the sheet.
     pub beside: Option<A>,
+    /// What Back and Escape do while it is up as a sheet: the press that closes it (04
+    /// §12.6.5, V29).
+    pub close: faraday_atoms::Close<A>,
     /// Keys the text region's scroll.
     pub scroll: Anchor,
     /// Where the section the guide is to scroll to is registered, when the page has one.
@@ -214,6 +217,8 @@ pub fn draw_sheet<A: Pressed>(m: &GuideSheetModel<'_, A>, ui: &mut Ui<'_, A>, (w
         },
     };
     draw_body(m, ui, (x, y, sw, sh), &look);
+    // Up as a sheet, it is the top layer: Back and Escape close it (04 §12.6.5, V29).
+    ui.close(m.close.clone());
 }
 
 /// How the body sits in its box: the sheet's and the pane's differ in these and in nothing else.
@@ -561,6 +566,7 @@ mod tests {
             contents: Some(button("Contents", Style::Text, 3)),
             done: (!held).then(|| button("Done", Style::Outlined, 4)),
             beside: None,
+            close: faraday_atoms::Close::Press(P(4)),
             scroll: SCROLL,
             target,
         }

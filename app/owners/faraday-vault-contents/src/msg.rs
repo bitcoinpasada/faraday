@@ -183,6 +183,9 @@ pub enum Press {
     Search,
     /// The search box emptied.
     SearchClear,
+    /// The search view put away, by Back or Escape over it on a compact window (04 §12.6.5): the
+    /// box is emptied and typing leaves it.
+    SearchAway,
     /// Leave the contents page.
     Back,
     /// The Load sheet: tick or untick a wallet's card or a key of the Keys card, by its record.

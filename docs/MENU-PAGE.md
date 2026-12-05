@@ -134,6 +134,14 @@ organism, `SEARCH_BAR_H`), 48 dp tall:
   `KeyFn`) once it is focused, and before it is, by the root's fallback on
   a menu page. The Pi's Home has none (its head, lead, places and Scan are
   all there is).
+- **Back over a search view.** A page of plain content with a search box
+  of its own (the codes, a vault's list of items) is Material's search
+  view on a compact window while its box takes the typing or holds words:
+  Back and Escape put it away, emptying the box (`SearchAway`), before they
+  leave the page. The page gives the press and the template records it
+  (`menu_page::search_view`, 04 §12.6.5, V29); on a wide window Back is
+  the page's. Settings' open section on a compact window, which Back would
+  also close, waits for Settings' compact list.
 - **It stays still while the page scrolls under it** where the window
   leaves room under it for about three rows (`menu_page::home_pinned`:
   what stands above, the bar and `HOME_RESULTS_ROWS` rows of `TILE_H`), or
