@@ -16,6 +16,8 @@ pub enum Msg {
     Away(FrameSheet),
     /// A page is shown (06 §4.3), from a destination or a child's `Out::Open`.
     Open(Page),
+    /// A page stood side by side: the navigation holds every page after it so until Home.
+    StoodBeside,
 }
 
 impl From<AppPress> for Msg {

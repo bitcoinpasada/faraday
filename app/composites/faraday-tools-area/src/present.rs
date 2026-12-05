@@ -4,7 +4,7 @@ use faraday_lightning::Lightning;
 use faraday_organisms::{Offered, Shown};
 use faraday_ots_check::OtsCheck;
 use faraday_port::values::Anchor;
-use faraday_present::{Present, offer};
+use faraday_present::{Present, SessionPress, offer};
 use faraday_templates::menu_page::{Body as Sections, Face, Mark, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
@@ -92,13 +92,15 @@ impl Tools {
                 Panes {
                     left: Left::Session(Mode::Page),
                     tile: Tile::Fill,
-                    // The stacked arm is not built.
-                    stacks: false,
+                    // Under This session's card where it fits, until a page has stood side
+                    // by side since Home (the frame's `stand_apart`).
+                    stacks: true,
                     narrow: Narrow::OneColumn,
                     tile_scroll: TILE_SCROLL,
                 },
             )
-            .with_search(None),
+            .with_search(None)
+            .with_on_placed((SCROLL, |l| Press::Session(SessionPress::Placed(l)))),
         }
     }
 }

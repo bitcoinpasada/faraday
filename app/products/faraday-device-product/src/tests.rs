@@ -4585,3 +4585,70 @@ fn the_frame_carries_the_line_of_a_vault_being_made() {
     let signing = TestView::device().with_running(JobKind("session.sign"));
     assert!(busy(signing).is_none());
 }
+
+/// Where the first tile of Tools' or Check's menu stands, from the left of the window: further
+/// right beside This session than under its card.
+fn first_tile_x(run: &Run) -> i32 {
+    run.runtime
+        .hits()
+        .iter()
+        .filter(|h| {
+            matches!(
+                h.press,
+                Press::App(AppPress::Device(
+                    faraday_device::Press::Tools(faraday_tools_area::Press::Catalog(_))
+                        | faraday_device::Press::Checks(faraday_checks_area::Press::Check(_))
+                ))
+            )
+        })
+        .map(|h| h.rect.x)
+        .min()
+        .expect("a tile of the menu is drawn")
+}
+
+/// Invariant: On a wide window where Check's tile fits under This session's card and Tools' does not, Check stacks after Home; once Tools has stood side by side, Check stands side by side too until Home is shown, and Tools reports so again each time it is opened after Home.
+/// Regression: The pages never stack, or each page stacks wherever it fits so the pane and the tile jump between pages, or the hold is lost when Tools is opened a second time after Home because its report is not sent again.
+/// Owner: app
+#[test]
+fn side_by_side_holds_from_tools_to_check_until_home() {
+    let check = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Checks(
+        faraday_checks_area::Page::Check,
+    ))));
+    let mut run = Run::start_at(1600, 1100, 96);
+    run.touch(&check);
+    run.rest();
+    let stacked = first_tile_x(&run);
+    home(&mut run);
+    open_tools(&mut run);
+    run.rest();
+    let beside = first_tile_x(&run);
+    assert!(beside > stacked, "Tools stacks where it does not fit");
+    run.touch(&check);
+    run.rest();
+    assert_eq!(
+        first_tile_x(&run),
+        beside,
+        "Check stacks after Tools stood beside"
+    );
+    home(&mut run);
+    run.touch(&check);
+    run.rest();
+    assert_eq!(
+        first_tile_x(&run),
+        stacked,
+        "Check stands beside after Home"
+    );
+    // Tools again after Home reports where it stood afresh.
+    for _ in 0..2 {
+        home(&mut run);
+        open_tools(&mut run);
+        run.rest();
+    }
+    run.touch(&check);
+    run.rest();
+    assert_eq!(
+        first_tile_x(&run),
+        beside,
+        "the second Tools after Home was not held"
+    );
+}

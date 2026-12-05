@@ -80,6 +80,7 @@ impl Feature for Device {
                 }
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+            Msg::StoodBeside => Effects::none().out(Out::StoodBeside),
             Msg::Published(press) => crate::published::update(press, &cx.view),
             Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
             // A key goes to the area that owns the shown page. Home, Signing, Files and Checks

@@ -15,8 +15,8 @@ pub use faraday_organisms::session_pane::Mode;
 use faraday_organisms::session_pane::{self, SessionPaneModel};
 use faraday_tokens::dims::{
     CHOICES_PANE_MAX, CHOICES_PANE_MIN, CHOICES_PANE_SHARE, COLUMN_MAX, FLOW_CARD_MIN, LIST_PANE,
-    MARGIN_WIDE, MENU_TILE_WIDE_MAX, PAD, PAGE_INSET, READING_MENU_W, READING_VISIT_W, SHAPE_L,
-    SHAPE_M, SPACER, SUPPORT_PANE, SUPPORT_PANE_TOP, TOUCH, VISIT_GAP,
+    MARGIN_WIDE, MENU_TILE_MAX, PAD, PAGE_INSET, READING_MENU_W, READING_VISIT_W, SHAPE_L, SHAPE_M,
+    SPACER, SUPPORT_PANE, SUPPORT_PANE_TOP, TOUCH, VISIT_GAP,
 };
 use faraday_tokens::elevation::{ELEVATION_FAB, ELEVATION_SHEET};
 use faraday_tokens::motion::MOTION_MEDIUM2;
@@ -30,8 +30,9 @@ use crate::screen::page_room;
 pub enum Tile {
     /// A step card: up to `COLUMN_MAX`.
     Card,
-    /// The room, where it holds two columns or more, up to `MENU_TILE_WIDE_MAX`; a card's place
-    /// where it holds one. The room it is given is the one Guide's pane leaves.
+    /// The room right of the session pane at a flow pair's place, where it holds two columns or
+    /// more, up to `MENU_TILE_MAX`; a card's place where it holds one. Beside Guide's pane it
+    /// ends a `SPACER` left of that pane.
     Fill,
     /// A detail beside a list pane: the pane at the room's left margin, the detail from its gap
     /// to the right margin; `None` where the room does not hold both, then the detail stands
@@ -238,23 +239,33 @@ pub fn pair_by(room: f32, guide: bool) -> Option<Place> {
     })
 }
 
-/// The pair whose tile fills the room in two columns or more: the pane at the room's left page
-/// margin, one gap, the tile to the right page margin and no wider than `MENU_TILE_WIDE_MAX`.
-/// `None` where the room holds one column.
-pub fn fill(room: f32) -> Option<Place> {
-    let tile = (room - 2.0 * MARGIN_WIDE - LIST_PANE - SPACER).min(MENU_TILE_WIDE_MAX);
-    if grid(tile - 2.0 * PAD, usize::MAX).columns() < 2 {
-        return None;
-    }
-    let unit = LIST_PANE + SPACER + tile;
-    let pane_x = ((room - unit) / 2.0).max(MARGIN_WIDE);
-    Some(Place {
-        card_x: pane_x + LIST_PANE + SPACER,
+/// The pair whose tile fills the room in two columns or more: the pane at a flow pair's place
+/// ([`pair`]), so it does not move when a tool opens, one gap, then the tile to the right page
+/// margin and no wider than `MENU_TILE_MAX`. With `guide` the pane stays where it is and the tile
+/// ends a `SPACER` left of Guide's pane, in one column where that leaves it `FLOW_CARD_MIN`;
+/// narrower, the pair stands at a flow's place beside Guide's pane ([`pair_by`]). `None` where
+/// the room holds one column, which takes a card's place.
+pub fn fill(room: f32, guide: bool) -> Option<Place> {
+    let at = pair(room)?;
+    let card_x = at.pane_x + at.pane_w + at.gap;
+    let end = if guide {
+        room - guide_room()
+    } else {
+        room - MARGIN_WIDE
+    };
+    let tile = (end - card_x).min(MENU_TILE_MAX);
+    let columns = grid(tile - 2.0 * PAD, usize::MAX).columns();
+    let beside = Place {
+        card_x,
         card_w: tile,
-        pane_x,
-        pane_w: LIST_PANE,
-        gap: SPACER,
-    })
+        ..at
+    };
+    match (columns, guide) {
+        (2.., _) => Some(beside),
+        (_, true) if tile >= FLOW_CARD_MIN => Some(beside),
+        (_, true) => pair_by(room, true),
+        (_, false) => None,
+    }
 }
 
 /// `p` as it stands beside Guide's pane in a `room`: where it is when it leaves the pane's room
@@ -352,16 +363,8 @@ impl Panes {
         match self.tile {
             Tile::Detail => return list_detail(room),
             Tile::Equal => return equal(room, guide),
-            // A filled tile stands beside Guide's pane where it fits at that width; else the
-            // tile takes its narrower form.
             Tile::Fill => {
-                if let Some(p) = fill(room)
-                    && let Some(p) = if guide {
-                        left_of_guide(p, room)
-                    } else {
-                        Some(p)
-                    }
-                {
+                if let Some(p) = fill(room, guide) {
                     return Some(p);
                 }
             }
@@ -546,7 +549,8 @@ pub fn draw_with<A: Pressed>(
             };
         }
     }
-    let placed = m.place_in_area(room, (0.0, beside), guide);
+    // The session pane stands at a flow pair's place, Guide's pane or not.
+    let placed = m.place_by(room, guide);
     let Some(p) = placed else {
         report(ui, &parts, Placement::OneColumn);
         return one_column(m, parts.session, ui, (x0, room), y, &tile);
@@ -780,6 +784,45 @@ mod tests {
         assert!(narrow.card_w < wide.card_w);
         assert!(narrow.pane_w <= wide.pane_w);
         assert!(narrow.pane_w >= wide.pane_w * 0.5);
+    }
+
+    /// Invariant: A menu page's session pane stands where a flow's pane does in every room that holds the pair (beside Guide's pane too, unless the tile would be narrower than a flow's card there, when the pair stands as a flow's); its tile starts a gap right of it and ends at the right page margin or a spacer left of Guide's pane, never wider than `MENU_TILE_MAX`, the width the room of a 1920 dp window gives it, in two columns.
+    /// Regression: The session pane placed by the tile's rule, so it moved when a tool opened, or the tile spread past the right margin or under Guide's pane.
+    /// Owner: kit
+    #[test]
+    fn a_menu_pages_session_pane_stands_at_a_flow_pairs_place() {
+        let menu = panes(Tile::Fill, false, Narrow::OneColumn);
+        // The room of a 1920 dp window beside the navigation; the right page margin.
+        let widest = fill(1680.0, false).unwrap();
+        let margin = |room: f32| detail_alone(room).0;
+        for room in ROOMS.into_iter().chain([1680.0, 1200.0]) {
+            let Some(flow) = pair(room) else { continue };
+            for guide in [false, true] {
+                if guide && !holds_guide(room) {
+                    continue;
+                }
+                let p = menu.place_by(room, guide).unwrap();
+                if guide && p.pane_x != flow.pane_x {
+                    assert_eq!(Some(p), pair_by(room, true), "{room}");
+                    continue;
+                }
+                assert_eq!((p.pane_x, p.pane_w), (flow.pane_x, flow.pane_w), "{room}");
+                assert!(
+                    (p.card_x - (p.pane_x + p.pane_w + flow.gap)).abs() < 0.01,
+                    "{room}"
+                );
+                let end = if guide {
+                    room - guide_room()
+                } else {
+                    room - margin(room)
+                };
+                assert!(p.card_x + p.card_w <= end + 0.01, "{room}");
+                assert!(p.card_w <= widest.card_w + 0.01, "{room}");
+            }
+        }
+        assert!((widest.card_x + widest.card_w - (1680.0 - margin(1680.0))).abs() < 0.01);
+        assert_eq!(grid(widest.card_w, usize::MAX).columns(), 2);
+        assert_eq!(fill(3840.0, false).unwrap().card_w, widest.card_w);
     }
 
     /// Invariant: Equal columns are as wide as each other, the gap between them is the visit gap, and they are centred in the room.

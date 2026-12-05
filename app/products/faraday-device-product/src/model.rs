@@ -36,6 +36,14 @@ impl<'s> Body<'s> {
         }
     }
 
+    /// The frame's navigation holds the page side by side: a page of the device that stacks
+    /// stands beside the pane.
+    pub fn stand_apart(&mut self) {
+        if let Body::Device(b) = self {
+            b.stand_apart();
+        }
+    }
+
     /// The frame fills the one search into the page that declares it.
     pub fn fill_find(
         &mut self,

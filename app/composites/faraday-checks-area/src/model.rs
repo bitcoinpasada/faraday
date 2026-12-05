@@ -35,6 +35,13 @@ impl<'s> Body<'s> {
         }
     }
 
+    /// The frame's navigation holds the page side by side (`MenuPageModel::stand_apart`).
+    pub fn stand_apart(&mut self) {
+        if let Body::Check(m) = self {
+            m.page.stand_apart();
+        }
+    }
+
     /// The frame fills the one search into the page: its row on the small panel and, while words
     /// are typed, its results in the tile, in the page's own press.
     pub fn fill_find(&mut self, find: &FindModel<'s, SearchPress>) {

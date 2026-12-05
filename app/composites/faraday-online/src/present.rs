@@ -319,12 +319,14 @@ pub fn frame_model<'s, R: Pressed>(
 /// nothing opens in this build.
 pub fn body<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Option<Body<'s>> {
     match shown(app, view) {
-        Page::Device(page) => Some(Body::Device(Box::new(faraday_device::body(
-            app.device(),
-            page,
-            view,
-            show,
-        )))),
+        Page::Device(page) => {
+            let mut body = faraday_device::body(app.device(), page, view, show);
+            // A page stood side by side since Home: Tools and Check stand so too.
+            if app.frame().nav().apart() {
+                body.stand_apart();
+            }
+            Some(Body::Device(Box::new(body)))
+        }
         Page::SelfTestFailed => {
             Power::failed(app.device().power(), view, show).map(Body::SelfTestFailed)
         }

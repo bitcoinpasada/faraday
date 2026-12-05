@@ -141,7 +141,7 @@ pub(crate) struct Painted<R: Root> {
     number: u64,
     /// `Fx::View` orders waiting for their anchor to be drawn.
     pub(crate) orders: Vec<ViewOrder>,
-    /// The last laid fact sent for each `Anchor` (V17).
+    /// The last laid fact sent for each `Anchor` the last frame drew (V17).
     sent: Vec<(Anchor, Laid)>,
     /// The pointer and the focus as the last frame left them (04 §7.1).
     pub(crate) pointer: Pointer<R::Press>,
@@ -862,6 +862,13 @@ impl<R: Root> Runtime<R> {
         let settled = moving && out.pace == Pace::Rest && frame.pointer.at.is_some();
 
         let mut pending = Vec::new();
+        // A fact of an anchor this frame did not draw is forgotten: a page drawn again (Tools
+        // after Home) reports where it stands afresh (V17).
+        if send {
+            frame
+                .sent
+                .retain(|(a, _)| out.laid.iter().any(|(b, _, _)| a == b));
+        }
         for (anchor, laid, press) in &out.laid {
             let sent = frame.sent.iter().position(|(a, _)| a == anchor);
             if sent.is_some_and(|i| frame.sent[i].1 == *laid) {

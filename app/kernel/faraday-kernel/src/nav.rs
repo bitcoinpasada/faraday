@@ -2,13 +2,18 @@
 
 use crate::message::Public;
 
-/// Back, Forward, the page a flow was begun from and the resume on a tab.
+/// Back, Forward, the page a flow was begun from and the resume on a tab, and whether a page has
+/// stood side by side since Home was last shown.
 #[derive(Public)]
 pub struct Nav<P: Copy + Eq + Public> {
     shown: P,
     back: Vec<P>,
     forward: Vec<P>,
     begun: Vec<(P, P)>,
+    home: P,
+    /// A page stood side by side since Home was shown: every page after it stands so too
+    /// (`docs/HUB-LAYOUT.md` §3, "Side by side holds until Home").
+    apart: bool,
 }
 
 impl<P: Copy + Eq + Public> Nav<P> {
@@ -19,7 +24,28 @@ impl<P: Copy + Eq + Public> Nav<P> {
             back: Vec::new(),
             forward: Vec::new(),
             begun: Vec::new(),
+            home,
+            apart: false,
         }
+    }
+
+    /// Home is shown: what held the pages side by side ends.
+    fn came_to(&mut self, p: P) {
+        self.shown = p;
+        if p == self.home {
+            self.apart = false;
+        }
+    }
+
+    /// The page shown stood side by side: every page after it stands so until Home is shown.
+    pub fn stood_beside(&mut self) {
+        self.apart = true;
+    }
+
+    /// Whether a page has stood side by side since Home was last shown: a page that would stack
+    /// stands beside the pane instead.
+    pub fn apart(&self) -> bool {
+        self.apart
     }
 
     /// The page left, for `Notice::Left`; none when `p` is already shown. What Forward would
@@ -31,7 +57,7 @@ impl<P: Copy + Eq + Public> Nav<P> {
         let left = self.shown;
         self.back.push(left);
         self.forward.clear();
-        self.shown = p;
+        self.came_to(p);
         Some(left)
     }
 
@@ -40,7 +66,7 @@ impl<P: Copy + Eq + Public> Nav<P> {
         let to = self.back.pop()?;
         let left = self.shown;
         self.forward.push(left);
-        self.shown = to;
+        self.came_to(to);
         Some(left)
     }
 
@@ -49,7 +75,7 @@ impl<P: Copy + Eq + Public> Nav<P> {
         let to = self.forward.pop()?;
         let left = self.shown;
         self.back.push(left);
-        self.shown = to;
+        self.came_to(to);
         Some(left)
     }
 
@@ -179,5 +205,32 @@ impl<P: Copy + Eq + Public> Frame<P> {
     /// Records which child holds the camera.
     pub fn hold_camera(&mut self, holder: Option<Holder>) {
         self.camera = holder;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Nav;
+
+    /// Invariant: Once a page has stood side by side the navigation holds every page after it so, whether it is opened, gone back to or reopened by Forward, until Home is shown again by any of the three.
+    /// Regression: The hold ends on the next page opened, or lasts past Home, or Back or Forward to Home leaves it in place.
+    /// Owner: app
+    #[test]
+    fn side_by_side_holds_until_home() {
+        let mut nav = Nav::new(0u8);
+        nav.open(1);
+        nav.stood_beside();
+        nav.open(2);
+        assert!(nav.apart());
+        nav.back();
+        assert!(nav.apart());
+        nav.back();
+        assert!(!nav.apart(), "Back to Home");
+        nav.forward();
+        nav.stood_beside();
+        nav.forward();
+        assert!(nav.apart());
+        nav.open(0);
+        assert!(!nav.apart(), "Home opened");
     }
 }

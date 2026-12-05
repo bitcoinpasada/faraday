@@ -40,15 +40,14 @@ pub(crate) fn screen<'s>(
         app.frame().nav().shown()
     };
     let (mut body, page) = match shown {
-        Page::Device(page) => (
-            Body::Device(Box::new(faraday_device::body(
-                app.device(),
-                page,
-                view,
-                show,
-            ))),
-            faraday_device::anchor(page),
-        ),
+        Page::Device(page) => {
+            let mut body = faraday_device::body(app.device(), page, view, show);
+            // A page stood side by side since Home: Tools and Check stand so too.
+            if app.frame().nav().apart() {
+                body.stand_apart();
+            }
+            (Body::Device(Box::new(body)), faraday_device::anchor(page))
+        }
         // The settings owner holds which of its two pages is shown (Settings or Set the time):
         // it is the one place that knows, so the page is drawn from it and the nav's
         // `Page::Settings(_)` only says that Settings is the destination.

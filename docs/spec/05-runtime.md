@@ -372,8 +372,9 @@ and when the note on show changes, the runtime draws one frame, in this order (0
    `Reveal` glides the region to the anchor's place (at once under Reduce motion), a `Top` sets its
    offset to the top. The next frame draws it moved. An order whose anchor no frame has drawn
    waits, and a lock drops it.
-6. The laid facts are compared with the last one sent for each `Anchor` (V17). Each that differs,
-   or is the first, becomes `Root::press(press)` and is handled as one event after the frame; a
+6. The laid facts are compared with the last one sent for each `Anchor` (V17); the fact of an
+   anchor this frame did not draw is forgotten first, so a page drawn again reports afresh. Each
+   that differs, or is the first, becomes `Root::press(press)` and is handled as one event after the frame; a
    frame is drawn again if that dispatched anything, at most once more. Facts that change again in
    that second frame are sent only after the next event; in debug builds that is an assertion
    ("layout settles in one frame"). Reason: a fact sent every frame would make every frame

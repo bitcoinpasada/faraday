@@ -22,6 +22,8 @@ pub enum Msg {
     Open(Page),
     /// The wallet a load added first is shown on the Wallets page.
     ShowWallet(WalletId),
+    /// A page stood side by side: the navigation holds every page after it so until Home.
+    StoodBeside,
 }
 
 impl From<Press> for Msg {

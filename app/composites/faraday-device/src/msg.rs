@@ -43,6 +43,9 @@ pub enum Msg {
     ),
     /// A press on a child's page.
     Press(Press),
+    /// Tools or Check stood side by side (the pane container's report): it goes up to the
+    /// navigation, which holds every page after it so until Home (`docs/HUB-LAYOUT.md` §3).
+    StoodBeside,
     /// A file's offer on its way to the feature that takes the file: the page opens and the
     /// feature is told the file (`Out::Open` of the Files area, routed).
     Offered(faraday_files_area::Offer),
@@ -150,10 +153,23 @@ fn search_of(press: &Press) -> Option<SearchPress> {
     }
 }
 
+/// Whether the press is a menu page's report that it stood side by side: the frame's, as the
+/// search is; the pages answer none.
+fn stood_beside(press: &Press) -> bool {
+    match press {
+        Press::Tools(faraday_tools_area::Press::Session(s))
+        | Press::Checks(faraday_checks_area::Press::Session(s)) => s.stood_beside(),
+        _ => false,
+    }
+}
+
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
         if let Some(p) = search_of(&press) {
             return Msg::Find(p);
+        }
+        if stood_beside(&press) {
+            return Msg::StoodBeside;
         }
         match press {
             Press::Home(p) => Msg::Home(p.into()),
@@ -193,6 +209,8 @@ pub enum Out {
     Away(FrameSheet),
     /// Load a published sample (03 §4.4).
     Sample(SampleAsk),
+    /// A page stood side by side: the navigation holds every page after it so until Home.
+    StoodBeside,
     /// A lock, an end, a broadcast.
     Top(Top),
 }

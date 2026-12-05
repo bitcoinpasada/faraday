@@ -1,7 +1,7 @@
 # One menu page template
 
 **Kind:** Spec
-**Open:** The session pane filled from the session at the flow pair's place, the tile stacked or scrolling, Check's way back, the blank wide Home with opened rows' details, Settings' compact list, the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built, nor the Full height and Fill the window looks (F341).
+**Open:** Check's way back, the blank wide Home with opened rows' details, Settings' compact list, the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built, nor the Full height and Fill the window looks (F341).
 
 The menu pages are the pages a person picks a place or a tool from:
 Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
@@ -217,7 +217,7 @@ look ends a pair (F341, `docs/HUB-LAYOUT.md` §3), scrolling within its own regi
 In the pair the pane stands at the flow's place (`docs/HUB-LAYOUT.md`: the
 session pane has one place on every menu page side by side) and the tile
 fills the room at its right (`Tile::Fill`): `SPACER`, then to the right
-page margin and at most `MENU_TILE_WIDE_MAX` (984 dp, the width a 1920 dp
+page margin and at most `MENU_TILE_MAX` (984 dp, the width a 1920 dp
 window gives it; a wider window keeps it), its sections in as many columns
 as fit (two at 1920). Where the room holds one column, the tile is as wide
 as a flow's card and scrolls. (`main` at its frozen commit set the pane at
@@ -229,8 +229,9 @@ Once a page or flow has stood side by side, the tile stands beside the
 pane even where it fits under the card, until Home is shown
 (`docs/WORKSPACE.md` §4 rule 5 on `main`); a typed search's results follow
 it. The page reports where it stood with `on_placed` (`Laid::Placed`, a
-message to the frame's navigation, 04 §7.2), and `present` sets `stacks`
-from it.
+message to the frame's navigation, 04 §7.2, carried as
+`SessionPress::Placed`), and `present` sets `stacks` from it: the frame calls
+`MenuPageModel::stand_apart` while its navigation holds a side by side.
 
 A change of menu page does not glide the session pane: it stands at each
 page's one place and the new page fades through (the owner's call of
@@ -375,8 +376,8 @@ template's), what the page puts above the search row, the row full width
   container's (`docs/HUB-LAYOUT.md`).
 
 Tokens (`kit/faraday-tokens/src/dims.rs`): `MENU_PAGE_W`, `READING_MENU_W`,
-`MENU_GAP`, `MENU_CARD_COLUMNS`, `MENU_ROW_DIVIDERS`, `MENU_TILE_WIDE_MAX`
-and `CATALOG_TILE_MIN`, the one tile minimum.
+`MENU_GAP`, `MENU_CARD_COLUMNS`, `MENU_ROW_DIVIDERS`, `MENU_TILE_MAX`,
+`MENU_TILE_WIDE_MAX` (the Fill the window look's) and `CATALOG_TILE_MIN`, the one tile minimum.
 
 The template is a module of the kit's templates crate beside the step-flow
 template and the pane container: `kit/faraday-templates/src/menu_page.rs`,

@@ -625,8 +625,9 @@ pub enum Placement { Stacked, Beside, OneColumn }
 
 - **Rule V16.** A laid fact carries no coordinate: a placement, a yes or no, or a count. Held by
   the type (a new kind is a kit change, reviewed with this section).
-- **Rule V17.** The runtime keeps the last fact sent for each `Anchor`; a fact that differs (or is
-  the first) is routed as its message before the next event, and the frame is drawn once more.
+- **Rule V17.** The runtime keeps the last fact sent for each `Anchor` the last frame drew; a fact
+  that differs (or is the first, or is of an anchor drawn again after a frame that did not draw
+  it) is routed as its message before the next event, and the frame is drawn once more.
   Facts that change again in that second frame are sent only after the next event; in debug builds
   that is an assertion ("layout settles in one frame"). Held by the runtime and a runtime test.
 - A laid fact is routed as a laid fact: `refuses` never sees it, so a waiting feature still gets

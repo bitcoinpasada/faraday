@@ -1,7 +1,7 @@
 # The pane container
 
 **Kind:** Spec
-**Open:** Not built: every page's panes but Tools', Check's and Home's, the stack, Home's area, Guide's pane beside a page, the session pane at one place on every menu page, the tile's own scroll, a flow's pair as the container's one raised card, the glide into and out of a flow, and the change of page, which needs the runtime's kept frames first (spec 04 §8.3). The three looks of the pane setting (F341: Centred, Full height, Fill the window) are not built: the container takes no look, and Fill the window's places, Full height's ends and the centred empty list are drawn nowhere.
+**Open:** Not built: every page's panes but Tools', Check's and Home's, a page other than Tools and Check that stacks, a flow's side by side holding the pages after it (no flow reports where it stood), Home's area, Guide's pane beside a page, a flow's pair as the container's one raised card, the glide into and out of a flow, and the change of page, which needs the runtime's kept frames first (spec 04 §8.3). The three looks of the pane setting (F341: Centred, Full height, Fill the window) are not built: the container takes no look, and Fill the window's places, Full height's ends and the centred empty list are drawn nowhere.
 
 Every page is made of panes (F322: a page draws only chrome, up to two panes, the guide
 as a third, sheets, the toast and the tooltip). One template says where they stand, so a page or a
@@ -22,7 +22,7 @@ A page or a flow gives one `Panes` in its model, filled by its `present`; a menu
 | Field | What it says |
 |---|---|
 | `left` | what stands at the left: the session pane (`Left::Session`, which holds no model: the session owner presents the pane, the product frame fills it into the page's `MenuPageModel` through the composites' `fill_session` in the page's own press, and the container draws it in the page's mode), or a pane the page draws itself at the place it is given (`Left::Own`: Your choices, Explore's and Lightning's keys, Check an address' scanner frame) |
-| `tile` | the width rule of what stands at its right: `Tile::Card`, a flow's step card, up to `COLUMN_MAX`; `Tile::Fill`, the room in two columns or more, up to `MENU_TILE_WIDE_MAX` (Tools and Check); `Tile::Detail`, a detail beside a list pane: the pane at the left margin, the detail to the right margin, none where the room holds less than both (List and detail); `Tile::Equal`, two columns as wide as each other a `VISIT_GAP` apart, in `READING_VISIT_W` between two `PAGE_INSET`s, centred in the room, none under the pair's least (Files) |
+| `tile` | the width rule of what stands at its right: `Tile::Card`, a flow's step card, up to `COLUMN_MAX`; `Tile::Fill`, the room in two columns or more, up to `MENU_TILE_MAX` (Tools and Check); `Tile::Detail`, a detail beside a list pane: the pane at the left margin, the detail to the right margin, none where the room holds less than both (List and detail); `Tile::Equal`, two columns as wide as each other a `VISIT_GAP` apart, in `READING_VISIT_W` between two `PAGE_INSET`s, centred in the room, none under the pair's least (Files) |
 | `stacks` | whether the tile stands under This session's card where the window has the height |
 | `narrow` | what a room too narrow for the pair gets: `Narrow::PaneAtRight` (a flow: the card, then its pane at the right) or `Narrow::OneColumn` (no pair) |
 
@@ -51,7 +51,7 @@ them on. The session pane's glide is the container's own: it keys its anchor and
 Settings declares `Session(Mode::Page)` with `Fill` (its cards are the tile); Files declares its row's `Own` with `Equal`, with or without a stick, and shows no session pane. On the small panel no page has
 panes: the templates draw the compact layouts (spec 04 V10).
 
-Built: Tools, Check, Home, Wallets, Files and Settings declare theirs, with `stacks` off and Home's pair always standing; the other pages do not yet. Files' own pane (In Faraday) is declared but not yet drawn.
+Built: Tools, Check, Home, Wallets, Files and Settings declare theirs; Tools and Check stack, Home's pair always stands, and the others have `stacks` off; the other pages do not yet. Files' own pane (In Faraday) is declared but not yet drawn.
 
 ## 2. What it answers
 
@@ -126,7 +126,7 @@ anchor the page names (spec 04 §7.3), in place of `main`'s memo written while d
   from, and centred in a wider room; the step's reading content keeps `COLUMN_MAX` and is centred
   in the card, its wide content takes the card's width (`docs/LAYOUT.md` §14). Guide's pane is then
   the third pane at the right of the set, inside it: the set's 1680 dp grows by the guide's width and the gap, stays centred, and where the room cannot hold that the page's pane narrows, the session pane keeping its width (F341 point 5).
-- **Where the tile fills.** From the pane to the right page margin, at most `MENU_TILE_WIDE_MAX`;
+- **Where the tile fills.** From the pane to the right page margin, at most `MENU_TILE_MAX` (984 dp, two columns at 1920 dp);
   where the room holds one column the tile is as wide as a flow's card. With Guide's pane the
   session pane stays and the tile, or a card, ends a `SPACER` left of it, in one column if need
   be, where that leaves `FLOW_CARD_MIN`; else the pair stands at a flow's place beside Guide's
@@ -142,8 +142,11 @@ anchor the page names (spec 04 §7.3), in place of `main`'s memo written while d
   page's place.
 - **Side by side holds until Home.** Once a page or a flow has stood side by side, every page
   after it stands side by side, whether it would fit stacked or not, until Home is shown again
-  (`docs/WORKSPACE.md` §4 rule 5 on `main`). The container reports where each page stood; the
-  device's navigation keeps it and gives it back as the page's `stacks`.
+  (`docs/WORKSPACE.md` §4 rule 5 on `main`). The container reports where each page stood
+  (`on_placed`, as `SessionPress::Placed`); the frame's navigation keeps a side by side
+  (`Nav::stood_beside`, ended when Home is shown by any way), and `present` gives it back
+  through the page model's `stand_apart`, which turns its `stacks` off. A page drawn again
+  reports afresh: the runtime forgets the fact of an anchor a frame did not draw (spec 04 V17).
 - **The level ends** of every pair, in every look (F341): two cards with the gap between them on
   Home and the menu pages, one card with the inset divider in a flow (F324), both sides ending
   level. In Centred the pair, a menu page's and Home's alike, ends at the height its taller side's

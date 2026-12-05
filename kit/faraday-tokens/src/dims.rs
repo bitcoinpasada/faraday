@@ -1213,12 +1213,19 @@ pub const MENU_TAG_GAP: f32 = 6.0;
 /// The widest a menu page is: three tiles at `CATALOG_TILE_MIN` and the two
 /// gaps between them (`docs/MENU-PAGE.md` §2).
 pub const MENU_PAGE_W: f32 = 3.0 * CATALOG_TILE_MIN + 2.0 * MENU_GAP;
-/// The widest the tile of Tools or Check is where it stands beside This
-/// session's pane: the room a 1920 dp window leaves beside the navigation
-/// (1680 dp) less the page margins, the pane and the gap. A wider window
-/// keeps this width and centres the pair, so the groups do not spread
-/// further than the eye follows (`docs/WORKSPACE.md` §4).
+/// The widest the tile of Tools or Check is in the Fill the window look (F341,
+/// not yet drawn), the pane at the left of the set: the room a 1920 dp window
+/// leaves beside the navigation (1680 dp) less the page margins, the pane and
+/// the gap. A wider window keeps this width and centres the pair, so the
+/// groups do not spread further than the eye follows (`docs/WORKSPACE.md` §4).
 pub const MENU_TILE_WIDE_MAX: f32 = 1680.0 - 2.0 * MARGIN_WIDE - LIST_PANE - SPACER;
+/// The widest the tile of Tools or Check is beside This session's pane in the
+/// Centred and Full height looks (F341): the pane at a flow pair's place in the
+/// room a 1920 dp window leaves beside the navigation (1680 dp, the pair of a
+/// `LIST_PANE`, a `SPACER` and a `COLUMN_MAX` card centred in it), the tile from
+/// the pane's gap to the right page margin: 984 dp, two columns of sections. A
+/// wider window keeps this width (`docs/MENU-PAGE.md`, the tile).
+pub const MENU_TILE_MAX: f32 = 1680.0 / 2.0 - MARGIN_WIDE + (COLUMN_MAX - LIST_PANE - SPACER) / 2.0;
 /// A menu page's area: `MENU_PAGE_W` between two `PAGE_INSET`s.
 pub const READING_MENU_W: f32 = MENU_PAGE_W + 2.0 * PAGE_INSET;
 /// The narrowest a derivation path's field is drawn on a wide window

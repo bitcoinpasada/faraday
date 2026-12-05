@@ -213,6 +213,13 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
         self
     }
 
+    /// The frame's navigation holds the page side by side: a page stood so since Home was shown,
+    /// so the tile stands beside the pane even where it would fit under This session's card
+    /// (`docs/HUB-LAYOUT.md` §3, "Side by side holds until Home").
+    pub fn stand_apart(&mut self) {
+        self.panes.stacks = false;
+    }
+
     /// The frame fills the session pane into the page it draws: what the session owner built, in
     /// this page's press, with the rows of the mode the page's panes declare kept for the pane
     /// beside it. Drawn where the page's panes say `Left::Session`; the page declares that and

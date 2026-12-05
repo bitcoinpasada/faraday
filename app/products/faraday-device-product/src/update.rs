@@ -52,6 +52,10 @@ impl Feature for App {
                     _ => fx,
                 }
             }
+            Msg::StoodBeside => {
+                state.parts().1.nav_mut().stood_beside();
+                Effects::none()
+            }
             Msg::Press(AppPress::Back) => back(state, cx),
             Msg::Press(AppPress::Forward) => {
                 let left = state.parts().1.nav_mut().forward();
@@ -242,6 +246,7 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
         Out::Settings => Route::To(Msg::Open(Page::Settings(faraday_settings::Page::Settings))),
         Out::Front(sheet) => Route::To(Msg::Front(sheet)),
         Out::Away(sheet) => Route::To(Msg::Away(sheet)),
+        Out::StoodBeside => Route::To(Msg::StoodBeside),
         Out::Top(top) => Route::Up(top),
         // The device app has no Practice and no strip: a sample asked for is dropped (09 §2.1).
         Out::Sample(_) => Route::Drop,
