@@ -752,15 +752,9 @@ fn away_and_back(run: &mut Run) {
     run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
 }
 
-/// A monitor and a PiKVM on the device check: a secret waits for the check at every press.
-fn held_capture(run: &mut Run) {
-    let mut edid = [0u8; 128];
-    edid[..8].copy_from_slice(&[0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0]);
-    edid[57] = 0xfc;
-    for (i, b) in b"Monitor".iter().enumerate() {
-        edid[59 + i] = *b;
-    }
-    let kvm = faraday_port::devices::UsbDevice {
+/// A PiKVM: a keyboard on USB that is a capture device's other side.
+fn pikvm() -> faraday_port::devices::UsbDevice {
+    faraday_port::devices::UsbDevice {
         port: faraday_text::Text::of("1-2"),
         vendor: 0x1d6b,
         product: 0x0104,
@@ -771,16 +765,44 @@ fn held_capture(run: &mut Run) {
             subclass: 0,
             protocol: 1,
         }],
-    };
-    for fact in [
-        faraday_port::event::DevicesFact::Screen(Some(faraday_port::devices::Edid(edid))),
-        faraday_port::event::DevicesFact::Usb(vec![kvm]),
-    ] {
-        for effect in run.runtime.event(Event::Devices(fact)) {
-            run.fixtures.carry(effect);
-        }
-        run.settle();
     }
+}
+
+/// A monitor and a PiKVM on the device check, as the adapters' watch tells them: a secret waits
+/// for the check at every press.
+fn held_capture(run: &mut Run) {
+    let mut edid = [0u8; 128];
+    edid[..8].copy_from_slice(&[0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0]);
+    edid[57] = 0xfc;
+    for (i, b) in b"Monitor".iter().enumerate() {
+        edid[59 + i] = *b;
+    }
+    run.fixtures.input(&[
+        Scripted::Screen(Some(faraday_port::devices::Edid(edid))),
+        Scripted::Usb(vec![pikvm()]),
+    ]);
+    run.settle();
+}
+
+/// Invariant: With a vault's words on show, a capture device that the adapters' watch sees arrive (a PiKVM plugged in) takes them off the screen.
+/// Regression: The watch told the device check nothing, or the check's hide never reached the vault owner, so the words stayed on a screen that could be captured.
+/// Owner: app
+#[test]
+fn a_capture_device_plugged_in_takes_a_shown_vault_secret_off_the_screen() {
+    let mut run = at_the_keys_page();
+    let masked = picture(&mut run);
+    eye(&mut run);
+    understood(&mut run);
+    assert_eq!(run.sheets(), 0);
+    assert_ne!(picture(&mut run), masked);
+    run.fixtures.input(&[Scripted::Usb(vec![pikvm()])]);
+    run.settle();
+    while run.sheets() > 0 {
+        run.input(Input::Back);
+    }
+    // The rows above the Load button (the pointer still rests over it) are the masked page's.
+    let rows = 480 * 4 * 360;
+    assert_eq!(picture(&mut run)[..rows], masked[..rows]);
 }
 
 /// Invariant: An eye on a vault page asks the device check and shows the secret only once the check clears: the Devices sheet comes up and I understand changes the picture to the words.
@@ -850,7 +872,7 @@ fn a_pointer(id: u32) -> faraday_port::event::DevicesFact {
 /// Owner: app
 #[test]
 fn an_unread_look_holds_an_eye_until_the_source_reads_again() {
-    use faraday_port::event::{DevicesFact as F, Watched};
+    use faraday_port::event::Watched;
     let mut run = at_the_keys_page();
     let masked = picture(&mut run);
     // The reminder of the first eye is spent: the next eye shows with no fact at all.
@@ -859,7 +881,8 @@ fn an_unread_look_holds_an_eye_until_the_source_reads_again() {
     assert_eq!(run.sheets(), 0);
     let shown = picture(&mut run);
     assert_ne!(shown, masked);
-    device_fact(&mut run, F::Unread(Watched::Usb));
+    run.fixtures.input(&[Scripted::Unread(Watched::Usb)]);
+    run.settle();
     while run.sheets() > 0 {
         run.input(Input::Back);
     }
@@ -877,7 +900,8 @@ fn an_unread_look_holds_an_eye_until_the_source_reads_again() {
         )))
     )));
     // The source reads again: the eye that waited goes on at I understand.
-    device_fact(&mut run, F::Usb(Vec::new()));
+    run.fixtures.input(&[Scripted::Usb(Vec::new())]);
+    run.settle();
     understood(&mut run);
     assert_eq!(run.sheets(), 0);
     assert_ne!(picture(&mut run), masked);
