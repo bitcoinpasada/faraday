@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a row's press opens nothing, and the Waiting jobs, the page modes, the vault marks, a row's details, the scan in the pane, the small panel's box and the glide are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
+**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a row's press opens nothing, and the Waiting jobs, the page modes, the vault marks, a row's details, the scan in the pane, the small panel's box, the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -81,13 +81,16 @@ PSBTs are not listed, the frame adds nothing, and there is no mode.
 
 ## 2. Home's card
 
-The card (`session_pane::draw_in`) is at most `MENU_PAGE_W` wide, centred, `HOME_CARD_GAP` under
+The card (`session_pane::draw_in`) is at most `MENU_PAGE_W` wide in Centred and Full height, and
+as wide as the set in Fill the window (F341 point 5), centred, `HOME_CARD_GAP` under
 the top bar's row (none where the search stands in the bar, `in_bar`), resting at level 1
 (`ELEVATION_SHEET`) on surface-container-low, with a thin outline at High contrast (F331 on
 `main`, everything raised rests at one level). Its heading is "This session" (Title Large,
 `HOME_CARD_HEAD`). The groups stand in as many columns as fit of at least `SESSION_COL_MIN`
 (336 dp), `SPACER` (24 dp) apart; each group stands whole, and the next one goes into the shortest
-column. The card is as tall as its groups (`height` reads it without drawing). Where the window
+column. In the Centred look (F341) the card is as tall as its groups (`height` reads it without
+drawing); in Full height and Fill the window it runs from under the top bar to `MARGIN_WIDE` above
+the window's foot, its groups at its top and "Nothing loaded" centred in it. Where the window
 is too short, the card's own box scrolls (`SessionPaneModel::scroll`; the heading, the search row
 and the top bar stay) and no row is dropped; it scrolls only where at least `HOME_BOX_MIN_ROWS`
 rows fit.

@@ -1,7 +1,7 @@
 # One menu page template
 
 **Kind:** Spec
-**Open:** The session pane filled from the session at the flow pair's place, the tile stacked or scrolling, Check's way back, the blank wide Home with opened rows' details, Settings' compact list, the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built.
+**Open:** The session pane filled from the session at the flow pair's place, the tile stacked or scrolling, Check's way back, the blank wide Home with opened rows' details, Settings' compact list, the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built, nor the Full height and Fill the window looks (F341).
 
 The menu pages are the pages a person picks a place or a tool from:
 Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
@@ -200,8 +200,9 @@ contrast), the sections `PAD` in from its edge in the columns that fit its
 width, `MENU_GAP` apart, with no search in it (the search is in the top
 bar). The tile stands under This session's card, as wide as the card and
 `SPACER` under it, ending a `MARGIN_WIDE` above the window's foot, where
-all of it fits (`Panes::stacks`, `Panes::stack`); otherwise it is the
-right of the pair, level with the pane, scrolling within its own region
+all of it fits (`Panes::stacks`, `Panes::stack`), in the Centred and Full height looks; otherwise,
+and always in Fill the window, it is the right of the pair, level with the pane, ending as the
+look ends a pair (F341, `docs/HUB-LAYOUT.md` §3), scrolling within its own region
 (`MenuPageModel::tile_scroll`) where the window cuts it.
 
 In the pair the pane stands at the flow's place (`docs/HUB-LAYOUT.md`: the

@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** Your choices' button and sheet on one-column windows; the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; Escape and the mouse's buttons moving through the steps; the fade kept to the card on Material's curve; what a flow gives the pane and the card's head; the full-width and wide steps; and the flows still drawn as pages are not built.
+**Open:** Your choices' button and sheet on one-column windows; the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; Escape and the mouse's buttons moving through the steps; the fade kept to the card on Material's curve; what a flow gives the pane and the card's head; the full-width and wide steps; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -178,8 +178,10 @@ corner's radius inside its top and foot. The card is drawn to the foot measured 
 here `next` decided differently from `main`'s card drawn to where it ended last and drawn again
 (04 §12.4, `pair_card`). In the pair a divider at the middle of the gap, inset at top and bottom by
 the card's padding, is the only line between the two, and runs to where the taller side ends
-(`panes::divider`): a pair ends level, tops and bottoms in line, the pane never stretched to the
-window's foot. Where the pair does not fit, and for the wide content that stands at the
+(`panes::divider`): a pair ends level, tops and bottoms in line, in the Centred look the pane
+never stretched to the window's foot; in Full height and Fill the window the pair runs to
+`MARGIN_WIDE` above the window's foot, and in Fill the window the card takes the room right of the
+pane (F341, `docs/HUB-LAYOUT.md` §3). Where the pair does not fit, and for the wide content that stands at the
 navigation's edge, the pane stands at the right as Make a new vault's does (`panes::pane_at_right`,
 `panes::side_panel_w`: 31% of the page area, 240 to 320 dp), with the same divider at the middle of
 the gap before it. Guide's pane is its own card and draws none; a full-width step and every

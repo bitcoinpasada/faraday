@@ -1,7 +1,7 @@
 # This session as Faraday's hub: one pane of what is loaded, everywhere
 
 **Kind:** Spec
-**Open:** To build: the session pane's form in Restore and Spend from a backup (only their rows are the pane's; the pane itself is not drawn there), in Save to a vault, the backup board and Silent, and the checkbox row for loaded keys where a step takes several (built for Restore's share files and for the loaded keys of its open slot; Who signs fills one key at a time, §2; Home's card in groups, the modes of Tools, Check and Wallets and the pick of the other flows, which declare what they take and refuse into the pane, are built, `docs/SESSION-PANE.md`), the pick becoming Your choices at the left in a flow with wide content (the wallet chip as the first row is built where the pair stands) and the backup board, the flow pair's one card there (§4, §6), and details for the key and wallet rows of Vaults' pane (§2, §7; a vault's own are built), Tools' and Check's pane at the flow's place at 1920 wide and wider (§4; its drawing cost is not measured), "No seed held" on a watch-only key in the seed tools' picks (§2; no key loads watch-only yet), the rest of the heights (F331: a step's fade, which goes through the page's surface inside the raised card, §3, §6), the viewfinder in the pane of the flows other than Check an address and its popout (§4), the backup board's insides and codex32 from dice (§7), the flow's one card for the one-page checks (§2; the Tools calculators stand on it), the timings on the Pi that §6 and §8 name, the take-away in the flows other than Sign a message and the Krux code tool (§15), the kept place of a tool or check left before its end, as a flow in progress (§16), starting with files on the boot stick (§17) addresses shown whole (§18) and one sign for each kind of press (F332, §19); what of these is built is in the sections. Not decided: the Pi's default Motion, until its timings (§8). On next also: main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** To build: the session pane's form in Restore and Spend from a backup (only their rows are the pane's; the pane itself is not drawn there), in Save to a vault, the backup board and Silent, and the checkbox row for loaded keys where a step takes several (built for Restore's share files and for the loaded keys of its open slot; Who signs fills one key at a time, §2; Home's card in groups, the modes of Tools, Check and Wallets and the pick of the other flows, which declare what they take and refuse into the pane, are built, `docs/SESSION-PANE.md`), the pick becoming Your choices at the left in a flow with wide content (the wallet chip as the first row is built where the pair stands) and the backup board, the flow pair's one card there (§4, §6), and details for the key and wallet rows of Vaults' pane (§2, §7; a vault's own are built), Tools' and Check's pane at the flow's place at 1920 wide and wider (§4; its drawing cost is not measured), "No seed held" on a watch-only key in the seed tools' picks (§2; no key loads watch-only yet), the rest of the heights (F331: a step's fade, which goes through the page's surface inside the raised card, §3, §6), the viewfinder in the pane of the flows other than Check an address and its popout (§4), the backup board's insides and codex32 from dice (§7), the flow's one card for the one-page checks (§2; the Tools calculators stand on it), the timings on the Pi that §6 and §8 name, the take-away in the flows other than Sign a message and the Krux code tool (§15), the kept place of a tool or check left before its end, as a flow in progress (§16), starting with files on the boot stick (§17) addresses shown whole (§18), one sign for each kind of press (F332, §19) and the three looks of the panes (F341: Centred, Full height and Fill the window, the setting in §9 and the heights and places in §4 and §7); what of these is built is in the sections. Not decided: the Pi's default Motion, until its timings (§8). On next also: main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 "This session", Home's raised card, becomes the session pane, Faraday's hub: everything about
 what is loaded and going on lives in it, and it works with every part of
@@ -360,21 +360,33 @@ characters typed (`docs/TEXT-CURSOR.md` §3).
 
 ## 4. Where the pane stands on each page
 
-The place is fixed by the page and the room; there is no setting for it
-(owner, 2026-11-22), and it never depends on how much is loaded or on
-motion: with motion Off the pane stands where it would after the glide.
+The place is fixed by the page, the room and the look chosen in Settings ›
+Appearance (F341: Centred, the default, Full height or Fill the window; §9),
+which counts only from the Large class, 1200 dp; below it every window stands
+as Centred. There is no setting for the pane alone, and the place never
+depends on how much is loaded or on motion: with motion Off the pane stands
+where it would after the glide.
 
 **The rules.**
 
 1. **On Home the pane is centred**, directly under the top bar. The search
    and the three pills are in the top bar, so This session starts at the
-   same height on Home as on every other page.
+   same height on Home as on every other page. In Fill the window Home's
+   card takes the set's width (rule 2), its groups in as many columns as
+   fit (F341).
 2. **On every other page with a pane, the pane stands at the left and the
    page's content in one wide tile at its right**, the content starting in
    the tile's top-left corner. The pane is `LIST_PANE` (360 dp), the tile
    takes the flow step card's width, up to `COLUMN_MAX`, the gap between is
    `HUB_PANE_GAP` (24 dp, 3 × `GRID`), and the pair is centred in the room
-   beside the navigation.
+   beside the navigation, in Centred and Full height. In Fill the window
+   (F341) the pane keeps `LIST_PANE` at the left and the page's or flow's
+   pane takes the rest of the room, the set at most 1680 dp wide (the room
+   `MENU_TILE_WIDE_MAX` is worked out from) and centred in a wider room;
+   reading content keeps `COLUMN_MAX` and is centred in its pane, wide
+   content (worksheets, the backup board, Tools' grid of tiles) takes the
+   pane's width, and nothing is scaled to fill. The pane does not move
+   sideways between pages in any look.
 3. **A flow's pair and a flow-bound page's pair stand at the same place,
    at the same widths**, except that Tools' and Check's tile is wider (owner,
    2026-11-23, 2026-11-24): at 1920 wide their pane stands at the flow's place
@@ -389,12 +401,22 @@ motion: with motion Off the pane stands where it would after the glide.
    flow's place, the tile keeps two columns while both fit beside it and has
    one where they do not. A room that holds one column (1366 × 768) keeps the
    flow's place for both. Wallets
-   and the other pairs move nothing sideways, only heights change.
-4. **A pair always ends level**: tops and bottoms line up, at the height the
-   taller pane's content needs. A pane is never longer than its pair's
-   content needs and is stretched to the window's foot only where the
-   content needs it; then it scrolls inside.
-5. **Stacked first, on Tools and Check.** Where the window has the height,
+   and the other pairs move nothing sideways, only heights change. This
+   rule is Centred's and Full height's; in Fill the window rule 2 places
+   Tools and Check as every other page (F341).
+4. **A pair always ends level**, in every look (F341): tops and bottoms line
+   up. In Centred both sides end at the height the taller side's content
+   needs, a menu page's pair too, and the pane is stretched to the window's
+   foot only where the content needs it; then it scrolls inside. In Full
+   height and Fill the window every pane (Home's card, a menu page's pair, a
+   flow's pair) runs from the top bar to `MARGIN_WIDE` above the window's
+   foot, and longer content scrolls inside its pane. In every look content
+   starts at a pane's top and the room below it stays empty; a list with
+   nothing in it ("Nothing loaded" among them, DESIGN §4.14) is centred in
+   its pane. Centring the pair in the window's height was turned down: the
+   card and Continue would move at every step.
+5. **Stacked first, on Tools and Check**, in Centred and Full height (in
+   Fill the window nothing stacks, F341). Where the window has the height,
    the page's tile stands under the This session card, which stays exactly
    where Home has it, at Home's width and with Home's rows (not the page's
    own mode, §2), so opening the page does not change it. The tile is as
@@ -477,14 +499,15 @@ and aligned with them, not the strip's full width (owner, 2026-11-24).
 of the gap and is inset at its top and bottom by the card's padding; the
 outer edges and everything inside stay exactly where two cards would have
 them. The one card has a height and a fill of its own and no outline, except at
-High contrast (§3). The pair is centred, as above.
+High contrast (§3). The pair stands where the look places it and ends as rule 4
+says (F341), as above.
 
 Every page, with its place:
 
 | Page | Place |
 |---|---|
 | Home | centred, every group (§2) |
-| Tools, Check | stacked under This session where it all fits; else the pair, the pane at the flow's place at 1920 and wider (rule 3), the tile taking the rest of the width at 1920 in more columns |
+| Tools, Check | in Centred and Full height stacked under This session where it all fits; else, and always in Fill the window, the pair, the pane at the flow's place at 1920 and wider (rule 3), the tile taking the rest of the width at 1920 in more columns |
 | Wallets | the pair |
 | Vaults | the pair (built; marks and Save built; Load built on the contents list): this session's keys and wallets at the left, the vault files at the right, an open vault's contents on a page of their own |
 | Files | In Faraday at the left, the stick at the right |
@@ -540,7 +563,7 @@ Speed's duration unless the row says otherwise):
 | A search typed in a flow, and cleared (§4) | the results fade through in the flow's card's place, the heights changing in the same movement | blends | at once |
 | A step inside a flow | fades through (FLOW-CONTAINER §3) | blends | at once |
 | A row's details, search results | fades through in the pane's place | blends | at once |
-| The guide opening and closing | slides in from the right edge; in the same movement the pair slides left where the guide needs the room, or the tile of Tools or Check draws in to its narrower form, This session staying; closing is the reverse, the pair going back to its place, in a flow too; the search stands still (owner, 2026-11-23) | blends | at once |
+| The guide opening and closing | slides in from the right edge; in the same movement the pair slides left where the guide needs the room, or the tile of Tools or Check draws in to its narrower form, This session staying; closing is the reverse, the pair going back to its place, in a flow too; the search stands still (owner, 2026-11-23); in Fill the window the page's pane narrows instead, the session pane staying (F341) | blends | at once |
 | The session pane's content becoming the viewfinder, and back (§4) | fades | blends | at once |
 | The viewfinder's popout | the frame grows from its own place to the centre in one movement, and goes back | blends | at once |
 | A row arriving in the pane (a PSBT found, a key loaded) | fades in while its space opens | blends | at once |
@@ -696,9 +719,12 @@ window never scrolls as a whole.
    the guide's glossary words (`faraday/faraday-core/src/tools/search.rs`). In
    a flow the results stand alone, in the flow's card's place (§4).
 4. **The guide is always the third pane; a sheet where there is no room.**
-   It has the height of the other two panes, tops and bottoms level, and is
-   flat in a flow (§3). At
-   1920 × 1080 and over three panes fit: the pair slides left to make room
+   It is the window's full height in every look, from `SUPPORT_PANE_TOP`
+   to `MARGIN_WIDE` above the window's foot, whatever the pair's height,
+   and opening or closing it changes no pane's height (F341, settling this
+   item's earlier "the height of the other two panes" for LAYOUT §6); it is
+   flat in a flow (§3). In Fill the window it is the third pane at the right of the set, inside it: the set's 1680 dp grows by the guide's width and the gap, stays centred, and where the room cannot hold that the page's pane narrows, the session pane keeping its width (F341 point 5). In Centred and
+   Full height, at 1920 × 1080 and over three panes fit: the pair slides left to make room
    and the guide stands at the right. Where the centred pair already leaves
    the room at its right, the pair does not move. The guide stays open
    across pages and flows, following to each page's or step's section;
@@ -813,7 +839,8 @@ Settings stands is §4 rule 7; it has no session pane.
 modes. Pressing another asks first in one sheet: "Change to Testnet?", with
 Not now and Lock and use Testnet, worded by the mode pressed.
 
-There is no setting for the session pane's place.
+There is no setting for the session pane's place alone; how the panes stand
+is Appearance's Layout (below, F341).
 
 On Settings › Appearance (owner, 2026-11-21):
 
@@ -839,6 +866,16 @@ gives a segmented button, and a person who wants another speed keeps the
 style. "Standard" goes as a name, since it is no longer the default;
 "Relaxed" keeps the name the owner gave 600 ms.
 
+- **Layout** (the three looks are the owner's, 2026-12-05, F341; the label
+  and the settings key are this document's): a segmented button, "Centred",
+  "Full height", "Fill the window"; Centred by default. Shown only on a
+  window of the Large class and over (1200 dp, LAYOUT §2); below it the row
+  is not there and the panes stand as in Centred. The Pi's panel and the
+  Starter's held frame keep their own rules; the Pi on an HDMI screen
+  follows it. What each look does is §4's rules 1 to 5 and §7 item 4. Kept as
+  `layout=centred|full|fill` in the settings file; a missing or unknown
+  value reads as `centred`.
+
 Strings for `faraday-strings` (added with the build): `settings_motion`
 "Motion", `settings_motion_smooth` "Smooth motion",
 `settings_motion_crossfade` "Crossfade", `settings_motion_off` "Off",
@@ -846,7 +883,9 @@ Strings for `faraday-strings` (added with the build): `settings_motion`
 `settings_motion_crossfade_line` "Screens blend into each other",
 `settings_motion_off_line` "Screens change at once"; `settings_speed`
 "Speed", `settings_speed_quick` "Quick", `settings_speed_medium` "Medium",
-`settings_speed_relaxed` "Relaxed"; `hub_choose_key` "Choose a key",
+`settings_speed_relaxed` "Relaxed"; `settings_layout` "Layout",
+`settings_layout_centred` "Centred", `settings_layout_full_height` "Full
+height", `settings_layout_fill` "Fill the window"; `hub_choose_key` "Choose a key",
 `hub_choose_keys` "Choose the keys", `hub_choose_wallet` "Choose a wallet",
 `hub_no_seed` "No seed held", `hub_in_slot` "In slot {n}". Your choices'
 rows take each flow's own step labels, as today.
