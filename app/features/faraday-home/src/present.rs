@@ -4,7 +4,7 @@ use faraday_organisms::nav::{Raise, WaysModel};
 use faraday_organisms::{ButtonModel, Icon, Offered, Shown, Style};
 use faraday_present::{Present, offer};
 use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, Section};
-use faraday_templates::panes::{Left, Narrow, Panes, Tile};
+use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -48,7 +48,7 @@ impl Present for Home {
                 2,
                 sections,
                 Panes {
-                    left: Left::Session,
+                    left: Left::Session(Mode::Home),
                     tile: Tile::Fill,
                     // The stacked arm is not built.
                     stacks: false,

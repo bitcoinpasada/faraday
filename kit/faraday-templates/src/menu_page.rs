@@ -214,10 +214,14 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
     }
 
     /// The frame fills the session pane into the page it draws: what the session owner built, in
-    /// this page's press. Drawn where the page's panes say `Left::Session`; the page declares
-    /// that and holds no model.
+    /// this page's press, with the rows of the mode the page's panes declare kept for the pane
+    /// beside it. Drawn where the page's panes say `Left::Session`; the page declares that and
+    /// holds no model.
     pub fn fill_session(&mut self, pane: SessionPaneModel<'s, A>) {
-        self.session = Some(pane);
+        self.session = Some(match self.panes.left {
+            crate::panes::Left::Session(mode) => pane.in_mode(mode),
+            crate::panes::Left::Own => pane,
+        });
     }
 
     /// The frame fills the one search into the page that declares it: the field of the small
@@ -1133,6 +1137,7 @@ mod tests {
             wrap: false,
             selected: false,
             open: None,
+            home: false,
         }
     }
 

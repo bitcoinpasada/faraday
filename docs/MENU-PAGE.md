@@ -67,7 +67,8 @@ counts.
   phone-size window the box of what is loaded (§7).
 - **Its panes on the wide layout** (`panes: Option<Panes>`, the pane
   container's model, `docs/HUB-LAYOUT.md`): the session pane at the left
-  (`Left::Session`, its model in the page's mode, `docs/SESSION-PANE.md`)
+  (`Left::Session(Mode)`: the page names its mode, and `fill_session` keeps
+  that mode's rows, `docs/SESSION-PANE.md`)
   or a pane of the page's own (`Left::Own`, drawn by `own`), the tile's
   width rule (`Tile::Fill` for Tools and Check), whether the tile stacks
   under This session's card, and what a narrow room gets. With these come

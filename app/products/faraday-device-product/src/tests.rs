@@ -2548,7 +2548,7 @@ fn session_press(p: &Press) -> Option<&faraday_present::SessionPress> {
     }
 }
 
-/// Invariant: With a key loaded, Home, Tools, Check, Wallets and Settings each show them as rows of the session pane, on a wide window, and a press on a row opens nothing.
+/// Invariant: With a key loaded, Home, Tools, Check, Wallets and Settings each show them as rows of the session pane, on a wide window, and a press on a row opens nothing; Wallets' pane leaves the wallets to its own tile.
 /// Regression: A page that declares the session pane is drawn with no model filled by the frame, so the pane is missing or reads Nothing loaded while the session holds a key.
 /// Owner: app
 #[test]
@@ -2593,8 +2593,17 @@ fn home_tools_and_check_show_the_session_in_its_pane() {
                 matches!(s, faraday_present::SessionPress::Wallet(_))
             });
             let key = key.unwrap_or_else(|| panic!("{size:?}: page {page}: no key row"));
-            let wallet = wallet.unwrap_or_else(|| panic!("{size:?}: page {page}: no wallet row"));
-            for row in [key, wallet] {
+            let mut presses = vec![key];
+            if page == 3 {
+                assert!(
+                    wallet.is_none(),
+                    "{size:?}: Wallets' pane lists the wallets"
+                );
+            } else {
+                presses
+                    .push(wallet.unwrap_or_else(|| panic!("{size:?}: page {page}: no wallet row")));
+            }
+            for row in presses {
                 run.touch(&row);
                 assert_eq!(run.page(), before, "{size:?}: page {page}");
             }

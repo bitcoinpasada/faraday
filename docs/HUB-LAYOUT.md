@@ -35,8 +35,8 @@ them on. The session pane's glide is the container's own: it keys its anchor and
 
 | Who (crate) | `left` | `tile` | `stacks` | `narrow` |
 |---|---|---|---|---|
-| Tools, Check (`faraday-tools-area`, `faraday-checks-area`) | `Session`: the page's mode | `Fill` | yes | `OneColumn` |
-| Home (`faraday-home`): an open row's details or a typed search's results only | `Session`: Home's rows | `Fill` | yes | `OneColumn` |
+| Tools, Check (`faraday-tools-area`, `faraday-checks-area`) | `Session(Mode::Page)`: the page's mode | `Fill` | yes | `OneColumn` |
+| Home (`faraday-home`): an open row's details or a typed search's results only | `Session(Mode::Home)`: Home's rows | `Fill` | yes | `OneColumn` |
 | A typed search's results (the one search's, filled in by the frame: `Results`) | `Session`: the page's, or Home's rows | `Fill` | yes | `OneColumn` |
 | A step flow (the step-flow template) | `Own`: Your choices | `Card` | no | `PaneAtRight` |
 | Explore (`faraday-addresses`) | `Own`: its keys | `Card` | no | `OneColumn` |
@@ -44,11 +44,11 @@ them on. The session pane's glide is the container's own: it keys its anchor and
 | Check an address (`faraday-addresses`) | `Own`: the scanner's frame | `Card` | no | `OneColumn` |
 | Files (`faraday-files-area`, `faraday-stick-visit`) | `Own`: In Faraday | `Equal`: the stick | no | `OneColumn`: a small panel's tabs, and a room under the pair's least keeps the two columns it had |
 | List and detail (`faraday-backups-list`) | `Own`: the list | `Detail` | no | `OneColumn` |
-| Wallets and a wallet's page (`faraday-wallets`) | `Session`: Wallets' mode | `Card` | no | `OneColumn` |
+| Wallets and a wallet's page (`faraday-wallets`) | `Session(Mode::Wallets)`: Wallets' mode | `Card` | no | `OneColumn` |
 | Vaults (`faraday-vault-list`) | `Session`: Vaults' mode | `Card` | no | `OneColumn` |
 | A page whose work fills the room, its list a panel at the right (the backup board, `faraday-backup`) | `Own` | `Card` | no | `PaneAtRight`, asking only `pane_beside_work` |
 
-Settings declares `Session` with `Fill` (its cards are the tile); Files declares its row's `Own` with `Equal`, with or without a stick, and shows no session pane. On the small panel no page has
+Settings declares `Session(Mode::Page)` with `Fill` (its cards are the tile); Files declares its row's `Own` with `Equal`, with or without a stick, and shows no session pane. On the small panel no page has
 panes: the templates draw the compact layouts (spec 04 V10).
 
 Built: Tools, Check, Home, Wallets, Files and Settings declare theirs, with `stacks` off and Home's pair always standing; the other pages do not yet. Files' own pane (In Faraday) is declared but not yet drawn.

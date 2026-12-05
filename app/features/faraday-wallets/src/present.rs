@@ -6,7 +6,7 @@ use faraday_organisms::{Icon, Offered, Shown};
 use faraday_present::{Present, offer};
 use faraday_strings::Strings;
 use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, Section};
-use faraday_templates::panes::{Left, Narrow, Panes, Tile};
+use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 use faraday_text::Text;
 
 use crate::{Model, Msg, Press, Refusal, SCROLL, State, TILE_SCROLL, Wallets, Ways};
@@ -15,7 +15,7 @@ use crate::{Model, Msg, Press, Refusal, SCROLL, State, TILE_SCROLL, Wallets, Way
 /// the right (`docs/HUB-LAYOUT.md` §1).
 fn panes() -> Panes {
     Panes {
-        left: Left::Session,
+        left: Left::Session(Mode::Wallets),
         tile: Tile::Card,
         stacks: false,
         narrow: Narrow::OneColumn,

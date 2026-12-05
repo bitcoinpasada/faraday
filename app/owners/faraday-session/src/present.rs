@@ -1,6 +1,6 @@
 use faraday_kernel::session::WalletView;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::session_pane::{Group, SessionPaneModel, SessionRow};
+use faraday_organisms::session_pane::{Group, Kind, SessionPaneModel, SessionRow};
 use faraday_organisms::{Icon, Shown};
 use faraday_present::Present;
 use faraday_text::Text;
@@ -34,16 +34,17 @@ impl Present for Session {
         let keys = key_rows(state, show);
         let wallet_rows = wallet_rows(wallets, show);
         let waiting = waiting_rows(state, show);
-        for (label, rows, band) in [
-            (s.session_group_keys, keys, false),
-            (s.session_group_wallets, wallet_rows, false),
-            (s.session_group_waiting, waiting, true),
+        for (kind, label, rows) in [
+            (Kind::Keys, s.session_group_keys, keys),
+            (Kind::Wallets, s.session_group_wallets, wallet_rows),
+            (Kind::Waiting, s.session_group_waiting, waiting),
         ] {
             if !rows.is_empty() {
                 groups.push(Group {
+                    kind,
+                    band: kind == Kind::Waiting,
                     label: Shown::plain(label),
                     rows,
-                    band,
                 });
             }
         }
@@ -66,6 +67,7 @@ fn row<'s>(icon: Icon, head: Shown<'s>, sub: Shown<'s>, press: Press) -> Session
         wrap: true,
         selected: false,
         open: None,
+        home: false,
     }
 }
 
@@ -135,7 +137,7 @@ fn wallet_rows<'s>(wallets: &'s [WalletView], show: &Show<'s>) -> Vec<SessionRow
 }
 
 /// Waiting: a key's backup not finished, as one of the pane's jobs (`main`'s `pane_jobs`), then
-/// the Files row.
+/// the Files row. Both are Home's jobs: a page's own mode leaves them out (`docs/SESSION-PANE.md`).
 fn waiting_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>> {
     use faraday_kernel::session::{Read, WaitingItem};
     let s = show.strings();
@@ -155,20 +157,26 @@ fn waiting_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Pre
         } else {
             k.label.clone()
         };
-        rows.push(row(
-            Icon::Lock,
-            Shown::made(Text::fill(s.backup_flow_home_lead, &[name.as_str()])),
-            Shown::plain(s.home_card_backup_not_finished),
-            Press::Key(id),
-        ));
+        rows.push(SessionRow {
+            home: true,
+            ..row(
+                Icon::Lock,
+                Shown::made(Text::fill(s.backup_flow_home_lead, &[name.as_str()])),
+                Shown::plain(s.home_card_backup_not_finished),
+                Press::Key(id),
+            )
+        });
     }
     if let Some(line) = files_count(state, show) {
-        rows.push(row(
-            Icon::File,
-            Shown::made(line),
-            Shown::plain(""),
-            Press::Files,
-        ));
+        rows.push(SessionRow {
+            home: true,
+            ..row(
+                Icon::File,
+                Shown::made(line),
+                Shown::plain(""),
+                Press::Files,
+            )
+        });
     }
     rows
 }

@@ -28,10 +28,39 @@ use faraday_tokens::palette::{Paint, Role};
 use crate::content::{self, Content};
 use crate::viewfinder::{self, ViewfinderModel};
 
+/// Which rows a pane shows beside a page (`docs/SESSION-PANE.md`): the page declares it with its
+/// panes and the frame's fill keeps the rows of that mode ([`SessionPaneModel::in_mode`]). Home's
+/// card, the stacked card and the pane over a page's one column show every row, whatever the
+/// mode; the organism draws every mode alike.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    /// Home's: Keys, Wallets and the whole Waiting band.
+    Home,
+    /// A page's own (Tools, Check, Settings): Keys, Wallets, and the band without the jobs only
+    /// Home shows.
+    Page,
+    /// Wallets': the wallets are the page's tile, so Keys and the band, no Wallets group.
+    Wallets,
+    /// Vaults': Keys, Wallets, and the band without the jobs only Home shows.
+    Vaults,
+}
+
+/// What a group holds: the pane's modes keep or leave a group by it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    /// The keys the session holds.
+    Keys,
+    /// The wallets the session holds.
+    Wallets,
+    /// What waits: the band at the foot.
+    Waiting,
+}
+
 /// One row of the pane: its icon, its headline, the line under it, the small text at its end
 /// (a vault's mark; `accent` draws it as an action), what a press does, and either a chevron or
 /// one button under the lines. `open` is what a press on a row with a button opens (its
 /// details); the button stays its own press.
+#[derive(Clone)]
 pub struct SessionRow<'s, A> {
     /// The row's icon.
     pub icon: Glyph,
@@ -54,6 +83,9 @@ pub struct SessionRow<'s, A> {
     pub selected: bool,
     /// What a press to open sends.
     pub open: Option<A>,
+    /// A job only Home's card shows (a backup not finished, the files to write or brought in): a
+    /// page's own mode leaves it out of its band.
+    pub home: bool,
 }
 
 impl<A> SessionRow<'_, A> {
@@ -66,7 +98,10 @@ impl<A> SessionRow<'_, A> {
 
 /// A group of rows under a small label. The band is the pane's last group, drawn across the
 /// foot of the card outside the part that scrolls.
+#[derive(Clone)]
 pub struct Group<'s, A> {
+    /// What the group holds.
+    pub kind: Kind,
     /// The text shown.
     pub label: Shown<'s>,
     /// The rows of the group.
@@ -138,6 +173,9 @@ pub struct SessionPaneModel<'s, A> {
     /// gap over it.
     in_bar: bool,
     groups: Vec<Group<'s, A>>,
+    /// The groups beside a page in its mode, where it is not Home's ([`SessionPaneModel::in_mode`]);
+    /// none: `groups`.
+    page: Option<Vec<Group<'s, A>>>,
     /// A scan stands in the pane's place.
     scan: Option<ScanModel<'s, A>>,
     /// The scroll of the groups, and of the band at the foot.
@@ -153,6 +191,7 @@ impl<'s, A> SessionPaneModel<'s, A> {
             none,
             in_bar,
             groups: Vec::new(),
+            page: None,
             scan: None,
             scroll: Anchor {
                 scope: "session-pane",
@@ -169,6 +208,37 @@ impl<'s, A> SessionPaneModel<'s, A> {
     pub fn holding(mut self, groups: Vec<Group<'s, A>>) -> Self {
         self.groups = groups;
         self
+    }
+
+    /// The same pane with the groups it shows beside a page in `mode` worked out once: the frame's
+    /// fill keeps them, and Home's card, the stacked card and the one column keep every group.
+    /// Wallets' mode has no Wallets group; every mode but Home's leaves Home's jobs out of the
+    /// band; a group left with no rows goes.
+    pub fn in_mode(mut self, mode: Mode) -> Self
+    where
+        A: Clone,
+    {
+        if mode == Mode::Home {
+            self.page = None;
+            return self;
+        }
+        let page = self
+            .groups
+            .iter()
+            .filter(|g| !(mode == Mode::Wallets && g.kind == Kind::Wallets))
+            .map(|g| Group {
+                rows: g.rows.iter().filter(|r| !r.home).cloned().collect(),
+                ..g.clone()
+            })
+            .filter(|g| !g.rows.is_empty())
+            .collect();
+        self.page = Some(page);
+        self
+    }
+
+    /// The groups beside a page: its mode's, or every group.
+    fn page_groups(&self) -> &[Group<'s, A>] {
+        self.page.as_deref().unwrap_or(&self.groups)
     }
 
     /// Whether a scan stands in the pane's place.
@@ -188,27 +258,11 @@ impl<'s, A> SessionPaneModel<'s, A> {
             groups: self
                 .groups
                 .into_iter()
-                .map(|g| Group {
-                    label: g.label,
-                    rows: g
-                        .rows
-                        .into_iter()
-                        .map(|r| SessionRow {
-                            icon: r.icon,
-                            head: r.head,
-                            sub: r.sub,
-                            trailing: r.trailing,
-                            accent: r.accent,
-                            press: lift(r.press),
-                            button: r.button,
-                            wrap: r.wrap,
-                            selected: r.selected,
-                            open: r.open.map(lift),
-                        })
-                        .collect(),
-                    band: g.band,
-                })
+                .map(|g| group_map(g, lift))
                 .collect(),
+            page: self
+                .page
+                .map(|page| page.into_iter().map(|g| group_map(g, lift)).collect()),
             scan: None,
             scroll: self.scroll,
             band_scroll: self.band_scroll,
@@ -217,6 +271,32 @@ impl<'s, A> SessionPaneModel<'s, A> {
 
     fn gap(&self) -> f32 {
         if self.in_bar { 0.0 } else { HOME_CARD_GAP }
+    }
+}
+
+/// A group with each press taken to `B` ([`SessionPaneModel::map`]).
+fn group_map<'s, A, B>(g: Group<'s, A>, lift: fn(A) -> B) -> Group<'s, B> {
+    Group {
+        kind: g.kind,
+        label: g.label,
+        rows: g
+            .rows
+            .into_iter()
+            .map(|r| SessionRow {
+                icon: r.icon,
+                head: r.head,
+                sub: r.sub,
+                trailing: r.trailing,
+                accent: r.accent,
+                press: lift(r.press),
+                button: r.button,
+                wrap: r.wrap,
+                selected: r.selected,
+                open: r.open.map(lift),
+                home: r.home,
+            })
+            .collect(),
+        band: g.band,
     }
 }
 
@@ -707,7 +787,7 @@ pub fn draw_stacked<A: Pressed>(
 /// The groups in the pane's width as one list: each group's small heading then its rows, whole.
 fn page_groups_h<A: Pressed>(m: &SessionPaneModel<'_, A>, ui: &Ui<'_, A>, w: f32) -> f32 {
     let label_h = ui.line_as(TITLE_S) + GRID;
-    split(&m.groups)
+    split(m.page_groups())
         .0
         .iter()
         .map(|g| label_h + rows_h(ui, w - 2.0 * PAD, &g.rows))
@@ -721,9 +801,9 @@ pub fn page_content_h<A: Pressed>(m: &SessionPaneModel<'_, A>, ui: &mut Ui<'_, A
         return ui.measured(|ui| scan_content(scan, ui, (0.0, 0.0, w), f32::INFINITY));
     }
     let head = PAD + ui.line_as(TITLE_M) + GRID;
-    let (_, band) = split(&m.groups);
+    let (_, band) = split(m.page_groups());
     let band_h = band.map_or(0.0, |g| band_layout(ui, w, g).need);
-    let none_h = if m.groups.is_empty() {
+    let none_h = if m.page_groups().is_empty() {
         ui.line_as(BODY_L)
     } else {
         0.0
@@ -760,7 +840,7 @@ pub fn draw_page<A: Pressed>(
         );
     });
     let top = y + PAD + head_h;
-    let (rest, band) = split(&m.groups);
+    let (rest, band) = split(m.page_groups());
     let band = band.map(|g| (g, band_layout(ui, w, g)));
     let shown = band
         .as_ref()
@@ -774,7 +854,7 @@ pub fn draw_page<A: Pressed>(
     let total = page_groups_h(m, ui, w);
     let mark = ui.presses_mark();
     let open = ui.region_open(Region::new(m.scroll, clip));
-    if m.groups.is_empty() {
+    if m.page_groups().is_empty() {
         ui.text_as(
             x + PAD + LIST_PAD,
             top,
@@ -1048,6 +1128,7 @@ mod tests {
             wrap: false,
             selected: false,
             open: None,
+            home: false,
         }
     }
 
@@ -1057,6 +1138,7 @@ mod tests {
         band: bool,
     ) -> Group<'static, P> {
         Group {
+            kind: if band { Kind::Waiting } else { Kind::Keys },
             label: Shown::plain(label),
             rows,
             band,
@@ -1070,6 +1152,47 @@ mod tests {
             false,
         )
         .holding(groups)
+    }
+
+    /// Invariant: The pane beside a page shows that page's mode: Home's card keeps every group, a page drops Home's jobs, and Wallets also drops the wallets it already lists.
+    /// Regression: The backup job shown beside every page, or Wallets listing its wallets twice.
+    /// Owner: kit
+    #[test]
+    fn a_page_mode_keeps_only_its_groups() {
+        let keys = group("Keys", vec![row("key", 1)], false);
+        let wallets = Group {
+            kind: Kind::Wallets,
+            ..group("Wallets", vec![row("wallet", 2)], false)
+        };
+        let job = SessionRow {
+            home: true,
+            ..row("backup", 3)
+        };
+        let waiting = group("Waiting", vec![job, row("signing", 4)], true);
+        let held = || pane(vec![keys.clone(), wallets.clone(), waiting.clone()]);
+        let shape = |m: &SessionPaneModel<'static, P>| {
+            m.page_groups()
+                .iter()
+                .map(|g| (g.kind, g.rows.len()))
+                .collect::<Vec<_>>()
+        };
+        let home = held().in_mode(Mode::Home);
+        assert_eq!(
+            shape(&home),
+            [(Kind::Keys, 1), (Kind::Wallets, 1), (Kind::Waiting, 2)]
+        );
+        assert_eq!(
+            shape(&held().in_mode(Mode::Page)),
+            [(Kind::Keys, 1), (Kind::Wallets, 1), (Kind::Waiting, 1)]
+        );
+        assert_eq!(
+            shape(&held().in_mode(Mode::Wallets)),
+            [(Kind::Keys, 1), (Kind::Waiting, 1)]
+        );
+        assert_eq!(
+            home.groups.len(),
+            held().in_mode(Mode::Wallets).groups.len()
+        );
     }
 
     /// Invariant: With nothing held the card is centred in the room, at most the menu page's width, and the height it reports is the height it drew (a page stacks under it by it).

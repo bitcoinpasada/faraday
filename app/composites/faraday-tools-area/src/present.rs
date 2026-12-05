@@ -6,7 +6,7 @@ use faraday_ots_check::OtsCheck;
 use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_templates::menu_page::{Body as Sections, Face, Mark, MenuPageModel, Section};
-use faraday_templates::panes::{Left, Narrow, Panes, Tile};
+use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
 use crate::catalog::{drawn, groups, tile};
 use crate::needs::{Need, need};
@@ -90,7 +90,7 @@ impl Tools {
                 usize::MAX,
                 sections(state, view, show),
                 Panes {
-                    left: Left::Session,
+                    left: Left::Session(Mode::Page),
                     tile: Tile::Fill,
                     // The stacked arm is not built.
                     stacks: false,

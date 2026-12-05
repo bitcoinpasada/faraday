@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a row's press opens nothing, and the Waiting jobs, the page modes, the vault marks, a row's details, the scan in the pane, the small panel's box, the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
+**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a row's press opens nothing, and the Waiting jobs, Vaults' mode (Vaults declares no pane), the vault marks, a row's details, the scan in the pane, the small panel's box, the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -59,8 +59,10 @@ scrolling within itself under its own anchor, `band_scroll`); a group with no ro
 
 **Wallets' mode** (wide layout): two groups, Keys, then Waiting as the band (a waiting PSBT with
 Sign, the wallet files held, the flows in progress); the wallets are the page's tile, so the pane
-has no Wallets group, and a key in no wallet stands in its Keys group. On `next` a mode is a
-choice `present` makes from the page it fills the pane for; the organism draws every mode alike.
+has no Wallets group, and a key in no wallet stands in its Keys group. On `next` the page declares its mode
+(`Left::Session(Mode)`: Home, a page's, Wallets' or Vaults'), the frame's fill keeps that mode's
+groups and rows (`SessionPaneModel::in_mode`: a row only Home shows carries `home`, a group its
+`kind`), and the organism draws every mode alike.
 
 A row with a button stands so: the button under the row's lines at the text's start, as the
 PSBT's Sign does, its own press (`list_rows` registers the button's press and, where the row has
@@ -77,7 +79,7 @@ dimmed and what a press on it answers; the organism takes no enabled flag of its
 
 **Open:** the session owner fills Keys, Wallets with no need line, warning, Backups row or Add a
 key, and Waiting with only a held key's backup and a count of the files; no row has a button, the
-PSBTs are not listed, the frame adds nothing, and there is no mode.
+PSBTs are not listed, and the frame adds nothing.
 
 ## 2. Home's card
 
@@ -102,8 +104,8 @@ the one line "Nothing loaded" (`SessionPaneModel::none`). It has no Make or Rest
 On the wide layout Home is this card and nothing beside it but an open row's details (§2, below): the search and the three first
 actions stand in the top bar (F323 point 4 on `main`), and Home declares no tile.
 
-**Open:** Home declares a pair (`Left::Session` with `Tile::Fill`), so the wide Home draws the
-pane in a page's mode beside a page pane of its own (the lead, wallet tiles and first-run tiles,
+**Open:** Home declares a pair (`Left::Session(Mode::Home)` with `Tile::Fill`), so the wide Home
+draws the pane with Home's rows beside a page pane of its own (the lead, wallet tiles and first-run tiles,
 which list the wallets a second time); `draw_in` has no caller.
 
 ### The pane on Tools and Check
@@ -150,7 +152,7 @@ container draws in the tile's place (`Parts::details`, `MenuPageModel::details`)
 `selected` in the secondary container. Which row is open is the page's state; a lock drops it
 with the rest.
 
-**Open:** `stacks` is false on Tools and Check; there are no modes, no
+**Open:** `stacks` is false on Tools and Check; no
 Files or In progress group, no file row buttons, no Add a key, no vault marks (Vaults
 has no pane), and no page fills `details`. The tile beside the pane gives no `tile_scroll`, so a
 tall tile is cut, not scrolled (`docs/HUB-LAYOUT.md`).

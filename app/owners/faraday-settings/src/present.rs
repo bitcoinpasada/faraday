@@ -12,7 +12,7 @@ use faraday_present::{Present, offer};
 use faraday_strings::{Strings, fill};
 use faraday_templates::Theme;
 use faraday_templates::menu_page::{Body, MenuPageModel, Section};
-use faraday_templates::panes::{Left, Narrow, Panes, Tile};
+use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 use faraday_text::Text;
 
 use crate::clock::{self, Focus, Source};
@@ -106,7 +106,7 @@ fn settings_page<'s>(
         }],
         // Settings' cards stand in the tile, This session beside it (`docs/HUB-LAYOUT.md` §1).
         Panes {
-            left: Left::Session,
+            left: Left::Session(Mode::Page),
             tile: Tile::Fill,
             stacks: false,
             narrow: Narrow::OneColumn,

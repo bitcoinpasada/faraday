@@ -11,6 +11,7 @@
 use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, Laid, Placement, Pressed, Ui};
 use faraday_organisms::row_details::{self, RowDetailsModel};
+pub use faraday_organisms::session_pane::Mode;
 use faraday_organisms::session_pane::{self, SessionPaneModel};
 use faraday_tokens::dims::{
     CHOICES_PANE_MAX, CHOICES_PANE_MIN, CHOICES_PANE_SHARE, COLUMN_MAX, FLOW_CARD_MIN, LIST_PANE,
@@ -44,8 +45,8 @@ pub enum Tile {
 /// What stands at a pair's left.
 pub enum Left {
     /// The session pane, drawn by the container from what the frame fills in ([`Parts::session`]):
-    /// a page declares it and holds no model of it.
-    Session,
+    /// a page declares it, in the mode it shows beside the page, and holds no model of it.
+    Session(Mode),
     /// A pane the page draws itself at the place it is given ([`Parts::own`]).
     Own,
 }
@@ -519,7 +520,7 @@ pub fn draw_with<A: Pressed>(
         row_details::content_h(d, ui, w - 2.0 * PAD) + 2.0 * PAD
     };
     // Stacked: the tile under This session's card where it all fits.
-    if let (Left::Session, Some(left)) = (&m.left, parts.session)
+    if let (Left::Session(_), Some(left)) = (&m.left, parts.session)
         && m.stacks
     {
         let card_h = session_pane::height(left, ui, hw);
@@ -556,7 +557,7 @@ pub fn draw_with<A: Pressed>(
     // A row's details stand in the tile's place, both panes the window's height.
     if let Some(d) = parts.details {
         match &m.left {
-            Left::Session => {
+            Left::Session(_) => {
                 if let Some(left) = parts.session {
                     session_pane::draw_page(left, ui, (x0 + p.pane_x, y, p.pane_w, avail));
                 }
@@ -572,7 +573,7 @@ pub fn draw_with<A: Pressed>(
     }
     let tile_need = ui.measured(|ui| tile(ui, (0.0, 0.0, p.card_w)));
     let both = match &m.left {
-        Left::Session => {
+        Left::Session(_) => {
             let pane_need = parts
                 .session
                 .map_or(0.0, |left| session_pane::page_content_h(left, ui, p.pane_w));
@@ -642,7 +643,9 @@ fn one_column<A: Pressed>(
         (0.0, room)
     };
     let above = match &m.left {
-        Left::Session => session.map_or(0.0, |left| session_pane::draw(left, ui, (x0 + ox, y, w))),
+        Left::Session(_) => {
+            session.map_or(0.0, |left| session_pane::draw(left, ui, (x0 + ox, y, w)))
+        }
         // A page with a pane of its own draws it in the column itself.
         Left::Own => 0.0,
     };
@@ -720,7 +723,7 @@ mod tests {
 
     fn panes(tile: Tile, stacks: bool, narrow: Narrow) -> Panes {
         Panes {
-            left: Left::Session,
+            left: Left::Session(Mode::Page),
             tile,
             stacks,
             narrow,

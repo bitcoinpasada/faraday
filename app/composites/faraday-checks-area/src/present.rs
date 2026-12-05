@@ -6,7 +6,7 @@ use faraday_organisms::{ButtonModel, ButtonsModel, Look, Offered, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_templates::menu_page::{Body as Sections, Face, Mark, MenuPageModel, Section};
-use faraday_templates::panes::{Left, Narrow, Panes, Tile};
+use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
 use crate::rows::{Backup, groups};
 use crate::state::Menu;
@@ -68,7 +68,7 @@ fn check<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
             usize::MAX,
             sections,
             Panes {
-                left: Left::Session,
+                left: Left::Session(Mode::Page),
                 tile: Tile::Fill,
                 // The stacked arm is not built.
                 stacks: false,
