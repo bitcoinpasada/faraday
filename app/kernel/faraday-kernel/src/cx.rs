@@ -13,7 +13,7 @@ use faraday_port::camera::CameraInfo;
 use faraday_port::event::{Abilities, Machine};
 use faraday_port::storage::{BootMedium, StickId, StickInfo};
 use faraday_port::system::{Computer, Concern, DevImage, Disk, Installed};
-use faraday_port::values::{Display, Medium};
+use faraday_port::values::{Anchor, Display, Medium};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -286,7 +286,7 @@ pub struct Show<'a> {
     strings: &'static Strings,
     memo: &'a Memo,
     note: Option<NoteUp<'a>>,
-    refused: Option<(&'a Note, u8)>,
+    refused: Option<(&'a Note, u8, Anchor)>,
 }
 
 impl<'a> Show<'a> {
@@ -302,9 +302,11 @@ impl<'a> Show<'a> {
         self.note
     }
 
-    /// The last refused press's reason and the layer it was pressed on (04 §12.6.2, V26): kept
-    /// until the next press, Back or a lock; the template of that layer draws it at its foot.
-    pub fn refused(&self) -> Option<(&'a Note, u8)> {
+    /// The last refused press's reason, the layer it was pressed on and what that layer showed
+    /// (its step, page or sheet; 04 §12.6.2, V26): kept until the next press, Back, a lock or a
+    /// frame where that layer shows something else; the template of that layer draws it at its
+    /// foot.
+    pub fn refused(&self) -> Option<(&'a Note, u8, Anchor)> {
         self.refused
     }
 
@@ -313,7 +315,7 @@ impl<'a> Show<'a> {
         strings: &'static Strings,
         memo: &'a Memo,
         note: Option<NoteUp<'a>>,
-        refused: Option<(&'a Note, u8)>,
+        refused: Option<(&'a Note, u8, Anchor)>,
     ) -> Self {
         Show {
             strings,

@@ -527,7 +527,14 @@ mod tests {
             let out = frame(&mut c, &at_rest(None), |ui| {
                 ui.compact = true;
                 ui.layer = 1;
-                ui.set_refusal(Some((layer, Shown::plain("Not now"))));
+                ui.set_refusal(Some(faraday_atoms::ui::Refusal {
+                    layer,
+                    on: faraday_atoms::Anchor {
+                        scope: "sheet",
+                        n: 0,
+                    },
+                    line: Shown::plain("Not now"),
+                }));
                 dialog(&dialog_of(2), ui, (0.0, 360.0, 480.0));
             });
             (ink_text_at(&c, "Not now"), out)

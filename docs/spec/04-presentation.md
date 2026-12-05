@@ -1154,7 +1154,7 @@ is built and finds none on a screen the walk does not reach.
 | A step's width and wide content (LAYOUT §14, F114) | the step-flow template | `width(step)`, and whether any step is wide | V9; the template alone places the card | no |
 | A step's raised card (F331; F39's flat steps give way, F339) | the step-flow template | nothing | `card` is a `Content` (§5), which has no surface block; `lint-layers` refuses a flow's own layout (01 K8) | yes |
 | The scroll of a step's card and of Your choices | the step-flow template, keyed by the page's anchor and the step | nothing | K10 | keyed by the step alone |
-| A refused press's reason (§12.6.2) | `route` and the runner give it; the runtime keeps it; the product frame words it; the template of the layer pressed draws it at its foot | the refusal from `refuses` or `forward` | `Offered` (V11); no block draws a refusal of a press | | yes |
+| A refused press's reason (§12.6.2) | `route` and the runner give it; the runtime keeps it; the product frame words it; the template of the layer pressed draws it at its foot | the refusal from `refuses` or `forward` | `Offered` (V11); no block draws a refusal of a press | yes |
 | A field's refusal | the content organism: `FieldModel::error`, `Block::Refused` | the refusal of the value | only these draw in the error role; `Block::Heading` takes no role | no |
 | Notes and the stick's toasts | the runtime's queue, the product frame, the screen template's snackbar | `Fx::Note` | §10; V8 | the queue; not the frame's part |
 | A press not wired or a feature not built (§12.6.4) | the composite that routes the out; the catalog | nothing: the control is left out | `lint-layers` refuses `Route::Drop` of an out a press makes; `kernel::wired` gates `present`, `draw` and `go` | no |
@@ -1223,7 +1223,8 @@ This settles 03 §10. There are three kinds, each with one place:
 
 - **A refused press** (a control drawn `Refused`, a press any gate refuses, a refusal `forward`
   returns): its reason stands at the foot of the step's card or of the page, and stays until the
-  next press (owner, 2026-12-02: a snackbar on the Pi is gone in seconds). On a sheet it stands at
+  next press (owner, 2026-12-02: a snackbar on the Pi is gone in seconds), or until its layer
+  shows another step, page or sheet, whatever moved it (a job's answer, a flow's end). On a sheet it stands at
   the sheet's foot. Practice's refusal is one of these (F292 as F339 amends it): its one string
   stands at the foot in place of a toast.
 - **A refused value** (a word not on the list, a key with no origin, a slot left empty): one line
@@ -1234,32 +1235,40 @@ This settles 03 §10. There are three kinds, each with one place:
 ```rust
 /// In the kernel's effects. What `route` gives for a refused press, in place of a note (the
 /// runner keeps its own refusal of `forward`, `Flow::refused()`). The runtime keeps the last one
-/// with the layer of the hit that sent it, until the next press or Back, and drops it at a lock.
+/// with the layer of the hit that sent it and what that layer showed (the flow's step, else the
+/// page; the sheet), until the next press or Back, drops it at a lock, and drops it after a frame
+/// where that layer shows anything else.
 Fx::Refused(Note)
 impl<'a> Show<'a> {
-    pub fn refused(&self) -> Option<(&'a Note, u8)>;
+    pub fn refused(&self) -> Option<(&'a Note, u8, Anchor)>;
     /// The runtime's: the strings, the memo, the note up and the refusal kept.
     pub fn new(strings: &'static Strings, memo: &'a Memo, note: Option<NoteUp<'a>>,
-        refused: Option<(&'a Note, u8)>) -> Self;
+        refused: Option<(&'a Note, u8, Anchor)>) -> Self;
 }
-pub struct ScreenModel<'s, B, O, R> { /* … */ pub refused: Option<(u8, Shown<'static>)> }
-pub fn refused_line(show: &Show<'_>) -> Option<(u8, Shown<'static>)>; // faraday-present
+/// faraday-atoms, re-exported by the screen template's crate.
+pub struct Refusal { pub layer: u8, pub on: Anchor, pub line: Shown<'static> }
+pub struct ScreenModel<'s, B, O, R> { /* … */ pub refused: Option<Refusal> }
+pub fn refused_line(show: &Show<'_>) -> Option<Refusal>; // faraday-present
 impl<A: Pressed> Ui<'_, A> {
-    pub fn set_refusal(&mut self, r: Option<(u8, Shown<'static>)>);
+    pub fn set_refusal(&mut self, r: Option<Refusal>);
+    /// Drops the refusal kept for `layer` when it was pressed on anything but `on`.
+    pub fn refusal_shows(&mut self, layer: u8, on: Anchor);
     pub fn take_refusal(&mut self, layer: u8) -> Option<Shown<'static>>;
 }
 ```
 
-- **Rule V26.** A refused press's reason is drawn by the template of the layer the press was on:
-  the step-flow template draws the runner's `Flow::refused()` (the fill's `with_refused`), else the
+- **Rule V26.** A refused press's reason is drawn by the template of the layer the press was on: the
+  step-flow template draws the runner's `Flow::refused()` (the fill's `with_refused`), else the
   refusal kept for its layer, at the card's foot; a sheet (and a dialog, which is one) draws it at
   its foot, above its buttons; on any other page the screen template draws it pinned at the page
   area's foot. Each product's frame fills `ScreenModel::refused` with `refused_line(show)`, the
   screen template hands it to the `Ui` (`set_refusal`) at the start of the frame, and the template
-  of that layer takes it once (`take_refusal`), so no page draws it and none draws it twice. No block of the content organism draws a press's refusal, and
-  `Block::Heading` takes no role. Held by the types (`Fx::Refused` is given only by `route` and the
-  runner; the only error-role text a page can give is `FieldModel::error` and `Block::Refused`)
-  and by update tests of each refusal through `route`.
+  of that layer takes it once (`take_refusal`), so no page draws it and none draws it twice; each
+  template first drops one pressed on another step, page or sheet (`refusal_shows`). The page area's
+  band takes the presses of the controls it covers (`cover_presses`). No block of the content
+  organism draws a press's refusal, and `Block::Heading` takes no role. Held by the types
+  (`Fx::Refused` is given only by `route`; the only error-role text a page can give is
+  `FieldModel::error` and `Block::Refused`) and by update tests of each refusal through `route`.
 
 #### 12.6.3 Busy
 

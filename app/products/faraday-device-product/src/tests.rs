@@ -4143,6 +4143,16 @@ fn child_key_save(p: &Press) -> bool {
     })(p)
 }
 
+/// The step flow's own Back and Cancel at the foot of Child keys' card.
+fn child_key_back_or_cancel(p: &Press) -> bool {
+    keys_press(|k| {
+        matches!(
+            k,
+            KeysPress::Bip85(faraday_present::FlowPress::Back | faraday_present::FlowPress::Cancel)
+        )
+    })(p)
+}
+
 /// Where the last frame drew the line of text `text`, in pixels: (x, y, w, h).
 fn drawn_at(run: &Run, text: &str) -> Option<(i32, i32, i32, i32)> {
     faraday_app_test::ink_text_at(run.runtime.seen().ink, text).map(|r| (r.x, r.y, r.w, r.h))
@@ -4213,7 +4223,7 @@ fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
         .iter()
         .find(|h| child_key_save(&h.press))
         .map(|h| (h.rect.y, h.rect.h));
-    let (x, y, w, h) =
+    let (_, y, _, h) =
         drawn_at(&run, reason).unwrap_or_else(|| panic!("the reason is drawn: {:?}", run.texts()));
     if let Some((top, tall)) = save_now {
         assert!(
@@ -4222,18 +4232,71 @@ fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
         );
     }
     assert!(y + h <= i32::from(size.1), "on the screen: {y} {h}");
+    // In the step's own foot, drawn by the step flow's template: above its Back and Cancel and
+    // across the card, not on the page area's band under it (the screen template's fallback).
+    // On a short panel the page is turned on until Back and Cancel are in view too.
+    // Each of Back and Cancel drawn: (x, y, right).
+    let foot = |run: &Run| -> Vec<(i32, i32, i32)> {
+        run.runtime
+            .hits()
+            .iter()
+            .filter(|h| child_key_back_or_cancel(&h.press))
+            .map(|h| (h.rect.x, h.rect.y, h.rect.x + h.rect.w))
+            .collect()
+    };
+    for _ in 0..30 {
+        if !foot(&run).is_empty() {
+            break;
+        }
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point {
+                x: i32::from(size.0 / 2),
+                y: i32::from(size.1 / 2),
+            },
+            dx: 0,
+            dy: 40,
+        });
+        run.rest();
+    }
+    let buttons = foot(&run);
+    assert!(!buttons.is_empty(), "Back and Cancel are drawn");
+    let (x, y, w, h) = drawn_at(&run, reason).expect("the reason is still drawn");
+    let left = buttons.iter().map(|b| b.0).min().unwrap_or(0);
+    let top = buttons.iter().map(|b| b.1).min().unwrap_or(0);
+    let right = buttons.iter().map(|b| b.2).max().unwrap_or(0);
+    assert!(y + h <= top, "above Back and Cancel: {y} {h} {top}");
+    assert!(
+        x >= left && x + w <= right,
+        "across the card: {x} {w} {left} {right}"
+    );
     let covers = run.runtime.hits().iter().any(|hit| {
         let r = hit.rect;
         x < r.x + r.w && r.x < x + w && y < r.y + r.h && r.y < y + h
     });
     assert!(!covers, "it covers no control: {x} {y} {w} {h}");
-    // The next press of any control takes it away.
-    run.touch_where(keys_press(|k| {
+    // The next press of any control takes it away: the page turned back up to Show where the
+    // panel is short.
+    let show = keys_press(|k| {
         matches!(
             k,
             KeysPress::Bip85(faraday_present::FlowPress::Own(faraday_bip85::Press::Show))
         )
-    }));
+    });
+    for _ in 0..30 {
+        if run.draws_where(&show) {
+            break;
+        }
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point {
+                x: i32::from(size.0 / 2),
+                y: i32::from(size.1 / 2),
+            },
+            dx: 0,
+            dy: -40,
+        });
+        run.rest();
+    }
+    run.touch_where(show);
     run.rest();
     assert!(
         drawn_at(&run, reason).is_none(),

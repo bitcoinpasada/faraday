@@ -395,9 +395,10 @@ next frame. No model or state holds any of them (V3).
   up for `TOAST_SHOW_MS` by the runtime's clock, and the change draws a frame. `Fx::DropNotes(key)`
   withdraws the notes that name that key (04 §10), the next waiting coming up at once.
 - A refused press: the runtime keeps the last refused press's reason (`Fx::Refused`) beside the
-  note queue, never in it, with the layer of the frame's top hits it was pressed on, and lends it
-  to `Show::refused` (04 §12.6.2); the next press, Back (or Escape) and a lock clear it, and each
-  change draws a frame.
+  note queue, never in it, with the layer of the frame's top hits it was pressed on and what that
+  layer showed (the step, else the page; the sheet), and lends it to `Show::refused` (04 §12.6.2);
+  the next press, Back (or Escape), a lock and a frame where that layer shows anything else clear
+  it, and each change but the last draws a frame (the templates already left it out of that one).
 - The motion store keeps a page's own region offset per page `Anchor` for the last 32 pages
   (04 K11). Held by a runtime test: after Back, the page lands where the person was.
 
@@ -418,7 +419,7 @@ The runtime takes a returned list with `Effects::into_list` (its only caller), w
 | `Out(top)` | handled as §1.1 says |
 | `Note(n)` | kept in the note queue (04 §10) |
 | `DropNotes(key)` | the notes naming `key` leave the note queue, the one up and those waiting (04 §10) |
-| `Refused(n)` | kept beside the note queue with the layer pressed, in place of the one kept, until the next press, Back or a lock (04 §12.6.2) |
+| `Refused(n)` | kept beside the note queue with the layer pressed and what it showed, in place of the one kept, until the next press, Back, a lock or a frame where that layer shows anything else (04 §12.6.2) |
 | `View(order)` | kept until a frame draws its anchor (§2.5 step 5) |
 
 ### 3.1 Asks and their answers

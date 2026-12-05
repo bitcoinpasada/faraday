@@ -2868,7 +2868,7 @@ fn the_arrow_keys_and_a_dragging_finger_pan_a_wide_region() {
 fn refused(runtime: &Runtime<Device>) -> Option<(String, u8)> {
     let memo = faraday_kernel::Memo::new();
     let show = crate::facts::show_of(&memo, None, runtime.notes.refused());
-    show.refused().map(|(note, layer)| {
+    show.refused().map(|(note, layer, _)| {
         let words = match note.words(&show) {
             faraday_kernel::Line::Fixed(text) => text.to_string(),
             faraday_kernel::Line::Filled(text) => text.as_str().to_string(),
@@ -2947,5 +2947,68 @@ fn a_refused_press_goes_with_back_escape_and_a_lock() {
         })),
     );
     assert_eq!(refused(&runtime), None, "a lock");
+    take_log();
+}
+
+/// The page and its step at first; from the fifth second the flow is on another step; from the
+/// ninth, another page with a sheet over it; from the thirteenth, the same page with no sheet.
+fn draw_changing(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    const STEPS: [faraday_atoms::Anchor; 2] = [
+        faraday_atoms::Anchor {
+            scope: "test.step",
+            n: 1,
+        },
+        faraday_atoms::Anchor {
+            scope: "test.step",
+            n: 2,
+        },
+    ];
+    const OTHER: faraday_atoms::Anchor = faraday_atoms::Anchor {
+        scope: "test.other",
+        n: 0,
+    };
+    let now = view.clock.now_ms;
+    if now < 9_000 {
+        draw_two_buttons(view, ui);
+        ui.set_step(STEPS[usize::from(now >= 5_000)]);
+        return;
+    }
+    ui.set_page(OTHER);
+    ui.hit(10.0, 10.0, 100.0, 60.0, Press(true));
+    ui.hit(10.0, 200.0, 100.0, 60.0, Press(false));
+    if now < 13_000 {
+        ui.clear_hits();
+        ui.backdrop(SHEET);
+        ui.add_sheet(SHEET);
+        ui.layer += 1;
+        ui.hit(10.0, 400.0, 100.0, 60.0, Press(false));
+    }
+}
+
+/// Invariant: A refused press's reason goes, with no press, once its layer shows something else: the flow on another step, another page, or the sheet it was pressed on closed.
+/// Regression: A press refused while a step's job ran stayed at the foot after the job's answer moved the flow on, and on the page the flow returned to.
+/// Owner: runtime
+#[test]
+fn a_refused_press_goes_when_its_layer_shows_something_else() {
+    let mut runtime = drawing(draw_changing);
+    let refuse = |runtime: &mut Runtime<Device>, n: usize, now_ms: u64| {
+        REFUSE_FAN.set(true);
+        tap(runtime, n, now_ms);
+        REFUSE_FAN.set(false);
+    };
+    at(&mut runtime, 1_000);
+    refuse(&mut runtime, 1, 1_100);
+    at(&mut runtime, 2_000);
+    assert!(refused(&runtime).is_some(), "the same step still shows");
+    at(&mut runtime, 5_000);
+    assert_eq!(refused(&runtime), None, "the flow on another step");
+    refuse(&mut runtime, 1, 5_100);
+    assert!(refused(&runtime).is_some());
+    at(&mut runtime, 9_000);
+    assert_eq!(refused(&runtime), None, "another page");
+    refuse(&mut runtime, 0, 9_100);
+    assert_eq!(refused(&runtime), Some(("busy".to_string(), 1)));
+    at(&mut runtime, 13_000);
+    assert_eq!(refused(&runtime), None, "the sheet closed");
     take_log();
 }

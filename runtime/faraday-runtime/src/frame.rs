@@ -4,7 +4,7 @@ use core::borrow::Borrow;
 use std::collections::VecDeque;
 
 use faraday_atoms::{
-    Anchor, ComponentId, FrameOut, KeptFrost, KeptRows, Laid, Pan, Pointer, Theme, Ui,
+    Anchor, ComponentId, FrameOut, KeptFrost, KeptRows, Laid, Pan, Pointer, Pressed, Theme, Ui,
     motion::{FIRST_STEP_MS, MAX_STEP_MS, STEP_FADE_MS, STEP_FADE_OUT_MS},
 };
 use faraday_crypto::Secret;
@@ -592,9 +592,10 @@ pub(crate) struct Notes {
     waiting: VecDeque<Note>,
     up: Option<Up>,
     next_id: u32,
-    /// The last refused press's reason, with the layer pressed (04 §12.6.2, V26): kept beside
-    /// the queue, never in it, until the next press, Back or a lock.
-    refused: Option<(Note, u8)>,
+    /// The last refused press's reason, with the layer pressed and what that layer showed (04
+    /// §12.6.2, V26): kept beside the queue, never in it, until the next press, Back, a lock or
+    /// a frame where that layer shows something else.
+    refused: Option<(Note, u8, Anchor)>,
 }
 
 struct Up {
@@ -613,9 +614,22 @@ impl Notes {
         }
     }
 
-    /// `Fx::Refused`: the reason kept with the layer pressed, in place of any kept before.
-    pub(crate) fn refuse(&mut self, note: Note, layer: u8) {
-        self.refused = Some((note, layer));
+    /// `Fx::Refused`: the reason kept with the layer pressed and what it showed, in place of any
+    /// kept before.
+    pub(crate) fn refuse(&mut self, note: Note, layer: u8, on: Anchor) {
+        self.refused = Some((note, layer, on));
+    }
+
+    /// A frame was drawn: the refusal kept goes when its layer no longer shows what was pressed
+    /// on (another step, page or sheet, or no sheet there), whatever changed it (04 §12.6.2).
+    pub(crate) fn refused_still_shown<R: Pressed>(&mut self, out: &FrameOut<R>) {
+        if self
+            .refused
+            .as_ref()
+            .is_some_and(|(_, layer, on)| shown_on(out, *layer) != Some(*on))
+        {
+            self.refused = None;
+        }
     }
 
     /// The refusal kept goes (a press, Back, a lock). True when one was kept.
@@ -623,8 +637,8 @@ impl Notes {
         self.refused.take().is_some()
     }
 
-    pub(crate) fn refused(&self) -> Option<(&Note, u8)> {
-        self.refused.as_ref().map(|(n, layer)| (n, *layer))
+    pub(crate) fn refused(&self) -> Option<(&Note, u8, Anchor)> {
+        self.refused.as_ref().map(|(n, layer, on)| (n, *layer, *on))
     }
 
     /// A note kept: it comes up at once when none is up. True when the note on show changed.
@@ -862,6 +876,7 @@ impl<R: Root> Runtime<R> {
             }
         }
         debug_assert!(send || pending.is_empty(), "layout settles in one frame");
+        notes.refused_still_shown(&out);
         frame.out = Some(out);
         frame.finish_hold();
         frame.wanted = false;
@@ -1558,4 +1573,13 @@ fn then(first: port::frame::Moved, next: port::frame::Moved) -> Option<port::fra
 /// The bytes of the rows of a view, as the canvas copies them.
 fn len_of(view: Target) -> usize {
     (view.w.max(0) as usize) * (view.h.max(0) as usize) * 4
+}
+
+/// What layer `layer` of a frame shows: the step of the step flow on the page, else the page;
+/// the sheet at that layer. None where the frame has no such layer (04 §12.6.2).
+pub(crate) fn shown_on<R: Pressed>(out: &FrameOut<R>, layer: u8) -> Option<Anchor> {
+    match layer {
+        0 => Some(out.step.unwrap_or(out.page)),
+        n => out.sheets.get(usize::from(n) - 1).copied(),
+    }
 }

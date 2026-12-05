@@ -4,7 +4,7 @@ use faraday_kernel::{Line, Show};
 use faraday_organisms::snackbar::SnackbarModel;
 use faraday_organisms::{Pressed, Shown, Ui};
 use faraday_port::values::Anchor;
-use faraday_templates::screen::FrameModel;
+use faraday_templates::screen::{FrameModel, Refusal};
 
 /// The root's model for one frame.
 pub struct ScreenModel<'s, B, O, R: Pressed> {
@@ -19,20 +19,24 @@ pub struct ScreenModel<'s, B, O, R: Pressed> {
     pub over: Vec<(Anchor, O)>,
     /// The note on show (04 §10).
     pub note: Option<SnackbarModel<'s>>,
-    /// The last refused press's reason and the layer pressed (04 §12.6.2, V26), worded by
-    /// [`refused_line`]: the template of that layer draws it at its foot.
-    pub refused: Option<(u8, Shown<'static>)>,
+    /// The last refused press's reason, the layer pressed and what it showed (04 §12.6.2, V26),
+    /// worded by [`refused_line`]: the template of that layer draws it at its foot.
+    pub refused: Option<Refusal>,
 }
 
 /// The refused press's reason the runtime keeps, worded for the frame with its layer: every
 /// product's frame fills `ScreenModel::refused` with this, so none words it itself.
-pub fn refused_line(show: &Show<'_>) -> Option<(u8, Shown<'static>)> {
-    show.refused().map(|(note, layer)| {
+pub fn refused_line(show: &Show<'_>) -> Option<Refusal> {
+    show.refused().map(|(note, layer, on)| {
         let words = match note.words(show) {
             Line::Fixed(text) => Shown::plain(text),
             Line::Filled(text) => Shown::made(text),
         };
-        (layer, words)
+        Refusal {
+            layer,
+            on,
+            line: words,
+        }
     })
 }
 

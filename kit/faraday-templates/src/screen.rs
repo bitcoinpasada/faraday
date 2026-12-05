@@ -12,6 +12,7 @@ pub use selftest::{SelftestFailed, draw_selftest_failed};
 
 use faraday_atoms::button::ButtonModel;
 use faraday_atoms::hits::Shape;
+pub use faraday_atoms::ui::Refusal;
 use faraday_atoms::{Anchor, Icon, Pressed, Shown, Ui};
 use faraday_atoms::{Offered, Style};
 use faraday_molecules::buttons::ButtonsModel;
@@ -236,7 +237,7 @@ pub fn draw<'s, R: Pressed, O>(
     over: &[(Anchor, O)],
     draw_over: impl Fn(&O, &mut Ui<'_, R>),
     note: Option<&SnackbarModel<'s>>,
-    refused: Option<(u8, Shown<'static>)>,
+    refused: Option<Refusal>,
 ) {
     let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
     ui.set_page(page);
@@ -297,14 +298,18 @@ pub fn draw<'s, R: Pressed, O>(
     ui.anchor(page);
     body(ui);
     ui.c.pop_clip();
-    // A refused press on a page with no foot of its own (not a step flow, which took it): its
-    // reason stands pinned at the foot of the page area, over the page on its surface.
+    // A refused press on a page with no foot of its own (not a step flow, which took it or, on
+    // another step, dropped it): its reason stands pinned at the foot of the page area, over the
+    // page on its surface, which takes the presses of the controls it covers.
+    ui.refusal_shows(0, page);
     if let Some(line) = ui.take_refusal(0) {
         ui.oy = oy + strip;
         let lw = area_w - 2.0 * MARGIN_COMPACT;
         let lh = status::refused_height(&line, ui, lw);
         let y = top + page_h - lh - GAP;
         ui.fill(0.0, y - GAP, area_w, lh + 2.0 * GAP, 0.0, Role::Surface);
+        let band = ui.rect(0.0, y - GAP, area_w, lh + 2.0 * GAP);
+        ui.cover_presses(band);
         status::draw_refused(&line, ui, (MARGIN_COMPACT, y, lw));
     }
 
@@ -401,6 +406,7 @@ pub fn draw<'s, R: Pressed, O>(
         ui.backdrop(MENU);
         ui.add_sheet(MENU);
         ui.layer += 1;
+        ui.refusal_shows(ui.layer, MENU);
         menu::draw_sheet(&model, ui, (w, h));
     }
     // The sheets, the lowest first: each frosts what is under it and takes the presses alone.
@@ -409,6 +415,7 @@ pub fn draw<'s, R: Pressed, O>(
         ui.backdrop(*id);
         ui.add_sheet(*id);
         ui.layer += 1;
+        ui.refusal_shows(ui.layer, *id);
         draw_over(sheet, ui);
     }
     // A sheet with a field of its own: the keyboard button stays within reach, over it.
@@ -617,7 +624,7 @@ mod tests {
     type RefusedPage = (Option<(i32, i32, i32, i32)>, faraday_atoms::FrameOut<P>);
 
     /// A plain page on the small panel, a control at its top, with the refusal `refused` kept.
-    fn refused_page(refused: Option<(u8, Shown<'static>)>) -> RefusedPage {
+    fn refused_page(refused: Option<Refusal>) -> RefusedPage {
         let mut c = canvas(160);
         let m = model("Home", 3);
         let out = frame(&mut c, &at_rest(None), |ui| {
@@ -647,7 +654,12 @@ mod tests {
     /// Owner: kit
     #[test]
     fn a_refused_press_on_a_plain_page_stands_at_the_page_areas_foot() {
-        let (at, out) = refused_page(Some((0, Shown::plain("Not now"))));
+        let kept = |layer, on| Refusal {
+            layer,
+            on,
+            line: Shown::plain("Not now"),
+        };
+        let (at, out) = refused_page(Some(kept(0, anchor(1))));
         let (_, y, _, h) = at.expect("the reason is drawn");
         let bar = out
             .hits
@@ -664,8 +676,57 @@ mod tests {
             .rect;
         assert!(y + h <= bar, "above the bar: {y} {h} {bar}");
         assert!(y >= control.y + control.h, "under the page's controls: {y}");
-        let (on_a_sheet, _) = refused_page(Some((1, Shown::plain("Not now"))));
+        let (on_a_sheet, _) = refused_page(Some(kept(1, anchor(1))));
         assert!(on_a_sheet.is_none(), "a sheet's refusal is not the page's");
+        let (on_another_page, _) = refused_page(Some(kept(0, anchor(2))));
+        assert!(
+            on_another_page.is_none(),
+            "a refusal pressed on another page"
+        );
+    }
+
+    /// Invariant: The band a refused press's reason stands on at the page area's foot takes the presses under it: a control it covers cannot be pressed through it, and one above it keeps its own.
+    /// Regression: A tap on the reason pressed the control hidden under its band.
+    /// Owner: kit
+    #[test]
+    fn the_reasons_band_takes_the_presses_of_the_controls_it_covers() {
+        let mut c = canvas(160);
+        let m = model("Home", 3);
+        let line = Refusal {
+            layer: 0,
+            on: anchor(1),
+            line: Shown::plain("Not now"),
+        };
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            ui.compact = true;
+            draw(
+                anchor(1),
+                &m,
+                ui,
+                |ui| {
+                    let (_, h) = page_room(ui);
+                    let page = faraday_atoms::ui::testing::page();
+                    ui.press(Shape::new(10.0, 10.0, 80.0, 40.0, 4.0), page, P(8));
+                    ui.press(Shape::new(10.0, h - 44.0, 80.0, 40.0, 4.0), page, P(9));
+                },
+                &[] as &[(Anchor, ())],
+                |_, _| {},
+                None,
+                Some(line),
+            );
+        });
+        let (_, y, _, _) = ink_text_at(&c, "Not now").expect("the reason is drawn");
+        assert!(
+            out.hits.iter().any(|h| h.press == P(8)),
+            "the control above"
+        );
+        assert!(
+            out.hits
+                .iter()
+                .filter(|h| h.press == P(9))
+                .all(|h| h.rect.y + h.rect.h <= y),
+            "the covered control takes no press over the reason"
+        );
     }
 
     fn room_of(m: &FrameModel<'_, P>, compact: bool) -> ((f32, f32), faraday_atoms::FrameOut<P>) {

@@ -296,6 +296,8 @@ fn busy_line<A: Pressed>(busy: &BusyModel<'_>, ui: &mut Ui<'_, A>, at: (f32, f32
 /// Back and Cancel. Returns the height.
 fn foot<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32)) -> f32 {
     let mut cy = y;
+    // A reason kept for a press on another step is not this step's (04 §12.6.2).
+    ui.refusal_shows(ui.layer, m.step);
     let kept = ui.take_refusal(ui.layer);
     if let Some(refused) = m.refused.as_ref().or(kept.as_ref()) {
         cy += status::draw_refused(refused, ui, (x, cy, w)) + GAP;

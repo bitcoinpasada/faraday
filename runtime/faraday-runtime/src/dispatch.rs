@@ -140,11 +140,13 @@ impl<R: Root> Runtime<R> {
                 // Kept with the layer pressed, the top layer of the last frame drawn (only it takes
                 // presses), never queued (04 §12.6.2).
                 Fx::Refused(note) => {
-                    let layer = self.frame.out.as_ref().map_or(0, |out| {
-                        out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0)
-                    });
-                    self.notes.refuse(note, layer);
-                    self.frame.want();
+                    if let Some(out) = self.frame.out.as_ref() {
+                        let layer = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
+                        if let Some(on) = crate::frame::shown_on(out, layer) {
+                            self.notes.refuse(note, layer, on);
+                            self.frame.want();
+                        }
+                    }
                 }
                 Fx::DropNotes(key) => {
                     if self

@@ -163,7 +163,7 @@ pub(crate) fn as_was(settings: &shared::Settings) -> shared::Settings {
 pub(crate) fn show_of<'a>(
     memo: &'a Memo,
     note: Option<NoteUp<'a>>,
-    refused: Option<(&'a Note, u8)>,
+    refused: Option<(&'a Note, u8, faraday_port::values::Anchor)>,
 ) -> Show<'a> {
     #[expect(
         clippy::disallowed_methods,

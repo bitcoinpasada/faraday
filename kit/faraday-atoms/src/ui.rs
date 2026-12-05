@@ -186,9 +186,21 @@ pub struct Ui<'f, A: Pressed> {
     /// The part of the clip the screen sees while a region is drawn as a moved frame: the whole
     /// view, though only the strip the move uncovered is painted.
     pub(crate) seen: Option<Rect>,
-    /// The last refused press's reason and the layer pressed (04 §12.6.2, V26), set by the
-    /// screen template and taken once by the template of that layer, which draws it at its foot.
-    pub(crate) refusal: Option<(u8, crate::shown::Shown<'static>)>,
+    /// The last refused press's reason, the layer pressed and what that layer showed (04
+    /// §12.6.2, V26), set by the screen template and taken once by the template of that layer,
+    /// which draws it at its foot.
+    pub(crate) refusal: Option<Refusal>,
+}
+
+/// A refused press's reason as the runtime keeps it (04 §12.6.2, V26): the layer pressed (0 the
+/// page, 1 the first sheet over it) and what that layer showed when it was pressed (the step of
+/// the step flow, else the page; the sheet). The template of that layer draws it at its foot
+/// only while the layer still shows that.
+#[derive(Clone)]
+pub struct Refusal {
+    pub layer: u8,
+    pub on: Anchor,
+    pub line: crate::shown::Shown<'static>,
 }
 
 impl<'f, A: Pressed> Ui<'f, A> {
@@ -688,15 +700,28 @@ impl<'f, A: Pressed> Ui<'f, A> {
 
     /// The last refused press's reason and the layer pressed (04 §12.6.2, V26): the screen
     /// template's only, at the start of a frame.
-    pub fn set_refusal(&mut self, r: Option<(u8, crate::shown::Shown<'static>)>) {
+    pub fn set_refusal(&mut self, r: Option<Refusal>) {
         self.refusal = r;
+    }
+
+    /// Layer `layer` shows `on` this frame: a reason kept for that layer and pressed on anything
+    /// else (another step, page or sheet) is not drawn (04 §12.6.2). The screen template's, for
+    /// the page and each sheet, and the step flow's, for its step.
+    pub fn refusal_shows(&mut self, layer: u8, on: Anchor) {
+        if self
+            .refusal
+            .as_ref()
+            .is_some_and(|r| r.layer == layer && r.on != on)
+        {
+            self.refusal = None;
+        }
     }
 
     /// The refused press's reason, given once and only to the template of the layer it was
     /// pressed on, which draws it at its foot.
     pub fn take_refusal(&mut self, layer: u8) -> Option<crate::shown::Shown<'static>> {
-        if self.refusal.as_ref().is_some_and(|(l, _)| *l == layer) {
-            return self.refusal.take().map(|(_, r)| r);
+        if self.refusal.as_ref().is_some_and(|r| r.layer == layer) {
+            return self.refusal.take().map(|r| r.line);
         }
         None
     }

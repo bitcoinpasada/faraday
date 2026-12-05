@@ -255,7 +255,7 @@ fn sign_a_file_is_refused_for_an_unusable_key() {
         assert!(state.sign.is_none(), "no page opens for an unusable key");
         assert_eq!(fx.notes.len(), 1, "the person is told why");
     }
-    // No clock: refused before the update, with one note and no key looked at.
+    // No clock: refused before the update, with one refusal and no key looked at.
     let (fx, state) = sign(&usable, None);
     assert!(state.sign.is_none());
     assert_eq!(fx.refused.len(), 1);
