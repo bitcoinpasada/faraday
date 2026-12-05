@@ -1,14 +1,12 @@
-use faraday_kernel::{AtLock, plain_at_lock};
+use faraday_kernel::{AtLock, Flow, plain_at_lock};
 use faraday_text::Text;
 
-use crate::Page;
+use crate::DecodeFlow;
 use crate::tx::Decoded;
-use crate::typed::Typed;
 
-/// A transaction on show, and where Back goes.
+/// A transaction on show.
 pub(crate) struct Shown {
     pub decoded: Decoded,
-    pub back: Page,
     pub show_hex: bool,
     /// The transaction's bytes as hex in groups of sixteen, worked out once when it is decoded
     /// (`docs/spec/03` rule A18): `present` only reads it.
@@ -17,7 +15,7 @@ pub(crate) struct Shown {
 
 impl Shown {
     /// Costs a serialization and a hex encoding of the whole transaction.
-    pub(crate) fn new(decoded: Decoded, back: Page) -> Shown {
+    pub(crate) fn new(decoded: Decoded) -> Shown {
         let hex = spaced(
             faraday_crypto::hex::encode_string(&faraday_bip::bitcoin::consensus::serialize(
                 &decoded.tx,
@@ -26,7 +24,6 @@ impl Shown {
         );
         Shown {
             decoded,
-            back,
             show_hex: false,
             hex,
         }
@@ -48,63 +45,17 @@ fn spaced(hex: &str) -> Text {
 // A transaction is public data; a lock drops it with the `Option` that holds it.
 plain_at_lock!(Shown);
 
-/// Decode's state: the field's text and the transaction on show. Both go at a lock.
+/// Decode's state: its flow, whose field's text and transaction on show go at a lock.
 #[derive(AtLock)]
 pub struct State {
-    /// Type it's field, open or its result on show.
-    #[lock(typed)]
-    typed: Option<Typed>,
     #[lock(session)]
-    shown: Option<Shown>,
+    pub(crate) flow: Flow<DecodeFlow>,
 }
 
 impl State {
-    pub(crate) fn new() -> State {
-        State {
-            typed: None,
-            shown: None,
-        }
-    }
-
-    pub(crate) fn typed(&self) -> Option<&Typed> {
-        self.typed.as_ref()
-    }
-
-    pub(crate) fn typed_mut(&mut self) -> Option<&mut Typed> {
-        self.typed.as_mut()
-    }
-
-    /// The field opens (empty, or as it was).
-    pub(crate) fn open_typed(&mut self) {
-        self.typed.get_or_insert_with(Typed::new);
-    }
-
-    pub(crate) fn shown(&self) -> Option<&Shown> {
-        self.shown.as_ref()
-    }
-
-    pub(crate) fn shown_mut(&mut self) -> Option<&mut Shown> {
-        self.shown.as_mut()
-    }
-
-    pub(crate) fn show(&mut self, shown: Shown) {
-        self.shown = Some(shown);
-    }
-
-    pub(crate) fn toggle_hex(&mut self) {
-        if let Some(s) = self.shown.as_mut() {
-            s.show_hex = !s.show_hex;
-        }
-    }
-
-    /// The result goes; the field's text stays, for Back or to be mended.
-    pub(crate) fn close_result(&mut self) -> Option<Page> {
-        self.shown.take().map(|s| s.back)
-    }
-
-    /// None of Decode's pages is shown any more: the text and the result go.
-    pub(crate) fn left(&mut self) {
-        self.typed = None;
-        self.shown = None;
+    /// The flow the page shows.
+    #[cfg(test)]
+    pub(crate) fn flow(&self) -> &DecodeFlow {
+        self.flow.inner()
     }
 }

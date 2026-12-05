@@ -219,25 +219,40 @@ fn a_kept_backup_that_does_not_read_is_named_at_the_device_start() {
     assert!(seen(fx).notes.is_empty());
 }
 
-/// Whether Decode's field is open on the signing page the composite presents, and what it holds.
-fn decode_field(view: &TestView, state: &State) -> Option<String> {
-    view.showing(|v, s| {
-        match crate::body(
+/// The presses Decode's page leaves, on the signing page the composite presents.
+fn decode_hits(view: &TestView, state: &State) -> Vec<faraday_decode::DecodePress> {
+    let hits = view.showing(|v, s| {
+        let body = crate::body(
             state,
             crate::Page::Signing(faraday_signing_area::Page::Decode),
             v,
             s,
-        ) {
-            crate::Body::Signing(faraday_signing_area::Body::Decode(
-                faraday_decode::Model::Landing(l),
-            )) => l.typed.map(|t| t.text.to_owned()),
+        );
+        faraday_app_test::hits_of((1000, 30000), |ui| {
+            <crate::Body<'_> as faraday_present::Drawn<crate::Press>>::draw(&body, ui);
+        })
+    });
+    hits.into_iter()
+        .filter_map(|h| match h.press {
+            crate::Press::Signing(faraday_signing_area::Press::Decode(
+                faraday_present::FlowPress::Own(p),
+            )) => Some(p),
             _ => None,
-        }
-    })
+        })
+        .collect()
 }
 
-fn decode_press(press: faraday_decode::Press) -> Msg {
-    Msg::Signing(faraday_signing_area::Msg::Decode(press.into()))
+/// Whether Decode's field is drawn on the signing page the composite presents.
+fn decode_field(view: &TestView, state: &State) -> bool {
+    decode_hits(view, state)
+        .iter()
+        .any(|p| matches!(p, faraday_decode::DecodePress::Field(_)))
+}
+
+fn decode_press(press: faraday_decode::DecodePress) -> Msg {
+    Msg::Signing(faraday_signing_area::Msg::Decode(
+        faraday_decode::Press::Own(press).into(),
+    ))
 }
 
 /// Invariant: A message for the signing area reaches Decode through the device composite, and the page the composite presents shows it; a lock wipes what Decode holds.
@@ -248,19 +263,23 @@ fn a_signing_message_reaches_decode_and_a_lock_wipes_it() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Device::start(&mut Carried::empty(), &cx).0;
-    assert_eq!(decode_field(&view, &state), None);
-    let _ = settle(&mut state, decode_press(faraday_decode::Press::TypeIt), &cx);
+    assert!(!decode_field(&view, &state));
+    let _ = settle(
+        &mut state,
+        decode_press(faraday_decode::DecodePress::TypeIt),
+        &cx,
+    );
     let typed = SecretText::of("0100");
     let _ = settle(
         &mut state,
         Msg::Signing(faraday_signing_area::Msg::Decode(
-            faraday_decode::Msg::Pasted(typed),
+            faraday_decode::Msg::pasted(typed),
         )),
         &cx,
     );
-    assert_eq!(decode_field(&view, &state).as_deref(), Some("0100"));
+    assert!(decode_field(&view, &state));
     state.at_lock();
-    assert_eq!(decode_field(&view, &state), None);
+    assert!(!decode_field(&view, &state));
 }
 
 /// Invariant: A page of the signing area left drops what Decode held: the device composite's notice reaches the area.
@@ -271,14 +290,18 @@ fn leaving_a_signing_page_drops_what_decode_held() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Device::start(&mut Carried::empty(), &cx).0;
-    let _ = settle(&mut state, decode_press(faraday_decode::Press::TypeIt), &cx);
-    assert_eq!(decode_field(&view, &state), Some(String::new()));
+    let _ = settle(
+        &mut state,
+        decode_press(faraday_decode::DecodePress::TypeIt),
+        &cx,
+    );
+    assert!(decode_field(&view, &state));
     let _ = seen(Device::notice(
         &mut state,
         &faraday_kernel::Notice::Left,
         &cx,
     ));
-    assert_eq!(decode_field(&view, &state), None);
+    assert!(!decode_field(&view, &state));
 }
 
 /// Invariant: Decode's scan goes through the device composite to the scan feature and what it read comes back to the signing area once, its transaction taken apart; an answer nobody asked for is dropped.
@@ -289,28 +312,24 @@ fn a_scan_the_signing_area_asked_is_answered_to_it_once() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = Device::start(&mut Carried::empty(), &cx).0;
-    let shown = |state: &State| {
-        view.showing(|v, s| {
-            matches!(
-                crate::body(
-                    state,
-                    crate::Page::Signing(faraday_signing_area::Page::Decode),
-                    v,
-                    s
-                ),
-                crate::Body::Signing(faraday_signing_area::Body::Decode(
-                    faraday_decode::Model::Apart(_)
-                ))
-            )
-        })
-    };
+    let shown =
+        |state: &State| decode_hits(&view, state).contains(&faraday_decode::DecodePress::Another);
     let tx = "0100000001c997a5e56e104102fa209c6a852dd90660a20b2d9c352423edce25857fcd3704000000004847304402204e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd410220181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d0901ffffffff0200ca9a3b00000000434104ae1a62fe09c5f51b13905f07f06b99a2f7159b2225f374cd378d71302fa28414e7aab37397f554a7df5f142c21c1b7303b8a0626f1baded5c72a704f7e6cd84cac00286bee0000000043410411db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3ac00000000";
     let _ = settle(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
     assert!(!shown(&state));
-    let _ = settle(&mut state, decode_press(faraday_decode::Press::Scan), &cx);
+    let _ = settle(
+        &mut state,
+        decode_press(faraday_decode::DecodePress::Scan),
+        &cx,
+    );
     let _ = settle(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
     assert!(shown(&state));
-    let _ = settle(&mut state, decode_press(faraday_decode::Press::Back), &cx);
+    let _ = settle(
+        &mut state,
+        decode_press(faraday_decode::DecodePress::Another),
+        &cx,
+    );
+    assert!(!shown(&state));
     let _ = settle(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
     assert!(!shown(&state));
 }

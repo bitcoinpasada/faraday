@@ -4,17 +4,20 @@
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::bitcoin::{Amount, Transaction, TxOut};
 use faraday_kernel::shared::{Changed, session};
-use faraday_kernel::{AtLock, Feature, Notice, WalletId};
+use faraday_kernel::{AtLock, Ending, Feature, FlowMsg, Notice, StepFlow, WalletId};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
+use faraday_organisms::content::Block;
 use faraday_port::event::Key;
-use faraday_text_field::{Last, Msg as FieldMsg};
+use faraday_present::{FlowPress, ShowFlow};
+use faraday_text_field::Msg as FieldMsg;
 
+use crate::model::{Row, Tone};
 use crate::state::Shown;
 use crate::tx::{self, AmountsFrom, Read, Refused, Source};
 use crate::typed::{TYPED_MAX, Typed, Why};
-use crate::{Decode, Msg, Out, Page, Press, State, Tone};
+use crate::{Decode, DecodeFlow, DecodeOwn, DecodePress, DecodeStep, Msg, Out, State};
 
 /// The first transaction ever sent, as the hex of its bytes.
 const TX: &str = "0100000001c997a5e56e104102fa209c6a852dd90660a20b2d9c352423edce25857fcd3704000000004847304402204e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd410220181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d0901ffffffff0200ca9a3b00000000434104ae1a62fe09c5f51b13905f07f06b99a2f7159b2225f374cd378d71302fa28414e7aab37397f554a7df5f142c21c1b7303b8a0626f1baded5c72a704f7e6cd84cac00286bee0000000043410411db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3ac00000000";
@@ -195,9 +198,33 @@ fn typed_with(cx: &faraday_kernel::Ctx<'_>, text: &str) -> Typed {
 }
 
 /// A key of the field, as the composite sends it.
-fn key(state: &mut State, cx: &faraday_kernel::Ctx<'_>, key: Key) -> Last {
-    let _ = Decode::update(state, Msg::Field(FieldMsg::Key(key)), cx);
-    state.typed_mut().map_or(Last::Nothing, |t| t.after_field())
+fn key(state: &mut State, cx: &faraday_kernel::Ctx<'_>, key: Key) {
+    let _ = Decode::update(state, Msg::key(key), cx);
+}
+
+type Fx = faraday_kernel::Effects<Msg, Out>;
+
+/// A press on the flow's card.
+fn press(state: &mut State, cx: &faraday_kernel::Ctx<'_>, p: DecodePress) -> Fx {
+    Decode::update(state, Msg::from(FlowPress::Own(p)), cx)
+}
+
+/// One of the runner's own messages: the container's Continue, Back.
+fn run(state: &mut State, cx: &faraday_kernel::Ctx<'_>, m: FlowMsg<DecodeStep, DecodeOwn>) -> Fx {
+    Decode::update(state, Msg::Flow(m), cx)
+}
+
+fn pasted(state: &mut State, cx: &faraday_kernel::Ctx<'_>, text: &str) -> Fx {
+    Decode::update(state, Msg::pasted(SecretText::of(text)), cx)
+}
+
+fn start(cx: &faraday_kernel::Ctx<'_>) -> State {
+    Decode::start(&mut faraday_kernel::Carried::empty(), cx).0
+}
+
+/// The field's text and why it refused the last text, while it is open.
+fn typed(state: &State) -> Option<&Typed> {
+    state.flow().typed()
 }
 
 fn type_text(state: &mut State, cx: &faraday_kernel::Ctx<'_>, text: &str) {
@@ -213,22 +240,21 @@ fn type_text(state: &mut State, cx: &faraday_kernel::Ctx<'_>, text: &str) {
 fn the_field_holds_no_more_than_its_cap() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
-    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of("abc")), &cx);
+    let mut state = start(&cx);
+    let _ = press(&mut state, &cx, DecodePress::TypeIt);
+    let _ = pasted(&mut state, &cx, "abc");
     let at = |state: &State| {
-        state
-            .typed()
+        typed(state)
             .map(|t| (t.text().to_owned(), t.refused()))
             .unwrap_or_default()
     };
-    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of("")), &cx);
+    let _ = pasted(&mut state, &cx, "");
     assert_eq!(at(&state), ("abc".to_owned(), Some(Why::PastedNothing)));
     let big = SecretText::of(&"a".repeat(TYPED_MAX + 1));
-    let _ = Decode::update(&mut state, Msg::Pasted(big), &cx);
+    let _ = Decode::update(&mut state, Msg::pasted(big), &cx);
     assert_eq!(at(&state), ("abc".to_owned(), Some(Why::TooLarge)));
     let full = SecretText::of(&"a".repeat(TYPED_MAX));
-    let _ = Decode::update(&mut state, Msg::Pasted(full), &cx);
+    let _ = Decode::update(&mut state, Msg::pasted(full), &cx);
     assert_eq!(at(&state).0.len(), TYPED_MAX);
     assert_eq!(at(&state).1, None);
     key(&mut state, &cx, Key::Char('b'));
@@ -245,24 +271,24 @@ fn the_field_holds_no_more_than_its_cap() {
 fn a_character_is_mended_mid_text_and_enter_is_next() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
+    let mut state = start(&cx);
+    let _ = press(&mut state, &cx, DecodePress::TypeIt);
     type_text(&mut state, &cx, "0100x00");
     key(&mut state, &cx, Key::Left);
     key(&mut state, &cx, Key::Left);
     key(&mut state, &cx, Key::Backspace);
     key(&mut state, &cx, Key::Char('0'));
-    assert_eq!(state.typed().map(Typed::text), Some("0100000"));
+    assert_eq!(typed(&state).map(Typed::text), Some("0100000"));
     // The head of a transaction put in front of what was pasted, then Enter.
-    let mut state = State::new();
-    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
-    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of(&TX[2..])), &cx);
+    let mut state = start(&cx);
+    let _ = press(&mut state, &cx, DecodePress::TypeIt);
+    let _ = pasted(&mut state, &cx, &TX[2..]);
     key(&mut state, &cx, Key::Home);
     type_text(&mut state, &cx, "01");
-    assert_eq!(state.typed().map(Typed::text), Some(TX));
-    assert!(state.shown().is_none());
+    assert_eq!(typed(&state).map(Typed::text), Some(TX));
+    assert!(state.flow().shown().is_none());
     key(&mut state, &cx, Key::Enter);
-    assert!(state.shown().is_some());
+    assert!(state.flow().shown().is_some());
 }
 
 /// Invariant: A key or a fill typed into Decode's field is withheld from a log and a replay: the message never reads as public.
@@ -271,18 +297,32 @@ fn a_character_is_mended_mid_text_and_enter_is_next() {
 #[test]
 fn a_typed_key_is_never_public() {
     use faraday_kernel::Message;
-    assert!(Msg::Field(FieldMsg::Key(Key::Char('x'))).public().is_none());
-    assert!(Msg::Press(Press::Next).public().is_some());
+    assert!(Msg::key(Key::Char('x')).public().is_none());
+    assert!(Msg::pasted(SecretText::of("x")).public().is_none());
+    let own = |m: DecodeOwn| FlowMsg::<DecodeStep, DecodeOwn>::Own(m);
+    assert!(
+        own(DecodeOwn::Field(FieldMsg::Key(Key::Char('x'))))
+            .public()
+            .is_none()
+    );
+    assert!(
+        own(DecodeOwn::Scanned(SecretText::of("x")))
+            .public()
+            .is_none()
+    );
+    assert!(own(DecodeOwn::Clear).public().is_some());
 }
 
-/// What the field draws of the text: the landing's typed text.
+/// What the field draws of the text: the Transaction card's field.
 fn drawn(view: &TestView, state: &State) -> String {
-    view.showing(
-        |v, s| match <Decode as faraday_present::Present>::present(state, v, s) {
-            crate::Model::Landing(l) => l.typed.map(|t| t.text.to_owned()).unwrap_or_default(),
-            crate::Model::Apart(_) => panic!("the field is on show"),
-        },
-    )
+    view.showing(|v, s| {
+        let card = state.flow().card(v, s);
+        let text = card.0.iter().find_map(|b| match b {
+            Block::Field(f) => Some(f.text.as_str().to_owned()),
+            _ => None,
+        });
+        text.unwrap_or_else(|| panic!("the field is on show"))
+    })
 }
 
 /// Invariant: A long text in the field is drawn as the characters round the caret and never whole, and the window follows the caret; a short text is drawn whole.
@@ -292,8 +332,8 @@ fn drawn(view: &TestView, state: &State) -> String {
 fn a_long_text_is_drawn_as_a_window_round_the_caret() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
+    let mut state = start(&cx);
+    let _ = press(&mut state, &cx, DecodePress::TypeIt);
     type_text(&mut state, &cx, "abc");
     assert_eq!(drawn(&view, &state), "abc");
     let long = format!(
@@ -302,16 +342,16 @@ fn a_long_text_is_drawn_as_a_window_round_the_caret() {
         "b".repeat(5000),
         "c".repeat(5000)
     );
-    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of(&long)), &cx);
+    let _ = pasted(&mut state, &cx, &long);
     let at_end = drawn(&view, &state);
     assert!(at_end.len() < 1000 && at_end.ends_with("ccc") && !at_end.contains('a'));
     key(&mut state, &cx, Key::Home);
     let at_home = drawn(&view, &state);
     assert!(at_home.len() < 1000 && at_home.starts_with("aaa") && !at_home.contains('c'));
-    assert_eq!(state.typed().map(|t| t.text().len()), Some(long.len()));
+    assert_eq!(typed(&state).map(|t| t.text().len()), Some(long.len()));
     // The caret drawn is the part's: at Home it is the window's start, and the window starts at
     // the text's.
-    let edit = |state: &State| state.typed().map(|t| t.drawn().1);
+    let edit = |state: &State| typed(state).map(|t| t.drawn().1);
     let at_home = edit(&state).map(|e| (e.first, e.caret));
     assert_eq!(at_home, Some((0, Some(0))));
     key(&mut state, &cx, Key::End);
@@ -361,19 +401,15 @@ fn the_field_takes_only_a_psbt_or_a_transaction() {
 fn a_lock_wipes_the_typed_text_and_the_result() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
+    let mut state = start(&cx);
+    let _ = press(&mut state, &cx, DecodePress::TypeIt);
     type_text(&mut state, &cx, TX);
     assert!(state.holds().typed);
-    let _ = Decode::update(&mut state, Press::Next.into(), &cx);
-    assert!(
-        state
-            .shown()
-            .is_some_and(|s: &Shown| s.back == Page::Decode)
-    );
+    let _ = run(&mut state, &cx, FlowMsg::Forward);
+    assert!(state.flow().shown().is_some() && state.flow().at() == DecodeStep::Result);
     assert!(state.holds().typed);
     state.at_lock();
-    assert!(state.typed().is_none() && state.shown().is_none());
+    assert!(typed(&state).is_none() && state.flow().shown().is_none());
     let h = state.holds();
     assert!(!h.typed && !h.session && !h.kept);
 }
@@ -385,27 +421,27 @@ fn a_lock_wipes_the_typed_text_and_the_result() {
 fn a_refused_text_gives_a_note_and_leaving_drops_the_field() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
-    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of("xyz")), &cx);
-    let said = seen(Decode::update(&mut state, Press::Next.into(), &cx));
+    let mut state = start(&cx);
+    let _ = press(&mut state, &cx, DecodePress::TypeIt);
+    let _ = pasted(&mut state, &cx, "xyz");
+    let said = seen(run(&mut state, &cx, FlowMsg::Forward));
     assert_eq!(said.notes.len(), 1);
-    assert!(state.shown().is_none());
+    assert!(state.flow().shown().is_none());
     let _ = Decode::notice(&mut state, &Notice::Left, &cx);
-    assert!(state.typed().is_none());
+    assert!(typed(&state).is_none());
 }
 
 /// What the page draws for a transaction taken apart, held outside the frame.
 struct Looked {
     source: Text,
     facts: Vec<(&'static str, Text, bool)>,
-    inputs: Vec<crate::Row>,
-    outputs: Vec<crate::Row>,
+    inputs: Vec<Row>,
+    outputs: Vec<Row>,
     hex: Option<Text>,
 }
 
-fn row(r: &crate::Row) -> crate::Row {
-    crate::Row {
+fn row(r: &Row) -> Row {
+    Row {
         head: r.head.duplicate(),
         under: r.under.duplicate(),
         amount: r.amount.as_ref().map(Text::duplicate),
@@ -414,24 +450,25 @@ fn row(r: &crate::Row) -> crate::Row {
     }
 }
 
-/// Typed text decoded and drawn: what the page draws, for `state`.
-fn apart(view: &TestView, state: &State) -> Looked {
-    view.showing(
-        |v, s| match <Decode as faraday_present::Present>::present(state, v, s) {
-            crate::Model::Apart(a) => Looked {
-                source: a.source.duplicate(),
-                facts: a
-                    .facts
-                    .iter()
-                    .map(|(l, v, m)| (*l, v.duplicate(), *m))
-                    .collect(),
-                inputs: a.inputs.iter().map(row).collect(),
-                outputs: a.outputs.iter().map(row).collect(),
-                hex: a.hex.map(Text::duplicate),
-            },
-            crate::Model::Landing(_) => panic!("a transaction is on show"),
-        },
-    )
+/// The transaction on show and drawn: what the Result card draws, for `flow`.
+fn apart(view: &TestView, flow: &DecodeFlow) -> Looked {
+    let Some(on) = flow.shown() else {
+        panic!("a transaction is on show")
+    };
+    view.showing(|v, s| {
+        let a = crate::present::result(s, v, on);
+        Looked {
+            source: a.source.duplicate(),
+            facts: a
+                .facts
+                .iter()
+                .map(|(l, v, m)| (*l, v.duplicate(), *m))
+                .collect(),
+            inputs: a.inputs.iter().map(row).collect(),
+            outputs: a.outputs.iter().map(row).collect(),
+            hex: a.hex.map(Text::duplicate),
+        }
+    })
 }
 
 /// Invariant: A transaction typed and read is drawn with its id, its one input and two outputs, no fee (a finished transaction states no amounts) and each sequence in words.
@@ -441,11 +478,11 @@ fn apart(view: &TestView, state: &State) -> Looked {
 fn a_typed_transaction_is_drawn_with_its_id_inputs_outputs_and_sequence() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
-    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of(TX)), &cx);
-    let _ = Decode::update(&mut state, Press::Next.into(), &cx);
-    let a = apart(&view, &state);
+    let mut state = start(&cx);
+    let _ = press(&mut state, &cx, DecodePress::TypeIt);
+    let _ = pasted(&mut state, &cx, TX);
+    let _ = run(&mut state, &cx, FlowMsg::Forward);
+    let a = apart(&view, state.flow());
     let id: String = a.facts[0].1.as_str().split(' ').collect();
     assert_eq!(
         id,
@@ -461,8 +498,8 @@ fn a_typed_transaction_is_drawn_with_its_id_inputs_outputs_and_sequence() {
     let fee = a.facts.iter().find(|f| f.0 == "Fee").map(|f| f.1.as_str());
     assert_eq!(fee, Some("Not stated: the amounts going in are not here"));
     assert!(a.hex.is_none());
-    let _ = Decode::update(&mut state, Press::Hex.into(), &cx);
-    assert!(apart(&view, &state).hex.is_some());
+    let _ = press(&mut state, &cx, DecodePress::Hex);
+    assert!(apart(&view, state.flow()).hex.is_some());
 }
 
 /// Invariant: A sequence that opts in to replace-by-fee is drawn in words, and the hex under Show the hex is the transaction's own bytes.
@@ -477,10 +514,10 @@ fn a_sequence_of_replace_by_fee_is_worded_and_the_hex_is_whole() {
         Ok(d) => d,
         Err(_) => panic!("the transaction decodes"),
     };
-    let mut state = State::new();
-    state.show(Shown::new(decoded, Page::Decode));
-    state.toggle_hex();
-    let a = apart(&view, &state);
+    let mut flow = DecodeFlow::new();
+    flow.show(Shown::new(decoded));
+    flow.toggle_hex();
+    let a = apart(&view, &flow);
     assert!(
         a.inputs[0]
             .under
@@ -498,7 +535,7 @@ fn a_sequence_of_replace_by_fee_is_worded_and_the_hex_is_whole() {
 }
 
 /// Decodes `tx` as a typed one, with `prevouts` as the amounts going in.
-fn on_show(tx: &Transaction, prevouts: &[Option<TxOut>]) -> State {
+fn on_show(tx: &Transaction, prevouts: &[Option<TxOut>]) -> DecodeFlow {
     let decoded = match no_wallets(tx, prevouts) {
         Ok(d) => d,
         Err(_) => panic!("the transaction decodes"),
@@ -506,10 +543,10 @@ fn on_show(tx: &Transaction, prevouts: &[Option<TxOut>]) -> State {
     shown_of(decoded)
 }
 
-fn shown_of(decoded: tx::Decoded) -> State {
-    let mut state = State::new();
-    state.show(Shown::new(decoded, Page::Decode));
-    state
+fn shown_of(decoded: tx::Decoded) -> DecodeFlow {
+    let mut flow = DecodeFlow::new();
+    flow.show(Shown::new(decoded));
+    flow
 }
 
 fn fact<'a>(a: &'a Looked, label: &str) -> &'a str {
@@ -642,11 +679,11 @@ fn an_address_of_a_loaded_wallet_is_found_with_its_chain_and_index() {
 fn an_output_with_no_address_shows_its_script() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
-    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of(TX)), &cx);
-    let _ = Decode::update(&mut state, Press::Next.into(), &cx);
-    let a = apart(&view, &state);
+    let mut state = start(&cx);
+    let _ = press(&mut state, &cx, DecodePress::TypeIt);
+    let _ = pasted(&mut state, &cx, TX);
+    let _ = run(&mut state, &cx, FlowMsg::Forward);
+    let a = apart(&view, state.flow());
     for o in &a.outputs {
         assert!(o.head.as_str().starts_with("4104") && o.head.as_str().ends_with("ac"));
         assert_eq!(o.head.as_str().len(), 2 * 67);
@@ -655,8 +692,8 @@ fn an_output_with_no_address_shows_its_script() {
     let mut tx = paying(&[0]);
     tx.output[0].script_pubkey =
         faraday_bip::bitcoin::ScriptBuf::from_bytes(vec![0x6a, 0x02, 0xab, 0xcd]);
-    let state = on_show(&tx, &[]);
-    assert_eq!(apart(&view, &state).outputs[0].head.as_str(), "6a02abcd");
+    let flow = on_show(&tx, &[]);
+    assert_eq!(apart(&view, &flow).outputs[0].head.as_str(), "6a02abcd");
 }
 
 /// Invariant: What each output pays is looked up again when the session's wallets change: an output once marked as back to a wallet is a payment away when that wallet is gone.
@@ -676,12 +713,12 @@ fn the_whose_lines_follow_the_wallets() {
         change: false,
         index: 0,
     });
-    let mut state = shown_of(decoded);
-    let tone = |state: &State| apart(&view, state).outputs[0].whose.as_ref().map(|w| w.1);
-    assert!(tone(&state) == Some(Tone::Ours));
+    let mut flow = shown_of(decoded);
+    let tone = |flow: &DecodeFlow| apart(&view, flow).outputs[0].whose.as_ref().map(|w| w.1);
+    assert!(tone(&flow) == Some(Tone::Ours));
     let gone = Changed::Session(session::Changed::WalletGone(WalletId::minted(0)));
-    let _ = Decode::notice(&mut state, &Notice::Shared(&gone), &cx);
-    assert!(tone(&state) == Some(Tone::Away));
+    let _ = StepFlow::notice(&mut flow, &Notice::Shared(&gone), &cx);
+    assert!(tone(&flow) == Some(Tone::Away));
 }
 
 /// Invariant: Another from a transaction taken apart returns to the field with the text kept, to be mended, and the transaction is gone.
@@ -691,35 +728,59 @@ fn the_whose_lines_follow_the_wallets() {
 fn another_returns_to_the_field_with_the_text_kept() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
-    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of(TX)), &cx);
-    let _ = Decode::update(&mut state, Press::Next.into(), &cx);
-    assert!(state.shown().is_some());
-    let fx = seen(Decode::update(&mut state, Press::Another.into(), &cx));
-    assert!(fx.outs.is_empty() && state.shown().is_none());
-    assert_eq!(state.typed().map(Typed::text), Some(TX));
+    let mut state = start(&cx);
+    let _ = press(&mut state, &cx, DecodePress::TypeIt);
+    let _ = pasted(&mut state, &cx, TX);
+    let _ = run(&mut state, &cx, FlowMsg::Forward);
+    assert!(state.flow().shown().is_some());
+    let fx = seen(press(&mut state, &cx, DecodePress::Another));
+    assert!(fx.outs.is_empty() && state.flow().shown().is_none());
+    assert_eq!(typed(&state).map(Typed::text), Some(TX));
 }
 
-/// Invariant: Back from a transaction opened from the nonce check goes to that page, and one opened on Decode's own landing leaves Decode for the page that opened it.
-/// Regression: Back always returned to Decode's landing, so a person who came from the nonce check or another page was left in Decode.
+/// Invariant: Back from the result steps to the Transaction card with the transaction kept as its answer and the result still open from Your choices; Back from the Transaction card leaves the flow, and Done from the result ends it with nothing kept.
+/// Regression: Back from the result dropped the transaction, or left Decode for another page, or Done left the result behind to come back on the next visit.
 /// Owner: app
 #[test]
-fn back_returns_to_the_page_that_opened_decode() {
+fn back_steps_to_the_transaction_and_done_ends_the_flow() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
-    let mut state = on_show(&paying(&[1000]), &[]);
-    let fx = seen(Decode::update(&mut state, Press::Back.into(), &cx));
-    assert!(matches!(fx.outs.as_slice(), [Out::Leave]));
-    assert!(state.shown().is_none());
-    let mut state = on_show(&paying(&[1000]), &[]);
-    let decoded = match no_wallets(&paying(&[1000]), &[]) {
-        Ok(d) => d,
-        Err(_) => panic!("the transaction decodes"),
-    };
-    state.show(Shown::new(decoded, Page::NonceCheck));
-    let fx = seen(Decode::update(&mut state, Press::Back.into(), &cx));
-    assert!(matches!(fx.outs.as_slice(), [Out::Open(Page::NonceCheck)]));
+    let mut state = start(&cx);
+    let _ = Decode::update(&mut state, Msg::scanned(SecretText::of(TX)), &cx);
+    assert_eq!(state.flow().at(), DecodeStep::Result);
+    let fx = seen(run(&mut state, &cx, FlowMsg::Back));
+    assert!(fx.outs.is_empty());
+    assert_eq!(state.flow().at(), DecodeStep::Transaction);
+    assert!(matches!(
+        state.flow().answer(DecodeStep::Transaction),
+        Some(Source::Scanned)
+    ));
+    let _ = run(&mut state, &cx, FlowMsg::Open(DecodeStep::Result));
+    assert_eq!(state.flow().at(), DecodeStep::Result);
+    let fx = seen(run(&mut state, &cx, FlowMsg::Forward));
+    assert!(matches!(fx.outs.as_slice(), [Out::Leave(Ending::Finished)]));
+    assert!(state.flow().shown().is_none() && !state.flow().begun());
+    // From the Transaction card, Back leaves.
+    let fx = seen(run(&mut state, &cx, FlowMsg::Back));
+    assert!(matches!(fx.outs.as_slice(), [Out::Leave(Ending::Left)]));
+}
+
+/// Invariant: Decode left before its end stays a flow in progress: the transaction on show is kept, on the card it was on, and the typed text goes.
+/// Regression: Leaving the page dropped the result, so a person who looked away had to choose the transaction again, or the typed text outlived the page.
+/// Owner: app
+#[test]
+fn a_transaction_on_show_stays_when_decode_is_left() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&cx);
+    let _ = press(&mut state, &cx, DecodePress::TypeIt);
+    let _ = pasted(&mut state, &cx, TX);
+    let _ = run(&mut state, &cx, FlowMsg::Forward);
+    assert!(typed(&state).is_some() && state.flow().begun());
+    let _ = Decode::notice(&mut state, &Notice::Left, &cx);
+    assert!(typed(&state).is_none());
+    assert!(state.flow().shown().is_some() && state.flow().begun());
+    assert_eq!(state.flow().at(), DecodeStep::Result);
 }
 
 /// Invariant: A scan's answer is read as the typed text is, and labelled as scanned: a transaction in it is taken apart, one that is none is refused with a note, and an answer that is too large is refused as too large without reading the old text.
@@ -729,28 +790,28 @@ fn back_returns_to_the_page_that_opened_decode() {
 fn a_scan_answer_is_decoded_as_scanned_text() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = Decode::update(&mut state, Msg::Scanned(SecretText::of(TX)), &cx);
-    assert!(state.shown().is_some());
-    let a = apart(&view, &state);
+    let mut state = start(&cx);
+    let _ = Decode::update(&mut state, Msg::scanned(SecretText::of(TX)), &cx);
+    assert!(state.flow().shown().is_some());
+    let a = apart(&view, state.flow());
     assert_eq!(a.source.as_str(), "Scanned");
-    let mut state = State::new();
+    let mut state = start(&cx);
     let fx = seen(Decode::update(
         &mut state,
-        Msg::Scanned(SecretText::of("xyz")),
+        Msg::scanned(SecretText::of("xyz")),
         &cx,
     ));
     assert_eq!(fx.notes.len(), 1);
-    assert!(state.shown().is_none() && state.typed().is_some());
+    assert!(state.flow().shown().is_none() && typed(&state).is_some());
     // Over the cap: the text typed before is not read, and the field says why.
-    let mut state = State::new();
-    let _ = Decode::update(&mut state, Press::TypeIt.into(), &cx);
-    let _ = Decode::update(&mut state, Msg::Pasted(SecretText::of(TX)), &cx);
+    let mut state = start(&cx);
+    let _ = press(&mut state, &cx, DecodePress::TypeIt);
+    let _ = pasted(&mut state, &cx, TX);
     let big = SecretText::of(&"a".repeat(TYPED_MAX + 1));
-    let fx = seen(Decode::update(&mut state, Msg::Scanned(big), &cx));
+    let fx = seen(Decode::update(&mut state, Msg::scanned(big), &cx));
     assert_eq!(fx.notes.len(), 1);
-    assert!(state.shown().is_none());
-    assert_eq!(state.typed().and_then(Typed::refused), Some(Why::TooLarge));
+    assert!(state.flow().shown().is_none());
+    assert_eq!(typed(&state).and_then(Typed::refused), Some(Why::TooLarge));
 }
 
 /// Invariant: A held file that the session no longer has is said to be gone and is not decoded or labelled as typed text.
@@ -760,19 +821,53 @@ fn a_scan_answer_is_decoded_as_scanned_text() {
 fn a_gone_file_says_it_is_gone() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
-    let mut state = State::new();
+    let mut state = start(&cx);
     let id = faraday_kernel::FileId::minted(0);
     let bytes = faraday_crypto::Secret::new(TX.as_bytes().to_vec());
-    let fx = seen(Decode::update(
-        &mut state,
-        Msg::Taken(id, Page::Decode, Ok(bytes)),
-        &cx,
-    ));
+    let taken = DecodeOwn::Taken(id, Ok(bytes));
+    let fx = seen(run(&mut state, &cx, FlowMsg::Own(taken)));
     assert_eq!(fx.notes.len(), 1);
-    assert!(state.shown().is_none());
+    assert!(state.flow().shown().is_none());
     // The note is the one for a file that is gone, not for a file that is no transaction.
     assert!(matches!(
         crate::update::taken(&cx, id, TX.as_bytes()),
         Err(crate::Said::NoSuchFile)
+    ));
+}
+
+/// Invariant: With no transaction held, the Transaction card says so over its ways in: Scan, the filled one, Open Files and Type it; Open Files asks for the Files page and Scan for a scan of a PSBT.
+/// Regression: A tool with no file showed a bare line with no way to bring a file in, or Open Files went nowhere.
+/// Owner: app
+#[test]
+fn with_nothing_held_the_card_offers_its_ways_in() {
+    use faraday_organisms::Style;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&cx);
+    let ways = view.showing(|v, s| {
+        let card = state.flow().card(v, s);
+        let mut line = None;
+        let mut ways = Vec::new();
+        for b in &card.0 {
+            match b {
+                Block::Heading(h) => line = Some(h.as_str().to_owned()),
+                Block::Buttons(bs) => {
+                    ways.extend(bs.iter().map(|b| (b.label.as_str().to_owned(), b.style)));
+                }
+                _ => {}
+            }
+        }
+        (line, ways)
+    });
+    assert!(ways.0.is_some());
+    let labels: Vec<&str> = ways.1.iter().map(|(l, _)| l.as_str()).collect();
+    assert_eq!(labels, ["Scan", "Open Files", "Type it"]);
+    assert!(ways.1[0].1 == Style::Filled && ways.1[1].1 == Style::Outlined);
+    let fx = seen(press(&mut state, &cx, DecodePress::Files));
+    assert!(matches!(fx.outs.as_slice(), [Out::Files]));
+    let fx = seen(press(&mut state, &cx, DecodePress::Scan));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Scan(faraday_kernel::ScanFor::Psbt)]
     ));
 }

@@ -47,11 +47,7 @@ macro_rules! words_decode {
     decode_back_tools: "Tools",
     /// Text in `decode_back`.
     decode_back_back: "Back",
-    /// Text in `decode_back`.
-    decode_back_nonce_check: "Nonce check",
     // ----- decode (faraday-core/src/decode/screen.rs) -----
-    /// Title in `decode_screen`.
-    decode_decode_a_transaction: "Decode a transaction",
     /// Text in `decode_screen`. `{}`: `f`, `f as f64 / t.size.1.max(1) as f64`.
     decode_sat_sat_vb: "{} sat · {} sat/vB",
     /// Text in `decode_screen`.

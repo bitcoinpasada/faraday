@@ -1,12 +1,22 @@
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{Line, Refused as Refused_, Show, View, Worded};
-use faraday_present::Present;
+use faraday_kernel::{Line, Refused as Refused_, Show, StepFlow, View, Worded};
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{
+    ButtonModel, CautionModel, CautionSize, FieldModel, Offered, Role, RowModel, Shown, Style,
+};
+use faraday_present::{ChoiceLine, FlowPress, Present, ShowFlow};
+use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
-use crate::model::{self, Landing, LandingWords, ResultWords, Tone, Typing};
+use crate::model::{self, Apart, Row, Tone};
 use crate::state::Shown as OnShow;
 use crate::tx::{AmountsFrom, Decoded, DecodedInput, DecodedOutput, ScriptKind, Source, grouped};
-use crate::{Decode, Model, Page, Refusal, Refused, Said, State, Why};
+use crate::{
+    Decode, DecodeFlow, DecodePress, DecodeStep, Model, Refusal, Refused, Said, State, Why,
+};
+
+/// A press on the flow's card.
+type Of = FlowPress<DecodeStep, DecodePress>;
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
@@ -143,9 +153,7 @@ fn whose(show: &Show<'_>, view: &View<'_>, out: &DecodedOutput) -> (Text, Tone) 
         Some(o) => {
             let name = view
                 .session
-                .wallets()
-                .iter()
-                .find(|w| w.id == o.wallet)
+                .wallet(o.wallet)
                 .map_or(Text::new(), |w| w.name.duplicate());
             let index = Text::num(u64::from(o.index));
             let template = if o.change {
@@ -187,7 +195,8 @@ fn source_text(show: &Show<'_>, source: &Source) -> Text {
     }
 }
 
-fn result<'s>(show: &Show<'_>, view: &View<'_>, on: &'s OnShow) -> model::Apart<'s> {
+/// The transaction on show, as the Result card draws it.
+pub(crate) fn result<'s>(show: &Show<'_>, view: &View<'_>, on: &'s OnShow) -> Apart<'s> {
     let s = show.strings();
     let d: &Decoded = &on.decoded;
     let fee = match d.fee {
@@ -251,19 +260,7 @@ fn result<'s>(show: &Show<'_>, view: &View<'_>, on: &'s OnShow) -> model::Apart<
         })
         .collect();
     let hex = on.show_hex.then_some(&on.hex);
-    model::Apart {
-        words: ResultWords {
-            heading: s.decode_decode_a_transaction,
-            back: match on.back {
-                Page::NonceCheck => s.decode_back_nonce_check,
-                Page::Decode | Page::SignerCheck => s.decode_back_back,
-            },
-            another: s.decode_another,
-            source_label: s.decode_card_transaction,
-            show_hex: s.decode_show_the_hex,
-            hide_hex: s.decode_hide_the_hex,
-            hex_shown: on.show_hex,
-        },
+    Apart {
         source: source_text(show, &d.source),
         facts,
         inputs_heading: Text::fill(
@@ -277,44 +274,199 @@ fn result<'s>(show: &Show<'_>, view: &View<'_>, on: &'s OnShow) -> model::Apart<
         ),
         outputs,
         hex,
+        hex_shown: on.show_hex,
     }
 }
 
 impl Present for Decode {
     type Model<'s> = Model<'s>;
 
+    /// The step-flow template's model of Decode's flow.
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
-        if let Some(on) = state.shown() {
-            return Model::Apart(Box::new(result(show, view, on)));
-        }
+        Box::new(<DecodeFlow as Present>::present(&state.flow, view, show))
+    }
+}
+
+fn button<'s>(label: &'static str, style: Style, press: DecodePress) -> ButtonModel<'s, Of> {
+    ButtonModel {
+        label: Shown::plain(label),
+        style,
+        offered: Offered::Yes(FlowPress::Own(press)),
+        chosen: false,
+        icon: None,
+    }
+}
+
+fn line_row(l: &Row) -> RowModel<'static, Of> {
+    RowModel {
+        headline: Shown::made(l.head.duplicate()),
+        supporting: Shown::made(l.under.duplicate()),
+        trailing: l
+            .amount
+            .as_ref()
+            .map(|a| (Shown::made(a.duplicate()), Role::OnSurface.paint())),
+        offered: Offered::No,
+        chosen: false,
+        whole: l.whole,
+        chevron: false,
+    }
+}
+
+impl DecodeFlow {
+    /// The Transaction card: Type it's field while it is open; otherwise the held transactions
+    /// to choose from and the ways in, or, with none held, the line that says so over the ways
+    /// in (DESIGN §5, Nothing to work on).
+    fn transaction_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, Of>> {
         let s = show.strings();
-        Model::Landing(Box::new(Landing {
-            words: LandingWords {
-                heading: s.decode_decode_a_transaction,
-                choose: s.decode_choose_transaction,
-                none_waiting: s.decode_no_transaction_waits,
-                type_it: s.decode_way_type,
-                scan: s.compact_scan,
-                field: s.decode_field,
-                next: s.decode_next,
-                clear: s.decode_clear,
-            },
-            files: view
-                .session
-                .inbox()
-                .iter()
-                .filter(|f| f.kind == FileKind::Transaction)
-                .map(|f| (f.id, f.name.duplicate()))
-                .collect(),
-            typed: state.typed().map(|t| {
-                let (text, edit) = t.drawn();
-                Typing { text, edit }
-            }),
-            why: state
-                .typed()
-                .and_then(|t| t.refused())
-                .map(|w| (w, why_words(show, w))),
-            held: core::marker::PhantomData,
-        }))
+        if let Some(t) = self.typed() {
+            let (text, edit) = t.drawn();
+            return vec![
+                Block::Field(FieldModel {
+                    keys: faraday_organisms::KeyFn::root(),
+                    edit: Some(edit),
+                    label: Some(Shown::plain(s.decode_field)),
+                    text: Shown::secret(text),
+                    focused: true,
+                    error: t.refused().map(|w| Shown::plain(why_words(show, w))),
+                    // The kit's offered field: the caret, and the end of the text in view.
+                    offered: Offered::Yes(FlowPress::Own(DecodePress::Field(
+                        faraday_text_field::Press::Field,
+                    ))),
+                }),
+                Block::Buttons(vec![button(
+                    s.decode_clear,
+                    Style::Outlined,
+                    DecodePress::Clear,
+                )]),
+            ];
+        }
+        let files: Vec<RowModel<'s, Of>> = view
+            .session
+            .inbox()
+            .iter()
+            .filter(|f| f.kind == FileKind::Transaction)
+            .map(|f| RowModel {
+                headline: Shown::plain(&f.name),
+                supporting: Shown::plain(""),
+                trailing: None,
+                offered: Offered::Yes(FlowPress::Own(DecodePress::File(f.id))),
+                chosen: false,
+                whole: false,
+                chevron: true,
+            })
+            .collect();
+        if files.is_empty() {
+            vec![
+                Block::Heading(Shown::plain(s.decode_no_transaction_waits)),
+                Block::Buttons(vec![
+                    button(s.compact_scan, Style::Filled, DecodePress::Scan),
+                    button(s.parts_open_files, Style::Outlined, DecodePress::Files),
+                    button(s.decode_way_type, Style::Outlined, DecodePress::TypeIt),
+                ]),
+            ]
+        } else {
+            vec![
+                Block::Heading(Shown::plain(s.decode_choose_transaction)),
+                Block::Rows(files),
+                Block::Buttons(vec![
+                    button(s.decode_way_type, Style::Outlined, DecodePress::TypeIt),
+                    button(s.compact_scan, Style::Outlined, DecodePress::Scan),
+                ]),
+            ]
+        }
+    }
+
+    /// The Result card: the transaction taken apart, Show the hex and Another.
+    fn result_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, Of>> {
+        let Some(on) = self.shown() else {
+            return Vec::new();
+        };
+        let s: &Strings = show.strings();
+        let r = result(show, view, on);
+        let mut blocks = vec![Block::Fact {
+            label: Shown::plain(s.decode_card_transaction),
+            value: Shown::made(r.source),
+            mono: false,
+        }];
+        for (label, value, mono) in r.facts {
+            blocks.push(Block::Fact {
+                label: Shown::plain(label),
+                value: Shown::made(value),
+                mono,
+            });
+        }
+        blocks.push(Block::Heading(Shown::made(r.inputs_heading)));
+        blocks.push(Block::Rows(r.inputs.iter().map(line_row).collect()));
+        blocks.push(Block::Heading(Shown::made(r.outputs_heading)));
+        // An output's "whose" line stands under its row in the warning or good tone, where
+        // `main` coloured it: the row's one trailing paint is the amount's.
+        for o in &r.outputs {
+            blocks.push(Block::Rows(vec![line_row(o)]));
+            if let Some((words, tone)) = &o.whose {
+                let line = CautionModel {
+                    text: Shown::made(words.duplicate()),
+                    size: CautionSize::Label,
+                };
+                blocks.push(match tone {
+                    Tone::Ours => Block::Good(line),
+                    Tone::Away => Block::Caution(line),
+                });
+            }
+        }
+        blocks.push(Block::Buttons(vec![
+            button(
+                if r.hex_shown {
+                    s.decode_hide_the_hex
+                } else {
+                    s.decode_show_the_hex
+                },
+                Style::Outlined,
+                DecodePress::Hex,
+            ),
+            button(s.decode_another, Style::Outlined, DecodePress::Another),
+        ]));
+        if let Some(hex) = r.hex {
+            blocks.push(Block::Fact {
+                label: Shown::plain(""),
+                value: Shown::plain(hex),
+                mono: true,
+            });
+        }
+        blocks
+    }
+}
+
+impl ShowFlow for DecodeFlow {
+    type Press = DecodePress;
+
+    fn title(&self, step: DecodeStep, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        Line::Fixed(match step {
+            DecodeStep::Transaction => s.decode_card_transaction,
+            DecodeStep::Result => s.decode_card_result,
+        })
+    }
+
+    fn onward_label(&self, at: DecodeStep, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            DecodeStep::Transaction => s.decode_next,
+            DecodeStep::Result => s.flow_done,
+        }
+    }
+
+    fn choice(&self, a: &Source, show: &Show<'_>) -> ChoiceLine {
+        ChoiceLine(match a {
+            Source::File(name) => Line::Filled(name.duplicate()),
+            Source::Typed => Line::Fixed(show.strings().decode_typed_source),
+            Source::Scanned => Line::Fixed(show.strings().decode_scanned_source),
+        })
+    }
+
+    fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, Of> {
+        Content(match self.at() {
+            DecodeStep::Transaction => self.transaction_card(view, show),
+            DecodeStep::Result => self.result_card(view, show),
+        })
     }
 }

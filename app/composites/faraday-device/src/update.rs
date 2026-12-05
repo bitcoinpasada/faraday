@@ -556,6 +556,8 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::Open(page) => Route::Up(Out::Open(Page::Signing(page))),
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::Scan(scan) => Route::To(Msg::AreaAsked(Area::Signing, Ask::Scan(scan))),
+        // Decode's Open Files: the Files page, where a transaction is brought in.
+        S::Files => Route::Up(Out::Open(Page::FILES)),
         // The wallet's page opens as one the Core wallet import took.
         S::Wallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
     }
@@ -716,11 +718,11 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         )),
         O::Decode(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::Decode)),
-            Msg::Signing(faraday_signing_area::Msg::decode_file(id, false)),
+            Msg::Signing(faraday_signing_area::Msg::decode_file(id)),
         )),
         O::CheckSigner(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::SignerCheck)),
-            Msg::Signing(faraday_signing_area::Msg::decode_file(id, true)),
+            Msg::Signing(faraday_signing_area::Msg::decode_file(id)),
         )),
         O::CheckAddress(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::CheckAddress)),

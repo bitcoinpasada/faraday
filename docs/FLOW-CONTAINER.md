@@ -399,7 +399,7 @@ its crate, not on the step-flow template.
 | Hashes, Encodings (Tools), on a window that is not compact | a page of `faraday-calculators` | Input, Result | none | none |
 | Descriptor, Miniscript, Convert an xpub (Tools), on a window that is not compact | a page of `faraday-calculators` | Input (on the pair, a pick at the left: the held files it takes, Type it, Scan), Result | none | none |
 | Decode a Lightning invoice, on a window that is not compact | `faraday-lightning` (`InvoiceFlow`) | Input, Result | none | none |
-| Decode a transaction, on a window wide enough for the pair | a page of `faraday-decode` | Transaction (the pick at the left, with Type it among its ways in and its field in the card, then Result in the card) | none | none |
+| Decode a transaction | `faraday-decode` (`DecodeFlow`) | Transaction (the held files as rows, Scan, Open Files with none held, and Type it, its field in the card), Result | none | none; on the pair the held files are not yet the pick at the left |
 | Check a signed message, on a window wide enough for the pair | `faraday-messages` (`CheckFlow`) | Message (the pick at the left, then Result in the card) | none | none |
 | Check an address, on a window that is not compact, but not while its scanner stands in the pane | a page of `faraday-addresses` | Address (on the pair, the pick at the left; the field in the card), then Result in the card | none | none |
 | Nonce check, on a window wide enough for the pair | not ported (`faraday-decode`'s Open line) | Nonce check (the file and one row per input at the left, the check in the card; with nothing to check, the ways in at the left) | none | none |

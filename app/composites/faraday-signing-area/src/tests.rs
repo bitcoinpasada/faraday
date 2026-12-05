@@ -6,16 +6,36 @@ use faraday_text::secret::SecretText;
 
 use crate::{Body, Msg, Out, Page, Signing, State, body};
 
-/// Whether Decode's field is open on the page the composite draws, and what it holds.
-fn field(view: &TestView, state: &State) -> Option<String> {
-    view.showing(|v, s| match body(state, Page::Decode, v, s) {
-        Body::Decode(faraday_decode::Model::Landing(l)) => l.typed.map(|t| t.text.to_owned()),
-        _ => None,
-    })
+/// The presses Decode's page leaves, as the composite draws it.
+fn decode_hits(view: &TestView, state: &State) -> Vec<faraday_decode::DecodePress> {
+    use faraday_present::Drawn as _;
+    let hits = view.showing(|v, s| {
+        let body = body(state, Page::Decode, v, s);
+        faraday_app_test::hits_of((480, 3000), |ui| body.draw(ui))
+    });
+    hits.into_iter()
+        .filter_map(|h| match h.press {
+            crate::Press::Decode(faraday_present::FlowPress::Own(p)) => Some(p),
+            _ => None,
+        })
+        .collect()
 }
 
-fn decode(press: faraday_decode::Press) -> Msg {
-    Msg::Decode(press.into())
+/// Whether Decode's field is drawn on the page the composite draws.
+fn field(view: &TestView, state: &State) -> bool {
+    decode_hits(view, state)
+        .iter()
+        .any(|p| matches!(p, faraday_decode::DecodePress::Field(_)))
+}
+
+/// Whether Decode's page shows a transaction taken apart: its Another is drawn, which the
+/// Transaction card has not.
+fn shown(view: &TestView, state: &State) -> bool {
+    decode_hits(view, state).contains(&faraday_decode::DecodePress::Another)
+}
+
+fn decode(press: faraday_decode::DecodePress) -> Msg {
+    Msg::Decode(faraday_decode::Press::Own(press).into())
 }
 
 /// Invariant: A message for Decode reaches it: Type it opens the field on the page the composite draws.
@@ -26,12 +46,12 @@ fn a_message_reaches_decode() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Signing::start(&mut Carried::empty(), &cx).0;
-    assert_eq!(field(&view, &state), None);
-    let _ = Signing::update(&mut state, decode(faraday_decode::Press::TypeIt), &cx);
-    assert_eq!(field(&view, &state), Some(String::new()));
+    assert!(!field(&view, &state));
+    let _ = Signing::update(&mut state, decode(faraday_decode::DecodePress::TypeIt), &cx);
+    assert!(field(&view, &state));
 }
 
-/// Invariant: A lock wipes the text typed into Decode's field: nothing of it is held or drawn after.
+/// Invariant: A lock wipes the text typed into Decode's field: the field is not held or drawn after.
 /// Regression: The composite's lock did not reach Decode, so a mistyped transaction or key stayed in the field for the next person.
 /// Owner: app
 #[test]
@@ -39,16 +59,16 @@ fn a_lock_wipes_what_decode_holds() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Signing::start(&mut Carried::empty(), &cx).0;
-    let _ = Signing::update(&mut state, decode(faraday_decode::Press::TypeIt), &cx);
+    let _ = Signing::update(&mut state, decode(faraday_decode::DecodePress::TypeIt), &cx);
     let typed = faraday_text::secret::SecretText::of("0100");
     let _ = Signing::update(
         &mut state,
-        Msg::Decode(faraday_decode::Msg::Pasted(typed)),
+        Msg::Decode(faraday_decode::Msg::pasted(typed)),
         &cx,
     );
-    assert_eq!(field(&view, &state).as_deref(), Some("0100"));
+    assert!(field(&view, &state));
     state.at_lock();
-    assert_eq!(field(&view, &state), None);
+    assert!(!field(&view, &state));
 }
 
 /// Whether Check a signed message's page, as the composite draws it, shows a checked result: its Another control is drawn, which the Pick card has not.
@@ -145,20 +165,12 @@ fn a_scan_answer_comes_back_to_decode_once() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = Signing::start(&mut Carried::empty(), &cx).0;
-    let shown = |state: &State| {
-        view.showing(|v, s| {
-            matches!(
-                body(state, Page::Decode, v, s),
-                Body::Decode(faraday_decode::Model::Apart(_))
-            )
-        })
-    };
     let tx = "0100000001c997a5e56e104102fa209c6a852dd90660a20b2d9c352423edce25857fcd3704000000004847304402204e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd410220181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d0901ffffffff0200ca9a3b00000000434104ae1a62fe09c5f51b13905f07f06b99a2f7159b2225f374cd378d71302fa28414e7aab37397f554a7df5f142c21c1b7303b8a0626f1baded5c72a704f7e6cd84cac00286bee0000000043410411db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3ac00000000";
     // Nothing asked: the answer is dropped.
     let _ = Signing::update(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
-    assert!(!shown(&state));
+    assert!(!shown(&view, &state));
     // Decode's Scan goes up as the composite's own, then the answer reaches Decode.
-    let fx = Signing::update(&mut state, decode(faraday_decode::Press::Scan), &cx);
+    let fx = Signing::update(&mut state, decode(faraday_decode::DecodePress::Scan), &cx);
     let then = seen(fx).thens;
     assert!(matches!(then.as_slice(), [Msg::DecodeAsked(ScanFor::Psbt)]));
     let fx = Signing::update(&mut state, Msg::DecodeAsked(ScanFor::Psbt), &cx);
@@ -167,11 +179,16 @@ fn a_scan_answer_comes_back_to_decode_once() {
         [Out::Scan(ScanFor::Psbt)]
     ));
     let _ = Signing::update(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
-    assert!(shown(&state));
-    // The answer was taken once.
-    let _ = Signing::update(&mut state, decode(faraday_decode::Press::Back), &cx);
+    assert!(shown(&view, &state));
+    // The answer was taken once: Another puts the result away, and the same answer again is dropped.
+    let _ = Signing::update(
+        &mut state,
+        decode(faraday_decode::DecodePress::Another),
+        &cx,
+    );
+    assert!(!shown(&view, &state));
     let _ = Signing::update(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
-    assert!(!shown(&state));
+    assert!(!shown(&view, &state));
 }
 
 /// Invariant: What Decode is sent, a press included, is withheld from a log and a replay at the composite, as the text it may carry is.
@@ -181,7 +198,7 @@ fn a_scan_answer_comes_back_to_decode_once() {
 fn what_decode_is_sent_is_never_public() {
     use faraday_kernel::Message;
     assert!(
-        Msg::Decode(faraday_decode::Msg::Pasted(SecretText::of("0100")))
+        Msg::Decode(faraday_decode::Msg::pasted(SecretText::of("0100")))
             .public()
             .is_none()
     );

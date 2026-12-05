@@ -41,16 +41,11 @@ impl Msg {
         Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::File(id)))
     }
 
-    /// A held transaction or PSBT is given to Decode (its Decode page, or Check a signer's with
-    /// `signer_check`): the file is read and the page opens on it.
+    /// A held transaction or PSBT is given to Decode (the page that opens is its opener's: Decode
+    /// or Check a signer): the file is read and the flow opens on its result.
     #[must_use]
-    pub fn decode_file(id: faraday_kernel::FileId, signer_check: bool) -> Msg {
-        let page = if signer_check {
-            faraday_decode::Page::SignerCheck
-        } else {
-            faraday_decode::Page::Decode
-        };
-        Msg::Decode(faraday_decode::Msg::File(id, page))
+    pub fn decode_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Decode(faraday_decode::Msg::file(id))
     }
 }
 
@@ -74,6 +69,8 @@ pub enum Out {
     Leave(Ending),
     /// Asks for a scan for the given purpose.
     Scan(ScanFor),
+    /// Opens Files, where a file is brought in (Decode's Open Files).
+    Files,
     /// Open this wallet (Check a signed message found its address in it).
     Wallet(WalletId),
 }
