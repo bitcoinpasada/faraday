@@ -155,10 +155,20 @@ impl Canvas {
     /// Allocates a framebuffer for `display`. Panics on a zero-sized
     /// display; the shell must refuse those before reaching the core.
     pub fn new(display: &Display) -> Self {
+        Canvas::at_pct(display, 100)
+    }
+
+    /// A framebuffer for `display` drawn at the person's Display scale, `pct` percent (F101).
+    /// Panics on a zero-sized display, as [`Canvas::new`] does.
+    pub fn at_pct(display: &Display, pct: u16) -> Self {
         Canvas::part(
             display.width,
             display.height,
-            Scale::for_class(display.dpi, crate::geom::size_class_of(display)),
+            Scale::for_class(
+                crate::geom::laid_dpi(display),
+                crate::geom::size_class_of(display),
+            )
+            .at_pct(pct),
         )
     }
 
@@ -1836,8 +1846,10 @@ mod tests {
     use crate::Color;
     use faraday_port::values::Orientation;
 
+    /// A small canvas at 160 dpi: a part of a page, not a display, so the 360 dp floor of a
+    /// display's layout (F342) is not applied to it.
     fn canvas() -> Canvas {
-        Canvas::new(&Display {
+        let display = Display {
             width: 64,
             height: 32,
             dpi: 160,
@@ -1845,7 +1857,12 @@ mod tests {
             rotation_offered: None,
             external: false,
             preview: None,
-        })
+        };
+        Canvas::part(
+            64,
+            32,
+            Scale::for_class(160, crate::geom::size_class_of(&display)),
+        )
     }
 
     /// Invariant: A rounded card on a tall canvas is its whole outline, filled or stroked, whether or not a clip cuts it.

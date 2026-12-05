@@ -2167,7 +2167,7 @@ is built before it.
 ### 9.1 Layout already follows the screen
 
 The app lays out in units from the framebuffer's pixel size and the
-panel's dpi; the 2.8 inch panel (480 × 640 at 286 dpi, 268 units wide)
+panel's dpi; the 2.8 inch panel (480 × 640 at 286 dpi, laid out 359 units wide, F342)
 gets the compact layout, a laptop the wide one. A larger panel needs no
 stretching, only its dpi and a check at its size with the snapshot
 tour: 800 × 480 at 133 dpi (the official 7 inch) and 720 × 1280 at

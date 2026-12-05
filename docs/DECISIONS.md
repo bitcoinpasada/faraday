@@ -204,7 +204,7 @@ Read this table, then only the decision you need.
 | [F185](decisions/F185.md) | One build on every platform: the PC stick with `efi=disable_early_pci_dma`, the Pi with what Compatible carried | 2026-10-31 | Amended by F186 | release |
 | [F186](decisions/F186.md) | One Pi image for every screen, found at boot | 2026-11-02 | Amended by F187, F198 | release |
 | [F187](decisions/F187.md) | The Pi's screens for now: an HDMI screen and the 2.8-inch | 2026-11-02 | Active | release |
-| [F188](decisions/F188.md) | Touch targets on the 2.8-inch are 44 dp, Apple's minimum | 2026-11-02 | Active | design |
+| [F188](decisions/F188.md) | Touch targets on the 2.8-inch are 44 dp, Apple's minimum | 2026-11-02 | Amended by F342 | design |
 | [F189](history/decisions/F189.md) | The vault is an age file: one passphrase, scrypt, TOML inside, five sizes, the smallest a QR code | 2026-11-02 | Superseded by F190 | security |
 | [F190](decisions/F190.md) | The vault is a KDBX 4 file under Argon2id, and the QR vault an RFC 9580 OpenPGP message under Argon2id | 2026-11-02 | Amended by F193, F194, F206, F207, F208, F211 and F294 | security |
 | [F191](decisions/F191.md) | The switches C1 to C14 before the timing fixes, and a switch lands with its cross-check change | 2026-10-31 | Active | crypto |
@@ -350,3 +350,4 @@ Read this table, then only the decision you need.
 | [F339](decisions/F339.md) | Every behaviour many screens share has one owner that a page cannot bypass; a refused press's reason stands at the foot until the next press, Back closes the open sheet first, a press not wired is not drawn, and a flow's card is raised | 2026-12-02 | Active | design |
 | [F340](history/decisions/F340.md) | A press whose feature is not wired is not drawn, and the kernel's `wired` module says which | 2026-12-02 | Withdrawn | design |
 | [F341](decisions/F341.md) | How the panes stand is a setting of three looks, Centred by default; the two sides always end level, content starts at a pane's top, and Guide's pane is always the window's full height | 2026-12-05 | Active | design |
+| [F342](decisions/F342.md) | A display narrower than 360 dp at its own density is laid out at 360 dp across its shorter side; the Pi's panel is 359 × 479 dp | 2026-12-05 | Active | design |

@@ -239,6 +239,7 @@ impl<A: Pressed> Ui<'_, A> {
         let (offset, _, _) = self.region_motion(region.id);
         let px = self.px(offset);
         self.oy_px = oy_px - px;
+        self.open.push((region.id, px));
         let mut clip = region.view;
         let mut moved = None;
         if let Some((d, at)) = self.moves_by(&region, px) {
@@ -310,6 +311,7 @@ impl<A: Pressed> Ui<'_, A> {
         } = open;
         let reach = reach.into();
         self.oy_px = oy_px;
+        self.open.pop();
         self.seen = seen;
         self.c.pop_clip();
         let (view, ground) = (region.view, region.ground);

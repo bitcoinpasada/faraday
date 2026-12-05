@@ -75,8 +75,13 @@ impl Run {
 
     /// Scrolls the page by wheel notches until the control is drawn.
     fn scroll_to(&mut self, press: &Press) {
+        self.scroll_where(|p| p == press);
+    }
+
+    /// Scrolls the page by wheel notches until a control whose press `is` is drawn.
+    fn scroll_where(&mut self, is: impl Fn(&Press) -> bool) {
         for _ in 0..60 {
-            if self.runtime.hits().iter().any(|h| h.press == *press) {
+            if self.runtime.hits().iter().any(|h| is(&h.press)) {
                 return;
             }
             // On a wide window the tile scrolls apart from the page: the wheel turns over the
@@ -96,8 +101,10 @@ impl Run {
         }
     }
 
-    /// Touches the control of the top layer that sends `press`.
+    /// Touches the control of the top layer that sends `press`, scrolled to as a person scrolls
+    /// to it where it is not drawn (the small panel's pages scroll at its true size).
     fn touch(&mut self, press: &Press) {
+        self.scroll_to(press);
         let top = self.runtime.hits().iter().map(|h| h.layer).max();
         let hit = self
             .runtime
@@ -348,6 +355,15 @@ fn create_is_up(run: &Run) -> bool {
 #[test]
 fn typed_characters_reach_the_vault_pages() {
     let mut run = at_create();
+    // The form's name field is under the kinds of vault on the small panel: down to it.
+    for _ in 0..10 {
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 320 },
+            dx: 0,
+            dy: 40,
+        });
+    }
+    run.rest();
     let before = run.last.clone();
     run.input(Input::Key(faraday_port::event::Key::Char('a')));
     assert_ne!(run.last, before);
@@ -404,8 +420,9 @@ impl Run {
         hits.iter().any(|h| Some(h.layer) == top && is(&h.press))
     }
 
-    /// Touches the control of the top layer whose press `is`.
+    /// Touches the control of the top layer whose press `is`, scrolled to as [`Run::touch`] does.
     fn touch_where(&mut self, is: impl Fn(&Press) -> bool) {
+        self.scroll_where(&is);
         let top = self.runtime.hits().iter().map(|h| h.layer).max();
         let hit = self
             .runtime
@@ -709,6 +726,29 @@ fn the_wheel_brings_the_last_zone_of_set_the_time_into_view() {
     assert_eq!(after, zones, "the wheel never reached the last zone");
 }
 
+/// The picture once a scrollbar a scroll brought up has faded.
+fn still(run: &mut Run) -> Vec<u8> {
+    for _ in 0..15 {
+        run.fixtures.advance(100);
+        run.settle();
+    }
+    run.last.clone()
+}
+
+/// The bytes of the picture's rows down to the foot of the words' eye: the words and their
+/// Show, above the controls a pointer that rests on the page tints.
+fn words_rows(run: &Run) -> usize {
+    let is = contents(|c| matches!(c, Contents::Eye(faraday_vault_contents::Secret::Words)));
+    let foot = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| is(&h.press))
+        .map(|h| h.rect.y + h.rect.h)
+        .expect("the words' eye is drawn");
+    480 * 4 * usize::try_from(foot).expect("on the screen")
+}
+
 fn eye(run: &mut Run) {
     run.touch_where(contents(|c| {
         matches!(c, Contents::Eye(faraday_vault_contents::Secret::Words))
@@ -790,7 +830,8 @@ fn held_capture(run: &mut Run) {
 #[test]
 fn a_capture_device_plugged_in_takes_a_shown_vault_secret_off_the_screen() {
     let mut run = at_the_keys_page();
-    let masked = picture(&mut run);
+    let masked = still(&mut run);
+    let rows = words_rows(&run);
     eye(&mut run);
     understood(&mut run);
     assert_eq!(run.sheets(), 0);
@@ -800,9 +841,9 @@ fn a_capture_device_plugged_in_takes_a_shown_vault_secret_off_the_screen() {
     while run.sheets() > 0 {
         run.input(Input::Back);
     }
-    // The rows above the Load button (the pointer still rests over it) are the masked page's.
-    let rows = 480 * 4 * 360;
-    assert_eq!(picture(&mut run)[..rows], masked[..rows]);
+    // The rows of the words and their eye are the masked page's: the controls under them, which
+    // the pointer still resting on the page tints, are left out.
+    assert_eq!(still(&mut run)[..rows], masked[..rows]);
 }
 
 /// Invariant: An eye on a vault page asks the device check and shows the secret only once the check clears: the Devices sheet comes up and I understand changes the picture to the words.
@@ -811,7 +852,8 @@ fn a_capture_device_plugged_in_takes_a_shown_vault_secret_off_the_screen() {
 #[test]
 fn an_eye_shows_its_secret_only_after_the_device_check_clears() {
     let mut run = at_the_keys_page();
-    let masked = picture(&mut run);
+    let masked = still(&mut run);
+    let rows = words_rows(&run);
     eye(&mut run);
     assert_eq!(run.sheets(), 1);
     // Put away without the check: nothing shows.
@@ -823,9 +865,9 @@ fn an_eye_shows_its_secret_only_after_the_device_check_clears() {
             )))
         )
     });
-    // The rows of the words, above where the notice of the put-away sheet is drawn.
-    let rows = 480 * 4 * 500;
-    assert_eq!(picture(&mut run)[..rows], masked[..rows]);
+    // The rows of the words and their eye, above where the notice of the put-away sheet is
+    // drawn.
+    assert_eq!(still(&mut run)[..rows], masked[..rows]);
     eye(&mut run);
     understood(&mut run);
     assert_eq!(run.sheets(), 0);
@@ -874,7 +916,8 @@ fn a_pointer(id: u32) -> faraday_port::event::DevicesFact {
 fn an_unread_look_holds_an_eye_until_the_source_reads_again() {
     use faraday_port::event::Watched;
     let mut run = at_the_keys_page();
-    let masked = picture(&mut run);
+    let masked = still(&mut run);
+    let rows = words_rows(&run);
     // The reminder of the first eye is spent: the next eye shows with no fact at all.
     eye(&mut run);
     understood(&mut run);
@@ -886,10 +929,10 @@ fn an_unread_look_holds_an_eye_until_the_source_reads_again() {
     while run.sheets() > 0 {
         run.input(Input::Back);
     }
-    // The words went off the screen and the eye is back at Show: the rows above the Load
-    // button (the pointer still rests over it, which tints it) are the masked page's.
-    let rows = 480 * 4 * 360;
-    assert_eq!(picture(&mut run)[..rows], masked[..rows]);
+    // The words went off the screen and the eye is back at Show: the rows of the words and
+    // their eye are the masked page's (the pointer still resting on the page tints a control
+    // under them).
+    assert_eq!(still(&mut run)[..rows], masked[..rows]);
     eye(&mut run);
     assert_eq!(run.sheets(), 1);
     // The sheet has no I understand while the look is unread.
@@ -995,9 +1038,13 @@ type KeysPress = faraday_keys_area::Press;
 
 impl Run {
     /// Lets the frames after the last input draw.
+    /// Half a second passes, a frame each tenth of it, so what glides (a page brought above the
+    /// keyboard) gets there.
     fn rest(&mut self) {
-        self.fixtures.advance(500);
-        self.settle();
+        for _ in 0..5 {
+            self.fixtures.advance(100);
+            self.settle();
+        }
     }
 }
 
@@ -2953,6 +3000,50 @@ fn lightning_node_key_takes_the_caret_and_the_passphrase() {
     );
 }
 
+/// Invariant: On the Pi's panel the keyboard rising under Check a seed's words brings the words up into the page's view above it, and a scroll the person makes after is not undone.
+/// Regression: The keyboard rose over a field below the length chips and the page stayed where it was, so the words typed were never seen; or the page was pulled back to the field at every frame.
+/// Owner: app
+#[test]
+fn the_keyboard_brings_the_field_it_types_into_above_it() {
+    use faraday_seed_checks::Field;
+    let words = seed_press(|p| matches!(p, SeedOwn::WordsField));
+    let field = |run: &Run| {
+        run.runtime
+            .hits()
+            .iter()
+            .find(|h| words(&h.press))
+            .map(|h| h.rect)
+    };
+    let mut run = at_seed_type();
+    let top = run
+        .runtime
+        .hits()
+        .iter()
+        .filter(|h| seed_osk(Field::Words)(&h.press))
+        .map(|h| h.rect.y)
+        .min()
+        .expect("the keyboard is up");
+    let shown = field(&run).expect("the words are brought into view");
+    assert!(
+        shown.y + shown.h <= top,
+        "{shown:?} is above the keyboard at {top}"
+    );
+    // The person scrolls back up to the length chips: the page stays there.
+    for _ in 0..10 {
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 200 },
+            dx: 0,
+            dy: -40,
+        });
+    }
+    run.rest();
+    run.rest();
+    assert!(
+        field(&run).is_none_or(|r| r.y > shown.y),
+        "the page went back to the words"
+    );
+}
+
 /// Invariant: With a typed field focused the on-screen keyboard is drawn on the small panel, its keys type into that field alone, and Shift gives capitals until pressed again.
 /// Regression: The product declared no keyboard, so nothing was typed without a hardware keyboard, and Shift pressed nothing.
 /// Owner: app
@@ -3131,6 +3222,8 @@ fn tab_finishes_a_word_and_the_keys_follow_the_ring() {
     keys_of(&mut run, "pw 12");
     run.bring_where(seed_continue());
     run.rest();
+    // The account card's last choice is under its paths on the small panel.
+    run.scroll_where(seed_press(|p| matches!(p, SeedOwn::Other)));
     assert!(
         run.draws_where(seed_press(|p| matches!(p, SeedOwn::Other))),
         "the two boxes match, so the passphrase is used and the account card is open"
@@ -3169,6 +3262,8 @@ fn the_on_screen_keyboard_follows_the_ring() {
     );
     run.bring_where(seed_continue());
     run.rest();
+    // The account card's last choice is under its paths on the small panel.
+    run.scroll_where(seed_press(|p| matches!(p, SeedOwn::Other)));
     assert!(
         run.draws_where(seed_press(|p| matches!(p, SeedOwn::Other))),
         "the repeat box took the keys, the two match and the account card is open"
@@ -3301,13 +3396,20 @@ fn both_keyboards_type_into_one_field_when_the_ring_s_is_out_of_view() {
     run.touch_where(&eye);
     run.rest();
     assert!(
-        shows(&run, "pwxy"),
-        "both keys went into the repeat box, the one drawn focused, after its \"pw\": {:?}",
-        run.texts()
-    );
-    assert!(
         shows(&run, "ab"),
         "the first box, the ring's out of view, took no key: {:?}",
+        run.texts()
+    );
+    // Down to the repeat box, which the short window shows only once the first has gone up.
+    for _ in 0..30 {
+        if shows(&run, "pwxy") {
+            break;
+        }
+        wheel(&mut run, 40);
+    }
+    assert!(
+        shows(&run, "pwxy"),
+        "both keys went into the repeat box, the one drawn focused, after its \"pw\": {:?}",
         run.texts()
     );
 }
@@ -4614,7 +4716,7 @@ fn side_by_side_holds_from_tools_to_check_until_home() {
     let check = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Checks(
         faraday_checks_area::Page::Check,
     ))));
-    let mut run = Run::start_at(1600, 1100, 96);
+    let mut run = Run::start_at(1600, 1100, 160);
     run.touch(&check);
     run.rest();
     let stacked = first_tile_x(&run);

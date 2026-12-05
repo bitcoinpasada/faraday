@@ -170,16 +170,15 @@ impl<A: Pressed> NodeModel<'_, A> {
             ui.press(Shape::new(x, y, w, h, RADIUS), Role::OnSurface.paint(), a);
         }
         ui.showing(&self.title, |ui| {
-            let title = ui.fit_as(
-                LABEL_L,
-                self.title.as_str(),
-                inner - tag_w - self.chevron_room(),
-            );
+            let lh = ui.line_as(LABEL_L);
             if self.press.is_some() {
-                let lh = ui.line_as(LABEL_L);
                 ui.row_chevron(x + w - pad, cy, lh, Role::OnSurfaceVariant);
             }
-            ui.text_as(x + pad, cy, LABEL_L, Role::OnSurface, &title);
+            // A one-line slot: fitted down toward Standard before it is cut (`docs/TEXT-SIZE.md`
+            // §3).
+            let room = inner - tag_w - self.chevron_room();
+            let title = self.title.as_str();
+            ui.text_fit_as((x + pad, cy, lh, room), LABEL_L, Role::OnSurface, title);
         });
         cy += ui.line_as(LABEL_L);
         if let Some((t, c)) = self.tag.as_ref().filter(|_| under) {

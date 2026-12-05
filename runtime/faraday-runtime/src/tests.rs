@@ -1794,8 +1794,11 @@ fn drawing(draw: Draw) -> Runtime<Device> {
     let Event::Start(mut start) = start_event() else {
         panic!("a start");
     };
-    start.display.width = 320;
+    start.display.width = 360;
     start.display.height = 480;
+    // One pixel to the unit, so the sizes these tests draw and measure are the same in both: 160
+    // dpi, and no side under 360 units (F342).
+    start.display.dpi = 160;
     runtime.event(Event::Start(start));
     take_log();
     runtime
@@ -2123,6 +2126,30 @@ fn with_reduce_motion_on_a_sheet_is_fully_open_on_its_first_frame() {
     };
     assert_eq!(first(true), "1");
     assert_eq!(first(false), "0");
+}
+
+/// Invariant: A display narrower than 360 units across at its own density is laid out at 360 units across its shorter side, to a whole dpi; a wider one at its own density, times the Display scale.
+/// Regression: The Pi's 480 × 640 panel at its 286 dpi is laid out at 268 × 358 units, where the keyboard leaves no room for the field it types into.
+/// Owner: runtime
+#[test]
+fn a_panel_under_360_units_across_is_laid_out_at_360() {
+    let Event::Start(start) = start_event() else {
+        panic!("a start");
+    };
+    let display = |width, height, dpi| port::values::Display {
+        width,
+        height,
+        dpi,
+        ..start.display
+    };
+    let pi = crate::frame::units(&display(480, 640, 286), 100);
+    let across = 480.0 / pi;
+    assert!((358.0..=360.0).contains(&across), "{across}");
+    assert!(640.0 / pi < 480.0, "and stays short");
+    let laptop = crate::frame::units(&display(2560, 1600, 320), 100);
+    assert!((laptop - 2.0).abs() < 0.001);
+    let scaled = crate::frame::units(&display(480, 640, 286), 200);
+    assert!((scaled - 2.0 * pi).abs() < 0.001);
 }
 
 /// Invariant: Page Down moves a scrolled list by a page less a notch, and End to its end.

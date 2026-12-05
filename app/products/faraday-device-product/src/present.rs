@@ -240,7 +240,12 @@ fn more<'s>(
     };
     let display = &view.facts.display;
     let mut last = Vec::new();
-    if faraday_templates::screen::bar_window(display.width, display.height, display.dpi) {
+    if faraday_templates::screen::bar_window(
+        display.width,
+        display.height,
+        display.dpi,
+        faraday_present::window_by(view),
+    ) {
         last.push(row(
             s.compact_settings,
             AppPress::Open(dest_page(Dest_::Settings)),
@@ -304,7 +309,7 @@ pub(crate) fn frame_model<'s>(
     let here = under(shown);
     // The navigation the window gets (04 V10): the Pi's menu, the bar, the rail or the sidebar.
     let d = &view.facts.display;
-    let nav = nav_of(d.width, d.height, d.dpi);
+    let nav = nav_of(d.width, d.height, d.dpi, faraday_present::window_by(view));
     // The small panel (compact and short, 04 V10) is the one the Pi's menu serves.
     let small = nav == Nav::Menu;
     // Every destination, in the rail's order (main's `rail`): Settings last, under a divider.
@@ -489,7 +494,13 @@ mod tests {
                 Side::Sidebar(s) => ("sidebar", s.tabs.iter().any(opens)),
                 Side::None if model.nav.dests.iter().any(opens) => ("bar", true),
                 // The Pi's Home lists Settings as a place of its own.
-                Side::None => ("menu", faraday_home::small_panel(&view.facts.display)),
+                Side::None => (
+                    "menu",
+                    faraday_home::small_panel(
+                        &view.facts.display,
+                        faraday_present::window_by(view),
+                    ),
+                ),
             }
         })
     }

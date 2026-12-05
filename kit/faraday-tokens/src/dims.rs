@@ -52,6 +52,22 @@ impl SizeClass {
     }
 }
 
+/// The density a display is laid out at, in dpi: its own, or the whole
+/// dpi that lays its shorter side out at [`WINDOW_MIN_SIDE`] dp where its
+/// own would make that side narrower (F342). A lookup.
+pub fn laid_dpi(width: u16, height: u16, dpi: u16) -> u16 {
+    let dpi = dpi.max(1);
+    let short = f32::from(width.min(height));
+    // The whole dpi at or above the one that makes the shorter side `WINDOW_MIN_SIDE` dp.
+    let floor = short * 160.0 / WINDOW_MIN_SIDE;
+    let whole = floor as u16 + u16::from(floor > f32::from(floor as u16));
+    if short > 0.0 && dpi > whole {
+        whole.max(1)
+    } else {
+        dpi
+    }
+}
+
 /// A window's class by its width, as Material 3 names them
 /// (`docs/LAYOUT.md` §2): each lays the screen out again at its own
 /// width. Ordered, so `class >= WindowClass::Expanded` reads as "840 dp
@@ -83,10 +99,11 @@ pub struct Window {
 
 impl Window {
     /// The window a display is, at its own density (160 dpi is 1 dp a
-    /// pixel), with text `text_factor` times its standard size: a larger
-    /// text makes the window count as smaller. A lookup.
-    pub fn of_px(width: u16, height: u16, dpi: u16, text_factor: f32) -> Window {
-        let density = f32::from(dpi.max(1)) / 160.0 * text_factor.max(1.0);
+    /// pixel) times `by`: the person's Display scale times the text
+    /// size's factor, so a larger scale or a larger text makes the window
+    /// count as smaller (`docs/TEXT-SIZE.md` §4). A lookup.
+    pub fn of_px(width: u16, height: u16, dpi: u16, by: f32) -> Window {
+        let density = f32::from(laid_dpi(width, height, dpi)) / 160.0 * by.max(0.1);
         Window {
             width: f32::from(width) / density,
             height: f32::from(height) / density,
@@ -882,6 +899,13 @@ pub const WINDOW_EXTRA_LARGE: f32 = 1600.0;
 
 /// A window less tall than this is short (the Pi panel).
 pub const WINDOW_SHORT: f32 = 480.0;
+
+/// The shortest side a display is laid out at, before its Display scale:
+/// a display whose shorter side is fewer dp than this at its own density
+/// is laid out at a lower one, so that side is this many dp to a whole
+/// dpi (F342). Material 3's narrowest phone; the Pi's 480 × 640 panel is
+/// 359 × 479 dp by it, at 214 dpi.
+pub const WINDOW_MIN_SIDE: f32 = 360.0;
 
 /// A window less tall than this is low (a 7-inch panel).
 pub const WINDOW_LOW: f32 = 600.0;

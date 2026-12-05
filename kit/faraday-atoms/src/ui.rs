@@ -141,6 +141,12 @@ pub struct Ui<'f, A: Pressed> {
     pub caret_foot: Option<f32>,
     /// The field typing goes to, as drawn this frame: its box, line and caret, in pixels.
     pub focus_box: Option<Rect>,
+    /// The regions open where that field was drawn, outermost first, each with the pixels its
+    /// offset moved the content by: what the runtime scrolls to keep it above the keyboard.
+    pub focus_in: Vec<(Anchor, i32)>,
+    /// The regions open now, outermost first, each with the pixels its offset moved the content
+    /// by.
+    pub(crate) open: Vec<(Anchor, i32)>,
     /// The press that field is pressed with: tells one focused field from another.
     pub focus_action: Option<A>,
     /// How a key typed in that field becomes a press (04 §12.6.7).
@@ -269,6 +275,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
             caret_drawn: false,
             caret_foot: None,
             focus_box: None,
+            focus_in: Vec::new(),
+            open: Vec::new(),
             focus_action: None,
             focus_keys: None,
             keyboard: None,
@@ -376,6 +384,14 @@ impl<'f, A: Pressed> Ui<'f, A> {
             (Some(action), Some(keys)) if keys.routed() => Some(action),
             _ => None,
         };
+        let focus_at = match (self.focus_action.clone(), self.focus_box) {
+            (Some(press), Some(rect)) => Some(crate::frame_out::FocusAt {
+                press,
+                rect,
+                regions: self.focus_in,
+            }),
+            _ => None,
+        };
         let ink = self.ink.then(|| Ink(self.c.ink().to_vec()));
         FrameOut {
             hits: self.hits,
@@ -391,6 +407,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             typed,
             keyed,
             drawn_focus,
+            focus_at,
             keyboard: self.keyboard,
             tips: self.tips,
             holds: self.keeps.holds,
@@ -410,27 +427,28 @@ impl<'f, A: Pressed> Ui<'f, A> {
         }
     }
 
-    /// Takes the window's class from the canvas: a window under `WINDOW_MEDIUM` dp wide is
-    /// compact, and its touch floor is `dims::touch`'s for it. The root's frame calls it once
-    /// before it draws.
+    /// Takes the window's class from the canvas: its size in dp at the display's density and
+    /// the Display scale, divided by the text size's factor (`docs/TEXT-SIZE.md` §4); a window
+    /// under `WINDOW_MEDIUM` dp wide is compact, and its touch floor is `dims::touch`'s for it.
+    /// The root's frame calls it once before it draws, after [`Ui::set_text_size`].
     pub fn size_class(&mut self) {
-        let factor = self.c.scale().factor().max(f32::EPSILON);
-        let window = faraday_tokens::dims::Window {
-            width: self.c.width() as f32 / factor,
-            height: self.c.height() as f32 / factor,
-        };
+        let window = self.window();
         self.compact = window.class() == faraday_tokens::dims::WindowClass::Compact;
         self.touch = faraday_tokens::dims::touch(window);
     }
 
     /// The window's class, read from the canvas as [`Ui::size_class`] reads it.
     pub fn class(&self) -> faraday_tokens::dims::WindowClass {
-        let factor = self.c.scale().factor().max(f32::EPSILON);
+        self.window().class()
+    }
+
+    /// The window the layout reads: the canvas in dp, divided by the text size's factor.
+    fn window(&self) -> faraday_tokens::dims::Window {
+        let factor = self.c.scale().factor().max(f32::EPSILON) * self.text.max(1.0);
         faraday_tokens::dims::Window {
             width: self.c.width() as f32 / factor,
             height: self.c.height() as f32 / factor,
         }
-        .class()
     }
 
     /// A child page draws here; its presses are lifted to this one's.
@@ -484,6 +502,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
             caret_drawn: false,
             caret_foot: None,
             focus_box: None,
+            focus_in: Vec::new(),
+            open: self.open.clone(),
             focus_action: None,
             focus_keys: None,
             keyboard: None,
@@ -522,6 +542,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             caret_drawn,
             caret_foot,
             focus_box,
+            focus_in,
             focus_action,
             focus_keys,
             primaries,
@@ -561,6 +582,9 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.moving |= moving;
         self.caret_drawn |= caret_drawn;
         self.caret_foot = caret_foot.or(self.caret_foot);
+        if focus_box.is_some() {
+            self.focus_in = focus_in;
+        }
         self.focus_box = focus_box.or(self.focus_box);
         self.focus_action = focus_action.map(lift).or_else(|| self.focus_action.take());
         self.focus_keys = focus_keys

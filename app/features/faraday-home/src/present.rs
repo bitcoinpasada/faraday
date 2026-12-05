@@ -30,7 +30,7 @@ impl Present for Home {
 
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
-        let small = small_panel(&view.facts.display);
+        let small = small_panel(&view.facts.display, faraday_present::window_by(view));
         let (above, sections) = if small {
             // The Pi's lead falls back to Make a new wallet, the last job.
             let mut waiting = jobs(view, s);

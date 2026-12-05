@@ -32,11 +32,12 @@ use faraday_tokens::palette::{Role, on_selected, selected_or};
 use faraday_tokens::type_roles::TITLE_L;
 
 /// Whether a display's window is one the navigation bar stands in: compact and not short
-/// (`docs/LAYOUT.md` §2 on `main`; 06 §4.5).
+/// (`docs/LAYOUT.md` §2 on `main`; 06 §4.5). `by` is the Display scale times the text size's
+/// factor (`docs/TEXT-SIZE.md` §4).
 #[must_use]
-pub fn bar_window(width: u16, height: u16, dpi: u16) -> bool {
+pub fn bar_window(width: u16, height: u16, dpi: u16, by: f32) -> bool {
     use faraday_tokens::dims::{Window, WindowClass};
-    let window = Window::of_px(width, height, dpi, 1.0);
+    let window = Window::of_px(width, height, dpi, by);
     window.class() == WindowClass::Compact && !window.short()
 }
 
@@ -77,10 +78,11 @@ pub enum Nav {
     Sidebar,
 }
 
-/// The navigation of a display of `width` x `height` pixels at `dpi`, text at its standard size.
-pub fn nav_of(width: u16, height: u16, dpi: u16) -> Nav {
+/// The navigation of a display of `width` x `height` pixels at `dpi`, times `by`: the Display
+/// scale times the text size's factor (`docs/TEXT-SIZE.md` §4).
+pub fn nav_of(width: u16, height: u16, dpi: u16, by: f32) -> Nav {
     use faraday_tokens::dims::{Window, WindowClass};
-    let window = Window::of_px(width, height, dpi, 1.0);
+    let window = Window::of_px(width, height, dpi, by);
     let class = window.class();
     if class == WindowClass::Compact && window.short() {
         Nav::Menu
@@ -525,6 +527,20 @@ mod tests {
     use faraday_atoms::Shown;
     use faraday_atoms::ui::testing::{P, at_rest, canvas, frame, ink_text_at};
     use faraday_organisms::nav::Dest;
+
+    /// Invariant: The navigation reads the window at its text size and Display scale: a 1280 × 800 window at 160 dpi has the sidebar at Standard and the rail at Larger, a 1920 × 1080 one keeps the sidebar at Larger, Display scale 200 % on 1280 × 800 takes the rail, and the Pi's 480 × 640 panel at 286 dpi is the menu at every text size.
+    /// Regression: The window's class reads its pixels at a density of one, or leaves the text size out, so Larger text runs past a sidebar's room, or the Pi's panel takes a bar it has no room for.
+    /// Owner: kit
+    #[test]
+    fn the_navigation_steps_down_at_larger_text_and_a_larger_scale() {
+        assert!(matches!(nav_of(1280, 800, 160, 1.0), Nav::Sidebar));
+        assert!(matches!(nav_of(1280, 800, 160, 1.4), Nav::Rail));
+        assert!(matches!(nav_of(1920, 1080, 160, 1.4), Nav::Sidebar));
+        assert!(matches!(nav_of(1280, 800, 160, 2.0), Nav::Rail));
+        for by in [1.0, 1.2, 1.4] {
+            assert!(matches!(nav_of(480, 640, 286, by), Nav::Menu));
+        }
+    }
 
     fn model<'s>(title: &'static str, dests: usize) -> FrameModel<'s, P> {
         FrameModel {

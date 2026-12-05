@@ -514,6 +514,9 @@ impl<A: Pressed> Ui<'_, A> {
             _ => y,
         };
         let part = self.rect(x, top, w, y + h - top);
+        if self.focus_box.is_none() {
+            self.focus_in = self.open.clone();
+        }
         self.focus_box = Some(self.focus_box.map_or(part, |b| union(b, part)));
     }
 

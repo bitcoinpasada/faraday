@@ -221,7 +221,7 @@ is not affected; the arrow keys move as the screen shows.
 | A stick on a panel whose EDID diagonal is 6 to 11 inches, or whose framebuffer is taller than wide | offered: the shell sends `Event::RotationOffered` (§6) |
 | A stick on a laptop's screen or a monitor (wider than tall, over 11 inches or no EDID) | not offered; drawn as now |
 | An HDMI screen on the Pi (`build/image/panels/any/screens/hdmi`) | as a stick's screen, by its framebuffer and its EDID (the rows above) |
-| The Pi's 2.8-inch panel | not offered: it is a handheld portrait panel, compact either way (480 × 640 at 286 dpi is 268 × 358 dp; turned, 358 × 268, compact and short). It stays as it is |
+| The Pi's 2.8-inch panel | not offered: it is a handheld portrait panel, compact either way (480 × 640 at 286 dpi is laid out at 359 × 479 dp, F342; turned, 479 × 359, compact and short). It stays as it is |
 | A Pi panel directory for a 7-inch or 10-inch panel, when one is added (`docs/STARTER.md` §9) | offered, by its `panel.conf`; the same shell code |
 | The desktop app (Faraday Demo, a test build) | not offered: it is a window, and the window's shape is its own. Faraday Demo's Size menu shows the panels at both orientations (§10) |
 | The Starter | not affected |

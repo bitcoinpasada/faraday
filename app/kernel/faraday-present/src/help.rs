@@ -163,3 +163,21 @@ pub fn refused(r: &impl Refused) -> faraday_organisms::Drawn {
         faraday_kernel::Drawn::AsUsual => faraday_organisms::Drawn::AsUsual,
     }
 }
+
+/// The kit's text size the person's choice names (`docs/TEXT-SIZE.md` §2).
+pub fn text_size(t: faraday_kernel::settings::TextSize) -> faraday_templates::TextSize {
+    use faraday_kernel::settings::TextSize as Chosen;
+    match t {
+        Chosen::Standard => faraday_templates::TextSize::Standard,
+        Chosen::Large => faraday_templates::TextSize::Large,
+        Chosen::Larger => faraday_templates::TextSize::Larger,
+    }
+}
+
+/// What the window's size in dp at the display's density is divided by to read its class and its
+/// navigation: the person's Display scale times the text size's factor (`docs/TEXT-SIZE.md` §4),
+/// as the frame draws it.
+pub fn window_by(view: &View<'_>) -> f32 {
+    let settings = view.settings;
+    f32::from(settings.scale_pct) / 100.0 * text_size(settings.appearance.text).factor()
+}

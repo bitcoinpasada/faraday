@@ -263,8 +263,11 @@ fn chip<A: Pressed>(m: &ChipModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f
             p.clone(),
         );
     }
+    // A one-line slot beside the chip's buttons: fitted down toward Standard before it is cut
+    // (`docs/TEXT-SIZE.md` §3).
     ui.showing(&m.name, |ui| {
-        ui.text_as(x + PAD, y + PAD / 2.0, LABEL_L, ink, m.name.as_str());
+        let at = (x + PAD, y + PAD / 2.0, ui.line_as(LABEL_L), inner);
+        ui.text_fit_as(at, LABEL_L, ink, m.name.as_str());
     });
     line(
         ui,

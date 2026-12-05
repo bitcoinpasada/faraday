@@ -275,7 +275,7 @@ with `panes::pair`, never beside Guide's pane, and nothing glides.
 
 **The two sizes named:**
 
-- **480 × 640, the Pi's panel**: 268 × 358 dp, compact and short, the menu's layout. One card under
+- **480 × 640, the Pi's panel**: 359 × 479 dp (F342), compact and short, the menu's layout. One card under
   the bar, its controls below its heading, the forward action pinned at the foot (`FLOW_PIN_H`,
   `flow::compact`); the bar's back, the flow's name, Your choices, the ? and Cancel.
 - **1366 × 768, a laptop**: a large window, not low: the expanded rail, the card in its column, Your

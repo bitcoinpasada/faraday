@@ -20,7 +20,7 @@ layout down as a smaller window would.
 
 | Class | Width | Typical screen |
 |---|---|---|
-| Compact | under 600 dp | the Pi panel (268 × 358), a narrow window, a 7-inch panel in portrait (565 × 964 at its 170 dpi) |
+| Compact | under 600 dp | the Pi panel (359 × 479), a narrow window, a 7-inch panel in portrait (565 × 964 at its 170 dpi) |
 | Medium | 600 to 839 dp | a half-screen window |
 | Expanded | 840 to 1199 dp | a 7-inch panel in landscape (964 × 565), a 10-inch panel in portrait (853 × 1365 at its 150 dpi), a small laptop window |
 | Large | 1200 to 1599 dp | the desktop app's default window (1280 × 800), a 10-inch panel in landscape |
@@ -353,7 +353,10 @@ compositor's scale, the stick on a screen of 11 inches or less at the
 density its EDID gives (the pixels over the inches of its diagonal,
 `docs/ORIENTATION.md` §2.1) and on any other screen at the kernel
 command line's `faraday.dpi` (160, doubled from 2,800 pixels wide,
-F101), the Pi panel at its 286 dpi. The wide layout's fit of 1280 × 800 to the
+F101), the Pi panel at its 286 dpi. A display whose shorter side is
+under 360 dp at its own density is laid out at the whole dpi that makes
+that side 360 dp or just under, Material's narrowest phone (F342): the
+Pi panel at 214 dpi, 359 × 479 dp. The wide layout's fit of 1280 × 800 to the
 window, and F78's floor, go: a scale-2 laptop shows a large layout at
 the compositor's scale, and a half-screen window on it a medium one,
 each at the text size the person's system asks for.
@@ -364,7 +367,7 @@ each at the text size the person's system asks for.
   sits at the start of its column. Only on compact may a card's or a
   sheet's buttons take its width, one under another where they do not
   fit side by side.
-- **Nothing is cut off at the sides**, down to the Pi's panel (268 dp
+- **Nothing is cut off at the sides**, down to the Pi's panel (359 dp
   wide): a line and the button beside it put the button under the
   line where the two do not fit; a button whose label names more than
   the column holds (Sign with three fingerprints) has that label as a
@@ -529,7 +532,7 @@ thing.
 
 ## 11. Tests
 
-User-facing, each at the sizes that show it: a 268 × 358 panel shows
+User-facing, each at the sizes that show it: a 359 × 479 panel (the Pi's, F342) shows
 Home's menu and no bar; a 400 × 800 window shows the bar's five
 destinations and each opens its screen; 760 × 1000 and 960 × 580 show
 the rail with Settings; 1280 × 800 and 1920 × 1080 show

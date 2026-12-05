@@ -4,12 +4,13 @@ use core::borrow::Borrow;
 use std::collections::VecDeque;
 
 use faraday_atoms::{
-    Anchor, ComponentId, FrameOut, KeptFrost, KeptRows, Laid, Pan, Pointer, Pressed, Theme, Ui,
+    Anchor, ComponentId, FrameOut, KeptFrost, KeptRows, Laid, Pan, Pointer, Pressed, TextSize,
+    Theme, Ui,
     motion::{FIRST_STEP_MS, MAX_STEP_MS, STEP_FADE_MS, STEP_FADE_OUT_MS},
 };
 use faraday_crypto::Secret;
 use faraday_draw::canvas::{Calls, Canvas};
-use faraday_draw::geom::Rect as Target;
+use faraday_draw::geom::{Rect as Target, Scale};
 use faraday_kernel::{Note, NoteUp, Running, ViewOrder, session, settings, shared, vaults};
 use faraday_port as port;
 use faraday_port::event::{Input, Key, TouchPhase};
@@ -67,6 +68,24 @@ fn theme_of(a: &settings::Appearance) -> Theme {
     };
     let row = usize::from(a.theme.0) * 6 + usize::from(a.dark) * 3 + contrast;
     Theme::from_row(row).unwrap_or_default()
+}
+
+/// The kit's text size the person's choice names (`docs/TEXT-SIZE.md` §2).
+fn text_of(t: settings::TextSize) -> TextSize {
+    match t {
+        settings::TextSize::Standard => TextSize::Standard,
+        settings::TextSize::Large => TextSize::Large,
+        settings::TextSize::Larger => TextSize::Larger,
+    }
+}
+
+/// Pixels per design unit on `display` at Display scale `pct` percent: the density it is laid out
+/// at (160 dpi is one pixel a unit; a panel under 360 units across at its own is laid out at 360,
+/// F342) times the scale (F101), as the canvas draws at it.
+pub(crate) fn units(display: &port::values::Display, pct: u16) -> f32 {
+    Scale::new(faraday_draw::geom::laid_dpi(display))
+        .at_pct(pct)
+        .factor()
 }
 
 impl KeptCopy {
@@ -176,6 +195,9 @@ pub(crate) struct Painted<R: Root> {
     /// What the field typing goes to in the last frame takes, when there is one: the screen
     /// template raises the on-screen keyboard of that kind while it holds (04 §12.6.7).
     typing: Option<faraday_atoms::KeyKind>,
+    /// The field the on-screen keyboard last brought into view: its press, and its top and
+    /// height in its page's content, pixels (`Runtime::osk_follow`).
+    followed: Option<(R::Press, i32, i32)>,
     /// The focused hold Enter or Space is held down on: it fills as a held pointer fills it.
     key_hold: Option<R::Press>,
     /// The region the fingers are moving.
@@ -228,6 +250,7 @@ impl<R: Root> Painted<R> {
             hold_ready: None,
             hold_sent: false,
             typing: None,
+            followed: None,
             key_hold: None,
             pan: None,
             drag_last: None,
@@ -720,6 +743,7 @@ impl<R: Root> Runtime<R> {
             return;
         }
         let laid = self.draw(true);
+        self.osk_follow();
         // A hold held to its end sends its press as any press is sent (V24's mark included).
         let held = self.frame.hold_ready.take();
         if laid.is_empty() && held.is_none() {
@@ -735,6 +759,58 @@ impl<R: Root> Runtime<R> {
         self.drain();
         if self.queue.dispatched > before {
             self.draw(false);
+            self.osk_follow();
+        }
+    }
+
+    /// The on-screen keyboard keeps the field it types into in view (04 §12.6.7, K20): when it
+    /// rises, when the field drawn focused changes while it is up, and when that field grows or
+    /// moves in its page (a line wraps), the region the field was drawn in scrolls only as far as
+    /// brings the field, with the label drawn above it, within the region's view,
+    /// `KEYBOARD_CLEAR` clear of the view's top and foot. Where the view is too short for the
+    /// field and both clears, the clears give way; where it is too short for the field, the
+    /// field's top shows. A scroll the person makes after moves nothing back, and with the
+    /// keyboard put away nothing moves.
+    fn osk_follow(&mut self) {
+        let Some(out) = self.frame.out.as_ref() else {
+            return;
+        };
+        let found = out.keyboard.as_ref().and_then(|(field, _)| {
+            let at = out.focus_at.as_ref().filter(|at| at.press == *field)?;
+            let regions = || {
+                at.regions.iter().rev().filter_map(|(id, px)| {
+                    out.regions
+                        .iter()
+                        .rev()
+                        .find(|r| r.id == *id)
+                        .map(|r| (r, *px))
+                })
+            };
+            // The innermost region it was drawn in that scrolls down, else the outermost.
+            let (region, px) = regions()
+                .find(|(r, _)| r.extent.h > r.view.h)
+                .or_else(|| regions().last())?;
+            Some((
+                (field.clone(), at.rect.y + px, at.rect.h),
+                ComponentId(out.page, region.id),
+                at.rect,
+                region.view,
+                (region.extent.h - region.view.h).max(0),
+            ))
+        });
+        let Some((key, id, rect, view, room)) = found else {
+            self.frame.followed = None;
+            return;
+        };
+        // Where the field stands in its page, not on the screen: a scroll does not move it.
+        if self.frame.followed.as_ref() == Some(&key) {
+            return;
+        }
+        self.frame.followed = Some(key);
+        let f = self.scale().max(0.1);
+        let by = faraday_atoms::FocusAt::<R::Press>::follow_by(rect, view, f);
+        if by != 0 {
+            self.glide(id, by as f32 / f, room as f32 / f);
         }
     }
 
@@ -792,10 +868,10 @@ impl<R: Root> Runtime<R> {
                 .as_ref()
                 .map_or(readers as &dyn vaults::Read, |v| v as &dyn vaults::Read),
         };
-        let scale = f32::from(settings.scale_pct) / 100.0;
+        let scale = units(&facts.facts.display, settings.scale_pct);
         let view = build_view(lent, &facts.facts, mode, clock, running, started);
         let show = show_of(memo, notes.up(), notes.refused());
-        let mut canvas = Canvas::new(&facts.facts.display);
+        let mut canvas = Canvas::at_pct(&facts.facts.display, settings.scale_pct);
         // The kit's `Theme` is mapped from `Settings::appearance` (04 §12.2).
         let theme = theme_of(&settings.appearance);
         // The press under the pointer and the press a button or a finger is down on, from the
@@ -847,6 +923,8 @@ impl<R: Root> Runtime<R> {
         ui.set_now_ms(clock.now_ms);
         ui.set_typing(frame.typing);
         ui.set_reduce_motion(settings.appearance.motion == Some(settings::MotionStyle::Off));
+        // The text size first: the window's class counts it (`docs/TEXT-SIZE.md` §4).
+        ui.set_text_size(text_of(settings.appearance.text));
         ui.size_class();
         root.frame(&lent_tops, &view, &show, &mut ui);
         let mut out = ui.finish();
@@ -1254,14 +1332,15 @@ impl<R: Root> Runtime<R> {
         }
     }
 
-    /// Pixels per design unit, as the person's setting has it.
+    /// Pixels per design unit: the display's density times the person's Display scale, as the
+    /// frame is drawn.
     fn scale(&self) -> f32 {
         let pct = self
             .tops
             .settings
             .as_ref()
             .map_or(100, |s| Borrow::<shared::Settings>::borrow(s).scale_pct);
-        f32::from(pct) / 100.0
+        units(&self.facts.facts.display, pct)
     }
 
     /// The region of the top layer under `at`: its entry, how far it scrolls and how tall it is

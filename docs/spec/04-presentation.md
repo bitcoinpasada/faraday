@@ -1403,10 +1403,16 @@ A key goes, in order:
   whose state the frame keeps. It is put away by its button or by leaving the page. Its keys are
   the `keys` of the field typing goes to (the ring's field before the one drawn focused), its
   kind (path, address, passphrase) that field's, and the page has the room that kind leaves
-  (the runtime lends the last frame's `KeyKind`). It is not drawn over a sheet with no field of
+  (the runtime lends the last frame's `KeyKind`). While it is drawn, the field it types into is
+  kept in view: when it rises, when that field changes and when the field grows or moves in its
+  page, the runtime glides the region the field was drawn in (`FrameOut::focus_at`) only as far
+  as brings the field, with its label, within the region's view, `KEYBOARD_CLEAR` clear of its
+  top and foot (`FocusAt::follow_by`); a scroll the person makes after is not undone (DESIGN
+  §4's keyboard). It is not drawn over a sheet with no field of
   its own. Show and Hide press nothing on a field's keyboard; Shift and the symbol layer are the
   product's. Held by `lint-layers` (the keyboard organism drawn outside the screen template) and product tests that
-  type on the Pi's panel by drawn keys, after Tab as well.
+  type on the Pi's panel by drawn keys, after Tab as well, and see the field typed into above
+  the keyboard.
 
 #### 12.6.8 Holds
 

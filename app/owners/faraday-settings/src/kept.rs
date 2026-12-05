@@ -1,8 +1,8 @@
 //! What the settings owner carries through a lock (05 §7.4): the person's choices, and the mode
 //! asked for. Both entries are `any_mode` (a mode change keeps them); both are `Public`.
 
-use faraday_kernel::settings::Settings;
-use faraday_kernel::{CarryName, CarryValue, Public};
+use faraday_kernel::settings::{Settings, TextSize};
+use faraday_kernel::{Carried, CarryName, CarryValue, Public};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 
@@ -114,6 +114,19 @@ impl Kept {
         s.nonce_history = self.nonce_history;
         (s, self.on_stick.as_ref().map(|t| t.as_str().to_owned()))
     }
+}
+
+/// A product's starting text size (Faraday Demo's `--text`, `docs/TEXT-SIZE.md` §6): where no
+/// settings were carried, the first build starts from the first-start values with `text`; a
+/// build a lock carried settings to keeps the person's.
+pub fn start_text(carried: &mut Carried, text: TextSize) {
+    if let Some(kept) = carried.take::<Kept>(SETTINGS) {
+        carried.put(SETTINGS, &kept);
+        return;
+    }
+    let mut s = Settings::default();
+    s.appearance.text = text;
+    carried.put(SETTINGS, &Kept::of(&s, None));
 }
 
 impl CarryValue for Kept {

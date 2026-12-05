@@ -17,10 +17,6 @@ use faraday_online::{Msg, Page};
 
 /// The product value: `impl faraday_runtime::Root`; `App = faraday_online::Online`.
 pub struct Demo {
-    #[expect(
-        dead_code,
-        reason = "the settings owner has no way to take the starting text size yet"
-    )]
     options: DemoOptions,
 }
 
@@ -88,8 +84,12 @@ impl Root for Demo {
     const OUTSIDE: bool = false;
 
     /// The mode a lock carried; Practice (which takes the published samples) where none was
-    /// asked, and where Mainnet was, since the Demo never offers it.
+    /// asked, and where Mainnet was, since the Demo never offers it. The first build starts at
+    /// `--text`'s size, where it was given (`docs/TEXT-SIZE.md` §6).
     fn mode(&self, carried: &mut Carried, _facts: &Facts) -> Mode {
+        if let Some(text) = self.options.text {
+            faraday_settings::start_text(carried, text);
+        }
         let practice = Mode {
             samples: Some(practice_samples()),
             ..MODES[0]

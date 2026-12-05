@@ -42,6 +42,9 @@ pub struct FrameOut<R: Pressed> {
     /// The press of the routed field of the top layer drawn focused, which typing goes to while
     /// the focus ring is on no field.
     pub drawn_focus: Option<R>,
+    /// The field the page draws focused, where it was drawn: what the runtime scrolls into view
+    /// above the on-screen keyboard (04 §12.6.7).
+    pub focus_at: Option<FocusAt<R>>,
     /// The field the on-screen keyboard types into and its keys' indices in `hits`: a tap on
     /// one of them goes to that field, wherever the page draws its focus (04 §12.6.7).
     pub keyboard: Option<(R, core::ops::Range<usize>)>,
@@ -130,4 +133,36 @@ pub struct Keyed<R> {
     pub keys: crate::field::KeyFn<R>,
     /// Whether it holds several lines.
     pub lines: bool,
+}
+
+/// The field the page draws focused: its press, its box (with the label drawn above it) in
+/// pixels, wherever the clip left it, and the regions it was drawn in, outermost first, each with
+/// the pixels its offset moved the content by.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FocusAt<R> {
+    /// The field's press.
+    pub press: R,
+    /// Its box, label, line and caret, in pixels, as drawn this frame.
+    pub rect: Rect,
+    /// The regions open where it was drawn, outermost first, with each one's offset in pixels.
+    pub regions: Vec<(Anchor, i32)>,
+}
+
+impl<R> FocusAt<R> {
+    /// How far, pixels (down is positive), the region seen through `view` scrolls to bring a
+    /// field drawn at `rect` within it, `KEYBOARD_CLEAR` clear of its top and foot, `f` pixels a
+    /// unit: as far as that and no further. Where the view is too short for the field and both
+    /// clears, the clears give way; where it is too short for the field, the field's top shows.
+    #[must_use]
+    pub fn follow_by(rect: Rect, view: Rect, f: f32) -> i32 {
+        let clear = ((faraday_tokens::dims::KEYBOARD_CLEAR * f).round() as i32)
+            .min(((view.h - rect.h) / 2).max(0));
+        if rect.h > view.h || rect.y < view.y + clear {
+            rect.y - (view.y + clear)
+        } else if rect.bottom() > view.bottom() - clear {
+            rect.bottom() - (view.bottom() - clear)
+        } else {
+            0
+        }
+    }
 }
