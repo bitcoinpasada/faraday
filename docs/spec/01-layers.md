@@ -423,11 +423,20 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   `lint-layers`, which counts two kinds apart, each its own ratchet to zero: "not template-owned" (a
   screen calls the `panes` placing functions, draws a menu page's content by hand beside
   `page_span`, builds session rows or a `SessionPaneModel`, iterates the session for rows in a
-  flow's `present`, or builds a `FlowPress::Forward` button) and "missing component" (a page calls a
-  `ui` drawing method other than `within`). The ceilings are in `tools/lint-layers-k8.json`; the
-  lint fails when a count rises and says so when one falls, and the ceiling is lowered in that
-  change. K6 alone does not hold K22, since a template still takes a page's closures and options
-  (04 §12.4, **Open**).
+  flow's `present` (rule d), or builds a `FlowPress::Forward` button) and "missing component" (a
+  page calls a `ui` drawing method other than `within`). The ceilings are in
+  `tools/lint-layers-k8.json`; the lint fails when a count rises and says so when one falls, and
+  the ceiling is lowered in that change. K6 alone does not hold K22, since a template still takes
+  a page's closures and options (04 §12.4, **Open**).
+- K8's rule d holds a step's pick (04 §12.6.10, V32): the flow declares what a step takes and the
+  fill lists the items. It reads the `present` module of a flow crate as tokens, so a chain split
+  over lines counts as one, and counts each iteration (`.all()`, `.iter()`, `.into_iter()`, a
+  `for … in`) of the session's keys (`keys()`, `key_ids()`), wallets (`wallets()`) or held files
+  (`inbox()`), read from `view.session` directly or through a local name bound to `view.session`
+  or to what one of those reads returns. Its ceiling is reset to the true count in the change that
+  makes the lint read so. No rule is added: the types hold the pick's model and rows (built by the
+  fill alone, 04 V32); the gap they leave, a flow's card building `Block::Rows` of the session's
+  items, is rule d's.
 - **Rule K9.** The component rules, each a ratchet per crate in `tools/lint-layers-k9.json`: a
   crate's count above its ceiling fails, and one below it fails until the ceiling is lowered in
   that change. Five are a "missing component" and one a "not template-owned", read in the app

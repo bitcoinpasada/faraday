@@ -267,7 +267,59 @@ where
     /// What stands under Your choices and the foot pinned in the pane (FLOW-CONTAINER §1 on main).
     fn under<'s>(&'s self, view: &View<'s>, show: &Show<'s>)
         -> Option<Content<'s, CardPress<Self::Step, <Self as ShowFlow>::Press>>> { None }
+    /// What the open step takes of what the session holds (§12.6.10): `None`, the default, where
+    /// the step takes nothing loaded. The flow declares; the fill builds the rows.
+    fn pick<'s>(&'s self, at: Self::Step, view: &View<'s>, show: &Show<'s>)
+        -> Option<PickDecl<'s, <Self as ShowFlow>::Press>> { None }
 }
+
+/// In the presentation kernel (`flow`). A step's pick as the flow declares it: the question,
+/// which kinds it takes and, for each item the fill hands it, what it takes; and its ways in.
+/// Private fields: only the fill reads it. It has no order field and names no row type.
+pub struct PickDecl<'s, P> { /* private */ }
+impl<'s, P> PickDecl<'s, P> {
+    /// A pick under its question, taking nothing yet.
+    pub fn new(question: &'static str) -> Self;
+    /// Takes keys: the fill asks once for each key the session holds. No take: the key is not
+    /// listed; two or more: a row each (Lightning's two nodes of one key).
+    pub fn keys<T: IntoIterator<Item = PickTake<P>>>(self,
+        take: impl Fn(KeyId, &KeyView<'_>) -> T + 's) -> Self;   // the handle beside the view
+    /// Takes wallets, asked once for each loaded wallet.
+    pub fn wallets<T: IntoIterator<Item = PickTake<P>>>(self,
+        take: impl Fn(&WalletView) -> T + 's) -> Self;
+    /// Takes held files, asked once for each file of the Inbox.
+    pub fn files<T: IntoIterator<Item = PickTake<P>>>(self,
+        take: impl Fn(&FileView) -> T + 's) -> Self;
+    /// A key of a kind the session holds outside its keys (the aezeed Convert reads), when it
+    /// holds one: its row stands last among the keys, its head and line the pane's, from what the
+    /// session holds of it.
+    pub fn apart(self, kind: HeldApart, take: PickTake<P>) -> Self;
+    /// The step's ways in: an opener of the ways-in part, the part's read view, and the flow's
+    /// press that carries the part's.
+    pub fn ways(self, opening: faraday_ways_in::Opening, part: faraday_ways_in::Read<'s>,
+                lift: fn(faraday_ways_in::Press) -> P) -> Self;
+}
+
+/// In the presentation kernel (`flow`). What the step takes of one item. Private fields.
+pub struct PickTake<P> { /* private */ }
+impl<P> PickTake<P> {
+    /// The item, chosen (ticked, where `several`) or not, and what a press on it sends.
+    pub fn of(chosen: bool, press: P) -> Self;
+    /// Refused for its reason: the row stays, dimmed, the reason as its line, no press.
+    pub fn refused(self, reason: Text) -> Self;
+    /// The flow's own second line, in place of the pane's.
+    pub fn line(self, line: Text) -> Self;
+    /// One of several rows of one key: the row's own head, naming the row and the key
+    /// (Lightning's "LDK node · {key}"); its line stays the pane's key line.
+    pub fn head(self, head: Text) -> Self;
+    /// The step takes several: a checkbox, `chosen` meaning ticked (Restore's share files).
+    pub fn several(self) -> Self;
+    /// A press opens the item and chooses nothing: the chevron (Spend from a backup's wallets).
+    pub fn opens(self) -> Self;
+}
+
+/// In the kernel (`shared::session`). A kind of key the session holds outside its keys.
+pub enum HeldApart { Aezeed }
 
 /// In the presentation kernel: a step flow's presses.
 #[derive(Pressed)]
@@ -305,6 +357,7 @@ Cancel while a step runs, 03 A29) is never drawn live:
 | `width` | `width(at())`, the kernel's `Width` mapped to the template's |
 | `step` | `at()` and its place in `steps()`: the anchor of the fade through (§8) |
 | `words` | the wording's "Your choices", Back and Cancel |
+| `instead` (a pick) | `pick(at())` and `View::session`: the fill asks the declaration about each key, wallet and held file the session holds and builds the groups in the pane's order (§12.6.10); each row's icon, head and line from the item, its `Offered` from `FlowMsg::Own` of the take's press (V11), or `No` for a take refused; the ways in from the ways-in part's model. Set through `with_pick` while the open step declares one |
 | `forward` | the step's Continue, drawn by the container (F338): `StepFlow::onward` says `Hidden` (a step of one choice moves on by itself, F103), `Ready` or `Refused` (a step of several values, or a press that is itself the act), worded by `ShowFlow::onward_label` (Continue unless the step has its own word) or, where the words carry a value, `ShowFlow::onward_text`; its `Offered` is that of `FlowMsg::Forward`. A feature's card draws none and names no `FlowPress::Forward` (A42) |
 
 The template's model, in `faraday-templates`' `flow` module:
@@ -334,6 +387,18 @@ pub struct ChoiceRow<'s, A> { pub title: Shown<'s>, pub answer: Shown<'s>, pub o
                               pub current: bool, pub mono: bool }
 pub struct FlowWords<'s> { pub your_choices: Shown<'s>, pub back: Shown<'s>, pub cancel: Shown<'s> }
 pub enum Width { Column, Wide, Full }
+/// A step's pick, filled by the fill alone: the question, the session pane organism's groups of
+/// pick rows, and the ways in, drawn by the ways-in organism under "Other ways in" or "Ways in".
+pub struct Pick<'s, A> {   // private fields
+    question: Shown<'s>,
+    groups: Vec<PickGroup<'s, A>>,                     // the session pane organism's
+    ways: Option<(Shown<'s>, WaysInModel<'s, A>)>,     // the heading and the ways-in organism's model
+}
+impl<'s, A> Pick<'s, A> {
+    pub fn new(question: Shown<'s>, groups: Vec<PickGroup<'s, A>>,
+               ways: Option<(Shown<'s>, WaysInModel<'s, A>)>) -> Self;
+    // in `disallowed-methods` outside the fill (V12, V32)
+}
 ```
 
 The `forward`, `refused` and `busy` rows are settled by §12.6.1 to §12.6.3: the way on from
@@ -343,7 +408,10 @@ busy line from the flow's own jobs.
 **Built:** `FlowPress` into `FlowMsg`, `present`, `draw` and the fill of heading, title, card,
 Your choices (a row the flow cannot open drawn refused), forward (Continue from the required `onward`, a refused one's reason at the foot), under, Back, Cancel, the asking dialog
 (its loss worded through the strings), the refusal, width, the step anchor and words.
-**Open:** the fill of `lead`, `chip`, `note` and the pick and the take; a test
+**Open:** the fill of `lead`, `chip`, `note` and the take; the pick: no hook on `ShowFlow`, no
+`PickDecl` or `PickTake`, and the template's `Pick` still holds plain rows (`RowModel`) with public
+fields and draws them itself, so the flows that ask for a key, a wallet or a file list the
+session's items as their own card's rows (§12.6.10); a test
 that draws a flow (the model's fields are private, so a test reads the busy line through
 `busy_line`; the atoms' frame helper takes the test press only). The fill of `busy` is built
 (from `StepFlow::JOBS`, V27); pages that still draw `Block::Busy` themselves wait for the product
@@ -375,7 +443,8 @@ strings crate; pinning a card's last `Block::Buttons`.
   private fields (built only by `FlowModel::new`, which takes the fields every flow has: heading,
   title, card, back, width, the step anchor and the words, and the consuming `with_choices`,
   `with_under`, `with_cancel`, `with_asking`, `with_refused`, `with_busy`, `with_forward`,
-  `with_lead`, `with_chip`, `with_note`, `with_pick` and `with_take` for the optional parts), by those
+  `with_lead`, `with_chip`, `with_note`, `with_pick` and `with_take` for the optional parts, and
+  `Pick::new`, from the flow's `pick` declaration alone), by those
   methods in `disallowed-methods` (in `kit/clippy.toml` and `app/clippy.toml`, the two files whose
   crates can name the template) with the fill carrying one `#[allow(clippy::disallowed_methods)]`,
   and by K8 (the step-flow template takes only `FlowModel`).
@@ -910,7 +979,7 @@ pub enum Style { Filled, Tonal, Outlined, Text, Elevated, Error }
 - Built: the keyboard (its layouts and keys), the ways in, the viewfinder, the QR copy grid and a row's details (`kit/faraday-organisms/src/{keyboard,ways_in,viewfinder,qr_grid,row_details}.rs`), each a model and a `draw` over its box.
 - Built: the guide sheet (`kit/faraday-organisms/src/guide.rs`, `draw_sheet`: the tabs, the page's pinned title, the Find field, the page, the contents or the How tab in a scrolled region, Contents and Done at the foot, held or in its box; the target section's place registered with `Ui::anchor`). Open: the pane's own look, Find's matching (the feature's).
 - Built: the How blocks (`kit/faraday-organisms/src/how.rs`, `how::draw`): blocks as list items, the cross-check, constructions with their tables, `PageLook`, all from a model of data; each part's height kept in the motion store, so a part out of view is not measured on the next frame at the same width and text size, and `how::draw_found` says where the target part begins.
-- Built: the step-flow template (`kit/faraday-templates/src/flow.rs`, `flow/compact.rs`): the chip and note, the heading and title, the card, the forward action (at the card's end; on the small panel in the pin bar, `FLOW_PIN_H`), Your choices with the lead row and the current row's tint (beside the card where the room holds the pair, else under it), a pick or the take-away in the pane's place, `under`, the foot (refusal, busy line held still under Reduce motion, Back and Cancel), the asking dialog over the page room, the raised card (outlined at High contrast alone), and on the small panel the page per step. Not built: Your choices as the bar's button and sheet on the small panel; Back and Cancel in the top bar and the dialog over the whole window are the screen frame's to take over.
+- Built: the step-flow template (`kit/faraday-templates/src/flow.rs`, `flow/compact.rs`): the chip and note, the heading and title, the card, the forward action (at the card's end; on the small panel in the pin bar, `FLOW_PIN_H`), Your choices with the lead row and the current row's tint (beside the card where the room holds the pair, else under it), a pick or the take-away in the pane's place, `under`, the foot (refusal, busy line held still under Reduce motion, Back and Cancel), the asking dialog over the page room, the raised card (outlined at High contrast alone), and on the small panel the page per step. Not built: Your choices as the bar's button and sheet on the small panel; a pick of the session pane organism's groups, and those groups in the step's card where the pair does not stand (§12.6.10); Back and Cancel in the top bar and the dialog over the whole window are the screen frame's to take over.
 - Built: the screen template (`kit/faraday-templates/src/screen.rs`, `screen/pills.rs`): the navigation bar, the rail or the sidebar beside the page, the top app bar, the keyboard (at the small panel's foot, over the wide page), the tooltip, the stick pills (strip or in the bar), the busy line, the sheets and the note; and the menu page (`menu_page.rs`): section cards, cards of different heights, the box of rows, a typed search's results, Home's lead, the search row pinned or scrolling by the room, the raised padded tile in a pair or stack. Not built: Back and Cancel in the top bar, the dialog over the whole window, the Pi menu's Scan button and head (the feature's model).
 
 ### 12.4 The templates
@@ -1077,7 +1146,8 @@ is built and finds none on a screen the walk does not reach.
 |---|---|---|---|---|
 | A step's way on and its kind: one choice, several values, an act, the end card (§12.6.1) | the fill and the step-flow template | `StepFlow::onward`, required; `ShowFlow::onward_label` | `card` and `under` take `CardPress`, which has no Forward, Back or Cancel (compiler); `lint-layers` refuses a call of `StepFlow::forward` outside the kernel | no |
 | Back and Cancel of a flow, and where they land | the runner, the fill; the screen template in the top bar | `back_stop`, `cancel`; the page a flow was begun from is `Nav`'s (06 §4.3) | `CardPress`; V12 | at the foot; not in the bar |
-| Your choices: its rows, empty while no step is finished, a button and sheet on one-column windows | the fill and the step-flow template | `answer`, `ShowFlow::choice` | V12; `lint-layers` refuses the session's keys or wallets iterated in a flow's `present` for rows | the rows; not the sheet |
+| Your choices: its rows, empty while no step is finished, a button and sheet on one-column windows | the fill and the step-flow template | `answer`, `ShowFlow::choice` | V12; `lint-layers` K8 rule d (01 K8) counts a flow that iterates the session's keys, wallets or held files for rows | the rows; not the sheet |
+| A step's pick: the loaded items a step takes (§12.6.10) | the fill and the session pane organism; the step-flow template places it | its declaration, `ShowFlow::pick` (`PickDecl`, a `PickTake` per item) | the template's `Pick` and the organism's pick rows are built by the fill alone (`disallowed-methods`); the declaration has no order field and names no row type; `lint-layers` K8 rule d | no |
 | What a Cancel or a lock loses (`Loss`) | the kernel's `Loss`: a name and the words its feature gives it; the fill's asking dialog and the Lock sheet draw it | `cancel()`'s `Ask(loss)`; `Holds::asks_first` | `Loss` is a worded value, never a name matched in the fill (§12.6.6) | no |
 | What leaving a flow drops | the runner, at `Notice::Left` | `StepFlow::left`, required | the compiler | no |
 | A flow's busy line (§12.6.3) | the fill | `StepFlow::JOBS`, `running()` | `Block::Busy` is not a block of the content organism | no |
@@ -1316,6 +1386,71 @@ A key goes, in order:
   that start the list (DESIGN §4.14), so no list builds without one. Your choices with no step
   finished stays empty, with no line (owner, 2026-12-02: labels, not prose). Held by the type.
 
+#### 12.6.10 A step's pick
+
+A step that asks the person to choose something loaded (a key, a wallet, a held file) is a pick:
+the session pane lists the items, never the flow. This is `main`'s `Decl` and `Take`
+(`screens/session_pane/pick.rs`) and its `lint-components` rule `pick-own-rows`, carried; none of
+`main`'s rules of the pick is dropped. The types are in §5; the rows' look is `docs/SESSION-PANE.md`
+§4.
+
+- **Rule V32.** A flow declares a step's pick and never builds it: `ShowFlow::pick` gives a
+  `PickDecl`, and the fill builds the template's `Pick` from it and `View::session`. Held by the
+  types (`PickDecl` and `PickTake` name no row type and have no order field; `Pick::new` and the
+  session pane organism's `PickRow` and `PickGroup` constructors are in `disallowed-methods`
+  outside the fill, as `FlowModel::new` is, since the kit cannot name the presentation kernel to
+  make them private to it) and by `lint-layers` K8 rule d (01 K8), which counts a flow that
+  iterates the session's keys, wallets or held files.
+
+The rules of the pick, each with its holder:
+
+- **One order, the pane's.** The groups stand Keys, Wallets, Files, then the ways in, under
+  "Other ways in" while anything is listed and "Ways in" when nothing is; an empty group is left
+  out. In a pick of a flow begun from Check the order is Check's: Files, Keys, Wallets, then the
+  ways in (inventory `features/session-pane.md`). A flow cannot set or change the order. Held by
+  `PickDecl`, which has no order field; the fill learns where the flow was begun from `Nav`'s
+  record (06 §4.3), never from the flow (Questions).
+- **The flow declares; the pane builds the rows.** A step gives its question, the kinds it takes
+  (`keys`, `wallets`, `files`), for each item the fill hands it (its handle and its view) a
+  `PickTake` or nothing (nothing:
+  the item is not listed), and its ways in. A take says chosen (or ticked), the press, a refusal
+  with its reason (the row stays, dimmed, the reason as its line, `Offered::No`, so no press by
+  pointer or keyboard), optionally the flow's own second line, `several` (a checkbox; Restore's
+  share files, `features/restore-wallet.md`) and `opens` (a chevron, chooses nothing; Spend from a
+  backup's wallets, `features/spend-backup.md`); a take both `opens` and `several` is drawn as
+  opens. A press the gate refuses is `Refused` and answered with its note (V11). A key with
+  several rows is several takes for one item, each with its own head from `PickTake::head`
+  naming the row and the key, its line the pane's key line (Lightning's two nodes of one key,
+  "LDK node · {key}" and "Core Lightning node · {key}", `features/tools.md`, as `main`'s
+  `keys_many`). A key of a kind held outside
+  the session's keys (`apart`: the aezeed Convert reads, `features/convert.md`) stands last among
+  the keys. Held by the fill doing the iterating: the flow is handed one item at a time and never
+  the list, and K8 rule d counts a flow that walks the list itself.
+- **The flow names no row type.** A row's icon, its head (a key's fingerprint, or a take's own head where one key has
+  several rows; a wallet's name; a file's name), its line (the pane's key line: name, passphrase mark, codex32 mark, the wallet
+  that uses it), its radio, checkbox or chevron and its dimming are the session pane organism's
+  (`PickRow` taking an `Offered`, `PickGroup`, `draw_pick`). The ways in are the ways-in part's
+  model for the opener the step names, drawn by the ways-in organism; no way-in row is built by
+  hand. Held by `PickTake`, which has no icon, head or row kind, by the constructors in
+  `disallowed-methods` (V32), and by `lint-layers` K9 rule c (a `WaysInModel` filled outside the
+  part).
+- **Where it stands.** Where the flow's pair stands, the pick is the pane at the left in place of
+  Your choices, and the card keeps the step's way on (§12.6.1); once the choice is made and the
+  flow moves on, the pane is Your choices. On a window too narrow for the pair, the step-flow
+  template draws the same groups in the step's card, before the card's own blocks, from the same
+  `Pick`. In neither case does the flow draw them. Held by `with_pick`, the one way a pick reaches
+  the template, and by the template alone choosing pane or card (V9).
+
+**Decision: the flow declares a step's pick and the fill builds its rows from `View::session`;
+the template's `Pick` holds the session pane organism's groups, not plain rows.** Reason: with a
+`Pick` of ready rows and nothing to declare, the flows that ask for a key, a wallet or a file
+(Make a new wallet, Convert, Lightning, Spend from a backup, BIP-85, Vanity, Silent payments,
+Sign a message, Decode, Krux) each list the session's items in their own card, each a little
+differently; `main`'s `Decl` and `Take` held this, and BIP-85's use of them is
+`features/child-keys.md`. Turned down: a `Pick` of `RowModel`s each flow fills, which lets a flow
+get the order, the head or the dimming wrong; a list of item handles the flow builds, which makes
+the flow iterate the session to build it.
+
 ## 13. Drawing stays free of costly work
 
 The rule, from the inventory's settling of `main`'s writes while drawing (inventory
@@ -1407,6 +1542,7 @@ How `main`'s cases land (inventory file in brackets):
 | V30, K20 | keys go to the focused field of the top layer; the keyboard is the screen template's | `lint-layers` (the V30 ratchet); product tests |
 | V31 | a held press only from a completed hold | `#[derive(Pressed)]`; the runtime; a runtime test |
 | K21 | every list has its empty state | the type |
+| V32 | a flow declares a step's pick; the fill builds its rows in the pane's order | `PickDecl` and `PickTake`; `disallowed-methods` on `Pick::new` and the pick rows' constructors; `lint-layers` K8 rule d |
 | K22 | a screen declares; templates place and fill; components draw | the models' types; each row's holder in §12.6; `lint-layers`' checks from `main`'s `lint-components` (01 K8) |
 | K17 | the ⋮ at the bar's end; tools go into its menu by `goes` where they do not fit | the model's types; kit tests of the top app bar |
 | K18 | the open ⋮ menu is the lowest sheet, drawn by the screen template as a sheet | the screen template's tests; the screens check (07 §5.3) |
@@ -1427,6 +1563,12 @@ How `main`'s cases land (inventory file in brackets):
   page.
 - K22: the small panel's one-column Home box, which `main` draws through its own rows
   (`compact_rows`): a mode of the session pane organism, or a template's.
+- Section 09 (§3): the presentation kernel's edge to the ways-in part, which `PickDecl::ways`
+  names (`Opening`, `Read`, `Press`) as the fill maps the part's read view to `WaysInModel`;
+  `faraday-present` has an edge to the pass-field part alone today.
+- Section 06 (§4.3): how the fill learns that the flow on show was begun from Check, for the
+  pick's order (§12.6.10): `Nav`'s record of where a flow was begun reaches the fill through the
+  product frame (a read on `Show` the frame sets, or a field of `View`); the flow never carries it.
 - K22: what holds the segmented choice (F332) against a `Choose` of two to five options that fit,
   now held by review alone (§12.6's table): the content organism drawing such a `Choose` as
   segmented itself, or a `lint-layers` check.

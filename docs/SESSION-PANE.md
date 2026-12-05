@@ -1,16 +1,17 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a row's press opens nothing, and the Waiting jobs, the page modes, the vault marks, a row's details, the scan in the pane, the small panel's box, the glide and the flows' pick are not built.
+**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a row's press opens nothing, and the Waiting jobs, the page modes, the vault marks, a row's details, the scan in the pane, the small panel's box and the glide are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
 is `faraday_organisms::session_pane` (`kit/faraday-organisms/src/session_pane.rs`), and no page
 keeps a list of its own (01 K8, 08 §3.2: what the session holds is drawn only by this organism).
 On `main` this was `screens/session_pane/` with the `lint-components` patterns
-`session-pane-own-rows` and `pick-own-rows`; on `next` K8 holds it by there being nothing else
-to draw such rows with, and review holds it where a page could still build a `Block::Rows` of
-keys by hand. The pane's design for every page is `docs/WORKSPACE.md` on `main`.
+`session-pane-own-rows` and `pick-own-rows`; on `next` K8 holds it: rule c counts session rows
+or a pane's model built outside the session owner, and rule d counts a flow that iterates the
+session's keys, wallets or held files for rows of its own (01 K8). The pane's design for
+every page is `docs/WORKSPACE.md` on `main`.
 
 Who does what:
 
@@ -215,34 +216,54 @@ and the rest) instead of the box.
 ## 4. The pick
 
 A flow's pick (`docs/WORKSPACE.md` §2 on `main`, "The pick") is a mode of the pane, drawn by
-`session_pane::draw_pick` from `PickGroup`s of `PickRow`s. A flow declares what it takes: the
-question, which kinds it takes (keys, wallets, files), and for each item whether it is chosen,
-what a press does and a refusal giving its reason or none, and its ways in, the only rows the flow
-makes itself (`main`'s `Decl` and `Take`). The declaration is the flow's (`ShowFlow`, 04 §5); the
-presentation kernel turns it and `View::session` into the pick's groups and gives them to the
-step-flow template (`FlowModel::with_pick`), so the pane lists the items, never the flow. The
-groups are Keys, Wallets, Files, then the ways in ("Other ways in" while anything is listed,
-"Ways in" when nothing is); in a pick opened from Check the order is Check's, Files, Keys,
-Wallets. Lightning's pick refuses both rows of a key with no BIP-39 words, and Core Lightning's
-row of words not in English. A key row's head is its fingerprint and its line is the one the pane
-gives a key (name, passphrase, codex32 mark, the wallet that uses it); an item with nothing to
-take is not listed, and an empty group is left out.
+`session_pane::draw_pick` from `PickGroup`s of `PickRow`s. A flow declares what a step takes and
+never builds a row: the question, which kinds it takes (keys, wallets, files), for each item the
+fill hands it what it takes or nothing (nothing: the item is not listed), and its ways in
+(`main`'s `Decl` and `Take`, carried with its rule `pick-own-rows`). The declaration is
+`ShowFlow::pick`, a `PickDecl` of `PickTake`s; the presentation kernel's fill builds the pick's
+groups from it and `View::session` and gives them to the step-flow template
+(`FlowModel::with_pick`), so the pane lists the items, never the flow. The types and what holds
+each rule are 04 §12.6.10 (Rule V32).
+
+The groups are Keys, Wallets, Files, then the ways in ("Other ways in" while anything is listed,
+"Ways in" when nothing is); in a pick of a flow begun from Check the order is Check's: Files,
+Keys, Wallets, then the ways in. The declaration has no order field, so no flow sets or changes
+it. A key row's head is its fingerprint, a wallet's its name, a file's its name, and a key row's
+line is the one the pane gives a key (name, passphrase mark, codex32 mark, the wallet that uses
+it), unless the take gives the flow's own line; an empty group is left out. A key with several
+rows is several takes for one item, each with its own head naming the row and the key and the
+pane's key line as its line: Lightning's two nodes of one key ("LDK node · {key}", "Core
+Lightning node · {key}"), where the pick refuses both rows of a key with no BIP-39 words
+and Core Lightning's row of words not in English. A key of a kind the session holds outside its
+keys (the aezeed Convert reads) stands last among the keys. The ways in are the ways-in part's
+model for the opener the step names, drawn by the ways-in organism under the group's heading; no
+way-in row is built by hand.
 
 The row is the Material single-choice list row (`PickKind::Pick`), a radio in the icon's place,
 the chosen one in the secondary container. A pick that takes several has a checkbox
-(`PickKind::Tick`; Restore's share files); one that opens an item has the chevron
-(`PickKind::Opens`; Spend from a backup's wallets); a way in has neither (`PickKind::WayIn`);
-every row wraps its head and line. A row the pick refuses is `Offered::No`: dimmed, its reason as
-its line, no press by pointer or keyboard. A press the gate refuses (03 A10) is `Refused` and is
-answered with its note (04 V11).
+(`PickKind::Tick`; Restore's share files); one that opens an item has the chevron and chooses
+nothing (`PickKind::Opens`; Spend from a backup's wallets); a take both opens and several is drawn
+as opens. Every row wraps its head and line. A row the pick refuses is `Offered::No`: dimmed, its
+reason as its line, no press by pointer or keyboard. A press the gate refuses (03 A10) is
+`Refused` and is answered with its note (04 V11).
 
-The step-flow template's Your choices and the narrow cards of BIP-85, Check a signed message,
-Decode, Invoice and Convert's keys draw the same groups through `draw_pick` (Make a new wallet,
-Sign a message, KEF, My seed, Explore and Lightning keep buttons of their own there). Restore and
-Spend from a backup draw these rows in their own pages on `main`; the pane's form there is not
-built on either branch.
+Where the flow's pair stands, the pick is the pane at the left in place of Your choices, and the
+card keeps the step's way on; once the choice is made and the flow moves on, the pane is Your
+choices. On a window too narrow for the pair the step-flow template draws the same groups in the
+step's card, from the same model. In neither case does the flow draw them: no flow keeps buttons
+or rows of its own for what the pick lists (on `main` Make a new wallet, Sign a message, KEF, My
+seed, Explore and Lightning did on narrow cards). Restore and Spend from a backup drew these rows
+in their own pages on `main`; on `next` they declare a pick as every flow does.
 
-**Open:** no flow declares a pick and nothing calls `draw_pick`; the step-flow template's `Pick`
-holds the content organism's plain rows (`RowModel`) and draws them itself; the flows' first steps
-list the session's keys as their own card's rows (BIP-85, Krux, Convert, Explore, Lightning, the messages and Vanity among them); `PickRow` takes a
-`dimmed` flag, not an `Offered` (04 V11).
+**Open:** no flow declares a pick and nothing calls `draw_pick`: there is no `ShowFlow::pick`,
+`PickDecl` or `PickTake`, and the step-flow template's `Pick` holds the content organism's plain
+rows (`RowModel`) and draws them itself, in the pane and not in a narrow card. The flows that ask
+for a key, a wallet or a file still build their own rows from the session in their `present`:
+Make a new wallet (`faraday-create`), Convert (`faraday-convert`), Lightning
+(`faraday-lightning`), Spend from a backup (`faraday-spend-backup`), BIP-85 (`faraday-bip85`),
+Vanity (`faraday-vanity`), Silent payments (`faraday-silent`), Sign a message
+(`faraday-messages`), Decode (`faraday-decode`) and Krux (`faraday-krux`). `PickRow` takes a
+`dimmed` flag and a press, not an `Offered` (04 V11), and has public fields; the ways-in part has
+openers for key forms only, none for a pick's wallets or files. `lint-layers` K8 rule d counts a
+call followed at once by `.iter()`, `.all()` or `.into_iter()` (or after `in`) of `keys()` or
+`wallets()` alone, so a local binding, `key_ids()` and `inbox()` go uncounted (01 K8).
