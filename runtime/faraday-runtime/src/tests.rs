@@ -1761,6 +1761,19 @@ fn draw_button_then_sheet(view: &View<'_>, ui: &mut Ui<'_, Press>) {
     }
 }
 
+/// Two controls on the page, and from the fifth second a menu over them, its two items the same
+/// presses.
+fn draw_buttons_then_menu(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_two_buttons(view, ui);
+    if view.clock.now_ms >= 5_000 {
+        ui.clear_hits();
+        ui.layer += 1;
+        ui.hit(10.0, 300.0, 100.0, 48.0, Press(true));
+        ui.hit(10.0, 348.0, 100.0, 48.0, Press(false));
+        ui.menu_close(faraday_atoms::Close::Press(Press(false)));
+    }
+}
+
 /// A button, then a hold under it.
 fn draw_button_and_hold(view: &View<'_>, ui: &mut Ui<'_, Press>) {
     draw_hold(view, ui);
@@ -2006,6 +2019,37 @@ fn tab_moves_the_focus_only_where_the_root_takes_nothing() {
     assert_eq!(runtime.frame.pointer.focused, Some(Press(true)));
     key(&mut runtime, Key::Tab, true);
     assert_eq!(runtime.frame.pointer.focused, Some(Press(false)));
+}
+
+/// Invariant: Over an open menu Up and Down move the keyboard between its items, round at the ends, and reach neither the root nor the page's scroll; with no menu up they move no focus.
+/// Regression: Up and Down scroll the region under an open menu, as they do on a page, so the keyboard cannot walk a menu's rows.
+/// Owner: runtime
+#[test]
+fn up_and_down_move_between_an_open_menus_items() {
+    use port::event::Key;
+    let mut runtime = drawing(draw_buttons_then_menu);
+    at(&mut runtime, 1_000);
+    key(&mut runtime, Key::Down, true);
+    assert_eq!(
+        runtime.frame.pointer.focused, None,
+        "no menu: Down moves no focus"
+    );
+
+    at(&mut runtime, 6_000);
+    let before = ROOT_INPUTS.with(std::cell::Cell::get);
+    key(&mut runtime, Key::Down, true);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(true)));
+    key(&mut runtime, Key::Down, true);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(false)));
+    key(&mut runtime, Key::Down, true);
+    assert_eq!(
+        runtime.frame.pointer.focused,
+        Some(Press(true)),
+        "round at the end"
+    );
+    key(&mut runtime, Key::Up, true);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(false)));
+    assert_eq!(ROOT_INPUTS.with(std::cell::Cell::get), before);
 }
 
 /// The region's offset and stretch the store holds, units.

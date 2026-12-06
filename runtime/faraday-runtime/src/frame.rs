@@ -1363,6 +1363,11 @@ impl<R: Root> Runtime<R> {
                     self.root_input(&Input::Key(key));
                 }
             }
+            Key::Up | Key::Down if self.frame.out.as_ref().is_some_and(|out| out.menu) => {
+                // Over an open menu they move the keyboard between its items, the one it is on
+                // tinted and ringed, and wrap round (04 §12.6.7).
+                self.move_focus(key == Key::Up);
+            }
             Key::Up | Key::Down | Key::PageUp | Key::PageDown | Key::Home | Key::End => {
                 // A focused typed line with no route takes these first: they move its caret. A
                 // routed one took what it takes above; a line of its own leaves them to the page.

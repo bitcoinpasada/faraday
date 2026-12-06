@@ -27,6 +27,9 @@ pub struct FrameOut<R: Pressed> {
     /// dialog's, menu's or view's close (04 §12.6.5, V29). None: no layer is up, and they go to
     /// the root.
     pub close: Option<Close<R>>,
+    /// The top layer is a menu: Up and Down move the keyboard between its items rather than
+    /// scroll (04 §12.6.7).
+    pub menu: bool,
     /// What the mouse's forward button presses with no layer up: a step flow's step Back left
     /// (`FlowMsg::ForwardAgain`); none, and it is the root's forward.
     pub forward: Option<R>,

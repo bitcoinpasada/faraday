@@ -304,6 +304,9 @@ pub fn draw_sheet<A: Pressed>(m: &MenuModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): 
         (h, GAP, 2.0 * GRID),
         (false, Role::SurfaceContainerLow),
     );
+    // The sheet recorded its close: it is a menu's, so Up and Down move between its items
+    // (04 §12.6.7).
+    ui.menu_close(m.close.clone());
 }
 
 /// Costs measuring every line. Draws the menu in a frame `w` by `h`: a popup under its anchor on
@@ -340,8 +343,9 @@ pub fn draw<A: Pressed>(m: &MenuModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (f32, 
     }
     let max = (content - ph).max(0.0);
     let ph = ph.round();
-    // Open, it is the top layer: Back and Escape close it (04 §12.6.5, V29).
-    ui.close(m.close.clone());
+    // Open, it is the top layer: Back and Escape close it (04 §12.6.5, V29), and Up and Down
+    // move between its items (§12.6.7).
+    ui.menu_close(m.close.clone());
     if ph <= 0.0 {
         return;
     }

@@ -196,6 +196,8 @@ pub struct Ui<'f, A: Pressed> {
     pub(crate) back: Option<(A, usize)>,
     /// The top layer's close, the last drawn ([`Ui::close`]).
     pub(crate) close: Option<crate::frame_out::Close<A>>,
+    /// The top layer's close is a menu's ([`Ui::menu_close`]).
+    pub(crate) menu: bool,
     /// The step flow's ways from its open step, recorded by the flow template for the screen
     /// template's top app bar ([`Ui::flow_way`]).
     pub(crate) flow_way: Option<crate::flow_way::FlowWay<A>>,
@@ -308,6 +310,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             cut: Vec::new(),
             back: None,
             close: None,
+            menu: false,
             flow_way: None,
             forward: None,
             press: PhantomData,
@@ -422,6 +425,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             step: self.step,
             back: self.back,
             close: self.close,
+            menu: self.menu,
             forward: self.forward,
             anchors: self.anchors,
             regions: self.regions,
@@ -545,6 +549,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             cut: Vec::new(),
             back: None,
             close: None,
+            menu: false,
             flow_way: None,
             forward: None,
             press: PhantomData,
@@ -577,6 +582,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             cut,
             back,
             close,
+            menu,
             flow_way,
             forward,
             keeps,
@@ -640,6 +646,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
         // The child drew over what was drawn before it: its close is the top layer's.
         if let Some(close) = close {
             self.close = Some(close.lifted(lift));
+            self.menu = menu;
         }
         if let Some(way) = flow_way {
             self.flow_way = Some(way.lifted(lift));
@@ -655,6 +662,14 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// the page records its own.
     pub fn close(&mut self, close: crate::frame_out::Close<A>) {
         self.close = Some(close);
+        self.menu = false;
+    }
+
+    /// Records the close of a menu being drawn, as [`Ui::close`] does: while it is the top
+    /// layer, Up and Down move the keyboard between its items (04 §12.6.7).
+    pub fn menu_close(&mut self, close: crate::frame_out::Close<A>) {
+        self.close = Some(close);
+        self.menu = true;
     }
 
     /// A place a later Reveal or glide names. Stable across frames.
