@@ -551,7 +551,7 @@ impl ShowFlow for Krux {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Typed(n) => {
                 Line::Filled(Text::fill(s.kef_tool_typed_sum, &[&Text::num(*n as u64)]))
             }

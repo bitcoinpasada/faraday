@@ -772,3 +772,17 @@ fn the_wallet_is_the_lead_row_on_the_pair_and_the_chip_elsewhere() {
     assert!(!small.iter().any(|t| t == EN.app_wallet));
     assert_eq!(named(&small), 1, "the chip alone names the wallet");
 }
+
+/// Invariant: Back up's map stands under Your choices' rows once the checklist is the open card, and the plan card, which is the map itself, has none under the rows.
+/// Regression: The map drawn twice on the plan card, or left out of the pane where the checklist stands.
+/// Owner: app
+#[test]
+fn the_map_stands_under_the_rows_from_the_checklist_on() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let under =
+        |flow: &BackUp| with_show(|show| ShowFlow::under(flow, &cx.view, show).map(|c| c.0.len()));
+    assert_eq!(under(&begun(&cx)), None, "the plan card is the map");
+    assert_eq!(under(&checklist(&cx)), Some(1));
+}

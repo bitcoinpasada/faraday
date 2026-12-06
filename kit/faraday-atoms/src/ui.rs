@@ -1453,6 +1453,8 @@ pub mod testing {
     use crate::tag::Status;
     use faraday_port::values::{Display, Orientation};
 
+    pub use faraday_draw::canvas::Canvas;
+
     /// A press for the tests: a number.
     #[derive(Clone, Copy, PartialEq, Debug)]
     pub struct P(pub u8);
@@ -1487,6 +1489,20 @@ pub mod testing {
             faraday_draw::canvas::InkKind::Text { text: t, .. } if t.as_str() == text => {
                 Some((i.rect.x, i.rect.y, i.rect.w, i.rect.h))
             }
+            _ => None,
+        })
+    }
+
+    /// The face and colour the first line of exactly `text` was drawn in, as words a test can
+    /// compare: `("Mono", color)`.
+    pub fn ink_look_at(c: &Canvas, text: &str) -> Option<(String, String)> {
+        c.ink().iter().find_map(|i| match &i.kind {
+            faraday_draw::canvas::InkKind::Text {
+                text: t,
+                family,
+                color,
+                ..
+            } if t.as_str() == text => Some((format!("{family:?}"), format!("{color:?}"))),
             _ => None,
         })
     }

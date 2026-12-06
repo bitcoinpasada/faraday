@@ -710,6 +710,11 @@ pub const SIDE_PANEL_TOP: f32 = GRID * 6.0;
 pub const CHOICES_INSET: f32 = 26.0;
 /// A flow's Your choices pane: a row of its choices, label and answer.
 pub const CHOICES_ROW: f32 = 48.0;
+/// A flow's Your choices pane: the rows the room above a pinned foot holds at least; under it the
+/// foot stands in the scroll.
+pub const CHOICES_FOOT_ROWS: f32 = 3.0;
+/// A flow's Your choices pane: the hairline over a pinned foot.
+pub const CHOICES_HAIRLINE: f32 = 1.0;
 
 /// The mode pill's height (`docs/MODES.md` §3).
 pub const MODE_PILL_HEIGHT: f32 = 28.0;

@@ -669,6 +669,8 @@ macro_rules! words_common {
     flow_titled_step: "{}: {}",
     /// Heading of a flow's Your choices (`flow::choices`).
     flow_your_choices: "Your choices",
+    /// Button closing the sheet of a flow's Your choices (`flow::compact`).
+    flow_choices_close: "Close",
     /// A row of Your choices that has no answer yet (`flow::choices`).
     flow_not_chosen_yet: "Not chosen yet",
     /// Text in `flow::container`.

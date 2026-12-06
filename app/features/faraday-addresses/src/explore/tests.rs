@@ -533,3 +533,48 @@ fn the_made_wallet_is_opened_from_explore() {
     let fx = press(&mut state, &view, X::OpenMade);
     assert!(matches!(fx.outs.as_slice(), [Out::OpenWallet(w)] if *w == made_id));
 }
+
+/// The line and share of each progress bar Explore's page declares.
+fn bars(view: &TestView, state: &State) -> Vec<(String, f32)> {
+    view.showing(|v, s| {
+        Addresses::present_explore(state, v, s)
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                crate::explore::present::Item::Progress(t, done) => {
+                    Some((t.as_str().to_owned(), *done))
+                }
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// Invariant: A search draws how far it has looked as a line "Searched N of M" with Material's determinate bar filled by N of M, from its first chunk to its end, and a page with no search draws none.
+/// Regression: The bar is missing, or its fill is not the share of the depth the line counts.
+/// Owner: app
+#[test]
+fn a_search_draws_a_bar_filled_by_how_far_it_has_looked() {
+    let view = view();
+    let mut state = opened(&view);
+    assert!(bars(&view, &state).is_empty());
+    let mut fx = search_for(&mut state, &view, "zzzz");
+    let first = work(fx.jobs.pop().unwrap()).1;
+    let fx = deliver(&mut state, &view, first);
+    let counted = |state: &State| {
+        let all = bars(&view, state);
+        let [(line, done)] = all.as_slice() else {
+            panic!("one bar: {all:?}")
+        };
+        let words: Vec<&str> = line.split(' ').collect();
+        let n: f32 = words[1].parse().expect("N");
+        let of: f32 = words[3].parse().expect("M");
+        assert!(n > 0.0, "{line}");
+        assert!((done - n / of).abs() < 1e-6, "{line}: {done}");
+        *done
+    };
+    let early = counted(&state);
+    run_all(&mut state, &view, fx);
+    let end = counted(&state);
+    assert!(end >= early && (end - 1.0).abs() < 1e-6, "{early} {end}");
+}

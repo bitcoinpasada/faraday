@@ -9,7 +9,7 @@ use faraday_organisms::{
     BODY_M, ButtonModel, ButtonsModel, FlowText, Offered, Pressed, Shown, Style, Ui,
 };
 use faraday_port::values::Anchor;
-use faraday_templates::flow::{self, ChoiceRow, FlowModel, FlowWords};
+use faraday_templates::flow::{self, ChoiceRow, ChoicesSheet, FlowModel, FlowWords, SubRow};
 use faraday_text::Text;
 
 use crate::help::offer;
@@ -88,7 +88,28 @@ where
         None
     }
 
-    /// What stands under Your choices and the foot pinned in the pane.
+    /// The step whose row stands for `step` in Your choices: its own where it has a row, another's
+    /// where one row stands for several steps (the rows of the others are not drawn, and the
+    /// row opens that step).
+    fn row_of(&self, step: Self::Step) -> Self::Step {
+        step
+    }
+
+    /// Rows under `step`'s own in Your choices (keys under Signers), each opening that step.
+    fn rows_under(&self, _step: Self::Step, _view: &View<'_>, _show: &Show<'_>) -> Vec<KeyLine> {
+        Vec::new()
+    }
+
+    /// What stands pinned at the foot of Your choices' pane.
+    fn foot<'s>(
+        &'s self,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Option<Content<'s, FlowPress<Self::Step, <Self as ShowFlow>::Press>>> {
+        None
+    }
+
+    /// What stands under Your choices' rows.
     fn under<'s>(
         &'s self,
         _view: &View<'s>,
@@ -98,8 +119,54 @@ where
     }
 }
 
-/// One line of Your choices, worded.
-pub struct ChoiceLine(pub Line);
+/// One line of Your choices, worded: the answer, and the face it is set in.
+pub struct ChoiceLine {
+    /// The answer.
+    pub line: Line,
+    /// The answer is data: set in the mono face.
+    pub mono: bool,
+    /// The answer is an address: drawn whole in the narrow form, the row growing.
+    pub address: bool,
+}
+
+impl ChoiceLine {
+    /// An answer in the body face.
+    pub fn plain(line: Line) -> Self {
+        Self {
+            line,
+            mono: false,
+            address: false,
+        }
+    }
+
+    /// An answer that is data (a transaction id, a fingerprint): the mono face.
+    pub fn mono(line: Line) -> Self {
+        Self {
+            line,
+            mono: true,
+            address: false,
+        }
+    }
+
+    /// An answer that is an address: whole, in groups of four, never cut.
+    pub fn address(line: Line) -> Self {
+        Self {
+            line,
+            mono: true,
+            address: true,
+        }
+    }
+}
+
+/// A key under a step's row in Your choices: its fingerprint, its name and its mark.
+pub struct KeyLine {
+    /// The fingerprint, eight hex digits.
+    pub fingerprint: Line,
+    /// The name, cut to fit; left out where it could read as the mark.
+    pub name: Line,
+    /// "Signs here" or "Signed", where the key is one of these.
+    pub mark: Option<Line>,
+}
 
 /// The chip at the card's head: its label, and the flow's own press it sends, none for a chip
 /// that only says.
@@ -168,6 +235,10 @@ pub enum FlowPress<S, P> {
     CancelSure,
     /// Decline the cancel.
     CancelNot,
+    /// Open the sheet of Your choices from the bar's button.
+    ChoicesOpen,
+    /// Shut the sheet of Your choices.
+    ChoicesClose,
     /// One of the flow's own presses.
     Own(P),
 }
@@ -182,6 +253,8 @@ impl<S, M: From<P>, P> From<FlowPress<S, P>> for FlowMsg<S, M> {
             FlowPress::Cancel => FlowMsg::Cancel,
             FlowPress::CancelSure => FlowMsg::CancelSure,
             FlowPress::CancelNot => FlowMsg::CancelNot,
+            FlowPress::ChoicesOpen => FlowMsg::ChoicesOpen,
+            FlowPress::ChoicesClose => FlowMsg::ChoicesClose,
             FlowPress::Own(own) => FlowMsg::Own(own.into()),
         }
     }
@@ -309,6 +382,7 @@ where
     let words = FlowWords {
         your_choices: Shown::plain(strings.flow_your_choices),
         cancel: Shown::plain(strings.flow_cancel),
+        close: Shown::plain(strings.flow_choices_close),
     };
     let step = Anchor {
         scope: "flow step",
@@ -335,21 +409,42 @@ where
     if let Offered::Yes(again) = gate(FlowMsg::ForwardAgain, FlowPress::ForwardAgain) {
         model = model.with_again(again);
     }
+    // One row for each step, or for the several a row stands for: the first of them opens.
+    let row_of = |s: F::Step| inner.row_of(s);
     let choices = steps
         .list
         .iter()
         .filter(|_| !alone)
+        .filter(|&&s| row_of(s) == s)
         .map(|&s| {
-            let answer = match inner.answer(s) {
-                Some(a) => shown(inner.choice(&a, show).0),
-                None => Shown::plain(strings.flow_not_chosen_yet),
+            let line = inner.answer(s).map(|a| inner.choice(&a, show));
+            let (answer, mono, address) = match line {
+                Some(l) => (shown(l.line), l.mono, l.address),
+                None => (Shown::plain(strings.flow_not_chosen_yet), false, false),
             };
+            let open = s == at;
             ChoiceRow {
                 title: shown(inner.title(s, show)),
                 answer,
                 offered: gate(FlowMsg::Open(s), FlowPress::Open(s)),
-                current: s == at,
-                mono: false,
+                current: open || row_of(at) == s,
+                mono,
+                address,
+                subs: inner
+                    .rows_under(s, view, show)
+                    .into_iter()
+                    .map(|k| SubRow {
+                        fingerprint: shown(k.fingerprint),
+                        name: shown(k.name),
+                        mark: k.mark.map(shown),
+                        // They open the step, and take no press while it is the open one.
+                        offered: if open {
+                            Offered::No
+                        } else {
+                            gate(FlowMsg::Open(s), FlowPress::Open(s))
+                        },
+                    })
+                    .collect(),
             }
         })
         .collect();
@@ -371,6 +466,8 @@ where
             offered: lead.press.map_or(Offered::No, own),
             current: false,
             mono: false,
+            address: false,
+            subs: Vec::new(),
         });
     }
     let heads = inner.heads(show);
@@ -380,6 +477,14 @@ where
     if let Some(under) = inner.under(view, show) {
         model = model.with_under(under);
     }
+    if let Some(foot) = inner.foot(view, show) {
+        model = model.with_foot(foot);
+    }
+    model = model.with_choices_sheet(ChoicesSheet {
+        open: flow.choices_open(),
+        show: FlowPress::ChoicesOpen,
+        hide: FlowPress::ChoicesClose,
+    });
     if !matches!(inner.onward(view), Onward::Hidden) {
         model = model.with_forward(ButtonsModel::row(vec![ButtonModel {
             label: onward_shown(inner, at, view, show),

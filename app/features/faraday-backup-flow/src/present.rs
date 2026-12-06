@@ -510,7 +510,7 @@ impl ShowFlow for BackupFlow {
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
         let n = |n: usize| Text::num(n as u64);
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Where { places, vaults } => Line::Filled(Text::fill(
                 s.backup_flow_places_vaults,
                 &[&n(*places), &n(*vaults)],

@@ -62,25 +62,30 @@ impl From<Press> for Own {
 
 /// What a test sets before the flow starts, carried in as the next build's start reads it.
 #[derive(Public, Copy, PartialEq, Eq)]
-struct Setup(u8);
+struct Setup(u16);
 
 const SETUP: CarryName = CarryName::new("test.setup", false, true);
 const MARK: CarryName = CarryName::new("test.mark", false, true);
-const RUNNING: u8 = 1;
-const STOP_AT_B: u8 = 2;
-const CANCEL_ASKS: u8 = 4;
-const CANCEL_NOT_OFFERED: u8 = 8;
-const FORWARD_BLOCKED: u8 = 16;
-const GO_DENIED: u8 = 32;
-const C_CLOSED: u8 = 64;
-const RESTARTS_ON_LEFT: u8 = 128;
+const RUNNING: u16 = 1;
+const STOP_AT_B: u16 = 2;
+const CANCEL_ASKS: u16 = 4;
+const CANCEL_NOT_OFFERED: u16 = 8;
+const FORWARD_BLOCKED: u16 = 16;
+const GO_DENIED: u16 = 32;
+const C_CLOSED: u16 = 64;
+const RESTARTS_ON_LEFT: u16 = 128;
+const MONO_ANSWER: u16 = 256;
+const KEYS_UNDER_B: u16 = 512;
+const ONE_ROW_FOR_A_AND_B: u16 = 1024;
+const FOOTED: u16 = 2048;
 
 impl CarryValue for Setup {
     fn encode(&self) -> Bytes {
-        Bytes::new(vec![self.0])
+        Bytes::new(self.0.to_le_bytes().to_vec())
     }
     fn decode(bytes: &[u8]) -> Option<Setup> {
-        bytes.first().map(|b| Setup(*b))
+        let pair: [u8; 2] = bytes.get(..2)?.try_into().ok()?;
+        Some(Setup(u16::from_le_bytes(pair)))
     }
 }
 
@@ -98,7 +103,7 @@ impl CarryValue for Mark {
 
 struct Two {
     at: usize,
-    setup: u8,
+    setup: u16,
     hides: u32,
     lefts: u32,
     owed: u32,
@@ -108,7 +113,7 @@ struct Two {
 }
 
 impl Two {
-    fn on(&self, bit: u8) -> bool {
+    fn on(&self, bit: u16) -> bool {
         self.setup & bit != 0
     }
 }
@@ -261,7 +266,40 @@ impl ShowFlow for Two {
         "Cancel the two steps?"
     }
     fn choice(&self, _a: &u8, _show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(Line::Fixed("Chosen"))
+        if self.on(MONO_ANSWER) {
+            ChoiceLine::mono(Line::Fixed("Chosen"))
+        } else {
+            ChoiceLine::plain(Line::Fixed("Chosen"))
+        }
+    }
+    fn row_of(&self, s: Step) -> Step {
+        if self.on(ONE_ROW_FOR_A_AND_B) && s == Step::B {
+            Step::A
+        } else {
+            s
+        }
+    }
+    fn rows_under(&self, s: Step, _view: &View<'_>, _show: &Show<'_>) -> Vec<crate::flow::KeyLine> {
+        if self.on(KEYS_UNDER_B) && s == Step::B {
+            vec![crate::flow::KeyLine {
+                fingerprint: Line::Fixed("0a1b2c3d"),
+                name: Line::Fixed("Spending"),
+                mark: Some(Line::Fixed("Signs here")),
+            }]
+        } else {
+            Vec::new()
+        }
+    }
+    fn foot<'s>(
+        &'s self,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Option<Content<'s, FlowPress<Step, Press>>> {
+        self.on(FOOTED).then(|| {
+            Content(vec![faraday_organisms::content::Block::Heading(
+                faraday_organisms::Shown::plain("The foot"),
+            )])
+        })
     }
     fn card<'s>(
         &'s self,
@@ -274,7 +312,7 @@ impl ShowFlow for Two {
 
 type Msg = FlowMsg<Step, Own>;
 
-fn started(setup: u8) -> Flow<Two> {
+fn started(setup: u16) -> Flow<Two> {
     let tv = TestView::device();
     let cx = tv.ctx();
     let mut carried = Carried::empty();
@@ -708,4 +746,112 @@ fn a_flow_that_starts_over_when_left_has_a_new_pane() {
         before,
         "a flow put back to its start has a new pane"
     );
+}
+
+/// What the fill makes of the flow's rows, read from its model.
+fn rows_of(setup: u16, at: Step) -> Vec<(String, String, bool, bool, usize, bool)> {
+    let mut flow = started(setup);
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let _ = route::<Two>(&mut flow, FlowMsg::Open(at), &cx);
+    tv.showing(|view, show| {
+        crate::fill(&flow, view, show)
+            .choice_rows()
+            .iter()
+            .map(|r| {
+                (
+                    r.title.as_str().to_string(),
+                    r.answer.as_str().to_string(),
+                    r.mono,
+                    r.current,
+                    r.subs.len(),
+                    matches!(r.offered, faraday_organisms::Offered::Yes(_)),
+                )
+            })
+            .collect()
+    })
+}
+
+/// Invariant: An answer the flow words as data reaches Your choices' row in the mono face, and one it does not stays in the body face; the not-chosen-yet row is never mono.
+/// Regression: The fill sets the mono mark false for every row, so a transaction id or a fingerprint is set in the body face.
+/// Owner: app
+#[test]
+fn an_answer_that_is_data_reaches_its_row_as_mono() {
+    let plain = rows_of(0, Step::A);
+    assert!(plain.iter().all(|r| !r.2), "{plain:?}");
+    let mono = rows_of(MONO_ANSWER, Step::A);
+    assert_eq!(mono.iter().filter(|r| r.2).count(), 2, "{mono:?}");
+    assert!(
+        mono.iter().all(|r| r.2 == (r.1 == "Chosen")),
+        "the step with no answer yet is not mono: {mono:?}"
+    );
+}
+
+/// Invariant: One row can stand for several steps: the rows of the others are not drawn, and the row is the open one while any of them is open.
+/// Regression: A row per step of `steps()` however the flow words it, so a size row that stands for two later steps shows three.
+/// Owner: app
+#[test]
+fn one_row_stands_for_several_steps() {
+    assert_eq!(rows_of(0, Step::B).len(), 3);
+    let merged = rows_of(ONE_ROW_FOR_A_AND_B, Step::B);
+    assert_eq!(merged.len(), 2, "{merged:?}");
+    assert!(merged[0].3, "the row of A and B is the open one at B");
+    assert!(!merged[1].3);
+}
+
+/// Invariant: A step's rows under its own are filled onto its row, and press the step's row opens while another step is open, none while it is open.
+/// Regression: The keys under a step dropped by the fill, or pressable while their own step is open.
+/// Owner: app
+#[test]
+fn rows_under_a_step_are_filled_onto_its_row() {
+    let elsewhere = rows_of(KEYS_UNDER_B, Step::A);
+    assert_eq!(elsewhere.iter().map(|r| r.4).collect::<Vec<_>>(), [0, 1, 0]);
+    let mut flow = started(KEYS_UNDER_B);
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let live = |flow: &Flow<Two>| {
+        tv.showing(|view, show| {
+            crate::fill(flow, view, show).choice_rows()[1]
+                .subs
+                .iter()
+                .map(|k| matches!(k.offered, faraday_organisms::Offered::Yes(_)))
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(live(&flow), [true]);
+    let _ = route::<Two>(&mut flow, FlowMsg::Open(Step::B), &cx);
+    assert_eq!(live(&flow), [false]);
+}
+
+/// Invariant: A foot the flow gives reaches the model, and the sheet of Your choices opens by its press, stays open through the flow's own messages and shuts at a row's press, Back, Cancel and the close; the model carries whether it is open.
+/// Regression: The sheet left open after a row opened its step, or shut by a job's answer arriving, or never opened by the bar's press.
+/// Owner: app
+#[test]
+fn the_sheet_of_your_choices_opens_and_every_way_out_shuts_it() {
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let open = |flow: &Flow<Two>| flow.choices_open();
+    let shown = |flow: &Flow<Two>| {
+        tv.showing(|view, show| crate::fill(flow, view, show).sheet().map(|s| s.open))
+    };
+    assert!(tv.showing(|view, show| crate::fill(&started(FOOTED), view, show).has_foot()));
+    assert!(!tv.showing(|view, show| crate::fill(&started(0), view, show).has_foot()));
+    for way_out in [
+        FlowMsg::ChoicesClose,
+        FlowMsg::Back,
+        FlowMsg::Open(Step::B),
+        FlowMsg::Cancel,
+        FlowMsg::Forward,
+    ] {
+        let mut flow = started(0);
+        let _ = route::<Two>(&mut flow, FlowMsg::Forward, &cx);
+        let _ = route::<Two>(&mut flow, FlowMsg::ChoicesOpen, &cx);
+        assert!(open(&flow));
+        assert_eq!(shown(&flow), Some(true));
+        let _ = route::<Two>(&mut flow, FlowMsg::Own(Own::Go), &cx);
+        assert!(open(&flow), "the flow's own message leaves it open");
+        let _ = route::<Two>(&mut flow, way_out, &cx);
+        assert!(!open(&flow));
+        assert_eq!(shown(&flow), Some(false));
+    }
 }

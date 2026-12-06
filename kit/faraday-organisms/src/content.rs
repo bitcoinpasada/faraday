@@ -11,7 +11,7 @@ use faraday_molecules::appearance::{AppearanceModel, SegmentedRowModel};
 use faraday_molecules::buttons::draw_items;
 use faraday_molecules::caution::CautionModel;
 use faraday_molecules::flow_text::FlowText;
-use faraday_molecules::options::ChoiceModel;
+use faraday_molecules::options::{ChoiceModel, info_button};
 use faraday_molecules::pads::PadModel;
 use faraday_molecules::pass::PassModel;
 use faraday_molecules::qr::QrModel;
@@ -21,7 +21,8 @@ use faraday_molecules::time_zone::TimeZoneModel;
 use faraday_molecules::words::WordGridModel;
 use faraday_molecules::{flow_text, row, status};
 use faraday_tokens::dims::{
-    BODY_M, BODY_S, FIELD_GAP, FIELD_PAD, GAP, GAP_SMALL, ROW_CHEVRON_ROOM, TOUCH, VIEWFINDER_RATIO,
+    BODY_M, BODY_S, FIELD_GAP, FIELD_PAD, GAP, GAP_SMALL, ICON_BUTTON, LIST_PAD, PROGRESS_H,
+    ROW_CHEVRON_ROOM, TOUCH, VIEWFINDER_RATIO,
 };
 use faraday_tokens::palette::Role;
 use faraday_tokens::type_roles::sheet_head;
@@ -38,6 +39,15 @@ use crate::worksheet::WorksheetModel;
 
 /// A column of blocks, drawn in order in the width given.
 pub struct Content<'s, A>(pub Vec<Block<'s, A>>);
+
+/// A rich tooltip on a block: Material's info icon button at the block's end, whose press shows
+/// the text (`docs/DESIGN.md` §4.12, Tooltip).
+pub struct InfoTip<'s, A> {
+    /// What the tooltip says.
+    pub text: Shown<'s>,
+    /// What a press on the button sends.
+    pub press: A,
+}
 
 /// One block of a column.
 pub enum Block<'s, A> {
@@ -78,6 +88,10 @@ pub enum Block<'s, A> {
     },
     /// List items: icon, headline, line, tags, chevron, press.
     Rows(Vec<RowModel<'s, A>>),
+    /// List items each with, where it has a count, Material's determinate linear indicator under
+    /// it, inset as the item's text is, its track filled by the share (0 to 1): a TOTP code's
+    /// time left (`docs/DESIGN.md` §4.14, Progress).
+    Counted(Vec<(RowModel<'s, A>, Option<f32>)>),
     /// One or several of a list; segmented.
     Choose(ChoiceModel<'s, A>),
     /// Settings' Theme, Mode and Contrast rows.
@@ -117,6 +131,8 @@ pub enum Block<'s, A> {
     Caution(CautionModel<'s>),
     /// A bespoke organism: worksheet, chart, board, ways-in.
     Part(Organism<'s, A>),
+    /// A block with an info button at its end and a rich tooltip on the button.
+    Info(Box<Block<'s, A>>, InfoTip<'s, A>),
 }
 
 /// The bespoke organisms a `Block::Part` holds, one variant per model: every organism a step's
@@ -219,6 +235,17 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
             }
             cy - y
         }
+        Block::Counted(rows) => {
+            let mut cy = y;
+            for (r, done) in rows {
+                cy += row::draw(r, ui, (x, cy, w));
+                if let Some(d) = done {
+                    ui.progress((x + LIST_PAD, cy, w - 2.0 * LIST_PAD), Some(*d), None);
+                    cy += PROGRESS_H + GAP_SMALL;
+                }
+            }
+            cy - y
+        }
         Block::Caution(m) => faraday_molecules::caution::draw(m, ui, at),
         Block::Lost(m) => faraday_molecules::caution::draw_error(m, ui, at),
         Block::Good(m) => faraday_molecules::caution::draw_ok(m, ui, at),
@@ -243,7 +270,24 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         Block::Address(m, offered) => faraday_molecules::address::draw(m, ui, at, offered),
         Block::Part(Organism::DemoOnly(m)) => crate::demo_only::draw(m, ui, at),
         Block::Part(o) => part(o, ui, at),
+        Block::Info(inner, tip) => info(inner, tip, ui, at),
     }
+}
+
+/// A block with its info button: the block `w` less the button's room wide, the button at the
+/// right end, centred on the block's height, a touch target tall at least. Returns the height.
+fn info<A: Pressed>(
+    inner: &Block<'_, A>,
+    tip: &InfoTip<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+) -> f32 {
+    let side = ui.touch.max(ICON_BUTTON);
+    let h = block(inner, ui, (x, y, w - side)).max(side);
+    let end = x + w - side + (side - ICON_BUTTON) / 2.0;
+    let (bx, by, s) = info_button(ui, (end, y + h / 2.0), &tip.press);
+    ui.tip_rich((bx, by, s, s), &tip.press, tip.text.as_str());
+    h
 }
 
 /// A bespoke organism: its own draw, which is not yet ported.
@@ -433,5 +477,76 @@ mod tests {
         assert_eq!(block, own);
         assert_eq!(off, own);
         assert!(block[0].1, "not in the error role");
+    }
+
+    /// Invariant: A block with an info tip draws the block narrower by the button's room and an info button at its end, and marks the button as the anchor of a rich tooltip saying the tip's text; the button's press is the tip's.
+    /// Regression: The tip is marked plain, the anchor is lost, or the block still takes the whole width and runs under the button.
+    /// Owner: kit
+    #[test]
+    fn an_info_block_anchors_a_rich_tooltip_on_its_button_at_the_blocks_end() {
+        let c = Content(vec![Block::Info(
+            Box::new(Block::Fact {
+                label: Shown::plain("Path"),
+                value: Shown::plain("m/48'/0'/0'/2'"),
+                mono: true,
+            }),
+            InfoTip {
+                text: Shown::plain("BIP-48 is for multisig"),
+                press: P(5),
+            },
+        )]);
+        let mut cv = canvas(160);
+        let mut h = 0.0;
+        let out = frame(&mut cv, &at_rest(None), |ui| {
+            h = draw(&c, ui, (0.0, 0.0, 300.0));
+        });
+        assert_eq!(out.tips.len(), 1);
+        let t = &out.tips[0];
+        assert_eq!(
+            (t.press, t.text.as_str(), t.kind),
+            (P(5), "BIP-48 is for multisig", faraday_atoms::TipKind::Rich)
+        );
+        // The button is a touch target at the end of a 300 unit column.
+        assert!(t.rect.x > 4 * t.rect.w, "{:?}", t.rect);
+        assert!(h > 0.0, "{h}");
+    }
+
+    /// Invariant: A counted row draws Material's determinate bar under it, its track filled by the share given, and a row with no count draws none.
+    /// Regression: The share is not what fills the bar, or a row with no count still draws a bar and takes its room.
+    /// Owner: kit
+    #[test]
+    fn a_counted_row_fills_its_bar_by_the_share_and_an_uncounted_one_has_none() {
+        let row = || RowModel {
+            headline: Shown::plain("123 456"),
+            supporting: Shown::plain("Bank"),
+            trailing: None,
+            offered: Offered::<P>::No,
+            chosen: false,
+            whole: false,
+            chevron: false,
+        };
+        let shares = |rows: Vec<(RowModel<'_, P>, Option<f32>)>| {
+            let mut cv = canvas(160);
+            let mut h = 0.0;
+            let out = frame(&mut cv, &at_rest(None), |ui| {
+                h = draw(&Content(vec![Block::Counted(rows)]), ui, (0.0, 0.0, 300.0));
+            });
+            let bars: Vec<Option<f32>> = out
+                .ink
+                .expect("the record is on")
+                .0
+                .iter()
+                .filter_map(|i| match i.kind {
+                    faraday_draw::canvas::InkKind::Progress(d) => Some(d),
+                    _ => None,
+                })
+                .collect();
+            (bars, h)
+        };
+        let (bars, with) = shares(vec![(row(), Some(0.4))]);
+        assert_eq!(bars, [Some(0.4)]);
+        let (bars, without) = shares(vec![(row(), None)]);
+        assert!(bars.is_empty());
+        assert!(with > without, "the bar takes room under the row");
     }
 }

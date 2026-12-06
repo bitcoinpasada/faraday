@@ -582,10 +582,12 @@ fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
             Effects::none().then(Msg::Keys(faraday_keys_area::Msg::OpenOn(tool, fp)))
         }
         S::AddKey => Effects::none().out(Out::Open(Page::Keys(faraday_keys_area::Page::Entry))),
+        S::Sign(id) => Effects::none().then(Msg::Offered(faraday_files_area::Offer::Sign(id))),
         S::Backups => Effects::none().out(Out::Open(Page::Wallets(
             faraday_wallets_area::Page::Backups,
         ))),
-        S::Files | S::Search(_) | S::Placed(_) => Effects::none(),
+        S::Files => Effects::none().out(Out::Open(Page::FILES)),
+        S::Search(_) | S::Placed(_) => Effects::none(),
     }
 }
 

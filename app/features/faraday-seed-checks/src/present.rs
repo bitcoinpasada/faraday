@@ -600,7 +600,7 @@ impl ShowFlow for Flow {
             crate::Answer::Account => step::ACCOUNT,
             crate::Answer::Made => step::RESULT,
         };
-        ChoiceLine(Line::Filled(summary(self, k, show.strings())))
+        ChoiceLine::plain(Line::Filled(summary(self, k, show.strings())))
     }
 
     /// The open card, then the line of what the last press refused.

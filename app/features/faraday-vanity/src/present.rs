@@ -415,7 +415,7 @@ impl ShowFlow for Vanity {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Key(fp) => Line::Filled(Text::of(&fp.to_string())),
             Answer::Dial(d) => Line::Fixed(dial_name(s, *d).0),
             Answer::Script(i) => Line::Filled(script_name(

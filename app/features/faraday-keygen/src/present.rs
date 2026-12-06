@@ -447,7 +447,7 @@ impl ShowFlow for KeyGen {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Start(i) => Line::Fixed(match Start::at(*i) {
                 Some(Start::Make(f) | Start::Type(f)) => f.name(),
                 Some(Start::Scan) => s.keygen_scan_a_seedqr,
