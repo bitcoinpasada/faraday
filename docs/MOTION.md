@@ -552,7 +552,10 @@ Moved to `docs/THEMES.md` (§2, §12, §13) and `docs/DESIGN.md`.
 - The caret of the field typing goes to blinks: on 530 ms, off 530 ms
   (`motion::CARET_HALF_MS`), back on at every key or press; steady with
   reduce motion. `Ui::caret` and `Ui::caret_char` draw it; a frame is
-  asked for only when a caret was drawn and its half changes.
+  asked for only when a caret was drawn and its half changes. On next
+  the runtime keeps the time of the last key or press, sets `Ui::caret_on`
+  from it for each frame, and asks a frame at a tick only where the last
+  frame drew a caret and its half has changed (`Painted::caret_turned`).
 - The overlay scrollbar is 6 units wide and can be held: a press within
   16 units of a scrolled region's right edge (`ui::BAR_GRAB`) takes it,
   on the thumb from where it was taken, elsewhere on the track with the

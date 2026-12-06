@@ -62,6 +62,14 @@ impl From<Icon> for Glyph {
     }
 }
 
+/// Whether the text caret is in the on half of its blink at `now_ms`, the blink having started
+/// on at `from_ms`, the last key or press: on `CARET_HALF_MS`, then off as long (`docs/MOTION.md`
+/// §3.8).
+#[must_use]
+pub fn caret_on(now_ms: u64, from_ms: u64) -> bool {
+    (now_ms.saturating_sub(from_ms) / faraday_tokens::motion::CARET_HALF_MS).is_multiple_of(2)
+}
+
 /// One frame's drawing context: canvas, scale, theme, pointer state, motion store, lift.
 pub struct Ui<'f, A: Pressed> {
     /// The canvas.

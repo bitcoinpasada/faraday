@@ -286,6 +286,11 @@ pub(crate) struct Painted<R: Root> {
     touch_from: Option<Point>,
     /// The frame clock at the last advance of the regions' own motion.
     motion_ms: Option<u64>,
+    /// The frame clock at the last key or press: the caret's blink starts on from it.
+    caret_from: u64,
+    /// Whether the last frame's caret blinks, and if so whether it was drawn in its on half:
+    /// none where no caret was drawn or Reduce motion holds it steady.
+    caret_blinks: Option<bool>,
     /// A frame was drawn that `Runtime::frame` has not handed out.
     fresh: bool,
     /// The ink record is on (04 V21).
@@ -335,6 +340,8 @@ impl<R: Root> Painted<R> {
             drag_last: None,
             touch_from: None,
             motion_ms: None,
+            caret_from: 0,
+            caret_blinks: None,
             fresh: false,
             ink: false,
             #[cfg(test)]
@@ -361,6 +368,13 @@ impl<R: Root> Painted<R> {
             regions: &[],
             pace: self.pace(),
         })
+    }
+
+    /// Whether the caret the last frame drew is in the other half of its blink at `now_ms`, so a
+    /// frame is wanted to show it (`docs/MOTION.md` §3.8).
+    pub(crate) fn caret_turned(&self, now_ms: u64) -> bool {
+        self.caret_blinks
+            .is_some_and(|on| on != faraday_atoms::ui::caret_on(now_ms, self.caret_from))
     }
 
     /// What the last frame said about the next tick.
@@ -1108,7 +1122,11 @@ impl<R: Root> Runtime<R> {
         ui.set_rows(&lent_rows);
         ui.set_now_ms(clock.now_ms);
         ui.set_typing(frame.typing);
-        ui.set_reduce_motion(settings.appearance.motion == Some(settings::MotionStyle::Off));
+        let still = settings.appearance.motion == Some(settings::MotionStyle::Off);
+        ui.set_reduce_motion(still);
+        // The caret blinks from the last key or press, steady under Reduce motion (MOTION §3.8).
+        let caret_on = faraday_atoms::ui::caret_on(clock.now_ms, frame.caret_from);
+        ui.caret_on = still || caret_on;
         // The text size first: the window's class counts it (`docs/TEXT-SIZE.md` §4).
         ui.set_text_size(text_of(settings.appearance.text));
         ui.size_class();
@@ -1116,7 +1134,7 @@ impl<R: Root> Runtime<R> {
         let mut out = ui.finish();
         drop(lent_frosts);
         drop(lent_rows);
-        let still = settings.appearance.motion == Some(settings::MotionStyle::Off);
+        frame.caret_blinks = (out.caret && !still).then_some(caret_on);
         frame.step_fade(&mut out, &mut canvas, clock.now_ms, (still, keeping), size);
         let (page_motion, speed) = motion_of(&settings.appearance);
         frame.page_turn(
@@ -1520,6 +1538,16 @@ impl<R: Root> Runtime<R> {
             return;
         }
         self.clock.last_input_ms = self.clock.now_ms;
+        if matches!(
+            input,
+            Input::Key(_)
+                | Input::Touch {
+                    phase: TouchPhase::Down,
+                    ..
+                }
+        ) {
+            self.frame.caret_from = self.clock.now_ms;
+        }
         match input {
             Input::Touch { at, phase } => self.touch(at, phase),
             Input::Hover(at) => self.frame.pointer.at = at,

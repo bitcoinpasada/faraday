@@ -2228,6 +2228,59 @@ fn end_in_a_focused_typed_line_leaves_the_region_where_it_is() {
     );
 }
 
+/// Invariant: The caret of the focused field blinks, on 530 ms and off 530 ms from the last key or press: a tick asks a frame only when its half changes, a key brings it back on, and under Reduce motion it stays on and no tick asks a frame for it.
+/// Regression: The caret never blinked (the frame drew it on always), or a blinking caret asked a frame at every tick and kept the panel drawing.
+/// Owner: runtime
+#[test]
+fn the_caret_blinks_from_the_last_key_and_asks_a_frame_only_as_it_turns() {
+    use port::event::Key;
+    // The wall second stays the first one, so only the caret can ask the frame.
+    let tick = |runtime: &mut Runtime<Device>, now_ms: u64| {
+        runtime.event(Event::Time(Time {
+            now_ms,
+            unix_secs: 1,
+        }));
+        runtime.frame().is_some()
+    };
+    let mut runtime = drawing(draw_typed_in_region);
+    at(&mut runtime, 1_000);
+    key(&mut runtime, Key::Right, true);
+    at(&mut runtime, 1_000);
+    let _ = runtime.frame();
+    assert!(
+        runtime.frame.last().is_some_and(|out| out.caret),
+        "a caret is drawn"
+    );
+    assert!(!tick(&mut runtime, 1_200), "still in its on half: no frame");
+    assert!(tick(&mut runtime, 1_540), "the caret turns off: a frame");
+    assert!(!tick(&mut runtime, 1_600), "off until 2 060");
+    assert!(tick(&mut runtime, 2_070), "and on again");
+    key(&mut runtime, Key::Right, true);
+    assert!(!tick(&mut runtime, 2_400), "a key starts it on again");
+    assert!(
+        tick(&mut runtime, 2_610),
+        "and it turns off a half after the key"
+    );
+
+    let mut runtime = drawing(draw_typed_in_region);
+    runtime
+        .tops
+        .settings
+        .as_mut()
+        .expect("settings")
+        .settings
+        .appearance
+        .motion = Some(settings::MotionStyle::Off);
+    at(&mut runtime, 1_000);
+    let _ = runtime.frame();
+    for now_ms in (1_050..4_000).step_by(50) {
+        assert!(
+            !tick(&mut runtime, now_ms),
+            "steady under Reduce motion: no frame at {now_ms}"
+        );
+    }
+}
+
 /// A routed field drawn focused, of one line or of several (`lines`).
 fn draw_routed(ui: &mut Ui<'_, Press>, lines: bool) {
     ui.set_page(PAGE);
