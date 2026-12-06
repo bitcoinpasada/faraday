@@ -19,6 +19,9 @@ pub enum Own {
     Cleared(Gate),
     /// The open vault's answer to the record put, by the ticket of the ask.
     Put(u32, Result<(), faraday_kernel::vaults::PutRefusal>),
+    /// What this computer has free, MiB, after a put refused for want of memory: the ticket of
+    /// the ask and the MiB the put needs.
+    Memory((u32, u32), Option<u32>),
     /// The session's answer to the child added as a key, by the ticket of the ask.
     Loaded(u32, Result<faraday_kernel::KeyId, faraday_keys::Refusal>),
 }

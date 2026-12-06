@@ -559,7 +559,11 @@ fn a_save_the_vault_refuses_says_why_in_the_vaults_words() {
                 .as_str()
         );
         assert_eq!(said(PutRefusal::Unwritable), EN.vaults_cannot_write);
-        assert_eq!(said(PutRefusal::Short(1 << 20)), EN.vaults_memory_short);
+        assert_eq!(
+            said(PutRefusal::Short(300)),
+            faraday_port::Text::fill(EN.vault_error_memory, &[&faraday_port::Text::num(300)])
+                .as_str()
+        );
         assert_eq!(said(PutRefusal::NoVault), EN.bip85_no_vault_is_open);
         let fx = seen(flow.own(Own::Put(ticket, Err(PutRefusal::NoRoom)), cx));
         assert_eq!(fx.notes.len(), 1, "the live ask's refusal is toasted");
@@ -672,5 +676,49 @@ fn the_sessions_answer_to_load_is_toasted_once_for_the_live_ticket() {
             cx,
         ));
         assert_eq!(now.notes.len(), 1);
+    });
+}
+
+/// Invariant: A Save the vault refuses for want of memory names both figures: it asks what this computer has free, then toasts what the record needs and what is free, in MiB; an answer to an older ask toasts nothing.
+/// Regression: The toast said only "Memory is short", with neither the need nor the free figure, so the person could not tell how much to free.
+/// Owner: app
+#[test]
+fn a_save_refused_for_memory_names_the_need_and_the_free_figure() {
+    use faraday_kernel::vaults::PutRefusal;
+    let (s, fp) = session();
+    let tv = with_vault();
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 3, 64, cx);
+        let ticket = flow.ticket;
+        let mut fx = seen(flow.own(Own::Put(ticket, Err(PutRefusal::Short(300))), cx));
+        assert!(fx.notes.is_empty(), "the toast waits for the free figure");
+        assert_eq!(fx.asks.len(), 1, "what is free is asked");
+        let ask = fx.asks.remove(0);
+        let msg = faraday_app_test::answer(ask, faraday_port::Answer::Memory(Some(2048)));
+        let faraday_kernel::FlowMsg::Own(own) = msg else {
+            panic!("the answer is the flow's own message");
+        };
+        let fx = seen(flow.own(own, cx));
+        assert_eq!(
+            fx.notes.len(),
+            1,
+            "the refusal is toasted once the figure is in"
+        );
+        let drawn = with_show(|show| match fx.notes[0].words(show) {
+            Line::Fixed(t) => t.to_owned(),
+            Line::Filled(t) => t.as_str().to_owned(),
+        });
+        let need = faraday_port::Text::fill(EN.vaults_mib, &[&faraday_port::Text::num(300)]);
+        let free = faraday_port::Text::fill(EN.vaults_gib, &[&faraday_port::Text::num(2)]);
+        assert_eq!(
+            drawn,
+            faraday_port::Text::fill(EN.vaults_needs_this_computer, &[&need, &free]).as_str()
+        );
+        let late = seen(flow.own(Own::Memory((ticket.wrapping_sub(1), 300), Some(2048)), cx));
+        assert!(
+            late.notes.is_empty(),
+            "an older ask's answer toasts nothing"
+        );
     });
 }

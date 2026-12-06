@@ -84,9 +84,12 @@ impl Worded for Toast {
                 }
                 PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
                 PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
-                PutRefusal::Short(_) => Text::of(s.vaults_memory_short),
+                PutRefusal::Short(need) => faraday_present::memory_short(s, *need, None),
                 PutRefusal::NoVault => Text::of(s.silent_no_vault_open),
             }),
+            Toast::Short(need, free) => {
+                Line::Filled(faraday_present::memory_short(s, *need, *free))
+            }
             Toast::InVault(fp) => {
                 let title = Text::fill(
                     s.silent_silent_payments_scan,

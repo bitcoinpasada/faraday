@@ -76,7 +76,7 @@ pub(crate) fn edit(
         Err(NotSet::Full) => (Err(GpgRefusal::NoRoom), false),
         Err(NotSet::Unwritable) => (Err(GpgRefusal::Unwritable), false),
         Err(NotSet::Short(len)) => {
-            let mib = faraday_vault_contents::short_need_mib(store, id, len);
+            let mib = faraday_kernel::vaults::short_need_mib(store, id, len);
             (Err(GpgRefusal::Short(mib)), false)
         }
     }

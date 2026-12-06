@@ -40,7 +40,11 @@ impl Worded for Toast {
     fn names_key(&self) -> Option<faraday_bip::keys::Fingerprint> {
         match self {
             Toast::KeyAdded(fp) => Some(faraday_bip::keys::Fingerprint(*fp)),
-            Toast::NoVault | Toast::Refused(..) | Toast::InVault(..) | Toast::NotAdded(_) => None,
+            Toast::NoVault
+            | Toast::Refused(..)
+            | Toast::Short(..)
+            | Toast::InVault(..)
+            | Toast::NotAdded(_) => None,
         }
     }
 
@@ -59,9 +63,12 @@ impl Worded for Toast {
                 }
                 PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
                 PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
-                PutRefusal::Short(_) => Text::of(s.vaults_memory_short),
+                PutRefusal::Short(need) => faraday_present::memory_short(s, *need, None),
                 PutRefusal::NoVault => Text::of(s.bip85_no_vault_is_open),
             }),
+            Toast::Short(need, free) => {
+                Line::Filled(faraday_present::memory_short(s, *need, *free))
+            }
             Toast::KeyAdded(fp) => Line::Filled(Text::fill(
                 s.bip85_key_added,
                 &[&fp_text(faraday_bip::keys::Fingerprint(*fp))],

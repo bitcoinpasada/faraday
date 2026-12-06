@@ -23,6 +23,33 @@ pub fn offer<P: Pressed, F: Feature>(
     }
 }
 
+/// Memory in MiB as a person reads it: MiB below a GiB, whole or tenths of a GiB above.
+pub fn mib(mib: u32, s: &Strings) -> Text {
+    if mib >= 1024 && mib.is_multiple_of(1024) {
+        Text::fill(s.vaults_gib, &[&Text::num(u64::from(mib / 1024))])
+    } else if mib >= 1024 {
+        let tenths = (u64::from(mib) * 10 + 512) / 1024;
+        Text::fill(
+            s.vaults_gib,
+            &[&Text::of(&format!("{}.{}", tenths / 10, tenths % 10))],
+        )
+    } else {
+        Text::fill(s.vaults_mib, &[&Text::num(u64::from(mib))])
+    }
+}
+
+/// What a write refused for want of memory says: what it needs and, once this computer has said,
+/// what it has free (`main`'s `short_text`). Every refusal short of memory is worded here.
+pub fn memory_short(s: &Strings, need: u32, free: Option<u32>) -> Text {
+    match free {
+        Some(free) => Text::fill(
+            s.vaults_needs_this_computer,
+            &[&mib(need, s), &mib(free, s)],
+        ),
+        None => Text::fill(s.vault_error_memory, &[&Text::num(u64::from(need))]),
+    }
+}
+
 /// The blocks that ask **Save without encryption?** (F129) before a secret file goes to the stick
 /// or card: what goes where, how safe that is, and the hold `offered` carries. Every sender of a
 /// secret file asks through this one; a page declares the files' `names` and the hold's `id`.

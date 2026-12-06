@@ -665,7 +665,14 @@ impl StepFlow for Silent {
                 .note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard)),
             Own::Written(_, false) => FlowFx::<Silent>::none(),
             Own::Put(fp, Ok(())) => FlowFx::<Silent>::none().note(Toast::InVault(fp)),
+            // Short of memory, the toast waits for what this computer has free.
+            Own::Put(_, Err(PutRefusal::Short(need))) => {
+                FlowFx::<Silent>::none().ask(faraday_port::ask::Memory, need, |need, free| {
+                    FlowMsg::Own(Own::Memory(need, free))
+                })
+            }
             Own::Put(_, Err(why)) => FlowFx::<Silent>::none().note(put_refused(why, &cx.view)),
+            Own::Memory(need, free) => FlowFx::<Silent>::none().note(Toast::Short(need, free)),
             Own::Added(done) => {
                 self.adding = false;
                 FlowFx::<Silent>::none().note(match done {
@@ -775,10 +782,9 @@ fn vault_label(view: &View<'_>) -> Option<Text> {
 pub(crate) fn put_refused(why: PutRefusal, view: &View<'_>) -> Toast {
     match why {
         PutRefusal::NoVault => Toast::NoVault,
-        PutRefusal::NoRoom
-        | PutRefusal::Unwritable
-        | PutRefusal::Holds
-        | PutRefusal::AsksFirst
-        | PutRefusal::Short(_) => Toast::Refused(why, vault_label(view)),
+        PutRefusal::NoRoom | PutRefusal::Unwritable | PutRefusal::Holds | PutRefusal::AsksFirst => {
+            Toast::Refused(why, vault_label(view))
+        }
+        PutRefusal::Short(need) => Toast::Short(need, None),
     }
 }

@@ -17,6 +17,27 @@ mod amounts;
 
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
 
+/// What memory is short for: a copy of a document of `len` bytes, or the whole seal where that
+/// needs more, MiB (`main`'s `short_text`, `need_mib`: the seal's Argon2id is freed before it
+/// builds, so a seal needs the larger of the two).
+pub fn short_need_mib(store: &OpenVaults, id: VaultId, len: usize) -> u32 {
+    const MIB: u64 = 1024 * 1024;
+    const TIMES: u64 = 16;
+    const ATTACHMENT_TIMES: u64 = 3;
+    const APP_MIB: u32 = 100;
+    let mib = |bytes: u64| u32::try_from(bytes.div_ceil(MIB)).unwrap_or(u32::MAX);
+    let copy = mib(TIMES.saturating_mul(len as u64));
+    let seal = match (store.next_cost(id), store.held(id)) {
+        (Some(cost), Some((document, attachments))) => (cost.memory_kib / 1024)
+            .max(mib(TIMES.saturating_mul(document as u64).saturating_add(
+                ATTACHMENT_TIMES.saturating_mul(attachments as u64),
+            )))
+            .saturating_add(APP_MIB),
+        _ => 0,
+    };
+    seal.max(copy)
+}
+
 /// The vault area's pages, the vault composite's and its children's (06 §4.2). The kernel's, so
 /// that the online app's `Nav` names them without an edge to an owner (09 §4.5).
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -414,8 +435,9 @@ pub enum PutRefusal {
     /// the `Put` did not say the person agreed: nothing was written; ask, then send it again with
     /// `also` set.
     AsksFirst,
-    /// Memory is short for a copy of this many bytes, which the count of room needs.
-    Short(usize),
+    /// Memory is short for the copy the count of room takes, or for the seal where that needs
+    /// more: this many MiB are needed ([`short_need_mib`]).
+    Short(u32),
 }
 
 /// How a `Close` ended.

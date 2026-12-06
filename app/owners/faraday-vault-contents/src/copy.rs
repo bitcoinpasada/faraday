@@ -65,7 +65,9 @@ impl Cannot {
             Refused::Holds => Cannot::HoldsKey,
             Refused::Full => Cannot::Full,
             Refused::Unwritable => Cannot::Unwritable,
-            Refused::Short(len) => Cannot::Short(crate::editing::short_need_mib(store, to, len)),
+            Refused::Short(len) => {
+                Cannot::Short(faraday_kernel::vaults::short_need_mib(store, to, len))
+            }
             _ => return None,
         })
     }
