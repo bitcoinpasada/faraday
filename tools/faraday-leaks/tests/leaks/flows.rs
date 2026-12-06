@@ -391,7 +391,8 @@ fn contents(is: impl Fn(&Contents) -> bool) -> impl Fn(&faraday_device_product::
     move |p| matches!(p, faraday_device_product::Press::Vaults(faraday_vaults::Press::Contents(c)) if is(c))
 }
 
-/// The test vault opened from Vaults, unlocked by its passphrase and loaded, its contents on screen.
+/// The test vault opened from Vaults and unlocked by its passphrase, nothing loaded, its contents on
+/// screen.
 fn unlocked(run: &mut Run) {
     use faraday_device_product::Press as P;
     run.touch_where(|p| {
@@ -419,14 +420,8 @@ fn unlocked(run: &mut Run) {
             ))
         )
     });
-    for n in 0..64 {
-        if run.draws_where(contents(|c| matches!(c, Contents::LoadTick(i) if *i == n))) {
-            run.touch_where(contents(|c| matches!(c, Contents::LoadTick(i) if *i == n)));
-        }
-    }
-    if run.draws_where(contents(|c| matches!(c, Contents::LoadTicked))) {
-        run.touch_where(contents(|c| matches!(c, Contents::LoadTicked)));
-    }
+    // Nothing in the vault is loaded into the session: the load sheet is answered Not now, at
+    // any display size (unticking each row reached only the rows the sheet showed unscrolled).
     if run.draws_where(contents(|c| matches!(c, Contents::LoadNotNow))) {
         run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
     }
