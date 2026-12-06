@@ -368,6 +368,17 @@ impl Work {
         self.spend.psbt == *input
     }
 
+    /// The keys this device has signed with that are not still to sign: the ones the Sign card
+    /// and the Sign step's summary name as signed.
+    pub(crate) fn signed_keys(&self) -> Vec<Fingerprint> {
+        self.spend
+            .signed_here
+            .iter()
+            .filter(|f| !self.to_sign.contains(f))
+            .copied()
+            .collect()
+    }
+
     /// Whether the key `fp` signs here: the spend is not complete and no warning stops Sign, the
     /// key is one the spend uses with inputs it can sign, none of the keys the spend uses owes its
     /// backup (`waiting`), and the key has not signed here.

@@ -701,3 +701,53 @@ fn the_sign_card_names_the_keys_that_sign_here_or_says_none_does() {
         "and draws no Sign button"
     );
 }
+
+/// Invariant: A key that signed here but is still to sign (the file does not carry its signature on every open input) is offered "Sign with" again, and the card does not name it under "Signed with".
+/// Regression: The card built "Signed with" from every key ever signed here, hid the Sign button, and showed a key as signed that the file does not carry on every open input.
+/// Owner: app
+#[test]
+fn a_key_still_to_sign_after_signing_here_is_offered_sign_again() {
+    let (unsigned_bytes, _) = spend().expect("the Savings spend");
+    let tv = TestView::demo()
+        .with_key(test_seeds()[1])
+        .with_loaded_wallet(kits()[0].clone());
+    let cx = tv.ctx();
+    let fp = cx.view.session.keys().key_refs(cx.compute)[0].fingerprint;
+    let mut s = reviewed(&tv, unsigned_bytes.clone());
+    assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
+    let ticket = s.pending.as_ref().expect("a signing out").ticket;
+    // The answer says the key signed, but the file it brings back carries none of its signatures.
+    let _ = s.own(
+        Own::Signed {
+            ticket,
+            done: Ok(Signed {
+                psbt: Bytes::new(unsigned_bytes),
+                round: None,
+                signing: SignResult {
+                    signed_inputs: vec![InputSignature {
+                        index: 0,
+                        fingerprint: fp,
+                        kind: SigKind::Ecdsa,
+                        sig_bytes: Vec::new(),
+                        verified: true,
+                        deterministic_ok: true,
+                        musig: None,
+                    }],
+                    nonces_shared: 0,
+                    nonces_written: Vec::new(),
+                    complete: false,
+                },
+            }),
+        },
+        &cx,
+    );
+    assert!(StepFlow::open(&mut s, Step::Sign));
+    let signed = Text::fill(EN.step_signed_keys, &[&fp.to_string()]);
+    assert!(
+        !drawn_lines(&s, &tv).contains(&("good", signed.as_str().to_string())),
+        "a key still to sign is not named as signed"
+    );
+    let with = Text::fill(EN.step_sign_with_keys, &[&fp.to_string()]);
+    assert!(button_labels(&s, &tv).contains(&with.as_str().to_string()));
+    assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
+}

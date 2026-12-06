@@ -123,10 +123,11 @@ fn summary(s: &'static Strings, w: &Work, step: Step) -> Text {
             ],
         ),
         Step::Sign => {
-            if w.spend.signed_here.is_empty() {
+            let signed = w.signed_keys();
+            if signed.is_empty() {
                 Text::of(s.step_summary_not_signed)
             } else {
-                let fps: Vec<String> = w.spend.signed_here.iter().map(|f| f.to_string()).collect();
+                let fps: Vec<String> = signed.iter().map(|f| f.to_string()).collect();
                 Text::fill(s.step_summary_signed_keys, &[&fps.join(", ")])
             }
         }
@@ -156,19 +157,17 @@ impl Spend {
         }
     }
 
-    /// The Sign card, as `main`'s `step_sign`: the keys that signed here, or the keys of this
-    /// session still to sign on its button, or why none signs here.
+    /// The Sign card, as `main`'s `step_sign`: the keys that signed here and are no longer to
+    /// sign, or the keys of this session still to sign on its button, or why none signs here.
     fn sign_blocks<'s>(&self, s: &'static Strings, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
         let names = |fps: &[Fingerprint]| {
             let fps: Vec<Text> = fps.iter().map(|f| fp_text(f.0)).collect();
             Text::joined(&fps, ", ")
         };
-        if !w.spend.signed_here.is_empty() {
+        let signed = w.signed_keys();
+        if !signed.is_empty() {
             return vec![Block::Good(CautionModel {
-                text: Shown::made(Text::fill(
-                    s.step_signed_keys,
-                    &[&names(&w.spend.signed_here)],
-                )),
+                text: Shown::made(Text::fill(s.step_signed_keys, &[&names(&signed)])),
                 size: CautionSize::Body,
             })];
         }
