@@ -4138,7 +4138,8 @@ fn at_codex_entry(size: (u16, u16, u16)) -> Run {
     let mut run = key_typed_on(Run::start_at(size.0, size.1, size.2), ORDINARY);
     open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
     run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Start(1))))
+        matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Start(i)))
+            if *i == faraday_keygen::Start::Make(faraday_forms::Form::Codex32).index())
     }));
     run.rest();
     sheet_step(&mut run, Sheet::Next);

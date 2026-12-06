@@ -4,7 +4,7 @@ use faraday_app_test::{TestView, seen};
 use faraday_forms::Form;
 use faraday_kernel::{AtLock, Carried, Ctx, Feature, FlowMsg, Gate};
 use faraday_key_making::{Press as Making, Way};
-use faraday_keygen::{Own, Press as KeyPress, STARTS};
+use faraday_keygen::{Own, Press as KeyPress, Start};
 use faraday_text::secret::SecretText;
 
 use crate::{Device, Msg, Out, State};
@@ -31,7 +31,9 @@ fn new_key_made(state: &mut State, cx: &Ctx<'_>) {
     let making = |p| own(Own::Press(KeyPress::Making(p)));
     let _ = settle(
         state,
-        own(Own::Press(KeyPress::Start(STARTS[0].index()))),
+        own(Own::Press(KeyPress::Start(
+            Start::Make(Form::Words).index(),
+        ))),
         cx,
     );
     let _ = settle(state, making(Making::Words(12)), cx);

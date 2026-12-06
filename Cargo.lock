@@ -1278,6 +1278,7 @@ dependencies = [
  "faraday-devices",
  "faraday-files-area",
  "faraday-fixture-adapters",
+ "faraday-forms",
  "faraday-home",
  "faraday-kernel",
  "faraday-key-making",

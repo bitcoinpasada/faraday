@@ -6,7 +6,7 @@ use faraday_kernel::{
     AtLock, Carried, Ctx, Ending, Feature, FlowMsg, Gate, Notice, Route, ScanFor,
 };
 use faraday_key_making::{Press as Making, Way};
-use faraday_keygen::{Own, Press as KeyPress, STARTS, Step};
+use faraday_keygen::{Own, Press as KeyPress, Start, Step};
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
@@ -43,7 +43,9 @@ fn a_message_reaches_new_key_and_a_lock_wipes_it() {
     let own = |own| Msg::KeyGen(FlowMsg::Own(own));
     let _ = Keys::update(
         &mut state,
-        own(Own::Press(KeyPress::Start(STARTS[0].index()))),
+        own(Own::Press(KeyPress::Start(
+            Start::Make(Form::Words).index(),
+        ))),
         &cx,
     );
     assert_eq!(state.keygen.inner().at_step(), Step::Length);
@@ -121,7 +123,7 @@ fn a_message_reaches_the_codex32_worksheet_and_a_lock_wipes_it() {
     assert!(!state.codex_shares.open());
     // The choice on New key's Start card, as the person presses it, and what it sends on.
     let mut waiting = vec![Msg::KeyGen(FlowMsg::Own(Own::Press(KeyPress::Start(
-        STARTS[1].index(),
+        Start::Make(Form::Codex32).index(),
     ))))];
     while let Some(msg) = waiting.pop() {
         waiting.extend(seen(Keys::update(&mut state, msg, &cx)).thens);
@@ -353,7 +355,9 @@ fn new_key_made(state: &mut State, cx: &Ctx<'_>) {
     let making = |p| own(Own::Press(KeyPress::Making(p)));
     let _ = settle(
         state,
-        own(Own::Press(KeyPress::Start(STARTS[0].index()))),
+        own(Own::Press(KeyPress::Start(
+            Start::Make(Form::Words).index(),
+        ))),
         cx,
     );
     let _ = settle(state, making(Making::Words(12)), cx);

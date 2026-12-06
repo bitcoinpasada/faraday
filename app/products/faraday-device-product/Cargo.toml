@@ -34,6 +34,7 @@ faraday-messages = { path = "../../features/faraday-messages" }
 faraday-seed-checks = { path = "../../features/faraday-seed-checks" }
 faraday-lightning = { path = "../../features/faraday-lightning" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
+faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-signing-area = { path = "../../composites/faraday-signing-area" }
 faraday-create = { path = "../../features/faraday-create" }
 faraday-addresses = { path = "../../features/faraday-addresses" }

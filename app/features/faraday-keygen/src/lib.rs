@@ -24,7 +24,7 @@ use faraday_port::values::Anchor;
 
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
-pub use start::{STARTS, Start};
+pub use start::Start;
 pub use state::{KeyGen, State};
 pub use steps::{Answer, MADE, Step};
 pub use update::Refusal;

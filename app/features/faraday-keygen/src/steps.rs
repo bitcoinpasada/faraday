@@ -39,7 +39,7 @@ pub const MADE: [Step; 7] = [
 /// fingerprint.
 #[derive(Public)]
 pub enum Answer {
-    /// The Start card's choice, by its place in `STARTS`.
+    /// The Start card's choice, by its press number (`Start::index`).
     Start(u8),
     /// The words the key has.
     Length(u8),
