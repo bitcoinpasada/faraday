@@ -147,6 +147,67 @@ pub fn shape(policy: &WalletPolicy, s: &Strings) -> Text {
     }
 }
 
+/// A wallet's shape in a few words, its script with it: "2 of 3 · native SegWit multisig",
+/// "Single key · Taproot" (`main`'s `Session::shape`).
+#[must_use]
+pub fn kind_line(policy: &WalletPolicy, s: &Strings) -> Text {
+    use faraday_bip::keys::ScriptType;
+    use faraday_bip::policy::{Template, Wrapper};
+    let script = |t: ScriptType| match t {
+        ScriptType::Legacy => s.wallet_legacy,
+        ScriptType::NestedSegwit => s.wallet_nested_segwit,
+        ScriptType::NativeSegwit => s.wallet_native_segwit,
+        ScriptType::Taproot => s.wallet_taproot,
+    };
+    let n = |k: usize| Text::num(k as u64);
+    let keys = policy.keys().len();
+    if policy.silent().is_some() {
+        return Text::of(s.wallet_1_key_silent);
+    }
+    if let Some((m, k)) = policy.tapscript_quorum() {
+        return Text::fill(s.wallet_of_taproot_multisig, &[&n(m), &n(k)]);
+    }
+    match policy.template() {
+        Template::Single { script: t } => Text::fill(s.wallet_single_key, &[script(t)]),
+        Template::Multi { wrapper, .. } => {
+            let (m, k) = quorum(policy);
+            let template = match wrapper {
+                Wrapper::Sh => s.wallet_of_legacy_multisig,
+                Wrapper::ShWsh => s.wallet_of_nested_segwit,
+                Wrapper::Wsh => s.wallet_of_native_segwit,
+            };
+            Text::fill(template, &[&n(m), &n(k)])
+        }
+        Template::Miniscript { .. } => Text::fill(s.wallet_keys_miniscript, &[&n(keys)]),
+        Template::Tree => Text::fill(s.wallet_keys_taproot, &[&n(keys)]),
+        Template::MuSig => Text::fill(s.wallet_of_musig2, &[&n(keys), &n(keys)]),
+        Template::Silent => Text::of(s.wallet_1_key_silent),
+    }
+}
+
+/// A wallet's descriptor as its summary row says it (`docs/DESIGN.md` §4.5): its shape, its keys'
+/// fingerprints, and " · #" and the checksum where the wallet did not come from a record.
+#[must_use]
+pub fn descriptor_summary(w: &WalletView, s: &Strings) -> Text {
+    let fps: Vec<String> = w
+        .policy
+        .keys()
+        .iter()
+        .filter_map(|k| k.fingerprint())
+        .map(|fp| faraday_keys::identity::fp_text(fp).as_str().to_owned())
+        .collect();
+    let mut line = kind_line(&w.policy, s).as_str().to_owned();
+    if !fps.is_empty() {
+        line.push_str(" · ");
+        line.push_str(&fps.join(", "));
+    }
+    if !matches!(w.source, WalletSource::Vault(_)) {
+        line.push_str(" · #");
+        line.push_str(w.policy.checksum());
+    }
+    Text::of(&line)
+}
+
 /// Where a wallet came from, as `present` words it: `main`'s `source` text and `Origin` in one.
 #[derive(Public, PartialEq, Eq)]
 pub enum WalletSource {

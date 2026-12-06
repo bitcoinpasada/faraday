@@ -2,7 +2,6 @@
 # writes in place, and the app's colours written in place. A count
 # only falls; tools/lint-tokens.sh --write lowers it.
 app/features/faraday-devices/src/present.rs 1
-app/features/faraday-scan/src/page.rs 4
 app/features/faraday-vanity/src/present.rs 1
 app/features/faraday-zeroing/src/present.rs 2
 kit/faraday-atoms/src/frost.rs 2

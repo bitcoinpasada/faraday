@@ -194,6 +194,9 @@ impl MakeWallet {
                 (self.at != Step::Check || self.draft.moving.is_none() || !self.draft.built())
                     .then_some(Refusal::NotOffered)
             }
+            Press::Descriptor => {
+                (self.at != Step::Check || !self.draft.built()).then_some(Refusal::NotOffered)
+            }
             Press::Decline => self.confirm.is_none().then_some(Refusal::NotOffered),
         }
     }
@@ -277,6 +280,18 @@ impl MakeWallet {
             Press::MoveMoney => {
                 if let Some(from) = self.draft.moving {
                     return FlowFx::<MakeWallet>::none().out(Out::MoveMoney { from });
+                }
+            }
+            Press::Descriptor => {
+                if let Some(w) = self
+                    .draft
+                    .made
+                    .as_ref()
+                    .and_then(|made| cx.view.session.wallet(made.wallet))
+                {
+                    let text = w.policy.to_descriptor_checksummed();
+                    return FlowFx::<MakeWallet>::none()
+                        .out(Out::Code(faraday_kernel::CodeOf::Descriptor(w.id), text));
                 }
             }
             Press::Decline => self.confirm = None,

@@ -138,6 +138,9 @@ pub enum CodeOf {
     PublicKey,
     /// An extended public key, as printed.
     ExtendedKey,
+    /// A wallet's descriptor with its checksum: the sheet is titled with the wallet's name, shows
+    /// the text whole under the code and offers the formats a wallet reads it in.
+    Descriptor(WalletId),
 }
 
 /// A feature's ask to show a secret; the device composite routes it to devices, and back

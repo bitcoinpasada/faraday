@@ -682,6 +682,12 @@ impl MakeWallet {
                 value: Shown::made(Text::of(w.name.as_str())),
                 mono: false,
             });
+            // The descriptor as its summary row, which opens the wallet's code (DESIGN §4.5).
+            blocks.push(Block::Summary {
+                label: Shown::plain(s.descriptor_row_descriptor),
+                value: Shown::made(faraday_kernel::session::descriptor_summary(w, s)),
+                offered: self.gate(view, Press::Descriptor),
+            });
         }
         let path = match &made.paths {
             Paths::Empty => None,

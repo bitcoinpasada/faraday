@@ -74,6 +74,8 @@ pub enum Out {
         /// The wallet whose money is moved.
         from: WalletId,
     },
+    /// A public value to show as a code on the QR sheet: what it is, and its text.
+    Code(faraday_kernel::CodeOf, faraday_text::Text),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -130,6 +132,8 @@ pub enum Press {
     TakeBack,
     /// Check's Move the money: Spend from a backup, over the old wallet.
     MoveMoney,
+    /// Check's descriptor row: the wallet's code, its descriptor whole under it.
+    Descriptor,
     /// The confirm sheet's Cancel.
     Decline,
 }

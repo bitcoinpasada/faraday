@@ -35,17 +35,22 @@ pub struct QrShow {
 impl QrShow {
     /// A public value a page offers as a code (`docs/QR.md` §7.1): one plain code of the text as
     /// the page prints it, with no choice of format, and an address shown whole under it in groups
-    /// of four, to read against the code.
+    /// of four, to read against the code. A wallet's descriptor is shown whole under its code and
+    /// offers the formats a wallet reads it in (§1, Sending).
     #[must_use]
     pub fn public(of: CodeOf, text: Text) -> QrShow {
-        let whole = (of == CodeOf::Address).then(|| faraday_organisms::grouped(text.as_str()));
+        let (whole, one_code) = match of {
+            CodeOf::Address => (Some(faraday_organisms::grouped(text.as_str())), true),
+            CodeOf::Descriptor(_) => (Some(text.clone()), false),
+            CodeOf::PublicKey | CodeOf::ExtendedKey => (None, true),
+        };
         QrShow {
             title: Title::Of(of),
             source: Source::Text(text),
             secret: false,
             caution: None,
             whole,
-            one_code: true,
+            one_code,
         }
     }
 }

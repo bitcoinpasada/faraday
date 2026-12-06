@@ -1261,3 +1261,49 @@ fn the_slots_a_wallets_key_file_fills_are_those_the_outcomes_record() {
     );
     assert_eq!(slots, 38, "the slot lines the outcomes record");
 }
+
+/// Invariant: Check's descriptor row sums the made wallet up (its shape, its keys' fingerprints and its checksum) and, once the wallet is made, sends up that wallet's code: its id and its descriptor whole with its checksum; before the wallet is made it is not offered.
+/// Regression: The row opens a code of another wallet, or of the descriptor without its checksum, so the online wallet reads another text from the one checked here; or it is offered before any wallet exists.
+/// Owner: app
+#[test]
+fn checks_descriptor_row_opens_the_made_wallets_code() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    assert!(matches!(
+        refused(&MakeWallet::new(), &c, Press::Descriptor),
+        Some(Refusal::NotOffered)
+    ));
+    let mut f = made_two(&tv, &s);
+    let mine = Session::of(&[0, 1]).with_wallets(vec![s.wallet(0, NewKind::Multi, &[0, 1], 2, 0)]);
+    let c = cx(&tv, &mine);
+    let want = mine.wallets[0].policy.to_descriptor_checksummed();
+    let sum = mine.wallets[0].policy.checksum().to_owned();
+    faraday_app_test::with_show(|show| {
+        let rows: Vec<String> = f
+            .card(&c.view, show)
+            .0
+            .iter()
+            .filter_map(|b| match b {
+                Block::Summary { value, .. } => Some(value.as_str().to_owned()),
+                _ => None,
+            })
+            .collect();
+        let [row] = rows.as_slice() else {
+            panic!("one descriptor row: {rows:?}")
+        };
+        assert!(row.starts_with("2 of 2 · "), "{row}");
+        let fp = faraday_keys::identity::fp_text(s.fp(0));
+        assert!(row.contains(fp.as_str()), "{row}");
+        assert!(row.ends_with(&format!(" · #{sum}")), "{row}");
+    });
+    let fx = press(&mut f, &c, Press::Descriptor);
+    assert!(
+        matches!(
+            fx.outs.as_slice(),
+            [Out::Code(faraday_kernel::CodeOf::Descriptor(id), text)]
+                if *id == WalletId::minted(0) && text.as_str() == want.as_str()
+        ),
+        "the made wallet's descriptor"
+    );
+    assert!(want.as_str().ends_with(&format!("#{sum}")));
+}

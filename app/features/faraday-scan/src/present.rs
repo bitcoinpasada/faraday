@@ -123,11 +123,16 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
     QrSheet {
         title: match q.title() {
             Title::Made(t) => t.clone(),
-            Title::Of(of) => Text::of(match of {
-                CodeOf::Address => EN.explore_address,
-                CodeOf::PublicKey => EN.explore_public_key,
-                CodeOf::ExtendedKey => EN.explore_extended_key,
-            }),
+            Title::Of(of) => match of {
+                CodeOf::Address => Text::of(EN.explore_address),
+                CodeOf::PublicKey => Text::of(EN.explore_public_key),
+                CodeOf::ExtendedKey => Text::of(EN.explore_extended_key),
+                // "Savings · wallet descriptor": the wallet's name while the session holds it.
+                CodeOf::Descriptor(id) => view.session.wallet(*id).map_or_else(
+                    || Text::of(EN.descriptor_row_descriptor),
+                    |w| Text::fill(EN.code_view_wallet_descriptor, &[w.name.as_str()]),
+                ),
+            },
         },
         subtitle,
         caution: q.caution(),

@@ -20,7 +20,7 @@ use faraday_molecules::time_zone::TimeZoneModel;
 use faraday_molecules::words::WordGridModel;
 use faraday_molecules::{flow_text, row, status};
 use faraday_tokens::dims::{
-    BODY_M, BODY_S, FIELD_GAP, FIELD_PAD, GAP, GAP_SMALL, VIEWFINDER_RATIO,
+    BODY_M, BODY_S, FIELD_GAP, FIELD_PAD, GAP, GAP_SMALL, ROW_CHEVRON_ROOM, TOUCH, VIEWFINDER_RATIO,
 };
 use faraday_tokens::palette::Role;
 use faraday_tokens::type_roles::sheet_head;
@@ -63,6 +63,17 @@ pub enum Block<'s, A> {
         value: Shown<'s>,
         /// Whether mono.
         mono: bool,
+    },
+    /// A summary row that opens what it sums up: its label above, its value in the mono face and
+    /// wrapped, never cut, a chevron at its end; the whole row takes the press and is a touch
+    /// target tall at least (`docs/DESIGN.md` §4.5, the descriptor's row).
+    Summary {
+        /// What the value is, in the muted tone.
+        label: Shown<'s>,
+        /// The summary itself.
+        value: Shown<'s>,
+        /// What a press on the row does.
+        offered: Offered<A>,
     },
     /// List items: icon, headline, line, tags, chevron, press.
     Rows(Vec<RowModel<'s, A>>),
@@ -147,6 +158,35 @@ fn fact<A: Pressed>(
     })
 }
 
+/// A summary row (`Block::Summary`): the fact's label and mono value, the value's lines leaving
+/// the chevron its room; where the row takes a press it is a touch target tall at least, its text
+/// in its middle, the press over the whole row. A rule closes it, as under a fact.
+fn summary<A: Pressed>(
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+    (label, value, offered): (&Shown<'_>, &Shown<'_>, &Offered<A>),
+) -> f32 {
+    ui.showing(label, |ui| {
+        ui.showing(value, |ui| {
+            ui.offered(offered, |ui, press, _| {
+                let head = ui.line_as(BODY_S);
+                let laid = ui.wrapped_as(BODY_M.mono(), value.as_str(), w - ROW_CHEVRON_ROOM);
+                let natural = head + GAP_SMALL + laid.h;
+                let pad = ((TOUCH - natural) / 2.0).max(0.0);
+                let band = natural + 2.0 * pad;
+                if let Some(a) = press {
+                    ui.press_box(x, y, w, band, a);
+                    ui.row_chevron(x + w, y, band, Role::OnSurfaceVariant);
+                }
+                ui.text_as(x, y + pad, BODY_S, Role::OnSurfaceVariant, label.as_str());
+                ui.draw_wrapped((x, y + pad + head + GAP_SMALL), Role::OnSurface, &laid);
+                ui.rule(x, y + band + GAP_SMALL, w, Role::OutlineVariant);
+                band + GAP_SMALL
+            })
+        })
+    })
+}
+
 /// Draws one block from (x, y), `w` wide. Returns the height it took.
 fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32 {
     let (x, y, w) = at;
@@ -162,6 +202,11 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         }),
         Block::Para(m) => flow_text::draw(m, ui, at),
         Block::Fact { label, value, mono } => fact(ui, at, (label, value, *mono)),
+        Block::Summary {
+            label,
+            value,
+            offered,
+        } => summary(ui, at, (label, value, offered)),
         Block::Rows(rows) => {
             let mut cy = y;
             for r in rows {
@@ -274,6 +319,62 @@ mod tests {
             let one = draw(&Content(vec![]), ui, (0.0, 0.0, 300.0));
             assert!(both > 40.0 && one == 0.0, "{both}");
         });
+    }
+
+    /// Invariant: A summary row that opens takes one press over its whole row, a touch target tall at least, and draws its value whole over as many lines as the width needs; one that opens nothing takes no press.
+    /// Regression: The row is only as tall as its text, its press covers the label alone, or a descriptor's summary of many keys is cut to a line or two as a list item's supporting text is.
+    /// Owner: kit
+    #[test]
+    fn a_summary_row_opens_from_its_whole_row_and_shows_its_value_whole() {
+        const SUM: &str = "3 of 5 · native SegWit multisig · 73c5da0a, d90c6a4f, b4e3f7c1, \
+                           0f056943, 9a2b7c11 · #m4v7y0zq";
+        let drawn = |value: &'static str, offered: Offered<P>| {
+            let mut c = canvas(160);
+            let mut store = faraday_atoms::MotionStore::new();
+            let pointer = at_rest(None);
+            let mut ui: Ui<'_, P> = Ui::new(
+                &mut c,
+                faraday_atoms::Theme::default(),
+                1.0,
+                &mut store,
+                &pointer,
+                true,
+            );
+            let m = Content(vec![Block::Summary {
+                label: Shown::plain("Descriptor"),
+                value: Shown::plain(value),
+                offered,
+            }]);
+            let h = draw(&m, &mut ui, (16.0, 16.0, 200.0));
+            let (touch, hits) = (ui.touch, ui.finish().hits);
+            let lines: Vec<String> = c
+                .ink()
+                .iter()
+                .filter_map(|i| match &i.kind {
+                    InkKind::Text { text, .. } if text != "Descriptor" => {
+                        Some(text.as_str().to_owned())
+                    }
+                    _ => None,
+                })
+                .collect();
+            (h, touch, hits, lines)
+        };
+        let (h, touch, hits, lines) = drawn(SUM, Offered::Yes(P(1)));
+        assert_eq!(hits.len(), 1);
+        let r = hits[0].rect;
+        assert!(r.h as f32 >= touch, "{r:?} under {touch}");
+        assert!(h + 1.0 >= r.h as f32 && r.y <= 16, "{h} {r:?}");
+        assert!(lines.len() > 2, "{lines:?}");
+        assert_eq!(lines.join(" "), SUM);
+        // A summary of one line is still a touch target tall.
+        let (_, _, short, _) = drawn("Single key · Taproot", Offered::Yes(P(1)));
+        assert!(
+            short.len() == 1 && short[0].rect.h as f32 >= touch,
+            "{} hits",
+            short.len()
+        );
+        let (_, _, none, _) = drawn(SUM, Offered::No);
+        assert!(none.is_empty());
     }
 
     fn field(error: Option<&'static str>, offered: Offered<P>) -> Block<'static, P> {

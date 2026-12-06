@@ -95,6 +95,8 @@ fn code_text(state: &State, view: &View<'_>, coin: u32, of: CodeOf) -> Option<Te
             CodeOf::Address => &r.address,
             CodeOf::PublicKey => &r.public_key,
             CodeOf::ExtendedKey => &r.xpub,
+            // Explore offers no wallet's descriptor.
+            CodeOf::Descriptor(_) => return None,
         }
         .clone(),
     )

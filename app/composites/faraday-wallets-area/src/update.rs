@@ -549,6 +549,8 @@ pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
         C::MoveMoney { from } => Route::To(Msg::SpendBackup(faraday_kernel::FlowMsg::Own(
             faraday_spend_backup::Own::Begin { from },
         ))),
+        // The descriptor row's code: the QR sheet opens over the flow.
+        C::Code(of, text) => Route::Up(Out::Code(of, text)),
     }
 }
 
