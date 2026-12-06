@@ -9,7 +9,8 @@ use faraday_atoms::{Offered, Pressed, Shape, Shown, Ui};
 use faraday_tokens::dims::{
     BODY_S, BUTTON_H, CHART_BAND, CHART_BUTTON, CHART_DASHES, CHART_LANE, CHART_NODE_GAP,
     CHART_NODE_MAX, CHART_NODE_MIN, CHART_NODE_PAD, CHART_STROKE, CHART_STROKE_BOLD, FIELD_H,
-    FIELD_PAD, GAP, GAP_SMALL, LABEL_L, LABEL_M, PAD, RADIUS, ROW_CHEVRON_ROOM, TITLE_M, TOUCH,
+    FIELD_PAD, GAP, GAP_SMALL, ICON_GLYPH_BUTTON, LABEL_L, LABEL_M, PAD, RADIUS, ROW_CHEVRON_ROOM,
+    TITLE_M, TOUCH,
 };
 use faraday_tokens::palette::{KEY_LINES, Paint, Role};
 use faraday_tokens::type_roles::TypeRole;
@@ -83,11 +84,24 @@ pub struct NodeModel<'s, A> {
     pub lines: Vec<LineModel<'s, A>>,
     /// The button, if any.
     pub button: Option<(Shown<'s>, Look, Offered<A>)>,
-    /// What a press on the node opens; a node that opens something ends in a chevron.
+    /// What a press on the node opens; a node that opens something ends in a chevron. A node has
+    /// a `press` or a `tick`, never both.
     pub press: Option<Offered<A>>,
+    /// A tick box at the title's start, the sign of the node's choice: whether it is ticked, and
+    /// what a press on the node sends. A choice, so it has no chevron.
+    pub tick: Option<(bool, Offered<A>)>,
 }
 
 impl<A: Pressed> NodeModel<'_, A> {
+    /// The room the tick box takes at the title's start.
+    fn tick_room(&self) -> f32 {
+        if self.tick.is_some() {
+            ICON_GLYPH_BUTTON + GAP
+        } else {
+            0.0
+        }
+    }
+
     /// The room the chevron takes from the title's line.
     fn chevron_room(&self) -> f32 {
         if self.press.is_some() {
@@ -103,7 +117,10 @@ impl<A: Pressed> NodeModel<'_, A> {
             .tag
             .as_ref()
             .map_or(0.0, |(t, _)| ui.measure_as(BODY_S, t.as_str()) + GAP);
-        let title = ui.measure_as(LABEL_L, self.title.as_str()) + tag + self.chevron_room();
+        let title = ui.measure_as(LABEL_L, self.title.as_str())
+            + tag
+            + self.chevron_room()
+            + self.tick_room();
         let lines = self
             .lines
             .iter()
@@ -118,7 +135,7 @@ impl<A: Pressed> NodeModel<'_, A> {
     /// Whether its tag goes under its title, the two not fitting side by side at width `w`.
     fn tag_under(&self, ui: &Ui<'_, A>, w: f32) -> bool {
         self.tag.as_ref().is_some_and(|(t, _)| {
-            let inner = w - 2.0 * CHART_NODE_PAD - self.chevron_room();
+            let inner = w - 2.0 * CHART_NODE_PAD - self.chevron_room() - self.tick_room();
             ui.measure_as(LABEL_L, self.title.as_str()) + GAP + ui.measure_as(BODY_S, t.as_str())
                 > inner
         })
@@ -169,6 +186,17 @@ impl<A: Pressed> NodeModel<'_, A> {
         if let Some(a) = taken(&self.press) {
             ui.press(Shape::new(x, y, w, h, RADIUS), Role::OnSurface.paint(), a);
         }
+        // A tick's press is the whole node's, the box its sign.
+        if let Some((on, offered)) = &self.tick {
+            let lh = ui.line_as(LABEL_L);
+            let (bx, by) = (x + pad, cy + (lh - ICON_GLYPH_BUTTON) / 2.0);
+            ui.offered(offered, |ui, press, dimmed| {
+                if let Some(a) = press {
+                    ui.press(Shape::new(x, y, w, h, RADIUS), Role::OnSurface.paint(), a);
+                }
+                ui.checkbox(bx, by, *on, !dimmed);
+            });
+        }
         ui.showing(&self.title, |ui| {
             let lh = ui.line_as(LABEL_L);
             if self.press.is_some() {
@@ -176,9 +204,14 @@ impl<A: Pressed> NodeModel<'_, A> {
             }
             // A one-line slot: fitted down toward Standard before it is cut (`docs/TEXT-SIZE.md`
             // §3).
-            let room = inner - tag_w - self.chevron_room();
+            let room = inner - tag_w - self.chevron_room() - self.tick_room();
             let title = self.title.as_str();
-            ui.text_fit_as((x + pad, cy, lh, room), LABEL_L, Role::OnSurface, title);
+            ui.text_fit_as(
+                (x + pad + self.tick_room(), cy, lh, room),
+                LABEL_L,
+                Role::OnSurface,
+                title,
+            );
         });
         cy += ui.line_as(LABEL_L);
         if let Some((t, c)) = self.tag.as_ref().filter(|_| under) {
@@ -846,6 +879,7 @@ mod tests {
             lines: vec![LineModel::body(Shown::plain("1a2b3c4d"), Role::OnSurface)],
             button: None,
             press: press.map(|n| Offered::Yes(P(n))),
+            tick: None,
         }
     }
 
@@ -943,6 +977,44 @@ mod tests {
         assert_eq!(n(&m), 1);
         m.rows[1][0].press = None;
         assert_eq!(n(&m), 0);
+    }
+
+    /// Invariant: a node that chooses draws a tick box of its own, a hit that sends the tick's press and is the whole node, and no chevron; a node that opens still ends in a chevron.
+    /// Regression: a key's tick drawn as a door (a chevron, the whole node a press), so a choice looked like it opens a page.
+    /// Owner: kit
+    #[test]
+    fn a_tick_is_a_box_and_a_press_is_a_chevron() {
+        let drawn = |m: &ChartModel<'_, P>| {
+            let mut c = canvas(160);
+            c.record_ink(true);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                draw(m, ui, (0.0, 0.0, 480.0));
+            });
+            let chevrons = c
+                .ink()
+                .iter()
+                .filter(|i| {
+                    matches!(
+                        i.kind,
+                        faraday_draw::canvas::InkKind::Icon(faraday_atoms::Icon::ChevronRight)
+                    )
+                })
+                .count();
+            (out.hits, chevrons)
+        };
+        let mut m = chart(1);
+        let (hits, chevrons) = drawn(&m);
+        assert_eq!((hits.len(), chevrons), (1, 1));
+        m.rows[1][0].press = None;
+        m.rows[1][0].tick = Some((false, Offered::Yes(P(9))));
+        let (hits, chevrons) = drawn(&m);
+        assert_eq!(chevrons, 0);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].press.0, 9);
+        assert!(
+            hits[0].rect.w > hits[0].rect.h,
+            "the whole node is the target"
+        );
     }
 
     fn card(typing: bool, short: bool) -> WalletCardModel<'static, P> {
