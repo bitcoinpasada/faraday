@@ -1126,8 +1126,6 @@ macro_rules! words_common {
     set_time_set: "Set",
     /// Text in `set_time_compact`.
     set_time_keep_button: "Keep this time",
-    /// Text in `set_time_compact`.
-    set_time_back: "Back",
     // ----- secrets (faraday-core/src/secrets.rs) -----
     /// Text in `offer_seed`.
     secrets_words: "Words",

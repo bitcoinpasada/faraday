@@ -1,10 +1,12 @@
 //! The root's model for one frame (04 §4).
 
 use faraday_kernel::{Line, Show};
+use faraday_organisms::nav::BackLink;
 use faraday_organisms::snackbar::SnackbarModel;
 use faraday_organisms::{Pressed, Shown, Ui};
 use faraday_port::values::Anchor;
 use faraday_templates::screen::{FrameModel, Refusal};
+use faraday_text::Text;
 
 /// The root's model for one frame.
 pub struct ScreenModel<'s, B, O, R: Pressed> {
@@ -38,6 +40,22 @@ pub fn refused_line(show: &Show<'_>) -> Option<Refusal> {
             line: words,
         }
     })
+}
+
+/// A page's way back as the top app bar draws it (DESIGN §4.1): where it lands by name, "Back to"
+/// the name, the same phrase as the chevron's tooltip, and its press. Every page and product
+/// words it here, so none writes the phrase itself.
+pub fn way_back<'s, A>(name: Shown<'s>, press: A, show: &Show<'_>) -> BackLink<'s, A> {
+    let phrase = Shown::made(Text::of(&faraday_strings::fill(
+        show.strings().bar_back_to,
+        &[name.as_str()],
+    )));
+    BackLink {
+        name,
+        tip: phrase.clone(),
+        phrase,
+        press,
+    }
 }
 
 /// A body or sheet enum draws the variant it holds, each page's presses lifted into the root's

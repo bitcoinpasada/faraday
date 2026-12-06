@@ -1249,7 +1249,8 @@ impl<R: Root> Runtime<R> {
     /// Input the last frame did not take is `Root::input`'s. Back and Escape go first to the top
     /// layer's way out, the close press its sheet, dialog or menu recorded (04 §12.6.5, V29): the
     /// layer closes and the page under it stays. A layer that is held (`Close::Held`) takes them
-    /// and does nothing; with no layer up they are the root's back.
+    /// and does nothing; with no layer up they press the page's way back where the frame drew one
+    /// (`Ui::back`), and are the root's back where it drew none.
     fn root_input(&mut self, input: &Input) {
         if matches!(input, Input::Back | Input::Key(Key::Escape)) {
             let close = self.frame.out.as_ref().and_then(|out| out.close.clone());
@@ -1265,8 +1266,15 @@ impl<R: Root> Runtime<R> {
                     }
                     return;
                 }
-                // Back and Escape become the root's back: a refusal kept goes with them.
+                // With no layer up, the page's own way back drawn in the top app bar takes them
+                // (DESIGN §4.1, the way back): the bar's chevron is the one press they make.
                 None => {
+                    let back = self.frame.out.as_ref().and_then(|out| out.back.clone());
+                    if let Some((press, _)) = back {
+                        self.pressed(press);
+                        return;
+                    }
+                    // Else Back and Escape become the root's back: a refusal kept goes with them.
                     if self.notes.clear_refused() {
                         self.frame.want();
                     }

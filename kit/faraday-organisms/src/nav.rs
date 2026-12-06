@@ -73,6 +73,18 @@ pub struct BackLink<'s, A> {
     pub press: A,
 }
 
+impl<'s, A> BackLink<'s, A> {
+    /// The same way back, its press lifted into the page's caller's.
+    pub fn map<B>(self, lift: impl FnOnce(A) -> B) -> BackLink<'s, B> {
+        BackLink {
+            name: self.name,
+            phrase: self.phrase,
+            tip: self.tip,
+            press: lift(self.press),
+        }
+    }
+}
+
 /// The title, the way back and the pills.
 pub struct TopBarModel<'s, A> {
     /// The back, if any.

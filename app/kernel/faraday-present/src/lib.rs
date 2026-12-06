@@ -34,7 +34,7 @@ pub use help::{
     busy, foot, line, offer, pass_model, pass_model_keyed, plain_hold, refused, text_size,
     window_by,
 };
-pub use screen::{Drawn, ScreenModel, draw, refused_line};
+pub use screen::{Drawn, ScreenModel, draw, refused_line, way_back};
 pub use session_press::{SearchPress, SessionPress};
 pub use stages::{Page, Present};
 

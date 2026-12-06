@@ -980,7 +980,7 @@ pub enum Style { Filled, Tonal, Outlined, Text, Elevated, Error }
 - Built: the guide sheet (`kit/faraday-organisms/src/guide.rs`, `draw_sheet`: the tabs, the page's pinned title, the Find field, the page, the contents or the How tab in a scrolled region, Contents and Done at the foot, held or in its box; the target section's place registered with `Ui::anchor`). Open: the pane's own look, Find's matching (the feature's).
 - Built: the How blocks (`kit/faraday-organisms/src/how.rs`, `how::draw`): blocks as list items, the cross-check, constructions with their tables, `PageLook`, all from a model of data; each part's height kept in the motion store, so a part out of view is not measured on the next frame at the same width and text size, and `how::draw_found` says where the target part begins.
 - Built: the step-flow template (`kit/faraday-templates/src/flow.rs`, `flow/compact.rs`): the chip and note, the heading and title, the card, the forward action (at the card's end; on the small panel in the pin bar, `FLOW_PIN_H`), Your choices with the lead row and the current row's tint (beside the card where the room holds the pair, else under it), a pick or the take-away in the pane's place, `under`, the foot (refusal, busy line held still under Reduce motion, Back and Cancel), the asking dialog over the page room, the raised card (outlined at High contrast alone), and on the small panel the page per step. Not built: Your choices as the bar's button and sheet on the small panel; a pick of the session pane organism's groups, and those groups in the step's card where the pair does not stand (§12.6.10); Back and Cancel in the top bar and the dialog over the whole window are the screen frame's to take over.
-- Built: the screen template (`kit/faraday-templates/src/screen.rs`, `screen/pills.rs`): the navigation bar, the rail or the sidebar beside the page, the top app bar, the keyboard (at the small panel's foot, over the wide page), the tooltip, the stick pills (strip or in the bar), the busy line, the sheets and the note; and the menu page (`menu_page.rs`): section cards, cards of different heights, the box of rows, a typed search's results, Home's lead, the search row pinned or scrolling by the room, the raised padded tile in a pair or stack. Not built: Back and Cancel in the top bar, the dialog over the whole window, the Pi menu's Scan button and head (the feature's model).
+- Built: the screen template (`kit/faraday-templates/src/screen.rs`, `screen/pills.rs`): the navigation bar, the rail or the sidebar beside the page, the top app bar, the keyboard (at the small panel's foot, over the wide page), the tooltip, the stick pills (strip or in the bar), the busy line, the sheets and the note; and the menu page (`menu_page.rs`): section cards, cards of different heights, the box of rows, a typed search's results, Home's lead, the search row pinned or scrolling by the room, the raised padded tile in a pair or stack; the way back in the top app bar (`TopBarModel::back`, "Back to" the page behind by name through `faraday_present::way_back`), which Back, Escape and the mouse's back press where no layer is up, filled by the device app on a page below its destination's top page and by the vault and Settings owners for their own pages. Not built: a flow's Back and Cancel in the top bar, the way back in Faraday Demo, the dialog over the whole window, the Pi menu's Scan button and head (the feature's model).
 
 ### 12.4 The templates
 
@@ -1333,6 +1333,8 @@ everywhere, a flow's Cancel dialog included.
   and the last layer drawn wins, so the top one's is `FrameOut::close`. The runtime sends Back,
   Escape and the mouse's back button as that press, takes them for a held layer, and gives them to
   `Root::input` only when no layer recorded one; a refusal kept goes with them as before (§12.6.2).
+  With no layer up, the page's way back that the top app bar drew (`Ui::back`, `FrameOut::back`)
+  takes them first, so Back, Escape, the mouse's back button and the chevron are one act.
   A search view (the codes' and a vault's list of items) records its close through the menu page
   template's `search_view`, on a compact window only. The products' own back stays for a page
   with no layer up.
@@ -1379,7 +1381,8 @@ update moves the focus with `Fx::View(ViewOrder::Focus(anchor))`.
 A key goes, in order:
 
 1. Escape: the top layer's `close` (V29); else, while a field is focused, the focus leaves it;
-   else `Root::input`'s Back.
+   else the page's way back where the top app bar drew one (`FrameOut::back`); else
+   `Root::input`'s Back.
 2. Enter or Space on a focused control that is not a field: its press; Up and Down in an open
    menu: its rows.
 3. A character, Backspace, Delete, Left, Right, Home, End, Up and Down in a field of several

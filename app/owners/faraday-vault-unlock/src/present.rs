@@ -48,13 +48,6 @@ impl Present for VaultUnlock {
         let mut blocks = Vec::new();
         let Some(pick) = state.picked() else {
             blocks.push(Block::Heading(Shown::plain(s.vault_no_locked_vault)));
-            blocks.push(Block::Buttons(vec![button(
-                state,
-                view,
-                s.vault_back,
-                Style::Text,
-                Press::Back,
-            )]));
             return Model(Content(blocks));
         };
         blocks.push(Block::Heading(Shown::plain(s.vault_unlock)));
@@ -103,10 +96,13 @@ impl Present for VaultUnlock {
         if state.busy() {
             blocks.push(Block::Heading(Shown::plain(s.working_vault_open)));
         } else {
-            blocks.push(Block::Buttons(vec![
-                button(state, view, s.vault_unlock, Style::Filled, Press::Unlock),
-                button(state, view, s.vault_back, Style::Text, Press::Back),
-            ]));
+            blocks.push(Block::Buttons(vec![button(
+                state,
+                view,
+                s.vault_unlock,
+                Style::Filled,
+                Press::Unlock,
+            )]));
         }
         Model(Content(blocks))
     }

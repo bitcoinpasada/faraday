@@ -197,13 +197,6 @@ impl Present for Totp {
                 .collect();
             blocks.push(Block::Rows(rows));
         }
-        blocks.push(Block::Buttons(vec![button(
-            state,
-            view,
-            s.vault_back,
-            Style::Text,
-            Press::Back,
-        )]));
         let open = state.place.typing || !state.place.query.as_str().is_empty();
         Model(Content(blocks), open.then_some(Press::SearchAway))
     }

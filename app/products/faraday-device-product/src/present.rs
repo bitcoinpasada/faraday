@@ -1,6 +1,6 @@
 use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::menu::MenuLine;
-use faraday_organisms::nav::WaysModel;
+use faraday_organisms::nav::{BackLink, WaysModel};
 use faraday_organisms::nav::{
     Badge, Dest, More, NavModel, RailModel, Raise, SidebarModel, TopBarModel,
 };
@@ -124,9 +124,20 @@ pub(crate) fn screen<'s>(
     if let Some(find) = &find {
         body.fill_find(find);
     }
+    // Settings' and the vaults' pages below their top page give their own way back: the owner
+    // knows which of its pages is shown, and the nav does not.
+    let owned = match shown {
+        Page::Settings(_) => {
+            faraday_settings::way_back(settings, show).map(|b| b.map(Press::Settings))
+        }
+        Page::Vaults(_) => vaults
+            .and_then(|vaults| faraday_vaults::way_back(vaults, view, show))
+            .map(|b| b.map(Press::Vaults)),
+        _ => None,
+    };
     Some(ScreenModel {
         page,
-        frame: frame_model(app, find.as_ref(), view, show),
+        frame: frame_model(app, find.as_ref(), owned, view, show),
         body,
         over,
         note: None,
@@ -145,6 +156,20 @@ fn dest_page(dest: Dest_) -> Page {
         Dest_::Vaults => Page::Vaults(faraday_vaults::Page::Vaults),
         Dest_::Tools => Page::Device(D::TOOLS),
         Dest_::Settings => Page::Settings(faraday_settings::Page::Settings),
+    }
+}
+
+/// A destination's name, as the bar and the way back say it; none for no destination.
+fn dest_name(dest: Option<Dest_>, s: &'static faraday_strings::Strings) -> &'static str {
+    match dest {
+        Some(Dest_::Home) => s.compact_home,
+        Some(Dest_::Check) => s.compact_check,
+        Some(Dest_::Wallets) => s.compact_wallets,
+        Some(Dest_::Files) => s.compact_files,
+        Some(Dest_::Vaults) => s.compact_vaults,
+        Some(Dest_::Tools) => s.compact_tools,
+        Some(Dest_::Settings) => s.compact_settings,
+        None => "",
     }
 }
 
@@ -301,6 +326,7 @@ fn osk_press(press: faraday_organisms::keyboard::OskPress) -> Press {
 pub(crate) fn frame_model<'s>(
     app: &'s DeviceApp,
     find: Option<&FindModel<'s, SearchPress>>,
+    owned: Option<BackLink<'s, Press>>,
     view: &View<'s>,
     show: &Show<'s>,
 ) -> FrameModel<'s, Press> {
@@ -381,16 +407,29 @@ pub(crate) fn frame_model<'s>(
         Nav::Menu if shown == Page::Device(faraday_device::Page::Home) => (Vec::new(), Side::None),
         Nav::Menu | Nav::Bar => (all.iter().copied().map(dest_of).collect(), Side::None),
     };
-    let title = match here {
-        Some(Dest_::Home) => s.compact_home,
-        Some(Dest_::Check) => s.compact_check,
-        Some(Dest_::Wallets) => s.compact_wallets,
-        Some(Dest_::Files) => s.compact_files,
-        Some(Dest_::Vaults) => s.compact_vaults,
-        Some(Dest_::Tools) => s.compact_tools,
-        Some(Dest_::Settings) => s.compact_settings,
-        None => "",
-    };
+    let title = dest_name(here, s);
+    // The way back (DESIGN §4.1, F77): the owner's where it gives one; else, on a page below its
+    // destination's top page (on the Pi's menu, every page but Home), Back to the page behind,
+    // named after its destination, as its bar named it.
+    let top = here.is_some_and(|dest| dest_page(dest) == shown);
+    let home = shown == Page::Device(faraday_device::Page::Home);
+    let back = owned.or_else(|| {
+        if home || (top && !small) {
+            return None;
+        }
+        let behind = app.frame().nav().behind()?;
+        let press = Press::App(AppPress::Back);
+        Some(match dest_name(under(behind), s) {
+            // A key's or a signing page has no destination to name: Back alone.
+            "" => BackLink {
+                name: Shown::plain(s.tip_back),
+                phrase: Shown::plain(s.tip_back),
+                tip: Shown::plain(s.tip_back),
+                press,
+            },
+            name => faraday_present::way_back(Shown::plain(name), press, show),
+        })
+    });
     // The one search is in the bar of every menu page, Home's first actions beside it.
     let search = find.map(|find| {
         find.bar_search(
@@ -410,9 +449,7 @@ pub(crate) fn frame_model<'s>(
             many: many(),
         },
         top: TopBarModel {
-            // The Back link's words are the page behind's name, which the memo will hold once a
-            // page other than Home can be shown.
-            back: None,
+            back,
             title: Shown::plain(title),
             pill_w: 0.0,
             item_name: false,
@@ -482,7 +519,7 @@ mod tests {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|view, show| {
-            let model = frame_model(&app, None, view, show);
+            let model = frame_model(&app, None, None, view, show);
             let opens = |d: &Dest<'_, Press>| {
                 matches!(
                     d.offered,

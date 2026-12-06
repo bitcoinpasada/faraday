@@ -496,6 +496,29 @@ fn a_typed_passphrase_on_unlock_opens_the_vault() {
 
 type Contents = faraday_vault_contents::Press;
 
+/// Invariant: On a vault's item the top app bar's way back lands on the vault, and from the vault on the list of vaults: Back, Escape and the mouse's back go there one page at a time, and from the list, the destination's top page, Back leaves for Home.
+/// Regression: The vault pages draw their own Back buttons and the bar none, so Back and Escape skip every vault page and leave the vault area from an item at once.
+/// Owner: app
+#[test]
+fn back_on_a_vault_item_lands_on_the_vault_then_the_list() {
+    let item_back = contents(|c| matches!(c, Contents::ItemBack));
+    let mut run = at_the_keys_page();
+    let page = |anchor: faraday_port::values::Anchor| (anchor.scope, anchor.n);
+    let contents_page = page(faraday_vaults::ANCHORS[2]);
+    assert!(
+        run.draws_where(&item_back),
+        "the bar's way back is the item's"
+    );
+    run.input(Input::Key(faraday_port::event::Key::Escape));
+    assert_eq!(run.page(), contents_page);
+    assert!(run.draws_where(contents(|c| matches!(c, Contents::Item(_)))));
+    assert!(!run.draws_where(&item_back));
+    run.input(Input::Back);
+    assert_eq!(run.page(), vaults_list_page());
+    run.input(Input::Back);
+    assert_eq!(run.page(), page(faraday_home::ANCHORS[0]));
+}
+
 fn contents(is: impl Fn(&Contents) -> bool) -> impl Fn(&Press) -> bool {
     move |p| matches!(p, Press::Vaults(faraday_vaults::Press::Contents(c)) if is(c))
 }
@@ -4750,7 +4773,7 @@ fn the_frame_carries_the_line_of_a_vault_being_made() {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|v, show| {
-            crate::present::frame_model(&app, None, v, show)
+            crate::present::frame_model(&app, None, None, v, show)
                 .busy
                 .map(|b| b.line().as_str().to_string())
         })
@@ -4762,6 +4785,36 @@ fn the_frame_carries_the_line_of_a_vault_being_made() {
     );
     let signing = TestView::device().with_running(JobKind("session.sign"));
     assert!(busy(signing).is_none());
+}
+
+/// Invariant: A page below its destination's top page carries the top app bar's way back named after the page behind it ("Back to Tools" on a tool opened from Tools), and Home carries none.
+/// Regression: The bar's way back stays `None`, so a tool's page has no chevron and no words for where Back goes, or it names the page shown and not the one behind.
+/// Owner: app
+#[test]
+fn a_tools_page_names_its_way_back_after_tools() {
+    use faraday_app_test::TestView;
+    use faraday_kernel::{Carried, Feature};
+
+    use crate::App;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let (mut app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
+    let words = |app: &crate::DeviceApp| {
+        view.showing(|v, show| {
+            crate::present::frame_model(app, None, None, v, show)
+                .top
+                .back
+                .map(|b| b.phrase.as_str().to_string())
+        })
+    };
+    assert_eq!(words(&app), None, "Home has no way back");
+    for page in [
+        faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+        faraday_device::Page::Keys(faraday_keys_area::Page::Bip85),
+    ] {
+        let _ = <App as Feature>::update(&mut app, crate::Msg::Open(Page::Device(page)), &cx);
+    }
+    assert_eq!(words(&app).as_deref(), Some("Back to Tools"));
 }
 
 /// Where the first tile of Tools' or Check's menu stands, from the left of the window: further

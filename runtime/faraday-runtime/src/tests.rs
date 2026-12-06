@@ -3120,6 +3120,59 @@ fn back_and_escape_close_the_top_sheet_first_and_a_held_one_takes_them() {
     take_log();
 }
 
+thread_local! {
+    /// Whether `draw_way_back` draws the page's way back.
+    static WAY_BACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A control on the page, recorded as the page's way back while `WAY_BACK` says so.
+fn draw_way_back(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_two_buttons(view, ui);
+    if WAY_BACK.get() {
+        ui.back(Press(true));
+    }
+}
+
+/// Invariant: With no sheet up, Back, Escape and the mouse's back button press the way back the page drew in its top app bar, and reach no root; a page with no way back drawn leaves them to the root's back.
+/// Regression: Escape on a page below a destination goes to the navigation's back while the bar's chevron goes elsewhere (a vault item's way back, a flow's step before), so the two ways back disagree.
+/// Owner: runtime
+#[test]
+fn back_and_escape_press_the_pages_way_back_where_one_is_drawn() {
+    use port::event::{Input, Key};
+    let mut runtime = drawing(draw_way_back);
+    let roots = || ROOT_INPUTS.with(std::cell::Cell::get);
+    for (n, input) in [Input::Back, Input::Key(Key::Escape)]
+        .into_iter()
+        .enumerate()
+    {
+        let now = 1_000 * (n as u64 + 1);
+        WAY_BACK.set(true);
+        at(&mut runtime, now);
+        take_log();
+        let before = roots();
+        runtime.event(Event::Input(input));
+        assert_eq!(presses(), 1, "{input:?} presses the way back");
+        assert_eq!(
+            roots(),
+            before,
+            "{input:?} with a way back is not the root's"
+        );
+
+        WAY_BACK.set(false);
+        at(&mut runtime, now + 300);
+        take_log();
+        runtime.event(Event::Input(input));
+        assert_eq!(presses(), 0);
+        assert_eq!(
+            roots(),
+            before + 1,
+            "{input:?} with none is the root's back"
+        );
+    }
+    WAY_BACK.set(false);
+    take_log();
+}
+
 /// The page and its step at first; from the fifth second the flow is on another step; from the
 /// ninth, another page with a sheet over it; from the thirteenth, the same page with no sheet.
 fn draw_changing(view: &View<'_>, ui: &mut Ui<'_, Press>) {

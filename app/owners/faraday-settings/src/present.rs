@@ -4,11 +4,12 @@ use faraday_kernel::settings::{
 use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::Offered;
 use faraday_organisms::content::{Block, Content};
+use faraday_organisms::nav::BackLink;
 use faraday_organisms::{
     AppearanceModel, ButtonModel, ChipsModel, ChoiceModel, FieldModel, OptionRow, Segments, Shown,
     Style, TextSizeModel, ThemeChip, TimeZoneKind, TimeZoneModel,
 };
-use faraday_present::{Present, offer};
+use faraday_present::{Present, offer, way_back as way_back_to};
 use faraday_strings::{Strings, fill};
 use faraday_templates::Theme;
 use faraday_templates::menu_page::{Body, MenuPageModel, Section};
@@ -547,12 +548,31 @@ fn both(t: u64) -> String {
     )
 }
 
+/// The page's way back in the top app bar (DESIGN §4.1): the zone list's lands on Set the time's
+/// fields, Set the time's on Settings; Settings is a destination's top page and has none.
+pub fn way_back<'s>(state: &State, show: &Show<'_>) -> Option<BackLink<'s, Press>> {
+    let s = show.strings();
+    match state.page() {
+        crate::Page::Settings => None,
+        crate::Page::SetTime if state.form().zones() => Some(way_back_to(
+            Shown::plain(s.set_time_set_the_time),
+            Press::ZoneList(false),
+            show,
+        )),
+        crate::Page::SetTime => Some(way_back_to(
+            Shown::plain(s.compact_settings),
+            Press::SetTimeBack,
+            show,
+        )),
+    }
+}
+
 fn set_time_page<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Content<'s, Press> {
     let s = show.strings();
     let form = state.form();
     let zone = view.settings.zone_min;
     if form.zones() {
-        return zone_list(state, view, s, zone);
+        return zone_list(s, zone);
     }
     let mut blocks = vec![
         Block::Headline(Shown::plain(s.set_time_set_the_time)),
@@ -619,25 +639,13 @@ fn set_time_page<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Cont
             Press::Keep,
         ));
     }
-    buttons.push(button(
-        state,
-        view,
-        s.set_time_back,
-        Style::Text,
-        Press::SetTimeBack,
-    ));
     blocks.push(Block::Buttons(buttons));
     Content(blocks)
 }
 
 /// The list of zones in place of the fields: one row for each offset in the table, then the
-/// steppers for an offset it lacks, and Back to the fields.
-fn zone_list<'s>(
-    state: &State,
-    view: &View<'s>,
-    s: &Strings,
-    zone: Option<i16>,
-) -> Content<'s, Press> {
+/// steppers for an offset it lacks; the bar's way back returns to the fields.
+fn zone_list<'s>(s: &Strings, zone: Option<i16>) -> Content<'s, Press> {
     let rows = faraday_strings::zones::ZONES
         .iter()
         .map(|&(min, clue)| OptionRow {
@@ -663,12 +671,5 @@ fn zone_list<'s>(
                 plus: Offered::Yes(Press::ZoneStep(15)),
             },
         }),
-        Block::Buttons(vec![button(
-            state,
-            view,
-            s.set_time_back,
-            Style::Text,
-            Press::ZoneList(false),
-        )]),
     ])
 }
