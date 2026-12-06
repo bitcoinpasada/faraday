@@ -61,6 +61,9 @@ pub struct FrameOut<R: Pressed> {
     /// The field the on-screen keyboard types into and its keys' indices in `hits`: a tap on
     /// one of them goes to that field, wherever the page draws its focus (04 §12.6.7).
     pub keyboard: Option<(R, core::ops::Range<usize>)>,
+    /// Where the keyboard's top is, pixels, when it stands over the page (the wide window's):
+    /// what the field it types into is kept above (04 §12.6.7).
+    pub keyboard_top: Option<i32>,
     /// The tooltip anchors the frame drew and the screen template did not take (`Ui::take_tips`):
     /// where each control with a tooltip is, its press and its text.
     pub tips: Vec<crate::icon_button::TipAnchor<R>>,

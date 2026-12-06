@@ -372,6 +372,9 @@ pub fn draw<'s, R: Pressed, O>(
     // The small panel's keyboard takes the foot, so the page stands above it; the wide one
     // stands over the page.
     let kb_foot = if ui.compact { kb_h } else { 0.0 };
+    if osk.is_some() && !ui.compact {
+        ui.keyboard_stands_at(h - kb_h);
+    }
 
     // What stands at the foot, under the page: the navigation bar on the small panel (not while
     // the keyboard takes the foot), then the busy line.

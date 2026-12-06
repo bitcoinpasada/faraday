@@ -1437,11 +1437,13 @@ A key goes, in order:
   kept in view: when it rises, when that field changes and when the field grows or moves in its
   page, the runtime glides the region the field was drawn in (`FrameOut::focus_at`) only as far
   as brings the field, with its label, within the region's view, `KEYBOARD_CLEAR` clear of its
-  top and foot (`FocusAt::follow_by`); a scroll the person makes after is not undone (DESIGN
-  §4's keyboard). It is not drawn over a sheet with no field of
+  top and foot (`FocusAt::follow_by`); on the wide layout, where the keyboard stands over the
+  page's foot, the view ends at the keyboard's top (`FrameOut::keyboard_top`) and a region
+  whose view runs under it scrolls that much further; a scroll the person makes after is not
+  undone (DESIGN §4's keyboard). It is not drawn over a sheet with no field of
   its own. Show and Hide press nothing on a field's keyboard; Shift and the symbol layer are the
   product's. Built for the device product's wide layout: the screen template adds the bar's keyboard button
-  to the tools on the wide layout while typing goes somewhere, and a lock puts the keyboard away too; not built: keeping the field in view on the wide layout, and Faraday Demo's
+  to the tools on the wide layout while typing goes somewhere, and a lock puts the keyboard away too, and the field typing goes to is kept above it as on the small panel; not built: Faraday Demo's
   keyboard. Held by `lint-layers` (the keyboard organism drawn outside the screen template) and product tests that
   type on the Pi's panel by drawn keys, after Tab as well, and see the field typed into above
   the keyboard.

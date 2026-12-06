@@ -1071,7 +1071,12 @@ impl<R: Root> Runtime<R> {
                 (field.clone(), at.rect.y + px, at.rect.h),
                 ComponentId(out.page, region.id),
                 at.rect,
-                region.view,
+                // Where the keyboard stands over the page, the view ends at its top.
+                out.keyboard_top.map_or(region.view, |top| {
+                    let mut v = region.view;
+                    v.h = v.h.min(top - v.y).max(0);
+                    v
+                }),
                 (region.extent.h - region.view.h).max(0),
             ))
         });
