@@ -46,6 +46,9 @@ pub enum SearchPress {
     Clear,
     /// A key typed in the field.
     Key(Typed),
+    /// A press on the field landed between this many characters of the words and the rest: the
+    /// caret goes there (`KeyFn::placed`, 04 §12.6.7).
+    At(usize),
     /// A result: the tool, to open.
     Tool(Tool),
     /// A result: a Settings card, by its place in Settings' list, to open Settings.

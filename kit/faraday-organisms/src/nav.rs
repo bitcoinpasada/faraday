@@ -773,6 +773,9 @@ pub struct SearchBarModel<'s, A> {
     pub raise: Option<Raise>,
     /// How a key typed while it is the field typing goes to becomes a press (04 §12.6.7).
     pub keys: faraday_atoms::KeyFn<A>,
+    /// The caret and the selection in what is typed, as the field's owner keeps them; at the end
+    /// with nothing selected when `None`.
+    pub edit: Option<faraday_atoms::field::FieldEdit>,
 }
 
 /// Home's first actions beside the field: the three pills (text-only) and the one Start button
@@ -829,15 +832,19 @@ pub fn draw_search<A: Pressed>(
     let typed = m.typed.as_str();
     let clear = if typed.is_empty() { 0.0 } else { TOUCH };
     let room = (x + w - tx - SEARCH_INSET - clear).max(0.0);
-    // The field is a typed field with a route of its own, where its page declares one.
+    // The field is a typed field with a route of its own, where its page declares one. While it
+    // is empty it notes no edges; once typed in, the drawn words note theirs, so a press on them
+    // places the caret (`KeyFn::placed`).
     if m.keys.routed() {
-        ui.fields.push(faraday_atoms::field::FieldAt {
-            action: m.here.clone(),
-            first: 0,
-            edges: Vec::new(),
-            band: None,
-            keys: m.keys.clone(),
-        });
+        if typed.is_empty() {
+            ui.fields.push(faraday_atoms::field::FieldAt {
+                action: m.here.clone(),
+                first: 0,
+                edges: Vec::new(),
+                band: None,
+                keys: m.keys.clone(),
+            });
+        }
         if m.focused {
             ui.typing_here(m.here.clone(), m.keys.clone());
         }
@@ -850,6 +857,17 @@ pub fn draw_search<A: Pressed>(
                 ui.caret(tx, y + (h - CARET_MIN) / 2.0, CARET_MIN);
             }
         } else {
+            let host = m.edit.map(|e| {
+                std::mem::replace(
+                    &mut ui.edit,
+                    faraday_atoms::field::Edit {
+                        field: None,
+                        caret: e.caret,
+                        anchor: e.anchor,
+                    },
+                )
+            });
+            let before = ui.fields.len();
             ui.typed(
                 tx,
                 y,
@@ -859,9 +877,20 @@ pub fn draw_search<A: Pressed>(
                 Role::OnSurface,
                 typed,
                 room,
-                true,
+                m.focused,
                 m.here.clone(),
             );
+            if m.keys.routed() {
+                for f in &mut ui.fields[before..] {
+                    f.keys = m.keys.clone();
+                }
+            }
+            if let (Some(e), Some(host)) = (m.edit, host) {
+                ui.edit = host;
+                for f in &mut ui.fields[before..] {
+                    f.first += e.first;
+                }
+            }
         }
     });
     if !typed.is_empty() {

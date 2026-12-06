@@ -4203,6 +4203,37 @@ fn typing_before_pressing_the_field_reaches_the_search() {
     assert!(!results(&run).is_empty());
 }
 
+/// Invariant: A press on the words typed in the one search puts the caret between the two characters nearest where it landed, so the next character typed goes in there, and Left moves it as in any field.
+/// Regression: The search held its words without a caret, so a character always went in at the end and Backspace took the last, wherever the person pressed or moved (TEXT-CURSOR).
+/// Owner: app
+#[test]
+fn a_press_on_the_search_words_puts_the_caret_where_it_landed() {
+    let mut run = Run::start_at(1280, 800, 96);
+    run.watch_text();
+    type_words(&mut run, "qwzv");
+    run.rest();
+    let (x, y, w, h) = faraday_app_test::ink_text_rect(run.runtime.seen().ink, "qwzv")
+        .unwrap_or_else(|| panic!("the field draws qwzv: {:?}", run.texts()));
+    // Between q and w: one quarter of the way along four characters.
+    let at = faraday_port::values::Point {
+        x: x + w / 4,
+        y: y + h / 2,
+    };
+    run.fixtures.input(&[Scripted::Touch(at)]);
+    run.settle();
+    run.input(Input::Key(faraday_port::event::Key::Char('x')));
+    run.rest();
+    assert!(
+        run.texts().iter().any(|t| t == "qxwzv"),
+        "{:?}",
+        run.texts()
+    );
+    run.input(Input::Key(faraday_port::event::Key::Left));
+    run.input(Input::Key(faraday_port::event::Key::Backspace));
+    run.rest();
+    assert!(run.texts().iter().any(|t| t == "xwzv"), "{:?}", run.texts());
+}
+
 /// Invariant: Pressing a result opens what it names: the tool's page, Settings, the guide at the word.
 /// Regression: A result is drawn but its press is answered by the page, which answers none.
 /// Owner: app

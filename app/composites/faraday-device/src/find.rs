@@ -2,22 +2,51 @@
 //! read by every menu page, and what they find, in the order the results list them: the tools
 //! whose names match, Settings' cards that match, then the glossary's words.
 
-use faraday_kernel::{Effects, Show};
-use faraday_organisms::{KeyFn, Shown};
+use faraday_kernel::{AtLock, Ctx, Effects, Holds, Show};
+use faraday_organisms::{FieldEdit, KeyFn, Shown};
 use faraday_port::event::Key;
 use faraday_present::SearchPress;
 use faraday_templates::menu_page::{FindModel, Found};
+use faraday_text::secret::SecretText;
+use faraday_text_field::{Msg as FieldMsg, Press as FieldPress, Rules};
 
 use crate::{Msg, Out, State};
 
 /// The most characters the field holds.
 const FIND_MAX: usize = 40;
 
+/// The one search's field: the text field part, with its caret and selection (`docs/TEXT-CURSOR.md`).
+/// Its words are not secret: a lock loses them with the scope and the Lock sheet does not name
+/// them.
+pub(crate) struct Find(faraday_text_field::State);
+
+impl Find {
+    /// An empty field: any character but a control character.
+    pub(crate) fn new() -> Find {
+        Find(faraday_text_field::State::new(Rules::any()))
+    }
+}
+
+impl AtLock for Find {
+    fn holds(&self) -> Holds {
+        Holds {
+            session: !self.0.is_empty(),
+            ..Holds::NONE
+        }
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        self.0.at_lock();
+    }
+}
+
 impl State {
     /// The words typed in the one search.
     #[must_use]
-    pub fn find(&self) -> &faraday_text::Text {
-        &self.find
+    pub fn find(&self) -> &SecretText {
+        self.find.0.secret()
     }
 
     /// The typing goes to the one search's field.
@@ -26,35 +55,44 @@ impl State {
         self.find_focused
     }
 
-    /// A typed character: a control character is refused and the field holds `FIND_MAX`.
-    fn type_char(&mut self, c: char) {
+    /// One message to the field.
+    fn field(&mut self, msg: FieldMsg, cx: &Ctx<'_>) {
+        let _ = faraday_text_field::update(&mut self.find.0, msg, cx);
+    }
+
+    /// A typed key: the field takes the typing, and a character past `FIND_MAX` (with nothing
+    /// selected to take its place) is refused, as a control character is.
+    fn key(&mut self, key: Key, cx: &Ctx<'_>) {
         self.find_focused = true;
-        if !c.is_control() && self.find.as_str().chars().count() < FIND_MAX {
-            self.find.push(c);
+        let n = self.find.0.chars();
+        let full = n >= FIND_MAX && self.find.0.edit().selected(n).is_none();
+        if !(full && matches!(key, Key::Char(_))) {
+            self.field(FieldMsg::Key(key), cx);
         }
     }
 }
 
-/// What a press on the one search does: the field takes the typing, a key edits it, the x
-/// clears it, and a result opens what it names (the words stay for when the page is left).
-pub(crate) fn pressed(state: &mut State, press: SearchPress) -> Effects<Msg, Out> {
+/// What a press on the one search does: the field takes the typing, a key edits it at the caret,
+/// a press on the words places the caret, the x clears it, and a result opens what it names (the
+/// words stay for when the page is left).
+pub(crate) fn pressed(state: &mut State, press: SearchPress, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match press {
         SearchPress::Focus => {
             state.find_focused = true;
+            state.field(FieldMsg::Press(FieldPress::Field), cx);
             Effects::none()
         }
         SearchPress::Clear => {
-            state.find.clear();
+            state.field(FieldMsg::Clear, cx);
             Effects::none()
         }
         SearchPress::Key(typed) => {
-            match typed.key {
-                Key::Char(c) => state.type_char(c),
-                Key::Backspace | Key::Delete => {
-                    state.find.pop();
-                }
-                _ => {}
-            }
+            state.key(typed.key, cx);
+            Effects::none()
+        }
+        SearchPress::At(to) => {
+            state.find_focused = true;
+            state.field(FieldMsg::Press(FieldPress::At(to)), cx);
             Effects::none()
         }
         SearchPress::Tool(tool) => Effects::none().then(Msg::Tools(
@@ -127,13 +165,19 @@ pub fn find_model<'s>(
             press: SearchPress::Word(at),
         })
     });
+    let edit = state.find.0.edit();
     FindModel {
-        typed: Shown::plain(state.find()),
+        typed: Shown::made(faraday_text::Text::of(typed)),
         hint: Shown::plain(s.home_search_hint),
         focused: state.find_focused(),
+        edit: FieldEdit {
+            first: 0,
+            caret: edit.caret,
+            anchor: edit.anchor,
+        },
         focus: SearchPress::Focus,
         clear: (SearchPress::Clear, Shown::plain(s.vault_search_clear)),
-        keys: KeyFn::new(SearchPress::Key),
+        keys: KeyFn::new(SearchPress::Key).placed(|p| SearchPress::At(p.to)),
         found: tools.chain(cards).chain(guide).collect(),
         none: Shown::plain(s.search_none),
     }

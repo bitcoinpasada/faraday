@@ -45,8 +45,10 @@ counts.
   search's words (`MenuPageModel::fill_find` with a `FindModel`), the row of
   the one-column layouts, drawn by the template and only there, and §4's
   results. The words are one state, held by the device composite
-  (`faraday-device`), so they stay when the page changes; the Pi's Home
-  declares none.
+  (`faraday-device`) in the text field part with their caret and selection
+  (`FindModel::edit`), so they stay when the page changes and a press on
+  them places the caret (`docs/TEXT-CURSOR.md`); the Pi's Home declares
+  none.
 - **Its sections, in order** (`sections: Vec<Section>`). Each section has
   an optional label and one body (`menu_page::Body`):
   - `Tiles(Vec<Face>)`: faces (`Face`: a `Mark`, the name, the line under

@@ -47,7 +47,7 @@ impl Feature for Device {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Home(m) => route::<Home>(&mut state.home, m, cx).lift(Msg::Home, home_out),
-            Msg::Find(p) => crate::find::pressed(state, p),
+            Msg::Find(p) => crate::find::pressed(state, p, cx),
             Msg::Power(m) => {
                 let covered = lock_up(state);
                 let fx = route::<Power>(&mut state.power, m, cx).lift(Msg::Power, power_out);

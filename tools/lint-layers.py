@@ -810,6 +810,9 @@ HAND_WRITTEN_AT_LOCK = {
     "faraday_create": {
         "state.rs:MakeWallet": "`asks_first` comes from a condition inside `Draft` (`keys_kept_nowhere`: `built()`, what is unchosen, `filled()`), and `Draft` has no `AtLock`; `typed` reads `card.making.entered_any()`, `hide` resets `card.revealing`, and `at` must go back to `Kind` with the state rebuilt whole",
     },
+    "faraday_device": {
+        "find.rs:Find": "it holds the text field part, whose own `holds` says typed; the one search's words are not secret, so `holds` says session (a lock loses them, the Lock sheet does not name them), which no field mark can say of a part that marks itself typed",
+    },
     "faraday_restore": {
         "state.rs:Restore": "holds nothing secret; the lock rebuilds it whole (`Restore::new`: `m` and `n` start at 1) and its test holds that each field, `kind` and `at` included, is back at its start, which a `public` mark (left standing) would break and no field type here resets to a start value",
     },

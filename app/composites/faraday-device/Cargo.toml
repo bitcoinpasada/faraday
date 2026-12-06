@@ -18,6 +18,7 @@ faraday-power = { path = "../../features/faraday-power" }
 faraday-devices = { path = "../../features/faraday-devices" }
 faraday-scan = { path = "../../features/faraday-scan" }
 faraday-secrets = { path = "../../parts/faraday-secrets" }
+faraday-text-field = { path = "../../parts/faraday-text-field" }
 faraday-guide-sheet = { path = "../../features/faraday-guide-sheet" }
 faraday-guide = { path = "../../../core/faraday-guide" }
 faraday-keys-area = { path = "../faraday-keys-area" }

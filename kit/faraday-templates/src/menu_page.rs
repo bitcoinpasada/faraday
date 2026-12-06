@@ -381,6 +381,8 @@ pub struct FindModel<'s, P> {
     pub hint: Shown<'s>,
     /// Whether the typing goes to the field.
     pub focused: bool,
+    /// The field's caret and selection in the words, as the field's owner keeps them.
+    pub edit: faraday_atoms::field::FieldEdit,
     /// The press that focuses the field.
     pub focus: P,
     /// The press that clears it, and its tooltip.
@@ -410,6 +412,7 @@ impl<'s, P: Pressed> FindModel<'s, P> {
                 clear: (lift(self.clear.0.clone()), self.clear.1.clone()),
                 raise: Some(nav::Raise::Level),
                 keys: self.keys.lifted(lift),
+                edit: Some(self.edit),
             },
             ways,
         }
@@ -1527,6 +1530,7 @@ mod tests {
                     clear: (P(51), Shown::plain("Clear")),
                     raise: None,
                     keys: faraday_atoms::KeyFn::root(),
+                    edit: None,
                 },
                 ways: None,
             });
