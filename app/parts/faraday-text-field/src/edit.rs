@@ -30,6 +30,17 @@ impl Edit {
         len > 0 && self.selected(len) == Some((0, len))
     }
 
+    /// The caret and the selection kept at or after `floor`, the fixed characters' end, in a text
+    /// `len` long.
+    pub(crate) fn floored(self, floor: usize, len: usize) -> Edit {
+        let floor = floor.min(len);
+        Edit::placed(
+            self.caret_in(len).max(floor),
+            self.anchor.map(|a| a.min(len).max(floor)),
+            len,
+        )
+    }
+
     /// The caret at `at` in a text `len` long (the end is `None`), with `anchor` the selection's
     /// other end; an anchor at the caret is no selection.
     pub(crate) fn placed(at: usize, anchor: Option<usize>, len: usize) -> Edit {

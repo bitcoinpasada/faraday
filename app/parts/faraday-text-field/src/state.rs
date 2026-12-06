@@ -35,6 +35,9 @@ pub enum Last {
 /// names a length only.
 pub struct State {
     pub(crate) rules: Rules,
+    /// The characters at the text's start that are fixed (Vanity's `bc1q`): the caret, a
+    /// selection and an erase stay after them.
+    pub(crate) floor: usize,
     pub(crate) text: SecretText,
     pub(crate) edit: Edit,
     /// What is in view, worked out when the text or the caret changes.
@@ -56,6 +59,7 @@ impl State {
     pub fn new(rules: Rules) -> State {
         State {
             rules,
+            floor: 0,
             text: SecretText::new(),
             edit: Edit::default(),
             window: Window::default(),

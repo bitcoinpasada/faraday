@@ -44,6 +44,45 @@ fn a_control_character_is_no_key_of_a_field() {
     assert_eq!(text(&s), "ab\u{200b}");
 }
 
+/// Invariant: A field's fixed characters stay: Home, Left and a selection stop after them, Backspace there erases nothing, and a select-all press or Shift with Home selects only what follows them, so what is typed goes after them.
+/// Regression: The caret goes into Vanity's fixed `bc1q` and a character typed there is refused as one an address cannot begin with, or an erase or a selection takes the fixed part.
+/// Owner: app
+#[test]
+fn the_caret_stays_after_a_fields_fixed_characters() {
+    let mut s = State::new(Rules::any());
+    send(
+        &mut s,
+        Msg::Fill(faraday_text::secret::SecretText::of("bc1qx")),
+    );
+    send(&mut s, Msg::Floor(4));
+    let _ = key(&mut s, Key::Home);
+    assert_eq!(s.edit().caret, Some(4));
+    let _ = key(&mut s, Key::Left);
+    assert_eq!(s.edit().caret, Some(4));
+    assert_eq!(key(&mut s, Key::Backspace), Last::Ignored);
+    assert_eq!(key(&mut s, Key::Char('y')), Last::Typed);
+    assert_eq!(text(&s), "bc1qyx");
+    let _ = key(&mut s, Key::End);
+    send(&mut s, Msg::Shift(true));
+    let _ = key(&mut s, Key::Home);
+    send(&mut s, Msg::Shift(false));
+    assert_eq!(s.edit().selected(6), Some((4, 6)));
+    let _ = key(&mut s, Key::Backspace);
+    assert_eq!(text(&s), "bc1q");
+    type_in(&mut s, "zz");
+    send(
+        &mut s,
+        Msg::Placed {
+            from: (0, 0),
+            at: (0, 0),
+            double: true,
+        },
+    );
+    assert_eq!(s.edit().selected(6), Some((4, 6)));
+    assert_eq!(key(&mut s, Key::Char('w')), Last::Typed);
+    assert_eq!(text(&s), "bc1qw");
+}
+
 /// Invariant: A word field typed in Latin letters takes ASCII letters (as lower case) and the space, at the end and inside the text, and refuses every other character with its reason.
 /// Regression: An accented letter or a digit typed inside a Latin word field is accepted, so a word that is on no list reaches the seed.
 /// Owner: app

@@ -50,6 +50,9 @@ pub enum Msg {
     Clear,
     /// Typing goes to the field now: the caret is at the end and nothing is selected.
     Focus,
+    /// The first characters of the text, this many, are fixed: the caret, a selection and an
+    /// erase stay after them (Vanity's kind's fixed start, `main`'s caret floor).
+    Floor(usize),
 }
 
 impl From<Press> for Msg {
@@ -97,6 +100,11 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
             state.caret_at = now;
             state.relayout();
         }
+        Msg::Floor(fixed) => {
+            state.floor = fixed;
+            state.edit = state.edit.floored(fixed, state.chars());
+            state.relayout();
+        }
     }
     Effects::none()
 }
@@ -105,13 +113,15 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
 /// selected.
 fn key_in(state: &mut State, key: Key) -> Last {
     let n = state.chars();
-    let e = state.edit;
+    let floor = state.floor.min(n);
+    let e = state.edit.floored(floor, n);
     let (caret, selected) = (e.caret_in(n), e.selected(n));
     let shift = state.shift;
-    // The caret moved to `to`: with Shift the selection grows from where it began.
+    // The caret moved to `to`, never before the fixed characters: with Shift the selection grows
+    // from where it began.
     let go = |state: &mut State, to: usize, grow: bool| {
         let anchor = if grow { e.anchor.or(Some(caret)) } else { None };
-        state.edit = Edit::placed(to, anchor, n);
+        state.edit = Edit::placed(to.max(floor), anchor, n);
         Last::Moved
     };
     match key {
@@ -138,7 +148,7 @@ fn key_in(state: &mut State, key: Key) -> Last {
             go(state, to, shift)
         }
         // Home and End let a selection go and put the caret at the field's start or end.
-        Key::Home => go(state, 0, shift),
+        Key::Home => go(state, floor, shift),
         Key::End => go(state, n, shift),
         Key::Char(c) => match state.rules.takes(c) {
             Ok(Some(c)) => {
@@ -152,7 +162,7 @@ fn key_in(state: &mut State, key: Key) -> Last {
         Key::Backspace | Key::Delete => {
             let (lo, hi) = match (selected, key) {
                 (Some(r), _) => r,
-                (None, Key::Backspace) if caret > 0 => (caret - 1, caret),
+                (None, Key::Backspace) if caret > floor => (caret - 1, caret),
                 (None, Key::Delete) if caret < n => (caret, caret + 1),
                 _ => return Last::Ignored,
             };
@@ -221,6 +231,7 @@ fn place(state: &mut State, from: (i32, i32), at: (i32, i32), double: bool) {
         };
         Edit::placed(to, anchor, n)
     };
+    state.edit = state.edit.floored(state.floor, n);
     state.dragged = dragged;
     state.last = Last::Moved;
 }

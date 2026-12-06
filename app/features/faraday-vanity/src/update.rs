@@ -136,11 +136,13 @@ fn descriptor(script: ScriptType, key: &str) -> Text {
 }
 
 impl Vanity {
-    /// The prefix back to the kind's fixed characters.
+    /// The prefix back to the kind's fixed characters, which the caret stays after.
     pub(crate) fn reset_prefix(&mut self, cx: &Ctx<'_>) {
         let fixed = self.fixed(cx.view.session.keys().network());
         let _ =
             faraday_text_field::update(&mut self.field, FieldMsg::Fill(SecretText::of(fixed)), cx);
+        let floor = FieldMsg::Floor(fixed.chars().count());
+        let _ = faraday_text_field::update(&mut self.field, floor, cx);
     }
 
     /// What the field took: kept where an address of the kind can begin with it, and put back as it
