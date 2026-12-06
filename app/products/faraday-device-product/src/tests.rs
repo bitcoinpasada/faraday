@@ -4296,6 +4296,34 @@ fn a_wide_worksheet_is_reached_by_dragging() {
     }
 }
 
+/// Invariant: On the small panel, where the codex32 sheet's worksheet is below the strings, the wheel scrolls the sheet's body until the worksheet's cells are drawn, and a press on one opens its working.
+/// Regression: The sheet's body is drawn with no scrolled region over the page, so the wheel finds none on the sheet's layer and the worksheet stays out of reach.
+/// Owner: app
+#[test]
+fn the_small_panels_codex32_sheet_scrolls_to_its_worksheet() {
+    let mut run = at_codex_entry((480, 640, 286));
+    assert!(
+        given_boxes(&run).is_empty(),
+        "the worksheet starts below the strings"
+    );
+    let at = faraday_port::values::Point { x: 240, y: 320 };
+    for _ in 0..40 {
+        if !given_boxes(&run).is_empty() {
+            break;
+        }
+        run.input(Input::Wheel { at, dx: 0, dy: 120 });
+        run.rest();
+    }
+    let reached = *given_boxes(&run)
+        .first()
+        .expect("the wheel brings the worksheet's cells into view");
+    run.touch_where(given_box(reached));
+    assert!(
+        run.draws_where(cell_close()),
+        "a press on the cell opens its working"
+    );
+}
+
 /// Invariant: The wheel across and Left and Right pan the codex32 worksheet where it is wider than its view and draw the bar along its foot, which fades.
 /// Regression: Only the wheel's vertical part and the arrow keys Up and Down reach a region, and the bar along the foot is never drawn.
 /// Owner: app
