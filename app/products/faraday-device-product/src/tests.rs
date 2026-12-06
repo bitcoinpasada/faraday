@@ -2697,16 +2697,7 @@ fn leaving_check_a_seed_empties_the_words_typed_there() {
     run.scroll_to(&tile);
     run.touch(&tile);
     run.rest();
-    run.bring_where(|p| {
-        matches!(
-            p,
-            Press::App(AppPress::Device(faraday_device::Press::Checks(
-                faraday_checks_area::Press::SeedChecks(faraday_present::FlowPress::Own(
-                    faraday_seed_checks::Press::Type
-                ))
-            )))
-        )
-    });
+    run.bring_where(seed_press(types_the_words));
     run.rest();
     for c in "abandon".chars() {
         run.input(Input::Key(faraday_port::event::Key::Char(c)));
@@ -2733,16 +2724,7 @@ fn leaving_check_a_seed_by_back_empties_the_words_typed_there() {
     run.scroll_to(&tile);
     run.touch(&tile);
     run.rest();
-    run.bring_where(|p| {
-        matches!(
-            p,
-            Press::App(AppPress::Device(faraday_device::Press::Checks(
-                faraday_checks_area::Press::SeedChecks(faraday_present::FlowPress::Own(
-                    faraday_seed_checks::Press::Type
-                ))
-            )))
-        )
-    });
+    run.bring_where(seed_press(types_the_words));
     run.rest();
     for c in "abandon".chars() {
         run.input(Input::Key(faraday_port::event::Key::Char(c)));
@@ -3075,6 +3057,13 @@ fn the_lock_sheet_names_a_key_kept_nowhere_and_a_vault_the_seals_cannot_write() 
 
 type SeedOwn = faraday_seed_checks::Press;
 
+/// Check a seed's Type the words, a way of the ways-in organism.
+fn types_the_words(p: &SeedOwn) -> bool {
+    *p == SeedOwn::Ways(faraday_ways_in::Press::Form(
+        faraday_forms::Form::Words.code(),
+    ))
+}
+
 fn seed_press(is: impl Fn(&SeedOwn) -> bool) -> impl Fn(&Press) -> bool {
     move |p| {
         matches!(p, Press::App(AppPress::Device(faraday_device::Press::Checks(
@@ -3140,7 +3129,7 @@ fn to_seed_type(run: &mut Run) {
     run.scroll_to(&tile);
     run.touch(&tile);
     run.rest();
-    run.bring_where(seed_press(|p| matches!(p, SeedOwn::Type)));
+    run.bring_where(seed_press(types_the_words));
     run.rest();
 }
 

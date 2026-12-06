@@ -17,8 +17,6 @@ pub enum Way {
     Form(Form),
     /// A loaded key, by its place among the loaded keys.
     Holder(usize),
-    /// BIP-39 words of one length other than 12 and 24, typed on Add a key.
-    Words(u8),
     /// An LND aezeed, read by Lightning's tool.
     Aezeed,
     /// Add a key: its screen takes every form.
@@ -36,11 +34,12 @@ pub struct Opener {
     pub other_ways: &'static [Way],
 }
 
-/// Add a key: every form; Scan, the word grid and codex32 first.
+/// Add a key: every form; Scan, the words and codex32 first. The words' lengths are the word
+/// grid's counts, not ways of their own (`docs/DESIGN.md`'s Add a key).
 pub const ADD_A_KEY: Opener = Opener {
     forms: &Form::ALL,
     up_front: &[Way::Scan, Way::Form(Form::Words), Way::Form(Form::Codex32)],
-    other_ways: &[Way::Words(15), Way::Words(18), Way::Words(21)],
+    other_ways: &[],
 };
 
 /// My seed makes my wallet: every form; Type, Scan and codex32 first.
@@ -143,19 +142,16 @@ impl Opening {
     }
 
     /// The ways under Other forms, in order: the forms the opener takes and does not show first,
-    /// then the word counts of its other ways (only `Way::Words` of them, as `main` drew them),
-    /// then, where the opener has holders, the `holders` loaded keys.
+    /// then, where the opener has holders, the `holders` loaded keys. An opener's other ways that
+    /// are not forms (Convert's aezeed) are drawn by its own screen.
     #[must_use]
     pub fn others(self, holders: usize) -> Vec<Way> {
-        let opener = self.opener();
-        let mut rows: Vec<Way> = opener.other_forms().into_iter().map(Way::Form).collect();
-        rows.extend(
-            opener
-                .other_ways
-                .iter()
-                .filter(|w| matches!(w, Way::Words(_)))
-                .copied(),
-        );
+        let mut rows: Vec<Way> = self
+            .opener()
+            .other_forms()
+            .into_iter()
+            .map(Way::Form)
+            .collect();
         if self.holders() {
             rows.extend((0..holders).map(Way::Holder));
         }
@@ -168,12 +164,7 @@ impl Opener {
     pub fn up_front_forms(&self) -> impl Iterator<Item = Form> + '_ {
         self.up_front.iter().filter_map(|w| match w {
             Way::Form(f) => Some(*f),
-            Way::Scan
-            | Way::Holder(_)
-            | Way::SeedQr
-            | Way::Words(_)
-            | Way::Aezeed
-            | Way::AddAKey => None,
+            Way::Scan | Way::Holder(_) | Way::SeedQr | Way::Aezeed | Way::AddAKey => None,
         })
     }
 

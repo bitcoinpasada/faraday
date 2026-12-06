@@ -851,16 +851,8 @@ macro_rules! words_common {
     check_child_line: "The parent seed and the child's index",
     /// A Check row's line.
     check_xpub_line: "An extended public key in any spelling",
-    /// A form in the backup menu.
-    check_menu_slip39: "SLIP-39 shares",
-    /// A form in the backup menu.
-    check_menu_xor: "Seed XOR parts",
-    /// A form in the backup menu.
+    /// The SeedQR way of Check's backup menu.
     check_menu_seedqr: "SeedQR",
-    /// A form in the backup menu.
-    check_menu_codex32: "codex32",
-    /// A form in the backup menu.
-    check_menu_krux: "Krux code",
     // ----- start (faraday-core/src/screens/wallets_start.rs) -----
     /// Title in `start`.
     start_wallets: "Wallets",

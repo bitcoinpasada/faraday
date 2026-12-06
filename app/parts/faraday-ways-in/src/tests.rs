@@ -18,7 +18,7 @@ fn forms(ways: &[Way]) -> Vec<Form> {
         .collect()
 }
 
-/// Invariant: Add a key puts every form it takes that is not up front, then the 15, 18 and 21 word counts, under Other forms.
+/// Invariant: Add a key puts every form it takes that is not up front under Other forms, and no word count: the lengths are the word grid's.
 /// Regression: A form an opener takes is listed by neither the first ways nor Other forms, so no press reaches it.
 /// Owner: app
 #[test]
@@ -34,10 +34,7 @@ fn add_a_key_lists_every_form_once() {
             Form::HexSeed
         ]
     );
-    assert_eq!(
-        &others[others.len() - 3..],
-        &[Way::Words(15), Way::Words(18), Way::Words(21)]
-    );
+    assert_eq!(others.len(), 5);
 }
 
 /// Invariant: Check's backup menu puts only the share and Krux forms under Other forms.

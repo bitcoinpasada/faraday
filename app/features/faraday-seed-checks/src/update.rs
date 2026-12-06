@@ -1,4 +1,5 @@
 use faraday_bip::keys::{Network, ScriptType};
+use faraday_forms::Form;
 use faraday_kernel::session::{KeepCheck, NotKept};
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice,
@@ -569,20 +570,21 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
             ways::Press::Grid(g) => {
                 let _ = ways::update(&mut f.ways, ways::Msg::Press(ways::Press::Grid(g)), cx);
             }
-            // The other forms of the Seed card are not built.
-            ways::Press::Form(_) | ways::Press::OtherForms => {}
+            // The words: the word grid opens.
+            ways::Press::Form(code) if code == Form::Words.code() => {
+                f.typing = true;
+                f.scanning = false;
+                f.problem = None;
+            }
+            // A SeedQR is read by the scanner: its answer is taken once.
+            ways::Press::Scan => {
+                f.scanning = true;
+                f.problem = None;
+                return FlowFx::<Flow>::none().out(Out::Scan(ScanFor::Key));
+            }
+            // The other forms of the Seed card are not built, and it draws none of them.
+            ways::Press::Form(_) | ways::Press::OtherForms | ways::Press::SeedQr => {}
         },
-        Press::Type => {
-            f.typing = true;
-            f.scanning = false;
-            f.problem = None;
-        }
-        // A SeedQR is read by the scanner: its answer is taken once.
-        Press::Scan => {
-            f.scanning = true;
-            f.problem = None;
-            return FlowFx::<Flow>::none().out(Out::Scan(ScanFor::Key));
-        }
         Press::Candidate(n) => {
             if f.typing && f.open == step::SEED {
                 let _ = grid::update(f.ways.grid_mut(), grid::Msg::Pick(n), cx);

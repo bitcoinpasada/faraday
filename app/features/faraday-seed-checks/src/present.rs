@@ -1,14 +1,17 @@
 use faraday_bip::keys::{Fingerprint, ScriptType};
+use faraday_forms::Form;
 use faraday_kernel::{Line, Public, Refused, Show, StepFlow, View, Worded};
-use faraday_organisms::content::{Block, Content};
+
+use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
-    ButtonModel, FieldModel, Layout, Offered, Pill, Places, QrModel, RowModel, Shown, Style, Tone,
-    WordCell, WordGridModel,
+    ButtonModel, FieldModel, Layout, Look, Offered, Pill, Places, QrModel, RowModel, Shown, Style,
+    Tone, WordCell, WordGridModel,
 };
 use faraday_pass_field as pass;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
 use faraday_strings::Strings;
 use faraday_text::Text;
+use faraday_ways_in::Way;
 
 use crate::account::{ACCOUNTS, coin};
 use crate::flow::{Flow, Problem, Step, step};
@@ -191,10 +194,23 @@ fn seed_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Block
     if f.typing {
         return typing_blocks(f, view, s);
     }
-    vec![Block::Buttons(vec![
-        button(f, view, s.forms_bip_39_words, Style::Tonal, Press::Type),
-        button(f, view, s.seed_check_scan, Style::Tonal, Press::Scan),
-    ])]
+    // The ways in of My seed makes my wallet: the words and the scan of a SeedQR. Its other forms
+    // and the loaded keys are not built here: no way is drawn that cannot be finished.
+    let opening = if f.for_check {
+        faraday_ways_in::Opening::SeedAgainst
+    } else {
+        faraday_ways_in::Opening::SeedMakesWallet
+    };
+    vec![Block::Part(Organism::WaysIn(faraday_present::ways_model(
+        &faraday_present::Ways {
+            opening,
+            to: |p| FlowPress::Own(Press::Ways(p)),
+            drawn: |w| matches!(w, Way::Scan | Way::Form(Form::Words)),
+            chosen: None,
+            open: false,
+            look: Look::Tonal,
+        },
+    )))]
 }
 
 /// The word grid as the Seed card draws it: the count chips, the words taken in their places, the

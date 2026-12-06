@@ -1,8 +1,10 @@
 //! The Check page's rows and the forms of the backup menu, as `main`'s `check/mod.rs` lists them.
 //! A row whose tool is not built on this branch is not in the grid.
 
+use faraday_forms::Form;
 use faraday_kernel::{Public, Tool};
 use faraday_strings::Strings;
+use faraday_ways_in::Way;
 
 use crate::Press;
 
@@ -24,18 +26,32 @@ pub enum Backup {
 }
 
 impl Backup {
-    /// The forms shown first, then those under Other forms, in `main`'s order.
-    pub(crate) const UP_FRONT: [Backup; 2] = [Backup::SeedQr, Backup::Codex32];
-    pub(crate) const OTHER: [Backup; 3] = [Backup::Slip39, Backup::Xor, Backup::Krux];
+    /// The form a way of Check's backup menu is (`faraday_ways_in::CHECK_BACKUP`), if it is one.
+    pub(crate) fn of(way: Way) -> Option<Backup> {
+        match way {
+            Way::SeedQr => Some(Backup::SeedQr),
+            Way::Form(Form::Codex32) => Some(Backup::Codex32),
+            Way::Form(Form::Slip39) => Some(Backup::Slip39),
+            Way::Form(Form::Xor) => Some(Backup::Xor),
+            Way::Form(Form::Krux) => Some(Backup::Krux),
+            Way::Form(Form::Words | Form::Xprv | Form::HexSeed)
+            | Way::Scan
+            | Way::Holder(_)
+            | Way::Aezeed
+            | Way::AddAKey => None,
+        }
+    }
 
-    /// Its label in the menu.
-    pub(crate) fn label(self, s: &Strings) -> &'static str {
-        match self {
-            Backup::SeedQr => s.check_menu_seedqr,
-            Backup::Codex32 => s.check_menu_codex32,
-            Backup::Slip39 => s.check_menu_slip39,
-            Backup::Xor => s.check_menu_xor,
-            Backup::Krux => s.check_menu_krux,
+    /// The form a press of the menu chose, if it chose one.
+    pub(crate) fn pressed(press: &faraday_ways_in::Press) -> Option<Backup> {
+        match press {
+            faraday_ways_in::Press::SeedQr => Backup::of(Way::SeedQr),
+            faraday_ways_in::Press::Form(code) => {
+                Form::from_code(*code).and_then(|f| Backup::of(Way::Form(f)))
+            }
+            faraday_ways_in::Press::Scan
+            | faraday_ways_in::Press::OtherForms
+            | faraday_ways_in::Press::Grid(_) => None,
         }
     }
 

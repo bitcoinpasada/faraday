@@ -400,7 +400,13 @@ fn eleven_levels_are_too_deep_and_ten_are_not() {
 fn leaving_the_page_drops_words_passphrase_and_key() {
     let v = TestView::device();
     let mut s = opened(&v);
-    press(&mut s, Press::Type, &v);
+    press(
+        &mut s,
+        Press::Ways(faraday_ways_in::Press::Form(
+            faraday_forms::Form::Words.code(),
+        )),
+        &v,
+    );
     send(
         &mut s,
         Msg::Own(Own::Key(

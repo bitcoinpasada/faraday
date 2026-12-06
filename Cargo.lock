@@ -988,6 +988,7 @@ name = "faraday-checks-area"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-forms",
  "faraday-kernel",
  "faraday-organisms",
  "faraday-port",
@@ -996,6 +997,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-ways-in",
 ]
 
 [[package]]
@@ -1314,6 +1316,7 @@ dependencies = [
  "faraday-vaults",
  "faraday-wallets",
  "faraday-wallets-area",
+ "faraday-ways-in",
 ]
 
 [[package]]
@@ -2287,6 +2290,7 @@ dependencies = [
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
+ "faraday-forms",
  "faraday-intake",
  "faraday-kernel",
  "faraday-keys",

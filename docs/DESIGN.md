@@ -436,7 +436,8 @@ button **Other forms** with a chevron, which holds the other forms the
 screen takes, SLIP-39, Seed XOR and Krux code (`ways_in`, the one component
 of the ways in, `docs/KEY-FORMS.md` §4; on the wide layout it opens the other forms as rows in its place,
 as More kinds does; on a small panel it opens a modal bottom sheet, Material
-3's Bottom sheets, listing them, and a form chosen there closes it), then
+3's Bottom sheets, listing them, and a form chosen there closes it; an
+opener with no other form built draws no **Other forms**), then
 the word grid, the candidates and the word keyboard,
 then the passphrase field and **Add a key**. **Other languages** stays
 with the words, under the grid or above the keyboard. At enlarged text on a

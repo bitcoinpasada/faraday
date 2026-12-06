@@ -2,7 +2,7 @@ use faraday_kernel::{Ending, Message, ScanFor, Tool};
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
-use crate::{Backup, Page};
+use crate::Page;
 
 #[derive(Message)]
 /// A message the checks composite takes.
@@ -43,8 +43,7 @@ impl From<Press> for Msg {
             Press::Check(_)
             | Press::Session(_)
             | Press::Backup
-            | Press::Form(_)
-            | Press::Other
+            | Press::Ways(_)
             | Press::Cancel => Msg::Press(press),
         }
     }
@@ -73,10 +72,9 @@ pub enum Press {
     Session(faraday_present::SessionPress),
     /// The Check a backup row: opens the menu of forms.
     Backup,
-    /// A form in the backup menu.
-    Form(Backup),
-    /// The menu's Other forms: opens or closes its rows.
-    Other,
+    /// A way of the backup menu: a form, which opens its tool, or Other forms, which opens or
+    /// closes its rows.
+    Ways(faraday_ways_in::Press),
     /// The menu's Cancel, and a press beside it.
     Cancel,
     /// A press on the seed checks' page.

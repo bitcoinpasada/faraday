@@ -1,7 +1,7 @@
 # Key forms: one registry of the forms a key comes in
 
 **Kind:** Spec
-**Open:** the lists still kept by hand moved onto the registry (Convert's From and Target, Check's backup menu, Samples' hex seed; New key's Start and Create's Backup card read it); the ways-in component on the other openers of §4.2 (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways); the four copy-check camera purposes made one; what the xprv form shows of a master key before it loads (its depth, parent fingerprint, child number and fingerprint, §6.1). On next also: main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the lists still kept by hand moved onto the registry (Convert's From and Target, Samples' hex seed; New key's Start and Create's Backup card read it); the ways-in component on the other openers of §4.2 (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways), and the ways it does not yet draw where it is (the scan on Add a key; codex32 and Other forms on My seed makes my wallet's Seed card); the four copy-check camera purposes made one; what the xprv form shows of a master key before it loads (its depth, parent fingerprint, child number and fingerprint, §6.1). On next also: main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 A key comes into Faraday in one of a few forms: BIP-39 words, SLIP-39
 shares, codex32 strings, Seed XOR parts, a Krux code, and, by F300, an
@@ -169,22 +169,26 @@ Other forms. The owner's rule (2026-11-20):
 
 ### 4.1 What the component draws
 
-- **Up front**: **Scan** (it switches form itself, by §3.3), **Type the
-  words** with 12 and 24, **codex32** (typed and scanned), and one row for
+- **Up front**: **Scan** (it switches form itself, by §3.3), **BIP-39
+  words**, one way whose lengths are the word grid's counts (12, 15, 18,
+  21 and 24), **codex32** (typed and scanned), and one row for
   the one vault or loaded key that holds this key, by its fingerprint,
   where the screen knows which key it wants and one holds it.
 - **Other forms**: one text button with a chevron, under the standard
   buttons and above the field. It opens its rows in place; on the small
   panel it opens a modal bottom sheet. Its rows: SLIP-39, Seed XOR, Krux
-  code, xprv, hex seed, 15, 18 or 21 words, the other word lists, the other
-  vaults and loaded keys, From Files.
+  code, xprv, hex seed, the other word lists, the other vaults and loaded
+  keys, From Files. Where an opener has no other way built, there is no
+  Other forms.
 - A screen opened for one form starts on that form. The form used last is
   not promoted.
 
-The component's ways are an enum of its own: Scan, Words with a length or
-a list, a Form, a holder (a vault or a loaded key) and Files. A Form way
-is any form of the table but words, whose lengths and lists are ways of
-their own.
+The component's ways are an enum of its own: Scan, a Form, a holder (a
+vault or a loaded key) and Files, with the ways one opener has that the
+table does not list (Check's SeedQR, Convert's aezeed and Add a key). A
+Form way is any form of the table, the words included: their length is
+chosen on the word grid, as `docs/DESIGN.md`'s Add a key draws it (the
+owner's call, 2026-12-06), and a word list is the grid's Other languages.
 
 ### 4.2 Each opener
 
@@ -194,7 +198,7 @@ no screen lists them by hand.
 
 | Opener | Takes | Up front |
 |---|---|---|
-| Add a key | every form | Scan, the word grid with 12 and 24, codex32 |
+| Add a key | every form | Scan, BIP-39 words, codex32 |
 | Check's backup menu | the copies Check reads back | SeedQR, codex32 |
 | My seed makes my wallet | every form | Type, Scan, codex32, the matching source |
 | Check a signer | every form | Type, Scan, codex32, the matching source |
@@ -207,12 +211,18 @@ A test for each opener checks what a person sees: that it offers every
 form it takes, up front or under Other forms, and nothing it does not
 take.
 
-`tools/lint-components.py` holds both: rule `form-list-outside` counts, in
-faraday-core outside `ways_in/` and `forms.rs`, an array or slice that lists
+Spend from a backup is not an opener: what it reads is a backup copy, by
+its own ways (scan it, type its words, open its file, copy it from a
+stick), not a key that loads, so it draws its own ways and the ratchet
+below keeps its count (the owner's call, 2026-12-06). The secret-out
+sheet's form choice is a way out, not in.
+
+`tools/lint-layers.py` holds both, as K9 (`docs/spec/01-layers.md`): rule b
+counts, in app crates outside `faraday-forms` and the ways-in part, a list of
 two or more forms by hand (an exhaustive `match` is the registry's own map and
-is not counted), and rule `way-in-outside` counts a row or button built with a
-way-in action (Type the words, Scan, a form, a word count) outside `ways_in/`.
-Their counts only fall.
+is not counted), and rule c counts a way in built outside the ways-in part and
+`faraday-present`'s `ways_model`. Their counts only fall
+(`tools/lint-layers-k9.json`).
 
 ## 5. Copies and their checks
 

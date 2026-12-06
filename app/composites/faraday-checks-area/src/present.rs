@@ -1,7 +1,6 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
-use faraday_organisms::ways_in::{WayModel, WaysInModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Look, Offered, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_present::{Present, SessionPress, offer};
@@ -93,17 +92,8 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
     }
 }
 
-/// One form of the backup menu as a way in.
-fn way<'s>(show: &Show<'s>, form: Backup) -> WayModel<'s, Press> {
-    WayModel {
-        label: Shown::plain(form.label(show.strings())),
-        look: Look::Secondary,
-        press: Press::Form(form),
-    }
-}
-
-/// The Check a backup menu: the forms `main` lists whose tool is wired, SeedQR and codex32
-/// first, the rest under Other forms, and Cancel.
+/// The Check a backup menu: the ways of Check's backup opener whose tool is wired, SeedQR and
+/// codex32 first, the rest under Other forms, and Cancel.
 fn backups<'s>(
     state: &State,
     view: &View<'_>,
@@ -111,22 +101,14 @@ fn backups<'s>(
     menu: Menu,
 ) -> DialogModel<'s, Press> {
     let s = show.strings();
-    let ways = WaysInModel {
-        first: Backup::UP_FRONT
-            .iter()
-            .filter(|f| f.tool().wired())
-            .map(|f| way(show, *f))
-            .collect(),
-        others: Backup::OTHER
-            .iter()
-            .filter(|f| f.tool().wired())
-            .map(|f| way(show, *f))
-            .collect(),
-        other_label: Shown::plain(s.entry_other_forms),
-        other_open: menu == Menu::Other,
-        sheet_only: false,
-        open_others: Press::Other,
-    };
+    let ways = faraday_present::ways_model(&faraday_present::Ways {
+        opening: faraday_ways_in::Opening::CheckBackup,
+        to: Press::Ways,
+        drawn: |w| Backup::of(w).is_some_and(|f| f.tool().wired()),
+        chosen: None,
+        open: menu == Menu::Other,
+        look: Look::Secondary,
+    });
     DialogModel {
         sheet: SheetModel {
             head: None,

@@ -184,43 +184,94 @@ pub fn pass_model_keyed<'s, A: Pressed>(
     }
 }
 
-/// The ways-in part's read view mapped to the kit's model for `opening` (`docs/KEY-FORMS.md`
-/// §4.1): the forms the opener shows first, then Other forms, with its chevron or, opened, its
-/// rows; the form being typed drawn chosen. `drawn` keeps the forms whose screen is built, so no
-/// way is drawn that cannot be finished.
-pub fn ways_model<'s, A: Pressed>(
-    v: &faraday_ways_in::Read<'_>,
-    opening: faraday_ways_in::Opening,
-    to: fn(faraday_ways_in::Press) -> A,
-    drawn: fn(faraday_forms::Form) -> bool,
-) -> WaysInModel<'s, A> {
-    let chosen = v.form();
-    let way = |f: faraday_forms::Form| WayModel {
-        label: Shown::plain(f.name()),
-        look: if f == chosen {
-            Look::Selected
-        } else {
-            Look::Tonal
-        },
-        press: to(faraday_ways_in::Press::Form(f.code())),
+/// What [`ways_model`] draws: one opener's ways, and how they are pressed and shown.
+pub struct Ways<A> {
+    /// The opener.
+    pub opening: faraday_ways_in::Opening,
+    /// A press of the part as the screen's own press.
+    pub to: fn(faraday_ways_in::Press) -> A,
+    /// The ways whose screen is built, so no way is drawn that cannot be finished.
+    pub drawn: fn(faraday_ways_in::Way) -> bool,
+    /// The form being typed, drawn chosen.
+    pub chosen: Option<faraday_forms::Form>,
+    /// Other forms is open.
+    pub open: bool,
+    /// How a way that is not chosen looks.
+    pub look: Look,
+}
+
+impl<A> Ways<A> {
+    /// The ways of a screen that holds the ways-in part: the form it is typing drawn chosen and
+    /// Other forms open as the part has it, the rest tonal.
+    pub fn of(
+        v: &faraday_ways_in::Read<'_>,
+        opening: faraday_ways_in::Opening,
+        to: fn(faraday_ways_in::Press) -> A,
+        drawn: fn(faraday_ways_in::Way) -> bool,
+    ) -> Self {
+        Ways {
+            opening,
+            to,
+            drawn,
+            chosen: Some(v.form()),
+            open: v.other_forms(),
+            look: Look::Tonal,
+        }
+    }
+}
+
+/// The words of a scan on each opener, as `main` worded them.
+fn scan_label(opening: faraday_ways_in::Opening) -> &'static str {
+    use faraday_ways_in::Opening;
+    let s = &faraday_strings::EN;
+    match opening {
+        Opening::AddAKey | Opening::CheckBackup => s.entry_scan_a_seedqr,
+        Opening::SeedMakesWallet | Opening::SeedAgainst => s.seed_check_scan,
+        Opening::CheckSigner => s.keygen_scan_a_seedqr,
+        Opening::SpendSign => s.step_scan_a_seedqr,
+        Opening::RestoreSlot => s.restore_open_slot_scan,
+    }
+}
+
+/// An opener's ways mapped to the kit's model (`docs/KEY-FORMS.md` §4.1): the ways the opener
+/// shows first, then Other forms, with its chevron or, opened, its rows; the form being typed
+/// drawn chosen. Only the ways `drawn` keeps are drawn, and Other forms not at all when it would
+/// hold none. A holder, an aezeed and Add a key are ways their own screens draw.
+pub fn ways_model<'s, A: Pressed>(w: &Ways<A>) -> WaysInModel<'s, A> {
+    use faraday_ways_in::{Press, Way};
+    let way = |x: &Way| -> Option<WayModel<'s, A>> {
+        if !(w.drawn)(*x) {
+            return None;
+        }
+        let (label, press) = match *x {
+            Way::Scan => (scan_label(w.opening), Press::Scan),
+            Way::SeedQr => (faraday_strings::EN.check_menu_seedqr, Press::SeedQr),
+            // Add a key names its forms; every other opener types the words (`main`'s words).
+            Way::Form(faraday_forms::Form::Words)
+                if w.opening != faraday_ways_in::Opening::AddAKey =>
+            {
+                (
+                    faraday_strings::EN.entry_type_the_words,
+                    Press::Form(faraday_forms::Form::Words.code()),
+                )
+            }
+            Way::Form(f) => (f.name(), Press::Form(f.code())),
+            Way::Holder(_) | Way::Aezeed | Way::AddAKey => return None,
+        };
+        let chosen = matches!(*x, Way::Form(f) if Some(f) == w.chosen);
+        Some(WayModel {
+            label: Shown::plain(label),
+            look: if chosen { Look::Selected } else { w.look },
+            press: (w.to)(press),
+        })
     };
-    let opener = opening.opener();
     WaysInModel {
-        first: opener
-            .up_front_forms()
-            .filter(|f| drawn(*f))
-            .map(way)
-            .collect(),
-        others: opener
-            .other_forms()
-            .into_iter()
-            .filter(|f| drawn(*f))
-            .map(way)
-            .collect(),
+        first: w.opening.up_front().iter().filter_map(way).collect(),
+        others: w.opening.others(0).iter().filter_map(way).collect(),
         other_label: Shown::plain(faraday_strings::EN.entry_other_forms),
-        other_open: v.other_forms(),
-        sheet_only: opening.sheet_only(),
-        open_others: to(faraday_ways_in::Press::OtherForms),
+        other_open: w.open,
+        sheet_only: w.opening.sheet_only(),
+        open_others: (w.to)(Press::OtherForms),
     }
 }
 

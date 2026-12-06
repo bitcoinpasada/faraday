@@ -6,6 +6,7 @@ use faraday_organisms::{ButtonModel, Offered, Shown, Style};
 use faraday_present::{Present, offer, pass_model};
 use faraday_strings::Strings;
 use faraday_text::Text;
+use faraday_ways_in::Way;
 
 use crate::state::Problem;
 use crate::{AddKey, Model, Msg, Press, Refusal, State};
@@ -174,13 +175,15 @@ impl Present for AddKey {
         let s = show.strings();
         let mut blocks = Vec::new();
         blocks.push(Block::Heading(Shown::plain(s.entry_add_a_key)));
-        // The ways in: the forms the opener shows first, then Other forms. The Krux code form is
-        // not built: no way is drawn that cannot be finished.
+        // The ways in: the forms the opener shows first, then Other forms. The Krux code form and
+        // the scan of a SeedQR are not built: no way is drawn that cannot be finished.
         blocks.push(Block::Part(Organism::WaysIn(faraday_present::ways_model(
-            &faraday_ways_in::Read::of(&state.ways),
-            state.begun.opening,
-            Press::Ways,
-            |f| f != Form::Krux,
+            &faraday_present::Ways::of(
+                &faraday_ways_in::Read::of(&state.ways),
+                state.begun.opening,
+                Press::Ways,
+                |w| !matches!(w, Way::Scan | Way::Form(Form::Krux)),
+            ),
         ))));
         let form = state.form();
         let count = state.parts.count(form);

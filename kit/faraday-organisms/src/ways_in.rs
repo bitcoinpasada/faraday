@@ -107,13 +107,16 @@ fn other_control<A: Pressed>(
 }
 
 /// Draws the forms shown first, then Other forms: its text button with its chevron, or, once
-/// opened, its rows. Returns the height.
+/// opened, its rows. With no other form there is no Other forms. Returns the height.
 pub fn draw<A: Pressed>(
     m: &WaysInModel<'_, A>,
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
 ) -> f32 {
     let cy = y + rows(ui, (x, y, w), &m.first);
+    if m.others.is_empty() {
+        return cy - y;
+    }
     cy + other_control(m, ui, (x, cy, w)) + if m.other_open { GAP_SMALL } else { 0.0 } - y
 }
 
@@ -153,5 +156,25 @@ mod tests {
         }
         // Closed: Words and Other forms. Open in place: Words and the two rows.
         assert_eq!(hits, [2, 3, 2]);
+    }
+
+    /// Invariant: With no other form, Other forms is not drawn: only the ways shown first take a press.
+    /// Regression: A screen whose other forms are not built shows an Other forms that opens nothing.
+    /// Owner: kit
+    #[test]
+    fn no_other_forms_draws_no_other_forms() {
+        let model = WaysInModel::<P> {
+            first: vec![way("Words", 1), way("Scan", 2)],
+            others: Vec::new(),
+            other_label: Shown::plain("Other forms"),
+            other_open: false,
+            sheet_only: false,
+            open_others: P(9),
+        };
+        let mut c = canvas(160);
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            draw(&model, ui, (0.0, 0.0, 320.0));
+        });
+        assert_eq!(out.hits.len(), 2);
     }
 }

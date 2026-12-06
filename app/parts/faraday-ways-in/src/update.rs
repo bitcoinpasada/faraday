@@ -13,6 +13,10 @@ pub enum Press {
     Form(u8),
     /// Other forms: the rest of the forms are shown.
     OtherForms,
+    /// Scan a code; the owner asks the scanner.
+    Scan,
+    /// A SeedQR; the owner opens what reads one.
+    SeedQr,
     /// A press on the word grid.
     Grid(grid::Press),
 }
@@ -41,6 +45,8 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
             }
         }
         Msg::Press(Press::OtherForms) => state.other_forms = true,
+        // The owner acts on these: the part holds nothing for them.
+        Msg::Press(Press::Scan | Press::SeedQr) => {}
         Msg::Press(Press::Grid(press)) => {
             let _ = grid::update(&mut state.grid, grid::Msg::Press(press), cx);
         }

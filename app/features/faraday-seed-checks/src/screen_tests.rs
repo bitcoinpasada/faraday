@@ -112,6 +112,12 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
                             .map(|p| (p.word.as_str().to_owned(), Offered::Yes(p.press.clone()))),
                     );
                 }
+                Block::Part(faraday_organisms::content::Organism::WaysIn(w)) => d.controls.extend(
+                    w.first
+                        .iter()
+                        .chain(&w.others)
+                        .map(|i| (i.label.as_str().to_owned(), Offered::Yes(i.press.clone()))),
+                ),
                 Block::Code(q) => d.codes.push((q.caption.as_str().to_owned(), q.code.size())),
                 Block::Heading(h) => d.headings.push(h.as_str().to_owned()),
                 Block::Refused(r) => d.refused.push(r.as_str().to_owned()),
@@ -198,7 +204,7 @@ fn fact<'a>(d: &'a Drawn, label: &str) -> Option<&'a str> {
 fn the_flow_is_worked_from_what_each_card_draws() {
     let view = TestView::device();
     let mut s = begun(&view, false);
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, ABOUT, &view);
     assert!(tap(&mut s, &view, EN.seed_check_continue));
     assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
@@ -274,7 +280,7 @@ fn a_stick_dims_the_passphrase_button() {
 fn the_multisig_pages_flow_ends_at_its_passphrase_card() {
     let view = TestView::device();
     let mut s = begun(&view, true);
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, ABOUT, &view);
     assert!(tap(&mut s, &view, EN.seed_check_continue));
     assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
@@ -348,7 +354,7 @@ fn a_scan_answer_is_read_once_and_only_when_asked() {
 fn a_word_typed_lands_in_its_cell() {
     let view = TestView::device();
     let mut s = begun(&view, false);
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, "abandon aba", &view);
     let d = drawn(&s, &view);
     assert_eq!(
@@ -383,7 +389,7 @@ fn a_candidate_chosen_lands_in_its_cell() {
         }),
         &view.ctx(),
     ));
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, "aband", &view);
     assert!(drawn(&s, &view).cells.is_empty());
     assert!(tap(&mut s, &view, "abandon"));
@@ -400,7 +406,7 @@ fn a_candidate_chosen_lands_in_its_cell() {
 fn the_results_codes_are_shown_by_a_press_and_dropped_with_the_account() {
     let view = TestView::device();
     let mut s = begun(&view, false);
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, ABOUT, &view);
     assert!(tap(&mut s, &view, EN.seed_check_continue));
     assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
@@ -432,7 +438,7 @@ fn keyed_taken(view: &TestView) -> State {
         }),
         &view.ctx(),
     ));
-    assert!(tap(&mut s, view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, view, EN.entry_type_the_words));
     for word in ABOUT.split(' ') {
         type_in(&mut s, &word[..4.min(word.len())], view);
         assert!(tap(&mut s, view, word), "no pill for {word}");
@@ -455,7 +461,7 @@ fn the_keyed_grids_words_and_pills_are_drawn_secret() {
         }),
         &view.ctx(),
     ));
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, "aband", &view);
     let d = drawn(&s, &view);
     assert!(d.controls.iter().any(|(l, _)| l == "abandon"));
@@ -478,7 +484,7 @@ fn the_word_keyboard_is_kept_for_the_next_seed() {
     assert!(tap(&mut s, &view, EN.explore_native_segwit));
     // A step back to the Seed card.
     assert!(choose(&mut s, &view, Step::Seed));
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, "aband", &view);
     assert!(tap(&mut s, &view, "abandon"), "no pill after a step back");
     // Another seed.
@@ -487,7 +493,7 @@ fn the_word_keyboard_is_kept_for_the_next_seed() {
     assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
     assert!(tap(&mut s, &view, EN.explore_native_segwit));
     assert!(tap(&mut s, &view, EN.seed_check_another_seed));
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, "aband", &view);
     assert!(tap(&mut s, &view, "abandon"), "no pill for another seed");
 }
@@ -561,7 +567,7 @@ fn the_result_shows_the_bip48_key_and_bip44_change_address_core_derives() {
         (EN.explore_legacy, "bip44", "origin", true),
     ] {
         let mut s = begun(&view, false);
-        assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+        assert!(tap(&mut s, &view, EN.entry_type_the_words));
         type_in(&mut s, &text_of(&core), &view);
         assert!(tap(&mut s, &view, EN.seed_check_continue));
         assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
@@ -591,4 +597,39 @@ fn the_result_shows_the_bip48_key_and_bip44_change_address_core_derives() {
 
 fn text_of(core: &serde_json::Value) -> String {
     core["phrase"].as_str().expect("phrase").to_owned()
+}
+
+/// Invariant: The Seed card offers, through the ways-in organism, the ways of its opener that are built here and nothing else: Type the words and Scan a SeedQR, with no Other forms, on My seed makes my wallet and on Check a multisig setup alike.
+/// Regression: The Seed card draws a form whose entry is not built (codex32, Other forms), or its words and scan go back to buttons of its own.
+/// Owner: app
+#[test]
+fn the_seed_card_offers_its_openers_built_ways_and_nothing_else() {
+    let view = TestView::device();
+    for for_check in [false, true] {
+        let s = begun(&view, for_check);
+        let labels: Vec<String> = drawn(&s, &view)
+            .controls
+            .into_iter()
+            .map(|(l, _)| l)
+            .filter(|l| l != EN.seed_check_continue && !l.is_empty())
+            .collect();
+        assert_eq!(
+            labels,
+            [EN.entry_type_the_words, EN.seed_check_scan],
+            "for_check {for_check}"
+        );
+        let card = view.showing(|view, show| {
+            ShowFlow::card(s.inner(), view, show)
+                .0
+                .iter()
+                .filter(|b| {
+                    matches!(
+                        b,
+                        Block::Part(faraday_organisms::content::Organism::WaysIn(_))
+                    )
+                })
+                .count()
+        });
+        assert_eq!(card, 1);
+    }
 }
