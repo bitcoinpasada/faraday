@@ -153,6 +153,57 @@ pub(crate) fn read_master(
     Ok(master.for_network(network))
 }
 
+/// What an extended private key says of itself, all of it public: where it
+/// sits below its master, and the fingerprint of the key it loads as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a derived Clone: no secret type derives it"
+)]
+pub struct XprvFacts {
+    /// Its depth.
+    pub depth: u8,
+    /// Its parent's fingerprint.
+    pub parent: Fingerprint,
+    /// Its child number without the hardened bit.
+    pub index: u32,
+    /// Whether the child number is hardened.
+    pub hardened: bool,
+    /// The fingerprint of the key it loads as: a master key's own, `None`
+    /// for a key that is not a master key, which does not load.
+    pub fingerprint: Option<Fingerprint>,
+}
+
+/// Costs what [`read_master`] costs. What the extended private key `text`
+/// says of itself on `network`, read as it would be loaded, before it is
+/// (`docs/KEY-FORMS.md` §6.1): a master key's facts and its fingerprint, or
+/// a key below a master's three facts. `None` for text that is no key this
+/// network reads, whose refusal is the load's to say.
+pub fn facts(c: &Compute, text: &str, network: Network) -> Option<XprvFacts> {
+    match read_master(c, text, network) {
+        Ok(master) => Some(XprvFacts {
+            depth: 0,
+            parent: Fingerprint([0; 4]),
+            index: 0,
+            hardened: false,
+            fingerprint: Some(master.fingerprint()),
+        }),
+        Err(XprvRefusal::NotMaster {
+            depth,
+            parent,
+            index,
+            hardened,
+        }) => Some(XprvFacts {
+            depth,
+            parent,
+            index,
+            hardened,
+            fingerprint: None,
+        }),
+        Err(_) => None,
+    }
+}
+
 /// Why [`crate::Keys::add_xprv`] did not add a key.
 #[derive(Debug, PartialEq, Eq)]
 pub enum XprvError {

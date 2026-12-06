@@ -1,6 +1,7 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_forms::Form;
 use faraday_kernel::{Line, Public, Refused, Show, View, Worded};
+use faraday_keys::xprv::XprvFacts;
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{ButtonModel, Offered, Shown, Style};
 use faraday_present::{Present, offer, pass_model};
@@ -8,7 +9,7 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 use faraday_ways_in::Way;
 
-use crate::state::Problem;
+use crate::state::{Problem, XprvRead};
 use crate::{AddKey, Model, Msg, Press, Refusal, State};
 
 /// What a key added says.
@@ -147,6 +148,41 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
     }
 }
 
+/// What a typed extended private key says of itself before it loads (`docs/KEY-FORMS.md` §6.1):
+/// its depth, parent fingerprint and child number, and the fingerprint of a master key, or the
+/// line that it is not one.
+fn xprv_facts<'s>(f: &XprvFacts, s: &'static Strings) -> Vec<Block<'s, Press>> {
+    let fact = |label: &'static str, value: Text| Block::Fact {
+        label: Shown::plain(label),
+        value: Shown::made(value),
+        mono: true,
+    };
+    let child = if f.hardened {
+        Text::formatted(format_args!("{}'", f.index))
+    } else {
+        Text::formatted(format_args!("{}", f.index))
+    };
+    let mut blocks = vec![
+        fact(
+            s.forms_xprv_depth,
+            Text::formatted(format_args!("{}", f.depth)),
+        ),
+        fact(
+            s.forms_xprv_parent,
+            Text::formatted(format_args!("{}", f.parent)),
+        ),
+        fact(s.forms_xprv_child, child),
+    ];
+    blocks.push(match f.fingerprint {
+        Some(fp) => fact(
+            s.forms_xprv_fingerprint,
+            Text::formatted(format_args!("{fp}")),
+        ),
+        None => Block::Refused(Shown::plain(s.forms_xprv_below_master)),
+    });
+    blocks
+}
+
 fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
     offer::<Press, AddKey>(state, &Msg::Press(press.clone()), press, view)
 }
@@ -231,6 +267,11 @@ impl Present for AddKey {
                     false,
                 ),
             ]));
+        }
+        if form == Form::Xprv
+            && let Some(XprvRead(f)) = &state.xprv
+        {
+            blocks.extend(xprv_facts(f, s));
         }
         if let Some(p) = &state.problem {
             blocks.push(Block::Refused(Shown::made(problem_text(p, s))));

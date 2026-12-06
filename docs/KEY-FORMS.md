@@ -1,7 +1,7 @@
 # Key forms: one registry of the forms a key comes in
 
 **Kind:** Spec
-**Open:** Samples' hex seed moved onto the registry (New key's Start, Create's Backup card and Convert's targets read it); Convert's From card draws Add a key through the ways-in component, but not its aezeed way nor Other forms, because the aezeed's entry card is not built; the scanner rules for an xprv and a hex seed (§3.3); the ways-in component on the other openers of §4.2 (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways), and the ways it does not yet draw where it is (the scan on Add a key; codex32 and Other forms on My seed makes my wallet's Seed card); the four copy-check camera purposes made one; what the xprv form shows of a master key before it loads (its depth, parent fingerprint, child number and fingerprint, §6.1). On next also: main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Convert's From card draws Add a key through the ways-in component, but not its aezeed way nor Other forms, because the aezeed's entry card is not built; the ways-in component on the other openers of §4.2, which wait on screens next does not have yet (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways); and the ways it does not yet draw where it is (the scan on Add a key; codex32 and Other forms on My seed makes my wallet's Seed card). On next also: main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 A key comes into Faraday in one of a few forms: BIP-39 words, SLIP-39
 shares, codex32 strings, Seed XOR parts, a Krux code, and, by F300, an
@@ -61,7 +61,8 @@ Drift found on this survey: Krux was added to each list by hand;
 `Kind::seed` left out a Krux code and the SLIP-39 and codex32 shares, which
 each scanner handled in a branch of its own (now read from `Kind::route`);
 `samples::SampleForm`
-has a master seed that Add a key does not.
+had a master seed of its own, which Add a key did not take (now the hex seed
+form).
 
 ## 3. The registry
 
@@ -129,9 +130,15 @@ Add a key, a Krux code it opens on its passphrase sheet; `Kind::seed` is
 the first. Every scanner's seed branch reads `Kind::route` (built, with no
 change to what any scanner takes in that step). A key slot (Restore's, a new wallet's) takes a scanned codex32 or SLIP-39 share, opening that share's form with it in, and a Krux code read at a form's own Scan (codex32, SLIP-39, Seed XOR) opens its sheet: both built. A hex seed has no kind (§6.2).
 
-Not built, and each scanner's row in `docs/SCANNING.md` §4.3 changes with
-it: a master xprv shows the seed sheet with its fingerprint and no
-passphrase; anything else that is no form keeps its row of §4.2.
+A scanned xprv, a master key or one below it, is `Route::Line`: a key scan
+and Home's Scan take it to Add a key's xprv form with the key in, which
+shows what it says of itself (§6.1) and loads it or refuses it by name; it
+never goes to the seed sheet (§6.3). One inside a descriptor or after an
+origin is named, and its card has no way to load it (`bare_xprv`). A
+scanned code of hex digits of a hex seed's length is text on every scanner,
+never a key (32 digits on a key scan or Home's Scan read as a CompactSeedQR,
+which is words). Anything
+else that is no form keeps its row of `docs/SCANNING.md` §4.2.
 
 ### 3.4 Every list as a read of the table
 
@@ -147,7 +154,8 @@ passphrase; anything else that is no form keeps its row of §4.2.
 - **Check's backup menu.** The copies (§5) Check reads back against a
   loaded key, each by form and output.
 - **Samples.** A sample is of a form, or an aezeed. A master seed sample
-  becomes the hex seed form, which Add a key now takes.
+  is of the hex seed form, named by the form's name and read by its
+  reader, as Add a key reads one typed.
 - **The Inbox.** `SeedSource` and `Secret` keep the Inbox places and the
   read secret; each variant names its form, and a form found in files that
   has no variant fails to compile there.
@@ -245,10 +253,9 @@ back as the same copy; a test reads each of today's spellings back.
 
 A check is the output's: typed back (words, a codex32 string, a part, a
 share, the xprv or hex text) or a drawn code scanned back (a SeedQR, a
-CompactSeedQR, a Codex32QR, a Krux code). The four camera purposes that
-check a drawn copy today (`CheckCopy`, `CheckConvert`, `CheckCodex32`,
-`CheckKef` in `faraday/faraday-core/src/qr_view.rs`) become one, naming
-the copy it compares; it compares and never loads, as each does today.
+CompactSeedQR, a Codex32QR, a Krux code). One camera purpose checks a
+drawn copy (`ScanFor::Text`), naming the copy it compares; it compares and
+never loads.
 `CopyOf` (an output, or the passphrase) names what a check compares, and
 the passphrase line, which is no form of the key, stays a copy of its own.
 
@@ -260,8 +267,9 @@ the passphrase line, which is no form of the key, stays a copy of its own.
   `faraday_bip::xkey::decode_xpriv` (BIP-32's vector 5 rules: checksum, 78
   bytes, the version asked for, a zero parent and child number at depth
   0, a zero pad byte and a scalar in range), inside `faraday-keys`.
-- **Shown**: its depth, parent fingerprint and child number, and the
-  fingerprint it makes.
+- **Shown** on its form as it is typed or scanned in, before it loads: its
+  depth, parent fingerprint and child number, and the fingerprint it loads
+  as (`faraday_keys::xprv::facts`, read as the load reads it).
 - **A master key only.** At depth 0 it loads as a key with no words and
   no seed. At any other depth it is refused, its three facts shown, with
   the line that it is not a master key: Faraday does not guess where in a
@@ -296,7 +304,7 @@ codex32 files (`FileKind::KeyLine`): a text file whose whole text is one
 xprv (or tprv), or one master seed in hex of a BIP-32 length, is listed as
 that form. A scanner reads an xprv (`Route::Line`): Add a key's xprv form
 takes it and loads it, and its own Scan is on that form; a scanned hex
-code is kept as text and never read as a key, so a hex seed is taken only
+code of a hex seed's length is kept as text and never read as a key, so a hex seed is taken only
 typed or from a file in Add a key. A listed
 file loads only when the person opens it, so a hex file that is a hash is
 listed and never loaded by itself.

@@ -210,3 +210,34 @@ fn the_strips_scroll_moves_to_the_offset_pressed() {
     let shown = view.showing(|v, show| Strip::present(&state, v, show).bar.scroll);
     assert_eq!(shown, 120);
 }
+
+/// Invariant: A sample master seed is a key of the registry's hex seed form: it is named by that form's name and goes to the session as the seed the form's reader makes of its hex, so each of the 3 of 5's keys loads as its 64 bytes 01…01 to 05…05.
+/// Regression: Samples keep a master seed of their own beside the registry, so its key is named apart from the form Add a key types, or reads its hex another way and loads another key or none.
+/// Owner: app
+#[test]
+fn a_sample_master_seed_is_the_hex_seed_form() {
+    use faraday_forms::Form;
+    use faraday_kernel::session::KeyInput;
+    use faraday_samples::types::SampleForm;
+
+    let seeds: Vec<_> = faraday_samples::SAMPLES
+        .keys
+        .iter()
+        .filter(|k| k.form == SampleForm::Form(Form::HexSeed))
+        .collect();
+    assert_eq!(seeds.len(), 5);
+    let s = &faraday_strings::EN;
+    for (n, k) in (1u8..).zip(&seeds) {
+        assert!(
+            crate::labels::key_kind(s, k)
+                .as_str()
+                .starts_with(Form::HexSeed.name()),
+            "{}",
+            k.name
+        );
+        let Some(KeyInput::Seed(seed)) = crate::rows::key_input(k) else {
+            panic!("{} loads as a seed", k.name);
+        };
+        assert_eq!(seed.expose().as_slice(), [n; 64].as_slice());
+    }
+}

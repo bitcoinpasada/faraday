@@ -2,8 +2,8 @@ use faraday_kernel::session::WalletView;
 use faraday_kernel::{Line, Refused, Show, Tool, View, Worded};
 use faraday_organisms::row_details::{FactsModel, OfferModel, RowDetailsModel};
 use faraday_organisms::session_pane::{Group, Kind, SessionPaneModel, SessionRow};
-use faraday_organisms::{Icon, Shown};
-use faraday_present::Present;
+use faraday_organisms::{Icon, Offered, Shown};
+use faraday_present::{Present, compact_window, refused};
 use faraday_text::Text;
 
 use crate::{Model, Press, Refusal, Session, State};
@@ -23,7 +23,7 @@ impl Present for Session {
     /// a group with no rows is left out, and nothing loaded shows its one line. Only what the
     /// session holds is here: the flows in progress, the jobs and the vaults' marks are the
     /// frame's to add.
-    fn present<'s>(state: &'s State, _view: &View<'s>, show: &Show<'s>) -> Model<'s> {
+    fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
         let pane = SessionPaneModel::empty(
             Shown::plain(s.home_box_heading),
@@ -32,7 +32,7 @@ impl Present for Session {
         );
         let mut groups = Vec::new();
         let keys = key_rows(state, show);
-        let wallet_rows = wallet_rows(state, show);
+        let wallet_rows = wallet_rows(state, view, show);
         let waiting = waiting_rows(state, show);
         for (kind, label, rows) in [
             (Kind::Keys, s.session_group_keys, keys),
@@ -172,8 +172,14 @@ fn named<'s>(w: &'s WalletView, show: &Show<'s>) -> Text {
 /// Wallets: every wallet held, in the order they came. A wallet that needs something the
 /// session holds has the warning icon and its need as its line: a PSBT waiting for it, else one
 /// of its keys held until its backup is written (`main`'s `wallet_card`); any other has its
-/// shape. Its source is never shown there. A spend under way is not the session's to say.
-fn wallet_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>> {
+/// shape. Its source is never shown there. A wallet with too few of its keys here to sign
+/// carries Add a key ([`add_key`]). Backups stands last while a key is held for its backup. A
+/// spend under way is not the session's to say.
+fn wallet_rows<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    show: &Show<'s>,
+) -> Vec<SessionRow<'s, Press>> {
     use faraday_kernel::session::{Read, WaitingItem};
     let s = show.strings();
     let waiting = state.waiting();
@@ -188,6 +194,15 @@ fn wallet_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Pres
             WaitingItem::Psbt(_) => None,
         })
         .collect();
+    let here: Vec<_> = state.store.infos().map(|(_, k)| k.fingerprint).collect();
+    let backups = (!held.is_empty()).then(|| {
+        row(
+            Icon::Warning,
+            Shown::plain(s.backups_backups),
+            Shown::plain(s.home_card_not_backed_up),
+            Press::Backups,
+        )
+    });
     state
         .wallets
         .views()
@@ -211,9 +226,49 @@ fn wallet_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Pres
                     Shown::made(faraday_kernel::session::shape(&w.policy, s)),
                 )
             };
-            row(icon, Shown::made(named(w, show)), line, Press::Wallet(w.id))
+            let mut r = row(icon, Shown::made(named(w, show)), line, Press::Wallet(w.id));
+            if short_of_keys(w, &here) {
+                r.button = Some((Shown::plain(s.catalog_add_a_key), offer_add_key(view)));
+                // On the phone and the Pi the button is the row's only press.
+                if !compact_window(view) {
+                    r.open = Some(Press::Wallet(w.id));
+                }
+            }
+            r
         })
+        .chain(backups)
         .collect()
+}
+
+/// Whether too few of the wallet's keys are here to sign: fewer of its key slots held than its
+/// quorum asks (seeds, each once, where the script states none). A silent payments wallet's keys come from one seed and are never added so.
+fn short_of_keys(w: &WalletView, here: &[faraday_bip::keys::Fingerprint]) -> bool {
+    if w.policy.silent().is_some() {
+        return false;
+    }
+    let (need, _) = faraday_kernel::session::quorum(&w.policy);
+    let have = if w.policy.quorum().is_some() {
+        w.policy
+            .keys()
+            .iter()
+            .filter(|k| k.fingerprint().is_some_and(|f| here.contains(&f)))
+            .count()
+    } else {
+        // A script that states no quorum needs seeds: a seed used in two keys counts once.
+        faraday_kernel::session::seeds_of(&w.policy)
+            .iter()
+            .filter(|f| here.contains(f))
+            .count()
+    };
+    have < need
+}
+
+/// Add a key's offer, from the one gate: dimmed while keys cannot be loaded.
+fn offer_add_key(view: &View<'_>) -> Offered<Press> {
+    match Press::AddKey.refuses(view) {
+        None => Offered::Yes(Press::AddKey),
+        Some(why) => Offered::Refused(Press::AddKey, refused(&why)),
+    }
 }
 
 /// Waiting: a key's backup not finished, as one of the pane's jobs (`main`'s `pane_jobs`), then

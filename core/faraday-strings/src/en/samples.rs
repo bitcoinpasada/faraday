@@ -110,8 +110,6 @@ macro_rules! words_samples {
     sample_form_codex32: "codex32",
     /// Form of a sample key made of Seed XOR parts.
     sample_form_xor: "Seed XOR",
-    /// Form of a sample key that is a master seed.
-    sample_form_seed: "Master seed",
     /// Form of the sample LND cipher seed.
     sample_form_aezeed: "LND cipher seed",
     /// Size of a sample key of BIP-39 words. `{}`: how many.

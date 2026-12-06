@@ -32,6 +32,8 @@ pub enum Refusal {
     Tools(faraday_tools_area::Refusal),
     /// A child of the checks area's.
     Checks(faraday_checks_area::Refusal),
+    /// A press on the session pane's.
+    Session(faraday_present::session_press::SessionRefusal),
 }
 
 impl Feature for Device {
@@ -329,6 +331,7 @@ impl Feature for Device {
             Msg::Tools(m) => Tools::refuses(&state.tools, m, view).map(Refusal::Tools),
             // The Secret out sheet refuses nothing: a press it cannot act on is answered on it.
             Msg::Secrets(_) | Msg::SecretsLeft => None,
+            Msg::Session(p) => p.refuses(view).map(Refusal::Session),
             Msg::Checks(m) if built::CHECKS => {
                 Checks::refuses(&state.checks, m, view).map(Refusal::Checks)
             }
@@ -578,6 +581,10 @@ fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
         S::Use(tool, fp) => {
             Effects::none().then(Msg::Keys(faraday_keys_area::Msg::OpenOn(tool, fp)))
         }
+        S::AddKey => Effects::none().out(Out::Open(Page::Keys(faraday_keys_area::Page::Entry))),
+        S::Backups => Effects::none().out(Out::Open(Page::Wallets(
+            faraday_wallets_area::Page::Backups,
+        ))),
         S::Files | S::Search(_) | S::Placed(_) => Effects::none(),
     }
 }

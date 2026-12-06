@@ -2,9 +2,10 @@
 //! shows it in its own press, which carries this one (`Press::Session`); the pane's model is
 //! generic over its press, so the page's press holds what the owner built.
 
-use faraday_kernel::{KeyId, Tool, WalletId};
+use faraday_kernel::{KeyId, Line, Public, Refused, SelfTest, Show, Tool, View, WalletId, Worded};
 use faraday_organisms::{Laid, Placement, Pressed};
 use faraday_port::values::Typed;
+use faraday_text::Text;
 
 /// What a press on the session pane sends. The session answers none of them: the frame routes
 /// each to the feature that opens what it names (the key's, the wallet's, Files), and keeps where
@@ -20,6 +21,10 @@ pub enum SessionPress {
     Wallet(WalletId),
     /// The Files row of the Waiting band.
     Files,
+    /// A wallet row's Add a key: open Add a key, which takes any key.
+    AddKey,
+    /// The Backups row of the Wallets group: open the backups list.
+    Backups,
     /// The one search's field or one of its results (it is the frame's, on every menu page).
     Search(SearchPress),
     /// Where the menu page stood beside the pane (the pane container's `Laid::Placed`): the
@@ -29,6 +34,27 @@ pub enum SessionPress {
 }
 
 impl SessionPress {
+    /// Why the press is refused now: Add a key waits while keys cannot be loaded (the one gate
+    /// the row's button is drawn from and the frame answers by, 04 V11).
+    #[must_use]
+    pub fn refuses(&self, view: &View<'_>) -> Option<SessionRefusal> {
+        match self {
+            SessionPress::AddKey => {
+                if !matches!(view.facts.selftest, SelfTest::Passed) {
+                    Some(SessionRefusal::SelfTest)
+                } else if !view.facts.may_load_keys() {
+                    Some(SessionRefusal::Stick(matches!(
+                        view.facts.medium,
+                        faraday_port::values::Medium::SdCard
+                    )))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+
     /// Whether it is a menu page's report that it stood side by side.
     #[must_use]
     pub fn stood_beside(&self) -> bool {
@@ -62,3 +88,31 @@ pub enum SearchPress {
     /// A result: a guide word, by its place in the glossary, to open the guide at it.
     Word(u32),
 }
+
+/// Why a press on the session pane is refused.
+#[derive(Public)]
+pub enum SessionRefusal {
+    /// The self-test has not passed: keys load once it has.
+    SelfTest,
+    /// A stick is in the way; true where the medium is a card.
+    Stick(bool),
+}
+
+impl Worded for SessionRefusal {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match self {
+            SessionRefusal::SelfTest => Line::Fixed(s.vault_load_after_selftest),
+            SessionRefusal::Stick(card) => Line::Filled(Text::fill(
+                s.stick_keys_keys_load,
+                &[if *card {
+                    s.medium_card_or_stick_inline
+                } else {
+                    s.medium_stick_inline
+                }],
+            )),
+        }
+    }
+}
+
+impl Refused for SessionRefusal {}

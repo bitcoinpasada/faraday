@@ -168,6 +168,8 @@ pub struct Ui<'f, A: Pressed> {
     pub focus_keys: Option<crate::field::KeyFn<A>>,
     /// The field the on-screen keyboard types into and its keys' indices in `hits`.
     pub(crate) keyboard: Option<(A, core::ops::Range<usize>)>,
+    /// The top of the keyboard standing over the page (the wide window's), pixels.
+    pub(crate) keyboard_top: Option<i32>,
     /// What the field typing went to in the frame before takes, when one was focused: the
     /// runtime lends it, and the screen template raises the on-screen keyboard of that kind on
     /// the small panel while it holds.
@@ -303,6 +305,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             focus_action: None,
             focus_keys: None,
             keyboard: None,
+            keyboard_top: None,
             typing: None,
             label_at: None,
             primaries: 0,
@@ -371,6 +374,13 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// it focused, so the keys follow the focus ring (04 §12.6.7). The screen template's only.
     pub fn keyboard_types_into(&mut self, field: A, from: usize) {
         self.keyboard = Some((field, from..self.hits.len()));
+    }
+
+    /// The on-screen keyboard stands over the page with its top at `y` units, set before the page
+    /// is drawn: a region whose view runs under it scrolls that much further, and the runtime
+    /// keeps the field it types into above it. The screen template's only, on the wide layout.
+    pub fn keyboard_stands_at(&mut self, y: f32) {
+        self.keyboard_top = Some(self.rect(0.0, y, 0.0, 0.0).y);
     }
 
     /// A grid of cells that is a typed field of its own marks itself the field typing goes to:
@@ -457,6 +467,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             focus_at,
             bring,
             keyboard: self.keyboard,
+            keyboard_top: self.keyboard_top,
             tips: self.tips,
             holds: self.keeps.holds,
             held: self.keeps.held,
@@ -556,6 +567,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             focus_action: None,
             focus_keys: None,
             keyboard: None,
+            keyboard_top: self.keyboard_top,
             typing: None,
             label_at: None,
             primaries: 0,
