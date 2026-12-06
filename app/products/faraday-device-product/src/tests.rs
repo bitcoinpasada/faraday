@@ -4424,6 +4424,132 @@ fn chose_appearance(run: &mut Run, a: faraday_kernel::settings::Appearance) {
     run.touch(&press);
 }
 
+/// The appearance of the first start with the text size `text`.
+fn with_text(text: faraday_kernel::settings::TextSize) -> faraday_kernel::settings::Appearance {
+    faraday_kernel::settings::Appearance {
+        text,
+        ..first_appearance()
+    }
+}
+
+/// The height in pixels of Settings' Text size label as the last frame drew it, once the change
+/// has drawn through: the page wheeled on until the label is drawn and the row's Standard is
+/// drawn whole (48 pixels tall or more) under it.
+fn text_size_label_h(run: &mut Run) -> i32 {
+    let standard = Press::Settings(faraday_settings::Press::Choose(
+        faraday_kernel::settings::Choice::Appearance(with_text(
+            faraday_kernel::settings::TextSize::Standard,
+        )),
+    ));
+    let label = faraday_strings::EN.settings_text_size;
+    run.watch_text();
+    after_a_turn(run);
+    for _ in 0..60 {
+        let whole = run
+            .runtime
+            .hits()
+            .iter()
+            .any(|h| h.press == standard && h.rect.h >= 48);
+        if let (true, Some(at)) = (whole, drawn_at(run, label)) {
+            return at.3;
+        }
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 320 },
+            dx: 0,
+            dy: 40,
+        });
+        after_a_turn(run);
+    }
+    panic!("{label} is not drawn: {:?}", run.texts())
+}
+
+/// Invariant: Large chosen on Settings draws Settings' own labels taller than Standard, and Larger taller still.
+/// Regression: The frame lays out at Standard whatever the Text size setting holds, so the choice changes nothing a person sees.
+/// Owner: app
+#[test]
+fn the_text_size_chosen_on_settings_sizes_its_labels() {
+    use faraday_kernel::settings::TextSize;
+    let mut run = at_settings();
+    let mut heights = Vec::new();
+    for text in [TextSize::Standard, TextSize::Large, TextSize::Larger] {
+        chose_appearance(&mut run, with_text(text));
+        heights.push(text_size_label_h(&mut run));
+    }
+    assert!(
+        heights[0] < heights[1] && heights[1] < heights[2],
+        "Standard, Large and Larger: {heights:?}"
+    );
+}
+
+/// Invariant: Larger chosen on Settings is Larger again after a lock: the next start, from what the lock kept, draws Settings' labels at Larger.
+/// Regression: The carry drops the text size, so each lock puts the text back to Standard and a person who needs it larger chooses it again at every unlock.
+/// Owner: app
+#[test]
+fn larger_is_kept_across_a_lock() {
+    use faraday_kernel::settings::TextSize;
+    let mut run = at_settings();
+    let standard = text_size_label_h(&mut run);
+    chose_appearance(&mut run, with_text(TextSize::Larger));
+    let larger = text_size_label_h(&mut run);
+    assert!(standard < larger, "{standard} and {larger}");
+    // With nothing held the small panel offers no plain Lock; a change of mode locks. Its card
+    // is at the page's top, so the page is wheeled back up to it.
+    let testnet = Press::Settings(faraday_settings::Press::ModeAsk(
+        faraday_settings::ModeAsked::Testnet,
+    ));
+    for _ in 0..60 {
+        if run
+            .runtime
+            .hits()
+            .iter()
+            .any(|h| h.press == testnet && h.rect.h >= 40)
+        {
+            break;
+        }
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 320 },
+            dx: 0,
+            dy: -40,
+        });
+        after_a_turn(&mut run);
+    }
+    run.touch(&testnet);
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Power(
+        faraday_power::Press::Lock,
+    ))));
+    let kept = run.fixtures.kept().expect("the lock kept the carry");
+    let again = |files: &faraday_port::storage::Files| -> faraday_port::storage::Files {
+        files
+            .iter()
+            .map(|(name, bytes)| {
+                (
+                    name.clone(),
+                    faraday_port::bytes::Bytes::new(bytes.expose().clone()),
+                )
+            })
+            .collect()
+    };
+    let carry = faraday_port::storage::Carry {
+        inbox: again(&kept.inbox),
+        outbox: again(&kept.outbox),
+        kept: again(&kept.kept),
+    };
+    let mut fixtures = Fixtures::device(Path::new(""));
+    fixtures.display_of(480, 640, 286);
+    fixtures.carrying(carry);
+    let mut next = Run {
+        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
+        fixtures,
+        last: Vec::new(),
+    };
+    next.settle();
+    next.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Settings),
+    ))));
+    assert_eq!(next.page(), settings_page());
+    assert_eq!(text_size_label_h(&mut next), larger);
+}
+
 /// How many pixels of `rgba` are `color` in `theme`.
 fn pixels_of(
     rgba: &[u8],

@@ -1,7 +1,7 @@
 # Text size
 
 **Kind:** Spec
-**Open:** §1, §2, §5 and §6 are main's text, not yet checked against next's kit, and what they cite of main's `faraday-core` resolves at main's frozen commit. Of §7's tests, 4 and 7 are built (the navigation's test in the templates); the others are not, nor the Starter's setting.
+**Open:** §1, §2, §5 and §6 are main's text, not yet checked against next's kit, and what they cite of main's `faraday-core` resolves at main's frozen commit. Of §7's tests, 1 to 4 and 7 are built (1 and 2 in the device product's journeys, 3 in the settings owner's file tests, 4 and 7 the navigation's test in the templates); 5, 6, 8 and 9 are not, nor the Starter's setting.
 
 Settings › Appearance gains **Text size**: Standard, Large, Larger. It
 makes text larger and lets the layout make room for it. It is kept as
