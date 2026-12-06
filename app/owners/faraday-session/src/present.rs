@@ -302,6 +302,8 @@ fn waiting_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Pre
             )
         });
     }
+    rows.extend(psbt_rows(state, show));
+    rows.extend(outbox_rows(state, show));
     if let Some(line) = files_count(state, show) {
         rows.push(SessionRow {
             home: true,
@@ -316,18 +318,70 @@ fn waiting_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Pre
     rows
 }
 
-/// The Files row's line, as `main`'s `files_count()` said it: the Outbox "to write to the
-/// stick", else the Inbox "from the stick"; `None` when both are empty.
+/// One row for each PSBT the Inbox holds, the fewest signatures first (files in the order they
+/// came among equals), each with Sign, which opens the PSBT in Spend. The button is the row's own
+/// press; Sign is never refused by the gate, so it is always offered.
+fn psbt_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>> {
+    use faraday_kernel::session::{FileKind, Read};
+    let s = show.strings();
+    let mut psbts: Vec<_> = state
+        .inbox()
+        .iter()
+        .filter(|f| f.kind == FileKind::Psbt)
+        .collect();
+    psbts.sort_by_key(|f| state.files.signatures_of(f.id).unwrap_or(0));
+    psbts
+        .into_iter()
+        .map(|f| {
+            let mut r = row(
+                Icon::File,
+                Shown::made(f.name.clone()),
+                Shown::plain(s.home_card_a_psbt_to_sign),
+                Press::Files,
+            );
+            r.button = Some((
+                Shown::plain(s.inbox_actions_sign),
+                Offered::Yes(Press::Sign(f.id)),
+            ));
+            r
+        })
+        .collect()
+}
+
+/// One row for each file waiting for the stick, in the order they were put there: Home's jobs
+/// (a page's own mode leaves them out).
+fn outbox_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>> {
+    use faraday_kernel::session::Read;
+    let s = show.strings();
+    state
+        .outbox()
+        .iter()
+        .map(|f| SessionRow {
+            home: true,
+            ..row(
+                Icon::File,
+                Shown::made(f.name.clone()),
+                Shown::plain(s.medium_to_write_to_the_stick_inline),
+                Press::Files,
+            )
+        })
+        .collect()
+}
+
+/// The Files row's line: the Inbox's files that have no row of their own, "from the stick";
+/// `None` when there are none.
 fn files_count<'s>(state: &'s State, show: &Show<'s>) -> Option<Text> {
     use faraday_kernel::session::Read;
     let s = show.strings();
-    let (n, where_) = if !state.outbox().is_empty() {
-        (state.outbox().len(), s.medium_to_write_to_the_stick_inline)
-    } else if !state.inbox().is_empty() {
-        (state.inbox().len(), s.medium_from_the_stick_inline)
-    } else {
+    let n = state
+        .inbox()
+        .iter()
+        .filter(|f| f.kind != faraday_kernel::session::FileKind::Psbt)
+        .count();
+    if n == 0 {
         return None;
-    };
+    }
+    let where_ = s.medium_from_the_stick_inline;
     let noun = if n == 1 {
         s.compact_file_count_one
     } else {

@@ -195,6 +195,12 @@ impl Files {
         Some(list.bytes[at].expose().len())
     }
 
+    /// How many signatures the PSBT `id` holds when it came in; `None` for any other file.
+    pub(crate) fn signatures_of(&self, id: FileId) -> Option<usize> {
+        let (list, at) = lists(self, id)?;
+        list.gives[at].signed()
+    }
+
     /// What the Inbox's files give together, as of the last `refresh`.
     pub(crate) fn found(&self) -> &Found {
         &self.found
