@@ -1043,6 +1043,8 @@ dependencies = [
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
+ "faraday-entropy",
+ "faraday-forms",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",

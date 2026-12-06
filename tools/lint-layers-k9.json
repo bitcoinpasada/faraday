@@ -1,6 +1,6 @@
 {
   "a": {"faraday-core-import": 1, "faraday-randomness": 1, "faraday-seeds": 4, "faraday-session": 1, "faraday-vault-list": 1, "faraday-vault-unlock": 1},
-  "b": {"faraday-convert": 1},
+  "b": {},
   "c": {"faraday-device": 1, "faraday-spend-backup": 5},
   "d": {},
   "e": {"faraday-atoms": 3, "faraday-molecules": 1},

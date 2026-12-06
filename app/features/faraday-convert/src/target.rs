@@ -1,10 +1,12 @@
-//! What a row under To writes, which keys it applies to, and the settings' bounds (`main`'s
-//! `convert/mod.rs` `Target`, `ROWS`, `slip_after`).
+//! What a row under To writes, which keys it is offered for, and the settings' bounds (`main`'s
+//! `convert/mod.rs` `Target`, `ROWS`, `slip_after`). Which targets a key is offered follows from
+//! what its form makes, read from the key-form registry (`docs/KEY-FORMS.md` §3.4).
 
 use faraday_bip::bip39::Language;
+use faraday_forms::Form;
 use faraday_kernel::Public;
 use faraday_kernel::session::ANSWER_POOL;
-use faraday_keys::KeyInfo;
+use faraday_keys::{KeyInfo, Makes};
 
 /// The most SLIP-39 groups, and shares in a group: SLIP-39's own limit.
 pub(crate) const MAX_SLIP: usize = faraday_bip::slip39::MAX_COUNT;
@@ -65,26 +67,48 @@ pub enum What {
     Not(NotOffered),
 }
 
-/// A row under To.
-pub struct Row {
-    /// What the row is.
-    pub what: What,
-    applies: fn(&KeyInfo) -> bool,
+/// What a loaded key holds, as the registry names it (`Form::makes`): its words, else its master
+/// seed, else only its master key (an xprv). A key read from SLIP-39 shares or codex32 holds the
+/// master seed they carry.
+pub fn makes(key: &KeyInfo) -> Makes {
+    if key.has_words() {
+        Makes::Words
+    } else if key.seed_len.is_some() {
+        Makes::MasterSeed
+    } else {
+        Makes::MasterKey
+    }
 }
 
-impl Row {
-    /// Whether the row is offered for this key.
-    pub fn applies(&self, key: &KeyInfo) -> bool {
-        (self.applies)(key)
+/// Whether what a source holds (`source`) can be written as a form that holds `wanted`: words give
+/// every form; a master seed, or the shares that carry one, every form but the words; a master
+/// key only a master key.
+fn gives(source: Makes, wanted: Makes) -> bool {
+    match source {
+        Makes::Words => true,
+        Makes::MasterSeed | Makes::Slip39Shares => wanted != Makes::Words,
+        Makes::MasterKey => wanted == Makes::MasterKey,
     }
+}
 
-    /// The form the row writes, where it is offered.
-    pub fn target(&self) -> Option<Target> {
-        match self.what {
-            What::Target(t) => Some(t),
-            What::Not(_) => None,
-        }
-    }
+/// The targets offered for a source that holds `source`, in To's order (`docs/KEY-FORMS.md`
+/// §3.4): a target that is a form is offered where the source gives what that form holds; a
+/// writing of the words that is no form, only for words.
+pub fn offered(source: Makes) -> impl Iterator<Item = Target> {
+    Target::in_order().filter(move |t| t.offered_for(source))
+}
+
+/// The rows under To for `key`, in `main`'s order: each target offered for it, each line saying
+/// why a form is not, after the target it is drawn under.
+pub fn rows(key: &KeyInfo) -> impl Iterator<Item = What> + '_ {
+    Target::in_order().flat_map(move |t| {
+        let shown = t.applies(key).then_some(What::Target(t));
+        let lines = NotOffered::ALL
+            .into_iter()
+            .filter(move |n| n.after() == t && n.shown(key))
+            .map(What::Not);
+        shown.into_iter().chain(lines)
+    })
 }
 
 fn english_words(key: &KeyInfo) -> bool {
@@ -96,43 +120,115 @@ fn seedqr_words(key: &KeyInfo) -> bool {
     english_words(key) && matches!(key.word_count, Some(12 | 24))
 }
 
-const fn t(t: Target, applies: fn(&KeyInfo) -> bool) -> Row {
-    Row {
-        what: What::Target(t),
-        applies,
+impl NotOffered {
+    /// Every line, in the order drawn under one target.
+    const ALL: [NotOffered; 5] = [
+        NotOffered::Slip39Of64,
+        NotOffered::NoWords,
+        NotOffered::NoShares,
+        NotOffered::NoList,
+        NotOffered::NoShamir39,
+    ];
+
+    /// The target the line is drawn under.
+    fn after(self) -> Target {
+        match self {
+            NotOffered::Slip39Of64 => Target::Codex32,
+            NotOffered::NoWords
+            | NotOffered::NoShares
+            | NotOffered::NoList
+            | NotOffered::NoShamir39 => Target::Xprv,
+        }
+    }
+
+    /// Whether the line is drawn for `key`.
+    fn shown(self, key: &KeyInfo) -> bool {
+        match self {
+            NotOffered::Slip39Of64 => key.seed_len == Some(64),
+            NotOffered::NoWords => !key.has_words(),
+            NotOffered::NoShares | NotOffered::NoList => key.has_words(),
+            NotOffered::NoShamir39 => true,
+        }
     }
 }
-
-const fn n(n: NotOffered, applies: fn(&KeyInfo) -> bool) -> Row {
-    Row {
-        what: What::Not(n),
-        applies,
-    }
-}
-
-/// Every row under To, in `main`'s order: the index is the press's payload.
-pub const ROWS: [Row; 17] = [
-    t(Target::Words, KeyInfo::has_words),
-    t(Target::SeedQr, seedqr_words),
-    t(Target::CompactSeedQr, seedqr_words),
-    t(Target::HexEntropy, KeyInfo::has_words),
-    t(Target::WordNumbers, KeyInfo::has_words),
-    t(Target::Starts, english_words),
-    t(Target::SeedXor, english_words),
-    t(Target::SlipOne, |k| matches!(k.seed_len, Some(16 | 32))),
-    t(Target::SlipSet, |k| matches!(k.seed_len, Some(16 | 32))),
-    t(Target::Codex32, |k| k.seed_len.is_some()),
-    n(NotOffered::Slip39Of64, |k| k.seed_len == Some(64)),
-    // A key loaded from an xprv holds no seed and no words.
-    t(Target::SeedHex, |k| k.seed_len.is_some() || k.has_words()),
-    t(Target::Xprv, |_| true),
-    n(NotOffered::NoWords, |k| !k.has_words()),
-    n(NotOffered::NoShares, KeyInfo::has_words),
-    n(NotOffered::NoList, KeyInfo::has_words),
-    n(NotOffered::NoShamir39, |_| true),
-];
 
 impl Target {
+    /// The target at `place` in To's order (`main`'s), the place a press carries.
+    pub fn at(place: u8) -> Option<Target> {
+        Some(match place {
+            0 => Target::Words,
+            1 => Target::SeedQr,
+            2 => Target::CompactSeedQr,
+            3 => Target::HexEntropy,
+            4 => Target::WordNumbers,
+            5 => Target::Starts,
+            6 => Target::SeedXor,
+            7 => Target::SlipOne,
+            8 => Target::SlipSet,
+            9 => Target::Codex32,
+            10 => Target::SeedHex,
+            11 => Target::Xprv,
+            _ => return None,
+        })
+    }
+
+    /// Its place in To's order, the place a press carries.
+    pub fn place(self) -> u8 {
+        (0..=u8::MAX)
+            .find(|&p| Target::at(p) == Some(self))
+            .unwrap_or(u8::MAX)
+    }
+
+    /// Every target, in To's order.
+    pub fn in_order() -> impl Iterator<Item = Target> {
+        (0..=u8::MAX).map_while(Target::at)
+    }
+
+    /// The form of the registry it writes, where it is one, so its result is read back by that
+    /// form's reader; `None` for a writing of the words that is no form.
+    pub fn form(self) -> Option<Form> {
+        match self {
+            Target::Words => Some(Form::Words),
+            Target::SeedXor => Some(Form::Xor),
+            Target::SlipOne | Target::SlipSet => Some(Form::Slip39),
+            Target::Codex32 => Some(Form::Codex32),
+            Target::SeedHex => Some(Form::HexSeed),
+            Target::Xprv => Some(Form::Xprv),
+            Target::SeedQr
+            | Target::CompactSeedQr
+            | Target::HexEntropy
+            | Target::WordNumbers
+            | Target::Starts => None,
+        }
+    }
+
+    /// Whether it is offered for a source that holds `source` ([`offered`]).
+    fn offered_for(self, source: Makes) -> bool {
+        match self.form() {
+            Some(f) => gives(source, f.makes()),
+            None => source == Makes::Words,
+        }
+    }
+
+    /// Whether it is offered for `key`: what the key holds allows it, and the key is one its
+    /// standard is defined on (SeedQR's English 12 or 24 words, the English list a Seed XOR
+    /// part and the first letters are read with, SLIP-39's 16 or 32 bytes, a seed kept beside
+    /// the key for codex32 and SLIP-39).
+    pub fn applies(self, key: &KeyInfo) -> bool {
+        self.offered_for(makes(key))
+            && match self {
+                Target::SeedQr | Target::CompactSeedQr => seedqr_words(key),
+                Target::Starts | Target::SeedXor => english_words(key),
+                Target::SlipOne | Target::SlipSet => matches!(key.seed_len, Some(16 | 32)),
+                Target::Codex32 => key.seed_len.is_some(),
+                Target::Words
+                | Target::HexEntropy
+                | Target::WordNumbers
+                | Target::SeedHex
+                | Target::Xprv => true,
+            }
+    }
+
     pub(crate) fn has_settings(self) -> bool {
         matches!(self, Target::SeedXor | Target::Codex32 | Target::SlipSet)
     }
