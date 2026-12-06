@@ -2,10 +2,10 @@ use faraday_bip::bip39::Language;
 use faraday_bip::keys::Network;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_keys::KeyInfo;
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, ChoiceModel, FieldModel, Offered, OptionRow, QrModel,
-    RowModel, Shown, StepperModel, Style,
+    ButtonModel, CautionModel, CautionSize, ChoiceModel, FieldModel, Look, Offered, OptionRow,
+    QrModel, RowModel, Shown, StepperModel, Style,
 };
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
@@ -359,6 +359,18 @@ impl Convert {
         if self.set.is_some() {
             blocks.extend(self.set_groups(view, s));
         }
+        // The ways in of Convert's From: Add a key. The aezeed's entry card is not built, so its
+        // way, and Other forms with it, is not drawn: no way is drawn that cannot be finished.
+        blocks.push(Block::Part(Organism::WaysIn(faraday_present::ways_model(
+            &faraday_present::Ways {
+                opening: faraday_ways_in::Opening::ConvertFrom,
+                to: |p| FlowPress::Own(Press::Ways(p)),
+                drawn: |w| matches!(w, faraday_ways_in::Way::AddAKey),
+                chosen: None,
+                open: self.other_forms,
+                look: Look::Tonal,
+            },
+        ))));
         blocks
     }
 

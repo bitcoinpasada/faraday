@@ -6,7 +6,7 @@ use faraday_bip::keys::{Fingerprint, Network};
 use faraday_kernel::session::{Done, NoRandomness};
 use faraday_kernel::{AtLock, Back, Done as Answer, FlowMsg, Gate, Line, Notice, Onward, StepFlow};
 use faraday_organisms::Offered;
-use faraday_organisms::content::Block;
+use faraday_organisms::content::{Block, Organism};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::{FlowPress, ShowFlow};
@@ -530,6 +530,67 @@ fn the_from_and_to_cards_draw_only_what_the_key_allows() {
         rows.iter()
             .all(|(p, _)| matches!(p, Press::To(i) if Target::at(*i).is_some()))
     );
+}
+
+/// The presses the From card's ways in draw: the ways shown first, Other forms where it holds
+/// a way, and its rows once it is open.
+fn ways_drawn(c: &Convert, v: &TestView) -> Vec<Press> {
+    let cx = v.ctx();
+    faraday_app_test::with_show(|show| {
+        let mut out = Vec::new();
+        for block in c.card(&cx.view, show).0 {
+            if let Block::Part(Organism::WaysIn(m)) = block {
+                let mut ways: Vec<_> = m.first.into_iter().map(|w| w.press).collect();
+                if !m.others.is_empty() {
+                    if m.other_open {
+                        ways.extend(m.others.into_iter().map(|w| w.press));
+                    } else {
+                        ways.push(m.open_others);
+                    }
+                }
+                out.extend(ways.into_iter().filter_map(|p| match p {
+                    FlowPress::Own(p) => Some(p),
+                    _ => None,
+                }));
+            }
+        }
+        out
+    })
+}
+
+/// Invariant: Convert's From card draws its ways in through the ways-in organism: Add a key, and nothing Convert does not take as a source (no scan, no typed form) nor a way it cannot finish (the aezeed, whose entry card is not built, and Other forms, which would hold only it).
+/// Regression: The From card lists only what the session holds, so no key can be added from it; or it draws every registry form under Other forms, though Convert takes a form only as a loaded key.
+/// Owner: app
+#[test]
+fn the_from_card_offers_add_a_key_and_nothing_it_cannot_finish() {
+    let add = Press::Ways(faraday_ways_in::Press::AddAKey);
+    let empty = view(&[]);
+    let c = Convert::new(None);
+    assert!(ways_drawn(&c, &empty) == vec![add.clone()]);
+    // Beside the keys held, and with Other forms pressed open by a replayed press.
+    let v = view(&[TWELVE]);
+    let mut c = Convert::new(None);
+    assert!(ways_drawn(&c, &v) == vec![add.clone()]);
+    let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::OtherForms));
+    assert!(ways_drawn(&c, &v) == vec![add]);
+}
+
+/// Invariant: A press on the From card's drawn Add a key asks the parent for Add a key and changes nothing in the flow, on the device and in Demo.
+/// Regression: The drawn Add a key sends nothing out, so its press does nothing, or it is refused by the flow's gate.
+/// Owner: app
+#[test]
+fn the_drawn_add_a_key_asks_for_add_a_key() {
+    for v in [view(&[TWELVE]), TestView::demo()] {
+        let mut c = Convert::new(None);
+        let drawn = ways_drawn(&c, &v);
+        let [add] = drawn.as_slice() else {
+            panic!("one way drawn, not {}", drawn.len());
+        };
+        assert!(refused(&c, &v, add.clone()).is_none());
+        let fx = press(&mut c, &v, add.clone());
+        assert!(matches!(fx.outs.as_slice(), [Out::AddKey]));
+        assert!(StepFlow::at(&c) == Step::From && c.key.is_none());
+    }
 }
 
 /// Invariant: A codex32 split is not offered: Settings draws no threshold or count, and a replayed press on either is refused.

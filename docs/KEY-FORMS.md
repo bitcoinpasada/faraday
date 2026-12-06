@@ -1,7 +1,7 @@
 # Key forms: one registry of the forms a key comes in
 
 **Kind:** Spec
-**Open:** Samples' hex seed moved onto the registry (New key's Start, Create's Backup card and Convert's targets read it); Convert's From card does not yet draw the ways-in component: it draws the loaded keys, the vault keys, the held aezeed and the held SLIP-39 set, and its opener's forms are drawn nowhere; the scanner rules for an xprv and a hex seed (§3.3); the ways-in component on the other openers of §4.2 (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways), and the ways it does not yet draw where it is (the scan on Add a key; codex32 and Other forms on My seed makes my wallet's Seed card); the four copy-check camera purposes made one; what the xprv form shows of a master key before it loads (its depth, parent fingerprint, child number and fingerprint, §6.1). On next also: main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Samples' hex seed moved onto the registry (New key's Start, Create's Backup card and Convert's targets read it); Convert's From card draws Add a key through the ways-in component, but not its aezeed way nor Other forms, because the aezeed's entry card is not built; the scanner rules for an xprv and a hex seed (§3.3); the ways-in component on the other openers of §4.2 (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways), and the ways it does not yet draw where it is (the scan on Add a key; codex32 and Other forms on My seed makes my wallet's Seed card); the four copy-check camera purposes made one; what the xprv form shows of a master key before it loads (its depth, parent fingerprint, child number and fingerprint, §6.1). On next also: main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 A key comes into Faraday in one of a few forms: BIP-39 words, SLIP-39
 shares, codex32 strings, Seed XOR parts, a Krux code, and, by F300, an
@@ -198,7 +198,9 @@ owner's call, 2026-12-06), and a word list is the grid's Other languages.
 
 Each opener is a constant: the forms it takes and its up-front ways. Its
 Other forms are the forms it takes less those shown first, worked out, so
-no screen lists them by hand.
+no screen lists them by hand, then its ways the table does not list. Where
+Add a key is shown first, every form is taken through it and none is a way
+of its own.
 
 | Opener | Takes | Up front |
 |---|---|---|

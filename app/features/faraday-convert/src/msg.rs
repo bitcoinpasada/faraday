@@ -81,6 +81,8 @@ pub enum Out {
     Leave(Ending),
     /// Ask for a scan.
     Scan(ScanFor),
+    /// Open Add a key: a key loaded there is a source.
+    AddKey,
     /// A press that would show a secret.
     Reveal(Gate),
     /// What was made, offered to the Secret out sheet: moved, never copied. Withheld: it is the
@@ -102,8 +104,8 @@ pub enum Press {
     Key(Fingerprint),
     /// Load the key of an open vault, by its fingerprint, and choose it.
     VaultKey(Fingerprint),
-    /// Open or close From's Other forms.
-    OtherForms,
+    /// A press on From's ways in: Add a key, Other forms and the aezeed.
+    Ways(faraday_ways_in::Press),
     /// A target under To, by its place (`Target::at`).
     To(u8),
     /// More (1) or fewer (-1) Seed XOR parts.
