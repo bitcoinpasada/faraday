@@ -15,7 +15,7 @@ use faraday_word_grid as grid;
 
 use crate::parts::Added as PartAdded;
 use crate::present::Said;
-use crate::state::{Back, Clash, Problem, State};
+use crate::state::{Back, Clash, Problem, State, XprvRead};
 use crate::update::blocked;
 use crate::{Added, Msg, Out, Press};
 
@@ -45,6 +45,7 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
         Press::Clear => {
             let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Clear), cx);
             state.line.clear();
+            state.xprv = None;
             // A string held for its answer goes with what was typed: Clear ends the clash.
             state.clash = None;
             state.problem = None;
@@ -97,12 +98,24 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
 
 /// The text a scan read: on a form of one line it is the line, as if typed; on the other forms
 /// nothing changes.
-pub(crate) fn scanned_in(state: &mut State, text: &SecretText) -> Effects<Msg, Out> {
+pub(crate) fn scanned_in(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if matches!(state.form(), Form::Xprv | Form::HexSeed) && state.clash.is_none() {
         state.clear_problem();
         state.line.set(text.as_str().trim());
+        read_xprv(state, cx);
     }
     Effects::none()
+}
+
+/// Costs what reading an extended private key costs, on the xprv form. What the line says of
+/// itself, read as it changes so it shows before the key loads (`docs/KEY-FORMS.md` §6.1).
+fn read_xprv(state: &mut State, cx: &Ctx<'_>) {
+    state.xprv = None;
+    if state.form() == Form::Xprv && !state.line.is_empty() {
+        let network = cx.view.session.keys().network();
+        state.xprv =
+            faraday_keys::xprv::facts(cx.compute, state.line.trim(), network).map(XprvRead);
+    }
 }
 
 /// One key of the computer's keyboard.
@@ -186,8 +199,9 @@ fn line_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.line.pop();
         }
         Key::Enter => return recover(state, cx),
-        _ => {}
+        _ => return Effects::none(),
     }
+    read_xprv(state, cx);
     Effects::none()
 }
 

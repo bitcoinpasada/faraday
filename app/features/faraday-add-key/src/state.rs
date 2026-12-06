@@ -11,7 +11,7 @@ use faraday_bip::slip39;
 use faraday_forms::Form;
 use faraday_kernel::{AtLock, Public, WalletId, Wiped, plain_at_lock};
 use faraday_keys::Refusal as KeysRefusal;
-use faraday_keys::xprv::HexSeedRefusal;
+use faraday_keys::xprv::{HexSeedRefusal, XprvFacts};
 use faraday_pass_field as pass;
 use faraday_text::secret::SecretText;
 use faraday_ways_in as ways;
@@ -145,6 +145,10 @@ pub struct State {
     /// What is typed in a form other than words: a share's words, a string, a key, a seed.
     #[lock(typed)]
     pub(crate) line: SecretText,
+    /// What the line on the xprv form says of itself, read as it is typed (`docs/KEY-FORMS.md`
+    /// §6.1): public, and gone with the line.
+    #[lock(session)]
+    pub(crate) xprv: Option<XprvRead>,
     #[lock(typed)]
     pub(crate) parts: Wiped<Parts>,
     #[lock(typed)]
@@ -185,6 +189,7 @@ impl State {
             pass: pass.waiting_for_eye(),
             on_passphrase: false,
             line: SecretText::new(),
+            xprv: None,
             parts: Parts::held(),
             clash: None,
             already: false,
@@ -267,4 +272,7 @@ impl State {
     }
 }
 
-plain_at_lock!(Problem);
+/// What a line on the xprv form says of itself (`faraday_keys::xprv::facts`).
+pub(crate) struct XprvRead(pub(crate) XprvFacts);
+
+plain_at_lock!(Problem, XprvRead);

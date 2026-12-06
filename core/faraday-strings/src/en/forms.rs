@@ -48,6 +48,16 @@ macro_rules! words_forms {
     forms_xprv_wrong_network: "The key is {}: this session reads {}",
     /// A valid key below depth 0. `{}`: depth, parent fingerprint, child number.
     forms_xprv_not_master: "Not a master key: depth {}, parent {}, child {}",
+    /// A typed extended private key's fact: its depth.
+    forms_xprv_depth: "Depth",
+    /// A typed extended private key's fact: its parent's fingerprint.
+    forms_xprv_parent: "Parent fingerprint",
+    /// A typed extended private key's fact: its child number.
+    forms_xprv_child: "Child number",
+    /// A typed extended private key's fact: the fingerprint of the key it loads as.
+    forms_xprv_fingerprint: "Fingerprint",
+    /// Under a typed extended private key below depth 0, which does not load.
+    forms_xprv_below_master: "Not a master key",
     /// The origin before an extended private key is not a fingerprint.
     forms_xprv_origin_unreadable: "The origin before the key is not [ and eight hex digits and ]",
     /// The origin before an extended private key has a path.

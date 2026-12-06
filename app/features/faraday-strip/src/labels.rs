@@ -57,10 +57,10 @@ pub(crate) fn key_kind(s: &Strings, k: &SampleKey) -> Text {
             Form::Slip39 => s.sample_form_slip39,
             Form::Codex32 => s.sample_form_codex32,
             Form::Xor => s.sample_form_xor,
-            // No sample is a Krux code: the form's own name.
+            // A master seed is the hex seed form, by the form's own name; no sample is a Krux
+            // code or an xprv.
             Form::Krux | Form::Xprv | Form::HexSeed => f.name(),
         },
-        SampleForm::Seed => s.sample_form_seed,
         SampleForm::Aezeed => s.sample_form_aezeed,
     };
     let n = |n: u8| Text::num(u64::from(n));
