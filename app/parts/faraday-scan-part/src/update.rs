@@ -1,7 +1,7 @@
 //! The part's messages: a code read, a pass of the scanner, the card's eye and ways over, Scan
 //! again.
 
-use faraday_kernel::{Ctx, Effects, Facts, Message, Never, Public, ScanFor};
+use faraday_kernel::{Ctx, Effects, Message, Never, Public, ScanFor};
 use faraday_port::bytes::Bytes;
 
 use crate::state::{Note, State};
@@ -63,11 +63,6 @@ impl From<Press> for Msg {
     }
 }
 
-/// Whether a stick is in or listed: the camera and a key load wait for it to be out.
-fn stick_in(facts: &Facts) -> bool {
-    facts.sticks.attached || !facts.sticks.listed.is_empty()
-}
-
 /// Handles one message and gives the effects.
 pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     match msg {
@@ -107,7 +102,7 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
         }
         Msg::Press(Press::Again) => {
             // It turns the camera on, which a stick in forbids.
-            if !stick_in(cx.view.facts) && state.card.take().is_some() {
+            if !cx.view.facts.stick_in() && state.card.take().is_some() {
                 state.note = None;
                 state.again = true;
             }

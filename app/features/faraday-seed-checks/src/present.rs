@@ -402,12 +402,12 @@ fn passphrase_card<'s>(
     let typing = view.facts.may_load_keys();
     let keys = || faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(Field::Pass, t)));
     let mut blocks = vec![Block::Pass(pass_model_keyed(
-        f.pass.read(pass::Which::First, typing, view.mode.practice),
+        f.pass.read(pass::Which::First, typing, view),
         |p| FlowPress::Own(Press::Pass(p)),
         keys(),
     ))];
     blocks.push(Block::Pass(pass_model_keyed(
-        f.pass.read(pass::Which::Again, typing, view.mode.practice),
+        f.pass.read(pass::Which::Again, typing, view),
         |p| FlowPress::Own(Press::Pass(p)),
         keys(),
     )));

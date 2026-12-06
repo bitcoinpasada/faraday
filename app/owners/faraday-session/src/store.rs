@@ -16,7 +16,7 @@ use faraday_vault::codex32::SetFacts;
 /// The name of the storage that is in the way of keys, when some is: the keys refuse to come in
 /// while it is attached.
 pub(crate) fn stick_in_the_way(facts: &Facts) -> Option<&'static str> {
-    (facts.sticks.attached || !facts.sticks.listed.is_empty()).then_some(match facts.medium {
+    facts.stick_in().then_some(match facts.medium {
         Medium::SdCard => faraday_strings::EN.medium_card_or_stick_inline,
         Medium::Stick | Medium::Desktop => faraday_strings::EN.medium_stick_inline,
     })

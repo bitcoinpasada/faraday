@@ -1,6 +1,6 @@
 use faraday_kernel::session::{Consent, PutOutbox};
 use faraday_kernel::settings::{Choice, Set};
-use faraday_kernel::{Carried, Ctx, Effects, Facts, Feature, Notice, Public, ScanFor, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View};
 use faraday_port::ask::Clipboard;
 use faraday_port::bytes::Bytes;
 use faraday_scan_part::{Around, Fed, asked, loads_a_key};
@@ -9,11 +9,6 @@ use faraday_text::secret::SecretText;
 
 use crate::qr::Fault;
 use crate::{Msg, Out, Press, Scan, State};
-
-/// Whether a stick is in or listed: a key load and the camera wait for it to be out.
-fn stick_in(facts: &Facts) -> bool {
-    facts.sticks.attached || !facts.sticks.listed.is_empty()
-}
 
 /// What a scan took in: a code the decoder read, or the clipboard's text.
 enum Input {
@@ -234,7 +229,7 @@ impl Feature for Scan {
                 (way.loads_a_key() && !facts.may_load_keys()).then_some(Refusal::StickIn)
             }
             Press::Again => {
-                (state.part.card().is_some() && stick_in(facts)).then_some(Refusal::StickIn)
+                (state.part.card().is_some() && facts.stick_in()).then_some(Refusal::StickIn)
             }
             Press::Eye
             | Press::Cancel
@@ -259,7 +254,7 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
     };
     let _ = faraday_scan_part::update(&mut state.part, msg, cx);
     match state.part.take_fed() {
-        Some(Fed::Whole(whole)) if loads_a_key(ask, whole.kind()) && stick_in(cx.view.facts) => {
+        Some(Fed::Whole(whole)) if loads_a_key(ask, whole.kind()) && cx.view.facts.stick_in() => {
             // A key does not load with a stick in, and the camera stays on to try again.
             drop(whole);
             state.part.refuse_stick();

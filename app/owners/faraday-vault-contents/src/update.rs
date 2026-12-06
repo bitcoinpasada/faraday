@@ -215,8 +215,7 @@ fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         if !loads || view.facts.may_load_keys() {
             return None;
         }
-        let sticks = &view.facts.sticks;
-        if sticks.attached || !sticks.listed.is_empty() {
+        if view.facts.stick_in() {
             Some(Refusal::Stick(matches!(
                 view.facts.medium,
                 faraday_port::values::Medium::SdCard

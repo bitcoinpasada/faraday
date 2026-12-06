@@ -909,7 +909,7 @@ fn key_actions<'s>(
             prompt.pass.read(
                 faraday_pass_field::Which::First,
                 crate::loading::takes_typing(view),
-                view.mode.practice,
+                view,
             ),
             Press::Pass,
         )));
@@ -1037,7 +1037,7 @@ fn export_prompt<'s>(
             (Which::First, false) => s.vault_passphrase,
         })));
         blocks.push(Block::Pass(pass_model(
-            p.pass.read(*which, typing, view.mode.practice),
+            p.pass.read(*which, typing, view),
             Press::Pass,
         )));
     }

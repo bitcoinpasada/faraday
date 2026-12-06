@@ -233,7 +233,7 @@ fn create<'s>(
     s: &'static Strings,
 ) -> Content<'s, Press> {
     let mut blocks = vec![Block::Heading(Shown::plain(s.vault_create_a_vault))];
-    let typing = !crate::state::stick(view);
+    let typing = !view.facts.stick_in();
     if form.customise {
         blocks.extend(steps::customised(state, form, s, &|p| gate(state, view, p)));
     } else {
@@ -258,7 +258,7 @@ fn create<'s>(
     if let Some(field) = form.phrases.first() {
         for which in [Which::First, Which::Again] {
             blocks.push(Block::Pass(pass_model(
-                field.read(which, typing, view.mode.practice),
+                field.read(which, typing, view),
                 |p| Press::Pass(0, p),
             )));
         }

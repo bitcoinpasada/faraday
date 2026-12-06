@@ -66,16 +66,9 @@ impl From<Press> for Msg {
     }
 }
 
-/// A stick is in the way of keys and secrets: one is listed, or the kernel shows storage attached
-/// that the disk process has not listed.
-fn stick(cx: &Ctx<'_>) -> bool {
-    let sticks = &cx.view.facts.sticks;
-    sticks.attached || !sticks.listed.is_empty()
-}
-
 /// Handles one message and gives the effects.
 pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
-    let stick = stick(cx);
+    let stick = cx.view.facts.stick_in();
     match msg {
         // A field that takes no typing has no press (it is drawn off).
         Msg::Press(_) if stick => {}

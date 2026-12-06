@@ -106,8 +106,7 @@ impl Feature for VaultUnlock {
 /// running holds its own copy and is refused at its answer. True when a press before the job
 /// ended with `RemoveFirst`, which the import is told.
 fn stick_arrived(state: &mut State, cx: &Ctx<'_>) -> bool {
-    let sticks = &cx.view.facts.sticks;
-    if !(sticks.attached || !sticks.listed.is_empty()) {
+    if !cx.view.facts.stick_in() {
         return false;
     }
     let _ = pass::update(&mut state.pass, pass::Msg::Clear, cx);

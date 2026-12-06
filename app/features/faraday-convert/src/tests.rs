@@ -333,6 +333,31 @@ fn compare_closes_on_a_match_and_wipes_on_a_difference() {
     assert!(StepFlow::refuses(&c, &Own::Typed(Key::Char('a')), &stuck.ctx().view).is_some());
 }
 
+/// Invariant: Checking a copy is refused while a stick is listed, as while storage is attached, and taken once neither is.
+/// Regression: The stick rule reads only `attached`, so a stick the disk process still lists lets a copy of the words be typed.
+/// Owner: app
+#[test]
+fn a_listed_stick_refuses_the_check_as_an_attached_one_does() {
+    let stick = faraday_port::storage::StickInfo {
+        id: faraday_port::storage::StickId(faraday_text::Text::of("stick")),
+        label: faraday_text::Text::of("stick"),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: Default::default(),
+    };
+    let listed = view(&[TWELVE]).with_sticks_listed(vec![stick]);
+    let attached = view(&[TWELVE]).with_stick_attached();
+    let out = view(&[TWELVE]);
+    for v in [&listed, &attached] {
+        let c = made(v, 0, Target::Words);
+        assert_eq!(refused(&c, v, Press::Check), Some(Refusal::Stick));
+    }
+    let c = made(&out, 0, Target::Words);
+    assert_eq!(refused(&c, &out, Press::Check), None);
+}
+
 /// Invariant: The settings stay within Seed XOR 2 to 4 parts, and a SLIP-39 press the draw cannot pay for is not taken; each is pressed only where its Settings card draws it.
 /// Regression: A press steps a setting out of range, or a SLIP-39 shape the randomness cannot pay for is taken so Make never works.
 /// Owner: app

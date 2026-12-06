@@ -678,3 +678,61 @@ fn a_flow_that_starts_over_when_left_has_a_new_pane() {
         "a flow put back to its start has a new pane"
     );
 }
+
+fn a_stick() -> faraday_port::storage::StickInfo {
+    faraday_port::storage::StickInfo {
+        id: faraday_port::storage::StickId(faraday_text::Text::of("stick")),
+        label: faraday_text::Text::of("stick"),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: Default::default(),
+    }
+}
+
+/// Invariant: A stick is in the way of keys while storage is attached and while one is listed, and not when neither is.
+/// Regression: The one answer reads only `attached`, so a stick the disk process lists after the kernel dropped it lets a key or a passphrase in.
+/// Owner: app
+#[test]
+fn a_stick_is_in_when_attached_or_listed() {
+    let attached = TestView::device().with_stick_attached();
+    let listed = TestView::device().with_sticks_listed(vec![a_stick()]);
+    let none = TestView::device();
+    assert!(attached.ctx().view.facts.stick_in());
+    assert!(listed.ctx().view.facts.stick_in());
+    assert!(!none.ctx().view.facts.stick_in());
+}
+
+/// The lines a passphrase field draws for `view`, typing as the owner's screen gives it.
+fn pass_field_lines(view: &TestView) -> Vec<String> {
+    let state = faraday_pass_field::State::new(faraday_pass_field::Kind::Vault);
+    let v = view.ctx().view;
+    let read = state.read(
+        faraday_pass_field::Which::First,
+        v.facts.may_load_keys(),
+        &v,
+    );
+    let model = crate::help::pass_model(read, |_| Press::Go);
+    let content = Content(vec![faraday_organisms::content::Block::Pass(model)]);
+    faraday_app_test::texts_of((800, 480), |ui| {
+        let _ = faraday_organisms::content::draw(&content, ui, (0.0, 0.0, 640.0));
+    })
+}
+
+/// Invariant: A passphrase field says it takes no typing while a stick is attached, in place of its content, and says nothing of it once the stick is out or while it only waits for the self-test.
+/// Regression: The field is drawn off with a stick in and gives no reason, or says a stick is in when none is.
+/// Owner: app
+#[test]
+fn a_passphrase_field_says_a_stick_stops_its_typing() {
+    let line = faraday_strings::EN.vault_pass_stick_in;
+    let stuck = pass_field_lines(&TestView::device().with_stick_attached());
+    assert!(stuck.iter().any(|t| t == line), "{stuck:?}");
+    for out in [
+        TestView::device(),
+        TestView::device().with_selftest_passed(),
+    ] {
+        let out = pass_field_lines(&out);
+        assert!(!out.iter().any(|t| t == line), "{out:?}");
+    }
+}

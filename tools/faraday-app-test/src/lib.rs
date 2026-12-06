@@ -802,6 +802,13 @@ impl TestView {
         self
     }
 
+    /// The disk process lists sticks the kernel no longer shows attached.
+    #[must_use]
+    pub fn with_sticks_listed(mut self, sticks: Vec<port::storage::StickInfo>) -> Self {
+        self.facts.sticks.listed = sticks;
+        self
+    }
+
     /// The kernel shows storage attached that the disk process has not listed.
     #[must_use]
     pub fn with_stick_attached(mut self) -> Self {

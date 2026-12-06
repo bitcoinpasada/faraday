@@ -1,4 +1,4 @@
-use faraday_kernel::{CodeOf, Facts, Line, Refused, ScanFor, Show, View, Worded};
+use faraday_kernel::{CodeOf, Line, Refused, ScanFor, Show, View, Worded};
 use faraday_organisms::{Offered, Style};
 use faraday_port::values::Medium;
 use faraday_present::{Present, offer};
@@ -42,10 +42,6 @@ fn title(ask: ScanFor) -> Text {
         // Named above, before the match: its title carries the key's number.
         ScanFor::Xpub(_) => EN.scan_title_xpub,
     })
-}
-
-fn stick_in(facts: &Facts) -> bool {
-    facts.sticks.attached || !facts.sticks.listed.is_empty()
 }
 
 /// The ways over, the last filled; one that loads a key is dimmed (offered with the refusal)
@@ -216,7 +212,7 @@ impl Present for Scan {
                             _ => EN.tip_show,
                         },
                         not_kept: card.not_kept().then_some(EN.read_not_kept),
-                        stick_in: (stick_in(view.facts)
+                        stick_in: (view.facts.stick_in()
                             && card.ways().iter().any(Way::loads_a_key))
                         .then_some(EN.read_need_no_stick),
                     }),

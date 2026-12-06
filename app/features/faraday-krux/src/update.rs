@@ -66,12 +66,6 @@ fn position(s: Step) -> usize {
     STEPS.iter().position(|m| *m == s).unwrap_or(0)
 }
 
-/// A stick is in the way of a secret: one is listed, or storage is attached.
-fn stick(view: &View<'_>) -> bool {
-    let s = &view.facts.sticks;
-    s.attached || !s.listed.is_empty()
-}
-
 impl Krux {
     /// The bytes the code holds: the text typed, or the key's entropy.
     pub(crate) fn plain_len(&self, view: &View<'_>) -> usize {
@@ -180,14 +174,14 @@ impl Krux {
                         }
                     }
                 }
-                stick(view).then_some(Refusal::Stick)
+                view.facts.stick_in().then_some(Refusal::Stick)
             }
             Step::Make => self.make_refusal(view),
         }
     }
 
     fn make_refusal(&self, view: &View<'_>) -> Option<Refusal> {
-        if stick(view) {
+        if view.facts.stick_in() {
             return Some(Refusal::Stick);
         }
         if !self.make_pass.ready()
@@ -494,7 +488,7 @@ impl Krux {
             return none;
         }
         // The passphrase is taken as it stands now: typed twice and one Faraday writes.
-        if stick(&cx.view) {
+        if cx.view.facts.stick_in() {
             self.said = Some(Said::Stick);
             return none;
         }
@@ -801,7 +795,7 @@ impl StepFlow for Krux {
         match n {
             // A stick arriving closes the read and empties every typed secret (`main`'s
             // `pass_field::stick_arrived` and the sheet's close).
-            Notice::Facts(FactsChanged::Sticks) if stick(&cx.view) => {
+            Notice::Facts(FactsChanged::Sticks) if cx.view.facts.stick_in() => {
                 self.file.forget();
                 self.open.forget();
                 self.draw.forget();

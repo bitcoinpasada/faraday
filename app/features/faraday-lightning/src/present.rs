@@ -623,7 +623,7 @@ impl LightningFlow {
         let typing = view.facts.may_load_keys();
         let mut pass = pass_model_keyed(
             self.pass()
-                .read(faraday_pass_field::Which::First, typing, view.mode.practice),
+                .read(faraday_pass_field::Which::First, typing, view),
             |p| FlowPress::Own(LightningPress::Pass(p)),
             faraday_organisms::KeyFn::new(|t| FlowPress::Own(LightningPress::PassKey(t))),
         );

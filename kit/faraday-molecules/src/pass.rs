@@ -71,6 +71,8 @@ pub struct PassModel<'s, A> {
     /// The words of the pill an empty field wears in place of dots ("No passphrase"); none draws
     /// the field empty.
     pub none: Option<Shown<'s>>,
+    /// What a field that takes no typing says in place of its content (a stick is attached).
+    pub off_line: Option<Shown<'s>>,
     /// The eye's tooltip, Show or Hide by whether the text is on show.
     pub eye_tip: Shown<'s>,
     /// A press on the box.
@@ -162,8 +164,8 @@ pub fn draw<A: Pressed>(
 }
 
 /// A field that takes no typing: a disabled outlined text field (Material 3 Text fields), its
-/// outline at on-surface 12%, its dots and its eye at on-surface 38%, no box behind the eye and
-/// no press on the eye. A box that is only dimmed still answers a press.
+/// outline at on-surface 12%, its dots (or the line it says in their place) and its eye at
+/// on-surface 38%, no box behind the eye and no press on the eye. A box that is only dimmed still answers a press.
 fn disabled<A: Pressed>(
     m: &PassModel<'_, A>,
     ui: &mut Ui<'_, A>,
@@ -173,15 +175,19 @@ fn disabled<A: Pressed>(
     let ink = Role::OnSurface.at(DISABLED_CONTENT);
     ui.field_box_off((x, y, w));
     let shown = matches!(m.view.0, Held::Revealed(_));
-    match &m.view.0 {
-        Held::Revealed(text) => ui.showing(text, |ui| {
+    match (&m.off_line, &m.view.0) {
+        (Some(line), _) => ui.showing(line, |ui| {
+            let fitted = ui.fit_as(BODY_M, line.as_str(), w - TYPED_INSET - h);
+            ui.text_mid_as((x + TYPED_INSET, y, h), BODY_M, ink, &fitted);
+        }),
+        (None, Held::Revealed(text)) => ui.showing(text, |ui| {
             ui.text_mid_as((x + TYPED_INSET, y, h), BODY_M.mono(), ink, text.as_str());
         }),
-        Held::Dots(n) => {
+        (None, Held::Dots(n)) => {
             let dots = Text::repeated("\u{2022}", *n);
             ui.text_mid_as((x + TYPED_INSET, y, h), BODY_M.mono(), ink, dots.as_str());
         }
-        Held::Public(_) => {}
+        (None, Held::Public(_)) => {}
     }
     ui.icon(
         x + w - h,
@@ -352,6 +358,7 @@ mod tests {
             marked: false,
             hint: None,
             none: None,
+            off_line: None,
             eye_tip: Shown::plain("Show"),
             press: Offered::Yes(P(1)),
             eye: Offered::Yes(P(2)),

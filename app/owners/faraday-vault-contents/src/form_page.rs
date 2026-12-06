@@ -75,7 +75,7 @@ pub(crate) fn page<'s>(
         let text = match &f.slot {
             Slot::Plain(t) => Shown::plain(t),
             Slot::Secret(p) => {
-                let r = p.read(Form::WHICH, typing, view.mode.practice);
+                let r = p.read(Form::WHICH, typing, view);
                 match r.revealed() {
                     Some(t) => Shown::secret(t),
                     None => Shown::made(dots(r.count())),
