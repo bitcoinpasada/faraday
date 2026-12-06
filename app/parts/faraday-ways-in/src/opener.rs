@@ -78,10 +78,10 @@ pub const CHECK_BACKUP: Opener = Opener {
     other_ways: &[],
 };
 
-/// Convert's source: SLIP-39; Add a key first, the aezeed under Other forms (Convert's own screen
-/// draws it).
+/// Convert's source: every form, as a loaded key, and an aezeed; Add a key first, the aezeed under
+/// Other forms (Convert's own screen draws it).
 pub const CONVERT_FROM: Opener = Opener {
-    forms: &[Form::Slip39],
+    forms: &Form::ALL,
     up_front: &[Way::AddAKey],
     other_ways: &[Way::Aezeed],
 };

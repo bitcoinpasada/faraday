@@ -12,7 +12,7 @@ use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
 use crate::set::{self, SetAct};
-use crate::target::{NotOffered, ROWS, Slip, What};
+use crate::target::{NotOffered, Slip, What};
 use crate::value::place_in;
 use crate::{Answer, Convert, NoAezeed, NoVaultKey, Own, Press, Refusal, Said, Step, Target};
 
@@ -646,16 +646,13 @@ impl Convert {
             return Vec::new();
         };
         let network = keys.network();
-        let rows = ROWS
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| r.applies(info))
-            .map(|(place, r)| match r.what {
+        let rows = crate::target::rows(info)
+            .map(|what| match what {
                 What::Target(t) => RowModel {
                     headline: Shown::plain(target_name(s, t, network)),
                     supporting: Shown::plain(target_line(s, t)),
                     trailing: None,
-                    offered: self.offered(view, Press::To(place as u8)),
+                    offered: self.offered(view, Press::To(t.place())),
                     chosen: self.target == Some(t),
                     whole: false,
                     chevron: false,

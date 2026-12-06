@@ -15,7 +15,7 @@ use faraday_text::{Text, text};
 use crate::make::{self, Shape};
 use crate::set::{self, SetAct, SetState};
 use crate::state::Failed;
-use crate::target::{ROWS, Slip, TAKE_MAX, Target, slip_after, slip_fits, slip_need};
+use crate::target::{Slip, TAKE_MAX, Target, slip_after, slip_fits, slip_need};
 use crate::value::{Eye, Typed, WORDS, copy_is};
 use crate::vault_key::{self, NoVaultKey};
 use crate::{Convert, Out, Own, Press};
@@ -125,9 +125,9 @@ fn makes_secrets(view: &View<'_>) -> bool {
     !view.mode.practice
 }
 
-/// The row at `place`, if it applies to the key chosen and is a target.
+/// The target at `place`, if it is offered for the key chosen.
 fn row_for(c: &Convert, view: &View<'_>, place: u8) -> Option<Target> {
-    let target = ROWS.get(usize::from(place))?.target()?;
+    let target = Target::at(place)?;
     key_for(c, view, target).map(|_| target)
 }
 
@@ -152,13 +152,11 @@ fn set_facts<'k>(c: &Convert, keys: &'k faraday_keys::Keys) -> Option<&'k SetFac
     keys.slip39_set_facts()
 }
 
-/// The place of the key chosen, if `target` is a row that applies to it.
+/// The place of the key chosen, if `target` is offered for it.
 fn key_for(c: &Convert, view: &View<'_>, target: Target) -> Option<usize> {
     let keys = view.session.keys();
     let (i, info) = source_of(c, keys)?;
-    ROWS.iter()
-        .any(|r| r.target() == Some(target) && r.applies(info))
-        .then_some(i)
+    target.applies(info).then_some(i)
 }
 
 impl Convert {

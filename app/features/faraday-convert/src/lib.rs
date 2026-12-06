@@ -32,7 +32,7 @@ pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
 pub use set::{SetAct, SetState, facts_of};
 pub use state::{Convert, Failed, State};
-pub use target::{NotOffered, ROWS, Row, Slip, Target, What};
+pub use target::{NotOffered, Slip, Target, What, makes, offered, rows};
 pub use update::{Answer, NoAezeed, Refusal, Said, Step};
 pub use vault_key::{NoVaultKey, VaultKeyRow};
 

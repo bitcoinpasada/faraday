@@ -1,7 +1,7 @@
 # Key forms: one registry of the forms a key comes in
 
 **Kind:** Spec
-**Open:** the lists still kept by hand moved onto the registry (Convert's From and Target, Samples' hex seed; New key's Start and Create's Backup card read it); the ways-in component on the other openers of §4.2 (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways), and the ways it does not yet draw where it is (the scan on Add a key; codex32 and Other forms on My seed makes my wallet's Seed card); the four copy-check camera purposes made one; what the xprv form shows of a master key before it loads (its depth, parent fingerprint, child number and fingerprint, §6.1). On next also: main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Samples' hex seed moved onto the registry (New key's Start, Create's Backup card and Convert's targets read it); Convert's From card does not yet draw the ways-in component: it draws the loaded keys, the vault keys, the held aezeed and the held SLIP-39 set, and its opener's forms are drawn nowhere; the scanner rules for an xprv and a hex seed (§3.3); the ways-in component on the other openers of §4.2 (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways), and the ways it does not yet draw where it is (the scan on Add a key; codex32 and Other forms on My seed makes my wallet's Seed card); the four copy-check camera purposes made one; what the xprv form shows of a master key before it loads (its depth, parent fingerprint, child number and fingerprint, §6.1). On next also: main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 A key comes into Faraday in one of a few forms: BIP-39 words, SLIP-39
 shares, codex32 strings, Seed XOR parts, a Krux code, and, by F300, an
@@ -154,9 +154,13 @@ passphrase; anything else that is no form keeps its row of §4.2.
 - **Convert.** `Target` keeps every writing Convert offers. The targets a
   loaded key offers follow from what its form makes: words give every
   target; a master seed the seed targets (master seed hex, xprv, codex32,
-  SLIP-39); a master key the xprv only. `Target::form` names the form of
-  each target that is one (words, Seed XOR, SLIP-39, codex32, hex seed,
-  xprv), so its result is read back by that form's reader.
+  SLIP-39); a master key the xprv only. Of those, a key is offered the ones
+  its standard is defined on: SeedQR for 12 or 24 English words, Seed XOR
+  and the first letters for English words, SLIP-39 for a seed of 16 or 32
+  bytes, and codex32 and SLIP-39 only where a seed is kept beside the key.
+  `Target::form` names the form of each target that is one (words, Seed
+  XOR, SLIP-39, codex32, hex seed, xprv), so its result is read back by
+  that form's reader.
 - **`Material`.** Its variants follow `makes`, and an xprv is passed as
   its text and decoded inside `faraday-keys`.
 

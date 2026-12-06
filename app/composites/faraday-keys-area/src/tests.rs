@@ -529,10 +529,7 @@ fn convert_made(view: &TestView, state: &mut State) -> Gate {
         .expect("a key");
     let own = |p| Msg::Convert(FlowMsg::Own(faraday_convert::Own::Press(p)));
     let _ = settle(state, own(faraday_convert::Press::Key(fp)), &cx);
-    let words = faraday_convert::ROWS
-        .iter()
-        .position(|r| r.target() == Some(faraday_convert::Target::Words))
-        .expect("a row") as u8;
+    let words = faraday_convert::Target::Words.place();
     let _ = settle(state, own(faraday_convert::Press::To(words)), &cx);
     match settle(state, own(faraday_convert::Press::Show), &cx).as_slice() {
         [Out::Reveal(gate)] => *gate,

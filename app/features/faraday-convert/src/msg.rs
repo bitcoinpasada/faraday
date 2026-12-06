@@ -104,7 +104,7 @@ pub enum Press {
     VaultKey(Fingerprint),
     /// Open or close From's Other forms.
     OtherForms,
-    /// A row of `ROWS`, by its place.
+    /// A target under To, by its place (`Target::at`).
     To(u8),
     /// More (1) or fewer (-1) Seed XOR parts.
     Parts(i8),
