@@ -23,70 +23,12 @@ impl Feature for App {
     }
 
     fn update(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
-        match msg {
-            Msg::Device(m) => {
-                let (device, _) = state.parts();
-                route::<faraday_device::Device>(device, m, cx).lift(Msg::Device, out)
-            }
-            Msg::Away(sheet) => {
-                take_out(state.parts().1, sheet);
-                unhide(state.parts().1);
-                Effects::none()
-            }
-            Msg::Front(sheet) => {
-                cover(state.parts().1, sheet);
-                if sheet.is_none() {
-                    unhide(state.parts().1);
-                }
-                hide_under(sheet)
-            }
-            Msg::Open(page) => {
-                take_out(state.parts().1, FrameSheet::Menu);
-                let left = state.parts().1.nav_mut().open(page);
-                let fx = left_settings(left, state);
-                match page {
-                    // The vault owner opens its codes screen itself, behind the device check.
-                    Page::Vaults(page @ faraday_vaults::Page::Codes) => {
-                        fx.out(Top::VaultsShown(page))
-                    }
-                    _ => fx,
-                }
-            }
-            Msg::Leave => {
-                let left = state.parts().1.nav_mut().leave();
-                left_settings(left, state)
-            }
-            Msg::StoodBeside => {
-                state.parts().1.nav_mut().stood_beside();
-                Effects::none()
-            }
-            Msg::Row(key) => {
-                state.press_row(key);
-                Effects::none()
-            }
-            Msg::Press(AppPress::Back) => back(state, cx),
-            Msg::Press(AppPress::Forward) => {
-                let left = state.parts().1.nav_mut().forward();
-                left_settings(left, state)
-            }
-            Msg::Press(AppPress::Shift) => {
-                state.toggle_shift();
-                Effects::none()
-            }
-            Msg::Press(AppPress::Symbols) => {
-                state.toggle_symbols();
-                Effects::none()
-            }
-            Msg::Press(AppPress::More) => {
-                cover(state.parts().1, Some(FrameSheet::Menu));
-                hide_under(Some(FrameSheet::Menu))
-            }
-            // Any other press puts the menu away first, then does what it says (S17).
-            Msg::Press(press) => {
-                take_out(state.parts().1, FrameSheet::Menu);
-                Self::update(state, Msg::of_press(press), cx)
-            }
+        let shown = state.frame().nav().shown();
+        let effects = step(state, msg, cx);
+        if state.frame().nav().shown() != shown {
+            state.put_keyboard_away();
         }
+        effects
     }
 
     /// Every notice goes to the device composite, which tells its children.
@@ -110,6 +52,76 @@ impl Feature for App {
                 other => Self::refuses(state, &other, view),
             },
             _ => None,
+        }
+    }
+}
+
+/// What a message does to the app, before the keyboard button's state follows the page shown.
+fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
+    match msg {
+        Msg::Device(m) => {
+            let (device, _) = state.parts();
+            route::<faraday_device::Device>(device, m, cx).lift(Msg::Device, out)
+        }
+        Msg::Away(sheet) => {
+            take_out(state.parts().1, sheet);
+            unhide(state.parts().1);
+            Effects::none()
+        }
+        Msg::Front(sheet) => {
+            cover(state.parts().1, sheet);
+            if sheet.is_none() {
+                unhide(state.parts().1);
+            }
+            hide_under(sheet)
+        }
+        Msg::Open(page) => {
+            take_out(state.parts().1, FrameSheet::Menu);
+            let left = state.parts().1.nav_mut().open(page);
+            let fx = left_settings(left, state);
+            match page {
+                // The vault owner opens its codes screen itself, behind the device check.
+                Page::Vaults(page @ faraday_vaults::Page::Codes) => fx.out(Top::VaultsShown(page)),
+                _ => fx,
+            }
+        }
+        Msg::Leave => {
+            let left = state.parts().1.nav_mut().leave();
+            left_settings(left, state)
+        }
+        Msg::StoodBeside => {
+            state.parts().1.nav_mut().stood_beside();
+            Effects::none()
+        }
+        Msg::Row(key) => {
+            state.press_row(key);
+            Effects::none()
+        }
+        Msg::Press(AppPress::Back) => back(state, cx),
+        Msg::Press(AppPress::Forward) => {
+            let left = state.parts().1.nav_mut().forward();
+            left_settings(left, state)
+        }
+        Msg::Press(AppPress::Shift) => {
+            state.toggle_shift();
+            Effects::none()
+        }
+        Msg::Press(AppPress::Keyboard) => {
+            state.toggle_keyboard();
+            Effects::none()
+        }
+        Msg::Press(AppPress::Symbols) => {
+            state.toggle_symbols();
+            Effects::none()
+        }
+        Msg::Press(AppPress::More) => {
+            cover(state.parts().1, Some(FrameSheet::Menu));
+            hide_under(Some(FrameSheet::Menu))
+        }
+        // Any other press puts the menu away first, then does what it says (S17).
+        Msg::Press(press) => {
+            take_out(state.parts().1, FrameSheet::Menu);
+            <App as Feature>::update(state, Msg::of_press(press), cx)
         }
     }
 }

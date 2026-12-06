@@ -49,6 +49,7 @@ impl Msg {
             AppPress::More
             | AppPress::Back
             | AppPress::Forward
+            | AppPress::Keyboard
             | AppPress::Shift
             | AppPress::Symbols => Msg::Press(press),
         }
@@ -73,6 +74,8 @@ pub enum AppPress {
     Back,
     /// Goes forward.
     Forward,
+    /// The wide window's keyboard button: brings the on-screen keyboard up or puts it away.
+    Keyboard,
     /// The on-screen keyboard's Shift: the next letter is a capital.
     Shift,
     /// The on-screen keyboard's symbol layer.

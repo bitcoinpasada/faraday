@@ -5556,3 +5556,70 @@ fn a_flow_begun_from_a_search_ends_on_the_page_it_was_begun_from() {
         );
     }
 }
+
+/// A letter key of the on-screen keyboard drawn for Check a seed's words, as its press and character.
+fn words_letter(run: &Run) -> Option<(Press, char)> {
+    run.runtime.hits().iter().find_map(|h| {
+        let faraday_port::event::Key::Char(c) = (match &h.press {
+            Press::App(AppPress::Device(faraday_device::Press::Checks(
+                faraday_checks_area::Press::SeedChecks(faraday_present::FlowPress::Own(
+                    SeedOwn::Key(faraday_seed_checks::Field::Words, t),
+                )),
+            ))) if t.by == faraday_port::event::KeyBy::Screen => t.key,
+            _ => return None,
+        }) else {
+            return None;
+        };
+        c.is_alphabetic().then(|| (h.press.clone(), c))
+    })
+}
+
+/// Invariant: On a wide window the bar's keyboard button brings the on-screen keyboard up over the page, its keys type into the focused field, a second press puts it away, and leaving the page puts it away.
+/// Regression: No product put a keyboard button on the wide bar, or the button's state was not kept, or it outlived its page, so a wide window with no physical keyboard could not type or could not get the keyboard out of the way.
+/// Owner: app
+#[test]
+fn the_wide_keyboard_button_brings_the_keyboard_up_and_puts_it_away() {
+    let button = Press::App(AppPress::Keyboard);
+    let mut run = Run::start_at(1600, 1100, 160);
+    run.watch_text();
+    to_seed_type(&mut run);
+    assert!(
+        words_letter(&run).is_none(),
+        "no keyboard before the button"
+    );
+    run.touch(&button);
+    run.rest();
+    let (key, c) = words_letter(&run).expect("the keyboard is up");
+    run.touch(&key);
+    run.rest();
+    assert!(shows(&run, &c.to_string()), "{:?}", run.texts());
+    run.touch(&button);
+    run.rest();
+    assert!(words_letter(&run).is_none(), "a second press puts it away");
+    run.touch(&button);
+    run.rest();
+    assert!(words_letter(&run).is_some());
+    run.touch(&Press::App(AppPress::Open(Page::Device(
+        faraday_device::Page::Home,
+    ))));
+    run.rest();
+    to_seed_type(&mut run);
+    assert!(words_letter(&run).is_none(), "leaving the page put it away");
+}
+
+/// Invariant: The small panel's bar and its ⋮ menu have no keyboard button; its keyboard rises by itself.
+/// Regression: The wide window's keyboard tool leaked onto the small panel's bar.
+/// Owner: app
+#[test]
+fn the_small_panel_has_no_keyboard_button() {
+    let mut run = at_seed_type();
+    assert!(words_letter(&run).is_some(), "the keyboard rises by itself");
+    assert!(!has(&run, &Press::App(AppPress::Keyboard)));
+    run.touch(&Press::App(AppPress::More));
+    run.rest();
+    assert_eq!(run.sheets(), 1, "the menu is up");
+    assert!(
+        !has(&run, &Press::App(AppPress::Keyboard)),
+        "not in the menu"
+    );
+}

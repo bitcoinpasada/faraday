@@ -1110,7 +1110,7 @@ which would put a measure into the frame's state for no decision.
 
 Built (`nav.rs`, `menu.rs`, `screen.rs`): `TopBarModel::tools` and `more`, the ⋮ drawn by the bar, the count of tools that went in kept in the motion store under `nav::BAR_TOOLS` and read by the screen template, the menu organism's `draw_sheet`, and the open menu drawn as the lowest sheet (`screen::MENU`) with Close at its foot. `More` also carries `close_label`, what Close reads.
 
-**Open:** the popup's place is still in pixels (`MenuModel::anchor`) and not an `Anchor` looked up in the frame's anchors; the bar's tools other than the power button (the ?, the keyboard button, the eye, Your choices) are not in any product's model, because the features that draw them are not built.
+**Open:** the popup's place is still in pixels (`MenuModel::anchor`) and not an `Anchor` looked up in the frame's anchors; the bar's tools other than the power button and the keyboard button the screen template adds (the ?, the eye, Your choices) are not in any product's model, because the features that draw them are not built.
 
 ### 12.6 Behaviours many screens share, and their one owner
 
@@ -1436,7 +1436,9 @@ A key goes, in order:
   top and foot (`FocusAt::follow_by`); a scroll the person makes after is not undone (DESIGN
   §4's keyboard). It is not drawn over a sheet with no field of
   its own. Show and Hide press nothing on a field's keyboard; Shift and the symbol layer are the
-  product's. Held by `lint-layers` (the keyboard organism drawn outside the screen template) and product tests that
+  product's. Built for the device product's wide layout: the screen template adds the bar's keyboard button
+  to the tools on the wide layout while typing goes somewhere, and a lock puts the keyboard away too; not built: keeping the field in view on the wide layout, and Faraday Demo's
+  keyboard. Held by `lint-layers` (the keyboard organism drawn outside the screen template) and product tests that
   type on the Pi's panel by drawn keys, after Tab as well, and see the field typed into above
   the keyboard.
 

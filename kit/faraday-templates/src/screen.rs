@@ -20,7 +20,8 @@ use faraday_molecules::status::{self, BusyModel};
 use faraday_organisms::keyboard::{self, KeyboardModel};
 use faraday_organisms::menu::{self, MenuLine, MenuModel};
 use faraday_organisms::nav::{
-    self, BackLink, NavModel, RailModel, SearchBarModel, SidebarModel, TopBarModel, WaysModel,
+    self, BackLink, BarTool, NavModel, RailModel, SearchBarModel, SidebarModel, TopBarModel,
+    WaysModel,
 };
 use faraday_organisms::snackbar::{self, SnackbarModel};
 use faraday_organisms::tooltip::{self, TipModel};
@@ -117,7 +118,8 @@ pub enum Side<'s, R> {
 /// The on-screen keyboard: on the small panel it takes the foot and the page stands above it,
 /// while a typed field is focused (04 §12.6.7, K20); its typing keys are the focused field's
 /// route and no page builds a press for them. On the wide window it stands over the page's foot,
-/// which keeps its height and is drawn `lift` units up to keep the focused field in view.
+/// which keeps its height and is drawn `lift` units up to keep the focused field in view; it
+/// rises there only while `up`, the product's state of the bar's keyboard button (K20).
 pub struct Keyboard<'s, R> {
     /// The keyboard's keys and layout.
     pub model: KeyboardModel<'s, R>,
@@ -125,6 +127,11 @@ pub struct Keyboard<'s, R> {
     pub lift: f32,
     /// Up whether or not a typed field is focused (a keyboard of a page that is only a keypad).
     pub always: bool,
+    /// Up on the wide layout, where the bar's keyboard button brought it up.
+    pub up: bool,
+    /// The wide window's keyboard button, its press and tip: the template adds it to the top
+    /// app bar's tools while typing goes somewhere (K20). The small panel never has it.
+    pub button: Option<(R, Shown<'s>)>,
 }
 
 impl<'s, R> Keyboard<'s, R> {
@@ -148,6 +155,8 @@ impl<'s, R> Keyboard<'s, R> {
             },
             lift: 0.0,
             always: false,
+            up: false,
+            button: None,
         }
     }
 }
@@ -241,6 +250,31 @@ impl<'s, R> FrameModel<'s, R> {
     }
 }
 
+/// The wide window's keyboard button as a bar tool (04 K20): only on the wide layout, and only
+/// while typing goes somewhere (or the keyboard is a keypad's, `always`), lit while the keyboard
+/// is up. It must stay on the bar: folded into the ⋮, its row would go a frame after the menu
+/// opens (the menu clears the page's fields, so typing goes nowhere). No product's wide bar has
+/// a ⋮ today.
+fn keyboard_tool<'t, R: Pressed>(
+    keyboard: Option<&Keyboard<'t, R>>,
+    placed: usize,
+    ui: &Ui<'_, R>,
+) -> Option<BarTool<'t, R>> {
+    let k = keyboard?;
+    let (press, tip) = k.button.as_ref()?;
+    if ui.compact || !(k.always || ui.typing().is_some()) {
+        return None;
+    }
+    Some(BarTool {
+        icon: Icon::Keyboard.into(),
+        tip: tip.clone(),
+        row: tip.clone(),
+        press: press.clone(),
+        lit: k.up,
+        goes: u8::try_from(placed).unwrap_or(u8::MAX),
+    })
+}
+
 /// The bar over a step flow (`docs/DESIGN.md` §4.1): its way back is the flow's Back, named after
 /// the step before (on the first step, after the page the bar names, which Back leaves the flow
 /// for); Cancel stands at its right end while the flow can be left, or on the compact layouts is
@@ -324,13 +358,15 @@ pub fn draw<'s, R: Pressed, O>(
         Side::Sidebar(s) => s.w,
     };
     let area_w = w - side_w;
-    // The keyboard rises on the small panel while a typed field is focused (K20), of the kind
+    // The keyboard rises on the small panel while a typed field is focused, and on the wide
+    // window while the bar's keyboard button has it up (K20), of the kind
     // that field takes: the runtime lends what the last frame's focused field took, so the page
     // is given what that keyboard leaves before it is drawn.
-    let osk = frame
-        .keyboard
-        .as_ref()
-        .filter(|k| k.always || (ui.compact && ui.typing().is_some()));
+    let osk = frame.keyboard.as_ref().filter(|k| {
+        k.always
+            || (ui.compact && ui.typing().is_some())
+            || (!ui.compact && k.up && ui.typing().is_some())
+    });
     let kb_kind = osk.map(|k| keyboard::kind_for(k.model.kind, ui.typing()));
     let kb_h = kb_kind.map_or(0.0, |kind| keyboard::height(kind, ui.compact));
     // The small panel's keyboard takes the foot, so the page stands above it; the wide one
@@ -372,6 +408,17 @@ pub fn draw<'s, R: Pressed, O>(
         .as_ref()
         .map(|way| flow_bar(&frame.top, way, ui.compact));
     let bar = flow_top.as_ref().unwrap_or(&frame.top);
+    // The wide window's keyboard button joins the bar's tools where typing goes somewhere (K20).
+    let with_button;
+    let bar = match keyboard_tool(frame.keyboard.as_ref(), bar.tools.len(), ui) {
+        Some(tool) => {
+            let mut b = bar.clone();
+            b.tools.push(tool);
+            with_button = b;
+            &with_button
+        }
+        None => bar,
+    };
     // A refused press on a page with no foot of its own (not a step flow, which took it or, on
     // another step, dropped it): its reason stands pinned at the foot of the page area, over the
     // page on its surface, which takes the presses of the controls it covers.
@@ -932,10 +979,19 @@ mod tests {
     }
 
     fn room_of(m: &FrameModel<'_, P>, compact: bool) -> ((f32, f32), faraday_atoms::FrameOut<P>) {
+        room_typing(m, compact, None)
+    }
+
+    fn room_typing(
+        m: &FrameModel<'_, P>,
+        compact: bool,
+        typing: Option<faraday_atoms::KeyKind>,
+    ) -> ((f32, f32), faraday_atoms::FrameOut<P>) {
         let mut c = canvas(160);
         let mut room = (0.0, 0.0);
         let out = frame(&mut c, &at_rest(None), |ui| {
             ui.compact = compact;
+            ui.set_typing(typing);
             draw(
                 anchor(1),
                 m,
@@ -995,6 +1051,8 @@ mod tests {
             },
             lift: 0.0,
             always: true,
+            up: false,
+            button: None,
         });
         let (room, out) = room_of(&m, true);
         let kb = keyboard::height(keyboard::KeyboardKind::Pin, true);
@@ -1076,6 +1134,31 @@ mod tests {
         });
         let (_, out) = room_of(&m, false);
         assert!(out.hits.iter().any(|h| h.press == P(8)));
+    }
+
+    /// Invariant: The wide window's bar carries the keyboard button, pressing the keyboard's press, only while typing goes somewhere; the small panel never draws it.
+    /// Regression: The button drawn on a page with no field, a dead button, or on the small panel where the keyboard rises by itself.
+    /// Owner: kit
+    #[test]
+    fn the_bar_carries_the_keyboard_button_only_where_typing_goes() {
+        fn act(_: keyboard::OskPress) -> P {
+            P(9)
+        }
+        let mut m = model("Home", 0);
+        m.keyboard = Some(Keyboard {
+            button: Some((P(7), Shown::plain("Keyboard"))),
+            ..Keyboard::for_fields(Shown::plain("Done"), keyboard::Keys::default(), act)
+        });
+        let typing = Some(faraday_atoms::KeyKind::Text);
+        let (_, out) = room_typing(&m, false, None);
+        assert!(
+            !out.hits.iter().any(|h| h.press == P(7)),
+            "no field, no button"
+        );
+        let (_, out) = room_typing(&m, false, typing);
+        assert!(out.hits.iter().any(|h| h.press == P(7)), "typing, wide");
+        let (_, out) = room_typing(&m, true, typing);
+        assert!(!out.hits.iter().any(|h| h.press == P(7)), "small panel");
     }
 
     /// Invariant: The failed self-test is the whole screen: it names the check and Exit takes its press.

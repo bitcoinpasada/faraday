@@ -18,6 +18,32 @@ pub struct DeviceApp {
     /// (`docs/SESSION-PANE.md` §2).
     #[lock(session)]
     open_row: OpenRow,
+    /// The page the wide window's keyboard button brought the keyboard up on, if it is up
+    /// (04 §12.6.7, K20); it is put away by leaving that page.
+    #[lock(session)]
+    keyboard_up: KeyboardUp,
+}
+
+/// Where the wide window's keyboard stands up: on this page only. A lock puts it away.
+#[derive(Default)]
+pub(crate) enum KeyboardUp {
+    /// The keyboard is not up.
+    #[default]
+    Away,
+    /// Up on this page.
+    On(Page),
+}
+
+impl faraday_kernel::AtLock for KeyboardUp {
+    fn holds(&self) -> faraday_kernel::Holds {
+        faraday_kernel::Holds::NONE
+    }
+
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        *self = KeyboardUp::Away;
+    }
 }
 
 /// The session pane's row that stands open, and the page it was opened on: the frame keeps it,
@@ -52,6 +78,7 @@ impl DeviceApp {
             osk_shift: false,
             osk_symbols: false,
             open_row: OpenRow::default(),
+            keyboard_up: KeyboardUp::default(),
         }
     }
 
@@ -79,6 +106,24 @@ impl DeviceApp {
 
     pub(crate) fn toggle_symbols(&mut self) {
         self.osk_symbols = !self.osk_symbols;
+    }
+
+    /// Whether the keyboard button has the keyboard up on the page shown.
+    #[must_use]
+    pub fn keyboard_up(&self) -> bool {
+        matches!(self.keyboard_up, KeyboardUp::On(page) if page == self.frame.nav().shown())
+    }
+
+    pub(crate) fn put_keyboard_away(&mut self) {
+        self.keyboard_up = KeyboardUp::Away;
+    }
+
+    pub(crate) fn toggle_keyboard(&mut self) {
+        self.keyboard_up = if self.keyboard_up() {
+            KeyboardUp::Away
+        } else {
+            KeyboardUp::On(self.frame.nav().shown())
+        };
     }
 
     /// The key whose row stands open on the page shown, if one does.

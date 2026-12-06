@@ -483,11 +483,11 @@ pub(crate) fn frame_model<'s>(
         busy,
         search,
         side,
-        keyboard: Some(Keyboard::for_fields(
-            Shown::plain(s.app_done),
-            osk_keys(app),
-            osk_press,
-        )),
+        keyboard: Some(Keyboard {
+            up: app.keyboard_up(),
+            button: Some((Press::App(AppPress::Keyboard), Shown::plain(s.tip_keyboard))),
+            ..Keyboard::for_fields(Shown::plain(s.app_done), osk_keys(app), osk_press)
+        }),
         pills: None,
         tip: None,
         // The keyboards held back, named until a key is typed on a keyboard or the × is pressed.
