@@ -317,9 +317,9 @@ def _table(a, b, ka, kb, dev):
         if ka == "present":
             if kb == "kernel":
                 return None
-            if kb == "part" and b.name == PASS_FIELD_CRATE:
+            if kb == "part" and b.name in (PASS_FIELD_CRATE, K9_WAYS_IN_CRATE):
                 return None
-            return ("§1", f"the presentation kernel depends on the kernel and the passphrase part, not on a {kb} crate")
+            return ("§1", f"the presentation kernel depends on the kernel, the passphrase part and the ways-in part, not on a {kb} crate")
         if ka == "part":
             return None if kb in ("kernel", "part") else ("A2", f"a part depends on the kernel and other parts, not on a {kb} crate")
         if ka == "feature":
@@ -1461,20 +1461,23 @@ def _k9_hits(c, sfs):
             out += [h for h in _k9_a(c, sfs) if not _k9_present_ok(sfs, h)]
         if c.name not in (K9_WAYS_IN_CRATE, K9_FORMS_CRATE):
             out += _k9_b(c, sfs)
-        if c.name != K9_WAYS_IN_CRATE:
+        if c.name == K9_PRESENT_CRATE:
+            out += [h for h in _k9_c(c, sfs) if not _k9_present_ok(sfs, h, ("ways_model",))]
+        elif c.name != K9_WAYS_IN_CRATE:
             out += _k9_c(c, sfs)
     return out
 
 
-def _k9_present_ok(sfs, hit):
-    """`faraday-present` maps the pass field's read view to the kit's model: its `pass_model` stays outside rule a."""
+def _k9_present_ok(sfs, hit, names=("pass_model", "pass_model_keyed")):
+    """`faraday-present` maps a part's read view to the kit's model: its `pass_model` stays outside rule a, its
+    `ways_model` outside rule c."""
     where = hit[1]
     for sf in sfs:
         if where.startswith(sf.where + ":") and sf.f.name == "help.rs":
             toks = sf.rest
             line = int(where.rsplit(":", 1)[1])
             return any(
-                t.text in ("pass_model", "pass_model_keyed") and i > 0 and toks[i - 1].text == "fn" and t.line <= line <= _fn_end_line(toks, i)
+                t.text in names and i > 0 and toks[i - 1].text == "fn" and t.line <= line <= _fn_end_line(toks, i)
                 for i, t in enumerate(toks)
             )
     return False

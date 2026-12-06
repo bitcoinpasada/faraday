@@ -625,3 +625,53 @@ mod slot {
         assert_eq!(typed(slot_with("")), 0);
     }
 }
+
+/// The presses Add a key draws for `state` on a wide panel.
+fn drawn(view: &TestView, state: &State) -> Vec<Press> {
+    view.showing(|v, s| {
+        let model = <AddKey as faraday_present::Present>::present(state, v, s);
+        faraday_app_test::hits_of((480, 4000), |ui| {
+            <AddKey as faraday_present::Page>::draw(&model, ui)
+        })
+        .into_iter()
+        .map(|h| h.press)
+        .collect()
+    })
+}
+
+/// Invariant: Add a key draws its ways in through the shared ways-in organism: the forms its opener shows first, then Other forms, which opens in place on the rest of the registry's forms, each by its form's code; the Krux code form, whose screen is not built, is never drawn.
+/// Regression: Add a key keeps a hand list of its ways, so a form the registry gains is missing from it, Other forms opens as nowhere else, or a way that cannot be finished is drawn.
+/// Owner: app
+#[test]
+fn add_a_key_draws_the_registrys_forms_through_the_ways_in_organism() {
+    let view = TestView::device();
+    let mut s = State::new();
+    let form = |f: Form| Press::Ways(faraday_ways_in::Press::Form(f.code()));
+    let opener = faraday_ways_in::Opening::AddAKey.opener();
+    let first: Vec<Form> = opener.up_front_forms().collect();
+    let others: Vec<Form> = opener
+        .other_forms()
+        .into_iter()
+        .filter(|f| *f != Form::Krux)
+        .collect();
+    assert!(!others.is_empty());
+    let shut = drawn(&view, &s);
+    for f in &first {
+        assert!(shut.contains(&form(*f)), "{f:?} is drawn first");
+    }
+    for f in &others {
+        assert!(!shut.contains(&form(*f)), "{f:?} waits under Other forms");
+    }
+    let other = Press::Ways(faraday_ways_in::Press::OtherForms);
+    assert!(shut.contains(&other));
+    let _ = press(&mut s, other.clone(), &view);
+    let open = drawn(&view, &s);
+    for f in first.iter().chain(&others) {
+        assert!(
+            open.contains(&form(*f)),
+            "{f:?} is drawn once Other forms is open"
+        );
+    }
+    assert!(!open.contains(&other));
+    assert!(!shut.contains(&form(Form::Krux)) && !open.contains(&form(Form::Krux)));
+}

@@ -32,7 +32,7 @@ where
 }
 pub use help::{
     busy, foot, line, memory_short, mib, offer, pass_model, pass_model_keyed, plain_hold, refused,
-    small_panel, text_size, window_by,
+    small_panel, text_size, ways_model, window_by,
 };
 pub use screen::{Drawn, ScreenModel, draw, refused_line, way_back};
 pub use session_press::{SearchPress, SessionPress};

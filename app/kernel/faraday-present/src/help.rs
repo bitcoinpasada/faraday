@@ -2,8 +2,9 @@
 
 use faraday_kernel::{Feature, JobKind, Line, Refused, Running, Show, View};
 use faraday_organisms::content::Block;
+use faraday_organisms::ways_in::{WayModel, WaysInModel};
 use faraday_organisms::{
-    BusyModel, HoldModel, HoldTone, Offered, PassModel, PassView, Pressed, Shown,
+    BusyModel, HoldModel, HoldTone, Look, Offered, PassModel, PassView, Pressed, Shown,
 };
 use faraday_pass_field::Press as PassPress;
 use faraday_port::values::{Anchor, Medium};
@@ -180,6 +181,46 @@ pub fn pass_model_keyed<'s, A: Pressed>(
         press: offer(PassPress::Box(v.which())),
         eye: offer(PassPress::Eye),
         keys,
+    }
+}
+
+/// The ways-in part's read view mapped to the kit's model for `opening` (`docs/KEY-FORMS.md`
+/// §4.1): the forms the opener shows first, then Other forms, with its chevron or, opened, its
+/// rows; the form being typed drawn chosen. `drawn` keeps the forms whose screen is built, so no
+/// way is drawn that cannot be finished.
+pub fn ways_model<'s, A: Pressed>(
+    v: &faraday_ways_in::Read<'_>,
+    opening: faraday_ways_in::Opening,
+    to: fn(faraday_ways_in::Press) -> A,
+    drawn: fn(faraday_forms::Form) -> bool,
+) -> WaysInModel<'s, A> {
+    let chosen = v.form();
+    let way = |f: faraday_forms::Form| WayModel {
+        label: Shown::plain(f.name()),
+        look: if f == chosen {
+            Look::Selected
+        } else {
+            Look::Tonal
+        },
+        press: to(faraday_ways_in::Press::Form(f.code())),
+    };
+    let opener = opening.opener();
+    WaysInModel {
+        first: opener
+            .up_front_forms()
+            .filter(|f| drawn(*f))
+            .map(way)
+            .collect(),
+        others: opener
+            .other_forms()
+            .into_iter()
+            .filter(|f| drawn(*f))
+            .map(way)
+            .collect(),
+        other_label: Shown::plain(faraday_strings::EN.entry_other_forms),
+        other_open: v.other_forms(),
+        sheet_only: opening.sheet_only(),
+        open_others: to(faraday_ways_in::Press::OtherForms),
     }
 }
 

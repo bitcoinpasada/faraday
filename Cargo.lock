@@ -2023,6 +2023,7 @@ name = "faraday-present"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-forms",
  "faraday-kernel",
  "faraday-organisms",
  "faraday-pass-field",
@@ -2030,6 +2031,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-ways-in",
 ]
 
 [[package]]
