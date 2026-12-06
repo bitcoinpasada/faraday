@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** Your choices' button and sheet on one-column windows; the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; Escape and the mouse's buttons moving through the steps; what a flow gives the pane and the card's head; the full-width and wide steps; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
+**Open:** Your choices' button and sheet on one-column windows; the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; what a flow gives the pane and the card's head; the full-width and wide steps; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -117,12 +117,17 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   left, by any way out (Back, Next, a row, the sheet, a choice that moves on by itself): the runner
   calls the flow's `hide` whenever `at()` changed and at `Notice::Left` and `Notice::Hide` (A29),
   and a step reopens with its eye off and what was typed kept. Cancel still leaves the flow
-  (`CancelOffer`; F51, a flow is left by Cancel inside it), asking first where something would be lost. *Not built on
-  next:* Back and Cancel stand at the card's foot (`flow::foot`), not in the top bar (04 §12.3:
-  the screen frame's to take over), and Back is not named after the step; Escape and the mouse's
-  back and forward buttons go to the navigation's back and forward
-  (`app/products/faraday-device-product/src/update.rs`, `back`), so they leave the page instead of
-  moving through its steps. Over Cancel's asking dialog, Back and Escape are its **Keep going**
+  (`CancelOffer`; F51, a flow is left by Cancel inside it), asking first where something would be lost.
+  The template records Back, the step before's name and Cancel for the frame (`Ui::flow_way`,
+  `faraday_atoms::FlowWay`), and the screen template puts them on the top app bar: the chevron
+  presses the flow's Back, "Back to" the step before (on the first step, the page's own way back);
+  Cancel is a text button at the bar's right end, and on the compact layouts the ⋮'s first row
+  (`screen::flow_bar`). Escape and the mouse's back button press the bar's way back, and the
+  mouse's forward button the step Back left (`FrameOut::forward`, the runtime's `root_input`).
+  Where the first step's Back is refused or not offered, the page's own way back stays; at a later
+  step a refused Back still presses, and its reason shows at the step's foot. *Not built on next:*
+  on the compact layouts Cancel is the ⋮'s first row only where the product draws a ⋮; otherwise it
+  stays on the bar. Over Cancel's asking dialog, Back and Escape are its **Keep going**
   (`FlowPress::CancelNot`): the dialog goes and the step stays (04 §12.6.5, V29).
 - **F103** (a choice that decides a step moves on by itself) stands: the flow's own
   message moves `at()`; the move is the fade.

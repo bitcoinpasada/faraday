@@ -188,6 +188,11 @@ pub struct Ui<'f, A: Pressed> {
     pub(crate) back: Option<(A, usize)>,
     /// The top layer's close, the last drawn ([`Ui::close`]).
     pub(crate) close: Option<crate::frame_out::Close<A>>,
+    /// The step flow's ways from its open step, recorded by the flow template for the screen
+    /// template's top app bar ([`Ui::flow_way`]).
+    pub(crate) flow_way: Option<crate::flow_way::FlowWay<A>>,
+    /// What the mouse's forward button presses, where the screen drew one ([`Ui::forward`]).
+    pub(crate) forward: Option<A>,
     pub(crate) press: PhantomData<fn(A)>,
     /// The kept frosts lent and the frosts and holds this frame gives back.
     pub(crate) keeps: crate::keeps::Keeps<'f, A>,
@@ -295,6 +300,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
             cut: Vec::new(),
             back: None,
             close: None,
+            flow_way: None,
+            forward: None,
             press: PhantomData,
             keeps: crate::keeps::Keeps::new(&[], &[]),
             seen: None,
@@ -401,6 +408,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             step: self.step,
             back: self.back,
             close: self.close,
+            forward: self.forward,
             anchors: self.anchors,
             regions: self.regions,
             laid: self.laid,
@@ -522,6 +530,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
             cut: Vec::new(),
             back: None,
             close: None,
+            flow_way: None,
+            forward: None,
             press: PhantomData,
             keeps: crate::keeps::Keeps::new(self.keeps.kept, self.keeps.rows),
             seen: self.seen,
@@ -552,6 +562,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
             cut,
             back,
             close,
+            flow_way,
+            forward,
             keeps,
             refusal,
             ..
@@ -613,6 +625,12 @@ impl<'f, A: Pressed> Ui<'f, A> {
         // The child drew over what was drawn before it: its close is the top layer's.
         if let Some(close) = close {
             self.close = Some(close.lifted(lift));
+        }
+        if let Some(way) = flow_way {
+            self.flow_way = Some(way.lifted(lift));
+        }
+        if let Some(press) = forward {
+            self.forward = Some(lift(press));
         }
     }
 
@@ -681,6 +699,25 @@ impl<'f, A: Pressed> Ui<'f, A> {
             caret: self.edit.caret,
             anchor: self.edit.anchor,
         }
+    }
+
+    /// Records the step flow's ways from its open step, for the top app bar the screen template
+    /// draws after the page (`docs/FLOW-CONTAINER.md` §2). Only the page itself (layer 0) has
+    /// them.
+    pub fn flow_way(&mut self, way: crate::flow_way::FlowWay<A>) {
+        if self.layer == 0 {
+            self.flow_way = Some(way);
+        }
+    }
+
+    /// The step flow's ways the page recorded, taken by the screen template for its bar.
+    pub fn take_flow_way(&mut self) -> Option<crate::flow_way::FlowWay<A>> {
+        self.flow_way.take()
+    }
+
+    /// Records what the mouse's forward button presses on this screen.
+    pub fn forward(&mut self, action: A) {
+        self.forward = Some(action);
     }
 
     /// Records the screen's back link: drawn, it is what the mouse's back button does. Only the

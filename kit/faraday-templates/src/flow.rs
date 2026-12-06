@@ -1,15 +1,16 @@
 //! The step-flow template (04 §5, §12.4): the heading and title, the card, Your choices, what
-//! stands under it, the foot (the refusal, the busy line, Back and Cancel) and the asking
-//! dialog. The small panel's page per step and its pin bar are `compact`.
+//! stands under it, the foot (the refusal and the busy line) and the asking dialog. Back, named
+//! after the step before, and Cancel are the top app bar's: the template records them
+//! (`Ui::flow_way`) and the screen template's bar carries them (`docs/FLOW-CONTAINER.md` §2). The
+//! small panel's page per step and its pin bar are `compact`.
 //!
 //! Left: Your choices as the top bar's button and sheet on the small panel, and the fade through
-//! itself (the runtime's: the template only names the place, `Ui::anchor`). Back and Cancel at
-//! the card's foot and the asking dialog over the page room are the screen frame's to take over.
+//! itself (the runtime's: the template only names the place, `Ui::anchor`). The asking dialog
+//! over the page room is the screen frame's to take over.
 
-use faraday_atoms::button::{ButtonModel, Style};
 use faraday_atoms::hits::Shape;
 use faraday_atoms::region::Region;
-use faraday_atoms::{Anchor, Offered, Pressed, Shown, Ui};
+use faraday_atoms::{Anchor, FlowWay, Offered, Pressed, Shown, Ui};
 use faraday_molecules::buttons::{ButtonsModel, draw_items};
 use faraday_molecules::row::{self, RowModel};
 use faraday_molecules::status::{self, BusyModel};
@@ -87,9 +88,7 @@ enum Instead<'s, A> {
 pub struct FlowWords<'s> {
     /// The heading of Your choices.
     pub your_choices: Shown<'s>,
-    /// Back's label.
-    pub back: Shown<'s>,
-    /// Cancel's label.
+    /// Cancel's label, on the top app bar.
     pub cancel: Shown<'s>,
 }
 
@@ -103,6 +102,8 @@ pub struct FlowModel<'s, A> {
     choices: Vec<ChoiceRow<'s, A>>,
     under: Option<Content<'s, A>>,
     back: Offered<A>,
+    before: Option<(Shown<'s>, Shown<'s>)>,
+    again: Option<A>,
     cancel: Option<Offered<A>>,
     asking: Option<Box<DialogModel<'s, A>>>,
     refused: Option<Shown<'s>>,
@@ -137,6 +138,8 @@ impl<'s, A> FlowModel<'s, A> {
             choices: Vec::new(),
             under: None,
             back,
+            before: None,
+            again: None,
             cancel: None,
             asking: None,
             refused: None,
@@ -198,6 +201,19 @@ impl<'s, A> FlowModel<'s, A> {
     /// The content under the card.
     pub fn with_under(mut self, under: Content<'s, A>) -> Self {
         self.under = Some(under);
+        self
+    }
+
+    /// The step before the open one, by name and as "Back to" it, which the bar's way back
+    /// reads; none on the first step, whose Back leaves the flow.
+    pub fn with_before(mut self, name: Shown<'s>, phrase: Shown<'s>) -> Self {
+        self.before = Some((name, phrase));
+        self
+    }
+
+    /// What the mouse's forward button presses: the step Back left, opened again.
+    pub fn with_again(mut self, again: A) -> Self {
+        self.again = Some(again);
         self
     }
 
@@ -264,25 +280,32 @@ fn heading<A: Pressed>(
     th + GAP + 2.0
 }
 
-/// A text button for Back or Cancel.
-fn text_button<'s, A: Pressed>(label: &Shown<'s>, offered: &Offered<A>) -> ButtonModel<'s, A> {
-    ButtonModel {
-        label: label.clone(),
-        style: Style::Text,
-        offered: offered.clone(),
-        chosen: false,
-        icon: None,
+/// The flow's ways from its open step, for the top app bar: Back named after the step before
+/// (a refused one still presses, and the runtime says why at this foot), or on the first step
+/// Back that leaves the flow where the flow takes it, else the page's own way back stays; Cancel
+/// while the flow offers it; the mouse's forward button's step Back left.
+fn way<A: Pressed>(m: &FlowModel<'_, A>) -> FlowWay<A> {
+    let press = |offered: &Offered<A>| match offered {
+        Offered::Yes(a) | Offered::Refused(a, _) => Some(a.clone()),
+        Offered::No => None,
+    };
+    let back = match (&m.back, &m.before) {
+        (Offered::Yes(a), _) | (Offered::Refused(a, _), Some(_)) => Some(a.clone()),
+        _ => None,
+    };
+    FlowWay {
+        before: m
+            .before
+            .as_ref()
+            .map(|(name, phrase)| (name.kept(), phrase.kept())),
+        back,
+        cancel: m
+            .cancel
+            .as_ref()
+            .and_then(press)
+            .map(|a| (m.words.cancel.kept(), a)),
+        again: m.again.clone(),
     }
-}
-
-/// Back, and Cancel where the flow offers it, in one row: at the row's end on the wide layout,
-/// sharing its width on the small panel. Returns the height.
-fn nav_row<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32 {
-    let mut items = vec![text_button(&m.words.back, &m.back)];
-    if let Some(cancel) = &m.cancel {
-        items.push(text_button(&m.words.cancel, cancel));
-    }
-    draw_items(&items, &[], !ui.compact, ui, at)
 }
 
 /// The busy line as it is drawn: the moving bar holds still under Reduce motion, whatever phase
@@ -295,8 +318,8 @@ fn busy_line<A: Pressed>(busy: &BusyModel<'_>, ui: &mut Ui<'_, A>, at: (f32, f32
 }
 
 /// The foot of a step: the refusal's line (the runner's refusal of Forward, else the refused
-/// press the runtime kept for the page, 04 §12.6.2), the busy line while the flow works, then
-/// Back and Cancel. Returns the height.
+/// press the runtime kept for the page, 04 §12.6.2) and the busy line while the flow works.
+/// Returns the height.
 fn foot<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32)) -> f32 {
     let mut cy = y;
     // A reason kept for a press on another step is not this step's (04 §12.6.2).
@@ -308,7 +331,6 @@ fn foot<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f
     if let Some(busy) = &m.busy {
         cy += busy_line(busy, ui, (x, cy, w)) + GAP;
     }
-    cy += nav_row(m, ui, (x, cy, w));
     cy - y
 }
 
@@ -486,8 +508,10 @@ fn asking<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f
 
 /// Draws the step-flow template in the room the screen template left it: on the small panel the
 /// page of the step (`compact`), else the card with Your choices beside it where the room holds
-/// both, under it where it does not; over them the asking dialog.
+/// both, under it where it does not; over them the asking dialog. Its Back and Cancel are recorded
+/// for the top app bar.
 pub fn draw<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>) {
+    ui.flow_way(way(m));
     let room = page_room(ui);
     if ui.compact {
         compact::page(m, ui, room);
@@ -596,6 +620,7 @@ mod compact;
 )]
 mod tests {
     use super::*;
+    use faraday_atoms::button::{ButtonModel, Style};
     use faraday_atoms::ui::testing::{P, at_rest, canvas, canvas_sized, frame};
     use faraday_molecules::buttons::ButtonsModel;
     use faraday_organisms::content::Block;
@@ -631,7 +656,6 @@ mod tests {
             STEP,
             FlowWords {
                 your_choices: Shown::plain("Your choices"),
-                back: Shown::plain("Back"),
                 cancel: Shown::plain("Cancel"),
             },
         )
@@ -721,7 +745,7 @@ mod tests {
         assert_ne!(drawn(0.2, false), drawn(0.8, false));
     }
 
-    /// Invariant: On the wide layout where the room holds no pair Your choices stand under the card, each row taking its press, and the card's foot keeps Back and Cancel.
+    /// Invariant: On the wide layout where the room holds no pair Your choices stand under the card, each row taking its press.
     /// Regression: Your choices dropped from a window too narrow for the pane, so no step could be reopened.
     /// Owner: kit
     #[test]
@@ -740,8 +764,58 @@ mod tests {
                 .rect
                 .y
         };
-        assert!(at(2) > at(3));
-        assert!(out.hits.iter().any(|h| h.press == P(4)));
+        assert!(at(2) > at(1));
+    }
+
+    /// Invariant: A step's Back and Cancel are not drawn on its card: the flow records them for the top app bar, Back named after the step before, with the mouse's forward button's press; a step that takes no Back records none.
+    /// Regression: Back and Cancel drawn at the card's foot as well as on the bar, or the bar's way back still leaving the page from a later step.
+    /// Owner: kit
+    #[test]
+    fn a_steps_back_and_cancel_are_the_bars() {
+        let mut c = canvas(160);
+        let m = flow(2)
+            .with_before(Shown::plain("Kind"), Shown::plain("Back to Kind"))
+            .with_again(P(5));
+        let mut way = None;
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            ui.compact = false;
+            draw(&m, ui);
+            way = ui.take_flow_way();
+        });
+        for gone in [3, 4] {
+            assert!(
+                !out.hits.iter().any(|h| h.press == P(gone)),
+                "P({gone}) on the card"
+            );
+        }
+        let way = way.expect("the flow's way");
+        let (name, phrase) = way.before.expect("the step before");
+        assert_eq!((name.as_str(), phrase.as_str()), ("Kind", "Back to Kind"));
+        assert_eq!(way.back, Some(P(3)));
+        assert_eq!(
+            way.cancel.map(|(label, p)| (label.as_str().to_string(), p)),
+            Some(("Cancel".to_string(), P(4)))
+        );
+        assert_eq!(way.again, Some(P(5)));
+        let first = FlowModel::new(
+            Shown::plain(""),
+            Shown::plain("Choose"),
+            Content(Vec::new()),
+            Offered::No,
+            Width::Column,
+            STEP,
+            FlowWords {
+                your_choices: Shown::plain("Your choices"),
+                cancel: Shown::plain("Cancel"),
+            },
+        );
+        let mut way = None;
+        frame(&mut c, &at_rest(None), |ui| {
+            draw(&first, ui);
+            way = ui.take_flow_way();
+        });
+        let way = way.expect("the flow's way");
+        assert!(way.back.is_none() && way.before.is_none() && way.cancel.is_none());
     }
 
     type Seen = (Vec<u8>, Vec<(P, i32, i32, i32, i32)>);

@@ -62,6 +62,7 @@ pub struct NavModel<'s, A> {
 
 /// The way back from a page: the name of where it lands, the phrase "Back to" it, its tooltip and
 /// its press.
+#[derive(Clone)]
 pub struct BackLink<'s, A> {
     /// Where Back goes, by name.
     pub name: Shown<'s>,
@@ -86,6 +87,7 @@ impl<'s, A> BackLink<'s, A> {
 }
 
 /// The title, the way back and the pills.
+#[derive(Clone)]
 pub struct TopBarModel<'s, A> {
     /// The back, if any.
     pub back: Option<BackLink<'s, A>>,
@@ -109,9 +111,13 @@ pub struct TopBarModel<'s, A> {
     pub tools: Vec<BarTool<'s, A>>,
     /// The ⋮ and its menu; `None` where the bar has no ⋮ at all.
     pub more: Option<More<'s, A>>,
+    /// Cancel, Material's text button left of the tools, over a step flow that can be left
+    /// (`docs/DESIGN.md` §4.1); the screen template sets it from what the flow recorded.
+    pub cancel: Option<(Shown<'s>, A)>,
 }
 
 /// One tool of the bar: drawn as an icon button while it fits, as a row of the menu once not.
+#[derive(Clone)]
 pub struct BarTool<'s, A> {
     /// The tool's icon.
     pub icon: Glyph,
@@ -128,6 +134,7 @@ pub struct BarTool<'s, A> {
 }
 
 /// The ⋮ at the bar's end and the menu it opens.
+#[derive(Clone)]
 pub struct More<'s, A> {
     /// The ⋮'s own press: the frame opens the menu.
     pub press: A,
@@ -501,7 +508,11 @@ pub fn draw_top_less<A: Pressed>(
     } else {
         MARGIN_COMPACT
     };
-    let power_w = if m.power.is_some() { TOUCH } else { 0.0 };
+    // Cancel stands left of the tools, so they fit in what it leaves.
+    let cancel_w = m.cancel.as_ref().map_or(0.0, |(label, _)| {
+        ui.button_width(label.as_str(), Look::Ghost) + GAP_SMALL
+    });
+    let power_w = if m.power.is_some() { TOUCH } else { 0.0 } + cancel_w;
     let n = m.tools.len();
     let fits = |edge: f32| ((edge - start - m.pill_w) / TOUCH).floor().max(0.0) as usize;
     let edge_with = (w - GAP_SMALL - TOUCH - power_w).min(stop);
@@ -544,6 +555,10 @@ pub fn draw_top_less<A: Pressed>(
             tool.icon,
             (tool.press.clone(), tool.lit, &tool.tip),
         );
+    }
+    if let Some((label, press)) = &m.cancel {
+        bare = false;
+        right = bar_cancel(ui, right, label, press.clone());
     }
     let limit = if bare { w } else { right }.min(stop);
     let room = |x: f32| (limit - x).max(0.0);
@@ -604,6 +619,23 @@ pub fn draw_top_less<A: Pressed>(
         }
         Name::Two(role, one, two) => two_lines(ui, x, role, (&one, &two)),
     }
+}
+
+/// The bar's Cancel, Material's text button, its right edge at `right` and centred on the bar.
+/// Returns where the next action ends.
+fn bar_cancel<A: Pressed>(ui: &mut Ui<'_, A>, right: f32, label: &Shown<'_>, press: A) -> f32 {
+    let w = ui.button_width(label.as_str(), Look::Ghost);
+    let x = right - w;
+    ui.button(
+        x,
+        (APP_BAR_H - BUTTON_H) / 2.0,
+        Some(w),
+        BUTTON_H,
+        label.as_str(),
+        Look::Ghost,
+        press,
+    );
+    x - GAP_SMALL
 }
 
 /// An action at the bar's right end, its right edge at `right`, centred at `mid`: an icon in a
@@ -1165,6 +1197,7 @@ mod tests {
                 power: None,
                 tools: Vec::new(),
                 more: None,
+                cancel: None,
             };
             let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
             draw_top(&m, &mut ui, 640.0);

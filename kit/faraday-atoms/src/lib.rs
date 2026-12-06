@@ -14,6 +14,7 @@ pub mod chip;
 pub mod dimmed;
 pub mod fab;
 pub mod field;
+pub mod flow_way;
 pub mod focus;
 pub mod frame_out;
 pub mod frost;
@@ -46,6 +47,7 @@ pub use faraday_tokens::{TextSize, Theme};
 
 pub use button::{Look, Style};
 pub use field::{KeyFn, KeyKind};
+pub use flow_way::FlowWay;
 pub use focus::step as focus_step;
 pub use focus::typing_field;
 pub use frame_out::{Close, FocusAt, FrameOut, Keyed, Laid, Placement};

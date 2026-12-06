@@ -27,6 +27,9 @@ pub struct FrameOut<R: Pressed> {
     /// dialog's, menu's or view's close (04 §12.6.5, V29). None: no layer is up, and they go to
     /// the root.
     pub close: Option<Close<R>>,
+    /// What the mouse's forward button presses with no layer up: a step flow's step Back left
+    /// (`FlowMsg::ForwardAgain`); none, and it is the root's forward.
+    pub forward: Option<R>,
     /// The anchors the frame drew, each with its rectangle.
     pub anchors: Vec<(Anchor, Rect)>,
     /// Id, view, extent: what a wheel or a finger moves.

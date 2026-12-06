@@ -1444,7 +1444,8 @@ impl<R: Root> Runtime<R> {
     /// layer's way out, the close press its sheet, dialog or menu recorded (04 §12.6.5, V29): the
     /// layer closes and the page under it stays. A layer that is held (`Close::Held`) takes them
     /// and does nothing; with no layer up they press the page's way back where the frame drew one
-    /// (`Ui::back`), and are the root's back where it drew none.
+    /// (`Ui::back`), and are the root's back where it drew none. The mouse's forward button presses
+    /// the frame's forward where it drew one (`Ui::forward`).
     fn root_input(&mut self, input: &Input) {
         if matches!(input, Input::Back | Input::Key(Key::Escape)) {
             let close = self.frame.out.as_ref().and_then(|out| out.close.clone());
@@ -1473,6 +1474,20 @@ impl<R: Root> Runtime<R> {
                         self.frame.want();
                     }
                 }
+            }
+        }
+        // The mouse's forward button, with no layer up, opens again the step a step flow's Back
+        // left where the frame drew one (`Ui::forward`); else it is the root's forward.
+        if matches!(input, Input::Forward) {
+            let forward = self
+                .frame
+                .out
+                .as_ref()
+                .filter(|out| out.close.is_none())
+                .and_then(|out| out.forward.clone());
+            if let Some(press) = forward {
+                self.pressed(press);
+                return;
             }
         }
         self.root_takes(input);

@@ -274,6 +274,16 @@ fn has(run: &Run, press: &Press) -> bool {
     run.runtime.hits().iter().any(|h| h.press == *press)
 }
 
+/// Presses a step flow's Cancel where it stands: on the bar, or on the compact layouts the ⋮'s
+/// first row, the menu opened for it (DESIGN §4.1).
+fn press_cancel(run: &mut Run, is: impl Fn(&Press) -> bool) {
+    if !run.runtime.hits().iter().any(|h| is(&h.press)) {
+        run.touch(&Press::App(AppPress::More));
+        run.rest();
+    }
+    run.touch_where(is);
+}
+
 fn settings_row() -> Press {
     Press::App(AppPress::Open(Page::Settings(
         faraday_settings::Page::Settings,
@@ -1493,9 +1503,10 @@ fn cancel_in_new_key_with_entries_typed_names_the_loss() {
     run.rest();
     run.input(Input::Key(faraday_port::event::Key::Char('3')));
     run.rest();
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::KeyGen(FlowPress::Cancel))
-    }));
+    press_cancel(
+        &mut run,
+        keys_press(|k| matches!(k, KeysPress::KeyGen(FlowPress::Cancel))),
+    );
     run.rest();
     let drawn = run.texts().join(" ");
     assert!(
@@ -1942,11 +1953,9 @@ fn making_a_wallet_on(mut run: Run) -> Run {
     run
 }
 
-/// Whether the person is still in Make a new wallet: its Cancel is drawn.
+/// Whether the person is still in Make a new wallet: its Back is the bar's way back.
 fn in_make_a_wallet(run: &mut Run) -> bool {
-    // Cancel stands below the card on the small panel: scroll to it before looking.
-    run.scroll_to(&create_flow(faraday_present::FlowPress::Cancel));
-    has(run, &create_flow(faraday_present::FlowPress::Cancel))
+    has(run, &create_flow(faraday_present::FlowPress::Back))
 }
 
 /// Make a new wallet opened by Home's tile, with its kind and backup chosen and a key opened on
@@ -2012,8 +2021,8 @@ fn the_idle_lock_holds_off_while_a_new_wallets_key_is_kept_nowhere() {
     assert!(!run.fixtures.ended());
 
     // The creation is cancelled: nothing holds the lock off any longer.
-    run.scroll_to(&create_flow(faraday_present::FlowPress::Cancel));
-    run.touch(&create_flow(faraday_present::FlowPress::Cancel));
+    let cancel = create_flow(faraday_present::FlowPress::Cancel);
+    press_cancel(&mut run, |p| *p == cancel);
     run.touch(&create_flow(faraday_present::FlowPress::CancelSure));
     assert!(!in_make_a_wallet(&mut run));
     run.fixtures.advance(1_000);
@@ -2201,9 +2210,8 @@ fn a_new_single_key_wallet_is_finished_by_presses_alone() {
     run.scroll_to(&forward);
     run.touch(&forward);
     run.rest();
-    // Check is open: its Back and Cancel are drawn.
+    // Check is open: its Back is the bar's.
     assert!(in_make_a_wallet(&mut run), "Keys' Continue opens Check");
-    assert!(has(&run, &create_flow(faraday_present::FlowPress::Back)));
     // Check: Continue marks the wallet checked and Back up begins.
     run.scroll_to(&forward);
     run.touch(&forward);
@@ -2265,9 +2273,8 @@ fn silent_payments_is_finished_by_presses_alone() {
             faraday_wallets_area::Press::Silent(f),
         )))
     };
-    let cancel = silent(faraday_present::FlowPress::Cancel);
-    run.scroll_to(&cancel);
-    assert!(has(&run, &cancel), "Silent payments is open");
+    let back = silent(faraday_present::FlowPress::Back);
+    assert!(has(&run, &back), "Silent payments is open");
     // The key's row is the one own press of the step.
     run.touch_where(|p| {
         matches!(
@@ -2288,8 +2295,7 @@ fn silent_payments_is_finished_by_presses_alone() {
     run.scroll_to(&next);
     run.touch(&next);
     run.rest();
-    run.scroll_to(&cancel);
-    assert!(!has(&run, &cancel), "Done ends Silent payments");
+    assert!(!has(&run, &back), "Done ends Silent payments");
 }
 
 /// Invariant: A step of one choice draws no Continue: Child keys' Key step goes on by the key's own press.
@@ -2447,15 +2453,24 @@ fn lightning_press(
 fn drawn_after_leaving_and_back(run: &mut Run, secret: &str) -> (bool, bool) {
     let drawn = |run: &Run| run.texts().iter().any(|t| t.contains(secret));
     let before = drawn(run);
-    // With a field focused the keyboard takes the panel's foot and the navigation is not drawn: Back and Forward leave and return.
+    // With a field focused the keyboard takes the panel's foot and the navigation is not drawn:
+    // Back and Forward leave and return. A flow's Back goes back a step first, so Back is
+    // pressed until the page itself is another.
     let home = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home)));
     if run.runtime.hits().iter().any(|h| h.press == home) {
         run.touch(&home);
         run.rest();
         run.input(Input::Back);
     } else {
-        run.input(Input::Back);
-        run.rest();
+        let page = run.page();
+        for _ in 0..8 {
+            run.input(Input::Back);
+            run.rest();
+            if run.page() != page {
+                break;
+            }
+        }
+        assert_ne!(run.page(), page, "Back leaves the page");
         run.input(Input::Forward);
     }
     run.rest();
@@ -4448,16 +4463,6 @@ fn child_key_save(p: &Press) -> bool {
     })(p)
 }
 
-/// The step flow's own Back and Cancel at the foot of Child keys' card.
-fn child_key_back_or_cancel(p: &Press) -> bool {
-    keys_press(|k| {
-        matches!(
-            k,
-            KeysPress::Bip85(faraday_present::FlowPress::Back | faraday_present::FlowPress::Cancel)
-        )
-    })(p)
-}
-
 /// Where the last frame drew the line of text `text`, in pixels: (x, y, w, h).
 fn drawn_at(run: &Run, text: &str) -> Option<(i32, i32, i32, i32)> {
     faraday_app_test::ink_text_at(run.runtime.seen().ink, text).map(|r| (r.x, r.y, r.w, r.h))
@@ -4503,6 +4508,14 @@ fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
     run.watch_text();
     assert!(drawn_at(&run, reason).is_none(), "nothing before the press");
     assert!(run.draws_where(child_key_save), "Save is drawn");
+    // The card's column, as Save spans it.
+    let save_span = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| child_key_save(&h.press))
+        .map(|h| (h.rect.x, h.rect.x + h.rect.w))
+        .expect("Save's place");
     run.touch_where(child_key_save);
     run.rest();
     // On a panel too short for the whole card its foot is under the fold: the person turns the
@@ -4537,43 +4550,33 @@ fn a_refused_save_stands_at_the_cards_foot(size: (u16, u16, u16)) {
         );
     }
     assert!(y + h <= i32::from(size.1), "on the screen: {y} {h}");
-    // In the step's own foot, drawn by the step flow's template: above its Back and Cancel and
-    // across the card, not on the page area's band under it (the screen template's fallback).
-    // On a short panel the page is turned on until Back and Cancel are in view too.
-    // Each of Back and Cancel drawn: (x, y, right).
-    let foot = |run: &Run| -> Vec<(i32, i32, i32)> {
-        run.runtime
-            .hits()
-            .iter()
-            .filter(|h| child_key_back_or_cancel(&h.press))
-            .map(|h| (h.rect.x, h.rect.y, h.rect.x + h.rect.w))
-            .collect()
-    };
-    for _ in 0..30 {
-        if !foot(&run).is_empty() {
-            break;
-        }
-        run.input(Input::Wheel {
-            at: faraday_port::values::Point {
-                x: i32::from(size.0 / 2),
-                y: i32::from(size.1 / 2),
-            },
-            dx: 0,
-            dy: 40,
-        });
-        run.rest();
-    }
-    let buttons = foot(&run);
-    assert!(!buttons.is_empty(), "Back and Cancel are drawn");
+    // In the step's own foot, drawn by the step flow's template: across the card's column, as
+    // wide as Save, which shares the column's width there; and above the forward action pinned
+    // at the panel's foot where one is, not on the page area's band (the screen template's
+    // fallback, which stands over the pin bar).
     let (x, y, w, h) = drawn_at(&run, reason).expect("the reason is still drawn");
-    let left = buttons.iter().map(|b| b.0).min().unwrap_or(0);
-    let top = buttons.iter().map(|b| b.1).min().unwrap_or(0);
-    let right = buttons.iter().map(|b| b.2).max().unwrap_or(0);
-    assert!(y + h <= top, "above Back and Cancel: {y} {h} {top}");
+    let (left, right) = save_span;
     assert!(
         x >= left && x + w <= right,
         "across the card: {x} {w} {left} {right}"
     );
+    let pinned = run
+        .runtime
+        .hits()
+        .iter()
+        .filter(|hit| {
+            keys_press(|k| matches!(k, KeysPress::Bip85(faraday_present::FlowPress::Forward(_))))(
+                &hit.press,
+            )
+        })
+        .map(|hit| hit.rect.y)
+        .min();
+    if let Some(top) = pinned {
+        assert!(
+            y + h <= top,
+            "above the pinned forward action: {y} {h} {top}"
+        );
+    }
     let covers = run.runtime.hits().iter().any(|hit| {
         let r = hit.rect;
         x < r.x + r.w && r.x < x + w && y < r.y + r.h && r.y < y + h

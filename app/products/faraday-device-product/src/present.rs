@@ -460,6 +460,7 @@ pub(crate) fn frame_model<'s>(
             power: (!small).then(|| (Press::App(AppPress::Power), Shown::plain(s.tip_power))),
             tools: Vec::new(),
             more: more(app, view, s, small),
+            cancel: None,
         },
         busy,
         search,

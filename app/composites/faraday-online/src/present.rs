@@ -300,6 +300,7 @@ pub fn frame_model<'s, R: Pressed>(
             power: (!small).then(|| (lift(Press::Power), Shown::plain(s.tip_power))),
             tools: Vec::new(),
             more: more(app, view, s, small, lift),
+            cancel: None,
         },
         busy,
         search,

@@ -13,14 +13,14 @@ pub use selftest::{SelftestFailed, draw_selftest_failed};
 use faraday_atoms::button::ButtonModel;
 use faraday_atoms::hits::Shape;
 pub use faraday_atoms::ui::Refusal;
-use faraday_atoms::{Anchor, Icon, Pressed, Shown, Ui};
+use faraday_atoms::{Anchor, FlowWay, Icon, Pressed, Shown, Ui};
 use faraday_atoms::{Offered, Style};
 use faraday_molecules::buttons::ButtonsModel;
 use faraday_molecules::status::{self, BusyModel};
 use faraday_organisms::keyboard::{self, KeyboardModel};
 use faraday_organisms::menu::{self, MenuLine, MenuModel};
 use faraday_organisms::nav::{
-    self, NavModel, RailModel, SearchBarModel, SidebarModel, TopBarModel, WaysModel,
+    self, BackLink, NavModel, RailModel, SearchBarModel, SidebarModel, TopBarModel, WaysModel,
 };
 use faraday_organisms::snackbar::{self, SnackbarModel};
 use faraday_organisms::tooltip::{self, TipModel};
@@ -216,6 +216,7 @@ impl<'s, R> FrameModel<'s, R> {
                 power: None,
                 tools: Vec::new(),
                 more: None,
+                cancel: None,
             },
             busy: None,
             search: None,
@@ -228,6 +229,44 @@ impl<'s, R> FrameModel<'s, R> {
             held: None,
         }
     }
+}
+
+/// The bar over a step flow (`docs/DESIGN.md` §4.1): its way back is the flow's Back, named after
+/// the step before (on the first step, after the page the bar names, which Back leaves the flow
+/// for); Cancel stands at its right end while the flow can be left, or on the compact layouts is
+/// the ⋮'s first row, so the bar has one way out. Where the flow does not take Back, the page's
+/// own way back stays.
+fn flow_bar<'t, R: Pressed>(
+    top: &TopBarModel<'t, R>,
+    way: &'t FlowWay<R>,
+    compact: bool,
+) -> TopBarModel<'t, R> {
+    let mut bar = top.clone();
+    if let Some(press) = &way.back {
+        bar.back = match (&way.before, &top.back) {
+            (Some((name, phrase)), _) => Some(BackLink {
+                name: name.clone(),
+                phrase: phrase.clone(),
+                tip: phrase.clone(),
+                press: press.clone(),
+            }),
+            (None, Some(own)) => Some(BackLink {
+                press: press.clone(),
+                ..own.clone()
+            }),
+            (None, None) => None,
+        };
+    }
+    if let Some((label, press)) = &way.cancel {
+        match bar.more.as_mut().filter(|_| compact) {
+            Some(more) => more.first.insert(
+                0,
+                MenuLine::Item(label.clone(), Offered::Yes(press.clone()), false),
+            ),
+            None => bar.cancel = Some((label.clone(), press.clone())),
+        }
+    }
+    bar
 }
 
 /// The room the page has, `(width, height)` in units, read inside the body closure of [`draw`]:
@@ -313,6 +352,16 @@ pub fn draw<'s, R: Pressed, O>(
     ui.anchor(page);
     body(ui);
     ui.c.pop_clip();
+    // A step flow drawn hands its Back and Cancel to the bar, and the mouse's forward button to
+    // the step Back left (`docs/FLOW-CONTAINER.md` §2).
+    let way = ui.take_flow_way();
+    if let Some(again) = way.as_ref().and_then(|w| w.again.clone()) {
+        ui.forward(again);
+    }
+    let flow_top = way
+        .as_ref()
+        .map(|way| flow_bar(&frame.top, way, ui.compact));
+    let bar = flow_top.as_ref().unwrap_or(&frame.top);
     // A refused press on a page with no foot of its own (not a step flow, which took it or, on
     // another step, dropped it): its reason stands pinned at the foot of the page area, over the
     // page on its surface, which takes the presses of the controls it covers.
@@ -353,13 +402,13 @@ pub fn draw<'s, R: Pressed, O>(
     ui.ox = ox + side_w;
     let taken = frame.pills.as_ref().map_or(0.0, |p| pills::bar_room(p, ui));
     if !held {
-        nav::draw_top_less(&frame.top, ui, area_w, taken);
+        nav::draw_top_less(bar, ui, area_w, taken);
     }
     if let (false, false, Some(search)) = (held, ui.compact, &frame.search) {
-        let back = if frame.top.back.is_some() { 48.0 } else { 0.0 };
-        let name = ui.measure_as(TITLE_L, frame.top.title.as_str());
-        let from = MARGIN_COMPACT + back + name + frame.top.pill_w + MENU_GAP;
-        let to = frame.top.right - taken - GAP_SMALL;
+        let back = if bar.back.is_some() { 48.0 } else { 0.0 };
+        let name = ui.measure_as(TITLE_L, bar.title.as_str());
+        let from = MARGIN_COMPACT + back + name + bar.pill_w + MENU_GAP;
+        let to = bar.right - taken - GAP_SMALL;
         nav::draw_group(
             &search.field,
             search.ways.as_ref(),
@@ -388,10 +437,10 @@ pub fn draw<'s, R: Pressed, O>(
 
     // The ⋮ menu, the lowest of the sheets: the rows before the tools that went in, those tools'
     // rows and the rows after them.
-    if let Some(more) = frame.top.more.as_ref().filter(|m| m.open) {
+    if let Some(more) = bar.more.as_ref().filter(|m| m.open) {
         let mut lines = more.first.clone();
-        for i in nav::went_in(&frame.top, ui) {
-            let tool = &frame.top.tools[i];
+        for i in nav::went_in(bar, ui) {
+            let tool = &bar.tools[i];
             lines.push(MenuLine::Item(
                 tool.row.clone(),
                 Offered::Yes(tool.press.clone()),
@@ -569,6 +618,7 @@ mod tests {
                 power: None,
                 tools: Vec::new(),
                 more: None,
+                cancel: None,
             },
             busy: None,
             search: None,
@@ -584,6 +634,102 @@ mod tests {
 
     fn anchor(n: u32) -> Anchor {
         Anchor { scope: "t", n }
+    }
+
+    /// A page under its own way back (P(10)) and a ⋮ (P(20)) with one row of its own (P(21)), open
+    /// where `open`, drawn with a step flow's ways recorded as the flow template records them:
+    /// Back P(3) named after `before`, Cancel P(4) and the forward button's P(5). Returns the
+    /// frame and the way back's phrase it drew.
+    fn flow_frame(
+        compact: bool,
+        open: bool,
+        before: Option<&'static str>,
+    ) -> (faraday_atoms::frame_out::FrameOut<P>, Option<&'static str>) {
+        let mut c = faraday_atoms::ui::testing::canvas_sized(160, (900, 600));
+        let mut m = model("Make a new wallet", 0);
+        m.top.right = f32::MAX;
+        m.top.back = Some(BackLink {
+            name: Shown::plain("Wallets"),
+            phrase: Shown::plain("Back to Wallets"),
+            tip: Shown::plain("Back to Wallets"),
+            press: P(10),
+        });
+        m.top.more = Some(nav::More {
+            press: P(20),
+            tip: Shown::plain("More"),
+            open,
+            first: Vec::new(),
+            last: vec![MenuLine::Item(
+                Shown::plain("Settings"),
+                Offered::Yes(P(21)),
+                false,
+            )],
+            close: P(22),
+            close_label: Shown::plain("Close"),
+        });
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            ui.compact = compact;
+            draw(
+                anchor(1),
+                &m,
+                ui,
+                |ui| {
+                    ui.flow_way(FlowWay {
+                        before: before.map(|name| {
+                            (
+                                Shown::plain(name).kept(),
+                                Shown::plain("Back to Kind").kept(),
+                            )
+                        }),
+                        back: Some(P(3)),
+                        cancel: Some((Shown::plain("Cancel").kept(), P(4))),
+                        again: Some(P(5)),
+                    });
+                },
+                &[] as &[(Anchor, ())],
+                |_, _| {},
+                None,
+                None,
+            );
+        });
+        let phrase = ["Back to Kind", "Back to Wallets"]
+            .into_iter()
+            .find(|p| ink_text_at(&c, p).is_some());
+        (out, phrase)
+    }
+
+    /// Invariant: Over a step flow the top app bar's way back is the flow's Back, named after the step before (on the first step, after the page the bar names), and the mouse's back and forward buttons press the flow's Back and its step Back left; Cancel stands on the bar, or on the compact layouts is the ⋮'s first row and not on the bar.
+    /// Regression: The bar's way back left the page from a later step, so Back skipped every step before; or Cancel stood on the compact bar beside the chevron, two ways out where Material's small bar has one.
+    /// Owner: kit
+    #[test]
+    fn a_flows_back_and_cancel_are_the_bars() {
+        let (out, phrase) = flow_frame(false, false, Some("Kind"));
+        assert_eq!(out.back.as_ref().map(|b| b.0), Some(P(3)));
+        assert_eq!(out.forward, Some(P(5)));
+        assert_eq!(phrase, Some("Back to Kind"), "named after the step before");
+        let cancel = out.hits.iter().find(|h| h.press == P(4)).expect("Cancel");
+        assert!(cancel.rect.y < 64, "on the bar: {}", cancel.rect.y);
+        // The first step: Back leaves the flow, named as the page the bar names.
+        let (out, phrase) = flow_frame(false, false, None);
+        assert_eq!(out.back.as_ref().map(|b| b.0), Some(P(3)));
+        assert_eq!(phrase, Some("Back to Wallets"));
+        // The compact layouts: Cancel is the ⋮'s first row, the bar keeps the chevron alone.
+        let (out, _) = flow_frame(true, false, Some("Kind"));
+        assert!(
+            !out.hits.iter().any(|h| h.press == P(4)),
+            "Cancel on the compact bar"
+        );
+        assert!(out.hits.iter().any(|h| h.press == P(20)), "the ⋮ is drawn");
+        let (out, _) = flow_frame(true, true, Some("Kind"));
+        let row = |p: P| {
+            out.hits
+                .iter()
+                .find(|h| h.press == p)
+                .expect("a row")
+                .rect
+                .y
+        };
+        assert!(row(P(4)) < row(P(21)), "Cancel is the menu's first row");
     }
 
     /// Invariant: A press on the page under a sheet is not taken while the sheet is open; the sheet's own press is.

@@ -236,7 +236,6 @@ where
     };
     let words = FlowWords {
         your_choices: Shown::plain(strings.flow_your_choices),
-        back: Shown::plain(strings.flow_back),
         cancel: Shown::plain(strings.flow_cancel),
     };
     let step = Anchor {
@@ -252,6 +251,18 @@ where
         step,
         words,
     );
+    // The bar's way back is named after the step before (FLOW-CONTAINER §2); the first step's
+    // leaves the flow, named as the page's own.
+    if let Some(&before) = place
+        .and_then(|n| n.checked_sub(1))
+        .and_then(|n| steps.list.get(n))
+    {
+        let link = crate::way_back(shown(inner.title(before, show)), (), show);
+        model = model.with_before(link.name, link.phrase);
+    }
+    if let Offered::Yes(again) = gate(FlowMsg::ForwardAgain, FlowPress::ForwardAgain) {
+        model = model.with_again(again);
+    }
     let choices = steps
         .list
         .iter()

@@ -248,9 +248,14 @@ fn child_keys_eye() {
     run.touch_where(&show);
     run.rest();
     harness::no_more_than("the child after the eye closed", 0);
-    run.touch_where(harness::keys(|k| {
-        matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Cancel))
-    }));
+    // Cancel is the ⋮'s first row on the small panel (DESIGN §4.1): the menu is opened for it.
+    let cancel = harness::keys(|k| matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Cancel)));
+    if !run.draws_where(&cancel) {
+        run.touch_where(|p| {
+            *p == faraday_device_product::Press::App(faraday_device_product::AppPress::More)
+        });
+    }
+    run.touch_where(cancel);
     run.rest();
     harness::no_more_than("the child after the page was left", 0);
     harness::lock(&mut run);
@@ -320,8 +325,16 @@ fn lightning_node_key() {
     run.touch_where(own(|l| matches!(l, L::Hide)));
     run.rest();
     harness::no_more_than("the node key after Hide", 0);
-    run.input(faraday_port::event::Input::Back);
-    run.rest();
+    // Back opens the step before, and from the first step leaves the flow's page.
+    let lightning = tools(|t| matches!(t, faraday_tools_area::Press::Lightning(_)));
+    for _ in 0..6 {
+        if !run.draws_where(&lightning) {
+            break;
+        }
+        run.input(faraday_port::event::Input::Back);
+        run.rest();
+    }
+    assert!(!run.draws_where(&lightning), "the page was left");
     harness::no_more_than("the node key after the page was left", 0);
     harness::lock(&mut run);
     harness::nothing_live("the node key after a lock");

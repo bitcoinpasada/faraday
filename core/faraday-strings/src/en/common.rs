@@ -1532,8 +1532,6 @@ macro_rules! words_common {
     storage_answer_rename: "an answer that is not a rename",
     /// The note after a lock whose carry could not be kept: what the scope carried is lost.
     lock_keep_lost: "What the lock carried over was lost.",
-    /// Back button of a step flow's page.
-    flow_back: "Back",
     /// Done button the step-flow container draws on a flow's last step.
     flow_done: "Done",
     /// Continue button the step-flow container draws where a step names no word of its own.
