@@ -1402,10 +1402,9 @@ Where it changes what is drawn today:
 
 What a lint is to hold (`lint-components`):
 
-- **The calls of `pill`.** `Ui::pill` and `Ui::pill_in` draw an outline and take
-  no press, so a call outside the stick's pill (F142) is a fact in an outline.
-  Today it would also find the locked Key card's Passphrase, "Set" or "Not set"
-  (`stat_pill`). The sidebar's pill draws its own outline and goes with it.
+- **A fact in an outline.** The lint (K9 rule e) holds at zero every call that
+  draws an outlined label with no press. The locked Key card's Passphrase,
+  "Set" or "Not set" (`stat_pill`) and the sidebar's pill are still to become tags.
 - **Accent text in a status.** A status's words are drawn by one part, which
   takes a status and no accent; a status in `Role::Primary` outside it fails.
 - **The chevron's size.** One token in place of `ROW_CHEVRON`,

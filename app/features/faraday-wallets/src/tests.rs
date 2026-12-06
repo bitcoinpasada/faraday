@@ -1082,6 +1082,7 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
     ))
     .outs;
     assert!(matches!(outs.as_slice(), [Out::Open(crate::Page::Wallets)]));
+    let mut pressed = None;
     faraday_app_test::with_show(|show| {
         let page = crate::page(
             &state,
@@ -1115,12 +1116,14 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
                 ..
             }
         ));
-        // Keys of savings not loaded here: each unchecked key can be ticked.
+        // Keys of savings not loaded here: each unchecked key draws a tick box, not a chevron, and
+        // a press anywhere on the drawn node is the key's tick, the box its sign.
         for (i, node) in chart.rows[1].iter().enumerate() {
+            assert!(node.press.is_none(), "key {i} chooses, it does not open");
             assert!(
                 matches!(
-                    node.press,
-                    Some(Offered::Yes(Press::Tick { wallet, key })) if wallet == id && usize::from(key) == i
+                    node.tick,
+                    Some((false, Offered::Yes(Press::Tick { wallet, key }))) if wallet == id && usize::from(key) == i
                 ),
                 "key {i} can be ticked"
             );
@@ -1131,7 +1134,43 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
                     .any(|l| matches!(l.press, Some(Offered::No)))
             );
         }
+        let hits = faraday_app_test::hits_of((640, 480), |ui| {
+            faraday_organisms::chart::draw(chart, ui, (0.0, 0.0, 480.0));
+        });
+        assert_eq!(hits.len(), 3);
+        for (i, h) in hits.iter().enumerate() {
+            assert!(
+                matches!(&h.press, Press::Tick { wallet, key } if *wallet == id && usize::from(*key) == i),
+                "the node {i} ticks key {i}"
+            );
+            assert!(h.rect.w > h.rect.h, "the whole node is the target");
+        }
+        pressed = Some(hits[1].press.clone());
         assert_eq!(chart.rows[1].len(), 3);
+    });
+    // Pressing the drawn node ticks the key, and the box is drawn checked after.
+    let Some(press) = pressed else {
+        panic!("a drawn hit");
+    };
+    assert_eq!(ticks_of(&state, id), [false; 3]);
+    let _ = Wallets::update(&mut state, Msg::Press(press), &cx);
+    assert_eq!(ticks_of(&state, id), [false, true, false]);
+    faraday_app_test::with_show(|show| {
+        let page = crate::page(
+            &state,
+            crate::Page::Wallets,
+            crate::Ways::default(),
+            &cx.view,
+            show,
+        );
+        let Body::Block(content) = &page.page.sections()[0].body else {
+            panic!("the card is a block");
+        };
+        let [_, Block::Part(Organism::Chart(chart))] = content.0.as_slice() else {
+            panic!("a card, then its chart");
+        };
+        assert!(matches!(chart.rows[1][1].tick, Some((true, _))));
+        assert!(matches!(chart.rows[1][0].tick, Some((false, _))));
     });
 }
 

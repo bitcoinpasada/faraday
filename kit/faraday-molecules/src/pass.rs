@@ -7,11 +7,12 @@
 
 use faraday_atoms::PlainRef;
 use faraday_atoms::hits::{Shape, Unpressed};
+use faraday_atoms::tag::Status;
 use faraday_atoms::{Drawn, Icon, Offered, Pressed, Shown, Ui, W};
 use faraday_text::Text;
 use faraday_tokens::dims::{
     BODY_M, DISABLED_CONTENT, FIELD_RADIUS, GAP, GAP_SMALL, PASS_CODE_INSET, PASS_CODE_TEXT,
-    RADIUS_SMALL, SHAPE_S, STATE_PRESS, TYPED_INSET,
+    RADIUS_SMALL, SHAPE_S, STATE_PRESS, TAG_H, TYPED_INSET,
 };
 use faraday_tokens::palette::Role;
 
@@ -244,7 +245,7 @@ fn typed<A: Pressed>(
     }
 }
 
-/// An empty field's content: the pill that says there is no passphrase at the start of the box
+/// An empty field's content: the neutral tag that says there is no passphrase at the start of the box
 /// `h` tall at (x, y), and the caret after it while the field is focused.
 fn no_passphrase<A: Pressed>(
     ui: &mut Ui<'_, A>,
@@ -252,14 +253,12 @@ fn no_passphrase<A: Pressed>(
     label: &Shown<'_>,
     focused: bool,
 ) {
-    let ph = 24.0;
     let pw = ui.showing(label, |ui| {
-        ui.pill_in(
+        ui.tag(
             x + 8.0,
-            y + (h - ph) / 2.0,
-            ph,
+            y + (h - TAG_H) / 2.0,
             label.as_str(),
-            Role::OnSurfaceVariant,
+            Status::Neutral,
         )
     });
     if focused {

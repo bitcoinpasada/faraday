@@ -362,7 +362,7 @@ generics below (atoms and molecules; §3.3 gives the organisms and templates).
 
 | Crate | Text and presses, `<'s, A>` | Text only, `<'s>` | Presses only, `<A>`, or neither |
 |---|---|---|---|
-| `faraday-atoms` | `button::ButtonModel` (04 §12.3), `check::CheckModel`, `chip::ChipModel`, `fab::FabModel`, `field::FieldModel`, `hold::HoldModel`, `icon_button::IconButtonModel`, `line::LineModel`, `pill::PillModel`, `segmented::SegmentedModel`, `stepper::StepperModel`, `switch::SwitchModel` | `badge::BadgeModel`, `progress::ProgressModel`, `tag::TagModel` | `frost::FrostModel`, `mark::MarkModel`, `rule::RuleModel`, `shadow::ShadowModel` |
+| `faraday-atoms` | `button::ButtonModel` (04 §12.3), `check::CheckModel`, `chip::ChipModel`, `fab::FabModel`, `field::FieldModel`, `hold::HoldModel`, `icon_button::IconButtonModel`, `line::LineModel`, `segmented::SegmentedModel`, `stepper::StepperModel`, `switch::SwitchModel` | `badge::BadgeModel`, `progress::ProgressModel`, `tag::TagModel` | `frost::FrostModel`, `mark::MarkModel`, `rule::RuleModel`, `shadow::ShadowModel` |
 | `faraday-molecules` | `appearance::AppearanceModel`, `buttons::ButtonsModel`, `chips::ChipsModel`, `destination::DestinationModel`, `guide_block::GuideBlockModel`, `kind_rows::KindRowsModel`, `multi::MultiModel`, `options::ChoiceModel`, `pass::PassModel`, `row::RowModel`, `tabs::TabsModel`, `time_zone::TimeZoneModel`, `words::WordGridModel` | `address::AddressModel`, `caution::CautionModel`, `code_box::CodeBoxModel`, `flow_text::FlowText`, `qr::QrModel`, `status::StatusModel`, `status::BusyModel`, `status::ProgressLineModel`, `stick_pill::StickPillModel` | `pads::PadModel<A>` |
 
 ## 4. The application

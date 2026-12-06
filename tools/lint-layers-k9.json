@@ -3,6 +3,6 @@
   "b": {"faraday-convert": 1},
   "c": {"faraday-device": 1, "faraday-spend-backup": 5},
   "d": {},
-  "e": {"faraday-atoms": 3, "faraday-molecules": 1},
+  "e": {},
   "f": {}
 }
