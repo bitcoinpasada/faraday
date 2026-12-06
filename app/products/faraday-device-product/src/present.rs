@@ -413,13 +413,9 @@ pub(crate) fn frame_model<'s>(
     // named after its destination, as its bar named it.
     let top = here.is_some_and(|dest| dest_page(dest) == shown);
     let home = shown == Page::Device(faraday_device::Page::Home);
-    let back = owned.or_else(|| {
-        if home || (top && !small) {
-            return None;
-        }
-        let behind = app.frame().nav().behind()?;
+    let named = |to: Page| {
         let press = Press::App(AppPress::Back);
-        Some(match dest_name(under(behind), s) {
+        match dest_name(under(to), s) {
             // A key's or a signing page has no destination to name: Back alone.
             "" => BackLink {
                 name: Shown::plain(s.tip_back),
@@ -428,8 +424,21 @@ pub(crate) fn frame_model<'s>(
                 press,
             },
             name => faraday_present::way_back(Shown::plain(name), press, show),
-        })
+        }
+    };
+    let back = owned.or_else(|| {
+        if home || (top && !small) {
+            return None;
+        }
+        Some(named(app.frame().nav().behind()?))
     });
+    // A flow opened again from another page leaves to the page it was first begun from: its
+    // first step's Back is named after that page, not the page behind (06 §4.3).
+    let nav = app.frame().nav();
+    let leave = nav
+        .leave_to()
+        .filter(|to| Some(*to) != nav.behind())
+        .map(named);
     // The one search is in the bar of every menu page, Home's first actions beside it.
     let search = find.map(|find| {
         find.bar_search(
@@ -461,6 +470,7 @@ pub(crate) fn frame_model<'s>(
             tools: Vec::new(),
             more: more(app, view, s, small),
             cancel: None,
+            leave,
         },
         busy,
         search,

@@ -108,7 +108,7 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
 - **Going back and forth.** The top app bar's way back, Escape and the mouse's back button open the
   step before the current one in step order, with its choices as they were, named after it; from
   the first step they leave the flow (`Ending::Left`; F77 as amended, Back lands on the screen seen before,
-  here the page the flow was begun from; F104). The mouse's forward button opens again the step Back left
+  here the page the flow was first begun from, after which the bar's way back is named; F104). The mouse's forward button opens again the step Back left
   (`FlowMsg::ForwardAgain`, the runner's `again`). A row of Your choices opens its step; a row
   after the current one opens it when the flow can reach it, so the person goes straight forward to
   where they were. A running step takes no press on a row and no Back, and after a point the flow

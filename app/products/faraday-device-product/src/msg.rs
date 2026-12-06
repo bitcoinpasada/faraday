@@ -16,6 +16,9 @@ pub enum Msg {
     Away(FrameSheet),
     /// A page is shown (06 §4.3), from a destination or a child's `Out::Open`.
     Open(Page),
+    /// A flow on the shown page ended (a child's `Out::Leave`): the page it was first begun from
+    /// is shown (06 §4.3, F77 as amended).
+    Leave,
     /// A page stood side by side: the navigation holds every page after it so until Home.
     StoodBeside,
     /// A key's row of the session pane was pressed: its details open on the page shown, or close

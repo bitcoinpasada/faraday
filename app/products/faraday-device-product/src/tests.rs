@@ -4967,3 +4967,40 @@ fn side_by_side_holds_from_tools_to_check_until_home() {
         "the second Tools after Home was not held"
     );
 }
+
+/// Invariant: A flow begun from a search result ends on the page the search was on: Sign begun from Home's search is left by its first step's Back onto Home, on the small panel and the wide layout alike, and nothing of it is left behind Home.
+/// Regression: A flow's end lands on another page than the one it was begun from (main's Sign from a Home search landed on Wallets start), or the flow's page stays on the way back.
+/// Owner: app
+#[test]
+fn a_flow_begun_from_a_search_ends_on_the_page_it_was_begun_from() {
+    for (w, h, dpi) in [(480, 640, 286), (1280, 800, 96)] {
+        let mut run = Run::start_at(w, h, dpi);
+        for c in "sign".chars() {
+            run.input(Input::Key(Key::Char(c)));
+        }
+        run.rest();
+        run.touch_where(|p| {
+            matches!(
+                p,
+                Press::App(AppPress::Device(faraday_device::Press::Home(
+                    faraday_home::Press::Session(faraday_present::SessionPress::Search(
+                        faraday_present::SearchPress::Tool(faraday_kernel::Tool::Sign)
+                    ))
+                )))
+            )
+        });
+        assert_eq!(run.page().0, "device.Signing", "{w}");
+        run.input(Input::Back);
+        assert_eq!(
+            run.page().0,
+            "home.Home",
+            "the flow's Back lands where it was begun: {w}"
+        );
+        run.input(Input::Back);
+        assert_eq!(
+            run.page().0,
+            "home.Home",
+            "nothing of the flow is behind Home: {w}"
+        );
+    }
+}

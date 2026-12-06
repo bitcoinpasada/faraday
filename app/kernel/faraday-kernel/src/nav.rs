@@ -55,10 +55,59 @@ impl<P: Copy + Eq + Public> Nav<P> {
             return None;
         }
         let left = self.shown;
+        // A page opened again while it is still behind (a flow resumed from a search, Files or a
+        // wallet's card) keeps the page it was first begun from (F77 as amended).
+        if !self.back.contains(&p) {
+            self.begun_from(p, left);
+        }
         self.back.push(left);
         self.forward.clear();
         self.came_to(p);
         Some(left)
+    }
+
+    /// Where a flow on the shown page lands when it ends (Back from its first step, Cancel, a
+    /// Done that goes back): the page it was first begun from while that page is still behind,
+    /// else the page behind (06 §4.3).
+    pub fn leave_to(&self) -> Option<P> {
+        self.begun
+            .iter()
+            .find(|(flow, _)| *flow == self.shown)
+            .map(|(_, from)| *from)
+            .filter(|from| self.back.contains(from))
+            .or_else(|| self.behind())
+    }
+
+    /// A flow on the shown page ended: shows the page it was first begun from, what was opened
+    /// between them and the flow's page dropped from the way back, as [`Nav::back`] does
+    /// otherwise; the page left.
+    pub fn leave(&mut self) -> Option<P> {
+        let shown = self.shown;
+        let from = self
+            .begun
+            .iter()
+            .find(|(flow, _)| *flow == shown)
+            .map(|(_, from)| *from);
+        self.begun.retain(|(flow, _)| *flow != shown);
+        // The page just before the flow's first place on the way back is the one it was begun
+        // from; else the last place of that page.
+        let at = self
+            .back
+            .iter()
+            .position(|p| *p == shown)
+            .and_then(|i| i.checked_sub(1))
+            .filter(|i| Some(self.back[*i]) == from)
+            .or_else(|| from.and_then(|from| self.back.iter().rposition(|p| *p == from)));
+        let Some(at) = at else {
+            return self.back();
+        };
+        let to = self.back[at];
+        self.back.truncate(at);
+        // The flow ended: it is no longer on the way back.
+        self.back.retain(|p| *p != shown);
+        self.forward.push(shown);
+        self.came_to(to);
+        Some(shown)
     }
 
     /// Goes back one page; the page left, or none at the first page.
@@ -232,5 +281,36 @@ mod tests {
         assert!(nav.apart());
         nav.open(0);
         assert!(!nav.apart(), "Home opened");
+    }
+
+    /// Invariant: A flow that ends lands on the page it was first begun from, though it was opened again from another page while it was still behind (a search, Files, a wallet's card), and neither the flow nor what was opened between them is still on the way back; a flow begun afresh after it ended lands on its new page, and with nothing kept the end is Back.
+    /// Regression: The end goes back one page and lands on the page it was resumed from (Sign begun from Home's search, opened again from Tools, lands on Tools), or the first page is kept after the flow ended.
+    /// Owner: app
+    #[test]
+    fn a_flow_ends_on_the_page_it_was_first_begun_from() {
+        let (home, sign, files, tools) = (0u8, 1, 2, 3);
+        let mut nav = Nav::new(home);
+        nav.open(sign);
+        nav.open(files);
+        nav.open(home);
+        nav.open(tools);
+        nav.open(sign);
+        assert_eq!((nav.behind(), nav.leave_to()), (Some(tools), Some(home)));
+        assert_eq!(nav.leave(), Some(sign));
+        assert_eq!(nav.shown(), home);
+        assert!(
+            !nav.can_back(),
+            "what was opened between them and the flow are dropped"
+        );
+        nav.open(files);
+        nav.open(sign);
+        assert_eq!(nav.leave_to(), Some(files), "begun afresh from Files");
+        nav.leave();
+        assert_eq!(nav.shown(), files);
+        nav.open(tools);
+        nav.back();
+        nav.back();
+        assert_eq!(nav.leave_to(), None);
+        assert_eq!(nav.leave(), None, "Home has nothing behind");
     }
 }

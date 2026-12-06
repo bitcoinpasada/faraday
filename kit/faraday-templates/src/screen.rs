@@ -217,6 +217,7 @@ impl<'s, R> FrameModel<'s, R> {
                 tools: Vec::new(),
                 more: None,
                 cancel: None,
+                leave: None,
             },
             busy: None,
             search: None,
@@ -250,11 +251,11 @@ fn flow_bar<'t, R: Pressed>(
                 tip: phrase.clone(),
                 press: press.clone(),
             }),
-            (None, Some(own)) => Some(BackLink {
+            // The first step: named after where it leaves to, else the page's own way back.
+            (None, own) => top.leave.as_ref().or(own.as_ref()).map(|to| BackLink {
                 press: press.clone(),
-                ..own.clone()
+                ..to.clone()
             }),
-            (None, None) => None,
         };
     }
     if let Some((label, press)) = &way.cancel {
@@ -619,6 +620,7 @@ mod tests {
                 tools: Vec::new(),
                 more: None,
                 cancel: None,
+                leave: None,
             },
             busy: None,
             search: None,
@@ -638,12 +640,14 @@ mod tests {
 
     /// A page under its own way back (P(10)) and a ⋮ (P(20)) with one row of its own (P(21)), open
     /// where `open`, drawn with a step flow's ways recorded as the flow template records them:
-    /// Back P(3) named after `before`, Cancel P(4) and the forward button's P(5). Returns the
-    /// frame and the way back's phrase it drew.
+    /// Back P(3) named after `before`, Cancel P(4) and the forward button's P(5); where `leave`,
+    /// the frame names Home as where the flow leaves to. Returns the frame and the way back's
+    /// phrase it drew.
     fn flow_frame(
         compact: bool,
         open: bool,
         before: Option<&'static str>,
+        leave: bool,
     ) -> (faraday_atoms::frame_out::FrameOut<P>, Option<&'static str>) {
         let mut c = faraday_atoms::ui::testing::canvas_sized(160, (900, 600));
         let mut m = model("Make a new wallet", 0);
@@ -666,6 +670,12 @@ mod tests {
             )],
             close: P(22),
             close_label: Shown::plain("Close"),
+        });
+        m.top.leave = leave.then(|| BackLink {
+            name: Shown::plain("Home"),
+            phrase: Shown::plain("Back to Home"),
+            tip: Shown::plain("Back to Home"),
+            press: P(11),
         });
         let out = frame(&mut c, &at_rest(None), |ui| {
             ui.compact = compact;
@@ -692,35 +702,42 @@ mod tests {
                 None,
             );
         });
-        let phrase = ["Back to Kind", "Back to Wallets"]
+        let phrase = ["Back to Kind", "Back to Wallets", "Back to Home"]
             .into_iter()
             .find(|p| ink_text_at(&c, p).is_some());
         (out, phrase)
     }
 
-    /// Invariant: Over a step flow the top app bar's way back is the flow's Back, named after the step before (on the first step, after the page the bar names), and the mouse's back and forward buttons press the flow's Back and its step Back left; Cancel stands on the bar, or on the compact layouts is the ⋮'s first row and not on the bar.
+    /// Invariant: Over a step flow the top app bar's way back is the flow's Back, named after the step before (on the first step, after the page the bar names, or the page the flow was first begun from where the frame names one), and the mouse's back and forward buttons press the flow's Back and its step Back left; Cancel stands on the bar, or on the compact layouts is the ⋮'s first row and not on the bar.
     /// Regression: The bar's way back left the page from a later step, so Back skipped every step before; or Cancel stood on the compact bar beside the chevron, two ways out where Material's small bar has one.
     /// Owner: kit
     #[test]
     fn a_flows_back_and_cancel_are_the_bars() {
-        let (out, phrase) = flow_frame(false, false, Some("Kind"));
+        let (out, phrase) = flow_frame(false, false, Some("Kind"), false);
         assert_eq!(out.back.as_ref().map(|b| b.0), Some(P(3)));
         assert_eq!(out.forward, Some(P(5)));
         assert_eq!(phrase, Some("Back to Kind"), "named after the step before");
         let cancel = out.hits.iter().find(|h| h.press == P(4)).expect("Cancel");
         assert!(cancel.rect.y < 64, "on the bar: {}", cancel.rect.y);
         // The first step: Back leaves the flow, named as the page the bar names.
-        let (out, phrase) = flow_frame(false, false, None);
+        let (out, phrase) = flow_frame(false, false, None, false);
         assert_eq!(out.back.as_ref().map(|b| b.0), Some(P(3)));
         assert_eq!(phrase, Some("Back to Wallets"));
+        // A flow opened again from another page leaves to where it was first begun: named so on
+        // its first step, the step before still named on a later one.
+        let (out, phrase) = flow_frame(false, false, None, true);
+        assert_eq!(out.back.as_ref().map(|b| b.0), Some(P(3)));
+        assert_eq!(phrase, Some("Back to Home"));
+        let (_, phrase) = flow_frame(false, false, Some("Kind"), true);
+        assert_eq!(phrase, Some("Back to Kind"));
         // The compact layouts: Cancel is the ⋮'s first row, the bar keeps the chevron alone.
-        let (out, _) = flow_frame(true, false, Some("Kind"));
+        let (out, _) = flow_frame(true, false, Some("Kind"), false);
         assert!(
             !out.hits.iter().any(|h| h.press == P(4)),
             "Cancel on the compact bar"
         );
         assert!(out.hits.iter().any(|h| h.press == P(20)), "the ⋮ is drawn");
-        let (out, _) = flow_frame(true, true, Some("Kind"));
+        let (out, _) = flow_frame(true, true, Some("Kind"), false);
         let row = |p: P| {
             out.hits
                 .iter()

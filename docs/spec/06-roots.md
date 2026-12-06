@@ -375,9 +375,12 @@ writing its own, three copies of the same rules.
   the flow (inventory `features/screen-frame.md`).
 - **Back.** Back goes first to the top layer's close, whatever sheet, dialog, menu or view it is
   (a frame sheet, a feature's sheet, a flow's Cancel dialog: section 04 §12.6.5, V29), then to the
-  shown page's feature (a step flow's `FlowMsg::Back`); a flow that ends with `Ending::Left` returns to the
-  page it was first begun from, kept by `Nav` (F77 as amended); otherwise `Nav` goes back one
-  page. In the Starter, Back over `Page::Demo` goes to the Demo's own frame (`Addr::App`); at the
+  shown page's feature (a step flow's `FlowMsg::Back`); a flow that ends (its first step's Back,
+  its Cancel, a Done that goes back: the feature's `Out::Leave`) returns to the page it was first
+  begun from, kept by `Nav` (`Nav::leave`, F77 as amended). A flow's page opened again while it is
+  still behind keeps the page it was first begun from; the pages opened between them and the
+  flow's own page leave the way back. The first step's Back is named after the page it returns
+  to (`TopBarModel::leave`). Otherwise `Nav` goes back one page. In the Starter, Back over `Page::Demo` goes to the Demo's own frame (`Addr::App`); at the
   Demo's Home it is the power feature's Quit, which asks first where the Lock sheet would
   (`asks_first`) and then sends `Top::End(End::Quit)`, which closes the scope (§2.1). Back while a
   stick is written is refused by make-stick.

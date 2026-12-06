@@ -114,6 +114,10 @@ pub struct TopBarModel<'s, A> {
     /// Cancel, Material's text button left of the tools, over a step flow that can be left
     /// (`docs/DESIGN.md` §4.1); the screen template sets it from what the flow recorded.
     pub cancel: Option<(Shown<'s>, A)>,
+    /// Where a step flow's first step leaves to, named, where it is not the page's own way back
+    /// (a flow opened again from another page lands on the page it was first begun from, 06
+    /// §4.3): the screen template names the flow's Back after it there.
+    pub leave: Option<BackLink<'s, A>>,
 }
 
 /// One tool of the bar: drawn as an icon button while it fits, as a row of the menu once not.
@@ -1198,6 +1202,7 @@ mod tests {
                 tools: Vec::new(),
                 more: None,
                 cancel: None,
+                leave: None,
             };
             let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
             draw_top(&m, &mut ui, 640.0);

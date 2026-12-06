@@ -52,6 +52,10 @@ impl Feature for App {
                     _ => fx,
                 }
             }
+            Msg::Leave => {
+                let left = state.parts().1.nav_mut().leave();
+                left_settings(left, state)
+            }
             Msg::StoodBeside => {
                 state.parts().1.nav_mut().stood_beside();
                 Effects::none()
@@ -260,8 +264,8 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
         Out::Top(top) => Route::Up(top),
         // The device app has no Practice and no strip: a sample asked for is dropped (09 §2.1).
         Out::Sample(_) => Route::Drop,
-        // A flow that ends leaves its page, as Back does.
-        Out::Leave(_) => Route::To(Msg::Press(AppPress::Back)),
+        // A flow that ends lands on the page it was first begun from.
+        Out::Leave(_) => Route::To(Msg::Leave),
         // The camera's holder is not routed here yet (06 §6.2: the app's frames have no path to a
         // feature), so a hold is dropped: a scan ask waits for text that does not come, and a
         // page left or a lock ends it.
