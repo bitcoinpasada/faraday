@@ -5953,3 +5953,100 @@ fn word_entrys_keys_are_all_on_the_screen_at_larger_and_type() {
         run.rest();
     }
 }
+
+/// Invariant: On a wide window the keyboard the bar's button brought up stands over the page's foot, and the field typing goes to, low on the page, is brought above it with the keyboard's clear to spare; a scroll the person makes after is not undone.
+/// Regression: The follow took the region's view, which on the wide window runs under the keyboard, so a field low on the page stayed hidden under it.
+/// Owner: app
+#[test]
+fn the_wide_keyboard_keeps_the_field_it_types_into_above_it() {
+    let path = seed_press(|p| matches!(p, SeedOwn::PathField));
+    let field = |run: &Run| {
+        run.runtime
+            .hits()
+            .iter()
+            .find(|h| path(&h.press))
+            .map(|h| h.rect)
+    };
+    // 160 dpi: a unit is a pixel, so the 16-unit clear is 16 pixels.
+    let clear = 16;
+    let mut run = Run::start_at(1600, 700, 160);
+    run.watch_text();
+    to_seed_type(&mut run);
+    for w in SEED_WORDS.split(' ') {
+        keys_of(&mut run, w);
+        run.input(Input::Key(faraday_port::event::Key::Enter));
+    }
+    run.rest();
+    run.bring_where(seed_continue());
+    run.rest();
+    run.bring_where(seed_press(|p| matches!(p, SeedOwn::AddPass)));
+    run.rest();
+    run.bring_where(seed_press(|p| {
+        matches!(p, SeedOwn::Pass(faraday_pass_field::Press::Eye))
+    }));
+    run.rest();
+    keys_of(&mut run, "hunter2");
+    run.bring_where(seed_press(|p| {
+        matches!(
+            p,
+            SeedOwn::Pass(faraday_pass_field::Press::Box(
+                faraday_pass_field::Which::Again
+            ))
+        )
+    }));
+    keys_of(&mut run, "hunter2");
+    run.bring_where(seed_continue());
+    run.rest();
+    run.bring_where(seed_press(|p| matches!(p, SeedOwn::Other)));
+    run.rest();
+    run.bring_where(&path);
+    let low = field(&run).expect("the path field is drawn");
+    run.touch(&Press::App(AppPress::Keyboard));
+    for _ in 0..30 {
+        run.rest();
+    }
+    let top = run
+        .runtime
+        .hits()
+        .iter()
+        .filter(|h| words_letter_press(&h.press).is_some())
+        .map(|h| h.rect.y)
+        .min()
+        .expect("the keyboard is up");
+    assert!(
+        low.y + low.h > top,
+        "{low:?} stood under the keyboard at {top}"
+    );
+    let shown = field(&run).expect("the path field is drawn");
+    assert!(
+        shown.y + shown.h + clear <= top,
+        "{shown:?} is above the keyboard at {top}"
+    );
+    for _ in 0..10 {
+        run.input(Input::Wheel {
+            at: run.over_the_page(800, 300),
+            dx: 0,
+            dy: -40,
+        });
+    }
+    for _ in 0..30 {
+        run.rest();
+    }
+    assert!(
+        field(&run).is_none_or(|r| r.y > shown.y),
+        "the page went back to the field"
+    );
+}
+
+fn words_letter_press(p: &Press) -> Option<()> {
+    matches!(
+        p,
+        Press::App(AppPress::Device(faraday_device::Press::Checks(
+            faraday_checks_area::Press::SeedChecks(faraday_present::FlowPress::Own(SeedOwn::Key(
+                _,
+                _
+            ))),
+        )))
+    )
+    .then_some(())
+}
