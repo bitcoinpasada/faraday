@@ -1,4 +1,4 @@
-use faraday_kernel::session::{AddRefusal, NotSigned, Signed};
+use faraday_kernel::session::{AddRefusal, Followed, NotSigned, Signed};
 use faraday_kernel::{Ending, FlowMsg, Message, ScanFor, Ticket};
 use faraday_kernel::{FileId, WalletId};
 use faraday_keys::Refusal as KeyRefusal;
@@ -31,6 +31,9 @@ pub enum Own {
         /// The PSBT's bytes.
         bytes: Bytes,
     },
+    /// The session's answer to following an offered PSBT's network: its name and bytes, as offered.
+    #[withheld]
+    Followed(Text, Vec<u8>, Result<Followed, KeyRefusal>),
     /// Another device's PSBT to merge into the spend: its name and bytes.
     #[withheld]
     Collect {
@@ -81,6 +84,8 @@ pub enum Own {
 /// What the flow tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// Show the flow's page: a build after a move opens again the PSBT it carried.
+    Open,
     /// The flow ended.
     Leave(Ending),
     /// Ask for a scan.

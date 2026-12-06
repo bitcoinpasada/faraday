@@ -20,6 +20,8 @@ pub enum Refusal {
 fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
     use faraday_spend::Out as S;
     match out {
+        // A build after a move shows the spend that carried its PSBT (03 §7.4).
+        S::Open => Route::Up(Out::Open(Page::Spend)),
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::Scan(scan) => Route::Up(Out::Scan(scan)),
     }
@@ -98,7 +100,13 @@ impl Feature for Signing {
     type Refusal = Refusal;
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        (State::start(carried, cx), Effects::none())
+        let (state, spend_fx) = State::start(carried, cx);
+        (state, spend_fx.lift(Msg::Spend, spend_out))
+    }
+
+    /// Only Spend carries: the PSBT offered, across a move.
+    fn carry(state: &mut State, into: &mut Carried) {
+        <faraday_spend::Spend as Feature>::carry(&mut state.spend, into);
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {

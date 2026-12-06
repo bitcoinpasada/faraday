@@ -458,3 +458,135 @@ fn the_register_sheet_opens_only_for_an_offer_and_types_into_its_field() {
     assert!(ask.key(faraday_port::event::Key::Backspace));
     assert_eq!(ask.name, "Savings Unsigned");
 }
+
+/// The `Follow` a spend offered asked, answered with `done`: the network it asked for.
+fn follow_answered(
+    s: &mut Spend,
+    cx: &Ctx<'_>,
+    fx: faraday_kernel::FlowFx<Spend>,
+    done: faraday_kernel::session::Followed,
+) -> Option<faraday_bip::keys::Network> {
+    use faraday_kernel::shared::{AnyChange, Done};
+    use faraday_kernel::{FlowMsg, session};
+    let mut changes = faraday_app_test::seen(fx).changes;
+    if changes.is_empty() {
+        return None;
+    }
+    let (change, reply) = faraday_app_test::changed(changes.remove(0));
+    let AnyChange::Session(session::Change::Follow(session::Follow(network, carries))) = change
+    else {
+        panic!("a Follow");
+    };
+    assert!(carries.is_empty(), "a spend carries no loss of its own");
+    let (msg, _) = reply(Done::Session(session::Done::Follow(Ok(done))));
+    let FlowMsg::Own(own) = msg else {
+        panic!("the flow's own answer");
+    };
+    let _ = s.own(own, cx);
+    Some(network)
+}
+
+fn carried_psbt(s: &mut Spend) -> Option<crate::kept::Offered> {
+    let mut into = faraday_kernel::Carried::empty();
+    StepFlow::carry(s, &mut into);
+    into.take::<crate::kept::Offered>(crate::kept::PSBT)
+}
+
+/// Invariant: A PSBT on a network of another kind than the mode's asks the session to follow that network, naming no loss of Spend's; on `Moves` the next lock carries the PSBT and its name once, and a lock with no `Moves`, or after `Same`, carries nothing; a PSBT of the mode's kind asks nothing.
+/// Regression: A testnet PSBT offered to an empty mainnet session never moves it, so it cannot be signed until the person changes mode by hand and opens it again; or the move drops the PSBT (rule A36), or a plain lock carries a spend across.
+/// Owner: app
+#[test]
+fn a_psbt_of_another_network_follows_it_and_is_carried_after_a_move() {
+    use faraday_bip::keys::Network;
+    use faraday_kernel::CarryValue;
+    use faraday_kernel::session::Followed;
+    let bytes = unsigned(&kits()[0]).expect("a testnet spend");
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let offer = |s: &mut Spend| {
+        s.own(
+            Own::Offer {
+                name: faraday_port::Text::of("spend.psbt"),
+                bytes: Bytes::new(bytes.clone()),
+            },
+            &cx,
+        )
+    };
+
+    let mut s = Spend::new();
+    let fx = offer(&mut s);
+    assert!(carried_psbt(&mut s).is_none());
+    let asked = follow_answered(&mut s, &cx, fx, Followed::Moves(Network::Testnet));
+    assert_eq!(asked, Some(Network::Testnet));
+    let kept = carried_psbt(&mut s).expect("the move carries the PSBT");
+    assert_eq!(kept.name.as_str(), "spend.psbt");
+    assert_eq!(kept.bytes, bytes);
+    let read = crate::kept::Offered::decode(kept.encode().expose()).expect("the entry reads");
+    assert!(read == kept);
+    assert!(carried_psbt(&mut s).is_none(), "carried once");
+
+    let mut same = Spend::new();
+    let fx = offer(&mut same);
+    let _ = follow_answered(&mut same, &cx, fx, Followed::Same);
+    assert!(same.open().is_some());
+    assert!(carried_psbt(&mut same).is_none());
+
+    let testnet = TestView::device_on(Network::Testnet);
+    let tcx = testnet.ctx();
+    let mut own_kind = Spend::new();
+    let fx = own_kind.own(
+        Own::Offer {
+            name: faraday_port::Text::of("spend.psbt"),
+            bytes: Bytes::new(bytes.clone()),
+        },
+        &tcx,
+    );
+    assert!(follow_answered(&mut own_kind, &tcx, fx, Followed::Same).is_none());
+    assert!(own_kind.open().is_some());
+}
+
+/// Invariant: A build that takes the carried PSBT shows Spend's page with the PSBT open under the name it came with; an entry whose PSBT does not read opens nothing and shows nothing.
+/// Regression: The carried PSBT is taken in but the page is never shown, so the person ends on Home in the new mode with their transaction gone; or a torn entry opens half a transaction.
+/// Owner: app
+#[test]
+fn a_carried_psbt_opens_spend_again() {
+    use faraday_bip::keys::Network;
+    use faraday_kernel::{Carried, CarryValue};
+    let bytes = unsigned(&kits()[0]).expect("a testnet spend");
+    let tv = TestView::device_on(Network::Testnet);
+    let cx = tv.ctx();
+    let kept = crate::kept::Offered {
+        name: faraday_port::Text::of("from-host.psbt"),
+        bytes: bytes.clone(),
+    };
+    let mut carried = Carried::empty();
+    carried.put(crate::kept::PSBT, &kept);
+    let (s, fx) = <Spend as StepFlow>::start(&mut carried, &cx);
+    let seen = faraday_app_test::seen(fx);
+    assert!(matches!(seen.outs.as_slice(), [crate::Out::Open]));
+    assert!(seen.changes.is_empty());
+    let open = s.open().expect("the PSBT opens again");
+    assert_eq!(open.work.spend.source.as_str(), "from-host.psbt");
+
+    let encoded = kept.encode();
+    let torn = &encoded.expose()[..encoded.expose().len() / 2];
+    let mut carried = Carried::empty();
+    carried.put(crate::kept::PSBT, &Torn(torn.to_vec()));
+    let (s, fx) = <Spend as StepFlow>::start(&mut carried, &cx);
+    assert!(faraday_app_test::seen(fx).outs.is_empty());
+    assert!(s.open().is_none());
+}
+
+/// Bytes put as an entry as they are, for a torn carry.
+#[derive(faraday_kernel::Public)]
+struct Torn(Vec<u8>);
+
+impl faraday_kernel::CarryValue for Torn {
+    fn encode(&self) -> Bytes {
+        Bytes::new(self.0.clone())
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        Some(Torn(bytes.to_vec()))
+    }
+}

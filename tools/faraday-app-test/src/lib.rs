@@ -713,6 +713,14 @@ impl TestView {
         self
     }
 
+    /// What the top states name that a move would lose and a plain lock carries, as the runtime
+    /// merges it into `Facts::lost_by_move`.
+    #[must_use]
+    pub fn with_lost_by_move(mut self, losses: faraday_kernel::Losses) -> Self {
+        self.facts.lost_by_move = losses;
+        self
+    }
+
     /// Files the top states hold for something under way (a file in a backup), as the runtime
     /// collects them into `Facts::held_files`.
     #[must_use]

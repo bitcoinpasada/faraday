@@ -1332,3 +1332,84 @@ fn the_one_search_holds_what_is_typed_and_finds_guide_words() {
     assert_eq!(words(&state), 0, "no glossary word holds forty q");
     assert!(state.find_focused());
 }
+
+/// Invariant: A backup under way that the last build carried (a key that waits for its backup) is named through the device composite as what a lock changing the mode would lose, and a device with none names nothing.
+/// Regression: The device's state does not pass the backup flow's `lost_by_move` up, so the session moves an empty session to another network and drops a backup under way with no sheet.
+/// Owner: app
+#[test]
+fn a_backup_under_way_is_what_the_device_would_lose_by_a_move() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut held = Carried::from_carry(
+        faraday_port::storage::Carry {
+            inbox: Vec::new(),
+            outbox: Vec::new(),
+            kept: vec![(
+                faraday_text::Text::of("backup_flow.holds"),
+                faraday_port::bytes::Bytes::new(b"gpg\taa\tone\t\t\n".to_vec()),
+            )],
+        },
+        false,
+    );
+    let named = |state: &State| {
+        AtLock::lost_by_move(state)
+            .iter()
+            .any(|l| l.name() == "backup.key")
+    };
+    let (state, _) = Device::start(&mut held, &cx);
+    assert!(named(&state));
+    let (state, _) = Device::start(&mut Carried::empty(), &cx);
+    assert!(!named(&state));
+}
+
+/// Invariant: A PSBT of another network offered to Spend on an empty device that moves is carried by the device composite at the lock, and the next build, in the network's mode, opens Spend's page with the spend open; a build with no such entry opens nothing.
+/// Regression: The signing area does not carry Spend's entry, or the device and the signing area drop what Spend's start tells, so the person ends on Home in the new mode with the transaction they offered gone.
+/// Owner: app
+#[test]
+fn a_psbt_carried_across_a_move_opens_spend_through_the_device() {
+    use faraday_bip::keys::Network;
+    use faraday_kernel::session::{self, Followed};
+    use faraday_kernel::shared::{AnyChange, Done};
+    let bytes = faraday_testkit::unsigned(&faraday_testkit::kits()[0]).expect("a testnet spend");
+    let view = TestView::device();
+    let cx = view.ctx();
+    let (mut state, _) = Device::start(&mut Carried::empty(), &cx);
+    let offer = Msg::Signing(faraday_signing_area::Msg::Spend(FlowMsg::Own(
+        faraday_spend::Own::Offer {
+            name: faraday_text::Text::of("spend.psbt"),
+            bytes: faraday_port::bytes::Bytes::new(bytes),
+        },
+    )));
+    let mut fx = seen(Device::update(&mut state, offer, &cx));
+    let (change, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    assert!(matches!(
+        change,
+        AnyChange::Session(session::Change::Follow(session::Follow(
+            Network::Testnet,
+            _
+        )))
+    ));
+    let (answer, _) = reply(Done::Session(session::Done::Follow(Ok(Followed::Moves(
+        Network::Testnet,
+    )))));
+    let _ = settle(&mut state, answer, &cx);
+    let mut carried = Carried::empty();
+    Device::carry(&mut state, &mut carried);
+
+    let moved = TestView::device_on(Network::Testnet);
+    let mcx = moved.ctx();
+    let spend_page = |outs: &[Out]| {
+        outs.iter().any(|o| {
+            matches!(
+                o,
+                Out::Open(crate::Page::Signing(faraday_signing_area::Page::Spend))
+            )
+        })
+    };
+    let (after, fx) = Device::start(&mut carried, &mcx);
+    assert!(spend_page(&seen(fx).outs));
+    assert!(AtLock::holds(&after).session, "the spend is open");
+    let (fresh, fx) = Device::start(&mut Carried::empty(), &mcx);
+    assert!(!spend_page(&seen(fx).outs));
+    assert!(!AtLock::holds(&fresh).session);
+}

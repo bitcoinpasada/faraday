@@ -2644,6 +2644,35 @@ fn a_loss_the_asker_carries_does_not_stop_its_move() {
     );
 }
 
+/// Invariant: A session whose app holds a backup under way, which a lock changing the mode would lose and a plain lock carries, is not moved by a network of another kind: the offer is refused naming both networks; the same session with no backup under way moves.
+/// Regression: The empty test counted only the session's own holds and the Lock sheet's losses, so a move to another network dropped a GPG, Secure Boot or wallet backup under way with no sheet.
+/// Owner: app
+#[test]
+fn a_backup_under_way_stops_a_move() {
+    use faraday_bip::keys::Network;
+    use faraday_kernel::{Loss, Losses};
+    const BACKUP: Loss = Loss::new("backup.key", |s| s.flow_loss_backup_key);
+    let asked = |lost: Losses| {
+        let view = TestView::device()
+            .with_selftest_passed()
+            .with_lost_by_move(lost);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        follow_answer(&follow(&mut state, &cx, 1, Network::Testnet))
+    };
+    assert_eq!(
+        asked(Losses::one(BACKUP)),
+        Err(Refusal::Network {
+            offered: Network::Testnet,
+            loaded: Network::Mainnet,
+        })
+    );
+    assert_eq!(
+        asked(Losses::NONE),
+        Ok(session::Followed::Moves(Network::Testnet))
+    );
+}
+
 /// A vault holding the words of [`WORDS`] as a key record, loaded for `network` as a vault's load
 /// job works it out.
 fn vault_load(network: faraday_bip::keys::Network) -> faraday_keys::job::KeysLoaded {

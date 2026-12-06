@@ -128,6 +128,12 @@ pub trait AtLock {
     /// collects it into `Facts::held_files` after each event, and the
     /// stick visit reads that.
     fn held_files(&self, _into: &mut HeldFiles) {}
+    /// What a lock that changes the mode would lose that a plain lock
+    /// carries (a backup under way); none by default. The derive, `Option`,
+    /// `Vec`, arrays, tuples and `Flow` (through `StepFlow::lost_by_move_in`)
+    /// forward it; the runtime collects it into `Facts::lost_by_move` with
+    /// `holds`, and a move refuses for it (§7.4).
+    fn lost_by_move(&self) -> Losses { Losses::NONE }
 }
 
 pub struct Holds {
@@ -1010,7 +1016,7 @@ wallet and merged the rest. **Built:** `Msg::Ticked` and its merge in `faraday-w
 
 - Built: the settings owner's Settings page (cards on the menu page: Mode, Appearance, Lock and power, Time, Display, What is remembered, About, and the search's words), Set the time (`faraday-settings`'s `clock`: a real date from 2020 to 2099, a 24-hour time, Set offered only once a zone is chosen, Enter setting with none, Keep this time with a clock reading) and the version (`version_label`, `version_line`, `parse_version_output`); a lock settles the mode it carried in the owner's `carry`; the Demo and Starter products route a mode change to the Lock sheet.
 
-- Built: the mode change's Lock sheet: `Top::ModeLock` carries the mode asked (`Mode::index`), the power feature keeps it with the open sheet (public, gone when the sheet closes or a lock begins) and draws "Change to X?", the list of what the lock wipes (each key with its state, wallets, the files for the stick), and "Lock and use X" (05 §1.1). **Built:** "Lock without sealing" in place of the sealing Lock while a vault will not fit or `seal_waits`, with its lines; a Lock that stops after the sheet's Lock shows the sheet again with the mode still asked (the owner's call of 2026-11-30, matching `main`). **Open:** the Kept list.
+- Built: the mode change's Lock sheet: `Top::ModeLock` carries the mode asked (`Mode::index`), the power feature keeps it with the open sheet (public, gone when the sheet closes or a lock begins) and draws "Change to X?", the list of what the lock wipes (each key with its state, wallets, the files for the stick), and "Lock and use X" (05 §1.1). **Built:** "Lock without sealing" in place of the sealing Lock while a vault will not fit or `seal_waits`, with its lines; a Lock that stops after the sheet's Lock shows the sheet again with the mode still asked (the owner's call of 2026-11-30, matching `main`). **Open:** the Kept list; the sheet does not list a backup under way (`Facts::lost_by_move`), which a lock that changes the mode drops (05 §7.4).
 
 - Built: the device product draws the Settings page from the settings owner's own model (`faraday-settings`'s `anchor` by its page), and Back on Set the time goes to Settings (while no sheet is up). Leaving Settings by the navigation gives the settings owner `Notice::Left` (`Top::SettingsLeft`), so Set the time is given up. **Open:** the way in to Settings on the windows the navigation bar is not drawn in: the top app bar's ⋮ menu carries Settings where the bar is drawn and the window is not short (a phone), and the small panel's Home lists it. Windows 600 dp and wider, and short compact windows that are not the small panel, reach it once the frame presents the rail and sidebar with Settings as a destination and the short-window place (the frame's rail and sidebar).
 
@@ -1247,7 +1253,11 @@ pub enum Followed {
   removed), and no `Holds::asks_first` in `view.facts.holds` but the asker's own, which
   `Follow`'s losses name because it carries them across the move (an open vault with unsealed
   changes, or another flow's keys kept nowhere, refuses; Make a new wallet's own keys kept nowhere
-  do not). A secret typed in another flow
+  do not), and no loss in `view.facts.lost_by_move` but the asker's own: what a lock that changes
+  the mode would lose and a plain lock carries, which each state names in
+  `AtLock::lost_by_move` (a backup under way: a backup flow's key made and not all written, shown
+  or beside, or a hold it carries for one, whose entries cross no mode change, 05 §7.4; the plain
+  Lock sheet does not name it). A secret typed in another flow
   (`Holds::typed`) does not refuse. The owner's call, 2026-11-30: `main`'s empty test counted keys
   and wallets alone because `main` moved in place, and a move here is a sealing lock with no sheet; `view.mode.practice` is false; `view.mode.offered` has the
   network's mode (§11; a network's mode is never Practice); no move was answered in this build.
@@ -1256,7 +1266,10 @@ pub enum Followed {
 - `Err(Refusal::Network { offered, loaded })` otherwise, naming both networks, as now.
 
 On `Ok(Moves(_))` the feature keeps what it took in for its carry (section 05, §7.4) and asks
-nothing more. Once it has answered `Moves`, the session refuses `AddKey`, `AddWallet`,
+nothing more. Spend opens a PSBT as it is offered and sends `Follow` beside the opening, as
+`main` followed at the read: there is no change that takes a PSBT into the session, and a refusal
+leaves the spend open to be refused at `Sign`, naming both networks; on `Moves` the open spend goes
+with the scope and the PSBT is carried. Once it has answered `Moves`, the session refuses `AddKey`, `AddWallet`,
 `ConfirmWallet` and `Follow` with `Refusal::Moving` until the scope ends, which is within the same
 event (section 05, R7), so nothing comes into the session that the restart would drop. In the next
 build `view.started` is `Started::Moved` (`Rebuilt` after a failed keep, section 05 §7.6); the
@@ -1288,10 +1301,16 @@ person scan or open the item twice.
 **Open:** built: `Followed`, `Mode::offered` (read by the settings owner's mode sheet), the
 session's `Follow` and `Refusal::Moving`, `Top::ModeMove` with `Root::mode_moved` and the runtime's
 queued lock (R27), `Started::Moved` (no Locked sheet), the products' `Root::mode`, which reads the
-mode the settings owner carried (MODES §4), and Make a new wallet's carry row (section 05 §7.4: a
+mode the settings owner carried (MODES §4), Make a new wallet's carry row (section 05 §7.4: a
 cosigner's key on another network moves an empty session, and the flow opens again at its keys
-with the key offered again). Not built: the other carry rows of section 05 §7.4 (no feature on
-`next` adds a wallet or opens a PSBT through `Follow` yet; one with no row stays refused, A36).
+with the key offered again), Spend's (a PSBT of another network moves an empty session, and Spend
+opens again with the PSBT), and a backup under way refusing the move (`lost_by_move`). Not built:
+the mode change's own Lock sheet listing a backup under way it drops (with its Kept list);
+the wallet offered (section 05 §7.4): no feature on `next` takes in a wallet that can be of
+another network through `Follow` (Load the wallet from Files is not built; Restore adds no wallet;
+the Core wallet import reads only a file of the mode's network, and its file is one a lock drops;
+the descriptor calculator adds a typed descriptor and sends no `Follow`), so each stays refused
+(A36).
 A build that began as `Moved` answers no `Moves` (the refusal naming both networks), so a move
 never repeats.
 
