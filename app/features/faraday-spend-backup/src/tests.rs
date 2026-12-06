@@ -1645,3 +1645,45 @@ fn bring_lists_the_psbts_in_files_and_a_press_uses_one() {
     let used = seen(route::<SpendBackup>(&mut flow, press.clone().into(), &cx));
     assert!(matches!(used.outs.as_slice(), [Out::UsePsbt(id)] if *id == FileId::minted(0)));
 }
+
+/// Invariant: While the guess tries its ways, the card draws the way being tried as a line "N of M" with Material's determinate bar under it, filled by N of M.
+/// Regression: The ways tried are told only in words, or the bar's fill is not the share of the ways the line counts.
+/// Owner: app
+#[test]
+fn the_ways_tried_draw_a_bar_filled_by_the_count_the_line_gives() {
+    let tv = TestView::device();
+    let (mut held, fps) = held_session();
+    held.keys = loaded_seeds_on(Network::Testnet, 1);
+    let mut s = SpendBackup::new();
+    s.came_in(Came::Seed(fps[0]));
+    s.everything_pressed(Some(fps[0]));
+    let id = typed_wallet(3, &mut held);
+    s.choose(id);
+    assert_eq!(s.no_money(), Some(Stepped::Asking));
+    let _ = s.passphrase_no();
+    SpendBackup::card(&mut s, Page::Check);
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let trying: Vec<(String, f32)> = with_show(|show| {
+        ShowFlow::card(&s, &cx.view, show)
+            .0
+            .into_iter()
+            .filter_map(|b| match b {
+                Block::Progress(m) => Some((m.line.as_str().to_owned(), m.done)),
+                _ => None,
+            })
+            .collect()
+    });
+    let [(line, done)] = trying.as_slice() else {
+        panic!(
+            "one bar, for the way tried now: {trying:?} {:?} {:?}",
+            said_in(&s, &cx),
+            s.open()
+        )
+    };
+    let words: Vec<&str> = line.split(' ').collect();
+    let [n, of] = [words[words.len() - 3], words[words.len() - 1]].map(|w| w.parse::<f32>());
+    let (n, of) = (n.expect("the count"), of.expect("the total"));
+    assert!(of == 5.0 && n >= 2.0, "{line}");
+    assert!((done - n / of).abs() < 1e-6, "{line}: {done}");
+}
