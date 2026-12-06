@@ -7,6 +7,7 @@ use faraday_kernel::{
 
 use crate::cards::reveal;
 use crate::draft::Source;
+use crate::kept::{COSIGNER, Offered};
 use crate::kind::{BackupForm, NewKind};
 use crate::msg::{Out, Own, Press};
 use crate::refusal::Refusal;
@@ -386,6 +387,13 @@ impl StepFlow for MakeWallet {
         }
     }
 
+    /// Only after `Moves`: the cosigner offered, for the build in the mode moved to.
+    fn carry(&mut self, into: &mut Carried) {
+        if let Some(offered) = self.moved.take() {
+            into.put(COSIGNER, &offered);
+        }
+    }
+
     fn width(&self, s: Step) -> Width {
         match s {
             Step::Kind | Step::Quorum | Step::BackupForm => Width::Column,
@@ -393,8 +401,18 @@ impl StepFlow for MakeWallet {
         }
     }
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (MakeWallet, FlowFx<MakeWallet>) {
-        (MakeWallet::new(), FlowFx::<MakeWallet>::none())
+    /// After a move, the cosigner it carried: the draft as it was, its page shown, and the key
+    /// taken in again (03 §7.4, A36). Else a new flow.
+    fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (MakeWallet, FlowFx<MakeWallet>) {
+        let mut flow = MakeWallet::new();
+        let Some(offered) = carried.take::<Offered>(COSIGNER) else {
+            return (flow, FlowFx::<MakeWallet>::none());
+        };
+        flow.draft = offered.draft();
+        flow.at = offered.at;
+        let fx = FlowFx::<MakeWallet>::none().out(Out::Open);
+        let again = flow.again(offered.slot, &offered.key, cx);
+        (flow, fx.and(again))
     }
 
     /// Quorum holds several values, so it has Continue. Kind and the backup form are one choice

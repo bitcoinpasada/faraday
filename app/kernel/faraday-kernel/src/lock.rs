@@ -199,6 +199,13 @@ impl Losses {
         self.all[0].is_none()
     }
 
+    /// Whether a loss is held that `carried` does not name: one its asker does not carry across
+    /// a move (03 §7.4).
+    #[must_use]
+    pub fn beyond(&self, carried: &Losses) -> bool {
+        self.iter().any(|loss| !carried.iter().any(|c| c == loss))
+    }
+
     /// Iterates the losses in the order they were added.
     pub fn iter(&self) -> impl Iterator<Item = Loss> + '_ {
         self.all.iter().flatten().copied()

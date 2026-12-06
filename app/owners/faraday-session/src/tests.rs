@@ -2072,7 +2072,12 @@ fn follow(
     n: u32,
     network: faraday_bip::keys::Network,
 ) -> seen_type::Seen {
-    give(state, cx, n, Change::Follow(session::Follow(network)))
+    give(
+        state,
+        cx,
+        n,
+        Change::Follow(session::Follow(network, faraday_kernel::Losses::NONE)),
+    )
 }
 
 fn follow_answer(fx: &seen_type::Seen) -> Result<session::Followed, Refusal> {
@@ -2316,6 +2321,42 @@ fn a_session_holding_anything_the_restart_loses_is_not_moved() {
             Network::Testnet
         ),
         Ok(session::Followed::Moves(Network::Testnet))
+    );
+}
+
+/// Invariant: A loss the asker of `Follow` names as its own, which it carries across the move, does not stop an empty session's move; another part's loss still does.
+/// Regression: Every part's `asks_first` refused the move, so Make a new wallet, which asks first once a kind is chosen, could never be moved by the cosigner's key it was given, or a part's own claim let another part's loss through.
+/// Owner: app
+#[test]
+fn a_loss_the_asker_carries_does_not_stop_its_move() {
+    use faraday_bip::keys::Network;
+    use faraday_kernel::{Holds, Loss, Losses};
+    const OWN: Loss = Loss::new("create.keys", |s| s.flow_loss_key_nowhere);
+    const OTHER: Loss = Loss::new("vaults.unsealed", |s| s.flow_loss_key_nowhere);
+    let asked = |asks_first: Losses, carries: Losses| {
+        let view = TestView::device().with_selftest_passed().with_holds(Holds {
+            asks_first,
+            ..Holds::NONE
+        });
+        let cx = view.ctx();
+        let mut state = started(&view);
+        follow_answer(&give(
+            &mut state,
+            &cx,
+            1,
+            Change::Follow(session::Follow(Network::Testnet, carries)),
+        ))
+    };
+    let moves = Ok(session::Followed::Moves(Network::Testnet));
+    let refused = Err(Refusal::Network {
+        offered: Network::Testnet,
+        loaded: Network::Mainnet,
+    });
+    assert_eq!(asked(Losses::one(OWN), Losses::one(OWN)), moves);
+    assert_eq!(asked(Losses::one(OWN), Losses::NONE), refused);
+    assert_eq!(
+        asked(Losses::one(OWN).merge(Losses::one(OTHER)), Losses::one(OWN)),
+        refused
     );
 }
 

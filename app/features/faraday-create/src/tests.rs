@@ -221,7 +221,8 @@ fn cosigner(f: &mut MakeWallet, c: &Ctx<'_>, text: &Text) {
         &mut fx,
         session_done(Done::Follow(Ok(Followed::Same))),
         |ch| {
-            followed = matches!(some_change(ch), session::Change::Follow(Follow(n)) if *n == net);
+            followed =
+                matches!(some_change(ch), session::Change::Follow(Follow(n, _)) if *n == net);
         },
     );
     assert!(followed, "the key's network is followed first");
@@ -807,28 +808,117 @@ fn a_wallet_made_from_a_held_one_takes_the_next_free_account() {
     assert_eq!(f.draft.filled(), 2);
 }
 
-/// Invariant: A cosigner's key of a network the session is not on is not put in a slot: the session restarts on that network and the slot stays empty, with no refusal shown.
-/// Regression: The key is kept in a slot of a session that has since moved to another network, so the wallet made of it is refused or made on the wrong network.
+/// Invariant: A cosigner's key of a network the session is not on is not put in a slot: the flow names its keys kept nowhere as its own to carry in `Follow`, and on `Moves` the slot stays empty, no refusal shows, and the next lock carries the draft, the step, the slot and the key; a lock with no `Moves` carries nothing.
+/// Regression: The key is kept in a slot of a session that has since moved to another network, so the wallet made of it is refused or made on the wrong network; or the move drops the person's draft and the key they scanned (rule A36), or a plain lock carries a draft across.
 /// Owner: app
 #[test]
-fn a_cosigner_of_another_network_leaves_the_slot_empty() {
+fn a_cosigner_of_another_network_leaves_the_slot_empty_and_is_carried() {
+    use faraday_kernel::{Carried, CarryValue};
     let other = Session::of(&[2]);
     let text = other.text(0, NewKind::Multi, 0);
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
     let mut f = MakeWallet::new();
     multi_keys(&mut f, &c);
-    let mut fx = seen(StepFlow::own(&mut f, Own::Offered(text), &c));
+    let mut plain = Carried::empty();
+    StepFlow::carry(&mut f, &mut plain);
+    assert!(
+        plain
+            .take::<crate::kept::Offered>(crate::kept::COSIGNER)
+            .is_none()
+    );
+    let mut fx = seen(StepFlow::own(&mut f, Own::Offered(text.clone()), &c));
     let after = answer(
         &mut f,
         &c,
         &mut fx,
         session_done(Done::Follow(Ok(Followed::Moves(Network::Testnet)))),
-        |_| {},
+        |ch| {
+            assert!(matches!(
+                some_change(ch),
+                session::Change::Follow(Follow(_, carries))
+                    if carries.iter().any(|l| l == crate::state::KEYS_KEPT_NOWHERE)
+            ));
+        },
     );
     assert!(after.changes.is_empty());
     assert_eq!(f.draft.filled(), 0);
     assert!(f.failed.is_none());
+    let mut carried = Carried::empty();
+    StepFlow::carry(&mut f, &mut carried);
+    let kept = carried
+        .take::<crate::kept::Offered>(crate::kept::COSIGNER)
+        .expect("the move carries the cosigner");
+    let read = crate::kept::Offered::decode(kept.encode().expose()).expect("the entry reads back");
+    assert!(read == kept);
+    assert_eq!((kept.at, kept.slot), (Step::Keys, 0));
+    assert_eq!(kept.key, text);
+    let draft = kept.draft();
+    assert_eq!((draft.kind, draft.m, draft.n), (NewKind::Multi, 2, 2));
+    let mut again = Carried::empty();
+    StepFlow::carry(&mut f, &mut again);
+    assert!(
+        again
+            .take::<crate::kept::Offered>(crate::kept::COSIGNER)
+            .is_none()
+    );
+}
+
+/// Invariant: A build that takes the carried cosigner shows Make a new wallet's page at the step it was on with the draft as it was, follows the key's network again and, on `Same`, fills the slot that asked; an entry that does not read whole starts a new flow and shows nothing.
+/// Regression: The carried draft is taken in but the page is never shown or the key never followed, so the person ends on Home in the new mode with their scan gone; or a torn entry brings back half a draft.
+/// Owner: app
+#[test]
+fn a_carried_cosigner_reopens_the_flow_and_fills_its_slot() {
+    use faraday_kernel::{Carried, CarryValue};
+    let text = Session::of(&[2]).text(0, NewKind::Multi, 0);
+    let (tv, s) = (view(), Session::of(&[]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    let _ = press(&mut f, &c, Press::SlotLater(1));
+    let kept = crate::kept::Offered::of(&f.draft, f.at, 0, text.clone());
+    let mut carried = Carried::empty();
+    carried.put(crate::kept::COSIGNER, &kept);
+    let (mut g, fx) = <MakeWallet as StepFlow>::start(&mut carried, &c);
+    let mut fx = seen(fx);
+    assert!(matches!(fx.outs.as_slice(), [Out::Open]));
+    assert_eq!(g.at, Step::Keys);
+    assert_eq!((g.draft.kind, g.draft.m, g.draft.n), (NewKind::Multi, 2, 2));
+    assert!(!g.draft.unchosen);
+    let mut followed = false;
+    let _ = answer(
+        &mut g,
+        &c,
+        &mut fx,
+        session_done(Done::Follow(Ok(Followed::Same))),
+        |ch| followed = matches!(some_change(ch), session::Change::Follow(_)),
+    );
+    assert!(followed, "the key's network is followed again");
+    assert!(g.draft.slots[0] == crate::Source::Cosigner(text));
+    assert!(g.draft.slots[1] == crate::Source::Later);
+
+    let bytes = kept.encode();
+    let torn = &bytes.expose()[..bytes.expose().len() / 2];
+    assert!(crate::kept::Offered::decode(torn).is_none());
+    let mut carried = Carried::empty();
+    carried.put(crate::kept::COSIGNER, &Torn(torn.to_vec()));
+    let (h, fx) = <MakeWallet as StepFlow>::start(&mut carried, &c);
+    assert!(seen(fx).outs.is_empty());
+    assert_eq!(h.at, Step::Kind);
+}
+
+/// Bytes put under the cosigner's name as they were cut off.
+#[derive(faraday_kernel::Public)]
+struct Torn(Vec<u8>);
+
+impl faraday_kernel::CarryValue for Torn {
+    fn encode(&self) -> faraday_port::bytes::Bytes {
+        faraday_port::bytes::Bytes::new(self.0.clone())
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        Some(Torn(bytes.to_vec()))
+    }
 }
 
 /// Invariant: The same key in two slots stops the make whatever way it came: a held key and the same key's text given as a cosigner's are refused as one signer twice, and nothing is sent to the session.

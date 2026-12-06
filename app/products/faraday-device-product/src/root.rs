@@ -62,9 +62,11 @@ impl Root for Device {
     type Options = NoOptions;
     const OUTSIDE: bool = false;
 
-    fn mode(&self, _carried: &mut Carried, _facts: &Facts) -> Mode {
-        // The mode a lock carries is not built: a build starts on Mainnet (06 §5.1).
-        MODES[0]
+    /// The mode a lock carried (`docs/MODES.md` §4): a lock that changes the mode, or an empty
+    /// session's move, comes back in the mode asked for; a power-on, or a mode the device does not
+    /// offer, is Mainnet (06 §5.1).
+    fn mode(&self, carried: &mut Carried, _facts: &Facts) -> Mode {
+        faraday_settings::carried_mode(carried, MODES, MODES[0])
     }
 
     fn press(press: Press) -> Addr<Self> {

@@ -3,6 +3,7 @@ use faraday_kernel::{AtLock, Flow, Holds, Loss, Losses, WalletId};
 use faraday_keys::Refusal as KeyRefusal;
 
 use crate::draft::{Draft, Paths};
+use crate::kept::Offered;
 use crate::keyfile::{CosignerRefusal, XPUB_MOST};
 use crate::refusal::Refusal;
 use crate::steps::Step;
@@ -72,6 +73,9 @@ pub struct MakeWallet {
     pub(crate) failed: Option<Refusal>,
     /// The wallet the session held back for its sheet (F254).
     pub(crate) confirm: Option<Confirm>,
+    /// The session answered `Moves` to a cosigner's key: what the next build takes in again
+    /// (05 §7.4, A36). Put at the lock that follows, never at a plain lock.
+    pub(crate) moved: Option<Offered>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -91,6 +95,7 @@ impl MakeWallet {
             flight: Flight::default(),
             failed: None,
             confirm: None,
+            moved: None,
         }
     }
 

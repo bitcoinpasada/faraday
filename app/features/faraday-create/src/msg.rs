@@ -56,6 +56,8 @@ pub enum Own {
 /// What the flow tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// Show the flow's page: a build after a move takes in again the cosigner it carried.
+    Open,
     /// The flow ended.
     Leave(Ending),
     /// Ask for a scan.

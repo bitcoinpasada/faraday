@@ -68,8 +68,10 @@ impl Root for Starter {
     type Options = StarterOptions;
     const OUTSIDE: bool = true;
 
-    fn mode(&self, _carried: &mut Carried, _facts: &Facts) -> Mode {
-        todo!()
+    /// The mode a lock carried (`docs/MODES.md` §4); a power-on, or a mode the Starter does not
+    /// offer (Mainnet), is Practice (S9).
+    fn mode(&self, carried: &mut Carried, _facts: &Facts) -> Mode {
+        faraday_settings::carried_mode(carried, MODES, MODES[0])
     }
 
     fn press(_press: Press) -> Addr<Self> {

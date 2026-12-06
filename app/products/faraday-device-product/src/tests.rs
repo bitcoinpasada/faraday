@@ -255,6 +255,47 @@ fn a_mode_change_lock_finishes() {
     assert!(run.fixtures.kept().is_some());
 }
 
+/// Invariant: The mode a mode change's Lock and use keeps is the mode the next process starts in: the device root reads it from what the lock kept, and with nothing kept starts in its first mode.
+/// Regression: The root starts every process in its first mode, so the change to Testnet is lost at the lock that was asked for it.
+/// Owner: app
+#[test]
+fn a_mode_change_lock_starts_the_next_process_in_that_mode() {
+    use faraday_kernel::Carried;
+    use faraday_port::storage::Carry;
+    use faraday_runtime::Root as _;
+
+    use crate::root::MODES;
+    let mut run = at_settings();
+    run.touch(&Press::Settings(faraday_settings::Press::ModeAsk(
+        faraday_settings::ModeAsked::Testnet,
+    )));
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Power(
+        faraday_power::Press::Lock,
+    ))));
+    let kept = run.fixtures.kept().expect("the lock kept the carry");
+    let again = |files: &faraday_port::storage::Files| -> faraday_port::storage::Files {
+        files
+            .iter()
+            .map(|(name, bytes)| {
+                (
+                    name.clone(),
+                    faraday_port::bytes::Bytes::new(bytes.expose().clone()),
+                )
+            })
+            .collect()
+    };
+    let carry = Carry {
+        inbox: again(&kept.inbox),
+        outbox: again(&kept.outbox),
+        kept: again(&kept.kept),
+    };
+    let view = faraday_app_test::TestView::device();
+    let facts = &view.ctx().view.facts;
+    let mode = Device.mode(&mut Carried::from_carry(carry, false), facts);
+    assert_eq!(mode.network, faraday_bip::keys::Network::Testnet);
+    assert!(Device.mode(&mut Carried::empty(), facts) == MODES[0]);
+}
+
 /// Invariant: An offline device with nothing held powers itself off once the idle power-off time has passed without input.
 /// Regression: The idle timers never run in the product, or the device stays on for good.
 /// Owner: app

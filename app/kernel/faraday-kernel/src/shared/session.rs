@@ -878,8 +878,9 @@ pub struct PassphrasedKey {
     pub key: Option<KeyId>,
 }
 
-/// Follows another network.
-pub struct Follow(pub Network);
+/// Follows another network. The losses are the asker's own, which it carries across a move (03
+/// §7.4, A36): they do not stop the move, as another part's would.
+pub struct Follow(pub Network, pub crate::lock::Losses);
 
 /// `Follow`'s answer (03 §7.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

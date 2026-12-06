@@ -53,8 +53,11 @@ impl Feature for Wallets {
     type Refusal = Refusal;
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        let (state, flow_fx) = State::start(carried, cx);
-        (state, flow_fx.lift(Msg::BackupFlow, backup_flow_out))
+        let (state, flow_fx, create_fx) = State::start(carried, cx);
+        let effects = flow_fx
+            .lift(Msg::BackupFlow, backup_flow_out)
+            .and(create_fx.lift(Msg::Create, create_out));
+        (state, effects)
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -524,6 +527,8 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
 pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
     use faraday_create::Out as C;
     match out {
+        // A build after a move shows the flow that carried its cosigner (03 §7.4).
+        C::Open => Route::Up(Out::Open(Page::Create)),
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Create, scan))),
         C::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Create, gate))),

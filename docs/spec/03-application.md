@@ -1101,7 +1101,7 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `HoldShare`, `ForgetSet` | `HoldShare`: one typed share of a SLIP-39 set (`SecretText`, any case and spacing, moved in). `ForgetSet`: none | `Result<(), ShareRefusal>` and `()`: the share is trimmed and lowercased as `main` did and held with the shares before it as Convert's source (`Keys::slip39_set_hold`), never as a key: the key list does not change, an aezeed held as the source is dropped, and the facts of the set (identifier, groups and the members typed, thresholds, whether it recovers) are read from the keys' view, so the answer carries none. Refused as `ShareRefusal::Refused`, in `main`'s words: a stick attached, the self-test not yet passed, Practice, a published sample's set on Mainnet, and SLIP-39's own refusals (a share that does not parse or has a bad checksum, one of another set, a member typed already, a member beyond its group's threshold); what was held stays. `Moving` for a moving session. A forget wipes and drops the set held and a lock wipes it with the keys. No job is run (no stretch or decryption: the shares' EMS is not opened), so the answer is at once, and the owner keeps nothing. **Built.** `faraday-session` `slip39_set.rs`. |
 | `LoadVaultKey` | key record `record` of open vault `vault` and the `fingerprint` it showed when chosen | after the session's job `session.vault_key`, `Result<Fingerprint, VaultKeyRefusal>`: the key's fingerprint, or `Moving`, `Stopped` (a lock came first), `Gone` (no such open vault or key record, the vault closed or edited while the job waited, or the record's key is another than the one chosen), `SelfTest` (the self-test has not passed), `Keys` (the keys' own refusal: a stick attached, Practice, another network, a key held, which answers the held key as loaded). The owner refuses a stick or an early self-test before any work, builds the job over the record (`OpenVaults::load_job`, A35: the words with the passphrase the record stores, else the first one kept alone in an open vault for the words, or the master seed) and joins the key as `AddLoaded` does, so `KeyCame` is told and the keys' refusals stand; the vault is only read and stays open and unchanged. The owner keeps the id, the vault and its version and the fingerprint of the loads out only; a lock answers them `Stopped` and the late result is dropped (A22, A23). **Built.** `faraday-session` `vault_key.rs`. |
 | `RecordSet` | `key` (a fingerprint) and `made` (`SetMade`: `Xor(XorFacts)`, `Slip39(Slip39Facts)` or `Slip39Rotated { old: SetFacts, new }`), the public facts of a set Convert made and saved (`faraday_convert::facts_of` works them out of the parts) | at once, `Result<(), RecordRefusal>`: `Moving`, `NotHeld` (no held key has the fingerprint; for a rotated set none records the set rotated), `Kept` (the key has a set of that kind: the first stays), `Unsound` (facts the vault's layout cannot hold), `SameIdentifier` (a rotated set that kept its identifier). The owner sets the key's record (`Keys::set_xor`, `set_slip39`, `replace_slip39`), as `main` did; a rotated set replaces the record of the held key whose set is the one typed in (identifier, exponent, thresholds, group count), and the fingerprint is not used. Public values only, no part or share. **Built.** `faraday-session` `records.rs`. |
-| `Follow(Network)` | | `Result<Followed, Refusal>`: `Same`, or `Moves(Network)` where the empty session moves (§7.4) |
+| `Follow(Network, Losses)`: the network, and the asker's own losses, which it carries | | `Result<Followed, Refusal>`: `Same`, or `Moves(Network)` where the empty session moves (§7.4) |
 | `Sign` | PSBT (`Bytes`), the spend's MuSig2 round (`Option<faraday_psbt::MusigSession>`), and `accepted`: the holdable dangers the person held past on Review (`Vec<faraday_psbt::WarningKind>`, F136) | after the session's sign job, `Result<Signed, NotSigned>`: the PSBT and the round, moved back, with what the signing did (`faraday_psbt::SignResult`); on a refusal the round, moved back, and why (`SignRefusal`) |
 | `SignMessage` | where it signs (`MessageAt`: a single-key wallet's receive address by its index, or a loaded key's address at its full path), the message (`Text`, a copy of the feature's) and the format (`faraday_psbt::message::Format`: BIP-137 or BIP-322 simple) | after the session's job `session.sign_message`, `Result<faraday_psbt::message::Signed, MessageRefusal>`: the address, the signature and the format (§7.4) |
 | `Draw` | what for, how many bytes | `Result<Bytes, NoRandomness>`: `n` bytes, one pooled answer for every 32, at most 26 answers |
@@ -1241,8 +1241,10 @@ pub enum Followed {
   so it loses nothing the Lock sheet would have listed: no key, no wallet, no file of a kind a lock
   drops (`features/files-inbox.md`), none of the session's own holds (the person's own
   randomness, a wallet waiting on its confirm sheet, a key's backup hold left after the key was
-  removed), and no other part's `Holds::asks_first` in `view.facts.holds` (a Create flow's keys
-  kept nowhere, an open vault with unsealed changes). A secret typed in another flow
+  removed), and no `Holds::asks_first` in `view.facts.holds` but the asker's own, which
+  `Follow`'s losses name because it carries them across the move (an open vault with unsealed
+  changes, or another flow's keys kept nowhere, refuses; Make a new wallet's own keys kept nowhere
+  do not). A secret typed in another flow
   (`Holds::typed`) does not refuse. The owner's call, 2026-11-30: `main`'s empty test counted keys
   and wallets alone because `main` moved in place, and a move here is a sealing lock with no sheet; `view.mode.practice` is false; `view.mode.offered` has the
   network's mode (§11; a network's mode is never Practice); no move was answered in this build.
@@ -1282,13 +1284,13 @@ person scan or open the item twice.
 
 **Open:** built: `Followed`, `Mode::offered` (read by the settings owner's mode sheet), the
 session's `Follow` and `Refusal::Moving`, `Top::ModeMove` with `Root::mode_moved` and the runtime's
-queued lock (R27), and `Started::Moved` (no Locked sheet). Not built: the carry rows of section 05
-§7.4 and the features that send `Follow` (no feature on `next` adds a wallet, takes a cosigner's key
-or opens a PSBT yet, so the first of them to be built gets the first carry row; one with no row
-stays refused, A36); and the products' `Root::mode`, which reads no carried mode yet, so a move
-restarts in the mode in use until it does. It must read the carried mode before the first feature
-that sends `Follow` is built; until then a build that began as `Moved` answers no `Moves` (the
-refusal naming both networks), so a move never repeats.
+queued lock (R27), `Started::Moved` (no Locked sheet), the products' `Root::mode`, which reads the
+mode the settings owner carried (MODES §4), and Make a new wallet's carry row (section 05 §7.4: a
+cosigner's key on another network moves an empty session, and the flow opens again at its keys
+with the key offered again). Not built: the other carry rows of section 05 §7.4 (no feature on
+`next` adds a wallet or opens a PSBT through `Follow` yet; one with no row stays refused, A36).
+A build that began as `Moved` answers no `Moves` (the refusal naming both networks), so a move
+never repeats.
 
 **Signing with a MuSig2 round.** Sign here in Spend sends
 `change(session::Sign { psbt, round: state.musig.take(), accepted: state.held.clone() }, Signing { spend, ticket }, Own::Signed)`.

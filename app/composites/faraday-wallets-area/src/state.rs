@@ -6,6 +6,13 @@ pub(crate) type FlowFx = faraday_kernel::Effects<
     <faraday_backup_flow::BackupFlow as Feature>::Out,
 >;
 
+/// What Make a new wallet's start tells, in its own messages: after a move, its page and the
+/// cosigner it carried.
+pub(crate) type CreateFx = faraday_kernel::Effects<
+    <faraday_create::MakeWallet as Feature>::Msg,
+    <faraday_create::MakeWallet as Feature>::Out,
+>;
+
 use crate::asked::Asked;
 
 /// Whether a child is built: its `update`, `notice`, `refuses` and `carry` are no longer stubs.
@@ -67,12 +74,14 @@ impl State {
     /// Every child started from what the last build carried. What a child's start tells is
     /// nothing yet but the backup flow's: it says once that a kept backup was dropped, and the
     /// composite lifts that.
-    pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, FlowFx) {
+    /// The state, and the starts' effects: the backup flow's and Make a new wallet's.
+    pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, FlowFx, CreateFx) {
         let (backup_flow, flow_fx) =
             <faraday_backup_flow::BackupFlow as Feature>::start(carried, cx);
+        let (create, create_fx) = <faraday_create::MakeWallet as Feature>::start(carried, cx);
         let state = State {
             wallets: <faraday_wallets::Wallets as Feature>::start(carried, cx).0,
-            create: <faraday_create::MakeWallet as Feature>::start(carried, cx).0,
+            create,
             restore: <faraday_restore::Restore as Feature>::start(carried, cx).0,
             seeds: <faraday_seeds::Seeds as Feature>::start(carried, cx).0,
             public_files: <faraday_public_files::PublicFiles as Feature>::start(carried, cx).0,
@@ -86,6 +95,6 @@ impl State {
             spend_backup: <faraday_spend_backup::SpendBackup as Feature>::start(carried, cx).0,
             asked: Asked::default(),
         };
-        (state, flow_fx)
+        (state, flow_fx, create_fx)
     }
 }

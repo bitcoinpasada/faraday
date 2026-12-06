@@ -26,7 +26,7 @@ use faraday_port::values::Anchor;
 pub use file::{FILE, HEADER, MAX, is_file};
 pub use present::way_back;
 
-pub use kept::{Kept, MODE, ModeAsked, SETTINGS, start_text};
+pub use kept::{Kept, MODE, ModeAsked, SETTINGS, carried_mode, start_text};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use rows::found as found_cards;

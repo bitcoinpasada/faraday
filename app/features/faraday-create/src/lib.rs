@@ -13,6 +13,7 @@
 mod cards;
 mod draft;
 mod from;
+mod kept;
 mod keyfile;
 mod kind;
 mod make;
@@ -47,8 +48,8 @@ pub use ways::{Offer, SlotWay};
 
 /// The feature runs no job.
 pub const JOBS: &[JobKind] = &[];
-/// The feature carries nothing across a lock.
-pub const CARRY: &[CarryName] = &[];
+/// What the feature carries across a lock: the cosigner offered, across a move only.
+pub const CARRY: &[CarryName] = &[kept::COSIGNER];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {
     scope: "create.Create",
