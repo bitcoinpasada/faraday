@@ -2,7 +2,9 @@
 //! shows it in its own press, which carries this one (`Press::Session`); the pane's model is
 //! generic over its press, so the page's press holds what the owner built.
 
-use faraday_kernel::{KeyId, Line, Public, Refused, SelfTest, Show, Tool, View, WalletId, Worded};
+use faraday_kernel::{
+    FileId, KeyId, Line, Public, Refused, SelfTest, Show, Tool, View, WalletId, Worded,
+};
 use faraday_organisms::{Laid, Placement, Pressed};
 use faraday_port::values::Typed;
 use faraday_text::Text;
@@ -23,6 +25,8 @@ pub enum SessionPress {
     Files,
     /// A wallet row's Add a key: open Add a key, which takes any key.
     AddKey,
+    /// A waiting PSBT's Sign: open the PSBT in Spend.
+    Sign(FileId),
     /// The Backups row of the Wallets group: open the backups list.
     Backups,
     /// The one search's field or one of its results (it is the frame's, on every menu page).

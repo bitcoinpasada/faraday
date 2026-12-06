@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a key's details offer three of its tools and a held file has no row (§2), and the Waiting jobs, Vaults' mode (Vaults declares no pane), the vault marks, the scan in the pane, the small panel's box, the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
+**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, Vaults' mode (Vaults declares no pane), the vault marks, the scan in the pane, the small panel's box, the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -82,11 +82,15 @@ for the wallet, a key of it held for its backup) and the wallet's shape otherwis
 while a key is held for its backup (its press opens the backups list), Add a key on a wallet's
 row while too few of its keys are here (a button of its own, dimmed from the one gate while keys
 cannot be loaded, the rest of the row opening the wallet, and on the phone and the Pi the
-button the row's only press), and Waiting with only a held key's backup and a count of the
-files. Add a key opens plain Add a key whether one slot is empty or several: Add a key does not
-yet refuse a key of another slot, so the one-slot Add a key is not built. No spend under way is
-in Wallets, Waiting's PSBTs, jobs and leads are not listed and have no buttons, the vault marks
-and Save are not filled (Vaults declares no pane), and the frame adds nothing.
+button the row's only press), and Waiting with a held key's backup, one row for each PSBT the Inbox holds (fewest signatures first,
+Sign opening it in Spend), one row for each file waiting for the stick (Home's band only) and a
+count of the other files the Inbox holds. Add a key opens plain Add a key whether one slot is empty or several: Add a key does not
+yet refuse a key of another slot, so the one-slot Add a key is not built. Not built: the spend under way, an import put off, the last write, the locked vault files with
+Unlock (no out of the app composite reaches the vault owner's unlock from a pane press), a vault
+changed since it was written, a stick waiting and the flows in progress with Resume (no owner
+holds them for the frame to add), and a file waiting for the stick has no button (its first share
+entry, Show as QR, is not routed); the vault marks and Save are not filled (Vaults declares no
+pane).
 
 ## 2. Home's card
 
