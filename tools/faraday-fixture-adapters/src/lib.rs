@@ -63,6 +63,8 @@ pub struct Fixtures {
     ended: bool,
     size: Option<(u16, u16, u16)>,
     root_writable: bool,
+    /// The picture goes to an external screen (`Display::external`).
+    external: bool,
     /// Whether the device check's watch is on (`Order::WatchDevices`).
     watching: bool,
     /// The USB devices attached, as the script last gave them.
@@ -133,6 +135,7 @@ impl Fixtures {
             ended: false,
             size: None,
             root_writable: false,
+            external: false,
             watching: false,
             usb: Vec::new(),
         }
@@ -148,6 +151,12 @@ impl Fixtures {
     /// fails, as it does on a device whose root can be written. Set before the first `poll`.
     pub fn root_writable(&mut self) {
         self.root_writable = true;
+    }
+
+    /// The picture goes to an external screen, as on a Pi's HDMI screen (`Display::external`).
+    /// Set before the first `poll`.
+    pub fn external_screen(&mut self) {
+        self.external = true;
     }
 
     /// What the next start gives back as `carried`, as if a lock had kept it: a journey that needs
@@ -218,7 +227,7 @@ impl Fixtures {
             dpi,
             orientation: Orientation::Landscape,
             rotation_offered: None,
-            external: false,
+            external: self.external,
             preview: None,
         }
     }

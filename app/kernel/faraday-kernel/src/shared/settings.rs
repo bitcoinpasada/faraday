@@ -93,6 +93,20 @@ pub struct Appearance {
     pub speed: MotionSpeed,
 }
 
+impl Appearance {
+    /// The motion style in force (`docs/MOTION.md` §3, F222): the one chosen; else Off where the
+    /// picture goes to an external screen (`Display::external`: a Pi's HDMI screen, where a fade
+    /// is drawn in steps); else Smooth motion.
+    #[must_use]
+    pub fn motion_in_force(&self, external_screen: bool) -> MotionStyle {
+        self.motion.unwrap_or(if external_screen {
+            MotionStyle::Off
+        } else {
+            MotionStyle::Smooth
+        })
+    }
+}
+
 /// A theme by its place in the kit's scheme table.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct ThemeId(pub u8);

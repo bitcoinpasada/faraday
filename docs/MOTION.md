@@ -330,9 +330,12 @@ extent; a motion left from another screen or sheet is stopped.
   `stick/settings.rs`); a kept `motion=reduced` reads as Off and
   `motion=full` as Smooth motion, and a word the file does not know leaves
   the default. Only a style that was chosen is kept in the file. The
-  style is Smooth motion on a first start, except on a Pi's HDMI screen,
-  where the stick shell sends `Event::ExternalScreen` and it is Off until
-  the person chooses; a kept or new choice wins. Faraday reads no system
+  style is Smooth motion on a first start, except where the picture goes
+  to an external screen (the display's `external`, which the stick adapter
+  sets when a DRM connector is connected and gives an EDID: a Pi's HDMI
+  screen), where it is Off until the person chooses
+  (`Appearance::motion_in_force`); a kept or new choice wins, and
+  Settings shows the style in force. Faraday reads no system
   setting for reduced motion (no shell reports one); the HDMI default is
   F222. Speed sets how long a change of page takes (spec 04 §8.3); every
   other duration below is still the one it names.

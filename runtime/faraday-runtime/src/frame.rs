@@ -73,12 +73,13 @@ fn theme_of(a: &settings::Appearance) -> Theme {
     Theme::from_row(row).unwrap_or_default()
 }
 
-/// The kit's page motion and speed an appearance names: Smooth motion when none was chosen.
-fn motion_of(a: &settings::Appearance) -> (PageMotion, Speed) {
-    let motion = match a.motion {
-        None | Some(settings::MotionStyle::Smooth) => PageMotion::Smooth,
-        Some(settings::MotionStyle::Crossfade) => PageMotion::Crossfade,
-        Some(settings::MotionStyle::Off) => PageMotion::Off,
+/// The kit's page motion and speed an appearance names, with the style in force where none was
+/// chosen (`Appearance::motion_in_force`).
+fn motion_of(a: &settings::Appearance, external_screen: bool) -> (PageMotion, Speed) {
+    let motion = match a.motion_in_force(external_screen) {
+        settings::MotionStyle::Smooth => PageMotion::Smooth,
+        settings::MotionStyle::Crossfade => PageMotion::Crossfade,
+        settings::MotionStyle::Off => PageMotion::Off,
     };
     let speed = match a.speed {
         settings::MotionSpeed::Quick => Speed::Quick,
@@ -1119,7 +1120,8 @@ impl<R: Root> Runtime<R> {
         ui.set_rows(&lent_rows);
         ui.set_now_ms(clock.now_ms);
         ui.set_typing(frame.typing);
-        let still = settings.appearance.motion == Some(settings::MotionStyle::Off);
+        let external = facts.facts.display.external;
+        let still = settings.appearance.motion_in_force(external) == settings::MotionStyle::Off;
         ui.set_reduce_motion(still);
         // The caret blinks from the last key or press, steady under Reduce motion (MOTION §3.8).
         let caret_on = faraday_atoms::ui::caret_on(clock.now_ms, frame.caret_from);
@@ -1133,7 +1135,7 @@ impl<R: Root> Runtime<R> {
         drop(lent_rows);
         frame.caret_blinks = (out.caret && !still).then_some(caret_on);
         frame.step_fade(&mut out, &mut canvas, clock.now_ms, (still, keeping), size);
-        let (page_motion, speed) = motion_of(&settings.appearance);
+        let (page_motion, speed) = motion_of(&settings.appearance, external);
         frame.page_turn(
             &mut out,
             &mut canvas,
@@ -1711,9 +1713,12 @@ impl<R: Root> Runtime<R> {
 
     /// Whether the person's Reduce motion is on, given to the motion store before it moves.
     fn sync_motion(&mut self) {
+        let external = self.facts.facts.display.external;
         let off = self.tops.settings.as_ref().is_some_and(|s| {
-            Borrow::<shared::Settings>::borrow(s).appearance.motion
-                == Some(settings::MotionStyle::Off)
+            Borrow::<shared::Settings>::borrow(s)
+                .appearance
+                .motion_in_force(external)
+                == settings::MotionStyle::Off
         });
         self.motion.set_rigid(off);
     }

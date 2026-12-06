@@ -4602,6 +4602,80 @@ fn a_change_of_page_turns_unless_motion_is_off() {
     assert_eq!(first, after_a_turn(&mut run), "at once under Off");
 }
 
+/// The device on the small panel's size with the picture going to an external screen, as a
+/// Pi's HDMI screen does, opened on Settings.
+fn at_settings_on_an_external_screen() -> Run {
+    let mut fixtures = Fixtures::device(Path::new(""));
+    fixtures.display_of(480, 640, 286);
+    fixtures.external_screen();
+    let mut run = Run {
+        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
+        fixtures,
+        last: Vec::new(),
+    };
+    run.settle();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Settings),
+    ))));
+    assert_eq!(run.page(), settings_page());
+    run
+}
+
+/// Invariant: On an external screen (a Pi's HDMI screen) with no motion style chosen, Settings shows Off as the style in force and a change of page is drawn at once; Smooth motion chosen there turns pages again.
+/// Regression: The first start ignores the screen, so a Pi on HDMI draws every fade in steps; or Settings shows no style while Off is in force; or the screen's default outranks the person's choice.
+/// Owner: app
+#[test]
+fn on_an_external_screen_motion_starts_off_and_a_choice_wins() {
+    use faraday_kernel::settings::MotionStyle;
+    let tools = || {
+        Press::App(AppPress::Open(Page::Device(faraday_device::Page::Tools(
+            faraday_tools_area::Page::Catalog,
+        ))))
+    };
+    let mut run = at_settings_on_an_external_screen();
+    after_a_turn(&mut run);
+    run.touch(&tools());
+    let first = run.last.clone();
+    assert_eq!(first, after_a_turn(&mut run), "at once with Off in force");
+
+    let mut run = at_settings_on_an_external_screen();
+    run.watch_text();
+    let off_line = faraday_strings::EN.settings_motion_off_line;
+    let style = |motion| {
+        let mut a = first_appearance();
+        a.motion = Some(motion);
+        a
+    };
+    run.scroll_to(&Press::Settings(faraday_settings::Press::Choose(
+        faraday_kernel::settings::Choice::Appearance(style(MotionStyle::Off)),
+    )));
+    for _ in 0..20 {
+        if run.texts().iter().any(|t| t == off_line) {
+            break;
+        }
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 320 },
+            dx: 0,
+            dy: 40,
+        });
+        after_a_turn(&mut run);
+    }
+    assert!(
+        run.texts().iter().any(|t| t == off_line),
+        "Off's line is shown: {:?}",
+        run.texts()
+    );
+    chose_appearance(&mut run, style(MotionStyle::Smooth));
+    let settings = after_a_turn(&mut run);
+    run.touch(&tools());
+    run.fixtures.advance(300);
+    run.settle();
+    let mid = run.last.clone();
+    let reached = after_a_turn(&mut run);
+    assert_ne!(mid, settings, "part way: not the page left");
+    assert_ne!(mid, reached, "part way: not the page reached");
+}
+
 /// Invariant: Choosing Dark and a theme other than the first in Settings draws the next frames in that scheme: the page's surface colour is the scheme's own.
 /// Regression: Every frame was drawn in the default theme, so the choice was saved and never seen.
 /// Owner: app

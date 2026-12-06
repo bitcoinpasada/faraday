@@ -122,7 +122,7 @@ fn card<'s>(state: &State, view: &View<'s>, show: &Show<'s>, p: Part) -> Content
     let mut blocks = vec![Block::Heading(Shown::plain(rows::title(p, s)))];
     match p {
         Part::Mode => mode(view, s, &mut blocks, state),
-        Part::Appearance => appearance(view.settings, s, &mut blocks),
+        Part::Appearance => appearance(view.settings, view.facts.display.external, s, &mut blocks),
         Part::Session => session(state, view, s, &mut blocks),
         Part::Time => time(state, view, s, &mut blocks),
         Part::Display => display(view, s, &mut blocks),
@@ -191,8 +191,11 @@ fn theme_names(s: &Strings) -> [&'static str; 10] {
     ]
 }
 
-fn appearance<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) {
+/// The Appearance card. `external` is whether the picture goes to an external screen, where the
+/// motion style in force when none was chosen is Off (F222): the row shows the style in force.
+fn appearance<'s>(c: &Choices, external: bool, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) {
     let a = c.appearance;
+    let motion = a.motion_in_force(external);
     let pick = |a: Appearance| Press::Choose(Choice::Appearance(a));
     let current = file::scheme(&a);
     let names = theme_names(s);
@@ -290,11 +293,11 @@ fn appearance<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) 
                 )
             })
             .collect(),
-        styles.iter().position(|&(_, _, m)| Some(m) == a.motion),
+        styles.iter().position(|&(_, _, m)| m == motion),
         false,
     ));
     // What the chosen style does, as a fact.
-    if let Some(&(_, line, _)) = styles.iter().find(|&&(_, _, m)| Some(m) == a.motion) {
+    if let Some(&(_, line, _)) = styles.iter().find(|&&(_, _, m)| m == motion) {
         blocks.push(Block::Heading(Shown::plain(line)));
     }
     let speeds = [
@@ -310,7 +313,7 @@ fn appearance<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) 
             .map(|&(n, speed)| (Shown::plain(n), pick(Appearance { speed, ..a })))
             .collect(),
         speeds.iter().position(|&(_, v)| v == a.speed),
-        a.motion == Some(MotionStyle::Off),
+        motion == MotionStyle::Off,
     ));
 }
 

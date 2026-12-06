@@ -952,6 +952,9 @@ pub mod settings {
     #[derive(Public, Copy, PartialEq, Eq)] pub enum TextSize { Standard, Large, Larger }
     /// `None` in `Appearance` until the person chooses: Off for a screen not the device's own panel.
     #[derive(Public, Copy, PartialEq, Eq)] pub enum MotionStyle { Smooth, Crossfade, Off }
+    /// The style in force, which every reader of motion and Settings' row use: the one chosen,
+    /// else Off where the display is external (F222), else Smooth.
+    impl Appearance { pub fn motion_in_force(&self, external_screen: bool) -> MotionStyle }
     #[derive(Public, Copy, PartialEq, Eq)] pub enum MotionSpeed { Quick, Medium, Relaxed }
     /// What the settings owner says changed: the clock set or kept, or any other choice.
     pub enum Changed { Clock, Choices }
