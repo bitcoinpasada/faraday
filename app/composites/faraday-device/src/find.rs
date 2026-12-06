@@ -95,6 +95,11 @@ pub(crate) fn pressed(state: &mut State, press: SearchPress, cx: &Ctx<'_>) -> Ef
             state.field(FieldMsg::Press(FieldPress::At(to)), cx);
             Effects::none()
         }
+        SearchPress::Drag(to) => {
+            state.find_focused = true;
+            state.field(FieldMsg::Press(FieldPress::Drag(to)), cx);
+            Effects::none()
+        }
         SearchPress::All(to) => {
             state.find_focused = true;
             state.field(FieldMsg::Press(FieldPress::All(to)), cx);
@@ -187,7 +192,9 @@ pub fn find_model<'s>(
         focus: SearchPress::Focus,
         clear: (SearchPress::Clear, Shown::plain(s.vault_search_clear)),
         keys: KeyFn::new(SearchPress::Key).placed(|p| {
-            if p.double {
+            if p.drag {
+                SearchPress::Drag(p.to)
+            } else if p.double {
                 SearchPress::All(p.to)
             } else {
                 SearchPress::At(p.to)

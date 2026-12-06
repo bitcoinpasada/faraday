@@ -22,14 +22,20 @@ pub enum Press {
     /// many characters and the rest: all of the field is selected, or, where all was, the caret
     /// goes there.
     All(usize),
+    /// A drag that began in the field is now between this many characters and the rest: the
+    /// caret goes there and the selection runs from where the drag began (the press that began it
+    /// placed the caret there).
+    Drag(usize),
 }
 
 impl Press {
     /// The press a press on the field landed as, between `to` characters and the rest: a
     /// `double` press selects all (`KeyFn::placed`'s `Place`).
     #[must_use]
-    pub fn placed(to: usize, double: bool) -> Press {
-        if double {
+    pub fn placed(to: usize, double: bool, drag: bool) -> Press {
+        if drag {
+            Press::Drag(to)
+        } else if double {
             Press::All(to)
         } else {
             Press::At(to)
@@ -61,8 +67,6 @@ pub enum Msg {
     },
     /// Where the last frame drew each line of the field.
     Drawn(Vec<Line>),
-    /// Whether the last frame drew a caret, and whether it showed.
-    CaretDrawn(Option<bool>),
     /// Replaces the text, with the caret at its end; withheld. A text over the field's cap is not
     /// taken.
     #[withheld]
@@ -88,33 +92,31 @@ const DRAG_PX: i32 = 12;
 const DRAG_LEAST_PX: i32 = 3;
 
 /// Handles one message and gives the effects.
-pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
-    let now = cx.view.clock.now_ms;
+pub fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Never> {
     match msg {
-        Msg::Press(Press::Field) => state.caret_at = now,
+        Msg::Press(Press::Field) => {}
         Msg::Press(Press::At(to)) => {
-            state.caret_at = now;
             place_at(state, to);
             state.relayout();
         }
+        Msg::Press(Press::Drag(to)) => {
+            drag_to(state, to);
+            state.relayout();
+        }
         Msg::Press(Press::All(to)) => {
-            state.caret_at = now;
             select_all(state, to);
             state.relayout();
         }
         Msg::Key(key) => {
-            state.caret_at = now;
             state.last = key_in(state, key);
             state.relayout();
         }
         Msg::Shift(held) => state.shift = held,
         Msg::Placed { from, at, double } => {
-            state.caret_at = now;
             place(state, from, at, double);
             state.relayout();
         }
         Msg::Drawn(lines) => state.lines = lines,
-        Msg::CaretDrawn(shown) => state.caret_drawn = shown,
         Msg::Fill(text) => {
             state.last = Last::Nothing;
             if state.rules.most.is_none_or(|m| text.len() <= m) {
@@ -128,7 +130,6 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
         Msg::Clear => state.clear(),
         Msg::Focus => {
             state.edit = Edit::default();
-            state.caret_at = now;
             state.relayout();
         }
         Msg::Floor(fixed) => {
@@ -243,6 +244,15 @@ fn place_at(state: &mut State, to: usize) {
     let anchor = state.shift.then(|| e.anchor.unwrap_or(e.caret_in(n)));
     state.edit = Edit::placed(to.min(n), anchor, n).floored(state.floor, n);
     state.dragged = false;
+    state.last = Last::Moved;
+}
+
+/// A drag to `to`: the selection runs from where it began, the caret where the drag is.
+fn drag_to(state: &mut State, to: usize) {
+    let n = state.chars();
+    let e = state.edit.floored(state.floor, n);
+    let anchor = e.anchor.unwrap_or(e.caret_in(n));
+    state.edit = Edit::placed(to.min(n), Some(anchor), n).floored(state.floor, n);
     state.last = Last::Moved;
 }
 
