@@ -483,8 +483,9 @@ pub struct Edits(u64);
 ```
 
 - **Rule V13.** A memo's key holds every input its value is worked out from, as values or as
-  `Edits` counts: the session's, the vaults' and the settings' (`session::Read::edits()` and the
-  others, 03 §7.2) and the feature's own (a `#[lock(public)] Edits` field its `update` bumps). In
+  `Edits` counts: the session's and the vaults' (`session::Read::edits()` and the other, 03
+  §7.2) and the feature's own (a `#[lock(public)] Edits` field its `update` bumps). The settings
+  keep no count, so a setting the value reads is in the key as its value. In
   debug builds `Memo::get` fills the entry again on every call and asserts the new value equals
   the kept one, so an input left out of a key fails every test that presents: the update tests
   that call `present` and the tours. Held by that check inside `get` and its `V: PartialEq`

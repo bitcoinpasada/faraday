@@ -3,7 +3,6 @@
 use faraday_port::values::Orientation;
 
 use super::change;
-use crate::cx::Edits;
 use crate::message::Public;
 
 /// The settings owner's pages (06 §4.2). The kernel's, as `vaults::Page` is.
@@ -73,14 +72,6 @@ impl Default for Settings {
             nonce_history: false,
             version: "",
         }
-    }
-}
-
-/// The settings.
-impl Settings {
-    /// The count of changes to the settings.
-    pub fn edits(&self) -> Edits {
-        todo!()
     }
 }
 

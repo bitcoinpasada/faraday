@@ -1,11 +1,10 @@
 //! What the device app and the online app share (09 §4.6).
 
-use faraday_kernel::{Frame, FrameSheet, Public, Show, View};
+use faraday_kernel::{FrameSheet, Public, Show, View};
 use faraday_port::values::Anchor;
 use faraday_present::Present;
-use faraday_templates::screen::FrameModel;
 
-use crate::{Page, Press, State};
+use crate::State;
 
 pub use faraday_power::FailedModel;
 
@@ -17,16 +16,6 @@ pub enum FrameSheetModel<'s> {
     Devices(faraday_devices::Model<'s>),
     /// The guide sheet.
     Guide(Box<faraday_guide_sheet::Model<'s>>),
-}
-
-/// The model of the frame sheet that is open, and of the frame around the page.
-pub fn frame_model<'s>(
-    _state: &'s State,
-    _frame: &'s Frame<Page>,
-    _view: &View<'s>,
-    _show: &Show<'s>,
-) -> FrameModel<'s, Press> {
-    todo!()
 }
 
 /// The frame sheets of the stack, each with its anchor, the lowest first (06 §4.4). `stack` is

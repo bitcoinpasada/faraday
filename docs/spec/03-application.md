@@ -543,7 +543,8 @@ composite, handled before the next event (A15).
   Held by A11.
 
 A product builds its own `frame_model`: a destination's press names the app's page, owner pages
-included, which the composite's `frame_model` cannot serve for two apps. What the bar shows of a
+included, which one composite shared by two apps cannot serve; the composite gives only its frame
+sheets (`frame::sheets`). What the bar shows of a
 child (Home's typed words) reaches the product as that child's out, which the product keeps in its
 own state (S13); the product reads no child's state.
 
@@ -941,7 +942,6 @@ pub mod settings {
         pub nonce_history: bool,          // Remembered: the nonce check's history
         pub version: &'static str,        // not a choice: the running Faraday's version, set by the owner from its source
     }
-    impl Settings { pub fn edits(&self) -> Edits; }
     /// The kernel's own appearance values; the runtime maps them to the kit's `Theme` and
     /// `TextSize` when it builds the `Ui` (section 04 §12.2), since the kernel names no kit type.
     #[derive(Public, Copy, PartialEq, Eq)]

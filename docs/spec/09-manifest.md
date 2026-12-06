@@ -774,11 +774,11 @@ jobs in a crate that never routes.
 
 `faraday-device` exports `State`, `Msg`, `Out`, `Press`, `PublishedPress` (what a press on the Published words caution sends), `Page` (06 §4.2), `Body<'s>`, `Over<'s>`,
 `Device` (its feature type), and in its `frame` module what the device app and the online app
-share: `FrameSheetModel<'s>` (the power, devices and guide sheets' models) and
+share: `FrameSheetModel<'s>` (the power, devices and guide sheets' models), `sheets`, which
+gives the frame sheets of the stack with their anchors (each product builds its own frame model
+from them, 03 §6), and
 
 ```rust
-pub fn frame_model<'s>(state: &'s State, frame: &'s Frame<Page>, view: &View<'s>, show: &Show<'s>)
-    -> FrameModel<'s, Press>;
 /// Every child that may hold a secret, for the leak crate's exhaustive match (07 TS18).
 /// One variant per feature crate above, named as the crate without `faraday-`, in Pascal case.
 #[derive(Public, Copy, PartialEq, Eq)] pub enum Child { /* one per feature crate above */ }

@@ -8,7 +8,8 @@ use crate::{Model, Press, Refusal, SheetModel, State, Vaults};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+        // The owner refuses nothing of its own: each refusal is its pages' (`Refusal` is empty).
+        match *self {}
     }
 }
 
