@@ -2,7 +2,7 @@
 //! Units), how it is read and what it worked out. Everything typed or worked out from it goes at
 //! a lock.
 
-use faraday_kernel::{AtLock, Public, Waiting, plain_at_lock};
+use faraday_kernel::{AtLock, Flow, Public, Waiting, plain_at_lock};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_text_field::{Rules, State as Field};
@@ -80,7 +80,8 @@ impl Script {
     pub const ALL: [Script; 2] = [Script::Segwit, Script::Taproot];
 }
 
-/// Which card of a calculator is drawn.
+/// A calculator's steps: what it takes, then what it works out. Units is one card: its Input,
+/// with its conversions under the field.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Card {
     /// The input card.
@@ -89,7 +90,29 @@ pub enum Card {
     Result,
 }
 
-plain_at_lock!(Tool, Read, Script, Card);
+/// Where what the field holds came from, as Your choices names it: never the text itself, which
+/// may be a mistyped secret.
+#[derive(Public, PartialEq, Eq)]
+pub enum Source {
+    /// Typed or pasted.
+    Typed,
+    /// A scan's answer.
+    Scanned,
+    /// A held file, by its name.
+    File(Text),
+}
+
+impl Source {
+    pub(crate) fn duplicate(&self) -> Source {
+        match self {
+            Source::Typed => Source::Typed,
+            Source::Scanned => Source::Scanned,
+            Source::File(name) => Source::File(name.duplicate()),
+        }
+    }
+}
+
+plain_at_lock!(Tool, Read, Script, Card, Source);
 
 /// One field: its text and, for Units, the unit it is typed in (0 sat, 1 BTC, 2 mBTC, 3 bits).
 #[derive(AtLock)]
@@ -220,8 +243,6 @@ pub(crate) struct Row {
     pub(crate) data: SecretText,
     #[lock(public)]
     pub(crate) word: Option<Word>,
-    #[lock(public)]
-    pub(crate) warn: bool,
 }
 
 /// What the open calculator worked out of what is typed.
@@ -261,9 +282,10 @@ impl Outcome {
     }
 }
 
-/// The calculators' state.
+/// The calculators' own state, as a step flow: the calculator open, its step, and what is typed
+/// and worked out.
 #[derive(AtLock)]
-pub struct State {
+pub struct Calculators {
     #[lock(session)]
     tool: Tool,
     /// One entry, or one per amount of Units.
@@ -283,14 +305,20 @@ pub struct State {
     /// What the shown entry works out to, worked out when it last changed.
     #[lock(typed)]
     outcome: Option<Outcome>,
+    /// Where the shown entry's text came from.
+    #[lock(session)]
+    source: Option<Source>,
     /// The held file asked for: its answer is taken once, and only while it is live.
     #[lock(session)]
     pub(crate) asked: Waiting,
 }
 
-impl State {
-    pub(crate) fn new() -> State {
-        State {
+/// The state of the flow: the kernel's part and the calculators' own.
+pub type State = Flow<Calculators>;
+
+impl Calculators {
+    pub(crate) fn new() -> Calculators {
+        Calculators {
             tool: Tool::Hashes,
             entries: vec![Entry::new()],
             shown: 0,
@@ -299,6 +327,7 @@ impl State {
             card: Card::Input,
             file_keys: Vec::new(),
             outcome: None,
+            source: None,
             asked: Waiting::default(),
         }
     }
@@ -311,7 +340,8 @@ impl State {
         }
     }
 
-    pub(crate) fn tool(&self) -> Tool {
+    /// The calculator open.
+    pub fn tool(&self) -> Tool {
         self.tool
     }
 
@@ -376,6 +406,14 @@ impl State {
         self.card = c;
     }
 
+    pub(crate) fn source(&self) -> Option<&Source> {
+        self.source.as_ref()
+    }
+
+    pub(crate) fn set_source(&mut self, s: Option<Source>) {
+        self.source = s;
+    }
+
     /// A calculator is chosen: one empty entry, the Input card, nothing held from the last.
     pub(crate) fn choose(&mut self, tool: Tool) {
         self.tool = tool;
@@ -384,6 +422,7 @@ impl State {
         self.card = Card::Input;
         self.file_keys = Vec::new();
         self.outcome = None;
+        self.source = None;
         self.asked.forget();
     }
 
@@ -423,7 +462,7 @@ impl State {
         // The ticket count goes on, so an answer to an ask made before is never taken.
         self.asked.forget();
         let asked = core::mem::take(&mut self.asked);
-        *self = State::new();
+        *self = Calculators::new();
         self.asked = asked;
     }
 }

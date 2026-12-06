@@ -1,40 +1,67 @@
 //! The calculators' rules: what each works out against published answers, what the fields take,
-//! what a held file, a scan and a Take do, and what a lock wipes.
+//! what a held file, a scan and a Take do, which cards open, and what a lock wipes.
 
 use faraday_app_test::{Seen, TestView, changed, seen};
 use faraday_kernel::session::{self, FileKind};
 use faraday_kernel::shared::{AnyChange, Done};
-use faraday_kernel::{AtLock, Ctx, Effects, Feature, FileId, Notice};
+use faraday_kernel::{
+    AtLock, Carried, Ctx, Effects, Ending, Feature, FileId, FlowMsg, Notice, StepFlow,
+};
+use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
+use faraday_present::ShowFlow;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_text_field::Msg as FieldMsg;
 
 use crate::state::{Head, Note, Word};
-use crate::{Calculators, Card, Msg, Out, Press, Read, Said, State, TYPED_MAX, Tool};
+use crate::{Calculators, Card, Msg, Out, Own, Press, Read, Said, Source, TYPED_MAX, Tool};
 
 const KEY_A: &str = "tpubDFZk17LmJpm9L6gT3oK6r3TWNni6fVLrkZLCsH2psqckyuuZ5239eePW97oLgikCUJ5zQX4MVVKDp9Yj9DC9wtYyGXkPwLuGeGN78U3ykR2";
 const KEY_B: &str = "tpubDFcsPThm5auRE692Mr7j53V9NY9Lt3XKuUP6fgJjCbDmECdXthX6jv7Yfy5qZAAxFKndTSS22t6RrxaDTvKTV9beG354SxmaXrvEQVJeBsB";
 const ABANDON_XPUB: &str = "xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V";
 const ABANDON_ZPUB: &str = "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";
 
-fn press(state: &mut State, cx: &Ctx<'_>, p: Press) -> Effects<Msg, Out> {
-    Calculators::update(state, p.into(), cx)
+type Fx = Effects<Msg, Out>;
+
+/// One of the calculators' own messages, as the runner hands it on.
+fn own(state: &mut Calculators, cx: &Ctx<'_>, m: Own) -> Fx {
+    StepFlow::own(state, m, cx)
 }
 
-fn type_text(state: &mut State, cx: &Ctx<'_>, text: &str) {
-    for ch in text.chars() {
-        let _ = Calculators::update(state, Msg::Field(FieldMsg::Key(Key::Char(ch))), cx);
+/// An answer the calculators asked for: always one of their own messages.
+fn send(state: &mut Calculators, cx: &Ctx<'_>, m: Msg) -> Fx {
+    match m {
+        FlowMsg::Own(m) => own(state, cx, m),
+        _ => unreachable!("an answer to the calculators is one of their own messages"),
     }
 }
 
-fn with(state: &mut State, cx: &Ctx<'_>, tool: Tool, text: &str) {
-    let _ = press(state, cx, Press::Tool(tool));
-    let _ = Calculators::update(state, Msg::Scanned(SecretText::of(text)), cx);
+fn press(state: &mut Calculators, cx: &Ctx<'_>, p: Press) -> Fx {
+    own(state, cx, Own::Press(p))
 }
 
-fn data(state: &State, head: Head) -> Option<String> {
+fn open(state: &mut Calculators, cx: &Ctx<'_>, tool: Tool) {
+    let _ = own(state, cx, Own::Open(tool));
+}
+
+fn type_text(state: &mut Calculators, cx: &Ctx<'_>, text: &str) {
+    for ch in text.chars() {
+        let _ = own(state, cx, Own::Field(FieldMsg::Key(Key::Char(ch))));
+    }
+}
+
+fn scan(state: &mut Calculators, cx: &Ctx<'_>, text: &str) -> Fx {
+    own(state, cx, Own::Scanned(SecretText::of(text)))
+}
+
+fn with(state: &mut Calculators, cx: &Ctx<'_>, tool: Tool, text: &str) {
+    open(state, cx, tool);
+    let _ = scan(state, cx, text);
+}
+
+fn data(state: &Calculators, head: Head) -> Option<String> {
     state
         .outcome()?
         .rows
@@ -43,8 +70,39 @@ fn data(state: &State, head: Head) -> Option<String> {
         .map(|r| r.data.as_str().to_owned())
 }
 
-fn word(state: &State, head: Head) -> Option<Word> {
+fn word(state: &Calculators, head: Head) -> Option<Word> {
     state.outcome()?.rows.iter().find(|r| r.head == head)?.word
+}
+
+/// What the open card shows: its buttons' labels, its field, its facts' values and its caution.
+struct Shown {
+    buttons: Vec<String>,
+    field: String,
+    facts: Vec<String>,
+    caution: Option<String>,
+}
+
+fn shown(state: &Calculators, cx: &Ctx<'_>) -> Shown {
+    faraday_app_test::with_show(|show| {
+        let mut out = Shown {
+            buttons: Vec::new(),
+            field: String::new(),
+            facts: Vec::new(),
+            caution: None,
+        };
+        for b in ShowFlow::card(state, &cx.view, show).0 {
+            match b {
+                Block::Buttons(all) => out
+                    .buttons
+                    .extend(all.iter().map(|b| b.label.as_str().to_owned())),
+                Block::Field(f) => out.field = f.text.as_str().to_owned(),
+                Block::Fact { value, .. } => out.facts.push(value.as_str().to_owned()),
+                Block::Caution(c) => out.caution = Some(c.text.as_str().to_owned()),
+                _ => {}
+            }
+        }
+        out
+    })
 }
 
 /// Invariant: Hashes states SHA-256 of "abc" as the published vector says, and hex typed is read as its bytes.
@@ -54,8 +112,8 @@ fn word(state: &State, head: Head) -> Option<Word> {
 fn hashes_state_the_published_digest() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
-    let _ = press(&mut s, &cx, Press::Tool(Tool::Hashes));
+    let mut s = Calculators::new();
+    open(&mut s, &cx, Tool::Hashes);
     type_text(&mut s, &cx, "abc");
     let want = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     assert_eq!(data(&s, Head::Sha256).as_deref(), Some(want));
@@ -73,12 +131,12 @@ fn hashes_state_the_published_digest() {
 fn convert_key_spells_the_published_zpub_and_refuses_a_private_key() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
+    let mut s = Calculators::new();
     with(&mut s, &cx, Tool::ConvertKey, ABANDON_XPUB);
     assert_eq!(data(&s, Head::NativeSegwit).as_deref(), Some(ABANDON_ZPUB));
     let xprv = "xprv9s21ZrQH143K3GJpoapnV8SFfukcVBSfeCficPSGfubmSFDxo1kuHnLisriDvSnRRuL2Qrg5ggqHKNVpxR86QEC8w35uxmGoggxtQTPvfUu";
     // A scan would refuse it as a secret: typed, it is read and refused here.
-    let _ = press(&mut s, &cx, Press::Tool(Tool::ConvertKey));
+    open(&mut s, &cx, Tool::ConvertKey);
     type_text(&mut s, &cx, xprv);
     assert_eq!(
         s.outcome().and_then(|o| o.note),
@@ -94,8 +152,8 @@ fn convert_key_spells_the_published_zpub_and_refuses_a_private_key() {
 fn encodings_name_the_published_bech32_example() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
-    let _ = press(&mut s, &cx, Press::Tool(Tool::Encodings));
+    let mut s = Calculators::new();
+    open(&mut s, &cx, Tool::Encodings);
     type_text(&mut s, &cx, "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4");
     assert_eq!(word(&s, Head::Encoding), Some(Word::Bech32));
     assert_eq!(data(&s, Head::Prefix).as_deref(), Some("bc"));
@@ -109,7 +167,7 @@ fn encodings_name_the_published_bech32_example() {
 fn the_descriptor_tool_names_the_key_used_twice() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
+    let mut s = Calculators::new();
     with(
         &mut s,
         &cx,
@@ -135,8 +193,8 @@ fn the_descriptor_tool_names_the_key_used_twice() {
 fn typing_stops_at_a_thousand_characters() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
-    let _ = press(&mut s, &cx, Press::Tool(Tool::Hashes));
+    let mut s = Calculators::new();
+    open(&mut s, &cx, Tool::Hashes);
     type_text(&mut s, &cx, &"a".repeat(TYPED_MAX + 5));
     assert_eq!(s.text().chars().count(), TYPED_MAX);
 }
@@ -148,11 +206,11 @@ fn typing_stops_at_a_thousand_characters() {
 fn units_take_an_amount_down_to_one_satoshi() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
-    let _ = press(&mut s, &cx, Press::Tool(Tool::Units));
+    let mut s = Calculators::new();
+    open(&mut s, &cx, Tool::Units);
     type_text(&mut s, &cx, "12a3.4");
     assert_eq!(s.text(), "1234", "sat has no point");
-    let _ = press(&mut s, &cx, Press::Tool(Tool::Units));
+    open(&mut s, &cx, Tool::Units);
     let _ = press(&mut s, &cx, Press::Unit(1));
     type_text(&mut s, &cx, "0.5.00000019");
     assert_eq!(s.text(), "0.50000001");
@@ -169,23 +227,11 @@ fn units_take_an_amount_down_to_one_satoshi() {
 fn a_digit_typed_on_units_shows_and_converts() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
-    let _ = press(&mut s, &cx, Press::Tool(Tool::Units));
-    let shown = |s: &State| {
-        faraday_app_test::with_show(|show| {
-            let m = <Calculators as faraday_present::Present>::present(s, &cx.view, show);
-            (
-                m.amounts
-                    .iter()
-                    .map(|a| a.label.as_str().to_owned())
-                    .collect::<Vec<_>>(),
-                m.field.text.to_owned(),
-                m.lines
-                    .iter()
-                    .map(|l| l.value.as_str().to_owned())
-                    .collect::<Vec<_>>(),
-            )
-        })
+    let mut s = Calculators::new();
+    open(&mut s, &cx, Tool::Units);
+    let shown = |s: &Calculators| {
+        let m = shown(s, &cx);
+        (m.buttons, m.field, m.facts)
     };
     let (tabs, field, lines) = shown(&s);
     assert_eq!(
@@ -206,8 +252,8 @@ fn a_digit_typed_on_units_shows_and_converts() {
 fn units_typing_stops_at_a_thousand_characters() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
-    let _ = press(&mut s, &cx, Press::Tool(Tool::Units));
+    let mut s = Calculators::new();
+    open(&mut s, &cx, Tool::Units);
     type_text(&mut s, &cx, &"9".repeat(TYPED_MAX + 5));
     assert_eq!(s.text().chars().count(), TYPED_MAX);
     assert_eq!(
@@ -224,8 +270,8 @@ fn units_typing_stops_at_a_thousand_characters() {
 fn units_hold_six_amounts_and_never_the_last_removed() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
-    let _ = press(&mut s, &cx, Press::Tool(Tool::Units));
+    let mut s = Calculators::new();
+    open(&mut s, &cx, Tool::Units);
     for _ in 0..8 {
         let _ = press(&mut s, &cx, Press::AddAmount);
     }
@@ -235,7 +281,8 @@ fn units_hold_six_amounts_and_never_the_last_removed() {
     }
     assert_eq!(s.entries().len(), 1);
     type_text(&mut s, &cx, "5");
-    let _ = press(&mut s, &cx, Press::Card(Card::Result));
+    assert_eq!(StepFlow::steps(&s).list, [Card::Input]);
+    assert!(!StepFlow::open(&mut s, Card::Result));
     assert_eq!(s.card(), Card::Input);
 }
 
@@ -246,11 +293,11 @@ fn units_hold_six_amounts_and_never_the_last_removed() {
 fn the_result_card_waits_for_something_typed() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
-    let _ = press(&mut s, &cx, Press::Card(Card::Result));
+    let mut s = Calculators::new();
+    assert!(!StepFlow::open(&mut s, Card::Result));
     assert_eq!(s.card(), Card::Input);
     type_text(&mut s, &cx, "abc");
-    let _ = press(&mut s, &cx, Press::Card(Card::Result));
+    assert!(StepFlow::open(&mut s, Card::Result));
     assert_eq!(s.card(), Card::Result);
 }
 
@@ -265,8 +312,8 @@ fn a_late_file_answer_is_dropped() {
         .with_inbox_file("seed.txt", FileKind::SecretWallet);
     let cx = view.ctx();
     let ids: Vec<FileId> = cx.view.session.inbox().iter().map(|f| f.id).collect();
-    let mut s = State::new();
-    let _ = press(&mut s, &cx, Press::Tool(Tool::Descriptor));
+    let mut s = Calculators::new();
+    open(&mut s, &cx, Tool::Descriptor);
     assert!(
         seen(press(&mut s, &cx, Press::File(ids[2])))
             .changes
@@ -287,13 +334,13 @@ fn a_late_file_answer_is_dropped() {
     };
     let late = answer(first, "late");
     let live = answer(second, "live");
-    let _ = Calculators::update(&mut s, late, &cx);
+    let _ = send(&mut s, &cx, late);
     assert_eq!(s.text(), "", "the answer to the first ask is dropped");
-    let _ = Calculators::update(&mut s, live, &cx);
+    let _ = send(&mut s, &cx, live);
     assert_eq!(s.text(), "live");
     // Answered once: a repeated answer changes nothing.
     let again = answer(seen(press(&mut s, &cx, Press::File(ids[0]))), "once");
-    let _ = Calculators::update(&mut s, again, &cx);
+    let _ = send(&mut s, &cx, again);
     assert_eq!(s.text(), "once");
 }
 
@@ -305,8 +352,8 @@ fn a_key_file_of_several_keys_gives_a_row_each() {
     let view = TestView::device().with_inbox_file("keys.txt", FileKind::Key);
     let cx = view.ctx();
     let id = cx.view.session.inbox()[0].id;
-    let mut s = State::new();
-    let _ = press(&mut s, &cx, Press::Tool(Tool::ConvertKey));
+    let mut s = Calculators::new();
+    open(&mut s, &cx, Tool::ConvertKey);
     let (any, reply) = changed(seen(press(&mut s, &cx, Press::File(id))).changes.remove(0));
     assert!(matches!(
         any,
@@ -317,7 +364,7 @@ fn a_key_file_of_several_keys_gives_a_row_each() {
         file.into_bytes(),
     )))))
     .0;
-    let _ = Calculators::update(&mut s, m, &cx);
+    let _ = send(&mut s, &cx, m);
     assert_eq!(s.file_keys().len(), 2);
     assert_eq!(s.text(), "");
     let _ = press(&mut s, &cx, Press::FileKey(1));
@@ -331,29 +378,17 @@ fn a_key_file_of_several_keys_gives_a_row_each() {
 fn a_scanned_secret_is_not_taken() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
-    let _ = press(&mut s, &cx, Press::Tool(Tool::Descriptor));
+    let mut s = Calculators::new();
+    open(&mut s, &cx, Tool::Descriptor);
     let words = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-    let fx = seen(Calculators::update(
-        &mut s,
-        Msg::Scanned(SecretText::of(words)),
-        &cx,
-    ));
+    let fx = seen(scan(&mut s, &cx, words));
     assert_eq!(fx.notes.len(), 1);
     assert_eq!(s.text(), "");
-    let fx = seen(Calculators::update(
-        &mut s,
-        Msg::Scanned(SecretText::of("wpkh(abc)")),
-        &cx,
-    ));
+    let fx = seen(scan(&mut s, &cx, "wpkh(abc)"));
     assert!(fx.notes.is_empty());
     assert_eq!(s.text(), "wpkh(abc)");
     let big = "a".repeat(crate::FILL_MAX + 1);
-    let fx = seen(Calculators::update(
-        &mut s,
-        Msg::Scanned(SecretText::of(&big)),
-        &cx,
-    ));
+    let fx = seen(scan(&mut s, &cx, &big));
     assert_eq!(fx.notes.len(), 1);
     assert_eq!(s.text(), "wpkh(abc)");
     let _ = Said::TooLong;
@@ -366,7 +401,7 @@ fn a_scanned_secret_is_not_taken() {
 fn take_asks_only_for_a_wallet() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
+    let mut s = Calculators::new();
     with(&mut s, &cx, Tool::Descriptor, "wpkh(abc)");
     assert!(
         seen(press(
@@ -396,22 +431,24 @@ fn take_asks_only_for_a_wallet() {
     );
 }
 
-/// Invariant: Escape clears the field and leaves.
-/// Regression: Escape left a typed line behind in the calculator.
+/// Invariant: Escape clears the field and leaves, from the Input and from the Result.
+/// Regression: Escape left a typed line behind in the calculator, or did nothing on the Result.
 /// Owner: app
 #[test]
 fn escape_clears_and_leaves() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
-    type_text(&mut s, &cx, "abc");
-    let fx = seen(Calculators::update(
-        &mut s,
-        Msg::Field(FieldMsg::Key(Key::Escape)),
-        &cx,
-    ));
-    assert!(matches!(fx.outs.as_slice(), [Out::Leave]));
-    assert_eq!(s.text(), "");
+    for result in [false, true] {
+        let mut s = Calculators::new();
+        type_text(&mut s, &cx, "abc");
+        if result {
+            assert!(StepFlow::open(&mut s, Card::Result));
+        }
+        let fx = seen(own(&mut s, &cx, Own::Field(FieldMsg::Key(Key::Escape))));
+        assert!(matches!(fx.outs.as_slice(), [Out::Leave(Ending::Left)]));
+        assert_eq!(s.text(), "");
+        assert!(s.outcome().is_none());
+    }
 }
 
 /// Invariant: A lock leaves nothing typed or worked out, and leaving the pages drops both.
@@ -421,8 +458,8 @@ fn escape_clears_and_leaves() {
 fn a_lock_wipes_what_is_typed_and_what_it_worked_out() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
-    let _ = press(&mut s, &cx, Press::Tool(Tool::Encodings));
+    let mut s = Calculators::new();
+    open(&mut s, &cx, Tool::Encodings);
     type_text(&mut s, &cx, "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4");
     assert!(s.holds().typed);
     assert!(s.outcome().is_some());
@@ -430,10 +467,15 @@ fn a_lock_wipes_what_is_typed_and_what_it_worked_out() {
     let h = s.holds();
     assert!(!h.typed && !h.session && !h.kept);
     assert!(s.outcome().is_none() && s.text().is_empty());
-    let mut s = State::new();
-    type_text(&mut s, &cx, "abc");
-    let _ = Calculators::notice(&mut s, &Notice::Left, &cx);
-    assert!(s.text().is_empty() && s.outcome().is_none());
+    // Left through the runner, as the page that holds it leaves.
+    let (mut f, _) = <Calculators as Feature>::start(&mut Carried::empty(), &cx);
+    for ch in "abc".chars() {
+        let m = FlowMsg::Own(Own::Field(FieldMsg::Key(Key::Char(ch))));
+        let _ = <Calculators as Feature>::update(&mut f, m, &cx);
+    }
+    assert!(f.inner().outcome().is_some());
+    let _ = <Calculators as Feature>::notice(&mut f, &Notice::Left, &cx);
+    assert!(f.inner().text().is_empty() && f.inner().outcome().is_none());
 }
 
 /// Invariant: An amount that would be more than every satoshi there will be reads as that many satoshi, in any unit.
@@ -460,13 +502,11 @@ fn an_amount_reads_at_most_every_satoshi_there_will_be() {
 fn the_miniscript_compiler_says_why_a_policy_is_refused() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
+    let mut s = Calculators::new();
     with(&mut s, &cx, Tool::Miniscript, "pk(");
     assert_eq!(s.outcome().and_then(|o| o.note), Some(Note::NotPolicy));
-    let said = faraday_app_test::with_show(|show| {
-        let model = <Calculators as faraday_present::Present>::present(&s, &cx.view, show);
-        model.note.map(|t| t.as_str().to_owned())
-    });
+    assert!(StepFlow::open(&mut s, Card::Result));
+    let said = shown(&s, &cx).caution;
     assert!(said.is_some_and(|t| t.starts_with("Not a policy: ")));
 }
 
@@ -484,7 +524,7 @@ fn a_loaded_key_is_named_by_its_fingerprint_in_a_policy() {
         .info(0)
         .map(|i| i.fingerprint.to_string())
         .unwrap_or_default();
-    let mut s = State::new();
+    let mut s = Calculators::new();
     with(&mut s, &cx, Tool::Miniscript, &format!("pk({fp})"));
     assert_eq!(s.outcome().and_then(|o| o.note), None);
     let descriptor = data(&s, Head::Descriptor).unwrap_or_default();
@@ -500,7 +540,7 @@ fn a_loaded_key_is_named_by_its_fingerprint_in_a_policy() {
 fn a_name_that_is_no_loaded_key_needs_its_origin() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
+    let mut s = Calculators::new();
     with(&mut s, &cx, Tool::Miniscript, "pk(deadbeef)");
     assert_eq!(s.outcome().and_then(|o| o.note), None);
     assert_eq!(word(&s, Head::Wallet), Some(Word::KeysNeedOrigins));
@@ -519,13 +559,9 @@ fn a_seed_or_another_code_does_not_fill_the_field() {
         "otpauth://totp/Scanned:me?secret=JBSWY3DPEHPK3PXP",
     ] {
         for tool in [Tool::ConvertKey, Tool::Descriptor, Tool::Miniscript] {
-            let mut s = State::new();
-            let _ = press(&mut s, &cx, Press::Tool(tool));
-            let fx = seen(Calculators::update(
-                &mut s,
-                Msg::Scanned(SecretText::of(text)),
-                &cx,
-            ));
+            let mut s = Calculators::new();
+            open(&mut s, &cx, tool);
+            let fx = seen(scan(&mut s, &cx, text));
             assert_eq!(fx.notes.len(), 1, "{text}");
             assert_eq!(s.text(), "", "{text}");
         }
@@ -539,8 +575,8 @@ fn a_seed_or_another_code_does_not_fill_the_field() {
 fn only_a_change_of_text_works_the_calculator_out_again() {
     let view = TestView::device();
     let cx = view.ctx();
-    let mut s = State::new();
-    let _ = press(&mut s, &cx, Press::Tool(Tool::Hashes));
+    let mut s = Calculators::new();
+    open(&mut s, &cx, Tool::Hashes);
     type_text(&mut s, &cx, "abc");
     assert!(s.outcome().is_some());
     s.set_outcome(None);
@@ -549,9 +585,44 @@ fn only_a_change_of_text_works_the_calculator_out_again() {
         FieldMsg::CaretDrawn(Some(true)),
         FieldMsg::Drawn(Vec::new()),
     ] {
-        let _ = Calculators::update(&mut s, Msg::Field(m), &cx);
+        let _ = own(&mut s, &cx, Own::Field(m));
         assert!(s.outcome().is_none());
     }
     type_text(&mut s, &cx, "d");
     assert!(s.outcome().is_some());
+}
+
+/// Invariant: The Input's line in Your choices names where its text came from (typed, scanned or the file's name), never the text, and only once there is a result.
+/// Regression: The Input's answer carried the typed text, which may be a mistyped secret, onto the choices list.
+/// Owner: app
+#[test]
+fn the_inputs_answer_names_its_source_and_never_the_text() {
+    let view = TestView::device().with_inbox_file("policy.txt", FileKind::Text);
+    let cx = view.ctx();
+    let id = cx.view.session.inbox()[0].id;
+    let mut s = Calculators::new();
+    open(&mut s, &cx, Tool::Descriptor);
+    assert!(StepFlow::answer(&s, Card::Input).is_none());
+    type_text(&mut s, &cx, "wpkh(abc)");
+    assert!(matches!(
+        StepFlow::answer(&s, Card::Input),
+        Some(Source::Typed)
+    ));
+    let _ = scan(&mut s, &cx, "wpkh(def)");
+    assert!(matches!(
+        StepFlow::answer(&s, Card::Input),
+        Some(Source::Scanned)
+    ));
+    let (_, reply) = changed(seen(press(&mut s, &cx, Press::File(id))).changes.remove(0));
+    let m = reply(Done::Session(session::Done::TakeFile(Ok(Bytes::new(
+        b"wpkh(ghi)".to_vec(),
+    )))))
+    .0;
+    let _ = send(&mut s, &cx, m);
+    assert!(
+        matches!(StepFlow::answer(&s, Card::Input), Some(Source::File(name)) if name.as_str() == "policy.txt")
+    );
+    assert!(StepFlow::answer(&s, Card::Result).is_none());
+    let _ = press(&mut s, &cx, Press::Clear);
+    assert!(StepFlow::answer(&s, Card::Input).is_none());
 }

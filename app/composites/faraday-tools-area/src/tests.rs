@@ -51,12 +51,20 @@ fn press(state: &mut State, cx: &Ctx<'_>, tool: Tool) -> (Option<Refusal>, Vec<O
     (None, seen(Tools::update(state, msg, cx)).outs)
 }
 
-/// What the calculators page shows in its field.
+/// The calculator open, and what its card shows in its field.
 fn calculator_field(state: &State, cx: &Ctx<'_>) -> (faraday_calculators::Tool, String) {
-    with_show(|show| match body(state, Page::Tools, &cx.view, show) {
-        Body::Tools(m) => (m.tool, m.field.text.to_owned()),
-        _ => unreachable!("the calculators page is the calculators' body"),
-    })
+    let calculators = state.calculators.inner();
+    let text = with_show(|show| {
+        faraday_present::ShowFlow::card(calculators, &cx.view, show)
+            .0
+            .iter()
+            .find_map(|b| match b {
+                faraday_organisms::content::Block::Field(f) => Some(f.text.as_str().to_owned()),
+                _ => None,
+            })
+            .unwrap_or_default()
+    });
+    (calculators.tool(), text)
 }
 
 fn typed(c: char) -> faraday_text_field::Msg {
@@ -73,7 +81,7 @@ fn a_message_reaches_the_calculators_and_a_lock_wipes_it() {
     let mut state = started(&cx);
     let _ = Tools::update(
         &mut state,
-        Msg::Calculators(faraday_calculators::Msg::Field(typed('a'))),
+        Msg::Calculators(FlowMsg::Own(faraday_calculators::Own::Field(typed('a')))),
         &cx,
     );
     assert_eq!(calculator_field(&state, &cx).1, "a");

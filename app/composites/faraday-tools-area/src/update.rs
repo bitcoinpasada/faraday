@@ -1,7 +1,7 @@
 use faraday_calculators::Calculators;
 use faraday_kernel::{
-    Carried, Ctx, Effects, Ending, Feature, FlowMsg, Gate, Message, Notice, Public, Route, Tool,
-    View, route,
+    Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, Tool, View,
+    route,
 };
 use faraday_lightning::Lightning;
 use faraday_ots_check::OtsCheck;
@@ -74,7 +74,7 @@ fn calculators_out(out: faraday_calculators::Out) -> Route<Msg, Out> {
             Route::To(Msg::Asked(Ask::Scan(Asker::Calculators, scan)))
         }
         faraday_calculators::Out::Sample(ask) => Route::Up(Out::Sample(ask)),
-        faraday_calculators::Out::Leave => Route::Up(Out::Leave(Ending::Left)),
+        faraday_calculators::Out::Leave(ending) => Route::Up(Out::Leave(ending)),
         faraday_calculators::Out::ShowWallets => Route::Up(Out::ShowWallets),
     }
 }
@@ -116,9 +116,9 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
 /// A key for the field of a feature's page.
 fn field_key(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let msg = match page {
-        Page::Tools => Msg::Calculators(faraday_calculators::Msg::Field(
+        Page::Tools => Msg::Calculators(FlowMsg::Own(faraday_calculators::Own::Field(
             faraday_text_field::Msg::Key(key),
-        )),
+        ))),
         Page::OtsCheck => Msg::OtsCheck(FlowMsg::Own(faraday_ots_check::Own::Field(
             faraday_text_field::Msg::Key(key),
         ))),
@@ -162,7 +162,7 @@ fn opened(state: &mut State, tool: Tool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         fx = fx.and(when(built::CALCULATORS, || {
             route::<Calculators>(
                 &mut state.calculators,
-                faraday_calculators::Msg::Press(faraday_calculators::Press::Tool(t)),
+                FlowMsg::Own(faraday_calculators::Own::Open(t)),
                 cx,
             )
             .lift(Msg::Calculators, calculators_out)
@@ -183,7 +183,7 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
         Asker::Calculators => when(built::CALCULATORS, || {
             route::<Calculators>(
                 &mut state.calculators,
-                faraday_calculators::Msg::Scanned(text),
+                FlowMsg::Own(faraday_calculators::Own::Scanned(text)),
                 cx,
             )
             .lift(Msg::Calculators, calculators_out)

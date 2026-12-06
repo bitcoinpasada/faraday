@@ -396,14 +396,14 @@ its crate, not on the step-flow template.
 | Check a timestamp | `faraday-ots-check` | its steps | none | none |
 | Krux code | `faraday-krux` | its steps | none | none |
 | Lightning node key | `faraday-lightning` (`LightningFlow`) | its steps | none | none; the sources as the pick on the pair (§4) |
-| Hashes, Encodings (Tools), on a window that is not compact | a page of `faraday-calculators` | Input, Result | none | none |
-| Descriptor, Miniscript, Convert an xpub (Tools), on a window that is not compact | a page of `faraday-calculators` | Input (on the pair, a pick at the left: the held files it takes, Type it, Scan), Result | none | none |
+| Hashes, Encodings (Tools), on a window that is not compact | `faraday-calculators` | Input, Result | none | none |
+| Descriptor, Miniscript, Convert an xpub (Tools), on a window that is not compact | `faraday-calculators` | Input (on the pair, a pick at the left: the held files it takes, Type it, Scan), Result | none | none; on the pair the held files and Scan are not yet the pick at the left, but rows and a button in the Input card |
 | Decode a Lightning invoice, on a window that is not compact | `faraday-lightning` (`InvoiceFlow`) | Input, Result | none | none |
 | Decode a transaction | `faraday-decode` (`DecodeFlow`) | Transaction (the held files as rows, Scan, Open Files with none held, and Type it, its field in the card), Result | none | none; on the pair the held files are not yet the pick at the left |
 | Check a signed message, on a window wide enough for the pair | `faraday-messages` (`CheckFlow`) | Message (the pick at the left, then Result in the card) | none | none |
 | Check an address, on a window that is not compact, but not while its scanner stands in the pane | a page of `faraday-addresses` | Address (on the pair, the pick at the left; the field in the card), then Result in the card | none | none |
 | Nonce check, on a window wide enough for the pair | not ported (`faraday-decode`'s Open line) | Nonce check (the file and one row per input at the left, the check in the card; with nothing to check, the ways in at the left) | none | none |
-| Units (Tools), on a window that is not compact | a page of `faraday-calculators` | one card (its title alone, no step count) | none | none; the pane lists no rows and its foot holds the Add an amount button |
+| Units (Tools), on a window that is not compact | `faraday-calculators` | one card (its title alone, no step count) | none | none; the pane lists no rows and its foot holds the Add an amount button |
 
 ## 9. What changes when it is built
 

@@ -219,11 +219,18 @@ where
     let steps = inner.steps();
     let place = steps.list.iter().position(|s| *s == at);
     let number = place.map_or(1, |n| n as u64 + 1);
-    let heading = Shown::made(step_heading(
-        strings,
-        number,
-        steps.known.then_some(steps.list.len() as u64),
-    ));
+    // A flow of one card known to be its only one reads by its title alone, and lists no rows
+    // (Units).
+    let alone = steps.known && steps.list.len() == 1;
+    let heading = if alone {
+        Shown::plain("")
+    } else {
+        Shown::made(step_heading(
+            strings,
+            number,
+            steps.known.then_some(steps.list.len() as u64),
+        ))
+    };
     let gate = |msg: FlowMsg<F::Step, F::Own>, press: PressOf<F>| {
         offer::<PressOf<F>, F>(flow, &msg, press, view)
     };
@@ -248,6 +255,7 @@ where
     let choices = steps
         .list
         .iter()
+        .filter(|_| !alone)
         .map(|&s| {
             let answer = match inner.answer(s) {
                 Some(a) => shown(inner.choice(&a, show).0),

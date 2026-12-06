@@ -1,15 +1,20 @@
 use faraday_kernel::session::{AddRefusal, AddWallet, FileKind, TakeFile, WalletSource};
 use faraday_kernel::shared::{Changed, session};
-use faraday_kernel::{Carried, Ctx, Effects, Feature, FileId, Notice, Public, ScanFor, View};
+use faraday_kernel::{
+    Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, JobKind, Notice, Onward,
+    Public, ScanFor, StepFlow, Steps, Ticket, View, Width,
+};
+use faraday_keys::Refusal as KeysRefusal;
+use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_secrets::{SecretKind, TextCheck, check};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_text_field::{Last, Msg as FieldMsg};
 
-use crate::state::{Card, FILL_MAX, TYPED_MAX, Tool};
+use crate::state::{Card, FILL_MAX, Source, TYPED_MAX, Tool};
 use crate::work::work;
-use crate::{Calculators, Msg, Out, Press, State, units};
+use crate::{Calculators, Msg, Out, Own, Press, units};
 
 /// Why a message is refused before `update` sees it. None is: what a calculator cannot do it
 /// says with a note (`Said`).
@@ -32,53 +37,132 @@ pub enum Said {
     ConfirmInWallets,
 }
 
-impl Feature for Calculators {
-    type State = State;
-    type Msg = Msg;
-    type Out = Out;
-    type Refusal = Refusal;
-
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        (State::new(), Effects::none())
+impl Calculators {
+    /// The steps of the calculator open: Units is one card.
+    fn order(&self) -> Vec<Card> {
+        if self.tool() == Tool::Units {
+            vec![Card::Input]
+        } else {
+            vec![Card::Input, Card::Result]
+        }
     }
 
-    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        state.ensure();
-        match msg {
-            Msg::Press(press) => press_of(state, press, cx),
-            Msg::Field(m) => field(state, m, cx),
-            Msg::Scanned(text) => scanned(state, &text, cx),
-            Msg::Taken(ticket, id, is_key, done) => {
-                // An answer to an ask that a Back, a lock, another calculator or a newer ask
-                // has since made stale is dropped.
-                if !state.asked.take(ticket) || !state.tool().takes_codes() {
-                    return Effects::none();
-                }
-                let Ok(bytes) = done else {
-                    return Effects::none().note(Said::NoSuchFile);
-                };
-                let _ = id;
-                let text = String::from_utf8_lossy(bytes.expose());
-                if state.tool() == Tool::ConvertKey {
-                    let keys = if is_key {
-                        faraday_secrets::read_keys(&text)
-                    } else {
-                        Vec::new()
-                    };
-                    let several = keys.len() > 1;
-                    let one = (keys.len() == 1).then(|| bare_xpub(&keys[0]).to_owned());
-                    state.set_file_keys(if several { keys } else { Vec::new() });
-                    if several {
-                        return Effects::none();
-                    }
-                    if let Some(key) = one {
-                        return fill(state, &key, cx);
-                    }
-                }
-                fill(state, text.trim(), cx)
+    /// Whether the Result can be shown: something typed, on a calculator that has one.
+    fn has_result(&self) -> bool {
+        self.tool() != Tool::Units && !self.text().is_empty()
+    }
+}
+
+impl StepFlow for Calculators {
+    type Step = Card;
+    type Own = Own;
+    type Out = Out;
+    type Refusal = Refusal;
+    type Answer = Source;
+    const JOBS: &'static [JobKind] = &[];
+
+    fn steps(&self) -> Steps<Card> {
+        Steps {
+            list: self.order(),
+            known: true,
+        }
+    }
+
+    fn at(&self) -> Card {
+        self.card()
+    }
+
+    /// The Input names where its text came from, never the text, which may be a secret.
+    fn answer(&self, s: Card) -> Option<Source> {
+        match s {
+            Card::Input if self.has_result() => self.source().map(Source::duplicate),
+            Card::Input | Card::Result => None,
+        }
+    }
+
+    fn back_stop(&self) -> Option<Card> {
+        None
+    }
+
+    fn running(&self) -> bool {
+        false
+    }
+
+    fn begun(&self) -> bool {
+        self.entries().iter().any(|e| !e.text().is_empty())
+    }
+
+    fn cancel(&self) -> CancelOffer {
+        CancelOffer::Now
+    }
+
+    fn width(&self, _s: Card) -> Width {
+        Width::Column
+    }
+
+    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Calculators, FlowFx<Calculators>) {
+        (Calculators::new(), FlowFx::<Calculators>::none())
+    }
+
+    /// The Input goes on to the Result once something is typed; the Result's Done ends the
+    /// calculator. Units' one card goes on by its own presses.
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        match self.card() {
+            Card::Input if !self.has_result() => Onward::Hidden,
+            Card::Input | Card::Result => Onward::Ready,
+        }
+    }
+
+    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Calculators>, Refusal> {
+        match self.card() {
+            Card::Input if self.has_result() => self.set_card(Card::Result),
+            Card::Input => {}
+            Card::Result => {
+                return Ok(FlowFx::<Calculators>::none().out(Out::Leave(Ending::Finished)));
             }
-            Msg::Added(ticket, done) => {
-                if !state.asked.take(ticket) {
+        }
+        Ok(FlowFx::<Calculators>::none())
+    }
+
+    fn back(&mut self) -> Back {
+        match self.card() {
+            Card::Result => {
+                self.set_card(Card::Input);
+                Back::Stepped
+            }
+            Card::Input => Back::Leave,
+        }
+    }
+
+    /// The Result opens only once something is typed, and never on Units.
+    fn open(&mut self, s: Card) -> bool {
+        match s {
+            Card::Input => {
+                self.set_card(Card::Input);
+                true
+            }
+            Card::Result => {
+                self.has_result() && {
+                    self.set_card(Card::Result);
+                    true
+                }
+            }
+        }
+    }
+
+    fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Calculators> {
+        self.ensure();
+        match m {
+            Own::Open(t) => {
+                self.choose(t);
+                Effects::none()
+            }
+            Own::Press(press) => press_of(self, press, cx),
+            Own::Field(m) => field(self, m, cx),
+            Own::Scanned(text) => scanned(self, &text, cx),
+            Own::Taken(ticket, id, is_key, done) => taken(self, (ticket, id, is_key), done, cx),
+            Own::Added(ticket, done) => {
+                if !self.asked.take(ticket) {
                     return Effects::none();
                 }
                 match done {
@@ -92,24 +176,84 @@ impl Feature for Calculators {
         }
     }
 
-    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    fn notice(&mut self, notice: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Calculators> {
         match notice {
-            Notice::Left => state.left(),
             // A key loaded or dropped, or another network: what a policy or a key reads as
             // changes.
             Notice::Shared(Changed::Session(
                 session::Changed::KeyCame(_)
                 | session::Changed::KeyGone(_)
                 | session::Changed::Network(_),
-            )) => refresh(state, cx),
-            Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            )) => refresh(self, cx),
+            // The runner calls `left` after a page left.
+            Notice::Left
+            | Notice::Hide
+            | Notice::Shared(_)
+            | Notice::Facts(_)
+            | Notice::LockStopped => {}
         }
         Effects::none()
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+    /// Everything typed and what it worked out goes: a result is the typed text's, which may be
+    /// a mistyped secret, so none is kept for a calculator left before its end.
+    fn left(&mut self) {
+        Calculators::left(self);
+    }
+
+    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
         None
     }
+
+    fn cancelled(&mut self) -> Ending {
+        Ending::Cancelled
+    }
+}
+
+/// The session's answer to the file asked for: its text goes into the field, or a key file of
+/// several gives a row for each key.
+fn taken(
+    state: &mut Calculators,
+    (ticket, id, is_key): (Ticket, FileId, bool),
+    done: Result<Bytes, KeysRefusal>,
+    cx: &Ctx<'_>,
+) -> FlowFx<Calculators> {
+    // An answer to an ask that a Back, a lock, another calculator or a newer ask has since made
+    // stale is dropped.
+    if !state.asked.take(ticket) || !state.tool().takes_codes() {
+        return Effects::none();
+    }
+    let Ok(bytes) = done else {
+        return Effects::none().note(Said::NoSuchFile);
+    };
+    let name = cx
+        .view
+        .session
+        .inbox()
+        .iter()
+        .find(|f| f.id == id)
+        .map_or_else(Text::default, |f| f.name.duplicate());
+    let from = Source::File(name);
+    let text = String::from_utf8_lossy(bytes.expose());
+    if state.tool() == Tool::ConvertKey {
+        let keys = if is_key {
+            faraday_secrets::read_keys(&text)
+        } else {
+            Vec::new()
+        };
+        let several = keys.len() > 1;
+        let one = (keys.len() == 1).then(|| bare_xpub(&keys[0]).to_owned());
+        state.set_file_keys(if several { keys } else { Vec::new() });
+        if several {
+            // A key pressed among them came from this file.
+            state.set_source(Some(from));
+            return Effects::none();
+        }
+        if let Some(key) = one {
+            return fill(state, &key, from, cx);
+        }
+    }
+    fill(state, text.trim(), from, cx)
 }
 
 /// A key's xpub without its origin, which the converter does not read.
@@ -124,7 +268,7 @@ fn fits(kind: FileKind, secret: bool) -> bool {
 }
 
 /// Costs what the calculator costs: the shown text is worked out again.
-fn refresh(state: &mut State, cx: &Ctx<'_>) {
+fn refresh(state: &mut Calculators, cx: &Ctx<'_>) {
     let outcome = work(
         cx,
         state.tool(),
@@ -136,22 +280,30 @@ fn refresh(state: &mut State, cx: &Ctx<'_>) {
 }
 
 /// The field takes `text` in place of what it holds, or a note says it does not fit.
-fn fill(state: &mut State, text: &str, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn fill(state: &mut Calculators, text: &str, from: Source, cx: &Ctx<'_>) -> FlowFx<Calculators> {
     if text.chars().count() > FILL_MAX {
         return Effects::none().note(Said::TooLong);
     }
     if let Some(e) = state.entry_mut() {
         let _ = faraday_text_field::update(&mut e.field, FieldMsg::Fill(SecretText::of(text)), cx);
     }
+    state.set_source((!text.is_empty()).then_some(from));
     refresh(state, cx);
     Effects::none()
 }
 
 /// A key, a pointer press or the lines the last frame drew, for the field. Typing is bounded as
 /// `main`'s key handler was: a thousand characters, and in Units only digits and one point. Escape
-/// clears and leaves.
-fn field(state: &mut State, m: FieldMsg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+/// clears and leaves. The Result has no field: Escape leaves from it, and nothing else is typed.
+fn field(state: &mut Calculators, m: FieldMsg, cx: &Ctx<'_>) -> FlowFx<Calculators> {
     let tool = state.tool();
+    if state.card() == Card::Result {
+        if matches!(m, FieldMsg::Key(Key::Escape)) {
+            state.left();
+            return Effects::none().out(Out::Leave(Ending::Left));
+        }
+        return Effects::none();
+    }
     let Some(e) = state.entry_mut() else {
         return Effects::none();
     };
@@ -170,10 +322,12 @@ fn field(state: &mut State, m: FieldMsg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let changed = e.text() != before;
     if matches!(last, Last::Escape) {
         state.left();
-        return Effects::none().out(Out::Leave);
+        return Effects::none().out(Out::Leave(Ending::Left));
     }
     // A caret, a shift or a drawn line changes no text: the calculator runs once per change.
     if changed {
+        let typed = !state.text().is_empty();
+        state.set_source(typed.then_some(Source::Typed));
         refresh(state, cx);
     }
     Effects::none()
@@ -204,7 +358,7 @@ fn secret_index(kind: SecretKind) -> u8 {
 
 /// Costs what `check` costs. A code read on Convert an xpub's, Descriptor checksum's or
 /// Miniscript's scanner: its text goes into the field; a secret is named and nothing goes in.
-fn scanned(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn scanned(state: &mut Calculators, text: &SecretText, cx: &Ctx<'_>) -> FlowFx<Calculators> {
     if !state.tool().takes_codes() {
         return Effects::none();
     }
@@ -217,15 +371,11 @@ fn scanned(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> Effects<Msg, O
         TextCheck::Partial => return Effects::none().note(Said::NotUsedHere(17)),
         TextCheck::SeedHex => return Effects::none().note(Said::NotUsedHere(0)),
     }
-    fill(state, text.as_str().trim(), cx)
+    fill(state, text.as_str().trim(), Source::Scanned, cx)
 }
 
-fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn press_of(state: &mut Calculators, press: Press, cx: &Ctx<'_>) -> FlowFx<Calculators> {
     match press {
-        Press::Tool(t) => {
-            state.choose(t);
-            Effects::none()
-        }
         Press::Field(p) => {
             if let Some(e) = state.entry_mut() {
                 let _ = faraday_text_field::update(&mut e.field, FieldMsg::Press(p), cx);
@@ -236,6 +386,7 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             if let Some(e) = state.entry_mut() {
                 let _ = faraday_text_field::update(&mut e.field, FieldMsg::Clear, cx);
             }
+            state.set_source(None);
             refresh(state, cx);
             Effects::none()
         }
@@ -282,16 +433,6 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             state.remove_amount(usize::from(i));
             Effects::none()
         }
-        // The Result card waits for something typed and is never Units'.
-        Press::Card(card) => {
-            if state.tool() != Tool::Units
-                && state.card() != card
-                && (card == Card::Input || !state.text().is_empty())
-            {
-                state.set_card(card);
-            }
-            Effects::none()
-        }
         Press::Scan => {
             if state.tool().takes_codes() {
                 Effects::none().out(Out::Scan(ScanFor::Text))
@@ -306,7 +447,10 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
                 .get(usize::from(n))
                 .map(|k| bare_xpub(k).to_owned());
             match key {
-                Some(key) if state.tool() == Tool::ConvertKey => fill(state, &key, cx),
+                Some(key) if state.tool() == Tool::ConvertKey => {
+                    let from = state.source().map_or(Source::Typed, Source::duplicate);
+                    fill(state, &key, from, cx)
+                }
                 _ => Effects::none(),
             }
         }
@@ -315,7 +459,7 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
 }
 
 /// A held file is asked for; its bytes come back as `Msg::Taken` with this ask's ticket.
-fn take_file(state: &mut State, id: FileId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn take_file(state: &mut Calculators, id: FileId, cx: &Ctx<'_>) -> FlowFx<Calculators> {
     if !state.tool().takes_codes() {
         return Effects::none();
     }
@@ -330,13 +474,13 @@ fn take_file(state: &mut State, id: FileId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     Effects::none().change(
         TakeFile(id),
         (ticket, id, is_key),
-        |(ticket, id, is_key), done| Msg::Taken(ticket, id, is_key, done),
+        |(ticket, id, is_key), done| Msg::Own(Own::Taken(ticket, id, is_key, done)),
     )
 }
 
 /// Costs a parse of the descriptor: the typed descriptor goes to Wallets as a descriptor with its
 /// origins does.
-fn take(state: &mut State, cx: &Ctx<'_>, name: Text, source: Text) -> Effects<Msg, Out> {
+fn take(state: &mut Calculators, cx: &Ctx<'_>, name: Text, source: Text) -> FlowFx<Calculators> {
     if state.tool() != Tool::Descriptor || !state.outcome().is_some_and(|o| o.take) {
         return Effects::none();
     }
@@ -352,6 +496,6 @@ fn take(state: &mut State, cx: &Ctx<'_>, name: Text, source: Text) -> Effects<Ms
         source: WalletSource::Named(source),
     };
     Effects::none().change(add, ticket, |ticket, done| {
-        Msg::Added(ticket, done.map_err(Box::new))
+        Msg::Own(Own::Added(ticket, done.map_err(Box::new)))
     })
 }

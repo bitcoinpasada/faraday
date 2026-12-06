@@ -72,7 +72,7 @@ pub enum Press {
     /// does the page.
     Session(faraday_present::SessionPress),
     /// A press on the calculators page.
-    Calculators(faraday_calculators::Press),
+    Calculators(FlowPress<faraday_calculators::Card, faraday_calculators::Press>),
     /// A press on the lightning page.
     Lightning(faraday_lightning::Press),
     /// A press on the ots check page.
