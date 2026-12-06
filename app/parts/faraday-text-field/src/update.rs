@@ -12,8 +12,12 @@ use crate::state::{Last, State};
 /// What a press on this part sends; its owner's `Press` holds it.
 #[derive(Public, PartialEq)]
 pub enum Press {
-    /// The field's box: typing goes to it. Where the caret goes is `Msg::Placed`.
+    /// The field's box: typing goes to it. Where the caret goes is `Press::At` or `Msg::Placed`.
     Field,
+    /// A press on the field landed between this many characters of the text and the rest: the
+    /// caret goes there, as the runtime found it from the edges the last frame drew
+    /// (`KeyFn::placed`); with Shift held the selection runs from where it was.
+    At(usize),
 }
 
 /// The messages of the text field.
@@ -71,6 +75,11 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
     let now = cx.view.clock.now_ms;
     match msg {
         Msg::Press(Press::Field) => state.caret_at = now,
+        Msg::Press(Press::At(to)) => {
+            state.caret_at = now;
+            place_at(state, to);
+            state.relayout();
+        }
         Msg::Key(key) => {
             state.caret_at = now;
             state.last = key_in(state, key);
@@ -204,6 +213,17 @@ fn splice(state: &mut State, (lo, hi): (usize, usize), insert: Option<char>) -> 
 }
 
 /// A press released at `at`: the caret goes there (`main`'s `field_press`).
+/// Puts the caret `to` characters in, never before the fixed characters; with Shift held the
+/// selection runs from where it was.
+fn place_at(state: &mut State, to: usize) {
+    let n = state.chars();
+    let e = state.edit;
+    let anchor = state.shift.then(|| e.anchor.unwrap_or(e.caret_in(n)));
+    state.edit = Edit::placed(to.min(n), anchor, n).floored(state.floor, n);
+    state.dragged = false;
+    state.last = Last::Moved;
+}
+
 fn place(state: &mut State, from: (i32, i32), at: (i32, i32), double: bool) {
     let n = state.chars();
     let index = |p| lines::index_at(&state.lines, p);

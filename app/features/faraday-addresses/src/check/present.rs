@@ -119,7 +119,8 @@ impl Check {
     fn address_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Of>> {
         let (typed, edit) = crate::drawn::drawn(self);
         let mut blocks = vec![Block::Field(FieldModel {
-            keys: faraday_organisms::KeyFn::root(),
+            keys: faraday_organisms::KeyFn::root()
+                .placed(|p| FlowPress::Own(CheckPress::Field(faraday_text_field::Press::At(p.to)))),
             edit: Some(edit),
             label: Some(Shown::plain(s.address_check_field)),
             text: Shown::secret(typed),

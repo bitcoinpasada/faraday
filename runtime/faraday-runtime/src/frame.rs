@@ -1290,7 +1290,18 @@ impl<R: Root> Runtime<R> {
                     if let Some(to) = to {
                         self.pressed(to);
                     }
+                    // A press on a field whose owner keeps the caret puts it between the two
+                    // characters nearest where it landed, from the edges the last frame drew
+                    // (TEXT-CURSOR): the field's own press first, so typing goes there.
+                    let place = self
+                        .frame
+                        .out
+                        .as_ref()
+                        .and_then(|out| out.place_at(&up, (at.x, at.y)));
                     self.pressed(up);
+                    if let Some(place) = place {
+                        self.pressed(place);
+                    }
                 }
             }
         }

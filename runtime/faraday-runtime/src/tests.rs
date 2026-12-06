@@ -2309,6 +2309,52 @@ fn draw_lines(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     draw_routed(ui, true);
 }
 
+/// A field of "abcde" whose owner keeps the caret (`placed`), or one that keeps none.
+fn draw_field(ui: &mut Ui<'_, Press>, placed: bool) {
+    ui.set_page(PAGE);
+    let keys = faraday_atoms::KeyFn::root();
+    let m = faraday_atoms::field::FieldModel {
+        keys: if placed {
+            keys.placed(|_| Press(false))
+        } else {
+            keys
+        },
+        label: None,
+        text: faraday_atoms::Shown::plain("abcde"),
+        focused: true,
+        error: None,
+        offered: faraday_atoms::Offered::Yes(Press(false)),
+        edit: Some(faraday_atoms::field::FieldEdit::default()),
+    };
+    faraday_atoms::field::draw(&m, ui, (10.0, 10.0, 200.0));
+}
+
+fn draw_placed_field(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_field(ui, true);
+}
+
+fn draw_plain_field(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_field(ui, false);
+}
+
+/// Invariant: A press on a field whose owner keeps the caret sends the field's own press and then the press that puts the caret where it landed; a field whose owner keeps none gets its own press alone.
+/// Regression: The runtime sends a field only its own press, so the caret stays where it was and the next character goes in at the end, not where the person pressed (TEXT-CURSOR).
+/// Owner: runtime
+#[test]
+fn a_press_on_a_field_that_keeps_its_caret_places_it() {
+    use port::event::TouchPhase;
+    let on = port::values::Point { x: 40, y: 38 };
+    for (draw, sent) in [(draw_placed_field as Draw, 2), (draw_plain_field, 1)] {
+        let mut runtime = drawing(draw);
+        at(&mut runtime, 1_000);
+        let _ = presses();
+        touch(&mut runtime, on, TouchPhase::Down);
+        touch(&mut runtime, on, TouchPhase::Up);
+        at(&mut runtime, 1_050);
+        assert_eq!(presses(), sent);
+    }
+}
+
 /// Invariant: Up and Down go to the focused field only where it holds several lines; a one-line field leaves them to the page or the menu, and takes a character.
 /// Regression: The route sent Up and Down to any routed field, so a page with a one-line passphrase or path focused could not be moved by them.
 /// Owner: runtime

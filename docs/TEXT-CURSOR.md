@@ -1,7 +1,7 @@
 # The caret in every text field
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the three products' pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the three products' pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. On next a press places the caret (`KeyFn::placed`, 04 §12.6.7) in Vanity's Characters, a calculator's field, Check an address, Decode's text and Lightning's words; not yet in the other fields, and not by a drag (which scrolls) or a double press.
 
 In every text field of Faraday (the device app, on the stick, the Pi and
 the desktop) the caret goes where the person puts it: Left and Right move

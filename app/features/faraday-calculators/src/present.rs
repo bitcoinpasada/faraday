@@ -292,7 +292,8 @@ impl Calculators {
             None => ("", FieldEdit::default()),
         };
         b.push(Block::Field(FieldModel {
-            keys: faraday_organisms::KeyFn::root(),
+            keys: faraday_organisms::KeyFn::root()
+                .placed(|p| FlowPress::Own(Press::Field(faraday_text_field::Press::At(p.to)))),
             edit: Some(edit),
             label: Some(Shown::plain(field_label(s, tool))),
             text: Shown::secret(text),

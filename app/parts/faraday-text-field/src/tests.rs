@@ -83,6 +83,32 @@ fn the_caret_stays_after_a_fields_fixed_characters() {
     assert_eq!(text(&s), "bc1qw");
 }
 
+/// Invariant: A press placed in a field puts the caret where it landed, so the next character goes in there; never inside the field's fixed characters, past the text's end, or (with Shift held) without selecting from where the caret was.
+/// Regression: A press on a field only gives it the typing and leaves the caret where it was, so a character goes in at the end and not where the person pressed.
+/// Owner: app
+#[test]
+fn a_press_puts_the_caret_where_it_landed() {
+    use crate::Press;
+    let mut s = State::new(Rules::any());
+    send(
+        &mut s,
+        Msg::Fill(faraday_text::secret::SecretText::of("bc1qxyz")),
+    );
+    send(&mut s, Msg::Floor(4));
+    send(&mut s, Msg::Press(Press::At(5)));
+    assert_eq!(s.edit().caret, Some(5));
+    assert_eq!(key(&mut s, Key::Char('w')), Last::Typed);
+    assert_eq!(text(&s), "bc1qxwyz");
+    send(&mut s, Msg::Press(Press::At(1)));
+    assert_eq!(s.edit().caret, Some(4));
+    send(&mut s, Msg::Press(Press::At(40)));
+    assert_eq!(s.edit().caret, None, "the caret at the end");
+    send(&mut s, Msg::Shift(true));
+    send(&mut s, Msg::Press(Press::At(6)));
+    send(&mut s, Msg::Shift(false));
+    assert_eq!(s.edit().selected(8), Some((6, 8)));
+}
+
 /// Invariant: A word field typed in Latin letters takes ASCII letters (as lower case) and the space, at the end and inside the text, and refuses every other character with its reason.
 /// Regression: An accented letter or a digit typed inside a Latin word field is accepted, so a word that is on no list reaches the seed.
 /// Owner: app

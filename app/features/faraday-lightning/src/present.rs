@@ -600,7 +600,8 @@ impl LightningFlow {
             Block::Field(FieldModel {
                 keys: faraday_organisms::KeyFn::new(|t| {
                     FlowPress::Own(LightningPress::WordsKey(t))
-                }),
+                })
+                .placed(words_placed),
                 label: Some(Shown::plain(s.lightning_the_words)),
                 text: Shown::made(Text::of(r.window())),
                 focused: !self.pass_focus(),
@@ -716,4 +717,9 @@ impl ShowFlow for LightningFlow {
             LightningStep::Node => self.node_card(view, s),
         })
     }
+}
+
+/// The press that puts the words field's caret where a press on it landed.
+fn words_placed(p: faraday_organisms::Place) -> FlowPress<LightningStep, LightningPress> {
+    FlowPress::Own(LightningPress::Words(faraday_text_field::Press::At(p.to)))
 }

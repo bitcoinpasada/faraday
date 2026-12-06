@@ -395,6 +395,12 @@ impl<'f, A: Pressed> Ui<'f, A> {
                 lines: f.band.is_some(),
             })
             .collect();
+        let placing = self
+            .fields
+            .iter()
+            .filter(|f| f.keys.places())
+            .cloned()
+            .collect();
         let drawn_focus = match (self.focus_action.clone(), &self.focus_keys) {
             (Some(action), Some(keys)) if keys.routed() => Some(action),
             _ => None,
@@ -422,6 +428,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             laid: self.laid,
             typed,
             keyed,
+            placing,
             drawn_focus,
             focus_at,
             keyboard: self.keyboard,

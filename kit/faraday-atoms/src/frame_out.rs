@@ -42,6 +42,9 @@ pub struct FrameOut<R: Pressed> {
     /// Of those, the ones of the top layer with a route of their own (04 §12.6.7); a line with
     /// no route, or under a sheet, is left out.
     pub keyed: Vec<Keyed<R>>,
+    /// The lines of the fields whose owner keeps the caret, each with the edges it drew its
+    /// characters at: what a press on one turns into a place for the caret (`place_at`).
+    pub placing: Vec<crate::field::FieldAt<R>>,
     /// The press of the routed field of the top layer drawn focused, which typing goes to while
     /// the focus ring is on no field.
     pub drawn_focus: Option<R>,
@@ -167,5 +170,32 @@ impl<R> FocusAt<R> {
         } else {
             0
         }
+    }
+}
+
+impl<R: Pressed> FrameOut<R> {
+    /// The press that puts the caret of the field pressed with `press` where a press at pixel
+    /// `(x, y)` landed: between the two characters nearest it on the line under it, or the
+    /// nearest line, as this frame drew them. `None` where the field's owner keeps no caret.
+    pub fn place_at(&self, press: &R, (x, y): (i32, i32)) -> Option<R> {
+        let line = self
+            .placing
+            .iter()
+            .filter(|f| f.action == *press)
+            .min_by_key(|f| {
+                let rows = match f.band {
+                    Some((top, _)) if y < top => top - y,
+                    Some((_, bottom)) if y >= bottom => y - bottom + 1,
+                    _ => 0,
+                };
+                let (l, r) = (
+                    f.edges.first().copied().unwrap_or(x),
+                    f.edges.last().copied().unwrap_or(x),
+                );
+                (rows, (l - x).max(x - r).max(0))
+            })?;
+        line.keys.place(crate::field::Place {
+            to: line.index_at(x),
+        })
     }
 }

@@ -1237,6 +1237,19 @@ pub fn ink_text_at(
     })
 }
 
+/// Where the ink record drew the line of text `text`: x, y, width and height in pixels.
+pub fn ink_text_rect(
+    ink: Option<&faraday_draw::canvas::Ink>,
+    text: &str,
+) -> Option<(i32, i32, i32, i32)> {
+    ink?.0.iter().find_map(|i| match &i.kind {
+        faraday_draw::canvas::InkKind::Text { text: t, .. } if t.as_str() == text => {
+            Some((i.rect.x, i.rect.y, i.rect.w, i.rect.h))
+        }
+        _ => None,
+    })
+}
+
 /// The lines of text a frame's ink record holds, in drawing order: what a product test reads of
 /// the screen (`Runtime::seen().ink`).
 #[must_use]

@@ -1391,6 +1391,47 @@ fn a_character_typed_on_vanity_reaches_its_field_and_tab_moves_the_ring() {
     assert_ne!(run.last, before);
 }
 
+/// Invariant: A press on Vanity's Characters field puts the caret between the two characters nearest where it landed, so the next character typed goes in there.
+/// Regression: A press on a field only gave it the typing and the caret stayed where it was, so a character went in at the end, not where the person pressed (TEXT-CURSOR).
+/// Owner: app
+#[test]
+fn a_press_on_vanitys_characters_puts_the_caret_where_it_landed() {
+    use faraday_present::FlowPress;
+    use faraday_vanity::Press as P;
+    let mut run = with_the_key_loaded();
+    open_keys_page(&mut run, faraday_kernel::Tool::Vanity);
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::Vanity(FlowPress::Own(P::Key(_))))
+    }));
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::Vanity(FlowPress::Own(P::Dial(_))))
+    }));
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::Vanity(FlowPress::Own(P::Script(2))))
+    }));
+    run.watch_text();
+    for c in ['x', 'y'] {
+        run.input(Input::Key(faraday_port::event::Key::Char(c)));
+    }
+    run.rest();
+    let (x, y, w, h) = faraday_app_test::ink_text_rect(run.runtime.seen().ink, "bc1qxy")
+        .unwrap_or_else(|| panic!("the field draws bc1qxy: {:?}", run.texts()));
+    // Between x and y: five sixths of the way along six characters.
+    let at = faraday_port::values::Point {
+        x: x + w * 5 / 6,
+        y: y + h / 2,
+    };
+    run.fixtures.input(&[Scripted::Touch(at)]);
+    run.settle();
+    run.input(Input::Key(faraday_port::event::Key::Char('z')));
+    run.rest();
+    assert!(
+        run.texts().iter().any(|t| t == "bc1qxzy"),
+        "{:?}",
+        run.texts()
+    );
+}
+
 /// Whether a character typed on the tool's page, found by typing in the Tools catalog's search, changes what it draws.
 fn typing_changes(tool: faraday_kernel::Tool, find: &str) -> bool {
     let mut run = Run::start();

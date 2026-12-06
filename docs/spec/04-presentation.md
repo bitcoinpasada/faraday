@@ -1378,7 +1378,12 @@ names the field's `KeyKind` (text, words, hex, path) and whether the field takes
 (`KeyFn::tab`: a words field whose letters can become one word only; the lists typed on a
 keyboard of their own, the non-Latin ones, have no Tab key and take a whole word by themselves,
 so Tab finishes a word on a Latin list alone). `KeyFn::root()` declares
-no route: a page not yet on it, whose keys still reach `Root::input`.
+no route: a page not yet on it, whose keys still reach `Root::input`. A field whose owner keeps
+its caret (the text-field part) also names the press that places it (`KeyFn::placed`, from a
+`Place`): the frame keeps the edges each such field drew its characters at
+(`FrameOut::placing`), and a press on the field sends the field's own press and then that one,
+with the place between the two characters nearest where it landed, worked out from the last
+frame (`FrameOut::place_at`), never while drawing.
 
 The field typing goes to is in the top layer alone: a sheet, a dialog or the idle warning clears
 the fields under it with its hits (`Ui::clear_hits`), so a covered field takes no key, and the
