@@ -762,3 +762,105 @@ fn the_paperkey_scan_hands_up_every_code_and_reads_none_with_a_stick_in() {
         ))
     );
 }
+
+/// The Qr sheet's foot presses on show, or none while no Qr sheet is.
+fn qr_foot(s: &State, view: &TestView) -> Vec<Press> {
+    view.showing(|v, show| match <Scan as Present>::present(s, v, show) {
+        Model::Qr(q) => q
+            .png
+            .iter()
+            .chain([&q.done])
+            .filter_map(|f| match &f.offered {
+                faraday_organisms::Offered::Yes(p) => Some(p.clone()),
+                _ => None,
+            })
+            .collect(),
+        Model::Closed | Model::Scan(_) => Vec::new(),
+    })
+}
+
+/// Invariant: A wallet's descriptor shown as one static code offers PNG: its press puts `{stem}-descriptor.png` in the Outbox as public, a PNG labelled with the wallet's shape, its keys, the checksum and that it is public, and the Outbox's answer is told; codes in turn, a secret and a value with no picture's words offer no PNG, and a press with none on offer writes nothing.
+/// Regression: PNG is offered on a secret or on codes in turn (where `main` offered it only for one code of public content), the picture goes out under a hold or a wrong name, or a press writes a file the sheet did not offer.
+/// Owner: app
+#[test]
+fn a_wallets_one_code_is_kept_as_a_labelled_png() {
+    use faraday_kernel::session::{self, Change};
+    use faraday_kernel::shared::{AnyChange, Done};
+    let kit = faraday_testkit::kits()
+        .into_iter()
+        .find(|k| k.id == "spending")
+        .expect("the test wallet");
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_loaded_wallet(kit);
+    let cx = view.ctx();
+    let w = &cx.view.session.wallets()[0];
+    let text = w.policy.to_descriptor_checksummed();
+    let mut s = started(&view);
+    let show = crate::QrShow::public(faraday_kernel::CodeOf::Descriptor(w.id), text.clone());
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(show), &cx);
+    assert_eq!(s.qr().map(crate::QrView::count), Some(1));
+    assert!(qr_foot(&s, &view) == vec![Press::QrPng, Press::QrDone]);
+    // The picture's words: the shape with its network off Mainnet, the key, the checksum, public.
+    let p = crate::words::descriptor_picture(w, &faraday_strings::EN);
+    assert_eq!(p.name.as_str(), "spending-descriptor.png");
+    assert_eq!(p.title.as_str(), "Spending · wallet descriptor");
+    let lines: Vec<&str> = p.lines.iter().map(|l| l.as_str()).collect();
+    assert_eq!(lines[0], "Single key · native SegWit");
+    assert_eq!(
+        lines[1],
+        format!(
+            "Key {}",
+            faraday_organisms::fp_text(w.policy.keys()[0].fingerprint().expect("its key's").0)
+                .as_str()
+        )
+    );
+    assert_eq!(
+        lines[2],
+        format!("Descriptor checksum {}", w.policy.checksum())
+    );
+    assert_eq!(lines[3], "Public: watch only, spends nothing");
+    let mut fx = seen(<Scan as Feature>::update(
+        &mut s,
+        Msg::Press(Press::QrPng),
+        &cx,
+    ));
+    assert_eq!(fx.changes.len(), 1);
+    let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let AnyChange::Session(Change::PutOutbox(put)) = any else {
+        panic!("a write to the Outbox");
+    };
+    assert_eq!(put.name.as_str(), "spending-descriptor.png");
+    assert!(put.secret.is_none());
+    assert!(put.bytes.expose().starts_with(b"\x89PNG"));
+    let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(
+        faraday_kernel::FileId::minted(0),
+    ))));
+    let fx = seen(<Scan as Feature>::update(&mut s, msg, &cx));
+    assert_eq!(fx.notes.len(), 1);
+    // Codes in turn offer no PNG, and the press writes nothing.
+    let long = crate::QrShow::public(faraday_kernel::CodeOf::Descriptor(w.id), long_text());
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(long), &cx);
+    assert!(s.qr().is_some_and(|q| q.count() > 1));
+    assert!(qr_foot(&s, &view) == vec![Press::QrDone]);
+    let fx = seen(<Scan as Feature>::update(
+        &mut s,
+        Msg::Press(Press::QrPng),
+        &cx,
+    ));
+    assert!(fx.changes.is_empty());
+    // A secret, and a code whose opener gave no picture's words, offer none.
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", text.clone(), true)), &cx);
+    assert!(qr_foot(&s, &view) == vec![Press::QrDone]);
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Spending", text, false)), &cx);
+    assert!(qr_foot(&s, &view) == vec![Press::QrDone]);
+    // Off Mainnet the shape names the network.
+    let kit = faraday_testkit::kits()
+        .into_iter()
+        .find(|k| k.id == "spending")
+        .expect("the test wallet");
+    let view = TestView::device_on(faraday_bip::keys::Network::Testnet).with_loaded_wallet(kit);
+    let cx = view.ctx();
+    let p = crate::words::descriptor_picture(&cx.view.session.wallets()[0], &faraday_strings::EN);
+    assert_eq!(p.lines[0].as_str(), "Single key · native SegWit · testnet");
+}

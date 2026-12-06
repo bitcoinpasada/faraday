@@ -1,5 +1,6 @@
 use faraday_kernel::{CodeOf, Facts, Line, Refused, ScanFor, Show, View, Worded};
 use faraday_organisms::{Offered, Style};
+use faraday_port::values::Medium;
 use faraday_present::{Present, offer};
 use faraday_qr::send::Format;
 use faraday_scan_part::{Card, Way};
@@ -144,6 +145,19 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
         code: q.code(at),
         whole: q.whole(),
         rows,
+        // One static code of public content is kept as a picture with its label (`main`'s
+        // `offers_png`): "PNG for the stick".
+        png: q.offers_png(view).then(|| Foot {
+            label: Text::fill(
+                EN.qr_png,
+                &[match view.facts.medium {
+                    Medium::SdCard => EN.medium_for_the_card_or_stick_inline,
+                    Medium::Stick | Medium::Desktop => EN.medium_for_the_stick_inline,
+                }],
+            ),
+            style: Style::Outlined,
+            offered: Offered::Yes(Press::QrPng),
+        }),
         done: Foot {
             label: Text::of(EN.qr_done),
             style: Style::Filled,
@@ -243,6 +257,14 @@ impl Worded for Said {
                 Line::Filled(Text::fill(EN.open_qr_cannot_make, &[why]))
             }
             Said::NothingToPaste => Line::Filled(Text::of(EN.pasted_nothing)),
+            Said::Waits(name, card) => {
+                let on = if *card {
+                    EN.medium_for_the_card_or_stick_inline
+                } else {
+                    EN.medium_for_the_stick_inline
+                };
+                Line::Filled(Text::fill(EN.toast_out_waits, &[name, on]))
+            }
         }
     }
 }

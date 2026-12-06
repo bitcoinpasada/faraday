@@ -34,6 +34,8 @@ pub struct QrSheet<'s> {
     pub(crate) whole: Option<&'s Text>,
     /// Format, part size and speed, each a row, none where there is no choice.
     pub(crate) rows: Vec<Vec<Chip>>,
+    /// PNG, beside Done, where the code is kept as a picture.
+    pub(crate) png: Option<Foot>,
     pub(crate) done: Foot,
 }
 

@@ -2201,6 +2201,7 @@ name = "faraday-scan"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-bip",
  "faraday-codec",
  "faraday-kernel",
  "faraday-organisms",
@@ -2210,6 +2211,7 @@ dependencies = [
  "faraday-scan-part",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
 ]
 

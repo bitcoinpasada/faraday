@@ -3,8 +3,11 @@
 //! `docs/QR.md`). What to show is the opener's: it holds the wallet, key or file, and hands it
 //! over as a `QrShow`; the refusals of what it may show stay with it.
 
-use faraday_kernel::{CodeOf, Ctx};
+use faraday_kernel::session::WalletView;
+use faraday_kernel::{CodeOf, Ctx, View};
+use faraday_port::bytes::Bytes;
 use faraday_qr::send::{self, Error, Format, Made, PARTS, SPEEDS, Source};
+use faraday_strings::EN;
 use faraday_text::Text;
 
 /// The sheet's title: words its opener made, or what a public value's code holds, which the
@@ -201,6 +204,39 @@ impl QrView {
     /// The code at this place, if there is one.
     pub fn code(&self, i: usize) -> Option<&faraday_codec::qr::QrMatrix> {
         self.frames.get(i)
+    }
+
+    /// Whether the view's code is kept as a picture (`main`'s `offers_png`): one static code of
+    /// public content whose opener gives the picture's words; today the descriptor of a wallet
+    /// the session holds (not a silent payments wallet's, whose descriptor is its address). A
+    /// lookup.
+    pub fn offers_png(&self, view: &View<'_>) -> bool {
+        self.wallet(view).is_some()
+    }
+
+    /// The wallet whose descriptor the view's one public code is, where it offers a picture.
+    fn wallet<'v>(&self, view: &'v View<'_>) -> Option<&'v WalletView> {
+        if self.show.secret || self.frames.len() != 1 {
+            return None;
+        }
+        match self.show.title {
+            Title::Of(CodeOf::Descriptor(id)) => view
+                .session
+                .wallet(id)
+                .filter(|w| w.policy.silent().is_none()),
+            Title::Of(CodeOf::Address | CodeOf::PublicKey | CodeOf::ExtendedKey)
+            | Title::Made(_) => None,
+        }
+    }
+
+    /// Costs what `labelled_png` costs. The code on show as a labelled picture, its file's name
+    /// and bytes, where the view offers one ([`QrView::offers_png`]).
+    pub fn png(&self, cx: &Ctx<'_>) -> Option<(Text, Bytes)> {
+        let p = crate::words::descriptor_picture(self.wallet(&cx.view)?, &EN);
+        let code = self.frames.first()?;
+        let lines: Vec<&str> = p.lines.iter().map(Text::as_str).collect();
+        let bytes = faraday_organisms::labelled_png(cx.compute, code, &p.title, &lines);
+        Some((p.name, bytes))
     }
 }
 

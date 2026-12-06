@@ -153,18 +153,23 @@ fn qr_sheet(s: &QrSheet<'_>, ui: &mut Ui<'_, Press>) {
                 .collect(),
         ));
     }
-    let done = ButtonModel {
-        label: Shown::plain(&s.done.label),
-        style: s.done.style,
-        offered: s.done.offered.clone(),
-        chosen: false,
-        icon: None,
-    };
+    let foot = s
+        .png
+        .iter()
+        .chain([&s.done])
+        .map(|f| ButtonModel {
+            label: Shown::plain(&f.label),
+            style: f.style,
+            offered: f.offered.clone(),
+            chosen: false,
+            icon: None,
+        })
+        .collect();
     let dialog = DialogModel {
         sheet: SheetModel {
             head: None,
             body: Content(blocks),
-            foot: ButtonsModel::row(vec![done]),
+            foot: ButtonsModel::row(foot),
             beside: Some(Press::QrDone),
             close: Close::Press(Press::QrDone),
             scroll: QR_SCROLL,

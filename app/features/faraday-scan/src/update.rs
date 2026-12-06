@@ -1,8 +1,10 @@
+use faraday_kernel::session::{Consent, PutOutbox};
 use faraday_kernel::settings::{Choice, Set};
 use faraday_kernel::{Carried, Ctx, Effects, Facts, Feature, Notice, Public, ScanFor, View};
 use faraday_port::ask::Clipboard;
 use faraday_port::bytes::Bytes;
 use faraday_scan_part::{Around, Fed, asked, loads_a_key};
+use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
 use crate::qr::Fault;
@@ -55,6 +57,19 @@ fn qr_pressed(state: &mut State, press: &Press, cx: &Ctx<'_>) -> Option<Effects<
             state.qr = None;
             Effects::none()
         }
+        // Public content, so the file goes out with no hold (`docs/QR.md` §7.1).
+        Press::QrPng => match state.qr.as_ref().and_then(|q| q.png(cx)) {
+            Some((name, bytes)) => Effects::none().change(
+                PutOutbox {
+                    name: name.clone(),
+                    bytes,
+                    secret: Consent::none(),
+                },
+                name,
+                |name, done| Msg::Written(name, done.is_ok()),
+            ),
+            None => Effects::none(),
+        },
         Press::Eye | Press::Go(_) | Press::Again | Press::Cancel | Press::Paste => return None,
     })
 }
@@ -74,7 +89,8 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         | Press::QrFormat(_)
         | Press::QrPart(_)
         | Press::QrSpeed(_)
-        | Press::QrDone => None,
+        | Press::QrDone
+        | Press::QrPng => None,
     };
     if press == Press::Paste {
         return paste(state, cx);
@@ -107,6 +123,9 @@ pub enum Said {
     /// The clipboard held nothing: said for the note's own time, then gone (`main`'s
     /// `NOTE_FLASH_MS`).
     NothingToPaste,
+    /// The code's picture, by its file's name, waits in the Outbox for the stick, or for the card
+    /// or stick where the medium is an SD card.
+    Waits(Text, bool),
 }
 
 /// Why a message is refused before `update` sees it.
@@ -174,6 +193,12 @@ impl Feature for Scan {
                 Err(e) => Effects::none().note(Said::Cannot(e.into())),
             },
             Msg::Saved => Effects::none(),
+            // The picture waits for the stick; a put the Outbox refused has no words yet.
+            Msg::Written(name, true) => Effects::none().note(Said::Waits(
+                name,
+                cx.view.facts.medium == faraday_port::values::Medium::SdCard,
+            )),
+            Msg::Written(_, false) => Effects::none(),
             Msg::Press(press) => pressed(state, press, cx),
             Msg::Pasted(ticket, answer) => {
                 // A late answer, or one of a scan that has ended, is dropped.
@@ -217,7 +242,8 @@ impl Feature for Scan {
             | Press::QrFormat(_)
             | Press::QrPart(_)
             | Press::QrSpeed(_)
-            | Press::QrDone => None,
+            | Press::QrDone
+            | Press::QrPng => None,
         }
     }
 }

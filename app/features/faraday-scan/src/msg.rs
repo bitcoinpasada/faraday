@@ -5,6 +5,7 @@ use faraday_present::Pressed;
 use faraday_scan_part::{Gone, Kind};
 
 use crate::QrShow;
+use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
 #[derive(Message)]
@@ -17,6 +18,8 @@ pub enum Msg {
     Show(QrShow),
     /// The pace chosen on the Qr sheet is kept in the settings.
     Saved,
+    /// The Outbox's answer to the code's picture put there under this name: taken or not.
+    Written(Text, bool),
     /// A parent asks for a scan of this kind: the camera comes on.
     Ask(ScanFor),
     /// The text the camera's decoder read: it goes to the parent, and the camera goes off.
@@ -94,6 +97,8 @@ pub enum Press {
     QrSpeed(usize),
     /// The QR view is put away.
     QrDone,
+    /// The code on show is kept as a labelled picture in the Outbox.
+    QrPng,
     /// Paste: the clipboard's text is read as a code (where the shell has a clipboard).
     Paste,
 }
