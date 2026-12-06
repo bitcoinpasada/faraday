@@ -44,6 +44,9 @@ pub struct Work {
     /// choices says them: kept in step by `refresh`, so that drawing only reads.
     pub(crate) wallet_name: Option<Text>,
     pub(crate) held_here: usize,
+    /// The keys taking part that this session holds, in the inspection's order: the Sign card
+    /// names those still to sign (`main`'s `mine`).
+    pub(crate) held_keys: Vec<Fingerprint>,
     pub(crate) steps: Vec<Step>,
     pub(crate) needed: usize,
     pub(crate) complete: bool,
@@ -83,6 +86,7 @@ impl Work {
             wallet: None,
             wallet_name: None,
             held_here: 0,
+            held_keys: Vec::new(),
             steps: Vec::new(),
             needed: 1,
             complete: false,

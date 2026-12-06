@@ -109,8 +109,10 @@ fn nothing_is_signed_while_review_is_owed() {
 #[test]
 fn sign_goes_on_after_a_collect_that_added_only_signatures() {
     let (unsigned_bytes, cosigned) = spend().expect("the Savings spend");
+    // The cosigner's copy is signed by test key 2: the key held here is another of Savings', which
+    // still signs after it.
     let tv = TestView::demo()
-        .with_key(test_seeds()[1])
+        .with_key(test_seeds()[0])
         .with_loaded_wallet(kits()[0].clone());
     let mut s = reviewed(&tv, unsigned_bytes);
     let before = s.open().expect("opened").work.spend.psbt.clone();
@@ -252,7 +254,7 @@ fn a_refusal_ends_a_round_that_is_spent() {
     assert!(!held);
 }
 
-/// Invariant: A signed answer moves the spend on from Sign and shows the key that signed as signed here.
+/// Invariant: A signed answer moves the spend on from Sign, and the Sign card names the key that signed as signed with it.
 /// Regression: The signing is applied but the spend still reads "not signed", or the keys of the answer are not the ones shown.
 /// Owner: app
 #[test]
@@ -295,10 +297,8 @@ fn a_signed_answer_shows_its_keys_as_signed_here() {
     // A key has signed: Back does not reach Review again, and the key does not sign twice.
     assert!(StepFlow::back_stop(&s).is_some());
     assert!(StepFlow::open(&mut s, Step::Sign));
-    let said = Text::fill(EN.step_summary_signed_keys, &[&fp.to_string()]);
-    assert!(
-        drawn_lines(&s, &tv).contains(&("fact", format!("{}: {}", EN.app_sign, said.as_str())))
-    );
+    let said = Text::fill(EN.step_signed_keys, &[&fp.to_string()]);
+    assert!(drawn_lines(&s, &tv).contains(&("good", said.as_str().to_string())));
 }
 
 /// How many files a press or answer asked the Outbox to take.
@@ -660,4 +660,44 @@ fn review_is_reopened_by_a_key_that_joins_after_it() {
     assert!(o.work.reviewed.is_none());
     assert!(!o.work.done[Step::Transaction.index()]);
     assert!(o.work.review_owed().is_some());
+}
+
+/// The labels of the buttons the card draws.
+fn button_labels(s: &Spend, tv: &TestView) -> Vec<String> {
+    tv.showing(|view, show| {
+        let mut out = Vec::new();
+        for block in ShowFlow::card(s, view, show).0 {
+            if let Block::Buttons(list) = block {
+                out.extend(list.into_iter().map(|b| b.label.as_str().to_string()));
+            }
+        }
+        out
+    })
+}
+
+/// Invariant: The Sign card names the session's keys that sign this spend on its button ("Sign with" and their fingerprints); with none of them, it says no key in this session signs it and draws no Sign button.
+/// Regression: The button read "Sign here" whatever the keys, so a person with the wrong seed loaded pressed it and learned only from a refusal that nothing here signs.
+/// Owner: app
+#[test]
+fn the_sign_card_names_the_keys_that_sign_here_or_says_none_does() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[1])
+        .with_loaded_wallet(kits()[0].clone());
+    let fp = tv.ctx().view.session.keys().key_refs(tv.ctx().compute)[0].fingerprint;
+    let (unsigned_bytes, _) = spend().expect("the Savings spend");
+    let s = reviewed(&tv, unsigned_bytes.clone());
+    let with = Text::fill(EN.step_sign_with_keys, &[&fp.to_string()]);
+    assert!(button_labels(&s, &tv).contains(&with.as_str().to_string()));
+    let none = TestView::demo().with_loaded_wallet(kits()[0].clone());
+    let s = reviewed(&none, unsigned_bytes);
+    assert!(
+        drawn_lines(&s, &none).contains(&("plain", EN.step_no_signing_key.to_string())),
+        "no key here: the card says so"
+    );
+    assert!(
+        !button_labels(&s, &none)
+            .iter()
+            .any(|l| l.starts_with("Sign")),
+        "and draws no Sign button"
+    );
 }

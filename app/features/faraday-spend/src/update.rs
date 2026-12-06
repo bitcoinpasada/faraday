@@ -350,13 +350,15 @@ impl Spend {
             .wallet
             .and_then(|w| held.wallets().get(w))
             .map(|w| w.name.clone());
-        o.work.held_here = o
+        o.work.held_keys = o
             .work
             .inspection
             .participating_keys
             .iter()
-            .filter(|fp| held.holds(**fp))
-            .count();
+            .copied()
+            .filter(|fp| held.holds(*fp))
+            .collect();
+        o.work.held_here = o.work.held_keys.len();
     }
 
     /// Opens `bytes` as a spend: a file that is no PSBT, or a silent payment's, is refused with

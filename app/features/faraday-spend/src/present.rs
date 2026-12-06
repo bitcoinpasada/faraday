@@ -1,5 +1,7 @@
+use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
+use faraday_organisms::fp_text;
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, Role,
     RowModel, Shown, Style,
@@ -152,6 +154,46 @@ impl Spend {
             None => Offered::Yes(FlowPress::Own(press)),
             Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
         }
+    }
+
+    /// The Sign card, as `main`'s `step_sign`: the keys that signed here, or the keys of this
+    /// session still to sign on its button, or why none signs here.
+    fn sign_blocks<'s>(&self, s: &'static Strings, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
+        let names = |fps: &[Fingerprint]| {
+            let fps: Vec<Text> = fps.iter().map(|f| fp_text(f.0)).collect();
+            Text::joined(&fps, ", ")
+        };
+        if !w.spend.signed_here.is_empty() {
+            return vec![Block::Good(CautionModel {
+                text: Shown::made(Text::fill(
+                    s.step_signed_keys,
+                    &[&names(&w.spend.signed_here)],
+                )),
+                size: CautionSize::Body,
+            })];
+        }
+        let mine: Vec<Fingerprint> = w
+            .held_keys
+            .iter()
+            .copied()
+            .filter(|fp| w.to_sign.contains(fp))
+            .collect();
+        if mine.is_empty() {
+            // A key of this session whose partial signature is in the file is not "no key": it
+            // signed, and is not signed again.
+            let line = if w.held_keys.iter().any(|fp| w.in_file.contains(fp)) {
+                s.step_in_file_unconfirmed
+            } else {
+                s.step_no_signing_key
+            };
+            return vec![Block::Heading(Shown::plain(line))];
+        }
+        vec![Block::Buttons(vec![self.button(
+            view,
+            Shown::made(Text::fill(s.step_sign_with_keys, &[&names(&mine)])),
+            Style::Filled,
+            Press::SignHere,
+        )])]
     }
 
     fn button<'s>(
@@ -577,15 +619,7 @@ impl ShowFlow for Spend {
             Step::Signers => {
                 blocks.push(Self::fact(s.app_signers, summary(s, w, Step::Signers)));
             }
-            Step::Sign => {
-                blocks.push(Self::fact(s.app_sign, summary(s, w, Step::Sign)));
-                blocks.push(Block::Buttons(vec![self.button(
-                    view,
-                    Shown::plain(s.spend_status_sign_here),
-                    Style::Filled,
-                    Press::SignHere,
-                )]));
-            }
+            Step::Sign => blocks.extend(self.sign_blocks(s, view, w)),
             Step::Collect => {
                 blocks.push(Self::fact(
                     s.spend_panel_signatures,
