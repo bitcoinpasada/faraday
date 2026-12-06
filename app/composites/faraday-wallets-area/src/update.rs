@@ -521,6 +521,11 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         W::RestoreWallet if built::RESTORE => Route::Up(Out::Open(Page::Restore)),
         W::SpendBackup if built::SPEND_BACKUP => Route::Up(Out::Open(Page::SpendBackup)),
         W::CreateWallet | W::RestoreWallet | W::SpendBackup => Route::Drop,
+        // Make a wallet from this key: Create begins on the key and opens its page.
+        W::CreateFromKey(fp) if built::CREATE => Route::To(Msg::Create(
+            faraday_kernel::FlowMsg::Own(faraday_create::Own::FromKey(fp)),
+        )),
+        W::CreateFromKey(_) => Route::Drop,
         // The keys area's ways in: the parent opens them.
         W::AddKey if Tool::AddKey.wired() => Route::Up(Out::Go(Tool::AddKey)),
         W::NewKey if Tool::NewKey.wired() => Route::Up(Out::Go(Tool::NewKey)),

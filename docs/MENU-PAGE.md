@@ -368,7 +368,10 @@ template's), what the page puts above the search row, the row full width
   existing wallet, Spend from a backup, Add a key, Make a new key), its
   wallets as a section ordered ready first, each saying whether it does not
   match, another key can spend, it can spend, n of m here, or watch only,
-  and on the small panel the keys in no wallet, each with From this key. On
+  and on the small panel, which has no session pane, the keys in no wallet
+  under "Keys with no wallet", each with "Make a wallet from this key",
+  which opens Make a new wallet on Keys for a single key's native SegWit
+  wallet with that key in its slot (`faraday-create`, `Own::FromKey`). On
   the wide layout it is the pair, never stacked: the session pane in
   Wallets' mode at the left, and a tile of the wallets only at the flow
   pair's place, headed "Wallets", its wallets with a chevron each and the

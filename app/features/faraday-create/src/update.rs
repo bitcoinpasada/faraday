@@ -513,6 +513,10 @@ impl StepFlow for MakeWallet {
                 self.begin_from(id, cx);
                 FlowFx::<MakeWallet>::none()
             }
+            Own::FromKey(fp) => {
+                self.begin_from_key(fp, cx);
+                FlowFx::<MakeWallet>::none().out(Out::Open)
+            }
             Own::MoveFrom(id) => {
                 AtLock::at_lock(self);
                 self.draft.moving = Some(id);
@@ -625,6 +629,12 @@ impl StepFlow for MakeWallet {
                 .session
                 .wallet(*id)
                 .and_then(|w| NewKind::of(&w.policy))
+                .is_none()
+                .then_some(Refusal::NotOffered),
+            Own::FromKey(fp) => view
+                .session
+                .keys()
+                .position(*fp)
                 .is_none()
                 .then_some(Refusal::NotOffered),
             Own::MoveFrom(_)

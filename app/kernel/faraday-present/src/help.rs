@@ -208,3 +208,12 @@ pub fn window_by(view: &View<'_>) -> f32 {
     let settings = view.settings;
     f32::from(settings.scale_pct) / 100.0 * text_size(settings.appearance.text).factor()
 }
+
+/// Whether the display is the small panel, the Pi's: a compact window that is short, which gets
+/// the Pi's menu (`main`'s `Nav::Menu`, 04 V10), as the frame lays it out.
+pub fn small_panel(view: &View<'_>) -> bool {
+    let d = &view.facts.display;
+    let by = window_by(view);
+    faraday_templates::screen::nav_of(d.width, d.height, d.dpi, by)
+        == faraday_templates::screen::Nav::Menu
+}

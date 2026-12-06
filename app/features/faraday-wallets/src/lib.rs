@@ -9,6 +9,7 @@
 mod card;
 mod chart;
 mod keycheck;
+mod loose;
 mod model;
 mod msg;
 mod page;

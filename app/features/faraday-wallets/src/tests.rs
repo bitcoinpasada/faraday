@@ -910,6 +910,78 @@ fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
     }
 }
 
+/// Invariant: On the small panel, Wallets start lists the keys no held wallet uses under Keys with no wallet, each offering Make a wallet from this key, whose press asks the parent for Create on that key; a wider window, which has the session pane, draws no such list, and a key not held is refused.
+/// Regression: The small panel, which has no session pane, gives no way to make a wallet from a key just added; or the list is drawn twice beside the pane; or a press for a key since forgotten opens Create.
+/// Owner: app
+#[test]
+fn the_small_panel_lists_keys_with_no_wallet_and_each_makes_one() {
+    use faraday_templates::menu_page::Body;
+    let built = crate::Ways {
+        create: true,
+        ..crate::Ways::default()
+    };
+    let small = demo_with(&[0]).with_display(500, 400).with_dpi(160);
+    let fp = seed_fp(&small, 0);
+    let state = State::new();
+    faraday_app_test::with_show(|show| {
+        let model = crate::page(
+            &state,
+            crate::Page::WalletsStart,
+            built,
+            &small.ctx().view,
+            show,
+        );
+        let listed = model
+            .page
+            .sections()
+            .iter()
+            .find(|sec| {
+                sec.label.as_ref().map(|l| l.as_str().to_owned())
+                    == Some(show.strings().inbox_loose_keys.to_owned())
+            })
+            .expect("the keys with no wallet");
+        let Body::Tiles(faces) = &listed.body else {
+            panic!("the keys are tiles");
+        };
+        assert_eq!(faces.len(), 1);
+        assert!(matches!(
+            &faces[0].offered,
+            faraday_organisms::Offered::Yes(Press::FromKey(f)) if *f == fp
+        ));
+    });
+    let wide = demo_with(&[0]).with_display(1280, 800).with_dpi(160);
+    faraday_app_test::with_show(|show| {
+        let model = crate::page(
+            &state,
+            crate::Page::WalletsStart,
+            built,
+            &wide.ctx().view,
+            show,
+        );
+        assert!(model.page.sections().iter().all(|sec| {
+            sec.label.as_ref().map(|l| l.as_str().to_owned())
+                != Some(show.strings().inbox_loose_keys.to_owned())
+        }));
+    });
+    let mut state = State::new();
+    let outs = seen(Wallets::update(
+        &mut state,
+        Msg::Press(Press::FromKey(fp)),
+        &small.ctx(),
+    ))
+    .outs;
+    assert!(matches!(outs.as_slice(), [Out::CreateFromKey(f)] if *f == fp));
+    let other = seed_fp(&demo_with(&[1]), 0);
+    assert!(matches!(
+        <Wallets as faraday_kernel::Feature>::refuses(
+            &state,
+            &Msg::Press(Press::FromKey(other)),
+            &small.ctx().view
+        ),
+        Some(crate::Refusal::KeyGone)
+    ));
+}
+
 /// Invariant: Wallets start offers the five ways in, Add a key and Make a new key among them, and its pair's tile is headed Wallets and lists the wallets held alone, with the four neutral ways in (no Make a new key) at its foot.
 /// Regression: The keys' ways in left off Wallets start, or the tile's ways listed among the wallets where they scroll away with them.
 /// Owner: app

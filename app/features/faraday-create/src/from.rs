@@ -100,6 +100,28 @@ impl MakeWallet {
         self.at = Step::Keys;
     }
 
+    /// Make a wallet from this key (`main`'s `KeyWallet`): a single key's native SegWit wallet with
+    /// the held key `fp` in its slot, at the lowest account that kind does not use over that key,
+    /// opened on Keys, the first card that needs something. Back to Kind and another kind keeps
+    /// the key in the first slot.
+    pub(crate) fn begin_from_key(&mut self, fp: Fingerprint, cx: &Ctx<'_>) {
+        let kind = NewKind::NativeSegwit;
+        let account = free_account(kind, &[fp], cx.view.session.wallets());
+        faraday_kernel::AtLock::at_lock(self);
+        self.draft = Draft {
+            kind,
+            unchosen: false,
+            backup: Some(faraday_forms::Form::Words),
+            m: 1,
+            n: 1,
+            slots: vec![Source::Here(fp)],
+            account,
+            ..Draft::new()
+        };
+        self.draft.refresh_from();
+        self.at = Step::Keys;
+    }
+
     /// The account a slot left for a cosigner needs its xpub at, when the creation was started
     /// from a wallet that has the cosigner's key at another account or script type.
     #[must_use]

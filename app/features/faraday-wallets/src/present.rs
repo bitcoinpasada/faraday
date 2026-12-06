@@ -30,6 +30,7 @@ impl Worded for Refusal {
             Refusal::Gone => Line::Fixed(show.strings().wallets_no_wallet_loaded),
             Refusal::Checking => Line::Fixed(show.strings().wallets_checking_passphrase),
             Refusal::NotInWallet => Line::Fixed(show.strings().wallets_tick_not_in_wallet),
+            Refusal::KeyGone => Line::Fixed(show.strings().wallet_key_that_key),
         }
     }
 }
@@ -130,6 +131,26 @@ fn wallets<'s>(state: &State, view: &View<'s>, s: &Strings) -> Vec<Face<'s, Pres
         });
     }
     faces
+}
+
+/// The small panel's keys in no wallet, each with Make a wallet from this key (`main`'s
+/// `loose_card`, `docs/MENU-PAGE.md` §8): its name, or its fingerprint where it has none.
+fn loose<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> Vec<Face<'s, Press>> {
+    crate::loose::loose_keys(view)
+        .into_iter()
+        .map(|k| Face {
+            mark: Mark::Beside(Icon::Keys.into()),
+            name: Shown::made(if k.label.is_empty() {
+                faraday_organisms::fp_text(k.fingerprint.0)
+            } else {
+                k.label.clone()
+            }),
+            line: Shown::plain(s.app_wallet_from_key),
+            warn: false,
+            tags: Vec::new(),
+            offered: gate(state, view, Press::FromKey(k.fingerprint)),
+        })
+        .collect()
 }
 
 /// The offered press: the one gate decides (04 V11).
@@ -251,6 +272,20 @@ pub fn page<'s>(
                     sections.push(Section {
                         label: Some(Shown::plain(s.start_your_wallets)),
                         body: Body::Tiles(held),
+                    });
+                }
+                // On the small panel, which has no session pane beside the page, the keys in no
+                // wallet follow the wallets, where Make a new wallet is built.
+                let small = built.create && faraday_present::small_panel(view);
+                let keys = if small {
+                    loose(state, view, s)
+                } else {
+                    Vec::new()
+                };
+                if !keys.is_empty() {
+                    sections.push(Section {
+                        label: Some(Shown::plain(s.inbox_loose_keys)),
+                        body: Body::Tiles(keys),
                     });
                 }
                 sections.push(Section {

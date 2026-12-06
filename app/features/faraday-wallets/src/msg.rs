@@ -1,3 +1,4 @@
+use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::{Gate, Message, ScanFor, WalletId};
 use faraday_port::event::Key;
@@ -70,6 +71,8 @@ pub enum Out {
     AddKey,
     /// Make a new key: the keys area's way in.
     NewKey,
+    /// Make a new wallet from a key held that no wallet held uses.
+    CreateFromKey(Fingerprint),
 }
 
 /// What a press on this feature's page sends.
@@ -92,6 +95,9 @@ pub enum Press {
     AddKey,
     /// Make a new key.
     NewKey,
+    /// Make a new wallet from this key, one held that no wallet held uses (the small panel's
+    /// keys in no wallet, `docs/MENU-PAGE.md` §8).
+    FromKey(Fingerprint),
     /// The person's tick of key `key` of a wallet's keys, as compared with its own device. The
     /// wallet is named by its id and the key by its place in that wallet's own keys.
     Tick {

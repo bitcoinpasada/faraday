@@ -836,6 +836,36 @@ fn a_wallet_made_from_a_held_one_takes_the_next_free_account() {
     assert_eq!(f.draft.filled(), 2);
 }
 
+/// Invariant: Make a wallet from this key opens the flow's page on Keys for a single key's native SegWit wallet, the held key in its slot at the lowest account that kind over that key has no wallet at; back on Kind, picking multisig keeps the key in the first slot; a key the session does not hold is refused.
+/// Regression: The press opens an empty creation, so the person picks their key again; or the new wallet lands at the account a held wallet uses; or a key since forgotten still begins a wallet.
+/// Owner: app
+#[test]
+fn a_wallet_made_from_a_held_key_opens_on_keys_with_the_key_in_its_slot() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let held = s.wallet(7, NewKind::NativeSegwit, &[0], 1, 0);
+    let s = s.with_wallets(vec![held]);
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    let gone = Session::of(&[2]).fp(0);
+    assert!(matches!(
+        StepFlow::refuses(&f, &Own::FromKey(gone), &c.view),
+        Some(Refusal::NotOffered)
+    ));
+    let fx = seen(StepFlow::own(&mut f, Own::FromKey(s.fp(0)), &c));
+    assert!(matches!(fx.outs.as_slice(), [Out::Open]));
+    assert_eq!(f.at, Step::Keys);
+    assert_eq!(f.draft.kind, NewKind::NativeSegwit);
+    assert!(!f.draft.unchosen);
+    assert_eq!(f.draft.account, 1);
+    assert!(f.draft.slots == vec![crate::Source::Here(s.fp(0))]);
+    assert_eq!(f.draft.filled(), 1);
+    let _ = StepFlow::back(&mut f);
+    let _ = StepFlow::back(&mut f);
+    assert_eq!(f.at, Step::Kind);
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    assert!(f.draft.slots[0] == crate::Source::Here(s.fp(0)));
+}
+
 /// Invariant: A cosigner's key of a network the session is not on is not put in a slot: the flow names its keys kept nowhere as its own to carry in `Follow`, and on `Moves` the slot stays empty, no refusal shows, and the next lock carries the draft, the step, the slot and the key; a lock with no `Moves` carries nothing.
 /// Regression: The key is kept in a slot of a session that has since moved to another network, so the wallet made of it is refused or made on the wrong network; or the move drops the person's draft and the key they scanned (rule A36), or a plain lock carries a draft across.
 /// Owner: app

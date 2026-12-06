@@ -30,6 +30,9 @@ pub enum Own {
     From(WalletId),
     /// Make a wallet to move this one's money to: Kind opens with no row ticked.
     MoveFrom(WalletId),
+    /// Make a wallet from this key: a single key's wallet with the held key in its slot, opened
+    /// on Keys; the flow's page opens.
+    FromKey(Fingerprint),
     /// Make codex32 shares' Lock in for a single key's slot: the set's plain facts.
     Codex32Made(SharesSet),
     /// The session's answer to `Follow` for the cosigner key offered for a slot.
