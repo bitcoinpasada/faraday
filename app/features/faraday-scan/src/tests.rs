@@ -864,3 +864,83 @@ fn a_wallets_one_code_is_kept_as_a_labelled_png() {
     let p = crate::words::descriptor_picture(&cx.view.session.wallets()[0], &faraday_strings::EN);
     assert_eq!(p.lines[0].as_str(), "Single key · native SegWit · testnet");
 }
+
+/// One choice row as the tests read it: its words with their presses, and the chosen index.
+type QrRow = (Vec<(&'static str, Press)>, Option<usize>);
+
+/// The Qr sheet's choice rows on show, each as its words, presses and chosen index.
+fn qr_rows(s: &State, view: &TestView) -> Vec<QrRow> {
+    view.showing(|v, show| match <Scan as Present>::present(s, v, show) {
+        Model::Qr(q) => q.rows.iter().map(|r| (r.items.clone(), r.chosen)).collect(),
+        Model::Closed | Model::Scan(_) => Vec::new(),
+    })
+}
+
+/// The presses the page draws for the Qr sheet on show, on a wide panel.
+fn qr_hits(s: &State, view: &TestView) -> Vec<Press> {
+    view.showing(|v, show| {
+        let model = <Scan as Present>::present(s, v, show);
+        faraday_app_test::hits_of((480, 4000), |ui| {
+            <Scan as faraday_present::Page>::draw(&model, ui)
+        })
+        .into_iter()
+        .map(|h| h.press)
+        .collect()
+    })
+}
+
+/// Invariant: The Qr sheet of a long text offers its format, part size and speed as three rows with the one in use chosen, each option a hit the page draws, and pressing a drawn hit makes that option the chosen one; a secret's view offers no format row.
+/// Regression: The page stops drawing a choice row (or draws it with no hit), the model's chosen index is not the choice in use, or a drawn option's press leaves the choice unchanged.
+/// Owner: app
+#[test]
+fn the_qr_sheets_choices_are_segmented_rows_with_the_one_in_use_chosen() {
+    let view = TestView::device().with_selftest_passed().with_now(10_000);
+    let mut s = started(&view);
+    let cx = view.ctx();
+    let _ = <Scan as Feature>::update(
+        &mut s,
+        Msg::Show(shown("Descriptor", long_text(), false)),
+        &cx,
+    );
+    let rows = qr_rows(&s, &view);
+    assert_eq!(rows.len(), 3, "format, part size and speed");
+    let words = |r: &(Vec<(&'static str, Press)>, Option<usize>)| -> Vec<&'static str> {
+        r.0.iter().map(|(l, _)| *l).collect()
+    };
+    assert_eq!(
+        words(&rows[0]),
+        [
+            faraday_strings::EN.qr_ur,
+            faraday_strings::EN.qr_bbqr,
+            faraday_strings::EN.qr_parts
+        ]
+    );
+    assert_eq!(rows[0].1, Some(0));
+    assert_eq!(rows[1].1, Some(s.qr().expect("on show").part_now()));
+    assert_eq!(rows[2].1, Some(s.qr().expect("on show").speed_now()));
+    let hits = qr_hits(&s, &view);
+    for row in &rows {
+        for (_, press) in &row.0 {
+            assert!(hits.contains(press), "the page draws every offered option");
+        }
+    }
+    let drawn = |want: Press| {
+        hits.iter()
+            .find(|h| **h == want)
+            .cloned()
+            .expect("the page draws it")
+    };
+    let _ = send(&mut s, &view, Msg::Press(drawn(Press::QrFormat(1))));
+    let _ = send(&mut s, &view, Msg::Press(drawn(Press::QrPart(2))));
+    let _ = send(&mut s, &view, Msg::Press(drawn(Press::QrSpeed(2))));
+    let after = qr_rows(&s, &view);
+    assert_eq!(after[0].1, Some(1), "BBQr is chosen");
+    assert_eq!(after[1].1, Some(2), "the large part size is chosen");
+    assert_eq!(after[2].1, Some(2), "the fastest speed is chosen");
+    assert!(
+        s.qr()
+            .is_some_and(|q| q.format_now() == faraday_qr::send::Format::Bbqr)
+    );
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), true)), &cx);
+    assert_eq!(qr_rows(&s, &view).len(), 2, "no format row for a secret");
+}

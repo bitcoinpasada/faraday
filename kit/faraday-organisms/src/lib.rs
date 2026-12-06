@@ -37,7 +37,7 @@ pub use faraday_atoms::stepper::StepperModel;
 pub use faraday_atoms::switch::SwitchModel;
 pub use faraday_draw::picture::labelled_png;
 pub use faraday_molecules::address::AddressModel;
-pub use faraday_molecules::appearance::{AppearanceModel, Segments, TextSizeModel};
+pub use faraday_molecules::appearance::{AppearanceModel, SegmentedRowModel, Segments};
 pub use faraday_molecules::buttons::ButtonsModel;
 pub use faraday_molecules::caution::{CautionModel, Size as CautionSize};
 pub use faraday_molecules::chips::{ChipsModel, ThemeChip};

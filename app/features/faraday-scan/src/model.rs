@@ -15,11 +15,10 @@ pub enum Model<'s> {
     Qr(Box<QrSheet<'s>>),
 }
 
-/// One choice of the Qr sheet: its words, whether it is the one made, and its press.
-pub struct Chip {
-    pub(crate) label: &'static str,
-    pub(crate) on: bool,
-    pub(crate) press: Press,
+/// One row of the Qr sheet's choices: each segment's words and press, and the one in use.
+pub struct ChoiceRow {
+    pub(crate) items: Vec<(&'static str, Press)>,
+    pub(crate) chosen: Option<usize>,
 }
 
 /// The Qr sheet: the title, what the codes are, the code on show now and the choices.
@@ -33,7 +32,7 @@ pub struct QrSheet<'s> {
     pub(crate) code: Option<&'s faraday_codec::qr::QrMatrix>,
     pub(crate) whole: Option<&'s Text>,
     /// Format, part size and speed, each a row, none where there is no choice.
-    pub(crate) rows: Vec<Vec<Chip>>,
+    pub(crate) rows: Vec<ChoiceRow>,
     /// PNG, beside Done, where the code is kept as a picture.
     pub(crate) png: Option<Foot>,
     pub(crate) done: Foot,

@@ -6,8 +6,8 @@ use faraday_organisms::Offered;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::nav::BackLink;
 use faraday_organisms::{
-    AppearanceModel, ButtonModel, ChipsModel, ChoiceModel, FieldModel, OptionRow, Segments, Shown,
-    Style, TextSizeModel, ThemeChip, TimeZoneKind, TimeZoneModel,
+    AppearanceModel, ButtonModel, ChipsModel, ChoiceModel, FieldModel, OptionRow,
+    SegmentedRowModel, Segments, Shown, Style, ThemeChip, TimeZoneKind, TimeZoneModel,
 };
 use faraday_present::{Present, offer, way_back as way_back_to};
 use faraday_strings::{Strings, fill};
@@ -63,9 +63,9 @@ fn row<'s>(
     chosen: Option<usize>,
     dim: bool,
 ) -> Block<'s, Press> {
-    Block::Segmented(TextSizeModel {
-        label: Shown::plain(label),
-        sizes: Segments { items, chosen },
+    Block::Segmented(SegmentedRowModel {
+        label: Some(Shown::plain(label)),
+        segments: Segments { items, chosen },
         label_w: None,
         dim,
     })

@@ -7,7 +7,7 @@ use faraday_organisms::sheet::{self, DialogModel, SheetModel};
 use faraday_organisms::viewfinder::ViewfinderModel;
 use faraday_organisms::{
     BODY_M, ButtonModel, ButtonsModel, CautionModel, CautionSize, Close, FieldModel, FlowText,
-    Icon, Offered, QrModel, Shown, Style, Ui,
+    Icon, Offered, QrModel, SegmentedRowModel, Segments, Shown, Style, Ui,
 };
 use faraday_port::values::Anchor;
 use faraday_templates::menu_page;
@@ -141,17 +141,19 @@ fn qr_sheet(s: &QrSheet<'_>, ui: &mut Ui<'_, Press>) {
         });
     }
     for row in &s.rows {
-        blocks.push(Block::Buttons(
-            row.iter()
-                .map(|c| ButtonModel {
-                    label: Shown::plain(c.label),
-                    style: Style::Outlined,
-                    offered: faraday_organisms::Offered::Yes(c.press.clone()),
-                    chosen: c.on,
-                    icon: None,
-                })
-                .collect(),
-        ));
+        blocks.push(Block::Segmented(SegmentedRowModel {
+            label: None,
+            segments: Segments {
+                items: row
+                    .items
+                    .iter()
+                    .map(|(l, p)| (Shown::plain(*l), p.clone()))
+                    .collect(),
+                chosen: row.chosen,
+            },
+            label_w: None,
+            dim: false,
+        }));
     }
     let foot = s
         .png

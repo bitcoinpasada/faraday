@@ -7,7 +7,7 @@ use faraday_atoms::stepper::StepperModel;
 use faraday_atoms::switch::SwitchModel;
 use faraday_atoms::{Offered, Pressed, Shown, Ui};
 use faraday_molecules::address::AddressModel;
-use faraday_molecules::appearance::{AppearanceModel, TextSizeModel};
+use faraday_molecules::appearance::{AppearanceModel, SegmentedRowModel};
 use faraday_molecules::buttons::draw_items;
 use faraday_molecules::caution::CautionModel;
 use faraday_molecules::flow_text::FlowText;
@@ -82,9 +82,10 @@ pub enum Block<'s, A> {
     Choose(ChoiceModel<'s, A>),
     /// Settings' Theme, Mode and Contrast rows.
     Appearance(AppearanceModel<'s, A>),
-    /// One labelled row of segmented choices (Text size, Motion, Scale, an idle time), dimmed
-    /// where the model says.
-    Segmented(TextSizeModel<'s, A>),
+    /// One row of segmented choices, one of two to five, with an optional label: Settings' rows
+    /// (Text size, Motion, Scale, an idle time), Create's path choice and the QR sheet's choices;
+    /// dimmed where the model says.
+    Segmented(SegmentedRowModel<'s, A>),
     /// A count between − and +, each an outlined icon button drawn as it is offered
     /// (`docs/DESIGN.md` §4.2).
     Stepper(StepperModel<'s, A>),
@@ -233,7 +234,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         // The blocks below draw in the molecules and organisms that are not yet ported.
         Block::Choose(m) => faraday_molecules::options::draw(m, ui, at),
         Block::Appearance(m) => faraday_molecules::appearance::draw(m, ui, at),
-        Block::Segmented(m) => faraday_molecules::appearance::draw_text_size(m, ui, at),
+        Block::Segmented(m) => faraday_molecules::appearance::draw_segmented_row(m, ui, at),
         Block::Zone(m) => faraday_molecules::time_zone::draw(m, ui, at),
         Block::Pass(m) => faraday_molecules::pass::draw(m, ui, at),
         Block::Words(m) => faraday_molecules::words::draw(m, ui, at),

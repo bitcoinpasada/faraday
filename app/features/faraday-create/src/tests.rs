@@ -1365,3 +1365,89 @@ fn checks_descriptor_row_opens_the_made_wallets_code() {
     );
     assert!(want.as_str().ends_with(&format!("#{sum}")));
 }
+
+/// A segmented row as drawn: each segment's words and press, and the chosen index.
+type DrawnSegments = (Vec<(String, Press)>, Option<usize>);
+
+/// What the Quorum card draws for the path: the Change button's press while the choice is closed, or the segmented row's words, presses and chosen index once it is open; with the Path fact's value.
+struct DrawnPath {
+    change: Option<Press>,
+    row: Option<DrawnSegments>,
+    value: String,
+}
+
+fn drawn_path(f: &MakeWallet, tv: &TestView, s: &Session) -> DrawnPath {
+    let c = cx(tv, s);
+    faraday_app_test::with_show(|show| {
+        let mut out = DrawnPath {
+            change: None,
+            row: None,
+            value: String::new(),
+        };
+        for block in f.card(&c.view, show).0 {
+            match block {
+                Block::Fact { label, value, .. }
+                    if label.as_str() == faraday_strings::EN.create_path =>
+                {
+                    out.value = value.as_str().to_string();
+                }
+                Block::Buttons(items) => {
+                    for b in items {
+                        if let faraday_organisms::Offered::Yes(FlowPress::Own(
+                            p @ Press::PathChange,
+                        )) = b.offered
+                        {
+                            out.change = Some(p);
+                        }
+                    }
+                }
+                Block::Segmented(m) => {
+                    let items = m
+                        .segments
+                        .items
+                        .into_iter()
+                        .filter_map(|(l, p)| match p {
+                            FlowPress::Own(p) => Some((l.as_str().to_string(), p)),
+                            _ => None,
+                        })
+                        .collect();
+                    out.row = Some((items, m.segments.chosen));
+                }
+                _ => {}
+            }
+        }
+        out
+    })
+}
+
+/// Invariant: On Quorum for a multisig kind with BIP-87 the path is drawn as the Change button until it is pressed, then as one segmented row of BIP-48 and BIP-87 with the path in use chosen, and pressing the drawn BIP-87 segment chooses it and the path's value follows.
+/// Regression: The path choice goes back to two hand-built buttons, shows no chosen segment, or a segment's press does not change the path.
+/// Owner: app
+#[test]
+fn the_path_choice_is_one_segmented_row_with_the_path_in_use_chosen() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    let closed = drawn_path(&f, &tv, &s);
+    assert!(closed.row.is_none(), "closed: no segmented row");
+    let change = closed.change.expect("Change is drawn");
+    let _ = press(&mut f, &c, change);
+    let open = drawn_path(&f, &tv, &s);
+    assert!(open.change.is_none(), "open: Change is gone");
+    let (items, chosen) = open.row.expect("the path is one segmented row");
+    let words: Vec<&str> = items.iter().map(|(l, _)| l.as_str()).collect();
+    assert_eq!(
+        words,
+        [
+            faraday_strings::EN.create_path_bip48,
+            faraday_strings::EN.create_path_bip87
+        ]
+    );
+    assert_eq!(chosen, Some(0));
+    assert!(!open.value.contains("87'"));
+    let _ = press(&mut f, &c, items[1].1.clone());
+    let after = drawn_path(&f, &tv, &s);
+    assert_eq!(after.row.map(|r| r.1), Some(Some(1)));
+    assert!(after.value.contains("87'"), "{}", after.value);
+}

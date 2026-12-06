@@ -954,7 +954,7 @@ pub enum Block<'s, A> {
     Rows { rows: Vec<RowModel<'s, A>>, empty: EmptyModel<'s, A> }, // list items: icon, headline, line, tags, chevron, press; `empty` required (K21)
     Choose(ChoiceModel<'s, A>),         // one or several of a list; segmented
     Appearance(AppearanceModel<'s, A>), // Settings' Theme chips, Mode and Contrast rows
-    Segmented(TextSizeModel<'s, A>),    // one labelled row of segmented choices; `dim` draws it dimmed, taking no press
+    Segmented(SegmentedRowModel<'s, A>), // one row of segmented choices, one of two to five, an optional label; `dim` draws it dimmed, taking no press
     Zone(TimeZoneModel<'s, A>),         // the time zone as a row that opens the list, or as steppers
     Field(FieldModel<'s, A>),           // label, the typed line, its caret, an action in the field
     Pass(PassModel<'s, A>),             // the passphrase field part's drawing, from its read view

@@ -5,7 +5,10 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_key_making::{Press as Making, WAYS, Way};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, Shown, StepperModel, Style};
+use faraday_organisms::{
+    ButtonModel, ChoiceModel, Offered, OptionRow, SegmentedRowModel, Segments, Shown, StepperModel,
+    Style,
+};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -286,35 +289,35 @@ impl MakeWallet {
                 value: Shown::made(value),
                 mono: true,
             });
-            let list = if d.path_open {
-                vec![
-                    (
-                        Shown::plain(s.create_path_bip48),
-                        if d.at_bip87() {
-                            Style::Outlined
-                        } else {
-                            Style::Tonal
-                        },
-                        Press::Path(false),
-                    ),
-                    (
-                        Shown::plain(s.create_path_bip87),
-                        if d.at_bip87() {
-                            Style::Tonal
-                        } else {
-                            Style::Outlined
-                        },
-                        Press::Path(true),
-                    ),
-                ]
+            if d.path_open {
+                blocks.push(Block::Segmented(SegmentedRowModel {
+                    label: None,
+                    segments: Segments {
+                        items: vec![
+                            (
+                                Shown::plain(s.create_path_bip48),
+                                FlowPress::Own(Press::Path(false)),
+                            ),
+                            (
+                                Shown::plain(s.create_path_bip87),
+                                FlowPress::Own(Press::Path(true)),
+                            ),
+                        ],
+                        chosen: Some(usize::from(d.at_bip87())),
+                    },
+                    label_w: None,
+                    dim: false,
+                }));
             } else {
-                vec![(
-                    Shown::plain(s.create_path_change),
-                    Style::Text,
-                    Press::PathChange,
-                )]
-            };
-            blocks.push(self.buttons(view, list));
+                blocks.push(self.buttons(
+                    view,
+                    vec![(
+                        Shown::plain(s.create_path_change),
+                        Style::Text,
+                        Press::PathChange,
+                    )],
+                ));
+            }
         }
         if d.account_card() == Some(step) {
             // Change puts the stepper in the row's place (`docs/DESIGN.md` §5, Account).
