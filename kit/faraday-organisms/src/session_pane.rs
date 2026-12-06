@@ -236,6 +236,24 @@ impl<'s, A> SessionPaneModel<'s, A> {
         self
     }
 
+    /// The same pane with the row whose press is `open` marked as the one whose details stand
+    /// open in the page's second pane (`SessionRow::selected`).
+    pub fn selecting(mut self, open: &A) -> Self
+    where
+        A: PartialEq,
+    {
+        let mark = |groups: &mut Vec<Group<'s, A>>| {
+            for r in groups.iter_mut().flat_map(|g| g.rows.iter_mut()) {
+                r.selected = r.press == *open || r.open.as_ref() == Some(open);
+            }
+        };
+        mark(&mut self.groups);
+        if let Some(page) = self.page.as_mut() {
+            mark(page);
+        }
+        self
+    }
+
     /// The groups beside a page: its mode's, or every group.
     fn page_groups(&self) -> &[Group<'s, A>] {
         self.page.as_deref().unwrap_or(&self.groups)

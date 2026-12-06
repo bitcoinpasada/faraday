@@ -2650,8 +2650,8 @@ fn session_press(p: &Press) -> Option<&faraday_present::SessionPress> {
     }
 }
 
-/// Invariant: With a key loaded, Home, Tools, Check, Wallets and Settings each show them as rows of the session pane, on a wide window, and a press on a row opens nothing; Wallets' pane leaves the wallets to its own tile.
-/// Regression: A page that declares the session pane is drawn with no model filled by the frame, so the pane is missing or reads Nothing loaded while the session holds a key.
+/// Invariant: With a key loaded, Home, Tools, Check, Wallets and Settings each show them as rows of the session pane, on a wide window; a key's row opens its details in the page's second pane on Home, Tools, Check and Wallets, the page staying, and a second press closes them; a wallet's row opens the wallet's page; Settings opens no details; Wallets' pane leaves the wallets to its own tile.
+/// Regression: A page that declares the session pane is drawn with no model filled by the frame, so the pane is missing or reads Nothing loaded while the session holds a key; or a key's row opens nothing, opens its details on another page, or leaves them open after a second press.
 /// Owner: app
 #[test]
 fn home_tools_and_check_show_the_session_in_its_pane() {
@@ -2661,27 +2661,36 @@ fn home_tools_and_check_show_the_session_in_its_pane() {
         let mut run = vanity_searched_on(with_typed_at(size, ORDINARY), 'q');
         run.touch(&vanity_press(faraday_vanity::Press::Use));
         run.rest();
+        let wallet_page = {
+            let a = faraday_device::anchor(faraday_device::Page::Wallets(
+                faraday_wallets_area::Page::Wallets,
+            ));
+            (a.scope, a.n)
+        };
         for page in 0..5 {
-            match page {
-                0 => home(&mut run),
-                1 => go_to(
-                    &mut run,
-                    faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
-                    faraday_home::Place::Tools,
-                ),
-                2 => go_to(
-                    &mut run,
-                    faraday_device::Page::Checks(faraday_checks_area::Page::Check),
-                    faraday_home::Place::Check,
-                ),
-                3 => go_to(
-                    &mut run,
-                    faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart),
-                    faraday_home::Place::Wallets,
-                ),
-                _ => run.touch(&settings_row()),
-            }
-            run.rest();
+            let to_page = |run: &mut Run| {
+                match page {
+                    0 => home(run),
+                    1 => go_to(
+                        run,
+                        faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+                        faraday_home::Place::Tools,
+                    ),
+                    2 => go_to(
+                        run,
+                        faraday_device::Page::Checks(faraday_checks_area::Page::Check),
+                        faraday_home::Place::Check,
+                    ),
+                    3 => go_to(
+                        run,
+                        faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart),
+                        faraday_home::Place::Wallets,
+                    ),
+                    _ => run.touch(&settings_row()),
+                }
+                run.rest();
+            };
+            to_page(&mut run);
             let before = run.page();
             let rows = |run: &Run, want: fn(&faraday_present::SessionPress) -> bool| {
                 run.runtime
@@ -2690,28 +2699,95 @@ fn home_tools_and_check_show_the_session_in_its_pane() {
                     .find(|h| session_press(&h.press).is_some_and(want))
                     .map(|h| h.press.clone())
             };
-            let key = rows(&run, |s| matches!(s, faraday_present::SessionPress::Key(_)));
+            let offers = |run: &Run| {
+                rows(run, |s| matches!(s, faraday_present::SessionPress::Use(..))).is_some()
+            };
+            let key = rows(&run, |s| matches!(s, faraday_present::SessionPress::Key(_)))
+                .unwrap_or_else(|| panic!("{size:?}: page {page}: no key row"));
             let wallet = rows(&run, |s| {
                 matches!(s, faraday_present::SessionPress::Wallet(_))
             });
-            let key = key.unwrap_or_else(|| panic!("{size:?}: page {page}: no key row"));
-            let mut presses = vec![key];
+            assert!(
+                !offers(&run),
+                "{size:?}: page {page}: details before a press"
+            );
+            run.touch(&key);
+            run.rest();
+            assert_eq!(run.page(), before, "{size:?}: page {page}");
+            assert_eq!(run.sheets(), 0, "{size:?}: page {page}");
+            assert_eq!(
+                offers(&run),
+                page < 4,
+                "{size:?}: page {page}: the key's details"
+            );
+            run.touch(&key);
+            run.rest();
+            assert!(
+                !offers(&run),
+                "{size:?}: page {page}: a second press closes them"
+            );
             if page == 3 {
                 assert!(
                     wallet.is_none(),
                     "{size:?}: Wallets' pane lists the wallets"
                 );
             } else {
-                presses
-                    .push(wallet.unwrap_or_else(|| panic!("{size:?}: page {page}: no wallet row")));
+                let wallet =
+                    wallet.unwrap_or_else(|| panic!("{size:?}: page {page}: no wallet row"));
+                run.touch(&wallet);
+                run.rest();
+                assert_eq!(run.page(), wallet_page, "{size:?}: page {page}");
             }
-            for row in presses {
-                run.touch(&row);
-                assert_eq!(run.page(), before, "{size:?}: page {page}");
-            }
-            assert_eq!(run.sheets(), 0, "{size:?}: page {page}");
         }
     }
+}
+
+/// Invariant: Back over a key's open details closes them and keeps the page, and an offer of the details opens its tool's page.
+/// Regression: Back leaves the page with the details open behind it, or the details' Convert a seed opens nothing.
+/// Owner: app
+#[test]
+fn back_closes_a_keys_details_and_an_offer_opens_its_tool() {
+    let mut run = vanity_searched_on(with_typed_at((1366, 768, 96), ORDINARY), 'q');
+    go_to(
+        &mut run,
+        faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+        faraday_home::Place::Tools,
+    );
+    run.rest();
+    let tools = run.page();
+    let find = |run: &Run, want: fn(&faraday_present::SessionPress) -> bool| {
+        run.runtime
+            .hits()
+            .iter()
+            .find(|h| session_press(&h.press).is_some_and(want))
+            .map(|h| h.press.clone())
+    };
+    let key =
+        find(&run, |s| matches!(s, faraday_present::SessionPress::Key(_))).expect("a key row");
+    run.touch(&key);
+    run.rest();
+    run.input(Input::Back);
+    assert_eq!(run.page(), tools, "Back closes the details first");
+    assert!(
+        find(&run, |s| matches!(
+            s,
+            faraday_present::SessionPress::Use(..)
+        ))
+        .is_none()
+    );
+    run.touch(&key);
+    run.rest();
+    let convert = find(&run, |s| {
+        matches!(
+            s,
+            faraday_present::SessionPress::Use(faraday_kernel::Tool::Convert, _)
+        )
+    })
+    .expect("Convert a seed among the details");
+    run.touch(&convert);
+    run.rest();
+    let a = faraday_device::anchor(faraday_device::Page::Keys(faraday_keys_area::Page::Convert));
+    assert_eq!(run.page(), (a.scope, a.n));
 }
 
 /// The test vault unlocked with one record added by the contents page's own Add, so it holds a

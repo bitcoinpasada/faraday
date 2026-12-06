@@ -11,8 +11,11 @@ use faraday_port::values::Typed;
 /// the page stood.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum SessionPress {
-    /// A key's row: open the key.
+    /// A key's row: open the key's details in the page's second pane, or close them when they
+    /// stand open.
     Key(KeyId),
+    /// An offer of an open key's details: open the tool with the key, by its fingerprint, picked.
+    Use(Tool, [u8; 4]),
     /// A wallet's row: open the wallet.
     Wallet(WalletId),
     /// The Files row of the Waiting band.

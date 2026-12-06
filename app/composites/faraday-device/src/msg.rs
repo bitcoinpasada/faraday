@@ -1,5 +1,5 @@
 use faraday_kernel::{Ending, FrameSheet, Message, SampleAsk, Top};
-use faraday_present::{Pressed, SearchPress};
+use faraday_present::{Pressed, SearchPress, SessionPress};
 use faraday_text::secret::SecretText;
 
 use crate::{Area, Ask, Page};
@@ -43,6 +43,9 @@ pub enum Msg {
     ),
     /// A press on a child's page.
     Press(Press),
+    /// A press on a row of the session pane, or on an offer of an open row's details, from any
+    /// menu page: the frame's, as the search is.
+    Session(SessionPress),
     /// Tools or Check stood side by side (the pane container's report): it goes up to the
     /// navigation, which holds every page after it so until Home (`docs/HUB-LAYOUT.md` §3).
     StoodBeside,
@@ -153,6 +156,21 @@ fn search_of(press: &Press) -> Option<SearchPress> {
     }
 }
 
+/// The press on a row of the session pane, or on an offer of an open row's details, a menu page
+/// carries in its own (the frame fills the pane and the details into every one): a key's, a
+/// wallet's or an offer's. The pages answer none.
+fn session_of(press: &Press) -> Option<SessionPress> {
+    use faraday_present::SessionPress as S;
+    let p = match press {
+        Press::Home(faraday_home::Press::Session(p))
+        | Press::Tools(faraday_tools_area::Press::Session(p))
+        | Press::Checks(faraday_checks_area::Press::Session(p)) => p,
+        Press::Wallets(p) => p.session()?,
+        _ => return None,
+    };
+    matches!(p, S::Key(_) | S::Wallet(_) | S::Use(..)).then(|| p.clone())
+}
+
 /// Whether the press is a menu page's report that it stood side by side: the frame's, as the
 /// search is; the pages answer none.
 fn stood_beside(press: &Press) -> bool {
@@ -170,6 +188,9 @@ impl From<Press> for Msg {
         }
         if stood_beside(&press) {
             return Msg::StoodBeside;
+        }
+        if let Some(p) = session_of(&press) {
+            return Msg::Session(p);
         }
         match press {
             Press::Home(p) => Msg::Home(p.into()),
@@ -211,6 +232,9 @@ pub enum Out {
     Sample(SampleAsk),
     /// A page stood side by side: the navigation holds every page after it so until Home.
     StoodBeside,
+    /// A key's row of the session pane was pressed: the frame opens its details on the page shown,
+    /// or closes them where they stand open.
+    Row(faraday_kernel::KeyId),
     /// A lock, an end, a broadcast.
     Top(Top),
 }

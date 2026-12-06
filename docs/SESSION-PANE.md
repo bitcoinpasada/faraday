@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a row's press opens nothing, and the Waiting jobs, Vaults' mode (Vaults declares no pane), the vault marks, a row's details, the scan in the pane, the small panel's box, the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
+**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a key's details offer three of its tools and a held file has no row (§2), and the Waiting jobs, Vaults' mode (Vaults declares no pane), the vault marks, the scan in the pane, the small panel's box, the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -149,12 +149,22 @@ a row.
 A key's or a held file's row opens its details in the page's second pane: the row details
 organism (`kit/faraday-organisms/src/row_details.rs`, offers first, then facts), which the pane
 container draws in the tile's place (`Parts::details`, `MenuPageModel::details`), the open row
-`selected` in the secondary container. Which row is open is the page's state; a lock drops it
-with the rest.
+`selected` in the secondary container. On Home, Tools, Check and Wallets a key's row opens its
+details: the tools it offers, then its fingerprint (mono) and its row's line. Each offer opens its
+tool with the key picked, as a press on the key's row in that tool would pick it. A press on
+another key's row swaps the details in place, a second press on the open row closes them, and
+Back closes them before it leaves the page. Which row is open is the frame's, kept with the page
+it was opened on (`DeviceApp::open_row`): the details stand only while that page is shown, and a
+lock drops them with the rest. A wallet's row opens the wallet's page. Settings shows the pane
+and opens no details.
 
 **Open:** `stacks` is false on Tools and Check; no
 Files or In progress group, no file row buttons, no Add a key, no vault marks (Vaults
-has no pane), and no page fills `details`. The tile beside the pane gives no `tile_scroll`, so a
+has no pane), so no held file opens details; a key's details offer Child seeds and passwords,
+Convert a seed and Vanity address, not yet the rest of `docs/WORKSPACE.md` §7 point 1 on `main`
+(Explore, Krux code, Silent payments, Lightning node key, Sign a message, the wallet makers, Add to
+vault, Scan my copy, the xpub's QR and file), a flow begun from them does not return to them, and
+Faraday Demo opens none. The tile beside the pane gives no `tile_scroll`, so a
 tall tile is cut, not scrolled (`docs/HUB-LAYOUT.md`).
 
 ### The scan in the pane

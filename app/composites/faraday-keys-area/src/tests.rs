@@ -606,6 +606,37 @@ fn opening_convert_on_a_key_stands_on_to_with_the_key_chosen() {
     assert!(faraday_kernel::StepFlow::at(state.convert.inner()) == faraday_convert::Step::To);
 }
 
+/// Invariant: A key's details open Child seeds and passwords, Convert a seed and Vanity address with that key picked, each on its own page, and a tool the area does not hold opens nothing.
+/// Regression: An offer of a key's details opens its tool on the key card with no key picked, or opens the wrong page.
+/// Owner: app
+#[test]
+fn a_keys_details_open_its_tools_with_the_key_picked() {
+    use faraday_kernel::Tool;
+    let view = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "Test key",
+        words: CONVERT_WORDS,
+    });
+    let cx = view.ctx();
+    let fp = cx
+        .view
+        .session
+        .keys()
+        .first()
+        .map(|k| k.fingerprint)
+        .expect("a key");
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let outs = settle(&mut state, Msg::OpenOn(Tool::Bip85, fp.0), &cx);
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Bip85)]));
+    assert_eq!(state.bip85.inner().key(), Some(fp.0));
+    let outs = settle(&mut state, Msg::OpenOn(Tool::Convert, fp.0), &cx);
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Convert)]));
+    assert!(faraday_kernel::StepFlow::at(state.convert.inner()) == faraday_convert::Step::To);
+    let outs = settle(&mut state, Msg::OpenOn(Tool::Vanity, fp.0), &cx);
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Vanity)]));
+    assert!(state.vanity.inner().at_step() == faraday_vanity::Step::Dial);
+    assert!(settle(&mut state, Msg::OpenOn(Tool::Explore, fp.0), &cx).is_empty());
+}
+
 /// Invariant: A message for Child keys reaches it and changes what it holds, a value derived under the device check's answer is held, and a lock wipes it.
 /// Regression: The keys area leaves Child keys marked as not built, so a key picked is dropped and a derived value survives a lock.
 /// Owner: app

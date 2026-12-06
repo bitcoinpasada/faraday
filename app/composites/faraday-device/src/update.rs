@@ -81,6 +81,7 @@ impl Feature for Device {
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::StoodBeside => Effects::none().out(Out::StoodBeside),
+            Msg::Session(press) => session_pressed(press),
             Msg::Published(press) => crate::published::update(press, &cx.view),
             Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
             // A key goes to the area that owns the shown page. Home, Signing, Files and Checks
@@ -561,6 +562,23 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::Files => Route::Up(Out::Open(Page::FILES)),
         // The wallet's page opens as one the Core wallet import took.
         S::Wallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
+    }
+}
+
+/// A press on the session pane or on an open key's details (`docs/SESSION-PANE.md` §1, §2): a
+/// key's row goes up to the frame, which keeps the open row; a wallet's row opens the wallet's
+/// page; an offer opens its tool with the key picked.
+fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
+    use faraday_present::SessionPress as S;
+    match press {
+        S::Key(id) => Effects::none().out(Out::Row(id)),
+        S::Wallet(id) => {
+            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id)))
+        }
+        S::Use(tool, fp) => {
+            Effects::none().then(Msg::Keys(faraday_keys_area::Msg::OpenOn(tool, fp)))
+        }
+        S::Files | S::Search(_) | S::Placed(_) => Effects::none(),
     }
 }
 

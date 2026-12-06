@@ -56,6 +56,10 @@ impl Feature for App {
                 state.parts().1.nav_mut().stood_beside();
                 Effects::none()
             }
+            Msg::Row(key) => {
+                state.press_row(key);
+                Effects::none()
+            }
             Msg::Press(AppPress::Back) => back(state, cx),
             Msg::Press(AppPress::Forward) => {
                 let left = state.parts().1.nav_mut().forward();
@@ -157,8 +161,13 @@ fn take_out(frame: &mut Frame<Page>, sheet: FrameSheet) {
     }
 }
 
-/// Back goes first to the top sheet of the frame's stack, then one page back (06 §4.3).
+/// Back goes first to the top sheet of the frame's stack, then to an open row's details, then one
+/// page back (06 §4.3).
 fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
+    // With no sheet up, Back over an open row's details closes them: the page stays.
+    if state.frame().sheets().is_empty() && state.close_row() {
+        return Effects::none();
+    }
     match state.frame().sheets().first() {
         // The power feature's own sheets: Away puts the sheet away in its state and tells the
         // frame.
@@ -247,6 +256,7 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
         Out::Front(sheet) => Route::To(Msg::Front(sheet)),
         Out::Away(sheet) => Route::To(Msg::Away(sheet)),
         Out::StoodBeside => Route::To(Msg::StoodBeside),
+        Out::Row(key) => Route::To(Msg::Row(key)),
         Out::Top(top) => Route::Up(top),
         // The device app has no Practice and no strip: a sample asked for is dropped (09 §2.1).
         Out::Sample(_) => Route::Drop,

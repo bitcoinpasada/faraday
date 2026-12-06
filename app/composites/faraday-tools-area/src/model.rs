@@ -1,5 +1,6 @@
 use core::marker::PhantomData;
 use faraday_kernel::Never;
+use faraday_organisms::row_details::RowDetailsModel;
 use faraday_organisms::session_pane::SessionPaneModel;
 use faraday_present::{SearchPress, SessionPress};
 use faraday_templates::menu_page::{FindModel, MenuPageModel};
@@ -37,6 +38,14 @@ impl<'s> Body<'s> {
     pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {
         if let Body::Catalog(m) = self {
             m.page.fill_session(pane.map(Press::Session));
+        }
+    }
+
+    /// The frame fills the open row's details into the catalog, in the page's own press: they stand
+    /// in the tile's place.
+    pub fn fill_details(&mut self, details: RowDetailsModel<'s, SessionPress>) {
+        if let Body::Catalog(m) = self {
+            m.page.fill_details(details, Press::Session);
         }
     }
 

@@ -36,6 +36,16 @@ impl<'s> Body<'s> {
         }
     }
 
+    /// The frame fills the open row's details into the page of the device that shows the pane.
+    pub fn fill_details(
+        &mut self,
+        details: faraday_organisms::row_details::RowDetailsModel<'s, faraday_present::SessionPress>,
+    ) {
+        if let Body::Device(b) = self {
+            b.fill_details(details);
+        }
+    }
+
     /// The frame's navigation holds the page side by side: a page of the device that stacks
     /// stands beside the pane.
     pub fn stand_apart(&mut self) {

@@ -80,6 +80,11 @@ impl Root for Device {
             Press::Settings(faraday_settings::Press::Session(
                 faraday_present::SessionPress::Search(p),
             )) => Addr::App(Msg::Device(faraday_device::Msg::Find(p))),
+            // A wallet's row opens the wallet's page from Settings too; a key's opens no details
+            // there (SESSION-PANE §2).
+            Press::Settings(faraday_settings::Press::Session(
+                p @ faraday_present::SessionPress::Wallet(_),
+            )) => Addr::App(Msg::Device(faraday_device::Msg::Session(p))),
             Press::Settings(p) => Addr::Settings(p.into()),
             Press::Session(p) => Addr::Session(p.into()),
             Press::Vaults(p) => Addr::Vaults(p.into()),
@@ -297,11 +302,19 @@ impl Root for Device {
             return;
         };
         // The page declares its session pane; the frame fills it with the session owner's.
+        // The open row's details stand in the tile's place, the row marked in the pane.
         if let Some(session) = tops.session() {
-            let pane = <faraday_session::Session as faraday_present::Present>::present(
+            let mut pane = <faraday_session::Session as faraday_present::Present>::present(
                 session, view, show,
             )
             .into_pane();
+            if let Some(key) = app.open_row() {
+                let open = faraday_present::SessionPress::Key(key);
+                if let Some(details) = faraday_session::details(session, &open, show) {
+                    pane = pane.selecting(&open);
+                    screen.body.fill_details(details);
+                }
+            }
             screen.body.fill_session(pane);
         }
         faraday_present::draw(&screen, ui);

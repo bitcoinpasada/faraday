@@ -246,6 +246,12 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
         self.results = find.results(lift);
     }
 
+    /// The frame fills the open row's details into the page, in the page's press by `lift`:
+    /// they stand in the tile's place, beside This session or under it.
+    pub fn fill_details<P>(&mut self, details: RowDetailsModel<'s, P>, lift: impl Fn(P) -> A) {
+        self.details = Some(details.map(lift));
+    }
+
     /// The page's own left pane where its [`Panes`] say `Left::Own`.
     pub fn with_own(mut self, own: OwnFn<'s, A>) -> Self {
         self.own = Some(own);

@@ -54,6 +54,21 @@ impl<'s> Body<'s> {
         }
     }
 
+    /// The frame fills the open row's details into the page that shows the session pane: Home,
+    /// Check, Tools and Wallets.
+    pub fn fill_details(
+        &mut self,
+        details: faraday_organisms::row_details::RowDetailsModel<'s, SessionPress>,
+    ) {
+        match self {
+            Body::Home(m) => m.fill_details(details),
+            Body::Checks(b) => b.fill_details(details),
+            Body::Tools(b) => b.fill_details(details),
+            Body::Wallets(b) => b.fill_details(details),
+            Body::Keys(_) | Body::Signing(_) | Body::Files(_) => {}
+        }
+    }
+
     /// The frame's navigation holds the page side by side: Tools and Check, the pages that
     /// stack, stand beside the pane.
     pub fn stand_apart(&mut self) {

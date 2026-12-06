@@ -45,6 +45,9 @@ pub enum Msg {
     Scanned(SecretText),
     /// Explore opened Convert a seed on a key: it opens on To with the key chosen.
     OpenConvert(faraday_convert::Fingerprint),
+    /// A key's details opened a tool of the area: it opens with the key, by its fingerprint,
+    /// picked as a press on its row would pick it. A tool the area does not hold opens nothing.
+    OpenOn(faraday_kernel::Tool, [u8; 4]),
     /// New key chose a key already held: Add a key opens on the form of this code.
     OpenAddKey(u8),
 }

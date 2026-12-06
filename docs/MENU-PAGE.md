@@ -1,7 +1,7 @@
 # One menu page template
 
 **Kind:** Spec
-**Open:** Check's way back, the blank wide Home with opened rows' details, Settings' compact list, the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built, nor the Full height and Fill the window looks (F341).
+**Open:** Check's way back, Settings' compact list, the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built, nor the Full height and Fill the window looks (F341).
 
 The menu pages are the pages a person picks a place or a tool from:
 Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
@@ -72,7 +72,8 @@ counts.
   or a pane of the page's own (`Left::Own`, drawn by `own`), the tile's
   width rule (`Tile::Fill` for Tools and Check), whether the tile stacks
   under This session's card, and what a narrow room gets. With these come
-  `details` (an open row's details, in the tile's place), `on_placed` (the
+  `details` (an open row's details, in the tile's place, which the frame
+  fills, `fill_details`), `on_placed` (the
   laid fact saying where the page stood, 04 §7.3) and
   `tile_scroll` (the tile's scroll, keyed by an `Anchor` in the motion store,
   04 §8.1). The session pane's glide is the pane container's, not the page's.

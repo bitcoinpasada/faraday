@@ -44,6 +44,16 @@ impl<'s> Body<'s> {
         }
     }
 
+    /// The frame fills the open row's details into the Wallets page.
+    pub fn fill_details(
+        &mut self,
+        details: faraday_organisms::row_details::RowDetailsModel<'s, SessionPress>,
+    ) {
+        if let Body::WalletsStart(m) | Body::Wallets(m) = self {
+            m.fill_details(details);
+        }
+    }
+
     /// The frame fills the one search into the page that declares it.
     pub fn fill_find(
         &mut self,

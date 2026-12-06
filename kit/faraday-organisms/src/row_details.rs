@@ -50,6 +50,50 @@ pub struct RowDetailsModel<'s, A> {
     pub scroll: Anchor,
 }
 
+impl<'s, A> RowDetailsModel<'s, A> {
+    /// The details of an open row: its offers under their heading, then its facts under theirs,
+    /// scrolling under the details' one anchor.
+    pub fn new(
+        offers_heading: Shown<'s>,
+        offers: Vec<OfferModel<'s, A>>,
+        facts_heading: Shown<'s>,
+        facts: Option<FactsModel<'s>>,
+    ) -> Self {
+        Self {
+            offers_heading,
+            offers,
+            facts_heading,
+            facts,
+            scroll: Anchor {
+                scope: "row-details",
+                n: 0,
+            },
+        }
+    }
+
+    /// The same details with each offer's press taken to `B`: the frame fills a page with the
+    /// details the session owner built, in the page's own press.
+    pub fn map<B>(self, lift: impl Fn(A) -> B) -> RowDetailsModel<'s, B> {
+        RowDetailsModel {
+            offers_heading: self.offers_heading,
+            offers: self
+                .offers
+                .into_iter()
+                .map(|o| OfferModel {
+                    label: o.label,
+                    icon: o.icon,
+                    press: lift(o.press),
+                    opens: o.opens,
+                    danger: o.danger,
+                })
+                .collect(),
+            facts_heading: self.facts_heading,
+            facts: self.facts,
+            scroll: self.scroll,
+        }
+    }
+}
+
 fn section_label<A: Pressed>(ui: &mut Ui<'_, A>, x: f32, y: f32, label: &Shown<'_>) {
     ui.showing(label, |ui| {
         ui.text_as(x, y, TITLE_S, Role::OnSurfaceVariant, label.as_str());

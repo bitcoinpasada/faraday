@@ -18,6 +18,9 @@ pub enum Msg {
     Open(Page),
     /// A page stood side by side: the navigation holds every page after it so until Home.
     StoodBeside,
+    /// A key's row of the session pane was pressed: its details open on the page shown, or close
+    /// where they stand open.
+    Row(faraday_kernel::KeyId),
 }
 
 impl From<AppPress> for Msg {

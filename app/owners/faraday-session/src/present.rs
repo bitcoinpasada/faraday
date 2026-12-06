@@ -1,5 +1,6 @@
 use faraday_kernel::session::WalletView;
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Line, Refused, Show, Tool, View, Worded};
+use faraday_organisms::row_details::{FactsModel, OfferModel, RowDetailsModel};
 use faraday_organisms::session_pane::{Group, Kind, SessionPaneModel, SessionRow};
 use faraday_organisms::{Icon, Shown};
 use faraday_present::Present;
@@ -71,44 +72,93 @@ fn row<'s>(icon: Icon, head: Shown<'s>, sub: Shown<'s>, press: Press) -> Session
     }
 }
 
-/// Keys: every key held, its fingerprint, then its name when that differs, a passphrase mark and
-/// the wallet that uses it ("No wallet uses it" otherwise). A press opens the key.
+/// Keys: every key held, its fingerprint, then its line ([`key_line`]). A press opens the key's
+/// details.
 fn key_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>> {
-    let s = show.strings();
     state
         .store
         .infos()
         .map(|(id, k)| {
-            let fp = faraday_organisms::fp_text(k.fingerprint.0);
-            let mut sub = Text::new();
-            if !k.label.is_empty() && !k.label.eq_ignore_ascii_case(&fp) {
-                sub.push_str(&k.label);
-                sub.push_str(" \u{b7} ");
-            }
-            if k.has_passphrase {
-                sub.push_str(s.home_key_passphrase);
-                sub.push_str(" \u{b7} ");
-            }
-            let user = state.wallets.views().iter().find(|w| {
-                w.policy
-                    .keys()
-                    .iter()
-                    .any(|key| key.fingerprint() == Some(k.fingerprint))
-            });
-            match user {
-                Some(w) => {
-                    sub.push_str(&Text::fill(s.home_key_used_by, &[named(w, show).as_str()]))
-                }
-                None => sub.push_str(s.home_card_no_wallet_uses_it),
-            }
             row(
                 Icon::Keys,
-                Shown::made(fp),
-                Shown::made(sub),
+                Shown::made(faraday_organisms::fp_text(k.fingerprint.0)),
+                Shown::made(key_line(state, k, show)),
                 Press::Key(id),
             )
         })
         .collect()
+}
+
+/// A key's line: its name where it differs from its fingerprint, a passphrase mark and the
+/// wallet that uses it ("No wallet uses it" otherwise).
+fn key_line(state: &State, k: &faraday_keys::KeyInfo, show: &Show<'_>) -> Text {
+    let s = show.strings();
+    let fp = faraday_organisms::fp_text(k.fingerprint.0);
+    let mut line = Text::new();
+    if !k.label.is_empty() && !k.label.eq_ignore_ascii_case(&fp) {
+        line.push_str(&k.label);
+        line.push_str(" \u{b7} ");
+    }
+    if k.has_passphrase {
+        line.push_str(s.home_key_passphrase);
+        line.push_str(" \u{b7} ");
+    }
+    let user = state.wallets.views().iter().find(|w| {
+        w.policy
+            .keys()
+            .iter()
+            .any(|key| key.fingerprint() == Some(k.fingerprint))
+    });
+    match user {
+        Some(w) => line.push_str(&Text::fill(s.home_key_used_by, &[named(w, show).as_str()])),
+        None => line.push_str(s.home_card_no_wallet_uses_it),
+    }
+    line
+}
+
+/// The tools a key's details offer, each opening with the key picked, in the order of
+/// `docs/WORKSPACE.md` §7 point 1 on `main`: the ones whose flow takes a key picked from outside.
+const KEY_OFFERS: [Tool; 3] = [Tool::Bip85, Tool::Convert, Tool::Vanity];
+
+/// The details of the key `open` names, when its row stands open (`docs/SESSION-PANE.md` §2):
+/// what can be done with it, each a tool that opens with the key picked, then its fingerprint and
+/// its line. None for any other press, and once the session no longer holds the key.
+#[must_use]
+pub fn details<'s>(
+    state: &'s State,
+    open: &Press,
+    show: &Show<'s>,
+) -> Option<RowDetailsModel<'s, Press>> {
+    let Press::Key(open) = *open else {
+        return None;
+    };
+    let (_, k) = state.store.infos().find(|(id, _)| *id == open)?;
+    let s = show.strings();
+    let fp = k.fingerprint.0;
+    let offers = KEY_OFFERS
+        .iter()
+        .map(|&tool| OfferModel {
+            label: Shown::plain(match tool {
+                Tool::Bip85 => s.catalog_child_seeds,
+                Tool::Convert => s.catalog_convert_a_seed,
+                _ => s.catalog_vanity_address,
+            }),
+            icon: None,
+            press: Press::Use(tool, fp),
+            opens: true,
+            danger: false,
+        })
+        .collect();
+    Some(RowDetailsModel::new(
+        Shown::plain(s.wallets_what_you_can_do),
+        offers,
+        Shown::plain(s.row_details_facts),
+        Some(FactsModel {
+            head: Shown::made(faraday_organisms::fp_text(fp)),
+            line: Shown::made(key_line(state, k, show)),
+            mono: true,
+        }),
+    ))
 }
 
 /// A wallet's name: the one it was given, else the default.

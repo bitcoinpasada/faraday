@@ -253,6 +253,8 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
         D::Front(sheet) => Route::To(Msg::Front(sheet)),
         D::Away(sheet) => Route::To(Msg::Away(sheet)),
         D::StoodBeside => Route::To(Msg::StoodBeside),
+        // Faraday Demo opens no row's details.
+        D::Row(_) => Route::Drop,
         D::Top(top) => Route::Up(top),
         // A published sample asked for has no path to the strip's own load: dropped.
         D::Sample(_) => Route::Drop,

@@ -3,7 +3,8 @@ use faraday_bip85::Bip85;
 use faraday_codex_shares::CodexShares;
 use faraday_convert::Convert;
 use faraday_kernel::{
-    Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, View, route,
+    Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, Tool, View,
+    route,
 };
 use faraday_keygen::KeyGen;
 use faraday_krux::Krux;
@@ -137,6 +138,36 @@ impl Feature for Keys {
                 .lift(Msg::Convert, convert_out);
                 left.and(chose).out(Out::Open(Page::Convert))
             }),
+            Msg::OpenOn(Tool::Convert, fp) => Self::update(
+                state,
+                Msg::OpenConvert(faraday_convert::Fingerprint(fp)),
+                cx,
+            ),
+            Msg::OpenOn(Tool::Bip85, fp) => when(built::BIP85, || {
+                let left = <Bip85 as Feature>::notice(&mut state.bip85, &Notice::Left, cx)
+                    .lift(Msg::Bip85, bip85_out);
+                let chose = route::<Bip85>(
+                    &mut state.bip85,
+                    FlowMsg::Own(faraday_bip85::Press::Pick(fp).into()),
+                    cx,
+                )
+                .lift(Msg::Bip85, bip85_out);
+                left.and(chose).out(Out::Open(Page::Bip85))
+            }),
+            Msg::OpenOn(Tool::Vanity, fp) => when(built::VANITY, || {
+                let left = <Vanity as Feature>::notice(&mut state.vanity, &Notice::Left, cx)
+                    .lift(Msg::Vanity, vanity_out);
+                let chose = route::<Vanity>(
+                    &mut state.vanity,
+                    FlowMsg::Own(
+                        faraday_vanity::Press::Key(faraday_convert::Fingerprint(fp)).into(),
+                    ),
+                    cx,
+                )
+                .lift(Msg::Vanity, vanity_out);
+                left.and(chose).out(Out::Open(Page::Vanity))
+            }),
+            Msg::OpenOn(..) => Effects::none(),
             Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
                 // A worksheet that handed over its flow is closed: what it held is dropped.
                 if built::CODEX_SHARES {
@@ -267,6 +298,7 @@ impl Feature for Keys {
             | Msg::Scanned(_)
             | Msg::OpenAddKey(_)
             | Msg::OpenConvert(_)
+            | Msg::OpenOn(..)
             | Msg::OpenCodex32
             | Msg::Dropped
             | Msg::Left => None,

@@ -1,3 +1,4 @@
+use faraday_organisms::row_details::RowDetailsModel;
 use faraday_organisms::session_pane::SessionPaneModel;
 use faraday_organisms::sheet::DialogModel;
 use faraday_present::{SearchPress, SessionPress};
@@ -32,6 +33,14 @@ impl<'s> Body<'s> {
     pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {
         if let Body::Check(m) = self {
             m.page.fill_session(pane.map(Press::Session));
+        }
+    }
+
+    /// The frame fills the open row's details into the Check page, in the page's own press: they stand
+    /// in the tile's place.
+    pub fn fill_details(&mut self, details: RowDetailsModel<'s, SessionPress>) {
+        if let Body::Check(m) = self {
+            m.page.fill_details(details, Press::Session);
         }
     }
 
