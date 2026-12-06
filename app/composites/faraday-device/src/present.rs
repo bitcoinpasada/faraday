@@ -18,6 +18,7 @@ impl Worded for Refusal {
             Refusal::Files(r) => r.words(show),
             Refusal::Tools(r) => r.words(show),
             Refusal::Checks(r) => r.words(show),
+            Refusal::Session(r) => r.words(show),
         }
     }
 }

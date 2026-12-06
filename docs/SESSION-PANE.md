@@ -21,7 +21,7 @@ Who does what:
 | The fill | the session owner, `app/owners/faraday-session/src/present.rs` | the groups from what the session holds (03 §7.1: the key store, the wallets, what waits, the Inbox and Outbox) |
 | The frame's additions | the frame (06 §4.4), from `View::session` and the composite's own state | what another owner or the composite holds: the flows in progress, the jobs of a spend or a write, the vaults' marks, the scan |
 | The places | the pane container (`Left::Session` of `Panes`, `kit/faraday-templates/src/panes.rs`), the menu-page template (`Body::Box`, `kit/faraday-templates/src/menu_page.rs`), the step-flow template (the pick, `kit/faraday-templates/src/flow.rs`) | where the pane stands on each page (`docs/HUB-LAYOUT.md`) |
-| The presses | `faraday_session::Press` (`Key`, `Wallet`, `Files`) | the session answers none; each is an opening the root routes to the feature that owns what the row names (01, "areas exchange only messages") |
+| The presses | `faraday_session::Press` (`Key`, `Wallet`, `Files`, `AddKey`, `Backups`) | the session answers none; each is an opening the root routes to the feature that owns what the row names (01, "areas exchange only messages") |
 
 ## 1. The rows as data
 
@@ -78,9 +78,15 @@ A button the gate refuses is drawn from the one gate (04 V11): its `Offered` say
 dimmed and what a press on it answers; the organism takes no enabled flag of its own.
 
 **Open:** the session owner fills Keys, Wallets with the needs the session holds (a PSBT waiting
-for the wallet, a key of it held for its backup) and the wallet's shape otherwise, but no spend
-under way, no Backups row and no Add a key, and Waiting with only a held key's backup and a count
-of the files; no row has a button, the PSBTs are not listed, and the frame adds nothing.
+for the wallet, a key of it held for its backup) and the wallet's shape otherwise, Backups last
+while a key is held for its backup (its press opens the backups list), Add a key on a wallet's
+row while too few of its keys are here (a button of its own, dimmed from the one gate while keys
+cannot be loaded, the rest of the row opening the wallet, and on the phone and the Pi the
+button the row's only press), and Waiting with only a held key's backup and a count of the
+files. Add a key opens plain Add a key whether one slot is empty or several: Add a key does not
+yet refuse a key of another slot, so the one-slot Add a key is not built. No spend under way is
+in Wallets, Waiting's PSBTs, jobs and leads are not listed and have no buttons, the vault marks
+and Save are not filled (Vaults declares no pane), and the frame adds nothing.
 
 ## 2. Home's card
 
@@ -142,7 +148,7 @@ says how many sheets), and a PSBT keeps the rows of Waiting.
 
 A wallet's row on Home, Tools and Check carries Add a key while too few of its keys are here to
 sign, but for a silent payments wallet's. With one key slot empty the button is Add a key for that
-slot, which refuses any other key; with several, Add a key, which takes any of them. It is dimmed
+slot, which refuses any other key (not built, see §1's Open line); with several, Add a key, which takes any of them. It is dimmed
 while keys cannot be loaded (its `Offered`, 04 V11). A press on the rest of the row opens the
 wallet. Vaults' wallet rows have Save instead, and the cards of the phone and the Pi keep one press
 a row.
@@ -160,7 +166,7 @@ lock drops them with the rest. A wallet's row opens the wallet's page. Settings 
 and opens no details.
 
 **Open:** `stacks` is false on Tools and Check; no
-Files or In progress group, no file row buttons, no Add a key, no vault marks (Vaults
+Files or In progress group, no file row buttons, no vault marks (Vaults
 has no pane), so no held file opens details; a key's details offer Child seeds and passwords,
 Convert a seed and Vanity address, not yet the rest of `docs/WORKSPACE.md` §7 point 1 on `main`
 (Explore, Krux code, Silent payments, Lightning node key, Sign a message, the wallet makers, Add to

@@ -408,6 +408,35 @@ fn a_tool_another_area_holds_opens_its_page() {
     ));
 }
 
+/// Invariant: A press on a wallet's Add a key opens Add a key and a press on the Backups row opens the backups list; Add a key is refused while a stick is in the way, and Backups never is.
+/// Regression: The session pane's Add a key or Backups answered nothing, opened another page, or Add a key went through with keys unable to load.
+/// Owner: app
+#[test]
+fn the_session_panes_add_a_key_and_backups_open_their_pages() {
+    use faraday_present::SessionPress as S;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = State::start(&mut Carried::empty(), &cx).0;
+    let opened = |outs: &[Out]| match outs {
+        [Out::Open(page)] => Some(*page),
+        _ => None,
+    };
+    assert!(matches!(
+        opened(&settle(&mut state, Msg::Session(S::AddKey), &cx)),
+        Some(crate::Page::Keys(faraday_keys_area::Page::Entry))
+    ));
+    assert!(matches!(
+        opened(&settle(&mut state, Msg::Session(S::Backups), &cx)),
+        Some(crate::Page::Wallets(faraday_wallets_area::Page::Backups))
+    ));
+    assert!(Device::refuses(&state, &Msg::Session(S::AddKey), &cx.view).is_none());
+    let stuck = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
+    assert!(Device::refuses(&state, &Msg::Session(S::AddKey), &stuck.ctx().view).is_some());
+    assert!(Device::refuses(&state, &Msg::Session(S::Backups), &stuck.ctx().view).is_none());
+}
+
 /// Invariant: What the files area asks of the composite goes to the device check or the scan feature, recorded for the files area: its reveal is asked of the device check and no other area's answer is taken for it.
 /// Regression: The files area's `Out` arms were left out, so a Files page that asked for a reveal or a scan did nothing, or its ask was recorded for another area.
 /// Owner: app

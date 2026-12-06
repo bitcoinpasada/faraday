@@ -790,6 +790,7 @@ fn codex32_strings_of_another_set_or_clashing_load_no_key() {
 // ---- the wallets ----
 
 use faraday_bip::bitcoin::bip32::DerivationPath;
+use faraday_bip::keys::Network;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{AddRefusal, AddWallet, Confirm, FileKind, WalletSource};
 use faraday_kernel::{FileBox, WalletId};
@@ -915,6 +916,249 @@ fn a_wallets_row_says_not_backed_up_while_its_key_is_held() {
         !texts.iter().any(|t| t == s.sidebar_single_key),
         "{texts:?}"
     );
+}
+
+/// The hits the session pane draws in a page's mode, from what `present` gives, with each
+/// press as the root would read it.
+fn pane_hits(state: &State, view: &TestView) -> Vec<faraday_app_test::Hit<crate::Press>> {
+    view.showing(|v, show| {
+        let pane = <Session as faraday_present::Present>::present(state, v, show).into_pane();
+        faraday_app_test::hits_of((1366, 768), |ui| {
+            faraday_organisms::session_pane::draw_page(&pane, ui, (0.0, 0.0, 400.0, 700.0));
+        })
+    })
+}
+
+/// What a press at the middle of the hit that sends `press` takes: the press itself where the
+/// button is drawn, and none where it is not.
+fn pressing(
+    hits: &[faraday_app_test::Hit<crate::Press>],
+    press: &crate::Press,
+) -> Option<crate::Press> {
+    let h = hits.iter().find(|h| h.press == *press)?;
+    faraday_app_test::hit_at(hits, h.rect.x + h.rect.w / 2, h.rect.y + h.rect.h / 2)
+        .map(|h| h.press.clone())
+}
+
+const TWO_OF_THREE_POLICY: &str = include_str!("../../../../tools/vectors/psbt/wallet-2of3.policy");
+
+/// A session on regtest, wide, holding the 2 of 3 wallet with none of its keys here.
+fn short_session(view: &TestView) -> (State, WalletId) {
+    let cx = view.ctx();
+    let mut state = started(view);
+    add_words(&mut state, &cx, 1);
+    let multi = match WalletPolicy::parse(faraday_app_test::test_compute(), TWO_OF_THREE_POLICY) {
+        Ok(policy) => policy,
+        Err(_) => panic!("the 2 of 3 does not read"),
+    };
+    let _ = give(
+        &mut state,
+        &cx,
+        2,
+        Change::AddKept(session::AddKept {
+            policy: multi,
+            name: None,
+            source: WalletSource::Made,
+        }),
+    );
+    match state.wallets.views().last().map(|w| w.id) {
+        Some(id) => (state, id),
+        None => panic!("the 2 of 3 was refused"),
+    }
+}
+
+/// Invariant: A wallet with too few of its keys here carries Add a key on its row, pressed on its own, with a press on the rest of the row opening the wallet on a wide window and none on a phone's.
+/// Regression: Add a key missing from a wallet that cannot sign, or sending the wallet's press (so Add a key opens the wallet), or a phone's row keeping a press beside its button.
+/// Owner: app
+#[test]
+fn a_wallet_short_of_keys_carries_add_a_key() {
+    let wide = TestView::device_on(Network::Regtest)
+        .with_selftest_passed()
+        .with_display(1366, 768);
+    let (state, short) = short_session(&wide);
+    let hits = pane_hits(&state, &wide);
+    assert_eq!(
+        hits.iter()
+            .filter(|h| h.press == crate::Press::AddKey)
+            .count(),
+        1
+    );
+    assert!(pressing(&hits, &crate::Press::AddKey) == Some(crate::Press::AddKey));
+    assert!(hits.iter().any(|h| h.press == crate::Press::Wallet(short)));
+    let phone = TestView::device_on(Network::Regtest)
+        .with_selftest_passed()
+        .with_display(360, 740)
+        .with_dpi(160);
+    let on_phone = pane_hits(&state, &phone);
+    assert_eq!(
+        on_phone
+            .iter()
+            .filter(|h| h.press == crate::Press::AddKey)
+            .count(),
+        1
+    );
+    assert!(
+        !on_phone
+            .iter()
+            .any(|h| h.press == crate::Press::Wallet(short)),
+        "the button is the row's only press on a phone"
+    );
+}
+
+/// Invariant: A wallet with enough of its keys here, and a silent payments wallet, carry no Add a key.
+/// Regression: Add a key drawn on a wallet that can sign, or on a silent payments wallet whose keys are never added so.
+/// Owner: app
+#[test]
+fn a_wallet_that_can_sign_and_a_silent_wallet_carry_none() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_display(1366, 768);
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let own = own_wallet(&state);
+    assert!(wallet_answer(add_wallet(&mut state, &cx, 2, own)).is_ok());
+    assert!(wallet_answer(add_wallet(&mut state, &cx, 3, silent_wallet(0))).is_ok());
+    assert_eq!(state.wallets.views().len(), 2);
+    let hits = pane_hits(&state, &view);
+    assert!(!hits.iter().any(|h| h.press == crate::Press::AddKey));
+}
+
+/// Invariant: Add a key on a wallet's row is drawn from the one gate: with a stick in the way it is still drawn and still sends its press, so the frame can answer it.
+/// Regression: The button dropped while keys cannot be loaded, or sending nothing, so a press on it is silent.
+/// Owner: app
+#[test]
+fn add_a_key_stays_pressable_while_keys_cannot_be_loaded() {
+    let view = TestView::device_on(Network::Regtest)
+        .with_selftest_passed()
+        .with_display(1366, 768);
+    let (state, _) = short_session(&view);
+    let offer = |view: &TestView| {
+        view.showing(|v, show| {
+            let pane = <Session as faraday_present::Present>::present(&state, v, show).into_pane();
+            pane.rows()
+                .find_map(|r| r.button.as_ref().map(|(_, offered)| offered.clone()))
+        })
+    };
+    assert!(offer(&view) == Some(faraday_organisms::Offered::Yes(crate::Press::AddKey)));
+    let blocked = view.with_stick_attached();
+    assert!(
+        offer(&blocked)
+            == Some(faraday_organisms::Offered::Refused(
+                crate::Press::AddKey,
+                faraday_organisms::Drawn::Dimmed
+            ))
+    );
+    let hits = pane_hits(&state, &blocked);
+    assert!(pressing(&hits, &crate::Press::AddKey) == Some(crate::Press::AddKey));
+}
+
+/// Invariant: A wallet whose script states no quorum is short of keys by seeds, each counted once: a seed used in two of its keys does not make it enough.
+/// Regression: A seed used twice counted twice against the seeds the script needs, so a wallet with one of its two seeds here shows no Add a key.
+/// Owner: app
+#[test]
+fn a_miniscript_wallet_counts_each_seed_once() {
+    let view = TestView::device_on(Network::Regtest)
+        .with_selftest_passed()
+        .with_display(1366, 768);
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let key = |state: &State, i: usize, account: u8| {
+        let path: DerivationPath = format!("m/48'/1'/{account}'/2'")
+            .parse()
+            .unwrap_or_default();
+        let x = match state
+            .store
+            .keys()
+            .xpub_at(faraday_app_test::test_compute(), i, &path)
+        {
+            Some(x) => x.to_string(),
+            None => panic!("no key"),
+        };
+        let fp = match state.store.keys().info(i) {
+            Some(k) => String::from_utf8_lossy(&k.fingerprint.to_hex()).into_owned(),
+            None => panic!("no key"),
+        };
+        format!("[{fp}/48h/1h/{account}h/2h]{x}")
+    };
+    let second = give(
+        &mut state,
+        &cx,
+        2,
+        Change::AddKey(AddKey {
+            key: KeyInput::Words(SecretText::of(
+                "legal winner thank year wave sausage worth useful legal winner thank yellow",
+            )),
+            passphrase: None,
+        }),
+    );
+    drop(second);
+    assert_eq!(state.store.infos().count(), 2);
+    let (a, b, a2) = (key(&state, 0, 0), key(&state, 1, 0), key(&state, 0, 1));
+    let policy = match WalletPolicy::parse(
+        faraday_app_test::test_compute(),
+        &format!(
+            "wsh(or_d(multi(2,@0/**,@1/**),and_v(v:pkh(@2/**),older(100))))\n{a}\n{b}\n{a2}\n"
+        ),
+    ) {
+        Ok(policy) => policy,
+        Err(_) => panic!("the policy does not read"),
+    };
+    assert!(policy.quorum().is_none());
+    let kept = |state: &mut State, policy: WalletPolicy| {
+        let _ = give(
+            state,
+            &cx,
+            3,
+            Change::AddKept(session::AddKept {
+                policy,
+                name: None,
+                source: WalletSource::Made,
+            }),
+        );
+        assert_eq!(state.wallets.views().len(), 1);
+    };
+    // Only the first seed is here.
+    let mut only_a = started(&view);
+    add_words(&mut only_a, &cx, 1);
+    kept(&mut only_a, policy.clone());
+    let adds = |state: &State| {
+        pane_hits(state, &view)
+            .iter()
+            .filter(|h| h.press == crate::Press::AddKey)
+            .count()
+    };
+    assert_eq!(adds(&only_a), 1);
+    kept(&mut state, policy);
+    assert_eq!(adds(&state), 0);
+}
+
+/// Invariant: A key held for its backup puts Backups last in the Wallets group, and its press is the one that opens the backups list; with no key held there is none.
+/// Regression: No Backups row while a key waits for its backup (the stick is pulled with a seed written nowhere), or one that stands before the wallets.
+/// Owner: app
+#[test]
+fn a_key_held_for_its_backup_puts_backups_last_in_wallets() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_display(1366, 768);
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let key = add_words(&mut state, &cx, 1);
+    let own = own_wallet(&state);
+    assert!(wallet_answer(add_wallet(&mut state, &cx, 2, own)).is_ok());
+    let hits = pane_hits(&state, &view);
+    assert!(!hits.iter().any(|h| h.press == crate::Press::Backups));
+    give(&mut state, &cx, 3, Change::Hold(session::Hold(key)));
+    let hits = pane_hits(&state, &view);
+    assert!(pressing(&hits, &crate::Press::Backups) == Some(crate::Press::Backups));
+    let at = |p: &crate::Press| hits.iter().position(|h| h.press == *p);
+    let wallet = state
+        .wallets
+        .views()
+        .first()
+        .map(|w| crate::Press::Wallet(w.id));
+    assert!(wallet.is_some_and(|w| at(&w) < at(&crate::Press::Backups)));
 }
 
 /// Invariant: A wallet with a key under a loaded fingerprint that is not what that key gives at its path is refused, and so is one whose key is the key held for its backup under another fingerprint.
