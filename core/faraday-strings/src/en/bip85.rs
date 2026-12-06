@@ -423,12 +423,12 @@ macro_rules! words_bip85 {
     bip85_wallets: "Wallets",
     /// Text in `draw`.
     bip85_derive_with_bip: "Derive with BIP-85",
-    /// Text in `length_label`. `{}`: `b.length`.
-    bip85_words: "{} words",
-    /// Text in `length_label`. `{}`: `b.length`.
-    bip85_bytes: "{} bytes",
-    /// Text in `length_label`. `{}`: `b.length`.
-    bip85_characters: "{} characters",
+    /// Child keys' length stepper: what the count is, for words.
+    bip85_words: "Words",
+    /// Child keys' length stepper: what the count is, for hex.
+    bip85_bytes: "Bytes",
+    /// Child keys' length stepper: what the count is, for Base64 and Base85.
+    bip85_characters: "Characters",
     /// Text in `summary`.
     bip85_not_chosen: "Not chosen",
     /// Text in `card`. `{}`: `lo`, `hi`.

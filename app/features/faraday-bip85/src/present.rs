@@ -2,7 +2,7 @@ use faraday_kernel::vaults::PutRefusal;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_keys::fp_text;
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, FieldModel, Offered, RowModel, Shown, Style};
+use faraday_organisms::{ButtonModel, FieldModel, Offered, RowModel, Shown, StepperModel, Style};
 use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
@@ -126,14 +126,14 @@ impl Bip85 {
         }
     }
 
-    fn length_label(&self, s: &'static Strings) -> Option<Text> {
-        let fmt = match self.app {
-            App::Words => s.bip85_words,
-            App::Hex => s.bip85_bytes,
-            App::Base64 | App::Base85 => s.bip85_characters,
-            App::Wif | App::Xprv => return None,
-        };
-        Some(Text::fill(fmt, &[&Text::num(self.length as u64)]))
+    /// What the application's length counts, the stepper's label; `None` where it takes none.
+    fn length_label(&self, s: &'static Strings) -> Option<&'static str> {
+        match self.app {
+            App::Words => Some(s.bip85_words),
+            App::Hex => Some(s.bip85_bytes),
+            App::Base64 | App::Base85 => Some(s.bip85_characters),
+            App::Wif | App::Xprv => None,
+        }
     }
 
     fn key_card<'s>(&self, view: &View<'s>, _s: &'static Strings) -> Vec<Block<'s, Pressed>> {
@@ -178,23 +178,21 @@ impl Bip85 {
         if let Some(label) = self.length_label(s) {
             let (lo, hi, _) = self.app.lengths();
             let _ = view;
-            blocks.push(Block::Heading(Shown::made(label)));
-            blocks.push(Block::Buttons(vec![
-                ButtonModel {
-                    label: Shown::plain("-"),
-                    style: Style::Tonal,
-                    offered: Offered::Yes(FlowPress::Own(Press::Length(false))),
-                    chosen: false,
-                    icon: None,
-                },
-                ButtonModel {
-                    label: Shown::plain("+"),
-                    style: Style::Tonal,
-                    offered: Offered::Yes(FlowPress::Own(Press::Length(true))),
-                    chosen: false,
-                    icon: None,
-                },
-            ]));
+            // A count between − and + (`docs/DESIGN.md` §4.2); a step past a bound is not offered.
+            let step = |up: bool, at_bound: bool| {
+                if at_bound {
+                    Offered::No
+                } else {
+                    Offered::Yes(FlowPress::Own(Press::Length(up)))
+                }
+            };
+            blocks.push(Block::Stepper(StepperModel {
+                label: Shown::plain(label),
+                value: self.length,
+                minus: step(false, self.length <= lo),
+                plus: step(true, self.length >= hi),
+                tips: (s.tip_decrease, s.tip_increase),
+            }));
             blocks.push(Block::Heading(Shown::made(Text::fill(
                 s.bip85_index_range,
                 &[&Text::num(lo as u64), &Text::num(hi as u64)],
