@@ -664,6 +664,9 @@ macro_rules! words_common {
     flow_step_count: "Step {} of {}",
     /// Text in `flow::container` where the step count can change. `{}`: `i + 1`.
     flow_step_number: "Step {}",
+    /// Text in `flow::container` of a flow that has a page title of its own. `{}`: the title,
+    /// the step count.
+    flow_titled_step: "{}: {}",
     /// Heading of a flow's Your choices (`flow::choices`).
     flow_your_choices: "Your choices",
     /// A row of Your choices that has no answer yet (`flow::choices`).

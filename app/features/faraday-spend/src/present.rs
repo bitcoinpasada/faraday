@@ -502,6 +502,32 @@ impl ShowFlow for Spend {
         Line::Fixed(name(show.strings(), step))
     }
 
+    /// The signing's sequence line: which of the four steps (pull the stick, load the key,
+    /// sign, write) the transaction is at.
+    fn note(&self, view: &View<'_>, show: &Show<'_>) -> Option<Line> {
+        let w = &self.open.as_ref()?.work;
+        let s = show.strings();
+        let noun = match view.facts.medium {
+            faraday_port::values::Medium::SdCard => s.medium_card_or_stick_inline,
+            _ => s.medium_stick_inline,
+        };
+        let key_here = w.held_keys.iter().any(|fp| w.to_sign.contains(fp));
+        let stick_in = view.facts.sticks.attached || !view.facts.sticks.listed.is_empty();
+        let (n, name) = if w.spend.finished.is_some() {
+            (4, Text::fill(s.seq_write, &[noun]))
+        } else if key_here || w.complete {
+            (3, Text::of(s.seq_sign))
+        } else if !stick_in {
+            (2, Text::of(s.seq_load))
+        } else {
+            (1, Text::fill(s.seq_pull, &[noun]))
+        };
+        Some(Line::Filled(Text::fill(
+            s.seq_step,
+            &[Text::num(n).as_str(), name.as_str()],
+        )))
+    }
+
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let line = match &self.open {
             Some(o) => Line::Filled(summary(show.strings(), &o.work, a.0)),

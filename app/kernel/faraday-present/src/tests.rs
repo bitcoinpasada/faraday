@@ -73,6 +73,7 @@ const CANCEL_NOT_OFFERED: u8 = 8;
 const FORWARD_BLOCKED: u8 = 16;
 const GO_DENIED: u8 = 32;
 const C_CLOSED: u8 = 64;
+const RESTARTS_ON_LEFT: u8 = 128;
 
 impl CarryValue for Setup {
     fn encode(&self) -> Bytes {
@@ -213,6 +214,9 @@ impl StepFlow for Two {
             None => false,
         }
     }
+    fn begins(m: &Own) -> bool {
+        matches!(m, Own::Go)
+    }
     fn own(&mut self, m: Own, _cx: &Ctx<'_>) -> FlowFx<Two> {
         match m {
             Own::Go => self.went += 1,
@@ -226,6 +230,9 @@ impl StepFlow for Two {
     }
     fn left(&mut self) {
         self.lefts += 1;
+        if self.on(RESTARTS_ON_LEFT) {
+            self.at = 0;
+        }
     }
     fn owes(&mut self) -> faraday_kernel::Owed<Two> {
         self.owed += 1;
@@ -625,4 +632,49 @@ fn a_flow_that_starts_no_job_draws_no_busy_line_for_anothers() {
     let tv = TestView::device().with_running(faraday_kernel::JobKind("session.kef_open"));
     let drawn = tv.showing(|view, show| crate::fill(&flow, view, show).busy_line().is_some());
     assert!(!drawn);
+}
+
+/// Invariant: A step flow's pane is the same after a forward step and after its page is left and resumed (`Notice::Left`), and a new one after a Back that steps back, a Back that leaves and a message that begins the flow afresh, so its scroll is kept across forward steps and a resume and starts at the top at the others.
+/// Regression: The pane's scroll kept after Back or a fresh begin, lost at a forward step, or reset when the person leaves the page and comes back to a flow still open.
+/// Owner: app
+#[test]
+fn the_pane_is_new_at_a_back_an_ending_and_a_begin_alone() {
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let (mut flow, _) = <Two as Feature>::start(&mut Carried::empty(), &cx);
+    let opened = flow.pane();
+    let _ = route::<Two>(&mut flow, FlowMsg::Forward, &cx);
+    assert_eq!(flow.pane(), opened);
+    let _ = <Two as Feature>::notice(&mut flow, &Notice::Left, &cx);
+    assert_eq!(
+        flow.pane(),
+        opened,
+        "a page left and resumed keeps its pane"
+    );
+    let _ = route::<Two>(&mut flow, FlowMsg::Back, &cx);
+    let stepped = flow.pane();
+    assert_ne!(stepped, opened);
+    let _ = route::<Two>(&mut flow, FlowMsg::Own(Own::Go), &cx);
+    let begun = flow.pane();
+    assert_ne!(begun, stepped, "a fresh begin has a new pane");
+    let _ = route::<Two>(&mut flow, FlowMsg::Back, &cx);
+    assert_ne!(flow.pane(), begun, "a Back that leaves has a new pane");
+}
+
+/// Invariant: A flow that starts over when its page is left opens on a new pane, so its next opening shows Your choices from the top.
+/// Regression: Make a new key, finished or left by Home, reset to its first step but kept the pane's old scroll, so it opened again with Your choices scrolled past its few rows.
+/// Owner: app
+#[test]
+fn a_flow_that_starts_over_when_left_has_a_new_pane() {
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let mut flow = started(RESTARTS_ON_LEFT);
+    let _ = route::<Two>(&mut flow, FlowMsg::Forward, &cx);
+    let before = flow.pane();
+    let _ = <Two as Feature>::notice(&mut flow, &Notice::Left, &cx);
+    assert_ne!(
+        flow.pane(),
+        before,
+        "a flow put back to its start has a new pane"
+    );
 }

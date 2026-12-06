@@ -751,3 +751,27 @@ fn a_key_still_to_sign_after_signing_here_is_offered_sign_again() {
     assert!(button_labels(&s, &tv).contains(&with.as_str().to_string()));
     assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
 }
+
+/// Invariant: A transaction opened from a file shows its sequence line at the card's head: with no stick in, the key is to be loaded (step 2 of 4); with a stick in and no key to sign with, the stick is to be pulled (step 1 of 4).
+/// Regression: The sequence line left out of the card, or the same step shown whatever the stick does.
+/// Owner: app
+#[test]
+fn the_card_head_shows_the_signing_sequence() {
+    let line = |tv: &TestView| {
+        let flow = offered_flow(tv, unsigned(&kits()[0]).expect("a spend"));
+        tv.showing(|view, show| {
+            let model = faraday_present::fill(&flow, view, show);
+            faraday_app_test::texts_of((1000, 700), |ui| {
+                <Spend as faraday_present::Page>::draw(&model, ui)
+            })
+        })
+        .into_iter()
+        .find(|t| t.starts_with("Step ") && t.contains(" of 4 · "))
+    };
+    assert_eq!(
+        line(&TestView::device()).as_deref(),
+        Some("Step 2 of 4 · Load the key")
+    );
+    let pulled = line(&TestView::device().with_stick_attached()).expect("a line");
+    assert!(pulled.starts_with("Step 1 of 4 · Pull the "), "{pulled}");
+}

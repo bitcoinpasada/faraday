@@ -633,3 +633,29 @@ fn the_seed_card_offers_its_openers_built_ways_and_nothing_else() {
         assert_eq!(card, 1);
     }
 }
+
+/// Invariant: Check a multisig setup's own title is in its container's heading, before the step count, and My seed makes my wallet's heading carries the step count alone.
+/// Regression: The multisig check drawn with no title of its own, so it reads as My seed makes my wallet.
+/// Owner: app
+#[test]
+fn the_multisig_checks_title_is_in_the_containers_heading() {
+    let heading = |for_check: bool| {
+        let view = TestView::device();
+        let state = begun(&view, for_check);
+        view.showing(|v, show| {
+            let model = faraday_present::fill(&state, v, show);
+            faraday_app_test::texts_of((1000, 700), |ui| {
+                <SeedChecks as faraday_present::Page>::draw(&model, ui)
+            })
+        })
+    };
+    let multisig = heading(true);
+    assert!(
+        multisig
+            .iter()
+            .any(|t| t.starts_with(&format!("{}: Step 1", EN.mscheck_title))),
+        "{multisig:?}"
+    );
+    assert!(heading(false).iter().any(|t| t.starts_with("Step 1 of")));
+    assert!(!heading(false).iter().any(|t| t.contains(EN.mscheck_title)));
+}

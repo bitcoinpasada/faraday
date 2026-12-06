@@ -61,6 +61,11 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn open(&mut self, s: Self::Step) -> bool;
     /// Takes one of the flow's own messages.
     fn own(&mut self, m: Self::Own, cx: &Ctx<'_>) -> FlowFx<Self>;
+    /// Whether this message begins the flow afresh (Back up's and Seed checks' `Begin`): the
+    /// runner starts the pane's scroll at the top there. Most flows are begun by `start`.
+    fn begins(_m: &Self::Own) -> bool {
+        false
+    }
     /// Takes a notice from the runtime.
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Self>;
     /// The page is left (`Notice::Left`, A13): empty every typed secret and passphrase field the
@@ -205,9 +210,19 @@ pub struct Flow<F: StepFlow> {
     again: Option<F::Step>,
     /// Steps the flow answered `open` with false at the current step: their rows are not live.
     shut: Vec<F::Step>,
+    /// Counts the Backs that stepped back, the endings of the flow (a Back that leaves, a cancel)
+    /// and the messages that begin it afresh: the pane's scroll is kept by it, so those start the
+    /// pane at its top, and a forward step or a page left and resumed keeps its place.
+    pane: u32,
 }
 
 impl<F: StepFlow> Flow<F> {
+    /// Which pane the template scrolls: new at each Back that steps back, ending and fresh begin,
+    /// so it starts at its top.
+    pub fn pane(&self) -> u32 {
+        self.pane
+    }
+
     /// The flow the runner holds.
     pub fn inner(&self) -> &F {
         &self.inner
@@ -239,6 +254,7 @@ impl<F: StepFlow> Flow<F> {
         let owed = self.inner.owes().into_effects();
         self.inner.left();
         self.inner.hide();
+        self.pane = self.pane.wrapping_add(1);
         owed
     }
 }
@@ -315,6 +331,7 @@ impl<F: StepFlow> Feature for F {
             refused: None,
             again: None,
             shut: Vec::new(),
+            pane: 0,
         };
         (flow, effects)
     }
@@ -340,6 +357,7 @@ impl<F: StepFlow> Feature for F {
             FlowMsg::Back => match state.inner.back() {
                 Back::Stepped => {
                     state.again = Some(before);
+                    state.pane = state.pane.wrapping_add(1);
                     Effects::none()
                 }
                 Back::Leave => state.ended().out(Ending::Left.into()),
@@ -384,6 +402,9 @@ impl<F: StepFlow> Feature for F {
             }
             FlowMsg::Own(own) => {
                 state.again = None;
+                if F::begins(&own) {
+                    state.pane = state.pane.wrapping_add(1);
+                }
                 state.inner.own(own, cx)
             }
         };
@@ -404,7 +425,13 @@ impl<F: StepFlow> Feature for F {
         match notice {
             Notice::Left => {
                 fx = fx.and(state.inner.owes().into_effects());
+                let (at, begun) = (state.inner.at(), state.inner.begun());
                 state.inner.left();
+                // A flow that starts over when its page is left opens next time on a new pane; a
+                // flow resumed keeps its step, its begun state and its pane.
+                if state.inner.at() != at || (begun && !state.inner.begun()) {
+                    state.pane = state.pane.wrapping_add(1);
+                }
                 state.inner.hide();
             }
             Notice::Hide => state.inner.hide(),
