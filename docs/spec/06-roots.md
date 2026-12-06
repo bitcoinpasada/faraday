@@ -380,7 +380,10 @@ writing its own, three copies of the same rules.
   begun from, kept by `Nav` (`Nav::leave`, F77 as amended). A flow's page opened again while it is
   still behind keeps the page it was first begun from; the pages opened between them and the
   flow's own page leave the way back. The first step's Back is named after the page it returns
-  to (`TopBarModel::leave`). Otherwise `Nav` goes back one page. In the Starter, Back over `Page::Demo` goes to the Demo's own frame (`Addr::App`); at the
+  to (`TopBarModel::leave`). Otherwise `Nav` goes back one page. Home opened, by any way,
+  empties the way back and Forward (F77); a flow then in progress keeps the page it was first
+  begun from, so one begun from Home and resumed from another page ends on Home, and one begun
+  from a page Home took off the way back ends on the page behind it. In the Starter, Back over `Page::Demo` goes to the Demo's own frame (`Addr::App`); at the
   Demo's Home it is the power feature's Quit, which asks first where the Lock sheet would
   (`asks_first`) and then sends `Top::End(End::Quit)`, which closes the scope (§2.1). Back while a
   stick is written is refused by make-stick.

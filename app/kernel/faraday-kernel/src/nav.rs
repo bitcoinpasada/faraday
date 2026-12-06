@@ -3,13 +3,16 @@
 use crate::message::Public;
 
 /// Back, Forward, the page a flow was begun from and the resume on a tab, and whether a page has
-/// stood side by side since Home was last shown.
+/// stood side by side since Home was last shown. Home opened empties the way back (F77).
 #[derive(Public)]
 pub struct Nav<P: Copy + Eq + Public> {
     shown: P,
     back: Vec<P>,
     forward: Vec<P>,
     begun: Vec<(P, P)>,
+    /// The pages on the way back when Home emptied it: each, opened again, keeps the page it was
+    /// first begun from, as a page still behind does (a flow in progress resumed after Home).
+    kept: Vec<P>,
     home: P,
     /// A page stood side by side since Home was shown: every page after it stands so too
     /// (`docs/HUB-LAYOUT.md` §3, "Side by side holds until Home").
@@ -24,6 +27,7 @@ impl<P: Copy + Eq + Public> Nav<P> {
             back: Vec::new(),
             forward: Vec::new(),
             begun: Vec::new(),
+            kept: Vec::new(),
             home,
             apart: false,
         }
@@ -55,13 +59,26 @@ impl<P: Copy + Eq + Public> Nav<P> {
             return None;
         }
         let left = self.shown;
+        self.forward.clear();
+        if p == self.home {
+            // Home empties the way back (F77); the page left and what was on the way back keep
+            // where they were first begun, so a flow among them begun from Home still ends there.
+            let mut back = std::mem::take(&mut self.back);
+            back.push(left);
+            self.kept.retain(|k| !back.contains(k));
+            self.kept.extend(back);
+            let kept = &self.kept;
+            self.begun.retain(|(flow, _)| kept.contains(flow));
+            self.came_to(p);
+            return Some(left);
+        }
         // A page opened again while it is still behind (a flow resumed from a search, Files or a
-        // wallet's card) keeps the page it was first begun from (F77 as amended).
-        if !self.back.contains(&p) {
+        // wallet's card), or while it was when Home emptied the way back, keeps the page it was
+        // first begun from (F77 as amended).
+        if !self.back.contains(&p) && !self.kept.contains(&p) {
             self.begun_from(p, left);
         }
         self.back.push(left);
-        self.forward.clear();
         self.came_to(p);
         Some(left)
     }
@@ -89,6 +106,7 @@ impl<P: Copy + Eq + Public> Nav<P> {
             .find(|(flow, _)| *flow == shown)
             .map(|(_, from)| *from);
         self.begun.retain(|(flow, _)| *flow != shown);
+        self.kept.retain(|k| *k != shown);
         // The page just before the flow's first place on the way back is the one it was begun
         // from; else the last place of that page.
         let at = self
@@ -158,6 +176,7 @@ impl<P: Copy + Eq + Public> Nav<P> {
     pub fn drop_where(&mut self, f: fn(&P) -> bool) {
         self.back.retain(|p| !f(p));
         self.forward.retain(|p| !f(p));
+        self.kept.retain(|p| !f(p));
         self.begun.retain(|(flow, from)| !f(flow) && !f(from));
     }
 }
@@ -312,5 +331,42 @@ mod tests {
         nav.back();
         assert_eq!(nav.leave_to(), None);
         assert_eq!(nav.leave(), None, "Home has nothing behind");
+    }
+
+    /// Invariant: Home opened empties the way back and what Forward would reopen; a flow in progress then, resumed from another page, ends on the page it was first begun from while that page is behind it (Home, or a page opened since), else on the page behind; a flow ended and begun afresh after Home lands on its new first page.
+    /// Regression: Back from Home goes on to the pages seen before it, or a flow begun from Home and resumed after it ends on the page it was resumed from, or a flow ended before Home keeps its old first page when begun afresh.
+    /// Owner: app
+    #[test]
+    fn home_empties_the_way_back() {
+        let (home, sign, files, tools) = (0u8, 1, 2, 3);
+        let mut nav = Nav::new(home);
+        nav.open(tools);
+        nav.open(sign);
+        nav.open(files);
+        nav.back();
+        assert_eq!(nav.open(home), Some(sign));
+        assert!(
+            !nav.can_back() && !nav.can_forward(),
+            "Home empties the way back"
+        );
+        assert_eq!(nav.back(), None);
+        nav.open(files);
+        nav.open(sign);
+        assert_eq!(
+            nav.leave_to(),
+            Some(files),
+            "begun from Tools, which Home took off the way back: the page behind"
+        );
+        nav.open(home);
+        nav.open(files);
+        assert_eq!(nav.behind(), Some(home));
+        nav.open(tools);
+        nav.open(sign);
+        assert_eq!(nav.leave_to(), Some(tools));
+        nav.leave();
+        assert_eq!(nav.shown(), tools);
+        nav.open(home);
+        nav.open(sign);
+        assert_eq!(nav.leave_to(), Some(home), "begun afresh from Home");
     }
 }
