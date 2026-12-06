@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** Your choices' button and sheet on one-column windows; the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; what a flow gives the pane (rows under a step's own, the pick, the take-away, `under`, the pinned foot); the full-width and wide steps; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
+**Open:** the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; what a flow gives the pane (the pick, the take-away); Your choices' button labelled by its name on the wider one-column windows and the sheet's fade; the checklist items as rows; the full-width and wide steps; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -47,12 +47,13 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
 - **Each answer's line in Your choices** (`ShowFlow::choice`): a label and its value, in the mono
   face where it is data; a step not yet answered reads "Not chosen yet" (the fill's). A line never
   shows a secret (no word, no passphrase, no share): `StepFlow::Answer` is `Public` (03 §9.1), so
-  the type holds it. *Not built on next:* the mono face (`ChoiceLine` carries no such mark and the
-  fill sets `mono` false).
-- **Which step a row opens**: its own (`FlowMsg::Open`). One row standing for several steps and
-  opening one of them (Make a new vault's size row stands for Opens on and Unlock cost until
-  Customise, and opens the size) has no form on `next`: Your choices has one row per step of
-  `steps()`.
+  the type holds it. The face is `ChoiceLine::mono` (Sign a transaction's transaction id) or
+  `ChoiceLine::address`, whole in the narrow form (§4).
+- **Which step a row opens**: its own (`FlowMsg::Open`). One row standing for several steps
+  (Make a new vault's size row stands for Opens on and Unlock cost until Customise, and opens the
+  size) is `ShowFlow::row_of`: the step whose row stands for a step, itself by default; the rows
+  of the others are not drawn and the row is the open one while any of them is. *Not built on
+  next:* no flow gives one, since Make a new vault is a page.
 - **What still fits.** When an earlier answer changes, the flow keeps each later answer that still
   holds and clears the rest. On `next` the answers are the flow's own state, so its `update` is
   where it keeps and clears them; the runner adds no clearing. A row after the current one opens
@@ -67,16 +68,21 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   ends the last card, not the pane. Back up's map stands under its rows; Sign a transaction's review
   goes under the rows too, its facts plain lines with no press (Your choices' rows are the one way
   back to a step). The backup board's list is the exception: it stays in its own supporting pane
-  at the right of the full-width step (§5), not under the rows. *Not built on next:* no flow
-  implements `under` yet.
-- **A foot pinned in the pane**: a flow may keep one thing at the foot of Your choices' pane,
-  outside what scrolls, under a hairline, with the rows and what is under them scrolling above it.
-  Sign a transaction's signatures box and its primary stand there on the wide layout where the
-  primary does not sign (Lock and write, and what else Finish shows); where it signs, the box
-  stands after the facts in the pane's scroll, so no way to sign is in view before them. Where the
-  region above the foot would hold under three rows, the pane draws the foot in the scroll after
-  what is under the rows. The small panel has no pane and keeps its own foot. *Not built on next:*
-  `FlowModel` has no pinned foot; `under` scrolls with the rows.
+  at the right of the full-width step (§5), not under the rows. Sign a transaction gives its six
+  facts (Wallet, Sends, To, Fee, Change, Transaction ID) from the Transaction step on, and its
+  signatures box after them at Sign; Back up gives its map from the checklist on (`ShowFlow::under`,
+  drawn in the pane under the rows, and after the card where no pane stands). Make a new vault's
+  summary is not built (the vault is a page).
+- **A foot pinned in the pane** (`ShowFlow::foot`, `FlowModel::with_foot`): a flow may keep one
+  thing at the foot of Your choices' pane, outside what scrolls, under a hairline, with the rows
+  and what is under them scrolling above it. Sign a transaction's signatures box stands there at
+  Finish, where the primary does not sign; at Sign, where it signs, the box stands after the facts
+  in the pane's scroll, so no way to sign is in view before them. Where the region above the foot
+  would hold under three rows, the pane draws the foot in the scroll after what is under the rows;
+  where no pane stands the foot follows the card's content. A refused press's reason and the busy
+  line stand in the pinned part while it is pinned, so the reason is seen without scrolling. The
+  small panel has no pane and its foot follows the card's content, the forward action keeping its
+  pin bar.
 - **A first card that is a checklist**: Back up's items are the rows, an item pressed fades to its
   card, Back from an item opens the checklist, and Back from the checklist leaves the flow. An item
   that waits on an earlier one takes no press and reads "After {the item it waits on}". *Not built
@@ -255,8 +261,11 @@ then the name in the body face, which is what is cut to fit, then the mark whole
 role; a key row leaves out a name that could read as a mark. A row whose answer is an address draws
 it whole in the small mono face under the label, in groups of four wrapped only between groups,
 the first two and last two in the full ink and the middle in the quieter one; the row grows in
-height and is never cut to fit. *Not built on next:* `flow::ChoiceRow` is a title, an answer and
-the mono mark; it has no rows under it, no mark and no address form.
+height and is never cut to fit. On `next` these are `ShowFlow::rows_under` (`KeyLine`: fingerprint,
+name, mark; the row's press opens the step and the key rows take none while it is open),
+`ChoiceLine::address` and `flow::SubRow`; Sign a transaction gives its keys under Signers, or under
+Sign once reached where there is no Signers step. The narrow address form is the address
+molecule's `draw_narrow` (DESIGN §4.5).
 
 A pane taller than the window scrolls within itself (its own region), so a low window does not drop
 the pane. The scroll is one offset for every step of a flow, set back to the top when a flow is
@@ -277,9 +286,13 @@ otherwise), the same rows, a press on one closing the sheet and fading to its st
 scrim and the way back close it. On the small panel the button is an icon with the tooltip "Your
 choices"; elsewhere it is labelled **Your choices**. Your choices stays at a flow's end; rows
 before a point the flow cannot take back take no press. On a window too low for the pane, the pane
-scrolls within itself. *Not built on next:* neither the button nor the sheet (04 §12.3); the small
-panel's page per step (`flow::compact`) draws no Your choices at all, and the rail's windows draw it
-under the card or as the pair, by the room.
+scrolls within itself. On `next` the small panel (`flow::compact`) has the button, an icon with the
+tooltip "Your choices" among the bar's tools before the others (`FlowWay::choices`), and the sheet
+(`FlowMsg::ChoicesOpen` and `ChoicesClose`, the sheet organism, its rows the list items of the
+rows with the keys under them, and one string for its close); a press on a row opens the step and
+shuts the sheet, as do Back, Escape, Cancel and the close. *Not built on next:* the button
+labelled by its name on the wider one-column windows, which draw Your choices under the card or as
+the pair, by the room, and the sheet's fade in.
 
 On the wide layout Guide's ? opens its supporting pane at the right instead of the sheet whenever
 the pair at its narrowest and the pane fit (`panes::holds_guide`: 1536 dp of window). The pair then

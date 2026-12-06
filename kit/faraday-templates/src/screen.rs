@@ -310,6 +310,24 @@ fn flow_bar<'t, R: Pressed>(
             None => bar.cancel = Some((label.clone(), press.clone())),
         }
     }
+    // Your choices, where no pane holds it: a tool of the bar before the others, its tooltip
+    // and its menu row the same words.
+    if let Some((tip, press)) = &way.choices {
+        bar.tools.insert(
+            0,
+            BarTool {
+                icon: Icon::List.into(),
+                tip: tip.clone(),
+                row: tip.clone(),
+                press: press.clone(),
+                lit: false,
+                goes: 0,
+            },
+        );
+        for tool in bar.tools.iter_mut().skip(1) {
+            tool.goes = tool.goes.saturating_add(1);
+        }
+    }
     bar
 }
 
@@ -750,6 +768,7 @@ mod tests {
                         back: Some(P(3)),
                         cancel: Some((Shown::plain("Cancel").kept(), P(4))),
                         again: Some(P(5)),
+                        choices: None,
                     });
                 },
                 &[] as &[(Anchor, ())],

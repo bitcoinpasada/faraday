@@ -460,7 +460,7 @@ impl ShowFlow for DecodeFlow {
     }
 
     fn choice(&self, a: &Source, show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Source::File(name) => Line::Filled(name.duplicate()),
             Source::Typed => Line::Fixed(show.strings().decode_typed_source),
             Source::Scanned => Line::Fixed(show.strings().decode_scanned_source),

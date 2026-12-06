@@ -1044,7 +1044,7 @@ impl ShowFlow for Convert {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Key(fp) => Line::Filled(faraday_organisms::fp_text(fp.0)),
             Answer::Set(id) => {
                 Line::Filled(Text::fill(s.convert_set_summary, &[&text!("{id:04x}")]))

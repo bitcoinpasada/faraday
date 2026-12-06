@@ -143,7 +143,7 @@ impl ShowFlow for SpendBackup {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Stops => Line::Fixed(s.spend_backup_six_stops),
             Answer::Wallet => Line::Fixed(s.spend_backup_wallet_open),
             Answer::Things(1) => Line::Fixed(s.spend_backup_things_one),
