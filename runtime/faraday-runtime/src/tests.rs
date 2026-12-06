@@ -1761,6 +1761,12 @@ fn draw_button_then_sheet(view: &View<'_>, ui: &mut Ui<'_, Press>) {
     }
 }
 
+/// A button, then a hold under it.
+fn draw_button_and_hold(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_hold(view, ui);
+    ui.hit(10.0, 400.0, 100.0, 60.0, Press(true));
+}
+
 fn draw_hold(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.set_page(PAGE);
     let model = faraday_atoms::hold::HoldModel {
@@ -1928,33 +1934,32 @@ fn a_failed_self_test_gives_the_root_no_key() {
     assert!(inputs(None) > 0);
 }
 
-/// Invariant: Enter or Space held down on a focused hold fills it over the hold's time and sends its press once at the end; a key let go early sends nothing, and a repeat of the key does not begin the fill again.
-/// Regression: A hold has no keyboard way; or a key repeat restarts the fill so it never completes; or the press is sent again at the key's lift.
+/// Invariant: No key sets off a hold (04 V31): Tab passes over it, and Enter or Space held down on a hold that has the focus sends nothing, however long it is held.
+/// Regression: Enter or Space fills a hold as a held pointer does, so a key held down (or one stuck) signs, deletes or erases with no hand on the hold.
 /// Owner: runtime
 #[test]
-fn a_hold_held_by_key_sends_once_at_its_end_and_none_when_let_go_early() {
+fn no_key_sets_off_a_hold_and_tab_passes_over_it() {
     use port::event::Key;
-    let mut runtime = drawing(draw_hold);
+    let mut runtime = drawing(draw_button_and_hold);
     at(&mut runtime, 1_000);
+    key(&mut runtime, Key::Tab, true);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(true)));
+    key(&mut runtime, Key::Tab, true);
+    assert_eq!(
+        runtime.frame.pointer.focused,
+        Some(Press(true)),
+        "Tab passes over the hold"
+    );
+
     runtime.frame.pointer.focused = Some(Press(false));
     take_log();
     key(&mut runtime, Key::Enter, true);
-    at(&mut runtime, 1_050);
-    key(&mut runtime, Key::Enter, false);
-    at(&mut runtime, 20_000);
-    assert_eq!(presses(), 0, "let go early");
-
-    key(&mut runtime, Key::Char(' '), true);
-    at(&mut runtime, 20_050);
-    key(&mut runtime, Key::Char(' '), true);
-    at(&mut runtime, 20_500);
-    key(&mut runtime, Key::Char(' '), true);
-    assert_eq!(presses(), 0, "not yet");
     at(&mut runtime, 30_000);
-    assert_eq!(presses(), 1, "held to its end");
-    at(&mut runtime, 40_000);
+    key(&mut runtime, Key::Enter, false);
+    key(&mut runtime, Key::Char(' '), true);
+    at(&mut runtime, 60_000);
     key(&mut runtime, Key::Char(' '), false);
-    assert_eq!(presses(), 0, "once for the key");
+    assert_eq!(presses(), 0, "a key held on the hold sends nothing");
 }
 
 /// Invariant: A control the person had focused is not pressed by Enter once a sheet is over it: the focus is dropped and the key goes to the root, which is how the idle warning takes it.

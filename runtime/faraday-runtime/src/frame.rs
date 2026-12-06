@@ -276,8 +276,6 @@ pub(crate) struct Painted<R: Root> {
     /// The field the on-screen keyboard last brought into view: its press, and its top and
     /// height in its page's content, pixels (`Runtime::osk_follow`).
     followed: Option<(R::Press, i32, i32)>,
-    /// The focused hold Enter or Space is held down on: it fills as a held pointer fills it.
-    key_hold: Option<R::Press>,
     /// The region the fingers are moving.
     pan: Option<PanState>,
     /// Where a finger dragging a region last was, pixels: set while a drag goes on.
@@ -335,7 +333,6 @@ impl<R: Root> Painted<R> {
             hold_sent: false,
             typing: None,
             followed: None,
-            key_hold: None,
             pan: None,
             drag_last: None,
             touch_from: None,
@@ -764,7 +761,7 @@ impl<R: Root> Painted<R> {
 
     /// The press of a hold that is full under the contact now down, once per contact.
     fn finish_hold(&mut self) {
-        let Some(down) = self.down.as_ref().or(self.key_hold.as_ref()) else {
+        let Some(down) = self.down.as_ref() else {
             return;
         };
         let Some(out) = self.out.as_ref() else {
@@ -1077,7 +1074,7 @@ impl<R: Root> Runtime<R> {
         // The press under the pointer and the press a button or a finger is down on, from the
         // frame seen: what a control asks to draw its hovered and pressed state (04 §7.1).
         let under = frame.pointer.at.and_then(|at| frame.hit_at(at));
-        frame.pointer.pressed = frame.down.clone().or_else(|| frame.key_hold.clone());
+        frame.pointer.pressed = frame.down.clone();
         // Content that moves under a pointer at rest is hovered once it rests: a frame only
         // motion asked for draws none, so that its rows stand for the next one.
         let moving = only_motion && frame.motion_only;
@@ -1331,8 +1328,6 @@ impl<R: Root> Runtime<R> {
         }
         match key {
             Key::Tab | Key::BackTab => {
-                self.frame.key_hold = None;
-                self.frame.hold_sent = false;
                 // The root first (a page's own fields, a sheet that takes the next input); the
                 // focus moves only where it takes nothing.
                 if !self.root_takes(&Input::Key(key)) {
@@ -1340,15 +1335,9 @@ impl<R: Root> Runtime<R> {
                 }
             }
             Key::Enter | Key::Char(' ') => match self.focus_reachable() {
-                // A hold is pressed by holding it (F136): the key held down fills it over the
-                // hold's time; a repeat of the key does not begin it again.
-                Some(press) if self.frame.is_hold(&press) => {
-                    if self.frame.key_hold.is_none() {
-                        self.frame.key_hold = Some(press);
-                        self.frame.hold_sent = false;
-                        self.frame.want();
-                    }
-                }
+                // No key sets off a hold (04 V31): it is pressed only by holding it to its end,
+                // so Enter or Space on one that has the focus sends nothing.
+                Some(press) if self.frame.is_hold(&press) => {}
                 // Enter, or Space on a control that is not a typed line, presses it (§12.6.7
                 // step 2); Space on a line with no route is its page's, through the root.
                 Some(press) if key == Key::Enter || !self.is_typed(&press) => self.pressed(press),
@@ -1411,19 +1400,12 @@ impl<R: Root> Runtime<R> {
         if out.is_some_and(|out| out.drawn_focus.as_ref() != Some(&field.press)) {
             self.pressed(field.press);
         }
-        self.frame.key_hold = None;
         self.pressed(press);
         true
     }
 
-    /// A key let go: the hold it was filling empties, and sends nothing if it was not full.
+    /// A key let go is the root's.
     fn key_up(&mut self, key: Key) {
-        if matches!(key, Key::Enter | Key::Char(' ')) && self.frame.key_hold.take().is_some() {
-            self.frame.hold_sent = false;
-            self.frame.hold_ready = None;
-            self.frame.want();
-            return;
-        }
         self.root_input(&Input::KeyUp(key));
     }
 
@@ -1431,7 +1413,18 @@ impl<R: Root> Runtime<R> {
         let Some(out) = self.frame.out.as_ref() else {
             return;
         };
-        let count = out.reach.len();
+        // A hold is not in the Tab order (04 V31): it is pressed only by holding it.
+        let reach: Vec<usize> = out
+            .reach
+            .iter()
+            .copied()
+            .filter(|&i| {
+                out.hits
+                    .get(i)
+                    .is_none_or(|hit| !out.holds.contains(&hit.press))
+            })
+            .collect();
+        let count = reach.len();
         if count == 0 {
             return;
         }
@@ -1439,7 +1432,7 @@ impl<R: Root> Runtime<R> {
         // ring is on nothing the frame still offers.
         let from = self.frame.ring().or(out.drawn_focus.as_ref());
         let at = from.and_then(|focused| {
-            out.reach
+            reach
                 .iter()
                 .position(|&i| out.hits.get(i).is_some_and(|hit| hit.press == *focused))
         });
@@ -1449,8 +1442,7 @@ impl<R: Root> Runtime<R> {
             (Some(i), false) => (i + 1) % count,
             (Some(i), true) => (i + count - 1) % count,
         };
-        let focus = out
-            .reach
+        let focus = reach
             .get(next)
             .and_then(|&i| out.hits.get(i))
             .map(|hit| hit.press.clone());
@@ -1864,7 +1856,6 @@ impl<R: Root> Runtime<R> {
         self.frame.drop_kept();
         self.frame.hold_ready = None;
         self.frame.hold_sent = false;
-        self.frame.key_hold = None;
         self.frame.pan = None;
         self.frame.drag_last = None;
         self.frame.touch_from = None;
