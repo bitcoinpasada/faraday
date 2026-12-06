@@ -929,7 +929,7 @@ fn key_actions<'s>(
                 state,
                 view,
                 s.pass_seeds_cancel,
-                Style::Text,
+                Style::Outlined,
                 Press::PassCancel,
             ),
         ]));
@@ -1077,7 +1077,7 @@ fn export_prompt<'s>(
                     } else {
                         s.vault_cancel
                     },
-                    Style::Text,
+                    Style::Outlined,
                     Press::ExportCancel,
                 ),
             ]));

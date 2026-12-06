@@ -151,7 +151,12 @@ pub fn blocks<'s, A: Pressed>(
     };
     out.push(Block::Buttons(vec![
         use_words,
-        plain_button(EN.vault_cancel, Style::Text, false, (ask.wrap)(Pad::Close)),
+        plain_button(
+            EN.vault_cancel,
+            Style::Outlined,
+            false,
+            (ask.wrap)(Pad::Close),
+        ),
     ]));
     out
 }

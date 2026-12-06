@@ -130,7 +130,7 @@ fn read<'s>(
     if let Some(p) = s.problem() {
         blocks.push(lost(line_text(p.words(show))));
     }
-    let mut foot = vec![on(EN.seed_read_cancel, Style::Text, Press::Cancel)];
+    let mut foot = vec![on(EN.seed_read_cancel, Style::Outlined, Press::Cancel)];
     if s.spend().is_some() || s.plain_sheet() {
         foot.push(on(EN.seed_read_not_this_one, Style::Text, Press::Skip));
     }

@@ -423,7 +423,7 @@ impl Present for BootImport {
                     state,
                     view,
                     s.boot_import_cancel,
-                    Style::Text,
+                    Style::Outlined,
                     Press::Cancel,
                 ),
                 button(

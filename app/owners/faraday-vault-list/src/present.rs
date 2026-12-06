@@ -323,7 +323,7 @@ fn create<'s>(
         state,
         view,
         s.vault_cancel,
-        Style::Text,
+        Style::Outlined,
         Press::Leave,
     )]));
     Content(blocks)

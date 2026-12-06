@@ -99,7 +99,7 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
                     state,
                     view,
                     EN.rename_cancel,
-                    Style::Text,
+                    Style::Outlined,
                     FilesPress::Close,
                 ),
                 button(state, view, EN.rename_button, go, FilesPress::RenameGo),
@@ -144,7 +144,7 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
                 state,
                 view,
                 EN.details_close,
-                Style::Text,
+                Style::Outlined,
                 FilesPress::Close,
             )],
         ));
@@ -179,7 +179,7 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
                 state,
                 view,
                 EN.outbox_delete_cancel,
-                Style::Text,
+                Style::Outlined,
                 FilesPress::Close,
             )],
         ));
@@ -191,7 +191,7 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
         state,
         view,
         EN.file_menu_cancel,
-        Style::Text,
+        Style::Outlined,
         FilesPress::Close,
     )];
     let shares = offers::share_files(view);

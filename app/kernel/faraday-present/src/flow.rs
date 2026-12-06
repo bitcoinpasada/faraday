@@ -319,7 +319,11 @@ where
                 head: None,
                 body: Content(vec![Block::Headline(Shown::made(lost))]),
                 foot: ButtonsModel::row(vec![
-                    button(strings.flow_keep_going, Style::Text, FlowPress::CancelNot),
+                    button(
+                        strings.flow_keep_going,
+                        Style::Outlined,
+                        FlowPress::CancelNot,
+                    ),
                     button(
                         strings.flow_cancel_the_flow,
                         Style::Filled,

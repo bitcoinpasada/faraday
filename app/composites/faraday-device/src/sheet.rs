@@ -133,7 +133,7 @@ fn plain_sheet<'s>(plain: &'s Plain, vault: bool, view: &View<'s>) -> DialogMode
     } else {
         button(
             Shown::plain(EN.secret_out_cancel),
-            Style::Text,
+            Style::Outlined,
             faraday_secrets::Press::Cancel,
         )
     };
@@ -213,7 +213,7 @@ fn out_sheet<'s>(
     ));
     foot.push(button(
         Shown::plain(EN.secret_out_cancel),
-        Style::Text,
+        Style::Outlined,
         faraday_secrets::Press::Cancel,
     ));
     dialog(blocks, foot)
