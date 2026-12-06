@@ -129,13 +129,26 @@ fn chart<'s>(
     held: &[Fingerprint],
     s: &'s Strings,
 ) -> ChartModel<'s, Press> {
+    let mut lines = vec![LineModel::body(
+        Shown::made(Text::of(&format!("#{}", w.policy.checksum()))),
+        Role::OnSurfaceVariant,
+    )];
+    // While a key is not checked, the wallet's node says how many, in the caution tone.
+    match state.count(w.id) {
+        Count::Unchecked(1) => lines.push(LineModel::label(
+            Shown::plain(s.keycheck_node_one),
+            Role::Warning,
+        )),
+        Count::Unchecked(n) => lines.push(LineModel::label(
+            Shown::made(Text::fill(s.keycheck_node_many, &[&n.to_string()])),
+            Role::Warning,
+        )),
+        Count::NoLine | Count::All => {}
+    }
     let wallet = NodeModel {
         title: Shown::made(w.name.clone()),
         tag: None,
-        lines: vec![LineModel::body(
-            Shown::made(Text::of(&format!("#{}", w.policy.checksum()))),
-            Role::OnSurfaceVariant,
-        )],
+        lines,
         button: None,
         press: None,
     };

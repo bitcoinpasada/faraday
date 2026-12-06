@@ -1157,6 +1157,50 @@ fn a_loaded_key_held_for_its_backup_reads_that_it_signs_after_it() {
     });
 }
 
+/// Invariant: While a key of a wallet of several keys is not checked, the wallet's node on its chart says how many in the caution tone, and once every key is checked or yours it says nothing of them.
+/// Regression: The node is drawn with its checksum alone, so a wallet with keys nobody compared reads the same on the chart as one whose keys are all checked.
+/// Owner: app
+#[test]
+fn a_wallets_node_counts_its_keys_not_checked() {
+    use faraday_organisms::content::{Block, Organism};
+    use faraday_templates::menu_page::Body;
+    let (held, mut state, id) = savings_held();
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let node = |state: &State| {
+        faraday_app_test::with_show(|show| {
+            let page = crate::page(
+                state,
+                crate::Page::Wallets,
+                crate::Ways::default(),
+                &cx.view,
+                show,
+            );
+            let Body::Block(content) = &page.page.sections()[0].body else {
+                panic!("the card is a block");
+            };
+            let [_, Block::Part(Organism::Chart(chart))] = content.0.as_slice() else {
+                panic!("a card, then its chart");
+            };
+            chart.rows[0][0]
+                .lines
+                .iter()
+                .skip(1)
+                .map(|l| (l.text.as_str().to_owned(), l.color))
+                .collect::<Vec<_>>()
+        })
+    };
+    let warning = faraday_organisms::Role::Warning.paint();
+    let many = Text::fill(faraday_strings::EN.keycheck_node_many, &["2"]);
+    assert_eq!(node(&state), [(many.as_str().to_owned(), warning)]);
+    assert!(state.tick(id, 1));
+    let one = faraday_strings::EN.keycheck_node_one;
+    assert_eq!(node(&state), [(one.to_owned(), warning)]);
+    assert!(state.tick(id, 2));
+    assert_eq!(node(&state), []);
+}
+
 /// Invariant: A wallet that states no quorum (miniscript, MuSig2, a tree) needs every seed in it: with one of two seeds loaded it is neither "single key" nor able to spend.
 /// Regression: A wallet with no stated quorum counted as one key needed, so one key of two read "Can spend" and "single key".
 /// Owner: app
