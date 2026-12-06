@@ -2327,6 +2327,15 @@ fn the_frost_under_a_sheet_is_made_once_and_gone_when_the_sheet_closes() {
     assert!(seen.kept[0].pixels.iter().any(|&b| b != 0));
     DRAW.set(Some(|_, ui| ui.set_page(PAGE)));
     at(&mut runtime, 3_000);
+    // The frost goes with its sheet; the frame the sheet blends out from is kept for the blend.
+    let kept = runtime.seen().kept;
+    assert_eq!(kept.len(), 1);
+    assert_eq!(
+        kept[0].id,
+        faraday_atoms::ComponentId(PAGE, PAGE),
+        "the sheet's blend alone"
+    );
+    at(&mut runtime, 3_000 + faraday_atoms::motion::SHEET_FADE_MS);
     assert!(runtime.seen().kept.is_empty());
 }
 
@@ -2560,6 +2569,145 @@ fn no_frost_is_kept_of_a_fade_from_a_secret_card() {
     let kept = runtime.seen().kept;
     assert!(kept.iter().all(|k| k.id.1.scope == "test step"), "no frost");
     assert_eq!(runtime.frame.frosts.len(), 0);
+}
+
+// A change of page or of the sheets over it (04 §8.3, V19, `docs/MOTION.md`).
+
+thread_local! {
+    /// The page the test draws: `PAGE` or, when set, `REGION`.
+    static TURNED: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// The pages (`PAGE` bit 0, `REGION` bit 1) that show a secret.
+    static TURN_SECRET: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+    /// A sheet is drawn over the page.
+    static TURN_SHEET: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Two pages that differ in what they draw, either of which may show a secret or have a sheet
+/// over it.
+fn draw_turn(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    let turned = TURNED.get();
+    ui.set_page(if turned { REGION } else { PAGE });
+    let x = if turned { 160.0 } else { 20.0 };
+    ui.shadow(x, 20.0, 120.0, 200.0, 8.0, 4);
+    if TURN_SECRET.get() & (1 << u32::from(turned)) != 0 {
+        ui.showing(&faraday_atoms::Shown::secret("abandon"), |_| {});
+    }
+    if TURN_SHEET.get() {
+        ui.backdrop(SHEET);
+        ui.add_sheet(SHEET);
+        ui.layer += 1;
+        ui.shadow(40.0, 300.0, 200.0, 100.0, 8.0, 4);
+    }
+}
+
+/// A runtime on `PAGE`, drawn at 1 000 ms, with the pages in `secret` showing a secret, under
+/// `motion`.
+fn on_a_page(secret: u32, motion: Option<settings::MotionStyle>) -> Runtime<Device> {
+    TURNED.set(false);
+    TURN_SHEET.set(false);
+    TURN_SECRET.set(secret);
+    let mut runtime = drawing(draw_turn);
+    runtime
+        .tops
+        .settings
+        .as_mut()
+        .expect("settings")
+        .settings
+        .appearance
+        .motion = motion;
+    at(&mut runtime, 1_000);
+    runtime
+}
+
+/// Invariant: A change of page under Smooth motion turns from a copy of the page before over the Speed setting's time (Relaxed, 600 ms, by default): the frame part way is neither page, the screen asks frames until the end, and at the end the new page is drawn whole and no copy is kept; under Off the new page is drawn at once and nothing is kept.
+/// Regression: The turn's copy is never shown, or is kept after the turn; or a person who turned motion off still sees the old page.
+/// Owner: runtime
+#[test]
+fn a_change_of_page_turns_from_a_kept_frame_unless_motion_is_off() {
+    let mut runtime = on_a_page(0, None);
+    let old = pixels(&mut runtime);
+    TURNED.set(true);
+    at(&mut runtime, 2_000);
+    assert_eq!(pixels(&mut runtime), old, "the old page at the change");
+    assert_eq!(kept_secret(&runtime), (0, 1));
+    at(&mut runtime, 2_300);
+    let mid = pixels(&mut runtime);
+    assert_eq!(runtime.frame.pace(), port::values::Pace::Moving);
+    at(&mut runtime, 2_600);
+    let new = pixels(&mut runtime);
+    assert_ne!(mid, old);
+    assert_ne!(mid, new);
+    assert_ne!(new, old);
+    assert_eq!(kept_secret(&runtime), (0, 0), "no copy past the turn");
+    assert_eq!(runtime.frame.pace(), port::values::Pace::Rest);
+
+    let mut runtime = on_a_page(0, Some(settings::MotionStyle::Off));
+    TURNED.set(true);
+    at(&mut runtime, 2_000);
+    let at_once = pixels(&mut runtime);
+    assert_eq!(at_once, new, "the new page at once");
+    assert_eq!(kept_secret(&runtime), (0, 0));
+}
+
+/// Invariant: No copy is kept of a page that showed a secret: a change of page from it shows the new page at once; a change to a page that shows one turns from the page before, which showed none, and the frames of the turn count as showing one.
+/// Regression: The turn copies the frame of a secret page and keeps it on the heap for the length of the turn.
+/// Owner: runtime
+#[test]
+fn no_copy_of_a_page_that_showed_a_secret_is_kept_for_a_turn() {
+    let mut runtime = on_a_page(1, None);
+    TURNED.set(true);
+    at(&mut runtime, 2_000);
+    assert_eq!(kept_secret(&runtime), (0, 0), "from a secret page");
+    assert_eq!(runtime.frame.pace(), port::values::Pace::Rest, "at once");
+
+    let mut runtime = on_a_page(2, None);
+    TURNED.set(true);
+    at(&mut runtime, 2_000);
+    assert_eq!(kept_secret(&runtime), (0, 1), "to a secret page");
+    assert!(runtime.frame.last().is_some_and(|out| out.secret));
+    send(
+        &mut runtime,
+        Addr::App(Msg::Lock(Lock {
+            seal: false,
+            idle: true,
+        })),
+    );
+    assert_eq!(kept_secret(&runtime), (0, 0), "a lock wipes the copy");
+}
+
+/// Invariant: A sheet blends in over 200 ms, linear, whatever the Speed: the frame part way is neither the page alone nor the page under the sheet; a sheet over a page that shows a secret closes at once, with no copy kept.
+/// Regression: A sheet opens at once though motion is on, or takes the page's Speed; or the frame under a secret is copied to blend the sheet out.
+/// Owner: runtime
+#[test]
+fn a_sheet_blends_in_and_out_and_a_secret_one_closes_at_once() {
+    let mut runtime = on_a_page(0, None);
+    let page = pixels(&mut runtime);
+    TURN_SHEET.set(true);
+    at(&mut runtime, 2_000);
+    at(&mut runtime, 2_100);
+    let mid = pixels(&mut runtime);
+    at(&mut runtime, 2_000 + faraday_atoms::motion::SHEET_FADE_MS);
+    let sheet = pixels(&mut runtime);
+    assert_ne!(mid, page);
+    assert_ne!(mid, sheet);
+    assert_eq!(
+        runtime.frame.pace(),
+        port::values::Pace::Rest,
+        "over at 200 ms"
+    );
+
+    let mut runtime = on_a_page(1, None);
+    TURN_SHEET.set(true);
+    at(&mut runtime, 2_000);
+    at(&mut runtime, 3_000);
+    TURN_SHEET.set(false);
+    at(&mut runtime, 4_000);
+    assert_eq!(kept_secret(&runtime), (0, 0), "no copy of the secret page");
+    assert_eq!(
+        runtime.frame.pace(),
+        port::values::Pace::Rest,
+        "closed at once"
+    );
 }
 
 // Moved frames (04 K16): a scroll that only moves a region puts back the rows it kept and paints

@@ -656,58 +656,9 @@ fn one_column<A: Pressed>(
     above + tile(ui, (x0 + ox, y + above, w))
 }
 
-/// How a change of page looks under the Motion setting.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Motion {
-    /// Pages slide smoothly.
-    Smooth,
-    /// Pages cross-fade.
-    Crossfade,
-    /// Pages change at once.
-    Off,
-}
-
-/// What a change of page does.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Turn {
-    /// The two frames blend, eased.
-    Crossfade,
-    /// The old page goes out to the surface and the new one comes in.
-    Through,
-}
-
 /// How long a change of a flow's step takes to fade through (`docs/FLOW-CONTAINER.md` §3):
 /// Material's medium 2. Not yet timed on the Pi.
 pub const STEP_MS: u64 = MOTION_MEDIUM2;
-
-/// What a change of page does under `motion` and how long it takes at the Speed setting's
-/// `speed_ms`; `None` for a change shown at once. The runtime keeps the frames and runs the time
-/// (04 §8.3); this is where the rule is.
-pub fn page_turn(motion: Motion, speed_ms: u64) -> Option<(Turn, u64)> {
-    let turn = match motion {
-        Motion::Smooth => Turn::Through,
-        Motion::Crossfade => Turn::Crossfade,
-        Motion::Off => return None,
-    };
-    Some((turn, speed_ms))
-}
-
-/// How far a change of page begun at `began_ms` has come at the frame's time, 0 to 1, and what
-/// it does: `None` for a change shown at once (Motion Off, or Reduce motion) or one that is
-/// over. The time is the frame's (`Ui::now_ms`), the progress eased by the atoms' emphasized curve;
-/// the blending of the kept frames is the runtime's (04 §8.3).
-pub fn turn_at<A: Pressed>(
-    ui: &Ui<'_, A>,
-    (motion, speed_ms): (Motion, u64),
-    began_ms: u64,
-) -> Option<(Turn, f32)> {
-    if ui.reduce_motion() {
-        return None;
-    }
-    let (turn, ms) = page_turn(motion, speed_ms)?;
-    let t = faraday_atoms::motion::progress(began_ms, ui.now_ms(), ms);
-    (t < 1.0).then_some((turn, faraday_atoms::motion::turn_ease(t)))
-}
 
 #[cfg(test)]
 mod tests {
@@ -944,43 +895,5 @@ mod tests {
         }
         assert_eq!(hits[0], hits[2]);
         assert_ne!(hits[1], hits[2]);
-    }
-
-    /// Invariant: A change of page under Off is shown at once; Smooth goes through the surface and Crossfade blends, both for the Speed's time.
-    /// Regression: A person who turned motion off still seeing a fade.
-    /// Owner: kit
-    #[test]
-    fn a_page_turn_follows_the_motion_setting() {
-        assert_eq!(page_turn(Motion::Off, 250), None);
-        assert_eq!(page_turn(Motion::Smooth, 250), Some((Turn::Through, 250)));
-        assert_eq!(
-            page_turn(Motion::Crossfade, 400),
-            Some((Turn::Crossfade, 400))
-        );
-    }
-
-    /// Invariant: A turn begun at the frame's time is at its start, half way through at half its time and over after it, and a person who reduces motion sees none.
-    /// Regression: A turn that never ends, or one that runs under Reduce motion.
-    /// Owner: kit
-    #[test]
-    fn a_page_turn_animates_by_the_frames_time() {
-        let mut c = canvas(160);
-        let mut seen = Vec::new();
-        for now in [1000_u64, 1125, 1300] {
-            frame_in(
-                &mut c,
-                &at_rest(None),
-                (&mut MotionStore::new(), now),
-                |ui| {
-                    seen.push(turn_at(ui, (Motion::Smooth, 250), 1000));
-                },
-            );
-        }
-        let eased = |p: Option<(Turn, f32)>| p.map(|(_, e)| e);
-        assert_eq!(seen[0].map(|(t, _)| t), Some(Turn::Through));
-        assert!(eased(seen[0]).unwrap().abs() < 1e-3);
-        let mid = eased(seen[1]).unwrap();
-        assert!(mid > 0.0 && mid < 1.0);
-        assert_eq!(seen[2], None);
     }
 }

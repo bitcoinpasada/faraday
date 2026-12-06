@@ -6,7 +6,10 @@ use std::collections::VecDeque;
 use faraday_atoms::{
     Anchor, ComponentId, FrameOut, KeptFrost, KeptRows, Laid, Pan, Pointer, Pressed, TextSize,
     Theme, Ui,
-    motion::{FIRST_STEP_MS, MAX_STEP_MS, STEP_FADE_MS, STEP_FADE_OUT_MS},
+    motion::{
+        FADE_OUT_SHARE, FIRST_STEP_MS, MAX_STEP_MS, PageMotion, PageTurn, SHEET_FADE_MS,
+        STEP_FADE_MS, STEP_FADE_OUT_MS, Speed, kept_at, page_turn, turn_ease, turn_surface,
+    },
 };
 use faraday_crypto::Secret;
 use faraday_draw::canvas::{Calls, Canvas};
@@ -68,6 +71,21 @@ fn theme_of(a: &settings::Appearance) -> Theme {
     };
     let row = usize::from(a.theme.0) * 6 + usize::from(a.dark) * 3 + contrast;
     Theme::from_row(row).unwrap_or_default()
+}
+
+/// The kit's page motion and speed an appearance names: Smooth motion when none was chosen.
+fn motion_of(a: &settings::Appearance) -> (PageMotion, Speed) {
+    let motion = match a.motion {
+        None | Some(settings::MotionStyle::Smooth) => PageMotion::Smooth,
+        Some(settings::MotionStyle::Crossfade) => PageMotion::Crossfade,
+        Some(settings::MotionStyle::Off) => PageMotion::Off,
+    };
+    let speed = match a.speed {
+        settings::MotionSpeed::Quick => Speed::Quick,
+        settings::MotionSpeed::Medium => Speed::Medium,
+        settings::MotionSpeed::Relaxed => Speed::Relaxed,
+    };
+    (motion, speed)
 }
 
 /// The kit's text size the person's choice names (`docs/TEXT-SIZE.md` §2).
@@ -132,7 +150,9 @@ pub(crate) struct StepFade {
     pub(crate) began_ms: u64,
     /// The frame the picture was copied from showed a secret.
     pub(crate) secret: bool,
-    /// The picture: empty once the fade out has ended or was cut short.
+    /// Where the step fades through: the card's place in both frames, or the whole frame.
+    rect: Target,
+    /// The picture of `rect`: empty once the fade out has ended or was cut short.
     pub(crate) pixels: Secret<Vec<u8>>,
 }
 
@@ -142,6 +162,62 @@ impl StepFade {
         pixels.fill(0);
         pixels.clear();
     }
+}
+
+/// A change of page or of the sheets drawn, begun and not over (04 §8.3, V19): a copy of the last
+/// frame before it, kept in a wiping buffer (02 P13) until the change ends. A frame that showed
+/// a secret is never copied: the change from it is shown at once.
+pub(crate) struct Turning {
+    /// The page and the sheets the change is to: another change ends this one.
+    pub(crate) page: Anchor,
+    sheets: Vec<Anchor>,
+    pub(crate) began_ms: u64,
+    turn: PageTurn,
+    ms: u64,
+    /// The progress follows Material's emphasized curve (a page), else it is linear (a sheet).
+    eased: bool,
+    /// Where the kept frame shows: the page's area, or the whole frame.
+    rect: Target,
+    pub(crate) pixels: Secret<Vec<u8>>,
+}
+
+impl Turning {
+    fn wipe(&mut self) {
+        let pixels = self.pixels.expose_mut();
+        pixels.fill(0);
+        pixels.clear();
+    }
+}
+
+/// The smallest rectangle holding both.
+fn union(a: Target, b: Target) -> Target {
+    let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+    Target::new(
+        x,
+        y,
+        a.right().max(b.right()) - x,
+        a.bottom().max(b.bottom()) - y,
+    )
+}
+
+/// The pixels of `rect` in a frame `width` pixels wide, row by row; none where `rect` is not
+/// inside the frame.
+fn crop(frame: &[u8], width: i32, rect: Target) -> Vec<u8> {
+    let stride = width.max(0) as usize * 4;
+    let n = rect.w.max(0) as usize * 4;
+    let fits = rect.x >= 0
+        && rect.y >= 0
+        && rect.right() <= width
+        && rect.bottom() as usize * stride <= frame.len();
+    if !fits {
+        return Vec::new();
+    }
+    let mut pixels = Vec::with_capacity(n * rect.h.max(0) as usize);
+    for row in rect.y..rect.bottom() {
+        let at = row as usize * stride + rect.x as usize * 4;
+        pixels.extend_from_slice(&frame[at..at + n]);
+    }
+    pixels
 }
 
 /// The most regions whose rows are kept.
@@ -176,6 +252,8 @@ pub(crate) struct Painted<R: Root> {
     pub(crate) rows: Vec<KeptRegion>,
     /// The step fade running, with the one kept picture it fades out from (V19).
     pub(crate) fade: Option<StepFade>,
+    /// The change of page or of sheets running, with the kept frame it turns from (V19).
+    pub(crate) turn: Option<Turning>,
     /// Nothing but a region's motion asked for the frame about to be drawn.
     motion_only: bool,
     /// The last frame drew a control hovered or pressed: the rows it kept carry the tint.
@@ -240,6 +318,7 @@ impl<R: Root> Painted<R> {
             frosts: Vec::new(),
             rows: Vec::new(),
             fade: None,
+            turn: None,
             motion_only: false,
             last_hot: false,
             since: Since::Nothing,
@@ -373,7 +452,15 @@ impl<R: Root> Painted<R> {
         }
         self.rows.clear();
         self.end_fade();
+        self.end_turn();
         self.since = Since::Whole;
+    }
+
+    /// Wipes the kept frame of a change of page or of sheets and ends the change.
+    pub(crate) fn end_turn(&mut self) {
+        if let Some(mut turn) = self.turn.take() {
+            turn.wipe();
+        }
     }
 
     /// Wipes the step fade's picture and ends the fade.
@@ -383,12 +470,14 @@ impl<R: Root> Painted<R> {
         }
     }
 
-    /// A step change fades through (04 §8.3, V19): the frame drawn is the one kept picture of the
-    /// frame before, faded out to the surface for the first `STEP_FADE_OUT_MS`, then the live
-    /// frame faded in. A change of the step on one page begins it; another change, the page left,
-    /// a lock (`keeping` clear) or the Motion setting off ends it, and the picture is wiped when
-    /// the fade out has run, whichever comes first. Where the frame before showed a secret, the
-    /// frames of the fade out are marked as showing one, so nothing else keeps them.
+    /// A step change fades through (04 §8.3, V19), at the card's place in both frames (the whole
+    /// frame where a step has none), on Material's emphasized curve over `STEP_FADE_MS`: the one
+    /// kept picture of that place in the frame before goes out to the card's surface over the
+    /// first `STEP_FADE_OUT_MS` (35% of the eased progress), then the live card comes in from it.
+    /// A change of the step on one page begins it; another change, the page left, a lock
+    /// (`keeping` clear) or the Motion setting off ends it, and the picture is wiped when the fade
+    /// out has run, whichever comes first. Where the frame before showed a secret, the frames of
+    /// the fade out are marked as showing one, so nothing else keeps them.
     fn step_fade(
         &mut self,
         out: &mut FrameOut<R::Press>,
@@ -416,12 +505,27 @@ impl<R: Root> Painted<R> {
                 .is_some_and(|f| f.secret && !f.pixels.expose().is_empty());
             self.end_fade();
             if change && keeping && !still && !reading && self.buffer.expose().len() == len {
+                let whole = canvas.bounds();
+                let card = |frame: &FrameOut<R::Press>| {
+                    let step = frame.step?;
+                    frame
+                        .anchors
+                        .iter()
+                        .find(|(a, _)| *a == step)
+                        .map(|(_, r)| *r)
+                };
+                let rect = match (self.out.as_ref().and_then(card), card(out)) {
+                    (Some(a), Some(b)) => union(a, b).intersect(&whole),
+                    _ => whole,
+                };
+                let pixels = crop(self.buffer.expose(), canvas.width(), rect);
                 self.fade = Some(StepFade {
                     page: out.page,
                     step: out.step.unwrap_or(out.page),
                     began_ms: now_ms,
                     secret,
-                    pixels: Secret::new(self.buffer.expose().clone()),
+                    rect,
+                    pixels: Secret::new(pixels),
                 });
             }
         }
@@ -431,21 +535,101 @@ impl<R: Root> Painted<R> {
             self.end_fade();
             return;
         }
-        let whole = canvas.bounds();
-        if elapsed < STEP_FADE_OUT_MS && fade.pixels.expose().len() == len {
-            canvas.fade_region(whole, fade.pixels.expose(), 0.0);
-            canvas.fade_to_background(
-                whole,
-                (0, 0),
-                1.0 - elapsed as f32 / STEP_FADE_OUT_MS as f32,
-            );
+        let rect = fade.rect;
+        // The card's surface, under its top left corner: the page's own where there is no card.
+        let at = (rect.x, rect.y);
+        let e = turn_ease(elapsed as f32 / STEP_FADE_MS as f32);
+        let size = (rect.w.max(0) * rect.h.max(0) * 4) as usize;
+        if elapsed < STEP_FADE_OUT_MS && fade.pixels.expose().len() == size {
+            canvas.fade_region(rect, fade.pixels.expose(), 0.0);
+            canvas.fade_to_background(rect, at, 1.0 - (e / FADE_OUT_SHARE).min(1.0));
             out.secret |= fade.secret;
         } else {
             fade.wipe();
-            let into =
-                (elapsed - STEP_FADE_OUT_MS) as f32 / (STEP_FADE_MS - STEP_FADE_OUT_MS) as f32;
-            canvas.fade_to_background(whole, (0, 0), into);
+            let into = (e - FADE_OUT_SHARE) / (1.0 - FADE_OUT_SHARE);
+            canvas.fade_to_background(rect, at, into.clamp(0.0, 1.0));
         }
+        out.pace = Pace::Moving;
+    }
+
+    /// A change of page, or of the sheets over one, turns from a copy of the frame before (04
+    /// §8.3, `docs/MOTION.md`, V19): a page by the Motion setting, through the surface (Smooth)
+    /// or blended (Crossfade), on Material's emphasized curve over the Speed setting's time,
+    /// inside the page's area where both frames have the same one and no sheet; a sheet blends in
+    /// or out over `SHEET_FADE_MS`, linear, whatever the Speed. What both frames share is never
+    /// touched. A frame that showed a secret is never copied, so the change from it is shown at
+    /// once; another change, a lock (`keeping` clear) or the Motion setting off ends it and wipes
+    /// the copy.
+    fn page_turn(
+        &mut self,
+        out: &mut FrameOut<R::Press>,
+        canvas: &mut Canvas,
+        (now_ms, theme): (u64, Theme),
+        (motion, speed, keeping): (PageMotion, Speed, bool),
+        len: usize,
+    ) {
+        // What changed since the frame before: the page, or else the sheets over it; and whether
+        // that frame may be copied.
+        let began = self.out.as_ref().and_then(|last| {
+            let page = last.page != out.page;
+            let sheets = !page && last.sheets != out.sheets;
+            let place = |frame: &FrameOut<R::Press>| {
+                frame
+                    .anchors
+                    .iter()
+                    .find(|(a, _)| *a == frame.page)
+                    .map(|(_, r)| *r)
+            };
+            let same_place = last.sheets.is_empty()
+                && out.sheets.is_empty()
+                && place(last).is_some()
+                && place(last) == place(out);
+            (page || sheets).then(|| (page, !last.secret, same_place.then(|| place(out)).flatten()))
+        });
+        let goes_on = self
+            .turn
+            .as_ref()
+            .is_some_and(|t| t.page == out.page && t.sheets == out.sheets);
+        if began.is_some() || !goes_on || !keeping || motion == PageMotion::Off {
+            self.end_turn();
+        }
+        if let Some((page, may_copy, place)) = began {
+            let how = if page {
+                page_turn(motion, speed).map(|(turn, ms)| (turn, ms, true))
+            } else if motion == PageMotion::Off {
+                None
+            } else {
+                Some((PageTurn::Crossfade, SHEET_FADE_MS, false))
+            };
+            let copy = keeping && may_copy && self.buffer.expose().len() == len;
+            if let (Some((turn, ms, eased)), true) = (how, copy) {
+                let whole = canvas.bounds();
+                self.turn = Some(Turning {
+                    page: out.page,
+                    sheets: out.sheets.clone(),
+                    began_ms: now_ms,
+                    turn,
+                    ms,
+                    eased,
+                    rect: place.map_or(whole, |r| r.intersect(&whole)),
+                    pixels: Secret::new(self.buffer.expose().clone()),
+                });
+            }
+        }
+        let Some(turning) = &self.turn else { return };
+        let elapsed = now_ms.saturating_sub(turning.began_ms);
+        if elapsed >= turning.ms {
+            self.end_turn();
+            return;
+        }
+        let t = elapsed as f32 / turning.ms as f32;
+        let e = if turning.eased { turn_ease(t) } else { t };
+        canvas.show_kept(
+            turning.rect,
+            turning.pixels.expose(),
+            turn_surface(theme),
+            kept_at(turning.turn, e),
+        );
         out.pace = Pace::Moving;
     }
 
@@ -459,6 +643,7 @@ impl<R: Root> Painted<R> {
         }
         only_motion
             && self.fade.is_none()
+            && self.turn.is_none()
             && self.motion_only
             && self.pointer.hovered.is_none()
             && self.pointer.pressed.is_none()
@@ -490,6 +675,7 @@ impl<R: Root> Painted<R> {
             let mut rows = made.rows;
             let new = keeping
                 && self.fade.is_none()
+                && self.turn.is_none()
                 && !out.secret
                 && out.sheets.is_empty()
                 && rows.len() == len_of(made.view)
@@ -932,6 +1118,14 @@ impl<R: Root> Runtime<R> {
         drop(lent_rows);
         let still = settings.appearance.motion == Some(settings::MotionStyle::Off);
         frame.step_fade(&mut out, &mut canvas, clock.now_ms, (still, keeping), size);
+        let (page_motion, speed) = motion_of(&settings.appearance);
+        frame.page_turn(
+            &mut out,
+            &mut canvas,
+            (clock.now_ms, theme),
+            (page_motion, speed, keeping),
+            size,
+        );
         frame.keep_frosts(&mut out, (clock.now_ms, theme), keeping, size);
         frame.keep_rows(&mut out, (clock.now_ms, scale, theme), keeping, size);
         frame.slid(&out);
@@ -1613,7 +1807,10 @@ impl<R: Root> Runtime<R> {
         };
         let f = self.scale().max(0.1);
         let panning = self.frame.pan.map(|p| p.id);
-        if self.motion.advance(dt, f, panning) || self.frame.fade.is_some() {
+        if self.motion.advance(dt, f, panning)
+            || self.frame.fade.is_some()
+            || self.frame.turn.is_some()
+        {
             self.frame.want_motion();
         }
     }

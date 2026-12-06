@@ -727,9 +727,10 @@ pub enum ViewOrder {
 
 ### 8.3 Fades and kept frames
 
-A page turn and a step's fade through blend kept copies of whole frames (`main`'s `Fade`,
-inventory `features/motion.md`). The runtime keeps them, beside the last frame, in wiping
-buffers (02 P13).
+A change of page and a change of the sheets over a page blend a kept copy of the whole frame
+before; a step's fade through blends a kept copy of the card's place (`main`'s `Fade`, inventory
+`features/motion.md`). The runtime keeps them, beside the last frame, in wiping buffers (02
+P13).
 
 - **Rule V19.** The runtime keeps one copy of a frame whose `FrameOut::secret` is set, and only
   one: the source of a step's fade through (`Turn::Step`) away from a card that shows a secret
@@ -746,14 +747,29 @@ buffers (02 P13).
 - So the incoming card of the fade is drawn live each frame, and a card that shows a secret is
   never drawn live from state after the step has changed.
 - Built: a step change (`FrameOut::step`, set by the step-flow template through `Ui::set_step`, differing
-  between two frames of one page) fades through in `STEP_FADE_MS` (300 ms): for `STEP_FADE_OUT_MS`
-  (48 ms, `STEP_FADE_OUT_MS` of the tokens' timings) the frame shown is the one kept picture of the frame before, faded to the surface, and
-  then the live frame fades in; a second change within the fade out from a secret card keeps no new copy; the picture is emptied when the fade out ends, at another change,
-  a lock, an end, a `Top::Hide` on its own (which ends the fade at once), the page left, and Reduce motion shows the change at once. While the
-  picture is read the frame counts as one that shows a secret where its source did, so no frost or
-  moved rows are kept of it.
-  **Open:** the page turn (`Turn::Page`) and its kept frames; the fade covers the whole display, not
-  only the step's card.
+  between two frames of one page) fades through in `STEP_FADE_MS` (300 ms) on Material's emphasized
+  curve, at the card's place in both frames (the step's anchor, which the template records at the
+  card; the page's area on the small panel): for `STEP_FADE_OUT_MS` (48 ms, `STEP_FADE_OUT_MS` of
+  the tokens' timings, about 35% of the eased progress) the card shown is the one kept picture of
+  that place in the frame before, faded to the card's surface, and then the live card fades in; a
+  second change within the fade out from a secret card keeps no new copy; the picture is emptied
+  when the fade out ends, at another change, a lock, an end, a `Top::Hide` on its own (which ends
+  the fade at once), the page left, and Reduce motion shows the change at once. While the picture
+  is read the frame counts as one that shows a secret where its source did, so no frost or moved
+  rows are kept of it.
+  A change of page (`FrameOut::page`) turns from a copy of the frame before, as the Motion
+  setting says (`faraday_atoms::motion::page_turn`): Smooth motion goes through the surface (the
+  old page out over the first 35% of the eased progress, the new one in over the rest), Crossfade
+  blends, both on Material's emphasized curve over the Speed setting's time (Quick 250, Medium
+  400, Relaxed 600 ms), and Off shows it at once. The turn covers the page's area where both
+  frames have the same one and no sheet, else the whole frame, and leaves every pixel the two
+  frames share as it is, so what both pages draw (the side, the bars) never goes through the
+  surface. A change of the sheets over one page blends over `SHEET_FADE_MS` (200 ms), linear,
+  whatever the Speed. No copy is taken of a frame that showed a secret, so a change from one is
+  shown at once; the copy is wiped at the turn's end, at another change, a lock, a hide, and
+  under Off. The tour root runs a fade or a turn to its end before it takes a picture.
+  **Open:** the frame outside the card during a step's fade is drawn live, not cross-faded with
+  the card's; a change of theme is shown at once.
 
 ## 9. Drawn text after the frame is painted
 
@@ -1000,10 +1016,10 @@ template says where (K8).
   of `Panes { left, tile, stacks, narrow }` as on `main`, the left pane's content (the session
   pane in the mode the page names, filled by the product frame, or a pane's `Content` the page
   gives and the template draws), the tile's content and the guide's pane.
-  It owns where the pair stands, the stack under This session's card, the level ends, the
-  dividers and the time of a change of page under the Motion and Speed settings. It reports
+  It owns where the pair stands, the stack under This session's card, the level ends and the
+  dividers; a change of page is the runtime's (§8.3). It reports
   `Laid::Placed` where the model asks (§7.3).
-  Built (`panes.rs`): every tile rule (card, fill, detail, equal), the pane at the right of the card, Guide's pane's place and room, the stack under This session's card, the level ends, `pair_card` (drawn to the foot measured this frame, so no kept foot), the dividers, `Laid::Placed` and `turn_at`, the turn's progress from the frame's time; the page gives its own pane, the row details, Guide's pane, `on_placed` and the tile's scroll in `Parts`, not in `Panes`.
+  Built (`panes.rs`): every tile rule (card, fill, detail, equal), the pane at the right of the card, Guide's pane's place and room, the stack under This session's card, the level ends, `pair_card` (drawn to the foot measured this frame, so no kept foot), the dividers and `Laid::Placed`; the page gives its own pane, the row details, Guide's pane, `on_placed` and the tile's scroll in `Parts`, not in `Panes`.
   **Open:** `Parts` takes from the page its own pane and Guide's pane as closures, and the row details, which the table in §12.6 gives the page no part in; each breaks K22 until the template draws them from a model (Questions).
   Built (`session_pane.rs`): the groups, the Waiting band, rows with a vault's mark and Save, the pane in a page's mode, the scan in the pane and `draw_pick`; the small panel's tinted box is not.
   Built (`snackbar.rs`): the close action and `draw_timed`, which rises on the store's `Motion::Shown` and fades over the last `MOTION_SHORT4` of the note's time the runtime counts.

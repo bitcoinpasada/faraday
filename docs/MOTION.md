@@ -334,8 +334,8 @@ extent; a motion left from another screen or sheet is stopped.
   where the stick shell sends `Event::ExternalScreen` and it is Off until
   the person chooses; a kept or new choice wins. Faraday reads no system
   setting for reduced motion (no shell reports one); the HDMI default is
-  F222. What Speed does to each duration is not built: every duration
-  below is still the one it names.
+  F222. Speed sets how long a change of page takes (spec 04 §8.3); every
+  other duration below is still the one it names.
 - **Motion** (all time-based, all off under Reduce motion):
   - Smooth motion's fade through applies to a change of page or screen
     alone. A sheet or dialog on a computer is not a page change for it: it

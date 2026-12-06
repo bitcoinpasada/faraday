@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** Your choices' button and sheet on one-column windows; the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; Escape and the mouse's buttons moving through the steps; the fade kept to the card on Material's curve; what a flow gives the pane and the card's head; the full-width and wide steps; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
+**Open:** Your choices' button and sheet on one-column windows; the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; Escape and the mouse's buttons moving through the steps; what a flow gives the pane and the card's head; the full-width and wide steps; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -137,12 +137,13 @@ fade through, the whole fade runs on Material's full emphasized curve
 progress (about 48 ms, `STEP_FADE_OUT_MS`) and the incoming the rest; its length, 300 ms (Medium 2),
 is `STEP_FADE_MS` (`kit/faraday-atoms/src/motion.rs`) and `panes::STEP_MS`, stated with how it was
 timed on the Pi (F238, a stated cost says how it was measured). Outside the card's place (the bar's back label, a new row in Your
-choices) the frame cross-fades over the same time. The incoming card does not scale up from 92% as
+choices) the frame is drawn live: it changes at once. The incoming card does not scale up from 92% as
 Material's does; the 300 ms is shorter than Material's 450 ms (F296 point 2 on `main`).
 
 On `next` the runtime does it (04 §8.3): a change of `FrameOut::step` between two frames of one
-page keeps one picture of the frame before, shows it fading for the fade out, then fades the live
-frame in. Reduce motion shows the new card at once.
+page keeps one picture of the card's place in the frame before (the step's anchor, which the
+wide template clips to the card; the compact one names the page area), shows it fading out to
+the surface for the fade out, then fades the live card in from the surface. Reduce motion shows the new card at once.
 
 - **A secret on screen.** A card that shows or takes a secret fades like any other. Here `next`
   decided differently from `main` on purpose (F337, 04 §8.3 rule V19): what the card shows of a

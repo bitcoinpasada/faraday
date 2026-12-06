@@ -19,6 +19,8 @@ use faraday_crypto::work::Work;
 
 use super::{Canvas, lerp};
 use crate::geom::Rect;
+use crate::skia::ToSkia;
+use faraday_tokens::palette::Color;
 
 /// One band of rows of a fade's blend: the canvas's rows it writes, the
 /// same rows of the frame faded from and the frame faded to, and what it
@@ -333,6 +335,58 @@ impl Canvas {
                 let will = seen(frames.1, from.1, come, x, y);
                 let i = (y as usize * width as usize + x as usize) * 4;
                 data[i..i + 4].copy_from_slice(&lerp(was, will, t).to_le_bytes());
+            }
+        }
+    }
+}
+
+/// How a kept frame shows over the frame just drawn, inside a rectangle: a change of page or of
+/// sheets, or a step's fade through (04 §8.3).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Kept {
+    /// The kept frame blended into what was drawn, this share (0 to 1) of the way.
+    Blend(f32),
+    /// The kept frame, this share (0 to 1) of the way from the surface towards it: going out.
+    Out(f32),
+    /// What was drawn, this share (0 to 1) of the way from the surface towards it: coming in.
+    In(f32),
+}
+
+impl Canvas {
+    /// Costs a pass over the pixels of `rect`. Shows the kept frame `kept` (a
+    /// [`Canvas::snapshot`] of a frame of this size) over what was drawn inside `rect` as `how`
+    /// says, `surface` being the page's surface a fade through goes through. A pixel the same in
+    /// both frames is left as it is: what the two frames share is never touched. Frames of
+    /// another size leave the canvas as it is.
+    pub fn show_kept(&mut self, rect: Rect, kept: &[u8], surface: Color, how: Kept) {
+        self.sync();
+        (self.counter)(Work::FullCanvas);
+        let r = rect.intersect(&self.bounds());
+        if r.is_empty() || kept.len() != self.visible().len() {
+            return;
+        }
+        self.damaged(r);
+        let c = surface.to_skia().premultiply().to_color_u8();
+        let bg = u32::from_le_bytes([c.red(), c.green(), c.blue(), c.alpha()]);
+        let share = |t: f32| (t.clamp(0.0, 1.0) * 256.0) as u32;
+        let stride = self.pixmap.width() as usize * 4;
+        let n = r.w as usize * 4;
+        let data = self.pixmap.data_mut();
+        for row in r.y..r.bottom() {
+            let at = row as usize * stride + r.x as usize * 4;
+            let now = data[at..at + n].chunks_exact_mut(4);
+            for (px, was) in now.zip(kept[at..at + n].chunks_exact(4)) {
+                if px == was {
+                    continue;
+                }
+                let drawn = u32::from_le_bytes([px[0], px[1], px[2], px[3]]);
+                let was = u32::from_le_bytes([was[0], was[1], was[2], was[3]]);
+                let shown = match how {
+                    Kept::Blend(t) => lerp(was, drawn, share(t)),
+                    Kept::Out(t) => lerp(bg, was, share(t)),
+                    Kept::In(t) => lerp(bg, drawn, share(t)),
+                };
+                px.copy_from_slice(&shown.to_le_bytes());
             }
         }
     }

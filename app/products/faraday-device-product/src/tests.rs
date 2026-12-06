@@ -4310,6 +4310,46 @@ fn pixels_of(
         .count()
 }
 
+/// The frame once the clock has moved on 800 ms, a frame each tenth of a second: past the longest
+/// change of page (600 ms).
+fn after_a_turn(run: &mut Run) -> Vec<u8> {
+    for _ in 0..8 {
+        run.fixtures.advance(100);
+        run.settle();
+    }
+    run.last.clone()
+}
+
+/// Invariant: On the device app a change of page under Smooth motion shows, part way, a frame that is neither the page left nor the page reached; under Off the page reached is drawn at once.
+/// Regression: The runtime keeps no frame for the turn, so the page changes at once whatever the Motion setting; or Off still fades.
+/// Owner: app
+#[test]
+fn a_change_of_page_turns_unless_motion_is_off() {
+    let tools = || {
+        Press::App(AppPress::Open(Page::Device(faraday_device::Page::Tools(
+            faraday_tools_area::Page::Catalog,
+        ))))
+    };
+    let mut run = at_settings();
+    let settings = after_a_turn(&mut run);
+    run.touch(&tools());
+    run.fixtures.advance(300);
+    run.settle();
+    let mid = run.last.clone();
+    let reached = after_a_turn(&mut run);
+    assert_ne!(mid, settings, "part way: not the page left");
+    assert_ne!(mid, reached, "part way: not the page reached");
+
+    let mut run = at_settings();
+    let mut a = first_appearance();
+    a.motion = Some(faraday_kernel::settings::MotionStyle::Off);
+    chose_appearance(&mut run, a);
+    after_a_turn(&mut run);
+    run.touch(&tools());
+    let first = run.last.clone();
+    assert_eq!(first, after_a_turn(&mut run), "at once under Off");
+}
+
 /// Invariant: Choosing Dark and a theme other than the first in Settings draws the next frames in that scheme: the page's surface colour is the scheme's own.
 /// Regression: Every frame was drawn in the default theme, so the choice was saved and never seen.
 /// Owner: app

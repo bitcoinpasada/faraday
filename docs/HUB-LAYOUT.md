@@ -1,7 +1,7 @@
 # The pane container
 
 **Kind:** Spec
-**Open:** Not built: every page's panes but Tools', Check's and Home's, a page other than Tools and Check that stacks, a flow's side by side holding the pages after it (no flow reports where it stood), Home's area, Guide's pane beside a page, a flow's pair as the container's one raised card, the glide into and out of a flow, and the change of page, which needs the runtime's kept frames first (spec 04 §8.3). The three looks of the pane setting (F341: Centred, Full height, Fill the window) are not built: the container takes no look, and Fill the window's places, Full height's ends and the centred empty list are drawn nowhere.
+**Open:** Not built: every page's panes but Tools', Check's and Home's, a page other than Tools and Check that stacks, a flow's side by side holding the pages after it (no flow reports where it stood), Home's area, Guide's pane beside a page, a flow's pair as the container's one raised card, and the glide into and out of a flow. The three looks of the pane setting (F341: Centred, Full height, Fill the window) are not built: the container takes no look, and Fill the window's places, Full height's ends and the centred empty list are drawn nowhere.
 
 Every page is made of panes (F322: a page draws only chrome, up to two panes, the guide
 as a third, sheets, the toast and the tooltip). One template says where they stand, so a page or a
@@ -91,10 +91,7 @@ window places it differently and never stacks.
   beside it.
 - `home_area(room)`: the area Home's column has, where a page stands that has no pair in this
   room, and where Home's This session stands alone.
-- `page_turn(motion, speed_ms)`: what a change of page does under the Motion setting and how long
-  it takes at the Speed, or none for at once; `turn_at`: how far a turn begun at a time has come
-  at the frame's time, eased, none under Reduce motion or once it is over. `STEP_MS`: how long a
-  step of a flow takes, and the session pane's glide.
+- `STEP_MS`: how long a step of a flow takes, and the session pane's glide.
 
 `draw` and `draw_with` draw the panes placed: stacked, side by side, or the pane above the tile in
 the menu page's one column; the session pane through its organism, the page's own pane, an open
@@ -171,9 +168,10 @@ anchor the page names (spec 04 §7.3), in place of `main`'s memo written while d
   step-flow template's (`docs/FLOW-CONTAINER.md`).
 - **The time of a change of page** and what the Motion and Speed settings do in it
   (`docs/MOTION.md` §3.5 on `main`): Smooth goes through the surface, Crossfade blends the two
-  frames, Off shows the change at once (`page_turn`). The rule and the progress are the
-  container's; the runtime keeps the two frames and blends them (spec 04 §8.3), and never keeps a
-  frame that shows a secret as a turn's source (spec 04 V19). Between two menu pages nothing
+  frames, Off shows the change at once. The rule is the kit's (`faraday_atoms::motion::page_turn`,
+  `kept_at`); the runtime keeps the frame before, runs the time and blends the two inside the
+  page's area (spec 04 §8.3), and never keeps a frame that shows a secret as a turn's source (spec
+  04 V19). Between two menu pages nothing
   moves: the session pane stands at its place, the new page fades through, and what both pages
   share is never touched. Beside Guide's slide a menu page's tile is a container transform: its
   contents fade through, never both layouts at once. The sidebar, rail or bottom bar, the top

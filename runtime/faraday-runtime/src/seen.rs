@@ -42,10 +42,17 @@ impl<R: Root> Runtime<R> {
                             pixels: f.pixels.expose().as_slice(),
                         }),
                 )
+                .chain(self.frame.turn.iter().map(|t| KeptImage {
+                    id: ComponentId(t.page, t.page),
+                    taken_at: t.began_ms,
+                    secret: false,
+                    pixels: t.pixels.expose().as_slice(),
+                }))
                 .collect(),
             page: out.map_or(NO_PAGE, |out| out.page),
             sheets: out.map_or(&[], |out| out.sheets.as_slice()),
             marks: &self.marks,
+            turning: self.frame.fade.is_some() || self.frame.turn.is_some(),
         }
     }
 
@@ -71,7 +78,8 @@ impl<R: Root> Runtime<R> {
 pub struct Seen<'a> {
     /// The last frame's `FrameOut::ink`; `None` unless the record is on.
     pub ink: Option<&'a Ink>,
-    /// Every image the runtime keeps: a sheet's frost, a moved region's rows, a fade's frame.
+    /// Every image the runtime keeps: a sheet's frost, a moved region's rows, a fade's frame, a
+    /// change of page's or of sheets' frame.
     pub kept: Vec<KeptImage<'a>>,
     /// `FrameOut::page`, set by the screen template.
     pub page: Anchor,
@@ -79,6 +87,9 @@ pub struct Seen<'a> {
     pub sheets: &'a [Anchor],
     /// For the last event.
     pub marks: &'a [Mark],
+    /// The last frame is part way through a step's fade or a change of page or of sheets: what
+    /// it shows is not yet the screen the state draws.
+    pub turning: bool,
 }
 
 /// What the runtime marked as it worked.

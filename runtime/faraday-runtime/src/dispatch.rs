@@ -357,8 +357,10 @@ impl<R: Root> Runtime<R> {
     pub(crate) fn top(&mut self, from: Part, top: Top) {
         match top {
             Top::Hide => {
-                // V19: a hide cuts a step fade short, and its kept picture is emptied.
+                // V19: a hide cuts a step fade or a change of page short, and its kept picture
+                // is emptied.
                 self.frame.end_fade();
+                self.frame.end_turn();
                 self.frame.want();
                 self.notify(Pending::Hide);
             }

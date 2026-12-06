@@ -23,7 +23,7 @@ use crate::text::{self, Font, TextAlign, TextMetrics};
 
 #[path = "blend.rs"]
 mod blend;
-pub use blend::BlendBand;
+pub use blend::{BlendBand, Kept};
 mod list;
 pub use list::Band;
 use list::{List, Mode};

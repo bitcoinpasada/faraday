@@ -541,7 +541,11 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     let longer = panes::level(column_need, pane_need, clip_end - PAD - content_top);
     let (left, right) = pair.map_or((x, x + w), |p| (p.pane_x, x + w));
     panes::pair_card(ui, (left, right), (content_top, content_top + longer));
+    // The step's place is the card's: a change of step fades through there alone (04 §8.3).
+    let card_at = ui.rect(left, content_top, right - left, longer);
+    ui.c.push_clip(card_at);
     ui.anchor(m.step);
+    ui.c.pop_clip();
     ui.set_step(m.step);
     let on_card = |region: Region| {
         region
