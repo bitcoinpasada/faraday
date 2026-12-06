@@ -19,7 +19,9 @@ use faraday_molecules::status::ProgressLineModel;
 use faraday_molecules::time_zone::TimeZoneModel;
 use faraday_molecules::words::WordGridModel;
 use faraday_molecules::{flow_text, row, status};
-use faraday_tokens::dims::{BODY_M, BODY_S, FIELD_GAP, FIELD_PAD, GAP, GAP_SMALL};
+use faraday_tokens::dims::{
+    BODY_M, BODY_S, FIELD_GAP, FIELD_PAD, GAP, GAP_SMALL, VIEWFINDER_RATIO,
+};
 use faraday_tokens::palette::Role;
 use faraday_tokens::type_roles::sheet_head;
 
@@ -29,6 +31,7 @@ use crate::demo_only::DemoOnlyModel;
 use crate::dice_sheet::DiceSheetModel;
 use crate::qr_grid::QrGridModel;
 use crate::string_boxes::StringBoxesModel;
+use crate::viewfinder::ViewfinderModel;
 use crate::ways_in::WaysInModel;
 use crate::worksheet::WorksheetModel;
 
@@ -121,6 +124,8 @@ pub enum Organism<'s, A> {
     QrGrid(QrGridModel<'s, A>),
     /// A part shown in Faraday Demo only.
     DemoOnly(DemoOnlyModel<'s, A>),
+    /// The camera's picture, the full width and [`VIEWFINDER_RATIO`] of it tall.
+    Viewfinder(ViewfinderModel<'s, A>),
 }
 
 /// A fact: its label over its value, each wrapped, a rule under. Returns the height it took,
@@ -202,6 +207,12 @@ fn part<A: Pressed>(o: &Organism<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)
         Organism::WaysIn(m) => crate::ways_in::draw(m, ui, at),
         Organism::QrGrid(m) => crate::qr_grid::draw(m, ui, at),
         Organism::DemoOnly(_) => 0.0,
+        Organism::Viewfinder(m) => {
+            let (x, y, w) = at;
+            let h = w * VIEWFINDER_RATIO;
+            crate::viewfinder::draw(m, ui, (x, y, w, h));
+            h
+        }
     }
 }
 

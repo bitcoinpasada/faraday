@@ -47,3 +47,8 @@ pub const ANCHORS: &[Anchor] = &[Anchor {
     scope: "randomness.Randomness",
     n: 0,
 }];
+/// Where the page's scroll stands.
+pub(crate) const SCROLL: Anchor = Anchor {
+    scope: "randomness.Randomness",
+    n: 1,
+};

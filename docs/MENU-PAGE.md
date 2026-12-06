@@ -88,7 +88,8 @@ its centring, the bar's place, a column count or a gap. 08 §3.2 makes this a
 type: the template's model has no field for any of them.
 
 A plain page that is not a menu page but stands in the menu page's width
-(Set the time, Add a key's ways in, a vault's list today) draws one
+(Set the time, Add a key's ways in, a vault's list today, Unlock a vault,
+Add randomness, the failed self-test and the scan page) draws one
 `Content` through `menu_page::draw_content`, which scrolls it under the top
 bar in the same span.
 

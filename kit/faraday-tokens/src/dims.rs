@@ -504,6 +504,9 @@ pub const VIEWFINDER_BAND_PAD: f32 = GAP;
 /// picture: dark enough that white words read over a white QR, light
 /// enough that the picture shows through.
 pub const VIEWFINDER_BAND_ALPHA: u8 = 180;
+/// The camera's picture's height for its width in the scan sheet, as a
+/// share (4:3, the preview's own).
+pub const VIEWFINDER_RATIO: f32 = 0.75;
 
 // ---------------------------------------------------------------------
 // Chips and badges

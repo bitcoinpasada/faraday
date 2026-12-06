@@ -54,6 +54,12 @@ pub(crate) fn scroll(which: Which) -> Anchor {
     }
 }
 
+/// Where the failed self-test's page's scroll stands.
+pub(crate) const FAILED_SCROLL: Anchor = Anchor {
+    scope: "power.Scroll",
+    n: 5,
+};
+
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[
     Anchor {

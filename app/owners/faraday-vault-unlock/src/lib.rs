@@ -42,3 +42,8 @@ pub const JOBS: &[JobKind] = &[UNLOCK];
 pub const CARRY: &[CarryName] = &[];
 /// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[];
+/// Where the page's scroll stands.
+pub(crate) const SCROLL: Anchor = Anchor {
+    scope: "vaults.Unlock",
+    n: 1,
+};
