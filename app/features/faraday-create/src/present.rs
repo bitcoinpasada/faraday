@@ -792,7 +792,7 @@ impl ShowFlow for MakeWallet {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Kind(k) => Line::Fixed(kind_name(*k, s)),
             Answer::Quorum { m, n } => {
                 Line::Filled(Text::fill(s.create_threshold, &[&num(*m), &num(*n)]))

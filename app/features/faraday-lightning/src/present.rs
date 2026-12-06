@@ -487,7 +487,7 @@ impl ShowFlow for InvoiceFlow {
     }
 
     fn choice(&self, a: &Text, _show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(Line::Filled(a.duplicate()))
+        ChoiceLine::plain(Line::Filled(a.duplicate()))
     }
 
     fn card<'s>(&'s self, _view: &View<'s>, show: &Show<'s>) -> Content<'s, InvoiceOf> {
@@ -706,7 +706,7 @@ impl ShowFlow for LightningFlow {
     }
 
     fn choice(&self, a: &Text, _show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(Line::Filled(a.duplicate()))
+        ChoiceLine::plain(Line::Filled(a.duplicate()))
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, LightningOf> {

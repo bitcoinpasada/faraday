@@ -402,7 +402,7 @@ impl ShowFlow for Silent {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Key(fp) => Line::Filled(Text::fill(
                 s.silent_silent_payment,
                 &[&faraday_organisms::fp_text(fp.0)],

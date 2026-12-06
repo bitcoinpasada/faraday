@@ -270,7 +270,7 @@ impl ShowFlow for Check {
 
     fn choice(&self, a: &Source, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Source::Typed => Line::Fixed(s.address_check_typed),
             Source::Scanned => Line::Fixed(s.address_check_scanned),
             Source::File(name) => Line::Filled(name.duplicate()),

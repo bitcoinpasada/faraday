@@ -288,7 +288,7 @@ impl ShowFlow for Restore {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Kind(kind) => Line::Fixed(kind.name(s)),
             Answer::Quorum { m, n } => Line::Filled(Text::fill(
                 s.restore_threshold,

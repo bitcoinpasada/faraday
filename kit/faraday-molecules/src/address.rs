@@ -45,6 +45,65 @@ fn whole(address: &str) -> faraday_text::Text {
     faraday_atoms::grouped(&raw)
 }
 
+/// The inks of the narrow form: the full one at the ends and, where `quiet`, the quieter in the
+/// middle.
+#[cfg(test)]
+fn narrow_inks(quiet: bool) -> (Role, Role) {
+    (
+        Role::OnSurface,
+        if quiet {
+            Role::OnSurfaceVariant
+        } else {
+            Role::OnSurface
+        },
+    )
+}
+
+/// The type of the narrow form.
+fn narrow_role() -> faraday_tokens::type_roles::TypeRole {
+    BODY_S.mono()
+}
+
+/// The height [`draw_narrow`] takes `w` wide.
+pub fn narrow_height<A: Pressed>(address: &str, ui: &Ui<'_, A>, w: f32) -> f32 {
+    ui.wrap_height_as(narrow_role(), whole(address).as_str(), w)
+}
+
+/// The address in its narrow form (DESIGN §4.5, Your choices and the other narrow places): the
+/// small mono type, groups of four wrapped only between groups and never cut, the first two groups
+/// and the last two in `full` and the middle in `quiet`. Drawn from (x, y), `w` wide. Returns the
+/// height, no gap under it.
+pub fn draw_narrow<A: Pressed>(
+    address: &str,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+    (full, quiet): (Role, Role),
+) -> f32 {
+    let grouped = whole(address);
+    let text = grouped.as_str();
+    let role = narrow_role();
+    let laid = ui.wrapped_as(role, text, w);
+    let total = text.split(' ').count();
+    let line_h = ui.line_as(role);
+    let mut seen = 0;
+    for i in 0..laid.line_count() {
+        let line = laid.line(i);
+        let mut at = 0;
+        for group in line.split(' ') {
+            let inked = if seen < 2 || seen + 2 >= total {
+                full
+            } else {
+                quiet
+            };
+            let gx = x + ui.measure_as(role, &line[..at]);
+            ui.text_as(gx, y + i as f32 * line_h, role, inked, group);
+            at += group.len() + 1;
+            seen += 1;
+        }
+    }
+    laid.h
+}
+
 /// The grouped address in its type, broken into lines `w` wide.
 fn laid<'a, A: Pressed>(
     ui: &Ui<'_, A>,
@@ -106,7 +165,7 @@ fn lines<A: Pressed>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas};
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, canvas_sized};
     use faraday_atoms::{MotionStore, Theme};
 
     const ADDRESS: &str = "bc1q8c6fd6u20r6m5yq9zz4kw2pvf0xtaw8c6fd6u20r6m5y";
@@ -134,6 +193,79 @@ mod tests {
         assert!(h >= touch, "{h} under {touch}");
         let (_, _, none) = drawn(Offered::No);
         assert!(none.is_empty());
+    }
+
+    /// Invariant: In its narrow form the first two groups and the last two are drawn in the full ink and the middle groups in the quieter one, and the row is as tall as its lines, none cut.
+    /// Regression: The whole address drawn in one ink, the ends in the quieter one, or its middle cut to fit a narrow pane.
+    /// Owner: kit
+    #[test]
+    fn the_narrow_form_inks_the_ends_in_full_and_the_middle_quieter() {
+        let role = narrow_role();
+        // The pixels of the form with the middle in `quiet`, the scale, the height, and the room
+        // the first line's first two groups and the last line's last two take.
+        let drawn = |quiet: bool| {
+            let mut c = canvas_sized(160, (300, 120));
+            let mut store = MotionStore::new();
+            let pointer = at_rest(None);
+            let (h, f, first_two, last_two, lines, line_h) = {
+                let mut ui: Ui<'_, P> =
+                    Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+                let h = draw_narrow(ADDRESS, &mut ui, (0.0, 0.0, 40.0), narrow_inks(quiet));
+                let text = whole(ADDRESS);
+                let laid = ui.wrapped_as(role, text.as_str(), 40.0);
+                let first = laid
+                    .line(0)
+                    .split(' ')
+                    .take(2)
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let last = laid.line(laid.line_count() - 1);
+                let groups: Vec<&str> = last.split(' ').collect();
+                let tail = groups[groups.len().saturating_sub(2)..].join(" ");
+                let before = last.len() - tail.len();
+                (
+                    h,
+                    ui.f,
+                    ui.measure_as(role, &first),
+                    ui.measure_as(role, &last[..before]),
+                    laid.line_count(),
+                    ui.line_as(role),
+                )
+            };
+            (
+                c.pixels().rgba.to_vec(),
+                (h, f, first_two, last_two, lines, line_h),
+            )
+        };
+        let (full, _) = drawn(false);
+        let (quiet, (h, f, first_two, last_two, lines, line_h)) = drawn(true);
+        assert_eq!(h, lines as f32 * line_h);
+        assert!(
+            lines >= 2,
+            "{lines} lines, f {f}, first two {first_two}, line {line_h}"
+        );
+        let differs = |x: i32, y: i32| {
+            let i = ((y * 300 + x) * 4) as usize;
+            full[i..i + 4] != quiet[i..i + 4]
+        };
+        let (first_px, last_px) = ((first_two * f) as i32, (last_two * f) as i32);
+        let line_px = (line_h * f) as i32;
+        let last_top = (lines as i32 - 1) * line_px;
+        let mut middle_differs = false;
+        for y in 0..(lines as i32 * line_px) {
+            for x in 0..300 {
+                let in_first_two = y < line_px && x < first_px;
+                let in_last_two = y >= last_top && x >= last_px;
+                if differs(x, y) {
+                    assert!(
+                        !in_first_two && !in_last_two,
+                        "an end group is quiet at {x},{y}"
+                    );
+                    middle_differs = true;
+                }
+            }
+        }
+        assert!(middle_differs, "the middle groups are in the same ink");
     }
 
     /// Invariant: An address is grouped in fours by the molecule whether it comes raw or grouped, and a line breaks only between groups, every full line holding the same number of groups.

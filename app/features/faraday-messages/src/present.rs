@@ -327,7 +327,7 @@ impl ShowFlow for SignFlow {
 
     fn choice(&self, a: &SignAnswer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             SignAnswer::Wallet(name) => Line::Filled(name.duplicate()),
             SignAnswer::Written(first) => {
                 Line::Filled(Text::formatted(format_args!("\"{}\"", first.as_str())))
@@ -487,7 +487,7 @@ impl ShowFlow for CheckFlow {
     }
 
     fn choice(&self, a: &Source, show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Source::Named(name) => Line::Filled(name.duplicate()),
             Source::Scanned => Line::Fixed(show.strings().decode_scanned_source),
         })

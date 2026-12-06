@@ -1226,7 +1226,7 @@ fn a_code_is_sealed_from_the_loaded_key_under_its_fingerprint() {
             .to_string()
     });
     let closed = StepFlow::answer(&k, Step::Contents).expect("answered");
-    let line = faraday_app_test::with_show(|show| match ShowFlow::choice(&k, &closed, show).0 {
+    let line = faraday_app_test::with_show(|show| match ShowFlow::choice(&k, &closed, show).line {
         faraday_kernel::Line::Filled(t) => t.as_str().to_string(),
         faraday_kernel::Line::Fixed(_) => panic!("filled with the key"),
     });
