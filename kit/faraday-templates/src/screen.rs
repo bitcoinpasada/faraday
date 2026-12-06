@@ -310,6 +310,24 @@ fn flow_bar<'t, R: Pressed>(
             None => bar.cancel = Some((label.clone(), press.clone())),
         }
     }
+    // Your choices, where no pane holds it: a tool of the bar before the others, its tooltip
+    // and its menu row the same words.
+    if let Some((tip, press)) = &way.choices {
+        bar.tools.insert(
+            0,
+            BarTool {
+                icon: Icon::List.into(),
+                tip: tip.clone(),
+                row: tip.clone(),
+                press: press.clone(),
+                lit: false,
+                goes: 0,
+            },
+        );
+        for tool in bar.tools.iter_mut().skip(1) {
+            tool.goes = tool.goes.saturating_add(1);
+        }
+    }
     bar
 }
 
@@ -372,6 +390,9 @@ pub fn draw<'s, R: Pressed, O>(
     // The small panel's keyboard takes the foot, so the page stands above it; the wide one
     // stands over the page.
     let kb_foot = if ui.compact { kb_h } else { 0.0 };
+    if osk.is_some() && !ui.compact {
+        ui.keyboard_stands_at(h - kb_h);
+    }
 
     // What stands at the foot, under the page: the navigation bar on the small panel (not while
     // the keyboard takes the foot), then the busy line.
@@ -750,6 +771,7 @@ mod tests {
                         back: Some(P(3)),
                         cancel: Some((Shown::plain("Cancel").kept(), P(4))),
                         again: Some(P(5)),
+                        choices: None,
                     });
                 },
                 &[] as &[(Anchor, ())],

@@ -103,6 +103,10 @@ impl MakeWallet {
             Press::PathChange | Press::Path(_) => self
                 .on(Step::Quorum)
                 .or_else(|| (!self.draft.kind.has_bip87()).then_some(Refusal::NotOffered)),
+            Press::SharesInfo => self.on(Step::BackupForm),
+            Press::PathInfo => self
+                .on(Step::Quorum)
+                .or_else(|| (!self.draft.kind.has_bip87()).then_some(Refusal::NotOffered)),
             Press::SlotHere(k, fp) => self.on(Step::Keys).or_else(|| {
                 if !self.slot_in(*k) {
                     Some(Refusal::NotOffered)
@@ -246,6 +250,7 @@ impl MakeWallet {
             Press::Account(d) => self.draft.step_account(d),
             Press::PathChange => self.draft.open_path(),
             Press::Path(bip87) => self.draft.choose_path(bip87),
+            Press::SharesInfo | Press::PathInfo => {}
             Press::SlotHere(k, fp) => {
                 self.draft.set_slot(k, Source::Here(fp));
                 self.close_card_of(k);

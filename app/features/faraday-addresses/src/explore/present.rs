@@ -69,6 +69,8 @@ pub enum Item<'s> {
     Buttons(Vec<Btn>),
     Good(Text),
     Lost(Text),
+    /// A line of work with its count: the words and the share done, 0 to 1.
+    Progress(Text, f32),
 }
 
 /// What Explore's page draws.
@@ -555,13 +557,17 @@ fn find_page<'s>(
     let Some(search) = search else {
         return;
     };
-    items.push(Item::Para(Text::fill(
-        s.explore_searched,
-        &[
-            num(u64::from(search.next)).as_str(),
-            Text::num(u64::from(search.depth.max(search.next))).as_str(),
-        ],
-    )));
+    let total = search.depth.max(search.next);
+    items.push(Item::Progress(
+        Text::fill(
+            s.explore_searched,
+            &[
+                num(u64::from(search.next)).as_str(),
+                Text::num(u64::from(total)).as_str(),
+            ],
+        ),
+        search.next as f32 / total.max(1) as f32,
+    ));
     if search.matched == 0 && !running {
         items.push(Item::Para(Text::fill(
             s.explore_not_in_the_first,

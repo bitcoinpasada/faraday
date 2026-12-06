@@ -26,6 +26,15 @@ pub(crate) struct Gives {
     wallet: Option<GivenWallet>,
     seed: Option<Fingerprint>,
     xpub: Option<GivenXpub>,
+    /// The most signatures any input of a PSBT holds.
+    signed: Option<usize>,
+}
+
+impl Gives {
+    /// How many signatures the PSBT holds, the most on any one input; `None` for any other file.
+    pub(crate) fn signed(&self) -> Option<usize> {
+        self.signed
+    }
 }
 
 struct GivenWallet {
@@ -99,6 +108,24 @@ fn shape(policy: &WalletPolicy) -> Text {
 /// Costs what `read_wallet` costs for a wallet file, a PBKDF2 and a master key for a words file
 /// (`fingerprint_of_words`), and base58 decodes for a key file. What the file gives, read once.
 pub(crate) fn read(c: &Compute, name: &str, bytes: &[u8], kind: FileKind) -> Gives {
+    if kind == FileKind::Psbt {
+        let signed = faraday_psbt::Psbt::parse_bytes(c, bytes).ok().map(|psbt| {
+            psbt.inner()
+                .inputs
+                .iter()
+                .map(|i| {
+                    i.partial_sigs.len()
+                        + i.tap_script_sigs.len()
+                        + usize::from(i.tap_key_sig.is_some())
+                })
+                .max()
+                .unwrap_or(0)
+        });
+        return Gives {
+            signed,
+            ..Gives::default()
+        };
+    }
     let Ok(text) = core::str::from_utf8(bytes) else {
         return Gives::default();
     };

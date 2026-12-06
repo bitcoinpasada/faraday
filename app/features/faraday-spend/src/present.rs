@@ -8,7 +8,7 @@ use faraday_organisms::{
 };
 use faraday_port::Text;
 use faraday_port::values::Anchor;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_present::{ChoiceLine, FlowPress, KeyLine, ShowFlow};
 use faraday_strings::Strings;
 
 use crate::register::{KeyRow, Mark};
@@ -209,6 +209,20 @@ impl Spend {
             chosen: false,
             icon: None,
         }
+    }
+
+    /// How many of the signatures the spend needs are in.
+    fn signatures_box<'s>(s: &'static Strings, w: &Work) -> Block<'s, P> {
+        Self::fact(
+            s.spend_panel_signatures,
+            Text::fill(
+                s.spend_panel_count,
+                &[
+                    Text::num(w.signers.len() as u64).as_str(),
+                    Text::num(w.needed as u64).as_str(),
+                ],
+            ),
+        )
     }
 
     fn fact<'s>(label: &'static str, value: Text) -> Block<'s, P> {
@@ -533,7 +547,150 @@ impl ShowFlow for Spend {
             Some(o) => Line::Filled(summary(show.strings(), &o.work, a.0)),
             None => Line::Fixed(show.strings().step_summary_not_reached),
         };
-        ChoiceLine(line)
+        // The transaction id is data: set in the mono face.
+        match a.0 {
+            Step::Txid => ChoiceLine::mono(line),
+            _ => ChoiceLine::plain(line),
+        }
+    }
+
+    /// The keys that take part, under Signers, or under Sign where there is no Signers step and
+    /// Sign has been reached: each by fingerprint and name, marked "Signs here" while it is to
+    /// sign here and "Signed" once it has.
+    fn rows_under(&self, step: Step, view: &View<'_>, show: &Show<'_>) -> Vec<KeyLine> {
+        let Some(o) = self.open.as_ref() else {
+            return Vec::new();
+        };
+        let w = &o.work;
+        let place = |of: Step| w.steps.iter().position(|&k| k == of);
+        let home = if w.steps.contains(&Step::Signers) {
+            step == Step::Signers
+        } else {
+            step == Step::Sign && place(Step::Sign) <= place(self.at())
+        };
+        if !home {
+            return Vec::new();
+        }
+        let s = show.strings();
+        let signed = w.signed_keys();
+        let names: Vec<(Fingerprint, Text)> = view
+            .session
+            .key_ids()
+            .into_iter()
+            .filter_map(|id| view.session.key(id))
+            .map(|k| (k.fingerprint, k.name.clone()))
+            .collect();
+        w.inspection
+            .participating_keys
+            .iter()
+            .map(|fp| {
+                let mark = if signed.contains(fp) {
+                    Some(Line::Fixed(s.step_choice_signed))
+                } else if w.held_keys.contains(fp) && w.to_sign.contains(fp) {
+                    Some(Line::Fixed(s.step_signs_here))
+                } else {
+                    None
+                };
+                let name = names
+                    .iter()
+                    .find(|(f, _)| f == fp)
+                    .map_or_else(|| Text::of(""), |(_, n)| n.clone());
+                KeyLine {
+                    fingerprint: Line::Filled(fp_text(fp.0)),
+                    name: Line::Filled(name),
+                    mark,
+                }
+            })
+            .collect()
+    }
+
+    /// The six facts of the review, plain lines with no press, from the Transaction step on; at
+    /// Sign the signatures box after them, so no way to sign is in view before the facts.
+    fn under<'s>(&'s self, _view: &View<'s>, show: &Show<'s>) -> Option<Content<'s, P>> {
+        let o = self.open.as_ref()?;
+        let w = &o.work;
+        let seen = |step| w.steps.iter().position(|&k| k == step);
+        let reviewed = seen(Step::Transaction)? <= seen(self.at())?;
+        if !reviewed {
+            return None;
+        }
+        let s = show.strings();
+        let fact = |label: &'static str, value: Text, mono: bool| Block::Fact {
+            label: Shown::plain(label),
+            value: Shown::made(value),
+            mono,
+        };
+        let i = &w.inspection;
+        let others: Vec<Text> = w
+            .table
+            .outputs
+            .iter()
+            .filter(|row| row.whose == crate::table::Whose::Others)
+            .map(|row| faraday_organisms::short(&row.address))
+            .collect();
+        let change: u64 = w
+            .table
+            .outputs
+            .iter()
+            .filter(|row| matches!(row.whose, crate::table::Whose::Own { change: true, .. }))
+            .map(|row| row.sat)
+            .sum();
+        let fee = match i.fee_rate_sat_vb {
+            Some(rate) => Text::fill(
+                s.spend_panel_sat_sat,
+                &[&i.fee.to_sat().to_string(), &format!("{rate:.1}")],
+            ),
+            None => Text::of(s.step_fee_not_known),
+        };
+        let mut blocks = vec![
+            fact(s.spend_panel_wallet, summary(s, w, Step::Wallet), false),
+            fact(
+                s.spend_panel_sends,
+                Text::fill(
+                    s.spend_panel_btc,
+                    &[faraday_organisms::btc(i.amount_to_others.to_sat()).as_str()],
+                ),
+                false,
+            ),
+            fact(
+                s.spend_panel_to_label,
+                if others.is_empty() {
+                    Text::of(s.spend_panel_none)
+                } else {
+                    Text::joined(&others, ", ")
+                },
+                true,
+            ),
+            fact(s.spend_panel_fee, fee, false),
+            fact(
+                s.spend_panel_change,
+                if change == 0 {
+                    Text::of(s.spend_panel_none)
+                } else {
+                    Text::fill(
+                        s.spend_panel_btc,
+                        &[faraday_organisms::btc(change).as_str()],
+                    )
+                },
+                false,
+            ),
+            fact(
+                s.spend_panel_txid,
+                Text::of(&w.spend.txid.to_string()),
+                true,
+            ),
+        ];
+        if self.at() == Step::Sign {
+            blocks.push(Self::signatures_box(s, w));
+        }
+        Some(Content(blocks))
+    }
+
+    /// The signatures box where the primary does not sign: pinned at the pane's foot once the
+    /// keys have signed and Finish shows what was made.
+    fn foot<'s>(&'s self, _view: &View<'s>, show: &Show<'s>) -> Option<Content<'s, P>> {
+        let w = &self.open.as_ref()?.work;
+        (self.at() == Step::Finish).then(|| Content(vec![Self::signatures_box(show.strings(), w)]))
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, P> {

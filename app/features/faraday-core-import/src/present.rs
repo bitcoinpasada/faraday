@@ -274,7 +274,7 @@ impl ShowFlow for CoreImport {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::File(name) => Line::Filled(name.clone()),
             Answer::Verdict(v) => Line::Fixed(verdict_line(s, *v)),
         })

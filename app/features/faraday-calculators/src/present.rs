@@ -436,7 +436,7 @@ impl ShowFlow for Calculators {
 
     fn choice(&self, a: &Source, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Source::Typed => Said_::Fixed(s.calculators_typed),
             Source::Scanned => Said_::Fixed(s.calculators_scanned),
             Source::File(name) => Said_::Filled(name.duplicate()),

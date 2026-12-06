@@ -707,7 +707,7 @@ fn the_choice_names_the_extended_key_by_the_networks_form() {
             .with_key(seed(TWELVE));
         let c = made(&v, 0, Target::Xprv);
         faraday_app_test::with_show(|show| {
-            match c.choice(&crate::Answer::Target(Target::Xprv), show).0 {
+            match c.choice(&crate::Answer::Target(Target::Xprv), show).line {
                 Line::Fixed(t) => t,
                 Line::Filled(_) => panic!("a fixed name"),
             }
