@@ -95,6 +95,11 @@ pub(crate) fn pressed(state: &mut State, press: SearchPress, cx: &Ctx<'_>) -> Ef
             state.field(FieldMsg::Press(FieldPress::At(to)), cx);
             Effects::none()
         }
+        SearchPress::All(to) => {
+            state.find_focused = true;
+            state.field(FieldMsg::Press(FieldPress::All(to)), cx);
+            Effects::none()
+        }
         SearchPress::Tool(tool) => Effects::none().then(Msg::Tools(
             faraday_tools_area::Msg::Press(faraday_tools_area::Press::Catalog(tool)),
         )),
@@ -177,7 +182,13 @@ pub fn find_model<'s>(
         },
         focus: SearchPress::Focus,
         clear: (SearchPress::Clear, Shown::plain(s.vault_search_clear)),
-        keys: KeyFn::new(SearchPress::Key).placed(|p| SearchPress::At(p.to)),
+        keys: KeyFn::new(SearchPress::Key).placed(|p| {
+            if p.double {
+                SearchPress::All(p.to)
+            } else {
+                SearchPress::At(p.to)
+            }
+        }),
         found: tools.chain(cards).chain(guide).collect(),
         none: Shown::plain(s.search_none),
     }

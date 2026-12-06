@@ -1384,7 +1384,9 @@ its caret (the text-field part) also names the press that places it (`KeyFn::pla
 `Place`): the frame keeps the edges each such field drew its characters at
 (`FrameOut::placing`), and a press on the field sends the field's own press and then that one,
 with the place between the two characters nearest where it landed, worked out from the last
-frame (`FrameOut::place_at`), never while drawing.
+frame (`FrameOut::place_at`), never while drawing. A second press on the same field within
+450 ms of one that placed its caret is a double press (`Place::double`), and a third starts
+again.
 
 The field typing goes to is in the top layer alone: a sheet, a dialog or the idle warning clears
 the fields under it with its hits (`Ui::clear_hits`), so a covered field takes no key, and the

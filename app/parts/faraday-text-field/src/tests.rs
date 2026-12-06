@@ -109,6 +109,27 @@ fn a_press_puts_the_caret_where_it_landed() {
     assert_eq!(s.edit().selected(8), Some((6, 8)));
 }
 
+/// Invariant: A double press on a field selects all of it after its fixed characters, so the next character replaces the lot; a double press over all of it puts the caret where it landed.
+/// Regression: A double press only places the caret as a single press does, or selects the fixed characters too, so typing over the field erases Vanity's fixed start.
+/// Owner: app
+#[test]
+fn a_double_press_selects_all_after_the_fixed_characters() {
+    use crate::Press;
+    let mut s = State::new(Rules::any());
+    send(
+        &mut s,
+        Msg::Fill(faraday_text::secret::SecretText::of("bc1qxyz")),
+    );
+    send(&mut s, Msg::Floor(4));
+    send(&mut s, Msg::Press(Press::placed(5, true)));
+    assert_eq!(s.edit().selected(7), Some((4, 7)));
+    send(&mut s, Msg::Press(Press::placed(5, true)));
+    assert_eq!((s.edit().caret, s.edit().selected(7)), (Some(5), None));
+    send(&mut s, Msg::Press(Press::placed(6, true)));
+    assert_eq!(key(&mut s, Key::Char('w')), Last::Typed);
+    assert_eq!(text(&s), "bc1qw");
+}
+
 /// Invariant: A word field typed in Latin letters takes ASCII letters (as lower case) and the space, at the end and inside the text, and refuses every other character with its reason.
 /// Regression: An accented letter or a digit typed inside a Latin word field is accepted, so a word that is on no list reaches the seed.
 /// Owner: app

@@ -18,6 +18,23 @@ pub enum Press {
     /// caret goes there, as the runtime found it from the edges the last frame drew
     /// (`KeyFn::placed`); with Shift held the selection runs from where it was.
     At(usize),
+    /// A second press on the field soon after one that placed its caret, landing between this
+    /// many characters and the rest: all of the field is selected, or, where all was, the caret
+    /// goes there.
+    All(usize),
+}
+
+impl Press {
+    /// The press a press on the field landed as, between `to` characters and the rest: a
+    /// `double` press selects all (`KeyFn::placed`'s `Place`).
+    #[must_use]
+    pub fn placed(to: usize, double: bool) -> Press {
+        if double {
+            Press::All(to)
+        } else {
+            Press::At(to)
+        }
+    }
 }
 
 /// The messages of the text field.
@@ -78,6 +95,11 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
         Msg::Press(Press::At(to)) => {
             state.caret_at = now;
             place_at(state, to);
+            state.relayout();
+        }
+        Msg::Press(Press::All(to)) => {
+            state.caret_at = now;
+            select_all(state, to);
             state.relayout();
         }
         Msg::Key(key) => {
@@ -220,6 +242,24 @@ fn place_at(state: &mut State, to: usize) {
     let e = state.edit;
     let anchor = state.shift.then(|| e.anchor.unwrap_or(e.caret_in(n)));
     state.edit = Edit::placed(to.min(n), anchor, n).floored(state.floor, n);
+    state.dragged = false;
+    state.last = Last::Moved;
+}
+
+/// A double press: all of the field selected, after its fixed characters; where all was, the
+/// caret at `to`.
+fn select_all(state: &mut State, to: usize) {
+    let n = state.chars();
+    let whole = Some((state.floor.min(n), n));
+    if n > 0 && state.edit.floored(state.floor, n).selected(n) == whole {
+        place_at(state, to);
+        return;
+    }
+    state.edit = Edit {
+        caret: None,
+        anchor: Some(0),
+    }
+    .floored(state.floor, n);
     state.dragged = false;
     state.last = Last::Moved;
 }

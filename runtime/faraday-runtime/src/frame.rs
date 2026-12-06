@@ -34,6 +34,9 @@ const WHEEL_NOTCH_UNITS: f32 = 56.0;
 const WHEEL_NOTCH_PX: f32 = 48.0;
 /// How far a finger moves, in design units, before it scrolls rather than presses.
 const SLOP_UNITS: f32 = 8.0;
+/// How soon a second press on a field that placed its caret must follow the first to be a double
+/// press, ms: main's window (TEXT-CURSOR).
+const DOUBLE_PRESS_MS: u64 = 450;
 /// How long two-finger scrolling may pause before it is taken to have ended, for a shell that
 /// sends no end.
 const SCROLL_QUIET_MS: u64 = 300;
@@ -281,6 +284,9 @@ pub(crate) struct Painted<R: Root> {
     pan: Option<PanState>,
     /// Where a finger dragging a region last was, pixels: set while a drag goes on.
     drag_last: Option<Point>,
+    /// The field press that last placed a caret and the frame clock then, while a second press
+    /// on it would be a double press (TEXT-CURSOR).
+    placed_last: Option<(R::Press, u64)>,
     /// Where the contact now down went down, pixels, while it has not moved past the slop.
     touch_from: Option<Point>,
     /// The frame clock at the last advance of the regions' own motion.
@@ -336,6 +342,7 @@ impl<R: Root> Painted<R> {
             followed: None,
             pan: None,
             drag_last: None,
+            placed_last: None,
             touch_from: None,
             motion_ms: None,
             caret_from: 0,
@@ -1294,12 +1301,20 @@ impl<R: Root> Runtime<R> {
                     }
                     // A press on a field whose owner keeps the caret puts it between the two
                     // characters nearest where it landed, from the edges the last frame drew
-                    // (TEXT-CURSOR): the field's own press first, so typing goes there.
+                    // (TEXT-CURSOR): the field's own press first, so typing goes there. A second
+                    // press on the same field soon after is a double press; a third starts again.
+                    let now = self.clock.now_ms;
+                    let double = self.frame.placed_last.take().is_some_and(|(last, then)| {
+                        last == up && now.saturating_sub(then) <= DOUBLE_PRESS_MS
+                    });
                     let place = self
                         .frame
                         .out
                         .as_ref()
-                        .and_then(|out| out.place_at(&up, (at.x, at.y)));
+                        .and_then(|out| out.place_at(&up, (at.x, at.y), double));
+                    if place.is_some() && !double {
+                        self.frame.placed_last = Some((up.clone(), now));
+                    }
                     self.pressed(up);
                     if let Some(place) = place {
                         self.pressed(place);

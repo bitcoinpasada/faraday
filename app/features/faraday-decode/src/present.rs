@@ -323,7 +323,9 @@ impl DecodeFlow {
             return vec![
                 Block::Field(FieldModel {
                     keys: faraday_organisms::KeyFn::root().placed(|p| {
-                        FlowPress::Own(DecodePress::Field(faraday_text_field::Press::At(p.to)))
+                        FlowPress::Own(DecodePress::Field(faraday_text_field::Press::placed(
+                            p.to, p.double,
+                        )))
                     }),
                     edit: Some(edit),
                     label: Some(Shown::plain(s.decode_field)),

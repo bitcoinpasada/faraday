@@ -2399,6 +2399,51 @@ fn a_press_on_a_field_that_keeps_its_caret_places_it() {
     }
 }
 
+thread_local! {
+    /// The last place a field's place route was handed.
+    static PLACED: std::cell::Cell<Option<faraday_atoms::Place>> = const { std::cell::Cell::new(None) };
+}
+
+fn noted(place: faraday_atoms::Place) -> Press {
+    PLACED.set(Some(place));
+    Press(false)
+}
+
+/// A field of "abcde" whose place route notes the place it is handed.
+fn draw_noted_field(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    let m = faraday_atoms::field::FieldModel {
+        keys: faraday_atoms::KeyFn::root().placed(noted),
+        label: None,
+        text: faraday_atoms::Shown::plain("abcde"),
+        focused: true,
+        error: None,
+        offered: faraday_atoms::Offered::Yes(Press(false)),
+        edit: Some(faraday_atoms::field::FieldEdit::default()),
+    };
+    faraday_atoms::field::draw(&m, ui, (10.0, 10.0, 200.0));
+}
+
+/// Invariant: A second press on a field that placed its caret, soon after the first, is handed to the field as a double press; a third press, or a second one late, is a single press again.
+/// Regression: Every press on a field is a single press, so a double press cannot select the field, or a third press keeps toggling the selection.
+/// Owner: runtime
+#[test]
+fn a_second_press_soon_after_on_a_field_is_a_double_press() {
+    use port::event::TouchPhase;
+    let on = port::values::Point { x: 40, y: 38 };
+    let mut runtime = drawing(draw_noted_field);
+    let mut press_at = |ms| {
+        at(&mut runtime, ms);
+        touch(&mut runtime, on, TouchPhase::Down);
+        touch(&mut runtime, on, TouchPhase::Up);
+        PLACED.take().map(|p| p.double)
+    };
+    assert_eq!(press_at(1_000), Some(false));
+    assert_eq!(press_at(1_200), Some(true));
+    assert_eq!(press_at(1_400), Some(false), "a third press starts again");
+    assert_eq!(press_at(3_000), Some(false), "late: a single press");
+}
+
 /// Invariant: Up and Down go to the focused field only where it holds several lines; a one-line field leaves them to the page or the menu, and takes a character.
 /// Regression: The route sent Up and Down to any routed field, so a page with a one-line passphrase or path focused could not be moved by them.
 /// Owner: runtime

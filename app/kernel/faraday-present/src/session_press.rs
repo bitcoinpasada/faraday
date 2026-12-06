@@ -49,6 +49,9 @@ pub enum SearchPress {
     /// A press on the field landed between this many characters of the words and the rest: the
     /// caret goes there (`KeyFn::placed`, 04 §12.6.7).
     At(usize),
+    /// A second press on the field soon after one that placed its caret: all the words are
+    /// selected, or, where all were, the caret goes between this many and the rest.
+    All(usize),
     /// A result: the tool, to open.
     Tool(Tool),
     /// A result: a Settings card, by its place in Settings' list, to open Settings.

@@ -42,6 +42,9 @@ pub struct KeyFn<A>(
 pub struct Place {
     /// The characters of the text before the caret.
     pub to: usize,
+    /// A second press on the field soon after one that placed its caret, at the same field: it
+    /// selects all of the field, or puts the caret at `to` where all was selected (TEXT-CURSOR).
+    pub double: bool,
 }
 
 /// What a routed field takes, so the on-screen keyboard raised for it is the one that fits.
@@ -792,12 +795,15 @@ mod tests {
         let (out, (x, y, w)) = draw(crate::KeyFn::root().placed(|p| P(100 + p.to as u8)));
         let between = |chars: i32| x + w * chars / 5;
         // Just past the second character's middle: between the second and the third.
-        assert_eq!(out.place_at(&P(1), (between(2) - 1, y)), Some(P(112)));
-        assert_eq!(out.place_at(&P(1), (x - 40, y)), Some(P(110)));
-        assert_eq!(out.place_at(&P(1), (x + w + 40, y)), Some(P(115)));
-        assert_eq!(out.place_at(&P(2), (between(2), y)), None);
+        assert_eq!(
+            out.place_at(&P(1), (between(2) - 1, y), false),
+            Some(P(112))
+        );
+        assert_eq!(out.place_at(&P(1), (x - 40, y), false), Some(P(110)));
+        assert_eq!(out.place_at(&P(1), (x + w + 40, y), false), Some(P(115)));
+        assert_eq!(out.place_at(&P(2), (between(2), y), false), None);
         let (out, _) = draw(crate::KeyFn::root());
-        assert_eq!(out.place_at(&P(1), (between(2), y)), None);
+        assert_eq!(out.place_at(&P(1), (between(2), y), false), None);
     }
 
     /// Invariant: A field in error says what is wrong in a line under the field, in the error colour, and takes that line's room; a field at rest shows no such line, and its label stands above it.

@@ -179,8 +179,9 @@ impl<R> FocusAt<R> {
 impl<R: Pressed> FrameOut<R> {
     /// The press that puts the caret of the field pressed with `press` where a press at pixel
     /// `(x, y)` landed: between the two characters nearest it on the line under it, or the
-    /// nearest line, as this frame drew them. `None` where the field's owner keeps no caret.
-    pub fn place_at(&self, press: &R, (x, y): (i32, i32)) -> Option<R> {
+    /// nearest line, as this frame drew them; `double` where it is a second press soon after one
+    /// that placed the caret. `None` where the field's owner keeps no caret.
+    pub fn place_at(&self, press: &R, (x, y): (i32, i32), double: bool) -> Option<R> {
         let line = self
             .placing
             .iter()
@@ -199,6 +200,7 @@ impl<R: Pressed> FrameOut<R> {
             })?;
         line.keys.place(crate::field::Place {
             to: line.index_at(x),
+            double,
         })
     }
 }
