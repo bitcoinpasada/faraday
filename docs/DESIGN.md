@@ -448,6 +448,12 @@ line has its own room one gap under the field, and what follows (New
 key's **Show words**, Make a new wallet's passphrase note) starts under
 it.
 
+On the xprv form, once the line reads as an extended private key of the
+session's network, typed or scanned in, its depth, parent fingerprint and
+child number show as facts before anything loads, then the fingerprint it
+loads as, or, for a key below the master, "Not a master key" in the error
+role (`docs/KEY-FORMS.md` §6.1).
+
 ### 4.4 Identity and keys
 
 | Kind | Rendering | Behaviour |
