@@ -18,7 +18,7 @@ use faraday_molecules::status::ProgressLineModel;
 use faraday_molecules::time_zone::TimeZoneModel;
 use faraday_molecules::words::WordGridModel;
 use faraday_molecules::{flow_text, row, status};
-use faraday_tokens::dims::{BODY_M, BODY_S, GAP, GAP_SMALL};
+use faraday_tokens::dims::{BODY_M, BODY_S, FIELD_GAP, FIELD_PAD, GAP, GAP_SMALL};
 use faraday_tokens::palette::Role;
 use faraday_tokens::type_roles::sheet_head;
 
@@ -45,6 +45,10 @@ pub enum Block<'s, A> {
     Para(FlowText<'s>),
     /// A line in the error tone: what is lost.
     Lost(CautionModel<'s>),
+    /// A refused value's reason: one line in the error role under the block it follows, the
+    /// field that holds the value (04 §12.6.2). A refused press's reason is not a block: it
+    /// stands at the foot of its layer.
+    Refused(Shown<'s>),
     /// A line in the good tone: a strength reached (the dice entry's strength at 77 bits).
     Good(CautionModel<'s>),
     /// A labelled fact.
@@ -159,6 +163,9 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         Block::Caution(m) => faraday_molecules::caution::draw(m, ui, at),
         Block::Lost(m) => faraday_molecules::caution::draw_error(m, ui, at),
         Block::Good(m) => faraday_molecules::caution::draw_ok(m, ui, at),
+        Block::Refused(s) => ui.showing(s, |ui| {
+            ui.wrap_as((x, y, w), BODY_S, Role::Error, s.as_str())
+        }),
         Block::Buttons(items) => draw_items(items, &[], false, ui, at),
         Block::Progress(m) => status::draw_progress_line(m, ui, at),
         Block::Hold(m) => faraday_atoms::hold::draw(m, ui, at),
@@ -194,14 +201,23 @@ fn part<A: Pressed>(o: &Organism<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)
 }
 
 /// Draws the content from (x, y), `w` wide: its blocks in order, a gap between them (a list's
-/// rows, which carry their own padding, apart). Returns the height it took.
+/// rows, which carry their own padding, apart). A refusal under a field stands as the field's
+/// own error line does: `FIELD_GAP` under it and `FIELD_PAD` in. Returns the height it took.
 pub fn draw<A: Pressed>(m: &Content<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32)) -> f32 {
     let mut cy = y;
+    let mut after_field = false;
     for (i, b) in m.0.iter().enumerate() {
+        let under = after_field && matches!(b, Block::Refused(_));
         if i > 0 {
-            cy += GAP;
+            cy += if under { FIELD_GAP } else { GAP };
         }
-        cy += block(b, ui, (x, cy, w));
+        let at = if under {
+            (x + FIELD_PAD, cy, w - 2.0 * FIELD_PAD)
+        } else {
+            (x, cy, w)
+        };
+        cy += block(b, ui, at);
+        after_field = matches!(b, Block::Field(_) | Block::Pass(_));
     }
     cy - y
 }
@@ -214,7 +230,8 @@ pub fn height<A: Pressed>(m: &Content<'_, A>, ui: &mut Ui<'_, A>, w: f32) -> f32
 #[cfg(test)]
 mod tests {
     use super::*;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame};
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, error_in, frame, page};
+    use faraday_draw::canvas::InkKind;
     use faraday_molecules::caution::Size;
 
     /// Invariant: An address block draws its address whole under its label and a caution block draws in the warning tone, each taking the height it drew so the next block starts below it.
@@ -241,5 +258,57 @@ mod tests {
             let one = draw(&Content(vec![]), ui, (0.0, 0.0, 300.0));
             assert!(both > 40.0 && one == 0.0, "{both}");
         });
+    }
+
+    fn field(error: Option<&'static str>, offered: Offered<P>) -> Block<'static, P> {
+        Block::Field(FieldModel {
+            keys: faraday_atoms::KeyFn::root(),
+            label: Some(Shown::plain("Word")),
+            text: Shown::plain("abandn"),
+            focused: false,
+            error: error.map(Shown::plain),
+            offered,
+            edit: None,
+        })
+    }
+
+    /// The text `why` drawn by `c` alone on a fresh canvas: its box, and whether it is drawn in
+    /// the error colour, once each.
+    fn line_of(c: &Content<'_, P>, why: &str) -> Vec<(faraday_draw::geom::Rect, bool)> {
+        let error = error_in(faraday_atoms::Theme::default());
+        let mut cv = canvas(160);
+        frame(&mut cv, &at_rest(None), |ui| {
+            ui.clear(page());
+            draw(c, ui, (0.0, 0.0, 300.0));
+        });
+        cv.ink()
+            .iter()
+            .filter_map(|i| match &i.kind {
+                InkKind::Text { text, color, .. } if text == why => Some((i.rect, *color == error)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Invariant: A refused value's reason is drawn once, in the error role, where the field's own error line stands: right under the field it refuses and in line with its text; a field that takes no press says it there too.
+    /// Regression: The refusal is drawn as a heading in the text colour, a block's gap away from its field, or at the column's edge; or a field drawn without a press drops its error, as Child seeds' index field did.
+    /// Owner: kit
+    #[test]
+    fn a_refusal_stands_under_its_field_in_the_error_role() {
+        let why = "Not a word on the list";
+        let on = Offered::Yes(P(1));
+        let block = line_of(
+            &Content(vec![
+                field(None, on.clone()),
+                Block::Refused(Shown::plain(why)),
+            ]),
+            why,
+        );
+        let own = line_of(&Content(vec![field(Some(why), on)]), why);
+        let off = line_of(&Content(vec![field(Some(why), Offered::No)]), why);
+        assert_eq!(block.len(), 1, "{block:?}");
+        assert_eq!(block, own);
+        assert_eq!(off, own);
+        assert!(block[0].1, "not in the error role");
     }
 }

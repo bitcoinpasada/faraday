@@ -50,7 +50,8 @@ is false while `Keys::demo()` is true (Practice) and true otherwise. Every
 action in §4 asks it, in two places: the screen draws the action with
 `Style::Disabled`, and the action's handler does nothing when it is
 false, so a key press, a click, a shell message or a test's action all
-meet the same refusal, which is one toast (§7). No action in §4 has a path around it.
+meet the same refusal, whose one line stands at the foot of the step, sheet
+or page until the next press (§7). No action in §4 has a path around it.
 
 **Test networks in Faraday Demo** keep F81's rules: any seed, real
 addresses, no warning sheet. `Keys::demo()` is false there, so every
@@ -204,13 +205,14 @@ See `docs/MODES.md` §7.2.
   for a condition they cannot change with its label alone. In Practice
   nothing on the screen changes it, so no "Not in Practice" appears.
   Working screens carry no explanation (CLAUDE.md).
-- A press on it shows one toast, "Not available in Practice: this is an
-  online computer" (F292), and does nothing else: no Pull sheet, no vault
+- A press on it shows one line at the foot of its step, sheet or page,
+  "Not available in Practice: this is an online computer", until the next
+  press (F292 as F339 amends it), and does nothing else: no Pull sheet, no vault
   lead, no reveal, nothing saved or shown. It is the exception DESIGN
   §4.11 names to a dimmed control taking no press, and only for the actions
   of §4. A refused button is drawn so; a refused eye or Show button (BIP-85's
   value, the node key, the scan key and the descriptor's output) is drawn
-  as usual and answers a press with the same toast. Sweep's tile and Convert's Set source say the same.
+  as usual and answers a press with the same line. Sweep's tile and Convert's Set source say the same.
 - **Where the reason is.** Practice's Learn page
   comes first in the info button's list on every screen of §4, as it
   does today on Home, Entry, New key and Settings. Its "New key in the

@@ -270,7 +270,7 @@ impl SignFlow {
         let s = show.strings();
         let mut blocks = Vec::new();
         if let Some(why) = self.problem() {
-            blocks.push(Block::Lost(caution::<SignOf>(said(why.words(show)))));
+            blocks.push(Block::Refused(said(why.words(show))));
         }
         if !self.shown().is_empty() {
             blocks.push(Block::Fact {

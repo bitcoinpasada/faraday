@@ -258,7 +258,7 @@ impl Present for AddKey {
             ]));
         }
         if let Some(p) = &state.problem {
-            blocks.push(Block::Heading(Shown::made(problem_text(p, s))));
+            blocks.push(Block::Refused(Shown::made(problem_text(p, s))));
         }
         if matches!(form, Form::Words | Form::Slip39 | Form::Xor) {
             let which = faraday_pass_field::Which::First;

@@ -480,10 +480,7 @@ impl ShowFlow for Spend {
         }
         let mut blocks = Vec::new();
         if let Some(error) = &w.error {
-            blocks.push(Block::Lost(CautionModel {
-                text: Shown::made(error.words(s)),
-                size: CautionSize::Body,
-            }));
+            blocks.push(Block::Refused(Shown::made(error.words(s))));
         }
         let i = &w.inspection;
         match self.at() {

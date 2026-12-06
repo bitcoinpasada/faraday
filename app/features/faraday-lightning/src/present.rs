@@ -68,11 +68,8 @@ fn fact_made<'s>(label: Text, value: Text, mono: bool) -> Block<'s, InvoiceOf> {
     }
 }
 
-fn lost<'s>(line: Text) -> Block<'s, InvoiceOf> {
-    Block::Lost(CautionModel {
-        text: Shown::made(line),
-        size: CautionSize::Body,
-    })
+fn refused<'s>(line: Text) -> Block<'s, InvoiceOf> {
+    Block::Refused(Shown::made(line))
 }
 
 fn button<'s>(
@@ -434,8 +431,8 @@ impl InvoiceFlow {
             None => Vec::new(),
             Some(Read::Invoice(i)) => invoice_rows(i, s),
             Some(Read::Offer(o)) => offer_rows(o, s),
-            Some(Read::Refused(e)) => vec![lost(refusal(*e, s))],
-            Some(Read::OfferRefused(e)) => vec![lost(offer_refusal(*e, s))],
+            Some(Read::Refused(e)) => vec![refused(refusal(*e, s))],
+            Some(Read::OfferRefused(e)) => vec![refused(offer_refusal(*e, s))],
         }
     }
 
@@ -558,11 +555,8 @@ fn node_button<'s>(
     }
 }
 
-fn lost_line<'s>(line: Text) -> Block<'s, LightningOf> {
-    Block::Lost(CautionModel {
-        text: Shown::made(line),
-        size: CautionSize::Body,
-    })
+fn refused_line<'s>(line: Text) -> Block<'s, LightningOf> {
+    Block::Refused(Shown::made(line))
 }
 
 impl LightningFlow {
@@ -635,7 +629,7 @@ impl LightningFlow {
         pass.focused &= self.pass_focus();
         blocks.push(Block::Pass(pass));
         if let Some(line) = self.error() {
-            blocks.push(lost_line(line.duplicate()));
+            blocks.push(refused_line(line.duplicate()));
         }
         blocks
     }
@@ -643,7 +637,7 @@ impl LightningFlow {
     fn node_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, LightningOf>> {
         let mut blocks = Vec::new();
         if let Some(line) = self.error() {
-            blocks.push(lost_line(line.duplicate()));
+            blocks.push(refused_line(line.duplicate()));
         }
         if let Some(node) = self.node() {
             blocks.push(Block::Fact {

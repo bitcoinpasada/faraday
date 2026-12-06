@@ -28,6 +28,8 @@ struct Drawn {
     /// The words in the grid's cells, in place order, and the headings drawn.
     cells: Vec<(String, String)>,
     headings: Vec<String>,
+    /// The refusal lines, in the error role under what they refuse.
+    refused: Vec<String>,
     /// The words drawn in the wrong tone, and the cell the caret stands in.
     wrong: Vec<String>,
     caret: Option<usize>,
@@ -45,6 +47,7 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
             facts: Vec::new(),
             cells: Vec::new(),
             headings: Vec::new(),
+            refused: Vec::new(),
             wrong: Vec::new(),
             caret: None,
             codes: Vec::new(),
@@ -111,6 +114,7 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
                 }
                 Block::Code(q) => d.codes.push((q.caption.as_str().to_owned(), q.code.size())),
                 Block::Heading(h) => d.headings.push(h.as_str().to_owned()),
+                Block::Refused(r) => d.refused.push(r.as_str().to_owned()),
                 _ => {}
             }
         }
@@ -506,10 +510,10 @@ fn practice_refuses_a_seed_that_is_not_a_sample_in_main_words() {
     assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
     let d = drawn(&s, &view);
     let line = d
-        .headings
+        .refused
         .iter()
         .find(|h| h.contains("Practice takes only samples"))
-        .unwrap_or_else(|| panic!("no refusal line in {:?}", d.headings));
+        .unwrap_or_else(|| panic!("no refusal line in {:?}", d.refused));
     assert!(!line.contains("{}") && !line.starts_with(' '));
 }
 
@@ -532,13 +536,13 @@ fn a_stick_refusal_from_the_key_store_names_the_stick() {
     assert!(tap(&mut s, &stick, EN.seed_check_no_passphrase));
     let d = drawn(&s, &stick);
     assert!(
-        d.headings
+        d.refused
             .iter()
             .any(|h| h.contains(EN.medium_stick_inline) && h.contains("attached")),
         "{:?}",
-        d.headings
+        d.refused
     );
-    assert!(d.headings.iter().all(|h| !h.contains("  ")));
+    assert!(d.refused.iter().all(|h| !h.contains("  ")));
 }
 
 /// Invariant: Pressing Check my seed's Account rows for BIP-48 and BIP-44 on the published test phrase shows the cosigner key at 48h/0h/0h/2h and the BIP-44 first change address that Bitcoin Core derives from the same phrase (`tools/vectors/seed-check`).

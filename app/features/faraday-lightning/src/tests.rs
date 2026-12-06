@@ -102,7 +102,7 @@ fn a_changed_invoice_is_refused_and_shows_its_reason() {
         with_show(|show| {
             let rows = flow.rows(show.strings());
             assert_eq!(rows.len(), 1);
-            assert!(matches!(rows[0], Block::Lost(_)));
+            assert!(matches!(rows[0], Block::Refused(_)));
         });
     });
 }

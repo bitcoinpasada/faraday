@@ -439,7 +439,7 @@ impl MakeWallet {
             blocks.extend(self.pick_blocks(view, s));
         }
         if let Some(why) = self.failed.as_ref() {
-            blocks.push(Block::Heading(Shown::made(why.text(s))));
+            blocks.push(Block::Refused(Shown::made(why.text(s))));
         }
         if self.confirm.is_some() {
             blocks.push(Block::Heading(Shown::plain(s.create_make_the_wallet)));
@@ -644,7 +644,7 @@ impl MakeWallet {
             blocks.push(self.buttons(view, list));
         }
         if let Some(why) = card.failed.as_ref() {
-            blocks.push(Block::Heading(Shown::made(keys_words(why, s))));
+            blocks.push(Block::Refused(Shown::made(keys_words(why, s))));
         }
         blocks.push(self.buttons(
             view,
@@ -717,7 +717,7 @@ impl MakeWallet {
             blocks.push(self.buttons(view, list));
         }
         if let Some(why) = self.failed.as_ref() {
-            blocks.push(Block::Heading(Shown::made(why.text(s))));
+            blocks.push(Block::Refused(Shown::made(why.text(s))));
         }
         blocks
     }

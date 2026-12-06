@@ -268,7 +268,7 @@ impl KeyGen {
             Source::SeedXor | Source::Camera | Source::Mix => {}
         }
         if let Some(note) = making.note() {
-            blocks.push(Block::Heading(Shown::made(note_line(s, note))));
+            blocks.push(Block::Refused(Shown::made(note_line(s, note))));
         }
         blocks.push(Block::Buttons(vec![
             self.button(
@@ -332,7 +332,7 @@ impl KeyGen {
             });
         }
         if let Some(why) = self.failed.as_ref() {
-            blocks.push(Block::Heading(Shown::made(why.words(s))));
+            blocks.push(Block::Refused(Shown::made(why.words(s))));
         }
         if !self.making.locked() {
             blocks.push(Block::Buttons(vec![self.button(
@@ -348,7 +348,7 @@ impl KeyGen {
     fn words_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let mut blocks = self.words_blocks();
         if let Some(note) = self.making.note() {
-            blocks.push(Block::Heading(Shown::made(note_line(s, note))));
+            blocks.push(Block::Refused(Shown::made(note_line(s, note))));
         }
         blocks.push(self.show_button(view, s));
         blocks

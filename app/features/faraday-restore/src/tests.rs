@@ -182,14 +182,14 @@ fn drawn(flow: &State, tv: &TestView) -> Vec<(String, FlowPress<Step, Press>)> {
     })
 }
 
-/// The headings the card shows, in order.
-fn headings(flow: &State, tv: &TestView) -> Vec<String> {
+/// The refusal lines the card shows, in order.
+fn refusals(flow: &State, tv: &TestView) -> Vec<String> {
     tv.showing(|view, show| {
         ShowFlow::card(flow.inner(), view, show)
             .0
             .into_iter()
             .filter_map(|b| match b {
-                Block::Heading(s) => Some(s.as_str().to_owned()),
+                Block::Refused(s) => Some(s.as_str().to_owned()),
                 _ => None,
             })
             .collect()
@@ -303,7 +303,7 @@ fn a_slot_takes_a_seed_and_a_filled_wallet_takes_no_more() {
         "the second seed is refused"
     );
     assert_eq!(flow.inner().problem, Some(SlotRefusal::EverySlot));
-    assert!(headings(&flow, &tv).contains(&"Every slot is filled".to_owned()));
+    assert!(refusals(&flow, &tv).contains(&"Every slot is filled".to_owned()));
     // The same seed again is taken as it is.
     let _ = say(&mut flow, &tv, Own::Took(first));
     assert_eq!(flow.inner().taken, vec![first]);

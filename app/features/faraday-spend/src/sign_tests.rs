@@ -72,9 +72,18 @@ fn signings(fx: FlowFx<Spend>) -> Vec<faraday_kernel::session::Sign> {
 }
 
 fn lost(s: &Spend, tv: &TestView) -> Vec<String> {
+    of_kind(s, tv, "lost")
+}
+
+/// The refusal lines the card draws, in the error role under what they refuse.
+fn refusals(s: &Spend, tv: &TestView) -> Vec<String> {
+    of_kind(s, tv, "refused")
+}
+
+fn of_kind(s: &Spend, tv: &TestView, kind: &str) -> Vec<String> {
     drawn_lines(s, tv)
         .into_iter()
-        .filter(|(k, _)| *k == "lost")
+        .filter(|(k, _)| *k == kind)
         .map(|(_, t)| t)
         .collect()
 }
@@ -212,7 +221,7 @@ fn refused(
         &cx,
     );
     let held = s.open().is_some_and(|o| o.round_held());
-    (lost(&s, &tv), held, fp.to_string())
+    (refusals(&s, &tv), held, fp.to_string())
 }
 
 /// Invariant: Each way the session refuses to sign is said in `main`'s words: the keys whose backup is owed, no key signing, no randomness, the keys' own refusal and the signing's own.

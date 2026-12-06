@@ -188,7 +188,15 @@ pub fn draw<A: Pressed>(
         Offered::No | Offered::Refused(_, crate::offered::Drawn::Dimmed)
     );
     let height = if off {
-        ui.field_h()
+        // A field that takes no press still says why its value is refused, in the line a field
+        // in error draws under itself (04 §12.6.2).
+        match error {
+            Some(e) => {
+                let at = (x + FIELD_PAD, top + fh + FIELD_GAP, w - 2.0 * FIELD_PAD);
+                fh + FIELD_GAP + ui.wrap_as(at, BODY_S, Role::Error, e)
+            }
+            None => fh,
+        }
     } else {
         ui.field_box((x, top, w), m.focused, error)
     };

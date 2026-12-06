@@ -550,7 +550,7 @@ impl Convert {
             return Vec::new();
         };
         if let Some(line) = &x.refused {
-            return vec![Block::Heading(Shown::made(line.duplicate()))];
+            return vec![Block::Refused(Shown::made(line.duplicate()))];
         }
         let mut blocks = Vec::new();
         blocks.extend(self.found_line(s));
@@ -841,10 +841,10 @@ impl Convert {
         let mut blocks = Vec::new();
         match self.failed {
             Some(crate::Failed::NotSameWallet) => {
-                blocks.push(Block::Heading(Shown::plain(s.convert_not_same_wallet)))
+                blocks.push(Block::Refused(Shown::plain(s.convert_not_same_wallet)))
             }
             Some(crate::Failed::NotGiven) => {
-                blocks.push(Block::Heading(Shown::plain(s.convert_not_given)))
+                blocks.push(Block::Refused(Shown::plain(s.convert_not_given)))
             }
             None if self.set.is_some() => blocks.extend(self.set_value_blocks(view, s)),
             None => blocks.extend(self.value_blocks(view, s)),

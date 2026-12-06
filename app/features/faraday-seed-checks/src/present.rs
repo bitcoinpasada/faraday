@@ -596,7 +596,7 @@ impl ShowFlow for Flow {
             _ => result_card(f, view, s),
         };
         if let Some(p) = &self.problem {
-            blocks.push(Block::Heading(Shown::made(problem_text(p, s))));
+            blocks.push(Block::Refused(Shown::made(problem_text(p, s))));
         }
         Content(blocks)
     }

@@ -229,7 +229,7 @@ impl Restore {
     fn seeds_card<'s>(&self, _view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         let mut blocks = Vec::new();
         if let Some(why) = self.problem {
-            blocks.push(Block::Heading(Shown::plain(slot_text(why, s))));
+            blocks.push(Block::Refused(Shown::plain(slot_text(why, s))));
         }
         let (here, all) = self.filled();
         let row = |k: usize, fp: Option<Fingerprint>| RowModel {
