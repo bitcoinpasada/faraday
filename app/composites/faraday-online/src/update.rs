@@ -247,7 +247,7 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
         D::Vaults => Route::To(Msg::Open(Page::Vaults(
             faraday_kernel::vaults::Page::Vaults,
         ))),
-        D::Settings => Route::To(Msg::Open(Page::Settings(
+        D::Settings | D::SettingsAt(_) => Route::To(Msg::Open(Page::Settings(
             faraday_kernel::settings::Page::Settings,
         ))),
         D::Front(sheet) => Route::To(Msg::Front(sheet)),

@@ -131,6 +131,23 @@ fn settings_page<'s>(
     )
     .with_search(None)
     .with_card_list(list)
+    .with_found(
+        state
+            .found()
+            .and_then(|(found, n)| Some((rows::PARTS.iter().position(|&p| p == found)?, n))),
+    )
+}
+
+/// The top app bar's title while a card is open on a compact window: the card's name, where the
+/// bar otherwise names the page (`docs/MENU-PAGE.md` §7). `compact` is the window's, as the menu
+/// page template asks it.
+pub fn bar_title<'s>(state: &State, show: &Show<'_>, compact: bool) -> Option<Shown<'s>> {
+    if state.page() != crate::Page::Settings || !compact {
+        return None;
+    }
+    state
+        .open()
+        .map(|part| Shown::plain(rows::title(part, show.strings())))
 }
 
 fn card<'s>(state: &State, view: &View<'s>, show: &Show<'s>, p: Part) -> Content<'s, Press> {

@@ -280,6 +280,11 @@ pub(crate) struct Painted<R: Root> {
     /// The field the on-screen keyboard last brought into view: its press, and its top and
     /// height in its page's content, pixels (`Runtime::osk_follow`).
     followed: Option<(R::Press, i32, i32)>,
+    /// The ask a template made to bring a part into view and focus it (`FrameOut::bring`) that
+    /// was last taken, with the page it was drawn on: its serial, and whether it is done (its
+    /// first press has the focus, or a scroll of the person's ended it). Kept across frames that
+    /// draw no ask, so a serial is taken once; a lock forgets it (`Runtime::bring_follow`).
+    brought: Option<(Anchor, u32, bool)>,
     /// The region the fingers are moving.
     pan: Option<PanState>,
     /// Where a finger dragging a region last was, pixels: set while a drag goes on.
@@ -340,6 +345,7 @@ impl<R: Root> Painted<R> {
             hold_sent: false,
             typing: None,
             followed: None,
+            brought: None,
             pan: None,
             drag_last: None,
             placed_last: None,
@@ -949,6 +955,7 @@ impl<R: Root> Runtime<R> {
         }
         let laid = self.draw(true);
         self.osk_follow();
+        self.bring_follow();
         // A hold held to its end sends its press as any press is sent (V24's mark included).
         let held = self.frame.hold_ready.take();
         if laid.is_empty() && held.is_none() {
@@ -965,6 +972,71 @@ impl<R: Root> Runtime<R> {
         if self.queue.dispatched > before {
             self.draw(false);
             self.osk_follow();
+            self.bring_follow();
+        }
+    }
+
+    /// A template's ask to bring a part into view and focus it (a card a search found,
+    /// `FrameOut::bring`): the region it stands in glides, once for each serial, to put
+    /// its top at the view's top, and when its top is in view its first press takes the keyboard focus,
+    /// once. A scroll the person makes after moves nothing back; the last serial taken is kept
+    /// across frames that draw no ask, until a lock, so no serial is brought twice.
+    fn bring_follow(&mut self) {
+        let Some(out) = self.frame.out.as_ref() else {
+            return;
+        };
+        let Some(at) = out.bring.as_ref() else {
+            return;
+        };
+        let regions = || {
+            at.regions
+                .iter()
+                .rev()
+                .filter_map(|(id, _)| out.regions.iter().rev().find(|r| r.id == *id))
+        };
+        let Some(region) = regions()
+            .find(|r| r.extent.h > r.view.h)
+            .or_else(|| regions().last())
+        else {
+            return;
+        };
+        let (id, view, rect) = (ComponentId(out.page, region.id), region.view, at.rect);
+        let room = (region.extent.h - region.view.h).max(0);
+        let (serial, press) = (at.serial, at.press.clone());
+        let f = self.scale().max(0.1);
+        let page = out.page;
+        let reach = |p: &R::Press| {
+            out.reach
+                .iter()
+                .any(|&i| out.hits.get(i).is_some_and(|hit| hit.press == *p))
+        };
+        let press = press.filter(reach);
+        match self.frame.brought {
+            Some((a, n, _)) if a == page && n == serial => {
+                if let Some((_, _, false)) = self.frame.brought {
+                    let top_in = rect.y >= view.y && rect.y < view.bottom();
+                    if let (true, Some(press)) = (top_in, press) {
+                        self.frame.pointer.focused = Some(press);
+                        self.frame.brought = Some((page, serial, true));
+                        self.frame.want();
+                    }
+                }
+            }
+            _ => {
+                self.frame.brought = Some((page, serial, false));
+                let by = rect.y - view.y;
+                if by != 0 {
+                    self.glide(id, by as f32 / f, room as f32 / f);
+                }
+            }
+        }
+    }
+
+    /// A scroll the person makes ends a template's ask still gliding: the focus it would give
+    /// is dropped.
+    fn bring_given_up(&mut self) {
+        if let Some((_, _, done)) = self.frame.brought.as_mut() {
+            *done = true;
         }
     }
 
@@ -1579,12 +1651,14 @@ impl<R: Root> Runtime<R> {
             // The motion store moves against the last frame's regions (04 §8.1): no message.
             Input::Scroll { at, dx, dy } => {
                 if dy != 0 {
+                    self.bring_given_up();
                     self.pan(at, f32::from(dy));
                 }
                 self.pan_across(at, f32::from(dx));
             }
             Input::Wheel { at, dx, dy } => {
                 if dy != 0 {
+                    self.bring_given_up();
                     self.scroll(
                         at,
                         f32::from(dy) / WHEEL_NOTCH_PX * WHEEL_NOTCH_UNITS * self.scale(),
@@ -1747,6 +1821,7 @@ impl<R: Root> Runtime<R> {
     /// or else the top layer's last region: a notch, a page less a notch, or
     /// the whole way. Whether there was a region to move.
     fn key_scroll(&mut self, key: Key) -> bool {
+        self.bring_given_up();
         let at = self.frame.pointer.focused.as_ref().and_then(|focused| {
             let out = self.frame.out.as_ref()?;
             let hit = out.hits.iter().find(|hit| hit.press == *focused)?;
@@ -1889,6 +1964,7 @@ impl<R: Root> Runtime<R> {
     /// §7.2 step 7: the buffer zeroed, the call list and the frame's output dropped.
     pub(crate) fn wipe_frame(&mut self) {
         self.frame.buffer.expose_mut().fill(0);
+        self.frame.brought = None;
         self.frame.drop_kept();
         self.frame.hold_ready = None;
         self.frame.hold_sent = false;

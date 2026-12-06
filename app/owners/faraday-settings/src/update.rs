@@ -122,6 +122,13 @@ impl Feature for Settings {
                 }
             }
             Msg::Given(id, change) => given(state, id, change),
+            Msg::Found(part) => {
+                state.set_found(Some(part));
+                if faraday_present::compact_window(&cx.view) {
+                    state.set_open(Some(part));
+                }
+                Effects::none()
+            }
         }
     }
 
@@ -135,6 +142,7 @@ impl Feature for Settings {
             Notice::Left => {
                 state.show(settings::Page::Settings);
                 state.set_open(None);
+                state.set_found(None);
                 if !state.pending() {
                     state.ask_mode(None);
                 }
@@ -183,6 +191,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange) -> Effects<Msg, Out
 
 /// A press: the mode sheet's, a choice of Settings, or a step of Set the time.
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    state.set_found(None);
     match press {
         // The session answers a press on its pane's rows with nothing (04 §12.4).
         Press::Session(_) => Effects::none(),

@@ -21,6 +21,10 @@ use crate::hits::Hit;
 use crate::motion::MotionStore;
 use crate::region::Scrolled;
 
+/// What [`Ui::bring`] noted: the box in pixels, the regions it stands in, the range of hits drawn
+/// inside it and the ask's serial.
+pub(crate) type Brought = (Rect, Vec<(Anchor, i32)>, core::ops::Range<usize>, u32);
+
 /// The pointer and the focus as the last frame left them, kept by the runtime (04 §7.1).
 pub struct Pointer<R> {
     /// Where the pointer is, while it is over the window.
@@ -152,6 +156,9 @@ pub struct Ui<'f, A: Pressed> {
     /// The regions open where that field was drawn, outermost first, each with the pixels its
     /// offset moved the content by: what the runtime scrolls to keep it above the keyboard.
     pub focus_in: Vec<(Anchor, i32)>,
+    /// The part of the page a template asks to be brought into view and focused ([`Ui::bring`]):
+    /// its box in pixels, the regions it was drawn in, and the hits drawn inside it.
+    pub(crate) bring: Option<Brought>,
     /// The regions open now, outermost first, each with the pixels its offset moved the content
     /// by.
     pub(crate) open: Vec<(Anchor, i32)>,
@@ -291,6 +298,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             caret_foot: None,
             focus_box: None,
             focus_in: Vec::new(),
+            bring: None,
             open: Vec::new(),
             focus_action: None,
             focus_keys: None,
@@ -416,6 +424,18 @@ impl<'f, A: Pressed> Ui<'f, A> {
             }),
             _ => None,
         };
+        let bring = self
+            .bring
+            .map(|(rect, regions, hits, serial)| crate::frame_out::BringAt {
+                rect,
+                regions,
+                serial,
+                press: self
+                    .hits
+                    .get(hits.start)
+                    .filter(|_| !hits.is_empty())
+                    .map(|h| h.press.clone()),
+            });
         let ink = self.ink.then(|| Ink(self.c.ink().to_vec()));
         FrameOut {
             hits: self.hits,
@@ -435,6 +455,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             placing,
             drawn_focus,
             focus_at,
+            bring,
             keyboard: self.keyboard,
             tips: self.tips,
             holds: self.keeps.holds,
@@ -530,6 +551,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             caret_foot: None,
             focus_box: None,
             focus_in: Vec::new(),
+            bring: None,
             open: self.open.clone(),
             focus_action: None,
             focus_keys: None,
@@ -573,6 +595,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             caret_foot,
             focus_box,
             focus_in,
+            bring,
             focus_action,
             focus_keys,
             primaries,
@@ -619,6 +642,9 @@ impl<'f, A: Pressed> Ui<'f, A> {
             self.focus_in = focus_in;
         }
         self.focus_box = focus_box.or(self.focus_box);
+        if let Some((rect, regions, hits, serial)) = bring {
+            self.bring = Some((rect, regions, base + hits.start..base + hits.end, serial));
+        }
         self.focus_action = focus_action.map(lift).or_else(|| self.focus_action.take());
         self.focus_keys = focus_keys
             .map(|k| k.lifted(lift))
@@ -885,6 +911,22 @@ impl<A: Pressed> Ui<'_, A> {
             self.px(x + w) - x0,
             self.px(y + h) - y0,
         )
+    }
+
+    /// How many presses are drawn so far: the `first` of [`Ui::bring`], taken before the part
+    /// that is brought is drawn.
+    #[must_use]
+    pub fn hits_so_far(&self) -> usize {
+        self.hits.len()
+    }
+
+    /// Asks that the part just drawn at (`x`, `y`, `w`, `h`), whose presses begin at `first`
+    /// ([`Ui::hits_so_far`] before it), be brought into view of the regions it stands in and its
+    /// first press focused: the runtime does it once for each `serial`, while the page keeps
+    /// asking.
+    pub fn bring(&mut self, (x, y, w, h): (f32, f32, f32, f32), first: usize, serial: u32) {
+        let rect = self.rect(x, y, w, h);
+        self.bring = Some((rect, self.open.clone(), first..self.hits.len(), serial));
     }
 
     /// Whether anything drawn in the band from `y` to `y + h`, design

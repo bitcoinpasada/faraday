@@ -54,6 +54,10 @@ pub struct FrameOut<R: Pressed> {
     /// The field the page draws focused, where it was drawn: what the runtime scrolls into view
     /// above the on-screen keyboard (04 §12.6.7).
     pub focus_at: Option<FocusAt<R>>,
+    /// The part of the page a template asked to be brought into view and focused (a card a
+    /// search found): the runtime scrolls to its top once, then puts the keyboard on its first
+    /// press.
+    pub bring: Option<BringAt<R>>,
     /// The field the on-screen keyboard types into and its keys' indices in `hits`: a tap on
     /// one of them goes to that field, wherever the page draws its focus (04 §12.6.7).
     pub keyboard: Option<(R, core::ops::Range<usize>)>,
@@ -155,6 +159,21 @@ pub struct FocusAt<R> {
     pub rect: Rect,
     /// The regions open where it was drawn, outermost first, with each one's offset in pixels.
     pub regions: Vec<(Anchor, i32)>,
+}
+
+/// What a template asked to be brought into view: the box in pixels as drawn this frame, the
+/// regions it was drawn in (outermost first, each with the pixels its offset moved the content
+/// by), and the first press drawn inside it, none while that is scrolled out of sight.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BringAt<R> {
+    /// Its box, in pixels, as drawn this frame.
+    pub rect: Rect,
+    /// The regions open where it was drawn.
+    pub regions: Vec<(Anchor, i32)>,
+    /// The first press in view inside it.
+    pub press: Option<R>,
+    /// Which ask this is: a new number is a new ask, brought again.
+    pub serial: u32,
 }
 
 impl<R> FocusAt<R> {

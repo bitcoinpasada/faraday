@@ -76,6 +76,12 @@ pub trait Root: Sized + 'static {
     fn set_time_asked(&self) -> Vec<Addr<Self>> {
         Vec::new()
     }
+    /// A search found one of Settings' cards (`Top::SettingsFound`), by its place in Settings'
+    /// list: the messages that show the settings page and give the owner the found card, in
+    /// order. Default none: the ask is dropped.
+    fn settings_found(&self, _at: u8) -> Vec<Addr<Self>> {
+        Vec::new()
+    }
     /// The vault owner asks the camera for a code (`Top::ScanAsked`): the message that opens the
     /// app's scan for the ticket's asker. Default `None`: no scan opens and nothing comes back.
     fn scan_asked(

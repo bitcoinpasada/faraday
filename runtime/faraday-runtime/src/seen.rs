@@ -62,6 +62,12 @@ impl<R: Root> Runtime<R> {
         self.frame.last().map_or(&[], |out| out.hits.as_slice())
     }
 
+    /// The press the keyboard focus is on: what a product's test reads of where a template put
+    /// the focus. Read-only, like `seen`.
+    pub fn focused(&self) -> Option<&R::Press> {
+        self.frame.pointer.focused.as_ref()
+    }
+
     /// Whether a note is on show (04 §10): read-only, like `seen`, for a product's test.
     pub fn note_shown(&self) -> bool {
         self.notes.up().is_some()

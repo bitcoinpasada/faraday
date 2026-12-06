@@ -72,6 +72,9 @@ pub trait Root: Sized + 'static {
     fn vaults_shown(&self, page: vaults::Page) -> Option<Addr<Self>> { None }
     /// A vault page asks for Set the time (`Top::SetTime`), in order. Default none.
     fn set_time_asked(&self) -> Vec<Addr<Self>> { Vec::new() }
+    /// A search found one of Settings' cards (`Top::SettingsFound`), by its place in Settings'
+    /// list: the messages that show Settings and give its owner the card, in order. Default none.
+    fn settings_found(&self, at: u8) -> Vec<Addr<Self>> { Vec::new() }
     /// The vault owner asks the camera for a code (`Top::ScanAsked`): the message that opens the
     /// app's scan for the ticket's asker. Default `None`: no scan opens and nothing comes back.
     fn scan_asked(&self, ticket: Ticket, scan: ScanFor) -> Option<Addr<Self>> { None }
@@ -193,6 +196,9 @@ pub enum Top {
     /// A vault page asks for Set the time: the messages of `Root::set_time_asked` show Settings
     /// and put the settings owner on Set the time.
     SetTime,
+    /// A search found one of Settings' cards, by its place in Settings' list: the messages of
+    /// `Root::settings_found` show Settings and give the settings owner the found card.
+    SettingsFound(u8),
     /// The vault owner asks the camera for a code (the paperkey's, `ScanFor::Paperkey`):
     /// `Root::scan_asked`'s message to the app, which records the ticket with the asking area;
     /// what the scan reads comes back as `ScanRead`.
@@ -372,6 +378,13 @@ and when the note on show changes, the runtime draws one frame, in this order (0
    `Reveal` glides the region to the anchor's place (at once under Reduce motion), a `Top` sets its
    offset to the top. The next frame draws it moved. An order whose anchor no frame has drawn
    waits, and a lock drops it.
+   A template's ask for a part to be brought into view (`FrameOut::bring`, set by `Ui::bring`;
+   Settings' found card) is taken after the frame: the innermost scrolled region the part stands
+   in glides once for each ask's serial so the part's top is in view, then its first press in
+   `reach` takes the keyboard focus once; a scroll the person makes ends it, and a serial is
+   never taken twice (a lock forgets it). It differs from step 5: the bring is a template's ask
+   made by the frame it draws, and `Fx::View`'s `Reveal`, which is still unbuilt, is an owner's
+   effect waiting for its anchor.
 6. The laid facts are compared with the last one sent for each `Anchor` (V17); the fact of an
    anchor this frame did not draw is forgotten first, so a page drawn again reports afresh. Each
    that differs, or is the first, becomes `Root::press(press)` and is handled as one event after the frame; a

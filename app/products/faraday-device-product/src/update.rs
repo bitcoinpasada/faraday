@@ -257,6 +257,7 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
         Out::Open(page) => Route::To(Msg::Open(Page::Device(page))),
         Out::Vaults => Route::To(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
         Out::Settings => Route::To(Msg::Open(Page::Settings(faraday_settings::Page::Settings))),
+        Out::SettingsAt(at) => Route::Up(Top::SettingsFound(at)),
         Out::Front(sheet) => Route::To(Msg::Front(sheet)),
         Out::Away(sheet) => Route::To(Msg::Away(sheet)),
         Out::StoodBeside => Route::To(Msg::StoodBeside),

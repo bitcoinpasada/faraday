@@ -22,6 +22,7 @@ impl<A: Pressed> Ui<'_, A> {
             self.cut.len(),
         );
         let focus_in = self.focus_in.clone();
+        let bring = self.bring.clone();
         let kept = (
             self.focus_box,
             self.focus_action.clone(),
@@ -60,6 +61,7 @@ impl<A: Pressed> Ui<'_, A> {
             self.forward,
         ) = kept;
         self.focus_in = focus_in;
+        self.bring = bring;
         self.refusal = refusal;
         out
     }

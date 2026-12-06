@@ -161,6 +161,9 @@ pub struct MenuPageModel<'s, A: Pressed> {
     tile: Option<PairTile<'s, A>>,
     /// A page of cards' list and open card on a compact window.
     card_list: Option<CardList<'s, A>>,
+    /// The card a search found, by its place among the cards: from medium up it is brought into
+    /// view and focused while the page declares it.
+    found: Option<(usize, u32)>,
 }
 
 impl<'s, A: Pressed> MenuPageModel<'s, A> {
@@ -190,6 +193,7 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
             own: None,
             tile: None,
             card_list: None,
+            found: None,
         }
     }
 
@@ -307,6 +311,16 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
     /// A page of cards shows a list of them on a compact window, one opened alone.
     pub fn with_card_list(mut self, list: CardList<'s, A>) -> Self {
         self.card_list = Some(list);
+        self
+    }
+
+    /// The card a search found, by its place among the cards and the number of the ask (a new
+    /// number brings it again): where the cards stand together
+    /// (medium up) the tile scrolls to its top once and its first press takes the keyboard
+    /// focus; the page stops declaring it when the next press comes. A compact window opens the
+    /// card through [`CardList::open`] instead.
+    pub fn with_found(mut self, found: Option<(usize, u32)>) -> Self {
+        self.found = found;
         self
     }
 
@@ -781,6 +795,7 @@ fn draw_cards<A: Pressed>(
     (x, y, width): (f32, f32, f32),
     cards: &[Content<'_, A>],
     (columns, id): (usize, Anchor),
+    found: Option<(usize, u32)>,
 ) -> f32 {
     let col_w = (width - (columns as f32 - 1.0) * MENU_GAP) / columns as f32;
     let inner = col_w - 2.0 * LIST_PAD;
@@ -804,8 +819,12 @@ fn draw_cards<A: Pressed>(
         let gap = if used[c] > 0.0 { MENU_GAP } else { 0.0 };
         let (cx, cy) = (x + c as f32 * (col_w + MENU_GAP), y + used[c] + gap);
         ui.fill(cx, cy, col_w, heights[i], SHAPE_M, Role::SurfaceContainer);
+        let first = ui.hits_so_far();
         let h = content::draw(card, ui, (cx + LIST_PAD, cy + LIST_PAD, inner)) + 2.0 * LIST_PAD;
         ui.stroke(cx, cy, col_w, heights[i], SHAPE_M, Role::OutlineVariant);
+        if let Some((_, serial)) = found.filter(|&(at, _)| at == i) {
+            ui.bring((cx, cy, col_w, heights[i]), first, serial);
+        }
         drawn.push(h);
         used[c] += gap + heights[i];
     }
@@ -941,13 +960,20 @@ fn sections<A: Pressed>(
                             (x, y + used, width),
                             &cards[i..=i],
                             (1, card_scroll(list, i)),
+                            None,
                         ),
                         None => card_list(ui, (x, y + used, width), list),
                     };
                 }
                 None => {
                     let columns = grid(width, m.most_columns).columns().clamp(1, 2);
-                    used += draw_cards(ui, (x, y + used, width), cards, (columns, m.scroll));
+                    used += draw_cards(
+                        ui,
+                        (x, y + used, width),
+                        cards,
+                        (columns, m.scroll),
+                        m.found,
+                    );
                 }
             },
             Body::Box(b) => used += draw_box(ui, (x, y + used, width), b, window),

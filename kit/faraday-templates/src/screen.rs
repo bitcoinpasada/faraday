@@ -41,6 +41,15 @@ pub fn bar_window(width: u16, height: u16, dpi: u16, by: f32) -> bool {
     window.class() == WindowClass::Compact && !window.short()
 }
 
+/// Whether a display's window is compact (under `WINDOW_MEDIUM` dp wide): the test `Ui::size_class`
+/// makes of the canvas, for a page's owner that has to know it before the frame is drawn. `by` is
+/// as for [`bar_window`].
+#[must_use]
+pub fn compact_window(width: u16, height: u16, dpi: u16, by: f32) -> bool {
+    use faraday_tokens::dims::{Window, WindowClass};
+    Window::of_px(width, height, dpi, by).class() == WindowClass::Compact
+}
+
 /// The open ⋮ menu's anchor: first of the sheets (04 K18), under every entry of `over`.
 pub const MENU: Anchor = Anchor {
     scope: "faraday-templates.screen.menu",

@@ -31,6 +31,9 @@ pub enum Msg {
     /// An empty session moves (`Top::ModeMove`, 05 §1.1): this mode (`Mode::index`) is the one the
     /// next build starts in, with no Lock sheet.
     Moved(u8),
+    /// A search found this card: Settings opens at it (a compact window opens it alone; from
+    /// medium up the tile scrolls to it and focuses it).
+    Found(Part),
     /// The answer to a change this owner was given.
     #[withheld]
     Given(ChangeId, AnyChange),

@@ -283,6 +283,17 @@ impl Root for Device {
         ]
     }
 
+    /// A card a search found: the frame shows Settings, whose owner then opens or focuses it.
+    fn settings_found(&self, at: u8) -> Vec<Addr<Self>> {
+        let Some(&part) = faraday_settings::CARDS.get(usize::from(at)) else {
+            return Vec::new();
+        };
+        vec![
+            Addr::App(Msg::Open(Page::Settings(faraday_settings::Page::Settings))),
+            Addr::Settings(faraday_settings::Msg::Found(part)),
+        ]
+    }
+
     /// The device has no window.
     fn close_asked(&self) -> Option<Addr<Self>> {
         None

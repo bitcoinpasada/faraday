@@ -188,6 +188,10 @@ pub enum Top {
     /// each message of `Root::set_time_asked` in turn, the app's page and the settings owner's
     /// Set the time.
     SetTime,
+    /// A search found one of Settings' cards, by its place in Settings' list: the runtime gives
+    /// each message of `Root::settings_found` in turn, the app's page and the settings owner's
+    /// found card.
+    SettingsFound(u8),
     /// The vault owner asks the camera for a code (the paperkey's): the runtime gives
     /// `Root::scan_asked`'s message to the app, which records the ticket with the asking area.
     /// What the scan reads comes back as `ScanRead` with the same ticket; with no such message,

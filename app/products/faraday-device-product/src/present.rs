@@ -135,9 +135,16 @@ pub(crate) fn screen<'s>(
             .map(|b| b.map(Press::Vaults)),
         _ => None,
     };
+    // Settings' open card names the bar on a compact window, where it stands alone.
+    let owner_title = match shown {
+        Page::Settings(_) => {
+            faraday_settings::bar_title(settings, show, faraday_present::compact_window(view))
+        }
+        _ => None,
+    };
     Some(ScreenModel {
         page,
-        frame: frame_model(app, find.as_ref(), owned, view, show),
+        frame: frame_model(app, find.as_ref(), owned, owner_title, view, show),
         body,
         over,
         note: None,
@@ -327,6 +334,7 @@ pub(crate) fn frame_model<'s>(
     app: &'s DeviceApp,
     find: Option<&FindModel<'s, SearchPress>>,
     owned: Option<BackLink<'s, Press>>,
+    owner_title: Option<Shown<'s>>,
     view: &View<'s>,
     show: &Show<'s>,
 ) -> FrameModel<'s, Press> {
@@ -407,7 +415,7 @@ pub(crate) fn frame_model<'s>(
         Nav::Menu if shown == Page::Device(faraday_device::Page::Home) => (Vec::new(), Side::None),
         Nav::Menu | Nav::Bar => (all.iter().copied().map(dest_of).collect(), Side::None),
     };
-    let title = dest_name(here, s);
+    let title = owner_title.unwrap_or_else(|| Shown::plain(dest_name(here, s)));
     // The way back (DESIGN §4.1, F77): the owner's where it gives one; else, on a page below its
     // destination's top page (on the Pi's menu, every page but Home), Back to the page behind,
     // named after its destination, as its bar named it.
@@ -459,7 +467,7 @@ pub(crate) fn frame_model<'s>(
         },
         top: TopBarModel {
             back,
-            title: Shown::plain(title),
+            title,
             pill_w: 0.0,
             item_name: false,
             in_sheet: false,
@@ -530,7 +538,7 @@ mod tests {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|view, show| {
-            let model = frame_model(&app, None, None, view, show);
+            let model = frame_model(&app, None, None, None, view, show);
             let opens = |d: &Dest<'_, Press>| {
                 matches!(
                     d.offered,

@@ -1224,6 +1224,20 @@ pub fn done<M: Message>(change: ChangeFor<M>, d: shared::Done) -> M {
     reply(d).0
 }
 
+/// The line of text a frame's ink record draws highest on the screen (the first of them where
+/// several stand level): the top app bar's title, where a product test reads what the bar names.
+#[must_use]
+pub fn ink_topmost_text(ink: Option<&faraday_draw::canvas::Ink>) -> Option<String> {
+    ink?.0
+        .iter()
+        .filter_map(|i| match &i.kind {
+            faraday_draw::canvas::InkKind::Text { text, .. } => Some((i.rect.y, text.as_str())),
+            _ => None,
+        })
+        .min_by_key(|(y, _)| *y)
+        .map(|(_, text)| text.to_string())
+}
+
 /// The box, in pixels, of the first line of text `text` in a frame's ink record: where a product
 /// test reads that a line was drawn.
 #[must_use]

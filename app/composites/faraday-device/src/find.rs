@@ -103,7 +103,11 @@ pub(crate) fn pressed(state: &mut State, press: SearchPress, cx: &Ctx<'_>) -> Ef
         SearchPress::Tool(tool) => Effects::none().then(Msg::Tools(
             faraday_tools_area::Msg::Press(faraday_tools_area::Press::Catalog(tool)),
         )),
-        SearchPress::Setting(_) => Effects::none().out(Out::Settings),
+        // The card is shown on Settings, which a typed search would otherwise cover with its results.
+        SearchPress::Setting(at) => {
+            state.field(FieldMsg::Clear, cx);
+            Effects::none().out(Out::SettingsAt(at))
+        }
         SearchPress::Word(at) => Effects::none().then(Msg::Guide(
             faraday_guide_sheet::Msg::OpenWord(crate::update::home_place(), at),
         )),

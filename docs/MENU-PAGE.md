@@ -1,7 +1,7 @@
 # One menu page template
 
 **Kind:** Spec
-**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet) and the top app bar naming Settings' open card, the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built, nor the Full height and Fill the window looks (F341).
+**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built, nor the Full height and Fill the window looks (F341).
 
 The menu pages are the pages a person picks a place or a tool from:
 Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
@@ -261,7 +261,7 @@ compact class) the results take the page. Every menu page declares its panes
 (`MenuPageModel::new` takes them), so a search's results always stand in a tile beside the pane. Check
 has the same search as the other four menu pages (Home, Tools, Wallets start and
 Settings), and a result's press (`SearchPress::Tool`, `Setting`, `Word`) is the frame's:
-the device composite opens the tool, shows Settings or opens the guide at the word.
+the device composite opens the tool, shows Settings at the card (the typed words are cleared, or the results would still cover it; §7) or opens the guide at the word.
 
 ## 5. Spacing and section labels
 
@@ -339,7 +339,19 @@ template's), what the page puts above the search row, the row full width
   list as one-line list items with a chevron, or the open card alone under
   its own scroll with no search row over it, and records the close as
   Back's (`Ui::close`). The open card is the page's state: it closes when
-  the page is left (Settings' `Press::OpenCard`, `Press::CloseCard`).
+  the page is left (Settings' `Press::OpenCard`, `Press::CloseCard`). The
+  top app bar names the open card, and Settings again once it closes
+  (`faraday_settings::bar_title`, given the window's compactness by
+  `faraday_present::compact_window`, the test `Ui::size_class` makes).
+  A card the one search found (`Msg::Found`, from `Top::SettingsFound`) is
+  opened as a pressed list item on a compact window; from medium up the
+  page declares it (`MenuPageModel::with_found`) and the template brings it
+  into view and focuses it: once for each ask (`FrameOut::bring`,
+  `Runtime::bring_follow`), the tile's region gliding by the follow's
+  glide to put the card's top at the view's top, then the card's first
+  press taking the keyboard focus. A scroll the person makes after moves
+  nothing back, and the ask ends with the next press, a lock or the page
+  being left.
 
 ## 8. What each page gives it
 

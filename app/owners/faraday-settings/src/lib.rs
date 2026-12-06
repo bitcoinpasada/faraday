@@ -24,7 +24,7 @@ use faraday_kernel::{CarryName, JobKind};
 pub use clock::Focus;
 use faraday_port::values::Anchor;
 pub use file::{FILE, HEADER, MAX, is_file};
-pub use present::way_back;
+pub use present::{bar_title, way_back};
 
 pub use kept::{Kept, MODE, ModeAsked, SETTINGS, carried_mode, start_text};
 pub use model::Model;

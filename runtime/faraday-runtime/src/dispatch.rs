@@ -417,6 +417,11 @@ impl<R: Root> Runtime<R> {
                     self.queue.push(Item::Msg(addr));
                 }
             }
+            Top::SettingsFound(at) => {
+                for addr in self.root.settings_found(at) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::Cleared(gate) => {
                 if let Some(addr) = self.root.cleared(gate) {
                     self.queue.push(Item::Msg(addr));

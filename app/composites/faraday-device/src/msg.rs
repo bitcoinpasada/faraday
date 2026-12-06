@@ -220,6 +220,8 @@ pub enum Out {
     Vaults,
     /// Show Settings, which is the app's own.
     Settings,
+    /// Show Settings at one of its cards, by its place in Settings' list: a search found it.
+    SettingsAt(u8),
     /// The composite was left with this ending.
     Leave(Ending),
     /// A child turned the camera on or off (06 §6.2).

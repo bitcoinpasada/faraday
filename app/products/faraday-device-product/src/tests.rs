@@ -279,6 +279,171 @@ fn the_small_panels_settings_lists_its_cards_and_back_closes_the_open_one() {
     assert_ne!(run.page(), settings_page());
 }
 
+/// The card's place in Settings' list, as a search result names it.
+fn card_place(part: faraday_settings::Part) -> u8 {
+    let at = faraday_settings::CARDS.iter().position(|&p| p == part);
+    u8::try_from(at.expect("a card of Settings")).expect("a few cards")
+}
+
+/// The drawn result of the one search that names this Settings card.
+fn card_result(run: &Run, part: faraday_settings::Part) -> Press {
+    let at = card_place(part);
+    results(run)
+        .into_iter()
+        .find(|p| matches!(search_of(p), Some(faraday_present::SearchPress::Setting(n)) if n == at))
+        .expect("the card is among the results")
+}
+
+/// Invariant: On the small panel the top app bar names the card opened from Settings' list, and names Settings again once Back closes the card.
+/// Regression: The bar kept saying Settings over an open card, so a person could not tell which card stood on the page.
+/// Owner: app
+#[test]
+fn the_small_panels_bar_names_settings_open_card() {
+    use faraday_settings::Part;
+    let mut run = at_settings();
+    run.watch_text();
+    let bar = |run: &Run| faraday_app_test::ink_topmost_text(run.runtime.seen().ink);
+    assert_eq!(
+        bar(&run).as_deref(),
+        Some(faraday_strings::EN.compact_settings)
+    );
+    run.touch(&Press::Settings(faraday_settings::Press::OpenCard(
+        Part::Display,
+    )));
+    run.rest();
+    assert_eq!(
+        bar(&run).as_deref(),
+        Some(faraday_strings::EN.settings_display)
+    );
+    run.input(Input::Back);
+    run.rest();
+    assert_eq!(
+        bar(&run).as_deref(),
+        Some(faraday_strings::EN.compact_settings)
+    );
+}
+
+/// Invariant: On the small panel a Settings card the one search found opens alone when its result is pressed, the bar naming it, and the search no longer covers it.
+/// Regression: A result naming a Settings card opened Settings at its list, or at the results again, with no card open.
+/// Owner: app
+#[test]
+fn the_small_panels_search_result_opens_the_card_it_names() {
+    use faraday_settings::Part;
+    let mut run = at_settings();
+    run.watch_text();
+    let field = search_field(&run);
+    run.touch(&field);
+    type_words(&mut run, faraday_strings::EN.settings_display);
+    let result = card_result(&run, Part::Display);
+    run.touch(&result);
+    run.rest();
+    assert_eq!(run.page(), settings_page());
+    assert!(
+        !has(
+            &run,
+            &Press::Settings(faraday_settings::Press::OpenCard(Part::Mode))
+        ),
+        "the list is not drawn: a card stands alone"
+    );
+    assert!(
+        results(&run).is_empty(),
+        "the typed search no longer covers the card with its results"
+    );
+    assert!(
+        run.runtime
+            .hits()
+            .iter()
+            .any(|h| matches!(h.press, Press::Settings(faraday_settings::Press::Choose(_)))),
+        "a control of the open Display card is drawn"
+    );
+    assert_eq!(
+        faraday_app_test::ink_topmost_text(run.runtime.seen().ink).as_deref(),
+        Some(faraday_strings::EN.settings_display)
+    );
+}
+
+/// Invariant: On a wide window a Settings card the one search found, which stands below the tile's fold, is scrolled to when its result is pressed, and its first control takes the keyboard focus; the cards stay as they were, none opened alone.
+/// Regression: A result naming a Settings card opened Settings with the card out of sight and the focus nowhere, so the found card was not found.
+/// Owner: app
+#[test]
+fn a_wide_windows_search_result_brings_its_card_into_view_and_focuses_it() {
+    use faraday_settings::Part;
+    let part = Part::About;
+    let title = faraday_strings::EN.settings_about;
+    let mut run = Run::start_at(1600, 700, 160);
+    run.touch(&settings_row());
+    run.watch_text();
+    let heading = |run: &Run| faraday_app_test::ink_text_rect(run.runtime.seen().ink, title);
+    assert!(
+        heading(&run).is_none_or(|(_, y, _, h)| y + h > 700),
+        "the card stands below the fold before the search: {:?}",
+        heading(&run)
+    );
+    let field = search_field(&run);
+    run.touch(&field);
+    type_words(&mut run, title);
+    let result = card_result(&run, part);
+    run.touch(&result);
+    for _ in 0..30 {
+        run.rest();
+    }
+    let (_, y, _, h) = heading(&run).expect("the found card's heading is drawn");
+    assert!(y >= 0 && y + h <= 700, "the heading is in view: {y}");
+    let focused = run.runtime.focused().expect("a control has the focus");
+    let hit = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|hit| hit.press == *focused)
+        .expect("the focused control is drawn");
+    assert!(
+        matches!(focused, Press::Settings(_)) && hit.rect.y >= y,
+        "the card's first control is focused: {:?}",
+        hit.rect
+    );
+}
+
+/// Invariant: A found card is brought into view once: after the person scrolls the tile away, typing in the one search and erasing it leaves the tile where the person put it.
+/// Regression: The runtime forgot the ask on a frame drawn without it (the results cover the cards), so the same ask drawn again glided back to the card and took the focus.
+/// Owner: app
+#[test]
+fn a_found_card_is_not_brought_again_after_the_person_scrolled_away() {
+    use faraday_settings::Part;
+    let title = faraday_strings::EN.settings_about;
+    let mut run = Run::start_at(1600, 700, 160);
+    run.touch(&settings_row());
+    run.watch_text();
+    let field = search_field(&run);
+    run.touch(&field);
+    type_words(&mut run, title);
+    let result = card_result(&run, Part::About);
+    run.touch(&result);
+    for _ in 0..30 {
+        run.rest();
+    }
+    let heading = |run: &Run| faraday_app_test::ink_text_rect(run.runtime.seen().ink, title);
+    assert!(heading(&run).is_some(), "the card was brought into view");
+    run.wheel_until(&|_| false, -40);
+    for _ in 0..10 {
+        run.rest();
+    }
+    assert!(
+        heading(&run).is_none_or(|(_, y, _, h)| y + h > 700),
+        "the person scrolled the card out of view: {:?}",
+        heading(&run)
+    );
+    run.input(Input::Key(Key::Char('x')));
+    run.input(Input::Key(Key::Backspace));
+    for _ in 0..30 {
+        run.rest();
+    }
+    assert!(
+        heading(&run).is_none_or(|(_, y, _, h)| y + h > 700),
+        "the tile stays where the person put it: {:?}",
+        heading(&run)
+    );
+}
+
 /// Invariant: With the Power sheet up over Set the time, Back puts the sheet away and the page stays; the next Back goes to Settings.
 /// Regression: Back goes to the settings owner at once and leaves the Power sheet up over Settings, or the keys typed with a sheet up go into Set the time's fields.
 /// Owner: app
@@ -5244,7 +5409,7 @@ fn the_frame_carries_the_line_of_a_vault_being_made() {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|v, show| {
-            crate::present::frame_model(&app, None, None, v, show)
+            crate::present::frame_model(&app, None, None, None, v, show)
                 .busy
                 .map(|b| b.line().as_str().to_string())
         })
@@ -5272,7 +5437,7 @@ fn a_tools_page_names_its_way_back_after_tools() {
     let (mut app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
     let words = |app: &crate::DeviceApp| {
         view.showing(|v, show| {
-            crate::present::frame_model(app, None, None, v, show)
+            crate::present::frame_model(app, None, None, None, v, show)
                 .top
                 .back
                 .map(|b| b.phrase.as_str().to_string())
