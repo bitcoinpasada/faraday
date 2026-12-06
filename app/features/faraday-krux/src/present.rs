@@ -1,7 +1,7 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, Offered, QrModel, RowModel, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, Offered, QrModel, RowModel, Shown, Style, SwitchModel,
 };
 use faraday_pass_field::Which;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
@@ -312,7 +312,7 @@ impl Krux {
             pass(self, Slot::Make, Which::Again, view),
             Block::Heading(Shown::plain(s.kef_opt_version)),
         ];
-        let mut modes = vec![
+        let modes = vec![
             button(
                 self,
                 view,
@@ -330,17 +330,15 @@ impl Krux {
                 o.version == 5,
             ),
         ];
-        if o.low_offered() {
-            modes.push(button(
-                self,
-                view,
-                s.kef_opt_low,
-                Style::Tonal,
-                Press::Low,
-                o.low,
-            ));
-        }
         blocks.push(Block::Buttons(modes));
+        if o.low_offered() {
+            let low = button(self, view, s.kef_opt_low, Style::Tonal, Press::Low, o.low);
+            blocks.push(Block::Switch(SwitchModel {
+                on: o.low,
+                offered: low.offered,
+                label: low.label,
+            }));
+        }
         blocks.push(Block::Heading(Shown::plain(s.kef_opt_id)));
         let mut ids = vec![
             button(

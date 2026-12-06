@@ -34,6 +34,7 @@ pub use faraday_atoms::hold::{HoldModel, HoldTone};
 pub use faraday_atoms::kind_probe;
 pub use faraday_atoms::mark::NameSuffix;
 pub use faraday_atoms::stepper::StepperModel;
+pub use faraday_atoms::switch::SwitchModel;
 pub use faraday_molecules::address::AddressModel;
 pub use faraday_molecules::appearance::{AppearanceModel, Segments, TextSizeModel};
 pub use faraday_molecules::buttons::ButtonsModel;

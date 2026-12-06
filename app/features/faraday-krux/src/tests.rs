@@ -339,6 +339,8 @@ enum Drawn {
     Code,
     Row(String, bool),
     Button(String, bool, bool),
+    /// A switch row: its label, whether its press is offered, whether it is on.
+    Switch(String, bool, bool),
 }
 
 fn drawn(k: &Krux, v: &TestView) -> Vec<Drawn> {
@@ -370,6 +372,12 @@ fn cards(k: &Krux, v: &TestView) -> (Vec<Drawn>, Vec<(String, Press)>) {
                 Block::Rows(rows) => out.extend(rows.iter().map(|r| {
                     Drawn::Row(r.headline.as_str().to_string(), own(&r.offered).is_some())
                 })),
+                Block::Switch(m) => {
+                    let label = m.label.as_str().to_string();
+                    let p = own(&m.offered);
+                    out.push(Drawn::Switch(label.clone(), p.is_some(), m.on));
+                    presses.extend(p.map(|p| (label, p)));
+                }
                 Block::Buttons(bs) => {
                     for b in &bs {
                         let label = b.label.as_str().to_string();
@@ -882,6 +890,31 @@ fn a_seed_an_open_gave_is_never_shown() {
     let card = drawn(&k, &v);
     assert!(card.contains(&Drawn::Lost(strings.krux_handed.to_string())));
     assert!(!card.iter().any(|d| matches!(d, Drawn::Fact(..))));
+}
+
+/// Invariant: Low error correction is a switch row drawn only while version 5 is chosen, off until pressed and on after, and its press is Low.
+/// Regression: The switch is drawn for version 20, which Krux writes with no such option, or it shows off after Low was pressed.
+/// Owner: app
+#[test]
+fn low_error_correction_is_a_switch_only_for_version_5() {
+    let strings = &faraday_strings::EN;
+    let v = view();
+    let mut k = on_make(&v);
+    let switches = |k: &Krux| {
+        drawn(k, &v)
+            .into_iter()
+            .filter(|d| matches!(d, Drawn::Switch(..)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(k.options.version, 20);
+    assert!(switches(&k).is_empty());
+    let _ = press(&mut k, &v, Press::Version(5));
+    let low = strings.kef_opt_low.to_string();
+    assert_eq!(switches(&k), [Drawn::Switch(low.clone(), true, false)]);
+    let p = button_press(&k, &v, strings.kef_opt_low);
+    assert!(p == Press::Low);
+    let _ = press(&mut k, &v, p);
+    assert_eq!(switches(&k), [Drawn::Switch(low, true, true)]);
 }
 
 fn on_make(v: &TestView) -> Krux {

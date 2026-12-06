@@ -4,6 +4,7 @@ use faraday_atoms::button::ButtonModel;
 use faraday_atoms::field::FieldModel;
 use faraday_atoms::hold::HoldModel;
 use faraday_atoms::stepper::StepperModel;
+use faraday_atoms::switch::SwitchModel;
 use faraday_atoms::{Offered, Pressed, Shown, Ui};
 use faraday_molecules::address::AddressModel;
 use faraday_molecules::appearance::{AppearanceModel, TextSizeModel};
@@ -87,6 +88,9 @@ pub enum Block<'s, A> {
     /// A count between − and +, each an outlined icon button drawn as it is offered
     /// (`docs/DESIGN.md` §4.2).
     Stepper(StepperModel<'s, A>),
+    /// An option on or off: its label at the row's start and Material's switch at its end, the
+    /// row a touch target tall (`docs/DESIGN.md` §4.2).
+    Switch(SwitchModel<'s, A>),
     /// The time zone as a row that opens the list, or as steppers.
     Zone(TimeZoneModel<'s, A>),
     /// Label, the typed line, its caret, an action in the field.
@@ -225,6 +229,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         Block::Hold(m) => faraday_atoms::hold::draw(m, ui, at),
         Block::Field(m) => faraday_atoms::field::draw(m, ui, at),
         Block::Stepper(m) => faraday_atoms::stepper::draw(m, ui, at),
+        Block::Switch(m) => faraday_atoms::switch::draw(m, ui, at),
         // The blocks below draw in the molecules and organisms that are not yet ported.
         Block::Choose(m) => faraday_molecules::options::draw(m, ui, at),
         Block::Appearance(m) => faraday_molecules::appearance::draw(m, ui, at),
