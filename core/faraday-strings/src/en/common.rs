@@ -1531,8 +1531,12 @@ macro_rules! words_common {
     flow_done: "Done",
     /// Continue button the step-flow container draws where a step names no word of its own.
     flow_continue: "Continue",
-    /// Headline of a step flow's Cancel dialog. `{}`: what the cancel loses.
-    flow_cancel_loses: "Cancel and lose {}?",
+    /// Question on the Cancel sheet of a flow that words none of its own.
+    flow_cancel_this: "Cancel this flow?",
+    /// Title of the Cancel sheet over a Krux key's flow.
+    flow_cancel_krux: "Cancel this Krux key?",
+    /// Line on a step flow's Cancel sheet: what the cancel loses. `{}`: the loss's words.
+    flow_cancel_loses_line: "Cancelling loses {}.",
     /// The note when a step flow's Back, Open or Cancel is pressed while its step is working.
     flow_refused_running: "Wait until this step is done",
     /// The note when a step flow's Back or Open would reach a step it cannot return to.

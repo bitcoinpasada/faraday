@@ -475,6 +475,10 @@ impl BackupFlow {
 impl ShowFlow for BackupFlow {
     type Press = Press;
 
+    fn cancel_question(&self, show: &Show<'_>) -> &'static str {
+        show.strings().flow_cancel_backup
+    }
+
     fn onward_label(&self, at: Step, view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {

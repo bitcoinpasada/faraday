@@ -260,6 +260,11 @@ impl<'s, A> FlowModel<'s, A> {
         self
     }
 
+    /// The Cancel sheet the model carries, for a test of the fill to read.
+    pub fn asking_sheet(&self) -> Option<&DialogModel<'s, A>> {
+        self.asking.as_deref()
+    }
+
     /// The busy line the model carries, for a test of the fill to read.
     pub fn busy_line(&self) -> Option<&BusyModel<'s>> {
         self.busy.as_ref()

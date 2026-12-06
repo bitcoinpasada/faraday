@@ -1901,10 +1901,40 @@ fn a_hold_sends_its_press_once_when_held_to_its_end_and_never_when_let_go_early(
     at(&mut runtime, 20_050);
     assert_eq!(presses(), 0, "not yet");
     at(&mut runtime, 30_000);
+    at(&mut runtime, 30_020);
     assert_eq!(presses(), 1, "held to its end");
     at(&mut runtime, 40_000);
     touch(&mut runtime, on, Up);
     assert_eq!(presses(), 0, "once for the contact");
+}
+
+/// Invariant: A hold held to its end is drawn full in a frame of its own before its press is sent, so the person sees it complete; the press goes with the next frame, once.
+/// Regression: The press was sent in the same event as the first full frame, so the next frame drew what the press did and the hold's completion was never on screen.
+/// Owner: runtime
+#[test]
+fn a_hold_is_drawn_complete_before_its_press_is_sent() {
+    use port::event::TouchPhase::Down;
+    let mut runtime = drawing(draw_hold);
+    at(&mut runtime, 1_000);
+    let rect = runtime.hits()[0].rect;
+    let on = port::values::Point {
+        x: rect.x + rect.w / 2,
+        y: rect.y + rect.h / 2,
+    };
+    take_log();
+    touch(&mut runtime, on, Down);
+    at(&mut runtime, 1_050);
+    at(&mut runtime, 30_000);
+    let full = runtime.frame.out.as_ref().map(|out| out.held.len());
+    assert_eq!(full, Some(1), "the frame handed out draws the hold full");
+    assert_eq!(presses(), 0, "its press waits for the next frame");
+    assert_eq!(
+        runtime.frame.pace(),
+        port::values::Pace::Moving,
+        "the next frame is asked for"
+    );
+    at(&mut runtime, 30_020);
+    assert_eq!(presses(), 1, "then it is sent");
 }
 
 fn key(runtime: &mut Runtime<Device>, key: port::event::Key, down: bool) {

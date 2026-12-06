@@ -255,6 +255,7 @@ impl<R: Root> Runtime<R> {
         // V19: no kept image of a frame outlives a hide.
         self.frame.drop_kept();
         self.frame.hold_ready = None;
+        self.frame.hold_full = false;
         self.frame.want();
     }
 

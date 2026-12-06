@@ -1829,8 +1829,8 @@ fn a_digit_typed_on_new_keys_dice_step_changes_what_is_drawn() {
     assert_ne!(run.last, before);
 }
 
-/// Invariant: Cancel in New key with entries typed asks first and the dialog names what the cancel loses in keygen's own words.
-/// Regression: The dialog fell back to a generic line, or named a loss matched by its sentence, so the person was not told what the entries were.
+/// Invariant: Cancel in New key with entries typed asks first, and the sheet is titled with New key's own question and names what the cancel loses in keygen's own words.
+/// Regression: The sheet fell back to a generic question or line, or named a loss matched by its sentence, so the person was not told what the entries were.
 /// Owner: app
 #[test]
 fn cancel_in_new_key_with_entries_typed_names_the_loss() {
@@ -1863,8 +1863,9 @@ fn cancel_in_new_key_with_entries_typed_names_the_loss() {
     );
     run.rest();
     let drawn = run.texts().join(" ");
+    assert!(drawn.contains("Discard this key?"), "{drawn}");
     assert!(
-        drawn.contains("Cancel and lose the entries typed for this key?"),
+        drawn.contains("Cancelling loses the entries typed for this key."),
         "{drawn}"
     );
 }
@@ -5790,12 +5791,7 @@ fn larger_screen_faults(size: (u16, u16, u16)) -> Vec<String> {
     run.touch(&power);
     run.rest();
     assert_eq!(run.sheets(), 1, "the Power sheet is up");
-    let mut sheet = Vec::new();
-    note_larger_faults(&run, "Power sheet", before.as_ref(), &mut sheet);
-    // The sheet's lead is a heading block, which the content organism draws as one line with
-    // no wrap (TEXT-SIZE §3): cut at Larger on the wide window until it wraps.
-    sheet.retain(|f| !(wide && f.contains("powers off, or restarts") && f.ends_with("is cut off")));
-    faults.extend(sheet);
+    note_larger_faults(&run, "Power sheet", before.as_ref(), &mut faults);
     run.input(Input::Back);
     run.rest();
 

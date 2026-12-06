@@ -118,7 +118,7 @@ fn backups<'s>(
             ]),
             foot: ButtonsModel::row(vec![ButtonModel {
                 label: Shown::plain(s.vault_cancel),
-                style: Style::Outlined,
+                style: Style::Text,
                 offered: gate(state, view, Press::Cancel),
                 chosen: false,
                 icon: None,

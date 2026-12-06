@@ -257,6 +257,9 @@ impl ShowFlow for Two {
     fn title(&self, _s: Step, _show: &Show<'_>) -> Line {
         Line::Fixed("A step")
     }
+    fn cancel_question(&self, _show: &Show<'_>) -> &'static str {
+        "Cancel the two steps?"
+    }
     fn choice(&self, _a: &u8, _show: &Show<'_>) -> ChoiceLine {
         ChoiceLine(Line::Fixed("Chosen"))
     }
@@ -519,15 +522,43 @@ fn a_row_the_flow_cannot_open_is_refused() {
     assert!(!flow.shut(Step::C));
 }
 
-/// Invariant: The Cancel dialog words what a Cancel loses in the words its feature gave it, and never shows the loss's name.
-/// Regression: The loss's name was pasted into the dialog's headline.
+/// Invariant: The Cancel sheet words what a Cancel loses in the words its feature gave it, and never shows the loss's name.
+/// Regression: The loss's name was pasted into the sheet's line.
 /// Owner: app
 #[test]
 fn the_cancel_dialog_words_the_loss() {
     let s = &faraday_strings::EN;
     let known =
-        crate::flow::cancel_headline(s, Loss::new("test.raw_name", |s| s.flow_loss_vault_changes));
-    assert_eq!(known.as_str(), "Cancel and lose a vault with changes?");
+        crate::flow::cancel_line(s, Loss::new("test.raw_name", |s| s.flow_loss_vault_changes));
+    assert_eq!(known.as_str(), "Cancelling loses a vault with changes.");
+}
+
+/// Invariant: A flow's Cancel sheet is titled with the flow's own question, with one line naming what is lost under it, and Keep going is its way out.
+/// Regression: The sheet's title was the loss's words with a generic "Cancel and lose", the same on every flow.
+/// Owner: app
+#[test]
+fn the_cancel_sheet_asks_the_flows_question() {
+    use faraday_organisms::content::Block;
+    let mut asks = started(CANCEL_ASKS);
+    sent(&mut asks, FlowMsg::Cancel);
+    let tv = TestView::device();
+    let (title, line, close) = tv.showing(|view, show| {
+        let model = crate::fill(&asks, view, show);
+        let sheet = &model.asking_sheet().expect("the sheet is up").sheet;
+        let words = |b: &Block<'_, _>| match b {
+            Block::Headline(s) => s.as_str().to_string(),
+            Block::Para(p) => p.runs.iter().map(|(s, _)| s.as_str()).collect(),
+            _ => String::new(),
+        };
+        (
+            words(&sheet.body.0[0]),
+            words(&sheet.body.0[1]),
+            sheet.close.clone(),
+        )
+    });
+    assert_eq!(title, "Cancel the two steps?");
+    assert!(line.starts_with("Cancelling loses "), "{line}");
+    assert!(close == faraday_organisms::Close::Press(FlowPress::CancelNot));
 }
 
 /// Invariant: A step flow's heading counts "Step N of M" where the count is known and "Step N" where it is not, and a refusal of the runner is worded and dimmed.

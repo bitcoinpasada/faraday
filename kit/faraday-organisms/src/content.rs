@@ -197,8 +197,8 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
     let (x, y, w) = at;
     match b {
         Block::Heading(s) => ui.showing(s, |ui| {
-            ui.text_as(x, y, BODY_S, Role::OnSurfaceVariant, s.as_str());
-            ui.advance_as(BODY_S, 22.0)
+            let h = ui.wrap_as((x, y, w), BODY_S, Role::OnSurfaceVariant, s.as_str());
+            h.max(ui.advance_as(BODY_S, 22.0))
         }),
         Block::Headline(s) => ui.showing(s, |ui| {
             let role = sheet_head(ui.compact);

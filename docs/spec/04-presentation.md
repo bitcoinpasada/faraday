@@ -351,7 +351,7 @@ Cancel while a step runs, 03 A29) is never drawn live:
 | `under` | `under()` |
 | `back` | the `Offered` of `FlowMsg::Back` |
 | `cancel` | `cancel()`: `NotOffered` gives `None`, no button; `Now` and `Ask` give the button, with the `Offered` of `FlowMsg::Cancel` |
-| `asking` | `Flow::asking()`: the cancel sheet's model, with the loss worded |
+| `asking` | `Flow::asking()`: the cancel sheet's model: the flow's own question (`ShowFlow::cancel_question`) as its title and one line with the loss worded; Keep going is outlined by the sheet organism |
 | `refused` | `Flow::refused()`: the refusal's line at the foot |
 | `busy` | the `Running` of the flow's job kinds in `view.running` and `running()` (03 §8.2) |
 | `width` | `width(at())`, the kernel's `Width` mapped to the template's |
@@ -725,8 +725,8 @@ pub enum ViewOrder {
 
 - **Rule V18.** A one-shot or a timed change is decided in `update` or by the runtime's clock,
   never consumed by drawing: a jump or follow is an `Fx::View`, carried out by the runtime at the
-  next frame that draws the anchor; a hold that completes is a message the runtime sends when the
-  pointer has been down for the hold's time; a note's end and a fade's end are the runtime's
+  next frame that draws the anchor; a hold that completes is a message the runtime sends, with the frame after the one that drew
+  it full, when the pointer has been down for the hold's time; a note's end and a fade's end are the runtime's
   clock. Held by the signatures (drawing holds no state to consume) and V15.
 
 ### 8.3 Fades and kept frames
@@ -1180,6 +1180,7 @@ is built and finds none on a screen the walk does not reach.
 | Notes and the stick's toasts | the runtime's queue, the product frame, the screen template's snackbar | `Fx::Note` | §10; V8 | the queue; not the frame's part |
 | A press not wired or a feature not built (§12.6.4) | the composite that routes the out; the catalog | nothing: the control is left out | `lint-layers` refuses `Route::Drop` of an out a press makes; `kernel::wired` gates `present`, `draw` and `go` | no |
 | Back and Escape over a sheet (§12.6.5) | the sheet organism and the screen template; the runtime | each sheet's and view's `close` | a sheet model has no constructor without `close` | yes |
+| A sheet's ending (Cancel, Close, Keep going) | the sheet organism: the foot button whose press is the sheet's own `close` is drawn outlined | the sheet's foot and `close` | no sheet names the ending's style (`a_sheets_ending_is_drawn_outlined_whatever_the_sheet_passes`) | no |
 | The scroll of a page | the template that draws the page: flow, menu page, pane, screen | the page is a flow or a menu page (the plain pages become flows, FLOW-CONTAINER §8) | K8; `lint-layers` refuses `content::draw` in a page box a template did not give | no |
 | The field typing goes to, and the keys (§12.6.7) | the runtime's focus, the field atom, the root | `FieldModel::keys` | `lint-layers` refuses a match on `Key` in an app crate but the root's frame keys and the field parts | no |
 | The on-screen keyboard (§12.6.7) | the screen template | the field's keyboard kind | the keyboard organism is drawn by the screen template alone (`lint-layers`) | the drawing; not when it rises |

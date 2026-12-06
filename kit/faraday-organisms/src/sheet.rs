@@ -6,7 +6,7 @@
 //! and clears the presses under it (the cost is one reduce-and-blur of the whole canvas a frame
 //! while a sheet is up).
 
-use faraday_atoms::button::{self, ButtonModel};
+use faraday_atoms::button::{self, ButtonModel, Style};
 use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, Close, Glyph, Offered, Pressed, Shown, Ui};
 use faraday_molecules::buttons::{self, ButtonsModel};
@@ -186,6 +186,49 @@ fn framed<A: Pressed>(
 /// What draws a sheet's body from (x, y, w): its height.
 pub(crate) type Body<'a, A> = dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32 + 'a;
 
+/// The foot with its ending drawn outlined: the button whose press is the sheet's own close
+/// (Cancel, Close, Keep going) is Material's outlined button whatever style the sheet gave it,
+/// so no sheet can get it wrong (`docs/DESIGN.md` §5, "Ending a sheet"). A button that is filled,
+/// tonal or an error stays as the sheet drew it, and a held sheet has no ending. `None` where
+/// nothing changes.
+fn ending_outlined<'s, A: Pressed>(
+    foot: &ButtonsModel<'s, A>,
+    close: &Close<A>,
+) -> Option<ButtonsModel<'s, A>> {
+    let Close::Press(own) = close else {
+        return None;
+    };
+    let ends = |b: &ButtonModel<'s, A>| {
+        matches!(b.style, Style::Text | Style::Outlined)
+            && match &b.offered {
+                Offered::Yes(p) | Offered::Refused(p, _) => p == own,
+                Offered::No => false,
+            }
+    };
+    if foot
+        .items
+        .iter()
+        .all(|b| !ends(b) || b.style == Style::Outlined)
+    {
+        return None;
+    }
+    Some(ButtonsModel {
+        items: foot
+            .items
+            .iter()
+            .map(|b| ButtonModel {
+                label: b.label.clone(),
+                style: if ends(b) { Style::Outlined } else { b.style },
+                offered: b.offered.clone(),
+                chosen: b.chosen,
+                icon: b.icon,
+            })
+            .collect(),
+        end: foot.end,
+        rule: foot.rule.clone(),
+    })
+}
+
 /// What a sheet keeps outside its body: the buttons at its foot, the press beside it, its close
 /// and the scroll's key.
 pub(crate) struct Held<'a, 's, A> {
@@ -214,6 +257,11 @@ pub(crate) fn framed_by<A: Pressed>(
     let rh = refused
         .as_ref()
         .map_or(0.0, |r| status::refused_height(r, ui, iw));
+    let outlined = ending_outlined(held.foot, held.close);
+    let held = &Held {
+        foot: outlined.as_ref().unwrap_or(held.foot),
+        ..*held
+    };
     let has_buttons = !held.foot.items.is_empty();
     let has_foot = has_buttons || refused.is_some();
     let bh = if has_buttons {
@@ -541,6 +589,41 @@ mod tests {
             }
         }
         assert!(short.is_empty(), "{short:#?}");
+    }
+
+    /// Invariant: A sheet's Cancel, Close or Keep going, the button whose press is the sheet's own close, is drawn outlined whatever style the sheet gave it, and a sheet held until it is answered has no ending to outline.
+    /// Regression: Each sheet named its ending's style, and twenty-one drew it as a text button.
+    /// Owner: kit
+    #[test]
+    fn a_sheets_ending_is_drawn_outlined_whatever_the_sheet_passes() {
+        use faraday_atoms::ui::testing::{at_rest, frame};
+        let drawn = |style: Style, close: Close<P>| {
+            let mut m = dialog_of(0);
+            m.sheet.foot = ButtonsModel::row(vec![button("Cancel", style, 1)]);
+            m.sheet.close = close;
+            let mut c = canvas(160);
+            frame(&mut c, &at_rest(None), |ui| {
+                dialog(&m, ui, (0.0, 360.0, 480.0));
+            });
+            c.pixels().rgba.to_vec()
+        };
+        let outlined = drawn(Style::Outlined, Close::Press(P(1)));
+        assert_eq!(drawn(Style::Text, Close::Press(P(1))), outlined);
+        assert_ne!(
+            drawn(Style::Text, Close::Held),
+            outlined,
+            "text where nothing ends it"
+        );
+        assert_ne!(
+            drawn(Style::Text, Close::Press(P(9))),
+            outlined,
+            "not the close's press"
+        );
+        assert_ne!(
+            drawn(Style::Filled, Close::Press(P(1))),
+            outlined,
+            "a filled action stays"
+        );
     }
 
     /// Invariant: A refused press's reason kept for the sheet's layer stands in the sheet's foot, above its buttons and under its body, and leaves the buttons their whole place; one kept for another layer is not drawn.

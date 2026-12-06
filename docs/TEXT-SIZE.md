@@ -1,7 +1,7 @@
 # Text size
 
 **Kind:** Spec
-**Open:** §1, §2, §5 and §6 are main's text, not yet checked against next's kit, and what they cite of main's `faraday-core` resolves at main's frozen commit. Of §7's tests, 1 to 4 and 7 are built (1 and 2 in the device product's journeys, 3 in the settings owner's file tests, 4 and 7 the navigation's test in the templates); 5 and 6 are built (the device product's tests, `nothing_is_cut_or_overlapped_at_larger_on_*` and `word_entrys_keys_are_all_on_the_screen_at_larger_and_type`); only the first screenful of each page is checked, and one line is exempt: the Power sheet's lead "The computer powers off, or restarts", a heading drawn on one line with no wrap, is cut at Larger on the wide window; 8 and 9 are not built, nor the Starter's setting.
+**Open:** §1, §2, §5 and §6 are main's text, not yet checked against next's kit, and what they cite of main's `faraday-core` resolves at main's frozen commit. Of §7's tests, 1 to 4 and 7 are built (1 and 2 in the device product's journeys, 3 in the settings owner's file tests, 4 and 7 the navigation's test in the templates); 5 and 6 are built (the device product's tests, `nothing_is_cut_or_overlapped_at_larger_on_*` and `word_entrys_keys_are_all_on_the_screen_at_larger_and_type`); only the first screenful of each page is checked, and a sheet's heading block wraps where it does not fit (the Power sheet's lead "The computer powers off, or restarts" is whole at Larger on the wide window); 8 and 9 are not built, nor the Starter's setting.
 
 Settings › Appearance gains **Text size**: Standard, Large, Larger. It
 makes text larger and lets the layout make room for it. It is kept as

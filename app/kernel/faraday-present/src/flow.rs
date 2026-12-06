@@ -5,7 +5,9 @@ use faraday_kernel::{
 };
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
-use faraday_organisms::{ButtonModel, ButtonsModel, Offered, Pressed, Shown, Style, Ui};
+use faraday_organisms::{
+    BODY_M, ButtonModel, ButtonsModel, FlowText, Offered, Pressed, Shown, Style, Ui,
+};
 use faraday_port::values::Anchor;
 use faraday_templates::flow::{self, ChoiceRow, FlowModel, FlowWords};
 use faraday_text::Text;
@@ -23,6 +25,12 @@ where
 
     /// The title of the given step.
     fn title(&self, s: Self::Step, show: &Show<'_>) -> Line;
+
+    /// The question on the Cancel sheet, in the flow's own words ("Cancel making this wallet?");
+    /// the sheet asks the generic question where the flow words none.
+    fn cancel_question(&self, show: &Show<'_>) -> &'static str {
+        show.strings().flow_cancel_this
+    }
 
     /// The word on the container's Continue where the step has one; the step names its own
     /// where the specification does (Spend's signers count).
@@ -393,7 +401,8 @@ where
         model = model.with_cancel(gate(FlowMsg::Cancel, FlowPress::Cancel));
     }
     if let Some(loss) = flow.asking() {
-        let lost = cancel_headline(strings, loss);
+        let question = inner.cancel_question(show);
+        let line = cancel_line(strings, loss);
         let button = |label: &'static str, style: Style, press: PressOf<F>| ButtonModel {
             label: Shown::plain(label),
             style,
@@ -404,13 +413,15 @@ where
         model = model.with_asking(Box::new(DialogModel {
             sheet: SheetModel {
                 head: None,
-                body: Content(vec![Block::Headline(Shown::made(lost))]),
+                body: Content(vec![
+                    Block::Headline(Shown::plain(question)),
+                    Block::Para(FlowText {
+                        runs: vec![(Shown::made(line), false)],
+                        role: BODY_M,
+                    }),
+                ]),
                 foot: ButtonsModel::row(vec![
-                    button(
-                        strings.flow_keep_going,
-                        Style::Outlined,
-                        FlowPress::CancelNot,
-                    ),
+                    button(strings.flow_keep_going, Style::Text, FlowPress::CancelNot),
                     button(
                         strings.flow_cancel_the_flow,
                         Style::Filled,
@@ -461,9 +472,9 @@ fn width(w: Width) -> flow::Width {
     }
 }
 
-/// The Cancel dialog's headline: the loss in the words its feature gave it.
-pub(crate) fn cancel_headline(strings: &faraday_strings::Strings, loss: Loss) -> Text {
-    Text::fill(strings.flow_cancel_loses, &[loss.words(strings)])
+/// The Cancel sheet's line: the loss in the words its feature gave it.
+pub(crate) fn cancel_line(strings: &faraday_strings::Strings, loss: Loss) -> Text {
+    Text::fill(strings.flow_cancel_loses_line, &[loss.words(strings)])
 }
 
 /// "Step N of M" where the count is known, else "Step N".

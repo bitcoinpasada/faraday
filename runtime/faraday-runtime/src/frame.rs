@@ -274,6 +274,9 @@ pub(crate) struct Painted<R: Root> {
     pub(crate) hold_ready: Option<R::Press>,
     /// The press of the hold sent for the contact now down: a contact sends it once.
     hold_sent: bool,
+    /// A frame drew the hold under the contact full: its press goes with the next frame, so the
+    /// person sees it complete before what it does.
+    pub(crate) hold_full: bool,
     /// What the field typing goes to in the last frame takes, when there is one: the screen
     /// template raises the on-screen keyboard of that kind while it holds (04 §12.6.7).
     typing: Option<faraday_atoms::KeyKind>,
@@ -343,6 +346,7 @@ impl<R: Root> Painted<R> {
             whole_only: false,
             hold_ready: None,
             hold_sent: false,
+            hold_full: false,
             typing: None,
             followed: None,
             brought: None,
@@ -787,8 +791,15 @@ impl<R: Root> Painted<R> {
             .iter()
             .any(|hit| Some(hit.layer) == top && hit.press == *down);
         if !self.hold_sent && on_top && out.held.contains(down) {
-            self.hold_sent = true;
-            self.hold_ready = Some(down.clone());
+            if self.hold_full {
+                self.hold_sent = true;
+                self.hold_ready = Some(down.clone());
+            } else {
+                self.hold_full = true;
+                if let Some(out) = self.out.as_mut() {
+                    out.pace = Pace::Moving;
+                }
+            }
         }
     }
 
@@ -1302,6 +1313,7 @@ impl<R: Root> Runtime<R> {
                 self.frame.pointer.down = true;
                 self.frame.down = self.frame.hit_at(at);
                 self.frame.hold_sent = false;
+                self.frame.hold_full = false;
                 self.frame.touch_from = Some(at);
                 // A touch stops a coast where it is.
                 if let Some((id, _, _)) = self.region_at(at)
@@ -1327,6 +1339,7 @@ impl<R: Root> Runtime<R> {
                     self.frame.touch_from = None;
                     self.frame.down = None;
                     self.frame.hold_sent = false;
+                    self.frame.hold_full = false;
                     self.frame.hold_ready = None;
                     self.frame.pan = None;
                     self.frame.drag_last = Some(from);
@@ -1341,6 +1354,7 @@ impl<R: Root> Runtime<R> {
             TouchPhase::Up => {
                 self.frame.pointer.down = false;
                 self.frame.hold_sent = false;
+                self.frame.hold_full = false;
                 self.frame.hold_ready = None;
                 self.frame.touch_from = None;
                 self.frame.want();
@@ -1973,6 +1987,7 @@ impl<R: Root> Runtime<R> {
         self.frame.drop_kept();
         self.frame.hold_ready = None;
         self.frame.hold_sent = false;
+        self.frame.hold_full = false;
         self.frame.pan = None;
         self.frame.drag_last = None;
         self.frame.touch_from = None;
