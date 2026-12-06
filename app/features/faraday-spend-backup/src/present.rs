@@ -1,7 +1,9 @@
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
+use faraday_organisms::{
+    ButtonModel, CautionModel, CautionSize, Offered, ProgressLineModel, RowModel, Shown, Style,
+};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -673,19 +675,22 @@ impl SpendBackup {
                 return blocks;
             }
             let way = g.way(g.at());
-            blocks.push(line(Text::fill(
-                s.spend_backup_trying_progress,
-                &[
-                    kind_name(s, way.kind),
-                    if way.passphrase {
-                        s.spend_backup_with_a_passphrase
-                    } else {
-                        s.spend_backup_no_passphrase
-                    },
-                    &Text::num(g.at() as u64 + 1),
-                    &Text::num(g.total() as u64),
-                ],
-            )));
+            blocks.push(Block::Progress(ProgressLineModel {
+                done: (g.at() + 1) as f32 / g.total().max(1) as f32,
+                line: Shown::made(Text::fill(
+                    s.spend_backup_trying_progress,
+                    &[
+                        kind_name(s, way.kind),
+                        if way.passphrase {
+                            s.spend_backup_with_a_passphrase
+                        } else {
+                            s.spend_backup_no_passphrase
+                        },
+                        &Text::num(g.at() as u64 + 1),
+                        &Text::num(g.total() as u64),
+                    ],
+                )),
+            }));
         }
         blocks.push(Block::Buttons(vec![button(
             self,

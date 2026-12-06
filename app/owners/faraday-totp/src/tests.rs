@@ -179,9 +179,9 @@ fn drawn(h: &Held, state: &State) -> Vec<(String, bool)> {
             .0
             .iter()
             .filter_map(|b| match b {
-                Block::Rows(rows) => Some(
+                Block::Counted(rows) => Some(
                     rows.iter()
-                        .map(|r| (r.headline.as_str().to_owned(), r.headline.is_secret()))
+                        .map(|(r, _)| (r.headline.as_str().to_owned(), r.headline.is_secret()))
                         .collect::<Vec<_>>(),
                 ),
                 _ => None,
@@ -535,4 +535,32 @@ fn a_show_the_codes_press_asks_again_after_an_unanswered_gate() {
     assert!(!state.holds_a_code());
     let _ = seen(Totp::update(&mut state, Msg::Cleared(*second), &cx));
     assert!(state.holds_a_code());
+}
+
+/// Invariant: Each code's row draws Material's determinate bar for the time left in its period, filled by the seconds left of the period, and the bar runs down as the clock does.
+/// Regression: A row has no bar, or the bar shows the share used rather than the share left.
+/// Owner: app
+#[test]
+fn a_codes_row_draws_a_bar_for_the_time_left_in_its_period() {
+    let h = three();
+    let bars = |state: &State| -> Vec<Option<f32>> {
+        h.view.showing(|view, show| {
+            <Totp as Present>::present(state, view, show)
+                .0
+                .0
+                .iter()
+                .filter_map(|b| match b {
+                    Block::Counted(rows) => Some(rows.iter().map(|(_, d)| *d).collect::<Vec<_>>()),
+                    _ => None,
+                })
+                .flatten()
+                .collect()
+        })
+    };
+    let mut state = State::new();
+    let _ = show(&h, &mut state, Some(45));
+    assert_eq!(bars(&state), [Some(0.5); 3], "15 of 30 seconds left");
+    let mut later = State::new();
+    let _ = show(&h, &mut later, Some(59));
+    assert_eq!(bars(&later), [Some(1.0 / 30.0); 3], "1 of 30 seconds left");
 }

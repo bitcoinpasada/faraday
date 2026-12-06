@@ -4,7 +4,7 @@
 use faraday_organisms::content::{self, Block, Content};
 use faraday_organisms::{
     AddressModel, BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered,
-    Shown, Style, Ui,
+    ProgressLineModel, Shown, Style, Ui,
 };
 use faraday_templates::menu_page::page_span;
 use faraday_templates::screen::page_room;
@@ -84,6 +84,10 @@ impl Addresses {
                 Item::Good(t) => blocks.push(Block::Good(CautionModel {
                     text: Shown::plain(t),
                     size: CautionSize::Label,
+                })),
+                Item::Progress(t, done) => blocks.push(Block::Progress(ProgressLineModel {
+                    line: Shown::plain(t),
+                    done: *done,
                 })),
                 Item::Lost(t) => blocks.push(Block::Lost(CautionModel {
                     text: Shown::plain(t),

@@ -1384,7 +1384,10 @@ fn drawn_path(f: &MakeWallet, tv: &TestView, s: &Session) -> DrawnPath {
             row: None,
             value: String::new(),
         };
-        for block in f.card(&c.view, show).0 {
+        for block in f.card(&c.view, show).0.into_iter().map(|b| match b {
+            Block::Info(inner, _) => *inner,
+            other => other,
+        }) {
             match block {
                 Block::Fact { label, value, .. }
                     if label.as_str() == faraday_strings::EN.create_path =>
@@ -1450,4 +1453,82 @@ fn the_path_choice_is_one_segmented_row_with_the_path_in_use_chosen() {
     let after = drawn_path(&f, &tv, &s);
     assert_eq!(after.row.map(|r| r.1), Some(Some(1)));
     assert!(after.value.contains("87'"), "{}", after.value);
+}
+
+/// The rich tips the Backup card's rows and the Quorum card's path row declare: each tip's words and the press its info button sends, with whether the Path fact or the segmented row carries it.
+fn tips_drawn(
+    f: &MakeWallet,
+    tv: &TestView,
+    s: &Session,
+) -> Vec<(String, String, Press, &'static str)> {
+    let c = cx(tv, s);
+    faraday_app_test::with_show(|show| {
+        let mut out = Vec::new();
+        for block in f.card(&c.view, show).0 {
+            match block {
+                Block::Choose(m) => {
+                    for r in m.rows {
+                        if let Some(t) = r.tip {
+                            let FlowPress::Own(p) = t.press else {
+                                panic!("the tip's press is the flow's own")
+                            };
+                            out.push((
+                                r.name.as_str().to_owned(),
+                                t.text.as_str().to_owned(),
+                                p,
+                                "row",
+                            ));
+                        }
+                    }
+                }
+                Block::Info(inner, tip) => {
+                    let FlowPress::Own(p) = tip.press else {
+                        panic!("the tip's press is the flow's own")
+                    };
+                    let on = match *inner {
+                        Block::Fact { .. } => "fact",
+                        Block::Segmented(_) => "segments",
+                        _ => "other",
+                    };
+                    out.push((String::new(), tip.text.as_str().to_owned(), p, on));
+                }
+                _ => {}
+            }
+        }
+        out
+    })
+}
+
+/// Invariant: Make a new wallet's Backup card declares a rich tip on its Shares (codex32) row alone, and the Quorum card of a multisig declares one on the path row, after the value while the choice is closed and after the segmented row once it is open, each saying the string the kit shows and sending the flow's own info press.
+/// Regression: A row loses its tip (the kit draws none), the tip lands on the wrong row, or the path row's tip goes when Change opens the choice.
+/// Owner: app
+#[test]
+fn shares_and_the_path_row_declare_their_rich_tips() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    let _ = press(&mut f, &c, Press::Kind(NewKind::NativeSegwit.index()));
+    assert_eq!(f.at, Step::BackupForm);
+    assert!(
+        tips_drawn(&f, &tv, &s)
+            == [(
+                faraday_strings::EN.create_backup_codex32.to_owned(),
+                faraday_strings::EN.create_backup_tip.to_owned(),
+                Press::SharesInfo,
+                "row"
+            )]
+    );
+    let mut f = MakeWallet::new();
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    let tip = |on| {
+        vec![(
+            String::new(),
+            faraday_strings::EN.create_path_tip.to_owned(),
+            Press::PathInfo,
+            on,
+        )]
+    };
+    assert!(tips_drawn(&f, &tv, &s) == tip("fact"));
+    let _ = press(&mut f, &c, Press::PathChange);
+    assert!(tips_drawn(&f, &tv, &s) == tip("segments"));
 }
