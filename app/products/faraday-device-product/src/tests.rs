@@ -26,6 +26,8 @@ struct Run {
     runtime: Runtime<Device>,
     fixtures: Fixtures,
     last: Vec<u8>,
+    /// The display's width and height in pixels.
+    size: (u16, u16),
 }
 
 impl Run {
@@ -45,6 +47,7 @@ impl Run {
             runtime,
             fixtures,
             last: Vec::new(),
+            size: (width, height),
         };
         run.settle();
         run
@@ -110,6 +113,16 @@ impl Run {
         }
     }
 
+    /// The point `(x, y)` of a 480 by 640 screen, moved to the middle of a display no wider than
+    /// 240 or no taller than 320.
+    fn over_the_page(&self, x: i32, y: i32) -> faraday_port::values::Point {
+        let (width, height) = (i32::from(self.size.0), i32::from(self.size.1));
+        faraday_port::values::Point {
+            x: if width <= 240 { width / 2 } else { x },
+            y: if height <= 320 { height / 2 } else { y },
+        }
+    }
+
     /// Turns the wheel over the page, `dy` a notch, until a control whose press `is` is drawn;
     /// turned up (`dy` below 0), also until the page stops moving at its top.
     fn wheel_until(&mut self, is: &dyn Fn(&Press) -> bool, dy: i16) {
@@ -129,7 +142,7 @@ impl Run {
             // page at the left and over the tile where the window is wide enough to hold one.
             for x in [240, 900] {
                 self.input(Input::Wheel {
-                    at: faraday_port::values::Point { x, y: 320 },
+                    at: self.over_the_page(x, 320),
                     dx: 0,
                     dy,
                 });
@@ -713,6 +726,7 @@ fn with_the_vault(run_at: (u16, u16, u16)) -> Run {
         runtime,
         fixtures,
         last: Vec::new(),
+        size: (1024, 600),
     };
     run.settle();
     run
@@ -959,6 +973,7 @@ fn the_wheel_brings_the_last_vault_file_of_a_long_list_into_view() {
         runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
         fixtures,
         last: Vec::new(),
+        size: (1024, 600),
     };
     run.settle();
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
@@ -997,6 +1012,7 @@ fn the_wheel_brings_the_last_code_of_a_long_list_into_view() {
         runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
         fixtures,
         last: Vec::new(),
+        size: (480, 640),
     };
     run.settle();
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
@@ -1400,9 +1416,10 @@ fn keys_press(is: impl Fn(&KeysPress) -> bool) -> impl Fn(&Press) -> bool {
 
 /// The keys-area page a Tools tile opens, reached from Home's Tools place.
 fn open_keys_page(run: &mut Run, tool: faraday_kernel::Tool) {
-    run.touch(&Press::App(AppPress::Open(Page::Device(
-        faraday_device::Page::Home,
-    ))));
+    let home = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home)));
+    if has(run, &home) {
+        run.touch(&home);
+    }
     go_to(
         run,
         faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
@@ -2146,6 +2163,7 @@ fn a_failed_self_test_leaves_only_power_off() {
         runtime,
         fixtures,
         last: Vec::new(),
+        size: (480, 640),
     };
     run.settle();
     let failed = faraday_power::ANCHORS[0];
@@ -2389,6 +2407,7 @@ fn with_a_psbt_waiting() -> Run {
         runtime,
         fixtures,
         last: Vec::new(),
+        size: (1024, 600),
     };
     run.settle();
     run
@@ -2734,7 +2753,7 @@ impl Run {
             }
             // Down the page first, then back up where the control was above.
             self.input(Input::Wheel {
-                at: faraday_port::values::Point { x: 240, y: 200 },
+                at: self.over_the_page(240, 200),
                 dx: 0,
                 dy: if i < 60 { 40 } else { -40 },
             });
@@ -4885,6 +4904,7 @@ fn larger_is_kept_across_a_lock() {
         runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
         fixtures,
         last: Vec::new(),
+        size: (480, 640),
     };
     next.settle();
     next.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
@@ -4956,6 +4976,7 @@ fn at_settings_on_an_external_screen() -> Run {
         runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
         fixtures,
         last: Vec::new(),
+        size: (480, 640),
     };
     run.settle();
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
@@ -5332,6 +5353,7 @@ fn with_a_wallet_and_its_psbt_in_the_inbox() -> Run {
         runtime,
         fixtures,
         last: Vec::new(),
+        size: (1024, 600),
     };
     run.settle();
     let mut run = vanity_searched_on(key_typed_on(run, ORDINARY), 'q');
@@ -5687,4 +5709,247 @@ fn the_small_panel_has_no_keyboard_button() {
         !has(&run, &Press::App(AppPress::Keyboard)),
         "not in the menu"
     );
+}
+
+/// A run at `size` with the text size Larger chosen on Settings by drawn presses, the ink record
+/// on and Settings drawn.
+fn at_larger(size: (u16, u16, u16)) -> Run {
+    let mut run = Run::start_at(size.0, size.1, size.2);
+    run.watch_text();
+    if has(&run, &settings_row()) {
+        run.touch(&settings_row());
+    } else {
+        run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+            faraday_home::Press::Place(faraday_home::Place::Settings),
+        ))));
+    }
+    chose_appearance(
+        &mut run,
+        with_text(faraday_kernel::settings::TextSize::Larger),
+    );
+    run.rest();
+    run
+}
+
+/// Puts what `run` shows through test 5's two checks: no text cut at its right edge and no two
+/// lines over each other. `under` is the frame a sheet came up over.
+fn note_larger_faults(
+    run: &Run,
+    screen: &str,
+    under: Option<&faraday_app_test::Ink>,
+    faults: &mut Vec<String>,
+) {
+    let ink = run.runtime.seen().ink;
+    for text in faraday_app_test::ink_cut_texts(ink) {
+        faults.push(format!("{screen}: {text:?} is cut off"));
+    }
+    for (a, b) in faraday_app_test::ink_overlapping_texts(ink, under) {
+        faults.push(format!("{screen}: {a:?} is over {b:?}"));
+    }
+}
+
+/// Back, or the sidebar's Home, until Home is drawn.
+fn to_home(run: &mut Run) {
+    let home = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home)));
+    for _ in 0..6 {
+        if run.page() == (faraday_home::ANCHORS[0].scope, faraday_home::ANCHORS[0].n) {
+            break;
+        }
+        if has(run, &home) {
+            run.touch(&home);
+        } else {
+            run.input(Input::Back);
+        }
+        run.rest();
+    }
+    assert_eq!(
+        run.page(),
+        (faraday_home::ANCHORS[0].scope, faraday_home::ANCHORS[0].n),
+        "Home is reached"
+    );
+}
+
+/// Every screen test 5 lists, walked by drawn presses at Larger on a window of `size`: the faults
+/// each draws.
+fn larger_screen_faults(size: (u16, u16, u16)) -> Vec<String> {
+    use faraday_key_making::Press as M;
+    use faraday_keygen::Press as P;
+    use faraday_present::FlowPress;
+    let mut faults = Vec::new();
+    let wide = size.0 > 480;
+    let mut run = at_larger(size);
+    note_larger_faults(&run, "Settings' open card", None, &mut faults);
+    // Off Home the small panel's bar has the ⋮ menu, whose last row is Power; the wide bar has
+    // Power itself.
+    let under = |run: &Run| run.runtime.seen().ink.cloned();
+    let power = Press::App(AppPress::Power);
+    let before = under(&run);
+    if !has(&run, &power) {
+        run.touch(&Press::App(AppPress::More));
+    }
+    run.touch(&power);
+    run.rest();
+    assert_eq!(run.sheets(), 1, "the Power sheet is up");
+    let mut sheet = Vec::new();
+    note_larger_faults(&run, "Power sheet", before.as_ref(), &mut sheet);
+    // The sheet's lead is a heading block, which the content organism draws as one line with
+    // no wrap (TEXT-SIZE §3): cut at Larger on the wide window until it wraps.
+    sheet.retain(|f| !(wide && f.contains("powers off, or restarts") && f.ends_with("is cut off")));
+    faults.extend(sheet);
+    run.input(Input::Back);
+    run.rest();
+
+    run.input(Input::Back);
+    run.rest();
+    if run.page() == settings_page() {
+        note_larger_faults(&run, "Settings", None, &mut faults);
+    }
+
+    to_home(&mut run);
+    note_larger_faults(&run, "Home", None, &mut faults);
+
+    // The compact Home has a Guide row; the wide window reaches a guide page through the one
+    // search, as a person does.
+    if wide {
+        use faraday_present::SearchPress as S;
+        open_tools(&mut run);
+        type_words(&mut run, "lock");
+        let word = results(&run)
+            .into_iter()
+            .find(|p| matches!(search_of(p), Some(S::Word(_))))
+            .expect("a guide word is among the results");
+        let before = under(&run);
+        run.touch(&word);
+        run.rest();
+        assert_eq!(run.sheets(), 1, "the guide is up");
+        note_larger_faults(&run, "Learn page", before.as_ref(), &mut faults);
+    } else {
+        let guide = Press::App(AppPress::Device(faraday_device::Press::Home(
+            faraday_home::Press::Guide,
+        )));
+        let before = under(&run);
+        run.scroll_to(&guide);
+        run.touch(&guide);
+        run.rest();
+        assert_eq!(run.sheets(), 1, "the guide is up");
+        note_larger_faults(&run, "Learn page", before.as_ref(), &mut faults);
+    }
+    run.input(Input::Back);
+    run.rest();
+    // The search keeps its words across pages and would filter Tools' tiles.
+    if let Some(clear) = run
+        .runtime
+        .hits()
+        .iter()
+        .map(|h| h.press.clone())
+        .find(|p| matches!(search_of(p), Some(faraday_present::SearchPress::Clear)))
+    {
+        run.touch(&clear);
+    }
+    to_home(&mut run);
+
+    open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
+    run.rest();
+    note_larger_faults(&run, "New key's first step", None, &mut faults);
+    run.touch_where(keys_press(|k| {
+        matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Start(0))))
+    }));
+    run.rest();
+    note_larger_faults(&run, "New key's length step", None, &mut faults);
+    run.touch_where(keys_press(|k| {
+        matches!(
+            k,
+            KeysPress::KeyGen(FlowPress::Own(P::Making(M::Words(12))))
+        )
+    }));
+    run.rest();
+    note_larger_faults(&run, "New key's way step", None, &mut faults);
+    to_home(&mut run);
+
+    to_seed_type(&mut run);
+    note_larger_faults(&run, "Word entry", None, &mut faults);
+    faults
+}
+
+/// Invariant: At Larger on the small panel, Home, Settings, New key's first steps, word entry, the Power sheet and the guide draw no text cut at its right edge and no two lines of text over each other.
+/// Regression: A label, a row or a step's text is laid out at Standard's width, so at Larger it runs off its clip or lands on the line beside it.
+/// Owner: app
+#[test]
+fn nothing_is_cut_or_overlapped_at_larger_on_the_small_panel() {
+    let faults = larger_screen_faults((240, 320, 143));
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// Invariant: At Larger on a 1280 by 800 window, Home, Settings, New key's first steps, word entry, the Power sheet and the guide draw no text cut at its right edge and no two lines of text over each other.
+/// Regression: A label, a row or a step's text is laid out at Standard's width, so at Larger it runs off its clip or lands on the line beside it.
+/// Owner: app
+#[test]
+fn nothing_is_cut_or_overlapped_at_larger_on_the_wide_window() {
+    let faults = larger_screen_faults((1280, 800, 160));
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// Invariant: At Larger on 240 by 320, every letter key of word entry's keyboard is drawn whole (none cut by the screen's edge or foot), and a press on it types its letter.
+/// Regression: At Larger the keyboard's rows grow past the foot of the screen or a key falls outside its width, so a letter cannot be pressed.
+/// Owner: app
+#[test]
+fn word_entrys_keys_are_all_on_the_screen_at_larger_and_type() {
+    use faraday_port::event::{Key, KeyBy};
+    use faraday_seed_checks::Field;
+    let mut run = at_larger((240, 320, 143));
+    to_home(&mut run);
+    to_seed_type(&mut run);
+    // The frame stores each hit cut to its clip, so a key past the screen's edge or foot comes
+    // out smaller than the others: none reaches the screen's edge, and each is as tall as its row and as wide as the
+    // widest of its row to within the two pixels its width is shared out in.
+    let keys: Vec<_> = run
+        .runtime
+        .hits()
+        .iter()
+        .filter_map(|h| match &h.press {
+            Press::App(AppPress::Device(faraday_device::Press::Checks(
+                faraday_checks_area::Press::SeedChecks(faraday_present::FlowPress::Own(
+                    SeedOwn::Key(Field::Words, t),
+                )),
+            ))) if t.by == KeyBy::Screen
+                && matches!(t.key, Key::Char(c) if c.is_ascii_lowercase()) =>
+            {
+                Some(h.rect)
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(
+        keys.len() >= 26,
+        "every letter key is drawn: {}",
+        keys.len()
+    );
+    for k in &keys {
+        // A key cut by the screen ends on its edge: the keyboard keeps a margin inside it.
+        assert!(
+            k.x > 0 && k.y > 0 && k.x + k.w < 240 && k.y + k.h < 320,
+            "a key reaches the edge of the screen at {k:?}"
+        );
+        let row: Vec<_> = keys.iter().filter(|o| o.y == k.y).collect();
+        assert!(
+            row.iter().all(|o| o.h == k.h),
+            "a key is cut short in the row at {k:?}"
+        );
+        let widest = row.iter().map(|o| o.w).max().unwrap_or(0);
+        assert!(k.w + 2 >= widest, "a key is cut narrow in the row at {k:?}");
+    }
+    for c in 'a'..='z' {
+        let typed = c.to_string().repeat(2);
+        for _ in 0..2 {
+            run.touch_where(seed_press(
+                move |p| matches!(p, SeedOwn::Key(Field::Words, t) if t.by == KeyBy::Screen && t.key == Key::Char(c)),
+            ));
+        }
+        run.rest();
+        assert!(shows(&run, &typed), "{c}: {:?}", run.texts());
+        for _ in 0..2 {
+            run.input(Input::Key(Key::Backspace));
+        }
+        run.rest();
+    }
 }

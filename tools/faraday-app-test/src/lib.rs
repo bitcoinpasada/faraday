@@ -1264,6 +1264,59 @@ pub fn ink_text_rect(
     })
 }
 
+pub use faraday_draw::canvas::Ink;
+
+/// The lines of text a frame's ink record notes as cut off at the left or right side of their clip.
+#[must_use]
+pub fn ink_cut_texts(ink: Option<&faraday_draw::canvas::Ink>) -> Vec<String> {
+    ink.map(|ink| {
+        ink.0
+            .iter()
+            .filter_map(|i| match &i.kind {
+                faraday_draw::canvas::InkKind::Text {
+                    text, cut: true, ..
+                } => Some(text.as_str().to_string()),
+                _ => None,
+            })
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+/// Pairs of lines of text in a frame's ink record whose boxes cross by more than a pixel each
+/// way. A line that `under` (the frame before a sheet came up) drew at the same place is skipped:
+/// a sheet stands over the page by design.
+#[must_use]
+pub fn ink_overlapping_texts(
+    ink: Option<&faraday_draw::canvas::Ink>,
+    under: Option<&faraday_draw::canvas::Ink>,
+) -> Vec<(String, String)> {
+    let Some(ink) = ink else {
+        return Vec::new();
+    };
+    let lines: Vec<_> = ink
+        .0
+        .iter()
+        .filter(|i| matches!(i.kind, faraday_draw::canvas::InkKind::Text { .. }))
+        .filter(|i| under.is_none_or(|u| !u.0.contains(i)))
+        .collect();
+    let name = |i: &faraday_draw::canvas::Inked| match &i.kind {
+        faraday_draw::canvas::InkKind::Text { text, .. } => text.as_str().to_string(),
+        _ => String::new(),
+    };
+    let mut crossed = Vec::new();
+    for (n, a) in lines.iter().enumerate() {
+        for b in &lines[n + 1..] {
+            let w = (a.rect.x + a.rect.w).min(b.rect.x + b.rect.w) - a.rect.x.max(b.rect.x);
+            let h = (a.rect.y + a.rect.h).min(b.rect.y + b.rect.h) - a.rect.y.max(b.rect.y);
+            if w > 1 && h > 1 {
+                crossed.push((name(a), name(b)));
+            }
+        }
+    }
+    crossed
+}
+
 /// The lines of text a frame's ink record holds, in drawing order: what a product test reads of
 /// the screen (`Runtime::seen().ink`).
 #[must_use]
