@@ -5,7 +5,7 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_key_making::{Press as Making, WAYS, Way};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, Shown, Style};
+use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, Shown, StepperModel, Style};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -242,24 +242,30 @@ impl MakeWallet {
     fn stepper<'s>(
         &self,
         view: &View<'_>,
+        s: &'static Strings,
         label: &'static str,
         value: usize,
         (minus, plus): (Press, Press),
     ) -> Vec<Block<'s, Pressing>> {
-        vec![
-            Block::Fact {
-                label: Shown::plain(label),
-                value: Shown::made(num(value)),
-                mono: true,
-            },
-            self.buttons(
-                view,
-                vec![
-                    (Shown::plain("\u{2212}"), Style::Tonal, minus),
-                    (Shown::plain("+"), Style::Tonal, plus),
-                ],
-            ),
-        ]
+        vec![self.stepper_block(view, s, label, value, (minus, plus))]
+    }
+
+    /// A count between − and + (`docs/DESIGN.md` §4.2), each press as the one gate offers it.
+    fn stepper_block<'s>(
+        &self,
+        view: &View<'_>,
+        s: &'static Strings,
+        label: &'static str,
+        value: usize,
+        (minus, plus): (Press, Press),
+    ) -> Block<'s, Pressing> {
+        Block::Stepper(StepperModel {
+            label: Shown::plain(label),
+            value,
+            minus: self.gate(view, minus),
+            plus: self.gate(view, plus),
+            tips: (s.tip_decrease, s.tip_increase),
+        })
     }
 
     /// The path choice of a multisig kind that has BIP-87, and the account row.
@@ -310,24 +316,30 @@ impl MakeWallet {
             blocks.push(self.buttons(view, list));
         }
         if d.account_card() == Some(step) {
-            blocks.push(Block::Fact {
-                label: Shown::plain(s.create_account),
-                value: Shown::made(num(d.account as usize)),
-                mono: true,
-            });
-            let list = if d.account_open {
-                vec![
-                    (Shown::plain("\u{2212}"), Style::Tonal, Press::Account(-1)),
-                    (Shown::plain("+"), Style::Tonal, Press::Account(1)),
-                ]
+            // Change puts the stepper in the row's place (`docs/DESIGN.md` §5, Account).
+            if d.account_open {
+                blocks.push(self.stepper_block(
+                    view,
+                    s,
+                    s.create_account,
+                    d.account as usize,
+                    (Press::Account(-1), Press::Account(1)),
+                ));
             } else {
-                vec![(
-                    Shown::plain(s.create_account_change),
-                    Style::Text,
-                    Press::Account(0),
-                )]
-            };
-            blocks.push(self.buttons(view, list));
+                blocks.push(Block::Fact {
+                    label: Shown::plain(s.create_account),
+                    value: Shown::made(num(d.account as usize)),
+                    mono: true,
+                });
+                blocks.push(self.buttons(
+                    view,
+                    vec![(
+                        Shown::plain(s.create_account_change),
+                        Style::Text,
+                        Press::Account(0),
+                    )],
+                ));
+            }
         }
         blocks
     }
@@ -338,12 +350,13 @@ impl MakeWallet {
         if !d.kind.all_sign() {
             blocks.extend(self.stepper(
                 view,
+                s,
                 s.create_signatures_needed,
                 d.m,
                 (Press::M(-1), Press::M(1)),
             ));
         }
-        blocks.extend(self.stepper(view, s.create_keys, d.n, (Press::N(-1), Press::N(1))));
+        blocks.extend(self.stepper(view, s, s.create_keys, d.n, (Press::N(-1), Press::N(1))));
         let sentence = if d.kind.all_sign() {
             Text::fill(s.create_all_keys_sign, &[&num(d.n)])
         } else {

@@ -4,7 +4,8 @@
 
 use faraday_organisms::content::Block;
 use faraday_organisms::{
-    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered, Shown, Style,
+    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered, Shown,
+    StepperModel, Style,
 };
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -183,7 +184,8 @@ fn foot<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>, note: Option<Shown<'s>>) 
     )]));
 }
 
-/// A count with its two steppers' buttons: `label` and the two presses.
+/// A count between − and + (`docs/DESIGN.md` §4.2): `label`, the two presses, none while `on`
+/// is false.
 fn stepper<'s>(
     out: &mut Vec<Block<'s, Press>>,
     label: &'static str,
@@ -191,15 +193,14 @@ fn stepper<'s>(
     on: bool,
     (less, more): (Press, Press),
 ) {
-    out.push(Block::Fact {
+    let offer = |press| if on { Offered::Yes(press) } else { Offered::No };
+    out.push(Block::Stepper(StepperModel {
         label: Shown::plain(label),
-        value: Shown::made(count(usize::from(value))),
-        mono: false,
-    });
-    out.push(Block::Buttons(vec![
-        button_when("\u{2212}", Style::Outlined, on, less),
-        button_when("+", Style::Outlined, on, more),
-    ]));
+        value: usize::from(value),
+        minus: offer(less),
+        plus: offer(more),
+        tips: (EN.tip_decrease, EN.tip_increase),
+    }));
 }
 
 /// The Scheme card: length and split, Other's steppers, the line for a threshold of 4 or more.

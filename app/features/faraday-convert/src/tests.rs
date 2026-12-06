@@ -473,6 +473,15 @@ fn drawn(c: &Convert, v: &TestView) -> Vec<(Press, bool)> {
                         }
                     }
                 }
+                Block::Stepper(m) => {
+                    for offered in [m.minus, m.plus] {
+                        match offered {
+                            Offered::Yes(FlowPress::Own(p)) => out.push((p, true)),
+                            Offered::Refused(FlowPress::Own(p), _) => out.push((p, false)),
+                            _ => {}
+                        }
+                    }
+                }
                 _ => {}
             }
         }

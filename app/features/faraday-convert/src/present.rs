@@ -5,7 +5,7 @@ use faraday_keys::KeyInfo;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, ChoiceModel, FieldModel, Offered, OptionRow, QrModel,
-    RowModel, Shown, Style,
+    RowModel, Shown, StepperModel, Style,
 };
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
@@ -217,26 +217,23 @@ impl Convert {
     fn stepper<'s>(
         &self,
         view: &View<'_>,
+        s: &'static Strings,
         label: Shown<'s>,
         value: usize,
         (minus, plus): (Press, Press),
         fits: bool,
     ) -> Vec<Block<'s, Pressing>> {
-        let mut more = self.button(view, Shown::plain("+"), Style::Tonal, plus);
-        if !fits {
-            more.offered = Offered::No;
-        }
-        vec![
-            Block::Fact {
-                label,
-                value: Shown::made(Text::of(&value.to_string())),
-                mono: true,
+        vec![Block::Stepper(StepperModel {
+            label,
+            value,
+            minus: self.offered(view, minus),
+            plus: if fits {
+                self.offered(view, plus)
+            } else {
+                Offered::No
             },
-            Block::Buttons(vec![
-                self.button(view, Shown::plain("\u{2212}"), Style::Tonal, minus),
-                more,
-            ]),
-        ]
+            tips: (s.tip_decrease, s.tip_increase),
+        })]
     }
 
     /// The Standard fact of a result: the target's, with what the settings made it.
@@ -463,6 +460,7 @@ impl Convert {
             for g in 0..f.group_count {
                 blocks.extend(self.stepper(
                     view,
+                    s,
                     Shown::made(Text::fill(
                         s.convert_set_lost,
                         &[&Text::num(u64::from(g) + 1)],
@@ -520,6 +518,7 @@ impl Convert {
             if set::quorum_groups(f).len() > 1 {
                 blocks.extend(self.stepper(
                     view,
+                    s,
                     Shown::plain(s.convert_set_group_step),
                     usize::from(x.group) + 1,
                     (Press::SetGroup(-1), Press::SetGroup(1)),
@@ -528,6 +527,7 @@ impl Convert {
             }
             blocks.extend(self.stepper(
                 view,
+                s,
                 Shown::plain(s.convert_set_member),
                 usize::from(x.member) + 1,
                 (Press::SetMember(-1), Press::SetMember(1)),
@@ -690,6 +690,7 @@ impl Convert {
             Some(Target::SeedXor) => {
                 blocks.extend(self.stepper(
                     view,
+                    s,
                     Shown::plain(s.convert_parts),
                     usize::from(self.parts),
                     (Press::Parts(-1), Press::Parts(1)),
@@ -720,6 +721,7 @@ impl Convert {
         let fits = |by: Slip| self.slip_offered(view, by);
         blocks.extend(self.stepper(
             view,
+            s,
             Shown::plain(s.convert_slip39_groups),
             self.slip.len(),
             (Press::Slip(Slip::Groups(-1)), Press::Slip(Slip::Groups(1))),
@@ -728,6 +730,7 @@ impl Convert {
         if !one {
             blocks.extend(self.stepper(
                 view,
+                s,
                 Shown::plain(s.convert_slip39_groups_needed),
                 usize::from(self.slip_t),
                 (Press::Slip(Slip::GroupK(-1)), Press::Slip(Slip::GroupK(1))),
@@ -751,6 +754,7 @@ impl Convert {
             if n > 1 {
                 blocks.extend(self.stepper(
                     view,
+                    s,
                     Shown::made(needed),
                     usize::from(k),
                     (Press::Slip(Slip::K(g8, -1)), Press::Slip(Slip::K(g8, 1))),
@@ -759,6 +763,7 @@ impl Convert {
             }
             blocks.extend(self.stepper(
                 view,
+                s,
                 Shown::made(made),
                 usize::from(n),
                 (Press::Slip(Slip::N(g8, -1)), Press::Slip(Slip::N(g8, 1))),
