@@ -583,7 +583,11 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
                 return FlowFx::<Flow>::none().out(Out::Scan(ScanFor::Key));
             }
             // The other forms of the Seed card are not built, and it draws none of them.
-            ways::Press::Form(_) | ways::Press::OtherForms | ways::Press::SeedQr => {}
+            ways::Press::Form(_)
+            | ways::Press::OtherForms
+            | ways::Press::SeedQr
+            | ways::Press::AddAKey
+            | ways::Press::Aezeed => {}
         },
         Press::Candidate(n) => {
             if f.typing && f.open == step::SEED {

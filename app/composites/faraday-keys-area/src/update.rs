@@ -514,12 +514,14 @@ fn bip85_out(out: faraday_bip85::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What the Convert flow asks of the composite: its ending, scan and reveal go up.
+/// What the Convert flow asks of the composite: its ending, scan and reveal go up, and its Add a
+/// key opens the area's.
 fn convert_out(out: faraday_convert::Out) -> Route<Msg, Out> {
     use faraday_convert::Out as C;
     match out {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Convert, scan))),
+        C::AddKey => Route::Up(Out::Open(Page::Entry)),
         C::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Convert, gate))),
         C::Secret(secret) => Route::Up(Out::Secret(secret)),
     }

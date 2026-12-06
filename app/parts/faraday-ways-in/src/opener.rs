@@ -79,7 +79,7 @@ pub const CHECK_BACKUP: Opener = Opener {
 };
 
 /// Convert's source: every form, as a loaded key, and an aezeed; Add a key first, the aezeed under
-/// Other forms (Convert's own screen draws it).
+/// Other forms. Its forms are taken through Add a key, so none is a way of its own.
 pub const CONVERT_FROM: Opener = Opener {
     forms: &Form::ALL,
     up_front: &[Way::AddAKey],
@@ -105,6 +105,8 @@ pub enum Opening {
     RestoreSlot,
     /// Check's backup menu.
     CheckBackup,
+    /// Convert's From card.
+    ConvertFrom,
 }
 
 impl Opening {
@@ -118,6 +120,7 @@ impl Opening {
             Opening::SpendSign => &SPEND_SIGN,
             Opening::RestoreSlot => &RESTORE_SLOT,
             Opening::CheckBackup => &CHECK_BACKUP,
+            Opening::ConvertFrom => &CONVERT_FROM,
         }
     }
 
@@ -142,16 +145,13 @@ impl Opening {
     }
 
     /// The ways under Other forms, in order: the forms the opener takes and does not show first,
-    /// then, where the opener has holders, the `holders` loaded keys. An opener's other ways that
-    /// are not forms (Convert's aezeed) are drawn by its own screen.
+    /// then its other ways that are not forms (Convert's aezeed), then, where the opener has
+    /// holders, the `holders` loaded keys.
     #[must_use]
     pub fn others(self, holders: usize) -> Vec<Way> {
-        let mut rows: Vec<Way> = self
-            .opener()
-            .other_forms()
-            .into_iter()
-            .map(Way::Form)
-            .collect();
+        let opener = self.opener();
+        let mut rows: Vec<Way> = opener.other_forms().into_iter().map(Way::Form).collect();
+        rows.extend_from_slice(opener.other_ways);
         if self.holders() {
             rows.extend((0..holders).map(Way::Holder));
         }
@@ -168,9 +168,13 @@ impl Opener {
         })
     }
 
-    /// The forms the opener takes that are not shown first.
+    /// The forms the opener takes that are not shown first. Where Add a key is shown first, every
+    /// form is taken through it and none is a way of its own.
     #[must_use]
     pub fn other_forms(&self) -> Vec<Form> {
+        if self.up_front.contains(&Way::AddAKey) {
+            return Vec::new();
+        }
         self.forms
             .iter()
             .copied()

@@ -744,7 +744,16 @@ impl Convert {
                     self.at = Step::To;
                 }
             }
-            Press::OtherForms => self.other_forms = !self.other_forms,
+            Press::Ways(w) => match w {
+                faraday_ways_in::Press::AddAKey => return none().out(Out::AddKey),
+                faraday_ways_in::Press::OtherForms => self.other_forms = !self.other_forms,
+                // The aezeed's entry card is not built, so the way is not drawn; nor are the rest.
+                faraday_ways_in::Press::Aezeed
+                | faraday_ways_in::Press::Form(_)
+                | faraday_ways_in::Press::Scan
+                | faraday_ways_in::Press::SeedQr
+                | faraday_ways_in::Press::Grid(_) => {}
+            },
             Press::To(place) => {
                 let Some(target) = row_for(self, &cx.view, place) else {
                     return none();
@@ -1222,7 +1231,7 @@ impl StepFlow for Convert {
                             .then_some(Refusal::NotOffered)
                     }
                 }
-                Press::OtherForms | Press::Another | Press::Held => None,
+                Press::Ways(_) | Press::Another | Press::Held => None,
                 // Nothing made, or nothing a practice session makes: nothing to offer.
                 Press::Save => {
                     (self.held.is_none() || !makes_secrets(view) || self.at != Step::Result)

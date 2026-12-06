@@ -30,6 +30,7 @@ faraday-key-making = { path = "../../parts/faraday-key-making" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
+faraday-ways-in = { path = "../../parts/faraday-ways-in" }
 
 [lints]
 workspace = true

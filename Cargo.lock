@@ -1055,6 +1055,7 @@ dependencies = [
  "faraday-testkit",
  "faraday-text",
  "faraday-vault",
+ "faraday-ways-in",
 ]
 
 [[package]]
@@ -1689,6 +1690,7 @@ dependencies = [
  "faraday-testkit",
  "faraday-text",
  "faraday-vanity",
+ "faraday-ways-in",
 ]
 
 [[package]]

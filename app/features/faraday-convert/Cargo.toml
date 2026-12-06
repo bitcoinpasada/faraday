@@ -17,6 +17,7 @@ faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-forms = { path = "../../../core/faraday-forms" }
+faraday-ways-in = { path = "../../parts/faraday-ways-in" }
 faraday-vault = { path = "../../../core/faraday-vault" }
 faraday-text = { path = "../../../core/faraday-text" }
 

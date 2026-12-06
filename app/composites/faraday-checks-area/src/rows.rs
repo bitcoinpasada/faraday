@@ -50,6 +50,8 @@ impl Backup {
                 Form::from_code(*code).and_then(|f| Backup::of(Way::Form(f)))
             }
             faraday_ways_in::Press::Scan
+            | faraday_ways_in::Press::AddAKey
+            | faraday_ways_in::Press::Aezeed
             | faraday_ways_in::Press::OtherForms
             | faraday_ways_in::Press::Grid(_) => None,
         }

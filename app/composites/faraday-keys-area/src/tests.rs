@@ -607,6 +607,23 @@ fn opening_convert_on_a_key_stands_on_to_with_the_key_chosen() {
     assert!(faraday_kernel::StepFlow::at(state.convert.inner()) == faraday_convert::Step::To);
 }
 
+/// Invariant: Convert's Add a key opens the keys area's Add a key page.
+/// Regression: The keys area drops Convert's ask for Add a key, so its drawn button does nothing.
+/// Owner: app
+#[test]
+fn convert_s_add_a_key_opens_add_a_key() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let add = faraday_convert::Press::Ways(faraday_ways_in::Press::AddAKey);
+    let outs = settle(
+        &mut state,
+        Msg::Convert(FlowMsg::Own(faraday_convert::Own::Press(add))),
+        &cx,
+    );
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Entry)]));
+}
+
 /// Invariant: A key's details open Child seeds and passwords, Convert a seed and Vanity address with that key picked, each on its own page, and a tool the area does not hold opens nothing.
 /// Regression: An offer of a key's details opens its tool on the key card with no key picked, or opens the wrong page.
 /// Owner: app

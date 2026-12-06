@@ -230,13 +230,15 @@ fn scan_label(opening: faraday_ways_in::Opening) -> &'static str {
         Opening::CheckSigner => s.keygen_scan_a_seedqr,
         Opening::SpendSign => s.step_scan_a_seedqr,
         Opening::RestoreSlot => s.restore_open_slot_scan,
+        // Convert's From has no scan of its own: a key is scanned in Add a key.
+        Opening::ConvertFrom => s.entry_scan_a_seedqr,
     }
 }
 
 /// An opener's ways mapped to the kit's model (`docs/KEY-FORMS.md` §4.1): the ways the opener
 /// shows first, then Other forms, with its chevron or, opened, its rows; the form being typed
 /// drawn chosen. Only the ways `drawn` keeps are drawn, and Other forms not at all when it would
-/// hold none. A holder, an aezeed and Add a key are ways their own screens draw.
+/// hold none. A holder is a way its own screen draws.
 pub fn ways_model<'s, A: Pressed>(w: &Ways<A>) -> WaysInModel<'s, A> {
     use faraday_ways_in::{Press, Way};
     let way = |x: &Way| -> Option<WayModel<'s, A>> {
@@ -256,7 +258,9 @@ pub fn ways_model<'s, A: Pressed>(w: &Ways<A>) -> WaysInModel<'s, A> {
                 )
             }
             Way::Form(f) => (f.name(), Press::Form(f.code())),
-            Way::Holder(_) | Way::Aezeed | Way::AddAKey => return None,
+            Way::AddAKey => (faraday_strings::EN.convert_add_a_key, Press::AddAKey),
+            Way::Aezeed => (faraday_strings::EN.convert_lnd_aezeed, Press::Aezeed),
+            Way::Holder(_) => return None,
         };
         let chosen = matches!(*x, Way::Form(f) if Some(f) == w.chosen);
         Some(WayModel {
