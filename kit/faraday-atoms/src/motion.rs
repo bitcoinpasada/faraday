@@ -751,6 +751,20 @@ impl<A: crate::Pressed> crate::Ui<'_, A> {
             .keep_heights(ComponentId(self.page, id), key, heights);
     }
 
+    /// [`Ui::keep_heights`], and asks another frame where the list kept under the same key differs
+    /// from `heights`: a reader that placed parts by the old list draws again by the new one.
+    pub fn keep_heights_drawn(&mut self, id: Anchor, key: HeightsKey, heights: &[f32]) {
+        let cid = ComponentId(self.page, id);
+        if self
+            .motion
+            .kept_heights(&cid, key)
+            .is_some_and(|kept| kept != heights)
+        {
+            self.moving = true;
+        }
+        self.motion.keep_heights(cid, key, heights);
+    }
+
     /// Where a pane that moves between two places stands: the box `to`, or, after `to` changed,
     /// the way from where it stood to the new place (`Motion::Glide` under `id`, `span_ms` long
     /// from the frame's time, eased as a page turn is). A pane first drawn, or drawn under Reduce

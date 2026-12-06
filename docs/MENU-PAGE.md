@@ -285,15 +285,18 @@ the first column and then the second, and on one column down the one. The
 division is worked out when the width, text size, scale or a card's height
 changes, kept in the motion store under the page's anchor (04 §7.2's table:
 the menu card split is the menu-page template's), and read while drawing
-(`docs/SPEED.md` §3.3): a card whose height drawn differs from the one kept,
-its content having changed, is divided afresh by the next frame. Each card
+(`docs/SPEED.md` §3.3): the heights are kept as drawn, and a card whose height
+drawn differs from the one kept, its content having changed, asks another
+frame, which divides afresh (`Ui::keep_heights_drawn`; inside the tile the
+tile's own measure keeps them first, so the frame drawn is divided by them). Each card
 stays reading content (`docs/LAYOUT.md` §14 on `main`): at two columns in
 `MENU_PAGE_W` it is under `COLUMN_MAX`.
 
 On the wide layout Settings' cards stand in one tile of their own, the
 raised surface of Tools' tile resting at level 1 (F331 point 1) with each
-card in it filled `SurfaceContainer` and outlined, the columns divided as
-above inside the tile's padding. A compact window keeps the list of
+card in it filled `SurfaceContainer` and outlined in `OutlineVariant`, its
+content `LIST_PAD` inside its edge, the columns divided as above inside the
+tile's padding. A compact window keeps the list of
 sections (§7).
 
 ## 7. The one-column layouts and the small panel

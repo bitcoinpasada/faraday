@@ -10,7 +10,7 @@
 
 use faraday_atoms::hits::Shape;
 use faraday_atoms::region::Region;
-use faraday_atoms::{Anchor, Glyph, Offered, Pressed, Shown, Ui};
+use faraday_atoms::{Anchor, Glyph, HeightsKey, Offered, Pressed, Shown, Ui};
 use faraday_organisms::content::{self, Content};
 use faraday_organisms::nav;
 use faraday_organisms::row_details::RowDetailsModel;
@@ -695,33 +695,58 @@ fn balanced_split(heights: &[f32]) -> usize {
     best.2
 }
 
+/// What the kept card heights depend on: the width, the text size, the scale and the cards'
+/// count. A card's content changing does not change it; the height drawn does (`draw_cards`).
+fn cards_key<A: Pressed>(ui: &Ui<'_, A>, width: f32, columns: usize, n: usize) -> HeightsKey {
+    [
+        width.to_bits(),
+        ui.line_as(BODY_M).to_bits(),
+        ui.f.to_bits(),
+        (n as u32) << 8 | columns as u32,
+    ]
+}
+
 /// `cards` from `(x, y)`, `width` wide, in `columns` columns (one or two) with `MENU_GAP` between
 /// cards and between the columns; on two, divided where the columns' heights come out closest.
-/// Returns the height of the taller column.
+/// Each card stands on a filled `SurfaceContainer`, outlined, its content `LIST_PAD` inside. The
+/// cards' heights are kept in the motion store under `id` and read here (`docs/SPEED.md` §3.3):
+/// measured only where none is kept under the same width, text size and scale, and kept again
+/// as drawn, so a card whose content changed is divided afresh by the next frame. Returns the
+/// height of the taller column.
 fn draw_cards<A: Pressed>(
     ui: &mut Ui<'_, A>,
     (x, y, width): (f32, f32, f32),
     cards: &[Content<'_, A>],
-    columns: usize,
+    (columns, id): (usize, Anchor),
 ) -> f32 {
     let col_w = (width - (columns as f32 - 1.0) * MENU_GAP) / columns as f32;
-    let heights: Vec<f32> = cards
-        .iter()
-        .map(|c| content::height(c, ui, col_w))
-        .collect();
+    let inner = col_w - 2.0 * LIST_PAD;
+    let key = cards_key(ui, width, columns, cards.len());
+    let heights: Vec<f32> = match ui.kept_heights(id, key) {
+        Some(h) if h.len() == cards.len() => h.to_vec(),
+        _ => cards
+            .iter()
+            .map(|c| content::height(c, ui, inner) + 2.0 * LIST_PAD)
+            .collect(),
+    };
     let second = if columns > 1 {
         balanced_split(&heights)
     } else {
         cards.len()
     };
     let mut used = [0.0_f32; 2];
+    let mut drawn = Vec::with_capacity(cards.len());
     for (i, card) in cards.iter().enumerate() {
         let c = usize::from(columns > 1 && i >= second);
         let gap = if used[c] > 0.0 { MENU_GAP } else { 0.0 };
-        let cx = x + c as f32 * (col_w + MENU_GAP);
-        content::draw(card, ui, (cx, y + used[c] + gap, col_w));
+        let (cx, cy) = (x + c as f32 * (col_w + MENU_GAP), y + used[c] + gap);
+        ui.fill(cx, cy, col_w, heights[i], SHAPE_M, Role::SurfaceContainer);
+        let h = content::draw(card, ui, (cx + LIST_PAD, cy + LIST_PAD, inner)) + 2.0 * LIST_PAD;
+        ui.stroke(cx, cy, col_w, heights[i], SHAPE_M, Role::OutlineVariant);
+        drawn.push(h);
         used[c] += gap + heights[i];
     }
+    ui.keep_heights_drawn(id, key, &drawn);
     used[0].max(used[1])
 }
 
@@ -816,7 +841,7 @@ fn sections<A: Pressed>(
             Body::Block(content) => used += content::draw(content, ui, (x, y + used, width)),
             Body::Cards(cards) => {
                 let columns = grid(width, m.most_columns).columns().clamp(1, 2);
-                used += draw_cards(ui, (x, y + used, width), cards, columns);
+                used += draw_cards(ui, (x, y + used, width), cards, (columns, m.scroll));
             }
             Body::Box(b) => used += draw_box(ui, (x, y + used, width), b, window),
         }
@@ -1136,6 +1161,74 @@ mod tests {
         assert_eq!(balanced_split(&[300.0, 100.0, 100.0, 100.0]), 1);
         assert_eq!(balanced_split(&[100.0, 100.0]), 1);
         assert_eq!(balanced_split(&[100.0, 100.0, 100.0, 100.0]), 2);
+    }
+
+    /// A card for the cards' tests: a button taking `P(n)`, then `lines` lines of text.
+    fn test_card<'s>(n: u8, lines: usize) -> Content<'s, P> {
+        use faraday_atoms::button::{ButtonModel, Style};
+        use faraday_organisms::content::Block;
+        let mut blocks = vec![Block::Buttons(vec![ButtonModel {
+            label: Shown::plain("Open"),
+            style: Style::Text,
+            offered: Offered::Yes(P(n)),
+            chosen: false,
+            icon: None,
+        }])];
+        blocks.extend((0..lines).map(|_| Block::Heading(Shown::plain("A line of the card"))));
+        Content(blocks)
+    }
+
+    /// The left edge of each card's button, by its press, on the wide layout (a window two cards
+    /// wide beside the left pane), drawn with `motion` kept from the frame before.
+    fn card_lefts(
+        m: &MenuPageModel<'_, P>,
+        motion: &mut faraday_atoms::MotionStore,
+    ) -> Vec<(u8, i32)> {
+        let mut c = faraday_atoms::ui::testing::canvas_sized(160, (1600, 640));
+        let f = frame_for();
+        let out = faraday_atoms::ui::testing::frame_in(&mut c, &at_rest(None), (motion, 0), |ui| {
+            draw_screen(
+                Anchor { scope: "t", n: 1 },
+                &f,
+                ui,
+                |ui| draw(m, ui),
+                &[] as &[(Anchor, ())],
+                |_, _| {},
+                None,
+                None,
+            );
+        });
+        out.hits.iter().map(|h| (h.press.0, h.rect.x)).collect()
+    }
+
+    /// Invariant: Settings' cards are divided by the heights they are drawn at: the kept heights are read while drawing, and a card that grows moves the division on the page drawn with it.
+    /// Regression: The kept division read and never kept again, so a card whose content grew stays in the column it no longer fits.
+    /// Owner: kit
+    #[test]
+    fn cards_divide_by_the_heights_they_are_drawn_at() {
+        let mut motion = faraday_atoms::MotionStore::new();
+        let cards = |first: usize| {
+            let mut m = page(vec![Section {
+                label: None,
+                body: Body::Cards(vec![
+                    test_card(1, first),
+                    test_card(2, 1),
+                    test_card(3, 1),
+                    test_card(4, 1),
+                ]),
+            }]);
+            m.panes.tile = crate::panes::Tile::Fill;
+            m
+        };
+        let left = |at: &[(u8, i32)], n: u8| at.iter().find(|(p, _)| *p == n).map(|(_, x)| *x);
+        let even = card_lefts(&cards(1), &mut motion);
+        assert_eq!(left(&even, 1), left(&even, 2));
+        assert_ne!(left(&even, 2), left(&even, 3));
+        let again = card_lefts(&cards(1), &mut motion);
+        assert_eq!(even, again);
+        let grown = card_lefts(&cards(12), &mut motion);
+        assert_eq!(left(&grown, 2), left(&grown, 4));
+        assert_ne!(left(&grown, 1), left(&grown, 2));
     }
 
     fn key_row<'s>(n: u8) -> SessionRow<'s, P> {
