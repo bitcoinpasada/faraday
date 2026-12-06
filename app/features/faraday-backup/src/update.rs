@@ -202,6 +202,10 @@ impl StepFlow for BackUp {
         fx
     }
 
+    fn begins(m: &Own) -> bool {
+        matches!(m, Own::Begin { .. })
+    }
+
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         match n {
             Notice::Shared(Changed::Session(changed)) => match changed {

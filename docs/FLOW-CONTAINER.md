@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** Your choices' button and sheet on one-column windows; the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; what a flow gives the pane and the card's head; the full-width and wide steps; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
+**Open:** Your choices' button and sheet on one-column windows; the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; what a flow gives the pane (rows under a step's own, the pick, the take-away, `under`, the pinned foot); the full-width and wide steps; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -36,10 +36,11 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   far and those the flow already knows will come, each "Not chosen yet". A step's title is
   `ShowFlow::title`, built by the flow where it needs to be. Make a new key's steps include
   codex32's (its Scheme, Identifier, Entropy, entry, Worksheets, Strings and made cards), with step
-  numbers of their own in Make a new key's order. *Not built on next:* steps before step 1 read by
-  their title alone (`main`'s `Contained::heads`; a GPG key's restore has none, its public key
-  heading the plan card, which is Step 1, GPG-PAPERKEY §4.2); codex32's cards are not among
-  `faraday-keygen`'s steps (§5).
+  numbers of their own in Make a new key's order. Steps before step 1 are read by their title alone
+  in Your choices (`ShowFlow::heads`, `FlowModel::with_heads`, drawn after the lead and before the
+  first step's row, no press); no flow on `next` has any (a GPG key's restore has none, its public
+  key heading the plan card, which is Step 1, GPG-PAPERKEY §4.2). *Not built on next:* codex32's
+  cards are not among `faraday-keygen`'s steps (§5).
 - **Which step is current** (`StepFlow::at`) and **which are answered** (`StepFlow::answer`).
 - **Each step's card** (`ShowFlow::card`): the content organism's blocks (04 §12.3), which the
   template draws in the width it gives.
@@ -84,10 +85,16 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
 - **A note and a chip's press** (`FlowModel::with_note`, `with_chip`): Sign a transaction's
   sequence line, and Back up's wallet chip, which is a press. Where the pair stands the chip that
   names the wallet is not drawn: the wallet is Your choices' first row (`FlowModel::with_lead`,
-  "Wallet: Savings"), with the chip's press and the place it opens its list from. Where no pane
-  stands the chip stays. *Not built on next:* the template draws the chip, the note and the lead
-  row (04 §12.3); `ShowFlow` gives none of them and the fill calls none of their `with_*` (04 §5,
-  its Open line).
+  "Wallet: Savings"), with the chip's press and the place it opens its list from. The chip's press
+  opens the list of loaded wallets, and a pick in it starts that wallet's backup. Where no pane
+  stands the chip stays, where more than one wallet is loaded; where Your choices stands under the
+  card (no room for the pair) the chip stays above the card and the lead is not drawn. A flow gives
+  them through `ShowFlow::chip`, `note` and `lead`, which the fill passes to the template (04 §5).
+  A lead row never stands alone: with no step row Your choices is not drawn. Back up gives the chip
+  and the lead; Sign a transaction gives its sequence line as the note, from the file it was
+  opened from (`main` showed it only for a signing begun from a stick; `next` has no such fact),
+  and no lead, since its Wallet step is already Your choices' first row. *Not built on next:* the
+  list of loaded wallets, so the chip and the lead only say and take no press.
 
 ## 2. What the container owns
 
@@ -102,7 +109,9 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   motion store drops the region of a step no frame drew (04 §8.1, K11). The pane does not scroll
   with it.
 - **The step's heading**: "Step N of M", or "Step N" while the count is not known (the fill's
-  `step_heading`), with the title (`FlowModel` `heading` and `title`).
+  `step_heading`), with the title (`FlowModel` `heading` and `title`). A flow with a page title of
+  its own (Check a multisig setup, `ShowFlow::page_title`) has it before the step count, "Check a
+  multisig setup: Step 1 of 2".
 - **The fade** (§3) and Reduce motion.
 - **Your choices** (§4): the pane on the wide layout, the bar's button and the sheet on every other.
 - **Going back and forth.** The top app bar's way back, Escape and the mouse's back button open the
@@ -251,8 +260,14 @@ the mono mark; it has no rows under it, no mark and no address form.
 
 A pane taller than the window scrolls within itself (its own region), so a low window does not drop
 the pane. The scroll is one offset for every step of a flow, set back to the top when a flow is
-opened and by Back (an `Fx::View` `Top`, 04 §8.2). *Not built on next:* the pane's region is keyed
-by the step, so it starts at its top on every step change. Its strings are the common ones
+opened and by Back. The runner keeps a count and the pane's region is keyed by it
+(`FlowModel::with_pane`, `Flow::pane`). The count moves only at a Back that steps back, at an
+ending (a Back that leaves, Cancel now, Cancel confirmed) and at a message that begins the flow
+afresh (`StepFlow::begins`: the `Begin` of Back up, Seed checks, Sign a message and Spend from a backup,
+and Seed checks' `OpenFile`); a forward step keeps the count and so the offset. When the page is
+left (`Notice::Left`), a flow resumed later keeps its step and its pane; a flow that starts over
+when left (its step or its begun state put back by `left`) moves the count, so it opens next time
+from the top. Its strings are the common ones
 (`flow_your_choices`, `flow_not_chosen_yet`, given to the template as `FlowWords`).
 
 **Every one-column layout** (the menu, the navigation bar, the rail): the top app bar carries a

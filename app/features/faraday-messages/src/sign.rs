@@ -584,6 +584,10 @@ impl StepFlow for SignFlow {
         }
     }
 
+    fn begins(m: &SignOwn) -> bool {
+        matches!(m, SignOwn::Begin { .. })
+    }
+
     fn at(&self) -> SignStep {
         self.at
     }

@@ -344,7 +344,7 @@ Cancel while a step runs, 03 A29) is never drawn live:
 
 | `FlowModel` field | Filled from |
 |---|---|
-| `heading` | `steps()`: "Step N of M" when the count is known, else "Step N" (the wording's templates) |
+| `heading` | `steps()`: "Step N of M" when the count is known, else "Step N" (the wording's templates), with the flow's page title before it where `ShowFlow::page_title` gives one |
 | `title` | `title(at())` |
 | `card` | `card()` |
 | `choices` | a `ChoiceRow` for each step of `steps()`: its title, `answer(step)` worded by `choice` or "Not chosen yet", and its `Offered` from `FlowMsg::Open(step)` |
@@ -407,8 +407,12 @@ busy line from the flow's own jobs.
 
 **Built:** `FlowPress` into `FlowMsg`, `present`, `draw` and the fill of heading, title, card,
 Your choices (a row the flow cannot open drawn refused), forward (Continue from the required `onward`, a refused one's reason at the foot), under, Back named after the step before and Cancel (recorded for the top app bar, `Ui::flow_way`), the asking dialog
-(its loss worded through the strings), the refusal, width, the step anchor and words.
-**Open:** the fill of `lead`, `chip`, `note` and the take; the pick: no hook on `ShowFlow`, no
+(its loss worded through the strings), the refusal, width, the step anchor and words; the fill of `chip`, `note`, `lead` and the steps before step 1 (`ShowFlow::chip`,
+`note`, `lead`, `heads`, each defaulting to none), the flow's page title in the heading
+(`ShowFlow::page_title`) and the pane's scroll, one for the forward steps of a flow and a fresh one
+(at the top) after a Back that steps back, an ending or a fresh begin, and kept across a page left
+and resumed (`FlowModel::with_pane`, the runner's count).
+**Open:** the fill of the take; the pick: no hook on `ShowFlow`, no
 `PickDecl` or `PickTake`, and the template's `Pick` still holds plain rows (`RowModel`) with public
 fields and draws them itself, so the flows that ask for a key, a wallet or a file list the
 session's items as their own card's rows (§12.6.10); a test
@@ -1162,7 +1166,7 @@ is built and finds none on a screen the walk does not reach.
 |---|---|---|---|---|
 | A step's way on and its kind: one choice, several values, an act, the end card (§12.6.1) | the fill and the step-flow template | `StepFlow::onward`, required; `ShowFlow::onward_label` | `card` and `under` take `CardPress`, which has no Forward, Back or Cancel (compiler); `lint-layers` refuses a call of `StepFlow::forward` outside the kernel | no |
 | Back and Cancel of a flow, and where they land | the runner, the fill; the screen template in the top bar | `back_stop`, `cancel`; the page a flow was begun from is `Nav`'s (06 §4.3) | `CardPress`; V12 | in the bar (`Ui::flow_way`, `screen::flow_bar`) |
-| Your choices: its rows, empty while no step is finished, a button and sheet on one-column windows | the fill and the step-flow template | `answer`, `ShowFlow::choice` | V12; `lint-layers` K8 rule d (01 K8) counts a flow that iterates the session's keys, wallets or held files for rows | the rows; not the sheet |
+| Your choices: its rows (a step not reached reads "Not chosen yet"; a lead row never stands alone), a button and sheet on one-column windows | the fill and the step-flow template | `answer`, `ShowFlow::choice` | V12; `lint-layers` K8 rule d (01 K8) counts a flow that iterates the session's keys, wallets or held files for rows | the rows; not the sheet |
 | A step's pick: the loaded items a step takes (§12.6.10) | the fill and the session pane organism; the step-flow template places it | its declaration, `ShowFlow::pick` (`PickDecl`, a `PickTake` per item) | the template's `Pick` and the organism's pick rows are built by the fill alone (`disallowed-methods`); the declaration has no order field and names no row type; `lint-layers` K8 rule d | no |
 | What a Cancel or a lock loses (`Loss`) | the kernel's `Loss`: a name and the words its feature gives it; the fill's asking dialog and the Lock sheet draw it | `cancel()`'s `Ask(loss)`; `Holds::asks_first` | `Loss` is a worded value, never a name matched in the fill (§12.6.6) | no |
 | What leaving a flow drops | the runner, at `Notice::Left` | `StepFlow::left`, required | the compiler | no |

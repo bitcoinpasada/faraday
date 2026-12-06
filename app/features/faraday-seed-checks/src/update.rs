@@ -173,6 +173,10 @@ impl StepFlow for Flow {
         }
     }
 
+    fn begins(m: &Own) -> bool {
+        matches!(m, Own::Begin { .. } | Own::OpenFile { .. })
+    }
+
     fn notice(&mut self, notice: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Flow> {
         match notice {
             // A stick arriving: the words typed and the passphrase go, and a card that waited for

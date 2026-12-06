@@ -46,6 +46,40 @@ where
         show: &Show<'s>,
     ) -> Content<'s, FlowPress<Self::Step, <Self as ShowFlow>::Press>>;
 
+    /// The chip at the card's head: the wallet the flow is on, a press where it opens that
+    /// wallet. The template draws none where the pair stands and `lead` is given.
+    fn chip(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<ChipLine<<Self as ShowFlow>::Press>> {
+        None
+    }
+
+    /// The line under the chip, with a primary bar at its left (Sign a transaction's sequence).
+    fn note(&self, _view: &View<'_>, _show: &Show<'_>) -> Option<Line> {
+        None
+    }
+
+    /// The wallet the flow is on as Your choices' first row, where the pair stands.
+    fn lead(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<LeadLine<<Self as ShowFlow>::Press>> {
+        None
+    }
+
+    /// The steps before step 1, each read by its title alone in Your choices.
+    fn heads(&self, _show: &Show<'_>) -> Vec<Line> {
+        Vec::new()
+    }
+
+    /// The flow's own page title, which the container's heading carries before the step count.
+    fn page_title(&self, _show: &Show<'_>) -> Option<&'static str> {
+        None
+    }
+
     /// What stands under Your choices and the foot pinned in the pane.
     fn under<'s>(
         &'s self,
@@ -58,6 +92,26 @@ where
 
 /// One line of Your choices, worded.
 pub struct ChoiceLine(pub Line);
+
+/// The chip at the card's head: its label, and the flow's own press it sends, none for a chip
+/// that only says.
+pub struct ChipLine<P> {
+    /// The text shown.
+    pub label: Line,
+    /// What a press on it sends.
+    pub press: Option<P>,
+}
+
+/// The lead row of Your choices: a title over an answer, and the flow's own press a row on it
+/// sends, none for a row that only says.
+pub struct LeadLine<P> {
+    /// The row's title.
+    pub title: Line,
+    /// The row's answer.
+    pub answer: Line,
+    /// What a press on the row sends.
+    pub press: Option<P>,
+}
 
 /// What only the flow container can make: it stands in `FlowPress::Forward`, so no page can build
 /// a Continue of its own (A42; a card holds `FlowPress::Own` and the like, never this).
@@ -225,14 +279,24 @@ where
     let heading = if alone {
         Shown::plain("")
     } else {
-        Shown::made(step_heading(
+        let count = step_heading(
             strings,
             number,
             steps.known.then_some(steps.list.len() as u64),
-        ))
+        );
+        match inner.page_title(show) {
+            Some(title) => Shown::made(Text::fill(
+                strings.flow_titled_step,
+                &[title, count.as_str()],
+            )),
+            None => Shown::made(count),
+        }
     };
     let gate = |msg: FlowMsg<F::Step, F::Own>, press: PressOf<F>| {
         offer::<PressOf<F>, F>(flow, &msg, press, view)
+    };
+    let own = |press: <F as ShowFlow>::Press| {
+        gate(FlowMsg::Own(press.clone().into()), FlowPress::Own(press))
     };
     let words = FlowWords {
         your_choices: Shown::plain(strings.flow_your_choices),
@@ -282,6 +346,29 @@ where
         })
         .collect();
     model = model.with_choices(choices);
+    model = model.with_pane(flow.pane());
+    if let Some(chip) = inner.chip(view, show) {
+        model = model.with_chip(flow::Chip {
+            label: shown(chip.label),
+            offered: chip.press.map(own),
+        });
+    }
+    if let Some(note) = inner.note(view, show) {
+        model = model.with_note(shown(note));
+    }
+    if let Some(lead) = inner.lead(view, show) {
+        model = model.with_lead(ChoiceRow {
+            title: shown(lead.title),
+            answer: shown(lead.answer),
+            offered: lead.press.map_or(Offered::No, own),
+            current: false,
+            mono: false,
+        });
+    }
+    let heads = inner.heads(show);
+    if !heads.is_empty() {
+        model = model.with_heads(heads.into_iter().map(shown).collect());
+    }
     if let Some(under) = inner.under(view, show) {
         model = model.with_under(under);
     }

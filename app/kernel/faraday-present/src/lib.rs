@@ -17,7 +17,7 @@ pub mod stages;
 /// (01 §5).
 pub use faraday_organisms::Pressed;
 
-pub use flow::{ChoiceLine, FlowPress, PressOf, ShowFlow, fill};
+pub use flow::{ChipLine, ChoiceLine, FlowPress, LeadLine, PressOf, ShowFlow, fill};
 /// The container's own Continue, for a test to read. Only a dev-dependency turns it on.
 #[cfg(feature = "test-support")]
 pub fn onward_button<'s, F: ShowFlow>(

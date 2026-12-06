@@ -113,6 +113,10 @@ pub struct FlowModel<'s, A> {
     step: Anchor,
     words: FlowWords<'s>,
     lead: Option<ChoiceRow<'s, A>>,
+    heads: Vec<Shown<'s>>,
+    /// Which pane the scroll is kept for: the flow's, new at each Back that steps back, so one
+    /// scroll runs through the forward steps and a fresh one starts at its top.
+    pane: u32,
     chip: Option<Chip<'s, A>>,
     note: Option<Shown<'s>>,
     forward: Option<ButtonsModel<'s, A>>,
@@ -120,6 +124,12 @@ pub struct FlowModel<'s, A> {
 }
 
 impl<'s, A> FlowModel<'s, A> {
+    /// Whether the lead row stands in Your choices: it never stands alone, so a flow with no
+    /// row yet shows no pane for it.
+    fn has_lead(&self) -> bool {
+        self.lead.is_some() && !self.choices.is_empty() && self.instead.is_none()
+    }
+
     /// The fields every flow has: the heading, the step's title and card, Back, the card's width,
     /// the anchor of the fade through and the words the template draws. The rest is named by the `with_*` methods.
     pub fn new(
@@ -148,6 +158,8 @@ impl<'s, A> FlowModel<'s, A> {
             step,
             words,
             lead: None,
+            heads: Vec::new(),
+            pane: 0,
             chip: None,
             note: None,
             forward: None,
@@ -164,6 +176,19 @@ impl<'s, A> FlowModel<'s, A> {
     /// The wallet or key the flow is on: the first row of Your choices.
     pub fn with_lead(mut self, lead: ChoiceRow<'s, A>) -> Self {
         self.lead = Some(lead);
+        self
+    }
+
+    /// The steps before step 1, each read by its title alone: Your choices lists them first,
+    /// after the lead, with no answer and no press.
+    pub fn with_heads(mut self, heads: Vec<Shown<'s>>) -> Self {
+        self.heads = heads;
+        self
+    }
+
+    /// Which pane the scroll is kept for (the runner's count of Backs that stepped back).
+    pub fn with_pane(mut self, pane: u32) -> Self {
+        self.pane = pane;
         self
     }
 
@@ -334,14 +359,16 @@ fn foot<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f
     cy - y
 }
 
-/// The chip at the head of the card and the line under it. Returns the height.
+/// The chip at the head of the card and the line under it. Where the pair stands (`under` false)
+/// and the lead row names the wallet in Your choices, the chip is not drawn. Returns the height.
 fn chip_and_note<A: Pressed>(
     m: &FlowModel<'_, A>,
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
+    under: bool,
 ) -> f32 {
     let mut cy = y;
-    if let Some(chip) = &m.chip {
+    if let Some(chip) = m.chip.as_ref().filter(|_| !(m.has_lead() && !under)) {
         let press = match &chip.offered {
             Some(Offered::Yes(a) | Offered::Refused(a, _)) => Some(a.clone()),
             _ => None,
@@ -391,7 +418,7 @@ pub(crate) fn column<A: Pressed>(
     (pinned, under): (bool, bool),
 ) -> f32 {
     let mut cy = y;
-    cy += chip_and_note(m, ui, (x, cy, w));
+    cy += chip_and_note(m, ui, (x, cy, w), under);
     cy += heading(m, ui, (x, cy, w));
     cy += content::draw(&m.card, ui, (x, cy, w)) + GAP;
     if let (false, Some(forward)) = (pinned, &m.forward) {
@@ -404,13 +431,32 @@ pub(crate) fn column<A: Pressed>(
     cy - y
 }
 
+/// A step before step 1: its title alone, no answer and no press.
+fn head_row<A: Pressed>(title: &Shown<'_>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32)) -> f32 {
+    let lh = ui.line_as(BODY_S);
+    ui.showing(title, |ui| {
+        let t = ui.fit_as(BODY_S, title.as_str(), w);
+        ui.text_as(
+            x,
+            y + (CHOICES_ROW - lh) / 2.0,
+            BODY_S,
+            Role::OnSurfaceVariant,
+            &t,
+        );
+    });
+    CHOICES_ROW
+}
+
 /// One row of Your choices: the step's title over its answer, a press over the row.
 fn choice_row<A: Pressed>(
     row: &ChoiceRow<'_, A>,
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
+    says: bool,
 ) -> f32 {
     ui.offered(&row.offered, |ui, press, dimmed| {
+        // A row that only says (the lead without a press) is not a refused one.
+        let dimmed = dimmed && !(says && matches!(row.offered, Offered::No));
         if let Some(action) = press {
             ui.press(
                 Shape::new(x - GAP, y, w + 2.0 * GAP, CHOICES_ROW, 0.0),
@@ -448,7 +494,7 @@ fn choice_row<A: Pressed>(
     CHOICES_ROW
 }
 
-/// The pane: Your choices (the lead row, then a row for each step) or, where the flow has one,
+/// The pane: Your choices (the lead row, the heads, then a row for each step) or, where the flow has one,
 /// the open step's pick or the take-away in their place (`instead`); then, where `with_under`,
 /// what the flow keeps under them. Returns the height.
 fn choices<A: Pressed>(
@@ -478,10 +524,17 @@ fn choices<A: Pressed>(
             cy += label(ui, cy, &take.head);
             cy += content::draw(&take.body, ui, (x, cy, w));
         }
-        _ if m.lead.is_some() || !m.choices.is_empty() => {
+        _ if !m.choices.is_empty() => {
             cy += label(ui, cy, &m.words.your_choices);
-            for row in m.lead.iter().chain(&m.choices) {
-                cy += choice_row(row, ui, (x, cy, w));
+            // The lead stands where the pair does; under the card the chip names the wallet.
+            if let (true, Some(lead)) = (with_under, &m.lead) {
+                cy += choice_row(lead, ui, (x, cy, w), true);
+            }
+            for head in &m.heads {
+                cy += head_row(head, ui, (x, cy, w));
+            }
+            for row in &m.choices {
+                cy += choice_row(row, ui, (x, cy, w), false);
             }
         }
         _ => {}
@@ -524,8 +577,7 @@ pub fn draw<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>) {
 /// The wide layout: the card at its place and Your choices in a pane beside it.
 fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32)) {
     let full = m.width == Width::Full;
-    let wants_pane =
-        !m.choices.is_empty() || m.lead.is_some() || m.instead.is_some() || m.under.is_some();
+    let wants_pane = !m.choices.is_empty() || m.instead.is_some() || m.under.is_some();
     let pair = if full || !wants_pane {
         None
     } else {
@@ -548,7 +600,7 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     // What scrolls stands in the card's flat part, a corner's radius inside its foot, so a moved
     // frame moves nothing of the card's shape.
     let view_end = clip_end - SHAPE_L;
-    let alone = pair.is_none() && (m.lead.is_some() || !m.choices.is_empty());
+    let alone = pair.is_none() && !m.choices.is_empty();
     let column_need = ui.measured(|ui| {
         let mut used = column(m, ui, (x, 0.0, w), (false, under));
         // The room holds no pair: Your choices stand under the card.
@@ -595,7 +647,7 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
         let (px, pw) = (p.pane_x + CHOICES_INSET, p.pane_w - 2.0 * CHOICES_INSET);
         let id = Anchor {
             scope: "flow choices",
-            n: m.step.n,
+            n: m.pane,
         };
         let divider = p.pane_x + p.pane_w + p.gap / 2.0;
         let clip = ui.rect(
@@ -841,6 +893,10 @@ mod tests {
         (c.pixels().rgba.to_vec(), hits)
     }
 
+    fn page(ui: &mut Ui<'_, P>) {
+        ui.clear(Role::Surface);
+    }
+
     fn pixel_at(rgba: &[u8], (x, y): (i32, i32)) -> [u8; 4] {
         let i = ((y * 1000 + x) * 4) as usize;
         [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]
@@ -942,5 +998,156 @@ mod tests {
         let (_, hits) = wide_frame(&m, false);
         let y = |n: u8| hits.iter().find(|h| h.0 == P(n)).expect("a control").2;
         assert!(y(6) < y(1));
+    }
+
+    /// Invariant: Where the pair stands and the flow gives a lead row, the lead is Your choices' first row and the chip is not drawn; where the lead is not given, or no pair stands (the small panel), the chip is drawn.
+    /// Regression: The wallet shown twice at once, as the chip over the card and as the lead row, or the chip lost where no pane names the wallet.
+    /// Owner: kit
+    #[test]
+    fn the_lead_row_takes_the_chips_place_where_the_pair_stands() {
+        let chip = || Chip {
+            label: Shown::plain("Savings"),
+            offered: Some(Offered::Yes(P(6))),
+        };
+        let lead = ChoiceRow {
+            title: Shown::plain("Wallet"),
+            answer: Shown::plain("Savings"),
+            offered: Offered::Yes(P(5)),
+            current: false,
+            mono: false,
+        };
+        let y = |hits: &[(P, i32, i32, i32, i32)], n: u8| {
+            hits.iter().find(|h| h.0 == P(n)).map(|h| h.2)
+        };
+        let (_, with_lead) = wide_frame(&flow(2).with_chip(chip()).with_lead(lead), false);
+        assert!(y(&with_lead, 5).is_some() && y(&with_lead, 5) < y(&with_lead, 2));
+        assert!(y(&with_lead, 6).is_none());
+        let (_, no_lead) = wide_frame(&flow(2).with_chip(chip()), false);
+        assert!(y(&no_lead, 6).is_some());
+        let mut c = canvas(160);
+        let m = flow(2).with_chip(chip()).with_lead(ChoiceRow {
+            title: Shown::plain("Wallet"),
+            answer: Shown::plain("Savings"),
+            offered: Offered::Yes(P(5)),
+            current: false,
+            mono: false,
+        });
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            ui.compact = true;
+            draw(&m, ui);
+        });
+        assert!(out.hits.iter().any(|h| h.press == P(6)));
+        // A wide window with no room for the pair: Your choices stands under the card, so the
+        // chip stays above it and the lead is not drawn there.
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            ui.compact = false;
+            draw(&m, ui);
+        });
+        assert!(out.hits.iter().any(|h| h.press == P(6)));
+        assert!(!out.hits.iter().any(|h| h.press == P(5)));
+    }
+
+    /// Invariant: A lead row alone, with no step row yet, draws no pane and no Your choices; the steps before step 1 stand in Your choices by their title alone, after the lead and before the first step's row.
+    /// Regression: Your choices drawn for a flow that has nothing in it but the wallet, or the heads drawn as pressable rows or after the steps.
+    /// Owner: kit
+    #[test]
+    fn the_heads_stand_by_title_and_a_lead_never_stands_alone() {
+        let lead = || ChoiceRow {
+            title: Shown::plain("Wallet"),
+            answer: Shown::plain("Savings"),
+            offered: Offered::Yes(P(5)),
+            current: false,
+            mono: false,
+        };
+        let seen = |m: &FlowModel<'static, P>| {
+            let mut c = canvas_sized(160, (1000, 700));
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                ui.compact = false;
+                page(ui);
+                draw(m, ui);
+            });
+            (
+                out.hits.iter().any(|h| h.press == P(5)),
+                faraday_atoms::ui::testing::ink_text_at(&c, "Setup").map(|t| t.1),
+                faraday_atoms::ui::testing::ink_text_at(&c, "Kind").map(|t| t.1),
+                faraday_atoms::ui::testing::ink_text_at(&c, "Your choices"),
+            )
+        };
+        let mut alone = flow(2).with_lead(lead());
+        alone.choices.clear();
+        let (led, _, _, heading) = seen(&alone);
+        assert!(!led && heading.is_none());
+        let m = flow(2)
+            .with_lead(lead())
+            .with_heads(vec![Shown::plain("Setup")]);
+        let (led, head, kind, heading) = seen(&m);
+        assert!(led && heading.is_some());
+        let (head, kind) = (
+            head.expect("the head is drawn"),
+            kind.expect("the step row"),
+        );
+        assert!(head < kind);
+        let (_, hits) = wide_frame(&m, false);
+        assert_eq!(hits.iter().filter(|h| h.0 == P(2)).count(), 1);
+    }
+
+    /// Invariant: The pane's scroll is one offset for the flow: kept when the open step changes forward, at the top for a new pane (the runner's after a Back that steps back or when a flow ends, so a flow opened again).
+    /// Regression: The pane's region keyed by the step, so it jumps to the top at every step, or kept past a Back so a shorter pane shows scrolled past its rows.
+    /// Owner: kit
+    #[test]
+    fn the_panes_scroll_is_kept_across_a_step() {
+        use faraday_atoms::{ComponentId, MotionStore};
+        let rows = |n: u32, pane: u32| {
+            let mut m = flow(2)
+                .with_choices(
+                    (0..40u8)
+                        .map(|i| ChoiceRow {
+                            title: Shown::plain("Row"),
+                            answer: Shown::plain("A"),
+                            offered: Offered::Yes(P(10 + i)),
+                            current: false,
+                            mono: false,
+                        })
+                        .collect(),
+                )
+                .with_pane(pane);
+            m.step = Anchor {
+                scope: "test step",
+                n,
+            };
+            m
+        };
+        let first_row = |m: &FlowModel<'static, P>, store: &mut MotionStore| {
+            let mut c = canvas_sized(160, (1000, 700));
+            let out =
+                faraday_atoms::ui::testing::frame_in(&mut c, &at_rest(None), (store, 1), |ui| {
+                    ui.compact = false;
+                    page(ui);
+                    draw(m, ui);
+                });
+            out.hits
+                .iter()
+                .find(|h| h.press == P(14))
+                .map(|h| h.rect.y)
+                .expect("the fifth row")
+        };
+        let mut store = MotionStore::new();
+        let m = rows(3, 0);
+        let top = first_row(&m, &mut store);
+        let page_id = Anchor { scope: "", n: 0 };
+        let pane = |pane: u32| {
+            ComponentId(
+                page_id,
+                Anchor {
+                    scope: "flow choices",
+                    n: pane,
+                },
+            )
+        };
+        store.scroll_region(pane(0), 200.0, 5000.0, 1);
+        let scrolled = first_row(&m, &mut store);
+        assert!(scrolled < top, "{scrolled} against {top}");
+        assert_eq!(first_row(&rows(4, 0), &mut store), scrolled);
+        assert_eq!(first_row(&rows(3, 1), &mut store), top);
     }
 }

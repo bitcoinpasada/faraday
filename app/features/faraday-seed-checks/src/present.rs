@@ -588,6 +588,11 @@ impl ShowFlow for Flow {
         Line::Fixed(card_title(step.number(), show.strings()))
     }
 
+    /// Check a multisig setup's page title, which its container's heading carries.
+    fn page_title(&self, show: &Show<'_>) -> Option<&'static str> {
+        self.for_check.then_some(show.strings().mscheck_title)
+    }
+
     fn choice(&self, a: &crate::Answer, show: &Show<'_>) -> ChoiceLine {
         let k = match a {
             crate::Answer::Words => step::SEED,
