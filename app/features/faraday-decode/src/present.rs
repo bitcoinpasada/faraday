@@ -324,7 +324,7 @@ impl DecodeFlow {
                 Block::Field(FieldModel {
                     keys: faraday_organisms::KeyFn::root().placed(|p| {
                         FlowPress::Own(DecodePress::Field(faraday_text_field::Press::placed(
-                            p.to, p.double,
+                            p.to, p.double, p.drag,
                         )))
                     }),
                     edit: Some(edit),

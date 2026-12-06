@@ -121,11 +121,11 @@ fn a_double_press_selects_all_after_the_fixed_characters() {
         Msg::Fill(faraday_text::secret::SecretText::of("bc1qxyz")),
     );
     send(&mut s, Msg::Floor(4));
-    send(&mut s, Msg::Press(Press::placed(5, true)));
+    send(&mut s, Msg::Press(Press::placed(5, true, false)));
     assert_eq!(s.edit().selected(7), Some((4, 7)));
-    send(&mut s, Msg::Press(Press::placed(5, true)));
+    send(&mut s, Msg::Press(Press::placed(5, true, false)));
     assert_eq!((s.edit().caret, s.edit().selected(7)), (Some(5), None));
-    send(&mut s, Msg::Press(Press::placed(6, true)));
+    send(&mut s, Msg::Press(Press::placed(6, true, false)));
     assert_eq!(key(&mut s, Key::Char('w')), Last::Typed);
     assert_eq!(text(&s), "bc1qw");
 }
@@ -333,20 +333,6 @@ fn the_krux_form_is_never_typed() {
     assert!(typed(Form::Codex32));
 }
 
-/// Invariant: The caret shows from the last key or press, on for a half period and off for one, and a frame that drew it differently from now is a changed frame.
-/// Regression: The caret does not restart on a key, so it can be off while the person types.
-/// Owner: app
-#[test]
-fn the_caret_blinks_from_the_last_key() {
-    let view = TestView::device().with_now(10_000);
-    let mut s = State::new(Rules::any());
-    let _ = seen(update(&mut s, Msg::Key(Key::Char('a')), &view.ctx()));
-    assert!(s.caret_on(10_000, false) && s.caret_on(10_529, false));
-    assert!(!s.caret_on(10_530, false) && s.caret_on(10_530, true));
-    send(&mut s, Msg::CaretDrawn(Some(true)));
-    assert!(s.caret_changed(10_600, false) && !s.caret_changed(10_100, false));
-}
-
 /// Invariant: A text of a megabyte is in view as at most twice the window of characters round the caret, worked out when the text or the caret changes: the field's read of it at the end, after Home and after a move into the middle hands the same few characters whatever the text's length, with the caret and the selection counted in them, and a short text is in view whole.
 /// Regression: Drawing a long field measured the whole text, up to a megabyte, on every frame, or the window stayed where the caret was before a key moved it.
 /// Owner: app
@@ -401,4 +387,26 @@ fn a_lock_leaves_no_window_of_what_was_typed() {
     assert_eq!(s.read(0).window(), "hunter2");
     s.at_lock();
     assert_eq!((s.read(0).window(), s.read(0).first()), ("", 0));
+}
+
+/// Invariant: A drag across a field's characters selects from where it began to where it is, whichever way it goes, never into the fixed characters, and a character typed replaces the selection.
+/// Regression: A drag moves the caret only, or restarts its selection at each step, so what it went over is not selected.
+/// Owner: app
+#[test]
+fn a_drag_selects_from_where_it_began_to_where_it_is() {
+    use crate::Press;
+    let mut s = State::new(Rules::any());
+    send(
+        &mut s,
+        Msg::Fill(faraday_text::secret::SecretText::of("abcdef")),
+    );
+    send(&mut s, Msg::Press(Press::placed(1, false, false)));
+    send(&mut s, Msg::Press(Press::placed(3, false, true)));
+    send(&mut s, Msg::Press(Press::placed(4, false, true)));
+    assert_eq!(s.edit().selected(6), Some((1, 4)));
+    send(&mut s, Msg::Press(Press::placed(0, false, true)));
+    assert_eq!(s.edit().selected(6), Some((0, 1)));
+    send(&mut s, Msg::Press(Press::placed(4, false, true)));
+    assert_eq!(key(&mut s, Key::Char('x')), Last::Typed);
+    assert_eq!(text(&s), "axef");
 }

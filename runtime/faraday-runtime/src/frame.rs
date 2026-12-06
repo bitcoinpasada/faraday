@@ -289,6 +289,9 @@ pub(crate) struct Painted<R: Root> {
     pan: Option<PanState>,
     /// Where a finger dragging a region last was, pixels: set while a drag goes on.
     drag_last: Option<Point>,
+    /// The field a drag went down on, while the drag selects its characters (TEXT-CURSOR); a drag
+    /// elsewhere pans.
+    drag_field: Option<R::Press>,
     /// The field press that last placed a caret and the frame clock then, while a second press
     /// on it would be a double press (TEXT-CURSOR).
     placed_last: Option<(R::Press, u64)>,
@@ -348,6 +351,7 @@ impl<R: Root> Painted<R> {
             brought: None,
             pan: None,
             drag_last: None,
+            drag_field: None,
             placed_last: None,
             touch_from: None,
             motion_ms: None,
@@ -1320,17 +1324,45 @@ impl<R: Root> Runtime<R> {
                     }
                     // A drag, not a press: the region it went down in follows the finger.
                     self.frame.touch_from = None;
-                    self.frame.down = None;
+                    let down = self.frame.down.take();
                     self.frame.hold_sent = false;
                     self.frame.hold_ready = None;
                     self.frame.pan = None;
                     self.frame.drag_last = Some(from);
                     self.frame.want();
+                    // A drag that went down on a field whose owner keeps the caret selects: the
+                    // caret goes where it began and the drag extends from there.
+                    let start = down.and_then(|down| {
+                        let place =
+                            self.frame
+                                .out
+                                .as_ref()?
+                                .place_at(&down, (from.x, from.y), false)?;
+                        Some((down, place))
+                    });
+                    if let Some((down, place)) = start {
+                        self.frame.pointer.focused = None;
+                        self.frame.placed_last = None;
+                        self.frame.drag_field = Some(down.clone());
+                        self.pressed(down);
+                        self.pressed(place);
+                    }
                 }
                 if let Some(last) = self.frame.drag_last {
                     self.frame.drag_last = Some(at);
-                    self.pan(last, (last.y - at.y) as f32);
-                    self.pan_across(last, (last.x - at.x) as f32);
+                    if let Some(field) = self.frame.drag_field.clone() {
+                        let to = self
+                            .frame
+                            .out
+                            .as_ref()
+                            .and_then(|out| out.drag_at(&field, (at.x, at.y)));
+                        if let Some(to) = to {
+                            self.pressed(to);
+                        }
+                    } else {
+                        self.pan(last, (last.y - at.y) as f32);
+                        self.pan_across(last, (last.x - at.x) as f32);
+                    }
                 }
             }
             TouchPhase::Up => {
@@ -1340,7 +1372,9 @@ impl<R: Root> Runtime<R> {
                 self.frame.touch_from = None;
                 self.frame.want();
                 if self.frame.drag_last.take().is_some() {
-                    self.release_pan();
+                    if self.frame.drag_field.take().is_none() {
+                        self.release_pan();
+                    }
                     self.frame.down = None;
                     return;
                 }
@@ -1970,6 +2004,7 @@ impl<R: Root> Runtime<R> {
         self.frame.hold_sent = false;
         self.frame.pan = None;
         self.frame.drag_last = None;
+        self.frame.drag_field = None;
         self.frame.touch_from = None;
         self.frame.calls = None;
         self.frame.out = None;

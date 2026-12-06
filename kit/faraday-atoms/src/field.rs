@@ -45,6 +45,9 @@ pub struct Place {
     /// A second press on the field soon after one that placed its caret, at the same field: it
     /// selects all of the field, or puts the caret at `to` where all was selected (TEXT-CURSOR).
     pub double: bool,
+    /// The press began a drag across the field's characters: the caret goes to `to` and the
+    /// selection runs from where the drag began, which the field kept.
+    pub drag: bool,
 }
 
 /// What a routed field takes, so the on-screen keyboard raised for it is the one that fits.
