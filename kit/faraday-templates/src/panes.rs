@@ -81,6 +81,8 @@ pub struct Panes {
 pub type OwnPane<'a, A> = &'a mut dyn FnMut(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 /// Guide's pane, drawn at `(x, y, w, h)`.
 pub type GuidePane<'a, A> = &'a mut dyn FnMut(&mut Ui<'_, A>, (f32, f32, f32, f32));
+/// A tile's foot, drawn at the place it is given, `(x, y, w)`; returns its height.
+pub type FootPane<'a, A> = &'a dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 /// Where the page stood: the laid fact's anchor and the message it becomes.
 pub type OnPlaced<A> = (Anchor, fn(Laid) -> A);
 
@@ -102,6 +104,11 @@ pub struct Parts<'a, 's, A: Pressed> {
     /// The session pane the frame filled in, which a pair's `Left::Session` draws; none where
     /// the frame holds no session.
     pub session: Option<&'a SessionPaneModel<'s, A>>,
+    /// The tile's foot (the ways' row of Wallets start, `docs/MENU-PAGE.md` §8): at the foot of
+    /// what the tile lists where it fits, pinned at the tile's foot where the tile scrolls. A
+    /// page that gives one leaves the tile's surface to the container, which draws it round
+    /// both.
+    pub foot: Option<FootPane<'a, A>>,
 }
 
 impl<A: Pressed> Parts<'_, '_, A> {
@@ -114,6 +121,7 @@ impl<A: Pressed> Parts<'_, '_, A> {
             on_placed: None,
             scroll: None,
             session: None,
+            foot: None,
         }
     }
 }
@@ -504,6 +512,22 @@ pub fn draw_with<A: Pressed>(
     tile: impl Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32,
 ) -> f32 {
     let (_, h) = page_room(ui);
+    let foot = parts.foot;
+    let tile_of = &tile;
+    // The tile and its foot under it, the surface round both, where the foot stands at the
+    // list's foot; `tile` alone where the page gives none.
+    let tile = |ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32)| match foot {
+        Some(foot) => {
+            let need = ui.measured(|ui| {
+                let list = tile_of(ui, (0.0, 0.0, w));
+                list + foot(ui, (0.0, list, w))
+            });
+            tile_surface(ui, (x, y, w, need));
+            let list = tile_of(ui, (x, y, w));
+            list + foot(ui, (x, y + list, w))
+        }
+        None => tile_of(ui, (x, y, w)),
+    };
     let guide = parts.guide.is_some() && holds_guide(room);
     let report = |ui: &mut Ui<'_, A>, parts: &Parts<'_, '_, A>, placement: Placement| {
         if let Some((id, to)) = parts.on_placed {
@@ -597,8 +621,22 @@ pub fn draw_with<A: Pressed>(
             own_h.max(tile_need)
         }
     };
-    match parts.scroll {
-        Some(id) if tile_need > both => {
+    match (parts.scroll, foot) {
+        // The tile scrolls under its foot, which stands still at the tile's foot.
+        (Some(id), Some(foot)) if tile_need > both => {
+            let foot_h = ui.measured(|ui| foot(ui, (0.0, 0.0, p.card_w)));
+            let room = (both - foot_h).max(0.0);
+            tile_surface(ui, (tx, y, p.card_w, both));
+            let clip = ui.rect(tx, y, p.card_w, room);
+            ui.region(Region::new(id, clip), |ui| {
+                let list = ui.measured(|ui| tile_of(ui, (0.0, 0.0, p.card_w)));
+                tile_of(ui, (tx, y, p.card_w));
+                list - room
+            });
+            ui.fill(tx, y + room, p.card_w, 1.0, 0.0, Role::OutlineVariant);
+            foot(ui, (tx, y + room, p.card_w));
+        }
+        (Some(id), _) if tile_need > both => {
             let clip = ui.rect(tx, y, p.card_w, both);
             ui.region(Region::new(id, clip), |ui| {
                 tile(ui, (tx, y, p.card_w));
@@ -895,5 +933,45 @@ mod tests {
         }
         assert_eq!(hits[0], hits[2]);
         assert_ne!(hits[1], hits[2]);
+    }
+
+    /// Invariant: A tile's foot stands right under what the tile lists where the tile fits, and where the tile scrolls it stays at the tile's foot, under the scrolled list, so its presses are always in reach.
+    /// Regression: The ways' row of Wallets start scrolled away with the wallets, or drawn over the last of them.
+    /// Owner: kit
+    #[test]
+    fn a_tiles_foot_follows_the_list_or_stays_at_the_tiles_foot() {
+        let scroll = Anchor {
+            scope: "panes.test",
+            n: 0,
+        };
+        for list in [100.0_f32, 2000.0] {
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                let m = panes(Tile::Card, false, Narrow::OneColumn);
+                let pane = session();
+                let foot = |ui: &mut Ui<'_, P>, (x, y, w): (f32, f32, f32)| {
+                    ui.hit(x, y, w, 40.0, P(2));
+                    40.0
+                };
+                let mut parts = Parts::none();
+                parts.session = Some(&pane);
+                parts.scroll = Some(scroll);
+                parts.foot = Some(&foot);
+                draw_with(&m, ui, (0.0, 1366.0), 8.0, parts, |ui, (x, y, w)| {
+                    ui.hit(x, y, w, 40.0, P(1));
+                    list
+                });
+            });
+            let at = |p: u8| out.hits.iter().find(|h| h.press == P(p)).map(|h| h.rect);
+            let (Some(tile), Some(foot)) = (at(1), at(2)) else {
+                panic!("the tile and its foot take their presses ({list})");
+            };
+            let region = out.regions.iter().find(|r| r.id == scroll);
+            match region {
+                None => assert_eq!(foot.y - tile.y, 100, "the foot follows the list"),
+                Some(r) => assert_eq!(foot.y, r.view.y + r.view.h, "the foot stays under the list"),
+            }
+            assert_eq!(region.is_some(), list > 1000.0);
+        }
     }
 }

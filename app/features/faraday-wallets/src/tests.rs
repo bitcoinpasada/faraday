@@ -861,6 +861,8 @@ fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
         create: false,
         restore: true,
         spend_backup: false,
+        add_key: false,
+        new_key: false,
     };
     faraday_app_test::with_show(|show| {
         let model = crate::page(
@@ -891,6 +893,8 @@ fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
         (Press::Make, 0),
         (Press::Restore, 1),
         (Press::SpendBackup, 2),
+        (Press::AddKey, 3),
+        (Press::NewKey, 4),
     ] {
         let mut state = State::new();
         let outs = seen(Wallets::update(&mut state, Msg::Press(press), &view.ctx())).outs;
@@ -898,10 +902,77 @@ fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
             [Out::CreateWallet] => 0,
             [Out::RestoreWallet] => 1,
             [Out::SpendBackup] => 2,
+            [Out::AddKey] => 3,
+            [Out::NewKey] => 4,
             _ => 9,
         };
         assert_eq!(got, want);
     }
+}
+
+/// Invariant: Wallets start offers the five ways in, Add a key and Make a new key among them, and its pair's tile is headed Wallets and lists the wallets held alone, with the four neutral ways in (no Make a new key) at its foot.
+/// Regression: The keys' ways in left off Wallets start, or the tile's ways listed among the wallets where they scroll away with them.
+/// Owner: app
+#[test]
+fn wallets_start_offers_five_ways_and_its_tile_keeps_four_at_its_foot() {
+    use faraday_templates::menu_page::Body;
+    let view = demo_with(&[]);
+    let built = crate::Ways {
+        create: true,
+        restore: true,
+        spend_backup: true,
+        add_key: true,
+        new_key: true,
+    };
+    let presses = |body: &Body<'_, Press>| -> Vec<Press> {
+        let Body::Tiles(faces) = body else {
+            panic!("tiles");
+        };
+        faces
+            .iter()
+            .filter_map(|f| match &f.offered {
+                faraday_organisms::Offered::Yes(p) => Some(p.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    let (held, state, id, _) = pass_check();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    faraday_app_test::with_show(|show| {
+        let model = crate::page(&state, crate::Page::WalletsStart, built, &cx.view, show);
+        let ways = model.page.sections().last().expect("the ways");
+        assert!(
+            presses(&ways.body)
+                == vec![
+                    Press::Make,
+                    Press::Restore,
+                    Press::SpendBackup,
+                    Press::AddKey,
+                    Press::NewKey
+                ]
+        );
+        let tile = model.page.tile().expect("the pair's tile");
+        assert_eq!(tile.sections.len(), 1);
+        assert_eq!(
+            tile.sections[0]
+                .label
+                .as_ref()
+                .map(|l| l.as_str().to_owned()),
+            Some(show.strings().start_wallets.to_owned())
+        );
+        assert!(presses(&tile.sections[0].body) == vec![Press::Open(id)]);
+        let foot = tile.foot.as_ref().expect("the ways at the tile's foot");
+        assert!(
+            presses(&foot.body)
+                == vec![
+                    Press::Make,
+                    Press::Restore,
+                    Press::SpendBackup,
+                    Press::AddKey
+                ]
+        );
+    });
 }
 
 /// Invariant: A wallet's row on Wallets start is offered and opens its card: the press shows that wallet on the Wallets page, which draws its card (its name and, for each key not checked, a node a person can tick; a press that does nothing yet (Rename, Scan a key, Name its holder) is drawn dimmed.

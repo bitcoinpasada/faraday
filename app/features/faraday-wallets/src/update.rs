@@ -209,6 +209,8 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::Press(Press::Make) => return Effects::none().out(Out::CreateWallet),
         Msg::Press(Press::Restore) => return Effects::none().out(Out::RestoreWallet),
         Msg::Press(Press::SpendBackup) => return Effects::none().out(Out::SpendBackup),
+        Msg::Press(Press::AddKey) => return Effects::none().out(Out::AddKey),
+        Msg::Press(Press::NewKey) => return Effects::none().out(Out::NewKey),
         Msg::Key(key) if state.chart().is_some() => return chart_key(state, key, cx),
         Msg::Key(Key::Char(c)) => state.rename_type(c),
         Msg::Key(Key::Backspace) => state.rename_backspace(),
@@ -351,6 +353,8 @@ impl Feature for Wallets {
                 Press::Make
                 | Press::Restore
                 | Press::SpendBackup
+                | Press::AddKey
+                | Press::NewKey
                 | Press::ScanKey
                 | Press::Session(_),
             )

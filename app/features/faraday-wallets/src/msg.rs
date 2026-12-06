@@ -66,6 +66,10 @@ pub enum Out {
     RestoreWallet,
     /// Spend from a backup.
     SpendBackup,
+    /// Add a key: the keys area's way in.
+    AddKey,
+    /// Make a new key: the keys area's way in.
+    NewKey,
 }
 
 /// What a press on this feature's page sends.
@@ -84,6 +88,10 @@ pub enum Press {
     Restore,
     /// Spend from a backup.
     SpendBackup,
+    /// Add a key.
+    AddKey,
+    /// Make a new key.
+    NewKey,
     /// The person's tick of key `key` of a wallet's keys, as compared with its own device. The
     /// wallet is named by its id and the key by its place in that wallet's own keys.
     Tick {

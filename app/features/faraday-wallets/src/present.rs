@@ -5,7 +5,7 @@ use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::{Icon, Offered, Shown};
 use faraday_present::{Present, offer};
 use faraday_strings::Strings;
-use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, Section};
+use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, PairTile, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 use faraday_text::Text;
 
@@ -175,9 +175,16 @@ fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
     offer::<Press, Wallets>(state, &Msg::Press(press.clone()), press, view)
 }
 
-/// The ways in this feature opens. Add a key and Make a new key belong to the keys area.
-/// A way in whose child is not built is not drawn.
-fn ways<'s>(state: &State, built: Ways, view: &View<'s>, s: &'s Strings) -> Vec<Face<'s, Press>> {
+/// The ways in, in Home's order: Make a new wallet, Restore an existing wallet, Spend from a
+/// backup, Add a key and, where `new_key`, Make a new key (the four neutral ones without it, as
+/// the pair's tile has them). A way in whose child is not built is not drawn.
+fn ways<'s>(
+    state: &State,
+    built: Ways,
+    view: &View<'s>,
+    s: &'s Strings,
+    new_key: bool,
+) -> Vec<Face<'s, Press>> {
     let way = |icon: Icon, name: &'static str, line: &'static str, press: Press| Face {
         mark: Mark::Beside(icon.into()),
         name: Shown::plain(name),
@@ -211,6 +218,22 @@ fn ways<'s>(state: &State, built: Ways, view: &View<'s>, s: &'s Strings) -> Vec<
             Press::SpendBackup,
         ));
     }
+    if built.add_key {
+        ways.push(way(
+            Icon::Keys,
+            s.start_add_a_key,
+            s.start_keys_first_wallets,
+            Press::AddKey,
+        ));
+    }
+    if built.new_key && new_key {
+        ways.push(way(
+            Icon::Keys,
+            s.catalog_make_a_new_key,
+            s.catalog_make_key_start_line,
+            Press::NewKey,
+        ));
+    }
     ways
 }
 
@@ -228,9 +251,11 @@ impl Present for Wallets {
     }
 }
 
-/// The model of one of the two pages: Wallets start lists the wallets and the ways in; Wallets
-/// shows the card and chart of the wallet chosen (the first held when none was), and the same as
-/// Wallets start where none is held.
+/// The model of one of the two pages: Wallets start lists the wallets and the five ways in;
+/// Wallets shows the card and chart of the wallet chosen (the first held when none was), and the
+/// same as Wallets start where none is held. On the wide layout Wallets start's tile is headed
+/// Wallets and lists the wallets alone, the four neutral ways in at its foot
+/// (`docs/MENU-PAGE.md` §8).
 pub fn page<'s>(
     state: &'s State,
     page: crate::Page,
@@ -246,13 +271,20 @@ pub fn page<'s>(
             .shown()
             .and_then(|id| held_wallets.iter().find(|w| w.id == id))
             .or_else(|| held_wallets.first());
-        match (page, chosen) {
-            (crate::Page::Wallets, Some(w)) => sections.push(Section {
-                label: None,
-                body: Body::Block(crate::card::content(state, view, show, w)),
-            }),
+        let tile = match (page, chosen) {
+            (crate::Page::Wallets, Some(w)) => {
+                sections.push(Section {
+                    label: None,
+                    body: Body::Block(crate::card::content(state, view, show, w)),
+                });
+                None
+            }
             (crate::Page::Wallets | crate::Page::WalletsStart, _) => {
                 let held = wallets(state, view, s);
+                let listed = (!held.is_empty()).then(|| Section {
+                    label: Some(Shown::plain(s.start_wallets)),
+                    body: Body::Tiles(wallets(state, view, s)),
+                });
                 if !held.is_empty() {
                     sections.push(Section {
                         label: Some(Shown::plain(s.start_your_wallets)),
@@ -261,12 +293,22 @@ pub fn page<'s>(
                 }
                 sections.push(Section {
                     label: None,
-                    body: Body::Tiles(ways(state, built, view, s)),
+                    body: Body::Tiles(ways(state, built, view, s, true)),
                 });
+                Some(PairTile {
+                    sections: listed.into_iter().collect(),
+                    foot: Some(Section {
+                        label: None,
+                        body: Body::Tiles(ways(state, built, view, s, false)),
+                    }),
+                })
             }
-        }
-        Model {
-            page: MenuPageModel::new(SCROLL, usize::MAX, sections, panes()).with_search(None),
-        }
+        };
+        let page = MenuPageModel::new(SCROLL, usize::MAX, sections, panes()).with_search(None);
+        let page = match tile {
+            Some(tile) => page.with_tile(tile),
+            None => page,
+        };
+        Model { page }
     }
 }

@@ -82,6 +82,13 @@ counts.
 - **A typed search's results** (`results: Option<Results>`), filled in by
   the frame (`fill_find`): sections in the place of the page's own, in the
   page's own panes (§4).
+- **Its pair's tile** where it lists other than the one column
+  (`with_tile`, a `PairTile`): the tile's sections, drawn on the wide
+  layout in place of the page's, and its foot, which stands at the foot of
+  the list where the tile holds it and is pinned at the tile's foot, under
+  a divider, where the tile scrolls (the pane container's `Parts::foot`,
+  which then draws the tile's surface round both). A typed search's
+  results take the tile's place, foot and all. Wallets start's tile (§8).
 
 A page draws nothing of the page's frame itself: not its width, its inset,
 its centring, the bar's place, a column count or a gap. 08 §3.2 makes this a
@@ -359,7 +366,10 @@ template's), what the page puts above the search row, the row full width
   pair's place, headed "Wallets", its wallets with a chevron each and the
   four neutral ways in under them in Home's order (Make a new wallet,
   Restore an existing wallet, Spend from a backup, Add a key: at the list's
-  foot where the list fits, pinned at the tile's foot where it scrolls). A
+  foot where the list fits, pinned at the tile's foot where it scrolls; the
+  tile's foot, `PairTile::foot`). With no wallet held the tile has no
+  heading and holds the ways alone. On the one-column layouts the wallets
+  come first, as on `main`, then the five ways. A
   press on a wallet opens its page in the tile's place, Back returning the
   tile.
 - **Vaults** (`faraday-vault-list`): on the wide layout the pair, never

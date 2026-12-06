@@ -29,7 +29,9 @@ A page or a flow gives one `Panes` in its model, filled by its `present`; a menu
 `Panes` is a field of the page's model (`MenuPageModel::panes`, `Results::panes`), declared in
 the page's `present` beside its code; it holds no model (the frame fills the session pane) and no coordinate (spec 04 V9). What a page gives besides its panes is `Parts`, never a field of
 `Panes` (spec 04 §12.4): its own left pane (`own`, drawn at `(x, y, w)`), an open row's details,
-Guide's pane, the anchor whose `Laid::Placed` it wants (`on_placed`), and the tile's scroll. A menu page gives them through its `MenuPageModel` (`with_own`, `with_details`,
+Guide's pane, the anchor whose `Laid::Placed` it wants (`on_placed`), the tile's scroll, and the
+tile's foot (`foot`: at the foot of the list where the tile holds it, pinned at the tile's foot
+under a divider where the tile scrolls, the surface drawn round both by the container). A menu page gives them through its `MenuPageModel` (`with_own`, `with_details`,
 `with_on_placed`, `tile_scroll`), built only through `new` and `with_*`; the menu-page template passes
 them on. The session pane's glide is the container's own: it keys its anchor and times the move.
 

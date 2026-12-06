@@ -1,6 +1,7 @@
 use faraday_kernel::vaults::PlanRefusal;
 use faraday_kernel::{
-    Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, View, route,
+    Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, Tool, View,
+    route,
 };
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
@@ -520,6 +521,10 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         W::RestoreWallet if built::RESTORE => Route::Up(Out::Open(Page::Restore)),
         W::SpendBackup if built::SPEND_BACKUP => Route::Up(Out::Open(Page::SpendBackup)),
         W::CreateWallet | W::RestoreWallet | W::SpendBackup => Route::Drop,
+        // The keys area's ways in: the parent opens them.
+        W::AddKey if Tool::AddKey.wired() => Route::Up(Out::Go(Tool::AddKey)),
+        W::NewKey if Tool::NewKey.wired() => Route::Up(Out::Go(Tool::NewKey)),
+        W::AddKey | W::NewKey => Route::Drop,
     }
 }
 

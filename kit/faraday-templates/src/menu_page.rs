@@ -94,6 +94,17 @@ pub struct Section<'s, A> {
     pub body: Body<'s, A>,
 }
 
+/// What the tile of a pair lists where it differs from the one-column page: its own sections
+/// and its foot, which stands at the foot of the list where the tile holds it and pinned at the
+/// tile's foot where the tile scrolls (Wallets start: its wallets under "Wallets" and the four
+/// neutral ways in, `docs/MENU-PAGE.md` §8).
+pub struct PairTile<'s, A> {
+    /// The tile's sections, in place of the page's on the wide layout.
+    pub sections: Vec<Section<'s, A>>,
+    /// The tile's foot.
+    pub foot: Option<Section<'s, A>>,
+}
+
 /// The model: what a menu page declares of itself.
 pub struct MenuPageModel<'s, A: Pressed> {
     /// The page's scroll, keyed in the motion store.
@@ -128,6 +139,8 @@ pub struct MenuPageModel<'s, A: Pressed> {
     /// The page's own left pane where its [`Panes`] say `Left::Own`: drawn at `(x, y, w)`,
     /// returns its height.
     own: Option<OwnFn<'s, A>>,
+    /// What the pair's tile lists in place of the sections, with its foot.
+    tile: Option<PairTile<'s, A>>,
 }
 
 impl<'s, A: Pressed> MenuPageModel<'s, A> {
@@ -155,12 +168,18 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
             details: None,
             on_placed: None,
             own: None,
+            tile: None,
         }
     }
 
     /// The sections the page declares, as given.
     pub fn sections(&self) -> &[Section<'s, A>] {
         &self.sections
+    }
+
+    /// What the pair's tile lists in place of the sections, as given.
+    pub fn tile(&self) -> Option<&PairTile<'s, A>> {
+        self.tile.as_ref()
     }
 
     /// The search row the small panel's page draws (none: the page has no search).
@@ -250,6 +269,12 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
     /// they stand in the tile's place, beside This session or under it.
     pub fn fill_details<P>(&mut self, details: RowDetailsModel<'s, P>, lift: impl Fn(P) -> A) {
         self.details = Some(details.map(lift));
+    }
+
+    /// What the pair's tile lists on the wide layout in place of the sections, and its foot.
+    pub fn with_tile(mut self, tile: PairTile<'s, A>) -> Self {
+        self.tile = Some(tile);
+        self
     }
 
     /// The page's own left pane where its [`Panes`] say `Left::Own`.
@@ -905,6 +930,12 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
         .unwrap_or(&m.panes);
     let panes = (!compact).then_some(panes);
     let all: &[Section<'_, A>] = m.results.as_ref().map_or(&m.sections, |r| &r.sections);
+    // The pair's tile lists its own sections and foot where the page gives them, a search's
+    // results aside.
+    let (tile_all, foot) = match (&m.results, &m.tile) {
+        (None, Some(t)) => (&t.sections[..], t.foot.as_ref()),
+        _ => (all, None),
+    };
     let above_h = match (&m.above, panes) {
         (Some(a), None) => content::height(a, ui, width),
         _ => 0.0,
@@ -937,13 +968,23 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
     }
     y += match panes {
         Some(panes) => {
+            // With a foot the container draws the surface round both, and the foot pads below.
+            let under = if foot.is_some() { PAD } else { 2.0 * PAD };
             let tile = |ui: &mut Ui<'_, A>, (tx, ty, tw): (f32, f32, f32)| {
                 let inner = |ui: &mut Ui<'_, A>, x: f32, y: f32| {
-                    sections(m, all, ui, (x + PAD, y + PAD), tw - 2.0 * PAD, None) + 2.0 * PAD
+                    sections(m, tile_all, ui, (x + PAD, y + PAD), tw - 2.0 * PAD, None) + under
                 };
-                let th = ui.measured(|ui| inner(ui, 0.0, 0.0));
-                tile_surface(ui, (tx, ty, tw, th));
+                if foot.is_none() {
+                    let th = ui.measured(|ui| inner(ui, 0.0, 0.0));
+                    tile_surface(ui, (tx, ty, tw, th));
+                }
                 inner(ui, tx, ty)
+            };
+            let foot_of = |ui: &mut Ui<'_, A>, (fx, fy, fw): (f32, f32, f32)| {
+                foot.map_or(0.0, |f| {
+                    let one = core::slice::from_ref(f);
+                    sections(m, one, ui, (fx + PAD, fy + PAD), fw - 2.0 * PAD, None) + 2.0 * PAD
+                })
             };
             let mut own =
                 |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| m.own.map_or(0.0, |f| f(ui, at));
@@ -954,6 +995,7 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
                 on_placed: m.on_placed,
                 scroll: Some(panes.tile_scroll),
                 session: m.session.as_ref(),
+                foot: foot.map(|_| &foot_of as crate::panes::FootPane<'_, A>),
             };
             crate::panes::draw_with(panes, ui, (0.0, cw), y, parts, tile)
         }

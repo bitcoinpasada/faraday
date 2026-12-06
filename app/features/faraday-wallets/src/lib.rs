@@ -38,6 +38,10 @@ pub struct Ways {
     pub restore: bool,
     /// Whether Spend from a backup is built.
     pub spend_backup: bool,
+    /// Whether Add a key is built.
+    pub add_key: bool,
+    /// Whether Make a new key is built.
+    pub new_key: bool,
 }
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.

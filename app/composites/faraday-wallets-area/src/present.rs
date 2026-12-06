@@ -1,5 +1,5 @@
 use faraday_kernel::vaults::PlanRefusal;
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Line, Refused, Show, Tool, View, Worded};
 use faraday_port::values::Anchor;
 use faraday_present::Present;
 use faraday_strings::EN;
@@ -40,6 +40,8 @@ fn ways() -> faraday_wallets::Ways {
         create: built::CREATE,
         restore: built::RESTORE,
         spend_backup: built::SPEND_BACKUP,
+        add_key: Tool::AddKey.wired(),
+        new_key: Tool::NewKey.wired(),
     }
 }
 
