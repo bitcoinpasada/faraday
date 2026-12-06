@@ -4081,87 +4081,152 @@ fn selected_at_first_start(press: &Press) -> bool {
     }
 }
 
-/// Invariant: Every tile, button and way the Home, Tools, Check, Wallets start and Settings pages draw, and every control of the sheet or menu one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the small panel and at a laptop window.
+fn walk_menu_page(size: (u16, u16, u16), place: Option<faraday_home::Place>) {
+    let (mut run, here) = run_at_place(size.0, size.1, size.2, place);
+    let page = run.page();
+    let presses = drawn_presses(&mut run);
+    assert!(!presses.is_empty(), "{size:?} {place:?}: nothing drawn");
+    for press in presses {
+        // The navigation entry of the page already open has nowhere to go.
+        if press == here {
+            continue;
+        }
+        // A choice changes the settings the run keeps, so each one starts from a fresh run
+        // at the first-start values, which is what `selected_at_first_start` reads.
+        let choice = is_choice(&press);
+        if choice {
+            run = run_at_place(size.0, size.1, size.2, place).0;
+        }
+        back_on(&mut run, size, place, page);
+        reach_again(&mut run, size, place, &press);
+        run.rest();
+        let before = seen_of(&run);
+        let parked_before = parked_picture(&mut run);
+        run.touch(&press);
+        run.rest();
+        let after = seen_of(&run);
+        let parked_after = parked_picture(&mut run);
+        // Exempt: an option already selected (nothing to change); the self-test run again
+        // (it shows the result it showed); the one search's field (it takes the typing and
+        // shows only its caret). Every other press changes what is seen or, for a choice,
+        // the pixels with the pointer parked where nothing is hit (the hover tint is gone).
+        let exempt = selected_at_first_start(&press)
+            || matches!(press, Press::Settings(faraday_settings::Press::SelfTest))
+            || is_search_focus(&press);
+        let changed = before != after || (choice && parked_before != parked_after);
+        assert!(
+            changed || exempt,
+            "{size:?} {place:?}: pressing {} changed nothing",
+            press.kind()
+        );
+        // A press that opened a sheet or a menu: each of its controls does something too.
+        if after.layer == before.layer && after.sheets == before.sheets {
+            continue;
+        }
+        for inside in after.hits.iter().filter(|p| **p != press) {
+            if choice {
+                run = run_at_place(size.0, size.1, size.2, place).0;
+            }
+            back_on(&mut run, size, place, page);
+            reach_again(&mut run, size, place, &press);
+            run.touch(&press);
+            run.rest();
+            let open = seen_of(&run);
+            assert!(
+                open.hits.contains(inside),
+                "{size:?} {place:?}: what {} opened is not drawn again",
+                press.kind()
+            );
+            run.touch(inside);
+            run.rest();
+            assert!(
+                open != seen_of(&run),
+                "{size:?} {place:?}: pressing {} in what {} opened changed nothing",
+                inside.kind(),
+                press.kind()
+            );
+        }
+    }
+}
+
+/// Invariant: Every tile, button and way the Home page draws, and every control of the sheet or menu one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the small panel.
 /// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
 /// Owner: app
 #[test]
-fn every_drawn_press_of_the_menu_pages_does_something() {
-    use faraday_home::Place;
-    for size in [(480, 640, 286), (1366, 768, 96)] {
-        for place in [
-            None,
-            Some(Place::Tools),
-            Some(Place::Check),
-            Some(Place::Wallets),
-            Some(Place::Settings),
-        ] {
-            let (mut run, here) = run_at_place(size.0, size.1, size.2, place);
-            let page = run.page();
-            let presses = drawn_presses(&mut run);
-            assert!(!presses.is_empty(), "{size:?} {place:?}: nothing drawn");
-            for press in presses {
-                // The navigation entry of the page already open has nowhere to go.
-                if press == here {
-                    continue;
-                }
-                // A choice changes the settings the run keeps, so each one starts from a fresh run
-                // at the first-start values, which is what `selected_at_first_start` reads.
-                let choice = is_choice(&press);
-                if choice {
-                    run = run_at_place(size.0, size.1, size.2, place).0;
-                }
-                back_on(&mut run, size, place, page);
-                reach_again(&mut run, size, place, &press);
-                run.rest();
-                let before = seen_of(&run);
-                let parked_before = parked_picture(&mut run);
-                run.touch(&press);
-                run.rest();
-                let after = seen_of(&run);
-                let parked_after = parked_picture(&mut run);
-                // Exempt: an option already selected (nothing to change); the self-test run again
-                // (it shows the result it showed); the one search's field (it takes the typing and
-                // shows only its caret). Every other press changes what is seen or, for a choice,
-                // the pixels with the pointer parked where nothing is hit (the hover tint is gone).
-                let exempt = selected_at_first_start(&press)
-                    || matches!(press, Press::Settings(faraday_settings::Press::SelfTest))
-                    || is_search_focus(&press);
-                let changed = before != after || (choice && parked_before != parked_after);
-                assert!(
-                    changed || exempt,
-                    "{size:?} {place:?}: pressing {} changed nothing",
-                    press.kind()
-                );
-                // A press that opened a sheet or a menu: each of its controls does something too.
-                if after.layer == before.layer && after.sheets == before.sheets {
-                    continue;
-                }
-                for inside in after.hits.iter().filter(|p| **p != press) {
-                    if choice {
-                        run = run_at_place(size.0, size.1, size.2, place).0;
-                    }
-                    back_on(&mut run, size, place, page);
-                    reach_again(&mut run, size, place, &press);
-                    run.touch(&press);
-                    run.rest();
-                    let open = seen_of(&run);
-                    assert!(
-                        open.hits.contains(inside),
-                        "{size:?} {place:?}: what {} opened is not drawn again",
-                        press.kind()
-                    );
-                    run.touch(inside);
-                    run.rest();
-                    assert!(
-                        open != seen_of(&run),
-                        "{size:?} {place:?}: pressing {} in what {} opened changed nothing",
-                        inside.kind(),
-                        press.kind()
-                    );
-                }
-            }
-        }
-    }
+fn menu_page_presses_do_something_small_home() {
+    walk_menu_page((480, 640, 286), None);
+}
+
+/// Invariant: Every tile, button and way the Tools page draws, and every control of the sheet or menu one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the small panel.
+/// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
+/// Owner: app
+#[test]
+fn menu_page_presses_do_something_small_tools() {
+    walk_menu_page((480, 640, 286), Some(faraday_home::Place::Tools));
+}
+
+/// Invariant: Every tile, button and way the Check page draws, and every control of the sheet or menu one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the small panel.
+/// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
+/// Owner: app
+#[test]
+fn menu_page_presses_do_something_small_check() {
+    walk_menu_page((480, 640, 286), Some(faraday_home::Place::Check));
+}
+
+/// Invariant: Every tile, button and way the Wallets start page draws, and every control of the sheet or menu one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the small panel.
+/// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
+/// Owner: app
+#[test]
+fn menu_page_presses_do_something_small_wallets() {
+    walk_menu_page((480, 640, 286), Some(faraday_home::Place::Wallets));
+}
+
+/// Invariant: Every tile, button and way the Settings page draws, and every control of the sheet or menu one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the small panel.
+/// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
+/// Owner: app
+#[test]
+fn menu_page_presses_do_something_small_settings() {
+    walk_menu_page((480, 640, 286), Some(faraday_home::Place::Settings));
+}
+
+/// Invariant: Every tile, button and way the Home page draws, and every control of the sheet or menu one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the laptop window.
+/// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
+/// Owner: app
+#[test]
+fn menu_page_presses_do_something_wide_home() {
+    walk_menu_page((1366, 768, 96), None);
+}
+
+/// Invariant: Every tile, button and way the Tools page draws, and every control of the sheet or menu one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the laptop window.
+/// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
+/// Owner: app
+#[test]
+fn menu_page_presses_do_something_wide_tools() {
+    walk_menu_page((1366, 768, 96), Some(faraday_home::Place::Tools));
+}
+
+/// Invariant: Every tile, button and way the Check page draws, and every control of the sheet or menu one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the laptop window.
+/// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
+/// Owner: app
+#[test]
+fn menu_page_presses_do_something_wide_check() {
+    walk_menu_page((1366, 768, 96), Some(faraday_home::Place::Check));
+}
+
+/// Invariant: Every tile, button and way the Wallets start page draws, and every control of the sheet or menu one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the laptop window.
+/// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
+/// Owner: app
+#[test]
+fn menu_page_presses_do_something_wide_wallets() {
+    walk_menu_page((1366, 768, 96), Some(faraday_home::Place::Wallets));
+}
+
+/// Invariant: Every tile, button and way the Settings page draws, and every control of the sheet or menu one of them opens, changes what a person sees when pressed (a page, a sheet or menu, a step or a drawn value), at the laptop window.
+/// Regression: A tile whose feature was not built was drawn and its press did nothing (Sign a transaction, Spend from a backup, Check a backup's SeedQR), and a walk that compared pixels passed it, since the hover tint changes them.
+/// Owner: app
+#[test]
+fn menu_page_presses_do_something_wide_settings() {
+    walk_menu_page((1366, 768, 96), Some(faraday_home::Place::Settings));
 }
 
 /// Whether a press is the one search's field pressed, wherever it is drawn: the bar, or a page's row
