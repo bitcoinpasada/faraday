@@ -9,16 +9,12 @@ use crate::visible::visible;
 /// The field, as its owner's `present` reads it.
 pub struct Read<'s> {
     state: &'s State,
-    now_ms: u64,
 }
 
 impl State {
-    /// The view at `now_ms`.
-    pub fn read(&self, now_ms: u64) -> Read<'_> {
-        Read {
-            state: self,
-            now_ms,
-        }
+    /// The view. The caret's blink is the runtime's alone, so the view takes no time.
+    pub fn read(&self, _now_ms: u64) -> Read<'_> {
+        Read { state: self }
     }
 }
 
@@ -63,10 +59,5 @@ impl<'s> Read<'s> {
     /// The caret and the selection.
     pub fn edit(&self) -> Edit {
         self.state.edit
-    }
-
-    /// The caret shows now; `steady` for a frame that must not blink (a render).
-    pub fn caret_on(&self, steady: bool) -> bool {
-        self.state.caret_on(self.now_ms, steady)
     }
 }

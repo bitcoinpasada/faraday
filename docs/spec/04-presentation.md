@@ -1390,7 +1390,11 @@ its caret (the text-field part) also names the press that places it (`KeyFn::pla
 with the place between the two characters nearest where it landed, worked out from the last
 frame (`FrameOut::place_at`), never while drawing. A second press on the same field within
 450 ms of one that placed its caret is a double press (`Place::double`), and a third starts
-again.
+again. A drag that goes down on such a field places the caret where it began, sends the field's
+own press first, and then hands the field each place it is dragged to as `Place::drag`
+(`FrameOut::drag_at`), so the selection runs from where the drag began; a drag on any other
+control pans. The caret's blink is the runtime's alone (`Ui::caret_on`); a field's owner keeps
+none.
 
 The field typing goes to is in the top layer alone: a sheet, a dialog or the idle warning clears
 the fields under it with its hits (`Ui::clear_hits`), so a covered field takes no key, and the
