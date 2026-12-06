@@ -16,8 +16,8 @@ pub enum Asker {
     Seeds,
     /// The core import feature.
     CoreImport,
-    /// The addresses feature.
-    Addresses,
+    /// The Check an address flow, which asks for a scan.
+    Check,
     /// The silent payments feature.
     Silent,
     /// The backup feature.

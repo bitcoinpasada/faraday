@@ -288,7 +288,7 @@ scanner's frame in the pair's pane in place of Your choices (the session pane or
 the pane, 04 §12.4), the card holding the title and **Cancel**; it is Explore's pair at the same
 place. The scan is the scanner sheet's own state, so a code read, Cancel, Escape, Back, Lock and any
 press that leaves the page end it as the sheet does. A read card shows in the sheet. *Not built on
-next:* Check an address is a page of `faraday-addresses`, not a pair.
+next:* the scanner in the pane; Check an address's Scan opens the scanner sheet.
 
 ## 5. The two full-width steps
 
@@ -402,7 +402,7 @@ its crate, not on the step-flow template.
 | Decode a Lightning invoice, on a window that is not compact | `faraday-lightning` (`InvoiceFlow`) | Input, Result | none | none |
 | Decode a transaction | `faraday-decode` (`DecodeFlow`) | Transaction (the held files as rows, Scan, Open Files with none held, and Type it, its field in the card), Result | none | none; on the pair the held files are not yet the pick at the left |
 | Check a signed message, on a window wide enough for the pair | `faraday-messages` (`CheckFlow`) | Message (the pick at the left, then Result in the card) | none | none |
-| Check an address, on a window that is not compact, but not while its scanner stands in the pane | a page of `faraday-addresses` | Address (on the pair, the pick at the left; the field in the card), then Result in the card | none | none |
+| Check an address, on a window that is not compact, but not while its scanner stands in the pane | `faraday-addresses` (`Check`) | Address (on the pair, the pick at the left; the field in the card), then Result in the card | none | none; on the pair Scan, Paste and the held files are not yet the pick at the left, but buttons and rows in the Address card |
 | Nonce check, on a window wide enough for the pair | not ported (`faraday-decode`'s Open line) | Nonce check (the file and one row per input at the left, the check in the card; with nothing to check, the ways in at the left) | none | none |
 | Units (Tools), on a window that is not compact | `faraday-calculators` | one card (its title alone, no step count) | none | none; the pane lists no rows and its foot holds the Add an amount button |
 

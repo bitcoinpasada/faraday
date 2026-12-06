@@ -17,6 +17,7 @@ impl Worded for Refusal {
             Refusal::PublicFiles(r) => r.words(show),
             Refusal::CoreImport(r) => r.words(show),
             Refusal::Addresses(r) => r.words(show),
+            Refusal::Check(r) => r.words(show),
             Refusal::Silent(r) => r.words(show),
             Refusal::Backup(r) => r.words(show),
             Refusal::BackupFlow(r) => r.words(show),
@@ -79,11 +80,9 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
         } else {
             faraday_addresses::ExploreModel { items: Vec::new() }
         }),
-        Page::CheckAddress => Body::CheckAddress(faraday_addresses::Addresses::present(
-            &state.addresses,
-            view,
-            show,
-        )),
+        Page::CheckAddress => {
+            Body::CheckAddress(faraday_addresses::Check::present(&state.check, view, show))
+        }
         Page::Silent => Body::Silent(faraday_silent::Silent::present(&state.silent, view, show)),
         Page::Backup => Body::Backup(faraday_backup::BackUp::present(&state.backup, view, show)),
         Page::BackupFlow => Body::BackupFlow(faraday_backup_flow::BackupFlow::present(

@@ -19,8 +19,10 @@ pub enum Msg {
     PublicFiles(faraday_public_files::Msg),
     /// A message for the core import feature.
     CoreImport(faraday_core_import::Msg),
-    /// A message for the addresses feature.
+    /// A message for Explore, the addresses feature.
     Addresses(faraday_addresses::Msg),
+    /// A message for the Check an address flow.
+    Check(faraday_addresses::CheckMsg),
     /// A message for the silent payments feature.
     Silent(faraday_silent::Msg),
     /// A message for the backup feature.
@@ -61,7 +63,9 @@ impl Msg {
     /// A text file of the Inbox is chosen on Check an address, to be read for its addresses.
     #[must_use]
     pub fn check_address_file(id: faraday_kernel::FileId) -> Msg {
-        Msg::Addresses(faraday_addresses::Press::File(id).into())
+        Msg::Check(faraday_kernel::FlowMsg::Own(
+            faraday_addresses::CheckPress::File(id).into(),
+        ))
     }
 
     /// A wallet is opened: its page shows (Check a signed message found its address in it).
@@ -91,6 +95,7 @@ impl From<Press> for Msg {
             Press::PublicFiles(p) => match p {},
             Press::CoreImport(p) => Msg::CoreImport(p.into()),
             Press::Addresses(p) => Msg::Addresses(p.into()),
+            Press::Check(p) => Msg::Check(p.into()),
             Press::Silent(p) => Msg::Silent(p.into()),
             Press::Backup(p) => Msg::Backup(p.into()),
             Press::BackupFlow(p) => Msg::BackupFlow(p.into()),
@@ -134,8 +139,10 @@ pub enum Press {
     PublicFiles(faraday_public_files::Press),
     /// A press in the core import feature.
     CoreImport(FlowPress<faraday_core_import::Step, faraday_core_import::Press>),
-    /// A press in the addresses feature.
+    /// A press in Explore, the addresses feature.
     Addresses(faraday_addresses::Press),
+    /// A press in the Check an address flow.
+    Check(FlowPress<faraday_addresses::CheckStep, faraday_addresses::CheckPress>),
     /// A press in the silent payments feature.
     Silent(FlowPress<faraday_silent::Step, faraday_silent::Press>),
     /// A press in the backup feature.

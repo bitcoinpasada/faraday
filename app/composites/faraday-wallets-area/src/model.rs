@@ -16,7 +16,7 @@ pub enum Body<'s> {
     /// The Explore page.
     Explore(faraday_addresses::ExploreModel<'s>),
     /// The Check an address page.
-    CheckAddress(faraday_addresses::Model<'s>),
+    CheckAddress(faraday_addresses::CheckModel<'s>),
     /// The silent payments page.
     Silent(faraday_silent::Model<'s>),
     /// The backup page.

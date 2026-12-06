@@ -22,9 +22,6 @@ pub(crate) mod built {
     pub(crate) const CHECK_ADDRESS: bool = true;
     /// Explore: its page, its search, its eyes and the wallet it makes.
     pub(crate) const EXPLORE: bool = true;
-    /// The addresses feature as a whole: told what happens to the session and the lock while either
-    /// of its pages is built.
-    pub(crate) const ADDRESSES: bool = CHECK_ADDRESS || EXPLORE;
     pub(crate) const SILENT: bool = true;
     pub(crate) const BACKUP: bool = true;
     pub(crate) const BACKUP_FLOW: bool = true;
@@ -49,6 +46,8 @@ pub struct State {
     pub(crate) core_import: faraday_core_import::State,
     #[lock(kept)]
     pub(crate) addresses: faraday_addresses::State,
+    #[lock(kept)]
+    pub(crate) check: faraday_addresses::CheckState,
     #[lock(kept)]
     pub(crate) silent: faraday_silent::State,
     #[lock(kept)]
@@ -79,6 +78,7 @@ impl State {
             public_files: <faraday_public_files::PublicFiles as Feature>::start(carried, cx).0,
             core_import: <faraday_core_import::CoreImport as Feature>::start(carried, cx).0,
             addresses: <faraday_addresses::Addresses as Feature>::start(carried, cx).0,
+            check: <faraday_addresses::Check as Feature>::start(carried, cx).0,
             silent: <faraday_silent::Silent as Feature>::start(carried, cx).0,
             backup: <faraday_backup::BackUp as Feature>::start(carried, cx).0,
             backup_flow,

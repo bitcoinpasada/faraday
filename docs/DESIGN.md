@@ -867,8 +867,8 @@ timestamp or a Lightning invoice.
 
 **Check an address** (the row 2 tool, also in Tools; Material 3 Text
 fields, Buttons, Menus and Cards, checked against those pages). It is
-a page of its own, under the top app bar
-titled **Check an address**, in the reading column. At its top an outlined
+a step flow of two cards (`docs/FLOW-CONTAINER.md`), **Check an address**
+and then **Result**, in the reading column. The first card holds an outlined
 text field labelled **Address** (the address keyboard of Explore's Find an
 address, `faraday/faraday-core/src/explore/addresses.rs`, `KeyboardKind`,
 under it on the small panel; a physical keyboard types into it as well),
@@ -886,8 +886,14 @@ does. Whichever way in, the text goes through the pasted-text classifier
 reaches: `address_note`'s search of the first 100 receive and change
 addresses of each loaded wallet and of each loaded key's standard
 accounts that no loaded wallet is, and on a miss **Look further** to each
-depth and **Stop** (`docs/QR.md` §2); what it finds is the result card
-under the row (The result, below). A
+depth and **Stop** (`docs/QR.md` §2); what it finds opens the Result card
+(The result, below), and Your choices names where the text came from
+(**Typed**, **Scanned** or the file's name), never the text, which may be
+a secret mistyped. Back from the Result is the first card with the text
+kept, and Continue there opens the same answer; typing changes the text and
+forgets the answer. Escape on a row's answer goes back to the list, and
+elsewhere leaves, as Back from the first card does. The Result ends with
+**Another** (the first card again, empty) and the flow's **Done**. A
 `bitcoin:` link typed, pasted or in a file is read to BIP 21 first, as a
 scanned one is (`core/faraday-codec/src/bip21.rs`), and its address is the
 one checked. With no wallet or key loaded the page reads **Load a key or
@@ -911,7 +917,7 @@ file"), nothing read.
 
 A file holding several addresses (one a line, or a list after other
 text) is read for its addresses: with one, it is checked as typed; with
-more than one, the page lists them in a Material list (two-line items:
+more than one, the Result card lists them in a Material list (two-line items:
 the whole address in groups of four, §4.5, on one line where it fits and wrapped only between groups where the room requires it, never cut, then "Savings · receive 12" or **Not
 found**), each checked against the first 100 on reading (a compute, `c:
 &Compute`, as a scan's search is), and a press on a row shows that
@@ -922,7 +928,7 @@ secret is not read as addresses: a descriptor is named "A wallet
 description, not an address" (it is not opened here), and a secret is refused as a paste is. There is no NFC.
 
 **The result** (Material 3 Cards and Lists, checked against those pages:
-an outlined card holding a list of facts). One card under the ways in
+an outlined card holding a list of facts). The Result card
 (§4.11, Card, `Ui::card`), in the reading column; on the small panel the
 panel's width less its margin, the page scrolling under the bar. The card
 holds a Result line (§4.11) and then Facts (§4.11, `kv`), one fact a row

@@ -1,15 +1,14 @@
-use faraday_kernel::session::{FileKind, WalletView};
-use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_present::Present;
+use faraday_kernel::session::WalletView;
+use faraday_kernel::{Line, Refused, Show, Worded};
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
 use crate::list::Outcome;
 use crate::look::{Found, Look, Script};
-use crate::model::{Card, Fact, List, ListRow, Words};
+use crate::model::{Card, Fact};
 use crate::read::Unread;
 use crate::ways::{self, Way};
-use crate::{Addresses, Model, Refusal, Said, Secret, State, Why};
+use crate::{Refusal, Said, Secret, Why};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
@@ -28,7 +27,7 @@ impl Worded for Said {
 }
 
 /// An address in groups of four, so a long one wraps.
-fn grouped(s: &str) -> Text {
+pub(crate) fn grouped(s: &str) -> Text {
     let mut out = Text::with_room(s.len() + s.len() / 4);
     for (i, c) in s.chars().enumerate() {
         if i > 0 && i % 4 == 0 {
@@ -231,7 +230,7 @@ fn key_line(s: &Strings, fp: &faraday_bip::keys::Fingerprint, path: &Text) -> Te
 }
 
 /// The card of a look: found where, or the miss with the longer looks offered.
-fn card(s: &Strings, look: &Look, wallets: &[WalletView]) -> Card {
+pub(crate) fn card(s: &Strings, look: &Look, wallets: &[WalletView]) -> Card {
     if let Some(f) = look.found() {
         return found_card(s, look, f, wallets);
     }
@@ -272,7 +271,7 @@ fn card(s: &Strings, look: &Look, wallets: &[WalletView]) -> Card {
 }
 
 /// A row's line: where it was found, that it was not, or why it is refused.
-fn row_line(s: &Strings, outcome: &Outcome) -> (Text, bool) {
+pub(crate) fn row_line(s: &Strings, outcome: &Outcome) -> (Text, bool) {
     match outcome {
         Outcome::Unread(u) => (unread_words(s, *u), false),
         Outcome::Checked(look) => (
@@ -283,86 +282,5 @@ fn row_line(s: &Strings, outcome: &Outcome) -> (Text, bool) {
             },
             true,
         ),
-    }
-}
-
-impl Present for Addresses {
-    type Model<'s> = Model<'s>;
-
-    fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
-        let s = show.strings();
-        let (typed, edit) = crate::drawn::drawn(state);
-        let shown = state.list().and_then(|l| l.shown);
-        let open_look = match shown {
-            Some(i) => state
-                .list()
-                .and_then(|l| l.rows.get(i))
-                .and_then(|r| match &r.outcome {
-                    Outcome::Checked(look) => Some(&**look),
-                    Outcome::Unread(_) => None,
-                }),
-            None => state.look(),
-        };
-        let nothing = state.field().is_empty() && state.list().is_none() && state.look().is_none();
-        let files = view
-            .session
-            .inbox()
-            .iter()
-            .filter(|f| f.kind == FileKind::Text)
-            .map(|f| (f.id, f.name.duplicate()))
-            .collect();
-        let list = match (state.list(), shown) {
-            (Some(l), None) => Some(List {
-                count: Text::fill(
-                    s.address_check_read_count,
-                    &[
-                        Text::num(l.rows.len() as u64).as_str(),
-                        Text::num(l.total as u64).as_str(),
-                    ],
-                ),
-                rows: l
-                    .rows
-                    .iter()
-                    .map(|r| {
-                        let (line, opens) = row_line(s, &r.outcome);
-                        ListRow {
-                            address: grouped(r.address.as_str()),
-                            line,
-                            opens,
-                        }
-                    })
-                    .collect(),
-            }),
-            _ => None,
-        };
-        Model {
-            words: Words {
-                title: s.address_check_title,
-                field: s.address_check_field,
-                no_address: s.address_check_no_address,
-                choose_file: s.address_check_choose_file,
-                from_file: s.address_check_file,
-                scan: s.address_check_scan,
-                paste: s.scan_paste,
-                load_first: s.address_check_load_first,
-                another: s.decode_another,
-                back: s.decode_back_back,
-                stop: s.read_look_stop,
-            },
-            typed,
-            edit,
-            error: state.refusal().map(|w| why_words(s, w)).or_else(|| {
-                state
-                    .make_why()
-                    .map(|w| crate::explore::present::make_words(s, w))
-            }),
-            files,
-            empty: nothing,
-            can_paste: view.facts.abilities.clipboard,
-            load_first: state.load_first(),
-            list,
-            card: open_look.map(|l| card(s, l, view.session.wallets())),
-            row_open: shown.is_some(),
-        }
     }
 }
