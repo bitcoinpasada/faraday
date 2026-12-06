@@ -8,11 +8,12 @@ use faraday_kernel::{
 use crate::cards::reveal;
 use crate::draft::Source;
 use crate::kept::{COSIGNER, Offered};
-use crate::kind::{BackupForm, NewKind};
+use crate::kind::{NewKind, backup_form};
 use crate::msg::{Out, Own, Press};
 use crate::refusal::Refusal;
 use crate::state::MakeWallet;
 use crate::steps::{Answer, Step};
+use faraday_forms::Form;
 
 /// The Lock sheet's line for a key made here and not yet kept, and Cancel's question.
 const ENTRIES: Loss = Loss::new("create.entries", |s| s.flow_loss_create_entries);
@@ -86,7 +87,7 @@ impl MakeWallet {
             Press::MoreKinds => self.on(Step::Kind),
             Press::Backup(i) => self
                 .on(Step::BackupForm)
-                .or_else(|| (multi || BackupForm::at(*i).is_none()).then_some(Refusal::NotOffered)),
+                .or_else(|| (multi || backup_form(*i).is_none()).then_some(Refusal::NotOffered)),
             Press::M(_) | Press::N(_) => self
                 .on(Step::Quorum)
                 .or_else(|| (!multi).then_some(Refusal::NotOffered)),
@@ -153,8 +154,8 @@ impl MakeWallet {
                 } else if !multi {
                     match self.draft.backup {
                         None => Some(Refusal::BackupFormUnanswered),
-                        Some(BackupForm::Codex32) => Some(Refusal::SharesElsewhere),
-                        Some(BackupForm::Words) => None,
+                        Some(Form::Words) => None,
+                        Some(_) => Some(Refusal::SharesElsewhere),
                     }
                 } else {
                     None
@@ -235,7 +236,7 @@ impl MakeWallet {
             }
             Press::MoreKinds => self.draft.more_kinds = true,
             Press::Backup(i) => {
-                if let Some(form) = BackupForm::at(i) {
+                if let Some(form) = backup_form(i) {
                     self.draft.choose_backup(form);
                     self.at = self.after(Step::BackupForm);
                 }

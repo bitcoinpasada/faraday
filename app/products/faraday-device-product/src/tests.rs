@@ -2095,7 +2095,7 @@ fn making_a_wallet_with_a_key() -> Run {
 
 /// `making_a_wallet_with_a_key` on a run that already holds a key.
 fn making_a_wallet_on(mut run: Run) -> Run {
-    use faraday_create::{BackupForm, NewKind, Press as C};
+    use faraday_create::{NewKind, Press as C};
     run.touch(&Press::App(AppPress::Open(Page::Device(
         faraday_device::Page::Home,
     ))));
@@ -2104,7 +2104,7 @@ fn making_a_wallet_on(mut run: Run) -> Run {
     ))));
     for press in [
         C::Kind(NewKind::NativeSegwit.index()),
-        C::Backup(BackupForm::Words.index()),
+        C::Backup(faraday_forms::Form::Words.code()),
     ] {
         run.rest();
         let press = create_press(press);
@@ -2133,14 +2133,14 @@ fn in_make_a_wallet(run: &mut Run) -> bool {
 /// Make a new wallet opened by Home's tile, with its kind and backup chosen and a key opened on
 /// the card for the first slot, a passphrase typed into the card's pair.
 fn a_key_on_the_card_with_a_passphrase_typed() -> Run {
-    use faraday_create::{BackupForm, NewKind, Press as C};
+    use faraday_create::{NewKind, Press as C};
     let mut run = Run::start();
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Make,
     ))));
     for press in [
         C::Kind(NewKind::NativeSegwit.index()),
-        C::Backup(BackupForm::Words.index()),
+        C::Backup(faraday_forms::Form::Words.code()),
         C::KeyOnCard(0),
     ] {
         run.rest();

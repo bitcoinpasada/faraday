@@ -16,11 +16,12 @@ use faraday_present::{FlowPress, ShowFlow};
 use faraday_testkit::test_seeds;
 use faraday_text::Text;
 
-use crate::kind::{BackupForm, NewKind, OLD_SHARES_CODE};
+use crate::kind::{NewKind, OLD_SHARES_CODE};
 use crate::msg::{Out, Own, Press};
 use crate::state::MakeWallet;
 use crate::steps::{Answer, Step};
 use crate::{CosignerRefusal, Refusal, from_kept_code, key_for_slot};
+use faraday_forms::Form;
 
 /// The session a test reads: seeds added as keys, and wallets given.
 struct Session {
@@ -242,7 +243,7 @@ fn a_kept_kinds_number_reads_back_as_the_same_kind() {
     assert_eq!(NewKind::from_code(11), None);
     assert_eq!(
         from_kept_code(OLD_SHARES_CODE),
-        Some((NewKind::NativeSegwit, Some(BackupForm::Codex32)))
+        Some((NewKind::NativeSegwit, Some(Form::Codex32)))
     );
 }
 
@@ -469,7 +470,7 @@ fn a_codex32_single_key_is_not_made_on_the_keys_card() {
     let c = cx(&tv, &s);
     let mut one = MakeWallet::new();
     let _ = press(&mut one, &c, Press::Kind(NewKind::NativeSegwit.index()));
-    let _ = press(&mut one, &c, Press::Backup(BackupForm::Codex32.index()));
+    let _ = press(&mut one, &c, Press::Backup(Form::Codex32.code()));
     assert_eq!(one.at, Step::Keys);
     assert!(matches!(
         refused(&one, &c, Press::KeyOnCard(0)),
@@ -477,8 +478,35 @@ fn a_codex32_single_key_is_not_made_on_the_keys_card() {
     ));
     let mut words = MakeWallet::new();
     let _ = press(&mut words, &c, Press::Kind(NewKind::NativeSegwit.index()));
-    let _ = press(&mut words, &c, Press::Backup(BackupForm::Words.index()));
+    let _ = press(&mut words, &c, Press::Backup(Form::Words.code()));
     assert!(refused(&words, &c, Press::KeyOnCard(0)).is_none());
+}
+
+/// Invariant: The Backup card offers the registry's forms made here that Create makes a key in, words and codex32, each pressed by its form's code; a press naming SLIP-39, a form not made here or no form is refused.
+/// Regression: The card's forms are a hand list that drifts from the registry, or a code the card does not offer is taken as a backup answer.
+/// Owner: app
+#[test]
+fn the_backup_card_offers_the_registrys_forms_made_here_and_refuses_others() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    assert_eq!(crate::backup_forms(), vec![Form::Words, Form::Codex32]);
+    let mut one = MakeWallet::new();
+    let _ = press(&mut one, &c, Press::Kind(NewKind::NativeSegwit.index()));
+    assert_eq!(one.at, Step::BackupForm);
+    for code in [
+        Form::Slip39.code(),
+        Form::Xprv.code(),
+        Form::HexSeed.code(),
+        0x7f,
+    ] {
+        assert!(matches!(
+            refused(&one, &c, Press::Backup(code)),
+            Some(Refusal::NotOffered)
+        ));
+    }
+    for form in crate::backup_forms() {
+        assert!(refused(&one, &c, Press::Backup(form.code())).is_none());
+    }
 }
 
 /// The Continue the flow container draws on the open step: its label and whether it is live,
@@ -630,7 +658,7 @@ fn the_steps_go_forward_and_back_in_the_kinds_order() {
         forward(&mut one, &c),
         Err(Refusal::BackupFormUnanswered)
     ));
-    let _ = press(&mut one, &c, Press::Backup(BackupForm::Words.index()));
+    let _ = press(&mut one, &c, Press::Backup(Form::Words.code()));
     assert_eq!(one.at, Step::Keys);
 }
 

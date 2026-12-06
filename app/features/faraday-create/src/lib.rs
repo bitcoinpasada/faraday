@@ -35,8 +35,8 @@ pub use draft::{Made, Paths, SharesSet, Source};
 pub use faraday_secrets::{read_key, read_keys};
 pub use keyfile::{CosignerRefusal, XPUB_MOST, at_kind, key_for_slot, key_of_wallet, typed_key};
 pub use kind::{
-    BackupForm, LEAST_KEYS, MOST_ACCOUNT, MOST_KEYS, NewKind, OLD_SHARES_CODE, account_of,
-    bip87_of, from_kept_code, quorum_of,
+    LEAST_KEYS, MOST_ACCOUNT, MOST_KEYS, NewKind, OLD_SHARES_CODE, account_of, backup_form,
+    backup_forms, bip87_of, from_kept_code, quorum_of,
 };
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};

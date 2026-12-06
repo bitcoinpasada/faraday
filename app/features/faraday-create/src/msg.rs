@@ -91,7 +91,7 @@ pub enum Press {
     Kind(u8),
     /// More kinds.
     MoreKinds,
-    /// A backup form's row, by its place in `BackupForm::ALL`: it moves on.
+    /// A backup form's row, by its form's registry code (`Form::code`): it moves on.
     Backup(u8),
     /// The quorum's m, stepped by the sign.
     M(i8),

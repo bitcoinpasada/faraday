@@ -7,7 +7,8 @@
 
 use faraday_kernel::{Public, WalletId};
 
-use crate::kind::{BackupForm, NewKind};
+use crate::kind::NewKind;
+use faraday_forms::Form;
 
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -38,7 +39,7 @@ pub enum Answer {
         n: usize,
     },
     /// The backup form chosen.
-    Backup(BackupForm),
+    Backup(Form),
     /// How many slots hold a key, how many there are and how many wait for a cosigner.
     Keys {
         /// How many slots hold a key.

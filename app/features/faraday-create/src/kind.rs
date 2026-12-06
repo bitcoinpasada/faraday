@@ -1,9 +1,10 @@
 //! The kinds a wallet can be made as, and what each fixes: its keys, its path, its descriptor
-//! (`main`'s `create.rs`, `NewKind` and `BackupForm`). No wording: a kind's name and line are
-//! `present`'s.
+//! (`main`'s `create.rs`, `NewKind` and `BackupForm`; a backup form is now the registry's
+//! `Form`). No wording: a kind's name and line are `present`'s.
 
 use faraday_bip::keys::{MultisigScriptType, Network, ScriptType};
 use faraday_bip::policy::{PolicyKey, Template, WalletPolicy, Wrapper};
+use faraday_forms::Form;
 use faraday_kernel::Public;
 use faraday_keys::Spec;
 use faraday_text::{Text, text};
@@ -43,42 +44,23 @@ pub enum NewKind {
     MuSig,
 }
 
-/// How a single key made for the wallet is backed up: the Backup card's answer (F240), which
-/// fixes what its slot's New key makes.
-#[derive(Public, Copy, PartialEq, Eq)]
-pub enum BackupForm {
-    /// BIP-39 words.
-    Words,
-    /// Codex32 shares, k of n.
-    Codex32,
+/// The forms a single key made for the wallet is backed up in: the Backup card's answer (F240),
+/// which fixes what its slot's New key makes. They are read from the key-form registry
+/// (`docs/KEY-FORMS.md` §3.4): the forms made here that Create makes a key in, so every form
+/// made here but SLIP-39 (`main`'s Backup card; codex32 where Make codex32 shares is, `main`'s
+/// `codex32::MAKE_OFFERED`, true), in the registry's order.
+#[must_use]
+pub fn backup_forms() -> Vec<Form> {
+    Form::ALL
+        .into_iter()
+        .filter(|f| f.made_here() && *f != Form::Slip39)
+        .collect()
 }
 
-impl BackupForm {
-    /// The forms, by their place in the Backup card's list.
-    pub const ALL: [BackupForm; 2] = [BackupForm::Words, BackupForm::Codex32];
-
-    /// The forms the Backup card offers: codex32 where Make codex32 shares is (`main`'s
-    /// `codex32::MAKE_OFFERED`, true).
-    #[must_use]
-    pub fn offered() -> Vec<BackupForm> {
-        BackupForm::ALL.to_vec()
-    }
-
-    /// The form at this place in [`BackupForm::ALL`], when it is one offered.
-    #[must_use]
-    pub fn at(index: u8) -> Option<BackupForm> {
-        let form = *BackupForm::ALL.get(usize::from(index))?;
-        BackupForm::offered().contains(&form).then_some(form)
-    }
-
-    /// Its place in [`BackupForm::ALL`].
-    #[must_use]
-    pub fn index(self) -> u8 {
-        match self {
-            BackupForm::Words => 0,
-            BackupForm::Codex32 => 1,
-        }
-    }
+/// The backup form a press names by its registry code (`Form::code`), when it is one offered.
+#[must_use]
+pub fn backup_form(code: u8) -> Option<Form> {
+    Form::from_code(code).filter(|f| backup_forms().contains(f))
 }
 
 /// The number a kept flow wrote for Single key, backup in shares, a kind since folded into
@@ -88,9 +70,9 @@ pub const OLD_SHARES_CODE: u8 = 10;
 /// The kind and the Backup card's answer a kept number names: a kind's own
 /// ([`NewKind::from_code`]), or [`OLD_SHARES_CODE`].
 #[must_use]
-pub fn from_kept_code(code: u8) -> Option<(NewKind, Option<BackupForm>)> {
+pub fn from_kept_code(code: u8) -> Option<(NewKind, Option<Form>)> {
     if code == OLD_SHARES_CODE {
-        return Some((NewKind::NativeSegwit, Some(BackupForm::Codex32)));
+        return Some((NewKind::NativeSegwit, Some(Form::Codex32)));
     }
     NewKind::from_code(code).map(|k| (k, None))
 }

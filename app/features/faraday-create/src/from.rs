@@ -9,7 +9,7 @@ use faraday_kernel::{Ctx, WalletId};
 use faraday_text::Text;
 
 use crate::draft::{Draft, FromWallet, Source};
-use crate::kind::{BackupForm, MOST_ACCOUNT, NewKind, account_of, bip87_of, quorum_of};
+use crate::kind::{MOST_ACCOUNT, NewKind, account_of, bip87_of, quorum_of};
 use crate::state::MakeWallet;
 use crate::steps::Step;
 
@@ -84,7 +84,7 @@ impl MakeWallet {
         self.draft = Draft {
             kind,
             unchosen: false,
-            backup: Some(BackupForm::Words),
+            backup: Some(faraday_forms::Form::Words),
             m: if kind.all_sign() { n } else { m.clamp(1, n) },
             n,
             slots,

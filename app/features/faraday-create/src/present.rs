@@ -11,9 +11,10 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::draft::{Paths, Source};
-use crate::kind::{BackupForm, NewKind};
+use crate::kind::{NewKind, backup_forms};
 use crate::ways::{Offer, SlotWay};
 use crate::{Answer, CosignerRefusal, MakeWallet, Own, Press, Refusal, Step};
+use faraday_forms::Form;
 
 type Pressing = FlowPress<Step, Press>;
 
@@ -112,10 +113,13 @@ fn kind_line(kind: NewKind, (m, n): (usize, usize), s: &'static Strings) -> Text
     }
 }
 
-fn backup_name(form: BackupForm, s: &'static Strings) -> &'static str {
+/// A backup form's name and line on the Backup card: Create's own words for the forms it
+/// offers, the registry's name for any other.
+fn backup_words(form: Form, s: &'static Strings) -> (&'static str, &'static str) {
     match form {
-        BackupForm::Words => s.create_backup_words,
-        BackupForm::Codex32 => s.create_backup_codex32,
+        Form::Words => (s.create_backup_words, s.create_backup_words_line),
+        Form::Codex32 => (s.create_backup_codex32, s.create_backup_codex32_line),
+        other => (other.name(), ""),
     }
 }
 
@@ -220,18 +224,15 @@ impl MakeWallet {
     }
 
     fn backup_card<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let rows = BackupForm::offered()
+        let rows = backup_forms()
             .into_iter()
             .map(|f| {
-                let line = match f {
-                    BackupForm::Words => s.create_backup_words_line,
-                    BackupForm::Codex32 => s.create_backup_codex32_line,
-                };
+                let (name, line) = backup_words(f, s);
                 self.row(
-                    Shown::plain(backup_name(f, s)),
+                    Shown::plain(name),
                     Shown::plain(line),
                     self.draft.backup == Some(f),
-                    Press::Backup(f.index()),
+                    Press::Backup(f.code()),
                 )
             })
             .collect();
@@ -773,7 +774,7 @@ impl ShowFlow for MakeWallet {
             Answer::Quorum { m, n } => {
                 Line::Filled(Text::fill(s.create_threshold, &[&num(*m), &num(*n)]))
             }
-            Answer::Backup(f) => Line::Fixed(backup_name(*f, s)),
+            Answer::Backup(f) => Line::Fixed(backup_words(*f, s).0),
             Answer::Keys {
                 filled,
                 of,
