@@ -14,7 +14,7 @@
 use faraday_atoms::button::Look;
 use faraday_atoms::hits::Shape;
 use faraday_atoms::region::Region;
-use faraday_atoms::{Anchor, Glyph, Icon, Pressed, Shown, Ui};
+use faraday_atoms::{Anchor, Glyph, Icon, Offered, Pressed, Shown, Ui};
 use faraday_molecules::buttons::{self, ButtonsModel};
 use faraday_tokens::dims::{
     BODY_L, BODY_M, BUTTON_H, DISABLED_CONTENT, ELEVATION_SHEET, GAP, GAP_SMALL, GRID,
@@ -59,7 +59,7 @@ pub enum Kind {
 /// One row of the pane: its icon, its headline, the line under it, the small text at its end
 /// (a vault's mark; `accent` draws it as an action), what a press does, and either a chevron or
 /// one button under the lines. `open` is what a press on a row with a button opens (its
-/// details); the button stays its own press.
+/// details); the button is its own press, from the gate's `Offered`.
 #[derive(Clone)]
 pub struct SessionRow<'s, A> {
     /// The row's icon.
@@ -74,9 +74,9 @@ pub struct SessionRow<'s, A> {
     pub accent: bool,
     /// What a press sends.
     pub press: A,
-    /// The button under the row's lines at the text's start: its label and whether it can be
-    /// pressed (a vault's Save).
-    pub button: Option<(Shown<'s>, bool)>,
+    /// The button under the row's lines at the text's start: its label and what the one gate
+    /// offers of its press (a vault's Save, a wallet's Add a key).
+    pub button: Option<(Shown<'s>, Offered<A>)>,
     /// The second line takes as many lines as it needs.
     pub wrap: bool,
     /// The row whose details stand open in the page's second pane.
@@ -259,6 +259,11 @@ impl<'s, A> SessionPaneModel<'s, A> {
         self.page.as_deref().unwrap_or(&self.groups)
     }
 
+    /// Every row of the card's groups, in order: what a test of a fill reads.
+    pub fn rows(&self) -> impl Iterator<Item = &SessionRow<'s, A>> {
+        self.groups.iter().flat_map(|g| g.rows.iter())
+    }
+
     /// Whether a scan stands in the pane's place.
     pub fn has_scan(&self) -> bool {
         self.scan.is_some()
@@ -307,7 +312,16 @@ fn group_map<'s, A, B>(g: Group<'s, A>, lift: fn(A) -> B) -> Group<'s, B> {
                 trailing: r.trailing,
                 accent: r.accent,
                 press: lift(r.press),
-                button: r.button,
+                button: r.button.map(|(label, offered)| {
+                    (
+                        label,
+                        match offered {
+                            Offered::Yes(a) => Offered::Yes(lift(a)),
+                            Offered::Refused(a, d) => Offered::Refused(lift(a), d),
+                            Offered::No => Offered::No,
+                        },
+                    )
+                }),
                 wrap: r.wrap,
                 selected: r.selected,
                 open: r.open.map(lift),
@@ -388,7 +402,7 @@ pub fn list_rows<'a, 's: 'a, A: Pressed + 'a>(
                 Role::SecondaryContainer,
             );
         }
-        // A row with a button is not a press, but for what opens its details: the button is,
+        // A row with a button is not a press, but for what opens it (`open`): the button is,
         // drawn after it and so on top.
         let pressed = if r.button.is_none() {
             Some(r.press.clone())
@@ -492,21 +506,17 @@ fn draw_row<A: Pressed>(
             }
         });
     }
-    if let Some((label, enabled)) = &r.button {
-        let look = if *enabled {
-            Look::Tonal
-        } else {
-            Look::TonalOff
-        };
-        ui.button(
-            text_x,
-            top + content + GRID,
-            None,
-            BUTTON_H,
-            label.as_str(),
-            look,
-            r.press.clone(),
-        );
+    if let Some((label, offered)) = &r.button {
+        ui.offered(offered, |ui, press, dimmed| {
+            let look = if dimmed { Look::TonalOff } else { Look::Tonal };
+            ui.button_offered(
+                (text_x, top + content + GRID, None, BUTTON_H),
+                label.as_str(),
+                None,
+                look,
+                press,
+            );
+        });
     }
 }
 
@@ -1262,23 +1272,52 @@ mod tests {
         assert_eq!(out.hits.len(), 4);
     }
 
-    /// Invariant: A key's vault mark is drawn at its row's end, and a row with Save takes two presses, its button and what opens its details, never the row's own.
-    /// Regression: Save pressed as the row (loading the key's page) or the mark lost.
+    /// Invariant: A row with a button draws the button under the row's lines with its own press, and the rest of the row keeps the row's open press; a row with a button and no open press has the button as its only press.
+    /// Regression: The button's press replaced by the row's (Add a key opening the wallet), the row's open press lost, or a phone's row keeping a press beside its button.
     /// Owner: kit
     #[test]
-    fn a_marked_row_with_save_takes_the_button_and_its_details() {
-        let mut c = canvas(160);
-        let out = frame(&mut c, &at_rest(None), |ui| {
-            let mut r = row("Savings", 1);
-            r.trailing = Shown::plain("Not saved");
-            r.button = Some((Shown::plain("Save"), true));
-            r.open = Some(P(9));
-            let m = pane(vec![group("Keys", vec![r], false)]);
-            draw(&m, ui, (0.0, 0.0, 700.0));
-        });
-        let mut pressed: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
-        pressed.sort_unstable();
-        assert_eq!(pressed, vec![1, 9]);
+    fn a_row_with_a_button_takes_the_button_and_its_open_press() {
+        let hits = |open: Option<u8>| {
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                let mut r = row("Savings", 1);
+                r.trailing = Shown::plain("Not saved");
+                r.button = Some((Shown::plain("Save"), Offered::Yes(P(7))));
+                r.open = open.map(P);
+                let m = pane(vec![group("Keys", vec![r], false)]);
+                draw(&m, ui, (0.0, 0.0, 700.0));
+            });
+            let mut pressed: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
+            pressed.sort_unstable();
+            pressed
+        };
+        assert_eq!(hits(Some(9)), vec![7, 9]);
+        assert_eq!(hits(None), vec![7]);
+    }
+
+    /// Invariant: A button the gate refuses is drawn from its `Offered`, and a press on it still sends the button's press so the refusal is answered; a button not offered takes none.
+    /// Regression: A refused button that takes no press (the person sees no answer), or one drawn enabled by a flag of the organism's own.
+    /// Owner: kit
+    #[test]
+    fn a_refused_button_still_answers_its_press() {
+        let hits = |offered: Offered<P>| {
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                let mut r = row("Savings", 1);
+                r.button = Some((Shown::plain("Add a key"), offered));
+                r.open = Some(P(9));
+                let m = pane(vec![group("Wallets", vec![r], false)]);
+                draw(&m, ui, (0.0, 0.0, 700.0));
+            });
+            let mut pressed: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
+            pressed.sort_unstable();
+            pressed
+        };
+        assert_eq!(
+            hits(Offered::Refused(P(7), faraday_atoms::Drawn::Dimmed)),
+            vec![7, 9]
+        );
+        assert_eq!(hits(Offered::No), vec![9]);
     }
 
     /// Invariant: The pane in a page's mode needs the height it draws groups in, and a dimmed pick row takes no press while the others do.
