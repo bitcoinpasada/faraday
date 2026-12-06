@@ -9,6 +9,7 @@ use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::{Bytes, Entropy, EntropyBytes};
 use faraday_port::storage::Sha256;
 use faraday_psbt::MusigSession;
+use faraday_strings::Strings;
 use faraday_text::{Text, secret::SecretText};
 
 use super::change;
@@ -102,6 +103,48 @@ pub struct WalletView {
     pub checked: bool,
     /// The network the wallet is on.
     pub network: Network,
+}
+
+/// The seeds a wallet is made of, each once: the fingerprints of its keys, or of the one key a
+/// silent payments wallet's two halves come from.
+#[must_use]
+pub fn seeds_of(policy: &WalletPolicy) -> Vec<Fingerprint> {
+    let mut fps: Vec<Fingerprint> = Vec::new();
+    let all = policy
+        .keys()
+        .iter()
+        .filter_map(|k| k.fingerprint())
+        .chain(policy.silent().map(|r| r.fingerprint));
+    for f in all {
+        if !fps.contains(&f) {
+            fps.push(f);
+        }
+    }
+    fps
+}
+
+/// `(seeds a spend needs, seeds or keys)` as `main`'s `quorum`: the script's own where it states
+/// one; where it states none (MuSig2, miniscript, a tree) every seed, never one, as the ways to
+/// spend are not worked out here.
+#[must_use]
+pub fn quorum(policy: &WalletPolicy) -> (usize, usize) {
+    if let Some(stated) = policy.quorum() {
+        return stated;
+    }
+    let n = seeds_of(policy).len().max(1);
+    (n, n)
+}
+
+/// A wallet's shape, as its card and its row in the session pane list it: "2 of 3" or "single key" (a wallet of one seed and
+/// one key).
+#[must_use]
+pub fn shape(policy: &WalletPolicy, s: &Strings) -> Text {
+    let (m, n) = quorum(policy);
+    if n > 1 || policy.keys().len() > 1 {
+        Text::fill(s.sidebar_count, &[&m.to_string(), &n.to_string()])
+    } else {
+        Text::of(s.sidebar_single_key)
+    }
 }
 
 /// Where a wallet came from, as `present` words it: `main`'s `source` text and `Origin` in one.

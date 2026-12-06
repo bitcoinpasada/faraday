@@ -1016,6 +1016,33 @@ pub fn hits_of<A: Pressed>(
     ui.finish().hits
 }
 
+/// The lines of text `draw` puts on a canvas of `width` by `height` pixels at 160 dpi, in the
+/// order drawn: what a test of an owner's `present` reads of what its model shows.
+pub fn texts_of<A: Pressed>(
+    (width, height): (u16, u16),
+    draw: impl FnOnce(&mut Ui<'_, A>),
+) -> Vec<String> {
+    let mut c = canvas_sized(160, (width, height));
+    let mut store = MotionStore::new();
+    let pointer = Pointer {
+        at: None,
+        down: false,
+        focused: None,
+        hovered: None,
+        pressed: None,
+    };
+    let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+    draw(&mut ui);
+    let _ = ui.finish();
+    c.ink()
+        .iter()
+        .filter_map(|i| match &i.kind {
+            faraday_draw::canvas::InkKind::Text { text, .. } => Some(text.as_str().to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
 pub use faraday_atoms::{Hit, hit_at};
 pub use faraday_testkit::test_seeds;
 

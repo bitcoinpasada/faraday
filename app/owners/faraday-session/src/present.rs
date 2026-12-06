@@ -30,10 +30,9 @@ impl Present for Session {
             Shown::plain(s.session_nothing_loaded),
             false,
         );
-        let wallets = state.wallets.views();
         let mut groups = Vec::new();
         let keys = key_rows(state, show);
-        let wallet_rows = wallet_rows(wallets, show);
+        let wallet_rows = wallet_rows(state, show);
         let waiting = waiting_rows(state, show);
         for (kind, label, rows) in [
             (Kind::Keys, s.session_group_keys, keys),
@@ -170,18 +169,49 @@ fn named<'s>(w: &'s WalletView, show: &Show<'s>) -> Text {
     }
 }
 
-/// Wallets: every wallet held, in the order they came. A wallet row has no sub line until its
-/// need line is built; its source is never shown there.
-fn wallet_rows<'s>(wallets: &'s [WalletView], show: &Show<'s>) -> Vec<SessionRow<'s, Press>> {
-    wallets
+/// Wallets: every wallet held, in the order they came. A wallet that needs something the
+/// session holds has the warning icon and its need as its line: a PSBT waiting for it, else one
+/// of its keys held until its backup is written (`main`'s `wallet_card`); any other has its
+/// shape. Its source is never shown there. A spend under way is not the session's to say.
+fn wallet_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>> {
+    use faraday_kernel::session::{Read, WaitingItem};
+    let s = show.strings();
+    let waiting = state.waiting();
+    let held: Vec<_> = waiting
+        .iter()
+        .filter_map(|item| match item {
+            WaitingItem::Held(id) => state
+                .store
+                .infos()
+                .find(|(key, _)| key == id)
+                .map(|(_, k)| k.fingerprint),
+            WaitingItem::Psbt(_) => None,
+        })
+        .collect();
+    state
+        .wallets
+        .views()
         .iter()
         .map(|w| {
-            row(
-                Icon::Wallet,
-                Shown::made(named(w, show)),
-                Shown::plain(""),
-                Press::Wallet(w.id),
-            )
+            let psbt = waiting
+                .iter()
+                .any(|item| matches!(item, WaitingItem::Psbt(id) if *id == w.id));
+            let unbacked = || {
+                faraday_kernel::session::seeds_of(&w.policy)
+                    .iter()
+                    .any(|f| held.contains(f))
+            };
+            let (icon, line) = if psbt {
+                (Icon::Warning, Shown::plain(s.home_card_a_psbt_to_sign))
+            } else if unbacked() {
+                (Icon::Warning, Shown::plain(s.home_card_not_backed_up))
+            } else {
+                (
+                    Icon::Wallet,
+                    Shown::made(faraday_kernel::session::shape(&w.policy, s)),
+                )
+            };
+            row(icon, Shown::made(named(w, show)), line, Press::Wallet(w.id))
         })
         .collect()
 }

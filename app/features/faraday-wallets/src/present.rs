@@ -1,6 +1,7 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
-use faraday_kernel::session::WalletView;
+pub(crate) use faraday_kernel::session::shape;
+use faraday_kernel::session::{WalletView, quorum as needs, seeds_of};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::{Icon, Offered, Shown};
 use faraday_present::{Present, offer};
@@ -49,34 +50,6 @@ pub(crate) enum Ready {
     Spend,
 }
 
-/// The seeds a wallet is made of, each once: the fingerprints of its keys, or of the one key a
-/// silent payments wallet's two halves come from.
-fn seeds_of(policy: &WalletPolicy) -> Vec<Fingerprint> {
-    let mut fps: Vec<Fingerprint> = Vec::new();
-    let all = policy
-        .keys()
-        .iter()
-        .filter_map(|k| k.fingerprint())
-        .chain(policy.silent().map(|r| r.fingerprint));
-    for f in all {
-        if !fps.contains(&f) {
-            fps.push(f);
-        }
-    }
-    fps
-}
-
-/// `(seeds a spend needs, seeds or keys)` as `main`'s `quorum`: the script's own where it states
-/// one; where it states none (MuSig2, miniscript, a tree) every seed, never one, as the ways to
-/// spend are not worked out here.
-pub(crate) fn needs(policy: &WalletPolicy) -> (usize, usize) {
-    if let Some(stated) = policy.quorum() {
-        return stated;
-    }
-    let n = seeds_of(policy).len().max(1);
-    (n, n)
-}
-
 /// Where a wallet stands: the seeds it needs to spend against those here, a seed counted once
 /// where the script states no quorum and a key slot each where it does.
 pub(crate) fn ready_of(policy: &WalletPolicy, loaded: &[Fingerprint]) -> (Ready, usize, usize) {
@@ -101,17 +74,6 @@ pub(crate) fn ready_of(policy: &WalletPolicy, loaded: &[Fingerprint]) -> (Ready,
         Ready::Watch
     };
     (ready, here, need)
-}
-
-/// A wallet's shape, as the card lists it: "2 of 3" or "single key" (a wallet of one seed and
-/// one key).
-pub(crate) fn shape(policy: &WalletPolicy, s: &Strings) -> Text {
-    let (m, n) = needs(policy);
-    if n > 1 || policy.keys().len() > 1 {
-        Text::fill(s.sidebar_count, &[&m.to_string(), &n.to_string()])
-    } else {
-        Text::of(s.sidebar_single_key)
-    }
 }
 
 /// A wallet's face: its name, its shape and whether the keys here spend for it.

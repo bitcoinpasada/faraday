@@ -77,9 +77,10 @@ group, one column, never across the card.
 A button the gate refuses is drawn from the one gate (04 V11): its `Offered` says whether it is
 dimmed and what a press on it answers; the organism takes no enabled flag of its own.
 
-**Open:** the session owner fills Keys, Wallets with no need line, warning, Backups row or Add a
-key, and Waiting with only a held key's backup and a count of the files; no row has a button, the
-PSBTs are not listed, and the frame adds nothing.
+**Open:** the session owner fills Keys, Wallets with the needs the session holds (a PSBT waiting
+for the wallet, a key of it held for its backup) and the wallet's shape otherwise, but no spend
+under way, no Backups row and no Add a key, and Waiting with only a held key's backup and a count
+of the files; no row has a button, the PSBTs are not listed, and the frame adds nothing.
 
 ## 2. Home's card
 

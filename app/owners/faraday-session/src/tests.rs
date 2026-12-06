@@ -877,6 +877,46 @@ fn a_wallet_comes_in_once_and_is_told() {
     assert!(first.is_some_and(|id| state.wallet(id).is_some()));
 }
 
+/// The lines the session pane draws, in a page's mode, from what `present` gives.
+fn pane_texts(state: &State, view: &TestView) -> Vec<String> {
+    view.showing(|v, show| {
+        let pane = <Session as faraday_present::Present>::present(state, v, show).into_pane();
+        faraday_app_test::texts_of((1366, 768), |ui| {
+            faraday_organisms::session_pane::draw_page(&pane, ui, (0.0, 0.0, 400.0, 700.0));
+        })
+    })
+}
+
+/// Invariant: A wallet's row in the session pane says "Not backed up" while a key of it is held for its backup, and gives its shape otherwise.
+/// Regression: The wallet's row keeps an empty line, or its shape, while a key of it waits for its backup, so the stick is pulled with a wallet whose seed is written nowhere.
+/// Owner: app
+#[test]
+fn a_wallets_row_says_not_backed_up_while_its_key_is_held() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let key = add_words(&mut state, &cx, 1);
+    let policy = own_wallet(&state);
+    assert!(wallet_answer(add_wallet(&mut state, &cx, 2, policy)).is_ok());
+    let s = &faraday_strings::EN;
+    let texts = pane_texts(&state, &view);
+    assert!(texts.iter().any(|t| t == s.sidebar_single_key), "{texts:?}");
+    assert!(
+        !texts.iter().any(|t| t == s.home_card_not_backed_up),
+        "{texts:?}"
+    );
+    give(&mut state, &cx, 3, Change::Hold(session::Hold(key)));
+    let texts = pane_texts(&state, &view);
+    assert!(
+        texts.iter().any(|t| t == s.home_card_not_backed_up),
+        "{texts:?}"
+    );
+    assert!(
+        !texts.iter().any(|t| t == s.sidebar_single_key),
+        "{texts:?}"
+    );
+}
+
 /// Invariant: A wallet with a key under a loaded fingerprint that is not what that key gives at its path is refused, and so is one whose key is the key held for its backup under another fingerprint.
 /// Regression: A forged wallet comes in and its receive address or its spend is then trusted as the person's own.
 /// Owner: app
