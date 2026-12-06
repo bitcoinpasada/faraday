@@ -78,19 +78,60 @@ impl Run {
         self.scroll_where(|p| p == press);
     }
 
-    /// Scrolls the page by wheel notches until a control whose press `is` is drawn.
+    /// Scrolls the page by wheel notches until a control whose press `is` is drawn. On a compact
+    /// window Settings is a list of its cards, one opened alone (`docs/MENU-PAGE.md` §7): a
+    /// control on a card is reached as a person reaches it, by opening the card that holds it.
     fn scroll_where(&mut self, is: impl Fn(&Press) -> bool) {
+        let drawn = |run: &Run, is: &dyn Fn(&Press) -> bool| {
+            run.runtime.hits().iter().any(|h| is(&h.press))
+        };
+        self.wheel_until(&is, 40);
+        let open = |part| Press::Settings(faraday_settings::Press::OpenCard(part));
+        let listed = faraday_settings::CARDS
+            .iter()
+            .any(|&part| drawn(self, &|p| *p == open(part)));
+        if drawn(self, &is) || !listed {
+            return;
+        }
+        for part in faraday_settings::CARDS {
+            let opens = |p: &Press| *p == open(part);
+            self.wheel_until(&opens, -40);
+            self.wheel_until(&opens, 40);
+            if !drawn(self, &opens) {
+                continue;
+            }
+            self.touch_drawn(&opens);
+            self.wheel_until(&is, -40);
+            self.wheel_until(&is, 40);
+            if drawn(self, &is) {
+                return;
+            }
+            self.input(Input::Back);
+        }
+    }
+
+    /// Turns the wheel over the page, `dy` a notch, until a control whose press `is` is drawn;
+    /// turned up (`dy` below 0), also until the page stops moving at its top.
+    fn wheel_until(&mut self, is: &dyn Fn(&Press) -> bool, dy: i16) {
+        let rects = |run: &Run| -> Vec<(i32, i32)> {
+            run.runtime
+                .hits()
+                .iter()
+                .map(|h| (h.rect.x, h.rect.y))
+                .collect()
+        };
         for _ in 0..60 {
             if self.runtime.hits().iter().any(|h| is(&h.press)) {
                 return;
             }
+            let before = rects(self);
             // On a wide window the tile scrolls apart from the page: the wheel turns over the
             // page at the left and over the tile where the window is wide enough to hold one.
             for x in [240, 900] {
                 self.input(Input::Wheel {
                     at: faraday_port::values::Point { x, y: 320 },
                     dx: 0,
-                    dy: 40,
+                    dy,
                 });
             }
             // The scroll glides over the frames after it.
@@ -98,7 +139,29 @@ impl Run {
                 self.fixtures.advance(100);
                 self.settle();
             }
+            if dy < 0 && rects(self) == before {
+                return;
+            }
         }
+    }
+
+    /// Touches the drawn control of the top layer whose press `is`, with no scrolling.
+    fn touch_drawn(&mut self, is: &dyn Fn(&Press) -> bool) {
+        let top = self.runtime.hits().iter().map(|h| h.layer).max();
+        let Some(hit) = self
+            .runtime
+            .hits()
+            .iter()
+            .find(|h| Some(h.layer) == top && is(&h.press))
+        else {
+            return;
+        };
+        let at = faraday_port::values::Point {
+            x: hit.rect.x + hit.rect.w / 2,
+            y: hit.rect.y + hit.rect.h / 2,
+        };
+        self.fixtures.input(&[Scripted::Touch(at)]);
+        self.settle();
     }
 
     /// Touches the control of the top layer that sends `press`, scrolled to as a person scrolls
@@ -187,6 +250,33 @@ fn the_vaults_place_draws_the_vault_list() {
     run.input(Input::Back);
     let home = faraday_home::ANCHORS[0];
     assert_eq!(run.page(), (home.scope, home.n));
+}
+
+/// Invariant: On the small panel Settings is a list of its cards: a card opens alone, Back closes it to the list, and the next Back leaves Settings.
+/// Regression: Every card stacked one under another on the panel, or Back leaving Settings with a card open so the list is never seen again.
+/// Owner: app
+#[test]
+fn the_small_panels_settings_lists_its_cards_and_back_closes_the_open_one() {
+    use faraday_settings::Part;
+    let mut run = at_settings();
+    let open = |part| Press::Settings(faraday_settings::Press::OpenCard(part));
+    let ask = Press::Settings(faraday_settings::Press::ModeAsk(
+        faraday_settings::ModeAsked::Testnet,
+    ));
+    assert!(has(&run, &open(Part::Mode)), "the list names the Mode card");
+    assert!(!has(&run, &ask), "no card's controls stand on the list");
+    run.touch(&open(Part::Mode));
+    run.wheel_until(&|p| *p == ask, 40);
+    assert!(has(&run, &ask), "the Mode card is open");
+    assert!(!has(&run, &open(Part::Appearance)), "the card stands alone");
+    run.input(Input::Back);
+    assert_eq!(run.page(), settings_page());
+    assert!(
+        has(&run, &open(Part::Mode)),
+        "Back closes the card to the list"
+    );
+    run.input(Input::Back);
+    assert_ne!(run.page(), settings_page());
 }
 
 /// Invariant: With the Power sheet up over Set the time, Back puts the sheet away and the page stays; the next Back goes to Settings.
@@ -4444,6 +4534,8 @@ fn text_size_label_h(run: &mut Run) -> i32 {
     let label = faraday_strings::EN.settings_text_size;
     run.watch_text();
     after_a_turn(run);
+    // On a compact window the row is on the Display card, opened as a person opens it.
+    run.scroll_to(&standard);
     for _ in 0..60 {
         let whole = run
             .runtime
@@ -4492,11 +4584,13 @@ fn larger_is_kept_across_a_lock() {
     chose_appearance(&mut run, with_text(TextSize::Larger));
     let larger = text_size_label_h(&mut run);
     assert!(standard < larger, "{standard} and {larger}");
-    // With nothing held the small panel offers no plain Lock; a change of mode locks. Its card
-    // is at the page's top, so the page is wheeled back up to it.
+    // With nothing held the small panel offers no plain Lock; a change of mode locks. Back closes
+    // the Display card, the card that holds the mode is opened, and it is wheeled up whole.
     let testnet = Press::Settings(faraday_settings::Press::ModeAsk(
         faraday_settings::ModeAsked::Testnet,
     ));
+    run.input(Input::Back);
+    run.scroll_to(&testnet);
     for _ in 0..60 {
         if run
             .runtime
@@ -4734,6 +4828,9 @@ fn the_chosen_scheme_holds_on_home() {
     let mut a = first_appearance();
     a.dark = true;
     chose_appearance(&mut run, a);
+    // On a compact window the first Back closes the open card (`docs/MENU-PAGE.md` §7), the
+    // second goes back to Home.
+    run.input(Input::Back);
     run.input(Input::Back);
     let home = faraday_home::ANCHORS[0];
     assert_eq!(run.page(), (home.scope, home.n));

@@ -12,7 +12,7 @@ use faraday_organisms::{
 use faraday_present::{Present, offer, way_back as way_back_to};
 use faraday_strings::{Strings, fill};
 use faraday_templates::Theme;
-use faraday_templates::menu_page::{Body, MenuPageModel, Section};
+use faraday_templates::menu_page::{Body, CardList, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 use faraday_text::Text;
 
@@ -93,11 +93,26 @@ fn settings_page<'s>(
     view: &View<'s>,
     show: &Show<'s>,
 ) -> MenuPageModel<'s, Press> {
-    let parts: Vec<Part> = rows::PARTS.to_vec();
-    let cards: Vec<Content<'s, Press>> = parts
-        .into_iter()
-        .map(|p| card(state, view, show, p))
+    let s = show.strings();
+    let cards: Vec<Content<'s, Press>> = rows::PARTS
+        .iter()
+        .map(|&p| card(state, view, show, p))
         .collect();
+    // On a compact window the cards are a list, one opened alone (`docs/MENU-PAGE.md` §7).
+    let list = CardList {
+        items: rows::PARTS
+            .iter()
+            .map(|&p| {
+                let name = Shown::plain(rows::title(p, s));
+                (name, gate(state, view, Press::OpenCard(p)))
+            })
+            .collect(),
+        open: state
+            .open()
+            .and_then(|o| rows::PARTS.iter().position(|&p| p == o)),
+        close: Press::CloseCard,
+        scroll: crate::CARD_SCROLL,
+    };
     MenuPageModel::new(
         crate::SCROLL,
         2,
@@ -115,6 +130,7 @@ fn settings_page<'s>(
         },
     )
     .with_search(None)
+    .with_card_list(list)
 }
 
 fn card<'s>(state: &State, view: &View<'s>, show: &Show<'s>, p: Part) -> Content<'s, Press> {

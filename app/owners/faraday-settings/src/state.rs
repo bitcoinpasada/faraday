@@ -7,6 +7,7 @@ use faraday_text::Text;
 use crate::clock::Form;
 use crate::file;
 use crate::kept::ModeAsked;
+use crate::rows::Part;
 
 /// Where the boot stick's settings file stands: read once per process, from the boot stick
 /// alone.
@@ -45,6 +46,9 @@ pub struct State {
     /// Which of the owner's two pages is shown.
     #[lock(public)]
     page: Page,
+    /// The card opened from the list of them on a compact window.
+    #[lock(public)]
+    open: Option<Part>,
     /// Set the time's fields and zone list.
     #[lock(public)]
     form: Form,
@@ -70,6 +74,7 @@ impl State {
             in_use,
             pending: false,
             page: Page::Settings,
+            open: None,
             form: Form::default(),
         }
     }
@@ -104,6 +109,15 @@ impl State {
 
     pub(crate) fn show(&mut self, page: Page) {
         self.page = page;
+    }
+
+    /// The card opened from the list on a compact window.
+    pub(crate) fn open(&self) -> Option<Part> {
+        self.open
+    }
+
+    pub(crate) fn set_open(&mut self, open: Option<Part>) {
+        self.open = open;
     }
 
     pub(crate) fn form(&self) -> &Form {

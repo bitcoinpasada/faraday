@@ -5,6 +5,7 @@ use faraday_present::Pressed;
 
 use crate::clock::Focus;
 use crate::kept::ModeAsked;
+use crate::rows::Part;
 
 /// The messages of the settings page.
 #[derive(Message)]
@@ -60,6 +61,10 @@ pub enum Press {
     ModeLock,
     /// A choice of the Settings page: appearance, idle times, scale, rotation, what is remembered.
     Choose(Choice),
+    /// Open one of Settings' cards from the list of them on a compact window.
+    OpenCard(Part),
+    /// Close the open card: the list again, where it was scrolled.
+    CloseCard,
     /// Open Set the time from Settings.
     OpenSetTime,
     /// Set the time's Back: Settings again.
