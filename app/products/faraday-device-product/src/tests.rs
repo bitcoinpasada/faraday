@@ -252,18 +252,20 @@ fn the_vaults_place_draws_the_vault_list() {
     assert_eq!(run.page(), (home.scope, home.n));
 }
 
-/// Invariant: On the small panel Settings is a list of its cards: a card opens alone, Back closes it to the list, and the next Back leaves Settings.
-/// Regression: Every card stacked one under another on the panel, or Back leaving Settings with a card open so the list is never seen again.
+/// Invariant: On the small panel Settings is a list of its cards, Mode's naming the mode in use: a card opens alone, Back closes it to the list, and the next Back leaves Settings.
+/// Regression: Every card stacked one under another on the panel, the list giving no sign of the mode the session is in, or Back leaving Settings with a card open so the list is never seen again.
 /// Owner: app
 #[test]
 fn the_small_panels_settings_lists_its_cards_and_back_closes_the_open_one() {
     use faraday_settings::Part;
     let mut run = at_settings();
+    run.watch_text();
     let open = |part| Press::Settings(faraday_settings::Press::OpenCard(part));
     let ask = Press::Settings(faraday_settings::Press::ModeAsk(
         faraday_settings::ModeAsked::Testnet,
     ));
     assert!(has(&run, &open(Part::Mode)), "the list names the Mode card");
+    assert!(shows(&run, "Mainnet"), "Mode's item names the mode in use");
     assert!(!has(&run, &ask), "no card's controls stand on the list");
     run.touch(&open(Part::Mode));
     run.wheel_until(&|p| *p == ask, 40);

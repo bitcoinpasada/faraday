@@ -1,7 +1,7 @@
 # One menu page template
 
 **Kind:** Spec
-**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet) and the top app bar naming Settings' open card, the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built, nor the Full height and Fill the window looks (F341).
+**Open:** Check's way back, the mode sheet the compact list's Mode row opens (it opens the Mode card, `docs/MODES.md` §3) and the top app bar naming Settings' open card, the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built, nor the Full height and Fill the window looks (F341).
 
 The menu pages are the pages a person picks a place or a tool from:
 Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
@@ -334,9 +334,11 @@ template's), what the page puts above the search row, the row full width
   opened is its card alone on the page, the top app bar naming it, Back
   returning to the list where it was scrolled. This is the template's path
   for a page of cards on a compact window; from medium up §6 holds. The
-  page gives each card's name and press, the card open and its close
+  page gives each card's item (its name, a value where it has one and its
+  press, `CardItem`), the card open and its close
   (`MenuPageModel::with_card_list`, `CardList`); the template draws the
-  list as one-line list items with a chevron, or the open card alone under
+  list as one-line list items with a chevron, a value muted at the item's
+  right (Settings' Mode: the mode in use), or the open card alone under
   its own scroll with no search row over it, and records the close as
   Back's (`Ui::close`). The open card is the page's state: it closes when
   the page is left (Settings' `Press::OpenCard`, `Press::CloseCard`).

@@ -12,7 +12,7 @@ use faraday_organisms::{
 use faraday_present::{Present, offer, way_back as way_back_to};
 use faraday_strings::{Strings, fill};
 use faraday_templates::Theme;
-use faraday_templates::menu_page::{Body, CardList, MenuPageModel, Section};
+use faraday_templates::menu_page::{Body, CardItem, CardList, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 use faraday_text::Text;
 
@@ -98,13 +98,18 @@ fn settings_page<'s>(
         .iter()
         .map(|&p| card(state, view, show, p))
         .collect();
-    // On a compact window the cards are a list, one opened alone (`docs/MENU-PAGE.md` §7).
+    // On a compact window the cards are a list, one opened alone, Mode's item naming the mode in
+    // use at its right (`docs/MENU-PAGE.md` §7, `docs/MODES.md` §3).
     let list = CardList {
         items: rows::PARTS
             .iter()
-            .map(|&p| {
-                let name = Shown::plain(rows::title(p, s));
-                (name, gate(state, view, Press::OpenCard(p)))
+            .map(|&p| CardItem {
+                name: Shown::plain(rows::title(p, s)),
+                value: Shown::plain(match p {
+                    Part::Mode => mode_name(s, ModeAsked::of_index(view.mode.index())),
+                    _ => "",
+                }),
+                offered: gate(state, view, Press::OpenCard(p)),
             })
             .collect(),
         open: state

@@ -112,8 +112,8 @@ pub struct PairTile<'s, A> {
 /// stands alone on the page under its own scroll, so the list keeps where it was scrolled, and
 /// Back closes it to the list. From medium up the cards stand as §6 says and this is not drawn.
 pub struct CardList<'s, A> {
-    /// Each card's name and its press, in the cards' order.
-    pub items: Vec<(Shown<'s>, Offered<A>)>,
+    /// Each card's list item, in the cards' order.
+    pub items: Vec<CardItem<'s, A>>,
     /// The card opened on a compact window, by its place among the cards.
     pub open: Option<usize>,
     /// What closes the open card: Back's and Escape's press while it is open.
@@ -121,6 +121,17 @@ pub struct CardList<'s, A> {
     /// The open cards' scrolls: the card at place `i` scrolls under this anchor with `i` added
     /// to its number, so each card opens where it was last left and the list keeps its own.
     pub scroll: Anchor,
+}
+
+/// One card's item in a compact page's list: its name, a value muted at its right where the card
+/// has one to show from the list (Settings' Mode: the mode in use), and its press.
+pub struct CardItem<'s, A> {
+    /// The card's name: the item's headline.
+    pub name: Shown<'s>,
+    /// The value at the item's right, level with its name; empty for none.
+    pub value: Shown<'s>,
+    /// What opens the card.
+    pub offered: Offered<A>,
 }
 
 /// The model: what a menu page declares of itself.
@@ -822,7 +833,8 @@ fn card_scroll<A>(list: &CardList<'_, A>, i: usize) -> Anchor {
 }
 
 /// A page of cards' list on a compact window: each card's name in a one-line list item with a
-/// chevron, which opens it. Returns its height.
+/// chevron, which opens it, and its value muted at its right where it has one. Returns its
+/// height.
 fn card_list<A: Pressed>(
     ui: &mut Ui<'_, A>,
     (x, y, width): (f32, f32, f32),
@@ -831,11 +843,12 @@ fn card_list<A: Pressed>(
     let rows = list
         .items
         .iter()
-        .map(|(name, offered)| RowModel {
-            headline: name.clone(),
+        .map(|item| RowModel {
+            headline: item.name.clone(),
             supporting: Shown::plain(""),
-            trailing: None,
-            offered: offered.clone(),
+            trailing: (!item.value.as_str().is_empty())
+                .then(|| (item.value.clone(), Role::OnSurfaceVariant.paint())),
+            offered: item.offered.clone(),
             chosen: false,
             whole: false,
             chevron: true,
@@ -1317,7 +1330,11 @@ mod tests {
             }])
             .with_card_list(CardList {
                 items: (1..=3)
-                    .map(|n| (Shown::plain("A card"), Offered::Yes(P(n))))
+                    .map(|n| CardItem {
+                        name: Shown::plain("A card"),
+                        value: Shown::plain(""),
+                        offered: Offered::Yes(P(n)),
+                    })
                     .collect(),
                 open,
                 close: P(9),
