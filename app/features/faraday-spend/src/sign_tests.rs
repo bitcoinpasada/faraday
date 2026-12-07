@@ -916,3 +916,39 @@ fn the_review_facts_stand_under_the_rows_and_the_signatures_box_after_them() {
     let places: Vec<usize> = places.into_iter().flatten().collect();
     assert!(places.windows(2).all(|w| w[0] < w[1]), "{places:?}");
 }
+
+/// Invariant: The last key leaving the session (Remove every key) ends the open spend with its MuSig2 round, as a lock does; a key gone while another stays keeps both.
+/// Regression: Remove every key kept the spend and its round's secret nonces until a lock, after the person was told every key was removed.
+/// Owner: app
+#[test]
+fn the_last_key_gone_ends_the_spend_with_its_round() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[1].clone());
+    let mut s = reviewed(&tv, unsigned(&kits()[1]).expect("a spend"));
+    let round = |s: &Spend| {
+        MusigSession::new(
+            s.open()
+                .map(|o| o.work.spend.psbt.unsigned_tx().compute_txid())
+                .expect("a spend"),
+            &[1; 32],
+        )
+    };
+    let r = round(&s);
+    let o = s.open.as_mut().expect("a spend");
+    let psbt = o.work.spend.psbt.clone();
+    assert!(o.keep_round(&psbt, Some(r)));
+    let gone = faraday_kernel::shared::Changed::Session(faraday_kernel::session::Changed::KeyGone(
+        faraday_kernel::KeyId::minted(1),
+    ));
+
+    // A key went and one stays: the spend and its round stay.
+    let _ = StepFlow::notice(&mut s, &faraday_kernel::Notice::Shared(&gone), &tv.ctx());
+    assert!(s.open().is_some_and(|o| o.round_held()));
+
+    // The last key went: nothing of the spend is left.
+    let empty = TestView::demo().with_loaded_wallet(kits()[1].clone());
+    let _ = StepFlow::notice(&mut s, &faraday_kernel::Notice::Shared(&gone), &empty.ctx());
+    assert!(s.open().is_none());
+    assert!(s.pending.is_none());
+}

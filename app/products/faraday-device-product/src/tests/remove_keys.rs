@@ -104,6 +104,14 @@ fn remove_every_key_asks_for_a_key_kept_nowhere_else_and_its_hold_removes_them()
     assert!(has(&run, &remove_every()));
     assert!(run.texts().contains(&loaded(1)));
 
+    // A tap on the hold keeps the key and the sheet.
+    run.touch(&remove_every());
+    run.touch(&hold);
+    assert_eq!(run.sheets(), 1, "a tap leaves the sheet up");
+    assert!(has(&run, &hold));
+    run.touch(&power(faraday_power::Press::Away));
+    assert!(run.texts().contains(&loaded(1)), "{:?}", run.texts());
+
     // The hold removes every key: Settings draws neither Remove every key nor Lock.
     run.touch(&remove_every());
     run.hold(&hold);
@@ -111,4 +119,49 @@ fn remove_every_key_asks_for_a_key_kept_nowhere_else_and_its_hold_removes_them()
     assert!(run.texts().contains(&loaded(0)), "{:?}", run.texts());
     assert!(!has(&run, &remove_every()));
     assert!(!has(&run, &Press::Settings(faraday_settings::Press::Lock)));
+}
+
+/// Time passes until the idle warning stands over the Remove every key sheet: a sheet is up and
+/// the sheet's hold is not drawn.
+fn warned(run: &mut Run, hold: &Press) {
+    for _ in 0..90 {
+        if run.sheets() > 0 && !has(run, hold) {
+            break;
+        }
+        run.fixtures.advance(60_000);
+        run.settle();
+    }
+    assert!(
+        run.sheets() > 0 && !has(run, hold),
+        "the idle warning came over the sheet"
+    );
+}
+
+/// Invariant: The idle warning comes over the Remove every key sheet, takes the next key, or Back, and puts itself away with the sheet back under it, and Cancel then leaves no sheet and the key loaded.
+/// Regression: The sheet stood in the Lock sheet's place above the idle warning, so the warning over it took no key and Back took the wrong sheet away.
+/// Owner: app
+#[test]
+fn the_idle_warning_over_remove_every_key_takes_a_key_and_gives_the_sheet_back() {
+    let mut run = at_settings_with_a_key();
+    let hold = power(faraday_power::Press::RemoveKeys);
+    run.touch(&remove_every());
+    assert_eq!(run.sheets(), 1);
+    warned(&mut run, &hold);
+    run.input(Input::Key(Key::Char('a')));
+    run.rest();
+    assert_eq!(run.sheets(), 1, "the warning took the key and went");
+    assert!(has(&run, &hold), "the Remove every key sheet is back");
+
+    // Back puts the warning away the same way.
+    run.fixtures.advance(1_000);
+    run.settle();
+    warned(&mut run, &hold);
+    run.input(Input::Back);
+    run.rest();
+    assert_eq!(run.sheets(), 1, "Back took the warning away");
+    assert!(has(&run, &hold), "the Remove every key sheet is back");
+
+    run.touch(&power(faraday_power::Press::Away));
+    assert_eq!(run.sheets(), 0);
+    assert!(run.texts().contains(&loaded(1)), "{:?}", run.texts());
 }

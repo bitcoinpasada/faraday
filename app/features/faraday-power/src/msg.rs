@@ -38,9 +38,9 @@ impl Which {
             Which::LockAsk => FrameSheet::LockAsk,
             Which::Locked => FrameSheet::Lock,
             Which::IdleWarn => FrameSheet::IdleWarn,
-            // It asks before keys are lost as the Lock sheet does, in the Lock sheet's place on
-            // the frame's stack (06 §4.4).
-            Which::RemoveKeys => FrameSheet::LockAsk,
+            // It is not a lock's own sheet: it takes the Power sheet's place on the frame's stack,
+            // under the idle warning (06 §4.4).
+            Which::RemoveKeys => FrameSheet::Power,
         }
     }
 }
