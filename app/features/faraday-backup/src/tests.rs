@@ -740,7 +740,6 @@ fn a_press_to_go_on_from_an_item_that_now_waits_is_refused() {
 /// Owner: app
 #[test]
 fn the_wallet_is_the_lead_row_on_the_pair_and_the_chip_elsewhere() {
-    use faraday_kernel::{Feature, FlowMsg};
     use faraday_present::Page;
     let view = TestView::device();
     let mut held = held("Spending", true, 0);
@@ -749,12 +748,8 @@ fn the_wallet_is_the_lead_row_on_the_pair_and_the_chip_elsewhere() {
     other.name = Text::of("Second");
     held.wallets.push(other);
     let cx = on(&view, &held);
-    let (mut state, _) = <BackUp as Feature>::start(&mut Carried::empty(), &cx);
-    let begin = FlowMsg::Own(Own::Begin {
-        wallet: WalletId::minted(0),
-        from: From::Wallet,
-    });
-    let _ = <BackUp as Feature>::update(&mut state, begin, &cx);
+    // The checklist: the plan is full width and keeps Your choices in the sheet, not a pane.
+    let state = checklist_run(&cx);
     let drawn = |compact: bool, size: (u16, u16)| {
         faraday_app_test::with_show(|show| {
             let model = faraday_present::fill(&state, &cx.view, show);

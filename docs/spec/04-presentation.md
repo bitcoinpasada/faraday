@@ -243,7 +243,7 @@ The screen template records the page's anchor and the sheets' anchors, lowest fi
 `FrameOut::page` and `FrameOut::sheets` (§7.1), which the runtime's `Seen` reads (section 05).
 
 - **Rule V9.** A model holds no coordinate, no size and no rectangle: widths are classes
-  (`Width::{Column, Wide, Full}`, 03 §9.1), rows are counts, and every place is the kit's. Held by
+  (the flow's `Reach::{Column, Wide}` and the open step's `Width::{Column, Wide, Full}`, 03 §9.1), rows are counts, and every place is the kit's. Held by
   the kit's model types (none has a field of `f32` units or a `Rect`) and by `lint-layers`, which
   refuses `faraday_draw::geom` and the tokens' dimensions in a `model` or `present` module.
 - **Rule V10.** The model is the same at every window size but for what `present` chooses by the
@@ -396,7 +396,7 @@ Cancel while a step runs, 03 A29) is never drawn live:
 | `asking` | `Flow::asking()`: the cancel sheet's model: the flow's own question (`ShowFlow::cancel_question`) as its title and one line with the loss worded; Keep going is outlined by the sheet organism |
 | `refused` | `Flow::refused()`: the refusal's line at the foot |
 | `busy` | the `Running` of the flow's job kinds in `view.running` and `running()` (03 §8.2) |
-| `width` | `width(at())`, the kernel's `Width` mapped to the template's |
+| `reach` | `StepFlow::REACH` with the open step's width (`Reach::Wide(f)` gives `f(at())`), the kernel's `Reach` and `Width` mapped to the template's |
 | `step` | `at()` and its place in `steps()`: the anchor of the fade through (§8) |
 | `words` | the wording's "Your choices", Back and Cancel |
 | `instead` (a pick) | `pick(at())` and `View::session`: the fill asks the declaration about each key, wallet and held file the session holds and builds the groups in the pane's order (§12.6.10); each row's icon, head and line from the item, its `Offered` from `FlowMsg::Own` of the take's press (V11), or `No` for a take refused; the ways in from the ways-in part's model. Set through `with_pick` while the open step declares one |
@@ -416,7 +416,7 @@ pub struct FlowModel<'s, A> {
     pub asking: Option<DialogModel<'s, A>>,
     pub refused: Option<Shown<'s>>,
     pub busy: Option<BusyModel<'s>>,
-    pub width: Width,
+    pub reach: Reach,                    // Column | Wide(Width): the open step's width inside Wide
     pub step: Anchor,                    // the anchor of the fade through
     pub words: FlowWords<'s>,            // Your choices, Back, Cancel: the template names no strings crate
     pub lead: Option<ChoiceRow<'s, A>>,  // the wallet or key the flow is on: Your choices' first row
@@ -1279,7 +1279,7 @@ is built and finds none on a screen the walk does not reach.
 | What leaving a flow drops | the runner, at `Notice::Left` | `StepFlow::left`, required | the compiler | no |
 | A flow's busy line (§12.6.3) | the fill | `StepFlow::JOBS`, `running()` | no block of the content organism draws a job's line; `disallowed-methods` on `BusyModel::new` (V27) | yes |
 | Every other job's busy line (§12.6.3) | the product frame, along the window's foot | nothing: the job's kind | the same | yes |
-| A step's width and wide content (LAYOUT §14, F114) | the step-flow template | `width(step)`, and whether any step is wide | V9; the template alone places the card | no |
+| A step's width and wide content (LAYOUT §14, F114) | the step-flow template | `StepFlow::REACH`: `Column`, or `Wide` with each step's `Width` | V9; the template alone places the card | yes on the wide layout; one-column windows: not yet |
 | A step's raised card (F331; F39's flat steps give way, F339) | the step-flow template | nothing | `card` is a `Content` (§5), which has no surface block; `lint-layers` refuses a flow's own layout (01 K8) | yes |
 | The scroll of a step's card and of Your choices | the step-flow template, keyed by the page's anchor and the step | nothing | K10 | keyed by the step alone |
 | A refused press's reason (§12.6.2) | `route` and the runner give it; the runtime keeps it; the product frame words it; the template of the layer pressed draws it at its foot | the refusal from `refuses` or `forward` | `Offered` (V11); no block draws a refusal of a press | yes |

@@ -9,7 +9,7 @@
 use faraday_codec::{bolt11, bolt12};
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Onward,
-    Public, ScanFor, StepFlow, Steps, View, Width,
+    Public, ScanFor, StepFlow, Steps, View,
 };
 use faraday_port::event::Key;
 use faraday_text::Text;
@@ -209,10 +209,6 @@ impl StepFlow for InvoiceFlow {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, _s: InvoiceStep) -> Width {
-        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (InvoiceFlow, FlowFx<InvoiceFlow>) {

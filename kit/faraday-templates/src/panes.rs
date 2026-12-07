@@ -358,6 +358,20 @@ pub fn pane_at_right(room: f32, guide: bool) -> Place {
     }
 }
 
+/// A wide flow's place in a `room`: the card from the navigation's edge plus `MARGIN_WIDE`, the
+/// pane at its right edge, the work width between them (`card_w`) on every step.
+pub fn at_edge(room: f32) -> Place {
+    let pane_w = side_panel_w(room);
+    let pane_x = room - MARGIN_WIDE - pane_w;
+    Place {
+        card_x: MARGIN_WIDE,
+        card_w: pane_x - SPACER - MARGIN_WIDE,
+        pane_x,
+        pane_w,
+        gap: SPACER,
+    }
+}
+
 impl Panes {
     /// Where the panes stand side by side in a `room` wide; `None` where the page has one
     /// column there.

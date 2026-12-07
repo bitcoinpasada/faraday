@@ -3,7 +3,7 @@
 
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Message, Notice, Onward, Public,
-    StepFlow, Steps, View, WalletId, Width,
+    StepFlow, Steps, View, WalletId,
 };
 use faraday_port::Text;
 use faraday_psbt::bitcoin::Address;
@@ -259,10 +259,6 @@ impl StepFlow for CheckFlow {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, _s: CheckStep) -> Width {
-        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (CheckFlow, FlowFx<CheckFlow>) {

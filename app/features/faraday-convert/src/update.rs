@@ -6,7 +6,7 @@ use faraday_kernel::session::{
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Gate, Notice, Onward, Public,
-    StepFlow, Steps, Ticket, View, Width,
+    StepFlow, Steps, Ticket, View,
 };
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
@@ -987,10 +987,6 @@ impl StepFlow for Convert {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, _s: Step) -> Width {
-        Width::Column
     }
 
     /// Opens on the key when exactly one is loaded.

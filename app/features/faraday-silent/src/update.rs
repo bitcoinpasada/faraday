@@ -8,7 +8,7 @@ use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{self, LabelsRefusal, Put, PutRefusal, RaiseLabels, Unraised};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Onward, Public,
-    StepFlow, Steps, View, Width,
+    StepFlow, Steps, View,
 };
 use faraday_keys::silent::Receiver;
 use faraday_keys::{Part, Reveal};
@@ -566,10 +566,6 @@ impl StepFlow for Silent {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, _s: Step) -> Width {
-        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Silent, FlowFx<Silent>) {

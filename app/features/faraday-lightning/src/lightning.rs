@@ -8,7 +8,7 @@
 
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Gate, Holds, Message,
-    Notice, Onward, Public, StepFlow, Steps, View, Width, Wiped,
+    Notice, Onward, Public, StepFlow, Steps, View, Wiped,
 };
 use faraday_keys::Reveal;
 use faraday_keys::hsm_node::{NodeRefusal, WordsRefusal};
@@ -347,10 +347,6 @@ impl StepFlow for LightningFlow {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, _s: LightningStep) -> Width {
-        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (LightningFlow, FlowFx<LightningFlow>) {

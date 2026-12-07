@@ -1,7 +1,7 @@
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, ScanFor, StepFlow,
-    Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, Reach, ScanFor,
+    StepFlow, Steps, View, Width,
 };
 use faraday_plan::sets;
 use faraday_plan::xor::Xor;
@@ -21,6 +21,16 @@ pub enum Step {
     Checklist,
     /// The card of this item.
     Item(Item),
+}
+
+impl Step {
+    /// The plan is the backup board and runs full width; the rest stand in the column.
+    fn width(self) -> Width {
+        match self {
+            Step::Plan => Width::Full,
+            Step::Checklist | Step::Item(_) => Width::Column,
+        }
+    }
 }
 
 /// Why a step or a message is refused.
@@ -83,6 +93,7 @@ pub enum Answer {
 
 impl StepFlow for BackUp {
     type Step = Step;
+    const REACH: Reach<Step> = Reach::Wide(Step::width);
     type Own = Own;
     type Out = Out;
     type Refusal = Refusal;
@@ -154,12 +165,6 @@ impl StepFlow for BackUp {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::NotOffered
-    }
-
-    fn width(&self, s: Step) -> Width {
-        match s {
-            Step::Plan | Step::Checklist | Step::Item(_) => Width::Column,
-        }
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (BackUp, FlowFx<BackUp>) {

@@ -5,7 +5,7 @@ use faraday_kernel::session::{AddRefusal, FileKind, TakeFile};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, FlowMsg, JobKind, Notice,
-    Onward, Public, ScanFor, StepFlow, Steps, Ticket, View, WalletId, Width,
+    Onward, Public, ScanFor, StepFlow, Steps, Ticket, View, WalletId,
 };
 use faraday_port::Failure;
 use faraday_port::ask::Clipboard;
@@ -77,10 +77,6 @@ impl StepFlow for Check {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, _s: CheckStep) -> Width {
-        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Check, Fx) {

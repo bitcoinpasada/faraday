@@ -2621,6 +2621,119 @@ fn a_new_single_key_wallet_is_finished_by_presses_alone() {
     );
 }
 
+/// A press of Back up's flow, as the container draws it.
+fn back_up(
+    press: faraday_present::FlowPress<faraday_backup::Step, faraday_backup::Press>,
+) -> Press {
+    Press::App(AppPress::Device(faraday_device::Press::Wallets(
+        faraday_wallets_area::Press::Backup(press),
+    )))
+}
+
+/// Whether the drawn hit is one of Your choices' rows in Back up.
+fn is_back_up_row(p: &Press) -> bool {
+    matches!(
+        p,
+        Press::App(AppPress::Device(faraday_device::Press::Wallets(
+            faraday_wallets_area::Press::Backup(faraday_present::FlowPress::Open(_))
+        )))
+    )
+}
+
+/// A new wallet made by presses to Back up's plan, on the wide window.
+fn at_back_ups_plan() -> Run {
+    use faraday_present::FlowPress;
+    let mut run = making_a_wallet_on(with_typed_at((1366, 768, 96), ORDINARY));
+    let forward = create_flow(FlowPress::continue_hit());
+    for _ in 0..2 {
+        run.scroll_to(&forward);
+        run.touch(&forward);
+        run.rest();
+    }
+    assert!(
+        has(&run, &back_up(FlowPress::ChoicesOpen)),
+        "Back up's plan is open"
+    );
+    run
+}
+
+/// Invariant: On the wide window Back up's plan runs full width with no Your choices pane; the bar's Your choices button opens the sheet of its rows, Escape closes it, and the board's press still lands.
+/// Regression: A full-width step drawn with the pane beside it, or with no way to Your choices, or a board press lost under the sheet.
+/// Owner: app
+#[test]
+fn back_ups_plan_runs_full_width_and_reaches_your_choices_by_the_button() {
+    use faraday_present::FlowPress;
+    let mut run = at_back_ups_plan();
+    assert!(
+        !run.runtime.hits().iter().any(|h| is_back_up_row(&h.press)),
+        "the plan draws no Your choices pane"
+    );
+    let board = |run: &Run| -> Vec<Press> {
+        run.runtime
+            .hits()
+            .iter()
+            .filter(|h| {
+                matches!(
+                    &h.press,
+                    Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                        faraday_wallets_area::Press::Backup(FlowPress::Own(
+                            faraday_backup::Press::Board(_)
+                        ))
+                    )))
+                )
+            })
+            .map(|h| h.press.clone())
+            .collect()
+    };
+    let before = board(&run);
+    assert!(!before.is_empty(), "the board's presses are drawn");
+    run.touch(&back_up(FlowPress::ChoicesOpen));
+    run.rest();
+    assert!(
+        run.runtime.hits().iter().any(|h| is_back_up_row(&h.press)),
+        "the sheet lists the rows"
+    );
+    assert!(
+        !has(&run, &back_up(FlowPress::ChoicesOpen)),
+        "the button gives way to the sheet"
+    );
+    run.input(Input::Key(faraday_port::event::Key::Escape));
+    run.rest();
+    assert!(
+        !run.runtime.hits().iter().any(|h| is_back_up_row(&h.press)),
+        "Escape closes the sheet"
+    );
+    assert!(has(&run, &back_up(FlowPress::ChoicesOpen)));
+    // The board's last press is still a drawn hit after the sheet was opened and shut (touching
+    // a control that is not on the screen fails the test).
+    run.touch(before.last().expect("a board press"));
+    run.rest();
+}
+
+/// Invariant: Continuing from Back up's plan to its checklist brings Your choices' rows back as drawn presses, and a row's press opens its step.
+/// Regression: The checklist left without the pane (the full-width mode kept), so its items could not be reached.
+/// Owner: app
+#[test]
+fn the_checklist_after_the_plan_draws_your_choices_again() {
+    use faraday_present::FlowPress;
+    let mut run = at_back_ups_plan();
+    let forward = back_up(FlowPress::continue_hit());
+    run.scroll_to(&forward);
+    run.touch(&forward);
+    run.rest();
+    assert!(
+        run.runtime.hits().iter().any(|h| is_back_up_row(&h.press)),
+        "the rows stand beside the checklist"
+    );
+    assert!(!has(&run, &back_up(FlowPress::ChoicesOpen)));
+    run.touch_where(is_back_up_row);
+    run.rest();
+    assert!(
+        has(&run, &back_up(FlowPress::Back)),
+        "a row opened its step"
+    );
+}
+
 /// The Continue of the Krux code flow, as the container draws it.
 fn krux_continue() -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Keys(

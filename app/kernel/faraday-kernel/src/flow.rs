@@ -23,6 +23,9 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// The job kinds this flow starts, whose busy line the flow's fill draws. Required, with no
     /// default: a flow that starts none says `&[]`.
     const JOBS: &'static [JobKind];
+    /// Whether the flow holds wide content. `Column` is right for every flow that names no wide
+    /// step; a flow cannot name one without declaring `Wide`.
+    const REACH: Reach<Self::Step> = Reach::Column;
 
     // What the runner and present read.
 
@@ -40,8 +43,6 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn begun(&self) -> bool;
     /// What Cancel offers at this point.
     fn cancel(&self) -> CancelOffer;
-    /// How wide the card of the given step is.
-    fn width(&self, s: Self::Step) -> Width;
 
     // What the runner calls.
 
@@ -599,6 +600,19 @@ pub enum Ending {
     Cancelled,
     /// The last step was done.
     Finished,
+}
+
+/// Whether a flow holds wide content (LAYOUT §14).
+///
+/// `Column`: every step stands in the reading column (the pair where it fits). `Wide`: some step
+/// holds wide content or runs full width; the card stands at the navigation's edge plus
+/// `MARGIN_WIDE` on every step, and the function gives each step's width.
+#[derive(Clone, Copy)]
+pub enum Reach<S> {
+    /// Every step stands in the reading column.
+    Column,
+    /// The card is wide on every step; the function gives each step's width.
+    Wide(fn(S) -> Width),
 }
 
 /// How wide a step's card is (LAYOUT §14).
