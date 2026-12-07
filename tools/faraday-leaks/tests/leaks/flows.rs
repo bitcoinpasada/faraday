@@ -601,6 +601,14 @@ fn krux_opened_seed_and_note() {
     open_krux(&mut run, 1);
     run.touch_where(krux(|k| *k == faraday_krux::Press::UsePassphrase));
     run.rest();
+    // Back off the tool drops the carried note as a lock does.
+    run.input(faraday_port::event::Input::Back);
+    run.rest();
+    harness::nothing_live("a Krux code's note used as a passphrase, after Back off the tool");
+    harness::open_tool(&mut run, faraday_kernel::Tool::KruxCode);
+    open_krux(&mut run, 1);
+    run.touch_where(krux(|k| *k == faraday_krux::Press::UsePassphrase));
+    run.rest();
     harness::lock(&mut run);
     harness::nothing_live("a Krux code's note used as a passphrase, after a lock");
 }

@@ -35,6 +35,9 @@ pub enum Msg {
     Secrets(faraday_secrets::Msg),
     /// The page that offered a secret was left: the sheet closes and its state is wiped.
     SecretsLeft,
+    /// The Krux tool was left: the keys area is told, and the wallets area drops the passphrase
+    /// a Krux note carried to the next seed sheet.
+    KruxLeft,
     /// The vault owner's answer to the unlock the Files area's import asked for
     /// (`Top::UnlockAnswered`): it goes to the Files area, which takes it only for its ticket.
     UnlockAnswered(
@@ -94,6 +97,7 @@ impl Msg {
         use faraday_checks_area::Page as C;
         use faraday_tools_area::Page as T;
         match page {
+            Page::Keys(faraday_keys_area::Page::KefTool) => Some(Msg::KruxLeft),
             Page::Keys(_) => Some(Msg::keys_left()),
             Page::Wallets(_) => Some(Msg::wallets_left()),
             Page::Signing(_) => Some(Msg::Signing(faraday_signing_area::Msg::Left)),

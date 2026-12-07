@@ -75,8 +75,6 @@ fn lost<'s>(text: Text) -> Block<'s, Press> {
     })
 }
 
-/// The seed passphrase sheet: the key the words make with no passphrase, and the choice: use it
-/// as it is, add a passphrase typed twice, not this one, or cancel.
 /// The line for the id of the Krux code a seed came out of (`docs/KEF.md` §7.3): an id of 8 hex
 /// characters is compared with the key's fingerprint, a difference only noted, since an id may
 /// be anything; another id is shown as it is, as text or else as hex.
@@ -100,6 +98,8 @@ fn code_id_line(id: &[u8], plain: Option<faraday_bip::keys::Fingerprint>) -> Tex
     }
 }
 
+/// The seed passphrase sheet: the key the words make with no passphrase, and the choice: use it
+/// as it is, add a passphrase typed twice, not this one, or cancel.
 fn read<'s>(
     s: &'s ReadSheet,
     state: &State,

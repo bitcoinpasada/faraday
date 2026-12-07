@@ -261,6 +261,9 @@ impl Feature for Device {
                 state.recording.take();
                 Effects::none()
             }
+            Msg::KruxLeft => Effects::none()
+                .then(Msg::keys_left())
+                .then(Msg::wallets_left()),
             Msg::UnlockAnswered(ticket, answer) => Effects::none().then(Msg::Files(
                 faraday_files_area::Msg::UnlockAnswered(ticket, answer),
             )),

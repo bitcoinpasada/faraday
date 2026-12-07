@@ -160,7 +160,7 @@ fn a_note_of_sixteen_bytes_may_be_read_as_a_seed() {
     assert!(!run.draws_where(krux(|k| *k == KruxPress::ReadAsSeed)));
 }
 
-/// Invariant: A note's Use as a passphrase ends the read and fills the next seed's passphrase fields: the seed sheet opens with them shown, and Use with this passphrase loads with no typing.
+/// Invariant: A note's Use as a passphrase ends the read and fills the next seed's passphrase fields: the seed sheet opens with them shown, and Use with this passphrase closes it with no typing.
 /// Regression: The note is dropped, or the next seed sheet opens with empty fields and asks for the passphrase again.
 /// Owner: app
 #[test]
@@ -189,4 +189,27 @@ fn a_note_used_as_a_passphrase_fills_the_next_seed_sheet() {
         "the carried passphrase was in both fields: {:?}",
         run.texts()
     );
+}
+
+/// Invariant: A note used as a passphrase is dropped when the person leaves the Krux tool: coming back and opening a Krux code that holds a seed opens a seed sheet that offers Add a passphrase, its fields empty.
+/// Regression: The carried note stayed after Back off the tool and filled the next seed sheet, so one press of Use with this passphrase took a passphrase the person had left behind.
+/// Owner: app
+#[test]
+fn leaving_the_krux_tool_drops_a_note_used_as_a_passphrase() {
+    let (mut run, _kit) = at_krux(
+        "carry-left",
+        &[
+            ("a-note.kef", code(b"my passphrase", "an id")),
+            ("b-seed.kef", code(&ENTROPY, "an id")),
+        ],
+    );
+    open(&mut run, 0);
+    run.touch_where(krux(|k| *k == KruxPress::UsePassphrase));
+    run.rest();
+    run.input(Input::Back);
+    run.rest();
+    open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
+    open(&mut run, 1);
+    assert!(run.draws_where(seed_sheet(|s| *s == faraday_seeds::Press::AddPass)));
+    assert!(!run.draws_where(seed_sheet(|s| *s == faraday_seeds::Press::WithPass)));
 }

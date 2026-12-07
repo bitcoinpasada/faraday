@@ -325,7 +325,18 @@ fn sealed_seed(check: &faraday_secrets::TextCheck, text: &str) -> Option<(Secret
     match check {
         TextCheck::Secret(SecretKind::SeedWords) => {
             let mut words = SecretText::new();
-            for (n, word) in text.split_whitespace().enumerate() {
+            // The words the check judged: the text without the characters that show nothing.
+            let hidden = |ch: char| {
+                matches!(
+                    ch,
+                    '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{2060}' | '\u{FEFF}' | '\u{00AD}'
+                )
+            };
+            let mut clean = SecretText::new();
+            for ch in text.chars().filter(|&ch| !hidden(ch)) {
+                clean.push(ch);
+            }
+            for (n, word) in clean.as_str().split_whitespace().enumerate() {
                 if n > 0 {
                     words.push(' ');
                 }
