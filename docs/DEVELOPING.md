@@ -48,6 +48,7 @@ just clippy         clippy over the workspace, warnings as errors
 just fmt            rustfmt's check
 just deny           cargo deny
 just vet            cargo vet --locked (F71)
+just themes         make the colour tables in kit/faraday-tokens from the vendored material-color-utilities (Node 22 or later)
 just lint           every lint of tools/ over the whole workspace, then the lints' own tests
 just lint-tests     the lints' own tests, each rule refused on a fixture tree
 just lint-carried   the lints that do not pass on next yet

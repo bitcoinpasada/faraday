@@ -29,7 +29,8 @@ pub struct AppearanceModel<'s, A> {
     pub modes: Segments<'s, A>,
     /// The Contrast segments.
     pub contrasts: Segments<'s, A>,
-    /// Each row's label in a column this wide with its control beside it; none puts it over it.
+    /// Each row's label in a column this wide with its control beside it, where the panel is not
+    /// compact; none, or a compact panel, puts it over the control.
     pub label_w: Option<f32>,
 }
 
@@ -53,7 +54,8 @@ fn row_label<A: Pressed>(
     label: &Shown<'_>,
     first_line: f32,
 ) -> (f32, f32, f32) {
-    ui.showing(label, |ui| match label_w {
+    let beside = label_w.filter(|_| !ui.compact);
+    ui.showing(label, |ui| match beside {
         // The label level with the control's first line.
         Some(lw) => {
             let at = (x, y, first_line);
@@ -225,5 +227,30 @@ mod tests {
         };
         assert_eq!(presses(false), [40, 41, 42]);
         assert!(presses(true).is_empty());
+    }
+
+    /// Invariant: A row's label stands in its column beside the control on a wide panel and over the control on a compact one.
+    /// Regression: The label column is dropped on the wide layout, or kept on a small panel where it leaves the choices no room.
+    /// Owner: kit
+    #[test]
+    fn the_label_column_is_beside_the_control_only_where_the_panel_is_wide() {
+        let first_x = |compact: bool, label_w: Option<f32>| {
+            let m = SegmentedRowModel {
+                label: Some(Shown::plain("Speed")),
+                segments: segs(&["Quick", "Medium", "Relaxed"], 1, 40),
+                label_w,
+                dim: false,
+            };
+            let mut canvas = canvas(120);
+            let out = frame(&mut canvas, &at_rest(None), |ui| {
+                ui.compact = compact;
+                ui.clear(page());
+                draw_segmented_row(&m, ui, (8.0, 8.0, 320.0));
+            });
+            out.hits.iter().map(|h| h.rect.x).min().unwrap()
+        };
+        let over = first_x(false, None);
+        assert_eq!(first_x(true, Some(128.0)), over);
+        assert!(first_x(false, Some(128.0)) > over);
     }
 }
