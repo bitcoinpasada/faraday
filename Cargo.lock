@@ -935,6 +935,10 @@ dependencies = [
 [[package]]
 name = "faraday-boot"
 version = "0.2.0"
+dependencies = [
+ "faraday-crypto",
+ "faraday-fat",
+]
 
 [[package]]
 name = "faraday-boot-import"
@@ -943,7 +947,6 @@ dependencies = [
  "faraday-app-test",
  "faraday-intake",
  "faraday-kernel",
- "faraday-keys",
  "faraday-organisms",
  "faraday-pass-field",
  "faraday-port",
@@ -951,7 +954,6 @@ dependencies = [
  "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
- "faraday-vault",
 ]
 
 [[package]]
@@ -1843,6 +1845,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-atoms",
  "faraday-codec",
+ "faraday-crypto",
  "faraday-draw",
  "faraday-strings",
  "faraday-text",
@@ -2045,12 +2048,14 @@ dependencies = [
  "faraday-app-test",
  "faraday-forms",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-organisms",
  "faraday-pass-field",
  "faraday-port",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-vault",
  "faraday-ways-in",
  "faraday-word-grid",
 ]

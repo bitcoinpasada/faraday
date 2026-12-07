@@ -134,6 +134,8 @@ pub enum UnlockWhy {
     MemoryUnknown {
         /// The computer's memory, in MiB.
         memory: u32,
+        /// Light's memory, MiB: the most such a computer unlocks (the vault owner's figure).
+        light: u32,
     },
     /// The same vault is open already: its name and the file it was opened from.
     AlreadyOpen {

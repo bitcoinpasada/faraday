@@ -1,7 +1,7 @@
 # The layers and their dependency rules
 
 **Kind:** Spec
-**Open:** `lint-layers` K8 rule d's reading of a flow's `present` as tokens (§6.4). The layers, the crates' metadata and the rest of `lint-layers`' rules are built.
+**Open:** none of this section is unbuilt; its ceilings fall as callers move onto the containers.
 
 This section fixes the layers of `next` named in `docs/plan/ARCHITECTURE-PLAN.md` §2: the
 domain, the port, the application, presentation in its two stages, the UI kit by atomic level,
@@ -445,10 +445,7 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   over lines counts as one, and counts each iteration (`.all()`, `.iter()`, `.into_iter()`, a
   `for … in`) of the session's keys (`keys()`, `key_ids()`), wallets (`wallets()`) or held files
   (`inbox()`), read from `view.session` directly or through a local name bound to `view.session`
-  or to what one of those reads returns. Its ceiling is reset to the true count in the change that
-  makes the lint read so. No rule is added: the types hold the pick's model and rows (built by the
-  fill alone, 04 V32); the gap they leave, a flow's card building `Block::Rows` of the session's
-  items, is rule d's.
+  or to what one of those reads returns. Its ceiling is the true count, lowered as flows move onto the fill. No rule is added: the types hold the pick's model and rows (built by the fill alone, 04 V32); the gap they leave, a flow's card building `Block::Rows` of the session's items, is rule d's.
 - **Rule K9.** The component rules, each a ratchet per crate in `tools/lint-layers-k9.json`: a
   crate's count above its ceiling fails, and one below it fails until the ceiling is lowered in
   that change. Seven are a "missing component" and one a "not template-owned", read in the app
@@ -477,7 +474,7 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   (`•` or `\u{2022}`) in a string or character literal, the name `MASK` (ceiling zero in every
   crate; the kit's mask is not re-exported to features), or a `RevealModel` built under any name:
   a secret is masked by `faraday_present::reveal::block` and the kit's `Block::Reveal` (Codex32
-  shares' and Seeds' input masks keep their ceilings). A `match`
+  shares', Seeds' and Convert's Check my copy's input masks keep their ceilings). A `match`
   arm or pattern handling a press is not a way in. Test code and doc comments are not read.
 
 ### 6.5 Kit models

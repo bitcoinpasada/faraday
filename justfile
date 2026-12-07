@@ -12,11 +12,11 @@ clippy:
 fmt:
     cargo fmt --all --check
 
-# Every test of the workspace, each run to its end (07 TS21).
-test:
-    cargo nextest run --workspace --locked --no-fail-fast
+# Every test of the workspace, each run to its end (07 TS21). `just test count:2/3` runs the second of three nextest partitions.
+test partition="":
+    cargo nextest run --workspace --locked --no-fail-fast {{ if partition == "" { "" } else { "--partition " + partition } }}
     # The vendored QR reader is not a workspace member; its tests guard Faraday's patches against crafted frames.
-    cargo nextest run --locked --no-fail-fast -p rqrr
+    cargo nextest run --locked --no-fail-fast -p rqrr {{ if partition == "" { "" } else { "--partition " + partition } }}
 
 # The tests of the parsers of untrusted input as a 32-bit program: the Pi is 32-bit, and a usize that wraps there is a crash or a wrong bound. Needs gcc-multilib.
 test-i686:
@@ -49,6 +49,10 @@ lint:
     # Each cross-check area's facts are stated, their paths resolve, and the README's table is what they say.
     python3 -I -B tools/crosscheck/facts.py check
     just lint-tests
+
+# Make the colour tables in kit/faraday-tokens/src/palette.rs from the vendored material-color-utilities (docs/THEMES.md §10); needs Node 22 or later.
+themes:
+    node tools/themes/gen.mjs
 
 # The lints' own tests: each rule refused on a fixture tree.
 lint-tests:

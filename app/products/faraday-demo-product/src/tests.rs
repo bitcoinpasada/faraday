@@ -482,3 +482,88 @@ fn the_demos_codes_open_without_set_the_time() {
         Press::Vaults(faraday_vaults::Press::Totp(faraday_totp::Press::Row(_)))
     )));
 }
+
+/// Invariant: In Faraday Demo, Settings' Remove every key with a sample's keys in the session opens the power feature's sheet, and its hold held to the end takes every key, so Remove every key is drawn no more.
+/// Regression: The Demo routed Remove every key to the settings owner, which does nothing with it, so the button did nothing in the Demo.
+/// Owner: app
+#[test]
+fn remove_every_key_in_the_demo_asks_and_its_hold_takes_the_keys() {
+    use faraday_port::event::{Event, Input, TouchPhase};
+    let mut run = Run::start();
+    run.touch(&strip(faraday_strip::Press::Menu(
+        faraday_strip::Menu::Samples,
+    )));
+    run.touch(&strip(faraday_strip::Press::Load));
+    let open = run
+        .runtime
+        .hits()
+        .iter()
+        .map(|h| h.press.clone())
+        .find(|p| {
+            matches!(
+                p,
+                Press::App(faraday_online::Press::Open(faraday_online::Page::Settings(
+                    _
+                )))
+            )
+        })
+        .expect("the way to Settings is drawn");
+    run.touch(&open);
+    let remove = Press::Settings(faraday_settings::Press::RemoveEvery);
+    // Wheeled until the button is drawn, and a few turns more so that it stands clear of the
+    // strip along the foot.
+    let mut past = 0;
+    for _ in 0..60 {
+        if run.on_screen(&remove) {
+            past += 1;
+            if past > 4 {
+                break;
+            }
+        }
+        let wheel = Event::Input(Input::Wheel {
+            at: faraday_port::values::Point { x: 512, y: 300 },
+            dx: 0,
+            dy: 40,
+        });
+        for effect in run.runtime.event(wheel) {
+            run.fixtures.carry(effect);
+        }
+        run.fixtures.advance(100);
+        run.settle();
+    }
+    run.touch(&remove);
+    let hold = Press::App(faraday_online::Press::Device(faraday_device::Press::Power(
+        faraday_power::Press::RemoveKeys,
+    )));
+    let rect = run
+        .runtime
+        .hits()
+        .iter()
+        .filter(|h| h.press == hold)
+        .max_by_key(|h| h.layer)
+        .map(|h| h.rect)
+        .unwrap_or_else(|| {
+            let kinds: Vec<_> = run
+                .runtime
+                .hits()
+                .iter()
+                .map(|h| (h.layer, faraday_present::Pressed::kind(&h.press)))
+                .collect();
+            panic!("the sheet's hold is drawn: {kinds:?}")
+        });
+    let at = faraday_port::values::Point {
+        x: rect.x + rect.w / 2,
+        y: rect.y + rect.h / 2,
+    };
+    for phase in [TouchPhase::Down, TouchPhase::Up] {
+        for effect in run.runtime.event(Event::Input(Input::Touch { at, phase })) {
+            run.fixtures.carry(effect);
+        }
+        for _ in 0..30 {
+            run.fixtures.advance(100);
+            run.settle();
+        }
+    }
+    assert!(!run.on_screen(&hold));
+    assert!(!run.on_screen(&remove));
+}

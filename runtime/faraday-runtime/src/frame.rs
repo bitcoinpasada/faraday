@@ -439,6 +439,49 @@ impl<R: Root> Painted<R> {
         })
     }
 
+    /// `ViewOrder::Focus` (04 §8.2): the focus ring goes to the first Tab-reachable control drawn
+    /// inside the anchor's rectangle (a field, or the first of a card's controls); an order
+    /// whose anchor the frame did not draw is kept for a later one. The last order carried wins.
+    fn carry_focus(&mut self) -> bool {
+        let Some(out) = self.out.as_ref() else {
+            return false;
+        };
+        let mut target = None;
+        let mut kept = Vec::new();
+        for order in std::mem::take(&mut self.orders) {
+            let ViewOrder::Focus(anchor) = order else {
+                kept.push(order);
+                continue;
+            };
+            let at = out
+                .anchors
+                .iter()
+                .find(|(a, _)| *a == anchor)
+                .map(|(_, r)| *r);
+            let press = at.and_then(|rect| {
+                out.reach
+                    .iter()
+                    .filter_map(|&i| out.hits.get(i))
+                    .find(|hit| {
+                        rect.contains(hit.rect.x, hit.rect.y) && !out.holds.contains(&hit.press)
+                    })
+                    .map(|hit| hit.press.clone())
+            });
+            match press {
+                Some(p) => target = Some(p),
+                None => kept.push(ViewOrder::Focus(anchor)),
+            }
+        }
+        self.orders = kept;
+        match target {
+            Some(p) => {
+                self.pointer.focused = Some(p);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// The typed field of the top layer typing goes to in the last frame, as
     /// `faraday_atoms::typing_field` decides it (04 §12.6.7).
     fn typing_field(&self) -> Option<&faraday_atoms::Keyed<R::Press>> {
@@ -1273,6 +1316,9 @@ impl<R: Root> Runtime<R> {
         debug_assert!(send || pending.is_empty(), "layout settles in one frame");
         notes.refused_still_shown(&out);
         frame.out = Some(out);
+        if frame.carry_focus() {
+            frame.want();
+        }
         frame.finish_hold();
         frame.wanted = false;
         frame.motion_only = false;

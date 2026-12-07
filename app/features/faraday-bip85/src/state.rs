@@ -1,3 +1,4 @@
+use faraday_kernel::reveal::Reveal;
 use faraday_kernel::{AtLock, Flow, Holds, Public, View};
 use faraday_keys::Held;
 use faraday_port::Text;
@@ -101,12 +102,12 @@ pub struct Bip85 {
     /// The derived value, while its eye is open.
     #[lock(shown)]
     pub(crate) child: Child,
-    /// Taken anew at every edit; the device check's answer and the vault's carry it.
+    /// Taken anew at every edit; the vault's and the session's answers carry it.
     #[lock(public)]
     pub(crate) ticket: u32,
-    /// The device check was asked, under this ticket.
-    #[lock(public)]
-    pub(crate) revealing: bool,
+    /// The value's reveal: open only once the device check answered its own ask.
+    #[lock(shown)]
+    pub(crate) reveal: Reveal<()>,
     /// Child words wait at "Record it as a child seed?", to go where this says.
     #[lock(public)]
     pub(crate) asking: Option<To>,
@@ -126,7 +127,7 @@ impl Bip85 {
             index: Text::of("0"),
             child: Child::Hidden,
             ticket: 0,
-            revealing: false,
+            reveal: Reveal::new(0),
             asking: None,
         }
     }
@@ -146,7 +147,15 @@ impl Bip85 {
 
     /// The value is on show.
     pub fn shown(&self) -> bool {
-        matches!(self.child, Child::Shown(_))
+        matches!(self.child, Child::Shown(_)) && self.reveal.is_open(())
+    }
+
+    /// The value, lent to the drawing only while it shows.
+    pub(crate) fn child(&self) -> Option<&str> {
+        match &self.child {
+            Child::Shown(v) if self.reveal.is_open(()) => Some(v.as_str()),
+            Child::Shown(_) | Child::Hidden => None,
+        }
     }
 }
 
