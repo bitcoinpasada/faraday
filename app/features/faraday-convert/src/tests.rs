@@ -3,10 +3,11 @@
 
 use faraday_app_test::{TestView, done, seen};
 use faraday_bip::keys::{Fingerprint, Network};
+use faraday_kernel::reveal::Answer as Cleared;
 use faraday_kernel::session::{Done, NoRandomness};
 use faraday_kernel::{AtLock, Back, Done as Answer, FlowMsg, Gate, Line, Notice, Onward, StepFlow};
-use faraday_organisms::Offered;
 use faraday_organisms::content::{Block, Organism};
+use faraday_organisms::{Offered, RevealForm};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::{FlowPress, ShowFlow};
@@ -83,14 +84,18 @@ fn own_of(msg: FlowMsg<Step, Own>) -> Own {
     }
 }
 
-/// Show pressed and the device check's answer given, as the product does.
+/// Show pressed where the card draws it and the device check's answer given, as the product does.
 fn opened(c: &mut Convert, v: &TestView) {
+    assert!(
+        drawn(c, v).contains(&(Press::Show, true)),
+        "the card draws Show"
+    );
     let fx = press(c, v, Press::Show);
     let gate = match fx.outs.as_slice() {
         [Out::Reveal(g)] => *g,
         _ => panic!("one reveal asked"),
     };
-    let _ = StepFlow::own(c, Own::Cleared(gate), &v.ctx());
+    let _ = StepFlow::own(c, Own::Reveal(Cleared::cleared(gate)), &v.ctx());
 }
 
 /// A flow on key `i`, the target made.
@@ -508,6 +513,17 @@ fn drawn(c: &Convert, v: &TestView) -> Vec<(Press, bool)> {
                         }
                     }
                 }
+                Block::Reveal(m) => match m.form() {
+                    RevealForm::Button { offered, .. } | RevealForm::Masked { offered, .. } => {
+                        match offered {
+                            Offered::Yes(FlowPress::Own(p)) => out.push((p.clone(), true)),
+                            Offered::Refused(FlowPress::Own(p), _) => {
+                                out.push((p.clone(), false));
+                            }
+                            _ => {}
+                        }
+                    }
+                },
                 _ => {}
             }
         }
@@ -522,9 +538,10 @@ fn facts(c: &Convert, v: &TestView) -> Vec<String> {
         c.card(&cx.view, show)
             .0
             .into_iter()
-            .filter_map(|b| match b {
-                Block::Fact { value, .. } => Some(value.as_str().to_string()),
-                _ => None,
+            .flat_map(|b| match b {
+                Block::Fact { value, .. } => vec![value.as_str().to_string()],
+                Block::Reveal(m) => m.rows().map(|(_, v)| v.to_string()).collect(),
+                _ => Vec::new(),
             })
             .collect()
     })
@@ -640,25 +657,45 @@ fn the_codex32_split_steppers_are_not_offered() {
     }
 }
 
-/// Invariant: The value is on no card until Show is pressed and the device check has answered that press; the answer of another gate, or one that comes after Back, shows nothing, and Hide takes no check.
-/// Regression: Show opens the value at once, or a stale answer after Back shows a value the card no longer holds.
+/// Invariant: The value is drawn masked (eight bullets, never the value nor its length) until Show is pressed and the device check has answered that press's own latest ask; an unasked answer, another gate's, an earlier ask's or one that comes after Back shows nothing, and Hide takes no check.
+/// Regression: Show opens the value at once, a stray or stale answer shows it, or a stale answer after Back shows a value the card no longer holds.
 /// Owner: app
 #[test]
 fn the_value_shows_only_after_the_device_check_clears_show() {
     let v = view(&[TWELVE]);
     let mut c = made(&v, 0, Target::Words);
-    assert!(!facts(&c, &v).iter().any(|f| f.contains("approve")));
+    let mask = "\u{2022}".repeat(8);
+    let masked = |c: &Convert| facts(c, &v).contains(&mask);
+    assert!(masked(&c) && !facts(&c, &v).iter().any(|f| f.contains("approve")));
+    let _ = StepFlow::own(
+        &mut c,
+        Own::Reveal(Cleared::cleared(Gate::app(8))),
+        &v.ctx(),
+    );
+    assert!(masked(&c) && c.shown().is_none());
     let fx = press(&mut c, &v, Press::Show);
     let gate = match fx.outs.as_slice() {
         [Out::Reveal(g)] => *g,
         _ => panic!("one reveal asked"),
     };
     assert!(c.shown().is_none());
-    let _ = StepFlow::own(&mut c, Own::Cleared(Gate::app(9)), &v.ctx());
+    let _ = StepFlow::own(
+        &mut c,
+        Own::Reveal(Cleared::cleared(Gate::app(9))),
+        &v.ctx(),
+    );
     assert!(c.shown().is_none());
-    let _ = press(&mut c, &v, Press::Show);
-    let _ = StepFlow::own(&mut c, Own::Cleared(gate), &v.ctx());
-    assert!(facts(&c, &v).iter().any(|f| f.contains("approve")));
+    // Show again while the first ask waits (the Devices sheet's Cancel): a fresh ask replaces it.
+    let fx = press(&mut c, &v, Press::Show);
+    let again = match fx.outs.as_slice() {
+        [Out::Reveal(g)] => *g,
+        _ => panic!("one reveal asked"),
+    };
+    assert_ne!(again, gate);
+    let _ = StepFlow::own(&mut c, Own::Reveal(Cleared::cleared(gate)), &v.ctx());
+    assert!(masked(&c) && c.shown().is_none());
+    let _ = StepFlow::own(&mut c, Own::Reveal(Cleared::cleared(again)), &v.ctx());
+    assert!(!masked(&c) && facts(&c, &v).iter().any(|f| f.contains("approve")));
     // Hide asks nothing.
     let fx = press(&mut c, &v, Press::Show);
     assert!(fx.outs.is_empty() && c.shown().is_none());
@@ -673,8 +710,21 @@ fn the_value_shows_only_after_the_device_check_clears_show() {
     assert!(!c.holds_value());
     let _ = press(&mut c, &v, Press::To(row(Target::Words)));
     assert!(c.holds_value() && c.at == Step::Result);
-    let _ = StepFlow::own(&mut c, Own::Cleared(waiting), &v.ctx());
+    let _ = StepFlow::own(&mut c, Own::Reveal(Cleared::cleared(waiting)), &v.ctx());
     assert!(c.shown().is_none());
+    // Asked, then the page left and the value made again: the late answer opens nothing.
+    let fx = press(&mut c, &v, Press::Show);
+    let waiting = match fx.outs.as_slice() {
+        [Out::Reveal(g)] => *g,
+        _ => panic!("one reveal asked"),
+    };
+    StepFlow::left(&mut c);
+    AtLock::hide(&mut c);
+    let _ = press(&mut c, &v, Press::Key(fp(&v, 0)));
+    let _ = press(&mut c, &v, Press::To(row(Target::Words)));
+    assert!(c.holds_value() && c.at == Step::Result);
+    let _ = StepFlow::own(&mut c, Own::Reveal(Cleared::cleared(waiting)), &v.ctx());
+    assert!(masked(&c) && c.shown().is_none());
 }
 
 /// Invariant: Leaving the page (`Notice::Left`) drops every converted form: the value, the open eye, the copy typed to check and the card stand on From again.

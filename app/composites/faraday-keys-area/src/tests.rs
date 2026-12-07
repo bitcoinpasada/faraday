@@ -409,23 +409,23 @@ fn the_device_checks_answer_shows_the_words_of_the_child_that_asked() {
     let mut state = Keys::start(&mut Carried::empty(), &cx).0;
     new_key_made(&mut state, &cx);
     let gate = show_asked(&mut state, &cx);
-    assert!(!state.keygen.inner().making().shown());
+    assert!(!state.keygen.inner().words_shown());
     // An answer for another gate is not this ask's.
     let _ = settle(&mut state, Msg::Cleared(Gate::app(2)), &cx);
-    assert!(!state.keygen.inner().making().shown());
+    assert!(!state.keygen.inner().words_shown());
     let _ = settle(&mut state, Msg::Cleared(gate), &cx);
-    assert!(state.keygen.inner().making().shown());
+    assert!(state.keygen.inner().words_shown());
     // Answered once: the mark is gone.
     assert!(state.asked.cleared(gate).is_none());
     // Hide them, ask again, and leave the page: the ask is dropped.
     let show = || Msg::KeyGen(FlowMsg::Own(Own::Press(KeyPress::Making(Making::Show))));
     let _ = settle(&mut state, show(), &cx);
-    assert!(!state.keygen.inner().making().shown());
+    assert!(!state.keygen.inner().words_shown());
     let again = show_asked(&mut state, &cx);
     // The page is left as the product leaves it (`Msg::Left`): the late answer shows nothing.
     let _ = settle(&mut state, Msg::Left, &cx);
     let _ = settle(&mut state, Msg::Cleared(again), &cx);
-    assert!(!state.keygen.inner().making().shown());
+    assert!(!state.keygen.inner().words_shown());
 }
 
 /// Invariant: A lock between the device check's ask and its answer drops the answer.
@@ -440,7 +440,7 @@ fn a_lock_between_the_ask_and_the_answer_drops_it() {
     let gate = show_asked(&mut state, &cx);
     state.at_lock();
     let _ = settle(&mut state, Msg::Cleared(gate), &cx);
-    assert!(!state.keygen.inner().making().shown());
+    assert!(!state.keygen.inner().words_shown());
 }
 
 /// Invariant: A scan's text reaches the child that asked for the scan and no other, and a lock or leaving the page between the ask and the text drops it.
@@ -501,16 +501,16 @@ fn the_newest_ask_wins_and_a_cancel_ends_it() {
     );
     assert!(matches!(other.as_slice(), [Out::Reveal(_)]));
     let _ = settle(&mut state, Msg::Cleared(first), &cx);
-    assert!(!state.keygen.inner().making().shown());
+    assert!(!state.keygen.inner().words_shown());
     // Show again, then the sheet is put away without an answer: nothing is open, and the next
     // Show is answered.
     let second = show_asked(&mut state, &cx);
     let _ = settle(&mut state, Msg::Dropped, &cx);
     let _ = settle(&mut state, Msg::Cleared(second), &cx);
-    assert!(!state.keygen.inner().making().shown());
+    assert!(!state.keygen.inner().words_shown());
     let third = show_asked(&mut state, &cx);
     let _ = settle(&mut state, Msg::Cleared(third), &cx);
-    assert!(state.keygen.inner().making().shown());
+    assert!(state.keygen.inner().words_shown());
 }
 
 const CONVERT_WORDS: &str =

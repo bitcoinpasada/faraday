@@ -7,6 +7,7 @@ use crate::target::Target;
 use crate::update::Step;
 use crate::value::{Eye, Typed, Value};
 use crate::vault_key::VaultKeyRow;
+use faraday_kernel::reveal::Reveal;
 
 /// Why a press gave no value: the line in its place.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -46,9 +47,6 @@ pub struct Convert {
     pub(crate) checkable: bool,
     #[lock(public)]
     pub(crate) failed: Option<Failed>,
-    /// A press on Show waits on the device check.
-    #[lock(public)]
-    pub(crate) revealing: bool,
     /// The Paths fact: each path the loaded wallets use from the key, worked out on the press.
     #[lock(public)]
     pub(crate) paths: Vec<(Text, Text)>,
@@ -70,6 +68,10 @@ pub struct Convert {
     /// The value made.
     #[lock(typed)]
     pub(crate) held: Option<Value>,
+    /// The value's reveal: open only once the device check answered its own ask.
+    #[lock(shown)]
+    pub(crate) reveal: Reveal<()>,
+    /// What the open value shows, made at the answer; read only while the reveal is open.
     #[lock(shown)]
     pub(crate) eye: Eye,
     /// Check my copy, while open.
@@ -128,7 +130,7 @@ impl Convert {
             part: 0,
             checkable: false,
             failed: None,
-            revealing: false,
+            reveal: Reveal::new(0),
             paths: Vec::new(),
             parts: 2,
             slip_t: 1,
@@ -161,7 +163,7 @@ impl Convert {
     /// The text the open eye shows: none with the eye shut, or for a code.
     pub fn shown(&self) -> Option<&str> {
         match &self.eye {
-            Eye::Open(t) if !t.is_empty() => Some(t.as_str()),
+            Eye::Open(t) if !t.is_empty() && self.reveal.is_open(()) => Some(t.as_str()),
             Eye::Open(_) | Eye::Shut => None,
         }
     }
@@ -169,7 +171,9 @@ impl Convert {
     /// The code and its word count, while the eye is open on one.
     pub fn code(&self) -> Option<(&faraday_codec::qr::QrMatrix, usize)> {
         match (&self.eye, &self.held) {
-            (Eye::Open(_), Some(Value::Code(m, words))) => Some((m, *words)),
+            (Eye::Open(_), Some(Value::Code(m, words))) if self.reveal.is_open(()) => {
+                Some((m, *words))
+            }
             _ => None,
         }
     }

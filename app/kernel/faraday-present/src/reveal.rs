@@ -29,3 +29,10 @@ pub fn block<'s, K: Copy + Eq, A>(
         .collect();
     Block::Reveal(RevealModel::new(rows, open, mono, form))
 }
+
+/// A secret typed back to be checked (Convert's Check my copy): one dot for each character typed,
+/// never the text, as the passphrase field draws a masked count.
+#[must_use]
+pub fn typed_mask<'s>(count: usize) -> Shown<'s> {
+    Shown::made(faraday_text::Text::of(&"\u{2022}".repeat(count)))
+}

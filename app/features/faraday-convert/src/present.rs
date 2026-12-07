@@ -5,7 +5,7 @@ use faraday_keys::KeyInfo;
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, ChoiceModel, FieldModel, Look, Offered, OptionRow,
-    QrModel, RowModel, Shown, StepperModel, Style,
+    QrModel, RevealForm, RowModel, Shown, StepperModel, Style,
 };
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
@@ -195,6 +195,27 @@ impl Convert {
             None => Offered::Yes(FlowPress::Own(press)),
             Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
         }
+    }
+
+    /// The value through the reveal part: its rows masked until the device check answered
+    /// Show's own ask, then the Show (or Hide) button.
+    fn value_block<'s>(
+        &self,
+        view: &View<'_>,
+        s: &'static Strings,
+        rows: Vec<(Shown<'s>, Option<&'s str>)>,
+    ) -> Block<'s, Pressing> {
+        faraday_present::reveal::block(
+            &self.reveal,
+            (),
+            rows,
+            true,
+            RevealForm::Button {
+                offered: self.offered(view, Press::Show),
+                show: Shown::plain(s.tip_show),
+                hide: Shown::plain(s.tip_hide),
+            },
+        )
     }
 
     fn button<'s>(
@@ -566,21 +587,11 @@ impl Convert {
         }
         let mut blocks = Vec::new();
         blocks.extend(self.found_line(s));
-        let open = self.shown().is_some();
-        blocks.push(Block::Fact {
-            label: Shown::plain(s.convert_secret_slip39),
-            value: match self.shown() {
-                Some(text) => Shown::secret(text),
-                None => Shown::plain("\u{2022}\u{2022}\u{2022}\u{2022}"),
-            },
-            mono: true,
-        });
-        blocks.push(Block::Buttons(vec![self.button(
+        blocks.push(self.value_block(
             view,
-            Shown::plain(if open { s.tip_hide } else { s.tip_show }),
-            Style::Tonal,
-            Press::Show,
-        )]));
+            s,
+            vec![(Shown::plain(s.convert_secret_slip39), self.shown())],
+        ));
         if let Some((at, n)) = self.part_of() {
             let mut parts = Vec::new();
             if at > 0 {
@@ -828,7 +839,7 @@ impl Convert {
                     s.convert_your_copy,
                     &[&Text::num(n as u64)],
                 ))),
-                text: Shown::made(Text::of(&"\u{2022}".repeat(n))),
+                text: faraday_present::reveal::typed_mask(n),
                 focused: true,
                 error: None,
                 offered: Offered::No,
@@ -886,29 +897,18 @@ impl Convert {
         };
         let mut blocks = Vec::new();
         blocks.extend(self.found_line(s));
-        let open = self.shown().is_some() || self.code().is_some();
-        match (self.code(), self.shown()) {
-            (Some((code, _)), _) => blocks.push(Block::Code(QrModel {
-                code,
-                caption: Shown::plain(secret_name(s, target)),
-            })),
-            (None, Some(text)) => blocks.push(Block::Fact {
-                label: Shown::plain(secret_name(s, target)),
-                value: Shown::secret(text),
-                mono: true,
-            }),
-            (None, None) => blocks.push(Block::Fact {
-                label: Shown::plain(secret_name(s, target)),
-                value: Shown::plain("\u{2022}\u{2022}\u{2022}\u{2022}"),
-                mono: true,
-            }),
-        }
-        blocks.push(Block::Buttons(vec![self.button(
-            view,
-            Shown::plain(if open { s.tip_hide } else { s.tip_show }),
-            Style::Tonal,
-            Press::Show,
-        )]));
+        // A code open stands above the reveal's Hide; a text is the reveal's own row.
+        let rows = match self.code() {
+            Some((code, _)) => {
+                blocks.push(Block::Code(QrModel {
+                    code,
+                    caption: Shown::plain(secret_name(s, target)),
+                }));
+                Vec::new()
+            }
+            None => vec![(Shown::plain(secret_name(s, target)), self.shown())],
+        };
+        blocks.push(self.value_block(view, s, rows));
         if let Some((at, n)) = self.part_of() {
             let mut parts = Vec::new();
             if at > 0 {

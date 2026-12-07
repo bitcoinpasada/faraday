@@ -4,7 +4,7 @@ use faraday_bip::vanity::{self, Kind};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    AddressModel, ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow,
+    AddressModel, ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow, RevealForm,
     Shown as Said, Style,
 };
 use faraday_port::Text;
@@ -276,23 +276,17 @@ impl Vanity {
                     false,
                 )),
                 Dial::Passphrase => {
-                    let masked = "•".repeat(f.suffix.as_str().len());
-                    let value = if self.shown {
-                        Said::secret(f.suffix.as_str())
-                    } else {
-                        Said::made(Text::of(&masked))
-                    };
-                    blocks.push(fact(Said::plain(s.vanity_added_to_passphrase), value, true));
-                    let eye = if self.shown {
-                        s.vanity_hide
-                    } else {
-                        s.vanity_show
-                    };
-                    blocks.push(Block::Buttons(vec![self.button(
-                        view,
-                        Said::plain(eye),
-                        Press::Show,
-                    )]));
+                    blocks.push(faraday_present::reveal::block(
+                        &self.reveal,
+                        (),
+                        vec![(Said::plain(s.vanity_added_to_passphrase), self.suffix())],
+                        true,
+                        RevealForm::Button {
+                            offered: self.offered(view, Press::Show),
+                            show: Said::plain(s.vanity_show),
+                            hide: Said::plain(s.vanity_hide),
+                        },
+                    ));
                     blocks.push(fact(
                         Said::plain(s.vanity_these_characters),
                         Said::plain(""),
