@@ -18,8 +18,8 @@ use crate::{AppPress, Device, Page, Press};
 #[cfg(test)]
 mod device_own;
 mod held;
-mod public_files;
 mod lock_truth;
+mod public_files;
 mod remove_keys;
 
 struct NoWake;
