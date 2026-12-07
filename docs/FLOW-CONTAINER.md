@@ -453,7 +453,7 @@ its crate, not on the step-flow template.
 
 Two rules hold for any change that touches a flow:
 
-- `docs/SECRET-LEAKS.md` §5 on `main`, as `next` reads it (F337, 04 §8.3 V19): a step change drops
+- `docs/SECRET-LEAKS.md` §5 (F337, 04 §8.3 V19): a step change drops
   what the card shows of a secret at the press (the runner's `hide`); the one kept picture of a frame that
   showed a secret is read only during the fade out and emptied when it ends or is cut short. No
   other copy of such a frame is kept.

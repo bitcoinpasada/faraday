@@ -1,14 +1,15 @@
-// Writes faraday/faraday-ui/src/pal/schemes.rs, Faraday's colour tables,
-// from Google's material-color-utilities vendored under
+// Writes Faraday's colour tables, the body of `pub mod schemes` in
+// kit/faraday-tokens/src/palette.rs, from Google's material-color-utilities vendored under
 // tools/reference/material-color-utilities/ (docs/THEMES.md §10).
 //
 //   node tools/themes/gen.mjs [OUT]
 //
-// OUT defaults to the shipped table; tools/lint-themes.sh writes a
-// temporary one and compares. Offline: nothing is fetched. Needs Node 22
+// Without OUT the table is spliced into the palette, indented one level;
+// with OUT the unindented table is written there, as tools/lint-themes.sh
+// does into a temporary file to compare. Offline: nothing is fetched. Needs Node 22
 // or later (`module.registerHooks`, for the resolve shim).
 import './resolve.mjs';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -266,4 +267,15 @@ for (const [, id, seed, style, raw] of THEMES) {
 }
 out += '];\n';
 
-writeFileSync(process.argv[2] ?? join(root, 'faraday', 'faraday-ui', 'src', 'pal', 'schemes.rs'), out);
+if (process.argv[2]) {
+  writeFileSync(process.argv[2], out);
+} else {
+  const palette = join(root, 'kit', 'faraday-tokens', 'src', 'palette.rs');
+  const src = readFileSync(palette, 'utf8');
+  const open = 'pub mod schemes {\n';
+  const from = src.indexOf(open) + open.length;
+  const to = src.indexOf('\n}\n', from) + 1;
+  if (from < open.length || to < from) throw new Error('no `pub mod schemes` in ' + palette);
+  const body = out.replace(/^(.)/gm, '    $1');
+  writeFileSync(palette, src.slice(0, from) + body + src.slice(to));
+}

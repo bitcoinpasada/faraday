@@ -325,9 +325,10 @@ screens   = ["SpendBackup"]
   tag (DOC5, 08 §4.6).
 - `lint-release` refuses a manifest with any `on_main` table. Held by `lint-release`.
 
-**Open:** `docs/crypto/` is copied but not rewritten: `actions.toml` is still schema 5, names
-`main`'s `faraday-core` paths, and has no `on_main` table, so MG10 and the schema-6 check are not
-built.
+**Open:** `actions.toml` is schema 6 and MG10 is built, in `check.py check` and in `check.py
+release`, which `tools/lint-crosscheck.sh` runs for `lint-release`; 48 actions keep an `on_main`
+table until their code is ported. `docs/crypto/verified.py` fails `starter-recovery-key`, whose
+every function is on `main`.
 
 Reason: the manifest stays whole and checked through the migration, and what is left is one table
 per action. Turned down: dropping the actions whose code is unported until it is, which would

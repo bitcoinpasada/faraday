@@ -2,12 +2,14 @@ use faraday_kernel::vaults::PutRefusal;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_keys::fp_text;
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, FieldModel, Offered, RowModel, Shown, StepperModel, Style};
+use faraday_organisms::{
+    ButtonModel, FieldModel, Offered, RevealForm, RowModel, Shown, StepperModel, Style,
+};
 use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 
-use crate::state::{Child, To};
+use crate::state::To;
 use crate::{Answer, App, Bip85, Press, Refusal, Step, Toast};
 
 impl Worded for Refusal {
@@ -271,31 +273,34 @@ impl Bip85 {
                 ]),
             ];
         }
-        let shown = matches!(self.child, Child::Shown(_));
-        let value = match &self.child {
-            Child::Shown(v) => Shown::secret(v.as_str()),
-            Child::Hidden => {
-                Shown::plain("\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}")
-            }
-        };
-        let mut buttons = vec![
-            button(
-                self,
-                view,
-                Shown::plain(if shown { s.bip85_hide } else { s.bip85_show }),
-                Style::Tonal,
-                Press::Show,
-                false,
-            ),
-            button(
-                self,
-                view,
-                self.save_label(view, s),
-                Style::Filled,
-                Press::Save,
-                false,
-            ),
-        ];
+        // The value stands in its field with the eye at its end (FLOWS), through the reveal part.
+        let eye = button(
+            self,
+            view,
+            Shown::plain(s.bip85_show),
+            Style::Tonal,
+            Press::Show,
+            false,
+        );
+        let value = faraday_present::reveal::block(
+            &self.reveal,
+            (),
+            vec![(Shown::plain(Bip85::app_name(self.app)), self.child())],
+            true,
+            RevealForm::Masked {
+                offered: eye.offered,
+                show: Shown::plain(s.bip85_show),
+                hide: Shown::plain(s.bip85_hide),
+            },
+        );
+        let mut buttons = vec![button(
+            self,
+            view,
+            self.save_label(view, s),
+            Style::Filled,
+            Press::Save,
+            false,
+        )];
         // Only child words load as a key.
         if self.app == App::Words {
             buttons.push(button(
@@ -321,11 +326,7 @@ impl Bip85 {
                 value: Shown::made(self.path()),
                 mono: true,
             },
-            Block::Fact {
-                label: Shown::plain(Bip85::app_name(self.app)),
-                value,
-                mono: true,
-            },
+            value,
             Block::Buttons(buttons),
         ]
     }

@@ -18,8 +18,8 @@ pub enum Own {
     /// text-field part's own message. Withheld: it carries typed characters.
     #[withheld]
     Field(faraday_text_field::Msg),
-    /// The device check cleared the gate the suffix's Show was asked under.
-    Cleared(Gate),
+    /// The device check's answer to a reveal ask.
+    Reveal(faraday_kernel::reveal::Answer),
     /// The search job's answer, with the ask's ticket.
     Searched(Ticket, Searched),
     /// The session's answer to the key the found suffix makes, with the ask's ticket.

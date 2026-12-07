@@ -56,6 +56,10 @@ lint:
     python3 -I -B docs/crypto/check.py --self-test
     just lint-tests
 
+# Make the colour tables in kit/faraday-tokens/src/palette.rs from the vendored material-color-utilities (docs/THEMES.md §10); needs Node 22 or later.
+themes:
+    node tools/themes/gen.mjs
+
 # The lints' own tests: each rule refused on a fixture tree.
 lint-tests:
     python3 -I -B -m unittest discover -s tools/tests -p 'test_*.py'

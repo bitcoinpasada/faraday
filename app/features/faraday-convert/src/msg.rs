@@ -29,8 +29,8 @@ pub enum Own {
         /// The bytes drawn, or why there are none.
         answer: Result<Bytes, NoRandomness>,
     },
-    /// The device check's answer to a press that would show the value.
-    Cleared(Gate),
+    /// The device check's answer to a reveal ask.
+    Reveal(faraday_kernel::reveal::Answer),
     /// The aezeed's 24 words as typed and its passphrase, to be read as the source: moved on to
     /// the session, which holds the result. Withheld: it is typed text.
     #[withheld]

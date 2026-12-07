@@ -41,6 +41,11 @@ pub(crate) const HOLD_LEAVE: Anchor = Anchor {
     scope: "power.HoldLeave",
     n: 6,
 };
+/// The Remove every key sheet's Hold to remove every key.
+pub(crate) const HOLD_REMOVE: Anchor = Anchor {
+    scope: "power.HoldRemoveKeys",
+    n: 7,
+};
 /// Where a sheet's scroll stands, keyed in the motion store beside the sheet's own anchor.
 pub(crate) fn scroll(which: Which) -> Anchor {
     Anchor {
@@ -50,6 +55,7 @@ pub(crate) fn scroll(which: Which) -> Anchor {
             Which::Locked => 2,
             Which::Power => 3,
             Which::IdleWarn => 4,
+            Which::RemoveKeys => 6,
         },
     }
 }
@@ -81,5 +87,9 @@ pub const ANCHORS: &[Anchor] = &[
     Anchor {
         scope: "power.IdleWarn",
         n: 4,
+    },
+    Anchor {
+        scope: "power.RemoveKeys",
+        n: 5,
     },
 ];

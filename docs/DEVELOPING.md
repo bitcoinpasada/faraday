@@ -48,11 +48,12 @@ just clippy         clippy over the workspace, warnings as errors
 just fmt            rustfmt's check
 just deny           cargo deny
 just vet            cargo vet --locked over the workspace and the keepass-rs cross-check program (F71)
+just themes         make the colour tables in kit/faraday-tokens from the vendored material-color-utilities (Node 22 or later)
 just lint           every lint of tools/ over the whole workspace, then the lints' own tests
 just lint-tests     the lints' own tests, each rule refused on a fixture tree
 just lint-carried   the lints that do not pass on next yet
 just lint-migration the mapping of main's files (not in lint yet)
-just lint-release   before a release: the cross-check has run since the crypto last changed (F197)
+just lint-release   before a release: the cross-check has run since the crypto last changed (F197), no crypto action names code on main (MG10), and no crate a root reaches holds a todo!() (08 §3.5)
 just lint-all       every lint of lint, each to the end
 just vet-refresh    online: fetch the imported audit sets and drop the exemptions they cover
 ```

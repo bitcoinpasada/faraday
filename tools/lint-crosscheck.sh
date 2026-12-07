@@ -10,6 +10,17 @@
 #
 # Run before a release, from the repository root; `just lint-release` does.
 # Between releases the tip is not kept cross-checked (F197).
-set -euo pipefail
+#
+# It runs next's two release rules first: a crypto manifest that still names
+# code on `main` in an `[action.on_main]` table is refused (MG10,
+# docs/spec/10-migration.md §8), and so is a `todo!()` in any crate a root's
+# resolved graph reaches (`tools/lint-stubs.py`, docs/spec/08-conventions.md
+# §3.5). All three run to the end and every failure is reported; it exits 1
+# if any failed.
+set -uo pipefail
 cd "$(dirname "$0")/.."
-exec python3 -I -B tools/crosscheck/stamp.py check
+status=0
+python3 -I -B docs/crypto/check.py release || status=1
+python3 -I -B tools/lint-stubs.py || status=1
+python3 -I -B tools/crosscheck/stamp.py check || status=1
+exit "$status"

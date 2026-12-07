@@ -39,7 +39,7 @@ actions on that area compare Faraday, wholly or in part, with an implementation
 Faraday's authors wrote (`independence`, F160, F177), that it is, or is in part,
 not checked against an outside source.
 
-faraday/faraday-guide/src/how.rs (the Learn blocks) is written by gen_how.py,
+core/faraday-guide/src/how.rs (the Learn blocks) is written by gen_how.py,
 called from `generated`, with its CONSTRUCTIONS (docs/CRYPTO-LEARN.md §18) from
 here: each paragraph's placeholders filled from the code and each table written
 from it (`render_construction`, which check.py also runs). Standard library only
@@ -60,7 +60,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 MANIFEST = "docs/crypto/actions.toml"
 STANDARDS = "docs/STANDARDS.md"
 AUDIT = "docs/AUDIT.md"
-HOW = "faraday/faraday-guide/src/how.rs"
+HOW = gen_how.HOW
 AREAS = "tools/crosscheck"
 CC_README = "tools/crosscheck/README.md"
 
@@ -395,9 +395,14 @@ def gen_written_here(data):
 
 
 def where_of(a, p):
-    """The code a piece lives in: the parenthesis that ends its `what`, else the action's crate."""
+    """The code a piece lives in: the parenthesis that ends its `what`, else the action's crate,
+    written "on `main`" when every function of the action is still there (10 §8)."""
     m = re.fullmatch(r"(.*?)\s*\(((?:`[^`]*`)(?:,? (?:and )?`[^`]*`)*)\)", p["what"])
-    return (m.group(1), m.group(2)) if m else (p["what"], f"`{a['implementation']['crate']}`")
+    if m:
+        return m.group(1), m.group(2)
+    om = a.get("on_main") if isinstance(a.get("on_main"), dict) else {}
+    on_main = not as_list(a.get("functions")) and as_list(om.get("functions"))
+    return p["what"], ("on `main`: " if on_main else "") + f"`{a['implementation']['crate']}`"
 
 
 def gen_standards_written(data):
@@ -436,7 +441,7 @@ def gen_standards_written(data):
 
 PLANNED_LEAD = "Not in the app yet: "
 TABLE_KINDS = ("vault-sizes", "diceware-bits")
-VAULT = "faraday/faraday-vault/src/file.rs"
+VAULT = "core/faraday-vault/src/file.rs"
 ARGON2 = "core/faraday-crypto/src/argon2.rs"
 DICEWARE = "core/faraday-bip/src/diceware"
 NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
@@ -796,7 +801,7 @@ def rs_str(s):
 
 
 def gen_constructions(root, data):
-    """The CONSTRUCTIONS part of faraday/faraday-guide/src/how.rs, which gen_how.py puts
+    """The CONSTRUCTIONS part of core/faraday-guide/src/how.rs, which gen_how.py puts
     after the blocks."""
     out = ["use crate::construction::{Construction, Item, Part, Table};", "",
            "/// Every construction (`docs/CRYPTO-LEARN.md` §18), in the manifest's order.",
