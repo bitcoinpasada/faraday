@@ -402,13 +402,9 @@ fn the_page_stands_above_the_strip() {
     assert_ne!(px(top), px(top - 1));
 }
 
-/// Invariant: In Faraday Demo, Settings' Remove every key with a sample's keys in the session opens the power feature's sheet, and its hold held to the end takes every key, so Remove every key is drawn no more.
-/// Regression: The Demo routed Remove every key to the settings owner, which does nothing with it, so the button did nothing in the Demo.
-/// Owner: app
-#[test]
-fn remove_every_key_in_the_demo_asks_and_its_hold_takes_the_keys() {
-    use faraday_port::event::{Event, Input, TouchPhase};
-    let mut run = Run::start();
+/// Loads a sample, opens Settings and presses Remove every key; the power feature's sheet is up.
+fn open_remove_every_key_sheet(run: &mut Run) {
+    use faraday_port::event::{Event, Input};
     run.touch(&strip(faraday_strip::Press::Menu(
         faraday_strip::Menu::Samples,
     )));
@@ -451,9 +447,38 @@ fn remove_every_key_in_the_demo_asks_and_its_hold_takes_the_keys() {
         run.settle();
     }
     run.touch(&remove);
-    let hold = Press::App(faraday_online::Press::Device(faraday_device::Press::Power(
+}
+
+/// Invariant: In Faraday Demo, Settings' Remove every key with a sample's keys in the session opens the power feature's sheet, and its hold held to the end takes every key, so Remove every key is drawn no more.
+/// Regression: The Demo routed Remove every key to the settings owner, which does nothing with it, so the button did nothing in the Demo.
+/// Owner: app
+#[test]
+fn remove_every_key_in_the_demo_asks_and_its_hold_takes_the_keys() {
+    use faraday_port::event::{Event, Input, TouchPhase};
+    let mut run = Run::start();
+    open_remove_every_key_sheet(&mut run);
+    let remove = Press::Settings(faraday_settings::Press::RemoveEvery);
+    // The sheet is taller than the window less the strip, so its body scrolls: wheeled over it
+    // until the hold is drawn.
+    let hold_press = Press::App(faraday_online::Press::Device(faraday_device::Press::Power(
         faraday_power::Press::RemoveKeys,
     )));
+    for _ in 0..40 {
+        if run.on_screen(&hold_press) {
+            break;
+        }
+        let wheel = Event::Input(Input::Wheel {
+            at: faraday_port::values::Point { x: 512, y: 250 },
+            dx: 0,
+            dy: 40,
+        });
+        for effect in run.runtime.event(wheel) {
+            run.fixtures.carry(effect);
+        }
+        run.fixtures.advance(100);
+        run.settle();
+    }
+    let hold = hold_press;
     let rect = run
         .runtime
         .hits()
@@ -485,4 +510,28 @@ fn remove_every_key_in_the_demo_asks_and_its_hold_takes_the_keys() {
     }
     assert!(!run.on_screen(&hold));
     assert!(!run.on_screen(&remove));
+}
+
+/// Invariant: A sheet the Demo opens over a page stands in the window less the strip: every control it draws is wholly above the strip's top.
+/// Regression: The Demo lays a sheet out at the whole window's height, so its buttons fall under the strip, hidden and out of reach.
+/// Owner: app
+#[test]
+fn a_sheet_over_the_demos_page_draws_its_controls_above_the_strip() {
+    let mut run = Run::start();
+    let samples = strip(faraday_strip::Press::Menu(faraday_strip::Menu::Samples));
+    let top = run
+        .runtime
+        .hits()
+        .iter()
+        .filter(|h| h.press == samples)
+        .map(|h| h.rect.y)
+        .min()
+        .expect("the strip is drawn");
+    open_remove_every_key_sheet(&mut run);
+    let sheet: Vec<_> = run.runtime.hits().iter().filter(|h| h.layer > 0).collect();
+    assert!(!sheet.is_empty(), "the sheet is up");
+    assert!(
+        sheet.iter().all(|h| h.rect.y + h.rect.h <= top),
+        "a control of the sheet is under the strip at {top}"
+    );
 }
