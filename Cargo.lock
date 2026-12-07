@@ -1965,6 +1965,7 @@ dependencies = [
  "faraday-keys",
  "faraday-port",
  "faraday-text",
+ "faraday-text-field",
 ]
 
 [[package]]

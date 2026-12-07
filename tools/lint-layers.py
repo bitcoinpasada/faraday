@@ -1468,9 +1468,9 @@ def _k9_hits(c, sfs):
     return out
 
 
-def _k9_present_ok(sfs, hit, names=("pass_model", "pass_model_keyed")):
-    """`faraday-present` maps a part's read view to the kit's model: its `pass_model` stays outside rule a, its
-    `ways_model` outside rule c."""
+def _k9_present_ok(sfs, hit, names=("pass_model", "pass_model_keyed", "pass_field_model")):
+    """`faraday-present` maps a part's read view to the kit's model: its `pass_model`, `pass_model_keyed` and
+    `pass_field_model` stay outside rule a, its `ways_model` outside rule c."""
     where = hit[1]
     for sf in sfs:
         if where.startswith(sf.where + ":") and sf.f.name == "help.rs":

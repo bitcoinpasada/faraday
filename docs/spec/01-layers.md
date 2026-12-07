@@ -335,13 +335,14 @@ pub trait Present: Feature {
 pub trait Page: Present {
     /// What a press on this page sends.
     type Press: Pressed;
-    fn draw(model: &Self::Model<'_>, ui: &mut Ui<'_, Self::Press>);
 }
+// a page draws nothing: its `Model` is a template's model, and the screen template draws it
+// with one template call for every page (04 §2)
 ```
 
-- **Rule V1.** `present` does all the working out of what a screen shows; `draw` reads the model
-  and paints. `draw` is given no state, no `Ctx`, no `View` and no `Show`, so it can read nothing
-  else. Held
+- **Rule V1.** `present` does all the working out of what a screen shows; a page gives the model
+  and the template's `draw` reads it and paints (04 §2). That `draw` is given no state, no `Ctx`,
+  no `View` and no `Show`, so it can read nothing else. Held
   by the compiler (the signature) and by `lint-layers`' module rule (the table above), which
   checks each module's `use` paths and path expressions.
 - **Rule V2.** `present` is given no `Compute` (`View` has none) and so cannot do costly work.
@@ -377,7 +378,7 @@ per feature.
 | molecules | rows, list items, chip sets, the passphrase field's drawing, the appearance rows | `faraday-ui` |
 | organisms | the session pane, sheets and dialogs, menus, the snackbar, ways-in, the navigation rail and bar, the scanner's viewfinder, the on-screen keyboard's panel | `faraday-ui`, `faraday-core`'s `screens/session_pane/`, `ways_in` |
 | templates | the pane container, the step-flow layout, the menu page | `faraday-core`'s `screens/hub_layout/`, the flow container, the menu page container |
-| pages | one per screen: each feature's `page` module (§5) | `faraday-core`'s screens |
+| pages | one per screen: each feature's `present`, which gives a template's model, and its `page` module's `Press` (§5); a page draws nothing | `faraday-core`'s screens |
 
 ### 6.2 The rules
 
@@ -429,7 +430,16 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   page calls a `ui` drawing method other than `within`). The ceilings are in
   `tools/lint-layers-k8.json`; the lint fails when a count rises and says so when one falls, and
   the ceiling is lowered in that change. K6 alone does not hold K22, since a template still takes
-  a page's closures and options (04 §12.4, **Open**).
+  a page's closures and options (04 §12.4, **Open**). A further "missing component" rule counts a
+  `Page` impl that defines `draw` and an arm of a body or sheet enum's `Drawn` impl that does more
+  than lift a model into its press and make the template call (04 §2), its ceiling in
+  `tools/lint-layers-k8.json`.
+
+  **Open:** that rule is not built. Today 37 `Page` impls define `draw` (36 in features and owners
+  and the presentation kernel's impl for step flows, `app/kernel/faraday-present/src/flow.rs:280`),
+  and six `Drawn` arms work out the window's size and call `sheet::dialog` themselves (in the
+  `page.rs` of `faraday-checks-area`, `faraday-files-area`, `faraday-device` (two),
+  `faraday-demo-product` and `faraday-device-product`).
 - K8's rule d holds a step's pick (04 §12.6.10, V32): the flow declares what a step takes and the
   fill lists the items. It reads the `present` module of a flow crate as tokens, so a chain split
   over lines counts as one, and counts each iteration (`.all()`, `.iter()`, `.into_iter()`, a
@@ -447,7 +457,7 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   a tuple struct, a type alias or a renamed import; or any `SecretText` field or tuple variant whose
   doc comment says it holds a passphrase, or in a struct or enum, or a struct-like variant of one, named for one), a `PassModel` or `PassView` built under any
   name (a rename, a type alias or a re-export), or a printable-ASCII key filter beside a
-  passphrase, outside `faraday-pass-field` and the `pass_model` and `pass_model_keyed` of `faraday-present` that maps
+  passphrase, outside `faraday-pass-field` and the `pass_model`, `pass_model_keyed` and `pass_field_model` of `faraday-present` that map
   its read view to the kit's model (function parameters, the variants of the top-level `msg.rs`'s
   enums and the kernel's `shared/` message copies stay outside; no struct, variant or tuple struct
   is excepted by its name, and a worker job that carries a passphrase counts like any other, in the

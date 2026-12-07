@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; what a flow gives the pane (the pick, the take-away); Your choices' button labelled by its name on the wider one-column windows and the sheet's fade; the checklist items as rows; the full-width and wide steps; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
+**Open:** the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; what a flow gives the pane (the pick, the take-away); Your choices' button labelled by its name on the wider one-column windows and the sheet's fade; the full-width and wide steps; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -85,9 +85,12 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   pin bar.
 - **A first card that is a checklist**: Back up's items are the rows, an item pressed fades to its
   card, Back from an item opens the checklist, and Back from the checklist leaves the flow. An item
-  that waits on an earlier one takes no press and reads "After {the item it waits on}". *Not built
-  on next:* `faraday-backup`'s Your choices lists its three steps (Plan, Checklist, Item), not the
-  items; `ShowFlow` has no way to give rows beyond the steps.
+  that waits on an earlier one takes no press and reads "After {the item it waits on}". Each item
+  is a step of its own (`Step::Item`), so Your choices lists the checklist's row and one row for
+  each item with its state (Done, After, To do); the row of a waiting item is drawn refused from
+  `StepFlow::row_refusal`, which the runner's Open consults before the press; the bar's way back
+  from an item is named after the checklist (`ShowFlow::before`); Change the plan stands under the
+  checklist's rows and opens the plan's questions.
 - **A note and a chip's press** (`FlowModel::with_note`, `with_chip`): Sign a transaction's
   sequence line, and Back up's wallet chip, which is a press. Where the pair stands the chip that
   names the wallet is not drawn: the wallet is Your choices' first row (`FlowModel::with_lead`,
@@ -121,7 +124,8 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
 - **The fade** (§3) and Reduce motion.
 - **Your choices** (§4): the pane on the wide layout, the bar's button and the sheet on every other.
 - **Going back and forth.** The top app bar's way back, Escape and the mouse's back button open the
-  step before the current one in step order, with its choices as they were, named after it; from
+  step before the current one in step order, with its choices as they were, named after it (a flow
+  may name another: `ShowFlow::before`, Back up's items name the checklist); from
   the first step they leave the flow (`Ending::Left`; F77 as amended, Back lands on the screen seen before,
   here the page the flow was first begun from, after which the bar's way back is named; F104). The mouse's forward button opens again the step Back left
   (`FlowMsg::ForwardAgain`, the runner's `again`). A row of Your choices opens its step; a row

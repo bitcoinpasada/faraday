@@ -62,12 +62,12 @@ impl Addresses {
                     press,
                 } => blocks.push(Block::Field(FieldModel {
                     keys: faraday_organisms::KeyFn::root().placed(match press {
-                        ExplorePress::QueryBox(_) => |p| {
+                        ExplorePress::QueryBox(_) => |p: faraday_organisms::Place| {
                             Press::Explore(ExplorePress::QueryBox(
                                 faraday_text_field::Press::placed(p.to, p.double, p.drag),
                             ))
                         },
-                        _ => |p| {
+                        _ => |p: faraday_organisms::Place| {
                             Press::Explore(ExplorePress::PathBox(
                                 faraday_text_field::Press::placed(p.to, p.double, p.drag),
                             ))

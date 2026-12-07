@@ -19,8 +19,8 @@ pub enum Step {
     Plan,
     /// The checklist, with its items under it.
     Checklist,
-    /// The card of the item that is open.
-    Item,
+    /// The card of this item.
+    Item(Item),
 }
 
 /// Why a step or a message is refused.
@@ -56,13 +56,29 @@ pub enum Refusal {
     PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
 }
 
+/// Where an item stands, as its row of Your choices shows it.
+#[derive(Public)]
+pub enum ItemState {
+    /// Done.
+    Done,
+    /// It waits for the first item not done.
+    After(Title),
+    /// Next to do, or reachable.
+    ToDo,
+}
+
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
-pub struct Answer {
-    /// Items done on the checklist.
-    pub done: usize,
-    /// Items on the checklist.
-    pub of: usize,
+pub enum Answer {
+    /// The checklist's row: items done of the items on it.
+    Count {
+        /// Items done on the checklist.
+        done: usize,
+        /// Items on the checklist.
+        of: usize,
+    },
+    /// An item's row.
+    Item(ItemState),
 }
 
 impl StepFlow for BackUp {
@@ -74,9 +90,18 @@ impl StepFlow for BackUp {
     const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<Step> {
-        Steps {
-            list: vec![Step::Plan, Step::Checklist, Step::Item],
-            known: false,
+        match self.stage() {
+            Stage::Plan => Steps {
+                list: vec![Step::Plan],
+                known: false,
+            },
+            // The checklist is the first card; each item is a step of its own after it.
+            Stage::Checklist => Steps {
+                list: std::iter::once(Step::Checklist)
+                    .chain(self.rows().iter().map(|r| Step::Item(r.item)))
+                    .collect(),
+                known: true,
+            },
         }
     }
 
@@ -84,17 +109,34 @@ impl StepFlow for BackUp {
         match (self.stage(), self.open_row()) {
             (Stage::Plan, _) => Step::Plan,
             (Stage::Checklist, None) => Step::Checklist,
-            (Stage::Checklist, Some(_)) => Step::Item,
+            (Stage::Checklist, Some(n)) => match self.rows().get(n) {
+                Some(r) => Step::Item(r.item),
+                None => Step::Checklist,
+            },
         }
     }
 
     fn answer(&self, s: Step) -> Option<Answer> {
+        if self.stage() != Stage::Checklist {
+            return None;
+        }
         match s {
-            Step::Checklist if self.stage() == Stage::Checklist => Some(Answer {
+            Step::Checklist => Some(Answer::Count {
                 done: self.rows().iter().filter(|r| r.done).count(),
                 of: self.rows().len(),
             }),
-            Step::Plan | Step::Checklist | Step::Item => None,
+            Step::Item(item) => {
+                let n = self.index_of(item)?;
+                let state = if self.rows()[n].done {
+                    ItemState::Done
+                } else if !self.reachable(n) {
+                    ItemState::After(self.rows()[self.waiting()?].title.clone())
+                } else {
+                    ItemState::ToDo
+                };
+                Some(Answer::Item(state))
+            }
+            Step::Plan => None,
         }
     }
 
@@ -116,7 +158,7 @@ impl StepFlow for BackUp {
 
     fn width(&self, s: Step) -> Width {
         match s {
-            Step::Plan | Step::Checklist | Step::Item => Width::Column,
+            Step::Plan | Step::Checklist | Step::Item(_) => Width::Column,
         }
     }
 
@@ -174,16 +216,29 @@ impl StepFlow for BackUp {
     }
 
     fn open(&mut self, s: Step) -> bool {
+        if self.stage() != Stage::Checklist {
+            return false;
+        }
         match s {
-            Step::Plan => {
-                self.set_stage(Stage::Plan);
-                true
-            }
-            Step::Checklist if self.stage() == Stage::Checklist => {
+            Step::Checklist => {
                 self.set_open(None);
                 true
             }
-            Step::Checklist | Step::Item => false,
+            Step::Item(item) => match self.index_of(item).filter(|&n| self.reachable(n)) {
+                Some(n) => {
+                    self.set_open(Some(n));
+                    true
+                }
+                None => false,
+            },
+            Step::Plan => false,
+        }
+    }
+
+    fn row_refusal(&self, s: Step) -> Option<Refusal> {
+        match s {
+            Step::Item(item) => self.open_refusal(item),
+            Step::Plan | Step::Checklist => None,
         }
     }
 
@@ -260,6 +315,7 @@ impl StepFlow for BackUp {
                 .is_none()
                 .then_some(Refusal::NoWallet),
             Own::Checklist => self.checklist_refusal(),
+            Own::ChangePlan => None,
             Own::Open(item) => self.open_refusal(*item),
             Own::Next(item) => self.next_refusal(*item),
             Own::MakeParts { seed } => self.parts_refusal(*seed),
@@ -321,6 +377,11 @@ impl BackUp {
                 Ok(fx) => fx,
                 Err(_) => FlowFx::<BackUp>::none(),
             },
+            Own::ChangePlan => {
+                self.set_stage(Stage::Plan);
+                self.set_open(None);
+                FlowFx::<BackUp>::none()
+            }
             Own::Open(item) => {
                 if let Some(n) = self.index_of(item).filter(|&n| self.reachable(n)) {
                     self.set_open(Some(n));

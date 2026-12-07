@@ -1,6 +1,6 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, Organism};
-use faraday_organisms::{Offered, RowModel, Shown};
+use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
 use faraday_plan::Item;
 use faraday_present::{ChipLine, ChoiceLine, FlowPress, LeadLine, ShowFlow};
 use faraday_strings::EN;
@@ -9,10 +9,10 @@ use faraday_text::Text;
 use crate::checklist::{Kind, Row, Title};
 use crate::codex32::C32Onward;
 use crate::state::Stage;
-use crate::{Answer, BackUp, Press, Refusal, Step};
+use crate::{Answer, BackUp, ItemState, Press, Refusal, Step};
 
 /// An item's title, in words.
-fn title_text(t: &Title) -> Text {
+pub(crate) fn title_text(t: &Title) -> Text {
     let n = Text::num(t.n as u64);
     let one = |template: &str| Text::fill(template, &[t.names.as_str()]);
     match t.kind {
@@ -104,8 +104,8 @@ impl ShowFlow for BackUp {
         match at {
             Step::Plan => s.plan_make_the_checklist,
             Step::Checklist => s.flow_done,
-            Step::Item if self.open_c32_onward() != C32Onward::Item => s.item_action_continue,
-            Step::Item => match self
+            Step::Item(_) if self.open_c32_onward() != C32Onward::Item => s.item_action_continue,
+            Step::Item(_) => match self
                 .open_row()
                 .and_then(|n| self.rows().get(n).map(|r| (n, r)))
             {
@@ -123,7 +123,7 @@ impl ShowFlow for BackUp {
     fn title(&self, s: Step, _show: &Show<'_>) -> Line {
         match s {
             Step::Plan | Step::Checklist => Line::Fixed(EN.backup_back_up_a_wallet),
-            Step::Item => match self.open_row().and_then(|n| self.rows().get(n)) {
+            Step::Item(item) => match self.index_of(item).and_then(|n| self.rows().get(n)) {
                 Some(r) => Line::Filled(title_text(&r.title)),
                 None => Line::Fixed(EN.backup_back_up_a_wallet),
             },
@@ -154,13 +154,29 @@ impl ShowFlow for BackUp {
     }
 
     fn choice(&self, a: &Answer, _show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine::plain(Line::Filled(Text::fill(
-            EN.backup_items_done,
-            &[
-                Text::num(a.done as u64).as_str(),
-                Text::num(a.of as u64).as_str(),
-            ],
-        )))
+        match a {
+            Answer::Count { done, of } => ChoiceLine::plain(Line::Filled(Text::fill(
+                EN.backup_items_done,
+                &[
+                    Text::num(*done as u64).as_str(),
+                    Text::num(*of as u64).as_str(),
+                ],
+            ))),
+            Answer::Item(ItemState::Done) => ChoiceLine::plain(Line::Fixed(EN.backup_done)),
+            Answer::Item(ItemState::After(title)) => ChoiceLine::plain(Line::Filled(Text::fill(
+                EN.backup_after,
+                &[title_text(title).as_str()],
+            ))),
+            Answer::Item(ItemState::ToDo) => ChoiceLine::plain(Line::Fixed(EN.backup_to_do)),
+        }
+    }
+
+    /// An item's card names the checklist as the step before it, whichever item it is.
+    fn before(&self, at: Step, _steps: &[Step]) -> Option<Step> {
+        match at {
+            Step::Item(_) => Some(Step::Checklist),
+            Step::Plan | Step::Checklist => None,
+        }
     }
 
     /// The map of the backup under the rows, once the checklist stands: the plan card is the map
@@ -219,6 +235,13 @@ impl ShowFlow for BackUp {
                     blocks.push(Block::Heading(Shown::plain(EN.backup_then_wallets)));
                 }
                 blocks.push(Block::Rows(rows));
+                blocks.push(Block::Buttons(vec![ButtonModel {
+                    label: Shown::plain(EN.backup_change_the_plan),
+                    style: Style::Outlined,
+                    offered: Offered::Yes(FlowPress::Own(Press::ChangePlan)),
+                    chosen: false,
+                    icon: None,
+                }]));
                 Content(blocks)
             }
             (Stage::Checklist, Some(n)) => {

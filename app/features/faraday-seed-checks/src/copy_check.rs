@@ -271,7 +271,7 @@ impl WordCheck {
                     }
                     pass::Last::Enter => return Typed::Compare,
                     pass::Last::Escape => return Typed::Close,
-                    pass::Last::Nothing | pass::Last::Ignored => {}
+                    pass::Last::Nothing | pass::Last::Moved | pass::Last::Ignored => {}
                 }
                 Typed::Nothing
             }

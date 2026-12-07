@@ -363,9 +363,11 @@ impl CoreImport {
                 Ok(fx) => fx,
                 Err(why) => FlowFx::<CoreImport>::none().note(Toast::Refused(why)),
             },
-            pass::Last::Nothing | pass::Last::Typed | pass::Last::Escape | pass::Last::Ignored => {
-                FlowFx::<CoreImport>::none()
-            }
+            pass::Last::Nothing
+            | pass::Last::Typed
+            | pass::Last::Moved
+            | pass::Last::Escape
+            | pass::Last::Ignored => FlowFx::<CoreImport>::none(),
         }
     }
 }

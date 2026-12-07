@@ -130,6 +130,7 @@ fn chart_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 pass::Last::Typed
                 | pass::Last::Nothing
                 | pass::Last::Refused(_)
+                | pass::Last::Moved
                 | pass::Last::Ignored => Effects::none(),
             }
         }

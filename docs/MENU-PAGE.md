@@ -1,7 +1,7 @@
 # One menu page template
 
 **Kind:** Spec
-**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built, nor the Full height and Fill the window looks (F341).
+**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, the Pi's and the phone's Home, and the rail windows' one column are not built, nor the Full height and Fill the window looks (F341); the box of what is loaded is still a body of the template's (`Body::Box`, §1), and a page's own pane is still a closure (`with_own`) and an open row's details still come through the page's model (`with_details`, `fill_details`).
 
 The menu pages are the pages a person picks a place or a tool from:
 Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
@@ -58,24 +58,34 @@ counts.
     measured at the column's width and laid out by column (§6; Settings);
   - `Block(Content)`: something drawn across the page's width (Home's lead
     on the small panel, a line saying a search found nothing);
-  - `Box(RowsBox)`: the box of what is loaded on the one-column layouts: a
-    heading, the lead, the session's rows, then as many key rows as the
-    room holds (§7).
+  - no body holds the box of what is loaded on the one-column layouts: that
+    box is the session pane organism's compact mode, which the session owner
+    fills and the template places (§7, `docs/SESSION-PANE.md` §3).
+
+  **Open:** the template still has the box as a body of its own
+  (`Body::Box(RowsBox)`, `kit/faraday-templates/src/menu_page.rs:70`,
+  `:75`: a heading, the lead, session rows, then as many key rows as the
+  room holds), which a page would fill with session rows; nothing fills it,
+  and the session pane organism has no compact mode.
 - **The most columns it takes** (`most_columns`), where fewer than the
   grid's: Settings takes two at most (§6). `fixed_columns` is the Pi's
   panel's: a page that sets it holds one column (§7).
 - **What stands above the search row** on a one-column layout
-  (`above: Option<Content>`): Home's lead on the Pi's panel, and on the
-  phone-size window the box of what is loaded (§7).
+  (`above: Option<Content>`): Home's lead on the Pi's panel; on the
+  phone-size window the box of what is loaded, the session pane in its
+  compact mode, which the template places there itself, not through
+  `above` (§7).
 - **Its panes on the wide layout** (`panes: Option<Panes>`, the pane
   container's model, `docs/HUB-LAYOUT.md`): the session pane at the left
   (`Left::Session(Mode)`: the page names its mode, and `fill_session` keeps
   that mode's rows, `docs/SESSION-PANE.md`)
-  or a pane of the page's own (`Left::Own`, drawn by `own`), the tile's
+  or a pane of the page's own (`Left::Own`, a `Content` the model holds as
+  data, drawn by the content organism), the tile's
   width rule (`Tile::Fill` for Tools and Check), whether the tile stacks
-  under This session's card, and what a narrow room gets. With these come
-  `details` (an open row's details, in the tile's place, which the frame
-  fills, `fill_details`), `on_placed` (the
+  under This session's card, and what a narrow room gets. An open row's
+  details are not the page's: they come with the session pane the frame
+  fills and stand in the tile's place (`docs/SESSION-PANE.md` §2). With the
+  panes come `on_placed` (the
   laid fact saying where the page stood, 04 §7.3) and
   `tile_scroll` (the tile's scroll, keyed by an `Anchor` in the motion store,
   04 §8.1). The session pane's glide is the pane container's, not the page's.
@@ -326,9 +336,10 @@ template's), what the page puts above the search row, the row full width
   holds), its mark and name and the mode pill above, Lock and Power off at
   its foot (the panel's ⋮ holds them on every other page, 06 §4.5) and
   Scan with room for it under the page's foot. On the phone-size window
-  the box of what is loaded (`Body::Box`) stands above the search row; on
-  the rail's windows the box takes the room under the fixed part and
-  scrolls within itself (`RowsBox::fit`).
+  the box of what is loaded (the session pane in its compact mode, which
+  the template places) stands above the search row; on the rail's windows
+  the box takes the room under the fixed part and scrolls within itself.
+  Home declares nothing about the box but its `Left::Session(Mode::Home)`.
 - **Settings** keeps Material's list and detail one pane at a time on a
   compact window: the list is a section of list items, and a section
   opened is its card alone on the page, the top app bar naming it, Back
@@ -370,7 +381,7 @@ template's), what the page puts above the search row, the row full width
   owner's call after testing the stick: the first actions are in the bar
   and the jobs in the session pane's Waiting group). A row opened from the
   session pane takes the place a typed search's results have: the row's
-  details, under the card or beside it (`MenuPageModel::details`,
+  details, under the card or beside it (drawn by the session pane organism,
   `docs/WORKSPACE.md` §7 on `main`). On the one-column layouts: the box of
   what is loaded above the row (the phone-size window), the row with the
   three first actions, the lead as a block, the places as a tiles section;

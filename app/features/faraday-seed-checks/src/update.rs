@@ -710,6 +710,7 @@ fn typed(f: &mut Flow, field: Field, typed: Typed, cx: &Ctx<'_>) -> FlowFx<Flow>
                 pass::Last::Refused(_)
                 | pass::Last::Nothing
                 | pass::Last::Escape
+                | pass::Last::Moved
                 | pass::Last::Ignored => {}
             }
         }

@@ -22,6 +22,8 @@ pub enum Own {
     },
     /// The plan is made into the checklist.
     Checklist,
+    /// Change the plan: back to its questions from the checklist.
+    ChangePlan,
     /// Open the row of this item, by what it is: a press from a frame drawn before the rows
     /// changed opens no other item.
     Open(Item),
@@ -171,6 +173,8 @@ impl core::convert::From<Ending> for Out {
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// Change the plan.
+    ChangePlan,
     /// Open the row of this item.
     Open(Item),
     /// A press on the board (boxed: the largest press would otherwise size every page's model).
@@ -220,6 +224,7 @@ pub enum Press {
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
         match press {
+            Press::ChangePlan => Own::ChangePlan,
             Press::Open(n) => Own::Open(n),
             Press::Board(p) => Own::Board(*p),
             Press::OpenString(j) => Own::OpenString(j),

@@ -148,13 +148,16 @@ pub fn pass_model<'s, A: Pressed>(
 }
 
 /// [`pass_model`] with the route a key typed in the field takes (04 §12.6.7): the page declares
-/// it, the runtime sends the keys through it and the on-screen keyboard is filled from it.
+/// it, the runtime sends the keys through it and the on-screen keyboard is filled from it. Either
+/// way a press, a double press or a drag on the field places its caret, which the part keeps.
 pub fn pass_model_keyed<'s, A: Pressed>(
     v: faraday_pass_field::Read<'s>,
     to: fn(PassPress) -> A,
     keys: faraday_organisms::KeyFn<A>,
 ) -> PassModel<'s, A> {
     let typing = v.typing();
+    let which = v.which();
+    let e = v.edit();
     let view = match v.revealed() {
         Some(text) => PassView::revealed(text),
         None => PassView::dots(v.count()),
@@ -181,9 +184,46 @@ pub fn pass_model_keyed<'s, A: Pressed>(
             .stick_in()
             .then(|| Shown::plain(faraday_strings::EN.vault_pass_stick_in)),
         eye_tip: Shown::plain(tip),
-        press: offer(PassPress::Box(v.which())),
+        press: offer(PassPress::Box(which)),
         eye: offer(PassPress::Eye),
+        // A press, a double press or a drag on the field places its caret (04 §12.6.7).
+        keys: keys.placed(move |p| to(PassPress::placed(which, p.to, p.double, p.drag))),
+        edit: faraday_organisms::FieldEdit {
+            first: 0,
+            caret: e.caret,
+            anchor: e.anchor,
+        },
+    }
+}
+
+/// A secret typed in a form's field, as the kit's field: the text only while the eye is open,
+/// through `Shown::secret`, else one dot for each character; the caret and the selection where
+/// the part keeps them, which its keys move (04 §12.6.7). The page declares the label, whether
+/// the typing goes to it, its focusing press and its key route; the field itself is built here.
+pub fn pass_field_model<'s, A: Pressed>(
+    v: faraday_pass_field::Read<'s>,
+    label: Shown<'s>,
+    focused: bool,
+    offered: Offered<A>,
+    keys: faraday_organisms::KeyFn<A>,
+) -> faraday_organisms::FieldModel<'s, A> {
+    let e = v.edit();
+    let text = match v.revealed() {
+        Some(t) => Shown::secret(t),
+        None => Shown::made(Text::of(&"\u{2022}".repeat(v.count()))),
+    };
+    faraday_organisms::FieldModel {
         keys,
+        edit: Some(faraday_organisms::FieldEdit {
+            first: 0,
+            caret: e.caret,
+            anchor: e.anchor,
+        }),
+        label: Some(label),
+        text,
+        focused,
+        error: None,
+        offered,
     }
 }
 

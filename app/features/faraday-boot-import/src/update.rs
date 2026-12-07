@@ -735,6 +735,7 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Fx {
         | pass::Last::Refused(_)
         | pass::Last::Enter
         | pass::Last::Escape
+        | pass::Last::Moved
         | pass::Last::Ignored => Effects::none(),
     }
 }
