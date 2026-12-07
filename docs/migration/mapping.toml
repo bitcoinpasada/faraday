@@ -1314,18 +1314,27 @@ main = "docs/WORKERS.md"
 fate = "rewrite"
 next = ["docs/WORKERS.md"]
 contract = "08 §4.4"
+changed = [
+    "written for `next`: the runtime's two lanes and its `Job` API (05 §5) in place of `main`'s pool, the busy line and the refusals read from `View::running`, a stop by kind (A27) and at a lock (R16); the list of jobs names next's job kinds, and `main`'s timings stay at its frozen commit",
+]
 
 [[module]]
 main = "docs/AT-LOCK.md"
 fate = "rewrite"
 next = ["docs/AT-LOCK.md"]
 contract = "08 §4.4"
+changed = [
+    "written for `next`: the kernel's `AtLock` trait and its derive with five marks (A11), the hand-written list in `lint-layers`, and the lock order of 05 §7.2 in place of `main`'s one model",
+]
 
 [[module]]
 main = "docs/SECRET-LEAKS.md"
 fate = "rewrite"
 next = ["docs/SECRET-LEAKS.md"]
 contract = "08 §4.4"
+changed = [
+    "written for `next`: the leak crate under `tools/faraday-leaks`, a scan of live memory only with `drop_checked` for a type's own wipe (F336), the screens check in `faraday-snapshot`, and `lint-leak-reveals` with its list of gaps; section numbers kept, since other documents cite them",
+]
 
 [[module]]
 main = "docs/SPEED.md"
