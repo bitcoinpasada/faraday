@@ -67,8 +67,7 @@ label = "Faraday Demo for Linux"
 group = "app"
 status = "built"
 recipe = "faraday-linux-bin"
-dev = true
-outputs = ["out/linux/faraday"]
+outputs = ["out/linux/faraday-demo"]
 
 [[build]]
 id = "demo-windows"
