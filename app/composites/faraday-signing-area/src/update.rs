@@ -145,6 +145,16 @@ impl Feature for Signing {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
+            // A binary code: Decode's scan takes one (a PSBT); a message's scan takes text, so
+            // its ask is done with and the code dropped.
+            Msg::ScannedCode(code) => match state.scan.take() {
+                Some(Asker::Decode) => Self::update(
+                    state,
+                    Msg::Decode(faraday_decode::Msg::scanned_code(code)),
+                    cx,
+                ),
+                Some(Asker::Message | Asker::CheckMessage) | None => Effects::none(),
+            },
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             // Sign a message begins afresh where it is opened; the others stand as left.
             Msg::Show(page) => match page {
@@ -214,6 +224,7 @@ impl Feature for Signing {
             | Msg::DecodeAsked(_)
             | Msg::Asked(_)
             | Msg::Scanned(_)
+            | Msg::ScannedCode(_)
             | Msg::Show(_)
             | Msg::Key(..)
             | Msg::Left => None,

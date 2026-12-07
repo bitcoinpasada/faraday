@@ -29,7 +29,7 @@ pub enum Step {
 pub enum Scanned {
     /// The Sweep sheet's own scanner.
     Sweep,
-    /// Home's Scan.
+    /// Home's Scan, or a read card's Sweep way: a private key opens the Sweep sheet on it.
     Home,
     /// Any other scanner: a private key there is refused.
     Other,
