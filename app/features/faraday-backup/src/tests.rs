@@ -760,7 +760,7 @@ fn the_wallet_is_the_lead_row_on_the_pair_and_the_chip_elsewhere() {
         })
     };
     let named = |t: &Vec<String>| t.iter().filter(|s| s.as_str() == "Spending").count();
-    let pair = drawn(false, (1000, 700));
+    let pair = drawn(false, (1300, 700));
     assert!(pair.iter().any(|t| t == EN.app_wallet));
     assert_eq!(named(&pair), 1, "the lead's answer alone names the wallet");
     let small = drawn(true, (480, 800));
@@ -789,7 +789,7 @@ type Seen = faraday_app_test::Seen<<BackUp as faraday_kernel::Feature>::Msg, Out
 /// What the page draws at the pair's size or the small panel's: its lines and its controls' presses.
 fn drawn(state: &Run, cx: &Ctx<'_>, compact: bool) -> (Vec<String>, Vec<Pressing>) {
     use faraday_present::Page;
-    let size = if compact { (480, 800) } else { (1000, 700) };
+    let size = if compact { (480, 800) } else { (1300, 700) };
     with_show(|show| {
         let model = faraday_present::fill(state, &cx.view, show);
         let texts = faraday_app_test::texts_of(size, |ui| {
