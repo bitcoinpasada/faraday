@@ -36,17 +36,28 @@ const RECIPIENT: &str = "tb1qcr8te4kr609gcawutmrza0j4xv80jy8zmfp6l0";
 pub(crate) const NUMS: &str = "50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0";
 
 pub(crate) fn master(n: usize) -> Result<MasterKey, Text> {
+    master_on(n, NET)
+}
+
+/// Test seed `n`'s master key on `network`: the same key, its extended keys written for that
+/// network.
+pub(crate) fn master_on(n: usize, network: Network) -> Result<MasterKey, Text> {
     let c = compute();
     let words = Text::of(test_seeds()[n].words);
     let m = Mnemonic::parse(&c, Language::English, &words).map_err(|e| text!("{e:?}"))?;
     let seed = m.to_seed(&c, b"").map_err(|e| text!("{e:?}"))?;
-    Ok(MasterKey::from_seed(&c, &seed, NET))
+    Ok(MasterKey::from_seed(&c, &seed, network))
 }
 
 /// `[fingerprint/path]xpub` for test seed `n` at `path`.
 pub(crate) fn key(n: usize, path: &str) -> Result<Text, Text> {
+    key_on(n, path, NET)
+}
+
+/// `[fingerprint/path]xpub` for test seed `n` at `path`, the extended key written for `network`.
+pub(crate) fn key_on(n: usize, path: &str, network: Network) -> Result<Text, Text> {
     let c = compute();
-    let m = master(n)?;
+    let m = master_on(n, network)?;
     let p: DerivationPath = path.parse().map_err(|e| text!("{e}"))?;
     let shown = Text::replaced(path.trim_start_matches("m/"), "'", "h");
     let shown = shown.as_str();
@@ -247,14 +258,19 @@ pub(crate) fn unsigned_psbt(kit: &TestWallet) -> Result<Psbt, Text> {
 
 /// The wallet's spend signed by test seed `n` alone.
 pub(crate) fn cosigned(kit: &TestWallet, n: usize) -> Result<Psbt, Text> {
+    cosigned_on(kit, n, NET)
+}
+
+/// [`cosigned`] for a wallet made on `network` ([`crate::kits_on`]).
+pub(crate) fn cosigned_on(kit: &TestWallet, n: usize, network: Network) -> Result<Psbt, Text> {
     let c = compute();
     let policy =
         WalletPolicy::parse_any(&c, &kit.descriptor).map_err(|e| text!("{}: {e:?}", kit.id))?;
-    let master = master(n)?;
+    let master = master_on(n, network)?;
     let refs = faraday_keys::psbt::key_refs(&c, &[&master]);
     let policies = [policy];
     let context = faraday_psbt::Context {
-        network: NET,
+        network,
         keys: &refs,
         wallets: &policies,
         musig_session: None,

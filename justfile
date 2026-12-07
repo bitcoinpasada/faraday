@@ -30,6 +30,11 @@ deny:
 vet:
     cargo vet --locked
 
+# The test kit's sticks (10 §6) under `out`, one folder each (`out/test/` is the test stick), on testnet unless
+# `network` names another; an unknown name is refused.
+testkit-sticks out="out/testkit" network="testnet":
+    cargo run -q --locked -p faraday-testkit-sticks -- --network {{network}} {{out}}
+
 # Every lint of `tools/`, each over the whole workspace, and the lints' own tests. One command per line.
 lint:
     python3 -I -B tools/lint-layers.py
