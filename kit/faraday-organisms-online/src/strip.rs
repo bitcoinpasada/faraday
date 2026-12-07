@@ -6,7 +6,7 @@
 mod fit;
 
 use faraday_atoms::button::{self, ButtonModel};
-use faraday_atoms::{Icon, Look, Offered, Pressed, Shape, Shown, Style, Ui};
+use faraday_atoms::{Icon, Look, Offered, Pressed, Shape, Shown, Ui};
 use faraday_tokens::dims::{
     BODY_S, BUTTON_PAD, DISABLED_CONTENT, GAP, GAP_SMALL, HOST_CONTROL_H, HOST_STRIP_H, ICON_GLYPH,
     PAD, RADIUS,
