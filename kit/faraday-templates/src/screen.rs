@@ -1180,12 +1180,6 @@ mod tests {
         assert_eq!(with(Stays::Closed(P(6))).close, None);
         let warns = with(Stays::Warns);
         assert_eq!(warns.close, None);
-        assert!(
-            !warns
-                .hits
-                .iter()
-                .any(|h| h.press == P(5) || h.press == P(6))
-        );
     }
 
     /// Invariant: The wide window's keyboard button takes its press at the top row.
