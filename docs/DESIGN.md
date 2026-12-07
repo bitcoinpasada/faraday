@@ -1142,7 +1142,9 @@ left and **Tries left** at the right once a press missed, the target
 showing, a filled icon button, `ICON_BUTTON` round in a `TOUCH` target,
 at the place drawn for it between them and **Ignore this device** at the
 bottom end, and for a pointer a line saying Enter on a trusted keyboard also lets it in, F153, F202: how many targets in a row comes from the room
-left and `TOUCH`, and a screen too small for any count shows none; the
+left and `TOUCH`, and a screen too small for any count shows none (the
+kit's `target` organism draws the target, only where its room holds the
+room the count assumed); the
 toast that says a device is in is drawn over this sheet and the
 dialog),
 what is attached that

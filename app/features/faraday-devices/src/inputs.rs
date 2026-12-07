@@ -92,6 +92,12 @@ impl NewInput {
         self.code.as_ref().map(SecretText::as_str)
     }
 
+    /// Where the target showing goes: the place of the one it is to press next, `None` before
+    /// the randomness arrived or once every place was pressed.
+    pub(crate) fn spot(&self) -> Option<(u16, u16)> {
+        self.spots.as_ref()?.get(self.reached).copied()
+    }
+
     /// Whether it has a code and targets.
     pub(crate) fn drawn(&self) -> bool {
         self.code.is_some() && self.spots.is_some()

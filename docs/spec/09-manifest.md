@@ -298,6 +298,7 @@ This answers section 04's question.
 | ways-in | `faraday-organisms` | `ways_in` | `WaysInModel<'s, A>` |
 | the navigation rail, the navigation bar, the top app bar | `faraday-organisms` | `nav` | `NavModel<'s, A>` (drawn as the rail by `draw`, as the bar by `draw_bar`), `TopBarModel<'s, A>` (`draw_top`) |
 | the viewfinder | `faraday-organisms` | `viewfinder` | `ViewfinderModel<'s, A>` |
+| a held device's target (F202) | `faraday-organisms` | `target` | `TargetModel<A>` |
 | the on-screen keyboard's panel | `faraday-organisms` | `keyboard` | `KeyboardModel<A>` |
 | the guide's pages | `faraday-organisms` | `guide` | `GuidePageModel<'s, A>` |
 | the codex32 worksheet | `faraday-organisms` | `worksheet` | `WorksheetModel<'s, A>` |

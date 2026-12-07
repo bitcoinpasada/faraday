@@ -1,7 +1,10 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::Laid;
+use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::sheet::{DialogModel, SheetModel, dialog_room_least};
+use faraday_organisms::target::TargetModel;
 use faraday_organisms::{ButtonModel, ButtonsModel, HoldModel, HoldTone, Shown, Style};
+use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_strings::{EN, fill};
 use faraday_text::Text;
@@ -198,7 +201,11 @@ impl Devices {
         )];
         if by_target {
             target_lines(state, d, view, &mut blocks);
-            // A device let in by targets has Ignore and the target only.
+            // A device let in by targets has Ignore and the target only, which the kit's target
+            // block draws at its place where the room holds the room its count assumed.
+            if let Some(block) = target_block(d, view) {
+                blocks.push(block);
+            }
         } else {
             // A pointer with a trusted pointer to press it is let in by its button; a keyboard
             // by its code (`main`'s `new_input_sheet`).
@@ -240,7 +247,7 @@ impl Devices {
 }
 
 /// The target lines of a device let in by pressing: which target of how many, tries left, or
-/// that none fits. The target itself is the root's to draw at its place (`spots`).
+/// that none fits. The target itself is the kit's target block (`target_block`).
 fn target_lines<'s>(
     state: &State,
     d: &NewInput,
@@ -271,6 +278,33 @@ fn target_lines<'s>(
             &[&TAP_TRIES.saturating_sub(d.missed).to_string()],
         )))));
     }
+}
+
+/// The target block of a device let in by pressing, while the room the count assumes holds a
+/// count: always there then, so the room is reported from the first frame, and drawing a target
+/// only at the place of the one to press next.
+fn target_block<'s>(d: &NewInput, view: &View<'_>) -> Option<Block<'s, Press>> {
+    let of = u8::try_from(target_room(view)?).ok()?;
+    let step = u8::try_from(d.reached).ok()?;
+    Some(Block::Part(Organism::Target(TargetModel {
+        spot: d.spot(),
+        press: Press::Target { id: d.id, step, of },
+        assumed: assumed_room(view),
+        room: (
+            Anchor {
+                scope: "devices.Room",
+                n: d.id,
+            },
+            |l| Press::Room(matches!(l, Laid::Room(true))),
+        ),
+        aimed: (
+            Anchor {
+                scope: "devices.Aimed",
+                n: d.id,
+            },
+            |l| Press::Aimed(matches!(l, Laid::Fits(true))),
+        ),
+    })))
 }
 
 /// The room, `(width, height)` in units, the count of targets assumes for the target's place: the

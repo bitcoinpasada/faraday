@@ -630,10 +630,10 @@ fn the_target_count_comes_from_the_least_dialog() {
         said.iter()
             .any(|s| s == faraday_strings::EN.new_input_no_target)
     };
-    // Before the root says its room holds the assumed one, no target fits.
-    assert_eq!(step(&state, 1024, 600), None);
-    assert!(no_target(&state));
-    // A dialog 232 wide inside its padding leaves 184 by 144 for the target: 7 in a row.
+    // A dialog 232 wide inside its padding leaves 184 by 144 for the target: 7 in a row, from
+    // the first frame, so the lines do not move the target block when it answers.
+    assert_eq!(step(&state, 1024, 600), Some(7));
+    assert!(!no_target(&state));
     let _ = run(&mut state, Msg::Room(true));
     assert_eq!(step(&state, 1920, 1080), Some(7));
     assert_eq!(step(&state, 1024, 600), Some(7));

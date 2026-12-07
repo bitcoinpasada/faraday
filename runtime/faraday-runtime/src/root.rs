@@ -2,7 +2,7 @@
 
 use core::borrow::Borrow;
 
-use faraday_atoms::{Pressed, Ui};
+use faraday_atoms::{Hit, Pressed, Ui};
 use faraday_kernel::{
     AtLock, Carried, Ctx, Effects, Facts, Feature, Gate, Holds, Mode, Never, Notice, Public,
     Refused, Show, Top, View, Worded, session, shared, vaults,
@@ -141,6 +141,7 @@ pub struct Tops<'a, R: Root> {
     vaults: Option<&'a OwnerState<R::Vaults>>,
     app: Option<&'a <R::App as Feature>::State>,
     outside: &'a <R::Outside as Feature>::State,
+    hits: &'a [Hit<R::Press>],
 }
 
 impl<'a, R: Root> Tops<'a, R> {
@@ -153,7 +154,27 @@ impl<'a, R: Root> Tops<'a, R> {
             vaults: built.vaults.as_ref(),
             app: built.app.as_ref(),
             outside: built.outside.as_ref()?,
+            hits: &[],
         })
+    }
+
+    /// The runtime's: the same, with the hits the last frame drew, for a stream fact.
+    pub(crate) fn with_hits(self, hits: &'a [Hit<R::Press>]) -> Tops<'a, R> {
+        Tops { hits, ..self }
+    }
+
+    /// The press drawn at pixel `at` by the last frame (05 §1): of its top layer, the last drawn
+    /// first, the one whose control as drawn holds `at`, never a target grown round a control.
+    /// `None` beside every control, and outside a stream fact (`Root::fact`), which alone is lent
+    /// the hits. What a held device pressed is resolved here: a press the root cannot place on a
+    /// control is a press beside it.
+    pub fn pressed_at(&self, at: port::values::Point) -> Option<&'a R::Press> {
+        let hits = self.hits;
+        let top = hits.iter().map(|h| h.layer).max()?;
+        hits.iter()
+            .rev()
+            .find(|h| h.layer == top && h.rect.contains(at.x, at.y))
+            .map(|h| &h.press)
     }
 
     /// The settings owner's state.
