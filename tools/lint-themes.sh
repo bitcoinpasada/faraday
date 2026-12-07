@@ -2,7 +2,7 @@
 # The colour tables are the reference's (docs/THEMES.md §11.3): the
 # vendored material-color-utilities matches its digests
 # (tools/themes/reference.sha256), with no file added beside them, and
-# the generator run on it now writes faraday/faraday-ui/src/pal/schemes.rs
+# the generator run on it now writes the palette's `schemes` module
 # byte for byte. A hand edit to the table, or a seed changed in
 # tools/themes/gen.mjs without `just themes`, fails. Offline; needs
 # Node 22 or later.

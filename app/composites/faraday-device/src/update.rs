@@ -434,7 +434,7 @@ fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
 }
 
 /// One of Power's sheets is up over what is open: the Lock sheet a lock asked for, the one after
-/// a lock, or the Power sheet (the Devices sheet's Power off asks it).
+/// a lock, the Power sheet (the Devices sheet's Power off asks it) or Remove every key's.
 fn lock_up(state: &State) -> bool {
     matches!(
         state.power.sheet(),
@@ -442,6 +442,7 @@ fn lock_up(state: &State) -> bool {
             faraday_power::Which::LockAsk
                 | faraday_power::Which::Locked
                 | faraday_power::Which::Power
+                | faraday_power::Which::RemoveKeys
         )
     )
 }

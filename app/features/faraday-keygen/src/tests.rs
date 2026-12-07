@@ -4,9 +4,10 @@
 
 use faraday_app_test::{TestView, done, seen};
 use faraday_forms::Form;
+use faraday_kernel::reveal::Answer as Cleared;
 use faraday_kernel::session::Done;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Done as Answer, Ending, FlowMsg, KeyId, Notice, StepFlow,
+    AtLock, Back, CancelOffer, Done as Answer, Ending, FlowMsg, Gate, KeyId, Notice, StepFlow,
 };
 use faraday_key_making::{LockRefusal, Msg as MakingMsg, Press as Making, Way};
 use faraday_keys::Refusal as KeyRefusal;
@@ -45,17 +46,22 @@ fn flows_own(msg: FlowMsg<Step, Own>) -> Own {
 /// A flow on Length, its words chosen, with coins as its source and 128 tails entered.
 fn entered(asks_passphrase: bool) -> KeyGen {
     let mut kg = KeyGen::new(asks_passphrase);
-    let _ = press(&mut kg, Press::Start(place(Start::Make(Form::Words))));
-    let _ = making(&mut kg, Making::Words(12));
-    let _ = making(&mut kg, Making::Way(Way::Coins.index()));
+    enter(&mut kg);
+    kg
+}
+
+/// A flow on Start walked to the Key card: words chosen, coins as the source, 128 tails entered.
+fn enter(kg: &mut KeyGen) {
+    let _ = press(kg, Press::Start(place(Start::Make(Form::Words))));
+    let _ = making(kg, Making::Words(12));
+    let _ = making(kg, Making::Way(Way::Coins.index()));
     let v = view();
     assert_eq!(kg.at, Step::Enter);
     for _ in 0..128 {
-        let _ = making(&mut kg, Making::Flip(false));
+        let _ = making(kg, Making::Flip(false));
     }
-    let _ = StepFlow::forward(&mut kg, &v.ctx());
+    let _ = StepFlow::forward(kg, &v.ctx());
     assert_eq!(kg.at, Step::Key);
-    kg
 }
 
 fn locked(kg: &mut KeyGen) {
@@ -334,30 +340,111 @@ fn after_lock_in_the_flow_walks_on_to_the_quiz_and_not_back() {
     assert_eq!(StepFlow::back(&mut kg), Back::Stepped);
 }
 
-/// Invariant: Show on the words asks the device check first and shows them only when it answers for that gate, on the Key and Words steps; an answer unasked shows nothing; a press the check dropped without an answer (the Devices sheet's Cancel) asks again.
-/// Regression: The words show at the press, before the device check cleared it, or Show stays dead after a check that was cancelled.
+/// The words' block as the card draws it: each row's value as drawn and the press its Show (or
+/// Hide) sends, offered.
+fn drawn_words(kg: &KeyGen) -> (Vec<String>, Own) {
+    use faraday_organisms::content::Block;
+    use faraday_organisms::{Offered, RevealForm};
+    use faraday_present::{FlowPress, ShowFlow};
+    view()
+        .showing(|view, show| {
+            ShowFlow::card(kg, view, show)
+                .0
+                .into_iter()
+                .find_map(|b| match b {
+                    Block::Reveal(m) => match m.form() {
+                        RevealForm::Button {
+                            offered: Offered::Yes(FlowPress::Own(p)),
+                            ..
+                        } => Some((
+                            m.rows().map(|(_, v)| v.to_owned()).collect(),
+                            Own::from(p.clone()),
+                        )),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+        })
+        .unwrap_or_else(|| panic!("the card draws the words with an offered Show"))
+}
+
+/// Whether every word drawn is the mask, never a word nor its length.
+fn masked(kg: &KeyGen) -> bool {
+    let (rows, _) = drawn_words(kg);
+    rows.len() == 12 && rows.iter().all(|r| *r == "\u{2022}".repeat(8))
+}
+
+/// The drawn Show pressed: the gate it asks the device check under.
+fn show_asked(kg: &mut KeyGen) -> Gate {
+    let (_, show) = drawn_words(kg);
+    match seen(StepFlow::own(kg, show, &view().ctx())).outs.as_slice() {
+        [Out::Reveal(g)] => *g,
+        _ => panic!("Show asks the device check"),
+    }
+}
+
+fn answer(kg: &mut KeyGen, gate: Gate) {
+    let _ = StepFlow::own(kg, Own::Reveal(Cleared::cleared(gate)), &view().ctx());
+}
+
+/// Invariant: The words are drawn masked (eight bullets each, never a word) until the device check answers the drawn Show's own latest ask; an unasked answer, an earlier ask's or another gate's shows nothing; Show while they show hides them asking nothing; an ask answered after Back left the Key step, after Left or after a lock shows nothing; the Devices sheet's hide keeps the ask; shown words are masked again after a hide.
+/// Regression: The words show at the press before the device check cleared it, a late or stray answer shows them, Show stays dead after a cancelled check, or they stay on screen after a lock or a step change.
 /// Owner: app
 #[test]
 fn the_words_show_only_after_the_device_check_clears_the_press() {
     let mut kg = entered(false);
-    let asked = making(&mut kg, Making::Show);
-    let gate = match asked.outs.as_slice() {
-        [Out::Reveal(g)] => *g,
-        _ => panic!("one reveal asked"),
-    };
-    assert!(!kg.making().shown());
-    // The check was cancelled without an answer: the next press asks again.
-    let again = making(&mut kg, Making::Show);
-    assert!(matches!(again.outs.as_slice(), [Out::Reveal(g)] if *g == gate));
-    // Nothing asked: a stray answer shows nothing.
-    let mut fresh = entered(false);
-    let _ = StepFlow::own(&mut fresh, Own::Cleared(gate), &view().ctx());
-    assert!(!fresh.making().shown());
-    let _ = StepFlow::own(&mut kg, Own::Cleared(gate), &view().ctx());
-    assert!(kg.making().shown());
-    // Hiding is at once.
-    let hid = making(&mut kg, Making::Show);
-    assert!(hid.outs.is_empty() && !kg.making().shown());
+    assert!(masked(&kg));
+    answer(&mut kg, Gate::app(8));
+    assert!(masked(&kg));
+    // The check was cancelled without an answer: the next press asks again, under a fresh gate.
+    let first = show_asked(&mut kg);
+    let second = show_asked(&mut kg);
+    assert_ne!(first, second);
+    answer(&mut kg, first);
+    answer(&mut kg, Gate::app(second.get() + 1));
+    assert!(masked(&kg));
+    // The Devices sheet's hide keeps the ask; its answer shows the words made.
+    AtLock::hide(&mut kg);
+    answer(&mut kg, second);
+    let (rows, hide) = drawn_words(&kg);
+    let words: Vec<String> = (0..12)
+        .map(|i| kg.making().word(i).unwrap_or_default().to_owned())
+        .collect();
+    assert!(!words[0].is_empty());
+    assert_eq!(rows, words);
+    // Hiding is at once and asks nothing.
+    assert!(
+        seen(StepFlow::own(&mut kg, hide, &view().ctx()))
+            .outs
+            .is_empty()
+    );
+    assert!(masked(&kg));
+    // Shown, then a hide (a step change, the idle warning): masked.
+    let gate = show_asked(&mut kg);
+    answer(&mut kg, gate);
+    assert!(!masked(&kg));
+    AtLock::hide(&mut kg);
+    assert!(masked(&kg));
+    // Asked, then Back off the Key step: the answer on Entries opens nothing, on return either.
+    let gate = show_asked(&mut kg);
+    assert_eq!(StepFlow::back(&mut kg), Back::Stepped);
+    AtLock::hide(&mut kg);
+    answer(&mut kg, gate);
+    let _ = StepFlow::forward(&mut kg, &view().ctx());
+    assert_eq!(kg.at, Step::Key);
+    assert!(masked(&kg));
+    // Asked, then the page left and walked to Key again: the late answer opens nothing.
+    let gate = show_asked(&mut kg);
+    StepFlow::left(&mut kg);
+    AtLock::hide(&mut kg);
+    enter(&mut kg);
+    answer(&mut kg, gate);
+    assert!(masked(&kg));
+    // Asked, then a lock: the answer opens nothing, and the flow holds nothing.
+    let gate = show_asked(&mut kg);
+    AtLock::at_lock(&mut kg);
+    answer(&mut kg, gate);
+    assert_eq!(AtLock::holds(&kg), faraday_kernel::Holds::NONE);
 }
 
 /// Invariant: A lock wipes the flow: the entries, the words, the typed passphrase and the quiz are gone and the flow holds nothing; before it the flow reports what it holds, and a Cancel with entries asks first.

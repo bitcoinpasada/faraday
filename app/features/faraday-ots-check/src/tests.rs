@@ -361,7 +361,7 @@ fn held(id: u32, name: &str, kind: FileKind, secret: bool) -> FileView {
     }
 }
 
-/// Invariant: Only a key line, on the File card, with a proof naming SHA-256 in, is drawn and picked among the files the session marks secret; any other secret kind, and a key line on the Proof or Header card, is not drawn and its press is refused as a secret and asks for nothing.
+/// Invariant: Only a key line, on the File card, before a proof or with one naming a hash the session compares in, is drawn and picked among the files the session marks secret; any other secret kind, and a key line on the Proof or Header card, is not drawn and its press is refused as a secret and asks for nothing.
 /// Regression: A held file that may hold a secret (seed words, a key line on another card) was offered or its bytes were read once a proof was in.
 /// Owner: app
 #[test]
@@ -391,11 +391,11 @@ fn a_secret_file_is_not_drawn_and_not_read() {
                 .sum::<usize>()
         })
     };
-    // No proof in: only the plain file.
-    assert_eq!(drawn(&mut f, Step::File), 1);
+    // No proof in: the key line is offered as well as the plain file; the other secret is not.
+    assert_eq!(drawn(&mut f, Step::File), 2);
     let pick = Own::Pick(Which::File, FileId::minted(100));
-    assert!(matches!(f.refuses(&pick, &cx.view), Some(Refusal::Secret)));
-    // The SHA-256 proof in: the key line joins the File card; words and other cards stay out.
+    assert!(f.refuses(&pick, &cx.view).is_none());
+    // The SHA-256 proof in: the same; words and other cards stay out.
     give(&mut f, &cx, Which::Proof, PROOF_ID, PROOF);
     assert_eq!(drawn(&mut f, Step::File), 2);
     assert!(f.refuses(&pick, &cx.view).is_none());
@@ -606,4 +606,84 @@ fn another_proof_asks_the_session_about_a_key_line_file_again() {
     let _ = f.own(answer, &cx);
     let given = f.file.as_ref().expect("the file");
     assert!(!given.differs && given.digest(HashOp::Sha1) == Some(proof.file_digest()));
+}
+
+/// Invariant: A held key line file picked on the File card before any proof is in is kept by its handle, asks the session nothing and reads no byte; the proof that comes asks the session with the proof's hash and digest, and the answer makes the Result.
+/// Regression: The key line was offered only once a proof was in, where main listed it first and hashed it under SHA-256, so a person who chose the file first found it absent.
+/// Owner: app
+#[test]
+fn a_key_line_file_chosen_before_the_proof_waits_for_it() {
+    let v = view();
+    let mut cx = v.ctx();
+    let files = Held {
+        inner: cx.view.session,
+        inbox: vec![held(100, "digest.txt", FileKind::KeyLine, true)],
+    };
+    cx.view.session = &files;
+    let mut f = OtsCheck::new();
+    give(&mut f, &cx, Which::Header, HEADER_ID, HEADER);
+    let pick = Own::Pick(Which::File, FileId::minted(100));
+    assert!(f.refuses(&pick, &cx.view).is_none());
+    let fx = faraday_app_test::seen(f.own(pick, &cx));
+    assert!(
+        fx.changes.is_empty() && !f.waiting.live(),
+        "nothing is asked yet"
+    );
+    assert!(f.result().is_none());
+    assert_eq!(f.at(), Step::Proof, "the card that is still empty opens");
+    let ticket = f.waiting.begin();
+    let mut fx = faraday_app_test::seen(f.own(
+        Own::Taken {
+            ticket,
+            which: Which::Proof,
+            id: FileId::minted(PROOF_ID),
+            name: Text::of("h.txt.ots"),
+            again: false,
+            bytes: Ok(Bytes::new(PROOF.to_vec())),
+        },
+        &cx,
+    ));
+    assert_eq!(
+        fx.changes.len(),
+        1,
+        "the proof asks the session about the file"
+    );
+    let (request, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let faraday_kernel::shared::AnyChange::Session(session::Change::HeldIsDigest(ask)) = request
+    else {
+        panic!("the key line was not asked of the session by its digest");
+    };
+    assert_eq!(ask.file, FileId::minted(100));
+    assert_eq!(ask.kind, session::HeldHash::Sha256);
+    let (answer, _) = reply(faraday_kernel::shared::Done::Session(
+        session::Done::HeldIsDigest(HeldDigest::Whole),
+    ));
+    let crate::Msg::Own(answer) = answer else {
+        panic!("the answer is not the flow's own");
+    };
+    let _ = f.own(answer, &cx);
+    assert_eq!(verdict(&f), Some(Verdict::Committed));
+}
+
+/// Invariant: While the hash of a large file runs, as the tool's job or the session's, the flow's fill draws the "Hashing the file" line, and none once it ends.
+/// Regression: Nothing was drawn while a file over 3 MiB was hashed, and a press met "Reading the file" with no sign of work.
+/// Owner: app
+#[test]
+fn the_fill_draws_hashing_the_file_while_a_hash_runs() {
+    use faraday_kernel::Feature;
+    let strings = &faraday_strings::EN;
+    let busy = |v: &TestView| {
+        let cx = v.ctx();
+        let (flow, _) = <OtsCheck as Feature>::start(&mut faraday_kernel::Carried::empty(), &cx);
+        v.showing(|view, show| {
+            faraday_present::fill(&flow, view, show)
+                .busy_line()
+                .map(|b| b.line().as_str().to_string())
+        })
+    };
+    for kind in ["ots_check.hash", "session.held_hash"] {
+        let v = view().with_running(faraday_kernel::JobKind(kind));
+        assert_eq!(busy(&v).as_deref(), Some(strings.working_hashing), "{kind}");
+    }
+    assert_eq!(busy(&view()), None);
 }

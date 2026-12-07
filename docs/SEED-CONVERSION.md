@@ -235,7 +235,7 @@ not offered (Q5).
 | From → to | Standard | Restores in |
 |---|---|---|
 | LND aezeed (+ its passphrase) → master seed hex (16 bytes), codex32 (48 characters), SLIP-39 (20 words), xprv | BIP-32 seed; BIP-93; SLIP-39; BIP-32 | as above, for the on-chain wallet only |
-| Electrum's seed words → master seed hex, xprv (64 bytes) | as above | once Faraday reads Electrum seeds (not built, `docs/INTEROP.md` §5); not offered until then |
+| Electrum's seed words → master seed hex, xprv (64 bytes) | as above | once Faraday reads Electrum seed words (their form, `docs/KEY-FORMS.md` §8, and their scheme, `docs/INTEROP.md` §5, are specified and not built); not offered until then |
 
 An aezeed's result says: the paths LND uses (BIP-84 `m/84'/0'/0'`,
 BIP-49 `m/49'/0'/0'` with LND's own change addresses, BIP-86

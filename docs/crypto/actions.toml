@@ -374,11 +374,11 @@ completeness = "Applications 2', 32', 39', 128169', 707764', 707785'; no DICE, R
 id = "electrum-seeds"
 section = 3
 what = "Electrum seeds"
-completeness = "Not built (INTEROP §5, Electrum seed words)"
+completeness = "Not built: the form is KEY-FORMS §8 (12 or 13 English words, seed version standard or segwit; an extension of any text, normalised as Electrum does), the scheme INTEROP §5, Electrum seed words"
 no_action = "Not built."
 standard = "Electrum's own scheme"
 verified = "None"
-own = "None"
+own = "Only 12 or 13 English words are read, and an extension takes no control character; Electrum reads other counts and lists and any text. Conservative; no decision."
 
 [[row]]
 id = "aezeed"
@@ -9269,14 +9269,14 @@ tier = "carries"
 decision = "F180"
 
 [[action.implementation.written_here]]
-what = "GPT and MBR tables, read and rewritten (`faraday-starter-shell::gpt`, `faraday-starter-shell::ids`)"
+what = "GPT and MBR tables, read and rewritten (`faraday-boot::table`; on main `faraday-starter-shell::gpt`, `faraday-starter-shell::ids`)"
 why = "none-established"
 note = "No partition-table library comes from a publisher Faraday's dependency review trusts."
 tier = "carries"
 decision = "F180"
 
 [[action.implementation.written_here]]
-what = "The form of a version 4 UUID (`faraday-starter-shell::ids`)"
+what = "The form of a version 4 UUID (`faraday-boot::table`; on main `faraday-starter-shell::ids`)"
 why = "only-part-used"
 note = "Four lines setting RFC 9562's version and variant bits over bytes from getrandom."
 tier = "carries"

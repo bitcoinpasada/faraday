@@ -77,11 +77,12 @@ impl Feature for VaultUnlock {
                     Effects::none()
                 };
             }
-            // A press under way when a lock began is over, at any step: in `main` every press was
-            // a job by then and `job_locked` ended it. The asks' answers given back after the
-            // stop meet a page that waits for none, and the job's is dropped.
+            // A press under way when a lock began is over, at any step, and so is a job still
+            // running with no press under way (a vault just made picked over it): in `main` every
+            // press was a job by then and `job_locked` ended it. The asks' answers given back
+            // after the stop meet a page that waits for none, and the job's is dropped.
             Notice::LockStopped => {
-                if state.stage != Stage::Idle {
+                if state.stage != Stage::Idle || state.running.is_some() {
                     let told = ended(state);
                     state.running = None;
                     state.end_press();
@@ -205,6 +206,9 @@ fn picked(state: &mut State, open: Open) -> Effects<Msg, Out> {
     if state.stage != Stage::Idle && !open.made {
         return Effects::none();
     }
+    // A try of the import the made vault ends is told so, before `drop_all` forgets it was the
+    // import's.
+    let told = ended(state);
     state.drop_all();
     state.made_parts.0 = open.parts;
     state.pick = Some(Pick {
@@ -212,7 +216,7 @@ fn picked(state: &mut State, open: Open) -> Effects<Msg, Out> {
         name: open.name,
         made: open.made,
     });
-    Effects::none()
+    told
 }
 
 /// The press: what this computer has free is read now, right before the refusals.
