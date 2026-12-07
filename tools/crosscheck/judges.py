@@ -31,6 +31,7 @@ TOOLS = [
     ("mdir", "mtools", ["-V"]),
     ("sfdisk", "util-linux", ["--version"]),
     ("sgdisk", "gdisk", ["--version"]),
+    ("blkid", "util-linux", ["--version"]),
     ("xz", "xz-utils", ["--version"]),
     ("qemu-system-x86_64", "qemu-system-x86", ["--version"]),
     ("certtool", "gnutls-bin", ["--version"]),

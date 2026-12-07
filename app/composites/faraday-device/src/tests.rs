@@ -60,7 +60,7 @@ fn show() -> Msg {
 }
 
 fn shown(state: &State) -> bool {
-    state.keys().keygen().inner().making().shown()
+    state.keys().keygen().inner().words_shown()
 }
 
 /// New key with Show pressed while a device is held: the Devices sheet holds the press, and the

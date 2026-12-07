@@ -15,8 +15,8 @@ pub enum Own {
     /// A key typed: digits go to the index on its card.
     #[withheld]
     Key(Key),
-    /// The device check cleared the gate the eye asked under.
-    Cleared(Gate),
+    /// The device check's answer to a reveal ask.
+    Reveal(faraday_kernel::reveal::Answer),
     /// The open vault's answer to the record put, by the ticket of the ask.
     Put(u32, Result<(), faraday_kernel::vaults::PutRefusal>),
     /// What this computer has free, MiB, after a put refused for want of memory: the ticket of

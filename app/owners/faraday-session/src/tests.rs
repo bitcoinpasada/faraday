@@ -12,7 +12,7 @@ use faraday_keys::Refusal;
 use faraday_port::bytes::{Entropy, EntropyBytes, EntropySource};
 use faraday_text::secret::SecretText;
 
-use crate::random::{NO_SEED_MS, POOL, Random};
+use crate::random::{Mix, NO_SEED_MS, POOL, Random};
 use crate::{Msg, Session, State};
 
 /// BIP 39's first test vector.
@@ -37,6 +37,8 @@ fn give(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> seen_type::S
         cx,
     ))
 }
+
+mod device_own;
 
 mod seen_type {
     pub(super) type Seen = faraday_app_test::Seen<crate::Msg, crate::Out>;
@@ -364,8 +366,8 @@ fn a_draw_is_the_answer_hashed_with_its_purpose_and_the_persons_own() {
     assert!(random.arrived(&[1; 32]));
     assert!(!random.arrived(&[2; 32]));
     assert!(!random.arrived(&[3; 32]));
-    let plain = random.take_bytes("a", 32).map(|b| b.expose().clone());
-    let other = random.take_bytes("b", 32).map(|b| b.expose().clone());
+    let plain = random.take(Mix::Fresh("a"), 32).map(|b| b.expose().clone());
+    let other = random.take(Mix::Fresh("b"), 32).map(|b| b.expose().clone());
     let mut expected = b"faraday fresh".to_vec();
     expected.extend_from_slice(b"a");
     expected.extend_from_slice(&[3; 32]);
@@ -376,7 +378,7 @@ fn a_draw_is_the_answer_hashed_with_its_purpose_and_the_persons_own() {
     let _ = own.own_add(faraday_kernel::session::OwnSource::Dice, 1, &[5; 32]);
     assert!(own.arrived(&[1; 32]));
     assert!(!own.arrived(&[3; 32]));
-    let mixed = own.take_bytes("a", 32).map(|b| b.expose().clone());
+    let mixed = own.take(Mix::Fresh("a"), 32).map(|b| b.expose().clone());
     assert_ne!(mixed, plain);
 }
 
@@ -388,7 +390,7 @@ fn a_draw_gives_up_after_its_minute() {
     let mut random = Random::default();
     random.begin(0);
     assert!(random.arrived(&[1; 32]));
-    random.wait(id(1), "a test", 32, 1_000);
+    random.wait(id(1), Mix::Fresh("a test"), 32, 1_000);
     assert!(random.expired(1_000 + NO_SEED_MS - 1).is_empty());
     assert_eq!(random.expired(1_000 + NO_SEED_MS), vec![id(1)]);
     assert!(!random.is_waiting());
