@@ -107,16 +107,13 @@ pub enum Side<'s, R> {
     Sidebar(SidebarModel<'s, R>),
 }
 
-/// The on-screen keyboard: on the small panel it takes the foot and the page stands above it,
-/// while a typed field is focused (04 §12.6.7, K20); its typing keys are the focused field's
-/// route and no page builds a press for them. On the wide window it stands over the page's foot,
-/// which keeps its height and is drawn `lift` units up to keep the focused field in view, and is up
-/// only from its button.
+/// The on-screen keyboard: it takes the foot and the page stands above it, the runtime scrolling
+/// the focused field into the room left (04 §12.6.7, K20); its typing keys are the focused field's
+/// route and no page builds a press for them. On the one-column layouts it is up while a typed
+/// field is focused; on the wide window only from its button.
 pub struct Keyboard<'s, R> {
     /// The keyboard's keys and layout.
     pub model: KeyboardModel<'s, R>,
-    /// How many units up the page's foot is drawn to keep the focused field in view.
-    pub lift: f32,
     /// Up whether or not a typed field is focused (a keyboard of a page that is only a keypad).
     pub always: bool,
     /// The wide window's keyboard button, a tool of the top app bar, `lit` while the keyboard is
@@ -145,7 +142,6 @@ impl<'s, R> Keyboard<'s, R> {
                 scramble: None,
                 act: Some(act),
             },
-            lift: 0.0,
             always: false,
             button: None,
         }
@@ -341,10 +337,9 @@ pub fn draw<'s, R: Pressed, O>(
             }
     });
     let kb_kind = osk.map(|k| keyboard::kind_for(k.model.kind, ui.typing()));
+    // It takes the foot, so the page stands above it, and the runtime brings the field typing
+    // goes to into the room left.
     let kb_h = kb_kind.map_or(0.0, |kind| keyboard::height(kind, ui.compact));
-    // The small panel's keyboard takes the foot, so the page stands above it; the wide one
-    // stands over the page.
-    let kb_foot = if ui.compact { kb_h } else { 0.0 };
 
     // What stands at the foot, under the page: the navigation bar on the small panel (not while
     // the keyboard takes the foot), then the busy line.
@@ -358,16 +353,15 @@ pub fn draw<'s, R: Pressed, O>(
         .as_ref()
         .map_or(0.0, |_| status::busy_height(ui) + MENU_GAP);
     let top = if held { 0.0 } else { APP_BAR_H };
-    let page_h = (h - strip - kb_foot - bar_h - busy_h - top).max(0.0);
+    let page_h = (h - strip - kb_h - bar_h - busy_h - top).max(0.0);
 
     // The page, under the top app bar, which the page scrolls under, beside the rail or sidebar.
     let (ox, oy) = (ui.ox, ui.oy);
-    let lift = osk.map_or(0.0, |k| k.lift);
     ui.ox = ox + side_w;
     ui.oy = oy + strip;
     let clip = ui.rect(0.0, top, area_w, page_h);
     ui.c.push_clip(clip);
-    ui.oy += top - if ui.compact { 0.0 } else { lift };
+    ui.oy += top;
     ui.anchor(page);
     body(ui);
     ui.c.pop_clip();
@@ -415,7 +409,7 @@ pub fn draw<'s, R: Pressed, O>(
     }
 
     if let Some(busy) = &frame.busy {
-        let y = h - strip - kb_foot - bar_h - busy_h + MENU_GAP / 2.0;
+        let y = h - strip - kb_h - bar_h - busy_h + MENU_GAP / 2.0;
         ui.oy = oy + strip;
         status::draw_busy(busy, ui, (MARGIN_COMPACT, y, area_w - 2.0 * MARGIN_COMPACT));
     }
@@ -425,7 +419,7 @@ pub fn draw<'s, R: Pressed, O>(
         ui.back(back.clone());
     }
     if bar_h > 0.0 {
-        nav::draw_bar(&frame.nav, ui, (h - strip - kb_foot - bar_h, w));
+        nav::draw_bar(&frame.nav, ui, (h - strip - kb_h - bar_h, w));
     }
     match &frame.side {
         _ if held => {}
@@ -558,7 +552,7 @@ pub fn draw<'s, R: Pressed, O>(
         notices_foot -= snackbar::draw_held(&m, ui, (w, notices_foot), n.close.clone());
     }
     if let Some(note) = note {
-        let foot = (h - kb_foot - bar_h - busy_h).min(notices_foot);
+        let foot = (h - kb_h - bar_h - busy_h).min(notices_foot);
         snackbar::draw_at(note, ui, (w, foot));
     }
     if let Some(tip) = &frame.tip {
@@ -1024,7 +1018,6 @@ mod tests {
                 scramble: None,
                 act: Some(act),
             },
-            lift: 0.0,
             always: true,
             button: None,
         });
@@ -1034,7 +1027,7 @@ mod tests {
         assert!(out.hits.iter().any(|h| h.press == P(9)));
     }
 
-    /// Invariant: On the wide layout the keyboard is up only from its button: the bar carries the button where a typed field is focused or while the keyboard is up, and the keyboard is drawn under a focused field only while the button is lit.
+    /// Invariant: On the wide layout the keyboard is up only from its button: the bar carries the button where a typed field is focused or while the keyboard is up, and the keyboard is drawn under a focused field only while the button is lit, taking the page's foot as on the small panel so the field is brought into the room above it.
     /// Regression: The wide keyboard rising by itself under every focused field over the page, or the button missing where typing goes so the keyboard cannot be brought up.
     /// Owner: kit
     #[test]
@@ -1043,6 +1036,7 @@ mod tests {
             P(9)
         }
         let drawn = |lit: bool, typing: bool| {
+            let mut room = (0.0, 0.0);
             let mut m = model("Home", 0);
             let mut k = Keyboard::for_fields(Shown::plain("Done"), keyboard::Keys::default(), act);
             k.button = Some(BarTool {
@@ -1065,6 +1059,7 @@ mod tests {
                     &m,
                     ui,
                     |ui| {
+                        room = page_room(ui);
                         if typing {
                             let field = faraday_atoms::field::FieldModel {
                                 label: None,
@@ -1085,8 +1080,16 @@ mod tests {
                 );
             });
             let has = |p: P| out.hits.iter().any(|h| h.press == p);
-            (has(P(8)), has(P(9)))
+            ((has(P(8)), has(P(9))), room.1)
         };
+        let ((_, _), bare) = drawn(false, true);
+        let ((_, up), short) = drawn(true, true);
+        let kb = keyboard::height(keyboard::KeyboardKind::Passphrase, false);
+        assert!(
+            up && (bare - short - kb).abs() < 0.5,
+            "the keyboard takes the page's foot"
+        );
+        let drawn = |lit, typing| drawn(lit, typing).0;
         assert_eq!(
             drawn(false, false),
             (false, false),
