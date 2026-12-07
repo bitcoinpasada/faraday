@@ -11,10 +11,8 @@ const PLACE: &str = "faraday-home.Place";
 /// A page a tour goes to.
 #[derive(Clone, Copy)]
 pub enum Go {
-    Home,
     Check,
     Wallets,
-    Files,
     Vaults,
     Tools,
 }
@@ -26,24 +24,19 @@ pub fn go(t: &mut Tour, page: Go) -> Result<(), String> {
     if bar == 0 {
         // The small panel's Home: Wallets, Check, Files, Vaults and Tools, in that order.
         return match page {
-            Go::Home => Ok(()),
             Go::Wallets => t.press_nth(PLACE, 0),
             Go::Check => t.press_nth(PLACE, 1),
-            Go::Files => t.press_nth(PLACE, 2),
             Go::Vaults => t.press_nth(PLACE, 3),
             Go::Tools => t.press_nth(PLACE, 4),
         };
     }
     let wide = bar >= 7;
     let index = match (page, wide) {
-        (Go::Home, _) => 0,
         (Go::Check, true) => 1,
         (Go::Wallets, true) => 2,
-        (Go::Files, true) => 3,
         (Go::Vaults, true) => 4,
         (Go::Tools, true) => 5,
         (Go::Wallets, false) => 1,
-        (Go::Files, false) => 2,
         (Go::Vaults, false) => 3,
         (Go::Tools, false) => 4,
         (Go::Check, false) => {
