@@ -169,7 +169,7 @@ fn a_danger_is_signed_only_once_held_and_the_session_is_told_which() {
     let mut s = reviewed(&tv, bytes);
     let fx = press(&mut s, &tv, Press::SignHere);
     assert!(signings(fx).is_empty());
-    assert!(lost(&s, &tv).contains(&EN.step_review_hold_first.to_string()));
+    assert!(refusals(&s, &tv).contains(&EN.step_review_hold_first.to_string()));
     assert!(StepFlow::open(&mut s, Step::Transaction));
     let _ = press(&mut s, &tv, Press::Hold);
     assert!(StepFlow::open(&mut s, Step::Sign));
@@ -182,6 +182,48 @@ fn a_danger_is_signed_only_once_held_and_the_session_is_told_which() {
             .all(|k| matches!(k, WarningKind::HighFee { .. } | WarningKind::AbsurdFeeRate))
     );
     assert!(!sent[0].accepted.is_empty());
+}
+
+/// Invariant: Review over a fee a hold accepts draws the fee, its rate and its share of what is sent, the cases such a fee is for, and Hold to pay this fee; once held, none of them is drawn.
+/// Regression: Review drew only "Hold to pay this fee first." as the hold's label, with no figure to hold the fee against and no word of when such a fee is meant, or the hold stayed up after it was held.
+/// Owner: app
+#[test]
+fn the_fee_hold_says_the_fee_and_its_cases_and_goes_once_held() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[1].clone());
+    let bytes = tweaked(&unsigned(&kits()[1]).expect("a spend"), |p| {
+        p.unsigned_tx.output[1].value = faraday_bip::bitcoin::Amount::from_sat(1_000_000);
+    });
+    let mut s = at_review(&tv, bytes);
+    let facts = {
+        let i = &s.open().expect("opened").work.inspection;
+        Text::fill(
+            EN.step_fee_hold_facts,
+            &[
+                faraday_organisms::thousands(i.fee.to_sat()).as_str(),
+                &i.fee_rate_sat_vb
+                    .map(|r| format!("{r:.1}"))
+                    .unwrap_or_default(),
+                &i.fee_share_pct().expect("a share").to_string(),
+            ],
+        )
+    };
+    let lines = drawn_lines(&s, &tv);
+    let at = |kind: &str, text: &str| lines.iter().position(|(k, t)| *k == kind && t == text);
+    let facts_at = at("lost", facts.as_str()).expect("the fee's facts");
+    let cases_at = at("plain", EN.step_fee_hold_cases).expect("the cases");
+    let hold_at = at("hold", EN.step_fee_hold).expect("the hold");
+    assert!(facts_at < cases_at && cases_at < hold_at);
+    let _ = press(&mut s, &tv, Press::Hold);
+    let held = drawn_lines(&s, &tv);
+    assert!(!held.iter().any(|(k, _)| *k == "hold"));
+    assert!(
+        !held
+            .iter()
+            .any(|(_, t)| t == facts.as_str() || t == EN.step_fee_hold_cases)
+    );
+    assert!(!held.iter().any(|(_, t)| t == EN.step_review_hold_first));
 }
 
 /// What the card says after the session refused with `why`, the round given back or not.

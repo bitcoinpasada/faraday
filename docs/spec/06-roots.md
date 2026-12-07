@@ -415,7 +415,8 @@ app's) is built in the product's press by a `lift: fn(online::Press) -> R` the p
 The frame sheets are those of the features held directly by the device composite (power, devices,
 guide) and of the Starter's own. Their feature says it shows or puts away a sheet by
 `Out::Front(Some(sheet))` and `Out::Front(None)`; the frame keeps the stack, never reads it from
-the feature (A7). The stack's order, top first: the Lock sheet (and LockAsk), then IdleWarn, then
+the feature (A7). The stack's order, top first: the Lock sheet (and LockAsk, whose place the power feature's Remove
+every key sheet takes too), then IdleWarn, then
 NewInput, Devices, Power and Guide, then a feature's own sheet, then the ⋮ menu (§4.5). The idle
 warning covers every sheet but a lock's own; the sheets under it come back when it is put away.
 
