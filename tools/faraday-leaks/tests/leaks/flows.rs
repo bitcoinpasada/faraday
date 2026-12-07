@@ -308,10 +308,6 @@ fn lightning_node_key() {
     run.touch_where(own(|l| matches!(l, L::Show)));
     harness::understood(&mut run);
     run.rest();
-    if run.draws_where(own(|l| matches!(l, L::Show))) {
-        run.touch_where(own(|l| matches!(l, L::Show)));
-        run.rest();
-    }
     let shown = fresh(&run, &before);
     assert!(
         !shown.is_empty(),

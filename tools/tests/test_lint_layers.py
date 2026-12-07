@@ -581,6 +581,8 @@ class K9(Base):
         "h model alias": ("h", "src/present.rs", "use faraday_organisms::RevealModel as Masked;\nfn f() { let _ = Masked::new(rows, false, false, form); }\n"),
         "g answer made": ("g", "src/update.rs", "fn f(r: &mut R) { if let Some(g) = r.press(()) { r.answer(faraday_kernel::reveal::Answer::cleared(g)); } }\n"),
         "g answer alias": ("g", "src/update.rs", "use faraday_kernel::reveal::Answer as Yes;\nfn f(g: Gate) { let _ = Yes::cleared(g); }\n"),
+        "g answer type alias": ("g", "src/update.rs", "type Yes = faraday_kernel::reveal::Answer;\nfn f(g: Gate) { let _ = Yes::cleared(g); }\n"),
+        "g answer qualified": ("g", "src/update.rs", "fn f(g: Gate) { let _ = <faraday_kernel::reveal::Answer>::cleared(g); }\n"),
         "h mask name": ("h", "src/present.rs", "fn f() -> Shown<'static> { Shown::plain(faraday_organisms::MASK) }\n"),
         "h mask own const": ("h", "src/present.rs", "const MASK: &str = HIDDEN;\nfn f() -> &'static str { MASK }\n"),
         "c type it and scan": ("c", "src/page.rs", "fn f() { b(Press::TypeIt); b(Press::Scan); }\n"),
@@ -635,10 +637,10 @@ class K9(Base):
             self.assertTrue(any(f"rule {rule}," in i[2] for i in items), f"{label}: {items}")
 
     def test_reexported_models_are_refused(self):
-        """Invariant: A pass field or way-in model built under a name a crate re-exports from its root is refused like the original.
+        """Invariant: A pass field or way-in model built, or the device check's answer made, under a name a crate re-exports from its root is refused like the original.
         Regression: One `pub use ... as Field` line in `lib.rs` hands a page its own passphrase field or way-in list.
         Owner: tool"""
-        for rule, ty, lit in (("a", "faraday_organisms::PassModel", "Field { view, focused: true }"), ("c", "faraday_organisms::ways_in::WaysInModel", "Field { first, others }")):
+        for rule, ty, lit in (("a", "faraday_organisms::PassModel", "Field { view, focused: true }"), ("c", "faraday_organisms::ways_in::WaysInModel", "Field { first, others }"), ("g", "faraday_kernel::reveal::Answer", "Field::cleared(g)")):
             files = {"src/lib.rs": f"pub use {ty} as Field;\n", "src/present.rs": f"use crate::Field;\nfn f() {{ let _ = {lit}; }}\n"}
             items, _ = self.k9(files)
             self.assertTrue(any(f"rule {rule}," in i[2] for i in items), f"{rule}: {items}")

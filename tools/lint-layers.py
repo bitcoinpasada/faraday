@@ -1465,14 +1465,18 @@ def _k9_gh(c, sfs):
     """Rules g and h, read in a feature crate: the device check's answer matched by hand, a mask
     drawn by hand."""
     out = []
+    # Every name the crate gives the device check's answer: a rename, a re-export, a type alias.
+    answer = _k9_local_names(sfs, {"Answer"})
     for sf in sfs:
         toks = sf.rest
         model = {"RevealModel"} | {a for a, p in sf.amap.items() if p and p[-1] == "RevealModel"}
-        answer = {"Answer"} | {a for a, p in sf.amap.items() if p and p[-1] == "Answer"}
         for i, t in enumerate(toks):
             if t.kind == "id" and t.text == "Cleared" and c.name not in K9_REVEAL_EXEMPT:
                 out.append(("g", f"{sf.where}:{t.line}"))
-            made = t.text == "cleared" and i >= 2 and toks[i - 1].text == "::" and toks[i - 2].text in answer
+            # `Answer::cleared(g)`, or the qualified `<path::Answer>::cleared(g)`.
+            made = t.text == "cleared" and i >= 2 and toks[i - 1].text == "::" and (
+                toks[i - 2].text in answer or (toks[i - 2].text == ">" and i >= 3 and toks[i - 3].text in answer)
+            )
             if made and c.name not in K9_REVEAL_EXEMPT:
                 out.append(("g0", f"{sf.where}:{t.line}"))
             if t.kind == "id" and t.text == "MASK":
