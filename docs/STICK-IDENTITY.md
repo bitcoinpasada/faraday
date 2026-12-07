@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Built on `main` (F174, F182): the image, the device, the Starter, the Name field, Learn and the guide (§3 to §8), with a stick Windows leaves whole (§4, §5.1)
-**Open:** on next, the Starter and its Name field are not built (their crates hold `todo!()`); the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
+**Open:** on next, the Starter and its Name field are not built (their crates hold `todo!()`), and nothing writes the tables `core/faraday-boot/src/table.rs` works out (§4.2); the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
 
 A Faraday stick or Pi card has partitions with the same names as any
 other stick or card, its own IDs, and nothing in Faraday that finds it
@@ -245,13 +245,19 @@ as released.
 
 **The Pi card** is written from the image, at the image's sizes
 (F182): these IDs are the only bytes that differ from it, with the
-label of §6 where the person gave one. They are applied as patches on
-the stream (`faraday/shells/starter/src/writer.rs`, `Patched`). An MBR
+label of §6 where the person gave one. `core/faraday-boot/src/table.rs`
+(`Card`) works them out from the image's MBR and its data partition's
+boot sector; they are applied as patches on the stream
+(`faraday/shells/starter/src/writer.rs`, `Patched`). An MBR
 has no backup for Windows to move, so §2 does not reach the card's
 table.
 
 **A stick is made for its size** (F182). The Starter does not copy the
-image to a stick: it makes the stick from it.
+image to a stick: it makes the stick from it. What it writes is worked
+out by one function, `core/faraday-boot/src/table.rs` (`stick`), from
+the image's first 34 sectors, the disk's size and the stick's own IDs;
+the image's table must be whole (both CRCs) and of §5.1's layout, and
+its entries' types, names and attributes are kept.
 
 1. **The partition table for the whole stick**: the protective MBR
    with its partition covering the disk (at most `0xFFFFFFFF`
@@ -564,6 +570,8 @@ With F182:
   `tools/stage-release.sh` (the boot partition's sum in
   `IMAGES`).
 - The device and the layout: `core/faraday-boot/src/layout.rs`,
+  `core/faraday-boot/src/table.rs` (the tables a stick and a card are
+  made with),
   `adapters/faraday-grant/src/lib.rs`, `adapters/faraday-disk/src/lib.rs`,
   `build/image/stick-boot.sh`, `tools/disk-test.py`.
 - The Starter: `core/faraday-fat/src/lib.rs` (the FAT32 formatter),

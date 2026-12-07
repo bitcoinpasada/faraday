@@ -1,3 +1,4 @@
+use faraday_kernel::session::RemoveAll;
 use faraday_kernel::{
     Carried, Ctx, Effects, End, FactsChanged, Feature, Lock, Notice, Public, Started, Top, View,
 };
@@ -135,6 +136,21 @@ fn stopped(state: &mut State, cx: &Ctx<'_>) -> Fx {
     }
 }
 
+/// Every key goes from the session, the wallets kept (`main`'s `RemoveKeysHold`): each feature
+/// that held one is told by the session's `KeyGone`. Any sheet of this feature goes first.
+fn remove_keys(state: &mut State) -> Fx {
+    let cancel = give_up(state, true);
+    let front = if state.sheet().is_some() {
+        state.show(None);
+        Effects::none().out(Out::Front(None))
+    } else {
+        Effects::none()
+    };
+    cancel
+        .and(front)
+        .change(RemoveAll, (), |(), _| Msg::KeysRemoved)
+}
+
 /// The end of the app: Quit in the app of someone's own system, else power off or restart. The
 /// Power sheet asks first where something would be lost; with nothing held it does not.
 pub(crate) fn end(state: &mut State, end: End) -> Fx {
@@ -202,6 +218,16 @@ impl Feature for Power {
             Msg::Press(Press::Away) => away(state),
             Msg::Press(Press::Restart) => end(state, End::RestartComputer),
             Msg::Press(Press::PowerOff) => end(state, leave(&cx.view)),
+            // A key kept nowhere else would be lost: the sheet lists it and asks for the hold.
+            Msg::RemoveKeys if faraday_present::lock_read::key_kept_nowhere(&cx.view) => {
+                show(state, Which::RemoveKeys)
+            }
+            Msg::RemoveKeys => remove_keys(state),
+            // The hold acts only on its own sheet.
+            Msg::Press(Press::RemoveKeys) if state.sheet() == Some(Which::RemoveKeys) => {
+                remove_keys(state)
+            }
+            Msg::Press(Press::RemoveKeys) | Msg::KeysRemoved => Effects::none(),
         }
     }
 
@@ -329,6 +355,40 @@ mod tests {
         assert!(!asks(
             &TestView::device()
                 .with_key(seed)
+                .with_open_vaults(&["Home"])
+                .with_vault_holding("Home", &[], &[0])
+        ));
+    }
+
+    /// Invariant: Settings' Remove every key shows its sheet while a key loaded is in no open vault, whether or not a vault is open, and otherwise asks the session to remove every key at once; a wallet kept nowhere else asks nothing, as the wallets stay.
+    /// Regression: Remove every key read the Lock sheet's rule (a vault open, wallets counted), so a key kept nowhere was removed at one press with no vault open, or a wallet the removal keeps made it ask.
+    /// Owner: app
+    #[test]
+    fn remove_every_key_asks_first_only_for_a_key_kept_nowhere_else() {
+        let seed = faraday_testkit::test_seeds()[0];
+        let kit = faraday_testkit::kits()[0].clone();
+        let removes = |view: &TestView| {
+            let mut state = State::new(None);
+            let fx = run(view, &mut state, Msg::RemoveKeys);
+            match (state.sheet(), fx.changes.len()) {
+                (Some(Which::RemoveKeys), 0) => false,
+                (None, 1) => true,
+                other => panic!("neither the sheet nor the removal: {:?}", other.1),
+            }
+        };
+        // No vault open: the key is kept nowhere else.
+        assert!(!removes(&TestView::device().with_key(seed)));
+        // A vault open that holds nothing of the key.
+        assert!(!removes(
+            &TestView::device()
+                .with_key(seed)
+                .with_open_vaults(&["Home"])
+        ));
+        // The open vault holds the key; a wallet kept nowhere else stays, so it asks nothing.
+        assert!(removes(
+            &TestView::device()
+                .with_key(seed)
+                .with_loaded_wallet(kit)
                 .with_open_vaults(&["Home"])
                 .with_vault_holding("Home", &[], &[0])
         ));

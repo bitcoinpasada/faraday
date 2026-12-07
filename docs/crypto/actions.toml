@@ -9269,14 +9269,14 @@ tier = "carries"
 decision = "F180"
 
 [[action.implementation.written_here]]
-what = "GPT and MBR tables, read and rewritten (`faraday-starter-shell::gpt`, `faraday-starter-shell::ids`)"
+what = "GPT and MBR tables, read and rewritten (`faraday-boot::table`; on main `faraday-starter-shell::gpt`, `faraday-starter-shell::ids`)"
 why = "none-established"
 note = "No partition-table library comes from a publisher Faraday's dependency review trusts."
 tier = "carries"
 decision = "F180"
 
 [[action.implementation.written_here]]
-what = "The form of a version 4 UUID (`faraday-starter-shell::ids`)"
+what = "The form of a version 4 UUID (`faraday-boot::table`; on main `faraday-starter-shell::ids`)"
 why = "only-part-used"
 note = "Four lines setting RFC 9562's version and variant bits over bytes from getrandom."
 tier = "carries"
