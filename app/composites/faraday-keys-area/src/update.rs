@@ -121,6 +121,17 @@ impl Feature for Keys {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
+            Msg::TypeWords => match state.asked.scanned() {
+                Some(Asker::AddKey) => when(built::ADD_KEY, || {
+                    route::<AddKey>(
+                        &mut state.add_key,
+                        faraday_add_key::Msg::Form(faraday_forms::Form::Words.code()),
+                        cx,
+                    )
+                    .lift(Msg::AddKey, add_key_out)
+                }),
+                _ => Effects::none(),
+            },
             // A page of the area was left: no ask waits, and each built child hears it (03 A13).
             Msg::Left => Self::notice(state, &Notice::Left, cx),
             Msg::OpenConvert(key) => when(built::CONVERT, || {
@@ -296,6 +307,7 @@ impl Feature for Keys {
             | Msg::Asked(_)
             | Msg::Cleared(_)
             | Msg::Scanned(_)
+            | Msg::TypeWords
             | Msg::OpenAddKey(_)
             | Msg::OpenConvert(_)
             | Msg::OpenOn(..)

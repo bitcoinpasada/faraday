@@ -88,6 +88,10 @@ pub struct State {
     pub(crate) languages: bool,
     /// What the last key did, for the owner.
     pub(crate) last: Option<WordKey>,
+    /// The caret of a Latin list, in characters of `typed`; `None` at the end.
+    pub(crate) at: Option<usize>,
+    /// The caret in the keys of the word open on a list's own keyboard; `None` at their end.
+    pub(crate) keyed_at: Option<usize>,
 }
 
 /// The entry a list is typed on: up to 24 words, as many as are taken when the key is added.
@@ -108,6 +112,8 @@ impl State {
             shift: false,
             languages: false,
             last: None,
+            at: None,
+            keyed_at: None,
         };
         state.restart_keys();
         state
@@ -188,10 +194,28 @@ impl State {
         self.keys.as_deref()
     }
 
+    /// The caret of a Latin list in characters of its text; `None` at the end.
+    #[must_use]
+    pub fn at(&self) -> Option<usize> {
+        self.at
+    }
+
     /// The words typed as text, for a Latin list: a secret, read only to be drawn masked.
     #[must_use]
     pub fn typed(&self) -> &str {
         self.typed.as_str()
+    }
+
+    /// A press that put the caret at `to`: in a Latin list's text, at that character; on a list's
+    /// own keyboard, on the word of that cell, opened again where it was taken.
+    pub(crate) fn place(&mut self, to: usize) {
+        self.last = None;
+        if let Some(w) = self.keys.as_mut() {
+            self.keyed_at = w.press_cell(to, usize::MAX, false);
+        } else {
+            let n = self.typed.chars().count();
+            self.at = (to < n).then_some(to);
+        }
     }
 
     /// Starts the on-screen keyboard's words over on the list chosen.
@@ -209,6 +233,8 @@ impl State {
         self.count = 0;
         self.typed.clear();
         self.last = None;
+        self.at = None;
+        self.keyed_at = None;
         if self.keys.is_some() {
             self.restart_keys();
         }
@@ -220,6 +246,8 @@ impl State {
         self.language_at = at;
         self.shift = false;
         self.last = None;
+        self.at = None;
+        self.keyed_at = None;
         self.keys = (on_screen(lang) || self.on_keys).then(|| typer(lang));
         if self.on_keys {
             self.languages = false;
@@ -251,6 +279,8 @@ impl State {
         }
         self.count = u8::try_from(idx.len()).unwrap_or(0);
         self.last = None;
+        self.at = None;
+        self.keyed_at = None;
     }
 
     /// Puts words typed as text in, a sample's or words read from a file: on the keyboard's words
@@ -271,6 +301,8 @@ impl State {
             self.typed.push(' ');
         }
         self.last = None;
+        self.at = None;
+        self.keyed_at = None;
     }
 
     /// Takes the word being typed on the entry, then gives the indices of the words typed, or
@@ -309,6 +341,8 @@ impl State {
         self.shift = false;
         self.languages = false;
         self.last = None;
+        self.at = None;
+        self.keyed_at = None;
     }
 }
 

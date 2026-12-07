@@ -12,6 +12,7 @@ pub mod lock_read;
 pub mod screen;
 pub mod session_press;
 pub mod stages;
+mod words;
 
 /// The kit's press bound and its derive, for a feature's `msg` module, which names no kit crate
 /// (01 §5).
@@ -37,6 +38,9 @@ pub use help::{
 pub use screen::{Drawn, ScreenModel, draw, refused_line, way_back};
 pub use session_press::{SearchPress, SessionPress};
 pub use stages::{Page, Present};
+pub use words::{Grid, word_grid};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod words_tests;

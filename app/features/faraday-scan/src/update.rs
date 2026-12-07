@@ -65,7 +65,12 @@ fn qr_pressed(state: &mut State, press: &Press, cx: &Ctx<'_>) -> Option<Effects<
             ),
             None => Effects::none(),
         },
-        Press::Eye | Press::Go(_) | Press::Again | Press::Cancel | Press::Paste => return None,
+        Press::Eye
+        | Press::Go(_)
+        | Press::Again
+        | Press::Cancel
+        | Press::WordsInstead
+        | Press::Paste => return None,
     })
 }
 
@@ -80,6 +85,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Go(i) => Some(faraday_scan_part::Press::Go(i)),
         Press::Again => Some(faraday_scan_part::Press::Again),
         Press::Cancel
+        | Press::WordsInstead
         | Press::Paste
         | Press::QrFormat(_)
         | Press::QrPart(_)
@@ -92,7 +98,12 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
     let Some(own) = own else {
         state.end();
-        return Effects::none().out(Out::Camera(false));
+        let fx = Effects::none().out(Out::Camera(false));
+        return if press == Press::WordsInstead {
+            fx.out(Out::TypeWords)
+        } else {
+            fx
+        };
     };
     let _ = faraday_scan_part::update(&mut state.part, own.into(), cx);
     if let Some(gone) = state.part.take_gone() {
@@ -233,6 +244,7 @@ impl Feature for Scan {
             }
             Press::Eye
             | Press::Cancel
+            | Press::WordsInstead
             | Press::Paste
             | Press::QrFormat(_)
             | Press::QrPart(_)

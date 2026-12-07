@@ -33,6 +33,9 @@ pub struct KeyFn<A>(
     /// How a press on the field becomes the press that puts its caret where the press landed,
     /// when its owner keeps the caret (the text-field part does).
     Option<Arc<dyn Fn(Place) -> A + Send + Sync>>,
+    /// The keys of the field's keyboard that lead somewhere now, as the keyboard's key mask; the
+    /// rest are drawn dimmed and press nothing. `None`: every key.
+    Option<u64>,
 );
 
 /// Where a press on a field puts its caret: between the two characters nearest the pointer,
@@ -56,8 +59,16 @@ pub enum KeyKind {
     /// Any printable text: a passphrase, a name.
     #[default]
     Text,
-    /// BIP-39 words.
+    /// BIP-39 words, typed on the Latin letters.
     Words,
+    /// Words of a list typed on a keyboard of its own: kana.
+    Kana,
+    /// Words of a list typed on a keyboard of its own: jamo.
+    Jamo,
+    /// Words of a list typed on a keyboard of its own: pinyin.
+    Pinyin,
+    /// Words of a list typed on a keyboard of its own: 注音.
+    Zhuyin,
     /// Hex digits.
     Hex,
     /// A derivation path.
@@ -66,7 +77,7 @@ pub enum KeyKind {
 
 impl<A> Clone for KeyFn<A> {
     fn clone(&self) -> Self {
-        KeyFn(self.0.clone(), self.1, self.2, self.3.clone())
+        KeyFn(self.0.clone(), self.1, self.2, self.3.clone(), self.4)
     }
 }
 
@@ -82,7 +93,7 @@ impl<A> core::fmt::Debug for KeyFn<A> {
 
 impl<A> PartialEq for KeyFn<A> {
     fn eq(&self, other: &Self) -> bool {
-        if self.1 != other.1 || self.2 != other.2 {
+        if self.1 != other.1 || self.2 != other.2 || self.4 != other.4 {
             return false;
         }
         let keys = match (&self.0, &other.0) {
@@ -103,14 +114,14 @@ impl<A> Eq for KeyFn<A> {}
 impl<A: 'static> KeyFn<A> {
     /// The press a key makes, as the page's press variant takes it (`KeyFn::new(Press::Key)`).
     pub fn new(press: fn(Typed) -> A) -> KeyFn<A> {
-        KeyFn(Some(Arc::new(press)), KeyKind::Text, false, None)
+        KeyFn(Some(Arc::new(press)), KeyKind::Text, false, None, None)
     }
 
     /// No route of its own: the key goes to the root's `input` as before. A field declared so is
     /// one a page has not moved onto the route yet; `lint-layers` counts it and the count only
     /// falls.
     pub fn root() -> KeyFn<A> {
-        KeyFn(None, KeyKind::Text, false, None)
+        KeyFn(None, KeyKind::Text, false, None, None)
     }
 
     /// The field takes `kind`: the keyboard that rises for it is that kind's.
@@ -151,6 +162,18 @@ impl<A: 'static> KeyFn<A> {
         self.3.as_ref().map(|f| f(place))
     }
 
+    /// The keys that lead somewhere, as the keyboard's key mask, for the keyboard raised for the
+    /// field to dim the rest; the same route with `mask` set.
+    pub fn live(mut self, mask: u64) -> Self {
+        self.4 = Some(mask);
+        self
+    }
+
+    /// The live keys the route declared; `None` where every key is live.
+    pub fn live_keys(&self) -> Option<u64> {
+        self.4
+    }
+
     /// Whether a press on the field places its caret.
     pub fn places(&self) -> bool {
         self.3.is_some()
@@ -179,6 +202,7 @@ impl<A: 'static> KeyFn<A> {
             self.3
                 .clone()
                 .map(|f| Arc::new(move |p| to(f(p))) as Arc<dyn Fn(Place) -> B + Send + Sync>),
+            self.4,
         )
     }
 }

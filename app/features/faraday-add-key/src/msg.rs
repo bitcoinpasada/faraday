@@ -2,7 +2,7 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{Gate, KeyId, Message, Public, ScanFor};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_pass_field as pass;
-use faraday_port::event::Key;
+use faraday_port::event::{Key, Typed};
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 use faraday_ways_in as ways;
@@ -87,4 +87,11 @@ pub enum Press {
     Keep,
     /// Replace the string held with the one typed.
     Replace,
+    /// A key typed on the word grid, from the route the runtime sends keys through (04 §12.6.7).
+    Words(Typed),
+    /// A word the keyed grid offers, by its place in the strip.
+    Candidate(u8),
+    /// A press on a cell of the grid, which places the caret: the characters of the words before
+    /// it, or the place of the word of a keyed list to open again.
+    WordsAt(usize),
 }

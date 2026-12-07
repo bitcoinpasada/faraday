@@ -164,6 +164,7 @@ impl StepFlow for Flow {
             Own::OpenFile { words, on_keys } => open_file(self, words, on_keys, cx),
             Own::Scanned { words, passphrase } => scanned(self, &words, &passphrase, cx),
             Own::Key(field, key) => typed(self, field, key, cx),
+            Own::TypeWords => type_words(self),
             Own::Press(p) => press(self, p, cx),
             Own::Kept { ticket, done } => kept(self, ticket, done, cx),
         }
@@ -233,6 +234,7 @@ impl StepFlow for Flow {
             Own::Press(_)
             | Own::Key(..)
             | Own::Begin { .. }
+            | Own::TypeWords
             | Own::Scanned { .. }
             | Own::Kept { .. } => None,
         }
@@ -560,6 +562,16 @@ fn open_card(f: &mut Flow, k: u8) {
     };
 }
 
+/// The words typed on the Seed card: the word grid opens, as the words way opens it.
+fn type_words(f: &mut Flow) -> FlowFx<Flow> {
+    if f.begun {
+        f.typing = true;
+        f.scanning = false;
+        f.problem = None;
+    }
+    FlowFx::<Flow>::none()
+}
+
 fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
     if !f.begun {
         return FlowFx::<Flow>::none();
@@ -572,9 +584,7 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
             }
             // The words: the word grid opens.
             ways::Press::Form(code) if code == Form::Words.code() => {
-                f.typing = true;
-                f.scanning = false;
-                f.problem = None;
+                let _ = type_words(f);
             }
             // A SeedQR is read by the scanner: its answer is taken once.
             ways::Press::Scan => {
@@ -592,6 +602,11 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
         Press::Candidate(n) => {
             if f.typing && f.open == step::SEED {
                 let _ = grid::update(f.ways.grid_mut(), grid::Msg::Pick(n), cx);
+            }
+        }
+        Press::WordsAt(to) => {
+            if f.typing && f.open == step::SEED {
+                let _ = grid::update(f.ways.grid_mut(), grid::Msg::Place(to), cx);
             }
         }
         Press::Words => words(f),

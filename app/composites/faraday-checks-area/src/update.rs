@@ -73,6 +73,19 @@ impl Feature for Checks {
                     Effects::none()
                 }
             }
+            Msg::TypeWords => {
+                if built::SEED_CHECKS && core::mem::take(&mut state.seed_scan) {
+                    Self::update(
+                        state,
+                        Msg::SeedChecks(faraday_seed_checks::Msg::Own(
+                            faraday_seed_checks::Own::TypeWords,
+                        )),
+                        cx,
+                    )
+                } else {
+                    Effects::none()
+                }
+            }
             Msg::Press(press) => press_on(state, press, cx),
             Msg::Left => Self::notice(state, &Notice::Left, cx),
         }
@@ -99,7 +112,11 @@ impl Feature for Checks {
             Msg::Press(Press::Check(Tool::CheckMessage)) if copy_signed(view) => {
                 Some(Refusal::CopySigned)
             }
-            Msg::SeedChecks(_) | Msg::SeedAsked(_) | Msg::Scanned(_) | Msg::Left => None,
+            Msg::SeedChecks(_)
+            | Msg::SeedAsked(_)
+            | Msg::Scanned(_)
+            | Msg::TypeWords
+            | Msg::Left => None,
             // A press of the menu after it was put away is dropped, not refused.
             Msg::Press(_) => None,
         }

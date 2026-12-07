@@ -208,6 +208,17 @@ impl Feature for Device {
                 }
                 None => Effects::none(),
             },
+            // The area that asked for the scan of a seed goes on to the way that types the words;
+            // the others end the scan and have nothing more: their page offers its typed way.
+            Msg::TypeWords => match state.waiting.scanned() {
+                Some(Area::Keys) => {
+                    Self::update(state, Msg::Keys(faraday_keys_area::Msg::TypeWords), cx)
+                }
+                Some(Area::Checks) => {
+                    Self::update(state, Msg::Checks(faraday_checks_area::Msg::TypeWords), cx)
+                }
+                _ => Effects::none(),
+            },
             Msg::Signing(m) => {
                 // The page the area is told of opens beside that message, as Wallets' does.
                 let shown = match &m {
@@ -785,6 +796,7 @@ pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
     match out {
         faraday_scan::Out::Camera(on) => Route::To(Msg::Camera(on)),
         faraday_scan::Out::Read(text) => Route::To(Msg::Scanned(text)),
+        faraday_scan::Out::TypeWords => Route::To(Msg::TypeWords),
         // A whole code that is no UTF-8 and a way over from the read card have no area to take
         // them yet: nothing here answers them.
         faraday_scan::Out::Code(..) | faraday_scan::Out::Way(_) => Route::Drop,

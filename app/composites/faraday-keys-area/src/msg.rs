@@ -43,6 +43,9 @@ pub enum Msg {
     /// The scan feature read this text: the child that asked for a scan is told, and no other.
     #[withheld]
     Scanned(SecretText),
+    /// The scan ended with Type the words instead: Add a key, where it asked, opens on its words
+    /// form; the other children have no more to do.
+    TypeWords,
     /// Explore opened Convert a seed on a key: it opens on To with the key chosen.
     OpenConvert(faraday_convert::Fingerprint),
     /// A key's details opened a tool of the area: it opens with the key, by its fingerprint,

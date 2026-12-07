@@ -276,9 +276,35 @@ impl Present for AddKey {
         if let Some(p) = &state.problem {
             blocks.push(Block::Refused(Shown::made(problem_text(p, s))));
         }
+        if form == Form::Words {
+            let count = |n: u8| {
+                gate(
+                    state,
+                    view,
+                    Press::Ways(faraday_ways_in::Press::Grid(
+                        faraday_word_grid::Press::Count(n),
+                    )),
+                )
+            };
+            blocks.extend(faraday_present::word_grid(
+                &faraday_word_grid::Read::of(state.ways.grid()),
+                &faraday_present::Grid {
+                    count_label: s.entry_words_n,
+                    heading: None,
+                    count: &count,
+                    key: Press::Words,
+                    pick: Press::Candidate,
+                    place: Press::WordsAt,
+                    field: gate(state, view, Press::Field),
+                    focused: state.grid_has_caret() && !state.on_passphrase,
+                },
+            ));
+        }
         if matches!(form, Form::Words | Form::Slip39 | Form::Xor) {
             let which = faraday_pass_field::Which::First;
-            let typing = view.facts.may_load_keys();
+            // The words form's grid has the keys until the passphrase is pressed; the passphrase
+            // is drawn focused only where it has them.
+            let typing = view.facts.may_load_keys() && (form != Form::Words || state.on_passphrase);
             blocks.push(Block::Pass(pass_model(
                 state.pass.read(which, typing, view),
                 Press::Pass,

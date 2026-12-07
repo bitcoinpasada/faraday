@@ -17,6 +17,8 @@ pub enum Msg {
     /// The camera's answer to the scan in flight.
     #[withheld]
     Scanned(SecretText),
+    /// The scan the seed checks asked ended with Type the words instead: they choose that way.
+    TypeWords,
     /// A page of the area was left (A13): the seed checks drop what they held.
     Left,
 }

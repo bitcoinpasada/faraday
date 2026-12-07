@@ -627,6 +627,47 @@ fn the_correction_screen_dims_the_ways_on_until_every_page_is_seen() {
     assert_eq!(c.step(), Some(Step::Retype));
 }
 
+/// Invariant: A press on a group of four boxes of the re-entry, drawn as a button, puts the caret on the group's first box typed again, so the next character goes there; a group with none is not offered.
+/// Regression: The re-entry's groups took no press, so a box in the middle of the string was reached only by typing through every box before it.
+/// Owner: app
+#[test]
+fn a_press_on_a_group_of_the_reentry_puts_the_caret_in_it() {
+    use faraday_organisms::Offered;
+    use faraday_organisms::content::Block;
+    let mut c = proposed(&unreadable(&[12, 14, 15, 25]));
+    for _ in 0..5 {
+        let _ = c.press(Fix::Next);
+    }
+    let _ = c.press(Fix::Mistyped);
+    assert_eq!(c.step(), Some(Step::Retype));
+    let groups = |c: &Correction| -> Vec<Offered<Fix>> {
+        crate::correct_screen::blocks(c, None, |p| p)
+            .into_iter()
+            .filter_map(|b| match b {
+                Block::Buttons(items) => Some(items),
+                _ => None,
+            })
+            .flatten()
+            .map(|i| i.offered)
+            .collect()
+    };
+    // Group 3 holds boxes 13 to 16: its button is drawn and offered; group 1 (boxes 5 to 8) holds
+    // none typed again, so its button is not.
+    let drawn = groups(&c);
+    assert!(drawn.contains(&Offered::Yes(Fix::Group(3))));
+    assert!(!drawn.contains(&Offered::Yes(Fix::Group(1))));
+    let _ = c.press(Fix::Group(3));
+    let _ = c.key(Key::Char('q'));
+    assert!(matches!(
+        c.box_at(14),
+        Some(crate::correct::BoxShown::Typed { ch: b'q', .. })
+    ));
+    assert!(
+        matches!(c.box_at(12), Some(crate::correct::BoxShown::Open { .. })),
+        "the first box is still waiting"
+    );
+}
+
 /// Invariant: Unreadable on the paper is offered only where every changed box was marked `?`, and what it takes is marked Repaired; a box misread rather than unreadable is not offered it.
 /// Regression: A string with a wrong box is taken from the checksum without the person reading the paper, or is marked as corrected.
 /// Owner: app

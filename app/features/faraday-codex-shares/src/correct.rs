@@ -96,8 +96,9 @@ pub enum Press {
     /// **Check the boxes**: the entry back, as typed, for editing.
     CheckBoxes,
     /// A press on the re-entry's group of four boxes, the one from 0 in
-    /// the string: the caret goes to its box nearest the press
-    /// (`docs/TEXT-CURSOR.md`).
+    /// the string: the caret goes to the group's first box that is typed
+    /// again, and stays where it is when the group has none. A press
+    /// carries no position within the group (`docs/TEXT-CURSOR.md`).
     Group(u8),
 }
 
@@ -500,6 +501,19 @@ impl Correction {
                 s.step = Step::FromChecksum;
             }
             (Step::FromChecksum, Press::Take) => return self.take(Mark::Repaired),
+            (Step::Retype, Press::Group(g)) => {
+                let lo = usize::from(g) * 4 + 1;
+                let first = s
+                    .proposal
+                    .edits()
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, e)| (lo..lo + 4).contains(&e.position()))
+                    .min_by_key(|(_, e)| e.position());
+                if let Some((i, _)) = first {
+                    s.retyped.at = i;
+                }
+            }
             _ => {}
         }
         Outcome::Stay
