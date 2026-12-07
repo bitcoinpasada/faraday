@@ -5789,12 +5789,13 @@ fn side_by_side_holds_from_tools_to_check_until_home() {
     );
 }
 
-/// Invariant: A flow begun from a search result ends on the page the search was on: Sign begun from Home's search is left by its first step's Back onto Home, on the small panel and the wide layout alike, and nothing of it is left behind Home.
+/// Invariant: A flow begun from a search result ends on the page the search was on: Sign begun from Home's search is left by its first step's Back onto Home, on the phone-size window and the wide layout alike, and nothing of it is left behind Home.
 /// Regression: A flow's end lands on another page than the one it was begun from (main's Sign from a Home search landed on Wallets start), or the flow's page stays on the way back.
 /// Owner: app
 #[test]
 fn a_flow_begun_from_a_search_ends_on_the_page_it_was_begun_from() {
-    for (w, h, dpi) in [(480, 640, 286), (1280, 800, 96)] {
+    // The Pi's Home draws no search row, so the phone-size window stands for the small one.
+    for (w, h, dpi) in [(1080, 2400, 420), (1280, 800, 96)] {
         let mut run = Run::start_at(w, h, dpi);
         for c in "sign".chars() {
             run.input(Input::Key(Key::Char(c)));
@@ -6709,7 +6710,7 @@ fn the_pis_home_draws_the_box_for_a_loaded_key_and_its_make_a_wallet_opens_the_f
     );
 }
 
-/// Invariant: The Pi's Home ends in Power off, which opens the Power sheet, and Lock stands beside it only while something is held, which locks.
+/// Invariant: The Pi's Home ends in Power off, which opens the Power sheet, and Lock stands beside it only while something is held, which locks at once when only a key is held.
 /// Regression: Lock drawn with nothing to lock, Lock or Power off pressing nothing, or the foot left to the bar's menu that Home has none of.
 /// Owner: app
 #[test]
@@ -6727,10 +6728,8 @@ fn the_pis_home_foot_has_power_off_and_lock_only_while_something_is_held() {
     held.scroll_to(&lock);
     assert!(has(&held, &lock), "Lock while a key is held");
     held.touch(&lock);
-    assert!(
-        held.sheets() > 0,
-        "Lock asks first where a key would be lost"
-    );
+    // A held key alone is not asked about: Lock locks at once and Home is left.
+    assert_ne!(held.page().0, "home.Home", "Lock locks");
 }
 
 /// Invariant: The Pi's Backups tile stands once a wallet is known and not before, and opens the backups list.
