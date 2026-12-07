@@ -9,7 +9,7 @@ use faraday_crypto::Argon2FileCost;
 use faraday_forms::Form as KeyForm;
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_keys::vault::VaultId;
-use faraday_plan::{At, Tag, What};
+use faraday_plan::{At, Item, Tag, What};
 use faraday_port::AskId;
 use faraday_port::event::EventKind;
 use faraday_port::storage::{Sha256, StickId, StickMake};
@@ -46,6 +46,7 @@ public!(
     (),
     VaultId,
     What,
+    Item,
     WalletPolicy,
     KeyForm,
     At,

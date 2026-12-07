@@ -288,6 +288,7 @@ where
     fn choice(&self, a: &Self::Answer, show: &Show<'_>) -> ChoiceLine;
     /// The step whose row stands for `step`: its own by default; one row for several steps.
     fn row_of(&self, step: Self::Step) -> Self::Step { step }
+    fn before(&self, at: Self::Step, steps: &[Self::Step]) -> Option<Self::Step>; // default: the step before `at`; the bar's way back is named after it
     /// Rows under a step's own (keys under Signers: fingerprint, name, mark), each opening that step.
     fn rows_under(&self, step: Self::Step, view: &View<'_>, show: &Show<'_>) -> Vec<KeyLine> { Vec::new() }
     /// What stands pinned at the foot of Your choices' pane, under a hairline.
@@ -450,7 +451,7 @@ The `forward`, `refused` and `busy` rows are settled by §12.6.1 to §12.6.3: th
 busy line from the flow's own jobs.
 
 **Built:** `FlowPress` into `FlowMsg`, `present`, `draw` and the fill of heading, title, card,
-Your choices (a row the flow cannot open drawn refused), forward (Continue from the required `onward`, a refused one's reason at the foot), under, Back named after the step before and Cancel (recorded for the top app bar, `Ui::flow_way`), the asking dialog
+Your choices (a row the flow cannot open drawn refused), forward (Continue from the required `onward`, a refused one's reason at the foot), under, Back named after the step before (or the one `ShowFlow::before` names: Back up's items name the checklist) and Cancel (recorded for the top app bar, `Ui::flow_way`), the asking dialog
 (its loss worded through the strings), the refusal, width, the step anchor and words; the fill of `chip`, `note`, `lead` and the steps before step 1 (`ShowFlow::chip`,
 `note`, `lead`, `heads`, each defaulting to none), the flow's page title in the heading
 (`ShowFlow::page_title`) and the pane's scroll, one for the forward steps of a flow and a fresh one

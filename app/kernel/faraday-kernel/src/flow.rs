@@ -59,6 +59,11 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn back(&mut self) -> Back;
     /// A row of Your choices; false: not reachable.
     fn open(&mut self, s: Self::Step) -> bool;
+    /// Why a row of Your choices cannot be opened now, before it is pressed: the row is drawn
+    /// refused with these words, and a press on it shows them (04 section 5).
+    fn row_refusal(&self, _s: Self::Step) -> Option<Self::Refusal> {
+        None
+    }
     /// Takes one of the flow's own messages.
     fn own(&mut self, m: Self::Own, cx: &Ctx<'_>) -> FlowFx<Self>;
     /// Whether this message begins the flow afresh (Back up's and Seed checks' `Begin`): the
@@ -533,6 +538,9 @@ fn refuse_open<F: StepFlow>(flow: &Flow<F>, step: F::Step) -> Option<FlowRefusal
     }
     if flow.shut(step) {
         return Some(FlowRefusal::NotOpen);
+    }
+    if let Some(r) = inner.row_refusal(step) {
+        return Some(FlowRefusal::Own(r));
     }
     let steps = inner.steps().list;
     let target = steps.iter().position(|s| *s == step)?;
