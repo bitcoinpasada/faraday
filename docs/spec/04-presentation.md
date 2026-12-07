@@ -793,8 +793,9 @@ pub enum ViewOrder {
 ```
 
 `Focus` is carried out as the other orders are: kept until a frame draws its anchor (V18), then
-the runtime moves the focus there. **Open:** `Focus` is not built; the kernel's `ViewOrder` has
-`Reveal` and `Top` only.
+the runtime moves the focus there: to the first Tab-reachable control drawn inside the anchor's
+place (the field itself where the anchor is a field's), the ring set and a frame asked for; an
+order whose anchor the frame did not draw waits.
 
 - **Rule V18.** A one-shot or a timed change is decided in `update` or by the runtime's clock,
   never consumed by drawing: a jump or follow is an `Fx::View`, carried out by the runtime at the
