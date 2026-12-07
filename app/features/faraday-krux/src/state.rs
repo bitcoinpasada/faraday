@@ -1,5 +1,6 @@
 use faraday_codec::qr::QrMatrix;
 use faraday_kernel::View;
+use faraday_kernel::reveal::Reveal;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{AtLock, FileId, Flow, Holds, KeyId, Public, Waiting, Wiped};
 use faraday_keys::kef::SealError;
@@ -60,6 +61,11 @@ pub struct Krux {
     /// The code being read, once a file gave one.
     #[lock(typed)]
     pub(crate) read: Option<Read>,
+    /// The eye over the note or bytes a read gave: opens only on the device check's answer to its
+    /// own ask. Kept here, not in the read, so its count of asks goes on across reads and a late
+    /// answer to an earlier read's ask never opens a later one.
+    #[lock(shown)]
+    pub(crate) reveal: Reveal<()>,
     #[lock(typed)]
     pub(crate) read_pass: Pass,
     #[lock(typed)]
@@ -185,6 +191,7 @@ impl Krux {
         Krux {
             at: Step::Read,
             read: None,
+            reveal: Reveal::new(0),
             read_pass: Pass::new(Kind::KefRead),
             text: Pass::new(Kind::Vault),
             make_pass: Pass::pair(Kind::KefMake),
@@ -213,6 +220,8 @@ impl Krux {
         let mut seal = core::mem::take(&mut self.seal);
         let mut timing = core::mem::take(&mut self.timing);
         let rate = self.rate;
+        let mut reveal = core::mem::replace(&mut self.reveal, Reveal::new(0));
+        reveal.hide();
         timing.forget();
         file.forget();
         open.forget();
@@ -225,6 +234,7 @@ impl Krux {
             seal,
             timing,
             rate,
+            reveal,
             ..Krux::new()
         };
     }
@@ -253,6 +263,17 @@ impl Krux {
     /// The code being read.
     pub fn read(&self) -> Option<&Read> {
         self.read.as_ref()
+    }
+
+    /// Whether the note or bytes a read gave are on show: the eye opened on the device check's
+    /// answer to its own ask.
+    pub fn contents_shown(&self) -> bool {
+        self.read.as_ref().is_some_and(|r| {
+            matches!(
+                r.stage(),
+                crate::read::Stage::Note | crate::read::Stage::Bytes
+            )
+        }) && self.reveal.is_open(())
     }
 
     /// The files on offer to read: held files that may be a Krux code (`main`'s kinds Text, Other

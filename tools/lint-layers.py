@@ -1125,15 +1125,20 @@ K9_RULES = {
     "d": "accent-in-status: text in the accent (`Role::Primary`) in or beside a status, tag, chip or badge: accent text is for presses only and a status is a tag in its container's colours",
     "e": "fact-in-outline: `Ui::pill` or `Ui::pill_in`, or the pill atom's `draw`, an outlined label that takes no press: a fact is a tag",
     "f": "own-fp-or-btc: a `fn` named `fp_text` or `btc`, a `.to_btc()` call or the format `\"{}.{:08}\"` in an app crate: a fingerprint and an amount are the kit's `fp_text` and `btc` (`faraday_organisms::`), spelled one way on every screen",
+    "g": "reveal-outside: the device check's answer named `Cleared` in a feature crate: a reveal is the kernel's reveal part (`faraday_kernel::reveal`), which takes the answer to its own ask alone; the feature's message carries `reveal::Answer`",
+    "h": "own-mask: a bullet (`•`, `\\u{2022}`) in a literal, or a `RevealModel` built, in a feature crate: a secret is masked by the reveal part's drawing (`faraday_present::reveal::block`, the kit's `Block::Reveal`)",
 }  # fmt: skip
-K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component"}
+K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component"}
 # What stays outside the rules, each said once. a: fn parameters (a copy passed in, not a held
 # field); the variants of the top-level `msg.rs`'s enums and the fields of the kernel's `shared/`
 # (a message's or a job's copy, moved on from the pass field by `take`); the pass field's own crate and `faraday-present`, which
 # maps the pass field's read view to the kit's model. b: the forms registry and the ways-in part
 # (its openers are the lists). c: the ways-in part itself and a `match` arm or pattern that handles
 # the press. d and e: `#[cfg(test)]` code, which the reader drops. f: the kit and core, which own
-# the spelling.
+# the spelling. g and h read the crates whose role is `feature` (or `owner`) alone: the kernel, the
+# present crate, the parts, the composites that route the answer and the products are none of them;
+# g leaves out `faraday-devices`, the device check that answers, and `faraday-vaults`, the vault
+# composite that routes its own gates. Doc comments are not read.
 K9_PASS_NAME = re.compile(r"^(\w*pass\w*|\w*passphrase\w*|\w*password\w*|\w*phrase|pp|again)$", re.I)
 K9_TAG_PARTS = ("tag", "tags", "status", "chip", "chips", "badge", "badges")
 K9_FORMS = ("Words", "Slip39", "Codex32", "Xor", "Krux", "Xprv", "HexSeed", "SeedQr")
@@ -1143,6 +1148,9 @@ K9_FORMS_CRATE = "faraday-forms"
 K9_PRESENT_CRATE = "faraday-present"
 K9_KERNEL_CRATE = "faraday-kernel"
 K9_WAY_MODELS = ("WayModel", "WaysInModel")
+K9_REVEAL_ROLES = ("feature", "owner")
+K9_REVEAL_EXEMPT = ("faraday-devices", "faraday-vaults")
+K9_BULLETS = ("\u2022", "\\u{2022}")
 K9_WAY_PRESSES = ("Form", "OtherForms", "TypeWords", "TypeIt", "Type")
 K9_NOT_FORMS = ("App", "Tool")
 K9_ASCII_ENDS = {("' '", "'~'"), ("'\\x20'", "'\\x7e'"), ("32", "126"), ("0x20", "0x7e"), ("0x20", "126"), ("32", "0x7e")}
@@ -1450,11 +1458,32 @@ def _k9_f(c, sfs):
     return out
 
 
+def _k9_gh(c, sfs):
+    """Rules g and h, read in a feature crate: the device check's answer matched by hand, a mask
+    drawn by hand."""
+    out = []
+    for sf in sfs:
+        toks = sf.rest
+        model = {"RevealModel"} | {a for a, p in sf.amap.items() if p and p[-1] == "RevealModel"}
+        for i, t in enumerate(toks):
+            if t.kind == "id" and t.text == "Cleared" and c.name not in K9_REVEAL_EXEMPT:
+                out.append(("g", f"{sf.where}:{t.line}"))
+            if t.kind in ("str", "chr") and any(b in t.text for b in K9_BULLETS):
+                out.append(("h", f"{sf.where}:{t.line}"))
+            if t.kind == "id" and t.text in model and i + 1 < len(toks) and (
+                toks[i + 1].text == "{" or (toks[i + 1].text == "::" and i + 2 < len(toks) and toks[i + 2].text == "new")
+            ):
+                out.append(("h", f"{sf.where}:{t.line}"))
+    return out
+
+
 def _k9_hits(c, sfs):
     """(rule letter, where) for each K9 hit in one crate's library code."""
     out = _k9_de(c, sfs)
     if c.layer == "app":
         out += _k9_f(c, sfs)
+        if c.role in K9_REVEAL_ROLES:
+            out += _k9_gh(c, sfs)
         if c.name not in (PASS_FIELD_CRATE, K9_PRESENT_CRATE):
             out += _k9_a(c, sfs)
         elif c.name == K9_PRESENT_CRATE:

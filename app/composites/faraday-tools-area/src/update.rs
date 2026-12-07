@@ -215,7 +215,9 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         route::<Lightning>(
             &mut state.lightning,
             faraday_lightning::Msg::Lightning(FlowMsg::Own(
-                faraday_lightning::LightningOwn::Cleared(gate),
+                faraday_lightning::LightningOwn::Reveal(faraday_kernel::reveal::Answer::cleared(
+                    gate,
+                )),
             )),
             cx,
         )

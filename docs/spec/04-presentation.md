@@ -1030,7 +1030,11 @@ pub enum Style { Filled, Tonal, Outlined, Text, Elevated, Error }
 - `Block::Pass` is filled from the passphrase part's read view (01 A2, A3): the dot count, the
   eye, the chips, and the text only while the eye is open. Only the part's crate names its state;
   the presentation kernel maps the view to `PassModel`, the text through `Shown::secret`.
-- Built: the molecules `pass` (the passphrase field: dots, or the revealed text through `Shown::secret`; its view is private so a plain text cannot be made revealed), `appearance` with `chips` (theme chips, Mode and Contrast, Text size), `stick_pill`, `tabs`, `options` (`ChoiceModel`) and `time_zone` each draw from their box, `draw(m, ui, (x, y, w))` returning the height.
+- `Block::Reveal` is filled from the kernel's reveal part (§12.6.6): `faraday_present::reveal::block`
+  maps the part and the values a feature lends while it is open to `RevealModel`, the open text
+  through `Shown::secret` and the shut one as eight bullets; `RevealModel` has no public fields and
+  rule h of K9 refuses one built in a feature crate.
+- Built: the molecules `masked` (the masked secret, its `Masked` and `Button` forms), `pass` (the passphrase field: dots, or the revealed text through `Shown::secret`; its view is private so a plain text cannot be made revealed), `appearance` with `chips` (theme chips, Mode and Contrast, Text size), `stick_pill`, `tabs`, `options` (`ChoiceModel`) and `time_zone` each draw from their box, `draw(m, ui, (x, y, w))` returning the height.
 - **Rule K15.** A page shows a control only as a model the content organism or another organism
   draws; it calls no atom or molecule. Each organism re-exports its model's field types (K7).
   Held by K6 and K7.
@@ -1231,7 +1235,7 @@ is built and finds none on a screen the walk does not reach.
 | The field typing goes to, and the keys (§12.6.7) | the runtime's focus, the field atom, the root | `FieldModel::keys` | `lint-layers` refuses a match on `Key` in an app crate but the root's frame keys and the field parts | the key route and its ratchet (`lint-layers-v30.json`); not `ViewOrder::Focus` |
 | The on-screen keyboard (§12.6.7) | the screen template | the field's keyboard kind | the keyboard organism is drawn by the screen template alone (`lint-layers`) | the drawing; not when it rises |
 | Holds (§12.6.8) | the hold atom and the runtime | a press marked `#[held]` | the runtime drops a held press that no completed hold sent | the hold; not the mark |
-| Reveals: asked, cleared, shown, hidden | the kernel's reveal part | `Out::Reveal` through the part | `lint-layers` refuses a feature matching `Cleared` outside the part | no |
+| Reveals: asked, cleared, shown, hidden | the kernel's reveal part (`faraday_kernel::reveal::Reveal`), drawn by `faraday_present::reveal::block` as the kit's `Block::Reveal` | one `Reveal` per secret shown; `Out::Reveal` with the gate its `press` mints; the answer handed to its `answer` | `lint-layers` K9 rules g (`Cleared` in a feature crate) and h (a bullet or a `RevealModel` in a feature crate), per-crate ratchets (01 §6.4) | the part, the block and its two forms, Krux codes and Lightning node key on them; not yet Back up's codex32, BIP-85, Convert, Create, GPG keys, New key, TOTP, Vanity, the vault's records and Explore |
 | The empty state of a list (DESIGN §4.14) | the content organism's list block | its `empty` line and ways, required | the type | no |
 | The segmented choice, tags and pills (F332) | the kit's atoms | `Block::Segmented` for two to five choices that fit | the outlined label with no press is gone from the atoms (a word a press takes, `Ui::word_pill`, stays): `lint-layers` K9 rules d and e (01 §6.4) hold, at ceiling zero, a call of it and accent text in a status, tag, chip or badge as ratchets, and a fact is a tag; the segmented choice is not yet held against a `Choose` of two to five (Questions, K22) | the atoms |
 | Fingerprints and amounts (DESIGN §4.4, §4.5) | the kit's atoms: `fp_text`, `btc`, beside `grouped` and `short` | the value | `lint-layers` K9 rule f (01 §6.4) refuses a feature's own `fp_text`, `btc`, `.to_btc()` or eight-place format, ceiling zero | yes |
@@ -1418,9 +1422,16 @@ everywhere, a flow's Cancel dialog included.
   seal and block lines (05 §1.1).
 - `StepFlow::left(&mut self)` is required; the runner calls it at `Notice::Left` after `hide()`,
   and it empties what was typed (03 A13).
-- A reveal is the kernel's reveal part: it asks the gate, takes `Cleared(gate)` only for its own
-  ask, shows, and hides at a step change, `Notice::Left`, `Notice::Hide` and a lock. A feature
-  holds one per secret it shows and never matches `Cleared` itself.
+- A reveal is the kernel's reveal part, `faraday_kernel::reveal::Reveal<K>`: its `press` mints a
+  fresh gate for each ask (the part's slot in its low bits, its count of asks above them), its
+  `answer` opens only for the ask out, and it hides at a step change, `Notice::Left`,
+  `Notice::Hide` and a lock, dropping the ask. It holds no secret value: the feature keeps or makes
+  the value and lends it to the drawing only while its key is open. A feature holds one per secret
+  it shows, takes the device check's answer as `Own::Reveal(reveal::Answer)`, whose gate it cannot
+  read, and never matches `Cleared` itself. It draws through `faraday_present::reveal::block` as
+  the kit's `Block::Reveal` in one of two forms: `Masked`, DESIGN §4.10's Masked secret row (the
+  box, the eye at its end), or `Button`, principle 8's Show and Hide button under the rows. Shut,
+  each value is eight bullets, whatever its length.
 
 #### 12.6.7 The field typing goes to, and the keyboard
 

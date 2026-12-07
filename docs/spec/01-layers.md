@@ -441,7 +441,7 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   items, is rule d's.
 - **Rule K9.** The component rules, each a ratchet per crate in `tools/lint-layers-k9.json`: a
   crate's count above its ceiling fails, and one below it fails until the ceiling is lowered in
-  that change. Five are a "missing component" and one a "not template-owned", read in the app
+  that change. Seven are a "missing component" and one a "not template-owned", read in the app
   layer (d and e also in the kit): (a) a passphrase held in a `SecretText` or text box field (named with
   "pass" anywhere in it, case-insensitive, or ending in `phrase`, or `pp` or `again`, under `Option`, `Box`, an array,
   a tuple struct, a type alias or a renamed import; or any `SecretText` field or tuple variant whose
@@ -459,8 +459,14 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   words, Type, and the Scan beside them, however the enum is imported, and a `WaysInModel` or
   `WayModel` filled; (d) accent text (`Role::Primary`) within two lines of, or
   inside the literal of, a status, tag, chip or badge name; (e) a call of the outlined `pill` or
-  `pill_in` or of the pill atom's `draw`, a label that takes no press (a fact is a tag); (f) in an app crate, a `fn` named `fp_text` or `btc`, a `.to_btc()` call or the format `"{}.{:08}"`: a fingerprint and an amount are the kit's `fp_text` and `btc`, ceiling zero. A `match`
-  arm or pattern handling a press is not a way in. Test code is not read.
+  `pill_in` or of the pill atom's `draw`, a label that takes no press (a fact is a tag); (f) in an app crate, a `fn` named `fp_text` or `btc`, a `.to_btc()` call or the format `"{}.{:08}"`: a fingerprint and an amount are the kit's `fp_text` and `btc`, ceiling zero; (g) in a feature
+  crate, the identifier `Cleared`, the device check's answer matched by hand rather than by the
+  kernel's reveal part (`faraday-devices`, the check that answers, and `faraday-vaults`, which
+  routes its own gates, stay outside); (h) in a feature crate, a bullet (`•` or `\u{2022}`) in a
+  string or character literal, or a `RevealModel` built under any name: a secret is masked by
+  `faraday_present::reveal::block` and the kit's `Block::Reveal` (Codex32 shares' and Seeds' input
+  masks keep their ceilings). A `match`
+  arm or pattern handling a press is not a way in. Test code and doc comments are not read.
 
 ### 6.5 Kit models
 

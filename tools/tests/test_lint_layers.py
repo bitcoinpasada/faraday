@@ -573,6 +573,12 @@ class K9(Base):
         "c other module": ("c", "src/rows.rs", "fn f() { b(Press::OtherForms); }\n"),
         "c alias": ("c", "src/present.rs", "use faraday_ways_in::Press as WaysPress;\nfn f() { b(WaysPress::Form(c)); }\n"),
         "c bare import": ("c", "src/present.rs", "use faraday_ways_in::Press;\nfn f() { b(Press::Form(c)); }\n"),
+        "g arm": ("g", "src/update.rs", "fn f(m: Own) { match m { Own::Cleared(g) => {} _ => {} } }\n"),
+        "g variant": ("g", "src/msg.rs", "pub enum Own { Cleared(Gate), }\n"),
+        "h escaped bullets": ("h", "src/present.rs", "fn f() { let _ = \"\\u{2022}\".repeat(8); }\n"),
+        "h bullet char": ("h", "src/present.rs", "fn f() { let _ = '\u2022'; }\n"),
+        "h model": ("h", "src/present.rs", "fn f() { let _ = RevealModel::new(rows, false, false, form); }\n"),
+        "h model alias": ("h", "src/present.rs", "use faraday_organisms::RevealModel as Masked;\nfn f() { let _ = Masked::new(rows, false, false, form); }\n"),
         "c type it and scan": ("c", "src/page.rs", "fn f() { b(Press::TypeIt); b(Press::Scan); }\n"),
         "c way model": ("c", "src/present.rs", "fn f() { let _ = WayModel { label, look, press }; }\n"),
         "c ways model": ("c", "src/present.rs", "fn f() { let _ = WaysInModel { first, others }; }\n"),
@@ -639,6 +645,18 @@ class K9(Base):
         Owner: tool"""
         for label, (path, good) in self.GOOD.items():
             self.assertEqual(self.k9({path: good})[0], [], label)
+
+    def test_reveal_rules_leave_the_owning_crates_outside(self):
+        """Invariant: The device check that answers, the vault composite that routes its gates, a part and the present crate's mapping name `Cleared`, draw bullets and build the masked model without a refusal; a feature that matches the answer through the part does too.
+        Regression: Rules g and h refuse the components a feature is pointed to, or the feature that moved onto the reveal part.
+        Owner: tool"""
+        cleared = {"src/update.rs": self.BAD["g arm"][2], "src/present.rs": self.BAD["h escaped bullets"][2]}
+        devices = app("faraday-devices", "feature", deps=["faraday-kernel"], files={"src/update.rs": self.BAD["g arm"][2]})
+        vaults = app("faraday-vaults", "composite", deps=["faraday-kernel"], files=cleared)
+        part = app("faraday-scan-part", "part", deps=["faraday-kernel"], files=cleared)
+        present = app("faraday-present", "present", deps=["faraday-kernel"], files={"src/reveal.rs": self.BAD["h model"][2]})
+        moved = {"src/update.rs": "fn f(m: Own) { match m { Own::Reveal(a) => { let _ = r.answer(a); } _ => {} } }\n"}
+        self.assertEqual(self.k9(moved, extra=(devices, vaults, part, present))[0], [])
 
     def test_kinds_say_which_gap(self):
         """Invariant: A way in a page fills is refused as not template-owned and the other rules as a missing component.

@@ -18,6 +18,7 @@ pub mod handle;
 pub mod lock;
 pub mod message;
 pub mod nav;
+pub mod reveal;
 pub mod secret;
 pub mod shared;
 pub mod wired;

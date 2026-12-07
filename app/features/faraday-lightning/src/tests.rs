@@ -1,6 +1,7 @@
 //! Lightning's rules: what Decode a Lightning invoice reads and refuses, and what a lock leaves.
 
 use faraday_app_test::{TestView, with_show};
+use faraday_kernel::reveal::Answer;
 use faraday_kernel::{AtLock, Carried, Ctx, Feature, FlowMsg, StepFlow, route};
 use faraday_kernel::{FactsChanged, Gate, Notice};
 use faraday_organisms::content::Block;
@@ -12,7 +13,7 @@ use faraday_testkit::test_seeds;
 use crate::present::invoice_rows;
 use crate::{
     InvoiceFlow, InvoiceOwn, InvoiceStep, LightningFlow, LightningOwn, LightningRefusal,
-    LightningStep, Msg, NodeSource, Page, Read, SHOW_GATE, State,
+    LightningStep, Msg, NodeSource, Out, Page, Read, State,
 };
 
 const VECTORS: &str = include_str!("../../../../tools/vectors/lightning-bolt11/invoice-test.json");
@@ -225,21 +226,79 @@ fn a_loaded_key_gives_its_node_both_ways() {
     });
 }
 
-/// Invariant: The private key is on screen only after the device check has cleared Show's own gate; an answer for another gate shows nothing, and Hide takes it off.
-/// Regression: Show puts the private key on screen without the device check, or any gate's answer shows it.
+/// The private key's value as the node card draws it, if the card has the row.
+fn private_drawn(flow: &LightningFlow, cx: &Ctx<'_>) -> Option<String> {
+    use faraday_present::ShowFlow;
+    let label = faraday_strings::EN.lightning_private_key;
+    with_show(|show| {
+        ShowFlow::card(flow, &cx.view, show)
+            .0
+            .into_iter()
+            .find_map(|b| match b {
+                Block::Reveal(m) => m
+                    .rows()
+                    .find(|(l, _)| l.as_str() == label)
+                    .map(|(_, v)| v.to_string()),
+                _ => None,
+            })
+    })
+}
+
+/// Show pressed: the gate it asks the device check under.
+fn show_asked(flow: &mut LightningFlow, cx: &Ctx<'_>) -> Gate {
+    match faraday_app_test::seen(flow.own(LightningOwn::Show, cx))
+        .outs
+        .as_slice()
+    {
+        [Out::Reveal(g)] => *g,
+        _ => panic!("Show asks the device check"),
+    }
+}
+
+fn answer(flow: &mut LightningFlow, gate: Gate, cx: &Ctx<'_>) {
+    let _ = flow.own(LightningOwn::Reveal(Answer::cleared(gate)), cx);
+}
+
+/// Invariant: The node card draws the private key masked until the device check answers Show's own latest ask; an unasked answer, another gate's or one after Left shows nothing, Show again hides it, and after Left it is masked again on return.
+/// Regression: Show puts the private key on screen without the device check, any gate's answer shows it, or it is still shown when the page is opened again.
 /// Owner: app
 #[test]
 fn the_private_key_shows_only_once_the_device_check_clears_it() {
+    let mask = faraday_organisms::MASK;
     with_key(TestView::device(), |cx, fp| {
         let mut flow = LightningFlow::new();
         let _ = flow.own(LightningOwn::Pick(NodeSource::Key(fp)), cx);
-        let _ = flow.own(LightningOwn::Show, cx);
-        assert!(!flow.shown());
-        let _ = flow.own(LightningOwn::Cleared(Gate::app(SHOW_GATE + 1)), cx);
-        assert!(!flow.shown());
-        let _ = flow.own(LightningOwn::Cleared(Gate::app(SHOW_GATE)), cx);
+        assert_eq!(private_drawn(&flow, cx).as_deref(), Some(mask));
+        answer(&mut flow, Gate::app(8), cx);
+        assert_eq!(private_drawn(&flow, cx).as_deref(), Some(mask));
+        let gate = show_asked(&mut flow, cx);
+        answer(&mut flow, Gate::app(gate.get() + 1), cx);
+        assert_eq!(private_drawn(&flow, cx).as_deref(), Some(mask));
+        answer(&mut flow, gate, cx);
+        let clear = private_drawn(&flow, cx).unwrap_or_default();
+        assert!(!clear.is_empty() && !clear.contains('\u{2022}'), "{clear}");
         assert!(flow.shown());
-        let _ = flow.own(LightningOwn::Hide, cx);
+        // Show again hides it, asking nothing.
+        assert!(
+            faraday_app_test::seen(flow.own(LightningOwn::Show, cx))
+                .outs
+                .is_empty()
+        );
+        assert_eq!(private_drawn(&flow, cx).as_deref(), Some(mask));
+        // Shown, then Left: masked when the page is opened again.
+        let gate = show_asked(&mut flow, cx);
+        answer(&mut flow, gate, cx);
+        StepFlow::left(&mut flow);
+        AtLock::hide(&mut flow);
+        let _ = flow.own(LightningOwn::Pick(NodeSource::Key(fp)), cx);
+        assert_eq!(private_drawn(&flow, cx).as_deref(), Some(mask));
+        // Asked, then Left, then the late answer: masked.
+        let gate = show_asked(&mut flow, cx);
+        StepFlow::left(&mut flow);
+        AtLock::hide(&mut flow);
+        let _ = flow.own(LightningOwn::Pick(NodeSource::Key(fp)), cx);
+        answer(&mut flow, gate, cx);
+        assert_eq!(private_drawn(&flow, cx).as_deref(), Some(mask));
         assert!(!flow.shown());
     });
 }
@@ -279,11 +338,6 @@ fn a_lock_empties_the_node_and_the_words() {
         };
         let pick = |s| FlowMsg::Own(LightningOwn::Pick(s));
         let _ = route::<LightningFlow>(&mut state.lightning, pick(NodeSource::Key(fp)), cx);
-        let _ = route::<LightningFlow>(
-            &mut state.lightning,
-            FlowMsg::Own(LightningOwn::Cleared(Gate::app(SHOW_GATE))),
-            cx,
-        );
         let _ = route::<LightningFlow>(&mut state.lightning, pick(NodeSource::CoreLightning), cx);
         let _ = route::<LightningFlow>(
             &mut state.lightning,
@@ -294,9 +348,17 @@ fn a_lock_empties_the_node_and_the_words() {
         );
         assert!(!state.lightning.inner().words().is_empty());
         let _ = route::<LightningFlow>(&mut state.lightning, pick(NodeSource::Key(fp)), cx);
+        let asked = faraday_app_test::seen(route::<LightningFlow>(
+            &mut state.lightning,
+            FlowMsg::Own(LightningOwn::Show),
+            cx,
+        ));
+        let [Out::Reveal(gate)] = asked.outs.as_slice() else {
+            panic!("Show asks the device check")
+        };
         let _ = route::<LightningFlow>(
             &mut state.lightning,
-            FlowMsg::Own(LightningOwn::Cleared(Gate::app(SHOW_GATE))),
+            FlowMsg::Own(LightningOwn::Reveal(Answer::cleared(*gate))),
             cx,
         );
         assert!(state.lightning.inner().node().is_some());

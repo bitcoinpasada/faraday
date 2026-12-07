@@ -6,9 +6,10 @@
 //! check has cleared the press, and is gone after a lock. The aezeed and `hsm_secret` file
 //! sources build stretch jobs, which rule A35 keeps in the shared owners; they are not here.
 
+use faraday_kernel::reveal::{Answer, Reveal as RevealPart};
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Gate, Holds, Message,
-    Notice, Onward, Public, StepFlow, Steps, View, Width, Wiped,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Holds, Message, Notice,
+    Onward, Public, StepFlow, Steps, View, Width, Wiped,
 };
 use faraday_keys::Reveal;
 use faraday_keys::hsm_node::{NodeRefusal, WordsRefusal};
@@ -17,12 +18,10 @@ use faraday_pass_field::Kind;
 use faraday_port::event::Key;
 use faraday_strings::EN;
 use faraday_text::Text;
+use faraday_text::secret::SecretText;
 use faraday_text_field::Rules;
 
 use crate::Out;
-
-/// The gate of Show: the device check answers it before the private key is on screen.
-pub const SHOW_GATE: u32 = 3;
 
 /// The most characters Core Lightning's words take: 24 words of the longest length and spaces.
 const WORDS_MAX: usize = 250;
@@ -74,9 +73,34 @@ pub struct LightningFlow {
     /// Why there is none.
     #[lock(session)]
     error: Option<Text>,
-    /// The private key is on screen.
+    /// The private key's reveal: on screen only once the device check answered its own ask.
     #[lock(shown)]
-    shown: Shown,
+    reveal: RevealPart<()>,
+    /// The private key as hex, made at the device check's answer and held only while it shows.
+    #[lock(shown)]
+    private: PrivateHex,
+}
+
+/// The private key as hex while it shows: a secret on its way, gone at a hide and at a lock.
+enum PrivateHex {
+    /// Not made, or gone.
+    Off,
+    /// Made at the answer, on show.
+    On(SecretText),
+}
+
+impl AtLock for PrivateHex {
+    fn holds(&self) -> Holds {
+        Holds::secret(matches!(self, PrivateHex::On(_)))
+    }
+
+    fn hide(&mut self) {
+        *self = PrivateHex::Off;
+    }
+
+    fn at_lock(&mut self) {
+        *self = PrivateHex::Off;
+    }
 }
 
 /// The flow's own messages.
@@ -93,34 +117,12 @@ pub enum LightningOwn {
     Pass(faraday_pass_field::Msg),
     /// Read the words typed.
     Read,
-    /// Show the private key: asks the device check.
+    /// Show the private key, which asks the device check, or hide it while it shows.
     Show,
-    /// The device check answered a gate.
-    Cleared(Gate),
-    /// Hide the private key.
-    Hide,
+    /// The device check's answer to a reveal ask.
+    Reveal(Answer),
     /// Another node: the sources again.
     Another,
-}
-
-/// The private key is on screen. Unlike a bare `bool`, hiding takes it off.
-enum Shown {
-    Hidden,
-    On,
-}
-
-impl AtLock for Shown {
-    fn holds(&self) -> Holds {
-        Holds::secret(matches!(self, Shown::On))
-    }
-
-    fn hide(&mut self) {
-        *self = Shown::Hidden;
-    }
-
-    fn at_lock(&mut self) {
-        *self = Shown::Hidden;
-    }
 }
 
 /// Why a press is refused.
@@ -136,10 +138,6 @@ pub enum LightningRefusal {
     ThisKey,
 }
 
-fn node_gate() -> Gate {
-    Gate::app(SHOW_GATE)
-}
-
 impl LightningFlow {
     pub(crate) fn new() -> LightningFlow {
         LightningFlow {
@@ -151,7 +149,8 @@ impl LightningFlow {
             pass_focus: false,
             node: Wiped::new(None, |n| Holds::secret(n.is_some()), |n| *n = None),
             error: None,
-            shown: Shown::Hidden,
+            reveal: RevealPart::new(0),
+            private: PrivateHex::Off,
         }
     }
 
@@ -187,18 +186,44 @@ impl LightningFlow {
 
     /// Whether the node key is shown rather than hidden.
     pub fn shown(&self) -> bool {
-        matches!(self.shown, Shown::On)
+        self.node.is_some() && self.reveal.is_open(())
+    }
+
+    /// The private key's reveal, for the drawing.
+    pub(crate) fn reveal(&self) -> &RevealPart<()> {
+        &self.reveal
+    }
+
+    /// The private key as hex, lent to the drawing only while it shows.
+    pub(crate) fn private(&self) -> Option<&str> {
+        match &self.private {
+            PrivateHex::On(hex) if self.shown() => Some(hex.as_str()),
+            PrivateHex::On(_) | PrivateHex::Off => None,
+        }
+    }
+
+    /// The private key off the screen, and the ask out dropped.
+    fn hide_private(&mut self) {
+        self.reveal.hide();
+        self.private.hide();
     }
 
     /// Everything the page held is dropped, as a fresh page: the node, the words, the
     /// passphrase, the error and the source chosen (`main` drops its whole state on leaving).
+    /// The reveal's count of asks goes on, so a late answer to an ask made before is never
+    /// taken for a later one's.
     fn reset(&mut self) {
-        *self = LightningFlow::new();
+        self.hide_private();
+        let reveal = core::mem::replace(&mut self.reveal, RevealPart::new(0));
+        *self = LightningFlow {
+            reveal,
+            ..LightningFlow::new()
+        };
     }
 
     /// A node set or dropped: the private key goes back off the screen (`main`'s `set_node`).
     fn set_node(&mut self, node: Option<Node>) {
-        self.shown = Shown::Hidden;
+        self.hide_private();
         *self.node = node;
     }
 
@@ -377,7 +402,7 @@ impl StepFlow for LightningFlow {
     }
 
     fn back(&mut self) -> Back {
-        self.shown = Shown::Hidden;
+        self.hide_private();
         match self.at {
             LightningStep::Node => {
                 self.at = if self.source == Some(NodeSource::CoreLightning) {
@@ -454,15 +479,19 @@ impl StepFlow for LightningFlow {
                 self.error = None;
             }
             LightningOwn::Read => self.read(cx),
-            LightningOwn::Show => {
-                return FlowFx::<LightningFlow>::none().out(Out::Reveal(node_gate()));
-            }
-            LightningOwn::Cleared(gate) => {
-                if gate == node_gate() && self.node.is_some() {
-                    self.shown = Shown::On;
+            LightningOwn::Show => match self.reveal.press(()) {
+                Some(gate) => return FlowFx::<LightningFlow>::none().out(Out::Reveal(gate)),
+                None => self.private.hide(),
+            },
+            // The hex is made only once the device check answered this page's own ask.
+            LightningOwn::Reveal(a) => {
+                if self.reveal.answer(a).is_some() {
+                    self.private = match self.node.as_ref().and_then(private_hex) {
+                        Some(t) => PrivateHex::On(SecretText::of(t.as_str())),
+                        None => PrivateHex::Off,
+                    };
                 }
             }
-            LightningOwn::Hide => self.shown = Shown::Hidden,
             LightningOwn::Another => {
                 self.forget(cx);
                 self.source = None;
@@ -475,7 +504,7 @@ impl StepFlow for LightningFlow {
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<LightningFlow> {
         match n {
-            Notice::Hide => self.shown = Shown::Hidden,
+            Notice::Hide => self.hide_private(),
             // A stick arriving: no keys load, and the words, the passphrase and the node go.
             Notice::Facts(FactsChanged::Sticks) if cx.view.facts.stick_in() => {
                 self.forget(cx);
@@ -516,8 +545,7 @@ impl StepFlow for LightningFlow {
             | LightningOwn::Pass(_)
             | LightningOwn::Read
             | LightningOwn::Show
-            | LightningOwn::Cleared(_)
-            | LightningOwn::Hide
+            | LightningOwn::Reveal(_)
             | LightningOwn::Another => None,
         }
     }

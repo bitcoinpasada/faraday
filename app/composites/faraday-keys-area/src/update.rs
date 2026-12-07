@@ -388,7 +388,9 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
         Asker::Krux => when(built::KRUX, || {
             route::<Krux>(
                 &mut state.krux,
-                FlowMsg::Own(faraday_krux::Own::Cleared(gate)),
+                FlowMsg::Own(faraday_krux::Own::Reveal(
+                    faraday_kernel::reveal::Answer::cleared(gate),
+                )),
                 cx,
             )
             .lift(Msg::Krux, krux_out)
