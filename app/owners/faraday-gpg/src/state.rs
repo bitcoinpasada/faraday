@@ -1,4 +1,4 @@
-use faraday_kernel::{AtLock, Gate, Holds, Waiting, Wiped};
+use faraday_kernel::{AtLock, Gate, Holds, Public, Waiting, Wiped};
 use faraday_keys::Held;
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
@@ -6,6 +6,16 @@ use faraday_port::Text;
 use crate::fault::Fault;
 use crate::restore::Live;
 use crate::sign::Page;
+
+/// A revocation being made: the reason GnuPG's menu numbers and the description typed. Public:
+/// neither is a secret; the certificate made of them is.
+#[derive(Public, PartialEq, Eq)]
+pub(crate) struct Revoking {
+    /// GnuPG's menu number: 0 none, 1 compromised, 2 superseded, 3 no longer used.
+    pub(crate) reason: u8,
+    /// The description typed, optional.
+    pub(crate) text: Text,
+}
 
 /// A key's paperkey, made when its eye was pressed and held while shown: secret, wiped as it
 /// drops. Never `Clone`, never printed.
@@ -84,6 +94,9 @@ pub struct State {
     /// The new term chosen for Renew, in years (0: never): spent by a renewal.
     #[lock(public)]
     pub(crate) term: Option<u32>,
+    /// The revocation being made for the key shown: its reason and description.
+    #[lock(public)]
+    pub(crate) revoking: Option<Revoking>,
     /// Why the public key chosen was not taken.
     #[lock(public)]
     pub(crate) begin_fault: Option<Fault>,
@@ -103,6 +116,7 @@ impl State {
             gates: 0,
             names: Vec::new(),
             term: None,
+            revoking: None,
             begin_fault: None,
         }
     }
@@ -110,6 +124,11 @@ impl State {
     /// The key shown, by its vault and place in it.
     pub fn shown(&self) -> Option<(VaultId, usize)> {
         self.shown
+    }
+
+    /// A revocation's reason and description are being given.
+    pub fn is_revoking(&self) -> bool {
+        self.revoking.is_some()
     }
 
     /// The paperkey is on show.

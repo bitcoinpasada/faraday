@@ -1,10 +1,10 @@
 use faraday_kernel::vaults::GpgRefusal;
-use faraday_kernel::{FileId, Gate, Message, Public, ScanFor, Ticket};
+use faraday_kernel::{FileId, Gate, Message, Public, ScanFor, SecretOut, Ticket};
 use faraday_keys::gpg::Restored;
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
-use faraday_port::event::Key;
+use faraday_port::event::{Key, Typed};
 use faraday_present::Pressed;
 
 /// The messages of the GPG page.
@@ -71,6 +71,10 @@ pub enum Out {
     /// The camera is asked for a paperkey's code; the answer is `Msg::Code`, taken only while
     /// this ask is out.
     Scan(ScanFor),
+    /// A revocation certificate, made or kept, offered to the Secret out sheet: moved, never
+    /// copied. Withheld: whoever has it can revoke the key.
+    #[withheld]
+    Secret(Box<SecretOut>),
     /// The key's page is put away: its parent shows the item's page again.
     Back,
 }
@@ -123,4 +127,17 @@ pub enum Press {
     MarkRevoked,
     /// Keep the revocation certificate the key lacks.
     KeepRevocation,
+    /// Export the kept revocation certificate: offered to the Secret out sheet.
+    ExportRevocation,
+    /// Make a revocation: opens the reason and description on the key's page.
+    MakeRevocation,
+    /// The reason chosen for the revocation, as GnuPG's menu numbers it (0 to 3).
+    Reason(u8),
+    /// Make the revocation with the reason and description given: offered to the Secret out
+    /// sheet, and the one kept stays as it was.
+    MakeTheRevocation,
+    /// Put the revocation's form away.
+    RevocationCancel,
+    /// A key typed in the revocation's description, by the field's own route.
+    Key(Typed),
 }

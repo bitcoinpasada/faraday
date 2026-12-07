@@ -6,9 +6,9 @@ use faraday_kernel::{
     Carried, Ctx, Effects, FactsChanged, Feature, FileId, Gate, Notice, Public, ScanFor, Ticket,
     View, vaults,
 };
-use faraday_keys::session::Reveal;
+use faraday_keys::session::{Part, Reveal};
 use faraday_keys::vault::{VaultId, gpg_facts, gpg_field};
-use faraday_pgp::{Armor, armor};
+use faraday_pgp::{Armor, Reason, armor};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_vault::records::kind;
@@ -18,7 +18,7 @@ use crate::msg::Which;
 use crate::restore::Live;
 use crate::rules::{self, Unusable};
 use crate::sign::{self, Page, Run};
-use crate::state::Paperkey;
+use crate::state::{Paperkey, Revoking};
 use crate::told::Told;
 use crate::{Gpg, Msg, Out, Press, State};
 
@@ -116,6 +116,7 @@ impl Feature for Gpg {
                 state.shown = None;
                 state.waiting = None;
                 state.term = None;
+                state.revoking = None;
                 end_restore(state);
             }
             // Secrets off the screen now; what was typed stays (the lines are held for the
@@ -142,6 +143,7 @@ impl Feature for Gpg {
                     ) {
                         state.shown = None;
                         state.term = None;
+                        state.revoking = None;
                     }
                 }
             }
@@ -174,7 +176,18 @@ impl Feature for Gpg {
                 }
             }
             Msg::Press(Press::Term(_)) => state.shown.is_none().then_some(Refusal::NoKey),
-            Msg::Press(Press::KeepRevocation) => state.shown.is_none().then_some(Refusal::NoKey),
+            Msg::Press(Press::KeepRevocation | Press::ExportRevocation) => {
+                state.shown.is_none().then_some(Refusal::NoKey)
+            }
+            Msg::Press(Press::MakeRevocation | Press::MakeTheRevocation) => {
+                if state.shown.is_none() {
+                    Some(Refusal::NoKey)
+                } else if view.clock.known().is_none() {
+                    Some(Refusal::NoClock)
+                } else {
+                    None
+                }
+            }
             Msg::Press(Press::MarkRevoked) => {
                 if state.shown.is_none() {
                     Some(Refusal::NoKey)
@@ -211,7 +224,10 @@ impl Feature for Gpg {
                 | Press::ShowText(_)
                 | Press::SignSheet
                 | Press::SignCancel
-                | Press::SignHold,
+                | Press::SignHold
+                | Press::Reason(_)
+                | Press::RevocationCancel
+                | Press::Key(_),
             ) => None,
             Msg::Show(..)
             | Msg::Cleared(_)
@@ -244,6 +260,7 @@ fn show(state: &mut State, vault: VaultId, record: usize, cx: &Ctx<'_>) {
         *state.paperkey = None;
         state.waiting = None;
         state.term = None;
+        state.revoking = None;
     }
     state.shown = Some((vault, record));
 }
@@ -258,6 +275,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.shown = None;
             state.waiting = None;
             state.term = None;
+            state.revoking = None;
             end_restore(state);
             Effects::none().out(Out::Back)
         }
@@ -329,6 +347,26 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Renew => renew(state, cx),
         Press::MarkRevoked => mark_revoked(state, cx),
         Press::KeepRevocation => keep_revocation(state, cx),
+        Press::ExportRevocation => export_revocation(state, cx),
+        Press::MakeRevocation => {
+            state.revoking = Some(Revoking {
+                reason: 0,
+                text: faraday_port::Text::new(),
+            });
+            Effects::none()
+        }
+        Press::Reason(n) => {
+            if let Some(r) = state.revoking.as_mut().filter(|_| n <= 3) {
+                r.reason = n;
+            }
+            Effects::none()
+        }
+        Press::MakeTheRevocation => make_revocation(state, cx),
+        Press::RevocationCancel => {
+            state.revoking = None;
+            Effects::none()
+        }
+        Press::Key(t) => typed_revoking(state, t.key, cx),
     }
 }
 
@@ -799,6 +837,24 @@ fn end_restore(state: &mut State) {
     state.begin_fault = None;
 }
 
+fn typed_revoking(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(r) = state.revoking.as_mut() else {
+        return Effects::none();
+    };
+    // The description of a revocation: one line of text, as GnuPG takes it.
+    match key {
+        Key::Char(c) if !c.is_control() && r.text.chars().count() < DESCRIPTION_MAX => {
+            r.text.push(c);
+        }
+        Key::Backspace => {
+            r.text.pop();
+        }
+        Key::Enter => return make_revocation(state, cx),
+        _ => {}
+    }
+    Effects::none()
+}
+
 fn typed(state: &mut State, key: Key) {
     let Some(live) = state.restore.as_mut() else {
         return;
@@ -809,6 +865,71 @@ fn typed(state: &mut State, key: Key) {
         Key::Enter => live.hand_in(false),
         _ => {}
     }
+}
+
+/// The longest description a revocation takes, in characters.
+const DESCRIPTION_MAX: usize = 200;
+
+/// **Export the kept revocation**: the certificate the record keeps, offered to the Secret out
+/// sheet; nothing for a record that keeps none.
+fn export_revocation(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some((vault, record, r)) = shown_key(state, &cx.view) else {
+        return Effects::none();
+    };
+    let Some(facts) = gpg_facts(r) else {
+        return Effects::none();
+    };
+    let why = Reveal::OutboxFile(Part::Revocation);
+    let Some(file) = cx
+        .view
+        .vaults
+        .open()
+        .gpg_revocation_file(vault, record, why)
+    else {
+        return Effects::none();
+    };
+    let id = facts.user_ids.first().map_or("", |u| u.as_str());
+    Effects::none().out(Out::Secret(rules::revocation_out(
+        id,
+        &facts.fingerprint,
+        file.as_str(),
+    )))
+}
+
+/// **Make the revocation**: a new certificate for the reason and description given, signed at the
+/// clock's time (`gpg --generate-revocation`), offered to the Secret out sheet. The one kept is
+/// not replaced.
+fn make_revocation(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(now) = rules::clock(cx.view.clock.known()) else {
+        return Effects::none();
+    };
+    let Some(form) = state.revoking.as_ref() else {
+        return Effects::none();
+    };
+    let Some(reason) = Reason::from_menu(form.reason) else {
+        return Effects::none();
+    };
+    let Some((vault, record, r)) = shown_key(state, &cx.view) else {
+        return Effects::none();
+    };
+    let Some(facts) = gpg_facts(r) else {
+        return Effects::none();
+    };
+    let why = Reveal::OutboxFile(Part::Revocation);
+    let Some(file) = cx.view.vaults.open().gpg_new_revocation_file(
+        vault,
+        record,
+        now,
+        reason,
+        form.text.trim(),
+        why,
+    ) else {
+        return Effects::none();
+    };
+    let id = facts.user_ids.first().map_or("", |u| u.as_str());
+    let out = rules::revocation_out(id, &facts.fingerprint, file.as_str());
+    state.revoking = None;
+    Effects::none().out(Out::Secret(out))
 }
 
 /// Costs two Ed25519 public keys of each GPG record in the open vaults, and what

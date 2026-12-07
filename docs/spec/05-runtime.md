@@ -79,6 +79,9 @@ pub trait Root: Sized + 'static {
     /// The vault owner asks the camera for a code (`Top::ScanAsked`): the message that opens the
     /// app's scan for the ticket's asker. Default `None`: no scan opens and nothing comes back.
     fn scan_asked(&self, ticket: Ticket, scan: ScanFor) -> Option<Addr<Self>> { None }
+    /// The vault owner offers a secret it made (`Top::SecretOffered`): the message that gives it to
+    /// the app's Secret out sheet. Default `None`: the secret is dropped, and wiped.
+    fn secret_offered(&self, secret: Box<SecretOut>) -> Option<Addr<Self>> { None }
     /// What the scan the vault owner asked for read (`Top::ScanRead`): the message that gives it
     /// to the vault owner, by the ticket. Default `None`: the text is dropped, and wiped.
     fn scan_read(&self, ticket: Ticket, text: feature::ScanText) -> Option<Addr<Self>> { None }
@@ -215,6 +218,11 @@ pub enum Top {
     /// owner, which takes it only for the ask it has out. Withheld: the text is a secret.
     #[withheld]
     ScanRead(Ticket, ScanText),
+    /// The vault owner offers a secret it made (a GPG key's revocation certificate) to the app's
+    /// Secret out sheet: `Root::secret_offered`'s message to the app; with none, it is dropped,
+    /// and wiped. Withheld: it is a secret.
+    #[withheld]
+    SecretOffered(Box<SecretOut>),
     /// The Files area's import asks the vault owner to unlock a vault it brought in: the Inbox
     /// file, the name it keeps it under and the passphrase. `Root::unlock_asked`'s message to the
     /// vault owner, which answers with `UnlockAnswered` and the same ticket. Withheld: the

@@ -11,6 +11,7 @@ use faraday_strings::Strings;
 
 use crate::fault::Fault;
 use crate::rules::{self, Unusable};
+use crate::state::Revoking;
 use crate::{Gpg, Model, Msg, Press, Refusal, State};
 
 impl Worded for Refusal {
@@ -122,6 +123,54 @@ fn lost<'s>(text: Text) -> Block<'s, Press> {
     })
 }
 
+/// The revocation's reason and description, and the button that makes it: the reason is GnuPG's
+/// menu (`gpg --generate-revocation`), the description is optional.
+fn revocation_form<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    s: &'static Strings,
+    form: &'s Revoking,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    blocks.push(Block::Heading(Shown::plain(s.vault_reason)));
+    let reasons = [
+        s.vault_reason_0,
+        s.vault_reason_1,
+        s.vault_reason_2,
+        s.vault_reason_3,
+    ];
+    for (n, label) in (0u8..).zip(reasons) {
+        let mut b = button(state, view, label, Style::Tonal, Press::Reason(n));
+        b.chosen = form.reason == n;
+        blocks.push(Block::Buttons(vec![b]));
+    }
+    blocks.push(Block::Field(FieldModel {
+        keys: faraday_organisms::KeyFn::new(Press::Key),
+        edit: None,
+        label: Some(Shown::plain(s.vaults_description)),
+        text: Shown::made(Text::of(form.text.as_str())),
+        focused: true,
+        error: None,
+        offered: Offered::No,
+    }));
+    blocks.push(Block::Buttons(vec![
+        button(
+            state,
+            view,
+            s.vault_make_the_revocation,
+            Style::Filled,
+            Press::MakeTheRevocation,
+        ),
+        button(
+            state,
+            view,
+            s.vault_cancel,
+            Style::Tonal,
+            Press::RevocationCancel,
+        ),
+    ]));
+}
+
 /// The key shown: what it says of itself in public, its paperkey behind the eye, Sign.
 fn key_blocks<'s>(
     state: &'s State,
@@ -215,6 +264,26 @@ fn key_blocks<'s>(
             Style::Tonal,
             Press::KeepRevocation,
         )]));
+    }
+    let mut revocation = vec![button(
+        state,
+        view,
+        s.vault_make_a_revocation,
+        Style::Tonal,
+        Press::MakeRevocation,
+    )];
+    if kept.is_some() {
+        revocation.push(button(
+            state,
+            view,
+            s.vault_export_revocation,
+            Style::Tonal,
+            Press::ExportRevocation,
+        ));
+    }
+    blocks.push(Block::Buttons(revocation));
+    if let Some(form) = state.revoking.as_ref() {
+        revocation_form(state, view, s, form, blocks);
     }
     // The term now, then the new term to choose: nothing is renewed until one is chosen.
     blocks.push(Block::Fact {

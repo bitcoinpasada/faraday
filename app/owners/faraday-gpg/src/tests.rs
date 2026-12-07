@@ -841,6 +841,129 @@ fn marking_revoked_and_keeping_a_revocation_ask_only_when_they_should() {
     assert!(fx.changes.is_empty());
 }
 
+/// The secret a press offered to the Secret out sheet: its file name and its text.
+fn offered(outs: Vec<Out>) -> Option<(String, String, faraday_kernel::Keep)> {
+    outs.into_iter().find_map(|o| match o {
+        Out::Secret(out) => Some((
+            out.name.as_str().to_string(),
+            String::from_utf8_lossy(out.bytes.expose()).into_owned(),
+            out.keep,
+        )),
+        _ => None,
+    })
+}
+
+/// Invariant: Export the kept revocation is drawn only for a key that keeps one and offers it to the Secret out sheet as `{name}-{FPR}.rev` in GnuPG's layout, kept as it is (nothing added to a vault); it is never put in the Outbox or a public file.
+/// Regression: the kept certificate went to the Outbox as a public file, or was offered for a key that keeps none.
+/// Owner: app
+#[test]
+fn the_kept_revocation_leaves_only_through_the_secret_sheet() {
+    let key = made("Ann <ann@example.org>", 0);
+    let h = held(Some(&key), None);
+    let cx = checked_cx(&h, Some(THEN + DAY));
+    let mut state = State::new();
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    assert!(drawn(&h, &state, Press::ExportRevocation));
+    let fx = seen(route::<Gpg>(
+        &mut state,
+        Press::ExportRevocation.into(),
+        &cx,
+    ));
+    assert!(fx.changes.is_empty(), "nothing is written to the vault");
+    let fpr: String = key
+        .facts
+        .fingerprint
+        .iter()
+        .map(|b| format!("{b:02X}"))
+        .collect();
+    let Some((name, text, keep)) = offered(fx.outs) else {
+        panic!("the certificate is offered to the Secret out sheet");
+    };
+    assert_eq!(name, format!("ann-{fpr}.rev"));
+    assert!(text.starts_with("This is a revocation certificate for the OpenPGP key:"));
+    assert!(text.contains("\n:-----BEGIN PGP PUBLIC KEY BLOCK-----\n"));
+    assert!(matches!(keep, faraday_kernel::Keep::None));
+    // A key that keeps none has nothing to export.
+    let old = held_old(&key);
+    let mut state = State::new();
+    let cx = checked_cx(&old, Some(THEN + DAY));
+    drop(route::<Gpg>(&mut state, Msg::Show(old.id, old.at), &cx));
+    assert!(!drawn(&old, &state, Press::ExportRevocation));
+    let fx = seen(route::<Gpg>(
+        &mut state,
+        Press::ExportRevocation.into(),
+        &cx,
+    ));
+    assert!(offered(fx.outs).is_none());
+}
+
+/// Invariant: Make a revocation opens the reason and description on the key's page, needs a known clock, takes the reason chosen and the description typed (Enter makes it as the button does), offers a new certificate to the Secret out sheet without replacing the kept one, and the form is gone after it, after Cancel and after Back.
+/// Regression: a revocation made for the reason first chosen, with the description lost, over the kept one, or a form left open on the next key.
+/// Owner: app
+#[test]
+fn make_a_revocation_takes_its_reason_and_description_and_keeps_the_kept_one() {
+    let key = made("Ann <ann@example.org>", 0);
+    let h = held(Some(&key), None);
+    let cx = checked_cx(&h, Some(THEN + DAY));
+    let mut state = State::new();
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    assert!(drawn(&h, &state, Press::MakeRevocation));
+    assert!(!drawn(&h, &state, Press::MakeTheRevocation));
+    let none = cx_at(&h, None);
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::MakeRevocation), &none.view),
+        Some(Refusal::NoClock)
+    );
+    drop(route::<Gpg>(&mut state, Press::MakeRevocation.into(), &cx));
+    assert!(drawn(&h, &state, Press::MakeTheRevocation));
+    let key = |k| {
+        Msg::Press(Press::Key(faraday_port::event::Typed {
+            key: k,
+            by: faraday_port::event::KeyBy::Hardware,
+        }))
+    };
+    let make = |state: &mut State, reason: u8, text: &str, enter: bool| {
+        drop(route::<Gpg>(state, Press::Reason(reason).into(), &cx));
+        for c in text.chars() {
+            drop(route::<Gpg>(state, key(Key::Char(c)), &cx));
+        }
+        let msg = if enter {
+            key(Key::Enter)
+        } else {
+            Press::MakeTheRevocation.into()
+        };
+        seen(route::<Gpg>(state, msg, &cx))
+    };
+    let fx = make(&mut state, 1, "My key was stolen", false);
+    assert!(fx.changes.is_empty(), "the kept one stays");
+    let Some((name, first, _)) = offered(fx.outs) else {
+        panic!("offered to the Secret out sheet");
+    };
+    assert!(name.ends_with(".rev") && name.starts_with("ann-"));
+    assert!(first.contains(
+        "\n:-----BEGIN PGP PUBLIC KEY BLOCK-----\nComment: This is a revocation certificate\n"
+    ));
+    assert!(!state.is_revoking(), "the form is gone after it");
+    // Another reason and no description is another certificate; Enter makes it as the button does.
+    drop(route::<Gpg>(&mut state, Press::MakeRevocation.into(), &cx));
+    let fx = make(&mut state, 3, "", true);
+    let Some((_, second, _)) = offered(fx.outs) else {
+        panic!("Enter makes it");
+    };
+    assert_ne!(first, second);
+    // Cancel and Back put the form away.
+    drop(route::<Gpg>(&mut state, Press::MakeRevocation.into(), &cx));
+    drop(route::<Gpg>(
+        &mut state,
+        Press::RevocationCancel.into(),
+        &cx,
+    ));
+    assert!(!state.is_revoking());
+    drop(route::<Gpg>(&mut state, Press::MakeRevocation.into(), &cx));
+    drop(route::<Gpg>(&mut state, Press::Back.into(), &cx));
+    assert!(!state.is_revoking());
+}
+
 /// Invariant: the camera is asked for a paperkey's code only while a restore is under way and outside Practice, and a code that comes when none was asked for, or a second one for the same ask, is dropped.
 /// Regression: a scan answered after the restore was left, or twice, wrote a stranger's lines over the person's own.
 /// Owner: app
