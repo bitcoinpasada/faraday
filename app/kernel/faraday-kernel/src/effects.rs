@@ -12,6 +12,7 @@ use crate::words::Worded;
 #[must_use]
 pub struct Effects<M, O>(Vec<Fx<M, O>>);
 
+/// One effect a feature asks the runtime for.
 pub enum Fx<M, O> {
     /// To an adapter, no answer (02 §4.9).
     Order(port::Order),
@@ -32,6 +33,10 @@ pub enum Fx<M, O> {
     Out(O),
     /// A short line the frame shows (a snackbar), typed (§10).
     Note(Note),
+    /// A refused press's reason (04 §12.6.2, V26): the runtime keeps it with the layer pressed
+    /// until the next press, Back or a lock; the template of that layer draws it at its foot.
+    /// Given only by `route` (A9).
+    Refused(Note),
     /// To the runtime's motion store: where the view goes (04 §8.2).
     View(ViewOrder),
     /// The notes that name this key go, the one on show and the ones waiting; others stay.
@@ -39,6 +44,7 @@ pub enum Fx<M, O> {
 }
 
 impl<M: Message, O: Message> Effects<M, O> {
+    /// No effects.
     pub fn none() -> Self {
         Effects(Vec::new())
     }
@@ -59,10 +65,12 @@ impl<M: Message, O: Message> Effects<M, O> {
         self
     }
 
+    /// Adds an order to an adapter, with no answer.
     pub fn order(self, o: port::Order) -> Self {
         self.push(Fx::Order(o))
     }
 
+    /// Adds a request to an adapter, answered once as a message.
     pub fn ask<R: port::Request + 'static, C: Public>(
         self,
         r: R,
@@ -75,6 +83,7 @@ impl<M: Message, O: Message> Effects<M, O> {
         self.push(Fx::Ask(AskFor::new(r, context, reply)))
     }
 
+    /// Adds a change for a shared owner, answered once as a message.
     pub fn change<R: shared::Change + 'static, C: Public>(
         self,
         r: R,
@@ -92,6 +101,7 @@ impl<M: Message, O: Message> Effects<M, O> {
         self.push(Fx::Done(id, done))
     }
 
+    /// Adds a job for the worker pool.
     pub fn job(self, j: Job<M>) -> Self {
         self.push(Fx::Job(j))
     }
@@ -101,16 +111,24 @@ impl<M: Message, O: Message> Effects<M, O> {
         self.push(Fx::Stop(kind))
     }
 
+    /// Adds a message to this same feature.
     pub fn then(self, m: M) -> Self {
         self.push(Fx::Then(m))
     }
 
+    /// Adds a message to the parent.
     pub fn out(self, o: O) -> Self {
         self.push(Fx::Out(o))
     }
 
+    /// Adds a short line the frame shows.
     pub fn note<W: Worded + Public>(self, n: W) -> Self {
         self.push(Fx::Note(Note::new(n)))
+    }
+
+    /// A refused press's reason: the kernel's only, so no feature words a refusal as one (A9).
+    pub(crate) fn refused<W: Worded + Public>(self, w: W) -> Self {
+        self.push(Fx::Refused(Note::new(w)))
     }
 
     /// Withdraws the notes that name this key (a key added), the one on show and those waiting:
@@ -119,6 +137,7 @@ impl<M: Message, O: Message> Effects<M, O> {
         self.push(Fx::DropNotes(key))
     }
 
+    /// Adds an order to the runtime's motion store.
     pub fn view(self, v: ViewOrder) -> Self {
         self.push(Fx::View(v))
     }
@@ -146,6 +165,7 @@ impl<M: Message, O: Message> Effects<M, O> {
                     Route::Drop => {}
                 },
                 Fx::Note(n) => lifted.push(Fx::Note(n)),
+                Fx::Refused(n) => lifted.push(Fx::Refused(n)),
                 Fx::View(v) => lifted.push(Fx::View(v)),
                 Fx::DropNotes(k) => lifted.push(Fx::DropNotes(k)),
             }
@@ -173,10 +193,13 @@ pub type ChangeReply<M> = Box<dyn FnOnce(shared::Done) -> (M, Fault) + Send>;
 /// P9: the runtime notes `WrongKind`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Fault {
+    /// The reply was of the kind asked for.
     None,
+    /// The reply was of another kind.
     WrongKind,
 }
 
+/// A request to an adapter and the message its answer becomes.
 pub struct AskFor<M> {
     request: port::Ask,
     /// Built only by `new` and `map`; holds a Public context and fn pointers.
@@ -203,6 +226,7 @@ impl<M: Message> AskFor<M> {
         }
     }
 
+    /// Turns the message the answer becomes into the parent's message.
     pub fn map<N: Message>(self, f: fn(M) -> N) -> AskFor<N> {
         let reply = self.reply;
         AskFor {
@@ -226,7 +250,9 @@ pub struct ChangeFor<M> {
     reply: ChangeReply<M>,
 }
 
+/// Methods of a change and the message its answer becomes.
 impl<M: Message> ChangeFor<M> {
+    /// Makes a change whose answer becomes a message.
     pub fn new<R: shared::Change + 'static, C: Public>(
         change: R,
         context: C,
@@ -244,6 +270,7 @@ impl<M: Message> ChangeFor<M> {
         }
     }
 
+    /// Turns the message the answer becomes into the parent's message.
     pub fn map<N: Message>(self, f: fn(M) -> N) -> ChangeFor<N> {
         let reply = self.reply;
         ChangeFor {
@@ -261,6 +288,7 @@ impl<M: Message> ChangeFor<M> {
     }
 }
 
+/// A job for the worker pool.
 pub struct Job<M> {
     kind: JobKind,
     /// Runs without a busy line.
@@ -274,10 +302,15 @@ pub struct Job<M> {
 
 /// A job opened by the runtime: its kind, its lane and flags, and the work to run.
 pub struct JobParts<M> {
+    /// The kind of job.
     pub kind: JobKind,
+    /// Whether it runs without a busy line.
     pub quiet: bool,
+    /// Whether it runs on the heavy lane.
     pub heavy: bool,
+    /// Whether it runs to its end at a lock.
     pub seal: bool,
+    /// The work to run.
     pub run: Box<dyn FnOnce(&Compute) -> M + Send>,
 }
 
@@ -293,6 +326,7 @@ impl<M: Message> Job<M> {
         }
     }
 
+    /// Makes the job run without a busy line.
     pub fn quiet(mut self) -> Self {
         self.quiet = true;
         self
@@ -311,6 +345,7 @@ impl<M: Message> Job<M> {
         self
     }
 
+    /// Turns the message the job ends in into the parent's message.
     pub fn map<N: Message>(self, f: fn(M) -> N) -> Job<N> {
         let run = self.run;
         Job {
@@ -342,6 +377,7 @@ pub struct JobKind(pub &'static str);
 pub struct Note(Box<dyn Worded>);
 
 impl Note {
+    /// Makes a note from a worded line.
     pub fn new<W: Worded + Public>(w: W) -> Self {
         Note(Box::new(w))
     }

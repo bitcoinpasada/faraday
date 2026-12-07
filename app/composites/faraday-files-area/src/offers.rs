@@ -11,6 +11,8 @@ use faraday_text::Text;
 /// One thing a file's menu opens, for the file it names. A file's handle goes up, never its bytes.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Offer {
+    /// Sign the PSBT: its Spend flow opens on it.
+    Sign(FileId),
     /// Decode the transaction or PSBT.
     Decode(FileId),
     /// Check a signer against the PSBT or transaction.
@@ -55,7 +57,8 @@ impl Offer {
     /// The file the offer is for, if it is for one.
     pub(crate) fn file(self) -> Option<FileId> {
         match self {
-            Offer::Decode(f)
+            Offer::Sign(f)
+            | Offer::Decode(f)
             | Offer::CheckSigner(f)
             | Offer::LoadWallet(f)
             | Offer::SpendFromBackup(f)
@@ -85,7 +88,8 @@ impl Offer {
     #[must_use]
     pub fn routed(self) -> bool {
         match self {
-            Offer::Decode(_)
+            Offer::Sign(_)
+            | Offer::Decode(_)
             | Offer::CheckSigner(_)
             | Offer::CheckAddress(_)
             | Offer::ReadWallet(_) => true,
@@ -111,6 +115,7 @@ impl Offer {
 /// The words of an offer's line; the share set's says how many files it restores from.
 pub(crate) fn label(offer: Offer, shares: usize) -> Text {
     match offer {
+        Offer::Sign(_) => Text::of(EN.inbox_actions_sign),
         Offer::Decode(_) => Text::of(EN.files_decode),
         Offer::CheckSigner(_) => Text::of(EN.catalog_check_a_signer),
         Offer::LoadWallet(_) => Text::of(EN.inbox_actions_load_wallet),
@@ -175,7 +180,7 @@ pub(crate) fn inbox_with(view: &View<'_>, file: &FileView, found: &Found) -> Vec
         .is_some_and(|now| view.vaults.open().ids().any(|v| v == now));
     let into_vault = move || vault_open.then_some(Offer::AddToVault(id));
     match file.kind {
-        FileKind::Psbt => vec![Offer::CheckSigner(id), Offer::Decode(id)],
+        FileKind::Psbt => vec![Offer::Sign(id), Offer::CheckSigner(id), Offer::Decode(id)],
         FileKind::Transaction => vec![Offer::Decode(id), Offer::CheckSigner(id)],
         FileKind::Wallet | FileKind::SecretWallet => {
             wallet(file.kind == FileKind::Wallet, found, id, into_vault())

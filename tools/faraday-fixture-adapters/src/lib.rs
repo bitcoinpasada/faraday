@@ -1,5 +1,9 @@
 //! A tool or test-support crate: the tour root's, the journeys' and the leak crate's adapters:
-//! fixture sticks, fixed randomness, scripted clock and input, recorded print (09 §8).
+//! fixture sticks, fixed randomness, scripted clock, input and devices, recorded print (09 §8).
+//!
+//! The device check's watch is the stick adapter's in form (06 §7): `Order::WatchDevices(true)`
+//! tells the USB list the script last gave, and while the watch is on a scripted USB list, screen
+//! or failed look is told as it comes; with the watch off it is kept and not told.
 //!
 //! `Fixtures` is one `Adapters` value for the three products (02 §10, the tour-root column). A
 //! stick is a folder of the test kit, read once when the fixtures are made; what a journey
@@ -12,7 +16,10 @@ use std::path::Path;
 use faraday_crypto::Secret;
 use faraday_port::ask::{Answer, Failure};
 use faraday_port::camera;
-use faraday_port::event::{Abilities, Input, Key, Machine, SecureBootAtStart, SticksFact, Time};
+use faraday_port::devices::{Edid, UsbDevice};
+use faraday_port::event::{
+    Abilities, DevicesFact, Input, Key, Machine, SecureBootAtStart, SticksFact, Time, Watched,
+};
 use faraday_port::event::{Event, Start, TouchPhase};
 use faraday_port::host::HostAnswer;
 use faraday_port::storage::{
@@ -56,19 +63,28 @@ pub struct Fixtures {
     ended: bool,
     size: Option<(u16, u16, u16)>,
     root_writable: bool,
+    /// The picture goes to an external screen (`Display::external`).
+    external: bool,
+    /// Whether the device check's watch is on (`Order::WatchDevices`).
+    watching: bool,
+    /// The USB devices attached, as the script last gave them.
+    usb: Vec<UsbDevice>,
 }
 
 impl Fixtures {
+    /// Fixtures for the device product.
     #[must_use]
     pub fn device(kit: &Path) -> Self {
         Fixtures::new(Product::Device, kit)
     }
 
+    /// Fixtures for Faraday Demo.
     #[must_use]
     pub fn demo(kit: &Path) -> Self {
         Fixtures::new(Product::Demo, kit)
     }
 
+    /// Fixtures for the Starter.
     #[must_use]
     pub fn starter(kit: &Path) -> Self {
         Fixtures::new(Product::Starter, kit)
@@ -119,6 +135,9 @@ impl Fixtures {
             ended: false,
             size: None,
             root_writable: false,
+            external: false,
+            watching: false,
+            usb: Vec::new(),
         }
     }
 
@@ -132,6 +151,12 @@ impl Fixtures {
     /// fails, as it does on a device whose root can be written. Set before the first `poll`.
     pub fn root_writable(&mut self) {
         self.root_writable = true;
+    }
+
+    /// The picture goes to an external screen, as on a Pi's HDMI screen (`Display::external`).
+    /// Set before the first `poll`.
+    pub fn external_screen(&mut self) {
+        self.external = true;
     }
 
     /// What the next start gives back as `carried`, as if a lock had kept it: a journey that needs
@@ -202,7 +227,7 @@ impl Fixtures {
             dpi,
             orientation: Orientation::Landscape,
             rotation_offered: None,
-            external: false,
+            external: self.external,
             preview: None,
         }
     }
@@ -310,6 +335,22 @@ impl Fixtures {
                     self.now_ms += ms;
                     self.unix_secs += ms / 1000;
                     return Some(Event::Time(self.time()));
+                }
+                Scripted::Usb(devices) => {
+                    self.usb = devices;
+                    if self.watching {
+                        return Some(Event::Devices(DevicesFact::Usb(self.usb.clone())));
+                    }
+                }
+                Scripted::Screen(edid) => {
+                    if self.watching {
+                        return Some(Event::Devices(DevicesFact::Screen(edid)));
+                    }
+                }
+                Scripted::Unread(watched) => {
+                    if self.watching {
+                        return Some(Event::Devices(DevicesFact::Unread(watched)));
+                    }
                 }
             }
         }
@@ -554,6 +595,14 @@ impl Adapters for Fixtures {
                         self.listed();
                     }
                     Order::Exit(Exit::End) => self.ended = true,
+                    // Every `true` is a check told nothing: the first look tells the list.
+                    Order::WatchDevices(on) => {
+                        self.watching = *on;
+                        if *on {
+                            self.events
+                                .push_back(Event::Devices(DevicesFact::Usb(self.usb.clone())));
+                        }
+                    }
                     _ => {}
                 }
                 self.orders.push(order);
@@ -579,6 +628,7 @@ impl Adapters for Fixtures {
 pub enum Scripted {
     /// A press and its release at the point.
     Touch(Point),
+    /// A press of the key.
     Key(Key),
     /// Typed, one key a character.
     Text(Text),
@@ -586,4 +636,10 @@ pub enum Scripted {
     Stick(StickId, bool),
     /// The clock moves on by this many milliseconds.
     Wait(u64),
+    /// The USB devices attached now, told while the device check watches.
+    Usb(Vec<UsbDevice>),
+    /// The screen's EDID changed to this, told while the device check watches.
+    Screen(Option<Edid>),
+    /// A look at this source failed, told while the device check watches.
+    Unread(Watched),
 }

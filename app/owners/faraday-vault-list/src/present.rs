@@ -233,7 +233,7 @@ fn create<'s>(
     s: &'static Strings,
 ) -> Content<'s, Press> {
     let mut blocks = vec![Block::Heading(Shown::plain(s.vault_create_a_vault))];
-    let typing = !crate::state::stick(view);
+    let typing = !view.facts.stick_in();
     if form.customise {
         blocks.extend(steps::customised(state, form, s, &|p| gate(state, view, p)));
     } else {
@@ -258,7 +258,7 @@ fn create<'s>(
     if let Some(field) = form.phrases.first() {
         for which in [Which::First, Which::Again] {
             blocks.push(Block::Pass(pass_model(
-                field.read(which, typing, view.mode.practice),
+                field.read(which, typing, view),
                 |p| Press::Pass(0, p),
             )));
         }
@@ -287,13 +287,6 @@ fn create<'s>(
         }));
     }
     blocks.extend(steps::warnings(state, form, s));
-    if state.making.is_some() {
-        blocks.push(Block::Busy(faraday_organisms::BusyModel {
-            line: Shown::made(creating_line(state, s)),
-            done: None,
-            phase: None,
-        }));
-    }
     if let Some(p) = form.error {
         let line = problem_line(
             p,
@@ -330,16 +323,8 @@ fn create<'s>(
         state,
         view,
         s.vault_cancel,
-        Style::Text,
+        Style::Outlined,
         Press::Leave,
     )]));
     Content(blocks)
-}
-
-/// "Creating · ~1.8 s": a seal runs Argon2id twice, the second checks the key.
-fn creating_line(state: &State, s: &Strings) -> Text {
-    let secs = state.making.as_ref().map_or(0.0, |m| {
-        crate::cost::machine_seconds(0, m.cost.memory_kib / 1024, m.cost.passes * 2)
-    });
-    Text::fill(s.vault_creating, &[&steps::seconds_text(secs, s)])
 }

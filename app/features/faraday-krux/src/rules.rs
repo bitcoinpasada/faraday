@@ -35,11 +35,13 @@ pub enum IdChoice {
 /// The options of one code, at the defaults of `docs/KEF.md` §10 (`main`'s `Options`).
 #[derive(Public, PartialEq, Eq)]
 pub struct Options {
+    /// The version of the code.
     pub version: u8,
     /// Low error correction, offered for version 5.
     pub low: bool,
     /// The count asked for; a public id adds Krux's random change.
     pub count: u32,
+    /// How the id is chosen.
     pub id: IdChoice,
 }
 
@@ -57,8 +59,11 @@ impl Default for Options {
 /// What is wrong in the options (`main`'s `Options::problem`).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Problem {
+    /// The count is wrong.
     Count,
+    /// The id is wrong.
     Id,
+    /// The version is wrong.
     Version,
 }
 
@@ -225,8 +230,11 @@ pub fn is_note_text(bytes: &[u8]) -> bool {
 /// (`seeds/kef.rs:224-255`). The wire bytes are kept to read the envelope again.
 #[derive(Public, PartialEq, Eq)]
 pub struct Code {
+    /// The version in the header.
     pub version: u8,
+    /// The id in the header.
     pub id: Vec<u8>,
+    /// The count in the header.
     pub count: u32,
     /// The envelope as it came: the code's own bytes, which are public.
     pub wire: Vec<u8>,

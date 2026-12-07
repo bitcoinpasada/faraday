@@ -23,9 +23,9 @@ pub enum Going {
 }
 
 /// Whether the display gets the Pi's menu for Home: a compact window that is short, as `main`'s
-/// `Nav::Menu` (04 V10).
-pub fn small_panel(display: &Display) -> bool {
-    nav_of(display.width, display.height, display.dpi) == Nav::Menu
+/// `Nav::Menu` (04 V10), its size divided by `by`, the Display scale times the text size's factor.
+pub fn small_panel(display: &Display, by: f32) -> bool {
+    nav_of(display.width, display.height, display.dpi, by) == Nav::Menu
 }
 
 /// The job Home leads with: its icon, its line, the line under it, the label of the button it
@@ -142,10 +142,10 @@ mod tests {
             external: false,
             preview: None,
         };
-        assert!(small_panel(&display(500, 400, 160)));
-        assert!(small_panel(&display(480, 640, 286)));
-        assert!(!small_panel(&display(1280, 800, 96)));
-        assert!(!small_panel(&display(1080, 2400, 420)));
-        assert!(!small_panel(&display(500, 400, 96)));
+        assert!(small_panel(&display(500, 400, 160), 1.0));
+        assert!(small_panel(&display(480, 640, 286), 1.0));
+        assert!(!small_panel(&display(1280, 800, 96), 1.0));
+        assert!(!small_panel(&display(1080, 2400, 420), 1.0));
+        assert!(!small_panel(&display(500, 400, 96), 1.0));
     }
 }

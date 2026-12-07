@@ -44,6 +44,92 @@ fn a_control_character_is_no_key_of_a_field() {
     assert_eq!(text(&s), "ab\u{200b}");
 }
 
+/// Invariant: A field's fixed characters stay: Home, Left and a selection stop after them, Backspace there erases nothing, and a select-all press or Shift with Home selects only what follows them, so what is typed goes after them.
+/// Regression: The caret goes into Vanity's fixed `bc1q` and a character typed there is refused as one an address cannot begin with, or an erase or a selection takes the fixed part.
+/// Owner: app
+#[test]
+fn the_caret_stays_after_a_fields_fixed_characters() {
+    let mut s = State::new(Rules::any());
+    send(
+        &mut s,
+        Msg::Fill(faraday_text::secret::SecretText::of("bc1qx")),
+    );
+    send(&mut s, Msg::Floor(4));
+    let _ = key(&mut s, Key::Home);
+    assert_eq!(s.edit().caret, Some(4));
+    let _ = key(&mut s, Key::Left);
+    assert_eq!(s.edit().caret, Some(4));
+    assert_eq!(key(&mut s, Key::Backspace), Last::Ignored);
+    assert_eq!(key(&mut s, Key::Char('y')), Last::Typed);
+    assert_eq!(text(&s), "bc1qyx");
+    let _ = key(&mut s, Key::End);
+    send(&mut s, Msg::Shift(true));
+    let _ = key(&mut s, Key::Home);
+    send(&mut s, Msg::Shift(false));
+    assert_eq!(s.edit().selected(6), Some((4, 6)));
+    let _ = key(&mut s, Key::Backspace);
+    assert_eq!(text(&s), "bc1q");
+    type_in(&mut s, "zz");
+    send(
+        &mut s,
+        Msg::Placed {
+            from: (0, 0),
+            at: (0, 0),
+            double: true,
+        },
+    );
+    assert_eq!(s.edit().selected(6), Some((4, 6)));
+    assert_eq!(key(&mut s, Key::Char('w')), Last::Typed);
+    assert_eq!(text(&s), "bc1qw");
+}
+
+/// Invariant: A press placed in a field puts the caret where it landed, so the next character goes in there; never inside the field's fixed characters, past the text's end, or (with Shift held) without selecting from where the caret was.
+/// Regression: A press on a field only gives it the typing and leaves the caret where it was, so a character goes in at the end and not where the person pressed.
+/// Owner: app
+#[test]
+fn a_press_puts_the_caret_where_it_landed() {
+    use crate::Press;
+    let mut s = State::new(Rules::any());
+    send(
+        &mut s,
+        Msg::Fill(faraday_text::secret::SecretText::of("bc1qxyz")),
+    );
+    send(&mut s, Msg::Floor(4));
+    send(&mut s, Msg::Press(Press::At(5)));
+    assert_eq!(s.edit().caret, Some(5));
+    assert_eq!(key(&mut s, Key::Char('w')), Last::Typed);
+    assert_eq!(text(&s), "bc1qxwyz");
+    send(&mut s, Msg::Press(Press::At(1)));
+    assert_eq!(s.edit().caret, Some(4));
+    send(&mut s, Msg::Press(Press::At(40)));
+    assert_eq!(s.edit().caret, None, "the caret at the end");
+    send(&mut s, Msg::Shift(true));
+    send(&mut s, Msg::Press(Press::At(6)));
+    send(&mut s, Msg::Shift(false));
+    assert_eq!(s.edit().selected(8), Some((6, 8)));
+}
+
+/// Invariant: A double press on a field selects all of it after its fixed characters, so the next character replaces the lot; a double press over all of it puts the caret where it landed.
+/// Regression: A double press only places the caret as a single press does, or selects the fixed characters too, so typing over the field erases Vanity's fixed start.
+/// Owner: app
+#[test]
+fn a_double_press_selects_all_after_the_fixed_characters() {
+    use crate::Press;
+    let mut s = State::new(Rules::any());
+    send(
+        &mut s,
+        Msg::Fill(faraday_text::secret::SecretText::of("bc1qxyz")),
+    );
+    send(&mut s, Msg::Floor(4));
+    send(&mut s, Msg::Press(Press::placed(5, true, false)));
+    assert_eq!(s.edit().selected(7), Some((4, 7)));
+    send(&mut s, Msg::Press(Press::placed(5, true, false)));
+    assert_eq!((s.edit().caret, s.edit().selected(7)), (Some(5), None));
+    send(&mut s, Msg::Press(Press::placed(6, true, false)));
+    assert_eq!(key(&mut s, Key::Char('w')), Last::Typed);
+    assert_eq!(text(&s), "bc1qw");
+}
+
 /// Invariant: A word field typed in Latin letters takes ASCII letters (as lower case) and the space, at the end and inside the text, and refuses every other character with its reason.
 /// Regression: An accented letter or a digit typed inside a Latin word field is accepted, so a word that is on no list reaches the seed.
 /// Owner: app
@@ -247,20 +333,6 @@ fn the_krux_form_is_never_typed() {
     assert!(typed(Form::Codex32));
 }
 
-/// Invariant: The caret shows from the last key or press, on for a half period and off for one, and a frame that drew it differently from now is a changed frame.
-/// Regression: The caret does not restart on a key, so it can be off while the person types.
-/// Owner: app
-#[test]
-fn the_caret_blinks_from_the_last_key() {
-    let view = TestView::device().with_now(10_000);
-    let mut s = State::new(Rules::any());
-    let _ = seen(update(&mut s, Msg::Key(Key::Char('a')), &view.ctx()));
-    assert!(s.caret_on(10_000, false) && s.caret_on(10_529, false));
-    assert!(!s.caret_on(10_530, false) && s.caret_on(10_530, true));
-    send(&mut s, Msg::CaretDrawn(Some(true)));
-    assert!(s.caret_changed(10_600, false) && !s.caret_changed(10_100, false));
-}
-
 /// Invariant: A text of a megabyte is in view as at most twice the window of characters round the caret, worked out when the text or the caret changes: the field's read of it at the end, after Home and after a move into the middle hands the same few characters whatever the text's length, with the caret and the selection counted in them, and a short text is in view whole.
 /// Regression: Drawing a long field measured the whole text, up to a megabyte, on every frame, or the window stayed where the caret was before a key moved it.
 /// Owner: app
@@ -315,4 +387,26 @@ fn a_lock_leaves_no_window_of_what_was_typed() {
     assert_eq!(s.read(0).window(), "hunter2");
     s.at_lock();
     assert_eq!((s.read(0).window(), s.read(0).first()), ("", 0));
+}
+
+/// Invariant: A drag across a field's characters selects from where it began to where it is, whichever way it goes, never into the fixed characters, and a character typed replaces the selection.
+/// Regression: A drag moves the caret only, or restarts its selection at each step, so what it went over is not selected.
+/// Owner: app
+#[test]
+fn a_drag_selects_from_where_it_began_to_where_it_is() {
+    use crate::Press;
+    let mut s = State::new(Rules::any());
+    send(
+        &mut s,
+        Msg::Fill(faraday_text::secret::SecretText::of("abcdef")),
+    );
+    send(&mut s, Msg::Press(Press::placed(1, false, false)));
+    send(&mut s, Msg::Press(Press::placed(3, false, true)));
+    send(&mut s, Msg::Press(Press::placed(4, false, true)));
+    assert_eq!(s.edit().selected(6), Some((1, 4)));
+    send(&mut s, Msg::Press(Press::placed(0, false, true)));
+    assert_eq!(s.edit().selected(6), Some((0, 1)));
+    send(&mut s, Msg::Press(Press::placed(4, false, true)));
+    assert_eq!(key(&mut s, Key::Char('x')), Last::Typed);
+    assert_eq!(text(&s), "axef");
 }

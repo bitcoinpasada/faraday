@@ -1,19 +1,18 @@
-//! A feature of the app: Explore and Check an address.
+//! A feature of the app: Explore, and Check an address, a step flow of its own (`Check`).
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
 mod accounts;
+mod check;
 mod drawn;
 mod explore;
 mod list;
 mod look;
 mod model;
 mod msg;
-mod page;
 mod path;
 mod present;
 mod read;
@@ -27,10 +26,12 @@ mod tests;
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
+pub use check::present::CheckModel;
+pub use check::update::CheckRefusal;
+pub use check::{Check, CheckMsg, CheckOwn, CheckPress, CheckState, CheckStep, Source};
 pub use explore::{Explore, ExploreModel, ExplorePress, Eye, Match, PRESETS, Step, Tab};
 pub use list::{Listed, Outcome, Row};
 pub use look::{CHUNK, Found, LOOK, Look, Script, Stepped};
-pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use path::{DEPTHS, PathError, account_of, implied_script, parse_path, stepped};
 pub use read::{Secret, Unread, address_read, pasted_secret};
@@ -39,13 +40,15 @@ pub use update::Refusal;
 pub use update::Said;
 pub use ways::Way;
 
-/// The feature: `Feature`, `Present` and `faraday_present::Page`.
+/// The feature: Explore's `Feature`; its pages are drawn by `present_explore` and `draw_explore`.
 pub struct Addresses;
 
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// Explore: the loaded key's accounts, path and addresses.
     Explore,
+    /// Check an address: whether an address is the device's own.
     CheckAddress,
 }
 
@@ -78,7 +81,9 @@ pub enum Why {
     NotMade,
 }
 
+/// The jobs this feature runs.
 pub const JOBS: &[JobKind] = &[LOOK, explore::find::FIND];
+/// The values this feature carries across a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

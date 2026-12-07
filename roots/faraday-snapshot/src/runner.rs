@@ -201,6 +201,11 @@ impl Tour {
     }
 }
 
+/// A frame's time while a fade or a change of page runs to its end, and the most frames it may
+/// take: a second, longer than the longest (600 ms).
+const TURN_FRAME_MS: u64 = 50;
+const TURN_FRAMES: usize = 20;
+
 struct NoWake;
 
 impl Waker for NoWake {
@@ -255,6 +260,15 @@ impl<R: Root> Play for Played<R> {
 
     fn settle(&mut self) -> Result<Look, String> {
         self.pump()?;
+        // A step's fade or a change of page runs to its end, so the picture is the screen the
+        // state draws: the clock moves on a frame at a time until it is over, at most a second.
+        for _ in 0..TURN_FRAMES {
+            if !self.runtime.seen().turning {
+                break;
+            }
+            self.fixtures.advance(TURN_FRAME_MS);
+            self.pump()?;
+        }
         let (width, height, rgba) = match self.runtime.frame() {
             Some(frame) => (frame.width, frame.height, frame.rgba.to_vec()),
             None => return Err(String::from("the runtime drew no frame at this step")),

@@ -5,30 +5,39 @@ use faraday_text::Text;
 use crate::ask::{Answer, Ask, Failure, request};
 use crate::bytes::Bytes;
 
+/// What the app asks of the host computer.
 pub enum HostAsk {
     /// A file in Downloads or one dropped on the window, for Transfer.
     Read {
+        /// The file's path.
         path: Text,
     },
     /// A received file into Downloads: never over a file; `name (2).ext`
     /// and on, up to 999.
     Save {
+        /// The saved file's name.
         name: Text,
+        /// The saved file's contents.
         bytes: Bytes,
     },
+    /// Open something on the computer.
     Open(Openable),
 }
 
+/// The host's answer to a `HostAsk`.
 pub enum HostAnswer {
+    /// The file's bytes, or why not.
     Read(Result<Bytes, Failure>),
     /// The path.
     Saved(Result<Text, Failure>),
+    /// Whether the computer opened it.
     Opened(Result<(), Failure>),
 }
 
 /// What the computer may open: no address the app composes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Openable {
+    /// The Downloads folder.
     Downloads,
     /// The one fixed address `main` opens (the Settings About note).
     Institute,
@@ -38,6 +47,7 @@ pub enum Openable {
 
 /// `HostAsk::Read`'s own type.
 pub struct Read {
+    /// The file's path.
     pub path: Text,
 }
 request!(Read => Result<Bytes, Failure>;
@@ -47,7 +57,9 @@ request!(Read => Result<Bytes, Failure>;
 
 /// `HostAsk::Save`'s own type.
 pub struct Save {
+    /// The file's name.
     pub name: Text,
+    /// The file's contents.
     pub bytes: Bytes,
 }
 request!(Save => Result<Text, Failure>;

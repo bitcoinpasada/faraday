@@ -4,6 +4,7 @@ use faraday_kernel::{
 };
 use faraday_text::secret::SecretText;
 
+use crate::rows::Backup;
 use crate::state::Menu;
 use crate::state::built;
 use crate::{Checks, Msg, Out, Page, Press, State};
@@ -130,8 +131,8 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             Effects::none()
         }
         // The menu is shut: a press of it that comes late does nothing.
-        Press::Other if state.menu() == Menu::Shut => Effects::none(),
-        Press::Other => {
+        Press::Ways(_) | Press::Cancel if state.menu() == Menu::Shut => Effects::none(),
+        Press::Ways(faraday_ways_in::Press::OtherForms) => {
             state.set_menu(if state.menu() == Menu::Up {
                 Menu::Other
             } else {
@@ -139,11 +140,13 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             });
             Effects::none()
         }
-        Press::Form(_) | Press::Cancel if state.menu() == Menu::Shut => Effects::none(),
-        Press::Form(form) => {
-            state.set_menu(Menu::Shut);
-            Effects::none().out(Out::Go(form.tool()))
-        }
+        Press::Ways(way) => match Backup::pressed(&way) {
+            Some(form) => {
+                state.set_menu(Menu::Shut);
+                Effects::none().out(Out::Go(form.tool()))
+            }
+            None => Effects::none(),
+        },
         Press::Cancel => {
             state.set_menu(Menu::Shut);
             Effects::none()

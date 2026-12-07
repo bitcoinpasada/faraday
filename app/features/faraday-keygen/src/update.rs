@@ -28,7 +28,12 @@ pub enum Refusal {
     /// Next on Length before a count is chosen.
     NoLength,
     /// Done with the entries while some are still to come: how many are in and how many needed.
-    EntriesShort { have: usize, need: usize },
+    EntriesShort {
+        /// How many entries are in.
+        have: usize,
+        /// How many entries are needed.
+        need: usize,
+    },
     /// Lock in refused, and why. Refused with no message of its own: the passphrase pair says it.
     Lock(LockRefusal),
     /// Done with the quiz before every word was answered or the person skipped.
@@ -431,9 +436,7 @@ impl StepFlow for KeyGen {
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         match n {
             // A stick arriving empties the passphrase pair (`main`'s `pass_field::stick_arrived`).
-            Notice::Facts(FactsChanged::Sticks)
-                if cx.view.facts.sticks.attached || !cx.view.facts.sticks.listed.is_empty() =>
-            {
+            Notice::Facts(FactsChanged::Sticks) if cx.view.facts.stick_in() => {
                 let _ = faraday_pass_field::update(
                     self.making.pass_mut(),
                     faraday_pass_field::Msg::Clear,

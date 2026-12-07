@@ -14,7 +14,7 @@ use faraday_pass_field::{By, Msg as PassMsg};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 
-use crate::{Answer as Choice, KeyGen, Out, Own, Press, Refusal, STARTS, Start, Step};
+use crate::{Answer as Choice, KeyGen, Out, Own, Press, Refusal, Start, Step};
 
 fn view() -> TestView {
     TestView::device().with_selftest_passed()
@@ -77,7 +77,10 @@ fn start_offers_only_what_is_made_here_and_moves_on_with_a_choice() {
         StepFlow::forward(&mut kg, &v.ctx()),
         Err(Refusal::NoStart)
     ));
-    assert_eq!(kg.starts(), vec![STARTS[0], STARTS[1]]);
+    let starts = kg.starts();
+    assert_eq!(starts.len(), 2);
+    assert_eq!(starts[0], Start::Make(Form::Words));
+    assert_eq!(starts[1], Start::Make(Form::Codex32));
     let codex32 = Own::from(Press::Start(place(Start::Make(Form::Codex32))));
     assert!(StepFlow::refuses(&kg, &codex32, &v.ctx().view).is_none());
     let fx = seen(StepFlow::own(&mut kg, codex32, &v.ctx()));
@@ -91,6 +94,32 @@ fn start_offers_only_what_is_made_here_and_moves_on_with_a_choice() {
         StepFlow::answer(&kg, Step::Start),
         Some(Choice::Start(0))
     ));
+}
+
+/// Invariant: Where the ways of adding a key already held are offered, the Start card offers typing every form in the key-form registry, the xprv and the hex seed included, and Scan, and a typed form asks the parent for Add a key in that form.
+/// Regression: A form added to the registry, or the xprv or the hex seed, is left off the Start card because its choices are a hand list.
+/// Owner: app
+#[test]
+fn every_form_in_the_registry_is_offered_to_type() {
+    let v = view();
+    let mut kg = KeyGen::new(false);
+    kg.held_offered = true;
+    let starts = kg.starts();
+    assert!(starts.contains(&Start::Scan));
+    for form in Form::ALL {
+        assert!(starts.contains(&Start::Type(form)), "{form:?} is offered");
+    }
+    assert_eq!(starts.first(), Some(&Start::Make(Form::Words)));
+    for form in [Form::Xprv, Form::HexSeed] {
+        let own = Own::from(Press::Start(place(Start::Type(form))));
+        assert!(StepFlow::refuses(&kg, &own, &v.ctx().view).is_none());
+        let fx = seen(StepFlow::own(&mut kg, own, &v.ctx()));
+        assert!(
+            fx.outs
+                .iter()
+                .any(|o| matches!(o, Out::AddKey(c) if *c == form.code()))
+        );
+    }
 }
 
 /// Invariant: Messages the cards never draw are refused if a replay carries them: a Start choice the flow does not offer (SLIP-39 making, a typed form, Scan), a word count not on offer, and an entry on a step that takes none.

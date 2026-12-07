@@ -44,7 +44,12 @@ pub enum Fault {
     /// A character a line does not take.
     Chars,
     /// The number before the colon is another line's: the line asked for, the line typed.
-    Number { line: u32, typed: u32 },
+    Number {
+        /// The line that was asked for.
+        line: u32,
+        /// The line that was typed.
+        typed: u32,
+    },
     /// A line's CRC does not match.
     Crc(u32),
     /// A code that is neither of paperkey's forms.

@@ -1,17 +1,14 @@
+use faraday_kernel::session::{Consent, PutOutbox};
 use faraday_kernel::settings::{Choice, Set};
-use faraday_kernel::{Carried, Ctx, Effects, Facts, Feature, Notice, Public, ScanFor, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View};
 use faraday_port::ask::Clipboard;
 use faraday_port::bytes::Bytes;
 use faraday_scan_part::{Around, Fed, asked, loads_a_key};
+use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
 use crate::qr::Fault;
 use crate::{Msg, Out, Press, Scan, State};
-
-/// Whether a stick is in or listed: a key load and the camera wait for it to be out.
-fn stick_in(facts: &Facts) -> bool {
-    facts.sticks.attached || !facts.sticks.listed.is_empty()
-}
 
 /// What a scan took in: a code the decoder read, or the clipboard's text.
 enum Input {
@@ -55,6 +52,19 @@ fn qr_pressed(state: &mut State, press: &Press, cx: &Ctx<'_>) -> Option<Effects<
             state.qr = None;
             Effects::none()
         }
+        // Public content, so the file goes out with no hold (`docs/QR.md` §7.1).
+        Press::QrPng => match state.qr.as_ref().and_then(|q| q.png(cx)) {
+            Some((name, bytes)) => Effects::none().change(
+                PutOutbox {
+                    name: name.clone(),
+                    bytes,
+                    secret: Consent::none(),
+                },
+                name,
+                |name, done| Msg::Written(name, done.is_ok()),
+            ),
+            None => Effects::none(),
+        },
         Press::Eye | Press::Go(_) | Press::Again | Press::Cancel | Press::Paste => return None,
     })
 }
@@ -74,7 +84,8 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         | Press::QrFormat(_)
         | Press::QrPart(_)
         | Press::QrSpeed(_)
-        | Press::QrDone => None,
+        | Press::QrDone
+        | Press::QrPng => None,
     };
     if press == Press::Paste {
         return paste(state, cx);
@@ -107,6 +118,9 @@ pub enum Said {
     /// The clipboard held nothing: said for the note's own time, then gone (`main`'s
     /// `NOTE_FLASH_MS`).
     NothingToPaste,
+    /// The code's picture, by its file's name, waits in the Outbox for the stick, or for the card
+    /// or stick where the medium is an SD card.
+    Waits(Text, bool),
 }
 
 /// Why a message is refused before `update` sees it.
@@ -174,6 +188,12 @@ impl Feature for Scan {
                 Err(e) => Effects::none().note(Said::Cannot(e.into())),
             },
             Msg::Saved => Effects::none(),
+            // The picture waits for the stick; a put the Outbox refused has no words yet.
+            Msg::Written(name, true) => Effects::none().note(Said::Waits(
+                name,
+                cx.view.facts.medium == faraday_port::values::Medium::SdCard,
+            )),
+            Msg::Written(_, false) => Effects::none(),
             Msg::Press(press) => pressed(state, press, cx),
             Msg::Pasted(ticket, answer) => {
                 // A late answer, or one of a scan that has ended, is dropped.
@@ -209,7 +229,7 @@ impl Feature for Scan {
                 (way.loads_a_key() && !facts.may_load_keys()).then_some(Refusal::StickIn)
             }
             Press::Again => {
-                (state.part.card().is_some() && stick_in(facts)).then_some(Refusal::StickIn)
+                (state.part.card().is_some() && facts.stick_in()).then_some(Refusal::StickIn)
             }
             Press::Eye
             | Press::Cancel
@@ -217,7 +237,8 @@ impl Feature for Scan {
             | Press::QrFormat(_)
             | Press::QrPart(_)
             | Press::QrSpeed(_)
-            | Press::QrDone => None,
+            | Press::QrDone
+            | Press::QrPng => None,
         }
     }
 }
@@ -233,7 +254,7 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
     };
     let _ = faraday_scan_part::update(&mut state.part, msg, cx);
     match state.part.take_fed() {
-        Some(Fed::Whole(whole)) if loads_a_key(ask, whole.kind()) && stick_in(cx.view.facts) => {
+        Some(Fed::Whole(whole)) if loads_a_key(ask, whole.kind()) && cx.view.facts.stick_in() => {
             // A key does not load with a stick in, and the camera stays on to try again.
             drop(whole);
             state.part.refuse_stick();

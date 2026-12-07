@@ -625,3 +625,104 @@ mod slot {
         assert_eq!(typed(slot_with("")), 0);
     }
 }
+
+/// The presses Add a key draws for `state` on a wide panel.
+fn drawn(view: &TestView, state: &State) -> Vec<Press> {
+    view.showing(|v, s| {
+        let model = <AddKey as faraday_present::Present>::present(state, v, s);
+        faraday_app_test::hits_of((480, 4000), |ui| {
+            <AddKey as faraday_present::Page>::draw(&model, ui)
+        })
+        .into_iter()
+        .map(|h| h.press)
+        .collect()
+    })
+}
+
+/// Invariant: Add a key draws its ways in through the shared ways-in organism: the forms its opener shows first, then Other forms, which opens in place on the rest of the registry's forms, each by its form's code; the Krux code form, whose screen is not built, is never drawn.
+/// Regression: Add a key keeps a hand list of its ways, so a form the registry gains is missing from it, Other forms opens as nowhere else, or a way that cannot be finished is drawn.
+/// Owner: app
+#[test]
+fn add_a_key_draws_the_registrys_forms_through_the_ways_in_organism() {
+    let view = TestView::device();
+    let mut s = State::new();
+    let form = |f: Form| Press::Ways(faraday_ways_in::Press::Form(f.code()));
+    let opener = faraday_ways_in::Opening::AddAKey.opener();
+    let first: Vec<Form> = opener.up_front_forms().collect();
+    let others: Vec<Form> = opener
+        .other_forms()
+        .into_iter()
+        .filter(|f| *f != Form::Krux)
+        .collect();
+    assert!(!others.is_empty());
+    let shut = drawn(&view, &s);
+    for f in &first {
+        assert!(shut.contains(&form(*f)), "{f:?} is drawn first");
+    }
+    for f in &others {
+        assert!(!shut.contains(&form(*f)), "{f:?} waits under Other forms");
+    }
+    let other = Press::Ways(faraday_ways_in::Press::OtherForms);
+    assert!(shut.contains(&other));
+    let _ = press(&mut s, other.clone(), &view);
+    let open = drawn(&view, &s);
+    for f in first.iter().chain(&others) {
+        assert!(
+            open.contains(&form(*f)),
+            "{f:?} is drawn once Other forms is open"
+        );
+    }
+    assert!(!open.contains(&other));
+    assert!(!shut.contains(&form(Form::Krux)) && !open.contains(&form(Form::Krux)));
+}
+
+/// The lines of text Add a key draws for `state` on a wide panel.
+fn texts(view: &TestView, state: &State) -> Vec<String> {
+    view.showing(|v, s| {
+        let model = <AddKey as faraday_present::Present>::present(state, v, s);
+        faraday_app_test::texts_of((480, 4000), |ui| {
+            <AddKey as faraday_present::Page>::draw(&model, ui)
+        })
+    })
+}
+
+/// Invariant: An extended private key typed or scanned on its form shows what it says of itself before anything loads: BIP 32's vector 1 master key its depth 0, parent 00000000, child 0 and fingerprint 3442193e; its m/0H depth 1, parent 3442193e, child 0' and that it is not a master key; nothing is sent until Add key.
+/// Regression: The xprv form loads a key with no way to see where it sits, so a key below the master is only named once it is refused, or the facts shown are not the key's.
+/// Owner: app
+#[test]
+fn an_xprv_shows_where_it_sits_before_it_loads() {
+    const MASTER: &str = "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi";
+    const CHILD: &str = "xprv9uHRZZhk6KAJC1avXpDAp4MDc3sQKNxDiPvvkX8Br5ngLNv1TxvUxt4cV1rGL5hj6KCesnDYUhd7oWgT11eZG7XnxHrnYeSvkzY7d2bhkJ7";
+    let view = TestView::device().with_selftest_passed();
+    let after = |texts: &[String], label: &str| -> String {
+        let at = texts
+            .iter()
+            .position(|t| t == label)
+            .unwrap_or_else(|| panic!("{label} is drawn: {texts:?}"));
+        texts[at + 1].clone()
+    };
+    let mut s = State::new();
+    choose(&mut s, Form::Xprv, &view);
+    assert!(!texts(&view, &s).iter().any(|t| t == "Depth"));
+    type_text(&mut s, MASTER);
+    let shown = texts(&view, &s);
+    assert_eq!(after(&shown, "Depth"), "0");
+    assert_eq!(after(&shown, "Parent fingerprint"), "00000000");
+    assert_eq!(after(&shown, "Child number"), "0");
+    assert_eq!(after(&shown, "Fingerprint"), "3442193e");
+    assert!(!shown.iter().any(|t| t == "Not a master key"));
+    assert!(!s.adding());
+    // Scanned in, the key below the master says where it sits and that it does not load.
+    let mut s = State::new();
+    choose(&mut s, Form::Xprv, &view);
+    let _ = AddKey::update(&mut s, Msg::Scanned(SecretText::of(CHILD)), &view.ctx());
+    let shown = texts(&view, &s);
+    assert_eq!(after(&shown, "Depth"), "1");
+    assert_eq!(after(&shown, "Parent fingerprint"), "3442193e");
+    assert_eq!(after(&shown, "Child number"), "0'");
+    assert!(shown.iter().any(|t| t == "Not a master key"));
+    assert!(!shown.iter().any(|t| t == "Fingerprint"));
+    // Clear takes the facts with the line.
+    let _ = press(&mut s, Press::Clear, &view);
+    assert!(!texts(&view, &s).iter().any(|t| t == "Depth"));
+}

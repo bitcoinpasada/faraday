@@ -33,6 +33,7 @@ from pathlib import Path
 # no rule names are the keys set.
 SETS = [
     ("flow", re.compile(r"^faraday_templates::flow::FlowModel::")),
+    ("busy", re.compile(r"^(faraday_molecules::status::BusyModel::new|faraday_present::help::(busy|foot))$")),
     ("mint", re.compile(r"::Compute::")),
     ("owner", re.compile(r"^(faraday_kernel::Job::(heavy|seal)|faraday_keys::Keys::(job_view|compare_view|compare_view_taken|search_view|passphrase_job|aezeed_job|aezeed_seed_job|sign_job|sign_message|kef_entropy)|faraday_keys::job::StretchJob::(open|open_within|make)|faraday_keys::vault::OpenVaults::seal_job|faraday_keys::kef::(SealJob::new|OpenJob::new|seed_plaintext)|faraday_kernel::vaults::(Nonces|Amounts)::(read_vault|note|keep_open|set_on)|faraday_kernel::session::Consent::held)$")),
     ("runtime-owned", re.compile(r"^faraday_kernel::(\w+::into_(parts|list)|Memo::)")),
@@ -49,8 +50,8 @@ KEYS = "keys"
 HOLDS = {
     "core": ["mint", KEYS],
     "kit": ["io-rt", "io-time", "mint", KEYS, "flow"],
-    "app": ["io-rt", "io-time", "mint", KEYS, "app", "runtime-owned", "owner", "flow"],
-    "app/owners": ["io-rt", "io-time", "mint", KEYS, "app", "runtime-owned", "flow"],
+    "app": ["io-rt", "io-time", "mint", KEYS, "app", "runtime-owned", "owner", "flow", "busy"],
+    "app/owners": ["io-rt", "io-time", "mint", KEYS, "app", "runtime-owned", "flow", "busy"],
     "runtime": ["io-rt", "mint", KEYS, "app"],
     "adapters": ["mint", KEYS, "app", "runtime-owned"],
     "roots": ["mint", KEYS, "app", "runtime-owned"],

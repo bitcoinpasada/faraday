@@ -24,8 +24,8 @@ on nothing else.
 | Port | The one contract between app and shells: events in, effects out, the frame out | Domain | Kit, application, runtime, adapters, roots |
 | UI kit, tokens to templates | Faraday's look, by atomic level; no app types (`Ui<A>` is generic over the action) | Lower kit levels, port value types, domain | Application, runtime, adapters, roots |
 | Application kernel | The shared shapes every feature uses: `Ctx`, `Effects`, `Message`, `Public`, `AtLock`, the step-flow machine, the handles | Port, domain | Kit, features, runtime, adapters, roots |
-| Presentation kernel (`role = "present"`) | `Present`, `Page`, `ShowFlow`, the step-flow fill and the helpers every `present` shares (section 04 §2) | Kernel, port, domain, the passphrase part (for `pass_model`, through its read view, A3), the kit's templates and organisms | Features, other parts, runtime, adapters, roots |
-| Application parts | State machines a feature embeds and owns (a text field, the passphrase field, the scanner sheet's state) | Kernel, port, domain, other parts (no cycle, A2) | Features, kit, runtime, adapters, roots |
+| Presentation kernel (`role = "present"`) | `Present`, `Page`, `ShowFlow`, the step-flow fill and the helpers every `present` shares (section 04 §2) | Kernel, port, domain, the passphrase part (for `pass_model`, through its read view, A3), the ways-in part (for `ways_model`, through its read view), the kit's templates and organisms | Features, other parts, runtime, adapters, roots |
+| Application parts | State machines a feature embeds and owns (a text field, the passphrase field, the scanner sheet's state) | Kernel, port, domain | Features, kit, runtime, adapters, roots |
 | Application features | One feature each: `State`, `Msg`, `update`; and its presentation, `present` and its pages (§5) | Kernel, presentation kernel, parts, port, domain; its `model`, `present` and `page` also the kit's templates and organisms | Another feature (but a composite's children, §4.3), the kit below organisms, runtime, adapters, roots |
 | Product crates (`role = "product"`) | One per product: the runtime's `Root` for that product, its app composite's frame and the assertion of L1 (§7.2) | Runtime, composites, features, parts, the kernels, the kit's templates and organisms, port, domain | Adapters, roots |
 | Runtime | The model's owner: queue, effect dispatch, worker pool, memo, note queue, motion store, lock and restart, the frame's hit targets | Kernel, port, kit atoms (the `Ui` and its frame) and tokens, domain | Any feature or composite, the presentation kernel, product crates, adapters, roots |
@@ -454,9 +454,10 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   ratchet, which only falls); (b) a hand list of two or
   more key forms, under any enum or row type, in an array, slice or `vec!` (nested calls, tuples,
   rows, aliases and `Form::*` included), outside `faraday-forms` and the ways-in part; (c) a way in
-  built in an app crate outside the ways-in part ("not template-owned"): a form or Other forms
-  press, Type the words, Type, and the Scan beside them, however the enum is imported, and a
-  `WaysInModel` or `WayModel` filled; (d) accent text (`Role::Primary`) within two lines of, or
+  built in an app crate outside the ways-in part and the `ways_model` of `faraday-present` that maps
+  its read view to the kit's model ("not template-owned"): a form or Other forms press, Type the
+  words, Type, and the Scan beside them, however the enum is imported, and a `WaysInModel` or
+  `WayModel` filled; (d) accent text (`Role::Primary`) within two lines of, or
   inside the literal of, a status, tag, chip or badge name; (e) a call of the outlined `pill` or
   `pill_in` or of the pill atom's `draw`, a label that takes no press (a fact is a tag); (f) in an app crate, a `fn` named `fp_text` or `btc`, a `.to_btc()` call or the format `"{}.{:08}"`: a fingerprint and an amount are the kit's `fp_text` and `btc`, ceiling zero. A `match`
   arm or pattern handling a press is not a way in. Test code is not read.

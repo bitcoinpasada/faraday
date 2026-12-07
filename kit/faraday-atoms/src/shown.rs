@@ -63,6 +63,16 @@ impl<'s> Shown<'s> {
         }
     }
 
+    /// A copy the frame may keep past the model's borrow, for a record the screen template
+    /// reads after the page (`crate::FlowWay`). A secret is never copied: it keeps nothing.
+    pub fn kept(&self) -> Shown<'static> {
+        match &self.0 {
+            Kind::Secret(_) => Shown::made(Text::of("")),
+            Kind::Plain(s) => Shown::made(Text::of(s)),
+            Kind::Made(t) => Shown::made(t.clone()),
+        }
+    }
+
     /// Whether it is a secret on show: drawing it sets the frame's `secret` flag (04 §11).
     pub fn is_secret(&self) -> bool {
         matches!(self.0, Kind::Secret(_))

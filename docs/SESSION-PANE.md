@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a row's press opens nothing, and the Waiting jobs, the page modes, the vault marks, a row's details, the scan in the pane, the small panel's box and the glide are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
+**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, Vaults' mode (Vaults declares no pane), the vault marks, the scan in the pane, the small panel's box, the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -21,7 +21,7 @@ Who does what:
 | The fill | the session owner, `app/owners/faraday-session/src/present.rs` | the groups from what the session holds (03 §7.1: the key store, the wallets, what waits, the Inbox and Outbox) |
 | The frame's additions | the frame (06 §4.4), from `View::session` and the composite's own state | what another owner or the composite holds: the flows in progress, the jobs of a spend or a write, the vaults' marks, the scan |
 | The places | the pane container (`Left::Session` of `Panes`, `kit/faraday-templates/src/panes.rs`), the menu-page template (`Body::Box`, `kit/faraday-templates/src/menu_page.rs`), the step-flow template (the pick, `kit/faraday-templates/src/flow.rs`) | where the pane stands on each page (`docs/HUB-LAYOUT.md`) |
-| The presses | `faraday_session::Press` (`Key`, `Wallet`, `Files`) | the session answers none; each is an opening the root routes to the feature that owns what the row names (01, "areas exchange only messages") |
+| The presses | `faraday_session::Press` (`Key`, `Wallet`, `Files`, `AddKey`, `Backups`) | the session answers none; each is an opening the root routes to the feature that owns what the row names (01, "areas exchange only messages") |
 
 ## 1. The rows as data
 
@@ -59,8 +59,10 @@ scrolling within itself under its own anchor, `band_scroll`); a group with no ro
 
 **Wallets' mode** (wide layout): two groups, Keys, then Waiting as the band (a waiting PSBT with
 Sign, the wallet files held, the flows in progress); the wallets are the page's tile, so the pane
-has no Wallets group, and a key in no wallet stands in its Keys group. On `next` a mode is a
-choice `present` makes from the page it fills the pane for; the organism draws every mode alike.
+has no Wallets group, and a key in no wallet stands in its Keys group. On `next` the page declares its mode
+(`Left::Session(Mode)`: Home, a page's, Wallets' or Vaults'), the frame's fill keeps that mode's
+groups and rows (`SessionPaneModel::in_mode`: a row only Home shows carries `home`, a group its
+`kind`), and the organism draws every mode alike.
 
 A row with a button stands so: the button under the row's lines at the text's start, as the
 PSBT's Sign does, its own press (`list_rows` registers the button's press and, where the row has
@@ -75,19 +77,33 @@ group, one column, never across the card.
 A button the gate refuses is drawn from the one gate (04 V11): its `Offered` says whether it is
 dimmed and what a press on it answers; the organism takes no enabled flag of its own.
 
-**Open:** the session owner fills Keys, Wallets with no need line, warning, Backups row or Add a
-key, and Waiting with only a held key's backup and a count of the files; no row has a button, the
-PSBTs are not listed, the frame adds nothing, and there is no mode.
+**Open:** the session owner fills Keys, Wallets with the needs the session holds (a PSBT waiting
+for the wallet, a key of it held for its backup) and the wallet's shape otherwise, Backups last
+while a key is held for its backup (its press opens the backups list), Add a key on a wallet's
+row while too few of its keys are here (a button of its own, dimmed from the one gate while keys
+cannot be loaded, the rest of the row opening the wallet, and on the phone and the Pi the
+button the row's only press), and Waiting with a held key's backup, one row for each PSBT the Inbox holds (fewest signatures first,
+Sign opening it in Spend), one row for each file waiting for the stick (Home's band only) and a
+count of the other files the Inbox holds. Add a key opens plain Add a key whether one slot is empty or several: Add a key does not
+yet refuse a key of another slot, so the one-slot Add a key is not built. Not built: the spend under way, an import put off, the last write, the locked vault files with
+Unlock (no out of the app composite reaches the vault owner's unlock from a pane press), a vault
+changed since it was written, a stick waiting and the flows in progress with Resume (no owner
+holds them for the frame to add), and a file waiting for the stick has no button (its first share
+entry, Show as QR, is not routed); the vault marks and Save are not filled (Vaults declares no
+pane).
 
 ## 2. Home's card
 
-The card (`session_pane::draw_in`) is at most `MENU_PAGE_W` wide, centred, `HOME_CARD_GAP` under
+The card (`session_pane::draw_in`) is at most `MENU_PAGE_W` wide in Centred and Full height, and
+as wide as the set in Fill the window (F341 point 5), centred, `HOME_CARD_GAP` under
 the top bar's row (none where the search stands in the bar, `in_bar`), resting at level 1
 (`ELEVATION_SHEET`) on surface-container-low, with a thin outline at High contrast (F331 on
 `main`, everything raised rests at one level). Its heading is "This session" (Title Large,
 `HOME_CARD_HEAD`). The groups stand in as many columns as fit of at least `SESSION_COL_MIN`
 (336 dp), `SPACER` (24 dp) apart; each group stands whole, and the next one goes into the shortest
-column. The card is as tall as its groups (`height` reads it without drawing). Where the window
+column. In the Centred look (F341) the card is as tall as its groups (`height` reads it without
+drawing); in Full height and Fill the window it runs from under the top bar to `MARGIN_WIDE` above
+the window's foot, its groups at its top and "Nothing loaded" centred in it. Where the window
 is too short, the card's own box scrolls (`SessionPaneModel::scroll`; the heading, the search row
 and the top bar stay) and no row is dropped; it scrolls only where at least `HOME_BOX_MIN_ROWS`
 rows fit.
@@ -99,8 +115,8 @@ the one line "Nothing loaded" (`SessionPaneModel::none`). It has no Make or Rest
 On the wide layout Home is this card and nothing beside it but an open row's details (§2, below): the search and the three first
 actions stand in the top bar (F323 point 4 on `main`), and Home declares no tile.
 
-**Open:** Home declares a pair (`Left::Session` with `Tile::Fill`), so the wide Home draws the
-pane in a page's mode beside a page pane of its own (the lead, wallet tiles and first-run tiles,
+**Open:** Home declares a pair (`Left::Session(Mode::Home)` with `Tile::Fill`), so the wide Home
+draws the pane with Home's rows beside a page pane of its own (the lead, wallet tiles and first-run tiles,
 which list the wallets a second time); `draw_in` has no caller.
 
 ### The pane on Tools and Check
@@ -136,7 +152,7 @@ says how many sheets), and a PSBT keeps the rows of Waiting.
 
 A wallet's row on Home, Tools and Check carries Add a key while too few of its keys are here to
 sign, but for a silent payments wallet's. With one key slot empty the button is Add a key for that
-slot, which refuses any other key; with several, Add a key, which takes any of them. It is dimmed
+slot, which refuses any other key (not built, see §1's Open line); with several, Add a key, which takes any of them. It is dimmed
 while keys cannot be loaded (its `Offered`, 04 V11). A press on the rest of the row opens the
 wallet. Vaults' wallet rows have Save instead, and the cards of the phone and the Pi keep one press
 a row.
@@ -144,12 +160,22 @@ a row.
 A key's or a held file's row opens its details in the page's second pane: the row details
 organism (`kit/faraday-organisms/src/row_details.rs`, offers first, then facts), which the pane
 container draws in the tile's place (`Parts::details`, `MenuPageModel::details`), the open row
-`selected` in the secondary container. Which row is open is the page's state; a lock drops it
-with the rest.
+`selected` in the secondary container. On Home, Tools, Check and Wallets a key's row opens its
+details: the tools it offers, then its fingerprint (mono) and its row's line. Each offer opens its
+tool with the key picked, as a press on the key's row in that tool would pick it. A press on
+another key's row swaps the details in place, a second press on the open row closes them, and
+Back closes them before it leaves the page. Which row is open is the frame's, kept with the page
+it was opened on (`DeviceApp::open_row`): the details stand only while that page is shown, and a
+lock drops them with the rest. A wallet's row opens the wallet's page. Settings shows the pane
+and opens no details.
 
-**Open:** `stacks` is false on Tools and Check; there are no modes, no
-Files or In progress group, no file row buttons, no Add a key, no vault marks (Vaults
-has no pane), and no page fills `details`. The tile beside the pane gives no `tile_scroll`, so a
+**Open:** `stacks` is false on Tools and Check; no
+Files or In progress group, no file row buttons, no vault marks (Vaults
+has no pane), so no held file opens details; a key's details offer Child seeds and passwords,
+Convert a seed and Vanity address, not yet the rest of `docs/WORKSPACE.md` §7 point 1 on `main`
+(Explore, Krux code, Silent payments, Lightning node key, Sign a message, the wallet makers, Add to
+vault, Scan my copy, the xpub's QR and file), a flow begun from them does not return to them, and
+Faraday Demo opens none. The tile beside the pane gives no `tile_scroll`, so a
 tall tile is cut, not scrolled (`docs/HUB-LAYOUT.md`).
 
 ### The scan in the pane

@@ -21,6 +21,9 @@ pub enum Own {
     Wallet(WalletId),
     /// The vault owner's answer to the scan key put in the vault.
     Put(Fingerprint, Result<(), PutRefusal>),
+    /// What this computer has free, MiB, after a put refused for want of memory: the MiB the put
+    /// needs.
+    Memory(u32, Option<u32>),
     /// The session's answer to the record file written: its name, and whether the Outbox took it.
     Written(Text, bool),
     /// The session's answer to a file's bytes asked for, for a check of a payment: none where the
@@ -76,11 +79,15 @@ impl core::convert::From<Press> for Own {
 /// What a toast says.
 #[derive(Public)]
 pub enum Toast {
+    /// No vault is open to take the record.
     NoVault,
     /// The vault refused the record, and the label of the vault it went to (none where it has none).
     Refused(PutRefusal, Option<Text>),
+    /// Memory is short for the record: what it needs and what this computer has free, MiB.
+    Short(u32, Option<u32>),
     /// The scan key of this key is in the vault, under its note's title.
     InVault(Fingerprint),
+    /// The record was added.
     Added,
     /// The session refused the wallet: its own refusal, worded where it is shown.
     NotAdded(Box<faraday_keys::Refusal>),

@@ -1,6 +1,7 @@
 use faraday_kernel::vaults::PlanRefusal;
 use faraday_kernel::{
-    Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, View, route,
+    Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, Tool, View,
+    route,
 };
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
@@ -11,18 +12,31 @@ use crate::{Ask, Asker, Msg, Out, Page, State, Wallets};
 /// Why a message is refused before `update` sees it: the child's own refusal.
 #[derive(Public)]
 pub enum Refusal {
+    /// The Wallets feature's refusal.
     Wallets(<faraday_wallets::Wallets as Feature>::Refusal),
     /// Boxed: this refusal is far larger than the others.
     Create(Box<<faraday_create::MakeWallet as Feature>::Refusal>),
+    /// The Restore feature's refusal.
     Restore(<faraday_restore::Restore as Feature>::Refusal),
+    /// The seeds feature's refusal.
     Seeds(<faraday_seeds::Seeds as Feature>::Refusal),
+    /// The public files feature's refusal.
     PublicFiles(<faraday_public_files::PublicFiles as Feature>::Refusal),
+    /// The core import feature's refusal.
     CoreImport(<faraday_core_import::CoreImport as Feature>::Refusal),
+    /// Explore's refusal.
     Addresses(<faraday_addresses::Addresses as Feature>::Refusal),
+    /// Check an address's refusal.
+    Check(<faraday_addresses::Check as Feature>::Refusal),
+    /// The silent payments feature's refusal.
     Silent(<faraday_silent::Silent as Feature>::Refusal),
+    /// The backup feature's refusal.
     Backup(<faraday_backup::BackUp as Feature>::Refusal),
+    /// The backup flow feature's refusal.
     BackupFlow(<faraday_backup_flow::BackupFlow as Feature>::Refusal),
+    /// The backups list feature's refusal.
     BackupsList(<faraday_backups_list::BackupsList as Feature>::Refusal),
+    /// The spend backup feature's refusal.
     SpendBackup(<faraday_spend_backup::SpendBackup as Feature>::Refusal),
     /// The chart's note was not written into the open vaults.
     PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
@@ -40,8 +54,11 @@ impl Feature for Wallets {
     type Refusal = Refusal;
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        let (state, flow_fx) = State::start(carried, cx);
-        (state, flow_fx.lift(Msg::BackupFlow, backup_flow_out))
+        let (state, flow_fx, create_fx) = State::start(carried, cx);
+        let effects = flow_fx
+            .lift(Msg::BackupFlow, backup_flow_out)
+            .and(create_fx.lift(Msg::Create, create_out));
+        (state, effects)
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -69,9 +86,13 @@ impl Feature for Wallets {
                 route::<faraday_core_import::CoreImport>(&mut state.core_import, m, cx)
                     .lift(Msg::CoreImport, core_import_out)
             }),
-            Msg::Addresses(m) => when(addresses_built(&m), || {
+            Msg::Addresses(m) => when(built::EXPLORE, || {
                 route::<faraday_addresses::Addresses>(&mut state.addresses, m, cx)
                     .lift(Msg::Addresses, addresses_out)
+            }),
+            Msg::Check(m) => when(built::CHECK_ADDRESS, || {
+                route::<faraday_addresses::Check>(&mut state.check, m, cx)
+                    .lift(Msg::Check, addresses_out)
             }),
             Msg::Silent(m) => when(built::SILENT, || {
                 route::<faraday_silent::Silent>(&mut state.silent, m, cx)
@@ -164,9 +185,13 @@ impl Feature for Wallets {
             <faraday_core_import::CoreImport as Feature>::notice(&mut state.core_import, notice, cx)
                 .lift(Msg::CoreImport, core_import_out)
         }));
-        fx = fx.and(when(built::ADDRESSES, || {
+        fx = fx.and(when(built::EXPLORE, || {
             <faraday_addresses::Addresses as Feature>::notice(&mut state.addresses, notice, cx)
                 .lift(Msg::Addresses, addresses_out)
+        }));
+        fx = fx.and(when(built::CHECK_ADDRESS, || {
+            <faraday_addresses::Check as Feature>::notice(&mut state.check, notice, cx)
+                .lift(Msg::Check, addresses_out)
         }));
         fx = fx.and(when(built::SILENT, || {
             <faraday_silent::Silent as Feature>::notice(&mut state.silent, notice, cx)
@@ -219,8 +244,11 @@ impl Feature for Wallets {
         if built::CORE_IMPORT {
             <faraday_core_import::CoreImport as Feature>::carry(&mut state.core_import, into);
         }
-        if built::ADDRESSES {
+        if built::EXPLORE {
             <faraday_addresses::Addresses as Feature>::carry(&mut state.addresses, into);
+        }
+        if built::CHECK_ADDRESS {
+            <faraday_addresses::Check as Feature>::carry(&mut state.check, into);
         }
         if built::SILENT {
             <faraday_silent::Silent as Feature>::carry(&mut state.silent, into);
@@ -262,9 +290,12 @@ impl Feature for Wallets {
                 faraday_core_import::CoreImport::refuses(&state.core_import, m, view)
                     .map(Refusal::CoreImport)
             }
-            Msg::Addresses(m) if addresses_built(m) => {
+            Msg::Addresses(m) if built::EXPLORE => {
                 faraday_addresses::Addresses::refuses(&state.addresses, m, view)
                     .map(Refusal::Addresses)
+            }
+            Msg::Check(m) if built::CHECK_ADDRESS => {
+                faraday_addresses::Check::refuses(&state.check, m, view).map(Refusal::Check)
             }
             Msg::Silent(m) if built::SILENT => {
                 faraday_silent::Silent::refuses(&state.silent, m, view).map(Refusal::Silent)
@@ -291,6 +322,7 @@ impl Feature for Wallets {
             | Msg::PublicFiles(_)
             | Msg::CoreImport(_)
             | Msg::Addresses(_)
+            | Msg::Check(_)
             | Msg::Silent(_)
             | Msg::Backup(_)
             | Msg::BackupFlow(_)
@@ -317,9 +349,9 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
     let msg = match page {
         Page::Wallets => Msg::Wallets(faraday_wallets::Msg::Key(key)),
         Page::CoreWallet => Msg::CoreImport(FlowMsg::Own(faraday_core_import::Own::Key(key))),
-        Page::CheckAddress => Msg::Addresses(faraday_addresses::Msg::Field(
+        Page::CheckAddress => Msg::Check(FlowMsg::Own(faraday_addresses::CheckOwn::Field(
             faraday_text_field::Msg::Key(key),
-        )),
+        ))),
         Page::Backup => Msg::Backup(FlowMsg::Own(faraday_backup::Own::StringKey(key))),
         Page::Create => Msg::Create(FlowMsg::Own(faraday_create::Own::Xpub(
             faraday_text_field::Msg::Key(key),
@@ -424,7 +456,7 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
         | Asker::Restore
         | Asker::Seeds
         | Asker::CoreImport
-        | Asker::Addresses
+        | Asker::Check
         | Asker::Silent
         | Asker::BackupFlow
         | Asker::SpendBackup => Effects::none(),
@@ -442,13 +474,13 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             )
             .lift(Msg::Backup, backup_out)
         }),
-        Asker::Addresses => when(built::CHECK_ADDRESS, || {
-            route::<faraday_addresses::Addresses>(
-                &mut state.addresses,
-                faraday_addresses::Msg::Scanned(text),
+        Asker::Check => when(built::CHECK_ADDRESS, || {
+            route::<faraday_addresses::Check>(
+                &mut state.check,
+                FlowMsg::Own(faraday_addresses::CheckOwn::Scanned(text)),
                 cx,
             )
-            .lift(Msg::Addresses, addresses_out)
+            .lift(Msg::Check, addresses_out)
         }),
         // Only the Sweep sheet's scan: the code goes to the sheet as bytes the secret wraps, and
         // the text it came in is wiped when it drops here.
@@ -489,6 +521,15 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         W::RestoreWallet if built::RESTORE => Route::Up(Out::Open(Page::Restore)),
         W::SpendBackup if built::SPEND_BACKUP => Route::Up(Out::Open(Page::SpendBackup)),
         W::CreateWallet | W::RestoreWallet | W::SpendBackup => Route::Drop,
+        // Make a wallet from this key: Create begins on the key and opens its page.
+        W::CreateFromKey(fp) if built::CREATE => Route::To(Msg::Create(
+            faraday_kernel::FlowMsg::Own(faraday_create::Own::FromKey(fp)),
+        )),
+        W::CreateFromKey(_) => Route::Drop,
+        // The keys area's ways in: the parent opens them.
+        W::AddKey if Tool::AddKey.wired() => Route::Up(Out::Go(Tool::AddKey)),
+        W::NewKey if Tool::NewKey.wired() => Route::Up(Out::Go(Tool::NewKey)),
+        W::AddKey | W::NewKey => Route::Drop,
     }
 }
 
@@ -496,6 +537,8 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
 pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
     use faraday_create::Out as C;
     match out {
+        // A build after a move shows the flow that carried its cosigner (03 §7.4).
+        C::Open => Route::Up(Out::Open(Page::Create)),
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Create, scan))),
         C::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Create, gate))),
@@ -511,6 +554,8 @@ pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
         C::MoveMoney { from } => Route::To(Msg::SpendBackup(faraday_kernel::FlowMsg::Own(
             faraday_spend_backup::Own::Begin { from },
         ))),
+        // The descriptor row's code: the QR sheet opens over the flow.
+        C::Code(of, text) => Route::Up(Out::Code(of, text)),
     }
 }
 
@@ -567,7 +612,8 @@ fn core_import_out(out: faraday_core_import::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What Explore and Check an address asks of the composite.
+/// What Explore and Check an address ask of the composite. A scan is Check an address's: its
+/// answer goes back to the flow.
 fn addresses_out(out: faraday_addresses::Out) -> Route<Msg, Out> {
     use faraday_addresses::Out as A;
     match out {
@@ -579,10 +625,11 @@ fn addresses_out(out: faraday_addresses::Out) -> Route<Msg, Out> {
         A::OpenWallet(id) => Route::To(Msg::Wallets(faraday_wallets::Msg::Press(
             faraday_wallets::Press::Open(id),
         ))),
-        A::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Addresses, scan))),
+        A::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Check, scan))),
+        A::Code(of, text) => Route::Up(Out::Code(of, text)),
+        A::Leave(ending) => Route::Up(Out::Leave(ending)),
     }
 }
-
 /// What Silent payments asks of the composite.
 fn silent_out(out: faraday_silent::Out) -> Route<Msg, Out> {
     use faraday_silent::Out as S;
@@ -652,38 +699,5 @@ fn spend_backup_out(out: faraday_spend_backup::Out) -> Route<Msg, Out> {
         | S::Remake(..)
         | S::Checked(_)
         | S::ShowWallet(_) => Route::Drop,
-    }
-}
-
-/// Whether the page a message of the addresses feature is for is built: Explore's messages by its
-/// own line, the rest Check an address's.
-fn addresses_built(m: &faraday_addresses::Msg) -> bool {
-    use faraday_addresses::{Msg as A, Press as P};
-    match m {
-        A::Press(P::Explore(_))
-        | A::PathField(_)
-        | A::QueryField(_)
-        | A::ExploreClipboard(..)
-        | A::Found(..)
-        | A::Made(..) => built::EXPLORE,
-        A::Press(
-            P::Scan
-            | P::Paste
-            | P::File(_)
-            | P::Row(_)
-            | P::Way(_)
-            | P::Back
-            | P::LookTo(_)
-            | P::Stop
-            | P::Another
-            | P::Field(_),
-        )
-        | A::Field(_)
-        | A::Pasted(_)
-        | A::Scanned(_)
-        | A::Clipboard(..)
-        | A::Taken(..)
-        | A::Looked(..)
-        | A::Added(..) => built::CHECK_ADDRESS,
     }
 }

@@ -62,24 +62,30 @@ impl From<Press> for Own {
 
 /// What a test sets before the flow starts, carried in as the next build's start reads it.
 #[derive(Public, Copy, PartialEq, Eq)]
-struct Setup(u8);
+struct Setup(u16);
 
 const SETUP: CarryName = CarryName::new("test.setup", false, true);
 const MARK: CarryName = CarryName::new("test.mark", false, true);
-const RUNNING: u8 = 1;
-const STOP_AT_B: u8 = 2;
-const CANCEL_ASKS: u8 = 4;
-const CANCEL_NOT_OFFERED: u8 = 8;
-const FORWARD_BLOCKED: u8 = 16;
-const GO_DENIED: u8 = 32;
-const C_CLOSED: u8 = 64;
+const RUNNING: u16 = 1;
+const STOP_AT_B: u16 = 2;
+const CANCEL_ASKS: u16 = 4;
+const CANCEL_NOT_OFFERED: u16 = 8;
+const FORWARD_BLOCKED: u16 = 16;
+const GO_DENIED: u16 = 32;
+const C_CLOSED: u16 = 64;
+const RESTARTS_ON_LEFT: u16 = 128;
+const MONO_ANSWER: u16 = 256;
+const KEYS_UNDER_B: u16 = 512;
+const ONE_ROW_FOR_A_AND_B: u16 = 1024;
+const FOOTED: u16 = 2048;
 
 impl CarryValue for Setup {
     fn encode(&self) -> Bytes {
-        Bytes::new(vec![self.0])
+        Bytes::new(self.0.to_le_bytes().to_vec())
     }
     fn decode(bytes: &[u8]) -> Option<Setup> {
-        bytes.first().map(|b| Setup(*b))
+        let pair: [u8; 2] = bytes.get(..2)?.try_into().ok()?;
+        Some(Setup(u16::from_le_bytes(pair)))
     }
 }
 
@@ -97,7 +103,7 @@ impl CarryValue for Mark {
 
 struct Two {
     at: usize,
-    setup: u8,
+    setup: u16,
     hides: u32,
     lefts: u32,
     owed: u32,
@@ -107,7 +113,7 @@ struct Two {
 }
 
 impl Two {
-    fn on(&self, bit: u8) -> bool {
+    fn on(&self, bit: u16) -> bool {
         self.setup & bit != 0
     }
 }
@@ -213,6 +219,9 @@ impl StepFlow for Two {
             None => false,
         }
     }
+    fn begins(m: &Own) -> bool {
+        matches!(m, Own::Go)
+    }
     fn own(&mut self, m: Own, _cx: &Ctx<'_>) -> FlowFx<Two> {
         match m {
             Own::Go => self.went += 1,
@@ -226,6 +235,9 @@ impl StepFlow for Two {
     }
     fn left(&mut self) {
         self.lefts += 1;
+        if self.on(RESTARTS_ON_LEFT) {
+            self.at = 0;
+        }
     }
     fn owes(&mut self) -> faraday_kernel::Owed<Two> {
         self.owed += 1;
@@ -250,8 +262,44 @@ impl ShowFlow for Two {
     fn title(&self, _s: Step, _show: &Show<'_>) -> Line {
         Line::Fixed("A step")
     }
+    fn cancel_question(&self, _show: &Show<'_>) -> &'static str {
+        "Cancel the two steps?"
+    }
     fn choice(&self, _a: &u8, _show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(Line::Fixed("Chosen"))
+        if self.on(MONO_ANSWER) {
+            ChoiceLine::mono(Line::Fixed("Chosen"))
+        } else {
+            ChoiceLine::plain(Line::Fixed("Chosen"))
+        }
+    }
+    fn row_of(&self, s: Step) -> Step {
+        if self.on(ONE_ROW_FOR_A_AND_B) && s == Step::B {
+            Step::A
+        } else {
+            s
+        }
+    }
+    fn rows_under(&self, s: Step, _view: &View<'_>, _show: &Show<'_>) -> Vec<crate::flow::KeyLine> {
+        if self.on(KEYS_UNDER_B) && s == Step::B {
+            vec![crate::flow::KeyLine {
+                fingerprint: Line::Fixed("0a1b2c3d"),
+                name: Line::Fixed("Spending"),
+                mark: Some(Line::Fixed("Signs here")),
+            }]
+        } else {
+            Vec::new()
+        }
+    }
+    fn foot<'s>(
+        &'s self,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Option<Content<'s, FlowPress<Step, Press>>> {
+        self.on(FOOTED).then(|| {
+            Content(vec![faraday_organisms::content::Block::Heading(
+                faraday_organisms::Shown::plain("The foot"),
+            )])
+        })
     }
     fn card<'s>(
         &'s self,
@@ -264,7 +312,7 @@ impl ShowFlow for Two {
 
 type Msg = FlowMsg<Step, Own>;
 
-fn started(setup: u8) -> Flow<Two> {
+fn started(setup: u16) -> Flow<Two> {
     let tv = TestView::device();
     let cx = tv.ctx();
     let mut carried = Carried::empty();
@@ -272,13 +320,13 @@ fn started(setup: u8) -> Flow<Two> {
     <Two as Feature>::start(&mut carried, &cx).0
 }
 
-/// One message through `route`: the flow's effects seen, and how many notes and outs.
+/// One message through `route`: the flow's effects seen, and how many refusals and outs.
 fn sent(flow: &mut Flow<Two>, msg: Msg) -> (usize, Vec<Ending>) {
     let tv = TestView::device();
     let cx = tv.ctx();
     let s = seen(route::<Two>(flow, msg, &cx));
     let ends = s.outs.into_iter().map(|Out::Ended(e)| e).collect();
-    (s.notes.len(), ends)
+    (s.refused.len(), ends)
 }
 
 /// One message through `route`: how many of what the flow owes were sent on, and the endings.
@@ -310,11 +358,11 @@ fn a_step_that_changes_hides_what_the_old_one_showed() {
     assert_eq!(flow.inner().hides, 2);
 }
 
-/// Invariant: Back and Open while the step is working are refused with one note and change nothing, and Back to a step before the back stop is refused the same way.
+/// Invariant: Back and Open while the step is working are refused with one refusal (`Fx::Refused`) and change nothing, and Back to a step before the back stop is refused the same way.
 /// Regression: The runner's refusal of Back and Open was dropped, so a press went to the flow.
 /// Owner: app
 #[test]
-fn a_refused_press_gives_one_note_and_changes_nothing() {
+fn a_refused_press_gives_one_refusal_and_changes_nothing() {
     let mut running = started(RUNNING);
     sent(&mut running, FlowMsg::Own(Own::Skip));
     assert_eq!(at(&running), Step::C);
@@ -324,8 +372,8 @@ fn a_refused_press_gives_one_note_and_changes_nothing() {
         FlowMsg::Open(Step::A),
         FlowMsg::Cancel,
     ] {
-        let (notes, ends) = sent(&mut running, msg);
-        assert_eq!((notes, ends.len()), (1, 0));
+        let (refused, ends) = sent(&mut running, msg);
+        assert_eq!((refused, ends.len()), (1, 0));
         assert_eq!(at(&running), Step::C);
     }
     let mut stopped = started(STOP_AT_B);
@@ -338,13 +386,21 @@ fn a_refused_press_gives_one_note_and_changes_nothing() {
     assert_eq!(at(&stopped), Step::C);
 }
 
-/// Invariant: A flow's own refusal of one of its messages gives one note and the flow does not see the message.
-/// Regression: The runner answered `refuses` with nothing, so the flow's own gate was skipped.
+/// Invariant: A flow's own refusal of one of its messages gives one `Fx::Refused` with the refusal's words and no other effect, a note least of all, and the flow does not see the message.
+/// Regression: The runner answered `refuses` with nothing, so the flow's own gate was skipped; or `route` gave the refusal as a note, which the frames show nowhere, so the person never read why the press did nothing.
 /// Owner: app
 #[test]
 fn the_flows_own_refusal_stops_its_message() {
     let mut flow = started(GO_DENIED);
-    assert_eq!(sent(&mut flow, FlowMsg::Own(Own::Go)).0, 1);
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let s = seen(route::<Two>(&mut flow, FlowMsg::Own(Own::Go), &cx));
+    assert_eq!(s.order, [faraday_app_test::Kind::Refused]);
+    let words = tv.showing(|_, show| match s.refused[0].words(show) {
+        Line::Fixed(text) => text.to_string(),
+        Line::Filled(text) => text.as_str().to_string(),
+    });
+    assert_eq!(words, "Not now");
     assert_eq!(flow.inner().went, 0);
     assert_eq!(sent(&mut flow, FlowMsg::Own(Own::Skip)).0, 0);
 }
@@ -479,18 +535,18 @@ fn presses_become_the_messages_they_name() {
     assert!(matches!(own, FlowMsg::Own(Own::Go)));
 }
 
-/// Invariant: A step whose job is running takes no second Forward: it is refused with a note and nothing changes.
+/// Invariant: A step whose job is running takes no second Forward: it is refused, its reason given once, and nothing changes.
 /// Regression: Forward was never refused, so a second press while the step worked sent a second change.
 /// Owner: app
 #[test]
 fn forward_is_refused_while_the_step_runs() {
     let mut flow = started(RUNNING);
-    let (notes, ends) = sent(&mut flow, FlowMsg::Forward);
-    assert_eq!((notes, ends.len()), (1, 0));
+    let (refused, ends) = sent(&mut flow, FlowMsg::Forward);
+    assert_eq!((refused, ends.len()), (1, 0));
     assert_eq!(at(&flow), Step::A);
 }
 
-/// Invariant: A row of Your choices the flow could not open is refused from then on, with a note, until the step changes.
+/// Invariant: A row of Your choices the flow could not open is refused from then on, its reason given at each press, until the step changes.
 /// Regression: The runner ignored the flow's answer that it could not open a step, so the row stayed live.
 /// Owner: app
 #[test]
@@ -504,15 +560,43 @@ fn a_row_the_flow_cannot_open_is_refused() {
     assert!(!flow.shut(Step::C));
 }
 
-/// Invariant: The Cancel dialog words what a Cancel loses in the words its feature gave it, and never shows the loss's name.
-/// Regression: The loss's name was pasted into the dialog's headline.
+/// Invariant: The Cancel sheet words what a Cancel loses in the words its feature gave it, and never shows the loss's name.
+/// Regression: The loss's name was pasted into the sheet's line.
 /// Owner: app
 #[test]
 fn the_cancel_dialog_words_the_loss() {
     let s = &faraday_strings::EN;
     let known =
-        crate::flow::cancel_headline(s, Loss::new("test.raw_name", |s| s.flow_loss_vault_changes));
-    assert_eq!(known.as_str(), "Cancel and lose a vault with changes?");
+        crate::flow::cancel_line(s, Loss::new("test.raw_name", |s| s.flow_loss_vault_changes));
+    assert_eq!(known.as_str(), "Cancelling loses a vault with changes.");
+}
+
+/// Invariant: A flow's Cancel sheet is titled with the flow's own question, with one line naming what is lost under it, and Keep going is its way out.
+/// Regression: The sheet's title was the loss's words with a generic "Cancel and lose", the same on every flow.
+/// Owner: app
+#[test]
+fn the_cancel_sheet_asks_the_flows_question() {
+    use faraday_organisms::content::Block;
+    let mut asks = started(CANCEL_ASKS);
+    sent(&mut asks, FlowMsg::Cancel);
+    let tv = TestView::device();
+    let (title, line, close) = tv.showing(|view, show| {
+        let model = crate::fill(&asks, view, show);
+        let sheet = &model.asking_sheet().expect("the sheet is up").sheet;
+        let words = |b: &Block<'_, _>| match b {
+            Block::Headline(s) => s.as_str().to_string(),
+            Block::Para(p) => p.runs.iter().map(|(s, _)| s.as_str()).collect(),
+            _ => String::new(),
+        };
+        (
+            words(&sheet.body.0[0]),
+            words(&sheet.body.0[1]),
+            sheet.close.clone(),
+        )
+    });
+    assert_eq!(title, "Cancel the two steps?");
+    assert!(line.starts_with("Cancelling loses "), "{line}");
+    assert!(close == faraday_organisms::Close::Press(FlowPress::CancelNot));
 }
 
 /// Invariant: A step flow's heading counts "Step N of M" where the count is known and "Step N" where it is not, and a refusal of the runner is worded and dimmed.
@@ -579,6 +663,10 @@ fn a_failed_read_or_write_is_worded() {
 /// Regression: The busy line was left unwritten, so a running job drew no line or the page panicked.
 /// Owner: app
 #[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "V27: a test of the kernel's own busy line"
+)]
 fn a_running_job_shows_its_busy_line() {
     use faraday_kernel::{JobKind, Running};
     const MAKE: JobKind = JobKind("vault-make");
@@ -596,11 +684,11 @@ fn a_running_job_shows_its_busy_line() {
         let counted = [run(MAKE, 1, 4)];
         let model = crate::busy(&counted, MAKE, show);
         let model = model.expect("a running job shows its line");
-        assert!(!model.line.as_str().is_empty());
-        assert_eq!(model.done, Some(0.25));
+        assert!(!model.line().as_str().is_empty());
+        assert_eq!(model.done(), Some(0.25));
         let uncounted = [run(MAKE, 0, 0)];
         let model = crate::busy(&uncounted, MAKE, show).expect("an uncounted job shows its line");
-        assert_eq!(model.done, None);
+        assert_eq!(model.done(), None);
     });
 }
 
@@ -613,4 +701,215 @@ fn a_flow_that_starts_no_job_draws_no_busy_line_for_anothers() {
     let tv = TestView::device().with_running(faraday_kernel::JobKind("session.kef_open"));
     let drawn = tv.showing(|view, show| crate::fill(&flow, view, show).busy_line().is_some());
     assert!(!drawn);
+}
+
+/// Invariant: A step flow's pane is the same after a forward step and after its page is left and resumed (`Notice::Left`), and a new one after a Back that steps back, a Back that leaves and a message that begins the flow afresh, so its scroll is kept across forward steps and a resume and starts at the top at the others.
+/// Regression: The pane's scroll kept after Back or a fresh begin, lost at a forward step, or reset when the person leaves the page and comes back to a flow still open.
+/// Owner: app
+#[test]
+fn the_pane_is_new_at_a_back_an_ending_and_a_begin_alone() {
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let (mut flow, _) = <Two as Feature>::start(&mut Carried::empty(), &cx);
+    let opened = flow.pane();
+    let _ = route::<Two>(&mut flow, FlowMsg::Forward, &cx);
+    assert_eq!(flow.pane(), opened);
+    let _ = <Two as Feature>::notice(&mut flow, &Notice::Left, &cx);
+    assert_eq!(
+        flow.pane(),
+        opened,
+        "a page left and resumed keeps its pane"
+    );
+    let _ = route::<Two>(&mut flow, FlowMsg::Back, &cx);
+    let stepped = flow.pane();
+    assert_ne!(stepped, opened);
+    let _ = route::<Two>(&mut flow, FlowMsg::Own(Own::Go), &cx);
+    let begun = flow.pane();
+    assert_ne!(begun, stepped, "a fresh begin has a new pane");
+    let _ = route::<Two>(&mut flow, FlowMsg::Back, &cx);
+    assert_ne!(flow.pane(), begun, "a Back that leaves has a new pane");
+}
+
+/// Invariant: A flow that starts over when its page is left opens on a new pane, so its next opening shows Your choices from the top.
+/// Regression: Make a new key, finished or left by Home, reset to its first step but kept the pane's old scroll, so it opened again with Your choices scrolled past its few rows.
+/// Owner: app
+#[test]
+fn a_flow_that_starts_over_when_left_has_a_new_pane() {
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let mut flow = started(RESTARTS_ON_LEFT);
+    let _ = route::<Two>(&mut flow, FlowMsg::Forward, &cx);
+    let before = flow.pane();
+    let _ = <Two as Feature>::notice(&mut flow, &Notice::Left, &cx);
+    assert_ne!(
+        flow.pane(),
+        before,
+        "a flow put back to its start has a new pane"
+    );
+}
+
+fn a_stick() -> faraday_port::storage::StickInfo {
+    faraday_port::storage::StickInfo {
+        id: faraday_port::storage::StickId(faraday_text::Text::of("stick")),
+        label: faraday_text::Text::of("stick"),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: Default::default(),
+    }
+}
+
+/// Invariant: A stick is in the way of keys while storage is attached and while one is listed, and not when neither is.
+/// Regression: The one answer reads only `attached`, so a stick the disk process lists after the kernel dropped it lets a key or a passphrase in.
+/// Owner: app
+#[test]
+fn a_stick_is_in_when_attached_or_listed() {
+    let attached = TestView::device().with_stick_attached();
+    let listed = TestView::device().with_sticks_listed(vec![a_stick()]);
+    let none = TestView::device();
+    assert!(attached.ctx().view.facts.stick_in());
+    assert!(listed.ctx().view.facts.stick_in());
+    assert!(!none.ctx().view.facts.stick_in());
+}
+
+/// The lines a passphrase field draws for `view`, typing as the owner's screen gives it.
+fn pass_field_lines(view: &TestView) -> Vec<String> {
+    let state = faraday_pass_field::State::new(faraday_pass_field::Kind::Vault);
+    let v = view.ctx().view;
+    let read = state.read(
+        faraday_pass_field::Which::First,
+        v.facts.may_load_keys(),
+        &v,
+    );
+    let model = crate::help::pass_model(read, |_| Press::Go);
+    let content = Content(vec![faraday_organisms::content::Block::Pass(model)]);
+    faraday_app_test::texts_of((800, 480), |ui| {
+        let _ = faraday_organisms::content::draw(&content, ui, (0.0, 0.0, 640.0));
+    })
+}
+
+/// Invariant: A passphrase field says it takes no typing while a stick is attached, in place of its content, and says nothing of it once the stick is out or while it only waits for the self-test.
+/// Regression: The field is drawn off with a stick in and gives no reason, or says a stick is in when none is.
+/// Owner: app
+#[test]
+fn a_passphrase_field_says_a_stick_stops_its_typing() {
+    let line = faraday_strings::EN.vault_pass_stick_in;
+    let stuck = pass_field_lines(&TestView::device().with_stick_attached());
+    assert!(stuck.iter().any(|t| t == line), "{stuck:?}");
+    for out in [
+        TestView::device(),
+        TestView::device().with_selftest_passed(),
+    ] {
+        let out = pass_field_lines(&out);
+        assert!(!out.iter().any(|t| t == line), "{out:?}");
+    }
+}
+
+/// What the fill makes of the flow's rows, read from its model.
+fn rows_of(setup: u16, at: Step) -> Vec<(String, String, bool, bool, usize, bool)> {
+    let mut flow = started(setup);
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let _ = route::<Two>(&mut flow, FlowMsg::Open(at), &cx);
+    tv.showing(|view, show| {
+        crate::fill(&flow, view, show)
+            .choice_rows()
+            .iter()
+            .map(|r| {
+                (
+                    r.title.as_str().to_string(),
+                    r.answer.as_str().to_string(),
+                    r.mono,
+                    r.current,
+                    r.subs.len(),
+                    matches!(r.offered, faraday_organisms::Offered::Yes(_)),
+                )
+            })
+            .collect()
+    })
+}
+
+/// Invariant: An answer the flow words as data reaches Your choices' row in the mono face, and one it does not stays in the body face; the not-chosen-yet row is never mono.
+/// Regression: The fill sets the mono mark false for every row, so a transaction id or a fingerprint is set in the body face.
+/// Owner: app
+#[test]
+fn an_answer_that_is_data_reaches_its_row_as_mono() {
+    let plain = rows_of(0, Step::A);
+    assert!(plain.iter().all(|r| !r.2), "{plain:?}");
+    let mono = rows_of(MONO_ANSWER, Step::A);
+    assert_eq!(mono.iter().filter(|r| r.2).count(), 2, "{mono:?}");
+    assert!(
+        mono.iter().all(|r| r.2 == (r.1 == "Chosen")),
+        "the step with no answer yet is not mono: {mono:?}"
+    );
+}
+
+/// Invariant: One row can stand for several steps: the rows of the others are not drawn, and the row is the open one while any of them is open.
+/// Regression: A row per step of `steps()` however the flow words it, so a size row that stands for two later steps shows three.
+/// Owner: app
+#[test]
+fn one_row_stands_for_several_steps() {
+    assert_eq!(rows_of(0, Step::B).len(), 3);
+    let merged = rows_of(ONE_ROW_FOR_A_AND_B, Step::B);
+    assert_eq!(merged.len(), 2, "{merged:?}");
+    assert!(merged[0].3, "the row of A and B is the open one at B");
+    assert!(!merged[1].3);
+}
+
+/// Invariant: A step's rows under its own are filled onto its row, and press the step's row opens while another step is open, none while it is open.
+/// Regression: The keys under a step dropped by the fill, or pressable while their own step is open.
+/// Owner: app
+#[test]
+fn rows_under_a_step_are_filled_onto_its_row() {
+    let elsewhere = rows_of(KEYS_UNDER_B, Step::A);
+    assert_eq!(elsewhere.iter().map(|r| r.4).collect::<Vec<_>>(), [0, 1, 0]);
+    let mut flow = started(KEYS_UNDER_B);
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let live = |flow: &Flow<Two>| {
+        tv.showing(|view, show| {
+            crate::fill(flow, view, show).choice_rows()[1]
+                .subs
+                .iter()
+                .map(|k| matches!(k.offered, faraday_organisms::Offered::Yes(_)))
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(live(&flow), [true]);
+    let _ = route::<Two>(&mut flow, FlowMsg::Open(Step::B), &cx);
+    assert_eq!(live(&flow), [false]);
+}
+
+/// Invariant: A foot the flow gives reaches the model, and the sheet of Your choices opens by its press, stays open through the flow's own messages and shuts at a row's press, Back, Cancel and the close; the model carries whether it is open.
+/// Regression: The sheet left open after a row opened its step, or shut by a job's answer arriving, or never opened by the bar's press.
+/// Owner: app
+#[test]
+fn the_sheet_of_your_choices_opens_and_every_way_out_shuts_it() {
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let open = |flow: &Flow<Two>| flow.choices_open();
+    let shown = |flow: &Flow<Two>| {
+        tv.showing(|view, show| crate::fill(flow, view, show).sheet().map(|s| s.open))
+    };
+    assert!(tv.showing(|view, show| crate::fill(&started(FOOTED), view, show).has_foot()));
+    assert!(!tv.showing(|view, show| crate::fill(&started(0), view, show).has_foot()));
+    for way_out in [
+        FlowMsg::ChoicesClose,
+        FlowMsg::Back,
+        FlowMsg::Open(Step::B),
+        FlowMsg::Cancel,
+        FlowMsg::Forward,
+    ] {
+        let mut flow = started(0);
+        let _ = route::<Two>(&mut flow, FlowMsg::Forward, &cx);
+        let _ = route::<Two>(&mut flow, FlowMsg::ChoicesOpen, &cx);
+        assert!(open(&flow));
+        assert_eq!(shown(&flow), Some(true));
+        let _ = route::<Two>(&mut flow, FlowMsg::Own(Own::Go), &cx);
+        assert!(open(&flow), "the flow's own message leaves it open");
+        let _ = route::<Two>(&mut flow, way_out, &cx);
+        assert!(!open(&flow));
+        assert_eq!(shown(&flow), Some(false));
+    }
 }

@@ -23,58 +23,12 @@ impl Feature for App {
     }
 
     fn update(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
-        match msg {
-            Msg::Device(m) => {
-                let (device, _) = state.parts();
-                route::<faraday_device::Device>(device, m, cx).lift(Msg::Device, out)
-            }
-            Msg::Away(sheet) => {
-                take_out(state.parts().1, sheet);
-                unhide(state.parts().1);
-                Effects::none()
-            }
-            Msg::Front(sheet) => {
-                cover(state.parts().1, sheet);
-                if sheet.is_none() {
-                    unhide(state.parts().1);
-                }
-                hide_under(sheet)
-            }
-            Msg::Open(page) => {
-                take_out(state.parts().1, FrameSheet::Menu);
-                let left = state.parts().1.nav_mut().open(page);
-                let fx = left_settings(left, state);
-                match page {
-                    // The vault owner opens its codes screen itself, behind the device check.
-                    Page::Vaults(page @ faraday_vaults::Page::Codes) => {
-                        fx.out(Top::VaultsShown(page))
-                    }
-                    _ => fx,
-                }
-            }
-            Msg::Press(AppPress::Back) => back(state, cx),
-            Msg::Press(AppPress::Forward) => {
-                let left = state.parts().1.nav_mut().forward();
-                left_settings(left, state)
-            }
-            Msg::Press(AppPress::Shift) => {
-                state.toggle_shift();
-                Effects::none()
-            }
-            Msg::Press(AppPress::Symbols) => {
-                state.toggle_symbols();
-                Effects::none()
-            }
-            Msg::Press(AppPress::More) => {
-                cover(state.parts().1, Some(FrameSheet::Menu));
-                hide_under(Some(FrameSheet::Menu))
-            }
-            // Any other press puts the menu away first, then does what it says (S17).
-            Msg::Press(press) => {
-                take_out(state.parts().1, FrameSheet::Menu);
-                Self::update(state, Msg::of_press(press), cx)
-            }
+        let shown = state.frame().nav().shown();
+        let effects = step(state, msg, cx);
+        if state.frame().nav().shown() != shown {
+            state.put_keyboard_away();
         }
+        effects
     }
 
     /// Every notice goes to the device composite, which tells its children.
@@ -98,6 +52,76 @@ impl Feature for App {
                 other => Self::refuses(state, &other, view),
             },
             _ => None,
+        }
+    }
+}
+
+/// What a message does to the app, before the keyboard button's state follows the page shown.
+fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
+    match msg {
+        Msg::Device(m) => {
+            let (device, _) = state.parts();
+            route::<faraday_device::Device>(device, m, cx).lift(Msg::Device, out)
+        }
+        Msg::Away(sheet) => {
+            take_out(state.parts().1, sheet);
+            unhide(state.parts().1);
+            Effects::none()
+        }
+        Msg::Front(sheet) => {
+            cover(state.parts().1, sheet);
+            if sheet.is_none() {
+                unhide(state.parts().1);
+            }
+            hide_under(sheet)
+        }
+        Msg::Open(page) => {
+            take_out(state.parts().1, FrameSheet::Menu);
+            let left = state.parts().1.nav_mut().open(page);
+            let fx = left_settings(left, state);
+            match page {
+                // The vault owner opens its codes screen itself, behind the device check.
+                Page::Vaults(page @ faraday_vaults::Page::Codes) => fx.out(Top::VaultsShown(page)),
+                _ => fx,
+            }
+        }
+        Msg::Leave => {
+            let left = state.parts().1.nav_mut().leave();
+            left_settings(left, state)
+        }
+        Msg::StoodBeside => {
+            state.parts().1.nav_mut().stood_beside();
+            Effects::none()
+        }
+        Msg::Row(key) => {
+            state.press_row(key);
+            Effects::none()
+        }
+        Msg::Press(AppPress::Back) => back(state, cx),
+        Msg::Press(AppPress::Forward) => {
+            let left = state.parts().1.nav_mut().forward();
+            left_settings(left, state)
+        }
+        Msg::Press(AppPress::Shift) => {
+            state.toggle_shift();
+            Effects::none()
+        }
+        Msg::Press(AppPress::Keyboard) => {
+            state.toggle_keyboard();
+            Effects::none()
+        }
+        Msg::Press(AppPress::Symbols) => {
+            state.toggle_symbols();
+            Effects::none()
+        }
+        Msg::Press(AppPress::More) => {
+            cover(state.parts().1, Some(FrameSheet::Menu));
+            hide_under(Some(FrameSheet::Menu))
+        }
+        // Any other press puts the menu away first, then does what it says (S17).
+        Msg::Press(press) => {
+            take_out(state.parts().1, FrameSheet::Menu);
+            <App as Feature>::update(state, Msg::of_press(press), cx)
         }
     }
 }
@@ -153,8 +177,13 @@ fn take_out(frame: &mut Frame<Page>, sheet: FrameSheet) {
     }
 }
 
-/// Back goes first to the top sheet of the frame's stack, then one page back (06 §4.3).
+/// Back goes first to the top sheet of the frame's stack, then to an open row's details, then one
+/// page back (06 §4.3).
 fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
+    // With no sheet up, Back over an open row's details closes them: the page stays.
+    if state.frame().sheets().is_empty() && state.close_row() {
+        return Effects::none();
+    }
     match state.frame().sheets().first() {
         // The power feature's own sheets: Away puts the sheet away in its state and tells the
         // frame.
@@ -240,13 +269,16 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
         Out::Open(page) => Route::To(Msg::Open(Page::Device(page))),
         Out::Vaults => Route::To(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
         Out::Settings => Route::To(Msg::Open(Page::Settings(faraday_settings::Page::Settings))),
+        Out::SettingsAt(at) => Route::Up(Top::SettingsFound(at)),
         Out::Front(sheet) => Route::To(Msg::Front(sheet)),
         Out::Away(sheet) => Route::To(Msg::Away(sheet)),
+        Out::StoodBeside => Route::To(Msg::StoodBeside),
+        Out::Row(key) => Route::To(Msg::Row(key)),
         Out::Top(top) => Route::Up(top),
         // The device app has no Practice and no strip: a sample asked for is dropped (09 §2.1).
         Out::Sample(_) => Route::Drop,
-        // A flow that ends leaves its page, as Back does.
-        Out::Leave(_) => Route::To(Msg::Press(AppPress::Back)),
+        // A flow that ends lands on the page it was first begun from.
+        Out::Leave(_) => Route::To(Msg::Leave),
         // The camera's holder is not routed here yet (06 §6.2: the app's frames have no path to a
         // feature), so a hold is dropped: a scan ask waits for text that does not come, and a
         // page left or a lock ends it.

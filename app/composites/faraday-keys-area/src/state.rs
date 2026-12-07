@@ -17,6 +17,7 @@ pub(crate) mod built {
     pub(crate) const SECURE_BOOT: bool = faraday_kernel::wired::SECURE_BOOT;
 }
 
+/// The area's state.
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]

@@ -15,8 +15,11 @@ use crate::runtime::Built;
 
 /// What a product is made of, as the runtime sees it. Its value carries the product's Options.
 pub trait Root: Sized + 'static {
+    /// The settings owner.
     type Settings: shared::Owner<Out = Top, State: Borrow<faraday_kernel::shared::Settings>>;
+    /// The session owner.
     type Session: shared::Owner<Out = Top, State: session::Read>;
+    /// The vault owner.
     type Vaults: shared::Owner<Out = Top, State: vaults::Read>;
     /// The frame and the product's composite (06 §4).
     type App: Feature<Out = Top>;
@@ -24,6 +27,7 @@ pub trait Root: Sized + 'static {
     type Outside: Feature<Out = Top>;
     /// One variant per top state's press (kit atoms, 04 §2.1).
     type Press: Pressed;
+    /// The product's options.
     type Options: Public;
     /// Whether the root has a part outside the lock scope (the Starter, §7.9): true when
     /// `Outside` is a feature of its own, false for `Nothing` (§1).
@@ -70,6 +74,12 @@ pub trait Root: Sized + 'static {
     /// A vault page asks for Set the time (`Top::SetTime`): the messages that show the settings
     /// page and open Set the time, in order. Default none: the ask is dropped.
     fn set_time_asked(&self) -> Vec<Addr<Self>> {
+        Vec::new()
+    }
+    /// A search found one of Settings' cards (`Top::SettingsFound`), by its place in Settings'
+    /// list: the messages that show the settings page and give the owner the found card, in
+    /// order. Default none: the ask is dropped.
+    fn settings_found(&self, _at: u8) -> Vec<Addr<Self>> {
         Vec::new()
     }
     /// The vault owner asks the camera for a code (`Top::ScanAsked`): the message that opens the
@@ -146,22 +156,27 @@ impl<'a, R: Root> Tops<'a, R> {
         })
     }
 
+    /// The settings owner's state.
     pub fn settings(&self) -> &'a OwnerState<R::Settings> {
         self.settings
     }
 
+    /// The session owner's state, if the product has one.
     pub fn session(&self) -> Option<&'a OwnerState<R::Session>> {
         self.session
     }
 
+    /// The vault owner's state, if the product has one.
     pub fn vaults(&self) -> Option<&'a OwnerState<R::Vaults>> {
         self.vaults
     }
 
+    /// The app's state, if the product has one.
     pub fn app(&self) -> Option<&'a <R::App as Feature>::State> {
         self.app
     }
 
+    /// The state outside the app.
     pub fn outside(&self) -> &'a <R::Outside as Feature>::State {
         self.outside
     }
@@ -169,10 +184,15 @@ impl<'a, R: Root> Tops<'a, R> {
 
 /// A message addressed to one top state. The variant names the part it is for.
 pub enum Addr<R: Root> {
+    /// A message for the settings owner.
     Settings(<R::Settings as Feature>::Msg),
+    /// A message for the session owner.
     Session(<R::Session as Feature>::Msg),
+    /// A message for the vault owner.
     Vaults(<R::Vaults as Feature>::Msg),
+    /// A message for the app.
     App(<R::App as Feature>::Msg),
+    /// A message for the part outside the app.
     Outside(<R::Outside as Feature>::Msg),
 }
 
@@ -191,9 +211,13 @@ impl<R: Root> Addr<R> {
 
 /// A port fact that goes to one feature, not into `Facts` (§2.2).
 pub enum Stream {
+    /// A fact from the devices port.
     Devices(DevicesFact),
+    /// A fact from the camera port.
     Camera(CameraFact),
+    /// A fact from the host port.
     Host(HostFact),
+    /// A fact from the system port.
     System(SystemFact),
 }
 

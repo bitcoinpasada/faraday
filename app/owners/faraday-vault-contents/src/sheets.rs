@@ -159,7 +159,7 @@ fn trim_sheet<'s>(
     s: &'static Strings,
 ) -> DialogModel<'s, Press> {
     let Some(t) = state.forms.trim.as_ref() else {
-        return dialog(Vec::new(), Vec::new(), None);
+        return dialog(Vec::new(), Vec::new(), Press::TrimCancel, false);
     };
     let name = crate::present::vault_name(state, view, t.vault);
     let (title, line) = if t.field == faraday_vault::records::field::KEY_CODEX32 {
@@ -189,13 +189,13 @@ fn trim_sheet<'s>(
             true,
         ),
     ];
-    dialog(body, foot, Some(Press::TrimCancel))
+    dialog(body, foot, Press::TrimCancel, true)
 }
 
 /// The dialog that asks before a second share of a set is saved: it names the vault.
 fn save_also<'s>(state: &'s State, view: &View<'s>, s: &'static Strings) -> DialogModel<'s, Press> {
     let Some(h) = state.copy.hold.as_ref() else {
-        return dialog(Vec::new(), Vec::new(), None);
+        return dialog(Vec::new(), Vec::new(), Press::SaveAlsoCancel, false);
     };
     let body = vec![
         Block::Headline(Shown::plain(s.vault_save_also_head)),
@@ -219,7 +219,7 @@ fn save_also<'s>(state: &'s State, view: &View<'s>, s: &'static Strings) -> Dial
             true,
         ),
     ];
-    dialog(body, foot, Some(Press::SaveAlsoCancel))
+    dialog(body, foot, Press::SaveAlsoCancel, true)
 }
 
 /// The sheet of vaults the item can go to, each with why it cannot where it cannot, the seed's keep
@@ -230,7 +230,7 @@ fn copy_sheet<'s>(
     s: &'static Strings,
 ) -> DialogModel<'s, Press> {
     let Some(c) = state.copy.sheet.as_ref() else {
-        return dialog(Vec::new(), Vec::new(), None);
+        return dialog(Vec::new(), Vec::new(), Press::CopyCancel, false);
     };
     if let Some(name) = c.asked() {
         return copy_ask(state, view, s, c, name);
@@ -298,7 +298,7 @@ fn copy_sheet<'s>(
         Press::CopyCancel,
         true,
     )];
-    dialog(body, foot, Some(Press::CopyCancel))
+    dialog(body, foot, Press::CopyCancel, true)
 }
 
 /// The dialog a move always puts up, and a copy that leaves data behind.
@@ -369,20 +369,24 @@ fn copy_ask<'s>(
             true,
         ),
     ];
-    dialog(body, foot, Some(Press::CopyCancel))
+    dialog(body, foot, Press::CopyCancel, true)
 }
 
+/// A dialog of the item's: `close` is its way out, which Back and Escape press (04 §12.6.5,
+/// V29), and a press beside it too where `beside`.
 fn dialog<'s>(
     body: Vec<Block<'s, Press>>,
     foot: Vec<ButtonModel<'s, Press>>,
-    beside: Option<Press>,
+    close: Press,
+    beside: bool,
 ) -> DialogModel<'s, Press> {
     DialogModel {
         sheet: SheetModel {
             head: None,
             body: Content(body),
             foot: ButtonsModel::row(foot),
-            beside,
+            beside: beside.then(|| close.clone()),
+            close: faraday_organisms::Close::Press(close),
             scroll: SCROLL,
         },
         want: 0.0,
@@ -395,7 +399,7 @@ fn load_sheet<'s>(
     s: &'static Strings,
 ) -> DialogModel<'s, Press> {
     let Some(load) = state.loads.sheet.as_ref() else {
-        return dialog(Vec::new(), Vec::new(), None);
+        return dialog(Vec::new(), Vec::new(), Press::LoadNotNow, false);
     };
     let v: LoadView = load.view(view);
     let mut body = vec![
@@ -485,7 +489,7 @@ fn load_sheet<'s>(
             icon: None,
         },
     ];
-    dialog(body, foot, Some(Press::LoadNotNow))
+    dialog(body, foot, Press::LoadNotNow, true)
 }
 
 /// A seed's row, and below it a row for each passphrase kept for it where several are, the one
@@ -529,7 +533,7 @@ fn pass_seeds<'s>(
     s: &'static Strings,
 ) -> DialogModel<'s, Press> {
     let Some(p) = state.loads.pass_seeds.as_ref() else {
-        return dialog(Vec::new(), Vec::new(), None);
+        return dialog(Vec::new(), Vec::new(), Press::PassCancel, false);
     };
     let mut body = vec![Block::Headline(Shown::plain(s.pass_seeds_title))];
     if let (Some(prompt), Some(k)) = (state.loads.prompt.as_ref(), p.picked) {
@@ -541,7 +545,7 @@ fn pass_seeds<'s>(
             prompt.pass.read(
                 faraday_pass_field::Which::First,
                 crate::loading::takes_typing(view),
-                view.mode.practice,
+                view,
             ),
             Press::Pass,
         )));
@@ -563,7 +567,7 @@ fn pass_seeds<'s>(
                 !prompt.pass.is_empty(),
             ),
         ];
-        return dialog(body, foot, None);
+        return dialog(body, foot, Press::PassCancel, false);
     }
     let rows = p
         .seeds
@@ -588,7 +592,7 @@ fn pass_seeds<'s>(
         Press::PassCancel,
         true,
     )];
-    dialog(body, foot, Some(Press::PassCancel))
+    dialog(body, foot, Press::PassCancel, true)
 }
 
 /// What a line of Save to a stick's popup is called.
@@ -612,7 +616,7 @@ fn save_sheet<'s>(
     s: &'static Strings,
 ) -> DialogModel<'s, Press> {
     let Some(save) = state.stick.save.as_ref() else {
-        return dialog(Vec::new(), Vec::new(), None);
+        return dialog(Vec::new(), Vec::new(), Press::SaveCancel, false);
     };
     if save.asking {
         let names = Text::joined(&save.secret_names(), ", ");
@@ -631,7 +635,7 @@ fn save_sheet<'s>(
             Press::SaveCancel,
             true,
         )];
-        return dialog(body, foot, Some(Press::SaveCancel));
+        return dialog(body, foot, Press::SaveCancel, true);
     }
     let mut body = vec![Block::Headline(Shown::plain(s.vault_save_to_a_stick))];
     if save.seed {
@@ -670,7 +674,7 @@ fn save_sheet<'s>(
             save.any_ticked(),
         ),
     ];
-    dialog(body, foot, Some(Press::SaveCancel))
+    dialog(body, foot, Press::SaveCancel, true)
 }
 
 /// The open vault's ⋮ (`more::menu_sheet`, `more::dialog`): the menu's one line, **Key file**;
@@ -679,7 +683,7 @@ fn save_sheet<'s>(
 fn key_sheet<'s>(state: &'s State, view: &View<'s>, s: &'static Strings) -> DialogModel<'s, Press> {
     use crate::key_file::More;
     let Some(more) = state.key.more else {
-        return dialog(Vec::new(), Vec::new(), None);
+        return dialog(Vec::new(), Vec::new(), Press::KeyCancel, false);
     };
     let cancel = || {
         button(
@@ -710,7 +714,7 @@ fn key_sheet<'s>(state: &'s State, view: &View<'s>, s: &'static Strings) -> Dial
                 Block::Headline(Shown::made(name)),
                 Block::Rows(vec![plain_row(s.vault_key_file, Press::KeyAsk)]),
             ];
-            dialog(body, vec![cancel()], Some(Press::KeyCancel))
+            dialog(body, vec![cancel()], Press::KeyCancel, true)
         }
         More::Key => {
             let has = state
@@ -737,7 +741,7 @@ fn key_sheet<'s>(state: &'s State, view: &View<'s>, s: &'static Strings) -> Dial
                 Block::Heading(Shown::plain(s.vault_key_file_warning)),
                 Block::Rows(rows),
             ];
-            dialog(body, vec![cancel()], Some(Press::KeyCancel))
+            dialog(body, vec![cancel()], Press::KeyCancel, true)
         }
         More::Hold => {
             let names = state
@@ -751,7 +755,7 @@ fn key_sheet<'s>(state: &'s State, view: &View<'s>, s: &'static Strings) -> Dial
                 KEY_HOLD,
                 gate(state, view, Press::KeyHold),
             );
-            dialog(body, vec![cancel()], Some(Press::KeyCancel))
+            dialog(body, vec![cancel()], Press::KeyCancel, true)
         }
         More::Pick => {
             let rows: Vec<RowModel<'s, Press>> = view
@@ -773,7 +777,7 @@ fn key_sheet<'s>(state: &'s State, view: &View<'s>, s: &'static Strings) -> Dial
                 Block::Headline(Shown::plain(s.vault_choose_a_file)),
                 Block::Rows(rows),
             ];
-            dialog(body, vec![cancel()], Some(Press::KeyCancel))
+            dialog(body, vec![cancel()], Press::KeyCancel, true)
         }
     }
 }

@@ -267,6 +267,45 @@ impl Psbt {
         &self.inner
     }
 
+    /// The kind of network the PSBT is on, when it says: its global xpubs, or the coin type of a
+    /// BIP-44, 49, 84, 86 or 48 key path (`main`'s `psbt_network`).
+    pub fn network_kind(&self) -> Option<bitcoin::NetworkKind> {
+        use bitcoin::bip32::ChildNumber;
+        if let Some(x) = self.inner.xpub.keys().next() {
+            return Some(x.network);
+        }
+        let inputs = self.inner.inputs.iter().flat_map(|i| {
+            i.bip32_derivation
+                .values()
+                .map(|(_, p)| p)
+                .chain(i.tap_key_origins.values().map(|(_, (_, p))| p))
+        });
+        let outputs = self.inner.outputs.iter().flat_map(|o| {
+            o.bip32_derivation
+                .values()
+                .map(|(_, p)| p)
+                .chain(o.tap_key_origins.values().map(|(_, (_, p))| p))
+        });
+        for path in inputs.chain(outputs) {
+            let v: Vec<ChildNumber> = path.into_iter().copied().collect();
+            if let [
+                ChildNumber::Hardened {
+                    index: 44 | 49 | 84 | 86 | 48,
+                },
+                ChildNumber::Hardened { index: c },
+                ..,
+            ] = v[..]
+            {
+                return Some(if c == 0 {
+                    bitcoin::NetworkKind::Main
+                } else {
+                    bitcoin::NetworkKind::Test
+                });
+            }
+        }
+        None
+    }
+
     /// Mutable access to the underlying `bitcoin::Psbt`.
     pub fn inner_mut(&mut self) -> &mut bitcoin::Psbt {
         &mut self.inner

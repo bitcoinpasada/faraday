@@ -52,6 +52,22 @@ impl SizeClass {
     }
 }
 
+/// The density a display is laid out at, in dpi: its own, or the whole
+/// dpi that lays its shorter side out at [`WINDOW_MIN_SIDE`] dp where its
+/// own would make that side narrower (F342). A lookup.
+pub fn laid_dpi(width: u16, height: u16, dpi: u16) -> u16 {
+    let dpi = dpi.max(1);
+    let short = f32::from(width.min(height));
+    // The whole dpi at or above the one that makes the shorter side `WINDOW_MIN_SIDE` dp.
+    let floor = short * 160.0 / WINDOW_MIN_SIDE;
+    let whole = floor as u16 + u16::from(floor > f32::from(floor as u16));
+    if short > 0.0 && dpi > whole {
+        whole.max(1)
+    } else {
+        dpi
+    }
+}
+
 /// A window's class by its width, as Material 3 names them
 /// (`docs/LAYOUT.md` §2): each lays the screen out again at its own
 /// width. Ordered, so `class >= WindowClass::Expanded` reads as "840 dp
@@ -83,10 +99,11 @@ pub struct Window {
 
 impl Window {
     /// The window a display is, at its own density (160 dpi is 1 dp a
-    /// pixel), with text `text_factor` times its standard size: a larger
-    /// text makes the window count as smaller. A lookup.
-    pub fn of_px(width: u16, height: u16, dpi: u16, text_factor: f32) -> Window {
-        let density = f32::from(dpi.max(1)) / 160.0 * text_factor.max(1.0);
+    /// pixel) times `by`: the person's Display scale times the text
+    /// size's factor, so a larger scale or a larger text makes the window
+    /// count as smaller (`docs/TEXT-SIZE.md` §4). A lookup.
+    pub fn of_px(width: u16, height: u16, dpi: u16, by: f32) -> Window {
+        let density = f32::from(laid_dpi(width, height, dpi)) / 160.0 * by.max(0.1);
         Window {
             width: f32::from(width) / density,
             height: f32::from(height) / density,
@@ -487,6 +504,9 @@ pub const VIEWFINDER_BAND_PAD: f32 = GAP;
 /// picture: dark enough that white words read over a white QR, light
 /// enough that the picture shows through.
 pub const VIEWFINDER_BAND_ALPHA: u8 = 180;
+/// The camera's picture's height for its width in the scan sheet, as a
+/// share (4:3, the preview's own).
+pub const VIEWFINDER_RATIO: f32 = 0.75;
 
 // ---------------------------------------------------------------------
 // Chips and badges
@@ -690,6 +710,11 @@ pub const SIDE_PANEL_TOP: f32 = GRID * 6.0;
 pub const CHOICES_INSET: f32 = 26.0;
 /// A flow's Your choices pane: a row of its choices, label and answer.
 pub const CHOICES_ROW: f32 = 48.0;
+/// A flow's Your choices pane: the rows the room above a pinned foot holds at least; under it the
+/// foot stands in the scroll.
+pub const CHOICES_FOOT_ROWS: f32 = 3.0;
+/// A flow's Your choices pane: the hairline over a pinned foot.
+pub const CHOICES_HAIRLINE: f32 = 1.0;
 
 /// The mode pill's height (`docs/MODES.md` §3).
 pub const MODE_PILL_HEIGHT: f32 = 28.0;
@@ -882,6 +907,13 @@ pub const WINDOW_EXTRA_LARGE: f32 = 1600.0;
 
 /// A window less tall than this is short (the Pi panel).
 pub const WINDOW_SHORT: f32 = 480.0;
+
+/// The shortest side a display is laid out at, before its Display scale:
+/// a display whose shorter side is fewer dp than this at its own density
+/// is laid out at a lower one, so that side is this many dp to a whole
+/// dpi (F342). Material 3's narrowest phone; the Pi's 480 × 640 panel is
+/// 359 × 479 dp by it, at 214 dpi.
+pub const WINDOW_MIN_SIDE: f32 = 360.0;
 
 /// A window less tall than this is low (a 7-inch panel).
 pub const WINDOW_LOW: f32 = 600.0;
@@ -1213,12 +1245,19 @@ pub const MENU_TAG_GAP: f32 = 6.0;
 /// The widest a menu page is: three tiles at `CATALOG_TILE_MIN` and the two
 /// gaps between them (`docs/MENU-PAGE.md` §2).
 pub const MENU_PAGE_W: f32 = 3.0 * CATALOG_TILE_MIN + 2.0 * MENU_GAP;
-/// The widest the tile of Tools or Check is where it stands beside This
-/// session's pane: the room a 1920 dp window leaves beside the navigation
-/// (1680 dp) less the page margins, the pane and the gap. A wider window
-/// keeps this width and centres the pair, so the groups do not spread
-/// further than the eye follows (`docs/WORKSPACE.md` §4).
+/// The widest the tile of Tools or Check is in the Fill the window look (F341,
+/// not yet drawn), the pane at the left of the set: the room a 1920 dp window
+/// leaves beside the navigation (1680 dp) less the page margins, the pane and
+/// the gap. A wider window keeps this width and centres the pair, so the
+/// groups do not spread further than the eye follows (`docs/WORKSPACE.md` §4).
 pub const MENU_TILE_WIDE_MAX: f32 = 1680.0 - 2.0 * MARGIN_WIDE - LIST_PANE - SPACER;
+/// The widest the tile of Tools or Check is beside This session's pane in the
+/// Centred and Full height looks (F341): the pane at a flow pair's place in the
+/// room a 1920 dp window leaves beside the navigation (1680 dp, the pair of a
+/// `LIST_PANE`, a `SPACER` and a `COLUMN_MAX` card centred in it), the tile from
+/// the pane's gap to the right page margin: 984 dp, two columns of sections. A
+/// wider window keeps this width (`docs/MENU-PAGE.md`, the tile).
+pub const MENU_TILE_MAX: f32 = 1680.0 / 2.0 - MARGIN_WIDE + (COLUMN_MAX - LIST_PANE - SPACER) / 2.0;
 /// A menu page's area: `MENU_PAGE_W` between two `PAGE_INSET`s.
 pub const READING_MENU_W: f32 = MENU_PAGE_W + 2.0 * PAGE_INSET;
 /// The narrowest a derivation path's field is drawn on a wide window
@@ -2063,7 +2102,9 @@ pub const TOAST_H: f32 = 48.0;
 /// The wide window's keyboard button: a circle this wide, its top this far down the top row, its
 /// keyboard glyph this size.
 pub const KEYBOARD_BUTTON: f32 = 28.0;
+/// The keyboard button's top, down the top row.
 pub const KEYBOARD_BUTTON_Y: f32 = 12.0;
+/// The keyboard button's glyph size.
 pub const KEYBOARD_BUTTON_GLYPH: f32 = 13.0;
 /// How far its tooltip's target reaches past the circle.
 pub const KEYBOARD_BUTTON_TIP: f32 = 6.0;

@@ -6,22 +6,34 @@ use faraday_kernel::{AtLock, Gate, Public, ScanFor, plain_at_lock};
 /// A child that can ask for a reveal or a scan.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Asker {
+    /// The Wallets feature.
     Wallets,
+    /// The Create feature.
     Create,
+    /// The Restore feature.
     Restore,
+    /// The seeds feature.
     Seeds,
+    /// The core import feature.
     CoreImport,
-    Addresses,
+    /// The Check an address flow, which asks for a scan.
+    Check,
+    /// The silent payments feature.
     Silent,
+    /// The backup feature.
     Backup,
+    /// The backup flow, which asks for a reveal of what it backs up.
     BackupFlow,
+    /// The spend backup feature.
     SpendBackup,
 }
 
 /// A child's ask, on its way up with the child that made it.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Ask {
+    /// Ask for the device check that gates a reveal, for this child.
     Reveal(Asker, Gate),
+    /// Ask the camera for a scan for this child.
     Scan(Asker, ScanFor),
 }
 

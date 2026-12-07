@@ -22,7 +22,7 @@ use crate::form::{Card, CreateForm, Focus, KeyChoice, Step, card};
 use crate::msg::Stage;
 use crate::name::{free_vault_name, label_of, vault_stem};
 use crate::problem::Problem;
-use crate::state::{Making, stick};
+use crate::state::Making;
 use crate::{MAKE, Msg, Out, Press, State, VaultList};
 
 /// Why a message is refused before `update` sees it.
@@ -95,7 +95,7 @@ impl Feature for VaultList {
 }
 
 fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let may_load = !stick(&cx.view);
+    let may_load = !cx.view.facts.stick_in();
     match press {
         Press::Leave => {
             if !state.busy() {
@@ -380,7 +380,9 @@ fn checked(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> Effects<Msg, O
     // `main` reads the chosen key file where `create_refusal` stands on it: after the passphrases,
     // before the memory.
     let file = state.create.form.as_ref().and_then(|form| match &form.key {
-        KeyChoice::File(file, _) if before_key(form, stick(&cx.view)).is_none() => Some(*file),
+        KeyChoice::File(file, _) if before_key(form, cx.view.facts.stick_in()).is_none() => {
+            Some(*file)
+        }
         _ => None,
     });
     if let Some(file) = file {
@@ -447,7 +449,7 @@ pub(crate) fn begin_make(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> 
         return None;
     }
     let form = state.create.form.as_mut()?;
-    if let Some((open, problem)) = create_refusal(form, stick(&cx.view), free) {
+    if let Some((open, problem)) = create_refusal(form, cx.view.facts.stick_in(), free) {
         form.open = open.or(form.open);
         form.error = Some(problem);
         return None;
@@ -603,7 +605,7 @@ fn made(
         return Effects::none();
     };
     // A stick put in while the vault was made: the press's own refusal.
-    if stick(&cx.view) {
+    if cx.view.facts.stick_in() {
         form.error = Some(Problem::RemoveFirst);
         return Effects::none();
     }

@@ -2,21 +2,30 @@
 //! card's title, labels, options' names and values' words, taken from the same strings the card
 //! draws. A label or option added to a card is added to its list here.
 
+use faraday_kernel::Public;
 use faraday_strings::Strings;
 
 /// Settings' cards, in the order the page draws them.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Part {
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// Mode.
     Mode,
+    /// Appearance.
     Appearance,
+    /// Lock and power.
     Session,
+    /// Time.
     Time,
+    /// Display.
     Display,
+    /// What is remembered.
     Remembered,
+    /// About.
     About,
 }
 
-pub(crate) const PARTS: [Part; 7] = [
+/// Settings' cards, in the order the page draws them and its list names them.
+pub const PARTS: [Part; 7] = [
     Part::Mode,
     Part::Appearance,
     Part::Session,

@@ -6,7 +6,7 @@ use faraday_kernel::{
     AtLock, Carried, Ctx, Ending, Feature, FlowMsg, Gate, Notice, Route, ScanFor,
 };
 use faraday_key_making::{Press as Making, Way};
-use faraday_keygen::{Own, Press as KeyPress, STARTS, Step};
+use faraday_keygen::{Own, Press as KeyPress, Start, Step};
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
@@ -43,7 +43,9 @@ fn a_message_reaches_new_key_and_a_lock_wipes_it() {
     let own = |own| Msg::KeyGen(FlowMsg::Own(own));
     let _ = Keys::update(
         &mut state,
-        own(Own::Press(KeyPress::Start(STARTS[0].index()))),
+        own(Own::Press(KeyPress::Start(
+            Start::Make(Form::Words).index(),
+        ))),
         &cx,
     );
     assert_eq!(state.keygen.inner().at_step(), Step::Length);
@@ -121,7 +123,7 @@ fn a_message_reaches_the_codex32_worksheet_and_a_lock_wipes_it() {
     assert!(!state.codex_shares.open());
     // The choice on New key's Start card, as the person presses it, and what it sends on.
     let mut waiting = vec![Msg::KeyGen(FlowMsg::Own(Own::Press(KeyPress::Start(
-        STARTS[1].index(),
+        Start::Make(Form::Codex32).index(),
     ))))];
     while let Some(msg) = waiting.pop() {
         waiting.extend(seen(Keys::update(&mut state, msg, &cx)).thens);
@@ -353,7 +355,9 @@ fn new_key_made(state: &mut State, cx: &Ctx<'_>) {
     let making = |p| own(Own::Press(KeyPress::Making(p)));
     let _ = settle(
         state,
-        own(Own::Press(KeyPress::Start(STARTS[0].index()))),
+        own(Own::Press(KeyPress::Start(
+            Start::Make(Form::Words).index(),
+        ))),
         cx,
     );
     let _ = settle(state, making(Making::Words(12)), cx);
@@ -525,10 +529,7 @@ fn convert_made(view: &TestView, state: &mut State) -> Gate {
         .expect("a key");
     let own = |p| Msg::Convert(FlowMsg::Own(faraday_convert::Own::Press(p)));
     let _ = settle(state, own(faraday_convert::Press::Key(fp)), &cx);
-    let words = faraday_convert::ROWS
-        .iter()
-        .position(|r| r.target() == Some(faraday_convert::Target::Words))
-        .expect("a row") as u8;
+    let words = faraday_convert::Target::Words.place();
     let _ = settle(state, own(faraday_convert::Press::To(words)), &cx);
     match settle(state, own(faraday_convert::Press::Show), &cx).as_slice() {
         [Out::Reveal(gate)] => *gate,
@@ -604,6 +605,54 @@ fn opening_convert_on_a_key_stands_on_to_with_the_key_chosen() {
     let outs = settle(&mut state, Msg::OpenConvert(fp), &cx);
     assert!(matches!(outs.as_slice(), [Out::Open(Page::Convert)]));
     assert!(faraday_kernel::StepFlow::at(state.convert.inner()) == faraday_convert::Step::To);
+}
+
+/// Invariant: Convert's Add a key opens the keys area's Add a key page.
+/// Regression: The keys area drops Convert's ask for Add a key, so its drawn button does nothing.
+/// Owner: app
+#[test]
+fn convert_s_add_a_key_opens_add_a_key() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let add = faraday_convert::Press::Ways(faraday_ways_in::Press::AddAKey);
+    let outs = settle(
+        &mut state,
+        Msg::Convert(FlowMsg::Own(faraday_convert::Own::Press(add))),
+        &cx,
+    );
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Entry)]));
+}
+
+/// Invariant: A key's details open Child seeds and passwords, Convert a seed and Vanity address with that key picked, each on its own page, and a tool the area does not hold opens nothing.
+/// Regression: An offer of a key's details opens its tool on the key card with no key picked, or opens the wrong page.
+/// Owner: app
+#[test]
+fn a_keys_details_open_its_tools_with_the_key_picked() {
+    use faraday_kernel::Tool;
+    let view = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "Test key",
+        words: CONVERT_WORDS,
+    });
+    let cx = view.ctx();
+    let fp = cx
+        .view
+        .session
+        .keys()
+        .first()
+        .map(|k| k.fingerprint)
+        .expect("a key");
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let outs = settle(&mut state, Msg::OpenOn(Tool::Bip85, fp.0), &cx);
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Bip85)]));
+    assert_eq!(state.bip85.inner().key(), Some(fp.0));
+    let outs = settle(&mut state, Msg::OpenOn(Tool::Convert, fp.0), &cx);
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Convert)]));
+    assert!(faraday_kernel::StepFlow::at(state.convert.inner()) == faraday_convert::Step::To);
+    let outs = settle(&mut state, Msg::OpenOn(Tool::Vanity, fp.0), &cx);
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Vanity)]));
+    assert!(state.vanity.inner().at_step() == faraday_vanity::Step::Dial);
+    assert!(settle(&mut state, Msg::OpenOn(Tool::Explore, fp.0), &cx).is_empty());
 }
 
 /// Invariant: A message for Child keys reaches it and changes what it holds, a value derived under the device check's answer is held, and a lock wipes it.

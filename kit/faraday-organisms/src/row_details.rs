@@ -14,8 +14,11 @@ use faraday_tokens::palette::Role;
 
 /// One thing the open item offers: its words, its icon where it has one and what a press does.
 pub struct OfferModel<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// The offer's icon, if any.
     pub icon: Option<Icon>,
+    /// What a press sends.
     pub press: A,
     /// The press opens a page or a flow: the row ends in a chevron.
     pub opens: bool,
@@ -25,7 +28,9 @@ pub struct OfferModel<'s, A> {
 
 /// What is known of the open item: its name, then a line under it.
 pub struct FactsModel<'s> {
+    /// The head line.
     pub head: Shown<'s>,
+    /// The line of text.
     pub line: Shown<'s>,
     /// The name is set in mono (a key's fingerprint).
     pub mono: bool,
@@ -33,12 +38,60 @@ pub struct FactsModel<'s> {
 
 /// The details of the open row.
 pub struct RowDetailsModel<'s, A> {
+    /// The heading over the offers.
     pub offers_heading: Shown<'s>,
+    /// The things the open item offers.
     pub offers: Vec<OfferModel<'s, A>>,
+    /// The heading over the facts.
     pub facts_heading: Shown<'s>,
+    /// What is known of the open item, if anything.
     pub facts: Option<FactsModel<'s>>,
     /// Keys the scroll of the card's content.
     pub scroll: Anchor,
+}
+
+impl<'s, A> RowDetailsModel<'s, A> {
+    /// The details of an open row: its offers under their heading, then its facts under theirs,
+    /// scrolling under the details' one anchor.
+    pub fn new(
+        offers_heading: Shown<'s>,
+        offers: Vec<OfferModel<'s, A>>,
+        facts_heading: Shown<'s>,
+        facts: Option<FactsModel<'s>>,
+    ) -> Self {
+        Self {
+            offers_heading,
+            offers,
+            facts_heading,
+            facts,
+            scroll: Anchor {
+                scope: "row-details",
+                n: 0,
+            },
+        }
+    }
+
+    /// The same details with each offer's press taken to `B`: the frame fills a page with the
+    /// details the session owner built, in the page's own press.
+    pub fn map<B>(self, lift: impl Fn(A) -> B) -> RowDetailsModel<'s, B> {
+        RowDetailsModel {
+            offers_heading: self.offers_heading,
+            offers: self
+                .offers
+                .into_iter()
+                .map(|o| OfferModel {
+                    label: o.label,
+                    icon: o.icon,
+                    press: lift(o.press),
+                    opens: o.opens,
+                    danger: o.danger,
+                })
+                .collect(),
+            facts_heading: self.facts_heading,
+            facts: self.facts,
+            scroll: self.scroll,
+        }
+    }
 }
 
 fn section_label<A: Pressed>(ui: &mut Ui<'_, A>, x: f32, y: f32, label: &Shown<'_>) {

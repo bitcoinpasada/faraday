@@ -182,6 +182,10 @@ fn self_test_passed(cx: &Ctx<'_>) -> bool {
 }
 
 /// One change given to the session, answered once on every path (A22).
+#[expect(
+    clippy::cognitive_complexity,
+    reason = "one match over every change a session is given, each arm one short answer"
+)]
 fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let AnyChange::Session(change) = change else {
         // Another owner's change is not this owner's to answer.
@@ -504,7 +508,12 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 state,
                 &cx.view.mode,
                 cx.view.started,
-                !cx.view.facts.holds.asks_first.is_empty(),
+                cx.view
+                    .facts
+                    .holds
+                    .asks_first
+                    .merge(cx.view.facts.lost_by_move)
+                    .beyond(&follow.1),
                 follow.0,
             );
             let mode = match followed {

@@ -1,14 +1,17 @@
 use faraday_bip::keys::{Fingerprint, ScriptType};
+use faraday_forms::Form;
 use faraday_kernel::{Line, Public, Refused, Show, StepFlow, View, Worded};
-use faraday_organisms::content::{Block, Content};
+
+use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
-    ButtonModel, FieldModel, Layout, Offered, Pill, Places, QrModel, RowModel, Shown, Style, Tone,
-    WordCell, WordGridModel,
+    ButtonModel, FieldModel, Layout, Look, Offered, Pill, Places, QrModel, RowModel, Shown, Style,
+    Tone, WordCell, WordGridModel,
 };
 use faraday_pass_field as pass;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
 use faraday_strings::Strings;
 use faraday_text::Text;
+use faraday_ways_in::Way;
 
 use crate::account::{ACCOUNTS, coin};
 use crate::flow::{Flow, Problem, Step, step};
@@ -191,10 +194,23 @@ fn seed_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Block
     if f.typing {
         return typing_blocks(f, view, s);
     }
-    vec![Block::Buttons(vec![
-        button(f, view, s.forms_bip_39_words, Style::Tonal, Press::Type),
-        button(f, view, s.seed_check_scan, Style::Tonal, Press::Scan),
-    ])]
+    // The ways in of My seed makes my wallet: the words and the scan of a SeedQR. Its other forms
+    // and the loaded keys are not built here: no way is drawn that cannot be finished.
+    let opening = if f.for_check {
+        faraday_ways_in::Opening::SeedAgainst
+    } else {
+        faraday_ways_in::Opening::SeedMakesWallet
+    };
+    vec![Block::Part(Organism::WaysIn(faraday_present::ways_model(
+        &faraday_present::Ways {
+            opening,
+            to: |p| FlowPress::Own(Press::Ways(p)),
+            drawn: |w| matches!(w, Way::Scan | Way::Form(Form::Words)),
+            chosen: None,
+            open: false,
+            look: Look::Tonal,
+        },
+    )))]
 }
 
 /// The word grid as the Seed card draws it: the count chips, the words taken in their places, the
@@ -386,12 +402,12 @@ fn passphrase_card<'s>(
     let typing = view.facts.may_load_keys();
     let keys = || faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(Field::Pass, t)));
     let mut blocks = vec![Block::Pass(pass_model_keyed(
-        f.pass.read(pass::Which::First, typing, view.mode.practice),
+        f.pass.read(pass::Which::First, typing, view),
         |p| FlowPress::Own(Press::Pass(p)),
         keys(),
     ))];
     blocks.push(Block::Pass(pass_model_keyed(
-        f.pass.read(pass::Which::Again, typing, view.mode.practice),
+        f.pass.read(pass::Which::Again, typing, view),
         |p| FlowPress::Own(Press::Pass(p)),
         keys(),
     )));
@@ -572,6 +588,11 @@ impl ShowFlow for Flow {
         Line::Fixed(card_title(step.number(), show.strings()))
     }
 
+    /// Check a multisig setup's page title, which its container's heading carries.
+    fn page_title(&self, show: &Show<'_>) -> Option<&'static str> {
+        self.for_check.then_some(show.strings().mscheck_title)
+    }
+
     fn choice(&self, a: &crate::Answer, show: &Show<'_>) -> ChoiceLine {
         let k = match a {
             crate::Answer::Words => step::SEED,
@@ -579,7 +600,7 @@ impl ShowFlow for Flow {
             crate::Answer::Account => step::ACCOUNT,
             crate::Answer::Made => step::RESULT,
         };
-        ChoiceLine(Line::Filled(summary(self, k, show.strings())))
+        ChoiceLine::plain(Line::Filled(summary(self, k, show.strings())))
     }
 
     /// The open card, then the line of what the last press refused.
@@ -596,7 +617,7 @@ impl ShowFlow for Flow {
             _ => result_card(f, view, s),
         };
         if let Some(p) = &self.problem {
-            blocks.push(Block::Heading(Shown::made(problem_text(p, s))));
+            blocks.push(Block::Refused(Shown::made(problem_text(p, s))));
         }
         Content(blocks)
     }

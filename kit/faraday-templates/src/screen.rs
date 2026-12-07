@@ -12,31 +12,43 @@ pub use selftest::{SelftestFailed, draw_selftest_failed};
 
 use faraday_atoms::button::ButtonModel;
 use faraday_atoms::hits::Shape;
-use faraday_atoms::{Anchor, Icon, Pressed, Shown, Ui};
+pub use faraday_atoms::ui::Refusal;
+use faraday_atoms::{Anchor, FlowWay, Icon, Pressed, Shown, Ui};
 use faraday_atoms::{Offered, Style};
 use faraday_molecules::buttons::ButtonsModel;
 use faraday_molecules::status::{self, BusyModel};
 use faraday_organisms::keyboard::{self, KeyboardModel};
 use faraday_organisms::menu::{self, MenuLine, MenuModel};
 use faraday_organisms::nav::{
-    self, NavModel, RailModel, SearchBarModel, SidebarModel, TopBarModel, WaysModel,
+    self, BackLink, BarTool, NavModel, RailModel, SearchBarModel, SidebarModel, TopBarModel,
+    WaysModel,
 };
 use faraday_organisms::snackbar::{self, SnackbarModel};
 use faraday_organisms::tooltip::{self, TipModel};
 use faraday_tokens::dims::{
-    APP_BAR_H, GAP_SMALL, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH, KEYBOARD_BUTTON_TIP,
+    APP_BAR_H, GAP, GAP_SMALL, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH, KEYBOARD_BUTTON_TIP,
     KEYBOARD_BUTTON_Y, MARGIN_COMPACT, MENU_GAP, NAV_BAR_H, RAIL_W, SEARCH_BAR_H, SEARCH_FIELD_MAX,
 };
 use faraday_tokens::palette::{Role, on_selected, selected_or};
 use faraday_tokens::type_roles::TITLE_L;
 
 /// Whether a display's window is one the navigation bar stands in: compact and not short
-/// (`docs/LAYOUT.md` §2 on `main`; 06 §4.5).
+/// (`docs/LAYOUT.md` §2 on `main`; 06 §4.5). `by` is the Display scale times the text size's
+/// factor (`docs/TEXT-SIZE.md` §4).
 #[must_use]
-pub fn bar_window(width: u16, height: u16, dpi: u16) -> bool {
+pub fn bar_window(width: u16, height: u16, dpi: u16, by: f32) -> bool {
     use faraday_tokens::dims::{Window, WindowClass};
-    let window = Window::of_px(width, height, dpi, 1.0);
+    let window = Window::of_px(width, height, dpi, by);
     window.class() == WindowClass::Compact && !window.short()
+}
+
+/// Whether a display's window is compact (under `WINDOW_MEDIUM` dp wide): the test `Ui::size_class`
+/// makes of the canvas, for a page's owner that has to know it before the frame is drawn. `by` is
+/// as for [`bar_window`].
+#[must_use]
+pub fn compact_window(width: u16, height: u16, dpi: u16, by: f32) -> bool {
+    use faraday_tokens::dims::{Window, WindowClass};
+    Window::of_px(width, height, dpi, by).class() == WindowClass::Compact
 }
 
 /// The open ⋮ menu's anchor: first of the sheets (04 K18), under every entry of `over`.
@@ -54,7 +66,9 @@ const MENU_SCROLL: Anchor = Anchor {
 /// The search the top app bar holds on the wide layout, with Home's first actions beside it. The
 /// small panel's page draws its own (the menu-page template's).
 pub struct BarSearch<'s, A> {
+    /// The search bar model held in the top app bar.
     pub field: SearchBarModel<'s, A>,
+    /// The ways in shown beside the search, if any.
     pub ways: Option<WaysModel<'s, A>>,
 }
 
@@ -74,10 +88,11 @@ pub enum Nav {
     Sidebar,
 }
 
-/// The navigation of a display of `width` x `height` pixels at `dpi`, text at its standard size.
-pub fn nav_of(width: u16, height: u16, dpi: u16) -> Nav {
+/// The navigation of a display of `width` x `height` pixels at `dpi`, times `by`: the Display
+/// scale times the text size's factor (`docs/TEXT-SIZE.md` §4).
+pub fn nav_of(width: u16, height: u16, dpi: u16, by: f32) -> Nav {
     use faraday_tokens::dims::{Window, WindowClass};
-    let window = Window::of_px(width, height, dpi, 1.0);
+    let window = Window::of_px(width, height, dpi, by);
     let class = window.class();
     if class == WindowClass::Compact && window.short() {
         Nav::Menu
@@ -103,12 +118,20 @@ pub enum Side<'s, R> {
 /// The on-screen keyboard: on the small panel it takes the foot and the page stands above it,
 /// while a typed field is focused (04 §12.6.7, K20); its typing keys are the focused field's
 /// route and no page builds a press for them. On the wide window it stands over the page's foot,
-/// which keeps its height and is drawn `lift` units up to keep the focused field in view.
+/// which keeps its height and is drawn `lift` units up to keep the focused field in view; it
+/// rises there only while `up`, the product's state of the bar's keyboard button (K20).
 pub struct Keyboard<'s, R> {
+    /// The keyboard's keys and layout.
     pub model: KeyboardModel<'s, R>,
+    /// How many units up the page's foot is drawn to keep the focused field in view.
     pub lift: f32,
     /// Up whether or not a typed field is focused (a keyboard of a page that is only a keypad).
     pub always: bool,
+    /// Up on the wide layout, where the bar's keyboard button brought it up.
+    pub up: bool,
+    /// The wide window's keyboard button, its press and tip: the template adds it to the top
+    /// app bar's tools while typing goes somewhere (K20). The small panel never has it.
+    pub button: Option<(R, Shown<'s>)>,
 }
 
 impl<'s, R> Keyboard<'s, R> {
@@ -132,6 +155,8 @@ impl<'s, R> Keyboard<'s, R> {
             },
             lift: 0.0,
             always: false,
+            up: false,
+            button: None,
         }
     }
 }
@@ -139,24 +164,33 @@ impl<'s, R> Keyboard<'s, R> {
 /// A note that stays until it is closed (what was plugged in at start, the keyboards waiting):
 /// its words and the press of its ×.
 pub struct Notice<'s, R> {
+    /// The words of the note.
     pub text: Shown<'s>,
+    /// What a press to close sends.
     pub close: R,
 }
 
 /// The wide window's keyboard button, in the top row with its right edge at `right`: it brings
 /// the docked keyboard up and puts it away. `shown` is whether the keyboard is up.
 pub struct KeyboardButton<'s, R> {
+    /// Whether shown.
     pub shown: bool,
+    /// What a press sends.
     pub press: R,
+    /// The tip shown with it, if any.
     pub tip: Shown<'s>,
+    /// The x of the button's right edge.
     pub right: f32,
 }
 
 /// The screen template's model: the navigation, the top app bar with its pills, the busy line.
 /// The template chooses the bar or, on the wide layout, none, by the room (04 V10).
 pub struct FrameModel<'s, R> {
+    /// The navigation: rail or sidebar.
     pub nav: NavModel<'s, R>,
+    /// The top app bar and its pills.
     pub top: TopBarModel<'s, R>,
+    /// The busy, if any.
     pub busy: Option<BusyModel<'s>>,
     /// The search in the top app bar, wide layout only.
     pub search: Option<BarSearch<'s, R>>,
@@ -200,6 +234,8 @@ impl<'s, R> FrameModel<'s, R> {
                 power: None,
                 tools: Vec::new(),
                 more: None,
+                cancel: None,
+                leave: None,
             },
             busy: None,
             search: None,
@@ -214,6 +250,87 @@ impl<'s, R> FrameModel<'s, R> {
     }
 }
 
+/// The wide window's keyboard button as a bar tool (04 K20): only on the wide layout, and only
+/// while typing goes somewhere (or the keyboard is a keypad's, `always`), lit while the keyboard
+/// is up. It must stay on the bar: folded into the ⋮, its row would go a frame after the menu
+/// opens (the menu clears the page's fields, so typing goes nowhere). No product's wide bar has
+/// a ⋮ today.
+fn keyboard_tool<'t, R: Pressed>(
+    keyboard: Option<&Keyboard<'t, R>>,
+    placed: usize,
+    ui: &Ui<'_, R>,
+) -> Option<BarTool<'t, R>> {
+    let k = keyboard?;
+    let (press, tip) = k.button.as_ref()?;
+    if ui.compact || !(k.always || ui.typing().is_some()) {
+        return None;
+    }
+    Some(BarTool {
+        icon: Icon::Keyboard.into(),
+        tip: tip.clone(),
+        row: tip.clone(),
+        press: press.clone(),
+        lit: k.up,
+        goes: u8::try_from(placed).unwrap_or(u8::MAX),
+    })
+}
+
+/// The bar over a step flow (`docs/DESIGN.md` §4.1): its way back is the flow's Back, named after
+/// the step before (on the first step, after the page the bar names, which Back leaves the flow
+/// for); Cancel stands at its right end while the flow can be left, or on the compact layouts is
+/// the ⋮'s first row, so the bar has one way out. Where the flow does not take Back, the page's
+/// own way back stays.
+fn flow_bar<'t, R: Pressed>(
+    top: &TopBarModel<'t, R>,
+    way: &'t FlowWay<R>,
+    compact: bool,
+) -> TopBarModel<'t, R> {
+    let mut bar = top.clone();
+    if let Some(press) = &way.back {
+        bar.back = match (&way.before, &top.back) {
+            (Some((name, phrase)), _) => Some(BackLink {
+                name: name.clone(),
+                phrase: phrase.clone(),
+                tip: phrase.clone(),
+                press: press.clone(),
+            }),
+            // The first step: named after where it leaves to, else the page's own way back.
+            (None, own) => top.leave.as_ref().or(own.as_ref()).map(|to| BackLink {
+                press: press.clone(),
+                ..to.clone()
+            }),
+        };
+    }
+    if let Some((label, press)) = &way.cancel {
+        match bar.more.as_mut().filter(|_| compact) {
+            Some(more) => more.first.insert(
+                0,
+                MenuLine::Item(label.clone(), Offered::Yes(press.clone()), false),
+            ),
+            None => bar.cancel = Some((label.clone(), press.clone())),
+        }
+    }
+    // Your choices, where no pane holds it: a tool of the bar before the others, its tooltip
+    // and its menu row the same words.
+    if let Some((tip, press)) = &way.choices {
+        bar.tools.insert(
+            0,
+            BarTool {
+                icon: Icon::List.into(),
+                tip: tip.clone(),
+                row: tip.clone(),
+                press: press.clone(),
+                lit: false,
+                goes: 0,
+            },
+        );
+        for tool in bar.tools.iter_mut().skip(1) {
+            tool.goes = tool.goes.saturating_add(1);
+        }
+    }
+    bar
+}
+
 /// The room the page has, `(width, height)` in units, read inside the body closure of [`draw`]:
 /// the area between the top app bar and what stands at the foot.
 pub fn page_room<A: Pressed>(ui: &Ui<'_, A>) -> (f32, f32) {
@@ -224,6 +341,10 @@ pub fn page_room<A: Pressed>(ui: &Ui<'_, A>) -> (f32, f32) {
 /// Draws the frame: the page's anchor, the page under the sheets, the sheets over it (each with
 /// its anchor, the lowest first), the keyboard, the note on show and the tooltip. A sheet's
 /// presses are the only ones taken: what is under it is frosted and its hits are cleared.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the frame's parts are the screen template's model, each in its own argument (04 §4)"
+)]
 pub fn draw<'s, R: Pressed, O>(
     page: Anchor,
     frame: &FrameModel<'s, R>,
@@ -232,9 +353,13 @@ pub fn draw<'s, R: Pressed, O>(
     over: &[(Anchor, O)],
     draw_over: impl Fn(&O, &mut Ui<'_, R>),
     note: Option<&SnackbarModel<'s>>,
+    refused: Option<Refusal>,
 ) {
     let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
     ui.set_page(page);
+    // The last refused press's reason, for the template of the layer pressed to take and draw
+    // at its foot: a step's card, a sheet's, else the page area's below (04 §12.6.2, V26).
+    ui.set_refusal(refused);
     ui.clear(Role::Surface);
 
     // The strip of pills across the top; everything else stands below it.
@@ -251,18 +376,23 @@ pub fn draw<'s, R: Pressed, O>(
         Side::Sidebar(s) => s.w,
     };
     let area_w = w - side_w;
-    // The keyboard rises on the small panel while a typed field is focused (K20), of the kind
+    // The keyboard rises on the small panel while a typed field is focused, and on the wide
+    // window while the bar's keyboard button has it up (K20), of the kind
     // that field takes: the runtime lends what the last frame's focused field took, so the page
     // is given what that keyboard leaves before it is drawn.
-    let osk = frame
-        .keyboard
-        .as_ref()
-        .filter(|k| k.always || (ui.compact && ui.typing().is_some()));
+    let osk = frame.keyboard.as_ref().filter(|k| {
+        k.always
+            || (ui.compact && ui.typing().is_some())
+            || (!ui.compact && k.up && ui.typing().is_some())
+    });
     let kb_kind = osk.map(|k| keyboard::kind_for(k.model.kind, ui.typing()));
     let kb_h = kb_kind.map_or(0.0, |kind| keyboard::height(kind, ui.compact));
     // The small panel's keyboard takes the foot, so the page stands above it; the wide one
     // stands over the page.
     let kb_foot = if ui.compact { kb_h } else { 0.0 };
+    if osk.is_some() && !ui.compact {
+        ui.keyboard_stands_at(h - kb_h);
+    }
 
     // What stands at the foot, under the page: the navigation bar on the small panel (not while
     // the keyboard takes the foot), then the busy line.
@@ -289,6 +419,41 @@ pub fn draw<'s, R: Pressed, O>(
     ui.anchor(page);
     body(ui);
     ui.c.pop_clip();
+    // A step flow drawn hands its Back and Cancel to the bar, and the mouse's forward button to
+    // the step Back left (`docs/FLOW-CONTAINER.md` §2).
+    let way = ui.take_flow_way();
+    if let Some(again) = way.as_ref().and_then(|w| w.again.clone()) {
+        ui.forward(again);
+    }
+    let flow_top = way
+        .as_ref()
+        .map(|way| flow_bar(&frame.top, way, ui.compact));
+    let bar = flow_top.as_ref().unwrap_or(&frame.top);
+    // The wide window's keyboard button joins the bar's tools where typing goes somewhere (K20).
+    let with_button;
+    let bar = match keyboard_tool(frame.keyboard.as_ref(), bar.tools.len(), ui) {
+        Some(tool) => {
+            let mut b = bar.clone();
+            b.tools.push(tool);
+            with_button = b;
+            &with_button
+        }
+        None => bar,
+    };
+    // A refused press on a page with no foot of its own (not a step flow, which took it or, on
+    // another step, dropped it): its reason stands pinned at the foot of the page area, over the
+    // page on its surface, which takes the presses of the controls it covers.
+    ui.refusal_shows(0, page);
+    if let Some(line) = ui.take_refusal(0) {
+        ui.oy = oy + strip;
+        let lw = area_w - 2.0 * MARGIN_COMPACT;
+        let lh = status::refused_height(&line, ui, lw);
+        let y = top + page_h - lh - GAP;
+        ui.fill(0.0, y - GAP, area_w, lh + 2.0 * GAP, 0.0, Role::Surface);
+        let band = ui.rect(0.0, y - GAP, area_w, lh + 2.0 * GAP);
+        ui.cover_presses(band);
+        status::draw_refused(&line, ui, (MARGIN_COMPACT, y, lw));
+    }
 
     if let Some(busy) = &frame.busy {
         let y = h - strip - kb_foot - bar_h - busy_h + MENU_GAP / 2.0;
@@ -315,13 +480,13 @@ pub fn draw<'s, R: Pressed, O>(
     ui.ox = ox + side_w;
     let taken = frame.pills.as_ref().map_or(0.0, |p| pills::bar_room(p, ui));
     if !held {
-        nav::draw_top_less(&frame.top, ui, area_w, taken);
+        nav::draw_top_less(bar, ui, area_w, taken);
     }
     if let (false, false, Some(search)) = (held, ui.compact, &frame.search) {
-        let back = if frame.top.back.is_some() { 48.0 } else { 0.0 };
-        let name = ui.measure_as(TITLE_L, frame.top.title.as_str());
-        let from = MARGIN_COMPACT + back + name + frame.top.pill_w + MENU_GAP;
-        let to = frame.top.right - taken - GAP_SMALL;
+        let back = if bar.back.is_some() { 48.0 } else { 0.0 };
+        let name = ui.measure_as(TITLE_L, bar.title.as_str());
+        let from = MARGIN_COMPACT + back + name + bar.pill_w + MENU_GAP;
+        let to = bar.right - taken - GAP_SMALL;
         nav::draw_group(
             &search.field,
             search.ways.as_ref(),
@@ -350,10 +515,10 @@ pub fn draw<'s, R: Pressed, O>(
 
     // The ⋮ menu, the lowest of the sheets: the rows before the tools that went in, those tools'
     // rows and the rows after them.
-    if let Some(more) = frame.top.more.as_ref().filter(|m| m.open) {
+    if let Some(more) = bar.more.as_ref().filter(|m| m.open) {
         let mut lines = more.first.clone();
-        for i in nav::went_in(&frame.top, ui) {
-            let tool = &frame.top.tools[i];
+        for i in nav::went_in(bar, ui) {
+            let tool = &bar.tools[i];
             lines.push(MenuLine::Item(
                 tool.row.clone(),
                 Offered::Yes(tool.press.clone()),
@@ -375,6 +540,7 @@ pub fn draw<'s, R: Pressed, O>(
                 icon: None,
             }]),
             beside: Some(more.close.clone()),
+            close: faraday_atoms::Close::Press(more.close.clone()),
             scroll: MENU_SCROLL,
         };
         ui.ox = ox;
@@ -383,6 +549,7 @@ pub fn draw<'s, R: Pressed, O>(
         ui.backdrop(MENU);
         ui.add_sheet(MENU);
         ui.layer += 1;
+        ui.refusal_shows(ui.layer, MENU);
         menu::draw_sheet(&model, ui, (w, h));
     }
     // The sheets, the lowest first: each frosts what is under it and takes the presses alone.
@@ -391,6 +558,7 @@ pub fn draw<'s, R: Pressed, O>(
         ui.backdrop(*id);
         ui.add_sheet(*id);
         ui.layer += 1;
+        ui.refusal_shows(ui.layer, *id);
         draw_over(sheet, ui);
     }
     // A sheet with a field of its own: the keyboard button stays within reach, over it.
@@ -484,8 +652,22 @@ fn keyboard_button<R: Pressed>(b: &KeyboardButton<'_, R>, ui: &mut Ui<'_, R>) {
 mod tests {
     use super::*;
     use faraday_atoms::Shown;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame};
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame, ink_text_at};
     use faraday_organisms::nav::Dest;
+
+    /// Invariant: The navigation reads the window at its text size and Display scale: a 1280 × 800 window at 160 dpi has the sidebar at Standard and the rail at Larger, a 1920 × 1080 one keeps the sidebar at Larger, Display scale 200 % on 1280 × 800 takes the rail, and the Pi's 480 × 640 panel at 286 dpi is the menu at every text size.
+    /// Regression: The window's class reads its pixels at a density of one, or leaves the text size out, so Larger text runs past a sidebar's room, or the Pi's panel takes a bar it has no room for.
+    /// Owner: kit
+    #[test]
+    fn the_navigation_steps_down_at_larger_text_and_a_larger_scale() {
+        assert!(matches!(nav_of(1280, 800, 160, 1.0), Nav::Sidebar));
+        assert!(matches!(nav_of(1280, 800, 160, 1.4), Nav::Rail));
+        assert!(matches!(nav_of(1920, 1080, 160, 1.4), Nav::Sidebar));
+        assert!(matches!(nav_of(1280, 800, 160, 2.0), Nav::Rail));
+        for by in [1.0, 1.2, 1.4] {
+            assert!(matches!(nav_of(480, 640, 286, by), Nav::Menu));
+        }
+    }
 
     fn model<'s>(title: &'static str, dests: usize) -> FrameModel<'s, P> {
         FrameModel {
@@ -514,6 +696,8 @@ mod tests {
                 power: None,
                 tools: Vec::new(),
                 more: None,
+                cancel: None,
+                leave: None,
             },
             busy: None,
             search: None,
@@ -529,6 +713,118 @@ mod tests {
 
     fn anchor(n: u32) -> Anchor {
         Anchor { scope: "t", n }
+    }
+
+    /// A page under its own way back (P(10)) and a ⋮ (P(20)) with one row of its own (P(21)), open
+    /// where `open`, drawn with a step flow's ways recorded as the flow template records them:
+    /// Back P(3) named after `before`, Cancel P(4) and the forward button's P(5); where `leave`,
+    /// the frame names Home as where the flow leaves to. Returns the frame and the way back's
+    /// phrase it drew.
+    fn flow_frame(
+        compact: bool,
+        open: bool,
+        before: Option<&'static str>,
+        leave: bool,
+    ) -> (faraday_atoms::frame_out::FrameOut<P>, Option<&'static str>) {
+        let mut c = faraday_atoms::ui::testing::canvas_sized(160, (900, 600));
+        let mut m = model("Make a new wallet", 0);
+        m.top.right = f32::MAX;
+        m.top.back = Some(BackLink {
+            name: Shown::plain("Wallets"),
+            phrase: Shown::plain("Back to Wallets"),
+            tip: Shown::plain("Back to Wallets"),
+            press: P(10),
+        });
+        m.top.more = Some(nav::More {
+            press: P(20),
+            tip: Shown::plain("More"),
+            open,
+            first: Vec::new(),
+            last: vec![MenuLine::Item(
+                Shown::plain("Settings"),
+                Offered::Yes(P(21)),
+                false,
+            )],
+            close: P(22),
+            close_label: Shown::plain("Close"),
+        });
+        m.top.leave = leave.then(|| BackLink {
+            name: Shown::plain("Home"),
+            phrase: Shown::plain("Back to Home"),
+            tip: Shown::plain("Back to Home"),
+            press: P(11),
+        });
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            ui.compact = compact;
+            draw(
+                anchor(1),
+                &m,
+                ui,
+                |ui| {
+                    ui.flow_way(FlowWay {
+                        before: before.map(|name| {
+                            (
+                                Shown::plain(name).kept(),
+                                Shown::plain("Back to Kind").kept(),
+                            )
+                        }),
+                        back: Some(P(3)),
+                        cancel: Some((Shown::plain("Cancel").kept(), P(4))),
+                        again: Some(P(5)),
+                        choices: None,
+                    });
+                },
+                &[] as &[(Anchor, ())],
+                |_, _| {},
+                None,
+                None,
+            );
+        });
+        let phrase = ["Back to Kind", "Back to Wallets", "Back to Home"]
+            .into_iter()
+            .find(|p| ink_text_at(&c, p).is_some());
+        (out, phrase)
+    }
+
+    /// Invariant: Over a step flow the top app bar's way back is the flow's Back, named after the step before (on the first step, after the page the bar names, or the page the flow was first begun from where the frame names one), and the mouse's back and forward buttons press the flow's Back and its step Back left; Cancel stands on the bar, or on the compact layouts is the ⋮'s first row and not on the bar.
+    /// Regression: The bar's way back left the page from a later step, so Back skipped every step before; or Cancel stood on the compact bar beside the chevron, two ways out where Material's small bar has one.
+    /// Owner: kit
+    #[test]
+    fn a_flows_back_and_cancel_are_the_bars() {
+        let (out, phrase) = flow_frame(false, false, Some("Kind"), false);
+        assert_eq!(out.back.as_ref().map(|b| b.0), Some(P(3)));
+        assert_eq!(out.forward, Some(P(5)));
+        assert_eq!(phrase, Some("Back to Kind"), "named after the step before");
+        let cancel = out.hits.iter().find(|h| h.press == P(4)).expect("Cancel");
+        assert!(cancel.rect.y < 64, "on the bar: {}", cancel.rect.y);
+        // The first step: Back leaves the flow, named as the page the bar names.
+        let (out, phrase) = flow_frame(false, false, None, false);
+        assert_eq!(out.back.as_ref().map(|b| b.0), Some(P(3)));
+        assert_eq!(phrase, Some("Back to Wallets"));
+        // A flow opened again from another page leaves to where it was first begun: named so on
+        // its first step, the step before still named on a later one.
+        let (out, phrase) = flow_frame(false, false, None, true);
+        assert_eq!(out.back.as_ref().map(|b| b.0), Some(P(3)));
+        assert_eq!(phrase, Some("Back to Home"));
+        let (_, phrase) = flow_frame(false, false, Some("Kind"), true);
+        assert_eq!(phrase, Some("Back to Kind"));
+        // The compact layouts: Cancel is the ⋮'s first row, the bar keeps the chevron alone.
+        let (out, _) = flow_frame(true, false, Some("Kind"), false);
+        assert!(
+            !out.hits.iter().any(|h| h.press == P(4)),
+            "Cancel on the compact bar"
+        );
+        assert!(out.hits.iter().any(|h| h.press == P(20)), "the ⋮ is drawn");
+        let (out, _) = flow_frame(true, true, Some("Kind"), false);
+        let row = |p: P| {
+            out.hits
+                .iter()
+                .find(|h| h.press == p)
+                .expect("a row")
+                .rect
+                .y
+        };
+        assert!(row(P(4)) < row(P(21)), "Cancel is the menu's first row");
     }
 
     /// Invariant: A press on the page under a sheet is not taken while the sheet is open; the sheet's own press is.
@@ -559,6 +855,7 @@ mod tests {
                     )
                 },
                 None,
+                None,
             );
         });
         let presses: Vec<P> = out.hits.iter().map(|h| h.press).collect();
@@ -585,6 +882,7 @@ mod tests {
                 &[] as &[(Anchor, ())],
                 |_, _| {},
                 None,
+                None,
             );
         });
         for i in 0..3u8 {
@@ -593,11 +891,129 @@ mod tests {
         assert!(room.1 > 0.0 && room.1 < 480.0);
     }
 
+    /// Where the reason was drawn (x, y, w, h in pixels), and the frame.
+    type RefusedPage = (Option<(i32, i32, i32, i32)>, faraday_atoms::FrameOut<P>);
+
+    /// A plain page on the small panel, a control at its top, with the refusal `refused` kept.
+    fn refused_page(refused: Option<Refusal>) -> RefusedPage {
+        let mut c = canvas(160);
+        let m = model("Home", 3);
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            ui.compact = true;
+            draw(
+                anchor(1),
+                &m,
+                ui,
+                |ui| {
+                    ui.press(
+                        faraday_atoms::hits::Shape::new(10.0, 10.0, 80.0, 40.0, 4.0),
+                        faraday_atoms::ui::testing::page(),
+                        P(9),
+                    );
+                },
+                &[] as &[(Anchor, ())],
+                |_, _| {},
+                None,
+                refused,
+            );
+        });
+        (ink_text_at(&c, "Not now"), out)
+    }
+
+    /// Invariant: On a page that is not a step flow, a refused press's reason kept for the page stands at the foot of the page area, under the page's controls and above the navigation bar; one kept for a sheet's layer is not drawn on the page.
+    /// Regression: The reason of a refused press on a plain page reached no screen, stood under the navigation bar, or showed on the page for a press made on a sheet.
+    /// Owner: kit
+    #[test]
+    fn a_refused_press_on_a_plain_page_stands_at_the_page_areas_foot() {
+        let kept = |layer, on| Refusal {
+            layer,
+            on,
+            line: Shown::plain("Not now"),
+        };
+        let (at, out) = refused_page(Some(kept(0, anchor(1))));
+        let (_, y, _, h) = at.expect("the reason is drawn");
+        let bar = out
+            .hits
+            .iter()
+            .filter(|h| h.press != P(9))
+            .map(|h| h.rect.y)
+            .min()
+            .expect("the bar's destinations");
+        let control = out
+            .hits
+            .iter()
+            .find(|h| h.press == P(9))
+            .expect("the control")
+            .rect;
+        assert!(y + h <= bar, "above the bar: {y} {h} {bar}");
+        assert!(y >= control.y + control.h, "under the page's controls: {y}");
+        let (on_a_sheet, _) = refused_page(Some(kept(1, anchor(1))));
+        assert!(on_a_sheet.is_none(), "a sheet's refusal is not the page's");
+        let (on_another_page, _) = refused_page(Some(kept(0, anchor(2))));
+        assert!(
+            on_another_page.is_none(),
+            "a refusal pressed on another page"
+        );
+    }
+
+    /// Invariant: The band a refused press's reason stands on at the page area's foot takes the presses under it: a control it covers cannot be pressed through it, and one above it keeps its own.
+    /// Regression: A tap on the reason pressed the control hidden under its band.
+    /// Owner: kit
+    #[test]
+    fn the_reasons_band_takes_the_presses_of_the_controls_it_covers() {
+        let mut c = canvas(160);
+        let m = model("Home", 3);
+        let line = Refusal {
+            layer: 0,
+            on: anchor(1),
+            line: Shown::plain("Not now"),
+        };
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            ui.compact = true;
+            draw(
+                anchor(1),
+                &m,
+                ui,
+                |ui| {
+                    let (_, h) = page_room(ui);
+                    let page = faraday_atoms::ui::testing::page();
+                    ui.press(Shape::new(10.0, 10.0, 80.0, 40.0, 4.0), page, P(8));
+                    ui.press(Shape::new(10.0, h - 44.0, 80.0, 40.0, 4.0), page, P(9));
+                },
+                &[] as &[(Anchor, ())],
+                |_, _| {},
+                None,
+                Some(line),
+            );
+        });
+        let (_, y, _, _) = ink_text_at(&c, "Not now").expect("the reason is drawn");
+        assert!(
+            out.hits.iter().any(|h| h.press == P(8)),
+            "the control above"
+        );
+        assert!(
+            out.hits
+                .iter()
+                .filter(|h| h.press == P(9))
+                .all(|h| h.rect.y + h.rect.h <= y),
+            "the covered control takes no press over the reason"
+        );
+    }
+
     fn room_of(m: &FrameModel<'_, P>, compact: bool) -> ((f32, f32), faraday_atoms::FrameOut<P>) {
+        room_typing(m, compact, None)
+    }
+
+    fn room_typing(
+        m: &FrameModel<'_, P>,
+        compact: bool,
+        typing: Option<faraday_atoms::KeyKind>,
+    ) -> ((f32, f32), faraday_atoms::FrameOut<P>) {
         let mut c = canvas(160);
         let mut room = (0.0, 0.0);
         let out = frame(&mut c, &at_rest(None), |ui| {
             ui.compact = compact;
+            ui.set_typing(typing);
             draw(
                 anchor(1),
                 m,
@@ -605,6 +1021,7 @@ mod tests {
                 |ui| room = page_room(ui),
                 &[] as &[(Anchor, ())],
                 |_, _| {},
+                None,
                 None,
             );
         });
@@ -656,6 +1073,8 @@ mod tests {
             },
             lift: 0.0,
             always: true,
+            up: false,
+            button: None,
         });
         let (room, out) = room_of(&m, true);
         let kb = keyboard::height(keyboard::KeyboardKind::Pin, true);
@@ -737,6 +1156,31 @@ mod tests {
         });
         let (_, out) = room_of(&m, false);
         assert!(out.hits.iter().any(|h| h.press == P(8)));
+    }
+
+    /// Invariant: The wide window's bar carries the keyboard button, pressing the keyboard's press, only while typing goes somewhere; the small panel never draws it.
+    /// Regression: The button drawn on a page with no field, a dead button, or on the small panel where the keyboard rises by itself.
+    /// Owner: kit
+    #[test]
+    fn the_bar_carries_the_keyboard_button_only_where_typing_goes() {
+        fn act(_: keyboard::OskPress) -> P {
+            P(9)
+        }
+        let mut m = model("Home", 0);
+        m.keyboard = Some(Keyboard {
+            button: Some((P(7), Shown::plain("Keyboard"))),
+            ..Keyboard::for_fields(Shown::plain("Done"), keyboard::Keys::default(), act)
+        });
+        let typing = Some(faraday_atoms::KeyKind::Text);
+        let (_, out) = room_typing(&m, false, None);
+        assert!(
+            !out.hits.iter().any(|h| h.press == P(7)),
+            "no field, no button"
+        );
+        let (_, out) = room_typing(&m, false, typing);
+        assert!(out.hits.iter().any(|h| h.press == P(7)), "typing, wide");
+        let (_, out) = room_typing(&m, true, typing);
+        assert!(!out.hits.iter().any(|h| h.press == P(7)), "small panel");
     }
 
     /// Invariant: The failed self-test is the whole screen: it names the check and Exit takes its press.

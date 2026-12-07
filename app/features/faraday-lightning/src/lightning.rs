@@ -30,8 +30,11 @@ const WORDS_MAX: usize = 250;
 /// The card the flow is on.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum LightningStep {
+    /// The Lightning keys flow's first step: where the node key comes from.
     Source,
+    /// The Lightning keys flow's step for entering the seed words and passphrase.
     Words,
+    /// The Lightning keys flow's last step: the node key.
     Node,
 }
 
@@ -133,11 +136,6 @@ pub enum LightningRefusal {
     ThisKey,
 }
 
-fn stick(view: &View<'_>) -> bool {
-    let sticks = &view.facts.sticks;
-    sticks.attached || !sticks.listed.is_empty()
-}
-
 fn node_gate() -> Gate {
     Gate::app(SHOW_GATE)
 }
@@ -157,10 +155,12 @@ impl LightningFlow {
         }
     }
 
+    /// The source of the node key picked on the first step, if any.
     pub fn source(&self) -> Option<NodeSource> {
         self.source
     }
 
+    /// The state of the seed words field.
     pub fn words(&self) -> &faraday_text_field::State {
         &self.words
     }
@@ -170,6 +170,7 @@ impl LightningFlow {
         self.pass_focus
     }
 
+    /// The state of the passphrase field.
     pub fn pass(&self) -> &faraday_pass_field::State {
         &self.pass
     }
@@ -179,10 +180,12 @@ impl LightningFlow {
         self.node.as_ref()
     }
 
+    /// The refusal shown on the flow, if any.
     pub fn error(&self) -> Option<&Text> {
         self.error.as_ref()
     }
 
+    /// Whether the node key is shown rather than hidden.
     pub fn shown(&self) -> bool {
         matches!(self.shown, Shown::On)
     }
@@ -474,7 +477,7 @@ impl StepFlow for LightningFlow {
         match n {
             Notice::Hide => self.shown = Shown::Hidden,
             // A stick arriving: no keys load, and the words, the passphrase and the node go.
-            Notice::Facts(FactsChanged::Sticks) if stick(&cx.view) => {
+            Notice::Facts(FactsChanged::Sticks) if cx.view.facts.stick_in() => {
                 self.forget(cx);
                 self.at = if self.source == Some(NodeSource::CoreLightning) {
                     LightningStep::Words
@@ -502,7 +505,7 @@ impl StepFlow for LightningFlow {
             | LightningOwn::Pass(faraday_pass_field::Msg::Key(
                 Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab,
                 _,
-            )) if stick(view) => Some(LightningRefusal::Stick),
+            )) if view.facts.stick_in() => Some(LightningRefusal::Stick),
             LightningOwn::Pick(NodeSource::Key(id) | NodeSource::KeyCln(id))
                 if view.session.keys().position_of(*id).is_none() =>
             {

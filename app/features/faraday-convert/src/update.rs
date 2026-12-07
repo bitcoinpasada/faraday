@@ -15,7 +15,7 @@ use faraday_text::{Text, text};
 use crate::make::{self, Shape};
 use crate::set::{self, SetAct, SetState};
 use crate::state::Failed;
-use crate::target::{ROWS, Slip, TAKE_MAX, Target, slip_after, slip_fits, slip_need};
+use crate::target::{Slip, TAKE_MAX, Target, slip_after, slip_fits, slip_need};
 use crate::value::{Eye, Typed, WORDS, copy_is};
 use crate::vault_key::{self, NoVaultKey};
 use crate::{Convert, Out, Own, Press};
@@ -25,9 +25,13 @@ use faraday_text::secret::SecretText;
 /// The flow's steps, in order: Settings only where the target pressed has any.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// Choose the key to convert.
     From,
+    /// Choose the form to write.
     To,
+    /// Set the form's settings.
     Settings,
+    /// Read the result.
     Result,
 }
 
@@ -62,19 +66,24 @@ pub enum Refusal {
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
 pub enum Answer {
+    /// The key converted, by its fingerprint.
     Key(Fingerprint),
     /// The SLIP-39 set held, by its identifier.
     Set(u16),
+    /// The form chosen.
     Target(Target),
     /// The action on the set held.
     Act(SetAct),
+    /// The settings chosen.
     Settings,
+    /// The result is made.
     Made,
 }
 
 /// What the flow tells with a note: nothing else changes.
 #[derive(Public, PartialEq, Eq)]
 pub enum Said {
+    /// The session had no randomness to give.
     NoRandomness,
     /// An aezeed read held nothing.
     Aezeed(NoAezeed),
@@ -82,7 +91,9 @@ pub enum Said {
     Share(Text),
     /// The key of an open vault is loaded and is the source.
     VaultKeyLoaded {
+        /// The fingerprint of the key loaded.
         fingerprint: Fingerprint,
+        /// The label of the vault it came from.
         vault: Text,
     },
     /// The key of an open vault was not loaded, for this reason.
@@ -106,17 +117,13 @@ pub(crate) fn reveal() -> Gate {
     Gate::app(1)
 }
 
-fn stick_in_the_way(view: &View<'_>) -> bool {
-    view.facts.sticks.attached || !view.facts.sticks.listed.is_empty()
-}
-
 fn makes_secrets(view: &View<'_>) -> bool {
     !view.mode.practice
 }
 
-/// The row at `place`, if it applies to the key chosen and is a target.
+/// The target at `place`, if it is offered for the key chosen.
 fn row_for(c: &Convert, view: &View<'_>, place: u8) -> Option<Target> {
-    let target = ROWS.get(usize::from(place))?.target()?;
+    let target = Target::at(place)?;
     key_for(c, view, target).map(|_| target)
 }
 
@@ -141,13 +148,11 @@ fn set_facts<'k>(c: &Convert, keys: &'k faraday_keys::Keys) -> Option<&'k SetFac
     keys.slip39_set_facts()
 }
 
-/// The place of the key chosen, if `target` is a row that applies to it.
+/// The place of the key chosen, if `target` is offered for it.
 fn key_for(c: &Convert, view: &View<'_>, target: Target) -> Option<usize> {
     let keys = view.session.keys();
     let (i, info) = source_of(c, keys)?;
-    ROWS.iter()
-        .any(|r| r.target() == Some(target) && r.applies(info))
-        .then_some(i)
+    target.applies(info).then_some(i)
 }
 
 impl Convert {
@@ -735,7 +740,16 @@ impl Convert {
                     self.at = Step::To;
                 }
             }
-            Press::OtherForms => self.other_forms = !self.other_forms,
+            Press::Ways(w) => match w {
+                faraday_ways_in::Press::AddAKey => return none().out(Out::AddKey),
+                faraday_ways_in::Press::OtherForms => self.other_forms = !self.other_forms,
+                // The aezeed's entry card is not built, so the way is not drawn; nor are the rest.
+                faraday_ways_in::Press::Aezeed
+                | faraday_ways_in::Press::Form(_)
+                | faraday_ways_in::Press::Scan
+                | faraday_ways_in::Press::SeedQr
+                | faraday_ways_in::Press::Grid(_) => {}
+            },
             Press::To(place) => {
                 let Some(target) = row_for(self, &cx.view, place) else {
                     return none();
@@ -1101,7 +1115,7 @@ impl StepFlow for Convert {
             Notice::Left | Notice::Hide | Notice::LockStopped => {}
             Notice::Facts(FactsChanged::Sticks) => {
                 // A stick attached: the copy typed goes.
-                if stick_in_the_way(&cx.view) {
+                if cx.view.facts.stick_in() {
                     self.check = None;
                     self.found = None;
                     self.found_part = None;
@@ -1192,7 +1206,7 @@ impl StepFlow for Convert {
                     key,
                     Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab
                 );
-                (typing && self.check.is_some() && stick_in_the_way(view)).then_some(Refusal::Stick)
+                (typing && self.check.is_some() && view.facts.stick_in()).then_some(Refusal::Stick)
             }
             Own::Press(Press::Show) => self.held.is_none().then_some(Refusal::NotOffered),
             Own::Press(_) if waiting => Some(Refusal::Waiting),
@@ -1204,7 +1218,7 @@ impl StepFlow for Convert {
                     .is_none()
                     .then_some(Refusal::NoKey),
                 Press::VaultKey(fp) => {
-                    if stick_in_the_way(view) {
+                    if view.facts.stick_in() {
                         Some(Refusal::Stick)
                     } else {
                         self.vault_keys
@@ -1213,7 +1227,7 @@ impl StepFlow for Convert {
                             .then_some(Refusal::NotOffered)
                     }
                 }
-                Press::OtherForms | Press::Another | Press::Held => None,
+                Press::Ways(_) | Press::Another | Press::Held => None,
                 // Nothing made, or nothing a practice session makes: nothing to offer.
                 Press::Save => {
                     (self.held.is_none() || !makes_secrets(view) || self.at != Step::Result)
@@ -1271,7 +1285,7 @@ impl StepFlow for Convert {
                     let by_scan = self.target.is_some_and(Target::is_code);
                     if !self.checkable || by_scan {
                         Some(Refusal::NotOffered)
-                    } else if self.check.is_none() && stick_in_the_way(view) {
+                    } else if self.check.is_none() && view.facts.stick_in() {
                         Some(Refusal::Stick)
                     } else {
                         None
@@ -1279,7 +1293,7 @@ impl StepFlow for Convert {
                 }
                 Press::Compare | Press::CheckClear => match &self.check {
                     None => Some(Refusal::NotOffered),
-                    Some(c) if !c.text.is_empty() && stick_in_the_way(view) => Some(Refusal::Stick),
+                    Some(c) if !c.text.is_empty() && view.facts.stick_in() => Some(Refusal::Stick),
                     Some(_) => None,
                 },
             },

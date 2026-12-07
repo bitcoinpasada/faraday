@@ -16,43 +16,51 @@ pub enum Start {
     Scan,
 }
 
-/// The choices, in the order the card lists them. A press carries a choice by its place here.
-pub const STARTS: [Start; 9] = [
-    Start::Make(Form::Words),
-    Start::Make(Form::Codex32),
-    Start::Type(Form::Words),
-    Start::Scan,
-    Start::Type(Form::Krux),
-    Start::Type(Form::Codex32),
-    Start::Make(Form::Slip39),
-    Start::Type(Form::Slip39),
-    Start::Type(Form::Xor),
-];
-
-/// The choices shown first; every other is under Other forms.
-const UP_FRONT: [Start; 6] = [
-    Start::Make(Form::Words),
-    Start::Make(Form::Codex32),
-    Start::Type(Form::Words),
-    Start::Scan,
-    Start::Type(Form::Krux),
-    Start::Type(Form::Codex32),
-];
+/// Added to a form's code in a typed choice's press number.
+const TYPED: u8 = 0x40;
+/// Scan's press number.
+const SCAN: u8 = 0x80;
 
 impl Start {
-    /// Its place in [`STARTS`].
+    /// The press's number for it: a form's code in the registry (`Form::code`) for making it,
+    /// that and [`TYPED`] for typing it, and [`SCAN`] for Scan.
     pub fn index(self) -> u8 {
-        STARTS.iter().position(|s| *s == self).unwrap_or(0) as u8
+        match self {
+            Start::Make(f) => f.code(),
+            Start::Type(f) => TYPED | f.code(),
+            Start::Scan => SCAN,
+        }
     }
 
-    /// The choice at a place in [`STARTS`].
+    /// The choice a press's number names: none for a number that names none.
     pub fn at(index: u8) -> Option<Start> {
-        STARTS.get(usize::from(index)).copied()
+        match index {
+            SCAN => Some(Start::Scan),
+            i if i & TYPED != 0 => Form::from_code(i & !TYPED).map(Start::Type),
+            i => Form::from_code(i)
+                .filter(|f| f.made_here())
+                .map(Start::Make),
+        }
+    }
+
+    /// Where the card lists it (`docs/FLOWS.md`, `main`'s order): making words and codex32
+    /// shares, typing words, Scan, Krux code and codex32 shares first; then every other.
+    pub fn rank(self) -> u8 {
+        match self {
+            Start::Make(Form::Words) => 0,
+            Start::Make(Form::Codex32) => 1,
+            Start::Type(Form::Words) => 2,
+            Start::Scan => 3,
+            Start::Type(Form::Krux) => 4,
+            Start::Type(Form::Codex32) => 5,
+            Start::Make(_) => 6,
+            Start::Type(_) => 7,
+        }
     }
 
     /// Listed under Other forms, closed at first: every choice not shown first.
     pub fn other(self) -> bool {
-        !UP_FRONT.contains(&self)
+        self.rank() > 5
     }
 
     /// The key is made here from randomness.

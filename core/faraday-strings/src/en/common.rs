@@ -664,8 +664,13 @@ macro_rules! words_common {
     flow_step_count: "Step {} of {}",
     /// Text in `flow::container` where the step count can change. `{}`: `i + 1`.
     flow_step_number: "Step {}",
+    /// Text in `flow::container` of a flow that has a page title of its own. `{}`: the title,
+    /// the step count.
+    flow_titled_step: "{}: {}",
     /// Heading of a flow's Your choices (`flow::choices`).
     flow_your_choices: "Your choices",
+    /// Button closing the sheet of a flow's Your choices (`flow::compact`).
+    flow_choices_close: "Close",
     /// A row of Your choices that has no answer yet (`flow::choices`).
     flow_not_chosen_yet: "Not chosen yet",
     /// Text in `flow::container`.
@@ -851,16 +856,8 @@ macro_rules! words_common {
     check_child_line: "The parent seed and the child's index",
     /// A Check row's line.
     check_xpub_line: "An extended public key in any spelling",
-    /// A form in the backup menu.
-    check_menu_slip39: "SLIP-39 shares",
-    /// A form in the backup menu.
-    check_menu_xor: "Seed XOR parts",
-    /// A form in the backup menu.
+    /// The SeedQR way of Check's backup menu.
     check_menu_seedqr: "SeedQR",
-    /// A form in the backup menu.
-    check_menu_codex32: "codex32",
-    /// A form in the backup menu.
-    check_menu_krux: "Krux code",
     // ----- start (faraday-core/src/screens/wallets_start.rs) -----
     /// Title in `start`.
     start_wallets: "Wallets",
@@ -1126,8 +1123,6 @@ macro_rules! words_common {
     set_time_set: "Set",
     /// Text in `set_time_compact`.
     set_time_keep_button: "Keep this time",
-    /// Text in `set_time_compact`.
-    set_time_back: "Back",
     // ----- secrets (faraday-core/src/secrets.rs) -----
     /// Text in `offer_seed`.
     secrets_words: "Words",
@@ -1534,14 +1529,16 @@ macro_rules! words_common {
     storage_answer_rename: "an answer that is not a rename",
     /// The note after a lock whose carry could not be kept: what the scope carried is lost.
     lock_keep_lost: "What the lock carried over was lost.",
-    /// Back button of a step flow's page.
-    flow_back: "Back",
     /// Done button the step-flow container draws on a flow's last step.
     flow_done: "Done",
     /// Continue button the step-flow container draws where a step names no word of its own.
     flow_continue: "Continue",
-    /// Headline of a step flow's Cancel dialog. `{}`: what the cancel loses.
-    flow_cancel_loses: "Cancel and lose {}?",
+    /// Question on the Cancel sheet of a flow that words none of its own.
+    flow_cancel_this: "Cancel this flow?",
+    /// Title of the Cancel sheet over a Krux key's flow.
+    flow_cancel_krux: "Cancel this Krux key?",
+    /// Line on a step flow's Cancel sheet: what the cancel loses. `{}`: the loss's words.
+    flow_cancel_loses_line: "Cancelling loses {}.",
     /// The note when a step flow's Back, Open or Cancel is pressed while its step is working.
     flow_refused_running: "Wait until this step is done",
     /// The note when a step flow's Back or Open would reach a step it cannot return to.

@@ -988,6 +988,7 @@ name = "faraday-checks-area"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-forms",
  "faraday-kernel",
  "faraday-organisms",
  "faraday-port",
@@ -996,6 +997,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-ways-in",
 ]
 
 [[package]]
@@ -1041,6 +1043,8 @@ dependencies = [
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
+ "faraday-entropy",
+ "faraday-forms",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
@@ -1051,6 +1055,7 @@ dependencies = [
  "faraday-testkit",
  "faraday-text",
  "faraday-vault",
+ "faraday-ways-in",
 ]
 
 [[package]]
@@ -1095,6 +1100,7 @@ dependencies = [
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
+ "faraday-forms",
  "faraday-intake",
  "faraday-kernel",
  "faraday-key-making",
@@ -1255,9 +1261,12 @@ dependencies = [
  "faraday-scan",
  "faraday-secrets",
  "faraday-signing-area",
+ "faraday-spend",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
+ "faraday-text-field",
  "faraday-tools-area",
  "faraday-vault",
  "faraday-wallets-area",
@@ -1278,6 +1287,7 @@ dependencies = [
  "faraday-devices",
  "faraday-files-area",
  "faraday-fixture-adapters",
+ "faraday-forms",
  "faraday-home",
  "faraday-kernel",
  "faraday-key-making",
@@ -1296,6 +1306,7 @@ dependencies = [
  "faraday-session",
  "faraday-settings",
  "faraday-signing-area",
+ "faraday-spend",
  "faraday-stick-visit",
  "faraday-strings",
  "faraday-templates",
@@ -1310,6 +1321,7 @@ dependencies = [
  "faraday-vaults",
  "faraday-wallets",
  "faraday-wallets-area",
+ "faraday-ways-in",
 ]
 
 [[package]]
@@ -1680,6 +1692,7 @@ dependencies = [
  "faraday-testkit",
  "faraday-text",
  "faraday-vanity",
+ "faraday-ways-in",
 ]
 
 [[package]]
@@ -2019,6 +2032,7 @@ name = "faraday-present"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-forms",
  "faraday-kernel",
  "faraday-organisms",
  "faraday-pass-field",
@@ -2026,6 +2040,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-ways-in",
 ]
 
 [[package]]
@@ -2192,6 +2207,7 @@ name = "faraday-scan"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-bip",
  "faraday-codec",
  "faraday-kernel",
  "faraday-organisms",
@@ -2201,6 +2217,7 @@ dependencies = [
  "faraday-scan-part",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
 ]
 
@@ -2281,6 +2298,7 @@ dependencies = [
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
+ "faraday-forms",
  "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
@@ -2429,6 +2447,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",

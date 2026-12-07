@@ -1,7 +1,7 @@
 # Text size
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** §1, §2, §5 and §6 are main's text, not yet checked against next's kit, and what they cite of main's `faraday-core` resolves at main's frozen commit. Of §7's tests, 1 to 4 and 7 are built (1 and 2 in the device product's journeys, 3 in the settings owner's file tests, 4 and 7 the navigation's test in the templates); 5 and 6 are built (the device product's tests, `nothing_is_cut_or_overlapped_at_larger_on_*` and `word_entrys_keys_are_all_on_the_screen_at_larger_and_type`); only the first screenful of each page is checked, and a sheet's heading block wraps where it does not fit (the Power sheet's lead "The computer powers off, or restarts" is whole at Larger on the wide window); 8 and 9 are not built, nor the Starter's setting.
 
 Settings › Appearance gains **Text size**: Standard, Large, Larger. It
 makes text larger and lets the layout make room for it. It is kept as
@@ -102,7 +102,8 @@ the factor to 1 for what it draws and puts it back.
 | A row's label and value (list rows, menu rows, value rows, stacked rows) | Larger; wraps to a second line where it does not fit; the row grows to its lines (§5). |
 | Titles: a page's title, a card's title | Larger; wraps. |
 | A button's label, a choice's label | Larger; the button grows to its line (height) and `wrap_buttons` puts fewer on a line. |
-| One-line slots that cannot grow: the small panel's bar title, a mode pill, a chip, a tag, a board chip, a chart node's name, a tab, the viewfinder's state line, the field above a keyboard | Fit-down: the largest size from the asked size × factor down to the asked size that fits the slot's width (`Ui::text_fit_as`). Never smaller than Standard. |
+| One-line slots that cannot grow: the small panel's bar title, a mode pill, a chip, a tag, a board chip's name, a chart node's name, the viewfinder's state line, the field above a keyboard | Fit-down: the largest size from the asked size × factor down to the asked size that fits the slot's width (`Ui::text_fit_as`), then cut with an ellipsis. Never smaller than Standard. |
+| A tab's label | Larger; a tab row whose labels do not fit takes each tab at its own width and scrolls; a label wider than the whole row wraps to two lines and the row grows (Material 3 Tabs). |
 | Data in the mono face: fingerprints, hex, paths, addresses, xpubs, txids, descriptors | Larger; addresses and keys already break by character and wrap. Inside a chip or a node, fit-down. |
 | Keyboards: keys, the candidate strip, the kana grid, the card pad, the dice pad | Unchanged (`fixed_text`). Their sizes are set by what must fit on the panel. |
 | QR codes and SeedQR, the scanner's picture | Unchanged: they are pictures. Their captions are text and grow. |
@@ -115,40 +116,45 @@ No length grows with the text except a height that text sets (§5).
 
 ## 4. How each layout copes at Larger
 
-The one-column decision counts the text factor and the Display scale. Let
+The window's class counts the text factor and the Display scale. Let
 `t` be the text factor (1.0, 1.2, 1.4) and `s` the Display scale
-(0.75 to 2.0). `Faraday::layout_window` is the window's size in dp at
-its density times `s` (`Faraday::window`, F101), both sides divided by
-`t`; the navigation and the one-column decision read it:
+(0.75 to 2.0). The window is the display's size in dp at the density
+it is laid out at, times `s` (pixels per dp is dpi / 160 × `s`, F101;
+a display under 360 dp across at its own density is laid out at 360,
+F342), both sides divided
+by `t` (`Window::of_px`, `Ui::size_class`, `faraday_present::window_by`);
+its class by width and whether it is short or low choose the
+navigation and the columns as `docs/LAYOUT.md` §2 and §3 say, the
+window classes of Material 3 (F92):
 
-- a window takes the wide layout (the expanded rail) where that size is
-  large or extra-large (`WINDOW_LARGE`, 1200 dp, and over) and not low
-  (`WINDOW_LOW`, 600 dp tall); every other window is one-column, a
-  panel among them;
-- inside the Starter, the held app is one-column where that width is
-  under `WINDOW_HELD_WIDE`, 1280 dp: under 1280 × `t` × `s` dp of the
-  window itself.
+- compact and short (under 600 dp wide and 480 dp tall, the Pi panel):
+  Home is the menu of places;
+- compact, not low: the navigation bar at the foot;
+- medium and expanded (600 dp and over), and a low window that is not
+  compact and short: the rail;
+- large and extra-large (1200 dp and over) and not low (600 dp tall):
+  the expanded rail.
 
-So Larger needs a window 1.4 times the size Standard needs to keep the
-sidebar, the same step a narrow window takes. `f` itself is unchanged:
-the wide layout at Larger draws at the same dp widths with larger text.
-The thresholds are the window classes' own tokens; no number is written
-in place for them.
+So Larger needs a window 1.4 times the size Standard needs for each
+step, the same step a narrow window takes. The pixels per dp are
+unchanged by `t`: the expanded rail at Larger draws at the same dp
+widths with larger text. The thresholds are the window classes' own
+tokens; no number is written in place for them.
 
-At 160 dpi (density 1) and Display scale 100 %, the smallest window that
-keeps the wide layout:
+At 160 dpi (density 1) and Display scale 100 %, the smallest window
+that takes each:
 
 | | Standard | Large | Larger |
 |---|---|---|---|
-| Faraday Demo | 1200 × 600 | 1440 × 720 | 1680 × 840 |
-| The Starter's held app | 1280 dp wide | 1536 dp wide | 1792 dp wide |
-| The Starter's own pages, one column under | 600 dp | 720 dp | 840 dp |
+| The rail | 600 dp wide | 720 dp wide | 840 dp wide |
+| The expanded rail | 1200 × 600 | 1440 × 720 | 1680 × 840 |
 
-So a 1280 × 800 desktop window at Larger takes the one-column layout;
-a 1920 × 1080 window keeps the sidebar.
+So a 1280 × 800 desktop window at Larger takes the rail; a 1920 × 1080
+window keeps the expanded rail. The Starter's held app and its own
+pages follow the same classes once the Starter is built on `next`.
 
 **The small panel** (the Pi's 480 × 640 at 286 dpi and the smallest,
-240 × 320 at 143, both 268 × 358 dp) has no smaller layout to step down
+240 × 320 at 143, both laid out at 359 × 479 dp, F342) has no smaller layout to step down
 to. There, at Larger:
 
 - Home's menu: a label that no longer fits the 144 dp between icon and

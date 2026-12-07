@@ -3,7 +3,8 @@ use faraday_bip85::Bip85;
 use faraday_codex_shares::CodexShares;
 use faraday_convert::Convert;
 use faraday_kernel::{
-    Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, View, route,
+    Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, Tool, View,
+    route,
 };
 use faraday_keygen::KeyGen;
 use faraday_krux::Krux;
@@ -19,14 +20,23 @@ use crate::{Ask, Asker, Keys, Msg, Out, Page, State};
 /// Why a message is refused before `update` sees it: the child's own refusal.
 #[derive(Public)]
 pub enum Refusal {
+    /// A refusal from the key gen page.
     KeyGen(<KeyGen as Feature>::Refusal),
+    /// A refusal from the randomness page.
     Randomness(<Randomness as Feature>::Refusal),
+    /// A refusal from the codex shares page.
     CodexShares(<CodexShares as Feature>::Refusal),
+    /// A refusal from the add key page.
     AddKey(<AddKey as Feature>::Refusal),
+    /// A refusal from the krux page.
     Krux(<Krux as Feature>::Refusal),
+    /// A refusal from the bip85 page.
     Bip85(<Bip85 as Feature>::Refusal),
+    /// A refusal from the convert page.
     Convert(<Convert as Feature>::Refusal),
+    /// A refusal from the vanity page.
     Vanity(<Vanity as Feature>::Refusal),
+    /// A refusal from the secure boot page.
     SecureBoot(<SecureBoot as Feature>::Refusal),
 }
 
@@ -128,6 +138,36 @@ impl Feature for Keys {
                 .lift(Msg::Convert, convert_out);
                 left.and(chose).out(Out::Open(Page::Convert))
             }),
+            Msg::OpenOn(Tool::Convert, fp) => Self::update(
+                state,
+                Msg::OpenConvert(faraday_convert::Fingerprint(fp)),
+                cx,
+            ),
+            Msg::OpenOn(Tool::Bip85, fp) => when(built::BIP85, || {
+                let left = <Bip85 as Feature>::notice(&mut state.bip85, &Notice::Left, cx)
+                    .lift(Msg::Bip85, bip85_out);
+                let chose = route::<Bip85>(
+                    &mut state.bip85,
+                    FlowMsg::Own(faraday_bip85::Press::Pick(fp).into()),
+                    cx,
+                )
+                .lift(Msg::Bip85, bip85_out);
+                left.and(chose).out(Out::Open(Page::Bip85))
+            }),
+            Msg::OpenOn(Tool::Vanity, fp) => when(built::VANITY, || {
+                let left = <Vanity as Feature>::notice(&mut state.vanity, &Notice::Left, cx)
+                    .lift(Msg::Vanity, vanity_out);
+                let chose = route::<Vanity>(
+                    &mut state.vanity,
+                    FlowMsg::Own(
+                        faraday_vanity::Press::Key(faraday_convert::Fingerprint(fp)).into(),
+                    ),
+                    cx,
+                )
+                .lift(Msg::Vanity, vanity_out);
+                left.and(chose).out(Out::Open(Page::Vanity))
+            }),
+            Msg::OpenOn(..) => Effects::none(),
             Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
                 // A worksheet that handed over its flow is closed: what it held is dropped.
                 if built::CODEX_SHARES {
@@ -258,6 +298,7 @@ impl Feature for Keys {
             | Msg::Scanned(_)
             | Msg::OpenAddKey(_)
             | Msg::OpenConvert(_)
+            | Msg::OpenOn(..)
             | Msg::OpenCodex32
             | Msg::Dropped
             | Msg::Left => None,
@@ -473,12 +514,14 @@ fn bip85_out(out: faraday_bip85::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What the Convert flow asks of the composite: its ending, scan and reveal go up.
+/// What the Convert flow asks of the composite: its ending, scan and reveal go up, and its Add a
+/// key opens the area's.
 fn convert_out(out: faraday_convert::Out) -> Route<Msg, Out> {
     use faraday_convert::Out as C;
     match out {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Convert, scan))),
+        C::AddKey => Route::Up(Out::Open(Page::Entry)),
         C::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Convert, gate))),
         C::Secret(secret) => Route::Up(Out::Secret(secret)),
     }
@@ -491,6 +534,7 @@ fn vanity_out(out: faraday_vanity::Out) -> Route<Msg, Out> {
         V::Leave(ending) => Route::Up(Out::Leave(ending)),
         V::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Vanity, gate))),
         V::AddKey => Route::Up(Out::Open(Page::Entry)),
+        V::Code(of, text) => Route::Up(Out::Code(of, text)),
     }
 }
 

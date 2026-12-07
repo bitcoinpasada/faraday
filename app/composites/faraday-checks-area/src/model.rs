@@ -1,3 +1,4 @@
+use faraday_organisms::row_details::RowDetailsModel;
 use faraday_organisms::session_pane::SessionPaneModel;
 use faraday_organisms::sheet::DialogModel;
 use faraday_present::{SearchPress, SessionPress};
@@ -12,8 +13,11 @@ pub struct Model<'s> {
 
 /// The page under the sheets: one variant per page.
 pub enum Body<'s> {
+    /// The Check page.
     Check(Box<Model<'s>>),
+    /// The seed checks' page for my own seed.
     SeedCheck(Box<faraday_seed_checks::Model<'s>>),
+    /// The seed checks' page for a multisig setup.
     MultisigCheck(Box<faraday_seed_checks::Model<'s>>),
 }
 
@@ -29,6 +33,21 @@ impl<'s> Body<'s> {
     pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {
         if let Body::Check(m) = self {
             m.page.fill_session(pane.map(Press::Session));
+        }
+    }
+
+    /// The frame fills the open row's details into the Check page, in the page's own press: they stand
+    /// in the tile's place.
+    pub fn fill_details(&mut self, details: RowDetailsModel<'s, SessionPress>) {
+        if let Body::Check(m) = self {
+            m.page.fill_details(details, Press::Session);
+        }
+    }
+
+    /// The frame's navigation holds the page side by side (`MenuPageModel::stand_apart`).
+    pub fn stand_apart(&mut self) {
+        if let Body::Check(m) = self {
+            m.page.stand_apart();
         }
     }
 

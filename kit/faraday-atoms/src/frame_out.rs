@@ -23,9 +23,21 @@ pub struct FrameOut<R: Pressed> {
     pub step: Option<Anchor>,
     /// The screen's back link and the index in `hits` of its own press: the mouse's back button.
     pub back: Option<(R, usize)>,
+    /// What Back, Escape and the mouse's back button do over the top layer drawn: a sheet's,
+    /// dialog's, menu's or view's close (04 §12.6.5, V29). None: no layer is up, and they go to
+    /// the root.
+    pub close: Option<Close<R>>,
+    /// The top layer is a menu: Up and Down move the keyboard between its items rather than
+    /// scroll (04 §12.6.7).
+    pub menu: bool,
+    /// What the mouse's forward button presses with no layer up: a step flow's step Back left
+    /// (`FlowMsg::ForwardAgain`); none, and it is the root's forward.
+    pub forward: Option<R>,
+    /// The anchors the frame drew, each with its rectangle.
     pub anchors: Vec<(Anchor, Rect)>,
     /// Id, view, extent: what a wheel or a finger moves.
     pub regions: Vec<Scrolled>,
+    /// The anchors the frame placed, each with how it was laid and its press.
     pub laid: Vec<(Anchor, Laid, R)>,
     /// The presses of the typed lines the frame drew: a key that edits or moves a caret is
     /// theirs when one is focused.
@@ -33,12 +45,25 @@ pub struct FrameOut<R: Pressed> {
     /// Of those, the ones of the top layer with a route of their own (04 §12.6.7); a line with
     /// no route, or under a sheet, is left out.
     pub keyed: Vec<Keyed<R>>,
+    /// The lines of the fields whose owner keeps the caret, each with the edges it drew its
+    /// characters at: what a press on one turns into a place for the caret (`place_at`).
+    pub placing: Vec<crate::field::FieldAt<R>>,
     /// The press of the routed field of the top layer drawn focused, which typing goes to while
     /// the focus ring is on no field.
     pub drawn_focus: Option<R>,
+    /// The field the page draws focused, where it was drawn: what the runtime scrolls into view
+    /// above the on-screen keyboard (04 §12.6.7).
+    pub focus_at: Option<FocusAt<R>>,
+    /// The part of the page a template asked to be brought into view and focused (a card a
+    /// search found): the runtime scrolls to its top once, then puts the keyboard on its first
+    /// press.
+    pub bring: Option<BringAt<R>>,
     /// The field the on-screen keyboard types into and its keys' indices in `hits`: a tap on
     /// one of them goes to that field, wherever the page draws its focus (04 §12.6.7).
     pub keyboard: Option<(R, core::ops::Range<usize>)>,
+    /// Where the keyboard's top is, pixels, when it stands over the page (the wide window's):
+    /// what the field it types into is kept above (04 §12.6.7).
+    pub keyboard_top: Option<i32>,
     /// The tooltip anchors the frame drew and the screen template did not take (`Ui::take_tips`):
     /// where each control with a tooltip is, its press and its text.
     pub tips: Vec<crate::icon_button::TipAnchor<R>>,
@@ -68,19 +93,49 @@ pub struct FrameOut<R: Pressed> {
     pub ink: Option<Ink>,
 }
 
+/// What Back and Escape do over a layer (04 §12.6.5, V29): every sheet, dialog, menu and view
+/// that Back ends before the page gives one to its model.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Close<A> {
+    /// The layer's own close: the press of its way out (Cancel, Close, Keep going).
+    Press(A),
+    /// Back and Escape do nothing while the layer is up: a sheet that stays until it is answered
+    /// (the New input sheet, F202).
+    Held,
+}
+
+impl<A> Close<A> {
+    /// The same close with its press lifted into the parent's.
+    #[must_use]
+    pub fn lifted<B>(self, lift: impl FnOnce(A) -> B) -> Close<B> {
+        match self {
+            Close::Press(a) => Close::Press(lift(a)),
+            Close::Held => Close::Held,
+        }
+    }
+}
+
 /// A layout answer, never a coordinate (04 §7.3).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Laid {
+    /// How the parts are placed.
     Placed(Placement),
+    /// Whether there is room for it.
     Room(bool),
+    /// Whether it fits.
     Fits(bool),
+    /// How many rows it takes.
     Rows(u16),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// How parts stand to each other.
 pub enum Placement {
+    /// One above the other.
     Stacked,
+    /// Side by side.
     Beside,
+    /// In a single column.
     OneColumn,
 }
 
@@ -88,7 +143,97 @@ pub enum Placement {
 /// becomes a press, and whether it holds several lines (Up and Down are its only then).
 #[derive(Clone, Debug)]
 pub struct Keyed<R> {
+    /// The field's press.
     pub press: R,
+    /// How a key typed in it becomes a press.
     pub keys: crate::field::KeyFn<R>,
+    /// Whether it holds several lines.
     pub lines: bool,
+}
+
+/// The field the page draws focused: its press, its box (with the label drawn above it) in
+/// pixels, wherever the clip left it, and the regions it was drawn in, outermost first, each with
+/// the pixels its offset moved the content by.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FocusAt<R> {
+    /// The field's press.
+    pub press: R,
+    /// Its box, label, line and caret, in pixels, as drawn this frame.
+    pub rect: Rect,
+    /// The regions open where it was drawn, outermost first, with each one's offset in pixels.
+    pub regions: Vec<(Anchor, i32)>,
+}
+
+/// What a template asked to be brought into view: the box in pixels as drawn this frame, the
+/// regions it was drawn in (outermost first, each with the pixels its offset moved the content
+/// by), and the first press drawn inside it, none while that is scrolled out of sight.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BringAt<R> {
+    /// Its box, in pixels, as drawn this frame.
+    pub rect: Rect,
+    /// The regions open where it was drawn.
+    pub regions: Vec<(Anchor, i32)>,
+    /// The first press in view inside it.
+    pub press: Option<R>,
+    /// Which ask this is: a new number is a new ask, brought again.
+    pub serial: u32,
+}
+
+impl<R> FocusAt<R> {
+    /// How far, pixels (down is positive), the region seen through `view` scrolls to bring a
+    /// field drawn at `rect` within it, `KEYBOARD_CLEAR` clear of its top and foot, `f` pixels a
+    /// unit: as far as that and no further. Where the view is too short for the field and both
+    /// clears, the clears give way; where it is too short for the field, the field's top shows.
+    #[must_use]
+    pub fn follow_by(rect: Rect, view: Rect, f: f32) -> i32 {
+        let clear = ((faraday_tokens::dims::KEYBOARD_CLEAR * f).round() as i32)
+            .min(((view.h - rect.h) / 2).max(0));
+        if rect.h > view.h || rect.y < view.y + clear {
+            rect.y - (view.y + clear)
+        } else if rect.bottom() > view.bottom() - clear {
+            rect.bottom() - (view.bottom() - clear)
+        } else {
+            0
+        }
+    }
+}
+
+impl<R: Pressed> FrameOut<R> {
+    /// The press that puts the caret of the field pressed with `press` where a press at pixel
+    /// `(x, y)` landed: between the two characters nearest it on the line under it, or the
+    /// nearest line, as this frame drew them; `double` where it is a second press soon after one
+    /// that placed the caret. `None` where the field's owner keeps no caret.
+    pub fn place_at(&self, press: &R, at: (i32, i32), double: bool) -> Option<R> {
+        self.place_with(press, at, double, false)
+    }
+
+    /// The press that extends the selection of the field pressed with `press` to where a drag
+    /// at pixel `(x, y)` is, the drag having begun in the field.
+    pub fn drag_at(&self, press: &R, at: (i32, i32)) -> Option<R> {
+        self.place_with(press, at, false, true)
+    }
+
+    fn place_with(&self, press: &R, (x, y): (i32, i32), double: bool, drag: bool) -> Option<R> {
+        let line = self
+            .placing
+            .iter()
+            .filter(|f| f.action == *press)
+            .min_by_key(|f| {
+                let rows = match f.band {
+                    Some((top, _)) if y < top => top - y,
+                    Some((_, bottom)) if y >= bottom => y - bottom + 1,
+                    _ => 0,
+                };
+                let (l, r) = (
+                    f.edges.first().copied().unwrap_or(x),
+                    f.edges.last().copied().unwrap_or(x),
+                );
+                (rows, (l - x).max(x - r).max(0))
+            })?;
+        line.keys.place(crate::field::Place {
+            to: line.index_at(x),
+            double,
+            drag,
+        })
+    }
 }

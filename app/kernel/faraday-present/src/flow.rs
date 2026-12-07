@@ -5,9 +5,11 @@ use faraday_kernel::{
 };
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
-use faraday_organisms::{ButtonModel, ButtonsModel, Offered, Pressed, Shown, Style, Ui};
+use faraday_organisms::{
+    BODY_M, ButtonModel, ButtonsModel, FlowText, Offered, Pressed, Shown, Style, Ui,
+};
 use faraday_port::values::Anchor;
-use faraday_templates::flow::{self, ChoiceRow, FlowModel, FlowWords};
+use faraday_templates::flow::{self, ChoiceRow, ChoicesSheet, FlowModel, FlowWords, SubRow};
 use faraday_text::Text;
 
 use crate::help::offer;
@@ -21,7 +23,14 @@ where
     /// What a press on the flow's own controls sends.
     type Press: Pressed;
 
+    /// The title of the given step.
     fn title(&self, s: Self::Step, show: &Show<'_>) -> Line;
+
+    /// The question on the Cancel sheet, in the flow's own words ("Cancel making this wallet?");
+    /// the sheet asks the generic question where the flow words none.
+    fn cancel_question(&self, show: &Show<'_>) -> &'static str {
+        show.strings().flow_cancel_this
+    }
 
     /// The word on the container's Continue where the step has one; the step names its own
     /// where the specification does (Spend's signers count).
@@ -45,7 +54,62 @@ where
         show: &Show<'s>,
     ) -> Content<'s, FlowPress<Self::Step, <Self as ShowFlow>::Press>>;
 
-    /// What stands under Your choices and the foot pinned in the pane.
+    /// The chip at the card's head: the wallet the flow is on, a press where it opens that
+    /// wallet. The template draws none where the pair stands and `lead` is given.
+    fn chip(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<ChipLine<<Self as ShowFlow>::Press>> {
+        None
+    }
+
+    /// The line under the chip, with a primary bar at its left (Sign a transaction's sequence).
+    fn note(&self, _view: &View<'_>, _show: &Show<'_>) -> Option<Line> {
+        None
+    }
+
+    /// The wallet the flow is on as Your choices' first row, where the pair stands.
+    fn lead(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<LeadLine<<Self as ShowFlow>::Press>> {
+        None
+    }
+
+    /// The steps before step 1, each read by its title alone in Your choices.
+    fn heads(&self, _show: &Show<'_>) -> Vec<Line> {
+        Vec::new()
+    }
+
+    /// The flow's own page title, which the container's heading carries before the step count.
+    fn page_title(&self, _show: &Show<'_>) -> Option<&'static str> {
+        None
+    }
+
+    /// The step whose row stands for `step` in Your choices: its own where it has a row, another's
+    /// where one row stands for several steps (the rows of the others are not drawn, and the
+    /// row opens that step).
+    fn row_of(&self, step: Self::Step) -> Self::Step {
+        step
+    }
+
+    /// Rows under `step`'s own in Your choices (keys under Signers), each opening that step.
+    fn rows_under(&self, _step: Self::Step, _view: &View<'_>, _show: &Show<'_>) -> Vec<KeyLine> {
+        Vec::new()
+    }
+
+    /// What stands pinned at the foot of Your choices' pane.
+    fn foot<'s>(
+        &'s self,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Option<Content<'s, FlowPress<Self::Step, <Self as ShowFlow>::Press>>> {
+        None
+    }
+
+    /// What stands under Your choices' rows.
     fn under<'s>(
         &'s self,
         _view: &View<'s>,
@@ -55,8 +119,74 @@ where
     }
 }
 
-/// One line of Your choices, worded.
-pub struct ChoiceLine(pub Line);
+/// One line of Your choices, worded: the answer, and the face it is set in.
+pub struct ChoiceLine {
+    /// The answer.
+    pub line: Line,
+    /// The answer is data: set in the mono face.
+    pub mono: bool,
+    /// The answer is an address: drawn whole in the narrow form, the row growing.
+    pub address: bool,
+}
+
+impl ChoiceLine {
+    /// An answer in the body face.
+    pub fn plain(line: Line) -> Self {
+        Self {
+            line,
+            mono: false,
+            address: false,
+        }
+    }
+
+    /// An answer that is data (a transaction id, a fingerprint): the mono face.
+    pub fn mono(line: Line) -> Self {
+        Self {
+            line,
+            mono: true,
+            address: false,
+        }
+    }
+
+    /// An answer that is an address: whole, in groups of four, never cut.
+    pub fn address(line: Line) -> Self {
+        Self {
+            line,
+            mono: true,
+            address: true,
+        }
+    }
+}
+
+/// A key under a step's row in Your choices: its fingerprint, its name and its mark.
+pub struct KeyLine {
+    /// The fingerprint, eight hex digits.
+    pub fingerprint: Line,
+    /// The name, cut to fit; left out where it could read as the mark.
+    pub name: Line,
+    /// "Signs here" or "Signed", where the key is one of these.
+    pub mark: Option<Line>,
+}
+
+/// The chip at the card's head: its label, and the flow's own press it sends, none for a chip
+/// that only says.
+pub struct ChipLine<P> {
+    /// The text shown.
+    pub label: Line,
+    /// What a press on it sends.
+    pub press: Option<P>,
+}
+
+/// The lead row of Your choices: a title over an answer, and the flow's own press a row on it
+/// sends, none for a row that only says.
+pub struct LeadLine<P> {
+    /// The row's title.
+    pub title: Line,
+    /// The row's answer.
+    pub answer: Line,
+    /// What a press on the row sends.
+    pub press: Option<P>,
+}
 
 /// What only the flow container can make: it stands in `FlowPress::Forward`, so no page can build
 /// a Continue of its own (A42; a card holds `FlowPress::Own` and the like, never this).
@@ -93,12 +223,23 @@ impl<S, P> FlowPress<S, P> {
 pub enum FlowPress<S, P> {
     /// The container's Continue. Holds a `Seal` only this crate can make, so a card cannot build it.
     Forward(Seal),
+    /// Go back.
     Back,
+    /// Go forward again after a refusal.
     ForwardAgain,
+    /// Open the given step from Your choices.
     Open(S),
+    /// Ask to cancel.
     Cancel,
+    /// Confirm the cancel.
     CancelSure,
+    /// Decline the cancel.
     CancelNot,
+    /// Open the sheet of Your choices from the bar's button.
+    ChoicesOpen,
+    /// Shut the sheet of Your choices.
+    ChoicesClose,
+    /// One of the flow's own presses.
     Own(P),
 }
 
@@ -112,11 +253,14 @@ impl<S, M: From<P>, P> From<FlowPress<S, P>> for FlowMsg<S, M> {
             FlowPress::Cancel => FlowMsg::Cancel,
             FlowPress::CancelSure => FlowMsg::CancelSure,
             FlowPress::CancelNot => FlowMsg::CancelNot,
+            FlowPress::ChoicesOpen => FlowMsg::ChoicesOpen,
+            FlowPress::ChoicesClose => FlowMsg::ChoicesClose,
             FlowPress::Own(own) => FlowMsg::Own(own.into()),
         }
     }
 }
 
+/// The press of a flow's step, or of the flow itself.
 pub type PressOf<F> = FlowPress<<F as StepFlow>::Step, <F as ShowFlow>::Press>;
 
 impl<F: ShowFlow> Present for F
@@ -194,7 +338,7 @@ where
 /// Fills the step-flow template's model from `StepFlow` and `ShowFlow`, once, for every flow.
 #[allow(
     clippy::disallowed_methods,
-    reason = "V12: this fill is the one caller of FlowModel::new and its with_* methods"
+    reason = "V12, V27: this fill is the one caller of FlowModel::new and its with_* methods, and makes the flow's busy line"
 )]
 pub fn fill<'s, F: ShowFlow>(
     flow: &'s Flow<F>,
@@ -210,18 +354,35 @@ where
     let steps = inner.steps();
     let place = steps.list.iter().position(|s| *s == at);
     let number = place.map_or(1, |n| n as u64 + 1);
-    let heading = Shown::made(step_heading(
-        strings,
-        number,
-        steps.known.then_some(steps.list.len() as u64),
-    ));
+    // A flow of one card known to be its only one reads by its title alone, and lists no rows
+    // (Units).
+    let alone = steps.known && steps.list.len() == 1;
+    let heading = if alone {
+        Shown::plain("")
+    } else {
+        let count = step_heading(
+            strings,
+            number,
+            steps.known.then_some(steps.list.len() as u64),
+        );
+        match inner.page_title(show) {
+            Some(title) => Shown::made(Text::fill(
+                strings.flow_titled_step,
+                &[title, count.as_str()],
+            )),
+            None => Shown::made(count),
+        }
+    };
     let gate = |msg: FlowMsg<F::Step, F::Own>, press: PressOf<F>| {
         offer::<PressOf<F>, F>(flow, &msg, press, view)
     };
+    let own = |press: <F as ShowFlow>::Press| {
+        gate(FlowMsg::Own(press.clone().into()), FlowPress::Own(press))
+    };
     let words = FlowWords {
         your_choices: Shown::plain(strings.flow_your_choices),
-        back: Shown::plain(strings.flow_back),
         cancel: Shown::plain(strings.flow_cancel),
+        close: Shown::plain(strings.flow_choices_close),
     };
     let step = Anchor {
         scope: "flow step",
@@ -236,27 +397,94 @@ where
         step,
         words,
     );
+    // The bar's way back is named after the step before (FLOW-CONTAINER §2); the first step's
+    // leaves the flow, named as the page's own.
+    if let Some(&before) = place
+        .and_then(|n| n.checked_sub(1))
+        .and_then(|n| steps.list.get(n))
+    {
+        let link = crate::way_back(shown(inner.title(before, show)), (), show);
+        model = model.with_before(link.name, link.phrase);
+    }
+    if let Offered::Yes(again) = gate(FlowMsg::ForwardAgain, FlowPress::ForwardAgain) {
+        model = model.with_again(again);
+    }
+    // One row for each step, or for the several a row stands for: the first of them opens.
+    let row_of = |s: F::Step| inner.row_of(s);
     let choices = steps
         .list
         .iter()
+        .filter(|_| !alone)
+        .filter(|&&s| row_of(s) == s)
         .map(|&s| {
-            let answer = match inner.answer(s) {
-                Some(a) => shown(inner.choice(&a, show).0),
-                None => Shown::plain(strings.flow_not_chosen_yet),
+            let line = inner.answer(s).map(|a| inner.choice(&a, show));
+            let (answer, mono, address) = match line {
+                Some(l) => (shown(l.line), l.mono, l.address),
+                None => (Shown::plain(strings.flow_not_chosen_yet), false, false),
             };
+            let open = s == at;
             ChoiceRow {
                 title: shown(inner.title(s, show)),
                 answer,
                 offered: gate(FlowMsg::Open(s), FlowPress::Open(s)),
-                current: s == at,
-                mono: false,
+                current: open || row_of(at) == s,
+                mono,
+                address,
+                subs: inner
+                    .rows_under(s, view, show)
+                    .into_iter()
+                    .map(|k| SubRow {
+                        fingerprint: shown(k.fingerprint),
+                        name: shown(k.name),
+                        mark: k.mark.map(shown),
+                        // They open the step, and take no press while it is the open one.
+                        offered: if open {
+                            Offered::No
+                        } else {
+                            gate(FlowMsg::Open(s), FlowPress::Open(s))
+                        },
+                    })
+                    .collect(),
             }
         })
         .collect();
     model = model.with_choices(choices);
+    model = model.with_pane(flow.pane());
+    if let Some(chip) = inner.chip(view, show) {
+        model = model.with_chip(flow::Chip {
+            label: shown(chip.label),
+            offered: chip.press.map(own),
+        });
+    }
+    if let Some(note) = inner.note(view, show) {
+        model = model.with_note(shown(note));
+    }
+    if let Some(lead) = inner.lead(view, show) {
+        model = model.with_lead(ChoiceRow {
+            title: shown(lead.title),
+            answer: shown(lead.answer),
+            offered: lead.press.map_or(Offered::No, own),
+            current: false,
+            mono: false,
+            address: false,
+            subs: Vec::new(),
+        });
+    }
+    let heads = inner.heads(show);
+    if !heads.is_empty() {
+        model = model.with_heads(heads.into_iter().map(shown).collect());
+    }
     if let Some(under) = inner.under(view, show) {
         model = model.with_under(under);
     }
+    if let Some(foot) = inner.foot(view, show) {
+        model = model.with_foot(foot);
+    }
+    model = model.with_choices_sheet(ChoicesSheet {
+        open: flow.choices_open(),
+        show: FlowPress::ChoicesOpen,
+        hide: FlowPress::ChoicesClose,
+    });
     if !matches!(inner.onward(view), Onward::Hidden) {
         model = model.with_forward(ButtonsModel::row(vec![ButtonModel {
             label: onward_shown(inner, at, view, show),
@@ -278,7 +506,8 @@ where
         model = model.with_cancel(gate(FlowMsg::Cancel, FlowPress::Cancel));
     }
     if let Some(loss) = flow.asking() {
-        let lost = cancel_headline(strings, loss);
+        let question = inner.cancel_question(show);
+        let line = cancel_line(strings, loss);
         let button = |label: &'static str, style: Style, press: PressOf<F>| ButtonModel {
             label: Shown::plain(label),
             style,
@@ -289,7 +518,13 @@ where
         model = model.with_asking(Box::new(DialogModel {
             sheet: SheetModel {
                 head: None,
-                body: Content(vec![Block::Headline(Shown::made(lost))]),
+                body: Content(vec![
+                    Block::Headline(Shown::plain(question)),
+                    Block::Para(FlowText {
+                        runs: vec![(Shown::made(line), false)],
+                        role: BODY_M,
+                    }),
+                ]),
                 foot: ButtonsModel::row(vec![
                     button(strings.flow_keep_going, Style::Text, FlowPress::CancelNot),
                     button(
@@ -299,6 +534,7 @@ where
                     ),
                 ]),
                 beside: Some(FlowPress::CancelNot),
+                close: faraday_organisms::Close::Press(FlowPress::CancelNot),
                 scroll: Anchor {
                     scope: "flow asking",
                     n: 0,
@@ -341,9 +577,9 @@ fn width(w: Width) -> flow::Width {
     }
 }
 
-/// The Cancel dialog's headline: the loss in the words its feature gave it.
-pub(crate) fn cancel_headline(strings: &faraday_strings::Strings, loss: Loss) -> Text {
-    Text::fill(strings.flow_cancel_loses, &[loss.words(strings)])
+/// The Cancel sheet's line: the loss in the words its feature gave it.
+pub(crate) fn cancel_line(strings: &faraday_strings::Strings, loss: Loss) -> Text {
+    Text::fill(strings.flow_cancel_loses_line, &[loss.words(strings)])
 }
 
 /// "Step N of M" where the count is known, else "Step N".

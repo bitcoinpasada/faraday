@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** Your choices' button and sheet on one-column windows; the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; Escape and the mouse's buttons moving through the steps; the fade kept to the card on Material's curve; what a flow gives the pane and the card's head; the full-width and wide steps; and the flows still drawn as pages are not built.
+**Open:** the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; what a flow gives the pane (the pick, the take-away); Your choices' button labelled by its name on the wider one-column windows and the sheet's fade; the checklist items as rows; the full-width and wide steps; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -36,22 +36,24 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   far and those the flow already knows will come, each "Not chosen yet". A step's title is
   `ShowFlow::title`, built by the flow where it needs to be. Make a new key's steps include
   codex32's (its Scheme, Identifier, Entropy, entry, Worksheets, Strings and made cards), with step
-  numbers of their own in Make a new key's order. *Not built on next:* steps before step 1 read by
-  their title alone (`main`'s `Contained::heads`; a GPG key's restore has none, its public key
-  heading the plan card, which is Step 1, GPG-PAPERKEY §4.2); codex32's cards are not among
-  `faraday-keygen`'s steps (§5).
+  numbers of their own in Make a new key's order. Steps before step 1 are read by their title alone
+  in Your choices (`ShowFlow::heads`, `FlowModel::with_heads`, drawn after the lead and before the
+  first step's row, no press); no flow on `next` has any (a GPG key's restore has none, its public
+  key heading the plan card, which is Step 1, GPG-PAPERKEY §4.2). *Not built on next:* codex32's
+  cards are not among `faraday-keygen`'s steps (§5).
 - **Which step is current** (`StepFlow::at`) and **which are answered** (`StepFlow::answer`).
 - **Each step's card** (`ShowFlow::card`): the content organism's blocks (04 §12.3), which the
   template draws in the width it gives.
 - **Each answer's line in Your choices** (`ShowFlow::choice`): a label and its value, in the mono
   face where it is data; a step not yet answered reads "Not chosen yet" (the fill's). A line never
   shows a secret (no word, no passphrase, no share): `StepFlow::Answer` is `Public` (03 §9.1), so
-  the type holds it. *Not built on next:* the mono face (`ChoiceLine` carries no such mark and the
-  fill sets `mono` false).
-- **Which step a row opens**: its own (`FlowMsg::Open`). One row standing for several steps and
-  opening one of them (Make a new vault's size row stands for Opens on and Unlock cost until
-  Customise, and opens the size) has no form on `next`: Your choices has one row per step of
-  `steps()`.
+  the type holds it. The face is `ChoiceLine::mono` (Sign a transaction's transaction id) or
+  `ChoiceLine::address`, whole in the narrow form (§4).
+- **Which step a row opens**: its own (`FlowMsg::Open`). One row standing for several steps
+  (Make a new vault's size row stands for Opens on and Unlock cost until Customise, and opens the
+  size) is `ShowFlow::row_of`: the step whose row stands for a step, itself by default; the rows
+  of the others are not drawn and the row is the open one while any of them is. *Not built on
+  next:* no flow gives one, since Make a new vault is a page.
 - **What still fits.** When an earlier answer changes, the flow keeps each later answer that still
   holds and clears the rest. On `next` the answers are the flow's own state, so its `update` is
   where it keeps and clears them; the runner adds no clearing. A row after the current one opens
@@ -66,16 +68,21 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   ends the last card, not the pane. Back up's map stands under its rows; Sign a transaction's review
   goes under the rows too, its facts plain lines with no press (Your choices' rows are the one way
   back to a step). The backup board's list is the exception: it stays in its own supporting pane
-  at the right of the full-width step (§5), not under the rows. *Not built on next:* no flow
-  implements `under` yet.
-- **A foot pinned in the pane**: a flow may keep one thing at the foot of Your choices' pane,
-  outside what scrolls, under a hairline, with the rows and what is under them scrolling above it.
-  Sign a transaction's signatures box and its primary stand there on the wide layout where the
-  primary does not sign (Lock and write, and what else Finish shows); where it signs, the box
-  stands after the facts in the pane's scroll, so no way to sign is in view before them. Where the
-  region above the foot would hold under three rows, the pane draws the foot in the scroll after
-  what is under the rows. The small panel has no pane and keeps its own foot. *Not built on next:*
-  `FlowModel` has no pinned foot; `under` scrolls with the rows.
+  at the right of the full-width step (§5), not under the rows. Sign a transaction gives its six
+  facts (Wallet, Sends, To, Fee, Change, Transaction ID) from the Transaction step on, and its
+  signatures box after them at Sign; Back up gives its map from the checklist on (`ShowFlow::under`,
+  drawn in the pane under the rows, and after the card where no pane stands). Make a new vault's
+  summary is not built (the vault is a page).
+- **A foot pinned in the pane** (`ShowFlow::foot`, `FlowModel::with_foot`): a flow may keep one
+  thing at the foot of Your choices' pane, outside what scrolls, under a hairline, with the rows
+  and what is under them scrolling above it. Sign a transaction's signatures box stands there at
+  Finish, where the primary does not sign; at Sign, where it signs, the box stands after the facts
+  in the pane's scroll, so no way to sign is in view before them. Where the region above the foot
+  would hold under three rows, the pane draws the foot in the scroll after what is under the rows;
+  where no pane stands the foot follows the card's content. A refused press's reason and the busy
+  line stand in the pinned part while it is pinned, so the reason is seen without scrolling. The
+  small panel has no pane and its foot follows the card's content, the forward action keeping its
+  pin bar.
 - **A first card that is a checklist**: Back up's items are the rows, an item pressed fades to its
   card, Back from an item opens the checklist, and Back from the checklist leaves the flow. An item
   that waits on an earlier one takes no press and reads "After {the item it waits on}". *Not built
@@ -84,10 +91,16 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
 - **A note and a chip's press** (`FlowModel::with_note`, `with_chip`): Sign a transaction's
   sequence line, and Back up's wallet chip, which is a press. Where the pair stands the chip that
   names the wallet is not drawn: the wallet is Your choices' first row (`FlowModel::with_lead`,
-  "Wallet: Savings"), with the chip's press and the place it opens its list from. Where no pane
-  stands the chip stays. *Not built on next:* the template draws the chip, the note and the lead
-  row (04 §12.3); `ShowFlow` gives none of them and the fill calls none of their `with_*` (04 §5,
-  its Open line).
+  "Wallet: Savings"), with the chip's press and the place it opens its list from. The chip's press
+  opens the list of loaded wallets, and a pick in it starts that wallet's backup. Where no pane
+  stands the chip stays, where more than one wallet is loaded; where Your choices stands under the
+  card (no room for the pair) the chip stays above the card and the lead is not drawn. A flow gives
+  them through `ShowFlow::chip`, `note` and `lead`, which the fill passes to the template (04 §5).
+  A lead row never stands alone: with no step row Your choices is not drawn. Back up gives the chip
+  and the lead; Sign a transaction gives its sequence line as the note, from the file it was
+  opened from (`main` showed it only for a signing begun from a stick; `next` has no such fact),
+  and no lead, since its Wallet step is already Your choices' first row. *Not built on next:* the
+  list of loaded wallets, so the chip and the lead only say and take no press.
 
 ## 2. What the container owns
 
@@ -102,13 +115,15 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   motion store drops the region of a step no frame drew (04 §8.1, K11). The pane does not scroll
   with it.
 - **The step's heading**: "Step N of M", or "Step N" while the count is not known (the fill's
-  `step_heading`), with the title (`FlowModel` `heading` and `title`).
+  `step_heading`), with the title (`FlowModel` `heading` and `title`). A flow with a page title of
+  its own (Check a multisig setup, `ShowFlow::page_title`) has it before the step count, "Check a
+  multisig setup: Step 1 of 2".
 - **The fade** (§3) and Reduce motion.
 - **Your choices** (§4): the pane on the wide layout, the bar's button and the sheet on every other.
 - **Going back and forth.** The top app bar's way back, Escape and the mouse's back button open the
   step before the current one in step order, with its choices as they were, named after it; from
   the first step they leave the flow (`Ending::Left`; F77 as amended, Back lands on the screen seen before,
-  here the page the flow was begun from; F104). The mouse's forward button opens again the step Back left
+  here the page the flow was first begun from, after which the bar's way back is named; F104). The mouse's forward button opens again the step Back left
   (`FlowMsg::ForwardAgain`, the runner's `again`). A row of Your choices opens its step; a row
   after the current one opens it when the flow can reach it, so the person goes straight forward to
   where they were. A running step takes no press on a row and no Back, and after a point the flow
@@ -117,12 +132,18 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   left, by any way out (Back, Next, a row, the sheet, a choice that moves on by itself): the runner
   calls the flow's `hide` whenever `at()` changed and at `Notice::Left` and `Notice::Hide` (A29),
   and a step reopens with its eye off and what was typed kept. Cancel still leaves the flow
-  (`CancelOffer`; F51, a flow is left by Cancel inside it), asking first where something would be lost. *Not built on
-  next:* Back and Cancel stand at the card's foot (`flow::foot`), not in the top bar (04 §12.3:
-  the screen frame's to take over), and Back is not named after the step; Escape and the mouse's
-  back and forward buttons go to the navigation's back and forward
-  (`app/products/faraday-device-product/src/update.rs`, `back`), so they leave the page instead of
-  moving through its steps.
+  (`CancelOffer`; F51, a flow is left by Cancel inside it), asking first where something would be lost.
+  The template records Back, the step before's name and Cancel for the frame (`Ui::flow_way`,
+  `faraday_atoms::FlowWay`), and the screen template puts them on the top app bar: the chevron
+  presses the flow's Back, "Back to" the step before (on the first step, the page's own way back);
+  Cancel is a text button at the bar's right end, and on the compact layouts the ⋮'s first row
+  (`screen::flow_bar`). Escape and the mouse's back button press the bar's way back, and the
+  mouse's forward button the step Back left (`FrameOut::forward`, the runtime's `root_input`).
+  Where the first step's Back is refused or not offered, the page's own way back stays; at a later
+  step a refused Back still presses, and its reason shows at the step's foot. *Not built on next:*
+  on the compact layouts Cancel is the ⋮'s first row only where the product draws a ⋮; otherwise it
+  stays on the bar. Over Cancel's asking dialog, Back and Escape are its **Keep going**
+  (`FlowPress::CancelNot`): the dialog goes and the step stays (04 §12.6.5, V29).
 - **F103** (a choice that decides a step moves on by itself) stands: the flow's own
   message moves `at()`; the move is the fade.
 
@@ -136,12 +157,13 @@ fade through, the whole fade runs on Material's full emphasized curve
 progress (about 48 ms, `STEP_FADE_OUT_MS`) and the incoming the rest; its length, 300 ms (Medium 2),
 is `STEP_FADE_MS` (`kit/faraday-atoms/src/motion.rs`) and `panes::STEP_MS`, stated with how it was
 timed on the Pi (F238, a stated cost says how it was measured). Outside the card's place (the bar's back label, a new row in Your
-choices) the frame cross-fades over the same time. The incoming card does not scale up from 92% as
+choices) the frame is drawn live: it changes at once. The incoming card does not scale up from 92% as
 Material's does; the 300 ms is shorter than Material's 450 ms (F296 point 2 on `main`).
 
 On `next` the runtime does it (04 §8.3): a change of `FrameOut::step` between two frames of one
-page keeps one picture of the frame before, shows it fading for the fade out, then fades the live
-frame in. Reduce motion shows the new card at once.
+page keeps one picture of the card's place in the frame before (the step's anchor, which the
+wide template clips to the card; the compact one names the page area), shows it fading out to
+the surface for the fade out, then fades the live card in from the surface. Reduce motion shows the new card at once.
 
 - **A secret on screen.** A card that shows or takes a secret fades like any other. Here `next`
   decided differently from `main` on purpose (F337, 04 §8.3 rule V19): what the card shows of a
@@ -178,8 +200,10 @@ corner's radius inside its top and foot. The card is drawn to the foot measured 
 here `next` decided differently from `main`'s card drawn to where it ended last and drawn again
 (04 §12.4, `pair_card`). In the pair a divider at the middle of the gap, inset at top and bottom by
 the card's padding, is the only line between the two, and runs to where the taller side ends
-(`panes::divider`): a pair ends level, tops and bottoms in line, the pane never stretched to the
-window's foot. Where the pair does not fit, and for the wide content that stands at the
+(`panes::divider`): a pair ends level, tops and bottoms in line, in the Centred look the pane
+never stretched to the window's foot; in Full height and Fill the window the pair runs to
+`MARGIN_WIDE` above the window's foot, and in Fill the window the card takes the room right of the
+pane (F341, `docs/HUB-LAYOUT.md` §3). Where the pair does not fit, and for the wide content that stands at the
 navigation's edge, the pane stands at the right as Make a new vault's does (`panes::pane_at_right`,
 `panes::side_panel_w`: 31% of the page area, 240 to 320 dp), with the same divider at the middle of
 the gap before it. Guide's pane is its own card and draws none; a full-width step and every
@@ -237,13 +261,22 @@ then the name in the body face, which is what is cut to fit, then the mark whole
 role; a key row leaves out a name that could read as a mark. A row whose answer is an address draws
 it whole in the small mono face under the label, in groups of four wrapped only between groups,
 the first two and last two in the full ink and the middle in the quieter one; the row grows in
-height and is never cut to fit. *Not built on next:* `flow::ChoiceRow` is a title, an answer and
-the mono mark; it has no rows under it, no mark and no address form.
+height and is never cut to fit. On `next` these are `ShowFlow::rows_under` (`KeyLine`: fingerprint,
+name, mark; the row's press opens the step and the key rows take none while it is open),
+`ChoiceLine::address` and `flow::SubRow`; Sign a transaction gives its keys under Signers, or under
+Sign once reached where there is no Signers step. The narrow address form is the address
+molecule's `draw_narrow` (DESIGN §4.5).
 
 A pane taller than the window scrolls within itself (its own region), so a low window does not drop
 the pane. The scroll is one offset for every step of a flow, set back to the top when a flow is
-opened and by Back (an `Fx::View` `Top`, 04 §8.2). *Not built on next:* the pane's region is keyed
-by the step, so it starts at its top on every step change. Its strings are the common ones
+opened and by Back. The runner keeps a count and the pane's region is keyed by it
+(`FlowModel::with_pane`, `Flow::pane`). The count moves only at a Back that steps back, at an
+ending (a Back that leaves, Cancel now, Cancel confirmed) and at a message that begins the flow
+afresh (`StepFlow::begins`: the `Begin` of Back up, Seed checks, Sign a message and Spend from a backup,
+and Seed checks' `OpenFile`); a forward step keeps the count and so the offset. When the page is
+left (`Notice::Left`), a flow resumed later keeps its step and its pane; a flow that starts over
+when left (its step or its begun state put back by `left`) moves the count, so it opens next time
+from the top. Its strings are the common ones
 (`flow_your_choices`, `flow_not_chosen_yet`, given to the template as `FlowWords`).
 
 **Every one-column layout** (the menu, the navigation bar, the rail): the top app bar carries a
@@ -253,9 +286,13 @@ otherwise), the same rows, a press on one closing the sheet and fading to its st
 scrim and the way back close it. On the small panel the button is an icon with the tooltip "Your
 choices"; elsewhere it is labelled **Your choices**. Your choices stays at a flow's end; rows
 before a point the flow cannot take back take no press. On a window too low for the pane, the pane
-scrolls within itself. *Not built on next:* neither the button nor the sheet (04 §12.3); the small
-panel's page per step (`flow::compact`) draws no Your choices at all, and the rail's windows draw it
-under the card or as the pair, by the room.
+scrolls within itself. On `next` the small panel (`flow::compact`) has the button, an icon with the
+tooltip "Your choices" among the bar's tools before the others (`FlowWay::choices`), and the sheet
+(`FlowMsg::ChoicesOpen` and `ChoicesClose`, the sheet organism, its rows the list items of the
+rows with the keys under them, and one string for its close); a press on a row opens the step and
+shuts the sheet, as do Back, Escape, Cancel and the close. *Not built on next:* the button
+labelled by its name on the wider one-column windows, which draw Your choices under the card or as
+the pair, by the room, and the sheet's fade in.
 
 On the wide layout Guide's ? opens its supporting pane at the right instead of the sheet whenever
 the pair at its narrowest and the pane fit (`panes::holds_guide`: 1536 dp of window). The pair then
@@ -272,7 +309,7 @@ with `panes::pair`, never beside Guide's pane, and nothing glides.
 
 **The two sizes named:**
 
-- **480 × 640, the Pi's panel**: 268 × 358 dp, compact and short, the menu's layout. One card under
+- **480 × 640, the Pi's panel**: 359 × 479 dp (F342), compact and short, the menu's layout. One card under
   the bar, its controls below its heading, the forward action pinned at the foot (`FLOW_PIN_H`,
   `flow::compact`); the bar's back, the flow's name, Your choices, the ? and Cancel.
 - **1366 × 768, a laptop**: a large window, not low: the expanded rail, the card in its column, Your
@@ -284,7 +321,7 @@ scanner's frame in the pair's pane in place of Your choices (the session pane or
 the pane, 04 §12.4), the card holding the title and **Cancel**; it is Explore's pair at the same
 place. The scan is the scanner sheet's own state, so a code read, Cancel, Escape, Back, Lock and any
 press that leaves the page end it as the sheet does. A read card shows in the sheet. *Not built on
-next:* Check an address is a page of `faraday-addresses`, not a pair.
+next:* the scanner in the pane; Check an address's Scan opens the scanner sheet.
 
 ## 5. The two full-width steps
 
@@ -343,7 +380,9 @@ signers count).
 
 `StepFlow::onward` is required of every flow (no default), computed from the check `forward`
 makes. A Continue the step refuses is drawn refused; pressing it reaches `forward`, and the reason
-it returns fills the foot, drawn by the container. `FlowPress::Forward` holds a `Seal` only the
+it returns fills the foot, drawn by the container; the reason of any other press of the step
+that `route` refuses stands in the same place until the next press (spec 04 §12.6.2).
+`FlowPress::Forward` holds a `Seal` only the
 container makes, so a card cannot place one. Krux code and Silent payments declare their steps
 (Read and Contents Continue, Make the code, Done on the code; a key, Continue, Continue, Done), and
 a one-choice step (Child keys' Key, Convert's From) draws none.
@@ -391,14 +430,14 @@ its crate, not on the step-flow template.
 | Check a timestamp | `faraday-ots-check` | its steps | none | none |
 | Krux code | `faraday-krux` | its steps | none | none |
 | Lightning node key | `faraday-lightning` (`LightningFlow`) | its steps | none | none; the sources as the pick on the pair (§4) |
-| Hashes, Encodings (Tools), on a window that is not compact | a page of `faraday-calculators` | Input, Result | none | none |
-| Descriptor, Miniscript, Convert an xpub (Tools), on a window that is not compact | a page of `faraday-calculators` | Input (on the pair, a pick at the left: the held files it takes, Type it, Scan), Result | none | none |
+| Hashes, Encodings (Tools), on a window that is not compact | `faraday-calculators` | Input, Result | none | none |
+| Descriptor, Miniscript, Convert an xpub (Tools), on a window that is not compact | `faraday-calculators` | Input (on the pair, a pick at the left: the held files it takes, Type it, Scan), Result | none | none; on the pair the held files and Scan are not yet the pick at the left, but rows and a button in the Input card |
 | Decode a Lightning invoice, on a window that is not compact | `faraday-lightning` (`InvoiceFlow`) | Input, Result | none | none |
-| Decode a transaction, on a window wide enough for the pair | a page of `faraday-decode` | Transaction (the pick at the left, with Type it among its ways in and its field in the card, then Result in the card) | none | none |
+| Decode a transaction | `faraday-decode` (`DecodeFlow`) | Transaction (the held files as rows, Scan, Open Files with none held, and Type it, its field in the card), Result | none | none; on the pair the held files are not yet the pick at the left |
 | Check a signed message, on a window wide enough for the pair | `faraday-messages` (`CheckFlow`) | Message (the pick at the left, then Result in the card) | none | none |
-| Check an address, on a window that is not compact, but not while its scanner stands in the pane | a page of `faraday-addresses` | Address (on the pair, the pick at the left; the field in the card), then Result in the card | none | none |
+| Check an address, on a window that is not compact, but not while its scanner stands in the pane | `faraday-addresses` (`Check`) | Address (on the pair, the pick at the left; the field in the card), then Result in the card | none | none; on the pair Scan, Paste and the held files are not yet the pick at the left, but buttons and rows in the Address card |
 | Nonce check, on a window wide enough for the pair | not ported (`faraday-decode`'s Open line) | Nonce check (the file and one row per input at the left, the check in the card; with nothing to check, the ways in at the left) | none | none |
-| Units (Tools), on a window that is not compact | a page of `faraday-calculators` | one card (its title alone, no step count) | none | none; the pane lists no rows and its foot holds the Add an amount button |
+| Units (Tools), on a window that is not compact | `faraday-calculators` | one card (its title alone, no step count) | none | none; the pane lists no rows and its foot holds the Add an amount button |
 
 ## 9. What changes when it is built
 

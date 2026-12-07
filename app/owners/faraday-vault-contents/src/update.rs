@@ -215,8 +215,7 @@ fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         if !loads || view.facts.may_load_keys() {
             return None;
         }
-        let sticks = &view.facts.sticks;
-        if sticks.attached || !sticks.listed.is_empty() {
+        if view.facts.stick_in() {
             Some(Refusal::Stick(matches!(
                 view.facts.medium,
                 faraday_port::values::Medium::SdCard
@@ -398,7 +397,10 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 state.place.typing = true;
             }
         }
-        Press::SearchClear => {
+        away @ (Press::SearchClear | Press::SearchAway) => {
+            if away == Press::SearchAway {
+                state.place.typing = false;
+            }
             state.place.query.clear();
             state.place.item = None;
             state.hide_secrets();

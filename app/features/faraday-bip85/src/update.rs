@@ -21,9 +21,13 @@ use crate::{App, Bip85, Out, Own, Press};
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// Choose the parent key.
     Key,
+    /// Choose the application and its length.
     App,
+    /// Choose the child index.
     Index,
+    /// Read the derived value.
     Value,
 }
 
@@ -71,9 +75,12 @@ pub enum Refusal {
 /// What a toast says.
 #[derive(Public)]
 pub enum Toast {
+    /// There is no open vault to record the value in.
     NoVault,
     /// The vault refused the record, and the label of the vault it went to (none where it has none).
     Refused(PutRefusal, Option<Text>),
+    /// Memory is short for the record: what it needs and what this computer has free, MiB.
+    Short(u32, Option<u32>),
     /// The value is in the vault, under the title of this application, key and index.
     InVault(App, Option<[u8; 4]>, u32),
     /// The child is a key of the session now, by its fingerprint.
@@ -85,8 +92,11 @@ pub enum Toast {
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
 pub enum Answer {
+    /// The parent key, by its fingerprint.
     Key([u8; 4]),
+    /// The application and the length chosen for it.
     App(App, usize),
+    /// The child index.
     Index(u32),
 }
 
@@ -487,8 +497,20 @@ impl StepFlow for Bip85 {
                         self.key,
                         self.index().unwrap_or(0),
                     )),
+                    // Short of memory, the toast waits for what this computer has free.
+                    Err(PutRefusal::Short(need)) => FlowFx::<Bip85>::none().ask(
+                        faraday_port::ask::Memory,
+                        (ticket, need),
+                        |at, free| FlowMsg::Own(Own::Memory(at, free)),
+                    ),
                     Err(why) => FlowFx::<Bip85>::none().note(put_refused(why, &cx.view)),
                 }
+            }
+            Own::Memory((ticket, need), free) => {
+                if ticket != self.ticket {
+                    return FlowFx::<Bip85>::none();
+                }
+                FlowFx::<Bip85>::none().note(Toast::Short(need, free))
             }
             Own::Loaded(ticket, done) => {
                 if ticket != self.ticket {
@@ -532,7 +554,12 @@ impl StepFlow for Bip85 {
             Own::Press(Press::Load) if !view.facts.may_load_keys() => Some(Refusal::Stick(
                 matches!(view.facts.medium, faraday_port::values::Medium::SdCard),
             )),
-            Own::Press(_) | Own::Key(_) | Own::Cleared(_) | Own::Put(..) | Own::Loaded(..) => None,
+            Own::Press(_)
+            | Own::Key(_)
+            | Own::Cleared(_)
+            | Own::Put(..)
+            | Own::Memory(..)
+            | Own::Loaded(..) => None,
         }
     }
 
@@ -546,10 +573,9 @@ impl StepFlow for Bip85 {
 pub(crate) fn put_refused(why: PutRefusal, view: &View<'_>) -> Toast {
     match why {
         PutRefusal::NoVault => Toast::NoVault,
-        PutRefusal::NoRoom
-        | PutRefusal::Unwritable
-        | PutRefusal::Holds
-        | PutRefusal::AsksFirst
-        | PutRefusal::Short(_) => Toast::Refused(why, crate::state::vault_label(view)),
+        PutRefusal::NoRoom | PutRefusal::Unwritable | PutRefusal::Holds | PutRefusal::AsksFirst => {
+            Toast::Refused(why, crate::state::vault_label(view))
+        }
+        PutRefusal::Short(need) => Toast::Short(need, None),
     }
 }

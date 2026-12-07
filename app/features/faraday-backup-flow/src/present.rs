@@ -475,6 +475,10 @@ impl BackupFlow {
 impl ShowFlow for BackupFlow {
     type Press = Press;
 
+    fn cancel_question(&self, show: &Show<'_>) -> &'static str {
+        show.strings().flow_cancel_backup
+    }
+
     fn onward_label(&self, at: Step, view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
@@ -506,7 +510,7 @@ impl ShowFlow for BackupFlow {
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
         let n = |n: usize| Text::num(n as u64);
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Where { places, vaults } => Line::Filled(Text::fill(
                 s.backup_flow_places_vaults,
                 &[&n(*places), &n(*vaults)],

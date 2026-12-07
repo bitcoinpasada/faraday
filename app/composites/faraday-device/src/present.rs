@@ -18,6 +18,7 @@ impl Worded for Refusal {
             Refusal::Files(r) => r.words(show),
             Refusal::Tools(r) => r.words(show),
             Refusal::Checks(r) => r.words(show),
+            Refusal::Session(r) => r.words(show),
         }
     }
 }
@@ -60,9 +61,9 @@ pub fn notices(state: &State, show: &Show<'_>) -> Vec<(faraday_text::Text, Press
         .collect()
 }
 
-/// The sheets over the page, each with its anchor, the lowest first: the keys and wallets areas'
-/// own. The scan sheet and the other areas' come up only with the features that show them, which
-/// are not built.
+/// The sheets over the page, each with its anchor, the lowest first: the areas' own, the
+/// Published words caution, the Secret out sheet, then the QR sheet a page opened to show a code.
+/// The scan sheet does not come up yet: nothing holds the camera (06 §6.2).
 pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
     let keys = faraday_keys_area::over(&state.keys, view, show)
         .into_iter()
@@ -98,6 +99,12 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
             (anchor, Over::Secrets(Box::new(dialog)))
         })
         .into_iter();
+    // The QR sheet comes over everything, as the page that asked for it is under it.
+    let qr = match <faraday_scan::Scan as Present>::present(&state.scan, view, show) {
+        model @ faraday_scan::Model::Qr(_) => Some((faraday_scan::ANCHORS[1], Over::Scan(model))),
+        faraday_scan::Model::Closed | faraday_scan::Model::Scan(_) => None,
+    }
+    .into_iter();
     keys.chain(wallets)
         .chain(signing)
         .chain(checks)
@@ -105,6 +112,7 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
         .chain(files)
         .chain(published)
         .chain(secrets)
+        .chain(qr)
         .collect()
 }
 

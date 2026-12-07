@@ -268,7 +268,7 @@ impl KeyGen {
             Source::SeedXor | Source::Camera | Source::Mix => {}
         }
         if let Some(note) = making.note() {
-            blocks.push(Block::Heading(Shown::made(note_line(s, note))));
+            blocks.push(Block::Refused(Shown::made(note_line(s, note))));
         }
         blocks.push(Block::Buttons(vec![
             self.button(
@@ -332,7 +332,7 @@ impl KeyGen {
             });
         }
         if let Some(why) = self.failed.as_ref() {
-            blocks.push(Block::Heading(Shown::made(why.words(s))));
+            blocks.push(Block::Refused(Shown::made(why.words(s))));
         }
         if !self.making.locked() {
             blocks.push(Block::Buttons(vec![self.button(
@@ -348,7 +348,7 @@ impl KeyGen {
     fn words_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let mut blocks = self.words_blocks();
         if let Some(note) = self.making.note() {
-            blocks.push(Block::Heading(Shown::made(note_line(s, note))));
+            blocks.push(Block::Refused(Shown::made(note_line(s, note))));
         }
         blocks.push(self.show_button(view, s));
         blocks
@@ -415,6 +415,10 @@ impl KeyGen {
 impl ShowFlow for KeyGen {
     type Press = Press;
 
+    fn cancel_question(&self, show: &Show<'_>) -> &'static str {
+        show.strings().flow_cancel_key_title
+    }
+
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
@@ -443,7 +447,7 @@ impl ShowFlow for KeyGen {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Start(i) => Line::Fixed(match Start::at(*i) {
                 Some(Start::Make(f) | Start::Type(f)) => f.name(),
                 Some(Start::Scan) => s.keygen_scan_a_seedqr,

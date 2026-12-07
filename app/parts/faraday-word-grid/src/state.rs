@@ -17,7 +17,12 @@ use crate::{COUNTS, LANGUAGES, on_screen};
 pub enum Fault {
     /// The word in this place (counted from 1) is on no word of the list at this place of
     /// [`LANGUAGES`].
-    NotInList { at: u16, language: u8 },
+    NotInList {
+        /// The word's place, counted from 1.
+        at: u16,
+        /// The place of the language in the list.
+        language: u8,
+    },
 }
 
 /// The words' indices on the list: inline, wiped on drop, never copied and printed by count only.

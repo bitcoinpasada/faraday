@@ -1,29 +1,55 @@
 //! The switch control (09 §3.2).
 
 use faraday_tokens::dims::{
-    STATE_FOCUS, STATE_HOVER, STATE_PRESS, SWITCH_EDGE, SWITCH_H, SWITCH_HANDLE_OFF,
-    SWITCH_HANDLE_ON, SWITCH_HANDLE_PRESSED, SWITCH_STATE, SWITCH_W, alpha_of, shape_full,
+    GAP, STATE_FOCUS, STATE_HOVER, STATE_PRESS, SWITCH_EDGE, SWITCH_H, SWITCH_HANDLE_OFF,
+    SWITCH_HANDLE_ON, SWITCH_HANDLE_PRESSED, SWITCH_STATE, SWITCH_W, TOUCH, alpha_of, shape_full,
 };
 use faraday_tokens::palette::Role;
+use faraday_tokens::type_roles::BODY_L;
 
 use crate::Pressed;
 use crate::offered::Offered;
+use crate::shown::Shown;
 use crate::ui::Ui;
 
-/// The switch: on or off, and what it offers. Not offered, it is drawn and takes no press.
+/// A switch row: its label, whether it is on, and what the switch offers. Not offered, the
+/// switch is drawn and takes no press.
 pub struct SwitchModel<'s, A> {
+    /// Whether it is on.
     pub on: bool,
+    /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,
-    /// The row's label, which the row draws.
-    pub label: core::marker::PhantomData<&'s ()>,
+    /// The row's label, at its start.
+    pub label: Shown<'s>,
 }
 
-/// Draws the switch with its top-left at (x, y), design units.
-pub fn draw<A: Pressed>(m: &SwitchModel<'_, A>, ui: &mut Ui<'_, A>, (x, y): (f32, f32)) {
-    ui.offered(&m.offered, |ui, press, _| ui.switch_with(x, y, m.on, press));
+/// Draws the switch's row at (x, y) in a width `w`, design units. Returns the height it took.
+pub fn draw<A: Pressed>(m: &SwitchModel<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32 {
+    ui.showing(&m.label, |ui| {
+        ui.switch_row(at, m.label.as_str(), m.on, &m.offered)
+    })
 }
 
 impl<A: Pressed> Ui<'_, A> {
+    /// A switch in a list row (`docs/DESIGN.md` §4.2): `label` in body large at the row's start,
+    /// cut to fit before the switch, and the switch at its end, in a row [`TOUCH`] tall at (x, y)
+    /// in a width `w`. The switch is drawn as `offered` says. Returns the row's height.
+    pub fn switch_row(
+        &mut self,
+        (x, y, w): (f32, f32, f32),
+        label: &str,
+        on: bool,
+        offered: &Offered<A>,
+    ) -> f32 {
+        let h = TOUCH;
+        let sx = x + w - SWITCH_W;
+        let room = (sx - GAP - x).max(0.0);
+        self.text_fit_as((x, y, h, room), BODY_L, Role::OnSurface, label);
+        let sy = y + (h - SWITCH_H) / 2.0;
+        self.offered(offered, |ui, press, _| ui.switch_with(sx, sy, on, press));
+        h
+    }
+
     /// A switch (Material's) at (x, y), [`SWITCH_W`] by [`SWITCH_H`]: on,
     /// its track in primary and its handle in on-primary at the right;
     /// off, its track in surface-container-highest edged in outline and a
@@ -97,5 +123,43 @@ impl<A: Pressed> Ui<'_, A> {
             });
         }
         self.dot(cx, cy, d / 2.0, handle);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::offered::{Drawn, Offered};
+    use crate::ui::testing::*;
+
+    /// Invariant: A switch row's switch takes a press as it is offered (none offered nothing, its press when offered or refused and dimmed), and its press is at the row's end, past its label.
+    /// Regression: The row's switch is drawn over its label at the start, or a switch offered nothing still takes a press.
+    /// Owner: kit
+    #[test]
+    fn a_switch_rows_switch_is_at_its_end_and_takes_a_press_as_offered() {
+        let hits = |offered: Offered<P>| {
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                ui.switch_row((20.0, 20.0, 400.0), "Low error correction", true, &offered);
+            });
+            out.hits
+                .iter()
+                .map(|h| (h.press, h.rect))
+                .collect::<Vec<_>>()
+        };
+        assert!(hits(Offered::No).is_empty());
+        assert_eq!(
+            hits(Offered::Refused(P(2), Drawn::Dimmed))
+                .iter()
+                .map(|h| h.0)
+                .collect::<Vec<_>>(),
+            vec![P(2)]
+        );
+        let on = hits(Offered::Yes(P(1)));
+        assert_eq!(on.len(), 1);
+        // At 160 dpi a design unit is a pixel.
+        assert!(
+            on[0].1.x as f32 > 20.0 + 400.0 / 2.0,
+            "the switch at the row's end"
+        );
     }
 }

@@ -40,7 +40,7 @@ impl Feature for Feat {
         match msg {
             Msg::Press(press) => press_in(state, press, cx),
             Msg::Key(key) => key_in(state, key, cx),
-            Msg::Scanned(text) => scanned_in(state, &text),
+            Msg::Scanned(text) => scanned_in(state, &text, cx),
             Msg::Begin(begun) => {
                 state.reset(begun);
                 Effects::none()

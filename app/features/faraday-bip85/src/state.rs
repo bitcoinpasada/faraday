@@ -8,15 +8,22 @@ use crate::Step;
 /// Which BIP-85 application is derived, in the order the card lists them.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum App {
+    /// Child words, a BIP-39 mnemonic.
     Words,
+    /// A child private key in wallet import format.
     Wif,
+    /// A child extended private key.
     Xprv,
+    /// Child bytes shown as hexadecimal.
     Hex,
+    /// A child password in base 64.
     Base64,
+    /// A child password in base 85.
     Base85,
 }
 
 impl App {
+    /// Every application, in the order the card lists them.
     pub const ALL: [App; 6] = [
         App::Words,
         App::Wif,
@@ -38,6 +45,7 @@ impl App {
         }
     }
 
+    /// Whether the application takes a length (all but Wif and Xprv).
     pub fn has_length(self) -> bool {
         !matches!(self, App::Wif | App::Xprv)
     }

@@ -18,9 +18,13 @@ use faraday_dice::{Act, PerClick};
 /// that puts the keys on the rolls, whether the computer's roller is offered, and the
 /// passphrase's cost in bits for the strength line.
 pub struct Ask<A> {
+    /// Wraps a press of the dice entry as the host's own press.
     pub wrap: fn(Pad) -> A,
+    /// The press that puts the keys on the rolls.
     pub on_rolls: A,
+    /// Whether the computer's roller is offered.
     pub roller: bool,
+    /// The passphrase's cost in bits, for the strength line.
     pub cost_bits: f32,
 }
 
@@ -147,7 +151,12 @@ pub fn blocks<'s, A: Pressed>(
     };
     out.push(Block::Buttons(vec![
         use_words,
-        plain_button(EN.vault_cancel, Style::Text, false, (ask.wrap)(Pad::Close)),
+        plain_button(
+            EN.vault_cancel,
+            Style::Outlined,
+            false,
+            (ask.wrap)(Pad::Close),
+        ),
     ]));
     out
 }

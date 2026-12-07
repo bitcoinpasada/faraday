@@ -28,7 +28,9 @@ pub use update::Refusal;
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Power;
 
+/// The kernel jobs this feature starts: none.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock: the lock state.
 pub const CARRY: &[CarryName] = &[LOCKED];
 /// The Power sheet's Hold to restart and Hold to leave.
 pub(crate) const HOLD_RESTART: Anchor = Anchor {
@@ -51,6 +53,12 @@ pub(crate) fn scroll(which: Which) -> Anchor {
         },
     }
 }
+
+/// Where the failed self-test's page's scroll stands.
+pub(crate) const FAILED_SCROLL: Anchor = Anchor {
+    scope: "power.Scroll",
+    n: 5,
+};
 
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

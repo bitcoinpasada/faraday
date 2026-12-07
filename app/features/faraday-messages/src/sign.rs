@@ -24,7 +24,9 @@ use crate::check::Why;
 /// BIP-322 or BIP-137.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Format {
+    /// BIP 322, the signature that works for every address type.
     Bip322,
+    /// BIP 137, the older signature for single-key addresses.
     Bip137,
 }
 
@@ -40,9 +42,13 @@ impl Format {
 /// The four cards, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum SignStep {
+    /// The sign flow's step for choosing the address.
     Address,
+    /// The sign flow's step for the message text.
     Text,
+    /// The sign flow's step for the signature format.
     Format,
+    /// The sign flow's last step: the signature.
     Signature,
 }
 
@@ -207,7 +213,9 @@ pub enum SignOwn {
     /// Begin: the wallet already chosen (from a wallet's card) or the first offered, and the
     /// wallets of one key alone where opened from its details.
     Begin {
+        /// The wallet already chosen, if any.
         wallet: Option<WalletId>,
+        /// The fingerprint of the one key whose wallets are offered, if any.
         of_key: Option<[u8; 4]>,
     },
     /// A wallet picked: moves on to the message.
@@ -237,8 +245,11 @@ pub enum SignOwn {
 /// The value an answered step shows.
 #[derive(Public, PartialEq, Eq)]
 pub enum SignAnswer {
+    /// The wallet chosen.
     Wallet(Text),
+    /// The message written.
     Written(Text),
+    /// The format chosen.
     Format(Format),
 }
 
@@ -571,6 +582,10 @@ impl StepFlow for SignFlow {
             list: ORDER.to_vec(),
             known: true,
         }
+    }
+
+    fn begins(m: &SignOwn) -> bool {
+        matches!(m, SignOwn::Begin { .. })
     }
 
     fn at(&self) -> SignStep {

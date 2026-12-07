@@ -18,6 +18,7 @@ faraday-power = { path = "../../features/faraday-power" }
 faraday-devices = { path = "../../features/faraday-devices" }
 faraday-scan = { path = "../../features/faraday-scan" }
 faraday-secrets = { path = "../../parts/faraday-secrets" }
+faraday-text-field = { path = "../../parts/faraday-text-field" }
 faraday-guide-sheet = { path = "../../features/faraday-guide-sheet" }
 faraday-guide = { path = "../../../core/faraday-guide" }
 faraday-keys-area = { path = "../faraday-keys-area" }
@@ -36,6 +37,8 @@ faraday-decode = { path = "../../features/faraday-decode" }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-keygen = { path = "../../features/faraday-keygen" }
 faraday-key-making = { path = "../../parts/faraday-key-making" }
+faraday-spend = { path = "../../features/faraday-spend" }
+faraday-testkit = { path = "../../../tools/faraday-testkit" }
 
 [lints]
 workspace = true

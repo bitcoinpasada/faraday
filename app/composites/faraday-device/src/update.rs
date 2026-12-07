@@ -32,6 +32,8 @@ pub enum Refusal {
     Tools(faraday_tools_area::Refusal),
     /// A child of the checks area's.
     Checks(faraday_checks_area::Refusal),
+    /// A press on the session pane's.
+    Session(faraday_present::session_press::SessionRefusal),
 }
 
 impl Feature for Device {
@@ -47,7 +49,7 @@ impl Feature for Device {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Home(m) => route::<Home>(&mut state.home, m, cx).lift(Msg::Home, home_out),
-            Msg::Find(p) => crate::find::pressed(state, p),
+            Msg::Find(p) => crate::find::pressed(state, p, cx),
             Msg::Power(m) => {
                 let covered = lock_up(state);
                 let fx = route::<Power>(&mut state.power, m, cx).lift(Msg::Power, power_out);
@@ -80,6 +82,8 @@ impl Feature for Device {
                 }
             }
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+            Msg::StoodBeside => Effects::none().out(Out::StoodBeside),
+            Msg::Session(press) => session_pressed(press),
             Msg::Published(press) => crate::published::update(press, &cx.view),
             Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
             // A key goes to the area that owns the shown page. Home, Signing, Files and Checks
@@ -327,6 +331,7 @@ impl Feature for Device {
             Msg::Tools(m) => Tools::refuses(&state.tools, m, view).map(Refusal::Tools),
             // The Secret out sheet refuses nothing: a press it cannot act on is answered on it.
             Msg::Secrets(_) | Msg::SecretsLeft => None,
+            Msg::Session(p) => p.refuses(view).map(Refusal::Session),
             Msg::Checks(m) if built::CHECKS => {
                 Checks::refuses(&state.checks, m, view).map(Refusal::Checks)
             }
@@ -444,10 +449,9 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
         )),
         H::SpendBackup => Route::Drop,
         H::Guide => Route::To(Msg::Guide(faraday_guide_sheet::Msg::Open(home_place()))),
-        // The Spend flow has no way in for a PSBT yet (its Open line), so the lead's press shows
-        // the Spend page and the file's handle goes no further; an unfinished backup is opened by
-        // the Back up flow, which is not built here.
-        H::SignPsbt(_) => Route::Up(Out::Open(Page::Signing(faraday_signing_area::Page::Spend))),
+        // The lead's press is Files' Sign offer: Spend opens on the file. An unfinished backup is
+        // opened by the Back up flow, which is not built here.
+        H::SignPsbt(id) => Route::To(Msg::Offered(faraday_files_area::Offer::Sign(id))),
         H::FinishBackup(_) => Route::Up(Out::Open(Page::WALLETS)),
         H::Place(place) => match place {
             faraday_home::Place::Wallets => Route::Up(Out::Open(Page::WALLETS)),
@@ -523,7 +527,16 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Keys, Ask::Reveal(gate))),
         K::Sample(sample) => Route::Up(Out::Sample(sample)),
         K::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
+        K::Code(of, text) => code(of, text),
     }
+}
+
+/// A public value a page offers as a code: the QR sheet opens over the page with it
+/// (`docs/QR.md` §7.1).
+pub(crate) fn code(of: faraday_kernel::CodeOf, text: faraday_text::Text) -> Route<Msg, Out> {
+    Route::To(Msg::Scan(faraday_scan::Msg::Show(
+        faraday_scan::QrShow::public(of, text),
+    )))
 }
 
 /// What the wallets area asks of the composite, as the keys area's.
@@ -536,6 +549,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),
         W::Sample(sample) => Route::Up(Out::Sample(sample)),
         W::Go(tool) => go(tool),
+        W::Code(of, text) => code(of, text),
     }
 }
 
@@ -547,8 +561,33 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::Open(page) => Route::Up(Out::Open(Page::Signing(page))),
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::Scan(scan) => Route::To(Msg::AreaAsked(Area::Signing, Ask::Scan(scan))),
+        // Decode's Open Files: the Files page, where a transaction is brought in.
+        S::Files => Route::Up(Out::Open(Page::FILES)),
         // The wallet's page opens as one the Core wallet import took.
         S::Wallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
+    }
+}
+
+/// A press on the session pane or on an open key's details (`docs/SESSION-PANE.md` §1, §2): a
+/// key's row goes up to the frame, which keeps the open row; a wallet's row opens the wallet's
+/// page; an offer opens its tool with the key picked.
+fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
+    use faraday_present::SessionPress as S;
+    match press {
+        S::Key(id) => Effects::none().out(Out::Row(id)),
+        S::Wallet(id) => {
+            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id)))
+        }
+        S::Use(tool, fp) => {
+            Effects::none().then(Msg::Keys(faraday_keys_area::Msg::OpenOn(tool, fp)))
+        }
+        S::AddKey => Effects::none().out(Out::Open(Page::Keys(faraday_keys_area::Page::Entry))),
+        S::Sign(id) => Effects::none().then(Msg::Offered(faraday_files_area::Offer::Sign(id))),
+        S::Backups => Effects::none().out(Out::Open(Page::Wallets(
+            faraday_wallets_area::Page::Backups,
+        ))),
+        S::Files => Effects::none().out(Out::Open(Page::FILES)),
+        S::Search(_) | S::Placed(_) => Effects::none(),
     }
 }
 
@@ -701,13 +740,17 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
 pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Page>, Msg)> {
     use faraday_files_area::Offer as O;
     match offer {
+        O::Sign(id) => Some((
+            Some(Page::Signing(faraday_signing_area::Page::Spend)),
+            Msg::Signing(faraday_signing_area::Msg::spend_file(id)),
+        )),
         O::Decode(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::Decode)),
-            Msg::Signing(faraday_signing_area::Msg::decode_file(id, false)),
+            Msg::Signing(faraday_signing_area::Msg::decode_file(id)),
         )),
         O::CheckSigner(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::SignerCheck)),
-            Msg::Signing(faraday_signing_area::Msg::decode_file(id, true)),
+            Msg::Signing(faraday_signing_area::Msg::decode_file(id)),
         )),
         O::CheckAddress(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::CheckAddress)),

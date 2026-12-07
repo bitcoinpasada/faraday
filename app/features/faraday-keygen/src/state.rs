@@ -1,6 +1,6 @@
 use faraday_kernel::{AtLock, Flow, KeyId, Public};
 
-use crate::start::{STARTS, Start};
+use crate::start::Start;
 use crate::steps::Step;
 use crate::why::Why;
 
@@ -75,16 +75,20 @@ impl KeyGen {
     /// cards are `codex-shares`', which the parent opens on `Out::Codex32`); SLIP-39 making is
     /// open work, and the ways of adding a key already held only where `held_offered`.
     pub fn starts(&self) -> Vec<Start> {
-        STARTS
-            .iter()
-            .copied()
-            .filter(|s| match s {
-                Start::Make(f) => {
-                    matches!(f, faraday_forms::Form::Words | faraday_forms::Form::Codex32)
-                }
-                Start::Type(_) | Start::Scan => self.held_offered,
-            })
-            .collect()
+        use faraday_forms::Form;
+        let mut starts = Vec::with_capacity(2 * Form::ALL.len() + 1);
+        starts.extend(
+            Form::ALL
+                .into_iter()
+                .filter(|f| matches!(f, Form::Words | Form::Codex32))
+                .map(Start::Make),
+        );
+        if self.held_offered {
+            starts.push(Start::Scan);
+            starts.extend(Form::ALL.into_iter().map(Start::Type));
+        }
+        starts.sort_by_key(|s| s.rank());
+        starts
     }
 
     /// The Start card's choice.

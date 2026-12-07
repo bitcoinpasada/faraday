@@ -36,6 +36,14 @@ pub struct VaultUnlock;
 /// The Argon2id run that opens a vault, on the heavy lane.
 pub const UNLOCK: JobKind = JobKind("vault-unlock.stretch");
 
+/// The kinds of jobs the feature runs.
 pub const JOBS: &[JobKind] = &[UNLOCK];
+/// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[];
+/// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[];
+/// Where the page's scroll stands.
+pub(crate) const SCROLL: Anchor = Anchor {
+    scope: "vaults.Unlock",
+    n: 1,
+};

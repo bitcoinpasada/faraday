@@ -31,16 +31,21 @@ pub enum ChipTone {
 
 /// One form of a chip on a zone: the way it is written, on or off.
 pub struct FormModel<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// Whether it is on.
     pub on: bool,
+    /// What a press sends.
     pub press: A,
 }
 
 /// A chip: a thing of the plan.
 pub struct ChipModel<'s, A> {
+    /// The chip's name.
     pub name: Shown<'s>,
     /// Where it is kept, or how many, or what it holds (empty: none).
     pub line: Shown<'s>,
+    /// The colour tone of the chip.
     pub tone: ChipTone,
     /// Picks it up.
     pub press: Option<A>,
@@ -48,6 +53,7 @@ pub struct ChipModel<'s, A> {
     pub off: Option<A>,
     /// Opens its menu.
     pub menu: Option<A>,
+    /// The key forms the chip offers.
     pub forms: Vec<FormModel<'s, A>>,
     /// What a vault holds, said before it is taken off, the Take off button's label and its press.
     pub asks: Option<(Shown<'s>, Shown<'s>, A)>,
@@ -57,14 +63,19 @@ pub struct ChipModel<'s, A> {
 
 /// A checkbox row under a chip.
 pub struct KeepsModel<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// Whether it is on.
     pub on: bool,
+    /// What a press sends.
     pub press: A,
 }
 
 /// A box that takes a drop, with the chips in it.
 pub struct ZoneModel<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// The chips placed in the box.
     pub chips: Vec<ChipModel<'s, A>>,
     /// What a press on the box does: puts the held chip there.
     pub drop: Option<A>,
@@ -72,17 +83,23 @@ pub struct ZoneModel<'s, A> {
 
 /// A vault on a stick.
 pub struct VaultModel<'s, A> {
+    /// The head line.
     pub head: ChipModel<'s, A>,
     /// "Sealed" and what it was sealed with.
     pub sealed: Shown<'s>,
+    /// The box of chips the vault holds.
     pub inside: ZoneModel<'s, A>,
 }
 
 /// A stick at a place.
 pub struct StickModel<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// What a press to remove sends.
     pub remove: Option<A>,
+    /// The vaults on the stick.
     pub vaults: Vec<VaultModel<'s, A>>,
+    /// The box of files on the stick.
     pub files: ZoneModel<'s, A>,
 }
 
@@ -99,11 +116,17 @@ pub enum Fact {
 
 /// A place: its paper and its sticks.
 pub struct PlaceModel<'s, A> {
+    /// The place's name.
     pub name: Shown<'s>,
+    /// What a press to remove sends.
     pub remove: Option<A>,
+    /// The box for what is kept on paper.
     pub paper: ZoneModel<'s, A>,
+    /// The sticks kept at the place.
     pub sticks: Vec<StickModel<'s, A>>,
+    /// The add stick, if any.
     pub add_stick: Option<(Shown<'s>, A)>,
+    /// What the place can do alone, each with its kind.
     pub facts: Vec<(Shown<'s>, Fact)>,
     /// What the place holds, asked of before it goes.
     pub asks: Option<(Shown<'s>, Shown<'s>, A)>,
@@ -111,47 +134,69 @@ pub struct PlaceModel<'s, A> {
 
 /// The watch-only software's boxes.
 pub struct SoftwareModel<'s, A> {
+    /// The software's title.
     pub title: Shown<'s>,
+    /// What a press to remove sends.
     pub remove: Option<A>,
+    /// The box of what was scanned in.
     pub scanned: ZoneModel<'s, A>,
+    /// The stick, if any.
     pub stick: Option<ZoneModel<'s, A>>,
 }
 
 /// A head and the chips under it in the list.
 pub struct GroupModel<'s, A> {
+    /// The head line.
     pub head: Shown<'s>,
+    /// The chips listed under the head.
     pub chips: Vec<ChipModel<'s, A>>,
 }
 
 /// A labelled button.
 pub struct ButtonRow<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// How it looks.
     pub look: Look,
+    /// What a press sends.
     pub press: A,
 }
 
 /// A row of the open sheet: a title, a line, a choice, or a choice that is not offered and why.
 pub enum SheetRow<'s, A> {
+    /// A heading.
     Head(Shown<'s>),
+    /// An item with its press.
     Item(Shown<'s>, A),
+    /// An item that is off, with the reason.
     Off(Shown<'s>, Shown<'s>),
 }
 
 /// What the board has open over its boxes: a chip's menu or a question.
 pub struct SheetModel<'s, A> {
+    /// The sheet's title.
     pub title: Shown<'s>,
+    /// The line of text.
     pub line: Shown<'s>,
+    /// The rows of the sheet.
     pub rows: Vec<SheetRow<'s, A>>,
+    /// The buttons at the foot of the sheet.
     pub buttons: Vec<ButtonRow<'s, A>>,
+    /// What Back and Escape do while it is open: the press of its way out (04 §12.6.5, V29).
+    pub close: A,
 }
 
 /// The model. Its fields are those of `main`'s component, ported (09 §3.4).
 pub struct BoardModel<'s, A> {
     /// The read-only board's buttons (the ready plans, the software, Customize backup).
     pub buttons: Vec<ButtonRow<'s, A>>,
+    /// The sheet's anchor.
     pub sheet: Option<SheetModel<'s, A>>,
+    /// The places the board shows.
     pub places: Vec<PlaceModel<'s, A>>,
+    /// The add place, if any.
     pub add_place: Option<(Shown<'s>, A)>,
+    /// The software, if any.
     pub software: Option<SoftwareModel<'s, A>>,
     /// The list of what can be placed, a group each.
     pub list: Vec<GroupModel<'s, A>>,
@@ -218,8 +263,11 @@ fn chip<A: Pressed>(m: &ChipModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f
             p.clone(),
         );
     }
+    // A one-line slot beside the chip's buttons: fitted down toward Standard before it is cut
+    // (`docs/TEXT-SIZE.md` §3).
     ui.showing(&m.name, |ui| {
-        ui.text_as(x + PAD, y + PAD / 2.0, LABEL_L, ink, m.name.as_str());
+        let at = (x + PAD, y + PAD / 2.0, ui.line_as(LABEL_L), inner);
+        ui.text_fit_as(at, LABEL_L, ink, m.name.as_str());
     });
     line(
         ui,
@@ -533,6 +581,8 @@ fn sheet<A: Pressed>(m: &SheetModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32,
         }
     }
     buttons(&m.buttons, ui, (x + PAD, cy, w - PAD * 2.0));
+    // Open over the board, it is what Back and Escape close (04 §12.6.5, V29).
+    ui.close(faraday_atoms::Close::Press(m.close.clone()));
     h
 }
 
@@ -681,6 +731,7 @@ mod tests {
                     press: P(2),
                 },
             ],
+            close: P(1),
         });
         let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
         draw(&m, &mut ui, (16.0, 16.0, 448.0));

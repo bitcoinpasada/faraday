@@ -7,11 +7,13 @@ use faraday_kernel::{
 
 use crate::cards::reveal;
 use crate::draft::Source;
-use crate::kind::{BackupForm, NewKind};
+use crate::kept::{COSIGNER, Offered};
+use crate::kind::{NewKind, backup_form};
 use crate::msg::{Out, Own, Press};
 use crate::refusal::Refusal;
 use crate::state::MakeWallet;
 use crate::steps::{Answer, Step};
+use faraday_forms::Form;
 
 /// The Lock sheet's line for a key made here and not yet kept, and Cancel's question.
 const ENTRIES: Loss = Loss::new("create.entries", |s| s.flow_loss_create_entries);
@@ -85,7 +87,7 @@ impl MakeWallet {
             Press::MoreKinds => self.on(Step::Kind),
             Press::Backup(i) => self
                 .on(Step::BackupForm)
-                .or_else(|| (multi || BackupForm::at(*i).is_none()).then_some(Refusal::NotOffered)),
+                .or_else(|| (multi || backup_form(*i).is_none()).then_some(Refusal::NotOffered)),
             Press::M(_) | Press::N(_) => self
                 .on(Step::Quorum)
                 .or_else(|| (!multi).then_some(Refusal::NotOffered)),
@@ -99,6 +101,10 @@ impl MakeWallet {
                 }
             }
             Press::PathChange | Press::Path(_) => self
+                .on(Step::Quorum)
+                .or_else(|| (!self.draft.kind.has_bip87()).then_some(Refusal::NotOffered)),
+            Press::SharesInfo => self.on(Step::BackupForm),
+            Press::PathInfo => self
                 .on(Step::Quorum)
                 .or_else(|| (!self.draft.kind.has_bip87()).then_some(Refusal::NotOffered)),
             Press::SlotHere(k, fp) => self.on(Step::Keys).or_else(|| {
@@ -152,8 +158,8 @@ impl MakeWallet {
                 } else if !multi {
                     match self.draft.backup {
                         None => Some(Refusal::BackupFormUnanswered),
-                        Some(BackupForm::Codex32) => Some(Refusal::SharesElsewhere),
-                        Some(BackupForm::Words) => None,
+                        Some(Form::Words) => None,
+                        Some(_) => Some(Refusal::SharesElsewhere),
                     }
                 } else {
                     None
@@ -193,6 +199,9 @@ impl MakeWallet {
                 (self.at != Step::Check || self.draft.moving.is_none() || !self.draft.built())
                     .then_some(Refusal::NotOffered)
             }
+            Press::Descriptor => {
+                (self.at != Step::Check || !self.draft.built()).then_some(Refusal::NotOffered)
+            }
             Press::Decline => self.confirm.is_none().then_some(Refusal::NotOffered),
         }
     }
@@ -231,7 +240,7 @@ impl MakeWallet {
             }
             Press::MoreKinds => self.draft.more_kinds = true,
             Press::Backup(i) => {
-                if let Some(form) = BackupForm::at(i) {
+                if let Some(form) = backup_form(i) {
                     self.draft.choose_backup(form);
                     self.at = self.after(Step::BackupForm);
                 }
@@ -241,6 +250,7 @@ impl MakeWallet {
             Press::Account(d) => self.draft.step_account(d),
             Press::PathChange => self.draft.open_path(),
             Press::Path(bip87) => self.draft.choose_path(bip87),
+            Press::SharesInfo | Press::PathInfo => {}
             Press::SlotHere(k, fp) => {
                 self.draft.set_slot(k, Source::Here(fp));
                 self.close_card_of(k);
@@ -276,6 +286,18 @@ impl MakeWallet {
             Press::MoveMoney => {
                 if let Some(from) = self.draft.moving {
                     return FlowFx::<MakeWallet>::none().out(Out::MoveMoney { from });
+                }
+            }
+            Press::Descriptor => {
+                if let Some(w) = self
+                    .draft
+                    .made
+                    .as_ref()
+                    .and_then(|made| cx.view.session.wallet(made.wallet))
+                {
+                    let text = w.policy.to_descriptor_checksummed();
+                    return FlowFx::<MakeWallet>::none()
+                        .out(Out::Code(faraday_kernel::CodeOf::Descriptor(w.id), text));
                 }
             }
             Press::Decline => self.confirm = None,
@@ -386,6 +408,13 @@ impl StepFlow for MakeWallet {
         }
     }
 
+    /// Only after `Moves`: the cosigner offered, for the build in the mode moved to.
+    fn carry(&mut self, into: &mut Carried) {
+        if let Some(offered) = self.moved.take() {
+            into.put(COSIGNER, &offered);
+        }
+    }
+
     fn width(&self, s: Step) -> Width {
         match s {
             Step::Kind | Step::Quorum | Step::BackupForm => Width::Column,
@@ -393,8 +422,18 @@ impl StepFlow for MakeWallet {
         }
     }
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (MakeWallet, FlowFx<MakeWallet>) {
-        (MakeWallet::new(), FlowFx::<MakeWallet>::none())
+    /// After a move, the cosigner it carried: the draft as it was, its page shown, and the key
+    /// taken in again (03 §7.4, A36). Else a new flow.
+    fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (MakeWallet, FlowFx<MakeWallet>) {
+        let mut flow = MakeWallet::new();
+        let Some(offered) = carried.take::<Offered>(COSIGNER) else {
+            return (flow, FlowFx::<MakeWallet>::none());
+        };
+        flow.draft = offered.draft();
+        flow.at = offered.at;
+        let fx = FlowFx::<MakeWallet>::none().out(Out::Open);
+        let again = flow.again(offered.slot, &offered.key, cx);
+        (flow, fx.and(again))
     }
 
     /// Quorum holds several values, so it has Continue. Kind and the backup form are one choice
@@ -479,6 +518,10 @@ impl StepFlow for MakeWallet {
                 self.begin_from(id, cx);
                 FlowFx::<MakeWallet>::none()
             }
+            Own::FromKey(fp) => {
+                self.begin_from_key(fp, cx);
+                FlowFx::<MakeWallet>::none().out(Out::Open)
+            }
             Own::MoveFrom(id) => {
                 AtLock::at_lock(self);
                 self.draft.moving = Some(id);
@@ -512,9 +555,7 @@ impl StepFlow for MakeWallet {
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
         match n {
             // A stick arriving empties the passphrase pair (`main`'s `pass_field::stick_arrived`).
-            Notice::Facts(FactsChanged::Sticks)
-                if cx.view.facts.sticks.attached || !cx.view.facts.sticks.listed.is_empty() =>
-            {
+            Notice::Facts(FactsChanged::Sticks) if cx.view.facts.stick_in() => {
                 if let Some(card) = self.card.as_mut() {
                     let _ = faraday_pass_field::update(
                         card.making.pass_mut(),
@@ -591,6 +632,12 @@ impl StepFlow for MakeWallet {
                 .session
                 .wallet(*id)
                 .and_then(|w| NewKind::of(&w.policy))
+                .is_none()
+                .then_some(Refusal::NotOffered),
+            Own::FromKey(fp) => view
+                .session
+                .keys()
+                .position(*fp)
                 .is_none()
                 .then_some(Refusal::NotOffered),
             Own::MoveFrom(_)

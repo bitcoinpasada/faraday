@@ -3,22 +3,27 @@
 use faraday_atoms::button::ButtonModel;
 use faraday_atoms::field::FieldModel;
 use faraday_atoms::hold::HoldModel;
+use faraday_atoms::stepper::StepperModel;
+use faraday_atoms::switch::SwitchModel;
 use faraday_atoms::{Offered, Pressed, Shown, Ui};
 use faraday_molecules::address::AddressModel;
-use faraday_molecules::appearance::{AppearanceModel, TextSizeModel};
+use faraday_molecules::appearance::{AppearanceModel, SegmentedRowModel};
 use faraday_molecules::buttons::draw_items;
 use faraday_molecules::caution::CautionModel;
 use faraday_molecules::flow_text::FlowText;
-use faraday_molecules::options::ChoiceModel;
+use faraday_molecules::options::{ChoiceModel, info_button};
 use faraday_molecules::pads::PadModel;
 use faraday_molecules::pass::PassModel;
 use faraday_molecules::qr::QrModel;
 use faraday_molecules::row::RowModel;
-use faraday_molecules::status::BusyModel;
+use faraday_molecules::status::ProgressLineModel;
 use faraday_molecules::time_zone::TimeZoneModel;
 use faraday_molecules::words::WordGridModel;
 use faraday_molecules::{flow_text, row, status};
-use faraday_tokens::dims::{BODY_M, BODY_S, GAP, GAP_SMALL};
+use faraday_tokens::dims::{
+    BODY_M, BODY_S, FIELD_GAP, FIELD_PAD, GAP, GAP_SMALL, ICON_BUTTON, LIST_PAD, PROGRESS_H,
+    ROW_CHEVRON_ROOM, TOUCH, VIEWFINDER_RATIO,
+};
 use faraday_tokens::palette::Role;
 use faraday_tokens::type_roles::sheet_head;
 
@@ -28,13 +33,25 @@ use crate::demo_only::DemoOnlyModel;
 use crate::dice_sheet::DiceSheetModel;
 use crate::qr_grid::QrGridModel;
 use crate::string_boxes::StringBoxesModel;
+use crate::viewfinder::ViewfinderModel;
 use crate::ways_in::WaysInModel;
 use crate::worksheet::WorksheetModel;
 
 /// A column of blocks, drawn in order in the width given.
 pub struct Content<'s, A>(pub Vec<Block<'s, A>>);
 
+/// A rich tooltip on a block: Material's info icon button at the block's end, whose press shows
+/// the text (`docs/DESIGN.md` §4.12, Tooltip).
+pub struct InfoTip<'s, A> {
+    /// What the tooltip says.
+    pub text: Shown<'s>,
+    /// What a press on the button sends.
+    pub press: A,
+}
+
+/// One block of a column.
 pub enum Block<'s, A> {
+    /// A heading line.
     Heading(Shown<'s>),
     /// A headline: a dialog's head in Material's headline (headline small, title large on a
     /// small panel), for a feature that says "headline" without naming a type role.
@@ -43,55 +60,104 @@ pub enum Block<'s, A> {
     Para(FlowText<'s>),
     /// A line in the error tone: what is lost.
     Lost(CautionModel<'s>),
+    /// A refused value's reason: one line in the error role under the block it follows, the
+    /// field that holds the value (04 §12.6.2). A refused press's reason is not a block: it
+    /// stands at the foot of its layer.
+    Refused(Shown<'s>),
     /// A line in the good tone: a strength reached (the dice entry's strength at 77 bits).
     Good(CautionModel<'s>),
+    /// A labelled fact.
     Fact {
+        /// The text shown.
         label: Shown<'s>,
+        /// The fact's value.
         value: Shown<'s>,
+        /// Whether mono.
         mono: bool,
+    },
+    /// A summary row that opens what it sums up: its label above, its value in the mono face and
+    /// wrapped, never cut, a chevron at its end; the whole row takes the press and is a touch
+    /// target tall at least (`docs/DESIGN.md` §4.5, the descriptor's row).
+    Summary {
+        /// What the value is, in the muted tone.
+        label: Shown<'s>,
+        /// The summary itself.
+        value: Shown<'s>,
+        /// What a press on the row does.
+        offered: Offered<A>,
     },
     /// List items: icon, headline, line, tags, chevron, press.
     Rows(Vec<RowModel<'s, A>>),
+    /// List items each with, where it has a count, Material's determinate linear indicator under
+    /// it, inset as the item's text is, its track filled by the share (0 to 1): a TOTP code's
+    /// time left (`docs/DESIGN.md` §4.14, Progress).
+    Counted(Vec<(RowModel<'s, A>, Option<f32>)>),
     /// One or several of a list; segmented.
     Choose(ChoiceModel<'s, A>),
     /// Settings' Theme, Mode and Contrast rows.
     Appearance(AppearanceModel<'s, A>),
-    /// One labelled row of segmented choices (Text size, Motion, Scale, an idle time), dimmed
-    /// where the model says.
-    Segmented(TextSizeModel<'s, A>),
+    /// One row of segmented choices, one of two to five, with an optional label: Settings' rows
+    /// (Text size, Motion, Scale, an idle time), Create's path choice and the QR sheet's choices;
+    /// dimmed where the model says.
+    Segmented(SegmentedRowModel<'s, A>),
+    /// A count between − and +, each an outlined icon button drawn as it is offered
+    /// (`docs/DESIGN.md` §4.2).
+    Stepper(StepperModel<'s, A>),
+    /// An option on or off: its label at the row's start and Material's switch at its end, the
+    /// row a touch target tall (`docs/DESIGN.md` §4.2).
+    Switch(SwitchModel<'s, A>),
     /// The time zone as a row that opens the list, or as steppers.
     Zone(TimeZoneModel<'s, A>),
     /// Label, the typed line, its caret, an action in the field.
     Field(FieldModel<'s, A>),
     /// The passphrase field part's drawing, from its read view.
     Pass(PassModel<'s, A>),
+    /// A grid of words.
     Words(WordGridModel<'s, A>),
     /// Dice, cards, coin.
     Pad(PadModel<A>),
+    /// A QR code.
     Code(QrModel<'s>),
     /// An address whole and wrapped; its press, where the row opens its code.
     Address(AddressModel<'s>, Offered<A>),
     /// Each with its `Style` and `Offered`.
     Buttons(Vec<ButtonModel<'s, A>>),
+    /// A press-and-hold control.
     Hold(HoldModel<'s, A>),
-    Busy(BusyModel<'s>),
+    /// A line of work that is not a job, with the share of it done (a stick being wiped). A job's
+    /// busy line is the step-flow fill's or the product frame's, never a block (04 V27).
+    Progress(ProgressLineModel<'s>),
+    /// A caution line.
     Caution(CautionModel<'s>),
     /// A bespoke organism: worksheet, chart, board, ways-in.
     Part(Organism<'s, A>),
+    /// A block with an info button at its end and a rich tooltip on the button.
+    Info(Box<Block<'s, A>>, InfoTip<'s, A>),
 }
 
 /// The bespoke organisms a `Block::Part` holds, one variant per model: every organism a step's
 /// card draws, since a card is content alone (09 §3.3).
 pub enum Organism<'s, A> {
+    /// A worksheet of rows to fill in.
     Worksheet(WorksheetModel<'s, A>),
+    /// A sheet for entering dice rolls.
     DiceSheet(DiceSheetModel<'s, A>),
+    /// Boxes of string characters.
     StringBoxes(StringBoxesModel<'s, A>),
+    /// A chart of a wallet, its keys and its backup.
     Chart(ChartModel<'s, A>),
+    /// A card for one wallet.
     WalletCard(WalletCardModel<'s, A>),
+    /// A board of cards.
     Board(BoardModel<'s, A>),
+    /// The ways in to a key.
     WaysIn(WaysInModel<'s, A>),
+    /// A grid of QR codes.
     QrGrid(QrGridModel<'s, A>),
+    /// A part shown in Faraday Demo only.
     DemoOnly(DemoOnlyModel<'s, A>),
+    /// The camera's picture, the full width and [`VIEWFINDER_RATIO`] of it tall.
+    Viewfinder(ViewfinderModel<'s, A>),
 }
 
 /// A fact: its label over its value, each wrapped, a rule under. Returns the height it took,
@@ -113,13 +179,42 @@ fn fact<A: Pressed>(
     })
 }
 
+/// A summary row (`Block::Summary`): the fact's label and mono value, the value's lines leaving
+/// the chevron its room; where the row takes a press it is a touch target tall at least, its text
+/// in its middle, the press over the whole row. A rule closes it, as under a fact.
+fn summary<A: Pressed>(
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+    (label, value, offered): (&Shown<'_>, &Shown<'_>, &Offered<A>),
+) -> f32 {
+    ui.showing(label, |ui| {
+        ui.showing(value, |ui| {
+            ui.offered(offered, |ui, press, _| {
+                let head = ui.line_as(BODY_S);
+                let laid = ui.wrapped_as(BODY_M.mono(), value.as_str(), w - ROW_CHEVRON_ROOM);
+                let natural = head + GAP_SMALL + laid.h;
+                let pad = ((TOUCH - natural) / 2.0).max(0.0);
+                let band = natural + 2.0 * pad;
+                if let Some(a) = press {
+                    ui.press_box(x, y, w, band, a);
+                    ui.row_chevron(x + w, y, band, Role::OnSurfaceVariant);
+                }
+                ui.text_as(x, y + pad, BODY_S, Role::OnSurfaceVariant, label.as_str());
+                ui.draw_wrapped((x, y + pad + head + GAP_SMALL), Role::OnSurface, &laid);
+                ui.rule(x, y + band + GAP_SMALL, w, Role::OutlineVariant);
+                band + GAP_SMALL
+            })
+        })
+    })
+}
+
 /// Draws one block from (x, y), `w` wide. Returns the height it took.
 fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32 {
     let (x, y, w) = at;
     match b {
         Block::Heading(s) => ui.showing(s, |ui| {
-            ui.text_as(x, y, BODY_S, Role::OnSurfaceVariant, s.as_str());
-            ui.advance_as(BODY_S, 22.0)
+            let h = ui.wrap_as((x, y, w), BODY_S, Role::OnSurfaceVariant, s.as_str());
+            h.max(ui.advance_as(BODY_S, 22.0))
         }),
         Block::Headline(s) => ui.showing(s, |ui| {
             let role = sheet_head(ui.compact);
@@ -128,6 +223,11 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         }),
         Block::Para(m) => flow_text::draw(m, ui, at),
         Block::Fact { label, value, mono } => fact(ui, at, (label, value, *mono)),
+        Block::Summary {
+            label,
+            value,
+            offered,
+        } => summary(ui, at, (label, value, offered)),
         Block::Rows(rows) => {
             let mut cy = y;
             for r in rows {
@@ -135,17 +235,33 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
             }
             cy - y
         }
+        Block::Counted(rows) => {
+            let mut cy = y;
+            for (r, done) in rows {
+                cy += row::draw(r, ui, (x, cy, w));
+                if let Some(d) = done {
+                    ui.progress((x + LIST_PAD, cy, w - 2.0 * LIST_PAD), Some(*d), None);
+                    cy += PROGRESS_H + GAP_SMALL;
+                }
+            }
+            cy - y
+        }
         Block::Caution(m) => faraday_molecules::caution::draw(m, ui, at),
         Block::Lost(m) => faraday_molecules::caution::draw_error(m, ui, at),
         Block::Good(m) => faraday_molecules::caution::draw_ok(m, ui, at),
+        Block::Refused(s) => ui.showing(s, |ui| {
+            ui.wrap_as((x, y, w), BODY_S, Role::Error, s.as_str())
+        }),
         Block::Buttons(items) => draw_items(items, &[], false, ui, at),
-        Block::Busy(m) => status::draw_busy(m, ui, at),
+        Block::Progress(m) => status::draw_progress_line(m, ui, at),
         Block::Hold(m) => faraday_atoms::hold::draw(m, ui, at),
         Block::Field(m) => faraday_atoms::field::draw(m, ui, at),
+        Block::Stepper(m) => faraday_atoms::stepper::draw(m, ui, at),
+        Block::Switch(m) => faraday_atoms::switch::draw(m, ui, at),
         // The blocks below draw in the molecules and organisms that are not yet ported.
         Block::Choose(m) => faraday_molecules::options::draw(m, ui, at),
         Block::Appearance(m) => faraday_molecules::appearance::draw(m, ui, at),
-        Block::Segmented(m) => faraday_molecules::appearance::draw_text_size(m, ui, at),
+        Block::Segmented(m) => faraday_molecules::appearance::draw_segmented_row(m, ui, at),
         Block::Zone(m) => faraday_molecules::time_zone::draw(m, ui, at),
         Block::Pass(m) => faraday_molecules::pass::draw(m, ui, at),
         Block::Words(m) => faraday_molecules::words::draw(m, ui, at),
@@ -154,7 +270,24 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         Block::Address(m, offered) => faraday_molecules::address::draw(m, ui, at, offered),
         Block::Part(Organism::DemoOnly(m)) => crate::demo_only::draw(m, ui, at),
         Block::Part(o) => part(o, ui, at),
+        Block::Info(inner, tip) => info(inner, tip, ui, at),
     }
+}
+
+/// A block with its info button: the block `w` less the button's room wide, the button at the
+/// right end, centred on the block's height, a touch target tall at least. Returns the height.
+fn info<A: Pressed>(
+    inner: &Block<'_, A>,
+    tip: &InfoTip<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+) -> f32 {
+    let side = ui.touch.max(ICON_BUTTON);
+    let h = block(inner, ui, (x, y, w - side)).max(side);
+    let end = x + w - side + (side - ICON_BUTTON) / 2.0;
+    let (bx, by, s) = info_button(ui, (end, y + h / 2.0), &tip.press);
+    ui.tip_rich((bx, by, s, s), &tip.press, tip.text.as_str());
+    h
 }
 
 /// A bespoke organism: its own draw, which is not yet ported.
@@ -169,18 +302,33 @@ fn part<A: Pressed>(o: &Organism<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)
         Organism::WaysIn(m) => crate::ways_in::draw(m, ui, at),
         Organism::QrGrid(m) => crate::qr_grid::draw(m, ui, at),
         Organism::DemoOnly(_) => 0.0,
+        Organism::Viewfinder(m) => {
+            let (x, y, w) = at;
+            let h = w * VIEWFINDER_RATIO;
+            crate::viewfinder::draw(m, ui, (x, y, w, h));
+            h
+        }
     }
 }
 
 /// Draws the content from (x, y), `w` wide: its blocks in order, a gap between them (a list's
-/// rows, which carry their own padding, apart). Returns the height it took.
+/// rows, which carry their own padding, apart). A refusal under a field stands as the field's
+/// own error line does: `FIELD_GAP` under it and `FIELD_PAD` in. Returns the height it took.
 pub fn draw<A: Pressed>(m: &Content<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32)) -> f32 {
     let mut cy = y;
+    let mut after_field = false;
     for (i, b) in m.0.iter().enumerate() {
+        let under = after_field && matches!(b, Block::Refused(_));
         if i > 0 {
-            cy += GAP;
+            cy += if under { FIELD_GAP } else { GAP };
         }
-        cy += block(b, ui, (x, cy, w));
+        let at = if under {
+            (x + FIELD_PAD, cy, w - 2.0 * FIELD_PAD)
+        } else {
+            (x, cy, w)
+        };
+        cy += block(b, ui, at);
+        after_field = matches!(b, Block::Field(_) | Block::Pass(_));
     }
     cy - y
 }
@@ -193,7 +341,8 @@ pub fn height<A: Pressed>(m: &Content<'_, A>, ui: &mut Ui<'_, A>, w: f32) -> f32
 #[cfg(test)]
 mod tests {
     use super::*;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame};
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, error_in, frame, page};
+    use faraday_draw::canvas::InkKind;
     use faraday_molecules::caution::Size;
 
     /// Invariant: An address block draws its address whole under its label and a caution block draws in the warning tone, each taking the height it drew so the next block starts below it.
@@ -220,5 +369,184 @@ mod tests {
             let one = draw(&Content(vec![]), ui, (0.0, 0.0, 300.0));
             assert!(both > 40.0 && one == 0.0, "{both}");
         });
+    }
+
+    /// Invariant: A summary row that opens takes one press over its whole row, a touch target tall at least, and draws its value whole over as many lines as the width needs; one that opens nothing takes no press.
+    /// Regression: The row is only as tall as its text, its press covers the label alone, or a descriptor's summary of many keys is cut to a line or two as a list item's supporting text is.
+    /// Owner: kit
+    #[test]
+    fn a_summary_row_opens_from_its_whole_row_and_shows_its_value_whole() {
+        const SUM: &str = "3 of 5 · native SegWit multisig · 73c5da0a, d90c6a4f, b4e3f7c1, \
+                           0f056943, 9a2b7c11 · #m4v7y0zq";
+        let drawn = |value: &'static str, offered: Offered<P>| {
+            let mut c = canvas(160);
+            let mut store = faraday_atoms::MotionStore::new();
+            let pointer = at_rest(None);
+            let mut ui: Ui<'_, P> = Ui::new(
+                &mut c,
+                faraday_atoms::Theme::default(),
+                1.0,
+                &mut store,
+                &pointer,
+                true,
+            );
+            let m = Content(vec![Block::Summary {
+                label: Shown::plain("Descriptor"),
+                value: Shown::plain(value),
+                offered,
+            }]);
+            let h = draw(&m, &mut ui, (16.0, 16.0, 200.0));
+            let (touch, hits) = (ui.touch, ui.finish().hits);
+            let lines: Vec<String> = c
+                .ink()
+                .iter()
+                .filter_map(|i| match &i.kind {
+                    InkKind::Text { text, .. } if text != "Descriptor" => {
+                        Some(text.as_str().to_owned())
+                    }
+                    _ => None,
+                })
+                .collect();
+            (h, touch, hits, lines)
+        };
+        let (h, touch, hits, lines) = drawn(SUM, Offered::Yes(P(1)));
+        assert_eq!(hits.len(), 1);
+        let r = hits[0].rect;
+        assert!(r.h as f32 >= touch, "{r:?} under {touch}");
+        assert!(h + 1.0 >= r.h as f32 && r.y <= 16, "{h} {r:?}");
+        assert!(lines.len() > 2, "{lines:?}");
+        assert_eq!(lines.join(" "), SUM);
+        // A summary of one line is still a touch target tall.
+        let (_, _, short, _) = drawn("Single key · Taproot", Offered::Yes(P(1)));
+        assert!(
+            short.len() == 1 && short[0].rect.h as f32 >= touch,
+            "{} hits",
+            short.len()
+        );
+        let (_, _, none, _) = drawn(SUM, Offered::No);
+        assert!(none.is_empty());
+    }
+
+    fn field(error: Option<&'static str>, offered: Offered<P>) -> Block<'static, P> {
+        Block::Field(FieldModel {
+            keys: faraday_atoms::KeyFn::root(),
+            label: Some(Shown::plain("Word")),
+            text: Shown::plain("abandn"),
+            focused: false,
+            error: error.map(Shown::plain),
+            offered,
+            edit: None,
+        })
+    }
+
+    /// The text `why` drawn by `c` alone on a fresh canvas: its box, and whether it is drawn in
+    /// the error colour, once each.
+    fn line_of(c: &Content<'_, P>, why: &str) -> Vec<(faraday_draw::geom::Rect, bool)> {
+        let error = error_in(faraday_atoms::Theme::default());
+        let mut cv = canvas(160);
+        frame(&mut cv, &at_rest(None), |ui| {
+            ui.clear(page());
+            draw(c, ui, (0.0, 0.0, 300.0));
+        });
+        cv.ink()
+            .iter()
+            .filter_map(|i| match &i.kind {
+                InkKind::Text { text, color, .. } if text == why => Some((i.rect, *color == error)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Invariant: A refused value's reason is drawn once, in the error role, where the field's own error line stands: right under the field it refuses and in line with its text; a field that takes no press says it there too.
+    /// Regression: The refusal is drawn as a heading in the text colour, a block's gap away from its field, or at the column's edge; or a field drawn without a press drops its error, as Child seeds' index field did.
+    /// Owner: kit
+    #[test]
+    fn a_refusal_stands_under_its_field_in_the_error_role() {
+        let why = "Not a word on the list";
+        let on = Offered::Yes(P(1));
+        let block = line_of(
+            &Content(vec![
+                field(None, on.clone()),
+                Block::Refused(Shown::plain(why)),
+            ]),
+            why,
+        );
+        let own = line_of(&Content(vec![field(Some(why), on)]), why);
+        let off = line_of(&Content(vec![field(Some(why), Offered::No)]), why);
+        assert_eq!(block.len(), 1, "{block:?}");
+        assert_eq!(block, own);
+        assert_eq!(off, own);
+        assert!(block[0].1, "not in the error role");
+    }
+
+    /// Invariant: A block with an info tip draws the block narrower by the button's room and an info button at its end, and marks the button as the anchor of a rich tooltip saying the tip's text; the button's press is the tip's.
+    /// Regression: The tip is marked plain, the anchor is lost, or the block still takes the whole width and runs under the button.
+    /// Owner: kit
+    #[test]
+    fn an_info_block_anchors_a_rich_tooltip_on_its_button_at_the_blocks_end() {
+        let c = Content(vec![Block::Info(
+            Box::new(Block::Fact {
+                label: Shown::plain("Path"),
+                value: Shown::plain("m/48'/0'/0'/2'"),
+                mono: true,
+            }),
+            InfoTip {
+                text: Shown::plain("BIP-48 is for multisig"),
+                press: P(5),
+            },
+        )]);
+        let mut cv = canvas(160);
+        let mut h = 0.0;
+        let out = frame(&mut cv, &at_rest(None), |ui| {
+            h = draw(&c, ui, (0.0, 0.0, 300.0));
+        });
+        assert_eq!(out.tips.len(), 1);
+        let t = &out.tips[0];
+        assert_eq!(
+            (t.press, t.text.as_str(), t.kind),
+            (P(5), "BIP-48 is for multisig", faraday_atoms::TipKind::Rich)
+        );
+        // The button is a touch target at the end of a 300 unit column.
+        assert!(t.rect.x > 4 * t.rect.w, "{:?}", t.rect);
+        assert!(h > 0.0, "{h}");
+    }
+
+    /// Invariant: A counted row draws Material's determinate bar under it, its track filled by the share given, and a row with no count draws none.
+    /// Regression: The share is not what fills the bar, or a row with no count still draws a bar and takes its room.
+    /// Owner: kit
+    #[test]
+    fn a_counted_row_fills_its_bar_by_the_share_and_an_uncounted_one_has_none() {
+        let row = || RowModel {
+            headline: Shown::plain("123 456"),
+            supporting: Shown::plain("Bank"),
+            trailing: None,
+            offered: Offered::<P>::No,
+            chosen: false,
+            whole: false,
+            chevron: false,
+        };
+        let shares = |rows: Vec<(RowModel<'_, P>, Option<f32>)>| {
+            let mut cv = canvas(160);
+            let mut h = 0.0;
+            let out = frame(&mut cv, &at_rest(None), |ui| {
+                h = draw(&Content(vec![Block::Counted(rows)]), ui, (0.0, 0.0, 300.0));
+            });
+            let bars: Vec<Option<f32>> = out
+                .ink
+                .expect("the record is on")
+                .0
+                .iter()
+                .filter_map(|i| match i.kind {
+                    faraday_draw::canvas::InkKind::Progress(d) => Some(d),
+                    _ => None,
+                })
+                .collect();
+            (bars, h)
+        };
+        let (bars, with) = shares(vec![(row(), Some(0.4))]);
+        assert_eq!(bars, [Some(0.4)]);
+        let (bars, without) = shares(vec![(row(), None)]);
+        assert!(bars.is_empty());
+        assert!(with > without, "the bar takes room under the row");
     }
 }

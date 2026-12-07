@@ -45,12 +45,6 @@ fn card(view: &View<'_>) -> bool {
     matches!(view.facts.medium, Medium::SdCard)
 }
 
-/// Whether a stick is in the way of keys: one is listed, or storage is attached.
-fn stick_in(view: &View<'_>) -> bool {
-    let sticks = &view.facts.sticks;
-    sticks.attached || !sticks.listed.is_empty()
-}
-
 /// The listing of the import's stick, while it is in.
 fn listing<'v>(import: &Import, view: &'v View<'_>) -> Option<&'v StickInfo> {
     view.facts
@@ -227,7 +221,7 @@ fn sticks(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let view = &cx.view;
     let mut fx = Effects::none();
     // A stick's arrival empties the passphrase, and none is typed while one is in (KEYS.md §2).
-    if stick_in(view) {
+    if view.facts.stick_in() {
         clear_pass(state, cx);
     }
     // The list comes back only when every stick in is a boot stick; with another in, the stick

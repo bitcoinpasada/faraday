@@ -1,6 +1,6 @@
 //! The appearance molecule: Settings' Appearance rows, drawn the same in Faraday and the Starter
 //! (09 §3.2; `docs/THEMES.md` §12, §14): Theme as chips, each filled in that theme's own
-//! colours, Mode and Contrast as segmented buttons, and the Text size row.
+//! colours, Mode and Contrast as segmented buttons, and the general segmented row.
 
 use faraday_atoms::{Pressed, Shown, Ui};
 use faraday_tokens::dims::{
@@ -13,7 +13,9 @@ use crate::chips::{self, ChipsModel};
 /// One row of segmented choices: the words of each segment, what a press on it sends and which
 /// is the chosen one.
 pub struct Segments<'s, A> {
+    /// The segments, each with its words and press.
     pub items: Vec<(Shown<'s>, A)>,
+    /// The index chosen, if any.
     pub chosen: Option<usize>,
 }
 
@@ -21,17 +23,22 @@ pub struct Segments<'s, A> {
 pub struct AppearanceModel<'s, A> {
     /// The words of the three rows: Theme, Mode and Contrast.
     pub labels: [Shown<'s>; 3],
+    /// The theme chips.
     pub themes: ChipsModel<'s, A>,
+    /// The Mode segments.
     pub modes: Segments<'s, A>,
+    /// The Contrast segments.
     pub contrasts: Segments<'s, A>,
     /// Each row's label in a column this wide with its control beside it; none puts it over it.
     pub label_w: Option<f32>,
 }
 
-/// The Text size row.
-pub struct TextSizeModel<'s, A> {
-    pub label: Shown<'s>,
-    pub sizes: Segments<'s, A>,
+/// One labelled row of segmented choices, one of two to five; the label is optional.
+pub struct SegmentedRowModel<'s, A> {
+    /// The text shown; none draws the segments from the row's top, at its x.
+    pub label: Option<Shown<'s>>,
+    /// The segments.
+    pub segments: Segments<'s, A>,
     /// The label's column, as [`AppearanceModel::label_w`].
     pub label_w: Option<f32>,
     /// Every choice is drawn dimmed and takes no press (Speed while Motion is Off).
@@ -98,17 +105,20 @@ pub fn draw<A: Pressed>(
     at - y
 }
 
-/// Draws the Text size row from (x, y), `w` wide. Returns the height used.
-pub fn draw_text_size<A: Pressed>(
-    m: &TextSizeModel<'_, A>,
+/// Draws a segmented row from (x, y), `w` wide. Returns the height used.
+pub fn draw_segmented_row<A: Pressed>(
+    m: &SegmentedRowModel<'_, A>,
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
 ) -> f32 {
     let line = ui.button_height(SEGMENTED_H);
-    let (cx, cw, top) = row_label(ui, (x, y, w), m.label_w, &m.label, line);
+    let (cx, cw, top) = match &m.label {
+        Some(label) => row_label(ui, (x, y, w), m.label_w, label, line),
+        None => (x, w, y),
+    };
     let used = if m.dim {
         let options: Vec<(&str, A)> = m
-            .sizes
+            .segments
             .items
             .iter()
             .map(|(l, a)| (l.as_str(), a.clone()))
@@ -118,11 +128,11 @@ pub fn draw_text_size<A: Pressed>(
             (cx, top, cw, SEGMENTED_H),
             LABEL_L.size,
             &options,
-            m.sizes.chosen,
+            m.segments.chosen,
             &off,
         )
     } else {
-        segments(&m.sizes, ui, (cx, top, cw))
+        segments(&m.segments, ui, (cx, top, cw))
     };
     top + used - y
 }
@@ -198,9 +208,9 @@ mod tests {
     /// Owner: kit
     #[test]
     fn a_dimmed_row_takes_no_press() {
-        let row = |dim| TextSizeModel {
-            label: Shown::plain("Speed"),
-            sizes: segs(&["Quick", "Medium", "Relaxed"], 1, 40),
+        let row = |dim| SegmentedRowModel {
+            label: Some(Shown::plain("Speed")),
+            segments: segs(&["Quick", "Medium", "Relaxed"], 1, 40),
             label_w: None,
             dim,
         };
@@ -209,7 +219,7 @@ mod tests {
             let mut canvas = canvas(120);
             let out = frame(&mut canvas, &at_rest(None), |ui| {
                 ui.clear(page());
-                draw_text_size(&m, ui, (8.0, 8.0, 320.0));
+                draw_segmented_row(&m, ui, (8.0, 8.0, 320.0));
             });
             out.hits.iter().map(|h| h.press.0).collect::<Vec<u8>>()
         };

@@ -10,9 +10,9 @@ use faraday_psbt::Psbt;
 use faraday_psbt::transaction::money_total;
 use faraday_text::Text;
 
-/// Where a decoded transaction came from.
-#[derive(Clone)]
-pub(crate) enum Source {
+/// Where a decoded transaction came from: the answer the Transaction step shows.
+#[derive(Public)]
+pub enum Source {
     /// Typed or pasted text.
     Typed,
     /// A scan's answer.

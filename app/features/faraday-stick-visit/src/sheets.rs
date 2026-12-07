@@ -203,6 +203,7 @@ pub(crate) fn sheet(
             body: Content(body),
             foot: ButtonsModel::row(foot),
             beside: Some(Press::Cancel),
+            close: faraday_organisms::Close::Press(Press::Cancel),
             scroll: scroll(n),
         },
         want: 0.0,

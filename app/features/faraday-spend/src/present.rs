@@ -1,12 +1,14 @@
+use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
+use faraday_organisms::fp_text;
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, Role,
     RowModel, Shown, Style,
 };
 use faraday_port::Text;
 use faraday_port::values::Anchor;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_present::{ChoiceLine, FlowPress, KeyLine, ShowFlow};
 use faraday_strings::Strings;
 
 use crate::register::{KeyRow, Mark};
@@ -58,6 +60,8 @@ impl Worded for Said {
                     ),
                 })
             }
+            Said::NotOpened(why) => Line::Fixed(why.words(show.strings())),
+            Said::NoSuchFile => Line::Fixed(show.strings().decode_file_gone),
         }
     }
 }
@@ -119,10 +123,11 @@ fn summary(s: &'static Strings, w: &Work, step: Step) -> Text {
             ],
         ),
         Step::Sign => {
-            if w.spend.signed_here.is_empty() {
+            let signed = w.signed_keys();
+            if signed.is_empty() {
                 Text::of(s.step_summary_not_signed)
             } else {
-                let fps: Vec<String> = w.spend.signed_here.iter().map(|f| f.to_string()).collect();
+                let fps: Vec<String> = signed.iter().map(|f| f.to_string()).collect();
                 Text::fill(s.step_summary_signed_keys, &[&fps.join(", ")])
             }
         }
@@ -152,6 +157,44 @@ impl Spend {
         }
     }
 
+    /// The Sign card, as `main`'s `step_sign`: the keys that signed here and are no longer to
+    /// sign, or the keys of this session still to sign on its button, or why none signs here.
+    fn sign_blocks<'s>(&self, s: &'static Strings, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
+        let names = |fps: &[Fingerprint]| {
+            let fps: Vec<Text> = fps.iter().map(|f| fp_text(f.0)).collect();
+            Text::joined(&fps, ", ")
+        };
+        let signed = w.signed_keys();
+        if !signed.is_empty() {
+            return vec![Block::Good(CautionModel {
+                text: Shown::made(Text::fill(s.step_signed_keys, &[&names(&signed)])),
+                size: CautionSize::Body,
+            })];
+        }
+        let mine: Vec<Fingerprint> = w
+            .held_keys
+            .iter()
+            .copied()
+            .filter(|fp| w.to_sign.contains(fp))
+            .collect();
+        if mine.is_empty() {
+            // A key of this session whose partial signature is in the file is not "no key": it
+            // signed, and is not signed again.
+            let line = if w.held_keys.iter().any(|fp| w.in_file.contains(fp)) {
+                s.step_in_file_unconfirmed
+            } else {
+                s.step_no_signing_key
+            };
+            return vec![Block::Heading(Shown::plain(line))];
+        }
+        vec![Block::Buttons(vec![self.button(
+            view,
+            Shown::made(Text::fill(s.step_sign_with_keys, &[&names(&mine)])),
+            Style::Filled,
+            Press::SignHere,
+        )])]
+    }
+
     fn button<'s>(
         &self,
         view: &View<'_>,
@@ -166,6 +209,20 @@ impl Spend {
             chosen: false,
             icon: None,
         }
+    }
+
+    /// How many of the signatures the spend needs are in.
+    fn signatures_box<'s>(s: &'static Strings, w: &Work) -> Block<'s, P> {
+        Self::fact(
+            s.spend_panel_signatures,
+            Text::fill(
+                s.spend_panel_count,
+                &[
+                    Text::num(w.signers.len() as u64).as_str(),
+                    Text::num(w.needed as u64).as_str(),
+                ],
+            ),
+        )
     }
 
     fn fact<'s>(label: &'static str, value: Text) -> Block<'s, P> {
@@ -459,12 +516,181 @@ impl ShowFlow for Spend {
         Line::Fixed(name(show.strings(), step))
     }
 
+    /// The signing's sequence line: which of the four steps (pull the stick, load the key,
+    /// sign, write) the transaction is at.
+    fn note(&self, view: &View<'_>, show: &Show<'_>) -> Option<Line> {
+        let w = &self.open.as_ref()?.work;
+        let s = show.strings();
+        let noun = match view.facts.medium {
+            faraday_port::values::Medium::SdCard => s.medium_card_or_stick_inline,
+            _ => s.medium_stick_inline,
+        };
+        let key_here = w.held_keys.iter().any(|fp| w.to_sign.contains(fp));
+        let stick_in = view.facts.sticks.attached || !view.facts.sticks.listed.is_empty();
+        let (n, name) = if w.spend.finished.is_some() {
+            (4, Text::fill(s.seq_write, &[noun]))
+        } else if key_here || w.complete {
+            (3, Text::of(s.seq_sign))
+        } else if !stick_in {
+            (2, Text::of(s.seq_load))
+        } else {
+            (1, Text::fill(s.seq_pull, &[noun]))
+        };
+        Some(Line::Filled(Text::fill(
+            s.seq_step,
+            &[Text::num(n).as_str(), name.as_str()],
+        )))
+    }
+
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let line = match &self.open {
             Some(o) => Line::Filled(summary(show.strings(), &o.work, a.0)),
             None => Line::Fixed(show.strings().step_summary_not_reached),
         };
-        ChoiceLine(line)
+        // The transaction id is data: set in the mono face.
+        match a.0 {
+            Step::Txid => ChoiceLine::mono(line),
+            _ => ChoiceLine::plain(line),
+        }
+    }
+
+    /// The keys that take part, under Signers, or under Sign where there is no Signers step and
+    /// Sign has been reached: each by fingerprint and name, marked "Signs here" while it is to
+    /// sign here and "Signed" once it has.
+    fn rows_under(&self, step: Step, view: &View<'_>, show: &Show<'_>) -> Vec<KeyLine> {
+        let Some(o) = self.open.as_ref() else {
+            return Vec::new();
+        };
+        let w = &o.work;
+        let place = |of: Step| w.steps.iter().position(|&k| k == of);
+        let home = if w.steps.contains(&Step::Signers) {
+            step == Step::Signers
+        } else {
+            step == Step::Sign && place(Step::Sign) <= place(self.at())
+        };
+        if !home {
+            return Vec::new();
+        }
+        let s = show.strings();
+        let signed = w.signed_keys();
+        let names: Vec<(Fingerprint, Text)> = view
+            .session
+            .key_ids()
+            .into_iter()
+            .filter_map(|id| view.session.key(id))
+            .map(|k| (k.fingerprint, k.name.clone()))
+            .collect();
+        w.inspection
+            .participating_keys
+            .iter()
+            .map(|fp| {
+                let mark = if signed.contains(fp) {
+                    Some(Line::Fixed(s.step_choice_signed))
+                } else if w.held_keys.contains(fp) && w.to_sign.contains(fp) {
+                    Some(Line::Fixed(s.step_signs_here))
+                } else {
+                    None
+                };
+                let name = names
+                    .iter()
+                    .find(|(f, _)| f == fp)
+                    .map_or_else(|| Text::of(""), |(_, n)| n.clone());
+                KeyLine {
+                    fingerprint: Line::Filled(fp_text(fp.0)),
+                    name: Line::Filled(name),
+                    mark,
+                }
+            })
+            .collect()
+    }
+
+    /// The six facts of the review, plain lines with no press, from the Transaction step on; at
+    /// Sign the signatures box after them, so no way to sign is in view before the facts.
+    fn under<'s>(&'s self, _view: &View<'s>, show: &Show<'s>) -> Option<Content<'s, P>> {
+        let o = self.open.as_ref()?;
+        let w = &o.work;
+        let seen = |step| w.steps.iter().position(|&k| k == step);
+        let reviewed = seen(Step::Transaction)? <= seen(self.at())?;
+        if !reviewed {
+            return None;
+        }
+        let s = show.strings();
+        let fact = |label: &'static str, value: Text, mono: bool| Block::Fact {
+            label: Shown::plain(label),
+            value: Shown::made(value),
+            mono,
+        };
+        let i = &w.inspection;
+        let others: Vec<Text> = w
+            .table
+            .outputs
+            .iter()
+            .filter(|row| row.whose == crate::table::Whose::Others)
+            .map(|row| faraday_organisms::short(&row.address))
+            .collect();
+        let change: u64 = w
+            .table
+            .outputs
+            .iter()
+            .filter(|row| matches!(row.whose, crate::table::Whose::Own { change: true, .. }))
+            .map(|row| row.sat)
+            .sum();
+        let fee = match i.fee_rate_sat_vb {
+            Some(rate) => Text::fill(
+                s.spend_panel_sat_sat,
+                &[&i.fee.to_sat().to_string(), &format!("{rate:.1}")],
+            ),
+            None => Text::of(s.step_fee_not_known),
+        };
+        let mut blocks = vec![
+            fact(s.spend_panel_wallet, summary(s, w, Step::Wallet), false),
+            fact(
+                s.spend_panel_sends,
+                Text::fill(
+                    s.spend_panel_btc,
+                    &[faraday_organisms::btc(i.amount_to_others.to_sat()).as_str()],
+                ),
+                false,
+            ),
+            fact(
+                s.spend_panel_to_label,
+                if others.is_empty() {
+                    Text::of(s.spend_panel_none)
+                } else {
+                    Text::joined(&others, ", ")
+                },
+                true,
+            ),
+            fact(s.spend_panel_fee, fee, false),
+            fact(
+                s.spend_panel_change,
+                if change == 0 {
+                    Text::of(s.spend_panel_none)
+                } else {
+                    Text::fill(
+                        s.spend_panel_btc,
+                        &[faraday_organisms::btc(change).as_str()],
+                    )
+                },
+                false,
+            ),
+            fact(
+                s.spend_panel_txid,
+                Text::of(&w.spend.txid.to_string()),
+                true,
+            ),
+        ];
+        if self.at() == Step::Sign {
+            blocks.push(Self::signatures_box(s, w));
+        }
+        Some(Content(blocks))
+    }
+
+    /// The signatures box where the primary does not sign: pinned at the pane's foot once the
+    /// keys have signed and Finish shows what was made.
+    fn foot<'s>(&'s self, _view: &View<'s>, show: &Show<'s>) -> Option<Content<'s, P>> {
+        let w = &self.open.as_ref()?.work;
+        (self.at() == Step::Finish).then(|| Content(vec![Self::signatures_box(show.strings(), w)]))
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, P> {
@@ -478,10 +704,7 @@ impl ShowFlow for Spend {
         }
         let mut blocks = Vec::new();
         if let Some(error) = &w.error {
-            blocks.push(Block::Lost(CautionModel {
-                text: Shown::made(error.words(s)),
-                size: CautionSize::Body,
-            }));
+            blocks.push(Block::Refused(Shown::made(error.words(s))));
         }
         let i = &w.inspection;
         match self.at() {
@@ -578,15 +801,7 @@ impl ShowFlow for Spend {
             Step::Signers => {
                 blocks.push(Self::fact(s.app_signers, summary(s, w, Step::Signers)));
             }
-            Step::Sign => {
-                blocks.push(Self::fact(s.app_sign, summary(s, w, Step::Sign)));
-                blocks.push(Block::Buttons(vec![self.button(
-                    view,
-                    Shown::plain(s.spend_status_sign_here),
-                    Style::Filled,
-                    Press::SignHere,
-                )]));
-            }
+            Step::Sign => blocks.extend(self.sign_blocks(s, view, w)),
             Step::Collect => {
                 blocks.push(Self::fact(
                     s.spend_panel_signatures,

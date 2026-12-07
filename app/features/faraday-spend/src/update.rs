@@ -1,8 +1,10 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::{NotSigned, Sign, SignRefusal, WaitingItem};
+use faraday_kernel::session::{
+    Follow, Followed, NotSigned, Sign, SignRefusal, TakeFile, WaitingItem,
+};
 use faraday_kernel::vaults::{NoteAmounts, SignedAmounts};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Onward, Public,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Losses, Notice, Onward, Public,
     StepFlow, Steps, Ticket, View, Width,
 };
 use faraday_port::Text;
@@ -10,10 +12,12 @@ use faraday_port::bytes::Bytes;
 
 use crate::fresh::worked_out;
 use crate::held::Held;
+use crate::kept::{Offered, PSBT};
 use crate::kind::{Kind, opens_round};
 use crate::open::Open;
 use crate::paths::PathView;
 use crate::problem::{Cause, NotOpened, Problem};
+use crate::register::Said;
 use crate::review::review_stop;
 use crate::state::Pending;
 use crate::work::Work;
@@ -112,8 +116,27 @@ impl StepFlow for Spend {
         Width::Column
     }
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Spend, FlowFx<Spend>) {
-        (Spend::new(), FlowFx::<Spend>::none())
+    /// After a move, the PSBT it carried: Spend's page shown and the PSBT taken in again as if
+    /// just offered (03 §7.4, A36). Else nothing open; an entry whose PSBT does not read opens
+    /// nothing and shows nothing.
+    fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (Spend, FlowFx<Spend>) {
+        let mut spend = Spend::new();
+        let Some(offered) = carried.take::<Offered>(PSBT) else {
+            return (spend, FlowFx::<Spend>::none());
+        };
+        let bytes = Bytes::new(offered.bytes);
+        let fx = match spend.offer(&offered.name, &bytes, cx) {
+            Some(again) => FlowFx::<Spend>::none().out(Out::Open).and(again),
+            None => FlowFx::<Spend>::none(),
+        };
+        (spend, fx)
+    }
+
+    /// Only after `Moves`: the PSBT offered, for the build in the mode moved to.
+    fn carry(&mut self, into: &mut Carried) {
+        if let Some(offered) = self.moved.take() {
+            into.put(PSBT, &offered);
+        }
     }
 
     fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
@@ -254,8 +277,25 @@ impl Spend {
             }
             Own::Registered(done) => self.registered(done, cx),
             Own::Confirmed(done) => self.confirmed(done, cx),
-            Own::Offer { name, bytes } => {
-                self.offer(&name, &bytes, cx);
+            Own::File(id) => FlowFx::<Spend>::none().change(TakeFile(id), id, |id, done| {
+                FlowMsg::Own(Own::Taken(id, done))
+            }),
+            Own::Taken(id, Ok(bytes)) => {
+                let Some(name) = file_name(cx, id) else {
+                    return FlowFx::<Spend>::none().note(Said::NoSuchFile);
+                };
+                match self.offer(&name, &bytes, cx) {
+                    Some(fx) => fx,
+                    None => FlowFx::<Spend>::none()
+                        .note(Said::NotOpened(Self::why_not(cx, bytes.expose()))),
+                }
+            }
+            Own::Taken(_, Err(_)) => FlowFx::<Spend>::none().note(Said::NoSuchFile),
+            Own::Offer { name, bytes } => self
+                .offer(&name, &bytes, cx)
+                .unwrap_or_else(FlowFx::<Spend>::none),
+            Own::Followed(name, bytes, done) => {
+                self.followed(name, bytes, done);
                 FlowFx::<Spend>::none()
             }
             // A part file is planned only where the PSBT changed (`main`: `spend.psbt != input`).
@@ -335,21 +375,61 @@ impl Spend {
             .wallet
             .and_then(|w| held.wallets().get(w))
             .map(|w| w.name.clone());
-        o.work.held_here = o
+        o.work.held_keys = o
             .work
             .inspection
             .participating_keys
             .iter()
-            .filter(|fp| held.holds(**fp))
-            .count();
+            .copied()
+            .filter(|fp| held.holds(*fp))
+            .collect();
+        o.work.held_here = o.work.held_keys.len();
     }
 
-    /// Opens `bytes` as a spend: a file that is no PSBT, or a silent payment's, is refused with
-    /// its words in the error of nothing (the caller says it) and no spend opens.
-    fn offer(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>) {
-        let Some((psbt, v2)) = crate::read::read_psbt_kept(cx, bytes.expose()) else {
-            return;
+    /// Opens `bytes` as a spend: none for a file that is no PSBT, or a silent payment's (the
+    /// caller says why) and no spend opens. A PSBT on a network of another kind than the mode's
+    /// also asks the session to follow it (03 §7.4): an empty session moves, and the PSBT is
+    /// carried to the next build; any other session keeps the spend open, and signing refuses it
+    /// naming both networks (`main`'s `follow_psbt` at the read).
+    fn offer(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>) -> Option<FlowFx<Spend>> {
+        let (psbt, v2) = crate::read::read_psbt_kept(cx, bytes.expose())?;
+        let other = psbt
+            .network_kind()
+            .filter(|kind| *kind != cx.view.mode.network.kind());
+        self.open_read(name, psbt, v2, cx);
+        let Some(kind) = other else {
+            return Some(FlowFx::<Spend>::none());
         };
+        let network = faraday_intake::wallet::network_of_kind(kind, cx.view.mode.network);
+        let context = (name.clone(), bytes.expose().to_vec());
+        Some(FlowFx::<Spend>::none().change(
+            Follow(network, Losses::NONE),
+            context,
+            |(name, bytes), done| FlowMsg::Own(Own::Followed(name, bytes, done)),
+        ))
+    }
+
+    /// The session's answer to following an offered PSBT's network: on `Moves` the PSBT is kept
+    /// for the carry in this update (A36); otherwise the spend stays open as offered.
+    fn followed(
+        &mut self,
+        name: Text,
+        bytes: Vec<u8>,
+        done: Result<Followed, faraday_keys::Refusal>,
+    ) {
+        if let Ok(Followed::Moves(_)) = done {
+            self.moved = Some(Offered { name, bytes });
+        }
+    }
+
+    /// Opens a PSBT read as a spend, replacing any open.
+    fn open_read(
+        &mut self,
+        name: &Text,
+        psbt: faraday_psbt::Psbt,
+        v2: Option<faraday_psbt::v2::PsbtV2>,
+        cx: &Ctx<'_>,
+    ) {
         let held = Held::of(cx);
         let mut spend = crate::spend::Spending::new_kept(psbt, v2, name.as_str());
         let fresh = worked_out(cx, &held, &mut spend, None);
@@ -581,4 +661,14 @@ fn refusal_problem(why: SignRefusal) -> (Problem, Option<Step>) {
         // The session's refusal, with no step to open (03 §7.7): `main`'s words.
         SignRefusal::OtherAmounts => (Problem::OtherAmounts, None),
     }
+}
+
+/// The name of a held file (Inbox or Outbox), or `None` once it is gone.
+fn file_name(cx: &Ctx<'_>, id: faraday_kernel::FileId) -> Option<Text> {
+    let s = cx.view.session;
+    s.inbox()
+        .iter()
+        .chain(s.outbox())
+        .find(|f| f.id == id)
+        .map(|f| f.name.clone())
 }

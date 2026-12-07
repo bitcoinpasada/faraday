@@ -73,6 +73,9 @@ pub trait Root: Sized + 'static {
     fn vaults_shown(&self, page: vaults::Page) -> Option<Addr<Self>> { None }
     /// A vault page asks for Set the time (`Top::SetTime`), in order. Default none.
     fn set_time_asked(&self) -> Vec<Addr<Self>> { Vec::new() }
+    /// A search found one of Settings' cards (`Top::SettingsFound`), by its place in Settings'
+    /// list: the messages that show Settings and give its owner the card, in order. Default none.
+    fn settings_found(&self, at: u8) -> Vec<Addr<Self>> { Vec::new() }
     /// The vault owner asks the camera for a code (`Top::ScanAsked`): the message that opens the
     /// app's scan for the ticket's asker. Default `None`: no scan opens and nothing comes back.
     fn scan_asked(&self, ticket: Ticket, scan: ScanFor) -> Option<Addr<Self>> { None }
@@ -197,6 +200,9 @@ pub enum Top {
     /// A vault page asks for Set the time: the messages of `Root::set_time_asked` show Settings
     /// and put the settings owner on Set the time.
     SetTime,
+    /// A search found one of Settings' cards, by its place in Settings' list: the messages of
+    /// `Root::settings_found` show Settings and give the settings owner the found card.
+    SettingsFound(u8),
     /// The vault owner asks the camera for a code (the paperkey's, `ScanFor::Paperkey`):
     /// `Root::scan_asked`'s message to the app, which records the ticket with the asking area;
     /// what the scan reads comes back as `ScanRead`.
@@ -360,7 +366,7 @@ children (A21).
 After an event that dispatched anything, at each tick while the last frame said `Pace::Moving`,
 and when the note on show changes, the runtime draws one frame, in this order (04 §1):
 
-1. It builds `View` (§4.1) and `Show` (04 §3) with the memo and the note up.
+1. It builds `View` (§4.1) and `Show` (04 §3) with the memo, the note up and the refusal kept.
 2. It builds a `Ui` over the canvas with the last frame's pointer state, the motion store and the
    theme from `view.settings`, and calls `R::frame`, which presents and draws (V5). The screen
    model is a local of `R::frame` and is dropped when it returns.
@@ -373,8 +379,16 @@ and when the note on show changes, the runtime draws one frame, in this order (0
    `Reveal` glides the region to the anchor's place (at once under Reduce motion), a `Top` sets its
    offset to the top. The next frame draws it moved. An order whose anchor no frame has drawn
    waits, and a lock drops it.
-6. The laid facts are compared with the last one sent for each `Anchor` (V17). Each that differs,
-   or is the first, becomes `Root::press(press)` and is handled as one event after the frame; a
+   A template's ask for a part to be brought into view (`FrameOut::bring`, set by `Ui::bring`;
+   Settings' found card) is taken after the frame: the innermost scrolled region the part stands
+   in glides once for each ask's serial so the part's top is in view, then its first press in
+   `reach` takes the keyboard focus once; a scroll the person makes ends it, and a serial is
+   never taken twice (a lock forgets it). It differs from step 5: the bring is a template's ask
+   made by the frame it draws, and `Fx::View`'s `Reveal`, which is still unbuilt, is an owner's
+   effect waiting for its anchor.
+6. The laid facts are compared with the last one sent for each `Anchor` (V17); the fact of an
+   anchor this frame did not draw is forgotten first, so a page drawn again reports afresh. Each
+   that differs, or is the first, becomes `Root::press(press)` and is handled as one event after the frame; a
    frame is drawn again if that dispatched anything, at most once more. Facts that change again in
    that second frame are sent only after the next event; in debug builds that is an assertion
    ("layout settles in one frame"). Reason: a fact sent every frame would make every frame
@@ -395,6 +409,11 @@ next frame. No model or state holds any of them (V3).
 - Notes: the runtime keeps the queue of 04 §10. A note comes up when the one before it has been
   up for `TOAST_SHOW_MS` by the runtime's clock, and the change draws a frame. `Fx::DropNotes(key)`
   withdraws the notes that name that key (04 §10), the next waiting coming up at once.
+- A refused press: the runtime keeps the last refused press's reason (`Fx::Refused`) beside the
+  note queue, never in it, with the layer of the frame's top hits it was pressed on and what that
+  layer showed (the step, else the page; the sheet), and lends it to `Show::refused` (04 §12.6.2);
+  the next press, Back (or Escape), a lock and a frame where that layer shows anything else clear
+  it, and each change but the last draws a frame (the templates already left it out of that one).
 - The motion store keeps a page's own region offset per page `Anchor` for the last 32 pages
   (04 K11). Held by a runtime test: after Back, the page lands where the person was.
 
@@ -416,6 +435,7 @@ The runtime takes a returned list with `Effects::into_list` (its only caller), w
 | `Note(n)` | kept in the note queue (04 §10) |
 | `Refused(n)` | kept with the layer of the hit that sent it, in place of the one kept before, until the next press (04 §12.6.2). Not built |
 | `DropNotes(key)` | the notes naming `key` leave the note queue, the one up and those waiting (04 §10) |
+| `Refused(n)` | kept beside the note queue with the layer pressed and what it showed, in place of the one kept, until the next press, Back, a lock or a frame where that layer shows anything else (04 §12.6.2) |
 | `View(order)` | kept until a frame draws its anchor (§2.5 step 5) |
 
 ### 3.1 Asks and their answers
@@ -626,10 +646,12 @@ The runtime knows the running camera stream: the `AskId` of the `camera::On` ans
   `Root::fact` sees it, and its bytes wipe as they drop (P21). At the start of a lock the runtime
   itself appends `Order::CameraOff` if a stream runs. Held by a test of the runtime: a frame after
   `CameraOff` reaches no feature.
-  **Open:** a camera `Started` answer that comes while a lock goes is held, not registered, and
-  given back after a stop with `scope.stream` still none; the next lock then sends no `CameraOff`
-  and the stream outlives it. The scanner's feature must register the stream when it is given
-  back, and a held `Started` that is dropped must order `CameraOff`, before it lands.
+  A camera `Started` that answers while a lock goes is held with the other answers: if the lock
+  stops it is given back and its stream is the running one, so the feature that asked holds it
+  and the next lock turns it off; if the lock goes on, or the answer comes while the scope ends,
+  the runtime orders `CameraOff` for it as it drops. Held by a test of the runtime: a `Started`
+  held at a lock that stops is the running stream, and one dropped at a lock that goes on or at
+  an end orders `CameraOff`.
 
 ## 6. The memo
 
@@ -799,18 +821,18 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | settings, `any_mode` | the settings owner | the person's choices, the clock's offset and whether it was checked (`features/settings-time.md`) | the settings owner |
 | mode, `any_mode` | the settings owner | always written: the mode asked for once the Lock sheet asked for it (`Top::ModeLock`) and was not closed without its Lock (`Top::ModeCancel`), or the mode an empty session moves to (`Top::ModeMove`, given by `Root::mode_moved`'s message); else the mode in use (`main`'s `next_mode.unwrap_or(in_use)`) | `Root::mode` (§7.5) |
 | the backup flow, `backup_flow.kept`, `first`, not `any_mode` (as on `main`) | the backup flow | every backup in progress, the one on screen and each beside it (`main`'s `flows`): the plan, the step, what each stick read and what was written, the sealed copies' SHA-256 and, for a wallet's, its part (`main`'s `WalletFlow`, line for line: checksum, id and name, held fingerprints, shape and seeds, the answers, what each vault was sealed with and held before, the pictures' read-back hashes, the set-up and again state); public values only, never a word, key, passphrase or file. A flow that does not read, or a wallet's that names no wallet once made, is dropped alone, and one notice says so ("A kept backup did not read and was dropped") however many were; an entry that cannot be read (another version, not text) starts as if there were none and says the same notice once (R22; as on `main`), while no entry at all says nothing | the backup flow: the flow shown is the one that was on screen, else the first that reads; the composite lifts the start's notice |
-| the backup flow's holds, `backup_flow.holds`, `first`, not `any_mode` | the backup flow | each key that waits for its backup (made, not all written): its kind, id (a GPG fingerprint, a Secure Boot owner field, a wallet checksum), name, a wallet's held fingerprints and id (`main`'s `backup-gate`); read line by line so one bad line costs only itself, and carried on at every lock until a flow of the key reads or its copies are all written | the backup flow: kept beside the flow, so a flow entry that does not read does not release what its key waited for. Not built: nothing yet reads a hold for a key's page row or a wallet's held list (the GPG and Secure Boot makers and the wallet flow's start are not on `next`) |
+| the backup flow's holds, `backup_flow.holds`, `first`, not `any_mode` | the backup flow | each key that waits for its backup (made, not all written): its kind, id (a GPG fingerprint, a Secure Boot owner field, a wallet checksum), name, a wallet's held fingerprints and id (`main`'s `backup-gate`); read line by line so one bad line costs only itself, and carried on at every lock until a flow of the key reads or its copies are all written. A lock that changes the mode carries neither entry, so while a key waits (a flow's, or a hold) the backup flow names it in `AtLock::lost_by_move` and a move refuses (03 §7.4) | the backup flow: kept beside the flow, so a flow entry that does not read does not release what its key waited for. Not built: nothing yet reads a hold for a key's page row or a wallet's held list (the GPG and Secure Boot makers and the wallet flow's start are not on `next`) |
 | write waiting | the stick visit | a "Lock and write": names and hashes, no bytes (`features/files-inbox.md`) | the stick visit |
 | input counts, `any_mode` | the devices feature | kept out, beside presses, wrong letters (`features/devices-inputs.md`) | the devices feature |
 | what was locked, `power.locked` | the lock feature | whether the idle timer locked and the milliseconds without input it came after (asked: none); the Locked sheet and the idle power-off count on from it until input. The Locked sheet's other lines are read from the Outbox, which the session carries. Only an idle lock writes the entry for the next build to open on the Locked sheet; a lock the person asked for, a mode change's lock and an entry that cannot be read start on no sheet (`main`: `idle_kept`, `idle_locked`) | the lock feature |
-| the wallet offered, `any_mode` | each feature that takes in a wallet and sends `Follow` (03 §7.4, A36) | after `Followed::Moves` only: the wallet's policy (`WalletPolicy`, public keys and origins), its name and source, the step it was on | the same feature |
-| the cosigner offered, `any_mode` | Make a new wallet | after `Followed::Moves` only: its slots (each a source or a cosigner's account key, public), the slot that asked, its step | Make a new wallet |
-| the PSBT offered, `any_mode` | Spend | after `Followed::Moves` only: the PSBT's bytes, no larger than Spend takes in, and the name of the file or scan it came from | Spend |
+| the wallet offered, `any_mode` | each feature that takes in a wallet and sends `Follow` (03 §7.4, A36). Not built: no feature on `next` takes in a wallet of another network through `Follow` (03 §7.4's Open line) | after `Followed::Moves` only: the wallet's policy (`WalletPolicy`, public keys and origins), its name and source, the step it was on | the same feature |
+| the cosigner offered, `create.cosigner`, `any_mode` | Make a new wallet | after `Followed::Moves` only: the draft's kind, quorum, account and path, its slots (none, later or a cosigner's account key, public), the slot that asked with the key it was offered, and its step; an entry that does not read whole is none | Make a new wallet, which opens at that step and offers the key again |
+| the PSBT offered, `spend.psbt`, `any_mode` | Spend | after `Followed::Moves` only: the PSBT's bytes as Spend took them in, and the name of the file or scan it came from; an entry whose PSBT does not read opens nothing | Spend, which shows its page (the signing area's `Out::Open`) and opens the PSBT again |
 | the signed amounts, `any_mode` | the vault owner (`faraday-vaults`, 03 §7.7) | every transaction noted this power-on, written into a vault or not: each one's hash (32 bytes) and the amount each input stated, oldest first, at most 1,000; none of what was read from a vault; no entry when none was noted | the vault owner, taking them in at `start` |
 | moved, `any_mode` | the runtime | that this lock was a move (`Top::ModeMove`); nothing else | the runtime, which sets `View::started` to `Moved` (§7.5) |
 
 **Built:** the vault owner's seal at a lock (`faraday-vault-seal`, driven by `faraday-vaults` for the runtime's `Close`): every changed open vault is sealed one at a time on the heavy lane (`Job::seal`) from one session `Draw`, the file goes to the Outbox under a name no held file has, the vault closes when the Outbox has it, `Close` is answered when the last is met, and what became of each vault (sealed with its count and digest, closed unwritten, lost and why) is carried as `vault-seal.sealed`; a lock the person asked for stops at a vault it cannot seal (no seed, a short or refused draw, a full or unwritable vault, memory, a refused put) with it open, and the Lock sheet names a vault past the ceiling and the seals waiting for randomness; an idle lock lets such a vault go, or stops for memory after sealing again without a new memory step.
-**Open:** the `vault-summaries` entry with seal counts, older-copy warnings and `PLAN_ANSWERS` (`seals.rs`, `summaries.rs`, `plan_store.rs`); the memory check before a seal (`seal_refusal`: the job's own refusal stands in); a seal that replaces an earlier copy of the same vault in the Outbox (a `FileView` has no digest: a taken name gets `-2`); the five-minute limit on a seal (the runtime's bound); the passphrase and memory dialogs and the lock of one vault after them; the vault card's Lock (the list draws files, not open vaults); the working line while a seal runs; the camera stream held across a stop (§5.5 Open).
+**Open:** the `vault-summaries` entry with seal counts, older-copy warnings and `PLAN_ANSWERS` (`seals.rs`, `summaries.rs`, `plan_store.rs`); the memory check before a seal (`seal_refusal`: the job's own refusal stands in); a seal that replaces an earlier copy of the same vault in the Outbox (a `FileView` has no digest: a taken name gets `-2`); the five-minute limit on a seal (the runtime's bound); the passphrase and memory dialogs and the lock of one vault after them; the vault card's Lock (the list draws files, not open vaults); the working line while a seal runs.
 
 **Open:** `main`'s checked-wallets entry (`memory/mod.rs:419-430`, key `checked-wallets`: the wallets whose check passed, which stay checked across a lock). A wallet's identity that is the same across builds exists: `WalletView::policy.id()` is the content-derived `WalletId` (`faraday-bip`, `to_hex`/`from_hex`), the value `main` carries, and the session already sets `WalletView::checked`. What is missing is the session putting the ids of its checked wallets in its `carry` and marking them again after its `start`, or when a wallet is added. The wallet's descriptor is not carried: its xpubs would cross a lock that wipes the wallet, which `main` keeps only as a hash.
 

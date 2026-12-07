@@ -1,6 +1,6 @@
-use faraday_kernel::WalletId;
-use faraday_kernel::session::{AddRefusal, NotSigned, Signed};
+use faraday_kernel::session::{AddRefusal, Followed, NotSigned, Signed};
 use faraday_kernel::{Ending, FlowMsg, Message, ScanFor, Ticket};
+use faraday_kernel::{FileId, WalletId};
 use faraday_keys::Refusal as KeyRefusal;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -17,27 +17,54 @@ pub type Msg = FlowMsg<Step, Own>;
 pub enum Own {
     /// A press on one of the flow's own controls.
     Press(Press),
+    /// A held file is asked for to open as a spend: its bytes come back as `Taken`.
+    File(FileId),
+    /// The held file's bytes (or why there are none).
+    #[withheld]
+    Taken(FileId, Result<Bytes, KeyRefusal>),
     /// A PSBT offered to open as a spend: the name of the file or scan it came from, and its
     /// bytes.
     #[withheld]
-    Offer { name: Text, bytes: Bytes },
+    Offer {
+        /// The name of the file or scan.
+        name: Text,
+        /// The PSBT's bytes.
+        bytes: Bytes,
+    },
+    /// The session's answer to following an offered PSBT's network: its name and bytes, as offered.
+    #[withheld]
+    Followed(Text, Vec<u8>, Result<Followed, KeyRefusal>),
     /// Another device's PSBT to merge into the spend: its name and bytes.
     #[withheld]
-    Collect { name: Text, bytes: Bytes },
+    Collect {
+        /// The name of the file or scan.
+        name: Text,
+        /// The other device's PSBT, as bytes.
+        bytes: Bytes,
+    },
     /// The session's answer to a signing: the ticket it was asked under.
     #[withheld]
     Signed {
+        /// The ticket the signing was asked under.
         ticket: Ticket,
+        /// The signed PSBT, or why nothing was signed.
         done: Result<Signed, NotSigned>,
     },
     /// The nonce check holds the spend (or no longer does).
     NonceHold(bool),
     /// The Outbox took, or refused, a file: the ticket it was put under.
-    Put { ticket: u32, ok: bool },
+    Put {
+        /// The ticket the file was put under.
+        ticket: u32,
+        /// Whether the Outbox took the file.
+        ok: bool,
+    },
     /// The file waiting in the Outbox under a name, read before one goes beside it.
     #[withheld]
     Waiting {
+        /// The ticket the read was asked under.
         ticket: u32,
+        /// The file's bytes, or why it could not be read.
         got: Result<Bytes, KeyRefusal>,
     },
     /// A file was taken back out of the Outbox.
@@ -57,6 +84,8 @@ pub enum Own {
 /// What the flow tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// Show the flow's page: a build after a move opens again the PSBT it carried.
+    Open,
     /// The flow ended.
     Leave(Ending),
     /// Ask for a scan.

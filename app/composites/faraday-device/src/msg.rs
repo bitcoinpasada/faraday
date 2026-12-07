@@ -1,23 +1,35 @@
 use faraday_kernel::{Ending, FrameSheet, Message, SampleAsk, Top};
-use faraday_present::{Pressed, SearchPress};
+use faraday_present::{Pressed, SearchPress, SessionPress};
 use faraday_text::secret::SecretText;
 
 use crate::{Area, Ask, Page};
 
 #[derive(Message)]
+/// A message the device composite takes.
 pub enum Msg {
+    /// A message for the Home page.
     Home(faraday_home::Msg),
     /// The one search: a press on its field or one of its results, from any menu page.
     Find(SearchPress),
+    /// A message for the power sheet.
     Power(faraday_power::Msg),
+    /// A message for the devices sheet.
     Devices(faraday_devices::Msg),
+    /// A message for the scan feature.
     Scan(faraday_scan::Msg),
+    /// A message for the guide sheet.
     Guide(faraday_guide_sheet::Msg),
+    /// A message for the keys area.
     Keys(faraday_keys_area::Msg),
+    /// A message for the wallets area.
     Wallets(faraday_wallets_area::Msg),
+    /// A message for the signing area.
     Signing(faraday_signing_area::Msg),
+    /// A message for the checks area.
     Checks(faraday_checks_area::Msg),
+    /// A message for the tools area.
     Tools(faraday_tools_area::Msg),
+    /// A message for the files area.
     Files(faraday_files_area::Msg),
     /// The Secret out sheet's: a secret offered, a press on its sheet, an answer to its save.
     Secrets(faraday_secrets::Msg),
@@ -29,7 +41,14 @@ pub enum Msg {
         faraday_kernel::Ticket,
         faraday_kernel::feature::UnlockAnswer,
     ),
+    /// A press on a child's page.
     Press(Press),
+    /// A press on a row of the session pane, or on an offer of an open row's details, from any
+    /// menu page: the frame's, as the search is.
+    Session(SessionPress),
+    /// Tools or Check stood side by side (the pane container's report): it goes up to the
+    /// navigation, which holds every page after it so until Home (`docs/HUB-LAYOUT.md` §3).
+    StoodBeside,
     /// A file's offer on its way to the feature that takes the file: the page opens and the
     /// feature is told the file (`Out::Open` of the Files area, routed).
     Offered(faraday_files_area::Offer),
@@ -137,10 +156,41 @@ fn search_of(press: &Press) -> Option<SearchPress> {
     }
 }
 
+/// The press on a row of the session pane, or on an offer of an open row's details, a menu page
+/// carries in its own (the frame fills the pane and the details into every one): a key's, a
+/// wallet's or an offer's. The pages answer none.
+fn session_of(press: &Press) -> Option<SessionPress> {
+    use faraday_present::SessionPress as S;
+    let p = match press {
+        Press::Home(faraday_home::Press::Session(p))
+        | Press::Tools(faraday_tools_area::Press::Session(p))
+        | Press::Checks(faraday_checks_area::Press::Session(p)) => p,
+        Press::Wallets(p) => p.session()?,
+        _ => return None,
+    };
+    matches!(p, S::Key(_) | S::Wallet(_) | S::Use(..)).then(|| p.clone())
+}
+
+/// Whether the press is a menu page's report that it stood side by side: the frame's, as the
+/// search is; the pages answer none.
+fn stood_beside(press: &Press) -> bool {
+    match press {
+        Press::Tools(faraday_tools_area::Press::Session(s))
+        | Press::Checks(faraday_checks_area::Press::Session(s)) => s.stood_beside(),
+        _ => false,
+    }
+}
+
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
         if let Some(p) = search_of(&press) {
             return Msg::Find(p);
+        }
+        if stood_beside(&press) {
+            return Msg::StoodBeside;
+        }
+        if let Some(p) = session_of(&press) {
+            return Msg::Session(p);
         }
         match press {
             Press::Home(p) => Msg::Home(p.into()),
@@ -170,6 +220,9 @@ pub enum Out {
     Vaults,
     /// Show Settings, which is the app's own.
     Settings,
+    /// Show Settings at one of its cards, by its place in Settings' list: a search found it.
+    SettingsAt(u8),
+    /// The composite was left with this ending.
     Leave(Ending),
     /// A child turned the camera on or off (06 §6.2).
     Camera(bool),
@@ -179,6 +232,11 @@ pub enum Out {
     Away(FrameSheet),
     /// Load a published sample (03 §4.4).
     Sample(SampleAsk),
+    /// A page stood side by side: the navigation holds every page after it so until Home.
+    StoodBeside,
+    /// A key's row of the session pane was pressed: the frame opens its details on the page shown,
+    /// or closes them where they stand open.
+    Row(faraday_kernel::KeyId),
     /// A lock, an end, a broadcast.
     Top(Top),
 }
@@ -186,19 +244,31 @@ pub enum Out {
 /// What a press on a child's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the Home page.
     Home(faraday_home::Press),
     /// The one search's field or a result, drawn in the bar.
     Find(SearchPress),
+    /// A press on the power sheet.
     Power(faraday_power::Press),
+    /// A press on the devices sheet.
     Devices(faraday_devices::Press),
+    /// A press on the scan feature.
     Scan(faraday_scan::Press),
+    /// A press on the guide sheet.
     Guide(faraday_guide_sheet::Press),
+    /// A press on the keys area.
     Keys(faraday_keys_area::Press),
+    /// A press on the wallets area.
     Wallets(faraday_wallets_area::Press),
+    /// A press on the signing area.
     Signing(faraday_signing_area::Press),
+    /// A press on the checks area.
     Checks(faraday_checks_area::Press),
+    /// A press on the tools area.
     Tools(faraday_tools_area::Press),
+    /// A press on the files area.
     Files(faraday_files_area::Press),
+    /// A press on the Published words caution.
     Published(crate::PublishedPress),
     /// A press on the Secret out sheet.
     Secrets(faraday_secrets::Press),

@@ -16,11 +16,12 @@ use faraday_present::{FlowPress, ShowFlow};
 use faraday_testkit::test_seeds;
 use faraday_text::Text;
 
-use crate::kind::{BackupForm, NewKind, OLD_SHARES_CODE};
+use crate::kind::{NewKind, OLD_SHARES_CODE};
 use crate::msg::{Out, Own, Press};
 use crate::state::MakeWallet;
 use crate::steps::{Answer, Step};
 use crate::{CosignerRefusal, Refusal, from_kept_code, key_for_slot};
+use faraday_forms::Form;
 
 /// The session a test reads: seeds added as keys, and wallets given.
 struct Session {
@@ -221,7 +222,8 @@ fn cosigner(f: &mut MakeWallet, c: &Ctx<'_>, text: &Text) {
         &mut fx,
         session_done(Done::Follow(Ok(Followed::Same))),
         |ch| {
-            followed = matches!(some_change(ch), session::Change::Follow(Follow(n)) if *n == net);
+            followed =
+                matches!(some_change(ch), session::Change::Follow(Follow(n, _)) if *n == net);
         },
     );
     assert!(followed, "the key's network is followed first");
@@ -241,7 +243,7 @@ fn a_kept_kinds_number_reads_back_as_the_same_kind() {
     assert_eq!(NewKind::from_code(11), None);
     assert_eq!(
         from_kept_code(OLD_SHARES_CODE),
-        Some((NewKind::NativeSegwit, Some(BackupForm::Codex32)))
+        Some((NewKind::NativeSegwit, Some(Form::Codex32)))
     );
 }
 
@@ -468,7 +470,7 @@ fn a_codex32_single_key_is_not_made_on_the_keys_card() {
     let c = cx(&tv, &s);
     let mut one = MakeWallet::new();
     let _ = press(&mut one, &c, Press::Kind(NewKind::NativeSegwit.index()));
-    let _ = press(&mut one, &c, Press::Backup(BackupForm::Codex32.index()));
+    let _ = press(&mut one, &c, Press::Backup(Form::Codex32.code()));
     assert_eq!(one.at, Step::Keys);
     assert!(matches!(
         refused(&one, &c, Press::KeyOnCard(0)),
@@ -476,8 +478,35 @@ fn a_codex32_single_key_is_not_made_on_the_keys_card() {
     ));
     let mut words = MakeWallet::new();
     let _ = press(&mut words, &c, Press::Kind(NewKind::NativeSegwit.index()));
-    let _ = press(&mut words, &c, Press::Backup(BackupForm::Words.index()));
+    let _ = press(&mut words, &c, Press::Backup(Form::Words.code()));
     assert!(refused(&words, &c, Press::KeyOnCard(0)).is_none());
+}
+
+/// Invariant: The Backup card offers the registry's forms made here that Create makes a key in, words and codex32, each pressed by its form's code; a press naming SLIP-39, a form not made here or no form is refused.
+/// Regression: The card's forms are a hand list that drifts from the registry, or a code the card does not offer is taken as a backup answer.
+/// Owner: app
+#[test]
+fn the_backup_card_offers_the_registrys_forms_made_here_and_refuses_others() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    assert_eq!(crate::backup_forms(), vec![Form::Words, Form::Codex32]);
+    let mut one = MakeWallet::new();
+    let _ = press(&mut one, &c, Press::Kind(NewKind::NativeSegwit.index()));
+    assert_eq!(one.at, Step::BackupForm);
+    for code in [
+        Form::Slip39.code(),
+        Form::Xprv.code(),
+        Form::HexSeed.code(),
+        0x7f,
+    ] {
+        assert!(matches!(
+            refused(&one, &c, Press::Backup(code)),
+            Some(Refusal::NotOffered)
+        ));
+    }
+    for form in crate::backup_forms() {
+        assert!(refused(&one, &c, Press::Backup(form.code())).is_none());
+    }
 }
 
 /// The Continue the flow container draws on the open step: its label and whether it is live,
@@ -629,7 +658,7 @@ fn the_steps_go_forward_and_back_in_the_kinds_order() {
         forward(&mut one, &c),
         Err(Refusal::BackupFormUnanswered)
     ));
-    let _ = press(&mut one, &c, Press::Backup(BackupForm::Words.index()));
+    let _ = press(&mut one, &c, Press::Backup(Form::Words.code()));
     assert_eq!(one.at, Step::Keys);
 }
 
@@ -807,28 +836,147 @@ fn a_wallet_made_from_a_held_one_takes_the_next_free_account() {
     assert_eq!(f.draft.filled(), 2);
 }
 
-/// Invariant: A cosigner's key of a network the session is not on is not put in a slot: the session restarts on that network and the slot stays empty, with no refusal shown.
-/// Regression: The key is kept in a slot of a session that has since moved to another network, so the wallet made of it is refused or made on the wrong network.
+/// Invariant: Make a wallet from this key opens the flow's page on Keys for a single key's native SegWit wallet, the held key in its slot at the lowest account that kind over that key has no wallet at; back on Kind, picking multisig keeps the key in the first slot; a key the session does not hold is refused.
+/// Regression: The press opens an empty creation, so the person picks their key again; or the new wallet lands at the account a held wallet uses; or a key since forgotten still begins a wallet.
 /// Owner: app
 #[test]
-fn a_cosigner_of_another_network_leaves_the_slot_empty() {
+fn a_wallet_made_from_a_held_key_opens_on_keys_with_the_key_in_its_slot() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let held = s.wallet(7, NewKind::NativeSegwit, &[0], 1, 0);
+    let s = s.with_wallets(vec![held]);
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    let gone = Session::of(&[2]).fp(0);
+    assert!(matches!(
+        StepFlow::refuses(&f, &Own::FromKey(gone), &c.view),
+        Some(Refusal::NotOffered)
+    ));
+    let fx = seen(StepFlow::own(&mut f, Own::FromKey(s.fp(0)), &c));
+    assert!(matches!(fx.outs.as_slice(), [Out::Open]));
+    assert_eq!(f.at, Step::Keys);
+    assert_eq!(f.draft.kind, NewKind::NativeSegwit);
+    assert!(!f.draft.unchosen);
+    assert_eq!(f.draft.account, 1);
+    assert!(f.draft.slots == vec![crate::Source::Here(s.fp(0))]);
+    assert_eq!(f.draft.filled(), 1);
+    let _ = StepFlow::back(&mut f);
+    let _ = StepFlow::back(&mut f);
+    assert_eq!(f.at, Step::Kind);
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    assert!(f.draft.slots[0] == crate::Source::Here(s.fp(0)));
+}
+
+/// Invariant: A cosigner's key of a network the session is not on is not put in a slot: the flow names its keys kept nowhere as its own to carry in `Follow`, and on `Moves` the slot stays empty, no refusal shows, and the next lock carries the draft, the step, the slot and the key; a lock with no `Moves` carries nothing.
+/// Regression: The key is kept in a slot of a session that has since moved to another network, so the wallet made of it is refused or made on the wrong network; or the move drops the person's draft and the key they scanned (rule A36), or a plain lock carries a draft across.
+/// Owner: app
+#[test]
+fn a_cosigner_of_another_network_leaves_the_slot_empty_and_is_carried() {
+    use faraday_kernel::{Carried, CarryValue};
     let other = Session::of(&[2]);
     let text = other.text(0, NewKind::Multi, 0);
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
     let mut f = MakeWallet::new();
     multi_keys(&mut f, &c);
-    let mut fx = seen(StepFlow::own(&mut f, Own::Offered(text), &c));
+    let mut plain = Carried::empty();
+    StepFlow::carry(&mut f, &mut plain);
+    assert!(
+        plain
+            .take::<crate::kept::Offered>(crate::kept::COSIGNER)
+            .is_none()
+    );
+    let mut fx = seen(StepFlow::own(&mut f, Own::Offered(text.clone()), &c));
     let after = answer(
         &mut f,
         &c,
         &mut fx,
         session_done(Done::Follow(Ok(Followed::Moves(Network::Testnet)))),
-        |_| {},
+        |ch| {
+            assert!(matches!(
+                some_change(ch),
+                session::Change::Follow(Follow(_, carries))
+                    if carries.iter().any(|l| l == crate::state::KEYS_KEPT_NOWHERE)
+            ));
+        },
     );
     assert!(after.changes.is_empty());
     assert_eq!(f.draft.filled(), 0);
     assert!(f.failed.is_none());
+    let mut carried = Carried::empty();
+    StepFlow::carry(&mut f, &mut carried);
+    let kept = carried
+        .take::<crate::kept::Offered>(crate::kept::COSIGNER)
+        .expect("the move carries the cosigner");
+    let read = crate::kept::Offered::decode(kept.encode().expose()).expect("the entry reads back");
+    assert!(read == kept);
+    assert_eq!((kept.at, kept.slot), (Step::Keys, 0));
+    assert_eq!(kept.key, text);
+    let draft = kept.draft();
+    assert_eq!((draft.kind, draft.m, draft.n), (NewKind::Multi, 2, 2));
+    let mut again = Carried::empty();
+    StepFlow::carry(&mut f, &mut again);
+    assert!(
+        again
+            .take::<crate::kept::Offered>(crate::kept::COSIGNER)
+            .is_none()
+    );
+}
+
+/// Invariant: A build that takes the carried cosigner shows Make a new wallet's page at the step it was on with the draft as it was, follows the key's network again and, on `Same`, fills the slot that asked; an entry that does not read whole starts a new flow and shows nothing.
+/// Regression: The carried draft is taken in but the page is never shown or the key never followed, so the person ends on Home in the new mode with their scan gone; or a torn entry brings back half a draft.
+/// Owner: app
+#[test]
+fn a_carried_cosigner_reopens_the_flow_and_fills_its_slot() {
+    use faraday_kernel::{Carried, CarryValue};
+    let text = Session::of(&[2]).text(0, NewKind::Multi, 0);
+    let (tv, s) = (view(), Session::of(&[]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    multi_keys(&mut f, &c);
+    let _ = press(&mut f, &c, Press::SlotLater(1));
+    let kept = crate::kept::Offered::of(&f.draft, f.at, 0, text.clone());
+    let mut carried = Carried::empty();
+    carried.put(crate::kept::COSIGNER, &kept);
+    let (mut g, fx) = <MakeWallet as StepFlow>::start(&mut carried, &c);
+    let mut fx = seen(fx);
+    assert!(matches!(fx.outs.as_slice(), [Out::Open]));
+    assert_eq!(g.at, Step::Keys);
+    assert_eq!((g.draft.kind, g.draft.m, g.draft.n), (NewKind::Multi, 2, 2));
+    assert!(!g.draft.unchosen);
+    let mut followed = false;
+    let _ = answer(
+        &mut g,
+        &c,
+        &mut fx,
+        session_done(Done::Follow(Ok(Followed::Same))),
+        |ch| followed = matches!(some_change(ch), session::Change::Follow(_)),
+    );
+    assert!(followed, "the key's network is followed again");
+    assert!(g.draft.slots[0] == crate::Source::Cosigner(text));
+    assert!(g.draft.slots[1] == crate::Source::Later);
+
+    let bytes = kept.encode();
+    let torn = &bytes.expose()[..bytes.expose().len() / 2];
+    assert!(crate::kept::Offered::decode(torn).is_none());
+    let mut carried = Carried::empty();
+    carried.put(crate::kept::COSIGNER, &Torn(torn.to_vec()));
+    let (h, fx) = <MakeWallet as StepFlow>::start(&mut carried, &c);
+    assert!(seen(fx).outs.is_empty());
+    assert_eq!(h.at, Step::Kind);
+}
+
+/// Bytes put under the cosigner's name as they were cut off.
+#[derive(faraday_kernel::Public)]
+struct Torn(Vec<u8>);
+
+impl faraday_kernel::CarryValue for Torn {
+    fn encode(&self) -> faraday_port::bytes::Bytes {
+        faraday_port::bytes::Bytes::new(self.0.clone())
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        Some(Torn(bytes.to_vec()))
+    }
 }
 
 /// Invariant: The same key in two slots stops the make whatever way it came: a held key and the same key's text given as a cosigner's are refused as one signer twice, and nothing is sent to the session.
@@ -1170,4 +1318,217 @@ fn the_slots_a_wallets_key_file_fills_are_those_the_outcomes_record() {
         differ.join("\n")
     );
     assert_eq!(slots, 38, "the slot lines the outcomes record");
+}
+
+/// Invariant: Check's descriptor row sums the made wallet up (its shape, its keys' fingerprints and its checksum) and, once the wallet is made, sends up that wallet's code: its id and its descriptor whole with its checksum; before the wallet is made it is not offered.
+/// Regression: The row opens a code of another wallet, or of the descriptor without its checksum, so the online wallet reads another text from the one checked here; or it is offered before any wallet exists.
+/// Owner: app
+#[test]
+fn checks_descriptor_row_opens_the_made_wallets_code() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    assert!(matches!(
+        refused(&MakeWallet::new(), &c, Press::Descriptor),
+        Some(Refusal::NotOffered)
+    ));
+    let mut f = made_two(&tv, &s);
+    let mine = Session::of(&[0, 1]).with_wallets(vec![s.wallet(0, NewKind::Multi, &[0, 1], 2, 0)]);
+    let c = cx(&tv, &mine);
+    let want = mine.wallets[0].policy.to_descriptor_checksummed();
+    let sum = mine.wallets[0].policy.checksum().to_owned();
+    faraday_app_test::with_show(|show| {
+        let rows: Vec<String> = f
+            .card(&c.view, show)
+            .0
+            .iter()
+            .filter_map(|b| match b {
+                Block::Summary { value, .. } => Some(value.as_str().to_owned()),
+                _ => None,
+            })
+            .collect();
+        let [row] = rows.as_slice() else {
+            panic!("one descriptor row: {rows:?}")
+        };
+        assert!(row.starts_with("2 of 2 · "), "{row}");
+        let fp = faraday_keys::identity::fp_text(s.fp(0));
+        assert!(row.contains(fp.as_str()), "{row}");
+        assert!(row.ends_with(&format!(" · #{sum}")), "{row}");
+    });
+    let fx = press(&mut f, &c, Press::Descriptor);
+    assert!(
+        matches!(
+            fx.outs.as_slice(),
+            [Out::Code(faraday_kernel::CodeOf::Descriptor(id), text)]
+                if *id == WalletId::minted(0) && text.as_str() == want.as_str()
+        ),
+        "the made wallet's descriptor"
+    );
+    assert!(want.as_str().ends_with(&format!("#{sum}")));
+}
+
+/// A segmented row as drawn: each segment's words and press, and the chosen index.
+type DrawnSegments = (Vec<(String, Press)>, Option<usize>);
+
+/// What the Quorum card draws for the path: the Change button's press while the choice is closed, or the segmented row's words, presses and chosen index once it is open; with the Path fact's value.
+struct DrawnPath {
+    change: Option<Press>,
+    row: Option<DrawnSegments>,
+    value: String,
+}
+
+fn drawn_path(f: &MakeWallet, tv: &TestView, s: &Session) -> DrawnPath {
+    let c = cx(tv, s);
+    faraday_app_test::with_show(|show| {
+        let mut out = DrawnPath {
+            change: None,
+            row: None,
+            value: String::new(),
+        };
+        for block in f.card(&c.view, show).0.into_iter().map(|b| match b {
+            Block::Info(inner, _) => *inner,
+            other => other,
+        }) {
+            match block {
+                Block::Fact { label, value, .. }
+                    if label.as_str() == faraday_strings::EN.create_path =>
+                {
+                    out.value = value.as_str().to_string();
+                }
+                Block::Buttons(items) => {
+                    for b in items {
+                        if let faraday_organisms::Offered::Yes(FlowPress::Own(
+                            p @ Press::PathChange,
+                        )) = b.offered
+                        {
+                            out.change = Some(p);
+                        }
+                    }
+                }
+                Block::Segmented(m) => {
+                    let items = m
+                        .segments
+                        .items
+                        .into_iter()
+                        .filter_map(|(l, p)| match p {
+                            FlowPress::Own(p) => Some((l.as_str().to_string(), p)),
+                            _ => None,
+                        })
+                        .collect();
+                    out.row = Some((items, m.segments.chosen));
+                }
+                _ => {}
+            }
+        }
+        out
+    })
+}
+
+/// Invariant: On Quorum for a multisig kind with BIP-87 the path is drawn as the Change button until it is pressed, then as one segmented row of BIP-48 and BIP-87 with the path in use chosen, and pressing the drawn BIP-87 segment chooses it and the path's value follows.
+/// Regression: The path choice goes back to two hand-built buttons, shows no chosen segment, or a segment's press does not change the path.
+/// Owner: app
+#[test]
+fn the_path_choice_is_one_segmented_row_with_the_path_in_use_chosen() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    let closed = drawn_path(&f, &tv, &s);
+    assert!(closed.row.is_none(), "closed: no segmented row");
+    let change = closed.change.expect("Change is drawn");
+    let _ = press(&mut f, &c, change);
+    let open = drawn_path(&f, &tv, &s);
+    assert!(open.change.is_none(), "open: Change is gone");
+    let (items, chosen) = open.row.expect("the path is one segmented row");
+    let words: Vec<&str> = items.iter().map(|(l, _)| l.as_str()).collect();
+    assert_eq!(
+        words,
+        [
+            faraday_strings::EN.create_path_bip48,
+            faraday_strings::EN.create_path_bip87
+        ]
+    );
+    assert_eq!(chosen, Some(0));
+    assert!(!open.value.contains("87'"));
+    let _ = press(&mut f, &c, items[1].1.clone());
+    let after = drawn_path(&f, &tv, &s);
+    assert_eq!(after.row.map(|r| r.1), Some(Some(1)));
+    assert!(after.value.contains("87'"), "{}", after.value);
+}
+
+/// The rich tips the Backup card's rows and the Quorum card's path row declare: each tip's words and the press its info button sends, with whether the Path fact or the segmented row carries it.
+fn tips_drawn(
+    f: &MakeWallet,
+    tv: &TestView,
+    s: &Session,
+) -> Vec<(String, String, Press, &'static str)> {
+    let c = cx(tv, s);
+    faraday_app_test::with_show(|show| {
+        let mut out = Vec::new();
+        for block in f.card(&c.view, show).0 {
+            match block {
+                Block::Choose(m) => {
+                    for r in m.rows {
+                        if let Some(t) = r.tip {
+                            let FlowPress::Own(p) = t.press else {
+                                panic!("the tip's press is the flow's own")
+                            };
+                            out.push((
+                                r.name.as_str().to_owned(),
+                                t.text.as_str().to_owned(),
+                                p,
+                                "row",
+                            ));
+                        }
+                    }
+                }
+                Block::Info(inner, tip) => {
+                    let FlowPress::Own(p) = tip.press else {
+                        panic!("the tip's press is the flow's own")
+                    };
+                    let on = match *inner {
+                        Block::Fact { .. } => "fact",
+                        Block::Segmented(_) => "segments",
+                        _ => "other",
+                    };
+                    out.push((String::new(), tip.text.as_str().to_owned(), p, on));
+                }
+                _ => {}
+            }
+        }
+        out
+    })
+}
+
+/// Invariant: Make a new wallet's Backup card declares a rich tip on its Shares (codex32) row alone, and the Quorum card of a multisig declares one on the path row, after the value while the choice is closed and after the segmented row once it is open, each saying the string the kit shows and sending the flow's own info press.
+/// Regression: A row loses its tip (the kit draws none), the tip lands on the wrong row, or the path row's tip goes when Change opens the choice.
+/// Owner: app
+#[test]
+fn shares_and_the_path_row_declare_their_rich_tips() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::new();
+    let _ = press(&mut f, &c, Press::Kind(NewKind::NativeSegwit.index()));
+    assert_eq!(f.at, Step::BackupForm);
+    assert!(
+        tips_drawn(&f, &tv, &s)
+            == [(
+                faraday_strings::EN.create_backup_codex32.to_owned(),
+                faraday_strings::EN.create_backup_tip.to_owned(),
+                Press::SharesInfo,
+                "row"
+            )]
+    );
+    let mut f = MakeWallet::new();
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    let tip = |on| {
+        vec![(
+            String::new(),
+            faraday_strings::EN.create_path_tip.to_owned(),
+            Press::PathInfo,
+            on,
+        )]
+    };
+    assert!(tips_drawn(&f, &tv, &s) == tip("fact"));
+    let _ = press(&mut f, &c, Press::PathChange);
+    assert!(tips_drawn(&f, &tv, &s) == tip("segments"));
 }

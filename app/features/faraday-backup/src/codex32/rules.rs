@@ -140,8 +140,11 @@ pub fn prove(
 /// exposed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mark {
+    /// The string is still held.
     Held,
+    /// The string is lost.
     Lost,
+    /// The string is exposed.
     Exposed,
 }
 
@@ -149,9 +152,17 @@ pub enum Mark {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Rotation {
     /// The held strings to destroy, and those marked lost or exposed.
-    Destroy { held: Vec<usize>, out: Vec<usize> },
+    Destroy {
+        /// Strings still held.
+        held: Vec<usize>,
+        /// Strings marked lost or exposed.
+        out: Vec<usize>,
+    },
     /// So many strings may be in other hands that rotating is not enough.
-    NotEnough { maybe: usize },
+    NotEnough {
+        /// How many strings may be in other hands.
+        maybe: usize,
+    },
 }
 
 /// What rotating a set says once its old strings are marked: `marks` are each old string's

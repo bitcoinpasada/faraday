@@ -17,8 +17,10 @@ pub enum Stage {
     Vault,
 }
 
+/// The messages of the vault list.
 #[derive(Message)]
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
     /// A key typed on Create: the name, or a passphrase.
     #[withheld]

@@ -11,8 +11,11 @@ use faraday_text::Text;
 /// One file known to be the same on a stick.
 #[derive(Public, PartialEq, Eq)]
 pub struct Mark {
+    /// The stick the file is on.
     pub stick: StickId,
+    /// The file's name.
     pub name: Text,
+    /// The file's size in bytes.
     pub size: u64,
     /// A row For the stick may show it: false for a file written from the Outbox, which a later
     /// file of the same name and size is not.
@@ -48,6 +51,7 @@ impl SameFiles {
     }
 
     #[must_use]
+    /// The mark of the file of this name on this stick, if there is one.
     pub fn find(&self, stick: &StickId, name: &str) -> Option<&Mark> {
         self.marks
             .iter()

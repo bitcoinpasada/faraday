@@ -7,6 +7,7 @@ use faraday_text::Text;
 use crate::clock::Form;
 use crate::file;
 use crate::kept::ModeAsked;
+use crate::rows::Part;
 
 /// Where the boot stick's settings file stands: read once per process, from the boot stick
 /// alone.
@@ -45,6 +46,17 @@ pub struct State {
     /// Which of the owner's two pages is shown.
     #[lock(public)]
     page: Page,
+    /// The card opened from the list of them on a compact window.
+    #[lock(public)]
+    open: Option<Part>,
+    /// The card a search found: brought into view and focused from medium up, until the next
+    /// press, a lock or the page being left.
+    #[lock(public)]
+    found: Option<Part>,
+    /// How many cards a search has found: the page's number for the ask, so a card found again
+    /// is brought again.
+    #[lock(public)]
+    found_n: u32,
     /// Set the time's fields and zone list.
     #[lock(public)]
     form: Form,
@@ -70,6 +82,9 @@ impl State {
             in_use,
             pending: false,
             page: Page::Settings,
+            open: None,
+            found: None,
+            found_n: 0,
             form: Form::default(),
         }
     }
@@ -91,6 +106,7 @@ impl State {
         )
     }
 
+    /// The page shown.
     pub fn page(&self) -> Page {
         self.page
     }
@@ -103,6 +119,27 @@ impl State {
 
     pub(crate) fn show(&mut self, page: Page) {
         self.page = page;
+    }
+
+    /// The card opened from the list on a compact window.
+    pub(crate) fn open(&self) -> Option<Part> {
+        self.open
+    }
+
+    pub(crate) fn set_open(&mut self, open: Option<Part>) {
+        self.open = open;
+    }
+
+    /// The card a search found, and the number of that ask.
+    pub(crate) fn found(&self) -> Option<(Part, u32)> {
+        self.found.map(|p| (p, self.found_n))
+    }
+
+    pub(crate) fn set_found(&mut self, found: Option<Part>) {
+        if found.is_some() {
+            self.found_n = self.found_n.wrapping_add(1);
+        }
+        self.found = found;
     }
 
     pub(crate) fn form(&self) -> &Form {
@@ -186,6 +223,7 @@ impl State {
         self.in_use = self.mode_after_lock();
         self.asked = None;
         self.pending = false;
+        self.found = None;
     }
 
     /// The mode asked for, if one is.

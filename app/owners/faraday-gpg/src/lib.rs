@@ -34,7 +34,9 @@ pub use update::Refusal;
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Gpg;
 
+/// The kinds of jobs the feature runs.
 pub const JOBS: &[JobKind] = &[];
+/// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Where the page's scroll stands.
 pub(crate) const SCROLL: Anchor = Anchor {
@@ -51,4 +53,5 @@ pub(crate) const SIGN_HOLD: Anchor = Anchor {
     scope: "vaults.Gpg",
     n: 3,
 };
+/// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[];

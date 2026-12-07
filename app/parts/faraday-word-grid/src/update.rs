@@ -23,6 +23,7 @@ pub enum Press {
     Shift,
 }
 
+/// The messages of the word grid.
 #[derive(Message)]
 pub enum Msg {
     /// A press on the part.
@@ -58,6 +59,7 @@ impl From<Press> for Msg {
     }
 }
 
+/// Handles one message and gives the effects.
 pub fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Never> {
     match msg {
         Msg::Press(press) => press_in(state, press),

@@ -1,7 +1,7 @@
 # The application layer: reducers and effects, step flows, worker answers
 
 **Kind:** Spec
-**Open:** what this section's own **Open:** lines name, chiefly `Fx::Refused` (§4.1), a composite's start effects (A21), the carried mode and the carry rows (§7.4), and the parts of features not yet ported. The kernel, the owners and the step-flow runner are built.
+**Open:** what this section's own **Open:** lines name, chiefly a composite's start effects (A21), the mode change's Lock sheet listing a backup under way and the wallet offered through `Follow` (§7.4), and the parts of features not yet ported. The kernel, the owners and the step-flow runner are built.
 
 This section gives the application kernel's full shapes (section 01, §4.1): `Feature`, the
 messages and `Public`, `Effects` with its orders, asks, changes and jobs, `Ctx` and `View`,
@@ -129,6 +129,12 @@ pub trait AtLock {
     /// collects it into `Facts::held_files` after each event, and the
     /// stick visit reads that.
     fn held_files(&self, _into: &mut HeldFiles) {}
+    /// What a lock that changes the mode would lose that a plain lock
+    /// carries (a backup under way); none by default. The derive, `Option`,
+    /// `Vec`, arrays, tuples and `Flow` (through `StepFlow::lost_by_move_in`)
+    /// forward it; the runtime collects it into `Facts::lost_by_move` with
+    /// `holds`, and a move refuses for it (§7.4).
+    fn lost_by_move(&self) -> Losses { Losses::NONE }
 }
 
 pub struct Holds {
@@ -556,7 +562,8 @@ composite, handled before the next event (A15).
   alone), so a carried item's `Follow` and `Out::Open` at start are lost.
 
 A product builds its own `frame_model`: a destination's press names the app's page, owner pages
-included, which the composite's `frame_model` cannot serve for two apps. What the bar shows of a
+included, which one composite shared by two apps cannot serve; the composite gives only its frame
+sheets (`frame::sheets`). What the bar shows of a
 child (Home's typed words) reaches the product as that child's out, which the product keeps in its
 own state (S13); the product reads no child's state.
 
@@ -954,7 +961,6 @@ pub mod settings {
         pub nonce_history: bool,          // Remembered: the nonce check's history
         pub version: &'static str,        // not a choice: the running Faraday's version, set by the owner from its source
     }
-    impl Settings { pub fn edits(&self) -> Edits; }
     /// The kernel's own appearance values; the runtime maps them to the kit's `Theme` and
     /// `TextSize` when it builds the `Ui` (section 04 §12.2), since the kernel names no kit type.
     #[derive(Public, Copy, PartialEq, Eq)]
@@ -965,6 +971,9 @@ pub mod settings {
     #[derive(Public, Copy, PartialEq, Eq)] pub enum TextSize { Standard, Large, Larger }
     /// `None` in `Appearance` until the person chooses: Off for a screen not the device's own panel.
     #[derive(Public, Copy, PartialEq, Eq)] pub enum MotionStyle { Smooth, Crossfade, Off }
+    /// The style in force, which every reader of motion and Settings' row use: the one chosen,
+    /// else Off where the display is external (F222), else Smooth.
+    impl Appearance { pub fn motion_in_force(&self, external_screen: bool) -> MotionStyle }
     #[derive(Public, Copy, PartialEq, Eq)] pub enum MotionSpeed { Quick, Medium, Relaxed }
     /// What the settings owner says changed: the clock set or kept, or any other choice.
     pub enum Changed { Clock, Choices }
@@ -1020,7 +1029,7 @@ wallet and merged the rest. **Built:** `Msg::Ticked` and its merge in `faraday-w
 
 - Built: the settings owner's Settings page (cards on the menu page: Mode, Appearance, Lock and power, Time, Display, What is remembered, About, and the search's words), Set the time (`faraday-settings`'s `clock`: a real date from 2020 to 2099, a 24-hour time, Set offered only once a zone is chosen, Enter setting with none, Keep this time with a clock reading) and the version (`version_label`, `version_line`, `parse_version_output`); a lock settles the mode it carried in the owner's `carry`; the Demo and Starter products route a mode change to the Lock sheet.
 
-- Built: the mode change's Lock sheet: `Top::ModeLock` carries the mode asked (`Mode::index`), the power feature keeps it with the open sheet (public, gone when the sheet closes or a lock begins) and draws "Change to X?", the list of what the lock wipes (each key with its state, wallets, the files for the stick), and "Lock and use X" (05 §1.1). **Built:** "Lock without sealing" in place of the sealing Lock while a vault will not fit or `seal_waits`, with its lines; a Lock that stops after the sheet's Lock shows the sheet again with the mode still asked (the owner's call of 2026-11-30, matching `main`). **Open:** the Kept list.
+- Built: the mode change's Lock sheet: `Top::ModeLock` carries the mode asked (`Mode::index`), the power feature keeps it with the open sheet (public, gone when the sheet closes or a lock begins) and draws "Change to X?", the list of what the lock wipes (each key with its state, wallets, the files for the stick), and "Lock and use X" (05 §1.1). **Built:** "Lock without sealing" in place of the sealing Lock while a vault will not fit or `seal_waits`, with its lines; a Lock that stops after the sheet's Lock shows the sheet again with the mode still asked (the owner's call of 2026-11-30, matching `main`). **Open:** the Kept list; the sheet does not list a backup under way (`Facts::lost_by_move`), which a lock that changes the mode drops (05 §7.4).
 
 - Built: the device product draws the Settings page from the settings owner's own model (`faraday-settings`'s `anchor` by its page), and Back on Set the time goes to Settings (while no sheet is up). Leaving Settings by the navigation gives the settings owner `Notice::Left` (`Top::SettingsLeft`), so Set the time is given up. **Open:** the way in to Settings on the windows the navigation bar is not drawn in: the top app bar's ⋮ menu carries Settings where the bar is drawn and the window is not short (a phone), and the small panel's Home lists it. Windows 600 dp and wider, and short compact windows that are not the small panel, reach it once the frame presents the rail and sidebar with Settings as a destination and the short-window place (the frame's rail and sidebar).
 
@@ -1114,7 +1123,7 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `HoldShare`, `ForgetSet` | `HoldShare`: one typed share of a SLIP-39 set (`SecretText`, any case and spacing, moved in). `ForgetSet`: none | `Result<(), ShareRefusal>` and `()`: the share is trimmed and lowercased as `main` did and held with the shares before it as Convert's source (`Keys::slip39_set_hold`), never as a key: the key list does not change, an aezeed held as the source is dropped, and the facts of the set (identifier, groups and the members typed, thresholds, whether it recovers) are read from the keys' view, so the answer carries none. Refused as `ShareRefusal::Refused`, in `main`'s words: a stick attached, the self-test not yet passed, Practice, a published sample's set on Mainnet, and SLIP-39's own refusals (a share that does not parse or has a bad checksum, one of another set, a member typed already, a member beyond its group's threshold); what was held stays. `Moving` for a moving session. A forget wipes and drops the set held and a lock wipes it with the keys. No job is run (no stretch or decryption: the shares' EMS is not opened), so the answer is at once, and the owner keeps nothing. **Built.** `faraday-session` `slip39_set.rs`. |
 | `LoadVaultKey` | key record `record` of open vault `vault` and the `fingerprint` it showed when chosen | after the session's job `session.vault_key`, `Result<Fingerprint, VaultKeyRefusal>`: the key's fingerprint, or `Moving`, `Stopped` (a lock came first), `Gone` (no such open vault or key record, the vault closed or edited while the job waited, or the record's key is another than the one chosen), `SelfTest` (the self-test has not passed), `Keys` (the keys' own refusal: a stick attached, Practice, another network, a key held, which answers the held key as loaded). The owner refuses a stick or an early self-test before any work, builds the job over the record (`OpenVaults::load_job`, A35: the words with the passphrase the record stores, else the first one kept alone in an open vault for the words, or the master seed) and joins the key as `AddLoaded` does, so `KeyCame` is told and the keys' refusals stand; the vault is only read and stays open and unchanged. The owner keeps the id, the vault and its version and the fingerprint of the loads out only; a lock answers them `Stopped` and the late result is dropped (A22, A23). **Built.** `faraday-session` `vault_key.rs`. |
 | `RecordSet` | `key` (a fingerprint) and `made` (`SetMade`: `Xor(XorFacts)`, `Slip39(Slip39Facts)` or `Slip39Rotated { old: SetFacts, new }`), the public facts of a set Convert made and saved (`faraday_convert::facts_of` works them out of the parts) | at once, `Result<(), RecordRefusal>`: `Moving`, `NotHeld` (no held key has the fingerprint; for a rotated set none records the set rotated), `Kept` (the key has a set of that kind: the first stays), `Unsound` (facts the vault's layout cannot hold), `SameIdentifier` (a rotated set that kept its identifier). The owner sets the key's record (`Keys::set_xor`, `set_slip39`, `replace_slip39`), as `main` did; a rotated set replaces the record of the held key whose set is the one typed in (identifier, exponent, thresholds, group count), and the fingerprint is not used. Public values only, no part or share. **Built.** `faraday-session` `records.rs`. |
-| `Follow(Network)` | | `Result<Followed, Refusal>`: `Same`, or `Moves(Network)` where the empty session moves (§7.4) |
+| `Follow(Network, Losses)`: the network, and the asker's own losses, which it carries | | `Result<Followed, Refusal>`: `Same`, or `Moves(Network)` where the empty session moves (§7.4) |
 | `Sign` | PSBT (`Bytes`), the spend's MuSig2 round (`Option<faraday_psbt::MusigSession>`), and `accepted`: the holdable dangers the person held past on Review (`Vec<faraday_psbt::WarningKind>`, F136) | after the session's sign job, `Result<Signed, NotSigned>`: the PSBT and the round, moved back, with what the signing did (`faraday_psbt::SignResult`); on a refusal the round, moved back, and why (`SignRefusal`) |
 | `SignMessage` | where it signs (`MessageAt`: a single-key wallet's receive address by its index, or a loaded key's address at its full path), the message (`Text`, a copy of the feature's) and the format (`faraday_psbt::message::Format`: BIP-137 or BIP-322 simple) | after the session's job `session.sign_message`, `Result<faraday_psbt::message::Signed, MessageRefusal>`: the address, the signature and the format (§7.4) |
 | `Draw` | what for, how many bytes | `Result<Bytes, NoRandomness>`: `n` bytes, one pooled answer for every 32, at most 26 answers |
@@ -1207,7 +1216,7 @@ area (`features/child-keys.md`, `silent-payments.md`, `secrets.md`, `wallet-back
 
 | Change | Moves in | Done |
 |---|---|---|
-| `Put` | the vault (`None`: the current one), a record (`faraday_vault::Record`, which may hold a secret) and `also` (the person has said yes to saving a codex32 share beside one the vault holds) | `Result<(), PutRefusal>`: `NoVault` (none open, or not the one named), `NoRoom` (the vault is full), `Unwritable` (read-only, being sealed, or a record the seal refuses), `Holds` (the vault already holds the key), `AsksFirst` (a codex32 share where the vault holds a share of the same set at the same index (the same threshold, identifier, share index and key) under another string, sent without `also`: nothing is written, and the caller asks and sends it again with `also`), `Short` (memory is short, for a copy of that many bytes); the vault owner writes it as `main`'s `vault_push_in` did, asking first where it asked and counts the vault as changed only where it wrote; the vault owner's own enum in `faraday_kernel::vaults`, since `faraday_keys::Refusal` has no case for either |
+| `Put` | the vault (`None`: the current one), a record (`faraday_vault::Record`, which may hold a secret) and `also` (the person has said yes to saving a codex32 share beside one the vault holds) | `Result<(), PutRefusal>`: `NoVault` (none open, or not the one named), `NoRoom` (the vault is full), `Unwritable` (read-only, being sealed, or a record the seal refuses), `Holds` (the vault already holds the key), `AsksFirst` (a codex32 share where the vault holds a share of the same set at the same index (the same threshold, identifier, share index and key) under another string, sent without `also`: nothing is written, and the caller asks and sends it again with `also`), `Short` (memory is short: the MiB the copy, or the seal where that needs more, takes, by `faraday_kernel::vaults::short_need_mib`; the caller asks `faraday_port::ask::Memory` and words both figures through `faraday_present::memory_short`); the vault owner writes it as `main`'s `vault_push_in` did, asking first where it asked and counts the vault as changed only where it wrote; the vault owner's own enum in `faraday_kernel::vaults`, since `faraday_keys::Refusal` has no case for either |
 | `Close` | `seal`; the runtime's alone (above) | `()` |
 | `Plan` | a wallet's backup plan to save (`PlanSave`) or its notes to edit (`PlanNotes`), boxed in `PlanChange` | `Result<(), PlanRefusal>`: `NoVault`, `Unwritable` (locked or read-only), `OtherOrder` (a vault keeps the plan for the other key order), `NoRoom`; one refusal writes nothing anywhere (§6) |
 | `NoteNonces` | a transaction's id (`tx: [u8; 32]`) and the entries its nonce check found valid (`Vec<NonceEntry>`) | `()`: answered also when nothing is kept (the setting off, no vault open, nothing new); §7.5 |
@@ -1255,8 +1264,14 @@ pub enum Followed {
   so it loses nothing the Lock sheet would have listed: no key, no wallet, no file of a kind a lock
   drops (`features/files-inbox.md`), none of the session's own holds (the person's own
   randomness, a wallet waiting on its confirm sheet, a key's backup hold left after the key was
-  removed), and no other part's `Holds::asks_first` in `view.facts.holds` (a Create flow's keys
-  kept nowhere, an open vault with unsealed changes). A secret typed in another flow
+  removed), and no `Holds::asks_first` in `view.facts.holds` but the asker's own, which
+  `Follow`'s losses name because it carries them across the move (an open vault with unsealed
+  changes, or another flow's keys kept nowhere, refuses; Make a new wallet's own keys kept nowhere
+  do not), and no loss in `view.facts.lost_by_move` but the asker's own: what a lock that changes
+  the mode would lose and a plain lock carries, which each state names in
+  `AtLock::lost_by_move` (a backup under way: a backup flow's key made and not all written, shown
+  or beside, or a hold it carries for one, whose entries cross no mode change, 05 §7.4; the plain
+  Lock sheet does not name it). A secret typed in another flow
   (`Holds::typed`) does not refuse. The owner's call, 2026-11-30: `main`'s empty test counted keys
   and wallets alone because `main` moved in place, and a move here is a sealing lock with no sheet; `view.mode.practice` is false; `view.mode.offered` has the
   network's mode (§11; a network's mode is never Practice); no move was answered in this build.
@@ -1265,7 +1280,10 @@ pub enum Followed {
 - `Err(Refusal::Network { offered, loaded })` otherwise, naming both networks, as now.
 
 On `Ok(Moves(_))` the feature keeps what it took in for its carry (section 05, §7.4) and asks
-nothing more. Once it has answered `Moves`, the session refuses `AddKey`, `AddWallet`,
+nothing more. Spend opens a PSBT as it is offered and sends `Follow` beside the opening, as
+`main` followed at the read: there is no change that takes a PSBT into the session, and a refusal
+leaves the spend open to be refused at `Sign`, naming both networks; on `Moves` the open spend goes
+with the scope and the PSBT is carried. Once it has answered `Moves`, the session refuses `AddKey`, `AddWallet`,
 `ConfirmWallet` and `Follow` with `Refusal::Moving` until the scope ends, which is within the same
 event (section 05, R7), so nothing comes into the session that the restart would drop. In the next
 build `view.started` is `Started::Moved` (`Rebuilt` after a failed keep, section 05 §7.6); the
@@ -1296,13 +1314,19 @@ person scan or open the item twice.
 
 **Open:** built: `Followed`, `Mode::offered` (read by the settings owner's mode sheet), the
 session's `Follow` and `Refusal::Moving`, `Top::ModeMove` with `Root::mode_moved` and the runtime's
-queued lock (R27), `Started::Moved` (no Locked sheet), Make a new wallet's `Follow` for a cosigner's
-key, and Faraday Demo's `Root::mode`, which reads the carried mode. Not built: the carry rows of
-section 05 §7.4, Make a new wallet's among them (it sends `Follow` but keeps nothing on `Moves`, so
-a cosigner's key that moves an empty session is lost, against A36), and the device's and the
-Starter's `Root::mode`, which read no carried mode, so on the device a move, and the mode sheet's
-Lock and use X, restart in Mainnet. The device's `Root::mode` and Make a new wallet's carry row
-come before any further feature that sends `Follow` (a PSBT opened in Spend).
+queued lock (R27), `Started::Moved` (no Locked sheet), the products' `Root::mode`, which reads the
+mode the settings owner carried (MODES §4), Make a new wallet's carry row (section 05 §7.4: a
+cosigner's key on another network moves an empty session, and the flow opens again at its keys
+with the key offered again), Spend's (a PSBT of another network moves an empty session, and Spend
+opens again with the PSBT), and a backup under way refusing the move (`lost_by_move`). Not built:
+the mode change's own Lock sheet listing a backup under way it drops (with its Kept list);
+the wallet offered (section 05 §7.4): no feature on `next` takes in a wallet that can be of
+another network through `Follow` (Load the wallet from Files is not built; Restore adds no wallet;
+the Core wallet import reads only a file of the mode's network, and its file is one a lock drops;
+the descriptor calculator adds a typed descriptor and sends no `Follow`), so each stays refused
+(A36).
+A build that began as `Moved` answers no `Moves` (the refusal naming both networks), so a move
+never repeats.
 
 **Signing with a MuSig2 round.** Sign here in Spend sends
 `change(session::Sign { psbt, round: state.musig.take(), accepted: state.held.clone() }, Signing { spend, ticket }, Own::Signed)`.
@@ -1589,7 +1613,7 @@ with the vault's name read from `view.vaults.open()`, once until what is refused
 **Built:** `RaiseLabels` and its refusals (`faraday-vaults` `labels`): a count raised in each open
 vault's record of the wallet, `Changed::Edited` for each vault written. The change is boxed in
 `Change`. Each `NotSet` case has its own `Unraised`: `Full` is `NoRoom`, `Short` is `Short` with
-the MiB `faraday_vault_contents::short_need_mib` says, `Unwritable` is `Unwritable`; only
+the MiB `faraday_kernel::vaults::short_need_mib` says, `Unwritable` is `Unwritable`; only
 `NotSet::Full` and a count past the record's most are answered `NoRoom`. `Sealing` is a vault the store
 holds locked, and no seal on `next` is known to run outside a lock. **The catch-up at `Changed::Opened`:** the vault owner sends `Changed::Opened` at `kept` and
 `Changed::Closed` where a seal lets a vault go and where a lock that goes on lets the rest go; silent
@@ -2041,8 +2065,8 @@ every one of them.
 
 - **Rule A32.** Practice makes no secret a person could take away. A feature whose press would
   make one returns `Refusal::Practice` from `refuses` when `view.mode.practice`; `route` then
-  gives one `Fx::Refused` and nothing else (its words at the foot, section 04 §12.6.2), and `present` draws the control dimmed, or as usual for an eye
-  or a Show button (`Drawn::AsUsual`). The presses `main` refuses carry over, each in its feature:
+  gives one `Fx::Refused` and nothing else, and `present` draws the control dimmed, or as usual
+  for an eye or a Show button (`Drawn::AsUsual`). The presses `main` refuses carry over, each in its feature:
   Seed XOR parts; SLIP-39 in New key; the backup flow's Make for GPG and Secure Boot keys; the
   backup flow's Restore; every BIP-85 output; Vanity's passphrase; Lightning's show, vault and
   out; Silent payments' scan-key and descriptor outputs; Convert's source; a vault opened from

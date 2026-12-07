@@ -68,11 +68,8 @@ fn fact_made<'s>(label: Text, value: Text, mono: bool) -> Block<'s, InvoiceOf> {
     }
 }
 
-fn lost<'s>(line: Text) -> Block<'s, InvoiceOf> {
-    Block::Lost(CautionModel {
-        text: Shown::made(line),
-        size: CautionSize::Body,
-    })
+fn refused<'s>(line: Text) -> Block<'s, InvoiceOf> {
+    Block::Refused(Shown::made(line))
 }
 
 fn button<'s>(
@@ -434,8 +431,8 @@ impl InvoiceFlow {
             None => Vec::new(),
             Some(Read::Invoice(i)) => invoice_rows(i, s),
             Some(Read::Offer(o)) => offer_rows(o, s),
-            Some(Read::Refused(e)) => vec![lost(refusal(*e, s))],
-            Some(Read::OfferRefused(e)) => vec![lost(offer_refusal(*e, s))],
+            Some(Read::Refused(e)) => vec![refused(refusal(*e, s))],
+            Some(Read::OfferRefused(e)) => vec![refused(offer_refusal(*e, s))],
         }
     }
 
@@ -490,7 +487,7 @@ impl ShowFlow for InvoiceFlow {
     }
 
     fn choice(&self, a: &Text, _show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(Line::Filled(a.duplicate()))
+        ChoiceLine::plain(Line::Filled(a.duplicate()))
     }
 
     fn card<'s>(&'s self, _view: &View<'s>, show: &Show<'s>) -> Content<'s, InvoiceOf> {
@@ -558,11 +555,8 @@ fn node_button<'s>(
     }
 }
 
-fn lost_line<'s>(line: Text) -> Block<'s, LightningOf> {
-    Block::Lost(CautionModel {
-        text: Shown::made(line),
-        size: CautionSize::Body,
-    })
+fn refused_line<'s>(line: Text) -> Block<'s, LightningOf> {
+    Block::Refused(Shown::made(line))
 }
 
 impl LightningFlow {
@@ -606,7 +600,8 @@ impl LightningFlow {
             Block::Field(FieldModel {
                 keys: faraday_organisms::KeyFn::new(|t| {
                     FlowPress::Own(LightningPress::WordsKey(t))
-                }),
+                })
+                .placed(words_placed),
                 label: Some(Shown::plain(s.lightning_the_words)),
                 text: Shown::made(Text::of(r.window())),
                 focused: !self.pass_focus(),
@@ -628,14 +623,14 @@ impl LightningFlow {
         let typing = view.facts.may_load_keys();
         let mut pass = pass_model_keyed(
             self.pass()
-                .read(faraday_pass_field::Which::First, typing, view.mode.practice),
+                .read(faraday_pass_field::Which::First, typing, view),
             |p| FlowPress::Own(LightningPress::Pass(p)),
             faraday_organisms::KeyFn::new(|t| FlowPress::Own(LightningPress::PassKey(t))),
         );
         pass.focused &= self.pass_focus();
         blocks.push(Block::Pass(pass));
         if let Some(line) = self.error() {
-            blocks.push(lost_line(line.duplicate()));
+            blocks.push(refused_line(line.duplicate()));
         }
         blocks
     }
@@ -643,7 +638,7 @@ impl LightningFlow {
     fn node_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, LightningOf>> {
         let mut blocks = Vec::new();
         if let Some(line) = self.error() {
-            blocks.push(lost_line(line.duplicate()));
+            blocks.push(refused_line(line.duplicate()));
         }
         if let Some(node) = self.node() {
             blocks.push(Block::Fact {
@@ -711,7 +706,7 @@ impl ShowFlow for LightningFlow {
     }
 
     fn choice(&self, a: &Text, _show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(Line::Filled(a.duplicate()))
+        ChoiceLine::plain(Line::Filled(a.duplicate()))
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, LightningOf> {
@@ -722,4 +717,11 @@ impl ShowFlow for LightningFlow {
             LightningStep::Node => self.node_card(view, s),
         })
     }
+}
+
+/// The press that puts the words field's caret where a press on it landed.
+fn words_placed(p: faraday_organisms::Place) -> FlowPress<LightningStep, LightningPress> {
+    FlowPress::Own(LightningPress::Words(faraday_text_field::Press::placed(
+        p.to, p.double, p.drag,
+    )))
 }

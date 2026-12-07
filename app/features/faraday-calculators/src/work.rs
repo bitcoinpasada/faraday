@@ -20,7 +20,6 @@ fn data(head: Head, text: &str) -> Row {
         head,
         data: SecretText::of(text),
         word: None,
-        warn: false,
     }
 }
 
@@ -29,7 +28,6 @@ fn word(head: Head, word: Word) -> Row {
         head,
         data: SecretText::new(),
         word: Some(word),
-        warn: false,
     }
 }
 
@@ -89,19 +87,16 @@ pub(crate) fn work(
                         head: Head::Sha256,
                         data: hex(&h.sha256),
                         word: None,
-                        warn: false,
                     },
                     Row {
                         head: Head::Sha256d,
                         data: hex(&h.sha256d),
                         word: None,
-                        warn: false,
                     },
                     Row {
                         head: Head::Hash160,
                         data: hex(&h.hash160),
                         word: None,
-                        warn: false,
                     },
                 ])
             }
@@ -132,7 +127,6 @@ pub(crate) fn work(
                     head: Head::Bytes,
                     data: hex(&r.bytes),
                     word: None,
-                    warn: false,
                 });
                 Outcome::rows(rows)
             }
@@ -146,7 +140,6 @@ pub(crate) fn work(
                         head: Head::Given,
                         data: SecretText::of(given),
                         word: Some(holds(*ok)),
-                        warn: false,
                     });
                 }
                 rows.push(data(Head::WithChecksum, &f.with_checksum));

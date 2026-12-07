@@ -123,8 +123,8 @@ fn refused(state: &State, view: &TestView, m: Own) -> Option<Refusal> {
     }
 }
 
-/// Invariant: A character that cannot begin an address of the kind chosen is refused with its reason and not added, the kind's fixed characters cannot be erased, and Start with nothing after the fixed part is drawn refused.
-/// Regression: Any character was kept in the prefix, so a search for an address that cannot exist ran forever; or the fixed part could be typed over.
+/// Invariant: A character that cannot begin an address of the kind chosen is refused with its reason and not added, the kind's fixed characters cannot be erased, the caret stays after them so Home and a character typed go after them, and Start with nothing after the fixed part is drawn refused.
+/// Regression: Any character was kept in the prefix, so a search for an address that cannot exist ran forever; or the fixed part could be typed over, or the caret went into it so what was typed there was refused.
 /// Owner: app
 #[test]
 fn the_prefix_takes_only_characters_an_address_can_have() {
@@ -153,6 +153,12 @@ fn the_prefix_takes_only_characters_an_address_can_have() {
     assert_eq!(state.inner().prefix_text(), "bc1qq");
     key(&mut state, &cx, Key::Backspace);
     assert_eq!(state.inner().prefix_text(), "bc1q");
+    // The caret stays after the fixed part: Home and a character typed go after `bc1q`.
+    type_chars(&mut state, &cx, "x");
+    key(&mut state, &cx, Key::Home);
+    type_chars(&mut state, &cx, "q");
+    assert_eq!(state.inner().prefix_text(), "bc1qqx");
+    assert!(state.inner().error.is_none());
 }
 
 /// Invariant: Start asks the session's search job once for the key, dial, kind, prefix and first counter chosen, a find answers it and stops the search, a Stop answers nothing more and tells the job to stop, and the find of a stopped search is dropped.
@@ -444,6 +450,32 @@ fn a_held_key_s_find_shows_no_address() {
         faraday_kernel::StepFlow::answer(state.inner(), Step::Search),
         Some(Answer::Address(_))
     ));
+}
+
+/// Invariant: The found address's row asks for its code with the address as the card prints it; with no find it is refused, and a find whose key waits for its backup asks for none, as the card shows no address.
+/// Regression: The row showed the code of a key never backed up, or a press before any find asked for an empty code.
+/// Owner: app
+#[test]
+fn the_found_address_opens_its_code_only_when_it_is_shown() {
+    use faraday_kernel::CodeOf;
+    let view = view();
+    let cx = view.ctx();
+    let mut state = ready(&view, 'q');
+    assert!(matches!(
+        refused(&state, &view, Own::Press(Press::Code)),
+        Some(Refusal::NoFind)
+    ));
+    searched(&mut state, &cx, 0, "");
+    assert!(refused(&state, &view, Own::Press(Press::Code)).is_none());
+    let outs = press(&mut state, &cx, Press::Code);
+    assert!(
+        matches!(outs.as_slice(), [Out::Code(CodeOf::Address, t)] if t.as_str() == "bc1qqfound")
+    );
+    let held = held_view();
+    let cx = held.ctx();
+    let mut state = ready(&held, 'q');
+    searched(&mut state, &cx, 0, "");
+    assert!(press(&mut state, &cx, Press::Code).is_empty());
 }
 
 /// Invariant: Use says why when the wallet of a find cannot be made, instead of doing nothing.

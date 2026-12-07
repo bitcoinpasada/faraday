@@ -1,7 +1,7 @@
 # Key forms: one registry of the forms a key comes in
 
 **Kind:** Spec
-**Open:** every list moved onto the registry; the ways-in component on the other openers of §4.2 (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways); the four copy-check camera purposes made one; what the xprv form shows of a master key before it loads (its depth, parent fingerprint, child number and fingerprint, §6.1). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Convert's From card draws Add a key through the ways-in component, but not its aezeed way nor Other forms, because the aezeed's entry card is not built; the ways-in component on the other openers of §4.2, which wait on screens next does not have yet (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways); and the ways it does not yet draw where it is (the scan on Add a key; codex32 and Other forms on My seed makes my wallet's Seed card). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 A key comes into Faraday in one of a few forms: BIP-39 words, SLIP-39
 shares, codex32 strings, Seed XOR parts, a Krux code, and, by F300, an
@@ -61,7 +61,8 @@ Drift found on this survey: Krux was added to each list by hand;
 `Kind::seed` left out a Krux code and the SLIP-39 and codex32 shares, which
 each scanner handled in a branch of its own (now read from `Kind::route`);
 `samples::SampleForm`
-has a master seed that Add a key does not.
+had a master seed of its own, which Add a key did not take (now the hex seed
+form).
 
 ## 3. The registry
 
@@ -129,9 +130,15 @@ Add a key, a Krux code it opens on its passphrase sheet; `Kind::seed` is
 the first. Every scanner's seed branch reads `Kind::route` (built, with no
 change to what any scanner takes in that step). A key slot (Restore's, a new wallet's) takes a scanned codex32 or SLIP-39 share, opening that share's form with it in, and a Krux code read at a form's own Scan (codex32, SLIP-39, Seed XOR) opens its sheet: both built. A hex seed has no kind (§6.2).
 
-A scanned master xprv never goes to the seed sheet: it loads on its own
-form, which has no passphrase step (§6.3); anything else that is no form
-keeps its row of §4.2.
+A scanned xprv, a master key or one below it, is `Route::Line`: a key scan
+and Home's Scan take it to Add a key's xprv form with the key in, which
+shows what it says of itself (§6.1) and loads it or refuses it by name; it
+never goes to the seed sheet (§6.3). One inside a descriptor or after an
+origin is named, and its card has no way to load it (`bare_xprv`). A
+scanned code of hex digits of a hex seed's length is text on every scanner,
+never a key (32 digits on a key scan or Home's Scan read as a CompactSeedQR,
+which is words). Anything
+else that is no form keeps its row of `docs/SCANNING.md` §4.2.
 
 ### 3.4 Every list as a read of the table
 
@@ -147,16 +154,21 @@ keeps its row of §4.2.
 - **Check's backup menu.** The copies (§5) Check reads back against a
   loaded key, each by form and output.
 - **Samples.** A sample is of a form, or an aezeed. A master seed sample
-  becomes the hex seed form, which Add a key now takes.
+  is of the hex seed form, named by the form's name and read by its
+  reader, as Add a key reads one typed.
 - **The Inbox.** `SeedSource` and `Secret` keep the Inbox places and the
   read secret; each variant names its form, and a form found in files that
   has no variant fails to compile there.
 - **Convert.** `Target` keeps every writing Convert offers. The targets a
   loaded key offers follow from what its form makes: words give every
   target; a master seed the seed targets (master seed hex, xprv, codex32,
-  SLIP-39); a master key the xprv only. `Target::form` names the form of
-  each target that is one (words, Seed XOR, SLIP-39, codex32, hex seed,
-  xprv), so its result is read back by that form's reader.
+  SLIP-39); a master key the xprv only. Of those, a key is offered the ones
+  its standard is defined on: SeedQR for 12 or 24 English words, Seed XOR
+  and the first letters for English words, SLIP-39 for a seed of 16 or 32
+  bytes, and codex32 and SLIP-39 only where a seed is kept beside the key.
+  `Target::form` names the form of each target that is one (words, Seed
+  XOR, SLIP-39, codex32, hex seed, xprv), so its result is read back by
+  that form's reader.
 - **`Material`.** Its variants follow `makes`, and an xprv is passed as
   its text and decoded inside `faraday-keys`.
 
@@ -169,32 +181,38 @@ Other forms. The owner's rule (2026-11-20):
 
 ### 4.1 What the component draws
 
-- **Up front**: **Scan** (it switches form itself, by §3.3), **Type the
-  words** with 12 and 24, **codex32** (typed and scanned), and one row for
+- **Up front**: **Scan** (it switches form itself, by §3.3), **BIP-39
+  words**, one way whose lengths are the word grid's counts (12, 15, 18,
+  21 and 24), **codex32** (typed and scanned), and one row for
   the one vault or loaded key that holds this key, by its fingerprint,
   where the screen knows which key it wants and one holds it.
 - **Other forms**: one text button with a chevron, under the standard
   buttons and above the field. It opens its rows in place; on the small
   panel it opens a modal bottom sheet. Its rows: SLIP-39, Seed XOR, Krux
-  code, xprv, hex seed, 15, 18 or 21 words, the other word lists, the other
-  vaults and loaded keys, From Files.
+  code, xprv, hex seed, the other word lists, the other vaults and loaded
+  keys, From Files. Where an opener has no other way built, there is no
+  Other forms.
 - A screen opened for one form starts on that form. The form used last is
   not promoted.
 
-The component's ways are an enum of its own: Scan, Words with a length or
-a list, a Form, a holder (a vault or a loaded key) and Files. A Form way
-is any form of the table but words, whose lengths and lists are ways of
-their own.
+The component's ways are an enum of its own: Scan, a Form, a holder (a
+vault or a loaded key) and Files, with the ways one opener has that the
+table does not list (Check's SeedQR, Convert's aezeed and Add a key). A
+Form way is any form of the table, the words included: their length is
+chosen on the word grid, as `docs/DESIGN.md`'s Add a key draws it (the
+owner's call, 2026-12-06), and a word list is the grid's Other languages.
 
 ### 4.2 Each opener
 
 Each opener is a constant: the forms it takes and its up-front ways. Its
 Other forms are the forms it takes less those shown first, worked out, so
-no screen lists them by hand.
+no screen lists them by hand, then its ways the table does not list. Where
+Add a key is shown first, every form is taken through it and none is a way
+of its own.
 
 | Opener | Takes | Up front |
 |---|---|---|
-| Add a key | every form | Scan, the word grid with 12 and 24, codex32 |
+| Add a key | every form | Scan, BIP-39 words, codex32 |
 | Check's backup menu | the copies Check reads back | SeedQR, codex32 |
 | My seed makes my wallet | every form | Type, Scan, codex32, the matching source |
 | Check a signer | every form | Type, Scan, codex32, the matching source |
@@ -207,12 +225,18 @@ A test for each opener checks what a person sees: that it offers every
 form it takes, up front or under Other forms, and nothing it does not
 take.
 
-`lint-layers` holds both (rule K9, `docs/spec/01-layers.md`): K9 b counts,
-outside the ways-in part and the forms registry, an array or slice that lists
+Spend from a backup is not an opener: what it reads is a backup copy, by
+its own ways (scan it, type its words, open its file, copy it from a
+stick), not a key that loads, so it draws its own ways and the ratchet
+below keeps its count (the owner's call, 2026-12-06). The secret-out
+sheet's form choice is a way out, not in.
+
+`tools/lint-layers.py` holds both, as K9 (`docs/spec/01-layers.md`): rule b
+counts, in app crates outside `faraday-forms` and the ways-in part, a list of
 two or more forms by hand (an exhaustive `match` is the registry's own map and
-is not counted), and K9 c counts a row or button built with a way-in action
-(Type the words, Scan, a form, a word count) outside the ways-in organism and
-part. Their counts only fall.
+is not counted), and rule c counts a way in built outside the ways-in part and
+`faraday-present`'s `ways_model`. Their counts only fall
+(`tools/lint-layers-k9.json`).
 
 ## 5. Copies and their checks
 
@@ -229,10 +253,9 @@ back as the same copy; a test reads each of today's spellings back.
 
 A check is the output's: typed back (words, a codex32 string, a part, a
 share, the xprv or hex text) or a drawn code scanned back (a SeedQR, a
-CompactSeedQR, a Codex32QR, a Krux code). The four camera purposes that
-check a drawn copy today (`CheckCopy`, `CheckConvert`, `CheckCodex32`,
-`CheckKef` in `faraday/faraday-core/src/qr_view.rs`) become one, naming
-the copy it compares; it compares and never loads, as each does today.
+CompactSeedQR, a Codex32QR, a Krux code). One camera purpose checks a
+drawn copy (`ScanFor::Text`), naming the copy it compares; it compares and
+never loads.
 `CopyOf` (an output, or the passphrase) names what a check compares, and
 the passphrase line, which is no form of the key, stays a copy of its own.
 
@@ -244,8 +267,9 @@ the passphrase line, which is no form of the key, stays a copy of its own.
   `faraday_bip::xkey::decode_xpriv` (BIP-32's vector 5 rules: checksum, 78
   bytes, the version asked for, a zero parent and child number at depth
   0, a zero pad byte and a scalar in range), inside `faraday-keys`.
-- **Shown**: its depth, parent fingerprint and child number, and the
-  fingerprint it makes.
+- **Shown** on its form as it is typed or scanned in, before it loads: its
+  depth, parent fingerprint and child number, and the fingerprint it loads
+  as (`faraday_keys::xprv::facts`, read as the load reads it).
 - **A master key only.** At depth 0 it loads as a key with no words and
   no seed. At any other depth it is refused, its three facts shown, with
   the line that it is not a master key: Faraday does not guess where in a
@@ -280,7 +304,7 @@ codex32 files (`FileKind::KeyLine`): a text file whose whole text is one
 xprv (or tprv), or one master seed in hex of a BIP-32 length, is listed as
 that form. A scanner reads an xprv (`Route::Line`): Add a key's xprv form
 takes it and loads it, and its own Scan is on that form; a scanned hex
-code is kept as text and never read as a key, so a hex seed is taken only
+code of a hex seed's length is kept as text and never read as a key, so a hex seed is taken only
 typed or from a file in Add a key. A listed
 file loads only when the person opens it, so a hex file that is a hash is
 listed and never loaded by itself.

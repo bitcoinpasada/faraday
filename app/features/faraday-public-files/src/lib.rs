@@ -38,6 +38,9 @@ pub use update::Refusal;
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct PublicFiles;
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
+/// The anchors this feature names.
 pub const ANCHORS: &[Anchor] = &[];

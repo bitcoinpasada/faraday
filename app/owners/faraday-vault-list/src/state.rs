@@ -1,5 +1,5 @@
 use faraday_crypto::Zeroizing;
-use faraday_kernel::{AtLock, FileId, Holds, Public, View};
+use faraday_kernel::{AtLock, FileId, Holds, Public};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -170,9 +170,4 @@ impl AtLock for Waiting {
     fn at_lock(&mut self) {
         self.clear();
     }
-}
-
-/// A stick is in the way of a passphrase and of a vault (`may_load_keys`).
-pub(crate) fn stick(view: &View<'_>) -> bool {
-    view.facts.sticks.attached || !view.facts.sticks.listed.is_empty()
 }

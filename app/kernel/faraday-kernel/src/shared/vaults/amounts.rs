@@ -19,7 +19,9 @@ pub const AMOUNTS_CAP: usize = 1000;
 /// satoshis. Not secret.
 #[derive(Public, PartialEq, Eq)]
 pub struct SignedAmounts {
+    /// The transaction's hash.
     pub tx: [u8; 32],
+    /// The amounts of its inputs.
     pub amounts: Vec<u64>,
 }
 

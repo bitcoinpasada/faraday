@@ -42,7 +42,9 @@ pub use flow::{
     Back, CancelOffer, Ending, Flow, FlowFx, FlowMsg, FlowRefusal, Forget, Onward, Owed, StepFlow,
     Steps, Width,
 };
-pub use handle::{FileId, Gate, KeyId, SampleAsk, ScanFor, Ticket, Tool, Waiting, WalletId};
+pub use handle::{
+    CodeOf, FileId, Gate, KeyId, SampleAsk, ScanFor, Ticket, Tool, Waiting, WalletId,
+};
 pub use lock::{
     AtLock, Carried, CarryName, CarryValue, FileBox, Holds, Loss, Losses, MOVED, Moved, Underway,
     Wiped,

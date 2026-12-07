@@ -526,6 +526,7 @@ impl Present for Power {
                     body: Content(body),
                     foot: ButtonsModel::row(items),
                     beside: Some(Press::Away),
+                    close: faraday_organisms::Close::Press(Press::Away),
                     scroll: scroll(which),
                 },
                 want: 0.0,

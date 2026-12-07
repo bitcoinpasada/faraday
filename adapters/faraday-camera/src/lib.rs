@@ -9,13 +9,18 @@ use zeroize::{Zeroize, ZeroizeOnDrop};
 /// Wipes on drop and is not `Clone`: a frame can show a SeedQR or written words.
 #[derive(Debug, PartialEq, Eq, Zeroize, ZeroizeOnDrop)]
 pub struct Frame {
+    /// The frame's width in pixels.
     pub width: u16,
+    /// The frame's height in pixels.
     pub height: u16,
+    /// The luma plane.
     pub luma: Vec<u8>,
+    /// The chroma plane, if the camera gives one.
     pub chroma: Option<Vec<u8>>,
 }
 
 impl Frame {
+    /// Makes a frame; on a platform without a camera it is empty.
     #[must_use]
     pub fn new(_width: u16, _height: u16, _luma: Vec<u8>, _chroma: Option<Vec<u8>>) -> Frame {
         todo!()

@@ -2,8 +2,8 @@ use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{
-    BusyModel, ButtonModel, ButtonsModel, CautionModel, CautionSize, ChoiceModel, HoldModel,
-    HoldTone, Offered, OptionRow, Role, RowModel, Shown, Style,
+    ButtonModel, ButtonsModel, CautionModel, CautionSize, ChoiceModel, HoldModel, HoldTone,
+    Offered, OptionRow, ProgressLineModel, Role, RowModel, Shown, Style,
 };
 use faraday_port::storage::StickInfo;
 use faraday_port::values::Medium;
@@ -141,6 +141,7 @@ fn dialog<'s>(
     foot: Vec<ButtonModel<'s, Press>>,
     scroll: faraday_port::values::Anchor,
     beside: Option<Press>,
+    close: faraday_organisms::Close<Press>,
 ) -> DialogModel<'s, Press> {
     DialogModel {
         sheet: SheetModel {
@@ -148,6 +149,7 @@ fn dialog<'s>(
             body: Content(body),
             foot: ButtonsModel::row(foot),
             beside,
+            close,
             scroll,
         },
         want: 0.0,
@@ -336,7 +338,13 @@ fn delete_sheet<'s>(
         ));
     }
     foot.push(cancel);
-    dialog(blocks, foot, scroll(0), Some(Press::Cancel))
+    dialog(
+        blocks,
+        foot,
+        scroll(0),
+        Some(Press::Cancel),
+        faraday_organisms::Close::Press(Press::Cancel),
+    )
 }
 
 /// The sheet while zeroing: how far, how long left, and Stop. An outside press does not close it.
@@ -373,10 +381,9 @@ fn zeroing_sheet<'s>(
     };
     let mut blocks = vec![
         Block::Headline(Shown::made(Text::fill(title, &[z.label.as_str()]))),
-        Block::Busy(BusyModel {
+        Block::Progress(ProgressLineModel {
             line: Shown::made(line),
-            done: Some(percent as f32 / 100.0),
-            phase: None,
+            done: percent as f32 / 100.0,
         }),
     ];
     if z.passes > 1 {
@@ -410,5 +417,11 @@ fn zeroing_sheet<'s>(
             false,
         )
     };
-    dialog(blocks, vec![stop], scroll(1), None)
+    dialog(
+        blocks,
+        vec![stop],
+        scroll(1),
+        None,
+        faraday_organisms::Close::Held,
+    )
 }

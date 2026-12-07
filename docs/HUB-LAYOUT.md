@@ -1,7 +1,7 @@
 # The pane container
 
 **Kind:** Spec
-**Open:** Not built: every page's panes but Tools', Check's and Home's, the stack, Home's area, Guide's pane beside a page, the session pane at one place and the window's height on every menu page, the tile's own scroll, a flow's pair as the container's one raised card, the glide into and out of a flow, and the change of page, which needs the runtime's kept frames first (spec 04 §8.3).
+**Open:** Not built: every page's panes but Tools', Check's and Home's, a page other than Tools and Check that stacks, a flow's side by side holding the pages after it (no flow reports where it stood), Home's area, Guide's pane beside a page, a flow's pair as the container's one raised card, and the glide into and out of a flow. The three looks of the pane setting (F341: Centred, Full height, Fill the window) are not built: the container takes no look, and Fill the window's places, Full height's ends and the centred empty list are drawn nowhere.
 
 Every page is made of panes (F322: a page draws only chrome, up to two panes, the guide
 as a third, sheets, the toast and the tooltip). One template says where they stand, so a page or a
@@ -12,7 +12,8 @@ nothing else to place a pane with (spec 01 K6, K8). The rules it follows are `do
 
 Checked against Material 3's supporting pane canonical layout
 (https://m3.material.io/foundations/layout/canonical-layouts/supporting-pane);
-the pair's sizes and the stack are F322's.
+the pair's sizes and the stack are F322's, and the three looks, the level ends and Guide's
+pane's height F341's (which says how each look differs from Material).
 
 ## 1. How a page declares its panes
 
@@ -21,21 +22,23 @@ A page or a flow gives one `Panes` in its model, filled by its `present`; a menu
 | Field | What it says |
 |---|---|
 | `left` | what stands at the left: the session pane (`Left::Session`, which holds no model: the session owner presents the pane, the product frame fills it into the page's `MenuPageModel` through the composites' `fill_session` in the page's own press, and the container draws it in the page's mode), or a pane the page draws itself at the place it is given (`Left::Own`: Your choices, Explore's and Lightning's keys, Check an address' scanner frame) |
-| `tile` | the width rule of what stands at its right: `Tile::Card`, a flow's step card, up to `COLUMN_MAX`; `Tile::Fill`, the room in two columns or more, up to `MENU_TILE_WIDE_MAX` (Tools and Check); `Tile::Detail`, a detail beside a list pane: the pane at the left margin, the detail to the right margin, none where the room holds less than both (List and detail); `Tile::Equal`, two columns as wide as each other a `VISIT_GAP` apart, in `READING_VISIT_W` between two `PAGE_INSET`s, centred in the room, none under the pair's least (Files) |
+| `tile` | the width rule of what stands at its right: `Tile::Card`, a flow's step card, up to `COLUMN_MAX`; `Tile::Fill`, the room in two columns or more, up to `MENU_TILE_MAX` (Tools and Check); `Tile::Detail`, a detail beside a list pane: the pane at the left margin, the detail to the right margin, none where the room holds less than both (List and detail); `Tile::Equal`, two columns as wide as each other a `VISIT_GAP` apart, in `READING_VISIT_W` between two `PAGE_INSET`s, centred in the room, none under the pair's least (Files) |
 | `stacks` | whether the tile stands under This session's card where the window has the height |
 | `narrow` | what a room too narrow for the pair gets: `Narrow::PaneAtRight` (a flow: the card, then its pane at the right) or `Narrow::OneColumn` (no pair) |
 
 `Panes` is a field of the page's model (`MenuPageModel::panes`, `Results::panes`), declared in
 the page's `present` beside its code; it holds no model (the frame fills the session pane) and no coordinate (spec 04 V9). What a page gives besides its panes is `Parts`, never a field of
 `Panes` (spec 04 §12.4): its own left pane (`own`, drawn at `(x, y, w)`), an open row's details,
-Guide's pane, the anchor whose `Laid::Placed` it wants (`on_placed`), and the tile's scroll. A menu page gives them through its `MenuPageModel` (`with_own`, `with_details`,
+Guide's pane, the anchor whose `Laid::Placed` it wants (`on_placed`), the tile's scroll, and the
+tile's foot (`foot`: at the foot of the list where the tile holds it, pinned at the tile's foot
+under a divider where the tile scrolls, the surface drawn round both by the container). A menu page gives them through its `MenuPageModel` (`with_own`, `with_details`,
 `with_on_placed`, `tile_scroll`), built only through `new` and `with_*`; the menu-page template passes
 them on. The session pane's glide is the container's own: it keys its anchor and times the move.
 
 | Who (crate) | `left` | `tile` | `stacks` | `narrow` |
 |---|---|---|---|---|
-| Tools, Check (`faraday-tools-area`, `faraday-checks-area`) | `Session`: the page's mode | `Fill` | yes | `OneColumn` |
-| Home (`faraday-home`): an open row's details or a typed search's results only | `Session`: Home's rows | `Fill` | yes | `OneColumn` |
+| Tools, Check (`faraday-tools-area`, `faraday-checks-area`) | `Session(Mode::Page)`: the page's mode | `Fill` | yes | `OneColumn` |
+| Home (`faraday-home`): an open row's details or a typed search's results only | `Session(Mode::Home)`: Home's rows | `Fill` | yes | `OneColumn` |
 | A typed search's results (the one search's, filled in by the frame: `Results`) | `Session`: the page's, or Home's rows | `Fill` | yes | `OneColumn` |
 | A step flow (the step-flow template) | `Own`: Your choices | `Card` | no | `PaneAtRight` |
 | Explore (`faraday-addresses`) | `Own`: its keys | `Card` | no | `OneColumn` |
@@ -43,51 +46,58 @@ them on. The session pane's glide is the container's own: it keys its anchor and
 | Check an address (`faraday-addresses`) | `Own`: the scanner's frame | `Card` | no | `OneColumn` |
 | Files (`faraday-files-area`, `faraday-stick-visit`) | `Own`: In Faraday | `Equal`: the stick | no | `OneColumn`: a small panel's tabs, and a room under the pair's least keeps the two columns it had |
 | List and detail (`faraday-backups-list`) | `Own`: the list | `Detail` | no | `OneColumn` |
-| Wallets and a wallet's page (`faraday-wallets`) | `Session`: Wallets' mode | `Card` | no | `OneColumn` |
+| Wallets and a wallet's page (`faraday-wallets`) | `Session(Mode::Wallets)`: Wallets' mode | `Card` | no | `OneColumn` |
 | Vaults (`faraday-vault-list`) | `Session`: Vaults' mode | `Card` | no | `OneColumn` |
 | A page whose work fills the room, its list a panel at the right (the backup board, `faraday-backup`) | `Own` | `Card` | no | `PaneAtRight`, asking only `pane_beside_work` |
 
-Settings declares `Session` with `Fill` (its cards are the tile); Files declares its row's `Own` with `Equal`, with or without a stick, and shows no session pane. On the small panel no page has
+Settings declares `Session(Mode::Page)` with `Fill` (its cards are the tile); Files declares its row's `Own` with `Equal`, with or without a stick, and shows no session pane. On the small panel no page has
 panes: the templates draw the compact layouts (spec 04 V10).
 
-Built: Tools, Check, Home, Wallets, Files and Settings declare theirs, with `stacks` off and Home's pair always standing; the other pages do not yet. Files' own pane (In Faraday) is declared but not yet drawn.
+Built: Tools, Check, Home, Wallets, Files and Settings declare theirs; Tools and Check stack, Home's pair always stands, and the others have `stacks` off; the other pages do not yet. Files' own pane (In Faraday) is declared but not yet drawn.
 
 ## 2. What it answers
 
-All of it is arithmetic on the room, with no state and nothing worked out from
+All of it is arithmetic on the room and the look, with no state and nothing worked out from
 what is loaded. A height is asked for only after the one before it did not
 fit: the stack needs This session's card and the tile at its width, and only a
 page that does not stack is measured as a pair.
 
+**The look** (F341) is an input to every answer below that places or ends a pane: the person's
+choice in Settings › Appearance of Centred (the default), Full height or Fill the window, passed
+by the screen frame with the room. Below the Large class (1200 dp, `docs/LAYOUT.md` §2), on the
+Pi's panel and in the Starter's held frame the frame passes Centred, so the setting changes
+nothing there. Centred and Full height place the pair alike and differ in where it ends; Fill the
+window places it differently and never stacks.
+
 - `Panes::place(room)` and `Panes::place_by(room, guide)`: the pair's `Place` (the pane's and
-  the card's left edges and widths, and the gap), from the room's left edge, or none. `guide` is
-  whether Guide's pane stands at the room's right edge; it counts only where `holds_guide(room)`.
+  the card's left edges and widths, and the gap), from the room's left edge, or none, in the
+  look's widths (§3). `guide` is whether Guide's pane stands at the room's right edge; it counts
+  only where `holds_guide(room)`.
 - `Panes::place_in_area(room, (ox, cw), guide)`: the pair in an area narrower than the room
   (Home's): beside Guide's pane it keeps the place it has without the guide and moves left only as
   far as the pane needs; where it cannot, the pair is placed beside the pane in the whole room.
 - `Panes::stack(top, card_h, tile_h, h)`: the tile's top under This session's card where both fit
-  the window `h` tall with a margin under them, or none.
+  the window `h` tall with a margin under them, or none; always none in Fill the window.
 - `Panes::pane_beside_work(area_w)`: the pane's width at the right of content that fills the room
   (a flow's wide content, the backup board).
-- `level(a, b, most)`: where the pair ends, level: the longer of the two, at most `most`.
+- `level(a, b, most)`: where the pair ends, level: in Centred the longer of the two, at most
+  `most`; in Full height and Fill the window `most`, a `MARGIN_WIDE` above the window's foot.
 - `tile_surface`, `card`, `pair_card`, `divider` and `limits`: a menu page's tile, a flow's
   raised card, that card round a pair, the pair's divider, and the top and foot the panes scroll
   between (§3, "The heights").
 - `guide_place((x0, cw, h))`, `guide_place_at`, `guide_room`: where Guide's pane stands at the
   right edge and the room it takes; the glide and the dice sheet's column read it, no page works
-  it out. Guide's pane is the window's full height within the margins, whatever the page's height.
+  it out. Guide's pane is the window's full height within the margins in every look, whatever the
+  pair's height (F341), and opening or closing it changes no pane's height.
 - `holds_guide(room)`: whether the room holds a flow's pair at its narrowest with Guide's pane
   beside it.
 - `home_area(room)`: the area Home's column has, where a page stands that has no pair in this
   room, and where Home's This session stands alone.
-- `page_turn(motion, speed_ms)`: what a change of page does under the Motion setting and how long
-  it takes at the Speed, or none for at once; `turn_at`: how far a turn begun at a time has come
-  at the frame's time, eased, none under Reduce motion or once it is over. `STEP_MS`: how long a
-  step of a flow takes, and the session pane's glide.
+- `STEP_MS`: how long a step of a flow takes, and the session pane's glide.
 
 `draw` and `draw_with` draw the panes placed: stacked, side by side, or the pane above the tile in
 the menu page's one column; the session pane through its organism, the page's own pane, an open
-row's details in the tile's place (both panes the window's height) and Guide's pane through
+row's details in the tile's place (both panes ending as the look ends a pair) and Guide's pane through
 `Parts`. A typed search's results stand in the tile beside the page's pane: every menu page declares its panes.
 What fills the tile is the page's (`docs/MENU-PAGE.md` on `main`, the menu-page template).
 
@@ -98,35 +108,56 @@ anchor the page names (spec 04 §7.3), in place of `main`'s memo written while d
 ## 3. What it owns
 
 - **The session pane's place.** Wherever the session pane and a page stand side by side, the pane
-  has the same place (left edge, top, width and height) on every menu page and every page reached
+  has the same place (left edge, top and width; in Full height and Fill the window its height too) on every menu page and every page reached
   from the navigation; only what is right of it differs. Only Home places it elsewhere. It is
   worked out from the room and Guide's pane alone, never from the tile's rule: it is the flow
   pair's pane (the next point), so it does not move when a tool opens, and the tile takes the room
-  at its right. It is the window's height, from the top bar to a `MARGIN_WIDE` above the foot, and
-  the tile with it. Stacked pages are not side by side.
+  at its right. In Fill the window it is the set's left pane (the next points). Its height is the
+  pair's, as the look ends it (the level ends, below; F341): in Centred it follows the pair, and
+  its left edge, top and width stay. Stacked pages are not side by side.
 - **Where a flow's pair stands.** The pane is `LIST_PANE` wide, the gap `SPACER`, the card the
   rest up to `COLUMN_MAX`, the pair centred in the room beside the navigation. A narrower room
   narrows the card to `FLOW_CARD_MIN`, then the pane to `CHOICES_PANE_MIN`; narrower still,
-  `narrow` says. With Guide's pane the pair moves left only as far as that pane needs.
-- **Where the tile fills.** From the pane to the right page margin, at most `MENU_TILE_WIDE_MAX`;
+  `narrow` says. With Guide's pane the pair moves left only as far as that pane needs. This is
+  the pair's place in Centred and Full height (F341). In Fill the window the pane is `LIST_PANE`
+  wide at the left of the set and the card takes the rest of the room, the set (the margins, the
+  pane, the gap and the card) at most 1680 dp wide, the room `MENU_TILE_WIDE_MAX` is worked out
+  from, and centred in a wider room; the step's reading content keeps `COLUMN_MAX` and is centred
+  in the card, its wide content takes the card's width (`docs/LAYOUT.md` §14). Guide's pane is then
+  the third pane at the right of the set, inside it: the set's 1680 dp grows by the guide's width and the gap, stays centred, and where the room cannot hold that the page's pane narrows, the session pane keeping its width (F341 point 5).
+- **Where the tile fills.** From the pane to the right page margin, at most `MENU_TILE_MAX` (984 dp, two columns at 1920 dp);
   where the room holds one column the tile is as wide as a flow's card. With Guide's pane the
   session pane stays and the tile, or a card, ends a `SPACER` left of it, in one column if need
   be, where that leaves `FLOW_CARD_MIN`; else the pair stands at a flow's place beside Guide's
-  pane. Any other page is laid out in the room Guide's pane leaves.
+  pane. Any other page is laid out in the room Guide's pane leaves. In Fill the window the
+  tile takes the room right of the left pane as a flow's card does there (the point above), and
+  Tools' grid of tiles its whole width.
 - **The stack.** Under This session's card as Home has it, as wide, `SPACER` under it, ending a
-  `MARGIN_WIDE` above the window's foot. While the sidebar's Scan stands on a stacked page, its
+  `MARGIN_WIDE` above the window's foot, in Centred and Full height; in Fill the window nothing
+  stacks and Tools' and Check's pair always stands (F341). While the sidebar's Scan stands on a stacked page, its
   box takes the card's place, as wide as the tile's columns (a `PAD` in from each side), no
   taller than the window holds; the tile moves down under it and the page scrolls. Whether the
   page stacks is still decided by This session's own height, so scanning never changes the
   page's place.
 - **Side by side holds until Home.** Once a page or a flow has stood side by side, every page
   after it stands side by side, whether it would fit stacked or not, until Home is shown again
-  (`docs/WORKSPACE.md` §4 rule 5 on `main`). The container reports where each page stood; the
-  device's navigation keeps it and gives it back as the page's `stacks`.
-- **The level ends** of every pair. A menu page's pair ends at the window's foot margin; Home's
-  pair, which keeps its own place, ends level with its longer side. Content longer than its pane
-  scrolls inside it: the tile in its own region (`Parts::scroll`), the session pane in its
-  organism's.
+  (`docs/WORKSPACE.md` §4 rule 5 on `main`). The container reports where each page stood
+  (`on_placed`, as `SessionPress::Placed`); the frame's navigation keeps a side by side
+  (`Nav::stood_beside`, ended when Home is shown by any way), and `present` gives it back
+  through the page model's `stand_apart`, which turns its `stacks` off. A page drawn again
+  reports afresh: the runtime forgets the fact of an anchor a frame did not draw (spec 04 V17).
+- **The level ends** of every pair, in every look (F341): two cards with the gap between them on
+  Home and the menu pages, one card with the inset divider in a flow (F324), both sides ending
+  level. In Centred the pair, a menu page's and Home's alike, ends at the height its taller side's
+  content needs, at most a `MARGIN_WIDE` above the window's foot; in Full height and Fill the
+  window every pane (Home's card, a menu page's pair, a flow's pair) ends a `MARGIN_WIDE` above the
+  window's foot. Content longer than its pane scrolls inside it: the tile in its own region
+  (`Parts::scroll`), the session pane in its organism's.
+- **Content at the top.** In every pane content starts at the pane's top and the room below it
+  stays empty; a list with nothing in it (the empty state, `docs/DESIGN.md` §4.14), "Nothing
+  loaded" among them, is centred in its pane (F341).
+- **Guide's pane's height.** From `SUPPORT_PANE_TOP` to a `MARGIN_WIDE` above the window's foot in
+  every look, whatever the pair's height; opening or closing it changes no pane's height (F341).
 - **The heights** (F331: everything raised rests at level 1, and in a flow the flow's
   card alone is raised). A menu page's tile rests at level 1, filled surface-container-low,
   outlined in its place at High contrast (`tile_surface`). A flow's pair is one card with an
@@ -139,9 +170,10 @@ anchor the page names (spec 04 §7.3), in place of `main`'s memo written while d
   step-flow template's (`docs/FLOW-CONTAINER.md`).
 - **The time of a change of page** and what the Motion and Speed settings do in it
   (`docs/MOTION.md` §3.5 on `main`): Smooth goes through the surface, Crossfade blends the two
-  frames, Off shows the change at once (`page_turn`). The rule and the progress are the
-  container's; the runtime keeps the two frames and blends them (spec 04 §8.3), and never keeps a
-  frame that shows a secret as a turn's source (spec 04 V19). Between two menu pages nothing
+  frames, Off shows the change at once. The rule is the kit's (`faraday_atoms::motion::page_turn`,
+  `kept_at`); the runtime keeps the frame before, runs the time and blends the two inside the
+  page's area (spec 04 §8.3), and never keeps a frame that shows a secret as a turn's source (spec
+  04 V19). Between two menu pages nothing
   moves: the session pane stands at its place, the new page fades through, and what both pages
   share is never touched. Beside Guide's slide a menu page's tile is a container transform: its
   contents fade through, never both layouts at once. The sidebar, rail or bottom bar, the top

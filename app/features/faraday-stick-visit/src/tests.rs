@@ -145,7 +145,7 @@ fn seedqr() -> Vec<u8> {
     digits.into_bytes()
 }
 
-/// Invariant: A visit from Add a key goes whether or not a key or secret is held, a visit from any other page goes only with nothing held, and a visit with no stick in goes nowhere; each refusal is one note.
+/// Invariant: A visit from Add a key goes whether or not a key or secret is held, a visit from any other page goes only with nothing held, and a visit with no stick in goes nowhere; each refusal is one refused press, its reason given once.
 /// Regression: The visit opened over a held key, so the stick pane stood over a session that must lock first.
 /// Owner: app
 #[test]
@@ -161,7 +161,7 @@ fn a_visit_from_any_page_but_add_a_key_goes_only_with_nothing_held() {
     let from_add = run(&mut state, &view, Msg::Visit(Origin::AddKey));
     assert!(showed(&from_add) && from_add.notes.is_empty());
     let elsewhere = run(&mut state, &view, Msg::Visit(Origin::Elsewhere));
-    assert!(!showed(&elsewhere) && elsewhere.notes.len() == 1);
+    assert!(!showed(&elsewhere) && elsewhere.refused.len() == 1 && elsewhere.notes.is_empty());
     let free = TestView::device().with_sticks(vec![stick("a", false, &[])]);
     assert!(showed(&run(
         &mut state,
@@ -170,7 +170,7 @@ fn a_visit_from_any_page_but_add_a_key_goes_only_with_nothing_held() {
     )));
     let none = TestView::device();
     let nothing = run(&mut state, &none, Msg::Visit(Origin::AddKey));
-    assert!(!showed(&nothing) && nothing.notes.len() == 1);
+    assert!(!showed(&nothing) && nothing.refused.len() == 1 && nothing.notes.is_empty());
 }
 
 /// Invariant: A stick arriving while the camera is on is not taken: the visit shows and Lock is offered only once the camera is off.

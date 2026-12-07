@@ -60,6 +60,10 @@ impl Feature for Online {
                     _ => fx,
                 }
             }
+            Msg::StoodBeside => {
+                state.parts().2.nav_mut().stood_beside();
+                Effects::none()
+            }
             // The first wallet a load added is shown: the Wallets page, then its card.
             Msg::ShowWallet(id) => {
                 let open = <Online as Feature>::update(
@@ -243,11 +247,14 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
         D::Vaults => Route::To(Msg::Open(Page::Vaults(
             faraday_kernel::vaults::Page::Vaults,
         ))),
-        D::Settings => Route::To(Msg::Open(Page::Settings(
+        D::Settings | D::SettingsAt(_) => Route::To(Msg::Open(Page::Settings(
             faraday_kernel::settings::Page::Settings,
         ))),
         D::Front(sheet) => Route::To(Msg::Front(sheet)),
         D::Away(sheet) => Route::To(Msg::Away(sheet)),
+        D::StoodBeside => Route::To(Msg::StoodBeside),
+        // Faraday Demo opens no row's details.
+        D::Row(_) => Route::Drop,
         D::Top(top) => Route::Up(top),
         // A published sample asked for has no path to the strip's own load: dropped.
         D::Sample(_) => Route::Drop,

@@ -248,9 +248,14 @@ fn child_keys_eye() {
     run.touch_where(&show);
     run.rest();
     harness::no_more_than("the child after the eye closed", 0);
-    run.touch_where(harness::keys(|k| {
-        matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Cancel))
-    }));
+    // Cancel is the ⋮'s first row on the small panel (DESIGN §4.1): the menu is opened for it.
+    let cancel = harness::keys(|k| matches!(k, faraday_keys_area::Press::Bip85(FlowPress::Cancel)));
+    if !run.draws_where(&cancel) {
+        run.touch_where(|p| {
+            *p == faraday_device_product::Press::App(faraday_device_product::AppPress::More)
+        });
+    }
+    run.touch_where(cancel);
     run.rest();
     harness::no_more_than("the child after the page was left", 0);
     harness::lock(&mut run);
@@ -320,8 +325,16 @@ fn lightning_node_key() {
     run.touch_where(own(|l| matches!(l, L::Hide)));
     run.rest();
     harness::no_more_than("the node key after Hide", 0);
-    run.input(faraday_port::event::Input::Back);
-    run.rest();
+    // Back opens the step before, and from the first step leaves the flow's page.
+    let lightning = tools(|t| matches!(t, faraday_tools_area::Press::Lightning(_)));
+    for _ in 0..6 {
+        if !run.draws_where(&lightning) {
+            break;
+        }
+        run.input(faraday_port::event::Input::Back);
+        run.rest();
+    }
+    assert!(!run.draws_where(&lightning), "the page was left");
     harness::no_more_than("the node key after the page was left", 0);
     harness::lock(&mut run);
     harness::nothing_live("the node key after a lock");
@@ -391,7 +404,8 @@ fn contents(is: impl Fn(&Contents) -> bool) -> impl Fn(&faraday_device_product::
     move |p| matches!(p, faraday_device_product::Press::Vaults(faraday_vaults::Press::Contents(c)) if is(c))
 }
 
-/// The test vault opened from Vaults, unlocked by its passphrase and loaded, its contents on screen.
+/// The test vault opened from Vaults and unlocked by its passphrase, nothing loaded, its contents on
+/// screen.
 fn unlocked(run: &mut Run) {
     use faraday_device_product::Press as P;
     run.touch_where(|p| {
@@ -419,14 +433,8 @@ fn unlocked(run: &mut Run) {
             ))
         )
     });
-    for n in 0..64 {
-        if run.draws_where(contents(|c| matches!(c, Contents::LoadTick(i) if *i == n))) {
-            run.touch_where(contents(|c| matches!(c, Contents::LoadTick(i) if *i == n)));
-        }
-    }
-    if run.draws_where(contents(|c| matches!(c, Contents::LoadTicked))) {
-        run.touch_where(contents(|c| matches!(c, Contents::LoadTicked)));
-    }
+    // Nothing in the vault is loaded into the session: the load sheet is answered Not now, at
+    // any display size (unticking each row reached only the rows the sheet showed unscrolled).
     if run.draws_where(contents(|c| matches!(c, Contents::LoadNotNow))) {
         run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
     }

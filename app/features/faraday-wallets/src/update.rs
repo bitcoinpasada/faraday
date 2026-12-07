@@ -24,6 +24,8 @@ pub enum Refusal {
     /// A register sheet's ticks name a key the wallet does not have, or are not one per key of
     /// the policy the sheet asked about: nothing is merged.
     NotInWallet,
+    /// The key the press is for is not held any more, or a wallet held now uses it.
+    KeyGone,
 }
 
 /// Costs a parse of each wallet record of each open vault. A wallet that came from a vault takes
@@ -209,6 +211,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::Press(Press::Make) => return Effects::none().out(Out::CreateWallet),
         Msg::Press(Press::Restore) => return Effects::none().out(Out::RestoreWallet),
         Msg::Press(Press::SpendBackup) => return Effects::none().out(Out::SpendBackup),
+        Msg::Press(Press::AddKey) => return Effects::none().out(Out::AddKey),
+        Msg::Press(Press::NewKey) => return Effects::none().out(Out::NewKey),
+        Msg::Press(Press::FromKey(fp)) => return Effects::none().out(Out::CreateFromKey(fp)),
         Msg::Key(key) if state.chart().is_some() => return chart_key(state, key, cx),
         Msg::Key(Key::Char(c)) => state.rename_type(c),
         Msg::Key(Key::Backspace) => state.rename_backspace(),
@@ -347,10 +352,16 @@ impl Feature for Wallets {
                 .wallet(*wallet)
                 .is_none()
                 .then_some(Refusal::Gone),
+            Msg::Press(Press::FromKey(fp)) => (!crate::loose::loose_keys(view)
+                .iter()
+                .any(|k| k.fingerprint == *fp))
+            .then_some(Refusal::KeyGone),
             Msg::Press(
                 Press::Make
                 | Press::Restore
                 | Press::SpendBackup
+                | Press::AddKey
+                | Press::NewKey
                 | Press::ScanKey
                 | Press::Session(_),
             )

@@ -3,11 +3,13 @@
 
 use faraday_organisms::content::{self, Block, Content};
 use faraday_organisms::{
-    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered, Shown, Style, Ui,
+    AddressModel, BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered,
+    ProgressLineModel, Shown, Style, Ui,
 };
 use faraday_templates::menu_page::page_span;
 use faraday_templates::screen::page_room;
 
+use super::ExplorePress;
 use super::present::{Btn, ExploreModel, Item};
 use crate::{Addresses, Press};
 
@@ -59,7 +61,18 @@ impl Addresses {
                     error,
                     press,
                 } => blocks.push(Block::Field(FieldModel {
-                    keys: faraday_organisms::KeyFn::root(),
+                    keys: faraday_organisms::KeyFn::root().placed(match press {
+                        ExplorePress::QueryBox(_) => |p| {
+                            Press::Explore(ExplorePress::QueryBox(
+                                faraday_text_field::Press::placed(p.to, p.double, p.drag),
+                            ))
+                        },
+                        _ => |p| {
+                            Press::Explore(ExplorePress::PathBox(
+                                faraday_text_field::Press::placed(p.to, p.double, p.drag),
+                            ))
+                        },
+                    }),
                     edit: Some(*edit),
                     label: Some(Shown::plain(*label)),
                     text: Shown::secret(typed),
@@ -67,6 +80,13 @@ impl Addresses {
                     error: error.as_ref().map(Shown::plain),
                     offered: Offered::Yes(Press::Explore(press.clone())),
                 })),
+                Item::Address { label, value, of } => blocks.push(Block::Address(
+                    AddressModel {
+                        label: Shown::plain(*label),
+                        address: Shown::plain(value),
+                    },
+                    Offered::Yes(Press::Explore(ExplorePress::Code(*of))),
+                )),
                 Item::Buttons(list) => {
                     if !list.is_empty() {
                         blocks.push(buttons(list));
@@ -75,6 +95,10 @@ impl Addresses {
                 Item::Good(t) => blocks.push(Block::Good(CautionModel {
                     text: Shown::plain(t),
                     size: CautionSize::Label,
+                })),
+                Item::Progress(t, done) => blocks.push(Block::Progress(ProgressLineModel {
+                    line: Shown::plain(t),
+                    done: *done,
                 })),
                 Item::Lost(t) => blocks.push(Block::Lost(CautionModel {
                     text: Shown::plain(t),

@@ -1,7 +1,7 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, Offered, QrModel, RowModel, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, Offered, QrModel, RowModel, Shown, Style, SwitchModel,
 };
 use faraday_pass_field::Which;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
@@ -55,7 +55,7 @@ fn lost<'s>(text: &'static str) -> Block<'s, Pressed> {
 
 fn pass<'s>(flow: &'s Krux, slot: Slot, which: Which, view: &View<'_>) -> Block<'s, Pressed> {
     let typing = view.facts.may_load_keys();
-    let read = flow.pass(slot).read(which, typing, view.mode.practice);
+    let read = flow.pass(slot).read(which, typing, view);
     use faraday_organisms::KeyFn;
     Block::Pass(match slot {
         Slot::Read => pass_model_keyed(
@@ -216,7 +216,7 @@ impl Krux {
                         self,
                         view,
                         s.kef_cancel,
-                        Style::Text,
+                        Style::Outlined,
                         Press::CancelRead,
                         false,
                     ),
@@ -228,7 +228,7 @@ impl Krux {
                     self,
                     view,
                     s.kef_cancel,
-                    Style::Text,
+                    Style::Outlined,
                     Press::CancelRead,
                     false,
                 )]));
@@ -239,7 +239,7 @@ impl Krux {
                         self,
                         view,
                         s.kef_cancel,
-                        Style::Text,
+                        Style::Outlined,
                         Press::CancelRead,
                         false,
                     ),
@@ -299,7 +299,7 @@ impl Krux {
                 self,
                 view,
                 s.kef_cancel,
-                Style::Text,
+                Style::Outlined,
                 Press::CancelMake,
                 false,
             )])];
@@ -312,7 +312,7 @@ impl Krux {
             pass(self, Slot::Make, Which::Again, view),
             Block::Heading(Shown::plain(s.kef_opt_version)),
         ];
-        let mut modes = vec![
+        let modes = vec![
             button(
                 self,
                 view,
@@ -330,17 +330,15 @@ impl Krux {
                 o.version == 5,
             ),
         ];
-        if o.low_offered() {
-            modes.push(button(
-                self,
-                view,
-                s.kef_opt_low,
-                Style::Tonal,
-                Press::Low,
-                o.low,
-            ));
-        }
         blocks.push(Block::Buttons(modes));
+        if o.low_offered() {
+            let low = button(self, view, s.kef_opt_low, Style::Tonal, Press::Low, o.low);
+            blocks.push(Block::Switch(SwitchModel {
+                on: o.low,
+                offered: low.offered,
+                label: low.label,
+            }));
+        }
         blocks.push(Block::Heading(Shown::plain(s.kef_opt_id)));
         let mut ids = vec![
             button(
@@ -527,6 +525,10 @@ impl Krux {
 impl ShowFlow for Krux {
     type Press = Press;
 
+    fn cancel_question(&self, show: &Show<'_>) -> &'static str {
+        show.strings().flow_cancel_krux
+    }
+
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
@@ -549,7 +551,7 @@ impl ShowFlow for Krux {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Typed(n) => {
                 Line::Filled(Text::fill(s.kef_tool_typed_sum, &[&Text::num(*n as u64)]))
             }

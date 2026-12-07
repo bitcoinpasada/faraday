@@ -51,6 +51,7 @@ pub use wait::{WRITE_WAITING, WriteWait};
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct StickVisit;
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
 /// What a lock carries: a "Lock and write", by names and hashes.
 pub const CARRY: &[CarryName] = &[WRITE_WAITING];

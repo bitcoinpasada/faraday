@@ -32,7 +32,7 @@ steps the layout down. Navigation by class is LAYOUT §3.
 
 | Screen | Pixels | Density | dp | Class, navigation |
 |---|---|---|---|---|
-| Waveshare 2.8-inch DPI panel (the Pi) | 480 × 640, portrait natively | 286 dpi (`build/image/panels/any/screens/waveshare-28dpi/panel.conf`) | 268 × 358 | compact and short: Home is the menu, every other page has its bar with a back chevron; no Rotation (`docs/ORIENTATION.md` §5) |
+| Waveshare 2.8-inch DPI panel (the Pi) | 480 × 640, portrait natively | 286 dpi (`build/image/panels/any/screens/waveshare-28dpi/panel.conf`) | 359 × 479 (F342) | compact and short: Home is the menu, every other page has its bar with a back chevron; no Rotation (`docs/ORIENTATION.md` §5) |
 | A 7-inch panel, landscape (a small tablet, a panel PC or a portable monitor on the stick) | 1024 × 600 | 170 dpi, from its EDID | 964 × 565 | expanded and low: the navigation rail |
 | A 7-inch panel, portrait | 600 × 1024 | 170 dpi | 565 × 964 | compact: the navigation bar at the foot |
 | A 10-inch panel, portrait | 800 × 1280 | 150 dpi | 853 × 1365 | expanded: the rail |

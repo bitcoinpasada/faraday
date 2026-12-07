@@ -2,17 +2,17 @@ use faraday_bip::bip39::Language;
 use faraday_bip::keys::Network;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_keys::KeyInfo;
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, ChoiceModel, FieldModel, Offered, OptionRow, QrModel,
-    RowModel, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, ChoiceModel, FieldModel, Look, Offered, OptionRow,
+    QrModel, RowModel, Shown, StepperModel, Style,
 };
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
 use crate::set::{self, SetAct};
-use crate::target::{NotOffered, ROWS, Slip, What};
+use crate::target::{NotOffered, Slip, What};
 use crate::value::place_in;
 use crate::{Answer, Convert, NoAezeed, NoVaultKey, Own, Press, Refusal, Said, Step, Target};
 
@@ -217,26 +217,23 @@ impl Convert {
     fn stepper<'s>(
         &self,
         view: &View<'_>,
+        s: &'static Strings,
         label: Shown<'s>,
         value: usize,
         (minus, plus): (Press, Press),
         fits: bool,
     ) -> Vec<Block<'s, Pressing>> {
-        let mut more = self.button(view, Shown::plain("+"), Style::Tonal, plus);
-        if !fits {
-            more.offered = Offered::No;
-        }
-        vec![
-            Block::Fact {
-                label,
-                value: Shown::made(Text::of(&value.to_string())),
-                mono: true,
+        vec![Block::Stepper(StepperModel {
+            label,
+            value,
+            minus: self.offered(view, minus),
+            plus: if fits {
+                self.offered(view, plus)
+            } else {
+                Offered::No
             },
-            Block::Buttons(vec![
-                self.button(view, Shown::plain("\u{2212}"), Style::Tonal, minus),
-                more,
-            ]),
-        ]
+            tips: (s.tip_decrease, s.tip_increase),
+        })]
     }
 
     /// The Standard fact of a result: the target's, with what the settings made it.
@@ -362,6 +359,18 @@ impl Convert {
         if self.set.is_some() {
             blocks.extend(self.set_groups(view, s));
         }
+        // The ways in of Convert's From: Add a key. The aezeed's entry card is not built, so its
+        // way, and Other forms with it, is not drawn: no way is drawn that cannot be finished.
+        blocks.push(Block::Part(Organism::WaysIn(faraday_present::ways_model(
+            &faraday_present::Ways {
+                opening: faraday_ways_in::Opening::ConvertFrom,
+                to: |p| FlowPress::Own(Press::Ways(p)),
+                drawn: |w| matches!(w, faraday_ways_in::Way::AddAKey),
+                chosen: None,
+                open: self.other_forms,
+                look: Look::Tonal,
+            },
+        ))));
         blocks
     }
 
@@ -463,6 +472,7 @@ impl Convert {
             for g in 0..f.group_count {
                 blocks.extend(self.stepper(
                     view,
+                    s,
                     Shown::made(Text::fill(
                         s.convert_set_lost,
                         &[&Text::num(u64::from(g) + 1)],
@@ -520,6 +530,7 @@ impl Convert {
             if set::quorum_groups(f).len() > 1 {
                 blocks.extend(self.stepper(
                     view,
+                    s,
                     Shown::plain(s.convert_set_group_step),
                     usize::from(x.group) + 1,
                     (Press::SetGroup(-1), Press::SetGroup(1)),
@@ -528,6 +539,7 @@ impl Convert {
             }
             blocks.extend(self.stepper(
                 view,
+                s,
                 Shown::plain(s.convert_set_member),
                 usize::from(x.member) + 1,
                 (Press::SetMember(-1), Press::SetMember(1)),
@@ -550,7 +562,7 @@ impl Convert {
             return Vec::new();
         };
         if let Some(line) = &x.refused {
-            return vec![Block::Heading(Shown::made(line.duplicate()))];
+            return vec![Block::Refused(Shown::made(line.duplicate()))];
         }
         let mut blocks = Vec::new();
         blocks.extend(self.found_line(s));
@@ -646,16 +658,13 @@ impl Convert {
             return Vec::new();
         };
         let network = keys.network();
-        let rows = ROWS
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| r.applies(info))
-            .map(|(place, r)| match r.what {
+        let rows = crate::target::rows(info)
+            .map(|what| match what {
                 What::Target(t) => RowModel {
                     headline: Shown::plain(target_name(s, t, network)),
                     supporting: Shown::plain(target_line(s, t)),
                     trailing: None,
-                    offered: self.offered(view, Press::To(place as u8)),
+                    offered: self.offered(view, Press::To(t.place())),
                     chosen: self.target == Some(t),
                     whole: false,
                     chevron: false,
@@ -690,6 +699,7 @@ impl Convert {
             Some(Target::SeedXor) => {
                 blocks.extend(self.stepper(
                     view,
+                    s,
                     Shown::plain(s.convert_parts),
                     usize::from(self.parts),
                     (Press::Parts(-1), Press::Parts(1)),
@@ -720,6 +730,7 @@ impl Convert {
         let fits = |by: Slip| self.slip_offered(view, by);
         blocks.extend(self.stepper(
             view,
+            s,
             Shown::plain(s.convert_slip39_groups),
             self.slip.len(),
             (Press::Slip(Slip::Groups(-1)), Press::Slip(Slip::Groups(1))),
@@ -728,6 +739,7 @@ impl Convert {
         if !one {
             blocks.extend(self.stepper(
                 view,
+                s,
                 Shown::plain(s.convert_slip39_groups_needed),
                 usize::from(self.slip_t),
                 (Press::Slip(Slip::GroupK(-1)), Press::Slip(Slip::GroupK(1))),
@@ -751,6 +763,7 @@ impl Convert {
             if n > 1 {
                 blocks.extend(self.stepper(
                     view,
+                    s,
                     Shown::made(needed),
                     usize::from(k),
                     (Press::Slip(Slip::K(g8, -1)), Press::Slip(Slip::K(g8, 1))),
@@ -759,6 +772,7 @@ impl Convert {
             }
             blocks.extend(self.stepper(
                 view,
+                s,
                 Shown::made(made),
                 usize::from(n),
                 (Press::Slip(Slip::N(g8, -1)), Press::Slip(Slip::N(g8, 1))),
@@ -841,10 +855,10 @@ impl Convert {
         let mut blocks = Vec::new();
         match self.failed {
             Some(crate::Failed::NotSameWallet) => {
-                blocks.push(Block::Heading(Shown::plain(s.convert_not_same_wallet)))
+                blocks.push(Block::Refused(Shown::plain(s.convert_not_same_wallet)))
             }
             Some(crate::Failed::NotGiven) => {
-                blocks.push(Block::Heading(Shown::plain(s.convert_not_given)))
+                blocks.push(Block::Refused(Shown::plain(s.convert_not_given)))
             }
             None if self.set.is_some() => blocks.extend(self.set_value_blocks(view, s)),
             None => blocks.extend(self.value_blocks(view, s)),
@@ -1030,7 +1044,7 @@ impl ShowFlow for Convert {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Key(fp) => Line::Filled(faraday_organisms::fp_text(fp.0)),
             Answer::Set(id) => {
                 Line::Filled(Text::fill(s.convert_set_summary, &[&text!("{id:04x}")]))

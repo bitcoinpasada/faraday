@@ -5,13 +5,17 @@ use faraday_text::secret::SecretText;
 
 use crate::Page;
 
+/// A message the area's update takes.
 #[derive(Message)]
 pub enum Msg {
+    /// A message from the spend page.
     Spend(faraday_spend::Msg),
     /// Withheld: Decode's own message carries the typed text, the clipboard's and a scan's.
     #[withheld]
     Decode(faraday_decode::Msg),
+    /// A message from the messages page.
     Messages(faraday_messages::Msg),
+    /// A press on a drawn hit.
     Press(Press),
     /// Decode asked for a scan: the answer comes back to it.
     DecodeAsked(ScanFor),
@@ -31,16 +35,17 @@ pub enum Msg {
 }
 
 impl Msg {
-    /// A held transaction or PSBT is given to Decode (its Decode page, or Check a signer's with
-    /// `signer_check`): the file is read and the page opens on it.
+    /// A held PSBT is given to Spend: the file is read and the flow opens on it.
     #[must_use]
-    pub fn decode_file(id: faraday_kernel::FileId, signer_check: bool) -> Msg {
-        let page = if signer_check {
-            faraday_decode::Page::SignerCheck
-        } else {
-            faraday_decode::Page::Decode
-        };
-        Msg::Decode(faraday_decode::Msg::File(id, page))
+    pub fn spend_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::File(id)))
+    }
+
+    /// A held transaction or PSBT is given to Decode (the page that opens is its opener's: Decode
+    /// or Check a signer): the file is read and the flow opens on its result.
+    #[must_use]
+    pub fn decode_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Decode(faraday_decode::Msg::file(id))
     }
 }
 
@@ -58,9 +63,14 @@ impl From<Press> for Msg {
 /// What the composite tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// Opens a page.
     Open(Page),
+    /// Leaves the area with the given ending.
     Leave(Ending),
+    /// Asks for a scan for the given purpose.
     Scan(ScanFor),
+    /// Opens Files, where a file is brought in (Decode's Open Files).
+    Files,
     /// Open this wallet (Check a signed message found its address in it).
     Wallet(WalletId),
 }
@@ -68,7 +78,10 @@ pub enum Out {
 /// What a press on a child's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the spend page.
     Spend(FlowPress<faraday_spend::Step, faraday_spend::Press>),
+    /// A press on the decode page.
     Decode(faraday_decode::Press),
+    /// A press on the messages page.
     Messages(faraday_messages::Press),
 }

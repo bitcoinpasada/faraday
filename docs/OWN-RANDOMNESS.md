@@ -608,7 +608,7 @@ before the press:
   not fit on one line beside the supporting text, the supporting text
   wraps to a second line; the button keeps its 48 dp target and is never
   cut.
-- **Compact and short** (the Pi's 268 × 358 panel). The step keeps the
+- **Compact and short** (the Pi's 359 × 479 panel). The step keeps the
   supporting text alone, one line in Label M above the press, shortened
   at a count's comma with an ellipsis where it would be cut, never in a
   number. **Add randomness** moves into the bar's overflow menu (the ⋮

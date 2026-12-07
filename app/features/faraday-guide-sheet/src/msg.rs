@@ -41,11 +41,14 @@ pub struct Place {
     pub how_screen: Option<Text>,
     /// The build's release, put before each Code entry of a How block.
     pub release: Text,
+    /// The room the sheet has.
     pub room: Room,
 }
 
+/// What the feature is told.
 #[derive(Message)]
 pub enum Msg {
+    /// The press of a drawn hit on the page.
     Press(Press),
     /// The Guide button: opens the guide at the page on show, or puts the pane away.
     Open(Place),
@@ -81,8 +84,11 @@ pub enum Out {
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the Guide tab, which shows the guide.
     TabGuide,
+    /// A press on the How tab, which shows how the app is used.
     TabHow,
+    /// The contents list.
     Contents,
     /// The place's own page, first in the contents.
     Here,

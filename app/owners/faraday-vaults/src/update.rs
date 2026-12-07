@@ -841,7 +841,9 @@ fn put_record(
         Err(why) => Err(match why {
             EditRefused::Full => PutRefusal::NoRoom,
             EditRefused::Holds => PutRefusal::Holds,
-            EditRefused::Short(n) => PutRefusal::Short(n),
+            EditRefused::Short(n) => {
+                PutRefusal::Short(vaults::short_need_mib(&state.open.store, v, n))
+            }
             // A vault that is read-only or sealing, or a record the seal refuses; the rest are
             // refusals of other edits, which a copy never meets.
             EditRefused::Locked

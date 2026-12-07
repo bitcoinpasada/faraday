@@ -12,6 +12,7 @@
 mod collect;
 mod fresh;
 mod held;
+mod kept;
 mod kind;
 mod model;
 mod msg;
@@ -64,8 +65,10 @@ pub use warnings::warning_words;
 pub use words::shape_line;
 pub use work::Work;
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
-pub const CARRY: &[CarryName] = &[];
+/// The entries this feature carries over a lock: the PSBT offered, across a move only.
+pub const CARRY: &[CarryName] = &[kept::PSBT];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {
     scope: "spend.Spend",

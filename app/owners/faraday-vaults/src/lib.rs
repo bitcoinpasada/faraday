@@ -42,7 +42,7 @@ use faraday_port::values::Anchor;
 
 pub use model::{Model, SheetModel};
 pub use msg::{Msg, Out, Press};
-pub use present::sheets;
+pub use present::{sheets, way_back};
 pub use state::{Asker, Gates, Open, OpenVault, State};
 pub use summaries::{SUMMARIES, Summaries, Summary, hex_id};
 pub use update::{Refusal, lock_one};
@@ -65,12 +65,15 @@ pub fn anchor(model: &Model<'_>) -> Anchor {
     }]
 }
 
+/// The kinds of jobs the feature runs.
 pub const JOBS: &[JobKind] = &[keys_read::KEYS_READ];
+/// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[
     faraday_vault_seal::SEALED,
     faraday_vault_seal::amounts::WAITING,
     summaries::SUMMARIES,
 ];
+/// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[
     Anchor {
         scope: "vaults.Vaults",

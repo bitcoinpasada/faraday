@@ -1,7 +1,7 @@
 # Layout at every window size
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: the three looks of the panes (F341: Centred, Full height, Fill the window; §5, §6, §14).
 
 Faraday lays its screens out by Material 3's layout and navigation
 rules at every size, from the Pi's 2.8-inch panel to a full monitor.
@@ -20,7 +20,7 @@ layout down as a smaller window would.
 
 | Class | Width | Typical screen |
 |---|---|---|
-| Compact | under 600 dp | the Pi panel (268 × 358), a narrow window, a 7-inch panel in portrait (565 × 964 at its 170 dpi) |
+| Compact | under 600 dp | the Pi panel (359 × 479), a narrow window, a 7-inch panel in portrait (565 × 964 at its 170 dpi) |
 | Medium | 600 to 839 dp | a half-screen window |
 | Expanded | 840 to 1199 dp | a 7-inch panel in landscape (964 × 565), a 10-inch panel in portrait (853 × 1365 at its 150 dpi), a small laptop window |
 | Large | 1200 to 1599 dp | the desktop app's default window (1280 × 800), a 10-inch panel in landscape |
@@ -222,7 +222,22 @@ all take the room.
 On the wide layout Tools and Check take the whole room beside the navigation
 (`Area::Work`) and place their own column or pair (`docs/WORKSPACE.md` §4):
 stacked under Home's card at its width and place where the tile fits above a
-`MARGIN_WIDE` margin, else the flow's pair.
+`MARGIN_WIDE` margin, else the flow's pair; in the Fill the window look they
+never stack (F341).
+
+**The looks** (F341). From the Large class (1200 dp) Settings › Appearance
+chooses how the panes stand; below it, on the Pi's panel and in the Starter's
+held frame, they stand as in Centred. **Centred** (the default): the pair
+centred in the room beside the navigation, its top under the top bar, both
+sides ending level at the height the taller side's content needs. **Full
+height**: Centred's widths and place, every pane running from the top bar to
+`MARGIN_WIDE` above the window's foot, longer content scrolling inside it.
+**Fill the window**: the session pane `LIST_PANE` wide at the left, the page's
+or flow's pane taking the rest of the room, both the window's height as in
+Full height; the set at most 1680 dp wide (the room `MENU_TILE_WIDE_MAX` is
+worked out from) and centred in a wider room; nothing scaled to fill (§2). In
+every look content starts at a pane's top, and a list with nothing in it is
+centred in its pane. `docs/HUB-LAYOUT.md` §3 holds the detail.
 
 
 Wallets on the wide layout is a pair, never stacked: the session pane in
@@ -240,7 +255,7 @@ Material's canonical layouts, by what a screen shows:
 | Settings | compact: the list of its sections, each opening as its own page; medium: every section on one page, one column | every section on one page, as tonal group cards in one tile, two columns where they fit (§17) |
 | Home | §4 | §4 |
 | A form, a sheet's page | one column, at most `COLUMN_MAX` (720 dp), centred in the space beside the navigation | the same; on extra-large, Guide in the supporting pane (§6) |
-| A flow's step (every step flow; `docs/FLOW-CONTAINER.md`) | one card at one fixed place, the column's first heading; the page scrolls when the card is taller; Your choices is a sheet (§6) | the same card in the column, Your choices in a pane at its right, the two centred as one unit, and Guide's pane at the window's right when they fit (§6) |
+| A flow's step (every step flow; `docs/FLOW-CONTAINER.md`) | one card at one fixed place, the column's first heading; the page scrolls when the card is taller; Your choices is a sheet (§6) | the same card in the column, Your choices in a pane at its right, the two centred as one unit (in Fill the window, the pane at the left and the card taking the rest, F341), and Guide's pane at the window's right when they fit (§6) |
 | The backup board, the structure chart, Explore | the whole space beside the navigation | the same |
 | A sheet | the window's width less a margin (compact), centred at most `SHEET_MAX` (560 dp) wide otherwise | the same |
 
@@ -260,7 +275,8 @@ sheet it is today.
 A supporting pane holds its place (owner, 2026-10-24): it does not
 scroll with the page, which scrolls beside it, and a pane taller than
 the window scrolls within itself. Its top is the page content's first
-line under the top app bar (`SUPPORT_PANE_TOP`), against the right edge with the 24 dp margin
+line under the top app bar (`SUPPORT_PANE_TOP`), its foot `MARGIN_WIDE` above the window's in
+every look of the panes (F341), against the right edge with the 24 dp margin
 (`MARGIN_WIDE`) and the 24 dp spacer from the page (`SPACER`). On a
 window too narrow for the page beside it, what the person acts on in
 it sits in a strip pinned at the window's foot that opens to the whole
@@ -277,13 +293,16 @@ Files', Wallets', Vaults', and Check an address's, Explore's and
 Lightning's where they stand as one) is placed in the whole room and
 moves left only as far as the pane needs; Tools' and Check's wide tile
 takes its narrower form where it does not fit beside the pane. A stacked
-or one-column page is laid out in the room left of the pane. Home's
+or one-column page is laid out in the room left of the pane. That is so in
+the Centred and Full height looks; in Fill the window (F341) Guide's pane is
+the third pane at the right of the set, inside it: the set's 1680 dp grows by the guide's width and the gap, stays centred, and where the room cannot hold that the page's pane narrows, the session pane keeping its width (F341 point 5). Home's
 search results and a row's details keep the place they have with the
 guide shut and move left only as far as the pane needs, as a pair does.
 Beside every page, a pair and a page of one column alike, the pane is
 the window's full height within the usual margins: it runs from
 `SUPPORT_PANE_TOP` to `MARGIN_WIDE` above the window's foot, however
-tall the page is. The top bar's search and Home's pills stand where they do with the guide shut, placed from the bar's whole room (the pane stands under the bar), at every width; nothing else opens it, on any screen or size (owner,
+tall the page is, in every look; opening or closing it changes no pane's
+height (F341). The top bar's search and Home's pills stand where they do with the guide shut, placed from the bar's whole room (the pane stands under the bar), at every width; nothing else opens it, on any screen or size (owner,
 2026-10-29). The pane
 is a card in the surface-container role, Material's large shape. Its
 header row, as Material's side sheet has, holds, at its end, the close
@@ -315,7 +334,8 @@ the right of the card, `side_panel_w` wide, scrolling within itself and
 holding its place as the page scrolls; on every one-column layout a sheet
 the top app bar's Your choices button opens (`docs/DESIGN.md` §4.1). On
 the wide layout the card and Your choices stand as one unit, centred in the
-room beside the navigation, and Guide's pane stands at the window's right
+room beside the navigation (Centred and Full height; Fill the window places
+it as §5 says, F341), and Guide's pane stands at the window's right
 beside the unit, which moves left only as far as it needs, when the room
 holds both (the unit's narrowest, 560 dp for the card and 240 for Your
 choices, and the pane: 1536 dp of window); below that Guide is the sheet.
@@ -333,7 +353,10 @@ compositor's scale, the stick on a screen of 11 inches or less at the
 density its EDID gives (the pixels over the inches of its diagonal,
 `docs/ORIENTATION.md` §2.1) and on any other screen at the kernel
 command line's `faraday.dpi` (160, doubled from 2,800 pixels wide,
-F101), the Pi panel at its 286 dpi. The wide layout's fit of 1280 × 800 to the
+F101), the Pi panel at its 286 dpi. A display whose shorter side is
+under 360 dp at its own density is laid out at the whole dpi that makes
+that side 360 dp or just under, Material's narrowest phone (F342): the
+Pi panel at 214 dpi, 359 × 479 dp. The wide layout's fit of 1280 × 800 to the
 window, and F78's floor, go: a scale-2 laptop shows a large layout at
 the compositor's scale, and a half-screen window on it a medium one,
 each at the text size the person's system asks for.
@@ -344,7 +367,7 @@ each at the text size the person's system asks for.
   sits at the start of its column. Only on compact may a card's or a
   sheet's buttons take its width, one under another where they do not
   fit side by side.
-- **Nothing is cut off at the sides**, down to the Pi's panel (268 dp
+- **Nothing is cut off at the sides**, down to the Pi's panel (359 dp
   wide): a line and the button beside it put the button under the
   line where the two do not fit; a button whose label names more than
   the column holds (Sign with three fingerprints) has that label as a
@@ -509,7 +532,7 @@ thing.
 
 ## 11. Tests
 
-User-facing, each at the sizes that show it: a 268 × 358 panel shows
+User-facing, each at the sizes that show it: a 359 × 479 panel (the Pi's, F342) shows
 Home's menu and no bar; a 400 × 800 window shows the bar's five
 destinations and each opens its screen; 760 × 1000 and 960 × 580 show
 the rail with Settings; 1280 × 800 and 1920 × 1080 show
@@ -568,7 +591,7 @@ a full-width step, which has no pane, it ends `MARGIN_WIDE` before the
 area's edge. The card's own rules no longer run the work width (F296).
 
 A page of reading content only is centred in the room beside the
-navigation (left of a supporting pane where one stands), whenever the room is wider than its area, whatever the window; in a held app (the Starter's, `docs/STARTER.md` §3.1d) the room is the whole frame, as it has no navigation. New key is such a page until it holds Make codex32 shares, whose
+navigation (left of a supporting pane where one stands), whenever the room is wider than its area, whatever the window; in the Fill the window look (F341, §5) reading content keeps `COLUMN_MAX` and is centred in its pane, and wide content takes the pane's width; in a held app (the Starter's, `docs/STARTER.md` §3.1d) the room is the whole frame, as it has no navigation. New key is such a page until it holds Make codex32 shares, whose
 sheets and input panel are wide content and take the work width. The quick paper backup after Make a new wallet is one too: its column and its side panel centred as a pair, where the board's page starts at the navigation. A page that
 holds wide content starts at the navigation's edge plus its margin: its
 reading parts keep their width at the start, and its wide parts run on

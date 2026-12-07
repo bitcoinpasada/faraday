@@ -10,7 +10,9 @@ use crate::problem::Problem;
 
 /// The vault to unlock, as the vault area hands it over: the list's Open, or a vault just made.
 pub struct Open {
+    /// The vault's file in Files.
     pub file: FileId,
+    /// The file's name.
     pub name: Text,
     /// The vault was just made: it is unlocked once with its passphrase (F301).
     pub made: bool,
@@ -21,12 +23,16 @@ pub struct Open {
 /// A vault the boot import brought into Files, to unlock with the passphrase typed on the
 /// import's page: the wiping text moves in whole, so it is held once and never copied.
 pub struct Import {
+    /// The vault to open.
     pub open: Open,
+    /// The passphrase typed.
     pub passphrase: faraday_kernel::feature::UnlockText,
 }
 
+/// The messages of the unlock page.
 #[derive(Message)]
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
     /// A key typed on the passphrase.
     #[withheld]
@@ -66,8 +72,11 @@ impl From<Press> for Msg {
 
 /// A vault opened, for the vault area to keep.
 pub struct Opened {
+    /// The stretched key.
     pub stretched: Stretched,
+    /// The vault's file.
     pub file: FileId,
+    /// The file's name.
     pub name: Text,
     /// The key file chosen, which leaves Files once the vault has opened with it.
     pub key_file: Option<FileId>,

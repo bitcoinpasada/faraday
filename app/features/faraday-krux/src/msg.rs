@@ -23,14 +23,18 @@ pub enum Own {
     /// Withheld: the bytes are a code, and a lock must not find them in a log.
     #[withheld]
     Taken {
+        /// The ticket of the ask that this answers.
         ticket: Ticket,
+        /// The file's bytes, or the refusal.
         got: Result<Bytes, faraday_keys::Refusal>,
     },
     /// The session's answer to an open, with the ticket of the ask that made it. Withheld: the
     /// contents are a secret.
     #[withheld]
     Opened {
+        /// The ticket of the ask that this answers.
         ticket: Ticket,
+        /// What the code opened as, or why not.
         got: Result<KefOpened, OpenFailed>,
     },
     /// The session's answer to the stop of an open: nothing to take from it.
@@ -39,14 +43,18 @@ pub enum Own {
     /// Withheld: the bytes are the code's salt-to-be.
     #[withheld]
     Drawn {
+        /// The ticket of the ask that this answers.
         ticket: Ticket,
+        /// The random bytes, or the adapter's refusal.
         got: Result<Bytes, NoRandomness>,
     },
     /// The session's answer to a seal, with the ticket of the ask that made it. Withheld: a lock
     /// must not find a sealed code in a log.
     #[withheld]
     Sealed {
+        /// The ticket of the ask that this answers.
         ticket: Ticket,
+        /// The sealed code, or why not.
         got: Result<Vec<u8>, SealFailure>,
     },
     /// A scanned code's text, answered to the scan this flow asked for.
@@ -56,7 +64,12 @@ pub enum Own {
     Cleared(Gate),
     /// The session's answer to the short timed run, with the ticket of the ask that made it: the
     /// milliseconds it took, none for a run that was stopped or not started.
-    Timed { ticket: Ticket, got: Option<u64> },
+    Timed {
+        /// The ticket of the ask that this answers.
+        ticket: Ticket,
+        /// The milliseconds the run took, none if stopped or not started.
+        got: Option<u64>,
+    },
 }
 
 /// What the flow tells its parent.

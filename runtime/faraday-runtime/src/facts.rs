@@ -2,8 +2,8 @@
 
 use faraday_kernel::shared::HeldFiles;
 use faraday_kernel::{
-    AtLock, Clock, Downloads, Facts, FactsChanged, Holds, Memo, Mode, NoteUp, Running, SelfTest,
-    Show, Started, Sticks, SystemFacts, View, session, shared, vaults,
+    AtLock, Clock, Downloads, Facts, FactsChanged, Holds, Memo, Mode, Note, NoteUp, Running,
+    SelfTest, Show, Started, Sticks, SystemFacts, View, session, shared, vaults,
 };
 use faraday_port as port;
 use faraday_port::event::{
@@ -83,6 +83,7 @@ impl Kept {
                 clean: true,
                 holds: Holds::NONE,
                 held_files: HeldFiles::none(),
+                lost_by_move: faraday_kernel::Losses::NONE,
                 system: SystemFacts {
                     computer: None,
                     disks: Vec::new(),
@@ -158,14 +159,18 @@ pub(crate) fn as_was(settings: &shared::Settings) -> shared::Settings {
     }
 }
 
-/// `Show` for a frame, with the memo and the note up (§4.1): the wording is the runtime's and
-/// goes to `present` alone.
-pub(crate) fn show_of<'a>(memo: &'a Memo, note: Option<NoteUp<'a>>) -> Show<'a> {
+/// `Show` for a frame, with the memo, the note up and the refusal kept (§4.1): the wording is
+/// the runtime's and goes to `present` alone.
+pub(crate) fn show_of<'a>(
+    memo: &'a Memo,
+    note: Option<NoteUp<'a>>,
+    refused: Option<(&'a Note, u8, faraday_port::values::Anchor)>,
+) -> Show<'a> {
     #[expect(
         clippy::disallowed_methods,
         reason = "the runtime builds `Show` for each frame (04 §3)"
     )]
-    Show::new(&faraday_strings::EN, memo, note)
+    Show::new(&faraday_strings::EN, memo, note, refused)
 }
 
 impl<R: Root> Runtime<R> {
@@ -239,7 +244,8 @@ impl<R: Root> Runtime<R> {
     }
 
     /// `Event::Time`: the clock set; `Notice::Facts` with `time` once each wall second; a frame
-    /// is wanted when a note is due or the last frame said `Pace::Moving` (§2.2, §2.5).
+    /// is wanted when a note is due, when the caret the last frame drew changes its half of the
+    /// blink, or when the last frame said `Pace::Moving` (§2.2, §2.5).
     pub(crate) fn timed(&mut self, time: port::event::Time) {
         self.clock.now_ms = time.now_ms;
         self.clock.unix_secs = time.unix_secs;
@@ -248,7 +254,7 @@ impl<R: Root> Runtime<R> {
             self.notify(Pending::Facts(FactsChanged::Time));
         }
         self.advance_motion(time.now_ms);
-        if self.notes.tick(time.now_ms) {
+        if self.notes.tick(time.now_ms) || self.frame.caret_turned(time.now_ms) {
             self.frame.want();
         } else if self.frame.pace() == Pace::Moving && !self.frame.wanted {
             // Motion the store advanced asked for the frame already, and as its own.
@@ -293,6 +299,17 @@ impl<R: Root> Runtime<R> {
         tops.vaults.iter().for_each(|t| t.held_files(held));
         tops.app.iter().for_each(|t| t.held_files(held));
         tops.outside.iter().for_each(|t| t.held_files(held));
+        // What a move would lose that a plain lock carries, collected afresh beside `holds`.
+        self.facts.facts.lost_by_move = [
+            tops.settings.as_ref().map(AtLock::lost_by_move),
+            tops.session.as_ref().map(AtLock::lost_by_move),
+            tops.vaults.as_ref().map(AtLock::lost_by_move),
+            tops.app.as_ref().map(AtLock::lost_by_move),
+            tops.outside.as_ref().map(AtLock::lost_by_move),
+        ]
+        .into_iter()
+        .flatten()
+        .fold(faraday_kernel::Losses::NONE, |a, l| a.merge(l));
         let busy = holds.iter().flatten().any(|h| h.kept || h.typed);
         if busy {
             self.facts.tainted = true;

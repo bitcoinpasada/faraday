@@ -104,7 +104,7 @@ fn load_ticked_sends_the_wallets_and_their_keys_to_the_session() {
     assert!(keys > 0);
 }
 
-/// Invariant: On Mainnet, where a public sample is never kept, the Samples sheet does not open and Load ticked sends nothing: the press is answered by the one note.
+/// Invariant: On Mainnet, where a public sample is never kept, the Samples sheet does not open and Load ticked sends nothing: the press is answered by its one refusal.
 /// Regression: A Mainnet session loads a published sample, whose coins anyone can take.
 /// Owner: app
 #[test]
@@ -115,7 +115,7 @@ fn a_sample_is_refused_on_mainnet() {
     let mut state = State::new();
     let opened = press(&mut state, &view, Press::Menu(Menu::Samples));
     assert_eq!(state.menu(), None);
-    assert_eq!(opened.notes.len(), 1);
+    assert_eq!(opened.refused.len(), 1);
     let loaded = press(&mut state, &view, Press::Load);
     assert!(loaded.jobs.is_empty() && loaded.changes.is_empty());
     assert_eq!(
@@ -209,4 +209,35 @@ fn the_strips_scroll_moves_to_the_offset_pressed() {
     assert_eq!(state.scroll(), 120);
     let shown = view.showing(|v, show| Strip::present(&state, v, show).bar.scroll);
     assert_eq!(shown, 120);
+}
+
+/// Invariant: A sample master seed is a key of the registry's hex seed form: it is named by that form's name and goes to the session as the seed the form's reader makes of its hex, so each of the 3 of 5's keys loads as its 64 bytes 01…01 to 05…05.
+/// Regression: Samples keep a master seed of their own beside the registry, so its key is named apart from the form Add a key types, or reads its hex another way and loads another key or none.
+/// Owner: app
+#[test]
+fn a_sample_master_seed_is_the_hex_seed_form() {
+    use faraday_forms::Form;
+    use faraday_kernel::session::KeyInput;
+    use faraday_samples::types::SampleForm;
+
+    let seeds: Vec<_> = faraday_samples::SAMPLES
+        .keys
+        .iter()
+        .filter(|k| k.form == SampleForm::Form(Form::HexSeed))
+        .collect();
+    assert_eq!(seeds.len(), 5);
+    let s = &faraday_strings::EN;
+    for (n, k) in (1u8..).zip(&seeds) {
+        assert!(
+            crate::labels::key_kind(s, k)
+                .as_str()
+                .starts_with(Form::HexSeed.name()),
+            "{}",
+            k.name
+        );
+        let Some(KeyInput::Seed(seed)) = crate::rows::key_input(k) else {
+            panic!("{} loads as a seed", k.name);
+        };
+        assert_eq!(seed.expose().as_slice(), [n; 64].as_slice());
+    }
 }

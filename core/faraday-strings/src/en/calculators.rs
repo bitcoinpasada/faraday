@@ -12,6 +12,10 @@ macro_rules! words_calculators {
     calculators_not_added: "Not added to Wallets",
     /// Note when Take to Wallets holds a wallet of several keys, which Wallets confirms.
     calculators_confirm_in_wallets: "A wallet of several keys is confirmed in Wallets, not from here",
+    /// Your choices: the Input's text was typed or pasted.
+    calculators_typed: "Typed",
+    /// Your choices: the Input's text is a scan's.
+    calculators_scanned: "Scanned",
         }
     };
 }

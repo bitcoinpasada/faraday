@@ -153,7 +153,7 @@ HDMI.
 | Screen | Panel | Pixels | dpi | Layout | Found by | Display overlay |
 |---|---|---|---|---|---|---|
 | An HDMI screen | any HDMI monitor with a USB keyboard and mouse, or Waveshare 10.1inch HDMI LCD (B) with its USB touch | the screen's mode, from its EDID | the EDID's on a screen of 11 inches or less; `faraday.dpi=160` otherwise | by its width | its connector reads `connected` | none beyond `vc4-kms-v3d` in `config.txt` |
-| 2.8-inch | Waveshare 2.8inch DPI LCD, Goodix GT911 | 480 × 640, portrait | 286 | 268 × 358 dp: compact and short | its GT911 on the bit-banged I²C its touch overlay declares | the firmware's `vc4-kms-dpi-generic` with the panel's timings and pins |
+| 2.8-inch | Waveshare 2.8inch DPI LCD, Goodix GT911 | 480 × 640, portrait | 286 | 359 × 479 dp (F342): compact and short | its GT911 on the bit-banged I²C its touch overlay declares | the firmware's `vc4-kms-dpi-generic` with the panel's timings and pins |
 
 - **What the probes expect** is fixed for each screen in its directory
   (§3.3): the controller's name, its bus and address. Only an exact

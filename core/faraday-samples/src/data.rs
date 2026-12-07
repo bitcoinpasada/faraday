@@ -477,7 +477,7 @@ pub(crate) static KEYS: &[SampleKey] = &[
         name: "sample_three_of_five",
         word: "",
         count: 0,
-        form: SampleForm::Seed,
+        form: SampleForm::Form(Form::HexSeed),
         size: SampleSize::Bytes(64),
         listed: false,
         parts: &[
@@ -492,7 +492,7 @@ pub(crate) static KEYS: &[SampleKey] = &[
         name: "sample_three_of_five",
         word: "",
         count: 0,
-        form: SampleForm::Seed,
+        form: SampleForm::Form(Form::HexSeed),
         size: SampleSize::Bytes(64),
         listed: false,
         parts: &[
@@ -507,7 +507,7 @@ pub(crate) static KEYS: &[SampleKey] = &[
         name: "sample_three_of_five",
         word: "",
         count: 0,
-        form: SampleForm::Seed,
+        form: SampleForm::Form(Form::HexSeed),
         size: SampleSize::Bytes(64),
         listed: false,
         parts: &[
@@ -522,7 +522,7 @@ pub(crate) static KEYS: &[SampleKey] = &[
         name: "sample_three_of_five",
         word: "",
         count: 0,
-        form: SampleForm::Seed,
+        form: SampleForm::Form(Form::HexSeed),
         size: SampleSize::Bytes(64),
         listed: false,
         parts: &[
@@ -537,7 +537,7 @@ pub(crate) static KEYS: &[SampleKey] = &[
         name: "sample_three_of_five",
         word: "",
         count: 0,
-        form: SampleForm::Seed,
+        form: SampleForm::Form(Form::HexSeed),
         size: SampleSize::Bytes(64),
         listed: false,
         parts: &[

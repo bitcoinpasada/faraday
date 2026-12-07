@@ -139,6 +139,7 @@ pub struct Leak {
 }
 
 impl Leak {
+    /// Makes an empty scan.
     #[must_use]
     pub const fn new() -> Leak {
         Leak { _private: () }

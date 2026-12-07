@@ -518,7 +518,7 @@ fn a_vault_refusal_of_the_secret_is_kept_with_its_reason() {
         PutRefusal::NoRoom,
         PutRefusal::Holds,
         PutRefusal::Unwritable,
-        PutRefusal::Short(1 << 20),
+        PutRefusal::Short(300),
     ] {
         let mut state = State::new();
         let _ = seen(update(&mut state, Msg::Offer(secret()), &cx));

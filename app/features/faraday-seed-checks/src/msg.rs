@@ -27,6 +27,7 @@ pub enum Field {
 /// answered.
 #[derive(Message)]
 pub enum Own {
+    /// A press on one of the card's controls.
     Press(Press),
     /// A key typed in one of the page's fields: a word, a passphrase or the path. A secret, so
     /// withheld.
@@ -35,26 +36,34 @@ pub enum Own {
     /// Open the flow: My seed makes my wallet, or its Check a multisig setup form; `on_keys` when
     /// the words are typed on an on-screen keyboard.
     Begin {
+        /// Whether the flow opens on the multisig setup form.
         for_check: bool,
+        /// Whether the words are typed on an on-screen keyboard.
         on_keys: bool,
     },
     /// Open the flow on the words of a Files file (`None` when the file holds no BIP-39 seed).
     #[withheld]
     OpenFile {
+        /// The words of the file, if it holds a seed.
         words: Option<SecretText>,
+        /// Whether the words are typed on an on-screen keyboard.
         on_keys: bool,
     },
     /// A SeedQR's words, scanned, with the passphrase of the sheet that asked.
     #[withheld]
     Scanned {
+        /// The words scanned.
         words: SecretText,
+        /// The passphrase of the sheet that asked.
         passphrase: SecretText,
     },
     /// The session's answer to Keep this key, with the ticket of the change that asked. It holds
     /// the check where the key was not kept, so it is withheld.
     #[withheld]
     Kept {
+        /// The ticket of the change that asked.
         ticket: Ticket,
+        /// The key kept, or why it was not.
         done: Result<KeyId, NotKept>,
     },
 }
@@ -89,12 +98,9 @@ impl From<Ending> for Out {
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// The ways in to the key: the word grid. The other forms are not built.
+    /// The ways in to the key: the words, which open the word grid, and the scan of a SeedQR. The
+    /// other forms are not built.
     Ways(ways::Press),
-    /// Type the words.
-    Type,
-    /// Scan a SeedQR.
-    Scan,
     /// A word the keyed grid offers, by its place in the strip.
     Candidate(u8),
     /// The words typed are taken.

@@ -1,13 +1,15 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_forms::Form;
 use faraday_kernel::{Line, Public, Refused, Show, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_keys::xprv::XprvFacts;
+use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{ButtonModel, Offered, Shown, Style};
 use faraday_present::{Present, offer, pass_model};
 use faraday_strings::Strings;
 use faraday_text::Text;
+use faraday_ways_in::Way;
 
-use crate::state::Problem;
+use crate::state::{Problem, XprvRead};
 use crate::{AddKey, Model, Msg, Press, Refusal, State};
 
 /// What a key added says.
@@ -146,6 +148,41 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
     }
 }
 
+/// What a typed extended private key says of itself before it loads (`docs/KEY-FORMS.md` §6.1):
+/// its depth, parent fingerprint and child number, and the fingerprint of a master key, or the
+/// line that it is not one.
+fn xprv_facts<'s>(f: &XprvFacts, s: &'static Strings) -> Vec<Block<'s, Press>> {
+    let fact = |label: &'static str, value: Text| Block::Fact {
+        label: Shown::plain(label),
+        value: Shown::made(value),
+        mono: true,
+    };
+    let child = if f.hardened {
+        Text::formatted(format_args!("{}'", f.index))
+    } else {
+        Text::formatted(format_args!("{}", f.index))
+    };
+    let mut blocks = vec![
+        fact(
+            s.forms_xprv_depth,
+            Text::formatted(format_args!("{}", f.depth)),
+        ),
+        fact(
+            s.forms_xprv_parent,
+            Text::formatted(format_args!("{}", f.parent)),
+        ),
+        fact(s.forms_xprv_child, child),
+    ];
+    blocks.push(match f.fingerprint {
+        Some(fp) => fact(
+            s.forms_xprv_fingerprint,
+            Text::formatted(format_args!("{fp}")),
+        ),
+        None => Block::Refused(Shown::plain(s.forms_xprv_below_master)),
+    });
+    blocks
+}
+
 fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
     offer::<Press, AddKey>(state, &Msg::Press(press.clone()), press, view)
 }
@@ -174,42 +211,16 @@ impl Present for AddKey {
         let s = show.strings();
         let mut blocks = Vec::new();
         blocks.push(Block::Heading(Shown::plain(s.entry_add_a_key)));
-        // The ways in: the forms the opener shows first, then Other forms.
-        let opening = state.begun.opening;
-        let ways: Vec<ButtonModel<'s, Press>> = opening
-            .opener()
-            .up_front_forms()
-            .chain(
-                opening
-                    .opener()
-                    .other_forms()
-                    .into_iter()
-                    .filter(|_| state.ways.other_forms()),
-            )
-            // The Krux code form is not built: no way is drawn that cannot be finished.
-            .filter(|f| *f != Form::Krux)
-            .map(|f| {
-                button(
-                    state,
-                    view,
-                    f.name(),
-                    Style::Tonal,
-                    Press::Ways(faraday_ways_in::Press::Form(f.code())),
-                    f == state.form(),
-                )
-            })
-            .collect();
-        blocks.push(Block::Buttons(ways));
-        if !state.ways.other_forms() {
-            blocks.push(Block::Buttons(vec![button(
-                state,
-                view,
-                s.entry_other_forms,
-                Style::Text,
-                Press::Ways(faraday_ways_in::Press::OtherForms),
-                false,
-            )]));
-        }
+        // The ways in: the forms the opener shows first, then Other forms. The Krux code form and
+        // the scan of a SeedQR are not built: no way is drawn that cannot be finished.
+        blocks.push(Block::Part(Organism::WaysIn(faraday_present::ways_model(
+            &faraday_present::Ways::of(
+                &faraday_ways_in::Read::of(&state.ways),
+                state.begun.opening,
+                Press::Ways,
+                |w| !matches!(w, Way::Scan | Way::Form(Form::Krux)),
+            ),
+        ))));
         let form = state.form();
         let count = state.parts.count(form);
         if count > 0 {
@@ -257,21 +268,26 @@ impl Present for AddKey {
                 ),
             ]));
         }
+        if form == Form::Xprv
+            && let Some(XprvRead(f)) = &state.xprv
+        {
+            blocks.extend(xprv_facts(f, s));
+        }
         if let Some(p) = &state.problem {
-            blocks.push(Block::Heading(Shown::made(problem_text(p, s))));
+            blocks.push(Block::Refused(Shown::made(problem_text(p, s))));
         }
         if matches!(form, Form::Words | Form::Slip39 | Form::Xor) {
             let which = faraday_pass_field::Which::First;
             let typing = view.facts.may_load_keys();
             blocks.push(Block::Pass(pass_model(
-                state.pass.read(which, typing, view.mode.practice),
+                state.pass.read(which, typing, view),
                 Press::Pass,
             )));
             if state.pair() {
                 blocks.push(Block::Pass(pass_model(
                     state
                         .pass
-                        .read(faraday_pass_field::Which::Again, typing, view.mode.practice),
+                        .read(faraday_pass_field::Which::Again, typing, view),
                     Press::Pass,
                 )));
             }

@@ -2,11 +2,12 @@ use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_keys::session::{Part, Reveal};
 use faraday_keys::vault::{OpenVaults, RecordView, VaultId};
 use faraday_organisms::content::{Block, Content};
+use faraday_organisms::nav::BackLink;
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, QrModel,
     RowModel, Shown, Style,
 };
-use faraday_present::{Present, offer, pass_model};
+use faraday_present::{Present, offer, pass_model, way_back as way_back_to};
 use faraday_strings::Strings;
 use faraday_text::Text;
 use faraday_vault::records::{field, kind};
@@ -82,6 +83,42 @@ fn row<'s>(
     }
 }
 
+/// The page's way back in the top app bar (DESIGN §4.1): an item's lands on its vault, named
+/// after it, and the vault's on the list of vaults. A form has none: its Cancel leaves it.
+pub fn way_back<'s>(
+    state: &State,
+    view: &View<'s>,
+    show: &Show<'_>,
+) -> Option<BackLink<'s, Press>> {
+    let to_vaults = || {
+        way_back_to(
+            Shown::plain(show.strings().compact_vaults),
+            Press::Back,
+            show,
+        )
+    };
+    let Some(id) = state.shown() else {
+        return Some(to_vaults());
+    };
+    if state.forms.form.as_ref().is_some_and(|f| f.vault == id) {
+        return None;
+    }
+    Some(match state.place.item {
+        Some(_) => way_back_to(
+            Shown::made(vault_name(state, view, id)),
+            Press::ItemBack,
+            show,
+        ),
+        None => to_vaults(),
+    })
+}
+
+/// The name of the vault shown, for a way back that lands on it: the codes screen's and a GPG
+/// key's.
+pub fn shown_vault_name(state: &State, view: &View<'_>) -> Option<Text> {
+    state.shown().map(|id| vault_name(state, view, id))
+}
+
 impl Present for VaultContents {
     type Model<'s> = Model<'s>;
 
@@ -90,14 +127,7 @@ impl Present for VaultContents {
         let mut blocks = Vec::new();
         let Some(id) = state.shown() else {
             blocks.push(Block::Heading(Shown::plain(s.vault_no_vault_is_open)));
-            blocks.push(Block::Buttons(vec![button(
-                state,
-                view,
-                s.vault_back,
-                Style::Text,
-                Press::Back,
-            )]));
-            return Model(Content(blocks));
+            return Model(Content(blocks), None);
         };
         let p = &state.place;
         if p.each.len() > 1 {
@@ -121,21 +151,18 @@ impl Present for VaultContents {
         blocks.push(Block::Heading(Shown::made(vault_name(state, view, id))));
         if let Some(form) = state.forms.form.as_ref().filter(|f| f.vault == id) {
             form_page::page(state, view, form, s, &mut blocks);
-            return Model(Content(blocks));
+            return Model(Content(blocks), None);
         }
         head(state, view, id, s, &mut blocks);
         match p.item {
             Some(i) => item(state, view, id, i, s, &mut blocks),
             None => list(state, view, id, s, &mut blocks),
         }
-        blocks.push(Block::Buttons(vec![button(
-            state,
-            view,
-            s.vault_back,
-            Style::Text,
-            Press::Back,
-        )]));
-        Model(Content(blocks))
+        // The list's search is open while typing goes to it or it holds words.
+        let open = p.item.is_none()
+            && kinds::searchable(p.category)
+            && (p.typing || !p.query.as_str().is_empty());
+        Model(Content(blocks), open.then_some(Press::SearchAway))
     }
 }
 
@@ -559,13 +586,6 @@ fn item<'s>(
 ) {
     let store = view.vaults.open();
     let Some(r) = store.records(id).get(i) else {
-        blocks.push(Block::Buttons(vec![button(
-            state,
-            view,
-            s.vault_back,
-            Style::Text,
-            Press::ItemBack,
-        )]));
         return;
     };
     // A note's first line heads its page as it heads its row, but not while something is put
@@ -648,13 +668,6 @@ fn item<'s>(
     }
     // The KeePass export's prompt takes the place of the entry's actions.
     if r.kind() == kind::ENTRY && export_prompt(state, view, (id, i), s, blocks) {
-        blocks.push(Block::Buttons(vec![button(
-            state,
-            view,
-            s.vault_back,
-            Style::Text,
-            Press::ItemBack,
-        )]));
         return;
     }
     match r.kind() {
@@ -686,13 +699,6 @@ fn item<'s>(
         store.read_only(id).is_none(),
         blocks,
     );
-    blocks.push(Block::Buttons(vec![button(
-        state,
-        view,
-        s.vault_back,
-        Style::Text,
-        Press::ItemBack,
-    )]));
 }
 
 /// The row before an entry's TOTP secret: the code, live, or Set the time while no clock is
@@ -903,7 +909,7 @@ fn key_actions<'s>(
             prompt.pass.read(
                 faraday_pass_field::Which::First,
                 crate::loading::takes_typing(view),
-                view.mode.practice,
+                view,
             ),
             Press::Pass,
         )));
@@ -923,7 +929,7 @@ fn key_actions<'s>(
                 state,
                 view,
                 s.pass_seeds_cancel,
-                Style::Text,
+                Style::Outlined,
                 Press::PassCancel,
             ),
         ]));
@@ -1031,7 +1037,7 @@ fn export_prompt<'s>(
             (Which::First, false) => s.vault_passphrase,
         })));
         blocks.push(Block::Pass(pass_model(
-            p.pass.read(*which, typing, view.mode.practice),
+            p.pass.read(*which, typing, view),
             Press::Pass,
         )));
     }
@@ -1071,7 +1077,7 @@ fn export_prompt<'s>(
                     } else {
                         s.vault_cancel
                     },
-                    Style::Text,
+                    Style::Outlined,
                     Press::ExportCancel,
                 ),
             ]));

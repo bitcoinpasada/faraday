@@ -1,12 +1,11 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
-use faraday_organisms::ways_in::{WayModel, WaysInModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Look, Offered, Shown, Style};
 use faraday_port::values::Anchor;
-use faraday_present::{Present, offer};
+use faraday_present::{Present, SessionPress, offer};
 use faraday_templates::menu_page::{Body as Sections, Face, Mark, MenuPageModel, Section};
-use faraday_templates::panes::{Left, Narrow, Panes, Tile};
+use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
 use crate::rows::{Backup, groups};
 use crate::state::Menu;
@@ -68,15 +67,17 @@ fn check<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
             usize::MAX,
             sections,
             Panes {
-                left: Left::Session,
+                left: Left::Session(Mode::Page),
                 tile: Tile::Fill,
-                // The stacked arm is not built.
-                stacks: false,
+                // Under This session's card where it fits, until a page has stood side by
+                // side since Home (the frame's `stand_apart`).
+                stacks: true,
                 narrow: Narrow::OneColumn,
                 tile_scroll: TILE_SCROLL,
             },
         )
-        .with_search(None),
+        .with_search(None)
+        .with_on_placed((SCROLL, |l| Press::Session(SessionPress::Placed(l)))),
     }
 }
 
@@ -91,17 +92,8 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
     }
 }
 
-/// One form of the backup menu as a way in.
-fn way<'s>(show: &Show<'s>, form: Backup) -> WayModel<'s, Press> {
-    WayModel {
-        label: Shown::plain(form.label(show.strings())),
-        look: Look::Secondary,
-        press: Press::Form(form),
-    }
-}
-
-/// The Check a backup menu: the forms `main` lists whose tool is wired, SeedQR and codex32
-/// first, the rest under Other forms, and Cancel.
+/// The Check a backup menu: the ways of Check's backup opener whose tool is wired, SeedQR and
+/// codex32 first, the rest under Other forms, and Cancel.
 fn backups<'s>(
     state: &State,
     view: &View<'_>,
@@ -109,22 +101,14 @@ fn backups<'s>(
     menu: Menu,
 ) -> DialogModel<'s, Press> {
     let s = show.strings();
-    let ways = WaysInModel {
-        first: Backup::UP_FRONT
-            .iter()
-            .filter(|f| f.tool().wired())
-            .map(|f| way(show, *f))
-            .collect(),
-        others: Backup::OTHER
-            .iter()
-            .filter(|f| f.tool().wired())
-            .map(|f| way(show, *f))
-            .collect(),
-        other_label: Shown::plain(s.entry_other_forms),
-        other_open: menu == Menu::Other,
-        sheet_only: false,
-        open_others: Press::Other,
-    };
+    let ways = faraday_present::ways_model(&faraday_present::Ways {
+        opening: faraday_ways_in::Opening::CheckBackup,
+        to: Press::Ways,
+        drawn: |w| Backup::of(w).is_some_and(|f| f.tool().wired()),
+        chosen: None,
+        open: menu == Menu::Other,
+        look: Look::Secondary,
+    });
     DialogModel {
         sheet: SheetModel {
             head: None,
@@ -140,6 +124,7 @@ fn backups<'s>(
                 icon: None,
             }]),
             beside: Some(Press::Cancel),
+            close: faraday_organisms::Close::Press(Press::Cancel),
             scroll: BACKUPS,
         },
         want: 0.0,

@@ -8,20 +8,35 @@ use faraday_text::Text;
 /// What a title says, without its words: the words are `present`'s.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Kind {
+    /// Print the blank templates.
     Templates,
+    /// Copy a seed by hand.
     Copy,
+    /// Make codex32 strings.
     Codex32,
+    /// Split a seed into Seed XOR parts.
     Parts,
+    /// Write a passphrase on paper.
     Passphrase,
+    /// The step of making a vault to hold the backup.
     Vault,
+    /// Write the seed files.
     SeedFiles,
+    /// Make a Krux code.
     KefCode,
+    /// Keep the shares.
     Shares,
+    /// Back up the wallet.
     Wallet,
+    /// Write the public files.
     PublicFiles,
+    /// The step of showing the wallet's descriptor to write down.
     ShowDescriptor,
+    /// Put the copies in envelopes.
     Envelopes,
+    /// Write the sticks.
     Sticks,
+    /// Write the sticks and cards.
     SticksCards,
 }
 

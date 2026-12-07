@@ -13,10 +13,15 @@ use crate::rules::{Code, DEPTH_MAX, is_note_text, unhex};
 /// What the read is doing.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Stage {
+    /// The code is asked for.
     Ask,
+    /// A job runs.
     Working,
+    /// The forms found are offered.
     Offer,
+    /// The read gave a note.
     Note,
+    /// The read gave bytes.
     Bytes,
 }
 
@@ -150,6 +155,7 @@ pub enum Go {
 }
 
 impl Read {
+    /// A read of this code, at this depth of codes inside codes.
     pub fn new(code: Code, depth: u8) -> Read {
         Read {
             code,
@@ -168,6 +174,7 @@ impl Read {
         }
     }
 
+    /// What the read is doing.
     pub fn stage(&self) -> Stage {
         self.stage
     }

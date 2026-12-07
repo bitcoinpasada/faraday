@@ -3,14 +3,27 @@
 //! `docs/QR.md`). What to show is the opener's: it holds the wallet, key or file, and hands it
 //! over as a `QrShow`; the refusals of what it may show stay with it.
 
-use faraday_kernel::Ctx;
+use faraday_kernel::session::WalletView;
+use faraday_kernel::{CodeOf, Ctx, View};
+use faraday_port::bytes::Bytes;
 use faraday_qr::send::{self, Error, Format, Made, PARTS, SPEEDS, Source};
+use faraday_strings::EN;
 use faraday_text::Text;
+
+/// The sheet's title: words its opener made, or what a public value's code holds, which the
+/// sheet words.
+pub enum Title {
+    /// The opener's own words.
+    Made(Text),
+    /// A public value a page offers as a code.
+    Of(CodeOf),
+}
 
 /// What to show: the opener's request.
 pub struct QrShow {
     /// What the code holds, as the title.
-    pub title: Text,
+    pub title: Title,
+    /// What the code or codes hold.
     pub source: Source,
     /// Whoever scans it can use it: a secret's view offers no format and is closed by a hide.
     pub secret: bool,
@@ -20,6 +33,29 @@ pub struct QrShow {
     pub whole: Option<Text>,
     /// One static code with no choice of format, speed or size.
     pub one_code: bool,
+}
+
+impl QrShow {
+    /// A public value a page offers as a code (`docs/QR.md` §7.1): one plain code of the text as
+    /// the page prints it, with no choice of format, and an address shown whole under it in groups
+    /// of four, to read against the code. A wallet's descriptor is shown whole under its code and
+    /// offers the formats a wallet reads it in (§1, Sending).
+    #[must_use]
+    pub fn public(of: CodeOf, text: Text) -> QrShow {
+        let (whole, one_code) = match of {
+            CodeOf::Address => (Some(faraday_organisms::grouped(text.as_str())), true),
+            CodeOf::Descriptor(_) => (Some(text.clone()), false),
+            CodeOf::PublicKey | CodeOf::ExtendedKey => (None, true),
+        };
+        QrShow {
+            title: Title::Of(of),
+            source: Source::Text(text),
+            secret: false,
+            caution: None,
+            whole,
+            one_code,
+        }
+    }
 }
 
 /// The view on show: its codes and the choices made. Wiped with its codes, source and text when
@@ -107,42 +143,52 @@ impl QrView {
             .collect()
     }
 
+    /// The format the codes are shown in.
     pub fn format_now(&self) -> Format {
         self.format
     }
 
+    /// The part shown, among the codes of a set.
     pub fn part_now(&self) -> usize {
         self.part
     }
 
+    /// The pace the codes change at, as a place in the list of paces.
     pub fn speed_now(&self) -> usize {
         self.speed
     }
 
+    /// Whether the content is shown as one code.
     pub fn one_code(&self) -> bool {
         self.show.one_code
     }
 
+    /// Whether whoever scans the code can use it.
     pub fn secret(&self) -> bool {
         self.show.secret
     }
 
-    pub fn title(&self) -> &Text {
+    /// The title shown over the code.
+    pub fn title(&self) -> &Title {
         &self.show.title
     }
 
+    /// The caution shown with the code, if any.
     pub fn caution(&self) -> Option<&Text> {
         self.show.caution.as_ref()
     }
 
+    /// The whole text the codes hold, if shown.
     pub fn whole(&self) -> Option<&Text> {
         self.show.whole.as_ref()
     }
 
+    /// What the codes were made of.
     pub fn made(&self) -> Made {
         self.made
     }
 
+    /// The number of codes made.
     pub fn count(&self) -> usize {
         self.frames.len()
     }
@@ -155,31 +201,78 @@ impl QrView {
         usize::try_from((now_ms.saturating_sub(self.since_ms) / each) % n).unwrap_or(0)
     }
 
+    /// The code at this place, if there is one.
     pub fn code(&self, i: usize) -> Option<&faraday_codec::qr::QrMatrix> {
         self.frames.get(i)
+    }
+
+    /// Whether the view's code is kept as a picture (`main`'s `offers_png`): one static code of
+    /// public content whose opener gives the picture's words; today the descriptor of a wallet
+    /// the session holds (not a silent payments wallet's, whose descriptor is its address). A
+    /// lookup.
+    pub fn offers_png(&self, view: &View<'_>) -> bool {
+        self.wallet(view).is_some()
+    }
+
+    /// The wallet whose descriptor the view's one public code is, where it offers a picture.
+    fn wallet<'v>(&self, view: &'v View<'_>) -> Option<&'v WalletView> {
+        if self.show.secret || self.frames.len() != 1 {
+            return None;
+        }
+        match self.show.title {
+            Title::Of(CodeOf::Descriptor(id)) => view
+                .session
+                .wallet(id)
+                .filter(|w| w.policy.silent().is_none()),
+            Title::Of(CodeOf::Address | CodeOf::PublicKey | CodeOf::ExtendedKey)
+            | Title::Made(_) => None,
+        }
+    }
+
+    /// Costs what `labelled_png` costs. The code on show as a labelled picture, its file's name
+    /// and bytes, where the view offers one ([`QrView::offers_png`]).
+    pub fn png(&self, cx: &Ctx<'_>) -> Option<(Text, Bytes)> {
+        let p = crate::words::descriptor_picture(self.wallet(&cx.view)?, &EN);
+        let code = self.frames.first()?;
+        let lines: Vec<&str> = p.lines.iter().map(Text::as_str).collect();
+        let bytes = faraday_organisms::labelled_png(cx.compute, code, &p.title, &lines);
+        Some((p.name, bytes))
     }
 }
 
 /// Why the sender made no codes, as a note holds it.
 #[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
 pub enum Fault {
+    /// The content is too large for BBQr.
     TooLargeForBbqr,
+    /// The code could not be made.
     Code,
+    /// The file envelope was refused.
     Envelope(Enveloped),
 }
 
 /// Why a Faraday file envelope was refused.
 #[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
 pub enum Enveloped {
+    /// The file is empty or too large.
     Size,
+    /// The kind is not one Faraday writes.
     Kind,
+    /// The name is not 1 to 128 letters, digits, dots, hyphens or underscores.
     Name,
+    /// The envelope is over BBQr's size limit.
     TooLarge,
+    /// It is not a Faraday file envelope.
     NotEnvelope,
+    /// The envelope has no name.
     NoName,
+    /// The envelope has no kind.
     NoKind,
+    /// The envelope has no data.
     NoData,
+    /// The envelope's data is not base64.
     NotBase64,
+    /// The envelope's size, hash or fields do not match its file.
     Mismatch,
 }
 

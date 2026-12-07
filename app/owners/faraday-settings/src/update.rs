@@ -122,6 +122,13 @@ impl Feature for Settings {
                 }
             }
             Msg::Given(id, change) => given(state, id, change),
+            Msg::Found(part) => {
+                state.set_found(Some(part));
+                if faraday_present::compact_window(&cx.view) {
+                    state.set_open(Some(part));
+                }
+                Effects::none()
+            }
         }
     }
 
@@ -134,6 +141,8 @@ impl Feature for Settings {
             // the Lock sheet is asking about waits for its answer.
             Notice::Left => {
                 state.show(settings::Page::Settings);
+                state.set_open(None);
+                state.set_found(None);
                 if !state.pending() {
                     state.ask_mode(None);
                 }
@@ -182,6 +191,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange) -> Effects<Msg, Out
 
 /// A press: the mode sheet's, a choice of Settings, or a step of Set the time.
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    state.set_found(None);
     match press {
         // The session answers a press on its pane's rows with nothing (04 §12.4).
         Press::Session(_) => Effects::none(),
@@ -214,6 +224,14 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             } else {
                 Effects::none()
             }
+        }
+        Press::OpenCard(part) => {
+            state.set_open(Some(part));
+            Effects::none()
+        }
+        Press::CloseCard => {
+            state.set_open(None);
+            Effects::none()
         }
         Press::OpenSetTime => {
             let date = state.today(&cx.view);
@@ -796,6 +814,25 @@ mod tests {
             let _ = route::<Settings>(&mut state, Msg::Press(Press::ZoneStep(15)), &view.ctx());
         }
         assert_eq!(state.settings().zone_min, Some(840));
+    }
+
+    /// Invariant: A card opened from the compact list stays open until it is closed or the page is left, so Settings opened again shows the list.
+    /// Regression: The open card kept after the page was left, so Settings opens on a card with the list out of sight.
+    /// Owner: app
+    #[test]
+    fn an_open_card_closes_by_its_close_or_when_the_page_is_left() {
+        let view = TestView::device();
+        let mut state = started();
+        assert!(state.open().is_none());
+        let open = Msg::Press(Press::OpenCard(crate::Part::Time));
+        let _ = route::<Settings>(&mut state, open, &view.ctx());
+        assert!(state.open() == Some(crate::Part::Time));
+        let _ = route::<Settings>(&mut state, Msg::Press(Press::CloseCard), &view.ctx());
+        assert!(state.open().is_none());
+        let open = Msg::Press(Press::OpenCard(crate::Part::About));
+        let _ = route::<Settings>(&mut state, open, &view.ctx());
+        let _ = Settings::notice(&mut state, &Notice::Left, &view.ctx());
+        assert!(state.open().is_none());
     }
 
     /// Invariant: The Mode card asks the Lock sheet at once for a mode that is offered and not in use; the one in use is refused.

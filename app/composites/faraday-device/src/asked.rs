@@ -6,11 +6,17 @@ use faraday_kernel::{AtLock, Gate, Public, ScanFor, Ticket, plain_at_lock};
 /// The areas that ask.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Area {
+    /// The keys area.
     Keys,
+    /// The wallets area.
     Wallets,
+    /// The signing area.
     Signing,
+    /// The checks area.
     Checks,
+    /// The tools area.
     Tools,
+    /// The files area.
     Files,
     /// The vault owner, which asked the camera for a paperkey's code, with its ticket: the code
     /// goes back to it with that ticket, and it takes it only for the ask it has out.
@@ -20,7 +26,9 @@ pub enum Area {
 /// What an area asks.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Ask {
+    /// Ask for the device check that gates a reveal.
     Reveal(Gate),
+    /// Ask the camera for a scan for this purpose.
     Scan(ScanFor),
 }
 

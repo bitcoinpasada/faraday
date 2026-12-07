@@ -256,7 +256,7 @@ fn lock_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
     if !matches!(view.facts.selftest, faraday_kernel::SelfTest::Passed) {
         return Some(Refusal::SelfTest);
     }
-    if view.facts.sticks.attached || !view.facts.sticks.listed.is_empty() {
+    if view.facts.stick_in() {
         return Some(Refusal::Stick);
     }
     None
@@ -294,7 +294,8 @@ fn ask_five(state: &mut State) -> Fx {
     )
 }
 
-/// Whether Reduce motion is on.
+/// Whether Reduce motion is on: Off chosen, or in force where none was.
 fn reduced(cx: &Ctx<'_>) -> bool {
-    matches!(cx.view.settings.appearance.motion, Some(MotionStyle::Off))
+    let external = cx.view.facts.display.external;
+    cx.view.settings.appearance.motion_in_force(external) == MotionStyle::Off
 }

@@ -143,7 +143,12 @@ fn more<'s, R: Pressed>(
     };
     let display = &view.facts.display;
     let mut last = Vec::new();
-    if faraday_templates::screen::bar_window(display.width, display.height, display.dpi) {
+    if faraday_templates::screen::bar_window(
+        display.width,
+        display.height,
+        display.dpi,
+        faraday_present::window_by(view),
+    ) {
         last.push(row(
             s.compact_settings,
             Press::Open(dest_page(Dest_::Settings)),
@@ -190,7 +195,7 @@ pub fn frame_model<'s, R: Pressed>(
     let here = under(page);
     // The navigation the window gets: the Pi's menu, the bar, the rail or the sidebar.
     let d = &view.facts.display;
-    let nav = nav_of(d.width, d.height, d.dpi);
+    let nav = nav_of(d.width, d.height, d.dpi, faraday_present::window_by(view));
     // The small panel (compact and short) is the one the Pi's menu serves.
     let small = nav == Nav::Menu;
     let dest_of = |(dest, icon, label): (Dest_, Icon, &'static str)| {
@@ -272,6 +277,12 @@ pub fn frame_model<'s, R: Pressed>(
             Some(ways(app, view, s, lift)),
         )
     });
+    // A job no step flow starts says so along the window's foot (04 §12.6.3).
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "V27: the product frame's busy line"
+    )]
+    let busy = faraday_present::foot(view.running, show);
     FrameModel {
         nav: NavModel {
             dests,
@@ -289,8 +300,10 @@ pub fn frame_model<'s, R: Pressed>(
             power: (!small).then(|| (lift(Press::Power), Shown::plain(s.tip_power))),
             tools: Vec::new(),
             more: more(app, view, s, small, lift),
+            cancel: None,
+            leave: None,
         },
-        busy: None,
+        busy,
         search,
         side,
         keyboard: None,
@@ -313,12 +326,14 @@ pub fn frame_model<'s, R: Pressed>(
 /// nothing opens in this build.
 pub fn body<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Option<Body<'s>> {
     match shown(app, view) {
-        Page::Device(page) => Some(Body::Device(Box::new(faraday_device::body(
-            app.device(),
-            page,
-            view,
-            show,
-        )))),
+        Page::Device(page) => {
+            let mut body = faraday_device::body(app.device(), page, view, show);
+            // A page stood side by side since Home: Tools and Check stand so too.
+            if app.frame().nav().apart() {
+                body.stand_apart();
+            }
+            Some(Body::Device(Box::new(body)))
+        }
         Page::SelfTestFailed => {
             Power::failed(app.device().power(), view, show).map(Body::SelfTestFailed)
         }

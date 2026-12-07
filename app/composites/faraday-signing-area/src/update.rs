@@ -1,6 +1,4 @@
-use faraday_kernel::{
-    Carried, Ctx, Effects, Ending, Feature, FlowMsg, Notice, Public, Route, View, route,
-};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, FlowMsg, Notice, Public, Route, View, route};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
@@ -11,7 +9,9 @@ use crate::{Msg, Out, Page, Signing, State};
 /// refuse by `route` on each flow, so the feature has none.
 #[derive(Public)]
 pub enum Refusal {
+    /// A refusal from the spend page.
     Spend(<faraday_spend::Spend as Feature>::Refusal),
+    /// A refusal from the decode page.
     Decode(<faraday_decode::Decode as Feature>::Refusal),
 }
 
@@ -20,6 +20,8 @@ pub enum Refusal {
 fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
     use faraday_spend::Out as S;
     match out {
+        // A build after a move shows the spend that carried its PSBT (03 §7.4).
+        S::Open => Route::Up(Out::Open(Page::Spend)),
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::Scan(scan) => Route::Up(Out::Scan(scan)),
     }
@@ -29,13 +31,9 @@ fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
 fn decode_out(out: faraday_decode::Out) -> Route<Msg, Out> {
     use faraday_decode::Out as D;
     match out {
-        D::Open(page) => Route::Up(Out::Open(match page {
-            faraday_decode::Page::Decode => Page::Decode,
-            faraday_decode::Page::NonceCheck => Page::NonceCheck,
-            faraday_decode::Page::SignerCheck => Page::SignerCheck,
-        })),
         D::Scan(scan) => Route::To(Msg::DecodeAsked(scan)),
-        D::Leave => Route::Up(Out::Leave(Ending::Left)),
+        D::Files => Route::Up(Out::Files),
+        D::Leave(ending) => Route::Up(Out::Leave(ending)),
     }
 }
 
@@ -57,7 +55,7 @@ fn messages_out(out: faraday_messages::Out) -> Route<Msg, Out> {
 fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match who {
         Asker::Decode => {
-            Signing::update(state, Msg::Decode(faraday_decode::Msg::Scanned(text)), cx)
+            Signing::update(state, Msg::Decode(faraday_decode::Msg::scanned(text)), cx)
         }
         Asker::Message => Signing::update(
             state,
@@ -86,9 +84,7 @@ fn typed(
 ) -> Effects<Msg, Out> {
     let msg = match page {
         Page::Spend => Msg::Spend(FlowMsg::Own(faraday_spend::Own::Key(key))),
-        Page::Decode => Msg::Decode(faraday_decode::Msg::Field(faraday_text_field::Msg::Key(
-            key,
-        ))),
+        Page::Decode => Msg::Decode(faraday_decode::Msg::key(key)),
         Page::Message => Msg::Messages(faraday_messages::Msg::Sign(FlowMsg::Own(
             faraday_messages::SignOwn::Field(faraday_text_field::Msg::Key(key)),
         ))),
@@ -104,7 +100,13 @@ impl Feature for Signing {
     type Refusal = Refusal;
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        (State::start(carried, cx), Effects::none())
+        let (state, spend_fx) = State::start(carried, cx);
+        (state, spend_fx.lift(Msg::Spend, spend_out))
+    }
+
+    /// Only Spend carries: the PSBT offered, across a move.
+    fn carry(state: &mut State, into: &mut Carried) {
+        <faraday_spend::Spend as Feature>::carry(&mut state.spend, into);
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {

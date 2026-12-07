@@ -734,3 +734,55 @@ fn a_press_to_go_on_from_an_item_that_now_waits_is_refused() {
     let _ = flow.own(Own::Next(Item::Envelopes), &cx);
     assert!(!flow.marks().envelopes);
 }
+
+/// Invariant: Where the pair stands the wallet backed up is Your choices' first row and no chip is drawn over the card; where it does not (the small panel), with more than one wallet loaded, the chip names it; neither takes a press (the list of wallets is not built).
+/// Regression: The wallet shown by both the chip and the row at once, the chip or the row left unfilled, or a press that leaves the flow.
+/// Owner: app
+#[test]
+fn the_wallet_is_the_lead_row_on_the_pair_and_the_chip_elsewhere() {
+    use faraday_kernel::{Feature, FlowMsg};
+    use faraday_present::Page;
+    let view = TestView::device();
+    let mut held = held("Spending", true, 0);
+    let mut other = self::held("Spending", false, 0).wallets.remove(0);
+    other.id = WalletId::minted(1);
+    other.name = Text::of("Second");
+    held.wallets.push(other);
+    let cx = on(&view, &held);
+    let (mut state, _) = <BackUp as Feature>::start(&mut Carried::empty(), &cx);
+    let begin = FlowMsg::Own(Own::Begin {
+        wallet: WalletId::minted(0),
+        from: From::Wallet,
+    });
+    let _ = <BackUp as Feature>::update(&mut state, begin, &cx);
+    let drawn = |compact: bool, size: (u16, u16)| {
+        faraday_app_test::with_show(|show| {
+            let model = faraday_present::fill(&state, &cx.view, show);
+            faraday_app_test::texts_of(size, |ui| {
+                ui.compact = compact;
+                <BackUp as Page>::draw(&model, ui);
+            })
+        })
+    };
+    let named = |t: &Vec<String>| t.iter().filter(|s| s.as_str() == "Spending").count();
+    let pair = drawn(false, (1000, 700));
+    assert!(pair.iter().any(|t| t == EN.app_wallet));
+    assert_eq!(named(&pair), 1, "the lead's answer alone names the wallet");
+    let small = drawn(true, (480, 800));
+    assert!(!small.iter().any(|t| t == EN.app_wallet));
+    assert_eq!(named(&small), 1, "the chip alone names the wallet");
+}
+
+/// Invariant: Back up's map stands under Your choices' rows once the checklist is the open card, and the plan card, which is the map itself, has none under the rows.
+/// Regression: The map drawn twice on the plan card, or left out of the pane where the checklist stands.
+/// Owner: app
+#[test]
+fn the_map_stands_under_the_rows_from_the_checklist_on() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let under =
+        |flow: &BackUp| with_show(|show| ShowFlow::under(flow, &cx.view, show).map(|c| c.0.len()));
+    assert_eq!(under(&begun(&cx)), None, "the plan card is the map");
+    assert_eq!(under(&checklist(&cx)), Some(1));
+}

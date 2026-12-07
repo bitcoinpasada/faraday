@@ -107,7 +107,7 @@ and `docs/DEMO.md` differ, this holds.
   `Sheet::Mode`. Label: the mode's name ("Testnet", "Signet",
   "Regtest"), and for Practice its name and its network, "Practice · Testnet"
   (owner, 2026-10-22: a person sees that Practice runs on testnet), on the
-  wide layout; on the small panel's bar (a compact window, the Pi's 268
+  wide layout; on the small panel's bar (a compact window, the Pi's 359
   dp) "Practice" alone, as every other mode's pill reads its name, so
   the bar keeps Cancel, the eye and the ? (owner, 2026-10-26;
   DESIGN §4.1); the same caution pill for each. Places:

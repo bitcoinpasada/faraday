@@ -4,16 +4,20 @@
 
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_key_making::{Press as Making, WAYS, Way};
-use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, Shown, Style};
+use faraday_organisms::content::{Block, Content, InfoTip};
+use faraday_organisms::{
+    ButtonModel, ChoiceModel, Offered, OptionRow, OptionTip, SegmentedRowModel, Segments, Shown,
+    StepperModel, Style,
+};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::draft::{Paths, Source};
-use crate::kind::{BackupForm, NewKind};
+use crate::kind::{NewKind, backup_forms};
 use crate::ways::{Offer, SlotWay};
 use crate::{Answer, CosignerRefusal, MakeWallet, Own, Press, Refusal, Step};
+use faraday_forms::Form;
 
 type Pressing = FlowPress<Step, Press>;
 
@@ -112,10 +116,13 @@ fn kind_line(kind: NewKind, (m, n): (usize, usize), s: &'static Strings) -> Text
     }
 }
 
-fn backup_name(form: BackupForm, s: &'static Strings) -> &'static str {
+/// A backup form's name and line on the Backup card: Create's own words for the forms it
+/// offers, the registry's name for any other.
+fn backup_words(form: Form, s: &'static Strings) -> (&'static str, &'static str) {
     match form {
-        BackupForm::Words => s.create_backup_words,
-        BackupForm::Codex32 => s.create_backup_codex32,
+        Form::Words => (s.create_backup_words, s.create_backup_words_line),
+        Form::Codex32 => (s.create_backup_codex32, s.create_backup_codex32_line),
+        other => (other.name(), ""),
     }
 }
 
@@ -220,19 +227,24 @@ impl MakeWallet {
     }
 
     fn backup_card<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let rows = BackupForm::offered()
+        let rows = backup_forms()
             .into_iter()
             .map(|f| {
-                let line = match f {
-                    BackupForm::Words => s.create_backup_words_line,
-                    BackupForm::Codex32 => s.create_backup_codex32_line,
-                };
-                self.row(
-                    Shown::plain(backup_name(f, s)),
+                let (name, line) = backup_words(f, s);
+                let mut row = self.row(
+                    Shown::plain(name),
                     Shown::plain(line),
                     self.draft.backup == Some(f),
-                    Press::Backup(f.index()),
-                )
+                    Press::Backup(f.code()),
+                );
+                if f == Form::Codex32 {
+                    row.tip = Some(OptionTip {
+                        word: Shown::plain(s.create_backup_tip_word),
+                        text: Shown::plain(s.create_backup_tip),
+                        press: FlowPress::Own(Press::SharesInfo),
+                    });
+                }
+                row
             })
             .collect();
         vec![self.rows(rows, None)]
@@ -242,24 +254,30 @@ impl MakeWallet {
     fn stepper<'s>(
         &self,
         view: &View<'_>,
+        s: &'static Strings,
         label: &'static str,
         value: usize,
         (minus, plus): (Press, Press),
     ) -> Vec<Block<'s, Pressing>> {
-        vec![
-            Block::Fact {
-                label: Shown::plain(label),
-                value: Shown::made(num(value)),
-                mono: true,
-            },
-            self.buttons(
-                view,
-                vec![
-                    (Shown::plain("\u{2212}"), Style::Tonal, minus),
-                    (Shown::plain("+"), Style::Tonal, plus),
-                ],
-            ),
-        ]
+        vec![self.stepper_block(view, s, label, value, (minus, plus))]
+    }
+
+    /// A count between − and + (`docs/DESIGN.md` §4.2), each press as the one gate offers it.
+    fn stepper_block<'s>(
+        &self,
+        view: &View<'_>,
+        s: &'static Strings,
+        label: &'static str,
+        value: usize,
+        (minus, plus): (Press, Press),
+    ) -> Block<'s, Pressing> {
+        Block::Stepper(StepperModel {
+            label: Shown::plain(label),
+            value,
+            minus: self.gate(view, minus),
+            plus: self.gate(view, plus),
+            tips: (s.tip_decrease, s.tip_increase),
+        })
     }
 
     /// The path choice of a multisig kind that has BIP-87, and the account row.
@@ -274,60 +292,78 @@ impl MakeWallet {
         if step == Step::Quorum && d.kind.has_bip87() {
             let network = view.session.keys().network();
             let value = Text::of(d.kind.path_with(network, d.account, d.at_bip87()).as_str());
-            blocks.push(Block::Fact {
+            let info = || InfoTip {
+                text: Shown::plain(s.create_path_tip),
+                press: FlowPress::Own(Press::PathInfo),
+            };
+            let fact = Block::Fact {
                 label: Shown::plain(s.create_path),
                 value: Shown::made(value),
                 mono: true,
-            });
-            let list = if d.path_open {
-                vec![
-                    (
-                        Shown::plain(s.create_path_bip48),
-                        if d.at_bip87() {
-                            Style::Outlined
-                        } else {
-                            Style::Tonal
-                        },
-                        Press::Path(false),
-                    ),
-                    (
-                        Shown::plain(s.create_path_bip87),
-                        if d.at_bip87() {
-                            Style::Tonal
-                        } else {
-                            Style::Outlined
-                        },
-                        Press::Path(true),
-                    ),
-                ]
-            } else {
-                vec![(
-                    Shown::plain(s.create_path_change),
-                    Style::Text,
-                    Press::PathChange,
-                )]
             };
-            blocks.push(self.buttons(view, list));
+            if !d.path_open {
+                blocks.push(Block::Info(Box::new(fact), info()));
+            } else {
+                blocks.push(fact);
+            }
+            if d.path_open {
+                blocks.push(Block::Info(
+                    Box::new(Block::Segmented(SegmentedRowModel {
+                        label: None,
+                        segments: Segments {
+                            items: vec![
+                                (
+                                    Shown::plain(s.create_path_bip48),
+                                    FlowPress::Own(Press::Path(false)),
+                                ),
+                                (
+                                    Shown::plain(s.create_path_bip87),
+                                    FlowPress::Own(Press::Path(true)),
+                                ),
+                            ],
+                            chosen: Some(usize::from(d.at_bip87())),
+                        },
+                        label_w: None,
+                        dim: false,
+                    })),
+                    info(),
+                ));
+            } else {
+                blocks.push(self.buttons(
+                    view,
+                    vec![(
+                        Shown::plain(s.create_path_change),
+                        Style::Text,
+                        Press::PathChange,
+                    )],
+                ));
+            }
         }
         if d.account_card() == Some(step) {
-            blocks.push(Block::Fact {
-                label: Shown::plain(s.create_account),
-                value: Shown::made(num(d.account as usize)),
-                mono: true,
-            });
-            let list = if d.account_open {
-                vec![
-                    (Shown::plain("\u{2212}"), Style::Tonal, Press::Account(-1)),
-                    (Shown::plain("+"), Style::Tonal, Press::Account(1)),
-                ]
+            // Change puts the stepper in the row's place (`docs/DESIGN.md` §5, Account).
+            if d.account_open {
+                blocks.push(self.stepper_block(
+                    view,
+                    s,
+                    s.create_account,
+                    d.account as usize,
+                    (Press::Account(-1), Press::Account(1)),
+                ));
             } else {
-                vec![(
-                    Shown::plain(s.create_account_change),
-                    Style::Text,
-                    Press::Account(0),
-                )]
-            };
-            blocks.push(self.buttons(view, list));
+                blocks.push(Block::Fact {
+                    label: Shown::plain(s.create_account),
+                    value: Shown::made(num(d.account as usize)),
+                    mono: true,
+                });
+                blocks.push(self.buttons(
+                    view,
+                    vec![(
+                        Shown::plain(s.create_account_change),
+                        Style::Text,
+                        Press::Account(0),
+                    )],
+                ));
+            }
         }
         blocks
     }
@@ -338,12 +374,13 @@ impl MakeWallet {
         if !d.kind.all_sign() {
             blocks.extend(self.stepper(
                 view,
+                s,
                 s.create_signatures_needed,
                 d.m,
                 (Press::M(-1), Press::M(1)),
             ));
         }
-        blocks.extend(self.stepper(view, s.create_keys, d.n, (Press::N(-1), Press::N(1))));
+        blocks.extend(self.stepper(view, s, s.create_keys, d.n, (Press::N(-1), Press::N(1))));
         let sentence = if d.kind.all_sign() {
             Text::fill(s.create_all_keys_sign, &[&num(d.n)])
         } else {
@@ -439,7 +476,7 @@ impl MakeWallet {
             blocks.extend(self.pick_blocks(view, s));
         }
         if let Some(why) = self.failed.as_ref() {
-            blocks.push(Block::Heading(Shown::made(why.text(s))));
+            blocks.push(Block::Refused(Shown::made(why.text(s))));
         }
         if self.confirm.is_some() {
             blocks.push(Block::Heading(Shown::plain(s.create_make_the_wallet)));
@@ -644,7 +681,7 @@ impl MakeWallet {
             blocks.push(self.buttons(view, list));
         }
         if let Some(why) = card.failed.as_ref() {
-            blocks.push(Block::Heading(Shown::made(keys_words(why, s))));
+            blocks.push(Block::Refused(Shown::made(keys_words(why, s))));
         }
         blocks.push(self.buttons(
             view,
@@ -668,6 +705,12 @@ impl MakeWallet {
                 label: Shown::plain(s.create_wallets),
                 value: Shown::made(Text::of(w.name.as_str())),
                 mono: false,
+            });
+            // The descriptor as its summary row, which opens the wallet's code (DESIGN §4.5).
+            blocks.push(Block::Summary {
+                label: Shown::plain(s.descriptor_row_descriptor),
+                value: Shown::made(faraday_kernel::session::descriptor_summary(w, s)),
+                offered: self.gate(view, Press::Descriptor),
             });
         }
         let path = match &made.paths {
@@ -717,7 +760,7 @@ impl MakeWallet {
             blocks.push(self.buttons(view, list));
         }
         if let Some(why) = self.failed.as_ref() {
-            blocks.push(Block::Heading(Shown::made(why.text(s))));
+            blocks.push(Block::Refused(Shown::made(why.text(s))));
         }
         blocks
     }
@@ -725,6 +768,10 @@ impl MakeWallet {
 
 impl ShowFlow for MakeWallet {
     type Press = Press;
+
+    fn cancel_question(&self, show: &Show<'_>) -> &'static str {
+        show.strings().flow_cancel_create
+    }
 
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
@@ -749,12 +796,12 @@ impl ShowFlow for MakeWallet {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Kind(k) => Line::Fixed(kind_name(*k, s)),
             Answer::Quorum { m, n } => {
                 Line::Filled(Text::fill(s.create_threshold, &[&num(*m), &num(*n)]))
             }
-            Answer::Backup(f) => Line::Fixed(backup_name(*f, s)),
+            Answer::Backup(f) => Line::Fixed(backup_words(*f, s).0),
             Answer::Keys {
                 filled,
                 of,

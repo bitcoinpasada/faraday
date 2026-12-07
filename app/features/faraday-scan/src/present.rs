@@ -1,13 +1,14 @@
-use faraday_kernel::{Facts, Line, Refused, ScanFor, Show, View, Worded};
+use faraday_kernel::{CodeOf, Line, Refused, ScanFor, Show, View, Worded};
 use faraday_organisms::{Offered, Style};
+use faraday_port::values::Medium;
 use faraday_present::{Present, offer};
 use faraday_qr::send::Format;
 use faraday_scan_part::{Card, Way};
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use crate::model::{CardView, Chip, Foot, QrSheet, Sheet};
-use crate::{Model, Msg, Press, QrView, Refusal, Said, Scan, State, label, way};
+use crate::model::{CardView, ChoiceRow, Foot, QrSheet, Sheet};
+use crate::{Model, Msg, Press, QrView, Refusal, Said, Scan, State, Title, label, way};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
@@ -43,10 +44,6 @@ fn title(ask: ScanFor) -> Text {
     })
 }
 
-fn stick_in(facts: &Facts) -> bool {
-    facts.sticks.attached || !facts.sticks.listed.is_empty()
-}
-
 /// The ways over, the last filled; one that loads a key is dimmed (offered with the refusal)
 /// while a stick is in.
 fn ways(state: &State, view: &View<'_>, card: &Card) -> Vec<Foot> {
@@ -71,12 +68,11 @@ fn ways(state: &State, view: &View<'_>, card: &Card) -> Vec<Foot> {
 
 /// The Qr sheet of the view on show: the frame its turn has come to, and the choices.
 fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
-    let chip = |label, on, press| Chip { label, on, press };
     let mut rows = Vec::new();
     let formats = q.formats();
     if !formats.is_empty() {
-        rows.push(
-            formats
+        rows.push(ChoiceRow {
+            items: formats
                 .iter()
                 .enumerate()
                 .map(|(i, f)| {
@@ -85,26 +81,29 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
                         Format::Bbqr => EN.qr_bbqr,
                         Format::Parts => EN.qr_parts,
                     };
-                    chip(label, *f == q.format_now(), Press::QrFormat(i))
+                    (label, Press::QrFormat(i))
                 })
                 .collect(),
-        );
+            chosen: formats.iter().position(|f| *f == q.format_now()),
+        });
     }
     if !q.one_code() && q.count() > 1 {
-        rows.push(
-            [EN.qr_small, EN.qr_medium, EN.qr_large]
+        rows.push(ChoiceRow {
+            items: [EN.qr_small, EN.qr_medium, EN.qr_large]
                 .into_iter()
                 .enumerate()
-                .map(|(i, l)| chip(l, i == q.part_now(), Press::QrPart(i)))
+                .map(|(i, l)| (l, Press::QrPart(i)))
                 .collect(),
-        );
-        rows.push(
-            [EN.qr_speed_2, EN.qr_speed_3, EN.qr_speed_5]
+            chosen: Some(q.part_now()),
+        });
+        rows.push(ChoiceRow {
+            items: [EN.qr_speed_2, EN.qr_speed_3, EN.qr_speed_5]
                 .into_iter()
                 .enumerate()
-                .map(|(i, l)| chip(l, i == q.speed_now(), Press::QrSpeed(i)))
+                .map(|(i, l)| (l, Press::QrSpeed(i)))
                 .collect(),
-        );
+            chosen: Some(q.speed_now()),
+        });
     }
     let at = q.frame_at(view.clock.now_ms);
     let made = crate::made(q.made(), &EN);
@@ -121,7 +120,19 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
         made
     };
     QrSheet {
-        title: q.title(),
+        title: match q.title() {
+            Title::Made(t) => t.clone(),
+            Title::Of(of) => match of {
+                CodeOf::Address => Text::of(EN.explore_address),
+                CodeOf::PublicKey => Text::of(EN.explore_public_key),
+                CodeOf::ExtendedKey => Text::of(EN.explore_extended_key),
+                // "Savings · wallet descriptor": the wallet's name while the session holds it.
+                CodeOf::Descriptor(id) => view.session.wallet(*id).map_or_else(
+                    || Text::of(EN.descriptor_row_descriptor),
+                    |w| Text::fill(EN.code_view_wallet_descriptor, &[w.name.as_str()]),
+                ),
+            },
+        },
         subtitle,
         caution: q.caution(),
         tag: if q.secret() {
@@ -132,6 +143,19 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
         code: q.code(at),
         whole: q.whole(),
         rows,
+        // One static code of public content is kept as a picture with its label (`main`'s
+        // `offers_png`): "PNG for the stick".
+        png: q.offers_png(view).then(|| Foot {
+            label: Text::fill(
+                EN.qr_png,
+                &[match view.facts.medium {
+                    Medium::SdCard => EN.medium_for_the_card_or_stick_inline,
+                    Medium::Stick | Medium::Desktop => EN.medium_for_the_stick_inline,
+                }],
+            ),
+            style: Style::Outlined,
+            offered: Offered::Yes(Press::QrPng),
+        }),
         done: Foot {
             label: Text::of(EN.qr_done),
             style: Style::Filled,
@@ -188,7 +212,7 @@ impl Present for Scan {
                             _ => EN.tip_show,
                         },
                         not_kept: card.not_kept().then_some(EN.read_not_kept),
-                        stick_in: (stick_in(view.facts)
+                        stick_in: (view.facts.stick_in()
                             && card.ways().iter().any(Way::loads_a_key))
                         .then_some(EN.read_need_no_stick),
                     }),
@@ -231,6 +255,14 @@ impl Worded for Said {
                 Line::Filled(Text::fill(EN.open_qr_cannot_make, &[why]))
             }
             Said::NothingToPaste => Line::Filled(Text::of(EN.pasted_nothing)),
+            Said::Waits(name, card) => {
+                let on = if *card {
+                    EN.medium_for_the_card_or_stick_inline
+                } else {
+                    EN.medium_for_the_stick_inline
+                };
+                Line::Filled(Text::fill(EN.toast_out_waits, &[name, on]))
+            }
         }
     }
 }

@@ -1,12 +1,15 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_organisms::Shown;
+use faraday_organisms::nav::BackLink;
 use faraday_port::values::Anchor;
-use faraday_present::Present;
+use faraday_present::{Present, way_back as way_back_to};
 
-use crate::{Model, Refusal, SheetModel, State, Vaults};
+use crate::{Model, Press, Refusal, SheetModel, State, Vaults};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+        // The owner refuses nothing of its own: each refusal is its pages' (`Refusal` is empty).
+        match *self {}
     }
 }
 
@@ -46,6 +49,48 @@ impl Present for Vaults {
             show,
         ))
     }
+}
+
+/// The way back of the vault page shown, for the top app bar (DESIGN §4.1), in the order
+/// `present` picks the page: Unlock's and a vault's land on the list of vaults, an item's on its
+/// vault, and the codes screen's and a GPG key's on the vault they were opened from, each named
+/// after where it lands. The list is the destination's top page and has none.
+pub fn way_back<'s>(
+    state: &State,
+    view: &View<'s>,
+    show: &Show<'_>,
+) -> Option<BackLink<'s, Press>> {
+    let vaults = || Shown::plain(show.strings().compact_vaults);
+    let to_vault = || {
+        faraday_vault_contents::shown_vault_name(&state.contents, view)
+            .map_or_else(vaults, Shown::made)
+    };
+    if state.unlock.picked().is_some() {
+        return Some(way_back_to(
+            vaults(),
+            Press::Unlock(faraday_vault_unlock::Press::Back),
+            show,
+        ));
+    }
+    if state.totp.is_up() {
+        return Some(way_back_to(
+            to_vault(),
+            Press::Totp(faraday_totp::Press::Back),
+            show,
+        ));
+    }
+    if state.contents.is_up() && state.gpg.shown().is_some() {
+        return Some(way_back_to(
+            to_vault(),
+            Press::Gpg(faraday_gpg::Press::Back),
+            show,
+        ));
+    }
+    if state.contents.is_up() {
+        return faraday_vault_contents::way_back(&state.contents, view, show)
+            .map(|back| back.map(Press::Contents));
+    }
+    None
 }
 
 /// The vault area's sheets on show, each with its anchor, the lowest first (06 §4.2): the

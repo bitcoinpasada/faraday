@@ -42,6 +42,7 @@ pub trait Adapters {
 /// Given by the root to the runtime and the adapters: wakes the root's
 /// loop when a worker or an adapter thread has something.
 pub trait Waker: Send + Sync {
+    /// Wakes the runtime to take what the adapter has to say.
     fn wake(&self);
 }
 
@@ -49,19 +50,25 @@ pub trait Waker: Send + Sync {
     clippy::large_enum_variant,
     reason = "the port's enums carry the domain's real types, which differ in size; a value is moved once through the queue"
 )]
+/// What the app hands the runtime to do.
 pub enum Effect {
+    /// Ask an adapter, under the ask's id.
     Ask(AskId, Ask),
+    /// Give an adapter an order that needs no answer.
     Order(Order),
 }
 
 /// The variant names of an `Effect`, which the runtime logs (P15).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum EffectKind {
+    /// An ask effect.
     Ask,
+    /// An order effect.
     Order,
 }
 
 impl Effect {
+    /// The kind of this effect, without its payload.
     pub fn kind(&self) -> EffectKind {
         match self {
             Effect::Ask(..) => EffectKind::Ask,

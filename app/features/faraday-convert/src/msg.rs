@@ -16,6 +16,7 @@ pub type Msg = FlowMsg<Step, Own>;
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
 pub enum Own {
+    /// A press on a drawn control of a step's card.
     Press(Press),
     /// A key typed into Check my copy. Withheld: it is typed text.
     #[withheld]
@@ -23,7 +24,9 @@ pub enum Own {
     /// The session's answer to the randomness asked: its ticket, the bytes or why none.
     #[withheld]
     Drew {
+        /// The ticket of the draw asked.
         ticket: Ticket,
+        /// The bytes drawn, or why there are none.
         answer: Result<Bytes, NoRandomness>,
     },
     /// The device check's answer to a press that would show the value.
@@ -32,14 +35,18 @@ pub enum Own {
     /// the session, which holds the result. Withheld: it is typed text.
     #[withheld]
     ReadAezeed {
+        /// The aezeed's 24 words as typed.
         words: SecretText,
+        /// The aezeed's passphrase as typed.
         passphrase: SecretText,
     },
     /// The session's answer to the aezeed read: its ticket, the fingerprint of the seed or why
     /// none is held.
     #[withheld]
     Aezeed {
+        /// The ticket of the read asked.
         ticket: Ticket,
+        /// The fingerprint of the seed read, or why none is held.
         answer: Result<Fingerprint, AezeedRefusal>,
     },
     /// One typed share of a SLIP-39 set, to be held as the source: moved on to the session.
@@ -49,14 +56,18 @@ pub enum Own {
     /// The session's answer to the share given: its ticket, and why none is held.
     #[withheld]
     Share {
+        /// The ticket of the share given.
         ticket: Ticket,
+        /// Whether the share was held, or why not.
         answer: Result<(), ShareRefusal>,
     },
     /// The session's answer to the vault key asked to load: its ticket, the key's fingerprint or
     /// why none is loaded.
     #[withheld]
     VaultKey {
+        /// The ticket of the vault key asked.
         ticket: Ticket,
+        /// The fingerprint of the key loaded, or why none is loaded.
         answer: Result<Fingerprint, VaultKeyRefusal>,
     },
     /// The session dropped the source held.
@@ -70,6 +81,8 @@ pub enum Out {
     Leave(Ending),
     /// Ask for a scan.
     Scan(ScanFor),
+    /// Open Add a key: a key loaded there is a source.
+    AddKey,
     /// A press that would show a secret.
     Reveal(Gate),
     /// What was made, offered to the Secret out sheet: moved, never copied. Withheld: it is the
@@ -91,9 +104,9 @@ pub enum Press {
     Key(Fingerprint),
     /// Load the key of an open vault, by its fingerprint, and choose it.
     VaultKey(Fingerprint),
-    /// Open or close From's Other forms.
-    OtherForms,
-    /// A row of `ROWS`, by its place.
+    /// A press on From's ways in: Add a key, Other forms and the aezeed.
+    Ways(faraday_ways_in::Press),
+    /// A target under To, by its place (`Target::at`).
     To(u8),
     /// More (1) or fewer (-1) Seed XOR parts.
     Parts(i8),
@@ -111,7 +124,9 @@ pub enum Press {
     Show,
     /// Open or close Check my copy.
     Check,
+    /// Compare the typed copy with the result.
     Compare,
+    /// Clear the typed copy.
     CheckClear,
     /// The action on the set held.
     SetAct(SetAct),

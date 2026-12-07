@@ -21,9 +21,9 @@ impl Drawn<Press> for Body<'_> {
             Body::Explore(m) => ui.within(Press::Addresses, |ui| {
                 faraday_addresses::Addresses::draw_explore(m, ui)
             }),
-            Body::CheckAddress(m) => ui.within(Press::Addresses, |ui| {
-                faraday_addresses::Addresses::draw(m, ui)
-            }),
+            Body::CheckAddress(m) => {
+                ui.within(Press::Check, |ui| faraday_addresses::Check::draw(m, ui))
+            }
             Body::Silent(m) => ui.within(Press::Silent, |ui| faraday_silent::Silent::draw(m, ui)),
             Body::Backup(m) => ui.within(Press::Backup, |ui| faraday_backup::BackUp::draw(m, ui)),
             Body::BackupFlow(m) => ui.within(Press::BackupFlow, |ui| {

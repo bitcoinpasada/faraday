@@ -1000,14 +1000,24 @@ fn a_lock_empties_the_core_wallet_import_in_the_wallets_area() {
     assert!(!state.core_import.inner().file_chosen());
 }
 
-/// What Check an address draws in the field and under it, for `state`.
+/// What Check an address's Address card draws in the field and under it, for `state`.
 fn check_field(view: &TestView, state: &crate::State) -> (String, bool) {
-    view.showing(
-        |v, s| match crate::present::body(state, crate::Page::CheckAddress, v, s) {
-            crate::Body::CheckAddress(m) => (m.typed.to_owned(), m.error.is_some()),
-            _ => panic!("Check an address is the page"),
-        },
-    )
+    use faraday_organisms::content::Block;
+    view.showing(|v, s| {
+        faraday_present::ShowFlow::card(state.check.inner(), v, s)
+            .0
+            .iter()
+            .find_map(|b| match b {
+                Block::Field(f) => Some((f.text.as_str().to_owned(), f.error.is_some())),
+                _ => None,
+            })
+            .expect("the Address card draws the field")
+    })
+}
+
+/// Check an address's own message, as the area routes it.
+fn check(m: faraday_addresses::CheckOwn) -> Msg {
+    Msg::Check(faraday_kernel::FlowMsg::Own(m))
 }
 
 /// Invariant: A message for Check an address reaches it, and a scan it asked for opens it on the scanned text, checked at once.
@@ -1018,13 +1028,10 @@ fn a_message_and_a_scan_reach_check_an_address() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let paste = |text: &str| Msg::Addresses(faraday_addresses::Msg::Pasted(SecretText::of(text)));
+    let paste = |text: &str| check(faraday_addresses::CheckOwn::Pasted(SecretText::of(text)));
     let _ = Wallets::update(&mut state, paste("hello"), &cx);
     assert_eq!(check_field(&view, &state), ("hello".to_owned(), true));
-    let ask = Msg::Asked(Ask::Scan(
-        Asker::Addresses,
-        faraday_kernel::ScanFor::Address,
-    ));
+    let ask = Msg::Asked(Ask::Scan(Asker::Check, faraday_kernel::ScanFor::Address));
     let _ = Wallets::update(&mut state, ask, &cx);
     let _ = Wallets::update(&mut state, Msg::Scanned(SecretText::of("scanned")), &cx);
     assert_eq!(check_field(&view, &state), ("scanned".to_owned(), true));
@@ -1038,7 +1045,7 @@ fn a_lock_wipes_check_an_addresss_field() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let paste = Msg::Addresses(faraday_addresses::Msg::Pasted(SecretText::of("hello")));
+    let paste = check(faraday_addresses::CheckOwn::Pasted(SecretText::of("hello")));
     let _ = Wallets::update(&mut state, paste, &cx);
     assert!(state.holds().typed);
     state.at_lock();
@@ -1141,13 +1148,13 @@ fn a_finds_open_wallet_reaches_the_wallets_page() {
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let _ = Wallets::update(
         &mut state,
-        Msg::Addresses(faraday_addresses::Msg::Pasted(SecretText::of(&first))),
+        check(faraday_addresses::CheckOwn::Pasted(SecretText::of(&first))),
         &cx,
     );
     let fx = faraday_app_test::seen(Wallets::update(
         &mut state,
-        Msg::Addresses(faraday_addresses::Msg::Press(
-            faraday_addresses::Press::Way(faraday_addresses::Way::Open),
+        check(faraday_addresses::CheckOwn::Press(
+            faraday_addresses::CheckPress::Way(faraday_addresses::Way::Open),
         )),
         &cx,
     ));

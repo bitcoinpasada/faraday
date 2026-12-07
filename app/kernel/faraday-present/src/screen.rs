@@ -1,9 +1,12 @@
 //! The root's model for one frame (04 §4).
 
+use faraday_kernel::{Line, Show};
+use faraday_organisms::nav::BackLink;
 use faraday_organisms::snackbar::SnackbarModel;
-use faraday_organisms::{Pressed, Ui};
+use faraday_organisms::{Pressed, Shown, Ui};
 use faraday_port::values::Anchor;
-use faraday_templates::screen::FrameModel;
+use faraday_templates::screen::{FrameModel, Refusal};
+use faraday_text::Text;
 
 /// The root's model for one frame.
 pub struct ScreenModel<'s, B, O, R: Pressed> {
@@ -18,11 +21,47 @@ pub struct ScreenModel<'s, B, O, R: Pressed> {
     pub over: Vec<(Anchor, O)>,
     /// The note on show (04 §10).
     pub note: Option<SnackbarModel<'s>>,
+    /// The last refused press's reason, the layer pressed and what it showed (04 §12.6.2, V26),
+    /// worded by [`refused_line`]: the template of that layer draws it at its foot.
+    pub refused: Option<Refusal>,
+}
+
+/// The refused press's reason the runtime keeps, worded for the frame with its layer: every
+/// product's frame fills `ScreenModel::refused` with this, so none words it itself.
+pub fn refused_line(show: &Show<'_>) -> Option<Refusal> {
+    show.refused().map(|(note, layer, on)| {
+        let words = match note.words(show) {
+            Line::Fixed(text) => Shown::plain(text),
+            Line::Filled(text) => Shown::made(text),
+        };
+        Refusal {
+            layer,
+            on,
+            line: words,
+        }
+    })
+}
+
+/// A page's way back as the top app bar draws it (DESIGN §4.1): where it lands by name, "Back to"
+/// the name, the same phrase as the chevron's tooltip, and its press. Every page and product
+/// words it here, so none writes the phrase itself.
+pub fn way_back<'s, A>(name: Shown<'s>, press: A, show: &Show<'_>) -> BackLink<'s, A> {
+    let phrase = Shown::made(Text::of(&faraday_strings::fill(
+        show.strings().bar_back_to,
+        &[name.as_str()],
+    )));
+    BackLink {
+        name,
+        tip: phrase.clone(),
+        phrase,
+        press,
+    }
 }
 
 /// A body or sheet enum draws the variant it holds, each page's presses lifted into the root's
 /// `R` (`Ui::within`).
 pub trait Drawn<R: Pressed> {
+    /// Draws the screen onto a surface.
     fn draw(&self, ui: &mut Ui<'_, R>);
 }
 
@@ -39,5 +78,6 @@ pub fn draw<B: Drawn<R>, O: Drawn<R>, R: Pressed>(
         &m.over,
         |sheet, ui| sheet.draw(ui),
         m.note.as_ref(),
+        m.refused.clone(),
     );
 }

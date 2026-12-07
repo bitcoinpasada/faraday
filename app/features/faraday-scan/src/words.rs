@@ -2,6 +2,7 @@
 //! card (`main`'s `scan_refusal`, `registry_text`, `envelope_text`, `part_note`, `Kind::label`,
 //! `Way::label`). The part holds none.
 
+use faraday_kernel::session::{WalletView, kind_line};
 use faraday_qr::bbqr::{Error as Bbqr, Malformed};
 use faraday_qr::registry;
 use faraday_qr::specter::Fault;
@@ -277,5 +278,59 @@ pub(crate) fn cannot(fault: crate::qr::Fault, s: &'static Strings) -> &'static s
             E::NotBase64 => s.envelope_not_base64,
             E::Mismatch => s.envelope_mismatch,
         },
+    }
+}
+
+/// A public code as a picture: its file's name, the title over the lines and the lines under the
+/// code. The words a file holds are its content, made where the file is made.
+pub(crate) struct Picture {
+    pub(crate) name: Text,
+    pub(crate) title: Text,
+    pub(crate) lines: Vec<Text>,
+}
+
+/// A wallet's descriptor code as a picture (`main`'s `code_view` of `Code::Descriptor`):
+/// `{stem}-descriptor.png`, titled as the sheet is, with the wallet's shape (its network beside
+/// it off Mainnet), its keys' fingerprints, the checksum and that it is public. Not for a silent
+/// payments wallet, whose descriptor is its address: its caller offers none.
+pub(crate) fn descriptor_picture(w: &WalletView, s: &'static Strings) -> Picture {
+    let mut shape = kind_line(&w.policy, s);
+    if !w.network.is_mainnet() {
+        shape.push_str(" · ");
+        shape.push_str(w.network.name());
+    }
+    let mut lines = vec![shape];
+    let fps: Vec<Text> = w
+        .policy
+        .keys()
+        .iter()
+        .filter_map(|k| k.fingerprint())
+        .map(|fp| faraday_organisms::fp_text(fp.0))
+        .collect();
+    if !fps.is_empty() {
+        let word = if fps.len() == 1 {
+            s.wallet_label_key
+        } else {
+            s.wallet_label_keys
+        };
+        let mut line = Text::of(word);
+        for (n, fp) in fps.iter().enumerate() {
+            line.push_str(if n == 0 { " " } else { " · " });
+            line.push_str(fp.as_str());
+        }
+        lines.push(line);
+    }
+    lines.push(Text::fill(s.code_view_descriptor, &[w.policy.checksum()]));
+    lines.push(Text::of(s.code_view_public_watch));
+    let stem: Text = w
+        .name
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    Picture {
+        name: Text::fill("{}-descriptor.png", &[stem.as_str()]),
+        title: Text::fill(s.code_view_wallet_descriptor, &[w.name.as_str()]),
+        lines,
     }
 }

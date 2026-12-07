@@ -37,6 +37,7 @@ pub struct StripModel<'s, A> {
     pub controls: Vec<ButtonModel<'s, A>>,
     /// Size, with the size's name and alone.
     pub size: ButtonModel<'s, A>,
+    /// Size, with the shortened name.
     pub size_short: ButtonModel<'s, A>,
     /// The open menu's rows, drawn in a column above the bar; none while no menu is open. A row
     /// is `chosen` where it is the current choice.

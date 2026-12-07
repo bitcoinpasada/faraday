@@ -35,6 +35,9 @@ pub enum Last {
 /// names a length only.
 pub struct State {
     pub(crate) rules: Rules,
+    /// The characters at the text's start that are fixed (Vanity's `bc1q`): the caret, a
+    /// selection and an erase stay after them.
+    pub(crate) floor: usize,
     pub(crate) text: SecretText,
     pub(crate) edit: Edit,
     /// What is in view, worked out when the text or the caret changes.
@@ -42,10 +45,6 @@ pub struct State {
     pub(crate) shift: bool,
     /// Where the last frame drew each line of the field's characters.
     pub(crate) lines: Vec<Line>,
-    /// The tick the caret's blink last started over at: a key or a press.
-    pub(crate) caret_at: u64,
-    /// The last frame drew a caret, and whether it showed.
-    pub(crate) caret_drawn: Option<bool>,
     /// The last press was a drag.
     pub(crate) dragged: bool,
     pub(crate) last: Last,
@@ -56,13 +55,12 @@ impl State {
     pub fn new(rules: Rules) -> State {
         State {
             rules,
+            floor: 0,
             text: SecretText::new(),
             edit: Edit::default(),
             window: Window::default(),
             shift: false,
             lines: Vec::new(),
-            caret_at: 0,
-            caret_drawn: None,
             dragged: false,
             last: Last::Nothing,
         }
@@ -103,19 +101,6 @@ impl State {
         self.dragged
     }
 
-    /// Whether the last frame's caret differs from what it is at `now_ms`: the frame-only redraw
-    /// plan (`main`'s `caret_changed`).
-    pub fn caret_changed(&self, now_ms: u64, steady: bool) -> bool {
-        self.caret_drawn
-            .is_some_and(|on| on != self.caret_on(now_ms, steady))
-    }
-
-    /// Whether the caret shows at `now_ms`: it blinks, on for a half period and off for one,
-    /// starting on at the last key or press.
-    pub fn caret_on(&self, now_ms: u64, steady: bool) -> bool {
-        steady || (now_ms.saturating_sub(self.caret_at) / CARET_HALF_MS).is_multiple_of(2)
-    }
-
     /// Wipes the text and puts the caret at the end.
     pub(crate) fn clear(&mut self) {
         self.text.clear();
@@ -123,14 +108,10 @@ impl State {
         self.window = Window::default();
         self.shift = false;
         self.lines.clear();
-        self.caret_drawn = None;
         self.dragged = false;
         self.last = Last::Nothing;
     }
 }
-
-/// The caret's half period, in milliseconds.
-pub(crate) const CARET_HALF_MS: u64 = 530;
 
 /// Length only, never the text.
 impl fmt::Debug for State {

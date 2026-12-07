@@ -2,20 +2,27 @@
 //! card in its place, and the foot with Scan again, Cancel or Done and the ways over. A control
 //! is drawn only where its press does something.
 
-use faraday_organisms::content::{self, Block, Content};
-use faraday_organisms::viewfinder::{self, ViewfinderModel};
+use faraday_organisms::content::{Block, Content, Organism};
+use faraday_organisms::sheet::{self, DialogModel, SheetModel};
+use faraday_organisms::viewfinder::ViewfinderModel;
 use faraday_organisms::{
-    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Icon, Offered, QrModel,
-    Shown, Style, Ui,
+    BODY_M, ButtonModel, ButtonsModel, CautionModel, CautionSize, Close, FieldModel, FlowText,
+    Icon, Offered, QrModel, SegmentedRowModel, Segments, Shown, Style, Ui,
 };
-use faraday_templates::menu_page::page_span;
-use faraday_templates::screen::page_room;
+use faraday_port::values::Anchor;
+use faraday_templates::menu_page;
 
 use crate::model::{CardView, Foot, QrSheet, Sheet};
 use crate::{Model, Press, Scan};
 
-/// The picture's height for its width.
-const PICTURE_RATIO: f32 = 0.75;
+/// Keys the scroll of the Qr sheet's codes and choices: the sheet's own anchor.
+const QR_SCROLL: Anchor = crate::ANCHORS[1];
+
+/// Keys the scroll of the scan page: its title, the picture or the card, and the foot.
+const SCROLL: Anchor = Anchor {
+    scope: "scan.Scan",
+    n: 2,
+};
 
 fn buttons<'a>(foot: &'a [Foot]) -> Block<'a, Press> {
     Block::Buttons(
@@ -88,35 +95,28 @@ fn card<'a>(c: &'a CardView<'a>) -> Vec<Block<'a, Press>> {
     blocks
 }
 
+/// The scan page: its title, the read card or the camera's picture, and the foot, one body that
+/// scrolls through the page's template when it is taller than the room.
 fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
-    let (cw, _) = page_room(ui);
-    let (x, w) = page_span(ui.compact, 0.0, cw);
-    let head = Content(vec![Block::Headline(Shown::plain(&s.title))]);
-    let mut y = content::draw(&head, ui, (x, 0.0, w)) + 12.0;
+    let mut blocks = vec![Block::Headline(Shown::plain(&s.title))];
     match &s.card {
-        Some(c) => {
-            let body = Content(card(c));
-            y += content::draw(&body, ui, (x, y, w)) + 12.0;
-        }
+        Some(c) => blocks.extend(card(c)),
         None => {
             let mut m = ViewfinderModel::new(Shown::plain(&s.state));
             m.parts = s.parts;
-            let h = w * PICTURE_RATIO;
-            viewfinder::draw(&m, ui, (x, y, w, h));
-            y += h + 12.0;
+            blocks.push(Block::Part(Organism::Viewfinder(m)));
         }
     }
-    let foot = Content(vec![buttons(&s.foot)]);
-    content::draw(&foot, ui, (x, y, w));
+    blocks.push(buttons(&s.foot));
+    menu_page::draw_content(&Content(blocks), ui, SCROLL);
 }
 
 /// The Qr sheet: its title, what the codes are, a caution, whether scanning is safe, the code
-/// itself, the text it holds whole and the choices.
+/// itself, the text it holds whole and the choices, with Done at its foot. A dialog over the page
+/// on a wide panel, the small panel's sheet on a small one; Back and Escape are its Done.
 fn qr_sheet(s: &QrSheet<'_>, ui: &mut Ui<'_, Press>) {
-    let (cw, _) = page_room(ui);
-    let (x, w) = page_span(ui.compact, 0.0, cw);
     let mut blocks = vec![
-        Block::Headline(Shown::plain(s.title)),
+        Block::Headline(Shown::plain(&s.title)),
         Block::Fact {
             label: Shown::plain(""),
             value: Shown::plain(&s.subtitle),
@@ -141,20 +141,45 @@ fn qr_sheet(s: &QrSheet<'_>, ui: &mut Ui<'_, Press>) {
         });
     }
     for row in &s.rows {
-        blocks.push(Block::Buttons(
-            row.iter()
-                .map(|c| ButtonModel {
-                    label: Shown::plain(c.label),
-                    style: Style::Outlined,
-                    offered: faraday_organisms::Offered::Yes(c.press.clone()),
-                    chosen: c.on,
-                    icon: None,
-                })
-                .collect(),
-        ));
+        blocks.push(Block::Segmented(SegmentedRowModel {
+            label: None,
+            segments: Segments {
+                items: row
+                    .items
+                    .iter()
+                    .map(|(l, p)| (Shown::plain(*l), p.clone()))
+                    .collect(),
+                chosen: row.chosen,
+            },
+            label_w: None,
+            dim: false,
+        }));
     }
-    blocks.push(buttons(core::slice::from_ref(&s.done)));
-    content::draw(&Content(blocks), ui, (x, 0.0, w));
+    let foot = s
+        .png
+        .iter()
+        .chain([&s.done])
+        .map(|f| ButtonModel {
+            label: Shown::plain(&f.label),
+            style: f.style,
+            offered: f.offered.clone(),
+            chosen: false,
+            icon: None,
+        })
+        .collect();
+    let dialog = DialogModel {
+        sheet: SheetModel {
+            head: None,
+            body: Content(blocks),
+            foot: ButtonsModel::row(foot),
+            beside: Some(Press::QrDone),
+            close: Close::Press(Press::QrDone),
+            scroll: QR_SCROLL,
+        },
+        want: 0.0,
+    };
+    let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
+    sheet::dialog(&dialog, ui, (0.0, w, h));
 }
 
 impl faraday_present::Page for Scan {

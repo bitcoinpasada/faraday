@@ -1,5 +1,11 @@
 use faraday_kernel::{AtLock, Carried, Ctx, Feature, Public};
 
+/// What Spend's start tells, in its own messages: after a move, its page and the PSBT it carried.
+pub(crate) type SpendFx = faraday_kernel::Effects<
+    <faraday_spend::Spend as Feature>::Msg,
+    <faraday_spend::Spend as Feature>::Out,
+>;
+
 /// The child whose scan is in flight: the camera's answer is its, once.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub(crate) enum Asker {
@@ -8,6 +14,7 @@ pub(crate) enum Asker {
     CheckMessage,
 }
 
+/// The area's state.
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]
@@ -22,14 +29,16 @@ pub struct State {
 }
 
 impl State {
-    /// Every child started from what the last build carried; what a child's start tells is
-    /// nothing yet.
-    pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {
-        State {
-            spend: <faraday_spend::Spend as Feature>::start(carried, cx).0,
+    /// Every child started from what the last build carried, and what Spend's start tells: after
+    /// a move, its page and the PSBT it carried. The other children's starts tell nothing yet.
+    pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, SpendFx) {
+        let (spend, spend_fx) = <faraday_spend::Spend as Feature>::start(carried, cx);
+        let state = State {
+            spend,
             decode: <faraday_decode::Decode as Feature>::start(carried, cx).0,
             messages: <faraday_messages::Messages as Feature>::start(carried, cx).0,
             scan: None,
-        }
+        };
+        (state, spend_fx)
     }
 }

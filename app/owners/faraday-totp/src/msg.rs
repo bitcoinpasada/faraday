@@ -4,8 +4,10 @@ use faraday_port::event::Key;
 use faraday_present::Pressed;
 use faraday_text::Text;
 
+/// The messages of the codes page.
 #[derive(Message)]
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
     /// A key typed in the search box.
     #[withheld]
@@ -51,6 +53,9 @@ pub enum Press {
     Search,
     /// The search box emptied.
     SearchClear,
+    /// The search view put away, by Back or Escape over it on a compact window (04 §12.6.5): the
+    /// box is emptied and typing leaves it.
+    SearchAway,
     /// Set the time, the top row's button.
     SetTime,
     /// Add an entry.

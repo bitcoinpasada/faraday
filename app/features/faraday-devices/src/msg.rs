@@ -8,8 +8,10 @@ use faraday_text::Text;
 
 use crate::inputs::Hit;
 
+/// What the feature is told.
 #[derive(Message)]
 pub enum Msg {
+    /// The press of a drawn hit on the page.
     Press(Press),
     /// A feature's press would show a secret: answered with `Out::Cleared` at once, or after
     /// the Devices sheet (06 §7).
@@ -24,26 +26,36 @@ pub enum Msg {
     BootUsb(Vec<Text>),
     /// A device the adapter holds back.
     NewInput {
+        /// The device's id.
         id: u32,
+        /// The device's name.
         name: Text,
+        /// Whether it types.
         keyboard: bool,
+        /// Whether it points.
         pointer: bool,
+        /// Whether it is a touchscreen.
         touch: bool,
     },
     /// A key a held-back keyboard typed.
     #[withheld]
     Typed {
+        /// The held-back keyboard's id.
         id: u32,
+        /// The character typed.
         ch: char,
     },
     /// A held-back device pressed or touched. Where is the root's: it resolves the place
     /// against the frame's targets and sends `Hit` for a press that counts.
     Tapped {
+        /// The held-back device's id.
         id: u32,
     },
     /// What a held-back device's press hit, once the root resolved it.
     Hit {
+        /// The held-back device's id.
         id: u32,
+        /// What the press hit.
         hit: Hit,
     },
     /// Whether the room the sheet has for its target holds the room the count of targets assumed
@@ -59,13 +71,17 @@ pub enum Msg {
     Gone(u32),
     /// Whether trusted input can point, and whether it can type.
     Trust {
+        /// Whether trusted input can point.
         pointer: bool,
+        /// Whether trusted input can type.
         keyboard: bool,
     },
     /// The session's randomness for device `id`'s code and targets.
     #[withheld]
     Drawn {
+        /// The device the randomness is for.
         id: u32,
+        /// The random bytes, or the adapter's refusal.
         bytes: Result<Bytes, NoRandomness>,
     },
 }
@@ -150,9 +166,13 @@ pub enum Press {
 pub enum Said {
     /// A pointer or touchscreen held until it is used.
     NewDeviceHeld(Text),
+    /// A keyboard was let in: its name.
     KeyboardIn(Text),
+    /// A pointer was let in: its name.
     PointerIn(Text),
+    /// A keyboard and pointer was let in: its name.
     KeyboardPointerIn(Text),
+    /// A touchscreen was let in: its name.
     TouchIn(Text),
     /// A keyboard kept out for the wrong code.
     WrongCode(Text),
@@ -163,6 +183,7 @@ pub enum Said {
     /// The door is closed: new devices of the kinds the session no longer asks about are
     /// ignored. `alone`: no input is trusted, so pointers are among them.
     Ignoring {
+        /// Whether no input is trusted, so pointers are among those ignored.
         alone: bool,
     },
     /// What was plugged in when the start window closed.

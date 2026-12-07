@@ -10,7 +10,9 @@ use faraday_ways_in as ways;
 use crate::state::Begin;
 
 #[derive(Message)]
+/// What the feature's page sends.
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
     /// A key of the computer's keyboard. The character is a secret, so the variant is withheld
     /// from the log.
@@ -43,7 +45,9 @@ impl From<Press> for Msg {
 /// fingerprint).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Added {
+    /// The key's fingerprint.
     pub fingerprint: Fingerprint,
+    /// The key's place in the session, once it is loaded.
     pub key: Option<KeyId>,
 }
 

@@ -16,12 +16,15 @@ faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-keys = { path = "../../../core/faraday-keys" }
+faraday-forms = { path = "../../../core/faraday-forms" }
+faraday-ways-in = { path = "../../parts/faraday-ways-in" }
 faraday-vault = { path = "../../../core/faraday-vault" }
 faraday-text = { path = "../../../core/faraday-text" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
+faraday-entropy = { path = "../../../core/faraday-entropy" }
 
 [lints]
 workspace = true

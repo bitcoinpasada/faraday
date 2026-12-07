@@ -14,7 +14,10 @@ pub type Msg = FlowMsg<Step, Own>;
 #[derive(Message)]
 pub enum Own {
     /// Begin Spend from a backup (03 §6.1).
-    Begin { from: WalletId },
+    Begin {
+        /// The wallet to spend from.
+        from: WalletId,
+    },
     /// Scan the QR codes you have: the intake scanner.
     Scan,
     /// Scan the PSBT.
@@ -41,15 +44,21 @@ pub enum Own {
     /// `plain`: moved in, sent on to the session and kept nowhere here.
     #[withheld]
     Typed {
+        /// The loaded seed the passphrase is for.
         plain: Fingerprint,
+        /// The passphrase typed.
         passphrase: SecretText,
+        /// Why the passphrase was asked.
         why: Why,
     },
     /// The session's answer: the key the seed and the passphrase made, none if the key store
     /// refused it.
     Made {
+        /// The loaded seed the key was made from.
         plain: Fingerprint,
+        /// Why the passphrase was asked.
         why: Why,
+        /// The fingerprint of the key made, if the key store took it.
         made: Option<Fingerprint>,
     },
     /// A card's More about this, by its bit.
@@ -142,27 +151,49 @@ impl core::convert::From<Ending> for Out {
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// Scan the QR codes you have.
     Scan,
+    /// Opens the scan of the PSBT to spend.
     ScanPsbt,
+    /// Powers the computer off.
     PowerOff,
+    /// Switches from scanning to typing the backup's words.
     TypeWords,
+    /// Show the list of what each thing looks like.
     Unsure,
+    /// One seed is everything: it opens as a single-key wallet.
     Everything,
+    /// No description can be found: the wallet is shaped by hand.
     NoDescription,
+    /// Add a passphrase to this seed.
     StrayPass(Fingerprint),
+    /// No money shows: try the next kind of wallet.
     NoMoney,
+    /// Answer the passphrase question: yes or no.
     Passphrase(bool),
+    /// Go back to What do you have?, with the camera or a passphrase.
     Again(bool),
+    /// Open a card's More about this, by its bit.
     More(u8),
+    /// Show five more addresses on each chain.
     MoreAddresses,
+    /// Choose the wallet to spend from.
     Choose(WalletId),
+    /// Open the wallet in this file of Files.
     UseFile(FileId),
+    /// Rebuild the wallet from the split sheets in Files.
     Rebuild,
+    /// Sign the PSBT in this file of Files.
     UsePsbt(FileId),
+    /// Ask for the stick.
     Stick,
+    /// Ask for a lock.
     Lock,
+    /// Show the wallet as a QR code.
     ShowWallet,
+    /// Returns the flow to its first step, dropping what was entered.
     StartOver,
+    /// Open the sample spend.
     Sample,
 }
 

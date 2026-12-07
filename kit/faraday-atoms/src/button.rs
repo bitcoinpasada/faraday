@@ -13,8 +13,11 @@ use faraday_tokens::dims::{BUTTON_PAD, GAP, ICON_GAP, ICON_GLYPH_BUTTON, LABEL_L
 
 /// A button, with its style and what a press offers (04 §12.3).
 pub struct ButtonModel<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// Which Material button the press is drawn as.
     pub style: Style,
+    /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,
     /// The chosen one of a set of options: secondary-container, with a tick.
     pub chosen: bool,
@@ -50,11 +53,17 @@ pub fn draw<A: Pressed>(
 /// How a button is drawn (04 §12.3).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Style {
+    /// A filled button.
     Filled,
+    /// A tonal button.
     Tonal,
+    /// An outlined button.
     Outlined,
+    /// A text button.
     Text,
+    /// An elevated button.
     Elevated,
+    /// A button in the error colour.
     Error,
 }
 

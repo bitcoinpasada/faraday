@@ -84,3 +84,27 @@ fn a_sample_is_refused_on_mainnet() {
     ));
     assert!(refused(faraday_strip::Press::Menu(faraday_strip::Menu::Samples)).is_some());
 }
+
+/// Invariant: While a job no step flow starts runs (the samples loading after the sheet closed), Faraday Demo's frame carries its line along the window's foot; a step flow's own job gives the frame no line, since the flow's fill draws it, and no job gives none.
+/// Regression: The frame's busy line stays empty, so the samples load with nothing on screen once their sheet closes; or the frame doubles the line a flow already draws.
+/// Owner: app
+#[test]
+fn the_frame_carries_the_line_of_a_job_no_flow_starts() {
+    use faraday_kernel::JobKind;
+    let line = |view: TestView| {
+        let app = started(&view);
+        view.showing(|v, show| {
+            crate::frame_model(&app, None, v, show, |p| p)
+                .busy
+                .map(|b| b.line().as_str().to_string())
+        })
+    };
+    let loading = TestView::demo().with_running(JobKind("strip.load"));
+    assert_eq!(
+        line(loading).as_deref(),
+        Some(faraday_strings::EN.working_samples)
+    );
+    let signing = TestView::demo().with_running(JobKind("session.sign"));
+    assert_eq!(line(signing), None);
+    assert_eq!(line(TestView::demo()), None);
+}

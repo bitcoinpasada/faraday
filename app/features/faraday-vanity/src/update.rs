@@ -5,8 +5,8 @@ use faraday_kernel::session::{
     AddFound, AddRefusal, AddWallet, Hold, Search, SearchDial, Searched, StopSearch, WalletSource,
 };
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId, Notice,
-    Onward, Public, StepFlow, Steps, View, Width,
+    Back, CancelOffer, Carried, CodeOf, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId,
+    Notice, Onward, Public, StepFlow, Steps, View, Width,
 };
 use faraday_keys::{Refusal as KeysRefusal, Spec};
 use faraday_port::Text;
@@ -85,11 +85,17 @@ pub enum Refusal {
 /// What a step shows in Your choices.
 #[derive(Public)]
 pub enum Answer {
+    /// The key the search is for.
     Key(Fingerprint),
+    /// The dial setting chosen.
     Dial(Dial),
+    /// The script type chosen.
     Script(u8),
+    /// The prefix searched for.
     Prefix(Text),
+    /// The address found.
     Address(Text),
+    /// The backup step's answer.
     BackUp,
     /// This search's tries so far.
     Tried(u64),
@@ -130,11 +136,13 @@ fn descriptor(script: ScriptType, key: &str) -> Text {
 }
 
 impl Vanity {
-    /// The prefix back to the kind's fixed characters.
+    /// The prefix back to the kind's fixed characters, which the caret stays after.
     pub(crate) fn reset_prefix(&mut self, cx: &Ctx<'_>) {
         let fixed = self.fixed(cx.view.session.keys().network());
         let _ =
             faraday_text_field::update(&mut self.field, FieldMsg::Fill(SecretText::of(fixed)), cx);
+        let floor = FieldMsg::Floor(fixed.chars().count());
+        let _ = faraday_text_field::update(&mut self.field, floor, cx);
     }
 
     /// What the field took: kept where an address of the kind can begin with it, and put back as it
@@ -567,6 +575,14 @@ impl StepFlow for Vanity {
                         stopped
                     }
                     Press::AddKey => Fx::none().out(Out::AddKey),
+                    // The address as the card prints it; none while the key's backup is not done,
+                    // as the card then hides it.
+                    Press::Code => match &self.found {
+                        Some(f) if !crate::state::held(&cx.view, self.key) => {
+                            Fx::none().out(Out::Code(CodeOf::Address, Text::of(f.address.as_str())))
+                        }
+                        _ => Fx::none(),
+                    },
                     Press::Field(p) => self.typed(FieldMsg::Press(p), cx),
                 }
             }
@@ -681,7 +697,7 @@ impl StepFlow for Vanity {
                     None
                 }
             }
-            Own::Press(Press::Show) if self.found.is_none() => Some(Refusal::NoFind),
+            Own::Press(Press::Show | Press::Code) if self.found.is_none() => Some(Refusal::NoFind),
             Own::Press(_)
             | Own::Field(_)
             | Own::Cleared(_)

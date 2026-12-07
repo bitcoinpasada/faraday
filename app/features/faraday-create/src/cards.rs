@@ -4,16 +4,17 @@
 
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{Follow, Followed, Hold};
-use faraday_kernel::{Ctx, FlowFx, FlowMsg, Gate, KeyId, ScanFor};
+use faraday_kernel::{Ctx, FlowFx, FlowMsg, Gate, KeyId, Losses, ScanFor};
 use faraday_key_making::{COUNTS, Msg as MakingMsg, Press as MakingPress};
 use faraday_text::Text;
 use faraday_text_field::Last;
 
 use crate::draft::Source;
+use crate::kept::Offered;
 use crate::keyfile::{CosignerRefusal, key_for_slot, key_of_wallet, network_of_text, typed_key};
 use crate::msg::{Out, Own};
 use crate::refusal::Refusal;
-use crate::state::{MakeWallet, OnCard};
+use crate::state::{KEYS_KEPT_NOWHERE, MakeWallet, OnCard};
 use crate::steps::Step;
 
 /// The gate the words' Show is asked under: the device check answers it before they show.
@@ -262,7 +263,14 @@ impl MakeWallet {
         net: faraday_bip::keys::Network,
     ) -> FlowFx<MakeWallet> {
         self.flight.following = true;
-        FlowFx::<MakeWallet>::none().change(Follow(net), (slot, key), |(slot, key), done| {
+        // The draft crosses a move whole where no key is being made on a card and no wallet was
+        // made: its keys kept nowhere are then this flow's to carry, not a loss.
+        let carries = Losses::when(
+            self.card.is_none() && !self.draft.built(),
+            KEYS_KEPT_NOWHERE,
+        );
+        let follow = Follow(net, carries);
+        FlowFx::<MakeWallet>::none().change(follow, (slot, key), |(slot, key), done| {
             FlowMsg::Own(Own::Followed(slot, key, done))
         })
     }
@@ -282,11 +290,26 @@ impl MakeWallet {
                     self.failed = None;
                 }
             }
-            // The scope restarts in the network's mode: nothing more is asked here.
-            Ok(Followed::Moves(_)) => {}
+            // The scope restarts in the network's mode: the draft and the key are kept for the
+            // carry, in this update (A36), and nothing more is asked here.
+            Ok(Followed::Moves(_)) => {
+                self.moved = Some(Offered::of(&self.draft, self.at, slot, key));
+            }
             Err(why) => self.failed = Some(Refusal::Keys(why)),
         }
         FlowFx::<MakeWallet>::none()
+    }
+
+    /// The cosigner a move carried, taken in again as if just offered: its network is followed
+    /// (now `Same`), then its slot filled.
+    pub(crate) fn again(&mut self, slot: u8, key: &Text, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
+        match self.cosigner_for(key, cx) {
+            Ok((key, net)) => self.follow(slot, key, net),
+            Err(why) => {
+                self.failed = Some(Refusal::Cosigner(why));
+                FlowFx::<MakeWallet>::none()
+            }
+        }
     }
 
     /// Scan its xpub: asks for a scan of a key.

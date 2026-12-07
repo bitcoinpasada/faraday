@@ -219,7 +219,7 @@ contents), and on every step of a flow.
 
 | Where | The button |
 |---|---|
-| The Pi's panel (compact, short, 268 × 358 dp) | On the bar right of the page's name, as the old ? was; where the tools and the mode pill would reach Back's target it goes into the ⋮ after **Cryptography** (LAYOUT §8, `docs/CRYPTO-LEARN.md` §8.3). Home's menu lists **Guide** where it lists Learn. |
+| The Pi's panel (compact, short, 359 × 479 dp) | On the bar right of the page's name, as the old ? was; where the tools and the mode pill would reach Back's target it goes into the ⋮ after **Cryptography** (LAYOUT §8, `docs/CRYPTO-LEARN.md` §8.3). Home's menu lists **Guide** where it lists Learn. |
 | Compact (480 × 640, a narrow window, a 7-inch panel in portrait) | On the top app bar, by the same rule. |
 | The stick at 1024 × 600 and other expanded windows; medium | On the top app bar; **Guide** in the rail under the divider, in Learn's place. |
 | Large (Faraday Demo's 1280 × 800) | On the top app bar; **Guide** on the expanded rail, in Learn's place. |

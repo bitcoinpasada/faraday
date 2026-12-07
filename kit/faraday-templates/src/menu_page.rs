@@ -6,12 +6,14 @@
 //! Built: tiles as section cards, a block across the page, cards of different heights, the box
 //! of rows, the grid and its column split, the page's panes through the pane container (the tile
 //! raised and padded), a typed search's results in place of the sections, Home's lead above the
-//! search bar, the search bar's scroll with the page on a short window, the scroll.
+//! search bar, the search bar's scroll with the page on a short window, the scroll, and a page of
+//! cards as a list with one card opened alone on a compact window.
 
 use faraday_atoms::hits::Shape;
 use faraday_atoms::region::Region;
-use faraday_atoms::{Anchor, Glyph, Offered, Pressed, Shown, Ui};
-use faraday_organisms::content::{self, Content};
+use faraday_atoms::{Anchor, Glyph, HeightsKey, Offered, Pressed, Shown, Ui};
+use faraday_molecules::row::RowModel;
+use faraday_organisms::content::{self, Block, Content};
 use faraday_organisms::nav;
 use faraday_organisms::row_details::RowDetailsModel;
 use faraday_organisms::session_pane::{self, SessionPaneModel, SessionRow};
@@ -40,11 +42,17 @@ pub enum Mark {
 /// What a tile shows: its icon, its name, the line under it, whether the line is a warning, its
 /// small tags and what a press does.
 pub struct Face<'s, A> {
+    /// The icon of the tile and where it stands.
     pub mark: Mark,
+    /// The tile's name, the first line of its text.
     pub name: Shown<'s>,
+    /// The line of text.
     pub line: Shown<'s>,
+    /// Whether warn.
     pub warn: bool,
+    /// Small tags shown on the tile.
     pub tags: Vec<Shown<'s>>,
+    /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,
 }
 
@@ -65,8 +73,11 @@ pub enum Body<'s, A> {
 /// The box of what is loaded: a heading, the lead card, the rows, then as many key rows as the
 /// room holds.
 pub struct RowsBox<'s, A> {
+    /// The box's heading, shown over its rows.
     pub heading: Shown<'s>,
+    /// The lead, if any.
     pub lead: Option<Content<'s, A>>,
+    /// The session rows the box lists.
     pub rows: Vec<SessionRow<'s, A>>,
     /// Key rows, shown after the rows up to `HOME_BOX_KEYS` and as many as the room holds.
     pub keys: Vec<SessionRow<'s, A>>,
@@ -79,8 +90,37 @@ pub struct RowsBox<'s, A> {
 
 /// An optional label over one body.
 pub struct Section<'s, A> {
+    /// The text shown.
     pub label: Option<Shown<'s>>,
+    /// The body text.
     pub body: Body<'s, A>,
+}
+
+/// What the tile of a pair lists where it differs from the one-column page: its own sections
+/// and its foot, which stands at the foot of the list where the tile holds it and pinned at the
+/// tile's foot where the tile scrolls (Wallets start: its wallets under "Wallets" and the four
+/// neutral ways in, `docs/MENU-PAGE.md` §8).
+pub struct PairTile<'s, A> {
+    /// The tile's sections, in place of the page's on the wide layout.
+    pub sections: Vec<Section<'s, A>>,
+    /// The tile's foot.
+    pub foot: Option<Section<'s, A>>,
+}
+
+/// A page of cards on a compact window (Settings): Material's list and detail one pane at a time
+/// (`docs/MENU-PAGE.md` §7). The list names each card in a list item that opens it; an open card
+/// stands alone on the page under its own scroll, so the list keeps where it was scrolled, and
+/// Back closes it to the list. From medium up the cards stand as §6 says and this is not drawn.
+pub struct CardList<'s, A> {
+    /// Each card's name and its press, in the cards' order.
+    pub items: Vec<(Shown<'s>, Offered<A>)>,
+    /// The card opened on a compact window, by its place among the cards.
+    pub open: Option<usize>,
+    /// What closes the open card: Back's and Escape's press while it is open.
+    pub close: A,
+    /// The open cards' scrolls: the card at place `i` scrolls under this anchor with `i` added
+    /// to its number, so each card opens where it was last left and the list keeps its own.
+    pub scroll: Anchor,
 }
 
 /// The model: what a menu page declares of itself.
@@ -117,6 +157,13 @@ pub struct MenuPageModel<'s, A: Pressed> {
     /// The page's own left pane where its [`Panes`] say `Left::Own`: drawn at `(x, y, w)`,
     /// returns its height.
     own: Option<OwnFn<'s, A>>,
+    /// What the pair's tile lists in place of the sections, with its foot.
+    tile: Option<PairTile<'s, A>>,
+    /// A page of cards' list and open card on a compact window.
+    card_list: Option<CardList<'s, A>>,
+    /// The card a search found, by its place among the cards: from medium up it is brought into
+    /// view and focused while the page declares it.
+    found: Option<(usize, u32)>,
 }
 
 impl<'s, A: Pressed> MenuPageModel<'s, A> {
@@ -144,12 +191,20 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
             details: None,
             on_placed: None,
             own: None,
+            tile: None,
+            card_list: None,
+            found: None,
         }
     }
 
     /// The sections the page declares, as given.
     pub fn sections(&self) -> &[Section<'s, A>] {
         &self.sections
+    }
+
+    /// What the pair's tile lists in place of the sections, as given.
+    pub fn tile(&self) -> Option<&PairTile<'s, A>> {
+        self.tile.as_ref()
     }
 
     /// The search row the small panel's page draws (none: the page has no search).
@@ -202,11 +257,22 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
         self
     }
 
+    /// The frame's navigation holds the page side by side: a page stood so since Home was shown,
+    /// so the tile stands beside the pane even where it would fit under This session's card
+    /// (`docs/HUB-LAYOUT.md` §3, "Side by side holds until Home").
+    pub fn stand_apart(&mut self) {
+        self.panes.stacks = false;
+    }
+
     /// The frame fills the session pane into the page it draws: what the session owner built, in
-    /// this page's press. Drawn where the page's panes say `Left::Session`; the page declares
-    /// that and holds no model.
+    /// this page's press, with the rows of the mode the page's panes declare kept for the pane
+    /// beside it. Drawn where the page's panes say `Left::Session`; the page declares that and
+    /// holds no model.
     pub fn fill_session(&mut self, pane: SessionPaneModel<'s, A>) {
-        self.session = Some(pane);
+        self.session = Some(match self.panes.left {
+            crate::panes::Left::Session(mode) => pane.in_mode(mode),
+            crate::panes::Left::Own => pane,
+        });
     }
 
     /// The frame fills the one search into the page that declares it: the field of the small
@@ -224,10 +290,46 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
         self.results = find.results(lift);
     }
 
+    /// The frame fills the open row's details into the page, in the page's press by `lift`:
+    /// they stand in the tile's place, beside This session or under it.
+    pub fn fill_details<P>(&mut self, details: RowDetailsModel<'s, P>, lift: impl Fn(P) -> A) {
+        self.details = Some(details.map(lift));
+    }
+
+    /// What the pair's tile lists on the wide layout in place of the sections, and its foot.
+    pub fn with_tile(mut self, tile: PairTile<'s, A>) -> Self {
+        self.tile = Some(tile);
+        self
+    }
+
     /// The page's own left pane where its [`Panes`] say `Left::Own`.
     pub fn with_own(mut self, own: OwnFn<'s, A>) -> Self {
         self.own = Some(own);
         self
+    }
+
+    /// A page of cards shows a list of them on a compact window, one opened alone.
+    pub fn with_card_list(mut self, list: CardList<'s, A>) -> Self {
+        self.card_list = Some(list);
+        self
+    }
+
+    /// The card a search found, by its place among the cards and the number of the ask (a new
+    /// number brings it again): where the cards stand together
+    /// (medium up) the tile scrolls to its top once and its first press takes the keyboard
+    /// focus; the page stops declaring it when the next press comes. A compact window opens the
+    /// card through [`CardList::open`] instead.
+    pub fn with_found(mut self, found: Option<(usize, u32)>) -> Self {
+        self.found = found;
+        self
+    }
+
+    /// The list of cards where it is drawn: on a compact window, with no typed search's results
+    /// in place of the sections.
+    fn listed(&self, compact: bool) -> Option<&CardList<'s, A>> {
+        self.card_list
+            .as_ref()
+            .filter(|_| compact && self.results.is_none())
     }
 }
 
@@ -267,6 +369,7 @@ pub type OwnFn<'s, A> = &'s dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 /// A typed search's results: sections in the place of the page's own, placed as the page is, or
 /// as `panes` where the page has none of its own.
 pub struct Results<'s, A> {
+    /// The sections shown in place of the page's own while a search is typed.
     pub sections: Vec<Section<'s, A>>,
     /// The panes the results stand in; none: the page's own, the tile holding the results.
     pub panes: Option<Panes>,
@@ -274,8 +377,11 @@ pub struct Results<'s, A> {
 
 /// One thing the one search found: its name, what kind of thing it is, and its press.
 pub struct Found<'s, P> {
+    /// Its name.
     pub name: Shown<'s>,
+    /// What kind of thing it is.
     pub kind: Shown<'s>,
+    /// Its press.
     pub press: P,
 }
 
@@ -283,15 +389,21 @@ pub struct Found<'s, P> {
 /// the field presses, and what the words found in the order to list (tools, Settings' cards,
 /// guide words). Generic over the press of the frame, lifted into each page's by the page.
 pub struct FindModel<'s, P> {
+    /// The words typed.
     pub typed: Shown<'s>,
+    /// The field's hint while it is empty.
     pub hint: Shown<'s>,
+    /// Whether the typing goes to the field.
     pub focused: bool,
+    /// The field's caret and selection in the words, as the field's owner keeps them.
+    pub edit: faraday_atoms::field::FieldEdit,
     /// The press that focuses the field.
     pub focus: P,
     /// The press that clears it, and its tooltip.
     pub clear: (P, Shown<'s>),
     /// How a key typed in the field becomes a press.
     pub keys: faraday_atoms::KeyFn<P>,
+    /// What the words found, in the order to list.
     pub found: Vec<Found<'s, P>>,
     /// The line shown while the words found nothing.
     pub none: Shown<'s>,
@@ -314,6 +426,7 @@ impl<'s, P: Pressed> FindModel<'s, P> {
                 clear: (lift(self.clear.0.clone()), self.clear.1.clone()),
                 raise: Some(nav::Raise::Level),
                 keys: self.keys.lifted(lift),
+                edit: Some(self.edit),
             },
             ways,
         }
@@ -659,34 +772,95 @@ fn balanced_split(heights: &[f32]) -> usize {
     best.2
 }
 
+/// What the kept card heights depend on: the width, the text size, the scale and the cards'
+/// count. A card's content changing does not change it; the height drawn does (`draw_cards`).
+fn cards_key<A: Pressed>(ui: &Ui<'_, A>, width: f32, columns: usize, n: usize) -> HeightsKey {
+    [
+        width.to_bits(),
+        ui.line_as(BODY_M).to_bits(),
+        ui.f.to_bits(),
+        (n as u32) << 8 | columns as u32,
+    ]
+}
+
 /// `cards` from `(x, y)`, `width` wide, in `columns` columns (one or two) with `MENU_GAP` between
 /// cards and between the columns; on two, divided where the columns' heights come out closest.
-/// Returns the height of the taller column.
+/// Each card stands on a filled `SurfaceContainer`, outlined, its content `LIST_PAD` inside. The
+/// cards' heights are kept in the motion store under `id` and read here (`docs/SPEED.md` §3.3):
+/// measured only where none is kept under the same width, text size and scale, and kept again
+/// as drawn, so a card whose content changed is divided afresh by the next frame. Returns the
+/// height of the taller column.
 fn draw_cards<A: Pressed>(
     ui: &mut Ui<'_, A>,
     (x, y, width): (f32, f32, f32),
     cards: &[Content<'_, A>],
-    columns: usize,
+    (columns, id): (usize, Anchor),
+    found: Option<(usize, u32)>,
 ) -> f32 {
     let col_w = (width - (columns as f32 - 1.0) * MENU_GAP) / columns as f32;
-    let heights: Vec<f32> = cards
-        .iter()
-        .map(|c| content::height(c, ui, col_w))
-        .collect();
+    let inner = col_w - 2.0 * LIST_PAD;
+    let key = cards_key(ui, width, columns, cards.len());
+    let heights: Vec<f32> = match ui.kept_heights(id, key) {
+        Some(h) if h.len() == cards.len() => h.to_vec(),
+        _ => cards
+            .iter()
+            .map(|c| content::height(c, ui, inner) + 2.0 * LIST_PAD)
+            .collect(),
+    };
     let second = if columns > 1 {
         balanced_split(&heights)
     } else {
         cards.len()
     };
     let mut used = [0.0_f32; 2];
+    let mut drawn = Vec::with_capacity(cards.len());
     for (i, card) in cards.iter().enumerate() {
         let c = usize::from(columns > 1 && i >= second);
         let gap = if used[c] > 0.0 { MENU_GAP } else { 0.0 };
-        let cx = x + c as f32 * (col_w + MENU_GAP);
-        content::draw(card, ui, (cx, y + used[c] + gap, col_w));
+        let (cx, cy) = (x + c as f32 * (col_w + MENU_GAP), y + used[c] + gap);
+        ui.fill(cx, cy, col_w, heights[i], SHAPE_M, Role::SurfaceContainer);
+        let first = ui.hits_so_far();
+        let h = content::draw(card, ui, (cx + LIST_PAD, cy + LIST_PAD, inner)) + 2.0 * LIST_PAD;
+        ui.stroke(cx, cy, col_w, heights[i], SHAPE_M, Role::OutlineVariant);
+        if let Some((_, serial)) = found.filter(|&(at, _)| at == i) {
+            ui.bring((cx, cy, col_w, heights[i]), first, serial);
+        }
+        drawn.push(h);
         used[c] += gap + heights[i];
     }
+    ui.keep_heights_drawn(id, key, &drawn);
     used[0].max(used[1])
+}
+
+/// The scroll of the card at place `i` opened from the list.
+fn card_scroll<A>(list: &CardList<'_, A>, i: usize) -> Anchor {
+    Anchor {
+        n: list.scroll.n + i as u32,
+        ..list.scroll
+    }
+}
+
+/// A page of cards' list on a compact window: each card's name in a one-line list item with a
+/// chevron, which opens it. Returns its height.
+fn card_list<A: Pressed>(
+    ui: &mut Ui<'_, A>,
+    (x, y, width): (f32, f32, f32),
+    list: &CardList<'_, A>,
+) -> f32 {
+    let rows = list
+        .items
+        .iter()
+        .map(|(name, offered)| RowModel {
+            headline: name.clone(),
+            supporting: Shown::plain(""),
+            trailing: None,
+            offered: offered.clone(),
+            chosen: false,
+            whole: false,
+            chevron: true,
+        })
+        .collect();
+    content::draw(&Content(vec![Block::Rows(rows)]), ui, (x, y, width))
 }
 
 /// How many of `keys` key rows (two lines each) the box shows: up to `cap`, and only as many as
@@ -778,10 +952,30 @@ fn sections<A: Pressed>(
         match &all[i].body {
             Body::Tiles(_) => {}
             Body::Block(content) => used += content::draw(content, ui, (x, y + used, width)),
-            Body::Cards(cards) => {
-                let columns = grid(width, m.most_columns).columns().clamp(1, 2);
-                used += draw_cards(ui, (x, y + used, width), cards, columns);
-            }
+            Body::Cards(cards) => match m.listed(ui.compact) {
+                Some(list) => {
+                    used += match list.open.filter(|&i| i < cards.len()) {
+                        Some(i) => draw_cards(
+                            ui,
+                            (x, y + used, width),
+                            &cards[i..=i],
+                            (1, card_scroll(list, i)),
+                            None,
+                        ),
+                        None => card_list(ui, (x, y + used, width), list),
+                    };
+                }
+                None => {
+                    let columns = grid(width, m.most_columns).columns().clamp(1, 2);
+                    used += draw_cards(
+                        ui,
+                        (x, y + used, width),
+                        cards,
+                        (columns, m.scroll),
+                        m.found,
+                    );
+                }
+            },
             Body::Box(b) => used += draw_box(ui, (x, y + used, width), b, window),
         }
         i += 1;
@@ -817,6 +1011,16 @@ pub fn draw_content<A: Pressed>(body: &Content<'_, A>, ui: &mut Ui<'_, A>, scrol
     ui.region_close(open, used + MARGIN_WIDE - h);
 }
 
+/// A search view open over a page of content (04 §12.6.5, V29): on a compact window it is
+/// Material's search view, which Back and Escape put away before the page is left, so its `close`
+/// is recorded as the frame's way out; on a wide one the search is a bar in the page and Back is
+/// the page's. A sheet drawn over the page records its own close after this one.
+pub fn search_view<A: Pressed>(ui: &mut Ui<'_, A>, close: Option<A>) {
+    if let Some(press) = close.filter(|_| ui.compact) {
+        ui.close(faraday_atoms::Close::Press(press));
+    }
+}
+
 /// Draws the page in the room the screen template left it: Home's lead and the search row of the
 /// small panel (standing still above the sections where the page says so or the window has room
 /// for about three rows under it, else scrolling with them), then the sections or a typed
@@ -826,7 +1030,14 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
     let (cw, h) = page_room(ui);
     let compact = ui.compact;
     let (x, width) = page_span(compact, 0.0, cw);
-    let row = m.row.as_ref().filter(|_| compact);
+    // A card opened from the list stands alone: no search row over it, its own scroll, and Back
+    // closes it before the page is left (`docs/MENU-PAGE.md` §7).
+    let opened = m.listed(compact).filter(|l| l.open.is_some());
+    if let Some(list) = opened {
+        ui.close(faraday_atoms::Close::Press(list.close.clone()));
+    }
+    let scroll = opened.map_or(m.scroll, |l| card_scroll(l, l.open.unwrap_or(0)));
+    let row = m.row.as_ref().filter(|_| compact && opened.is_none());
     let panes = m
         .results
         .as_ref()
@@ -834,6 +1045,12 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
         .unwrap_or(&m.panes);
     let panes = (!compact).then_some(panes);
     let all: &[Section<'_, A>] = m.results.as_ref().map_or(&m.sections, |r| &r.sections);
+    // The pair's tile lists its own sections and foot where the page gives them, a search's
+    // results aside.
+    let (tile_all, foot) = match (&m.results, &m.tile) {
+        (None, Some(t)) => (&t.sections[..], t.foot.as_ref()),
+        _ => (all, None),
+    };
     let above_h = match (&m.above, panes) {
         (Some(a), None) => content::height(a, ui, width),
         _ => 0.0,
@@ -857,7 +1074,7 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
         top = y;
     }
     let clip = ui.rect(0.0, top, cw, (h - top).max(0.0));
-    let open = ui.region_open(Region::new(m.scroll, clip).moves());
+    let open = ui.region_open(Region::new(scroll, clip).moves());
     if let (false, Some(row)) = (pinned, row) {
         y += lead(ui, y);
         y += search_row(row, ui, (x, y, width));
@@ -866,13 +1083,23 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
     }
     y += match panes {
         Some(panes) => {
+            // With a foot the container draws the surface round both, and the foot pads below.
+            let under = if foot.is_some() { PAD } else { 2.0 * PAD };
             let tile = |ui: &mut Ui<'_, A>, (tx, ty, tw): (f32, f32, f32)| {
                 let inner = |ui: &mut Ui<'_, A>, x: f32, y: f32| {
-                    sections(m, all, ui, (x + PAD, y + PAD), tw - 2.0 * PAD, None) + 2.0 * PAD
+                    sections(m, tile_all, ui, (x + PAD, y + PAD), tw - 2.0 * PAD, None) + under
                 };
-                let th = ui.measured(|ui| inner(ui, 0.0, 0.0));
-                tile_surface(ui, (tx, ty, tw, th));
+                if foot.is_none() {
+                    let th = ui.measured(|ui| inner(ui, 0.0, 0.0));
+                    tile_surface(ui, (tx, ty, tw, th));
+                }
                 inner(ui, tx, ty)
+            };
+            let foot_of = |ui: &mut Ui<'_, A>, (fx, fy, fw): (f32, f32, f32)| {
+                foot.map_or(0.0, |f| {
+                    let one = core::slice::from_ref(f);
+                    sections(m, one, ui, (fx + PAD, fy + PAD), fw - 2.0 * PAD, None) + 2.0 * PAD
+                })
             };
             let mut own =
                 |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| m.own.map_or(0.0, |f| f(ui, at));
@@ -883,6 +1110,7 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
                 on_placed: m.on_placed,
                 scroll: Some(panes.tile_scroll),
                 session: m.session.as_ref(),
+                foot: foot.map(|_| &foot_of as crate::panes::FootPane<'_, A>),
             };
             crate::panes::draw_with(panes, ui, (0.0, cw), y, parts, tile)
         }
@@ -974,6 +1202,8 @@ mod tests {
                 power: None,
                 tools: Vec::new(),
                 more: None,
+                cancel: None,
+                leave: None,
             },
             busy: None,
             search: None,
@@ -994,6 +1224,7 @@ mod tests {
                 |ui| draw(&m, ui),
                 &[] as &[(Anchor, ())],
                 |_, _| {},
+                None,
                 None,
             );
         });
@@ -1020,6 +1251,8 @@ mod tests {
                 power: None,
                 tools: Vec::new(),
                 more: None,
+                cancel: None,
+                leave: None,
             },
             busy: None,
             search: None,
@@ -1054,9 +1287,98 @@ mod tests {
                 &[] as &[(Anchor, ())],
                 |_, _| {},
                 None,
+                None,
             );
         });
         out.hits.iter().map(|h| h.press.0).collect()
+    }
+
+    fn out_at(m: &MenuPageModel<'_, P>, compact: bool) -> faraday_atoms::FrameOut<P> {
+        let mut c = if compact {
+            canvas(160)
+        } else {
+            faraday_atoms::ui::testing::canvas_sized(160, (1000, 640))
+        };
+        let f = frame_for();
+        frame(&mut c, &at_rest(None), |ui| {
+            ui.compact = compact;
+            draw_screen(
+                Anchor { scope: "t", n: 1 },
+                &f,
+                ui,
+                |ui| draw(m, ui),
+                &[] as &[(Anchor, ())],
+                |_, _| {},
+                None,
+                None,
+            );
+        })
+    }
+
+    /// Invariant: On a compact window a page of cards is a list of their names, each opening its card, and an open card stands alone under its own scroll with Back closing it; from medium up every card stands and the list is not drawn.
+    /// Regression: Settings' seven cards stacked on a phone-size window, an open card drawn under the list's scroll so closing it loses the list's place, or Back leaving the page with a card open.
+    /// Owner: kit
+    #[test]
+    fn a_compact_page_of_cards_lists_them_and_opens_one_alone() {
+        let card_scroll = Anchor {
+            scope: "menu",
+            n: 9,
+        };
+        let paged = |open: Option<usize>| {
+            let card = |n: u8| {
+                Content(vec![
+                    Block::Heading(Shown::plain("A card")),
+                    Block::Buttons(vec![faraday_organisms::ButtonModel {
+                        label: Shown::plain("Act"),
+                        style: faraday_organisms::Style::Filled,
+                        offered: Offered::Yes(P(n)),
+                        chosen: false,
+                        icon: None,
+                    }]),
+                ])
+            };
+            page(vec![Section {
+                label: None,
+                body: Body::Cards(vec![card(10), card(11), card(12)]),
+            }])
+            .with_card_list(CardList {
+                items: (1..=3)
+                    .map(|n| (Shown::plain("A card"), Offered::Yes(P(n))))
+                    .collect(),
+                open,
+                close: P(9),
+                scroll: card_scroll,
+            })
+        };
+        let presses = |o: &faraday_atoms::FrameOut<P>| -> Vec<u8> {
+            o.hits.iter().map(|h| h.press.0).collect()
+        };
+        let list = out_at(&paged(None), true);
+        let p = presses(&list);
+        assert!([1, 2, 3].iter().all(|n| p.contains(n)), "{p:?}");
+        assert!(![10, 11, 12].iter().any(|n| p.contains(n)), "{p:?}");
+        assert!(list.close.is_none());
+        let open = out_at(&paged(Some(1)), true);
+        let p = presses(&open);
+        assert!(p.contains(&11), "{p:?}");
+        assert!(![1, 2, 3, 10, 12].iter().any(|n| p.contains(n)), "{p:?}");
+        assert_eq!(open.close, Some(faraday_atoms::Close::Press(P(9))));
+        let second = Anchor {
+            n: card_scroll.n + 1,
+            ..card_scroll
+        };
+        assert!(open.regions.iter().any(|r| r.id == second));
+        assert!(
+            !list
+                .regions
+                .iter()
+                .any(|r| r.id.scope == card_scroll.scope && r.id.n >= 9)
+        );
+        let wide = out_at(&paged(Some(1)), false);
+        let p = presses(&wide);
+        assert!([10, 11, 12].iter().all(|n| p.contains(n)), "{p:?}");
+        assert!(![1, 2, 3].iter().any(|n| p.contains(n)), "{p:?}");
+        assert!(wide.close.is_none());
     }
 
     /// Invariant: A typed search's results stand in place of the page's sections: only the results take presses.
@@ -1090,6 +1412,74 @@ mod tests {
         assert_eq!(balanced_split(&[100.0, 100.0, 100.0, 100.0]), 2);
     }
 
+    /// A card for the cards' tests: a button taking `P(n)`, then `lines` lines of text.
+    fn test_card<'s>(n: u8, lines: usize) -> Content<'s, P> {
+        use faraday_atoms::button::{ButtonModel, Style};
+        use faraday_organisms::content::Block;
+        let mut blocks = vec![Block::Buttons(vec![ButtonModel {
+            label: Shown::plain("Open"),
+            style: Style::Text,
+            offered: Offered::Yes(P(n)),
+            chosen: false,
+            icon: None,
+        }])];
+        blocks.extend((0..lines).map(|_| Block::Heading(Shown::plain("A line of the card"))));
+        Content(blocks)
+    }
+
+    /// The left edge of each card's button, by its press, on the wide layout (a window two cards
+    /// wide beside the left pane), drawn with `motion` kept from the frame before.
+    fn card_lefts(
+        m: &MenuPageModel<'_, P>,
+        motion: &mut faraday_atoms::MotionStore,
+    ) -> Vec<(u8, i32)> {
+        let mut c = faraday_atoms::ui::testing::canvas_sized(160, (1600, 640));
+        let f = frame_for();
+        let out = faraday_atoms::ui::testing::frame_in(&mut c, &at_rest(None), (motion, 0), |ui| {
+            draw_screen(
+                Anchor { scope: "t", n: 1 },
+                &f,
+                ui,
+                |ui| draw(m, ui),
+                &[] as &[(Anchor, ())],
+                |_, _| {},
+                None,
+                None,
+            );
+        });
+        out.hits.iter().map(|h| (h.press.0, h.rect.x)).collect()
+    }
+
+    /// Invariant: Settings' cards are divided by the heights they are drawn at: the kept heights are read while drawing, and a card that grows moves the division on the page drawn with it.
+    /// Regression: The kept division read and never kept again, so a card whose content grew stays in the column it no longer fits.
+    /// Owner: kit
+    #[test]
+    fn cards_divide_by_the_heights_they_are_drawn_at() {
+        let mut motion = faraday_atoms::MotionStore::new();
+        let cards = |first: usize| {
+            let mut m = page(vec![Section {
+                label: None,
+                body: Body::Cards(vec![
+                    test_card(1, first),
+                    test_card(2, 1),
+                    test_card(3, 1),
+                    test_card(4, 1),
+                ]),
+            }]);
+            m.panes.tile = crate::panes::Tile::Fill;
+            m
+        };
+        let left = |at: &[(u8, i32)], n: u8| at.iter().find(|(p, _)| *p == n).map(|(_, x)| *x);
+        let even = card_lefts(&cards(1), &mut motion);
+        assert_eq!(left(&even, 1), left(&even, 2));
+        assert_ne!(left(&even, 2), left(&even, 3));
+        let again = card_lefts(&cards(1), &mut motion);
+        assert_eq!(even, again);
+        let grown = card_lefts(&cards(12), &mut motion);
+        assert_eq!(left(&grown, 2), left(&grown, 4));
+        assert_ne!(left(&grown, 1), left(&grown, 2));
+    }
+
     fn key_row<'s>(n: u8) -> SessionRow<'s, P> {
         SessionRow {
             icon: faraday_atoms::Icon::SEARCH.into(),
@@ -1102,6 +1492,7 @@ mod tests {
             wrap: false,
             selected: false,
             open: None,
+            home: false,
         }
     }
 
@@ -1129,6 +1520,7 @@ mod tests {
                 |ui| draw(&m, ui),
                 &[] as &[(Anchor, ())],
                 |_, _| {},
+                None,
                 None,
             );
         });
@@ -1164,6 +1556,7 @@ mod tests {
                     clear: (P(51), Shown::plain("Clear")),
                     raise: None,
                     keys: faraday_atoms::KeyFn::root(),
+                    edit: None,
                 },
                 ways: None,
             });
@@ -1178,6 +1571,7 @@ mod tests {
                     |ui| draw(&m, ui),
                     &[] as &[(Anchor, ())],
                     |_, _| {},
+                    None,
                     None,
                 );
             });

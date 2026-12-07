@@ -36,9 +36,11 @@ pub enum TipKind {
 
 /// An icon button: Material's outlined one, or its filled tonal one (04 §12.1).
 pub struct IconButtonModel<'s, A> {
+    /// The glyph drawn on the button.
     pub icon: Icon,
     /// Its plain tooltip.
     pub tip: Shown<'s>,
+    /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,
     /// The filled tonal one rather than the outlined one.
     pub tonal: bool,
@@ -94,7 +96,8 @@ impl<A: Pressed> Ui<'_, A> {
     /// on-surface-variant, its state layer and focus ring in its shape,
     /// a press taken on at least the touch floor ([`Ui::touch`]) square, and `tip`, its plain
     /// tooltip. Not available (`on` false), edge and icon are on-surface
-    /// at the disabled opacities and it takes no press.
+    /// at the disabled opacities and it takes no press; refused and drawn
+    /// dimmed (`Ui::offered`), it is drawn so and its press is still taken.
     pub fn outlined_icon_button(
         &mut self,
         (x, y): (f32, f32),
@@ -118,6 +121,10 @@ impl<A: Pressed> Ui<'_, A> {
             self.c.stroke_rounded_rect(rect, r * self.f, line, edge);
             let ink = Role::OnSurface.at(DISABLED_CONTENT);
             self.icon(x, y, s, icon, ICON_GLYPH, ink);
+            // A refused press the app answers is still taken, with no layer or ring.
+            if on {
+                self.answer_hit((x, y, s, s), action);
+            }
         }
     }
 

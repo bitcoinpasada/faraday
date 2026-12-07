@@ -28,6 +28,8 @@ struct Drawn {
     /// The words in the grid's cells, in place order, and the headings drawn.
     cells: Vec<(String, String)>,
     headings: Vec<String>,
+    /// The refusal lines, in the error role under what they refuse.
+    refused: Vec<String>,
     /// The words drawn in the wrong tone, and the cell the caret stands in.
     wrong: Vec<String>,
     caret: Option<usize>,
@@ -45,6 +47,7 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
             facts: Vec::new(),
             cells: Vec::new(),
             headings: Vec::new(),
+            refused: Vec::new(),
             wrong: Vec::new(),
             caret: None,
             codes: Vec::new(),
@@ -109,8 +112,15 @@ fn drawn(state: &State, view: &TestView) -> Drawn {
                             .map(|p| (p.word.as_str().to_owned(), Offered::Yes(p.press.clone()))),
                     );
                 }
+                Block::Part(faraday_organisms::content::Organism::WaysIn(w)) => d.controls.extend(
+                    w.first
+                        .iter()
+                        .chain(&w.others)
+                        .map(|i| (i.label.as_str().to_owned(), Offered::Yes(i.press.clone()))),
+                ),
                 Block::Code(q) => d.codes.push((q.caption.as_str().to_owned(), q.code.size())),
                 Block::Heading(h) => d.headings.push(h.as_str().to_owned()),
+                Block::Refused(r) => d.refused.push(r.as_str().to_owned()),
                 _ => {}
             }
         }
@@ -194,7 +204,7 @@ fn fact<'a>(d: &'a Drawn, label: &str) -> Option<&'a str> {
 fn the_flow_is_worked_from_what_each_card_draws() {
     let view = TestView::device();
     let mut s = begun(&view, false);
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, ABOUT, &view);
     assert!(tap(&mut s, &view, EN.seed_check_continue));
     assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
@@ -270,7 +280,7 @@ fn a_stick_dims_the_passphrase_button() {
 fn the_multisig_pages_flow_ends_at_its_passphrase_card() {
     let view = TestView::device();
     let mut s = begun(&view, true);
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, ABOUT, &view);
     assert!(tap(&mut s, &view, EN.seed_check_continue));
     assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
@@ -344,7 +354,7 @@ fn a_scan_answer_is_read_once_and_only_when_asked() {
 fn a_word_typed_lands_in_its_cell() {
     let view = TestView::device();
     let mut s = begun(&view, false);
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, "abandon aba", &view);
     let d = drawn(&s, &view);
     assert_eq!(
@@ -379,7 +389,7 @@ fn a_candidate_chosen_lands_in_its_cell() {
         }),
         &view.ctx(),
     ));
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, "aband", &view);
     assert!(drawn(&s, &view).cells.is_empty());
     assert!(tap(&mut s, &view, "abandon"));
@@ -396,7 +406,7 @@ fn a_candidate_chosen_lands_in_its_cell() {
 fn the_results_codes_are_shown_by_a_press_and_dropped_with_the_account() {
     let view = TestView::device();
     let mut s = begun(&view, false);
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, ABOUT, &view);
     assert!(tap(&mut s, &view, EN.seed_check_continue));
     assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
@@ -428,7 +438,7 @@ fn keyed_taken(view: &TestView) -> State {
         }),
         &view.ctx(),
     ));
-    assert!(tap(&mut s, view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, view, EN.entry_type_the_words));
     for word in ABOUT.split(' ') {
         type_in(&mut s, &word[..4.min(word.len())], view);
         assert!(tap(&mut s, view, word), "no pill for {word}");
@@ -451,7 +461,7 @@ fn the_keyed_grids_words_and_pills_are_drawn_secret() {
         }),
         &view.ctx(),
     ));
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, "aband", &view);
     let d = drawn(&s, &view);
     assert!(d.controls.iter().any(|(l, _)| l == "abandon"));
@@ -474,7 +484,7 @@ fn the_word_keyboard_is_kept_for_the_next_seed() {
     assert!(tap(&mut s, &view, EN.explore_native_segwit));
     // A step back to the Seed card.
     assert!(choose(&mut s, &view, Step::Seed));
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, "aband", &view);
     assert!(tap(&mut s, &view, "abandon"), "no pill after a step back");
     // Another seed.
@@ -483,7 +493,7 @@ fn the_word_keyboard_is_kept_for_the_next_seed() {
     assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
     assert!(tap(&mut s, &view, EN.explore_native_segwit));
     assert!(tap(&mut s, &view, EN.seed_check_another_seed));
-    assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, "aband", &view);
     assert!(tap(&mut s, &view, "abandon"), "no pill for another seed");
 }
@@ -506,10 +516,10 @@ fn practice_refuses_a_seed_that_is_not_a_sample_in_main_words() {
     assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
     let d = drawn(&s, &view);
     let line = d
-        .headings
+        .refused
         .iter()
         .find(|h| h.contains("Practice takes only samples"))
-        .unwrap_or_else(|| panic!("no refusal line in {:?}", d.headings));
+        .unwrap_or_else(|| panic!("no refusal line in {:?}", d.refused));
     assert!(!line.contains("{}") && !line.starts_with(' '));
 }
 
@@ -532,13 +542,13 @@ fn a_stick_refusal_from_the_key_store_names_the_stick() {
     assert!(tap(&mut s, &stick, EN.seed_check_no_passphrase));
     let d = drawn(&s, &stick);
     assert!(
-        d.headings
+        d.refused
             .iter()
             .any(|h| h.contains(EN.medium_stick_inline) && h.contains("attached")),
         "{:?}",
-        d.headings
+        d.refused
     );
-    assert!(d.headings.iter().all(|h| !h.contains("  ")));
+    assert!(d.refused.iter().all(|h| !h.contains("  ")));
 }
 
 /// Invariant: Pressing Check my seed's Account rows for BIP-48 and BIP-44 on the published test phrase shows the cosigner key at 48h/0h/0h/2h and the BIP-44 first change address that Bitcoin Core derives from the same phrase (`tools/vectors/seed-check`).
@@ -557,7 +567,7 @@ fn the_result_shows_the_bip48_key_and_bip44_change_address_core_derives() {
         (EN.explore_legacy, "bip44", "origin", true),
     ] {
         let mut s = begun(&view, false);
-        assert!(tap(&mut s, &view, EN.forms_bip_39_words));
+        assert!(tap(&mut s, &view, EN.entry_type_the_words));
         type_in(&mut s, &text_of(&core), &view);
         assert!(tap(&mut s, &view, EN.seed_check_continue));
         assert!(tap(&mut s, &view, EN.seed_check_no_passphrase));
@@ -587,4 +597,65 @@ fn the_result_shows_the_bip48_key_and_bip44_change_address_core_derives() {
 
 fn text_of(core: &serde_json::Value) -> String {
     core["phrase"].as_str().expect("phrase").to_owned()
+}
+
+/// Invariant: The Seed card offers, through the ways-in organism, the ways of its opener that are built here and nothing else: Type the words and Scan a SeedQR, with no Other forms, on My seed makes my wallet and on Check a multisig setup alike.
+/// Regression: The Seed card draws a form whose entry is not built (codex32, Other forms), or its words and scan go back to buttons of its own.
+/// Owner: app
+#[test]
+fn the_seed_card_offers_its_openers_built_ways_and_nothing_else() {
+    let view = TestView::device();
+    for for_check in [false, true] {
+        let s = begun(&view, for_check);
+        let labels: Vec<String> = drawn(&s, &view)
+            .controls
+            .into_iter()
+            .map(|(l, _)| l)
+            .filter(|l| l != EN.seed_check_continue && !l.is_empty())
+            .collect();
+        assert_eq!(
+            labels,
+            [EN.entry_type_the_words, EN.seed_check_scan],
+            "for_check {for_check}"
+        );
+        let card = view.showing(|view, show| {
+            ShowFlow::card(s.inner(), view, show)
+                .0
+                .iter()
+                .filter(|b| {
+                    matches!(
+                        b,
+                        Block::Part(faraday_organisms::content::Organism::WaysIn(_))
+                    )
+                })
+                .count()
+        });
+        assert_eq!(card, 1);
+    }
+}
+
+/// Invariant: Check a multisig setup's own title is in its container's heading, before the step count, and My seed makes my wallet's heading carries the step count alone.
+/// Regression: The multisig check drawn with no title of its own, so it reads as My seed makes my wallet.
+/// Owner: app
+#[test]
+fn the_multisig_checks_title_is_in_the_containers_heading() {
+    let heading = |for_check: bool| {
+        let view = TestView::device();
+        let state = begun(&view, for_check);
+        view.showing(|v, show| {
+            let model = faraday_present::fill(&state, v, show);
+            faraday_app_test::texts_of((1000, 700), |ui| {
+                <SeedChecks as faraday_present::Page>::draw(&model, ui)
+            })
+        })
+    };
+    let multisig = heading(true);
+    assert!(
+        multisig
+            .iter()
+            .any(|t| t.starts_with(&format!("{}: Step 1", EN.mscheck_title))),
+        "{multisig:?}"
+    );
+    assert!(heading(false).iter().any(|t| t.starts_with("Step 1 of")));
+    assert!(!heading(false).iter().any(|t| t.contains(EN.mscheck_title)));
 }

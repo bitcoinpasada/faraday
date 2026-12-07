@@ -3,11 +3,16 @@ use faraday_present::Pressed;
 
 use crate::Page;
 
+/// A message the area's update takes.
 #[derive(Message)]
 pub enum Msg {
+    /// A message from the device page.
     Device(faraday_device::Msg),
+    /// A message from the strip page.
     Strip(faraday_strip::Msg),
+    /// A message from the transfer page.
     Transfer(faraday_transfer::Msg),
+    /// A press on a drawn hit.
     Press(Press),
     /// A frame sheet comes up or the top one goes (06 §4.4), from a child's `Out::Front`.
     Front(Option<FrameSheet>),
@@ -17,6 +22,8 @@ pub enum Msg {
     Open(Page),
     /// The wallet a load added first is shown on the Wallets page.
     ShowWallet(WalletId),
+    /// A page stood side by side: the navigation holds every page after it so until Home.
+    StoodBeside,
 }
 
 impl From<Press> for Msg {
@@ -53,9 +60,13 @@ pub use faraday_kernel::Top as Out;
 /// (06 §4.2). `Open` is a destination, `Back` the top bar's.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the device page.
     Device(faraday_device::Press),
+    /// A press on the strip page.
     Strip(faraday_strip::Press),
+    /// A press on the transfer page.
     Transfer(faraday_transfer::Press),
+    /// Opens a page.
     Open(Page),
     /// The top bar's Power control and the ⋮ menu's Power off: the Power sheet.
     Power,
@@ -63,6 +74,8 @@ pub enum Press {
     Lock,
     /// The top bar's ⋮: the menu comes up (06 §4.5).
     More,
+    /// Steps back in the page history.
     Back,
+    /// Steps forward in the page history.
     Forward,
 }

@@ -16,7 +16,9 @@ pub struct Starter {
 /// make-stick, as if dropped).
 #[derive(Public)]
 pub struct StarterOptions {
+    /// Whether Uninstall is asked.
     pub uninstall: bool,
+    /// The image for make-stick, as if dropped.
     pub image: Option<Text>,
 }
 
@@ -24,6 +26,7 @@ pub struct StarterOptions {
 /// The modes the product offers (S9), the list every `Mode` of `MODES` carries.
 const OFFERED: Modes = Modes::new(&[0, 2, 3, 4]);
 
+/// The modes the product runs in.
 pub const MODES: &[Mode] = &[
     Mode {
         network: Network::Testnet,
@@ -65,8 +68,10 @@ impl Root for Starter {
     type Options = StarterOptions;
     const OUTSIDE: bool = true;
 
-    fn mode(&self, _carried: &mut Carried, _facts: &Facts) -> Mode {
-        todo!()
+    /// The mode a lock carried (`docs/MODES.md` §4); a power-on, or a mode the Starter does not
+    /// offer (Mainnet), is Practice (S9).
+    fn mode(&self, carried: &mut Carried, _facts: &Facts) -> Mode {
+        faraday_settings::carried_mode(carried, MODES, MODES[0])
     }
 
     fn press(_press: Press) -> Addr<Self> {

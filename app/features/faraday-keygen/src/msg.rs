@@ -52,7 +52,7 @@ impl core::convert::From<Ending> for Out {
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// A choice on the Start card, by its place in `STARTS`: it moves on.
+    /// A choice on the Start card, by its press number (`Start::index`): it moves on.
     Start(u8),
     /// Other forms opened or closed on the Start card.
     Others,

@@ -229,7 +229,7 @@ impl Restore {
     fn seeds_card<'s>(&self, _view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         let mut blocks = Vec::new();
         if let Some(why) = self.problem {
-            blocks.push(Block::Heading(Shown::plain(slot_text(why, s))));
+            blocks.push(Block::Refused(Shown::plain(slot_text(why, s))));
         }
         let (here, all) = self.filled();
         let row = |k: usize, fp: Option<Fingerprint>| RowModel {
@@ -288,7 +288,7 @@ impl ShowFlow for Restore {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Kind(kind) => Line::Fixed(kind.name(s)),
             Answer::Quorum { m, n } => Line::Filled(Text::fill(
                 s.restore_threshold,

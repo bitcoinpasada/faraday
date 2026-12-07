@@ -222,6 +222,10 @@ impl StepFlow for SpendBackup {
         }
     }
 
+    fn begins(m: &Own) -> bool {
+        matches!(m, Own::Begin { .. })
+    }
+
     fn at(&self) -> Step {
         let list = self.step_list();
         let at = Step::of(self.open_page());

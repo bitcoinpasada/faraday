@@ -239,6 +239,7 @@ impl<A: Pressed> Ui<'_, A> {
         let (offset, _, _) = self.region_motion(region.id);
         let px = self.px(offset);
         self.oy_px = oy_px - px;
+        self.open.push((region.id, px));
         let mut clip = region.view;
         let mut moved = None;
         if let Some((d, at)) = self.moves_by(&region, px) {
@@ -310,11 +311,16 @@ impl<A: Pressed> Ui<'_, A> {
         } = open;
         let reach = reach.into();
         self.oy_px = oy_px;
+        self.open.pop();
         self.seen = seen;
         self.c.pop_clip();
         let (view, ground) = (region.view, region.ground);
         self.region_rows(&region, offset, moved);
-        let max = reach.down.max(0.0);
+        // A keyboard standing over the view's foot: the content scrolls up past it.
+        let under = self
+            .keyboard_top
+            .map_or(0, |top| (view.bottom() - top).max(0));
+        let max = reach.down.max(0.0) + under as f32 / self.f;
         let across = reach.across.max(0.0);
         self.regions.push(Scrolled {
             id: region.id,

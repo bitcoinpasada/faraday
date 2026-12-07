@@ -23,6 +23,9 @@ pub struct Dp(pub f32);
 pub struct Scale {
     /// Physical dots per inch of the display.
     pub dpi: u16,
+    /// The person's Display scale, in percent (F101): 100 draws at the
+    /// display's own density.
+    pct: u16,
     /// The type ramp's scale, in percent.
     type_pct: u16,
     /// Whether text takes the class's narrow cut of the text faces
@@ -35,6 +38,7 @@ impl Scale {
     /// by tests.
     pub const IDENTITY: Scale = Scale {
         dpi: 160,
+        pct: 100,
         type_pct: 100,
         narrow: false,
     };
@@ -44,6 +48,7 @@ impl Scale {
     pub fn new(dpi: u16) -> Self {
         Scale {
             dpi: dpi.max(1),
+            pct: 100,
             type_pct: 100,
             narrow: false,
         }
@@ -54,8 +59,19 @@ impl Scale {
     pub fn for_class(dpi: u16, class: SizeClass) -> Self {
         Scale {
             dpi: dpi.max(1),
+            pct: 100,
             type_pct: faraday_tokens::dims::type_scale_pct(class),
             narrow: faraday_tokens::dims::narrow_text(class),
+        }
+    }
+
+    /// This scale times the person's Display scale, `pct` percent
+    /// (F101): every length and every text size grows by it alike.
+    #[must_use]
+    pub fn at_pct(self, pct: u16) -> Self {
+        Scale {
+            pct: pct.max(1),
+            ..self
         }
     }
 
@@ -76,9 +92,10 @@ impl Scale {
         dp.0 * self.type_factor()
     }
 
-    /// Pixels per dp.
+    /// Pixels per dp: the display's density (160 dpi is one pixel a dp)
+    /// times the Display scale.
     pub fn factor(self) -> f32 {
-        f32::from(self.dpi) / 160.0
+        f32::from(self.dpi) / 160.0 * f32::from(self.pct) / 100.0
     }
 
     /// Converts a dp length to whole pixels, rounding to nearest.
@@ -251,7 +268,14 @@ pub fn size_class_of(display: &Display) -> SizeClass {
     SizeClass::of_px(display.width, display.height, display.dpi)
 }
 
-/// The window a display is at its own density, with text `text_factor` times its standard size.
-pub fn window_of(display: &Display, text_factor: f32) -> Window {
-    Window::of_px(display.width, display.height, display.dpi, text_factor)
+/// The density `display` is laid out at, in dpi: its own, or lower where its shorter side would
+/// be under 360 dp (F342).
+pub fn laid_dpi(display: &Display) -> u16 {
+    faraday_tokens::dims::laid_dpi(display.width, display.height, display.dpi)
+}
+
+/// The window a display is at its own density times `by`: the Display scale times the text
+/// size's factor (`docs/TEXT-SIZE.md` §4).
+pub fn window_of(display: &Display, by: f32) -> Window {
+    Window::of_px(display.width, display.height, display.dpi, by)
 }

@@ -608,7 +608,7 @@ and on the Pi's panel; only its width changes.
   Last passing run) and its value after it in the regular face. An area
   with no second implementation for a part says so in that part's
   paragraph; an action with no area has the one paragraph "not
-  cross-checked: <reason>". At 268 dp the field runs to about thirty
+  cross-checked: <reason>". On the Pi's panel the field runs to many
   lines and the tab scrolls; it is not shortened.
 - **Values read character by character** (a file path, a function, a
   library's version, a fingerprint, a seed) are Body M `.mono()`, as
@@ -634,7 +634,7 @@ and on the Pi's panel; only its width changes.
 At 480x640 (compact) the sheet is the window's width less 16 dp
 margins; at 1280x800 (expanded) the sheet's column, its text held to
 the reading measure (about 70 characters, LAYOUT §8); at extra-large the pane's 400 dp less
-its padding; on the Pi's panel 268 dp less 16 dp margins, where
+its padding; on the Pi's panel 359 dp less 16 dp margins, where
 Body L's labels stay on one line ("Faraday's own calls" is the longest)
 and every value wraps.
 

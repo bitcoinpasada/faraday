@@ -58,8 +58,11 @@ const OPENING: Duration = Duration::from_secs(10);
 /// The window icon: 8-bit RGBA pixels, row by row, decoded by the root.
 #[derive(Clone)]
 pub struct Icon {
+    /// The pixels, 8 bits each of red, green, blue and alpha.
     pub rgba: Vec<u8>,
+    /// The icon's width in pixels.
     pub width: u32,
+    /// The icon's height in pixels.
     pub height: u32,
 }
 
@@ -76,12 +79,19 @@ pub struct Look {
 
 /// The window's command line, as the adapter takes it.
 pub struct WindowOptions {
+    /// How the window looks.
     pub look: Look,
+    /// The window size, if given.
     pub size: Option<(u16, u16)>,
+    /// The panel, if named.
     pub panel: Option<Text>,
+    /// The aspect, if given.
     pub aspect: Option<Text>,
+    /// The pixels per inch, if given.
     pub ppi: Option<u16>,
+    /// Whether to report timings.
     pub timings: bool,
+    /// Whether there is no camera.
     pub no_camera: bool,
 }
 

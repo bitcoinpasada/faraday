@@ -3,8 +3,10 @@ use faraday_present::Pressed;
 
 use crate::Page;
 
+/// What the feature is told.
 #[derive(Message)]
 pub enum Msg {
+    /// The press of a drawn hit on the page.
     Press(Press),
 }
 

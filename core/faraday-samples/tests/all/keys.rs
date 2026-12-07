@@ -71,15 +71,20 @@ fn load(keys: &mut Keys, sample: &SampleKey, passphrase: &str) -> Result<Fingerp
             let seed = faraday_keys::codex32_seed(&parts).map_err(|e| format!("{e:?}"))?;
             keys.add_seed(&c, &seed, "").map_err(refused)
         }
-        SampleForm::Seed => keys
-            .add_seed(&c, &unhex(sample.parts[0]), "")
-            .map_err(refused),
-        SampleForm::Aezeed | SampleForm::Form(Form::Krux | Form::Xprv | Form::HexSeed) => {
+        SampleForm::Form(Form::HexSeed) => {
+            let seed = faraday_keys::xprv::parse_hex_seed(sample.parts[0])
+                .map_err(|e| format!("{e:?}"))?;
+            keys.add_seed(&c, &seed, "").map_err(refused)
+        }
+        SampleForm::Aezeed | SampleForm::Form(Form::Krux | Form::Xprv) => {
             Err("loads no key".to_string())
         }
     }
 }
 
+/// Invariant: Faraday Demo takes every sample key in the form it comes in, read by that form's reader, and it loads as the fingerprint the sample states.
+/// Regression: A sample's data or its form drifts from the key it states, so Practice loads another key or refuses a sample.
+/// Owner: domain
 #[test]
 fn demo_takes_every_sample_key_in_the_form_it_comes_in() {
     for sample in SAMPLES.keys.iter().filter(|k| k.plain.is_some()) {
@@ -95,6 +100,9 @@ fn demo_takes_every_sample_key_in_the_form_it_comes_in() {
     }
 }
 
+/// Invariant: A sample key whose form takes a passphrase loads with `faraday` as the fingerprint it states, and a form that takes none states none.
+/// Regression: A sample with a passphrase is refused in Practice, or a form that takes none is listed with one.
+/// Owner: domain
 #[test]
 fn demo_takes_the_keys_that_take_a_passphrase_with_it_too() {
     for sample in SAMPLES.keys.iter().filter(|k| k.with_passphrase.is_some()) {
@@ -110,6 +118,9 @@ fn demo_takes_the_keys_that_take_a_passphrase_with_it_too() {
     }
 }
 
+/// Invariant: Faraday Demo loads a sample with no passphrase or `faraday` and refuses the same words under another passphrase and any key that is no sample.
+/// Regression: The Demo's public set takes a key that is not a sample, so a person's own key is loaded on an online computer.
+/// Owner: domain
 #[test]
 fn demo_refuses_a_key_that_is_not_a_sample_and_a_sample_with_another_passphrase() {
     let c = compute();
@@ -143,6 +154,9 @@ fn demo_refuses_a_key_that_is_not_a_sample_and_a_sample_with_another_passphrase(
     assert!(keys.add_seed(&c, &[7u8; 32], "").is_err());
 }
 
+/// Invariant: The public set holds each sample key's fingerprints once, one for each passphrase it is public with, and the Demo takes each.
+/// Regression: A fingerprint is left out of the public set or listed twice, so a sample is refused or the set's count is wrong.
+/// Owner: domain
 #[test]
 fn every_fingerprint_of_the_public_set_belongs_to_a_sample_and_none_repeats() {
     let public = SAMPLES.public();
@@ -161,6 +175,9 @@ fn every_fingerprint_of_the_public_set_belongs_to_a_sample_and_none_repeats() {
     }
 }
 
+/// Invariant: The LND sample cipher seed makes its stated node, which is public in Practice and refused where the set lists no node; a node one byte off is not public.
+/// Regression: The Demo takes any Lightning node as public, or refuses the sample's own.
+/// Owner: domain
 #[test]
 fn the_lnd_cipher_seed_is_the_one_public_node_and_another_is_refused() {
     let c = compute();
@@ -192,6 +209,9 @@ fn the_lnd_cipher_seed_is_the_one_public_node_and_another_is_refused() {
     assert!(!demo_keys().is_public_node(&id));
 }
 
+/// Invariant: The size a key sample's type line states is what its data holds: its words, shares, parts, bytes or threshold.
+/// Regression: A sample's size is written by hand and drifts from its data, so the Samples sheet states a wrong size.
+/// Owner: domain
 #[test]
 fn the_size_a_key_sample_records_is_what_its_data_holds() {
     use faraday_samples::types::SampleSize as S;
@@ -251,8 +271,9 @@ fn index_zero_children() -> Vec<[u8; 4]> {
     out
 }
 
-/// The device refuses a sample's BIP-85 child typed bare on Mainnet from
-/// its own short list: it must be exactly what the samples derive.
+/// Invariant: The device's list of sample BIP-85 children is exactly every index-0 words child the sample keys give.
+/// Regression: A sample is added without its children, so the device takes a published child typed bare on Mainnet.
+/// Owner: domain
 #[test]
 fn the_devices_list_of_sample_children_is_every_index_zero_child_the_samples_give() {
     let derived = index_zero_children();
@@ -269,9 +290,9 @@ fn the_devices_list_of_sample_children_is_every_index_zero_child_the_samples_giv
     assert!(listed == derived.as_slice(), "the list is:\n{literal}");
 }
 
-/// The device refuses the samples' Lightning nodes on Mainnet from its own
-/// short list: LND's cipher seed as it reads on Mainnet, and Core
-/// Lightning's `hsm_secret` samples and the nodes of their words.
+/// Invariant: The device's list of sample Lightning nodes is LND's cipher seed's node on Mainnet and Core Lightning's hsm_secret and words nodes.
+/// Regression: A sample node is left off the device's list, so a published node is taken on Mainnet.
+/// Owner: domain
 #[test]
 fn the_devices_list_of_sample_nodes_is_the_lnd_node_on_mainnet_and_the_hsm_and_words_nodes() {
     let c = compute();
@@ -293,8 +314,9 @@ fn the_devices_list_of_sample_nodes_is_the_lnd_node_on_mainnet_and_the_hsm_and_w
     assert!(listed == derived, "the list is:\n{literal}");
 }
 
-/// Convert holds an aezeed as the source of its conversions: LND's public
-/// sample is refused on Mainnet and held on Testnet.
+/// Invariant: Convert refuses LND's public sample cipher seed as a source on Mainnet with its published-sample line and holds it on Testnet.
+/// Regression: Convert holds a published cipher seed on Mainnet, whose funds anyone can take.
+/// Owner: domain
 #[test]
 fn lnds_sample_cipher_seed_is_not_held_for_convert_on_mainnet_but_is_on_testnet() {
     use faraday_text::secret::SecretText;
@@ -316,8 +338,9 @@ fn lnds_sample_cipher_seed_is_not_held_for_convert_on_mainnet_but_is_on_testnet(
     }
 }
 
-/// The device refuses the samples' SLIP-39 sets on Mainnet by identifier and
-/// iteration exponent, from its own short list.
+/// Invariant: The device's list of SLIP-39 sample sets is every identifier and iteration exponent the sample shares give.
+/// Regression: A sample SLIP-39 set is left off the device's list, so it is taken on Mainnet.
+/// Owner: domain
 #[test]
 fn the_devices_list_of_slip39_sample_sets_is_every_identifier_the_samples_give() {
     let mut derived: Vec<(u16, u8)> = SAMPLES
@@ -340,8 +363,9 @@ fn the_devices_list_of_slip39_sample_sets_is_every_identifier_the_samples_give()
     assert!(listed == derived, "the list is: {derived:?}");
 }
 
-/// Convert holds a SLIP-39 set as the source of its conversions: a sample's
-/// is refused on Mainnet, with nothing held, and held on Testnet.
+/// Invariant: Convert refuses a sample SLIP-39 set as a source on Mainnet, holding nothing, and holds it on Testnet.
+/// Regression: Convert holds a published SLIP-39 set on Mainnet, or keeps its facts after refusing it.
+/// Owner: domain
 #[test]
 fn a_sample_slip39_set_is_not_held_for_convert_on_mainnet_but_is_on_testnet() {
     use faraday_keys::slip39_set::SetRefused;

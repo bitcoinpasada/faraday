@@ -105,8 +105,6 @@ macro_rules! words_screens_spend {
     spend_status_complete: "Complete",
     /// Text in `spend_status`. `{}`: `missing - 1`.
     spend_status_sign_and_collect: "Sign here and collect {} more",
-    /// Text in `spend_status`.
-    spend_status_sign_here: "Sign here",
     /// Button in `spend_status` while files wait for the stick. `{}`: `app.medium.noun()`.
     spend_status_lock_write: "Lock and write to the {}",
     /// Button in `spend_status` when nothing waits for the stick.

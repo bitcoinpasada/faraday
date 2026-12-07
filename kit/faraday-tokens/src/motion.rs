@@ -19,6 +19,11 @@ pub const MOTION_MEDIUM4: u64 = 400;
 pub const MOTION_LONG4: u64 = 600;
 /// Extra-long 4.
 pub const MOTION_EXTRA_LONG4: u64 = 1000;
+/// The text caret's half period: on this long, then off as long, starting on at a key or press
+/// (`docs/MOTION.md` §3.8).
+pub const CARET_HALF_MS: u64 = 530;
+/// Material's fade through: the share of the eased progress the outgoing view takes to go out.
+pub const FADE_THROUGH_OUT_SHARE: f32 = 0.35;
 
 /// An easing curve: a cubic Bézier's two control points, x1, y1, x2,
 /// y2, from (0, 0) to (1, 1), as CSS writes one.

@@ -4,7 +4,8 @@ use faraday_bip::vanity::{self, Kind};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow, Shown as Said, Style,
+    AddressModel, ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow,
+    Shown as Said, Style,
 };
 use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
@@ -201,7 +202,11 @@ impl Vanity {
         let read = self.field.read(view.clock.now_ms);
         let edit = read.window_edit();
         let mut blocks = vec![Block::Field(FieldModel {
-            keys: faraday_organisms::KeyFn::root(),
+            keys: faraday_organisms::KeyFn::root().placed(|p| {
+                FlowPress::Own(Press::Field(faraday_text_field::Press::placed(
+                    p.to, p.double, p.drag,
+                )))
+            }),
             label: Some(Said::plain(s.vanity_characters)),
             text: Said::made(Text::of(read.window())),
             focused: true,
@@ -249,10 +254,13 @@ impl Vanity {
                     false,
                 ));
             } else {
-                blocks.push(fact(
-                    Said::plain(""),
-                    Said::made(Text::of(f.address.as_str())),
-                    true,
+                // Whole, in groups of four, its row opening its code (`docs/QR.md` §7.1).
+                blocks.push(Block::Address(
+                    AddressModel {
+                        label: Said::plain(""),
+                        address: Said::made(Text::of(f.address.as_str())),
+                    },
+                    self.offered(view, Press::Code),
                 ));
             }
             match self.dial {
@@ -407,7 +415,7 @@ impl ShowFlow for Vanity {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Key(fp) => Line::Filled(Text::of(&fp.to_string())),
             Answer::Dial(d) => Line::Fixed(dial_name(s, *d).0),
             Answer::Script(i) => Line::Filled(script_name(

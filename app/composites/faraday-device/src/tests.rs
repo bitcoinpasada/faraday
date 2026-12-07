@@ -4,7 +4,7 @@ use faraday_app_test::{TestView, seen};
 use faraday_forms::Form;
 use faraday_kernel::{AtLock, Carried, Ctx, Feature, FlowMsg, Gate};
 use faraday_key_making::{Press as Making, Way};
-use faraday_keygen::{Own, Press as KeyPress, STARTS};
+use faraday_keygen::{Own, Press as KeyPress, Start};
 use faraday_text::secret::SecretText;
 
 use crate::{Device, Msg, Out, State};
@@ -31,7 +31,9 @@ fn new_key_made(state: &mut State, cx: &Ctx<'_>) {
     let making = |p| own(Own::Press(KeyPress::Making(p)));
     let _ = settle(
         state,
-        own(Own::Press(KeyPress::Start(STARTS[0].index()))),
+        own(Own::Press(KeyPress::Start(
+            Start::Make(Form::Words).index(),
+        ))),
         cx,
     );
     let _ = settle(state, making(Making::Words(12)), cx);
@@ -219,25 +221,40 @@ fn a_kept_backup_that_does_not_read_is_named_at_the_device_start() {
     assert!(seen(fx).notes.is_empty());
 }
 
-/// Whether Decode's field is open on the signing page the composite presents, and what it holds.
-fn decode_field(view: &TestView, state: &State) -> Option<String> {
-    view.showing(|v, s| {
-        match crate::body(
+/// The presses Decode's page leaves, on the signing page the composite presents.
+fn decode_hits(view: &TestView, state: &State) -> Vec<faraday_decode::DecodePress> {
+    let hits = view.showing(|v, s| {
+        let body = crate::body(
             state,
             crate::Page::Signing(faraday_signing_area::Page::Decode),
             v,
             s,
-        ) {
-            crate::Body::Signing(faraday_signing_area::Body::Decode(
-                faraday_decode::Model::Landing(l),
-            )) => l.typed.map(|t| t.text.to_owned()),
+        );
+        faraday_app_test::hits_of((1000, 30000), |ui| {
+            <crate::Body<'_> as faraday_present::Drawn<crate::Press>>::draw(&body, ui);
+        })
+    });
+    hits.into_iter()
+        .filter_map(|h| match h.press {
+            crate::Press::Signing(faraday_signing_area::Press::Decode(
+                faraday_present::FlowPress::Own(p),
+            )) => Some(p),
             _ => None,
-        }
-    })
+        })
+        .collect()
 }
 
-fn decode_press(press: faraday_decode::Press) -> Msg {
-    Msg::Signing(faraday_signing_area::Msg::Decode(press.into()))
+/// Whether Decode's field is drawn on the signing page the composite presents.
+fn decode_field(view: &TestView, state: &State) -> bool {
+    decode_hits(view, state)
+        .iter()
+        .any(|p| matches!(p, faraday_decode::DecodePress::Field(_)))
+}
+
+fn decode_press(press: faraday_decode::DecodePress) -> Msg {
+    Msg::Signing(faraday_signing_area::Msg::Decode(
+        faraday_decode::Press::Own(press).into(),
+    ))
 }
 
 /// Invariant: A message for the signing area reaches Decode through the device composite, and the page the composite presents shows it; a lock wipes what Decode holds.
@@ -248,19 +265,23 @@ fn a_signing_message_reaches_decode_and_a_lock_wipes_it() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Device::start(&mut Carried::empty(), &cx).0;
-    assert_eq!(decode_field(&view, &state), None);
-    let _ = settle(&mut state, decode_press(faraday_decode::Press::TypeIt), &cx);
+    assert!(!decode_field(&view, &state));
+    let _ = settle(
+        &mut state,
+        decode_press(faraday_decode::DecodePress::TypeIt),
+        &cx,
+    );
     let typed = SecretText::of("0100");
     let _ = settle(
         &mut state,
         Msg::Signing(faraday_signing_area::Msg::Decode(
-            faraday_decode::Msg::Pasted(typed),
+            faraday_decode::Msg::pasted(typed),
         )),
         &cx,
     );
-    assert_eq!(decode_field(&view, &state).as_deref(), Some("0100"));
+    assert!(decode_field(&view, &state));
     state.at_lock();
-    assert_eq!(decode_field(&view, &state), None);
+    assert!(!decode_field(&view, &state));
 }
 
 /// Invariant: A page of the signing area left drops what Decode held: the device composite's notice reaches the area.
@@ -271,14 +292,18 @@ fn leaving_a_signing_page_drops_what_decode_held() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Device::start(&mut Carried::empty(), &cx).0;
-    let _ = settle(&mut state, decode_press(faraday_decode::Press::TypeIt), &cx);
-    assert_eq!(decode_field(&view, &state), Some(String::new()));
+    let _ = settle(
+        &mut state,
+        decode_press(faraday_decode::DecodePress::TypeIt),
+        &cx,
+    );
+    assert!(decode_field(&view, &state));
     let _ = seen(Device::notice(
         &mut state,
         &faraday_kernel::Notice::Left,
         &cx,
     ));
-    assert_eq!(decode_field(&view, &state), None);
+    assert!(!decode_field(&view, &state));
 }
 
 /// Invariant: Decode's scan goes through the device composite to the scan feature and what it read comes back to the signing area once, its transaction taken apart; an answer nobody asked for is dropped.
@@ -289,28 +314,24 @@ fn a_scan_the_signing_area_asked_is_answered_to_it_once() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = Device::start(&mut Carried::empty(), &cx).0;
-    let shown = |state: &State| {
-        view.showing(|v, s| {
-            matches!(
-                crate::body(
-                    state,
-                    crate::Page::Signing(faraday_signing_area::Page::Decode),
-                    v,
-                    s
-                ),
-                crate::Body::Signing(faraday_signing_area::Body::Decode(
-                    faraday_decode::Model::Apart(_)
-                ))
-            )
-        })
-    };
+    let shown =
+        |state: &State| decode_hits(&view, state).contains(&faraday_decode::DecodePress::Another);
     let tx = "0100000001c997a5e56e104102fa209c6a852dd90660a20b2d9c352423edce25857fcd3704000000004847304402204e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd410220181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d0901ffffffff0200ca9a3b00000000434104ae1a62fe09c5f51b13905f07f06b99a2f7159b2225f374cd378d71302fa28414e7aab37397f554a7df5f142c21c1b7303b8a0626f1baded5c72a704f7e6cd84cac00286bee0000000043410411db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3ac00000000";
     let _ = settle(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
     assert!(!shown(&state));
-    let _ = settle(&mut state, decode_press(faraday_decode::Press::Scan), &cx);
+    let _ = settle(
+        &mut state,
+        decode_press(faraday_decode::DecodePress::Scan),
+        &cx,
+    );
     let _ = settle(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
     assert!(shown(&state));
-    let _ = settle(&mut state, decode_press(faraday_decode::Press::Back), &cx);
+    let _ = settle(
+        &mut state,
+        decode_press(faraday_decode::DecodePress::Another),
+        &cx,
+    );
+    assert!(!shown(&state));
     let _ = settle(&mut state, Msg::Scanned(SecretText::of(tx)), &cx);
     assert!(!shown(&state));
 }
@@ -385,6 +406,35 @@ fn a_tool_another_area_holds_opens_its_page() {
         tools_out(faraday_tools_area::Out::Go(Tool::Scan)),
         Route::Drop
     ));
+}
+
+/// Invariant: A press on a wallet's Add a key opens Add a key and a press on the Backups row opens the backups list; Add a key is refused while a stick is in the way, and Backups never is.
+/// Regression: The session pane's Add a key or Backups answered nothing, opened another page, or Add a key went through with keys unable to load.
+/// Owner: app
+#[test]
+fn the_session_panes_add_a_key_and_backups_open_their_pages() {
+    use faraday_present::SessionPress as S;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = State::start(&mut Carried::empty(), &cx).0;
+    let opened = |outs: &[Out]| match outs {
+        [Out::Open(page)] => Some(*page),
+        _ => None,
+    };
+    assert!(matches!(
+        opened(&settle(&mut state, Msg::Session(S::AddKey), &cx)),
+        Some(crate::Page::Keys(faraday_keys_area::Page::Entry))
+    ));
+    assert!(matches!(
+        opened(&settle(&mut state, Msg::Session(S::Backups), &cx)),
+        Some(crate::Page::Wallets(faraday_wallets_area::Page::Backups))
+    ));
+    assert!(Device::refuses(&state, &Msg::Session(S::AddKey), &cx.view).is_none());
+    let stuck = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
+    assert!(Device::refuses(&state, &Msg::Session(S::AddKey), &stuck.ctx().view).is_some());
+    assert!(Device::refuses(&state, &Msg::Session(S::Backups), &stuck.ctx().view).is_none());
 }
 
 /// Invariant: What the files area asks of the composite goes to the device check or the scan feature, recorded for the files area: its reveal is asked of the device check and no other area's answer is taken for it.
@@ -1089,6 +1139,20 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
             [Msg::Signing(faraday_signing_area::Msg::Decode(_))]
         ));
     }
+    // Sign opens Spend and gives it the file.
+    let fx = seen(Device::update(
+        &mut state,
+        Msg::Offered(Offer::Sign(id)),
+        &cx,
+    ));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Open(p)] if *p == crate::Page::Signing(faraday_signing_area::Page::Spend)
+    ));
+    assert!(matches!(
+        fx.thens.as_slice(),
+        [Msg::Signing(faraday_signing_area::Msg::Spend(_))]
+    ));
     // Check an address and Read a wallet file open their page, then choose the file on it.
     for (offer, page) in [
         (
@@ -1106,6 +1170,7 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
     }
     // The area draws exactly the offers the device routes.
     for offer in [
+        Offer::Sign(id),
         Offer::Decode(id),
         Offer::CheckSigner(id),
         Offer::LoadWallet(id),
@@ -1266,4 +1331,110 @@ fn the_one_search_holds_what_is_typed_and_finds_guide_words() {
     assert_eq!(state.find().as_str().chars().count(), 40);
     assert_eq!(words(&state), 0, "no glossary word holds forty q");
     assert!(state.find_focused());
+}
+
+/// Invariant: A backup under way that the last build carried (a key that waits for its backup) is named through the device composite as what a lock changing the mode would lose, and a device with none names nothing.
+/// Regression: The device's state does not pass the backup flow's `lost_by_move` up, so the session moves an empty session to another network and drops a backup under way with no sheet.
+/// Owner: app
+#[test]
+fn a_backup_under_way_is_what_the_device_would_lose_by_a_move() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut held = Carried::from_carry(
+        faraday_port::storage::Carry {
+            inbox: Vec::new(),
+            outbox: Vec::new(),
+            kept: vec![(
+                faraday_text::Text::of("backup_flow.holds"),
+                faraday_port::bytes::Bytes::new(b"gpg\taa\tone\t\t\n".to_vec()),
+            )],
+        },
+        false,
+    );
+    let named = |state: &State| {
+        AtLock::lost_by_move(state)
+            .iter()
+            .any(|l| l.name() == "backup.key")
+    };
+    let (state, _) = Device::start(&mut held, &cx);
+    assert!(named(&state));
+    let (state, _) = Device::start(&mut Carried::empty(), &cx);
+    assert!(!named(&state));
+}
+
+/// Invariant: A PSBT of another network offered to Spend on an empty device that moves is carried by the device composite at the lock, and the next build, in the network's mode, opens Spend's page with the spend open; a build with no such entry opens nothing.
+/// Regression: The signing area does not carry Spend's entry, or the device and the signing area drop what Spend's start tells, so the person ends on Home in the new mode with the transaction they offered gone.
+/// Owner: app
+#[test]
+fn a_psbt_carried_across_a_move_opens_spend_through_the_device() {
+    use faraday_bip::keys::Network;
+    use faraday_kernel::session::{self, Followed};
+    use faraday_kernel::shared::{AnyChange, Done};
+    let bytes = faraday_testkit::unsigned(&faraday_testkit::kits()[0]).expect("a testnet spend");
+    let view = TestView::device();
+    let cx = view.ctx();
+    let (mut state, _) = Device::start(&mut Carried::empty(), &cx);
+    let offer = Msg::Signing(faraday_signing_area::Msg::Spend(FlowMsg::Own(
+        faraday_spend::Own::Offer {
+            name: faraday_text::Text::of("spend.psbt"),
+            bytes: faraday_port::bytes::Bytes::new(bytes),
+        },
+    )));
+    let mut fx = seen(Device::update(&mut state, offer, &cx));
+    let (change, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    assert!(matches!(
+        change,
+        AnyChange::Session(session::Change::Follow(session::Follow(
+            Network::Testnet,
+            _
+        )))
+    ));
+    let (answer, _) = reply(Done::Session(session::Done::Follow(Ok(Followed::Moves(
+        Network::Testnet,
+    )))));
+    let _ = settle(&mut state, answer, &cx);
+    let mut carried = Carried::empty();
+    Device::carry(&mut state, &mut carried);
+
+    let moved = TestView::device_on(Network::Testnet);
+    let mcx = moved.ctx();
+    let spend_page = |outs: &[Out]| {
+        outs.iter().any(|o| {
+            matches!(
+                o,
+                Out::Open(crate::Page::Signing(faraday_signing_area::Page::Spend))
+            )
+        })
+    };
+    let (after, fx) = Device::start(&mut carried, &mcx);
+    assert!(spend_page(&seen(fx).outs));
+    assert!(AtLock::holds(&after).session, "the spend is open");
+    let (fresh, fx) = Device::start(&mut Carried::empty(), &mcx);
+    assert!(!spend_page(&seen(fx).outs));
+    assert!(!AtLock::holds(&fresh).session);
+}
+
+/// Invariant: A press on a waiting PSBT's Sign in the session pane opens Spend with that file, and a press on a file's row opens Files.
+/// Regression: Sign answered nothing, opened another page or gave Spend no file, or a Waiting file's row did nothing.
+/// Owner: app
+#[test]
+fn the_session_panes_sign_opens_the_psbt_in_spend() {
+    use faraday_present::SessionPress as S;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = State::start(&mut Carried::empty(), &cx).0;
+    let id = faraday_kernel::FileId::minted(7);
+    let fx = seen(Device::update(&mut state, Msg::Session(S::Sign(id)), &cx));
+    assert!(matches!(
+        fx.thens.as_slice(),
+        [Msg::Offered(faraday_files_area::Offer::Sign(f))] if *f == id
+    ));
+    assert!(matches!(
+        settle(&mut state, Msg::Session(S::Sign(id)), &cx).as_slice(),
+        [Out::Open(p)] if *p == crate::Page::Signing(faraday_signing_area::Page::Spend)
+    ));
+    assert!(matches!(
+        settle(&mut state, Msg::Session(S::Files), &cx).as_slice(),
+        [Out::Open(p)] if *p == crate::Page::FILES
+    ));
 }

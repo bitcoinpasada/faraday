@@ -691,3 +691,44 @@ fn the_check_scan_takes_a_signed_message_and_names_every_secret_kind() {
         );
     }
 }
+
+/// BIP 32's test vector 1, its m/0H: an extended private key below the master.
+const XPRV_CHILD: &str = "xprv9uHRZZhk6KAJC1avXpDAp4MDc3sQKNxDiPvvkX8Br5ngLNv1TxvUxt4cV1rGL5hj6KCesnDYUhd7oWgT11eZG7XnxHrnYeSvkzY7d2bhkJ7";
+
+/// Invariant: A scanned extended private key, a master key or one below it, is read as the xprv form whole and goes to that form, which loads or refuses it, from a key scan and Home's Scan alike, and its card loads it only when it is one bare key; a scanned code of 64 to 128 hex digits is text on those scans, never the hex seed form and never a key loaded.
+/// Regression: A scanned xprv is loaded by the seed path or refused before its form can name why, or 64 hex digits (a transaction id, a file hash) are taken as a master seed.
+/// Owner: app
+#[test]
+fn a_scanned_xprv_goes_to_its_form_and_hex_is_never_a_seed() {
+    use crate::{Route, loads_a_key};
+    use faraday_forms::Form;
+
+    let c = test_compute();
+    let a = around();
+    for ask in [ScanFor::Key, ScanFor::Any] {
+        for xprv in [XPRV, XPRV_CHILD] {
+            let mut s = State::new();
+            let w = whole(feed(&mut s, ask, xprv));
+            assert_eq!(w.kind(), Kind::Xprv, "{ask:?}");
+            assert_eq!(w.kind().route(), Route::Line(Form::Xprv));
+            assert!(!w.kind().seed());
+            assert!(loads_a_key(ask, w.kind()), "{ask:?}");
+            assert_eq!(crate::Card::of(c, w, &a).ways(), &[Way::Key]);
+        }
+        // A key inside a descriptor is named, but its card does not load it.
+        let mut s = State::new();
+        let w = whole(feed(&mut s, ask, &format!("wpkh({XPRV}/0/*)")));
+        assert_eq!(w.kind(), Kind::Xprv, "{ask:?}");
+        assert!(crate::Card::of(c, w, &a).ways().is_empty());
+        // 32 digits are also a CompactSeedQR written as text, which is words, not a hex seed.
+        for digits in [64, 96, 128] {
+            let hex = "ab".repeat(digits / 2);
+            let mut s = State::new();
+            let w = whole(feed(&mut s, ask, &hex));
+            assert_eq!(w.kind(), Kind::Text, "{ask:?} {digits}");
+            assert_eq!(w.kind().form(), None);
+            assert!(!loads_a_key(ask, w.kind()));
+            assert!(!crate::Card::of(c, w, &a).ways().contains(&Way::Key));
+        }
+    }
+}

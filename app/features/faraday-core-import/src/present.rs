@@ -12,7 +12,6 @@ use faraday_strings::Strings;
 
 use crate::pairs::{Kind, active_pairs};
 use crate::result::{descriptors, facts, failed_line, failed_lines, kept_lines, verdict_line};
-use crate::state::stick;
 use crate::{Answer, CoreImport, Press, Refusal, Step, Toast, Verdict, WhyNotWhole};
 
 type Pressing = FlowPress<Step, Press>;
@@ -151,8 +150,7 @@ impl CoreImport {
         }
         blocks.push(Block::Heading(Said::plain(s.core_wallet_passphrase)));
         blocks.push(Block::Pass(pass_model(
-            self.pass
-                .read(Which::First, !stick(view), view.mode.practice),
+            self.pass.read(Which::First, !view.facts.stick_in(), view),
             |p| FlowPress::Own(Press::Pass(p)),
         )));
         if self.gone {
@@ -276,7 +274,7 @@ impl ShowFlow for CoreImport {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::File(name) => Line::Filled(name.clone()),
             Answer::Verdict(v) => Line::Fixed(verdict_line(s, *v)),
         })

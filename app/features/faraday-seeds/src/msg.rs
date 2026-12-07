@@ -18,7 +18,10 @@ pub enum Step {
     /// The key the two fields make, for the sheet to show.
     With,
     /// The key a choice loads: Plain, or with the passphrase.
-    Choose { with_pass: bool },
+    Choose {
+        /// Whether the choice loads the key with the passphrase.
+        with_pass: bool,
+    },
 }
 
 /// Where a code the camera read came from.
@@ -35,6 +38,7 @@ pub enum Scanned {
 /// What the key store answered to a key added by the sheet.
 #[derive(Public, PartialEq)]
 pub enum Added {
+    /// The key was added.
     Key(KeyId),
     /// The key is already here: taken as the existing key.
     Duplicate,
@@ -54,14 +58,18 @@ pub enum Passphrased {
 
 /// What the session answered to the wallet the typed seeds make.
 pub enum Made {
+    /// The wallet was made.
     Wallet(WalletId),
     /// A wallet of several keys comes in only through the sheet that shows its keys.
     Unconfirmed(Box<Confirm>),
+    /// The key store refused.
     Refused(Taken),
 }
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
+    /// A press on one of the sheet's controls.
     Press(Press),
     /// A key typed: a character of a passphrase, of the private key or of a box. A secret, so
     /// withheld.
@@ -85,23 +93,33 @@ pub enum Msg {
     Paused,
     /// A job's answer: its ticket, what it worked out and the key it gave.
     Worked {
+        /// The ticket of the sheet's job.
         ticket: u32,
+        /// The step the job worked out.
         step: Step,
+        /// The fingerprint of the key it gave, if any.
         fp: Option<Fingerprint>,
     },
     /// The key store's answer to a key added for a wallet's missing key (the sheet's ticket, the
     /// wallet, the key's place in it).
     Added {
+        /// The sheet's ticket.
         ticket: u32,
+        /// The wallet the key was added for.
         wallet: WalletId,
+        /// The key's place in the wallet.
         n: usize,
+        /// What the key store answered.
         done: Added,
     },
     /// The session's answer to the key a loaded key's words and a passphrase make, added for Use
     /// loaded (the sheet's ticket, the loaded key it was made of).
     Passphrased {
+        /// The sheet's ticket.
         ticket: u32,
+        /// The fingerprint of the loaded key the new key was made of.
         plain: Fingerprint,
+        /// What the session answered.
         done: Passphrased,
     },
     /// The session's answer to the wallet the seeds make.
@@ -111,7 +129,9 @@ pub enum Msg {
     Put(bool),
     /// A slider pressed, dragged or stepped to a value.
     Slide {
+        /// The slider.
         id: u8,
+        /// The value it is at.
         value: u8,
     },
     /// A timed run of the Krux read is out, or ended.
@@ -142,7 +162,9 @@ pub enum Out {
     /// The seed is none of a loaded key's: Add a key takes the words and the passphrase as typed.
     #[withheld]
     Typed {
+        /// The seed words as typed.
         words: SecretText,
+        /// The passphrase as typed.
         passphrase: SecretText,
     },
     /// It is a Seed XOR part: Add a key's form opens with these words in.
@@ -158,8 +180,11 @@ pub enum Out {
     Took(Fingerprint),
     /// A seed loaded as a missing key of a wallet: the wallet, the key's place in it.
     WalletKey {
+        /// The wallet the key loaded for.
         wallet: WalletId,
+        /// The key's place in the wallet.
         n: usize,
+        /// The key loaded.
         key: KeyId,
     },
     /// The wallet the seeds make was made.

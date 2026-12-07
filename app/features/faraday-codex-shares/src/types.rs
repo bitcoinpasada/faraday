@@ -96,13 +96,21 @@ pub const PANEL_MAX: u8 = 3;
 /// A die's colour (§5.1): the booklet asks for five distinct dice.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum DieColour {
+    /// A red die.
     Red,
+    /// An orange die.
     Orange,
+    /// A yellow die.
     Yellow,
+    /// A green die.
     Green,
+    /// A blue die.
     Blue,
+    /// A purple die.
     Purple,
+    /// A white die.
     White,
+    /// A black die.
     Black,
 }
 
@@ -169,19 +177,60 @@ pub enum Given {
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Cell {
     /// A given character of a checksum worksheet's string.
-    Given { sheet: u8, b: u8 },
+    Given {
+        /// The sheet the cell is on.
+        sheet: u8,
+        /// The box.
+        b: u8,
+    },
     /// The residue of `ms`, under the first row.
-    Hrp { sheet: u8, i: u8 },
+    Hrp {
+        /// The sheet the cell is on.
+        sheet: u8,
+        /// The cell, from 0.
+        i: u8,
+    },
     /// A sum row's cell (the row past the last step is the final row).
-    Sum { sheet: u8, j: u8, i: u8 },
+    Sum {
+        /// The sheet the cell is on.
+        sheet: u8,
+        /// The step.
+        j: u8,
+        /// The cell, from 0.
+        i: u8,
+    },
     /// A lookup row's cell.
-    Lookup { sheet: u8, j: u8, i: u8 },
+    Lookup {
+        /// The sheet the cell is on.
+        sheet: u8,
+        /// The step.
+        j: u8,
+        /// The cell, from 0.
+        i: u8,
+    },
     /// A translation worksheet's symbol for input `i`.
-    Symbol { sheet: u8, i: u8 },
+    Symbol {
+        /// The sheet the cell is on.
+        sheet: u8,
+        /// The cell, from 0.
+        i: u8,
+    },
     /// Input `i`'s character at box `b`, translated.
-    Translated { sheet: u8, i: u8, b: u8 },
+    Translated {
+        /// The sheet the cell is on.
+        sheet: u8,
+        /// The cell, from 0.
+        i: u8,
+        /// The box.
+        b: u8,
+    },
     /// The sum of the translated characters at box `b`.
-    TSum { sheet: u8, b: u8 },
+    TSum {
+        /// The sheet the cell is on.
+        sheet: u8,
+        /// The box.
+        b: u8,
+    },
 }
 
 /// What a review tab shows.
@@ -240,7 +289,9 @@ pub enum Place {
 /// An identifier some set on this device carries already, and where (§6.4.5). Lower case.
 #[derive(Public, PartialEq, Eq)]
 pub struct Taken {
+    /// The identifier.
     pub id: [u8; 4],
+    /// Where a set on this device carries it.
     pub place: Place,
 }
 

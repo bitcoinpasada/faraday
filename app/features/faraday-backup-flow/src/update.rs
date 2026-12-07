@@ -1,5 +1,5 @@
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Notice, Onward, Public,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Losses, Notice, Onward, Public,
     StepFlow, Steps, View, Width,
 };
 
@@ -28,9 +28,19 @@ pub enum Refusal {
 #[derive(Public)]
 pub enum Answer {
     /// The places and the vaults the plan has.
-    Where { places: usize, vaults: usize },
+    Where {
+        /// How many places the plan has.
+        places: usize,
+        /// How many vaults the plan has.
+        vaults: usize,
+    },
     /// The sticks read and the sticks asked for.
-    Sticks { bound: usize, of: usize },
+    Sticks {
+        /// How many sticks were read.
+        bound: usize,
+        /// How many sticks are asked for.
+        of: usize,
+    },
     /// The vaults the key goes in.
     Vaults(usize),
     /// The key is made.
@@ -38,7 +48,12 @@ pub enum Answer {
     /// The lock is done.
     Locked,
     /// The sticks written and the sticks asked for.
-    Written { written: usize, of: usize },
+    Written {
+        /// How many sticks were written.
+        written: usize,
+        /// How many sticks are asked for.
+        of: usize,
+    },
 }
 
 /// What a dropped vault tells the session: its salt, where the plan knew one.
@@ -74,6 +89,13 @@ impl StepFlow for BackupFlow {
     fn held_in(&self, into: &mut faraday_kernel::shared::HeldFiles) {
         self.held_files_of(into);
         self.beside.iter().for_each(|f| f.held_files_of(into));
+    }
+
+    /// A key made and not all written, here or beside, or a hold carried for one: a plain lock
+    /// carries it, a lock that changes the mode does not (`HOLDS`, `KEPT`), so a move refuses.
+    fn lost_by_move_in(&self) -> Losses {
+        let waits = self.waiting() || self.beside.iter().any(BackupFlow::waiting);
+        Losses::when(waits || !self.holds.is_empty(), KEY_NOT_WRITTEN)
     }
 
     fn steps(&self) -> Steps<Step> {

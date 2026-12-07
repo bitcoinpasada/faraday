@@ -12,6 +12,7 @@ use faraday_tokens::dims::*;
 
 /// The frost under the sheet `sheet` (04 §12.1): drawn from the theme alone.
 pub struct FrostModel {
+    /// The sheet's anchor.
     pub sheet: Anchor,
 }
 

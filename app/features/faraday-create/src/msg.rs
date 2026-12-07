@@ -30,6 +30,9 @@ pub enum Own {
     From(WalletId),
     /// Make a wallet to move this one's money to: Kind opens with no row ticked.
     MoveFrom(WalletId),
+    /// Make a wallet from this key: a single key's wallet with the held key in its slot, opened
+    /// on Keys; the flow's page opens.
+    FromKey(Fingerprint),
     /// Make codex32 shares' Lock in for a single key's slot: the set's plain facts.
     Codex32Made(SharesSet),
     /// The session's answer to `Follow` for the cosigner key offered for a slot.
@@ -56,6 +59,8 @@ pub enum Own {
 /// What the flow tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// Show the flow's page: a build after a move takes in again the cosigner it carried.
+    Open,
     /// The flow ended.
     Leave(Ending),
     /// Ask for a scan.
@@ -63,9 +68,17 @@ pub enum Out {
     /// A press that would show a secret.
     Reveal(Gate),
     /// The wallet was checked (03 §6.1).
-    Checked { wallet: WalletId },
+    Checked {
+        /// The wallet that was checked.
+        wallet: WalletId,
+    },
     /// Move the money: begin Spend from a backup (03 §6.1).
-    MoveMoney { from: WalletId },
+    MoveMoney {
+        /// The wallet whose money is moved.
+        from: WalletId,
+    },
+    /// A public value to show as a code on the QR sheet: what it is, and its text.
+    Code(faraday_kernel::CodeOf, faraday_text::Text),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -81,7 +94,7 @@ pub enum Press {
     Kind(u8),
     /// More kinds.
     MoreKinds,
-    /// A backup form's row, by its place in `BackupForm::ALL`: it moves on.
+    /// A backup form's row, by its form's registry code (`Form::code`): it moves on.
     Backup(u8),
     /// The quorum's m, stepped by the sign.
     M(i8),
@@ -91,6 +104,11 @@ pub enum Press {
     Account(i8),
     /// The path row's Change.
     PathChange,
+    /// The info button of the Shares row's tooltip: the tooltip shows (the app's `Tips`); the
+    /// flow changes nothing.
+    SharesInfo,
+    /// The info button of the path row's tooltip, as [`Press::SharesInfo`].
+    PathInfo,
     /// The path choice: BIP-87's (true) or the kind's own.
     Path(bool),
     /// A key the session holds, in slot `n`.
@@ -122,6 +140,8 @@ pub enum Press {
     TakeBack,
     /// Check's Move the money: Spend from a backup, over the old wallet.
     MoveMoney,
+    /// Check's descriptor row: the wallet's code, its descriptor whole under it.
+    Descriptor,
     /// The confirm sheet's Cancel.
     Decline,
 }

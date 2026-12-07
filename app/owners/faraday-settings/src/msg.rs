@@ -5,13 +5,16 @@ use faraday_present::Pressed;
 
 use crate::clock::Focus;
 use crate::kept::ModeAsked;
+use crate::rows::Part;
 
+/// The messages of the settings page.
 #[derive(Message)]
 #[expect(
     clippy::large_enum_variant,
     reason = "the enum carries the domain's real types, which differ in size; a value is moved once"
 )]
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
     /// The boot stick's settings file, read: its bytes, or `None` when it could not be.
     Read(StickId, Option<Vec<u8>>),
@@ -28,6 +31,10 @@ pub enum Msg {
     /// An empty session moves (`Top::ModeMove`, 05 §1.1): this mode (`Mode::index`) is the one the
     /// next build starts in, with no Lock sheet.
     Moved(u8),
+    /// A search found this card: Settings opens at it (a compact window opens it alone; from
+    /// medium up the tile scrolls to it and focuses it).
+    Found(Part),
+    /// The answer to a change this owner was given.
     #[withheld]
     Given(ChangeId, AnyChange),
 }
@@ -57,6 +64,10 @@ pub enum Press {
     ModeLock,
     /// A choice of the Settings page: appearance, idle times, scale, rotation, what is remembered.
     Choose(Choice),
+    /// Open one of Settings' cards from the list of them on a compact window.
+    OpenCard(Part),
+    /// Close the open card: the list again, where it was scrolled.
+    CloseCard,
     /// Open Set the time from Settings.
     OpenSetTime,
     /// Set the time's Back: Settings again.

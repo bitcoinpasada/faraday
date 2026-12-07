@@ -13,12 +13,12 @@ use faraday_port::camera::CameraInfo;
 use faraday_port::event::{Abilities, Machine};
 use faraday_port::storage::{BootMedium, StickId, StickInfo};
 use faraday_port::system::{Computer, Concern, DevImage, Disk, Installed};
-use faraday_port::values::{Display, Medium};
+use faraday_port::values::{Anchor, Display, Medium};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::effects::{JobKind, Note};
-use crate::lock::Holds;
+use crate::lock::{Holds, Losses};
 use crate::message::Public;
 use crate::shared::{HeldFiles, Settings, session, vaults};
 
@@ -46,7 +46,9 @@ pub struct View<'a> {
 /// How this build of the scope began.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Started {
+    /// The device was powered on.
     Power,
+    /// The device was locked.
     Lock,
     /// In process after a failed keep (05 §7.6).
     Rebuilt,
@@ -56,23 +58,33 @@ pub enum Started {
 
 /// What `update` reads: the view, and the token for costly work.
 pub struct Ctx<'a> {
+    /// What the screens read.
     pub view: View<'a>,
     /// `faraday-crypto`'s; minted by the runtime (R2).
     pub compute: &'a Compute,
 }
 
+/// What the screens read of the machine and its adapters.
 pub struct Facts {
+    /// The screen's size and shape.
     pub display: Display,
+    /// The medium the app runs from.
     pub medium: Medium,
+    /// What the device can do.
     pub abilities: Abilities,
+    /// The machine the app runs on.
     pub machine: Machine,
+    /// Whether the root is read-only, if known.
     pub root_read_only: Option<bool>,
     /// Attached, listed, boot medium, problems.
     pub sticks: Sticks,
+    /// The cameras found.
     pub cameras: Vec<CameraInfo>,
     /// `HostFact::Downloads`, latest.
     pub downloads: Option<Downloads>,
+    /// Where the device gets its entropy, if known.
     pub entropy_source: Option<EntropySource>,
+    /// The self-test's outcome.
     pub selftest: SelfTest,
     /// The runtime's clean marker (05, R14).
     pub clean: bool,
@@ -83,6 +95,10 @@ pub struct Facts {
     /// The files every top state holds for something under way (a file in a backup), collected
     /// with `holds` after each event; read-only, and not latched (03 §2.3).
     pub held_files: HeldFiles,
+    /// What every top state names that a lock changing the mode would lose and a plain lock
+    /// carries (`AtLock::lost_by_move`), collected with `holds`; not latched. A move refuses for
+    /// any of it but the asker's own (03 §7.4).
+    pub lost_by_move: Losses,
     /// The Starter's system facts, latest of each.
     pub system: SystemFacts,
 }
@@ -91,15 +107,23 @@ impl Facts {
     /// Whether loading a key is allowed now: only once the self-test has passed, and never with a
     /// stick in the way (`main`'s `may_load_keys`).
     pub fn may_load_keys(&self) -> bool {
-        matches!(self.selftest, SelfTest::Passed)
-            && !(self.sticks.attached || !self.sticks.listed.is_empty())
+        matches!(self.selftest, SelfTest::Passed) && !self.stick_in()
+    }
+
+    /// Whether a stick is in the way of keys and secrets: one is listed, or storage is attached
+    /// that the disk process has not listed yet.
+    pub fn stick_in(&self) -> bool {
+        self.sticks.attached || !self.sticks.listed.is_empty()
     }
 }
 
 /// The sticks the runtime knows of (`SticksFact`).
 pub struct Sticks {
+    /// Whether a stick is attached.
     pub attached: bool,
+    /// The sticks listed.
     pub listed: Vec<StickInfo>,
+    /// The medium the app booted from, if known.
     pub boot_medium: Option<BootMedium>,
     /// A stick the backup flow cannot use, and whether it is read-only.
     pub problems: Vec<(StickId, bool)>,
@@ -107,47 +131,72 @@ pub struct Sticks {
 
 /// `HostFact::Downloads`: the folder and its files with their sizes.
 pub struct Downloads {
+    /// The downloads folder.
     pub dir: Text,
+    /// The files in it, each with its size.
     pub files: Vec<(Text, u64)>,
 }
 
 /// The self-test's result.
 pub enum SelfTest {
+    /// The self-test passed.
     Passed,
     /// The name of the check that failed.
     Failed(&'static str),
+    /// The self-test was not run.
     NotRun,
 }
 
 /// The latest of each `port::SystemFact` but `WriteProgress`.
 pub struct SystemFacts {
+    /// The computer, if known.
     pub computer: Option<Computer>,
+    /// The disks found.
     pub disks: Vec<Disk>,
+    /// Whether there is nothing to write an image with.
     pub no_writer: bool,
+    /// What is installed, if known.
     pub installed: Option<Installed>,
+    /// The development image, if there is one.
     pub dev_image: Option<DevImage>,
+    /// The images still wanted.
     pub images_wanted: Vec<Text>,
+    /// What the system raises as a concern.
     pub concerns: Vec<Concern>,
+    /// Another disk encryption found, if any.
     pub other_encryption: Option<Text>,
+    /// Whether a boot entry exists, if known.
     pub boot_entry: Option<bool>,
 }
 
 /// Which fact of `View::facts` changed (`Notice::Facts`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FactsChanged {
+    /// The sticks changed.
     Sticks,
+    /// The display changed.
     Display,
+    /// The cameras changed.
     Cameras,
+    /// The time changed.
     Time,
+    /// The downloads changed.
     Downloads,
+    /// The system facts changed.
     System,
 }
 
+/// The clock as the runtime reads it.
 pub struct Clock {
+    /// The monotonic time in milliseconds.
     pub now_ms: u64,
+    /// The wall time in seconds since the Unix epoch.
     pub unix_secs: u64,
+    /// The offset applied to the wall time, in seconds.
     pub offset_secs: i64,
+    /// Whether the wall time was set.
     pub set: bool,
+    /// The monotonic time of the last input, in milliseconds.
     pub last_input_ms: u64,
 }
 
@@ -183,18 +232,26 @@ impl Clock {
     }
 }
 
+/// A job that is running.
 pub struct Running {
+    /// The kind of job.
     pub kind: JobKind,
+    /// When it began, in milliseconds.
     pub began_ms: u64,
+    /// The steps done.
     pub done: u32,
+    /// The steps in all.
     pub of: u32,
 }
 
 /// Fixed for one build of the lock scope.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Mode {
+    /// The Bitcoin network the build works on.
     pub network: Network,
+    /// Whether the app is in Practice.
     pub practice: bool,
+    /// Whether the app is online.
     pub online: bool,
     /// What Practice takes (03 §11, A33), as the product that offers it gives it: `None` in
     /// every mode that is not Practice, and the session takes no key in a Practice given none.
@@ -258,9 +315,13 @@ pub struct PracticeSamples {
 /// One sample New key hands out: the word it is made of, its word count and its two fingerprints.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Handout {
+    /// The handout's name.
     pub name: &'static str,
+    /// The number of words.
     pub words: u8,
+    /// The key's master fingerprint without a passphrase.
     pub plain: [u8; 4],
+    /// The key's master fingerprint with its passphrase.
     pub with_passphrase: [u8; 4],
 }
 
@@ -286,27 +347,45 @@ pub struct Show<'a> {
     strings: &'static Strings,
     memo: &'a Memo,
     note: Option<NoteUp<'a>>,
+    refused: Option<(&'a Note, u8, Anchor)>,
 }
 
 impl<'a> Show<'a> {
+    /// The strings of the product's language.
     pub fn strings(&self) -> &'static Strings {
         self.strings
     }
 
+    /// The memo the page is drawn from.
     pub fn memo(&self) -> &'a Memo {
         self.memo
     }
 
+    /// The note shown, if any.
     pub fn note(&self) -> Option<NoteUp<'a>> {
         self.note
     }
 
+    /// The last refused press's reason, the layer it was pressed on and what that layer showed
+    /// (its step, page or sheet; 04 §12.6.2, V26): kept until the next press, Back, a lock or a
+    /// frame where that layer shows something else; the template of that layer draws it at its
+    /// foot.
+    pub fn refused(&self) -> Option<(&'a Note, u8, Anchor)> {
+        self.refused
+    }
+
     /// The runtime's and test support's only (clippy `disallowed-methods`).
-    pub fn new(strings: &'static Strings, memo: &'a Memo, note: Option<NoteUp<'a>>) -> Self {
+    pub fn new(
+        strings: &'static Strings,
+        memo: &'a Memo,
+        note: Option<NoteUp<'a>>,
+        refused: Option<(&'a Note, u8, Anchor)>,
+    ) -> Self {
         Show {
             strings,
             memo,
             note,
+            refused,
         }
     }
 }
@@ -314,7 +393,9 @@ impl<'a> Show<'a> {
 /// The note on show, with the id its rise and fade are keyed by.
 #[derive(Clone, Copy)]
 pub struct NoteUp<'a> {
+    /// The note being shown.
     pub note: &'a Note,
+    /// The note's number.
     pub id: u32,
 }
 

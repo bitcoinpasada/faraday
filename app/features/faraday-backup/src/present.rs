@@ -2,7 +2,7 @@ use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{Offered, RowModel, Shown};
 use faraday_plan::Item;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_present::{ChipLine, ChoiceLine, FlowPress, LeadLine, ShowFlow};
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -130,14 +130,53 @@ impl ShowFlow for BackUp {
         }
     }
 
+    /// The wallet as a chip over the card where more than one is loaded; it only says, since the
+    /// list of loaded wallets it opens is not built. From Create the card says what comes next.
+    fn chip(&self, view: &View<'_>, _show: &Show<'_>) -> Option<ChipLine<Press>> {
+        if self.after_create() || view.session.wallets().len() < 2 {
+            return None;
+        }
+        let wallet = self.wallet().and_then(|id| view.session.wallet(id))?;
+        Some(ChipLine {
+            label: Line::Filled(Text::of(wallet.name.as_str())),
+            press: None,
+        })
+    }
+
+    /// The wallet as Your choices' first row, which only says.
+    fn lead(&self, view: &View<'_>, _show: &Show<'_>) -> Option<LeadLine<Press>> {
+        let wallet = self.wallet().and_then(|id| view.session.wallet(id))?;
+        Some(LeadLine {
+            title: Line::Fixed(EN.app_wallet),
+            answer: Line::Filled(Text::of(wallet.name.as_str())),
+            press: None,
+        })
+    }
+
     fn choice(&self, a: &Answer, _show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(Line::Filled(Text::fill(
+        ChoiceLine::plain(Line::Filled(Text::fill(
             EN.backup_items_done,
             &[
                 Text::num(a.done as u64).as_str(),
                 Text::num(a.of as u64).as_str(),
             ],
         )))
+    }
+
+    /// The map of the backup under the rows, once the checklist stands: the plan card is the map
+    /// itself.
+    fn under<'s>(
+        &'s self,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Option<Content<'s, FlowPress<Step, Press>>> {
+        if self.stage() != Stage::Checklist {
+            return None;
+        }
+        let v = self.view()?;
+        Some(Content(vec![Block::Part(Organism::Board(
+            crate::board::screen::model(v, self.board()),
+        ))]))
     }
 
     fn card<'s>(

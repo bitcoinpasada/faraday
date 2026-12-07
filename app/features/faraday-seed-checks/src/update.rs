@@ -1,4 +1,5 @@
 use faraday_bip::keys::{Network, ScriptType};
+use faraday_forms::Form;
 use faraday_kernel::session::{KeepCheck, NotKept};
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice,
@@ -47,13 +48,9 @@ impl Flow {
 /// What the key store is told when a stick is in the way: the medium's noun in its line, as
 /// `main` told it (the Stick refusal's own line picks the same noun).
 fn stick_noun(view: &View<'_>) -> Option<&'static str> {
-    stick_in_the_way(view).then(|| crate::account::stick_noun(view.facts.medium == Medium::SdCard))
-}
-
-/// A stick is in the way of keys: one is listed, or the kernel shows storage attached.
-fn stick_in_the_way(view: &View<'_>) -> bool {
-    let sticks = &view.facts.sticks;
-    sticks.attached || !sticks.listed.is_empty()
+    view.facts
+        .stick_in()
+        .then(|| crate::account::stick_noun(view.facts.medium == Medium::SdCard))
 }
 
 impl StepFlow for Flow {
@@ -172,12 +169,16 @@ impl StepFlow for Flow {
         }
     }
 
+    fn begins(m: &Own) -> bool {
+        matches!(m, Own::Begin { .. } | Own::OpenFile { .. })
+    }
+
     fn notice(&mut self, notice: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Flow> {
         match notice {
             // A stick arriving: the words typed and the passphrase go, and a card that waited for
             // them goes back to the Seed card.
             Notice::Facts(FactsChanged::Sticks) => {
-                if stick_in_the_way(&cx.view) && self.begun {
+                if cx.view.facts.stick_in() && self.begun {
                     self.words.clear();
                     self.typed = false;
                     self.adding = false;
@@ -210,7 +211,7 @@ impl StepFlow for Flow {
 
     fn refuses(&self, msg: &Own, view: &View<'_>) -> Option<Refusal> {
         let card = view.facts.medium == Medium::SdCard;
-        let stick = stick_in_the_way(view);
+        let stick = view.facts.stick_in();
         match msg {
             // Open from a Files file.
             Own::OpenFile { .. } if stick => Some(Refusal::Stick(card)),
@@ -569,20 +570,25 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
             ways::Press::Grid(g) => {
                 let _ = ways::update(&mut f.ways, ways::Msg::Press(ways::Press::Grid(g)), cx);
             }
-            // The other forms of the Seed card are not built.
-            ways::Press::Form(_) | ways::Press::OtherForms => {}
+            // The words: the word grid opens.
+            ways::Press::Form(code) if code == Form::Words.code() => {
+                f.typing = true;
+                f.scanning = false;
+                f.problem = None;
+            }
+            // A SeedQR is read by the scanner: its answer is taken once.
+            ways::Press::Scan => {
+                f.scanning = true;
+                f.problem = None;
+                return FlowFx::<Flow>::none().out(Out::Scan(ScanFor::Key));
+            }
+            // The other forms of the Seed card are not built, and it draws none of them.
+            ways::Press::Form(_)
+            | ways::Press::OtherForms
+            | ways::Press::SeedQr
+            | ways::Press::AddAKey
+            | ways::Press::Aezeed => {}
         },
-        Press::Type => {
-            f.typing = true;
-            f.scanning = false;
-            f.problem = None;
-        }
-        // A SeedQR is read by the scanner: its answer is taken once.
-        Press::Scan => {
-            f.scanning = true;
-            f.problem = None;
-            return FlowFx::<Flow>::none().out(Out::Scan(ScanFor::Key));
-        }
         Press::Candidate(n) => {
             if f.typing && f.open == step::SEED {
                 let _ = grid::update(f.ways.grid_mut(), grid::Msg::Pick(n), cx);

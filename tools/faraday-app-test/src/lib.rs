@@ -713,6 +713,14 @@ impl TestView {
         self
     }
 
+    /// What the top states name that a move would lose and a plain lock carries, as the runtime
+    /// merges it into `Facts::lost_by_move`.
+    #[must_use]
+    pub fn with_lost_by_move(mut self, losses: faraday_kernel::Losses) -> Self {
+        self.facts.lost_by_move = losses;
+        self
+    }
+
     /// Files the top states hold for something under way (a file in a backup), as the runtime
     /// collects them into `Facts::held_files`.
     #[must_use]
@@ -798,6 +806,13 @@ impl TestView {
     #[must_use]
     pub fn with_sticks(mut self, sticks: Vec<port::storage::StickInfo>) -> Self {
         self.facts.sticks.attached = !sticks.is_empty();
+        self.facts.sticks.listed = sticks;
+        self
+    }
+
+    /// The disk process lists sticks the kernel no longer shows attached.
+    #[must_use]
+    pub fn with_sticks_listed(mut self, sticks: Vec<port::storage::StickInfo>) -> Self {
         self.facts.sticks.listed = sticks;
         self
     }
@@ -907,11 +922,11 @@ impl TestView {
 
 impl TestView {
     /// Runs `f` with the view and the `Show` a frame would give `present`: the English wording and
-    /// a memo of its own, no note up.
+    /// a memo of its own, no note up and no refusal kept.
     pub fn showing<R>(&self, f: impl FnOnce(&View<'_>, &Show<'_>) -> R) -> R {
         let memo = Memo::new();
         let ctx = self.ctx();
-        let show = Show::new(&faraday_strings::EN, &memo, None);
+        let show = Show::new(&faraday_strings::EN, &memo, None, None);
         f(&ctx.view, &show)
     }
 
@@ -989,10 +1004,10 @@ pub fn forget_counts() {
 }
 
 /// Runs `f` with a `Show` made as the runtime makes one: the English strings, an empty memo and
-/// no note on show, for a test of what `present` draws.
+/// no note on show nor refusal kept, for a test of what `present` draws.
 pub fn with_show<R>(f: impl FnOnce(&Show<'_>) -> R) -> R {
     let memo = Memo::new();
-    let show = Show::new(&faraday_strings::EN, &memo, None);
+    let show = Show::new(&faraday_strings::EN, &memo, None, None);
     f(&show)
 }
 
@@ -1016,34 +1031,83 @@ pub fn hits_of<A: Pressed>(
     ui.finish().hits
 }
 
+/// The lines of text `draw` puts on a canvas of `width` by `height` pixels at 160 dpi, in the
+/// order drawn: what a test of an owner's `present` reads of what its model shows.
+pub fn texts_of<A: Pressed>(
+    (width, height): (u16, u16),
+    draw: impl FnOnce(&mut Ui<'_, A>),
+) -> Vec<String> {
+    let mut c = canvas_sized(160, (width, height));
+    let mut store = MotionStore::new();
+    let pointer = Pointer {
+        at: None,
+        down: false,
+        focused: None,
+        hovered: None,
+        pressed: None,
+    };
+    let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+    draw(&mut ui);
+    let _ = ui.finish();
+    c.ink()
+        .iter()
+        .filter_map(|i| match &i.kind {
+            faraday_draw::canvas::InkKind::Text { text, .. } => Some(text.as_str().to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
 pub use faraday_atoms::{Hit, hit_at};
 pub use faraday_testkit::test_seeds;
 
 /// The kind of one effect, for the order an update returned them in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
+    /// An order to an adapter.
     Order,
+    /// A request to an adapter.
     Ask,
+    /// A change for a shared owner.
     Change,
+    /// The answer to a change.
     Done,
+    /// A job the update started.
     Job,
+    /// A stop of a job.
     Stop,
+    /// A message to the same feature.
     Then,
+    /// A message to the parent.
     Out,
+    /// A note the update posted.
     Note,
+    /// A press the update refused, with the reason it gave.
+    Refused,
+    /// A withdrawal of notes.
     DropNotes,
+    /// An order to the view.
     View,
 }
 
 /// What an update returned, by kind, in order.
 pub struct Seen<M, O> {
+    /// The orders to the view the update returned.
     pub orders: Vec<port::Order>,
+    /// The requests.
     pub asks: Vec<AskFor<M>>,
+    /// The changes for shared owners the update returned.
     pub changes: Vec<ChangeFor<M>>,
+    /// The jobs the update started.
     pub jobs: Vec<Job<M>>,
+    /// The messages to the same feature.
     pub thens: Vec<M>,
+    /// The messages to the parent.
     pub outs: Vec<O>,
+    /// The notes the update posted.
     pub notes: Vec<Note>,
+    /// A refused message's reason, the kernel's `route` its only giver (A9).
+    pub refused: Vec<Note>,
     /// An owner's answers to a change it was given.
     pub dones: Vec<(shared::ChangeId, shared::Done)>,
     /// The jobs asked to stop.
@@ -1064,6 +1128,7 @@ pub fn left<F: faraday_kernel::StepFlow>(flow: &mut F, cx: &Ctx<'_>) -> faraday_
     fx
 }
 
+/// Sorts the effects an update returned by kind.
 #[must_use]
 pub fn seen<M: Message, O: Message>(fx: Effects<M, O>) -> Seen<M, O> {
     let mut seen = Seen {
@@ -1074,6 +1139,7 @@ pub fn seen<M: Message, O: Message>(fx: Effects<M, O>) -> Seen<M, O> {
         thens: Vec::new(),
         outs: Vec::new(),
         notes: Vec::new(),
+        refused: Vec::new(),
         dones: Vec::new(),
         stops: Vec::new(),
         views: Vec::new(),
@@ -1116,6 +1182,10 @@ pub fn seen<M: Message, O: Message>(fx: Effects<M, O>) -> Seen<M, O> {
             Fx::Note(n) => {
                 seen.order.push(Kind::Note);
                 seen.notes.push(n);
+            }
+            Fx::Refused(n) => {
+                seen.order.push(Kind::Refused);
+                seen.refused.push(n);
             }
             Fx::DropNotes(_) => seen.order.push(Kind::DropNotes),
             Fx::View(v) => {
@@ -1167,6 +1237,99 @@ pub fn answer<M: Message>(ask: AskFor<M>, a: port::Answer) -> M {
 pub fn done<M: Message>(change: ChangeFor<M>, d: shared::Done) -> M {
     let (_change, reply) = change.into_parts();
     reply(d).0
+}
+
+/// The line of text a frame's ink record draws highest on the screen (the first of them where
+/// several stand level): the top app bar's title, where a product test reads what the bar names.
+#[must_use]
+pub fn ink_topmost_text(ink: Option<&faraday_draw::canvas::Ink>) -> Option<String> {
+    ink?.0
+        .iter()
+        .filter_map(|i| match &i.kind {
+            faraday_draw::canvas::InkKind::Text { text, .. } => Some((i.rect.y, text.as_str())),
+            _ => None,
+        })
+        .min_by_key(|(y, _)| *y)
+        .map(|(_, text)| text.to_string())
+}
+
+/// The box, in pixels, of the first line of text `text` in a frame's ink record: where a product
+/// test reads that a line was drawn.
+#[must_use]
+pub fn ink_text_at(
+    ink: Option<&faraday_draw::canvas::Ink>,
+    text: &str,
+) -> Option<faraday_draw::geom::Rect> {
+    ink?.0.iter().find_map(|i| match &i.kind {
+        faraday_draw::canvas::InkKind::Text { text: t, .. } if t.as_str() == text => Some(i.rect),
+        _ => None,
+    })
+}
+
+/// Where the ink record drew the line of text `text`: x, y, width and height in pixels.
+pub fn ink_text_rect(
+    ink: Option<&faraday_draw::canvas::Ink>,
+    text: &str,
+) -> Option<(i32, i32, i32, i32)> {
+    ink?.0.iter().find_map(|i| match &i.kind {
+        faraday_draw::canvas::InkKind::Text { text: t, .. } if t.as_str() == text => {
+            Some((i.rect.x, i.rect.y, i.rect.w, i.rect.h))
+        }
+        _ => None,
+    })
+}
+
+pub use faraday_draw::canvas::Ink;
+
+/// The lines of text a frame's ink record notes as cut off at the left or right side of their clip.
+#[must_use]
+pub fn ink_cut_texts(ink: Option<&faraday_draw::canvas::Ink>) -> Vec<String> {
+    ink.map(|ink| {
+        ink.0
+            .iter()
+            .filter_map(|i| match &i.kind {
+                faraday_draw::canvas::InkKind::Text {
+                    text, cut: true, ..
+                } => Some(text.as_str().to_string()),
+                _ => None,
+            })
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+/// Pairs of lines of text in a frame's ink record whose boxes cross by more than a pixel each
+/// way. A line that `under` (the frame before a sheet came up) drew at the same place is skipped:
+/// a sheet stands over the page by design.
+#[must_use]
+pub fn ink_overlapping_texts(
+    ink: Option<&faraday_draw::canvas::Ink>,
+    under: Option<&faraday_draw::canvas::Ink>,
+) -> Vec<(String, String)> {
+    let Some(ink) = ink else {
+        return Vec::new();
+    };
+    let lines: Vec<_> = ink
+        .0
+        .iter()
+        .filter(|i| matches!(i.kind, faraday_draw::canvas::InkKind::Text { .. }))
+        .filter(|i| under.is_none_or(|u| !u.0.contains(i)))
+        .collect();
+    let name = |i: &faraday_draw::canvas::Inked| match &i.kind {
+        faraday_draw::canvas::InkKind::Text { text, .. } => text.as_str().to_string(),
+        _ => String::new(),
+    };
+    let mut crossed = Vec::new();
+    for (n, a) in lines.iter().enumerate() {
+        for b in &lines[n + 1..] {
+            let w = (a.rect.x + a.rect.w).min(b.rect.x + b.rect.w) - a.rect.x.max(b.rect.x);
+            let h = (a.rect.y + a.rect.h).min(b.rect.y + b.rect.h) - a.rect.y.max(b.rect.y);
+            if w > 1 && h > 1 {
+                crossed.push((name(a), name(b)));
+            }
+        }
+    }
+    crossed
 }
 
 /// The lines of text a frame's ink record holds, in drawing order: what a product test reads of

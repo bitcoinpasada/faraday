@@ -42,10 +42,17 @@ impl<R: Root> Runtime<R> {
                             pixels: f.pixels.expose().as_slice(),
                         }),
                 )
+                .chain(self.frame.turn.iter().map(|t| KeptImage {
+                    id: ComponentId(t.page, t.page),
+                    taken_at: t.began_ms,
+                    secret: false,
+                    pixels: t.pixels.expose().as_slice(),
+                }))
                 .collect(),
             page: out.map_or(NO_PAGE, |out| out.page),
             sheets: out.map_or(&[], |out| out.sheets.as_slice()),
             marks: &self.marks,
+            turning: self.frame.fade.is_some() || self.frame.turn.is_some(),
         }
     }
 
@@ -53,6 +60,12 @@ impl<R: Root> Runtime<R> {
     /// walk reads (07 §5.2). Read-only, like `seen`.
     pub fn hits(&self) -> &[Hit<R::Press>] {
         self.frame.last().map_or(&[], |out| out.hits.as_slice())
+    }
+
+    /// The press the keyboard focus is on: what a product's test reads of where a template put
+    /// the focus. Read-only, like `seen`.
+    pub fn focused(&self) -> Option<&R::Press> {
+        self.frame.pointer.focused.as_ref()
     }
 
     /// Whether a note is on show (04 §10): read-only, like `seen`, for a product's test.
@@ -67,10 +80,12 @@ impl<R: Root> Runtime<R> {
     }
 }
 
+/// What the runtime saw of a frame.
 pub struct Seen<'a> {
     /// The last frame's `FrameOut::ink`; `None` unless the record is on.
     pub ink: Option<&'a Ink>,
-    /// Every image the runtime keeps: a sheet's frost, a moved region's rows, a fade's frame.
+    /// Every image the runtime keeps: a sheet's frost, a moved region's rows, a fade's frame, a
+    /// change of page's or of sheets' frame.
     pub kept: Vec<KeptImage<'a>>,
     /// `FrameOut::page`, set by the screen template.
     pub page: Anchor,
@@ -78,20 +93,34 @@ pub struct Seen<'a> {
     pub sheets: &'a [Anchor],
     /// For the last event.
     pub marks: &'a [Mark],
+    /// The last frame is part way through a step's fade or a change of page or of sheets: what
+    /// it shows is not yet the screen the state draws.
+    pub turning: bool,
 }
 
+/// What the runtime marked as it worked.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mark {
+    /// A lock began.
     LockBegun,
+    /// A screen was hidden.
     Hidden,
+    /// Screens were hidden.
     Hides,
+    /// A model was dropped.
     ModelDropped,
+    /// A model was built.
     ModelBuilt,
 }
 
+/// An image of a component kept for a test.
 pub struct KeptImage<'a> {
+    /// The component's id.
     pub id: ComponentId,
+    /// The time the image was taken.
     pub taken_at: u64,
+    /// Whether it shows a secret.
     pub secret: bool,
+    /// The image's pixels.
     pub pixels: &'a [u8],
 }
