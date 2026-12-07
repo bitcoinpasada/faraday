@@ -234,6 +234,7 @@ pub fn add_key(run: &mut Run, words: &str) {
     open_tool(run, faraday_kernel::Tool::AddKey);
     run.typed(words);
     run.touch_where(|p| p.kind() == "faraday-add-key.Add");
+    run.rest();
     if run.draws_where(device(faraday_device::Press::Published(
         PublishedPress::Keep,
     ))) {
@@ -264,6 +265,7 @@ pub fn add_key_with_passphrase(run: &mut Run, words: &str, passphrase: &str) {
     )));
     run.typed(passphrase);
     run.touch_where(|p| p.kind() == "faraday-add-key.Add");
+    run.rest();
     answer_published(run);
 }
 

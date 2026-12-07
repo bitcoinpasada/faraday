@@ -1505,7 +1505,7 @@ This completes §7.1's reach order. A field declares its keys with its model: `k
 (`FieldModel`, `PassModel`, the word grid's `Cells`), made from the page's press variant
 (`KeyFn::new(Press::Key)`), which takes a `Typed` (the key and `KeyBy`, a hardware key or the
 on-screen keyboard's) and becomes a `#[withheld]` message (V6), lifted like every press. It also
-names the field's `KeyKind` (text, words, hex, path) and whether the field takes Tab in this frame
+names the field's `KeyKind` (text, words, hex, path, and the four lists typed on a keyboard of their own: kana, jamo, pinyin, 注音), the keys of its keyboard that lead somewhere (`KeyFn::live`, a key mask: the rest are dimmed and send no press) and whether the field takes Tab in this frame
 (`KeyFn::tab`: a words field whose letters can become one word only; the lists typed on a
 keyboard of their own, the non-Latin ones, have no Tab key and take a whole word by themselves,
 so Tab finishes a word on a Latin list alone). `KeyFn::root()` declares
@@ -1562,7 +1562,7 @@ A key goes, in order:
   takes typing with no field to focus; on the wide layout only from the bar's keyboard button,
   whose state the frame keeps. It is put away by its button or by leaving the page. Its keys are
   the `keys` of the field typing goes to (the ring's field before the one drawn focused), its
-  kind (path, address, passphrase) that field's, and the page has the room that kind leaves
+  kind (path, address, passphrase, the words of each list) that field's, dimmed by the field's live keys, and the page has the room that kind leaves
   (the runtime lends the last frame's `KeyKind`). While it is drawn, the field it types into is
   kept in view: when it rises, when that field changes and when the field grows or moves in its
   page, the runtime glides the region the field was drawn in (`FrameOut::focus_at`) only as far

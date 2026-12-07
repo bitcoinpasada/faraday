@@ -39,6 +39,7 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
         Press::Pass(press) => {
             let _ = pass::update(&mut state.pass, pass::Msg::Press(press), cx);
             state.on_passphrase = true;
+            state.grid_pressed = false;
             Effects::none()
         }
         Press::Add => add_words(state, cx),
@@ -61,6 +62,7 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
         Press::Recover => recover(state, cx),
         Press::Field => {
             state.on_passphrase = false;
+            state.grid_pressed = true;
             let _ = pass::update(
                 &mut state.pass,
                 pass::Msg::Press(pass::Press::Box(pass::Which::First)),
@@ -70,11 +72,31 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
         }
         Press::Passphrase => {
             state.on_passphrase = !(state.on_passphrase && !state.pass.on_again());
+            state.grid_pressed = !state.on_passphrase;
             let _ = pass::update(
                 &mut state.pass,
                 pass::Msg::Press(pass::Press::Box(pass::Which::First)),
                 cx,
             );
+            Effects::none()
+        }
+        Press::Words(typed) => {
+            // The grid has the keys now, not the passphrase.
+            state.on_passphrase = false;
+            key_in(state, typed.key, cx)
+        }
+        Press::Candidate(n) => {
+            if state.form() == Form::Words {
+                let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Pick(n)), cx);
+            }
+            Effects::none()
+        }
+        Press::WordsAt(to) => {
+            if state.form() == Form::Words {
+                state.on_passphrase = false;
+                state.grid_pressed = true;
+                let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Place(to)), cx);
+            }
             Effects::none()
         }
         Press::Scan => Effects::none().out(Out::Scan(faraday_kernel::ScanFor::Key)),

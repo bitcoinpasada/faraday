@@ -1066,6 +1066,10 @@ pub fn kind_for(own: KeyboardKind, typing: Option<faraday_atoms::KeyKind>) -> Ke
         None => own,
         Some(KeyKind::Text) => KeyboardKind::Passphrase,
         Some(KeyKind::Words) => KeyboardKind::Bip39,
+        Some(KeyKind::Kana) => KeyboardKind::Kana,
+        Some(KeyKind::Jamo) => KeyboardKind::Jamo,
+        Some(KeyKind::Pinyin) => KeyboardKind::Pinyin,
+        Some(KeyKind::Zhuyin) => KeyboardKind::Zhuyin,
         Some(KeyKind::Hex) => KeyboardKind::Hex,
         Some(KeyKind::Path) => KeyboardKind::Path,
     }
@@ -1137,7 +1141,10 @@ fn keys_drawn<A: Pressed>(
         shift: keys.shift,
         symbols: keys.symbols,
     };
-    for cap in self::keys(kind, area, &ctx, m.enabled, m.scramble, mods) {
+    // A routed field's own live keys (a words field's, by what its letters can become) dim the
+    // rest; Backspace, Shift, Space and the symbol layer are never dimmed (`live`).
+    let enabled = typing.and_then(|r| r.live_keys()).unwrap_or(m.enabled);
+    for cap in self::keys(kind, area, &ctx, enabled, m.scramble, mods) {
         let r = cap.rect;
         let (kx, ky, kw, kh) = (r.x as f32, r.y as f32, r.w as f32 - 3.0, r.h as f32 - 3.0);
         // The label is the key, never anything typed.
@@ -1190,6 +1197,8 @@ fn keys_drawn<A: Pressed>(
             (OskPress::Show | OskPress::Hide, true) => None,
             _ => m.act.map(|act| act(press)),
         };
+        // A dimmed key presses nothing.
+        let action = if cap.enabled { action } else { None };
         ui.key_in(shape, &label, look, action);
         let mid = |dx: f32| (kx + kw / 2.0 - dx, ky + kh / 2.0 - dx);
         let (ix, iy) = mid(9.0);

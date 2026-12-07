@@ -46,6 +46,12 @@ pub enum Msg {
     /// already on the list. Withheld.
     #[withheld]
     Put(u8, Vec<u16>),
+    /// A press on a cell of the grid, which puts the caret where it landed (TEXT-CURSOR), given as
+    /// the cells' `Places` index: the characters of a Latin list's text before the caret, or the
+    /// word of a list's own keyboard to open again.
+    /// Withheld: where in the words is a secret's shape.
+    #[withheld]
+    Place(usize),
     /// Clears the words and the count.
     Clear,
     /// Starts over: the words gone, English, no count, and where every list goes on the word
@@ -66,6 +72,10 @@ pub fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Never>
         Msg::Letter(c) => {
             state.last = None;
             if let Some(w) = state.keys.as_mut() {
+                if let Some(at) = w.caret_key(Key::Char(c), state.keyed_at, false) {
+                    state.keyed_at = at;
+                    return Effects::none();
+                }
                 w.type_char(c);
                 state.shift = false;
                 if w.word_whole() {
@@ -75,6 +85,7 @@ pub fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Never>
         }
         Msg::Pick(n) => {
             state.last = None;
+            state.keyed_at = None;
             if let Some(w) = state.keys.as_mut() {
                 w.commit_candidate(usize::from(n));
             }
@@ -86,6 +97,7 @@ pub fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Never>
                 state.put_words(at, &idx);
             }
         }
+        Msg::Place(to) => state.place(to),
         Msg::Clear => state.clear_words(),
         Msg::Reset(on_keys) => *state = State::new(on_keys),
     }
@@ -108,7 +120,10 @@ fn press_in(state: &mut State, press: Press) {
         Press::Languages => state.languages = !state.languages,
         Press::Back => {
             if let Some(w) = state.keys.as_mut() {
-                w.backspace();
+                match w.caret_key(Key::Backspace, state.keyed_at, false) {
+                    Some(at) => state.keyed_at = at,
+                    None => w.backspace(),
+                }
             }
         }
         Press::Shift => state.shift = !state.shift,
@@ -120,6 +135,11 @@ fn press_in(state: &mut State, press: Press) {
 fn key_in(state: &mut State, key: Key, numbers: bool) -> WordKey {
     let lang = state.language();
     if let Some(w) = state.keys.as_mut() {
+        if let Some(at) = w.caret_key(key, state.keyed_at, false) {
+            state.keyed_at = at;
+            return WordKey::Edited;
+        }
+        state.keyed_at = None;
         return match key {
             Key::Char(' ') | Key::Tab => {
                 w.take_typed();
@@ -141,5 +161,5 @@ fn key_in(state: &mut State, key: Key, numbers: bool) -> WordKey {
             _ => WordKey::Ignored,
         };
     }
-    words::word_key(&mut state.typed, lang, numbers, key)
+    words::word_key_at(&mut state.typed, &mut state.at, lang, numbers, key)
 }

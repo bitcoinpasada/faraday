@@ -588,6 +588,84 @@ fn a_scanned_seed_reaches_the_seed_checks_and_a_lock_wipes_it() {
     assert!(!state.checks.holds().kept);
 }
 
+/// Invariant: Type the words instead on a scan the seed checks asked for ends the scan and puts the seed checks on their typed words; with no scan waiting it changes nothing.
+/// Regression: The scan's Type the words instead reached no area, so the scan ended and the card stayed on the ways in, or the words way opened for a scan nobody had asked for.
+/// Owner: app
+#[test]
+fn type_the_words_instead_puts_the_seed_checks_on_their_words() {
+    use faraday_app_test::{hits_of, with_show};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let started = || {
+        let mut state = Device::start(&mut Carried::empty(), &cx).0;
+        let _ = settle(&mut state, begin_check(false), &cx);
+        state
+    };
+    let words_field = |state: &State| -> bool {
+        with_show(|show| {
+            let body = crate::body(
+                state,
+                crate::Page::Checks(faraday_checks_area::Page::SeedCheck),
+                &cx.view,
+                show,
+            );
+            hits_of((1000, 30000), |ui| {
+                <crate::Body<'_> as faraday_present::Drawn<crate::Press>>::draw(&body, ui);
+            })
+            .into_iter()
+            .any(|hit| {
+                matches!(
+                    hit.press,
+                    crate::Press::Checks(faraday_checks_area::Press::SeedChecks(
+                        faraday_present::FlowPress::Own(faraday_seed_checks::Press::WordsField)
+                    ))
+                )
+            })
+        })
+    };
+    let drawn: Vec<crate::Press> = with_show(|show| {
+        let state = started();
+        let body = crate::body(
+            &state,
+            crate::Page::Checks(faraday_checks_area::Page::SeedCheck),
+            &cx.view,
+            show,
+        );
+        hits_of((1000, 30000), |ui| {
+            <crate::Body<'_> as faraday_present::Drawn<crate::Press>>::draw(&body, ui);
+        })
+        .into_iter()
+        .map(|hit| hit.press)
+        .collect()
+    });
+    let type_words = Msg::Scan(faraday_scan::Msg::Press(faraday_scan::Press::WordsInstead));
+    // No scan waits: the press is dropped.
+    let mut idle = started();
+    let _ = settle(&mut idle, type_words, &cx);
+    assert!(!words_field(&idle));
+    let mut scanning = None;
+    for press in drawn {
+        let mut state = started();
+        let outs = settle(&mut state, Msg::Press(press), &cx);
+        if outs.iter().any(|o| matches!(o, Out::Camera(true))) {
+            scanning = Some(state);
+            break;
+        }
+    }
+    let mut state = scanning.expect("the seed card draws a Scan press");
+    assert!(!words_field(&state));
+    let type_words = Msg::Scan(faraday_scan::Msg::Press(faraday_scan::Press::WordsInstead));
+    let outs = settle(&mut state, type_words, &cx);
+    assert!(
+        outs.iter().any(|o| matches!(o, Out::Camera(false))),
+        "the camera is off"
+    );
+    assert!(
+        words_field(&state),
+        "the seed checks stand on their typed words"
+    );
+}
+
 /// Invariant: Opening Explore from a tile tells the wallets area it is shown beside opening its page, and Sign a message asked of the wallets area opens the signing area's page.
 /// Regression: Explore opened without being told, so it drew only its head; the wallets area's Go was dropped, so Sign a message on a found address did nothing.
 /// Owner: app
