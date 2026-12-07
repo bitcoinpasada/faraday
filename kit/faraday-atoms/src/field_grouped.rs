@@ -88,24 +88,31 @@ impl<A: Pressed> Ui<'_, A> {
         let edges = |r: &Row| -> Vec<f32> {
             let mut pen = 0u32;
             let mut out = Vec::with_capacity(r.to - r.from + 1);
-            for i in r.from..=r.to {
-                out.push(px(pen));
-                if i < r.to {
-                    pen += advance[i];
-                    if (i + 1) % GROUP == 0 && i + 1 < r.to {
-                        pen += space;
-                    }
+            out.push(px(pen));
+            for (i, a) in advance[r.from..r.to]
+                .iter()
+                .enumerate()
+                .map(|(k, a)| (r.from + k, a))
+            {
+                pen += a;
+                if (i + 1) % GROUP == 0 && i + 1 < r.to {
+                    pen += space;
                 }
+                out.push(px(pen));
             }
             out
         };
         let line_of = |r: &Row| -> String {
             let mut s = String::with_capacity(r.to - r.from + r.to / GROUP);
-            for i in r.from..r.to {
+            for (i, c) in chars[r.from..r.to]
+                .iter()
+                .enumerate()
+                .map(|(k, c)| (r.from + k, c))
+            {
                 if i > r.from && i % GROUP == 0 {
                     s.push(' ');
                 }
-                s.push(chars[i]);
+                s.push(*c);
             }
             s
         };
