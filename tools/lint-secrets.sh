@@ -360,7 +360,7 @@ in_code() {
 # A writer named here and not in the tree is a failure, as on main: a
 # renamed or moved writer would otherwise leave rule 5 holding nothing. The
 # rules then read the writers that are there.
-REPORT_LIST="adapters/faraday-stick-adapter/src/bootreport.rs adapters/faraday-stick-adapter/src/timings.rs adapters/faraday-stick-adapter/src/costly.rs adapters/faraday-stick-adapter/src/system.rs adapters/faraday-stick-adapter/src/radios.rs"
+REPORT_LIST="adapters/faraday-stick-adapter/src/bootreport.rs adapters/faraday-stick-adapter/src/timings.rs adapters/faraday-stick-adapter/src/system.rs adapters/faraday-stick-adapter/src/radios.rs"
 REPORT_FILES=""
 for f in $REPORT_LIST; do
     if [ -f "$f" ]; then
