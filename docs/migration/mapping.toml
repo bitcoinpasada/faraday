@@ -3400,7 +3400,7 @@ changed = []
 main = "faraday/shells/stick/src/bootreport.rs"
 fate = "copy"
 next = ["adapters/faraday-stick-adapter/src/bootreport.rs"]
-changed = []
+changed = ["its tests carry an Invariant, Regression and Owner header (D3)"]
 
 [[module]]
 main = "faraday/shells/stick/src/clock.rs"
@@ -3442,13 +3442,13 @@ changed = []
 main = "faraday/shells/stick/src/radios.rs"
 fate = "copy"
 next = ["adapters/faraday-stick-adapter/src/radios.rs"]
-changed = []
+changed = ["its tests carry an Invariant, Regression and Owner header (D3)"]
 
 [[module]]
 main = "faraday/shells/stick/src/system.rs"
 fate = "copy"
 next = ["adapters/faraday-stick-adapter/src/system.rs"]
-changed = []
+changed = ["its tests carry an Invariant, Regression and Owner header (D3); the sampler's names main acf516aa5"]
 
 [[module]]
 main = "faraday/shells/stick/src/writer.rs"
@@ -3506,9 +3506,8 @@ feature = ["stick-shell"]
 
 [[module]]
 main = "faraday/shells/stick/src/costly.rs"
-fate = "port"
-next = ["adapters/faraday-stick-adapter/src/costly.rs"]
-feature = ["dev-diagnostics"]
+fate = "drop"
+why = "it times the core's costly work through `faraday_core::work` (counts, vault work) and the stick's file calls through `Sticks`; on next the app's work runs on the runtime's pool behind the port (05 §1) and a stick is the storage adapter's (02 §8), so the stick adapter sees neither. The timings keep their work rows (`timings.rs`, `Timings::work`) for whichever side times that work once it reports it"
 
 [[module]]
 main = "faraday/shells/stick/src/timings.rs"
@@ -3518,9 +3517,8 @@ feature = ["dev-diagnostics"]
 
 [[module]]
 main = "faraday/shells/stick/src/diskwork.rs"
-fate = "port"
-next = ["adapters/faraday-stick-adapter/src/diskwork.rs"]
-feature = ["stick-shell"]
+fate = "drop"
+why = "the stick shell's disk thread, which listed the sticks and wrote the dev reports through `DiskProcess` off the loop; on next the sticks are listed and written by the storage adapter's own thread, answering the app's asks (02 §8, P27), a pass's waits are the runtime's queue (05 §1), and the adapter's own dev reports go through `files.rs`, so the adapter keeps no disk thread"
 
 [[module]]
 main = "faraday/shells/stick/src/start_window.rs"
@@ -3544,7 +3542,7 @@ contract = "05 §1, 06 §2: the core's worker and the main loop's wake-ups are t
 [[module]]
 main = "faraday/shells/stick/src/edid_screens.rs"
 fate = "drop"
-why = "TS4 (10 §10): it drives `Faraday::new` to read what density and layout an EDID gives (TS4); the EDID reading is the stick adapter's `orient`/`panel` code, tested over the kept `tests/edid` fixtures in the adapter's own tests (07 §4), and the layout it reaches is the frame's (04)"
+why = "TS4 (10 §10): it drives `Faraday::new` to read what density and layout an EDID gives (TS4); the EDID reading is the stick adapter's `orient`/`panel` code, tested over the kept `tests/edid` fixtures in the adapter's own tests (`src/edid_density.rs`, 07 §4), and the layout it reaches is the frame's (04)"
 
 [[module]]
 main = "faraday/shells/stick/src/scroll_tests.rs"
@@ -3565,7 +3563,7 @@ why = "TS4 (10 §10): it runs the shell binary with a stub app against the image
 main = "faraday/shells/stick/tests/edid"
 fate = "copy"
 next = ["adapters/faraday-stick-adapter/tests/edid"]
-changed = []
+changed = ["`README.md`: its first paragraph names the adapter's `src/edid_density.rs`, which reads the EDIDs on next, in place of main's dropped `edid_screens.rs`"]
 
 
 # ----------------------------------------------------------------------
