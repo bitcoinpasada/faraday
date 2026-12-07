@@ -1,0 +1,220 @@
+//! A field that holds an address: the text typed shown in groups of four, wrapped at a group's
+//! end onto as many lines as it needs, the box growing with them (WORKSPACE §18, TEXT-CURSOR §3).
+//! The grouping is `shown::grouped`'s: a space after every fourth character, never typed, never
+//! held; the caret, a selection and a press count the characters typed.
+
+use faraday_draw::text;
+use faraday_tokens::palette::Role;
+
+use crate::Pressed;
+use crate::field::{FIELD_TEXT, FieldAt, FieldModel, KeyFn, SELECTION_INK};
+use crate::ui::{Ui, W};
+use faraday_draw::Rect;
+use faraday_tokens::dims::FIELD_PAD;
+
+/// The characters a group holds.
+const GROUP: usize = 4;
+
+/// One drawn line: the characters `from..to` of the text.
+struct Row {
+    from: usize,
+    to: usize,
+}
+
+/// The rows the characters wrap onto in `room`, breaking only between groups, given each
+/// character's advance in 1/64 px and the space's, and what `room` is in the same unit.
+fn rows(advance: &[u32], space: u32, room: u32) -> Vec<Row> {
+    let n = advance.len();
+    let mut out = Vec::new();
+    let (mut from, mut used) = (0usize, 0u32);
+    let mut s = 0;
+    while s < n {
+        let e = (s + GROUP).min(n);
+        let gw: u32 = advance[s..e].iter().sum();
+        if s > from && used + space + gw > room {
+            out.push(Row { from, to: s });
+            (from, used) = (s, gw);
+        } else {
+            used += if s > from { space + gw } else { gw };
+        }
+        s = e;
+    }
+    out.push(Row { from, to: n });
+    out
+}
+
+impl<A: Pressed> Ui<'_, A> {
+    /// The grouped, wrapping address field with its label's top-left at (x, y), `w` wide: what
+    /// [`crate::field::draw`] does for one line, for as many as the text needs. Returns the
+    /// height it takes.
+    pub fn address_field(&mut self, m: &FieldModel<'_, A>, (x, y, w): (f32, f32, f32)) -> f32 {
+        let mut top = y;
+        if let Some(label) = &m.label {
+            top += self.field_label(x, top, label.as_str());
+        }
+        let error = m.error.as_ref().map(crate::Shown::as_str);
+        let text = m.text.as_str();
+        let chars: Vec<char> = text.chars().collect();
+        let n = chars.len();
+        let face = self.face(FIELD_TEXT.size, W::R);
+        let advance: Vec<u32> = chars.iter().map(|c| face.advance_64(*c)).collect();
+        let space = face.advance_64(' ');
+        let room = w - 2.0 * FIELD_PAD;
+        let room64 = (room * self.f * 64.0).max(0.0) as u32;
+        let rows = rows(&advance, space, room64);
+        let lh = self.line_as(FIELD_TEXT);
+        let fh = self.field_h();
+        let pad = ((fh - lh) / 2.0).max(0.0);
+        let box_h = fh.max(2.0 * pad + rows.len() as f32 * lh);
+        let height = self.field_box_sized((x, top, w), box_h, (m.focused, false), error);
+        let (edit_first, host) = match m.edit {
+            Some(e) => (
+                e.first,
+                crate::field::Edit {
+                    field: None,
+                    caret: e.caret,
+                    anchor: e.anchor,
+                },
+            ),
+            None if m.focused => (0, self.edit.clone()),
+            None => (0, crate::field::Edit::default()),
+        };
+        let edit = if m.focused { host } else { Default::default() };
+        let (caret, selected) = (edit.caret_in(n), edit.selected(n));
+        let f = self.f;
+        let px = move |v: u32| text::px_from_64(v) as f32 / f;
+        // Each character's edge in its row, from the row's left: past the space after a
+        // group's end, as the characters are drawn.
+        let edges = |r: &Row| -> Vec<f32> {
+            let mut pen = 0u32;
+            let mut out = Vec::with_capacity(r.to - r.from + 1);
+            for i in r.from..=r.to {
+                out.push(px(pen));
+                if i < r.to {
+                    pen += advance[i];
+                    if (i + 1) % GROUP == 0 && i + 1 < r.to {
+                        pen += space;
+                    }
+                }
+            }
+            out
+        };
+        let line_of = |r: &Row| -> String {
+            let mut s = String::with_capacity(r.to - r.from + r.to / GROUP);
+            for i in r.from..r.to {
+                if i > r.from && i % GROUP == 0 {
+                    s.push(' ');
+                }
+                s.push(chars[i]);
+            }
+            s
+        };
+        // The row the caret stands in: a place where a row ends and the next begins is the next
+        // row's start, the end of the text the end of the last.
+        let caret_row = rows
+            .iter()
+            .position(|r| caret >= r.from && (caret < r.to || caret == n))
+            .unwrap_or(rows.len() - 1);
+        let (px_x, ink) = (x + FIELD_PAD, Role::OnSurface);
+        let before = self.fields.len();
+        let action = match &m.offered {
+            crate::offered::Offered::Yes(a) | crate::offered::Offered::Refused(a, _) => {
+                Some(a.clone())
+            }
+            crate::offered::Offered::No => None,
+        };
+        let Some(action) = action else {
+            return top - y + height;
+        };
+        self.showing(&m.text, |ui| {
+            ui.hit_drawn(x, top, w, box_h, action.clone());
+            if m.focused {
+                ui.note_focus(x, top, w, box_h);
+            }
+            for (k, r) in rows.iter().enumerate() {
+                let ly = top + pad + k as f32 * lh;
+                let e = edges(r);
+                let band = selected.and_then(|(lo, hi)| {
+                    let (lo, hi) = (lo.clamp(r.from, r.to), hi.clamp(r.from, r.to));
+                    (hi > lo).then(|| {
+                        ui.selected_band(
+                            px_x + e[lo - r.from],
+                            ly,
+                            lh,
+                            e[hi - r.from] - e[lo - r.from],
+                        )
+                    })
+                });
+                let line = line_of(r);
+                match band {
+                    Some(b) => {
+                        let row = ui.rect(px_x - lh, ly, room + 2.0 * lh, lh);
+                        let before_b = Rect::new(row.x, row.y, (b.x - row.x).max(0), row.h);
+                        let after =
+                            Rect::new(b.right(), row.y, (row.right() - b.right()).max(0), row.h);
+                        for (clip, paint) in [
+                            (before_b, ink.paint()),
+                            (after, ink.paint()),
+                            (Rect::new(b.x, row.y, b.w, row.h), SELECTION_INK.paint()),
+                        ] {
+                            if clip.w > 0 {
+                                ui.c.push_clip(clip);
+                                ui.text_mid(px_x, ly, lh, FIELD_TEXT.size, W::R, paint, &line);
+                                ui.c.pop_clip();
+                            }
+                        }
+                    }
+                    None => {
+                        ui.text_mid(px_x, ly, lh, FIELD_TEXT.size, W::R, ink, &line);
+                    }
+                }
+                if m.focused && selected.is_none() && k == caret_row {
+                    use faraday_tokens::dims::{CARET_MIN, CARET_OVER};
+                    let ch = (FIELD_TEXT.size + CARET_OVER).max(CARET_MIN);
+                    // At a group's end inside the row, right after its last character.
+                    let mid = caret > r.from && caret < r.to && caret % GROUP == 0;
+                    let gap = if mid { px(space) } else { 0.0 };
+                    let cx = px_x + e[caret - r.from] - gap;
+                    ui.caret(cx + 1.0, ly + (lh - ch) / 2.0, ch);
+                }
+                let (top_px, bottom_px) = {
+                    let band = ui.rect(px_x, ly, 0.0, lh);
+                    (band.y, band.y + band.h)
+                };
+                let edges_px = e.iter().map(|v| ui.px(px_x + v + ui.ox)).collect();
+                ui.fields.push(FieldAt {
+                    action: action.clone(),
+                    first: r.from + edit_first,
+                    edges: edges_px,
+                    band: Some((top_px, bottom_px)),
+                    keys: KeyFn::root(),
+                });
+            }
+            for f in &mut ui.fields[before..] {
+                f.keys = m.keys.clone();
+            }
+            if m.focused {
+                ui.focus_keys = Some(m.keys.clone());
+                ui.focus_action = Some(action);
+            }
+        });
+        top - y + height
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rows;
+
+    /// Invariant: Characters wrap onto rows only between groups of four: a group is never split across rows, each row but the last holds whole groups, and every character lands on exactly one row.
+    /// Regression: A group is cut mid-way at a row's end, or a character is dropped or drawn twice at a wrap.
+    /// Owner: kit
+    #[test]
+    fn rows_break_only_between_groups() {
+        let advance = vec![10u32; 18];
+        let rs = rows(&advance, 5, 10 * 8 + 5 + 1);
+        let spans: Vec<_> = rs.iter().map(|r| (r.from, r.to)).collect();
+        assert_eq!(spans, vec![(0, 8), (8, 16), (16, 18)]);
+        assert_eq!(rows(&[], 5, 100).len(), 1);
+    }
+}
