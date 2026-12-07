@@ -34,6 +34,7 @@ use crate::demo_only::DemoOnlyModel;
 use crate::dice_sheet::DiceSheetModel;
 use crate::qr_grid::QrGridModel;
 use crate::string_boxes::StringBoxesModel;
+use crate::target::TargetModel;
 use crate::viewfinder::ViewfinderModel;
 use crate::ways_in::WaysInModel;
 use crate::worksheet::WorksheetModel;
@@ -167,6 +168,8 @@ pub enum Organism<'s, A> {
     DemoOnly(DemoOnlyModel<'s, A>),
     /// The camera's picture, the full width and [`VIEWFINDER_RATIO`] of it tall.
     Viewfinder(ViewfinderModel<'s, A>),
+    /// A held device's target, at its place in the room its count assumed (F202).
+    Target(TargetModel<A>),
 }
 
 /// A summary row (`Block::Summary`): the fact's label and mono value, the value's lines leaving
@@ -300,6 +303,7 @@ fn part<A: Pressed>(o: &Organism<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)
             crate::viewfinder::draw(m, ui, (x, y, w, h));
             h
         }
+        Organism::Target(m) => crate::target::draw(m, ui, at),
     }
 }
 
