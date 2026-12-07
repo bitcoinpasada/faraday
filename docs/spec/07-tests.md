@@ -358,7 +358,7 @@ target is at the floor unless a commit says why it cannot be.
 
 ### 5.3 The screens check carries
 
-The screens check of `docs/SECRET-LEAKS.md` §5 on `main` carries into the tour root, unchanged in
+The screens check of `docs/SECRET-LEAKS.md` §5 carries into the tour root, unchanged in
 what it checks. At the frame after a lock, a hide, leaving a page and leaving a sheet, the frame's
 text is read against every text form of the planted test secrets, and every kept image whose
 frame showed one and that is still kept after the event is a hit. A hit fails the run (TS16).
