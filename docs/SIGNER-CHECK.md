@@ -1,7 +1,7 @@
 # Check a signer
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit. On next the flow is `app/features/faraday-decode/src/signer/` (section 09's `faraday-decode` lines say what is built); the seed step (§12), **Load {fp}**, **Show as QR**, Practice's sample pairs (§12, `docs/MODES.md` §5.3) and Sign a transaction's **Compare** (§11.2) are not built there.
 
 A Tools flow. The person picks the PSBT they sent to a signing device
 and the PSBT that came back, and Faraday states whether the device did

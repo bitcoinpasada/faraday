@@ -15,6 +15,7 @@ use faraday_device::PublishedPress;
 use crate::{AppPress, Device, Page, Press};
 
 mod held;
+mod signer_check;
 
 struct NoWake;
 

@@ -3,7 +3,7 @@ use faraday_port::event::Key;
 use faraday_present::{PressOf, Pressed};
 use faraday_text::secret::SecretText;
 
-use crate::{DecodeFlow, DecodeOwn, DecodeStep};
+use crate::{DecodeFlow, DecodeOwn, DecodeStep, SignerFlow, SignerOwn, SignerStep};
 
 /// What the feature is told: its flow's messages.
 #[derive(Message)]
@@ -12,6 +12,9 @@ pub enum Msg {
     /// fill may be a mistyped secret.
     #[withheld]
     Flow(FlowMsg<DecodeStep, DecodeOwn>),
+    /// A message of Check a signer's flow. Withheld whole: a file's bytes and a scan's text.
+    #[withheld]
+    Signer(FlowMsg<SignerStep, SignerOwn>),
 }
 
 impl Msg {
@@ -33,6 +36,24 @@ impl Msg {
     #[must_use]
     pub fn scanned(text: SecretText) -> Msg {
         Msg::Flow(FlowMsg::Own(DecodeOwn::Scanned(text)))
+    }
+
+    /// Check a signer opens: a kept flow as it was, else on the default pair Files holds.
+    #[must_use]
+    pub fn signer_open() -> Msg {
+        Msg::Signer(FlowMsg::Own(SignerOwn::Open))
+    }
+
+    /// Files' ⋮ **Check a signer**: the flow opens afresh with this file as Returned.
+    #[must_use]
+    pub fn signer_file(id: FileId) -> Msg {
+        Msg::Signer(FlowMsg::Own(SignerOwn::File(id)))
+    }
+
+    /// A scan's answer for Check a signer's card that asked.
+    #[must_use]
+    pub fn signer_scanned(text: SecretText) -> Msg {
+        Msg::Signer(FlowMsg::Own(SignerOwn::Scanned(text)))
     }
 
     /// The clipboard's text, for the field.
@@ -65,8 +86,21 @@ impl From<Ending> for Out {
     }
 }
 
-/// What a press on this feature's page sends: the flow's.
+/// What a press on Decode's page sends: the flow's.
 pub type Press = PressOf<DecodeFlow>;
+
+/// What a press on Check a signer's page sends: its flow's.
+pub type SignerOf = PressOf<SignerFlow>;
+
+/// What `present` works out for Check a signer's page: the step-flow template's model of its
+/// flow.
+pub type SignerModel<'s> = Box<faraday_templates::flow::FlowModel<'s, SignerOf>>;
+
+impl From<SignerOf> for Msg {
+    fn from(press: SignerOf) -> Msg {
+        Msg::Signer(press.into())
+    }
+}
 
 /// What a press on Decode's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]

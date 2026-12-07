@@ -27,6 +27,8 @@ fn title(ask: ScanFor) -> Text {
     }
     Text::of(match ask {
         ScanFor::Psbt => EN.scan_title_psbt,
+        ScanFor::CheckSent => EN.signer_scan_sent,
+        ScanFor::CheckReturned => EN.signer_scan_returned,
         ScanFor::Key => EN.scan_scan_a_seedqr,
         ScanFor::Sweep => EN.catalog_sweep_key,
         ScanFor::Cosigner => EN.scan_title_cosigner,

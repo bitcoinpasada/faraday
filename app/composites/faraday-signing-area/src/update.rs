@@ -57,6 +57,11 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
         Asker::Decode => {
             Signing::update(state, Msg::Decode(faraday_decode::Msg::scanned(text)), cx)
         }
+        Asker::Signer => Signing::update(
+            state,
+            Msg::Decode(faraday_decode::Msg::signer_scanned(text)),
+            cx,
+        ),
         Asker::Message => Signing::update(
             state,
             Msg::Messages(faraday_messages::Msg::Sign(FlowMsg::Own(
@@ -119,7 +124,12 @@ impl Feature for Signing {
             Msg::Messages(m) => route::<faraday_messages::Messages>(&mut state.messages, m, cx)
                 .lift(Msg::Messages, messages_out),
             Msg::DecodeAsked(scan) => {
-                state.scan = Some(Asker::Decode);
+                state.scan = Some(match scan {
+                    faraday_kernel::ScanFor::CheckSent | faraday_kernel::ScanFor::CheckReturned => {
+                        Asker::Signer
+                    }
+                    _ => Asker::Decode,
+                });
                 Effects::none().out(Out::Scan(scan))
             }
             // A message's scan is remembered by the page that asked: Sign's or Check's.
@@ -160,9 +170,12 @@ impl Feature for Signing {
                     )),
                     cx,
                 ),
-                Page::Spend | Page::Decode | Page::NonceCheck | Page::SignerCheck => {
-                    Effects::none()
+                // Check a signer opens as it was kept, else on the default pair Files holds.
+                Page::SignerCheck => {
+                    Self::update(state, Msg::Decode(faraday_decode::Msg::signer_open()), cx)
+                        .out(Out::Open(Page::SignerCheck))
                 }
+                Page::Spend | Page::Decode | Page::NonceCheck => Effects::none(),
             },
             Msg::Key(page, key) => typed(state, page, key, cx),
             Msg::Left => Self::notice(state, &Notice::Left, cx),
