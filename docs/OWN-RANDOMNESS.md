@@ -169,9 +169,9 @@ bytes in a `Zeroizing`, and the counts for the status line.
 - **The pool.** `fresh(what)` with `acc` present returns SHA-256
   ("faraday fresh" ‖ what ‖ bytes ‖ `acc`); without, exactly what it
   returns today.
-- **New key's This device**: `DeviceRandom` takes SHA-256("faraday
-  device own" ‖ bytes ‖ `acc`) when `acc` exists, and the pooled answer
-  as it is when it does not; never `fresh`'s hash. Its press asks
+- **New key's This device**: the session (`faraday_session::random`,
+  `Mix::Device`) takes SHA-256("faraday device own" ‖ bytes ‖ `acc`)
+  when `acc` exists, and the pooled answer as it is when it does not; never `fresh`'s hash. Its press asks
   the session's `DrawDevice` change, answered as a draw is, and the
   session makes the bytes (`app/owners/faraday-session/src/random.rs`,
   `Mix::Device`).

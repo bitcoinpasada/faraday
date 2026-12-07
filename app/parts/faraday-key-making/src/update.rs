@@ -89,7 +89,7 @@ pub enum Msg {
     Typed(char),
     /// The passphrase pair's own messages.
     Pass(faraday_pass_field::Msg),
-    /// This device's generator answered the press that asked (`session::Draw`): 32 bytes, or why
+    /// This device's generator answered the press that asked (`session::DrawDevice`): 32 bytes, or why
     /// there are none. Never taken unasked.
     #[withheld]
     Drawn(Result<Bytes, NoRandomness>),
