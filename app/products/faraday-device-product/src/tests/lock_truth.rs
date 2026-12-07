@@ -1,6 +1,6 @@
 //! What a lock tells the person, run whole: the Lock sheet asks first for a vault's unsaved
 //! changes, the Locked sheet of the next process says what the lock lost, and the idle power-off
-//! waits while a step flow is on screen (05 §4.3).
+//! waits while a step flow is on screen (05 §1.1, the idle power-off; §7.4, the Locked sheet's carry).
 
 use std::path::Path;
 use std::sync::Arc;
