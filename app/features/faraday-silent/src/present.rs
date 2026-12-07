@@ -1,13 +1,16 @@
 use faraday_kernel::vaults::{PutRefusal, Unraised};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, Shown as Said, Style};
+use faraday_organisms::{
+    ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow, Shown as Said, Style,
+};
 use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 
 use crate::check::RecordCheck;
 use crate::payment::{Checked, is_transaction};
+use crate::state::DnsField;
 use crate::{Answer, Own, Press, Refusal, Silent, Step, Toast};
 
 /// The session's own words for a wallet it refused (`main`'s `Refusal::text`), every refusal
@@ -98,6 +101,10 @@ impl Worded for Toast {
                 Line::Filled(Text::fill(s.silent_is_in_the_vault, &[&*title]))
             }
             Toast::Added => Line::Fixed(s.silent_added_to_your),
+            Toast::NeedsKey(fp) => Line::Filled(Text::fill(
+                s.silent_descriptor_needs_key,
+                &[&*faraday_organisms::fp_text(fp.0)],
+            )),
             Toast::NotATransaction => Line::Fixed(s.silent_not_a_transaction),
             Toast::NotAdded(why) => Line::Filled(refusal_words(s, why)),
             Toast::NotSaved(vaults) => {
@@ -285,7 +292,92 @@ impl Silent {
                 Press::AddWallet,
             ),
         ]));
+        if shown.address.is_some() {
+            self.dns_blocks(view, shown, s, &mut blocks);
+        }
         blocks
+    }
+
+    /// The address's DNS record: a name and a domain, and once both are filled and valid the name
+    /// as it reads and the record line. A part that is not a valid DNS name has its line under
+    /// its box. While the key waits for its backup the address is held back, and so is its record.
+    fn dns_blocks<'s>(
+        &'s self,
+        view: &View<'s>,
+        shown: &'s crate::state::Shown,
+        s: &'static Strings,
+        blocks: &mut Vec<Block<'s, Pressing>>,
+    ) {
+        blocks.push(Block::Fact {
+            label: Said::plain(s.silent_dns_record),
+            value: Said::plain(""),
+            mono: false,
+        });
+        for (field, label, state, bad) in [
+            (
+                DnsField::Name,
+                s.silent_dns_name,
+                &self.name,
+                shown.dns.name_bad,
+            ),
+            (
+                DnsField::Domain,
+                s.silent_dns_domain,
+                &self.domain,
+                shown.dns.domain_bad,
+            ),
+        ] {
+            let read = state.read(view.clock.now_ms);
+            let edit = read.window_edit();
+            blocks.push(Block::Field(FieldModel {
+                keys: match field {
+                    DnsField::Name => faraday_organisms::KeyFn::new(|t| {
+                        FlowPress::Own(Press::Typing(DnsField::Name, t))
+                    }),
+                    DnsField::Domain => faraday_organisms::KeyFn::new(|t| {
+                        FlowPress::Own(Press::Typing(DnsField::Domain, t))
+                    }),
+                }
+                .placed(move |p| {
+                    let press = faraday_text_field::Press::placed(p.to, p.double, p.drag);
+                    FlowPress::Own(match field {
+                        DnsField::Name => Press::Name(press),
+                        DnsField::Domain => Press::Domain(press),
+                    })
+                }),
+                label: Some(Said::plain(label)),
+                text: Said::made(Text::of(read.window())),
+                focused: self.focus == Some(field),
+                error: bad.then(|| Said::plain(s.silent_dns_invalid)),
+                offered: Offered::Yes(FlowPress::Own(match field {
+                    DnsField::Name => Press::Name(faraday_text_field::Press::Field),
+                    DnsField::Domain => Press::Domain(faraday_text_field::Press::Field),
+                })),
+                edit: Some(FieldEdit {
+                    first: read.first(),
+                    caret: edit.caret,
+                    anchor: edit.anchor,
+                }),
+            }));
+        }
+        if shown.held {
+            blocks.push(Block::Fact {
+                label: Said::plain(s.glance_back_up_before),
+                value: Said::plain(""),
+                mono: false,
+            });
+        } else if let Some((human, record)) = &shown.dns.record {
+            blocks.push(Block::Fact {
+                label: Said::made(human.clone()),
+                value: Said::plain(""),
+                mono: false,
+            });
+            blocks.push(Block::Fact {
+                label: Said::made(record.clone()),
+                value: Said::plain(""),
+                mono: true,
+            });
+        }
     }
 
     /// The transaction last checked and what it came to, then a button for each transaction in
@@ -371,11 +463,15 @@ impl Silent {
                 value: Said::plain(s.silent_a_secret_shows),
                 mono: false,
             },
-            Block::Buttons(vec![self.button(
-                view,
-                Said::plain(s.silent_scan_key),
-                Press::ScanVault,
-            )]),
+            Block::Buttons(vec![
+                self.button(view, Said::plain(s.silent_scan_key), Press::ScanVault),
+                self.button(view, Said::plain(s.silent_scan_key_out), Press::ScanOut),
+                self.button(
+                    view,
+                    Said::plain(s.silent_descriptor_out),
+                    Press::DescriptorOut,
+                ),
+            ]),
         ]
     }
 }
