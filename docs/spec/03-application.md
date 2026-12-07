@@ -479,6 +479,7 @@ pub struct Facts {
     pub clean: bool,                        // the runtime's clean marker (section 05, R14)
     pub holds: Holds,                       // every top state's holds(), merged after each event (§2.3)
     pub held_files: HeldFiles,              // the files held for something under way (§2.3)
+    pub flow_shown: bool,                   // the last frame drew a step flow (section 05, §1.1)
     pub system: SystemFacts,                // the Starter's system facts, latest of each (port::SystemFact but WriteProgress)
 }
 
