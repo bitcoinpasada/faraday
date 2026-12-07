@@ -1002,7 +1002,7 @@ K8_RULES = {
     "a": "calls `panes::{list_detail, pair, pair_by, fill, equal, level, side_panel_w, pane_at_right, home_area}` outside the pane container",
     "b": "`menu_page::page_span` beside a hand-drawn `content::draw`: a menu page draws on the menu-page template",
     "c": "a session pane row or model made outside the session owner (`SessionPaneModel::empty`, a `SessionPaneModel {` literal, `.holding(`, `SessionRow`, `RowsBox`): the session owner presents the pane and the frame fills it",
-    "d": "a flow's `present` iterates `session.keys()` or `session.wallets()` for rows: the session pane draws what the session holds",
+    "d": "a flow's `present` iterates the session's keys, wallets or held files (`keys()`, `key_ids()`, `wallets()`, `inbox()`): the session pane draws what the session holds, and the fill lists a step's pick",
     "e": "a `FlowPress::Forward` button built outside the flow container",
     "f": "a page calls a `ui` drawing method itself (only `ui.within`): it draws something itself instead of with a component",
 }  # fmt: skip
@@ -1041,12 +1041,71 @@ def _k8_hits(c, sfs, flow_crate):
                     out.append(("f", f"{sf.where}:{t.line}"))
             if _seq(toks, i, ("press", ":", "FlowPress", "::", "Forward")):
                 out.append(("e", f"{sf.where}:{t.line}"))
-            if flow_crate and module_of(c, sf.f) == "present" and _seq(toks, i, ("session", ".")):
-                if i + 5 < len(toks) and toks[i + 2].text in ("keys", "wallets") and _seq(toks, i + 3, ("(", ")")):
-                    after = toks[i + 5].text == "." and i + 6 < len(toks) and toks[i + 6].text in ("iter", "all", "into_iter")
-                    before = any(x.text == "in" for x in toks[max(0, i - 3) : i])
-                    if after or before:
-                        out.append(("d", f"{sf.where}:{t.line}"))
+    if flow_crate:
+        for sf in sfs:
+            if module_of(c, sf.f) == "present":
+                out += [("d", f"{sf.where}:{line}") for line in _k8_d(sf.rest)]
+    return out
+
+
+K8_D_READS = ("keys", "key_ids", "wallets", "inbox")
+K8_D_ITERS = ("all", "iter", "into_iter")
+
+
+def _k8_d(toks):
+    """Lines of each iteration of the session's keys, wallets or held files in one `present` module,
+    read as tokens (a chain split over lines is one), from `view.session` or a local bound to it, or
+    through a local bound to what one of the reads returns (01 §6.4 rule d)."""
+    n = len(toks)
+
+    def t(i):
+        return toks[i].text if 0 <= i < n else ""
+
+    def session_end(i, names):
+        if _seq(toks, i, ("view", ".", "session")) and t(i - 1) != ".":
+            return i + 3
+        if toks[i].kind == "id" and toks[i].text in names and t(i - 1) != ".":
+            return i + 1
+        return None
+
+    def read_end(i, names):
+        e = session_end(i, names)
+        if e is not None and t(e) == "." and t(e + 1) in K8_D_READS and _seq(toks, e + 2, ("(", ")")):
+            return e + 4
+        return None
+
+    def bound(names, ends):
+        """The names bound by `let [mut] name = [&] <expr>;` where `ends` finds the expression's end."""
+        got = set()
+        for i in range(n):
+            if t(i) != "let":
+                continue
+            j = i + 2 if t(i + 1) == "mut" else i + 1
+            if toks[j].kind != "id" or t(j + 1) != "=":
+                continue
+            k = j + 2 if t(j + 2) != "&" else j + 3
+            k += 1 if t(k) == "mut" else 0
+            e = ends(k)
+            if e is not None and t(e) == ";":
+                got.add(toks[j].text)
+        return got
+
+    sess = {"session", "sess"} | bound(None, lambda k: session_end(k, {"session", "sess"}))
+    colls = bound(None, lambda k: read_end(k, sess))
+    out = []
+    for i in range(n):
+        e = read_end(i, sess)
+        if e is None and toks[i].kind == "id" and toks[i].text in colls and t(i - 1) != "." and t(i + 1) != "=":
+            e = i + 1
+        if e is None:
+            continue
+        p = i - 1
+        while t(p) in ("&", "mut"):
+            p -= 1
+        after = t(e) == "." and t(e + 1) in K8_D_ITERS and t(e + 2) == "("
+        loop = t(p) == "in" and t(e) == "{"
+        if after or loop:
+            out.append(toks[i].line)
     return out
 
 
