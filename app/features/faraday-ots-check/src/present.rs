@@ -214,7 +214,11 @@ impl OtsCheck {
         let focused = self.typing == Some(f);
         vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::root(),
+                keys: faraday_organisms::KeyFn::root().placed(|p| {
+                    FlowPress::Own(Press::Field(faraday_text_field::Press::placed(
+                        p.to, p.double, p.drag,
+                    )))
+                }),
                 label: Some(Shown::plain(label)),
                 text: Shown::secret(read.window()),
                 focused,
@@ -299,7 +303,7 @@ impl ShowFlow for OtsCheck {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Named(n) => named_line(n, s),
             Answer::Verdict(v) => Line::Fixed(verdict_line(*v, s)),
         })

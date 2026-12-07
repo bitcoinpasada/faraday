@@ -1413,3 +1413,28 @@ fn a_psbt_carried_across_a_move_opens_spend_through_the_device() {
     assert!(!spend_page(&seen(fx).outs));
     assert!(!AtLock::holds(&fresh).session);
 }
+
+/// Invariant: A press on a waiting PSBT's Sign in the session pane opens Spend with that file, and a press on a file's row opens Files.
+/// Regression: Sign answered nothing, opened another page or gave Spend no file, or a Waiting file's row did nothing.
+/// Owner: app
+#[test]
+fn the_session_panes_sign_opens_the_psbt_in_spend() {
+    use faraday_present::SessionPress as S;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = State::start(&mut Carried::empty(), &cx).0;
+    let id = faraday_kernel::FileId::minted(7);
+    let fx = seen(Device::update(&mut state, Msg::Session(S::Sign(id)), &cx));
+    assert!(matches!(
+        fx.thens.as_slice(),
+        [Msg::Offered(faraday_files_area::Offer::Sign(f))] if *f == id
+    ));
+    assert!(matches!(
+        settle(&mut state, Msg::Session(S::Sign(id)), &cx).as_slice(),
+        [Out::Open(p)] if *p == crate::Page::Signing(faraday_signing_area::Page::Spend)
+    ));
+    assert!(matches!(
+        settle(&mut state, Msg::Session(S::Files), &cx).as_slice(),
+        [Out::Open(p)] if *p == crate::Page::FILES
+    ));
+}

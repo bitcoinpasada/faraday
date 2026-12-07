@@ -253,8 +253,16 @@ where
     /// What a press on the flow's own controls sends.
     type Press: Pressed;
     fn title(&self, s: Self::Step, show: &Show<'_>) -> Line;
-    /// One line of Your choices: never a secret (03: `Answer: Public`).
+    /// One line of Your choices: never a secret (03: `Answer: Public`). It says whether the
+    /// answer is data (the mono face) or an address (whole, in the narrow form).
     fn choice(&self, a: &Self::Answer, show: &Show<'_>) -> ChoiceLine;
+    /// The step whose row stands for `step`: its own by default; one row for several steps.
+    fn row_of(&self, step: Self::Step) -> Self::Step { step }
+    /// Rows under a step's own (keys under Signers: fingerprint, name, mark), each opening that step.
+    fn rows_under(&self, step: Self::Step, view: &View<'_>, show: &Show<'_>) -> Vec<KeyLine> { Vec::new() }
+    /// What stands pinned at the foot of Your choices' pane, under a hairline.
+    fn foot<'s>(&'s self, view: &View<'s>, show: &Show<'s>)
+        -> Option<Content<'s, CardPress<Self::Step, <Self as ShowFlow>::Press>>> { None }
     /// The current step's card: the content organism's blocks.
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>)
         -> Content<'s, CardPress<Self::Step, <Self as ShowFlow>::Press>>;   // no Forward, Back or Cancel (V25)
@@ -264,7 +272,7 @@ where
     /// The Continue's words where they carry a value (Vanity's "Search for {prefix}"); the
     /// step's `onward_label` stands where this says none, the default.
     fn onward_text(&self, at: Self::Step, view: &View<'_>, show: &Show<'_>) -> Option<Text> { None }
-    /// What stands under Your choices and the foot pinned in the pane (FLOW-CONTAINER §1 on main).
+    /// What stands under Your choices' rows (FLOW-CONTAINER §1).
     fn under<'s>(&'s self, view: &View<'s>, show: &Show<'s>)
         -> Option<Content<'s, CardPress<Self::Step, <Self as ShowFlow>::Press>>> { None }
     /// What the open step takes of what the session holds (§12.6.10): `None`, the default, where
@@ -347,8 +355,10 @@ Cancel while a step runs, 03 A29) is never drawn live:
 | `heading` | `steps()`: "Step N of M" when the count is known, else "Step N" (the wording's templates), with the flow's page title before it where `ShowFlow::page_title` gives one |
 | `title` | `title(at())` |
 | `card` | `card()` |
-| `choices` | a `ChoiceRow` for each step of `steps()`: its title, `answer(step)` worded by `choice` or "Not chosen yet", and its `Offered` from `FlowMsg::Open(step)` |
+| `choices` | a `ChoiceRow` for each step of `steps()` whose `row_of` is itself: its title, `answer(step)` worded by `choice` (with its mono or address mark) or "Not chosen yet", its `Offered` from `FlowMsg::Open(step)`, and the `SubRow`s of `rows_under(step)`, each with the `Offered` of that `Open` and none while the step is the open one |
 | `under` | `under()` |
+| `foot` | `foot()`: pinned in the pane under a hairline outside the scroll, in the scroll after `under` where under three rows would fit above it, after the card's content where no pane stands; the reason of a refused press and the busy line stand in it while it is pinned |
+| `sheet` | `Flow::choices_open()` and the presses `FlowMsg::ChoicesOpen` and `ChoicesClose`: the bar's Your choices button and its sheet on the small panel |
 | `back` | the `Offered` of `FlowMsg::Back` |
 | `cancel` | `cancel()`: `NotOffered` gives `None`, no button; `Now` and `Ask` give the button, with the `Offered` of `FlowMsg::Cancel` |
 | `asking` | `Flow::asking()`: the cancel sheet's model, with the loss worded |
@@ -382,10 +392,15 @@ pub struct FlowModel<'s, A> {
     pub note: Option<Shown<'s>>,         // under the chip, a primary bar at its left
     pub forward: Option<ButtonsModel<'s, A>>, // at the card's end; on the small panel the pin bar's
     pub instead: Option<Instead<'s, A>>, // a pick or the take-away, in the pane in place of Your choices
+    pub foot: Option<Content<'s, A>>,    // pinned at the pane's foot
+    pub sheet: Option<ChoicesSheet<A>>,  // Your choices as the bar's button and a sheet
 }
 pub struct ChoiceRow<'s, A> { pub title: Shown<'s>, pub answer: Shown<'s>, pub offered: Offered<A>,
-                              pub current: bool, pub mono: bool }
-pub struct FlowWords<'s> { pub your_choices: Shown<'s>, pub back: Shown<'s>, pub cancel: Shown<'s> }
+                              pub current: bool, pub mono: bool, pub address: bool,
+                              pub subs: Vec<SubRow<'s, A>> }
+pub struct SubRow<'s, A> { pub fingerprint: Shown<'s>, pub name: Shown<'s>,
+                           pub mark: Option<Shown<'s>>, pub offered: Offered<A> }
+pub struct FlowWords<'s> { pub your_choices: Shown<'s>, pub cancel: Shown<'s>, pub close: Shown<'s> }
 pub enum Width { Column, Wide, Full }
 /// A step's pick, filled by the fill alone: the question, the session pane organism's groups of
 /// pick rows, and the ways in, drawn by the ways-in organism under "Other ways in" or "Ways in".
@@ -412,12 +427,19 @@ Your choices (a row the flow cannot open drawn refused), forward (Continue from 
 (`ShowFlow::page_title`) and the pane's scroll, one for the forward steps of a flow and a fresh one
 (at the top) after a Back that steps back, an ending or a fresh begin, and kept across a page left
 and resumed (`FlowModel::with_pane`, the runner's count).
+The fill of the answer's face (`ChoiceLine::mono`, `address`), of one row for several steps
+(`ShowFlow::row_of`), of the rows under a step's own (`rows_under`), of `under` (Sign a
+transaction's six facts; Back up's map under the checklist and its items) and of the pinned `foot`
+(Sign a transaction's signatures box at Finish) is built, as is the bar's Your choices button
+and its sheet on the small panel (`FlowMsg::ChoicesOpen`, `ChoicesClose`; shut by a row, Back,
+Escape, Cancel and the close).
 **Open:** the fill of the take; the pick: no hook on `ShowFlow`, no
 `PickDecl` or `PickTake`, and the template's `Pick` still holds plain rows (`RowModel`) with public
 fields and draws them itself, so the flows that ask for a key, a wallet or a file list the
 session's items as their own card's rows (§12.6.10); a test
 that draws a flow (the model's fields are private, so a test reads the busy line through
-`busy_line`; the atoms' frame helper takes the test press only). The fill of `busy` is built
+`busy_line`, its rows through `choice_rows` and its foot and sheet through `has_foot` and `sheet`;
+the atoms' frame helper takes the test press only). The fill of `busy` is built
 (from `StepFlow::JOBS`, V27), and so is the product frame's line (§12.6.3).
 
 **Decision: the template has its own `Width`, the same three classes as the kernel's (03 §9.1),
@@ -446,7 +468,7 @@ strings crate; pinning a card's last `Block::Buttons`.
   private fields (built only by `FlowModel::new`, which takes the fields every flow has: heading,
   title, card, back, width, the step anchor and the words, and the consuming `with_choices`,
   `with_under`, `with_cancel`, `with_asking`, `with_refused`, `with_busy`, `with_forward`,
-  `with_lead`, `with_chip`, `with_note`, `with_pick` and `with_take` for the optional parts, and
+  `with_lead`, `with_chip`, `with_note`, `with_pick`, `with_take`, `with_foot` and `with_choices_sheet` for the optional parts, and
   `Pick::new`, from the flow's `pick` declaration alone), by those
   methods in `disallowed-methods` (in `kit/clippy.toml` and `app/clippy.toml`, the two files whose
   crates can name the template) with the fill carrying one `#[allow(clippy::disallowed_methods)]`,
@@ -999,7 +1021,7 @@ pub enum Style { Filled, Tonal, Outlined, Text, Elevated, Error }
 - Built: the keyboard (its layouts and keys), the ways in, the viewfinder, the QR copy grid and a row's details (`kit/faraday-organisms/src/{keyboard,ways_in,viewfinder,qr_grid,row_details}.rs`), each a model and a `draw` over its box.
 - Built: the guide sheet (`kit/faraday-organisms/src/guide.rs`, `draw_sheet`: the tabs, the page's pinned title, the Find field, the page, the contents or the How tab in a scrolled region, Contents and Done at the foot, held or in its box; the target section's place registered with `Ui::anchor`). Open: the pane's own look, Find's matching (the feature's).
 - Built: the How blocks (`kit/faraday-organisms/src/how.rs`, `how::draw`): blocks as list items, the cross-check, constructions with their tables, `PageLook`, all from a model of data; each part's height kept in the motion store, so a part out of view is not measured on the next frame at the same width and text size, and `how::draw_found` says where the target part begins.
-- Built: the step-flow template (`kit/faraday-templates/src/flow.rs`, `flow/compact.rs`): the chip and note, the heading and title, the card, the forward action (at the card's end; on the small panel in the pin bar, `FLOW_PIN_H`), Your choices with the lead row and the current row's tint (beside the card where the room holds the pair, else under it), a pick or the take-away in the pane's place, `under`, the foot (refusal, busy line held still under Reduce motion); Back and Cancel recorded for the top app bar (`Ui::flow_way`), the asking dialog over the page room, the raised card (outlined at High contrast alone), and on the small panel the page per step. Not built: Your choices as the bar's button and sheet on the small panel; a pick of the session pane organism's groups, and those groups in the step's card where the pair does not stand (§12.6.10); the dialog over the whole window is the screen frame's to take over.
+- Built: the step-flow template (`kit/faraday-templates/src/flow.rs`, `flow/compact.rs`): the chip and note, the heading and title, the card, the forward action (at the card's end; on the small panel in the pin bar, `FLOW_PIN_H`), Your choices with the lead row, the current row's tint, the mono face, the narrow address form and the keys under a step's row (beside the card where the room holds the pair, else under it), a pick or the take-away in the pane's place, `under`, the foot pinned at the pane's foot (and the refusal and busy line, held still under Reduce motion, with it), the bar's Your choices button and its sheet on the small panel (`flow/compact.rs`); Back and Cancel recorded for the top app bar (`Ui::flow_way`), the asking dialog over the page room, the raised card (outlined at High contrast alone), and on the small panel the page per step. Not built: a pick of the session pane organism's groups, and those groups in the step's card where the pair does not stand (§12.6.10); the dialog over the whole window is the screen frame's to take over.
 - Built: the screen template (`kit/faraday-templates/src/screen.rs`, `screen/pills.rs`): the navigation bar, the rail or the sidebar beside the page, the top app bar, the keyboard (at the small panel's foot, over the wide page), the tooltip, the stick pills (strip or in the bar), the busy line, the sheets and the note; and the menu page (`menu_page.rs`): section cards, cards of different heights, the box of rows, a typed search's results, Home's lead, the search row pinned or scrolling by the room, the raised padded tile in a pair or stack; the way back in the top app bar (`TopBarModel::back`, "Back to" the page behind by name through `faraday_present::way_back`), which Back, Escape and the mouse's back press where no layer is up, filled by the device app on a page below its destination's top page and by the vault and Settings owners for their own pages; a flow's Back, named after the step before, and its Cancel on the bar (the ⋮'s first row on the compact layouts where a ⋮ is drawn; `screen::flow_bar`), Escape and the mouse's back pressing that Back and its forward the step Back left (`FrameOut::forward`). Not built: the way back in Faraday Demo, the dialog over the whole window, the Pi menu's Scan button and head (the feature's model).
 
 ### 12.4 The templates
@@ -1390,7 +1412,11 @@ its caret (the text-field part) also names the press that places it (`KeyFn::pla
 with the place between the two characters nearest where it landed, worked out from the last
 frame (`FrameOut::place_at`), never while drawing. A second press on the same field within
 450 ms of one that placed its caret is a double press (`Place::double`), and a third starts
-again.
+again. A drag that goes down on such a field places the caret where it began, sends the field's
+own press first, and then hands the field each place it is dragged to as `Place::drag`
+(`FrameOut::drag_at`), so the selection runs from where the drag began; a drag on any other
+control pans. The caret's blink is the runtime's alone (`Ui::caret_on`); a field's owner keeps
+none.
 
 The field typing goes to is in the top layer alone: a sheet, a dialog or the idle warning clears
 the fields under it with its hits (`Ui::clear_hits`), so a covered field takes no key, and the

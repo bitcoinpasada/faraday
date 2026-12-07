@@ -204,7 +204,7 @@ impl Vanity {
         let mut blocks = vec![Block::Field(FieldModel {
             keys: faraday_organisms::KeyFn::root().placed(|p| {
                 FlowPress::Own(Press::Field(faraday_text_field::Press::placed(
-                    p.to, p.double,
+                    p.to, p.double, p.drag,
                 )))
             }),
             label: Some(Said::plain(s.vanity_characters)),
@@ -415,7 +415,7 @@ impl ShowFlow for Vanity {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Key(fp) => Line::Filled(Text::of(&fp.to_string())),
             Answer::Dial(d) => Line::Fixed(dial_name(s, *d).0),
             Answer::Script(i) => Line::Filled(script_name(

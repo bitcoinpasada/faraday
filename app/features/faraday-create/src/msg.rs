@@ -104,6 +104,11 @@ pub enum Press {
     Account(i8),
     /// The path row's Change.
     PathChange,
+    /// The info button of the Shares row's tooltip: the tooltip shows (the app's `Tips`); the
+    /// flow changes nothing.
+    SharesInfo,
+    /// The info button of the path row's tooltip, as [`Press::SharesInfo`].
+    PathInfo,
     /// The path choice: BIP-87's (true) or the kind's own.
     Path(bool),
     /// A key the session holds, in slot `n`.

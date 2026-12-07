@@ -135,6 +135,10 @@ pub enum FlowMsg<S, M> {
     CancelSure,
     /// Decline the cancel.
     CancelNot,
+    /// Open the sheet of Your choices (one-column windows, FLOW-CONTAINER §4).
+    ChoicesOpen,
+    /// Shut the sheet of Your choices.
+    ChoicesClose,
     /// One of the flow's own messages.
     Own(M),
 }
@@ -189,6 +193,8 @@ impl<S: Public, M: Message> Message for FlowMsg<S, M> {
             FlowMsg::Cancel => "flow.Cancel",
             FlowMsg::CancelSure => "flow.CancelSure",
             FlowMsg::CancelNot => "flow.CancelNot",
+            FlowMsg::ChoicesOpen => "flow.ChoicesOpen",
+            FlowMsg::ChoicesClose => "flow.ChoicesClose",
             FlowMsg::Own(m) => m.kind(),
         }
     }
@@ -202,6 +208,8 @@ impl<S: Public, M: Message> Message for FlowMsg<S, M> {
             FlowMsg::Cancel => Some(&"Cancel"),
             FlowMsg::CancelSure => Some(&"CancelSure"),
             FlowMsg::CancelNot => Some(&"CancelNot"),
+            FlowMsg::ChoicesOpen => Some(&"ChoicesOpen"),
+            FlowMsg::ChoicesClose => Some(&"ChoicesClose"),
             FlowMsg::Own(m) => m.public(),
         }
     }
@@ -211,6 +219,9 @@ impl<S: Public, M: Message> Message for FlowMsg<S, M> {
 pub struct Flow<F: StepFlow> {
     inner: F,
     asking: Option<Loss>,
+    /// The sheet of Your choices is open: every message of the runner's but its opening shuts it
+    /// (a row, Back, Cancel); the flow's own messages, which answer jobs, leave it open.
+    choices_open: bool,
     refused: Option<F::Refusal>,
     again: Option<F::Step>,
     /// Steps the flow answered `open` with false at the current step: their rows are not live.
@@ -236,6 +247,11 @@ impl<F: StepFlow> Flow<F> {
     /// The loss that Cancel asks the person to accept, while it asks.
     pub fn asking(&self) -> Option<Loss> {
         self.asking
+    }
+
+    /// Whether the sheet of Your choices is open.
+    pub fn choices_open(&self) -> bool {
+        self.choices_open
     }
 
     /// The refusal shown, if any.
@@ -337,6 +353,7 @@ impl<F: StepFlow> Feature for F {
         let flow = Flow {
             inner,
             asking: None,
+            choices_open: false,
             refused: None,
             again: None,
             shut: Vec::new(),
@@ -351,8 +368,16 @@ impl<F: StepFlow> Feature for F {
         cx: &Ctx<'_>,
     ) -> Effects<Self::Msg, Self::Out> {
         state.refused = None;
+        if !matches!(msg, FlowMsg::ChoicesOpen | FlowMsg::Own(_)) {
+            state.choices_open = false;
+        }
         let before = state.inner.at();
         let fx = match msg {
+            FlowMsg::ChoicesOpen => {
+                state.choices_open = true;
+                Effects::none()
+            }
+            FlowMsg::ChoicesClose => Effects::none(),
             FlowMsg::Forward => {
                 state.again = None;
                 match state.inner.forward(cx) {
@@ -433,6 +458,7 @@ impl<F: StepFlow> Feature for F {
         let mut fx = state.inner.notice(notice, cx);
         match notice {
             Notice::Left => {
+                state.choices_open = false;
                 fx = fx.and(state.inner.owes().into_effects());
                 let (at, begun) = (state.inner.at(), state.inner.begun());
                 state.inner.left();
@@ -456,7 +482,10 @@ impl<F: StepFlow> Feature for F {
     fn refuses(state: &Self::State, msg: &Self::Msg, view: &View<'_>) -> Option<Self::Refusal> {
         let inner = &state.inner;
         match msg {
-            FlowMsg::CancelSure | FlowMsg::CancelNot => None,
+            FlowMsg::CancelSure
+            | FlowMsg::CancelNot
+            | FlowMsg::ChoicesOpen
+            | FlowMsg::ChoicesClose => None,
             FlowMsg::Forward => {
                 // A step's own refusal is not answered here as a note: the press reaches
                 // `forward`, whose refusal fills the foot (F339) and which `onward` declares.

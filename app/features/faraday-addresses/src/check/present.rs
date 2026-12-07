@@ -121,7 +121,7 @@ impl Check {
         let mut blocks = vec![Block::Field(FieldModel {
             keys: faraday_organisms::KeyFn::root().placed(|p| {
                 FlowPress::Own(CheckPress::Field(faraday_text_field::Press::placed(
-                    p.to, p.double,
+                    p.to, p.double, p.drag,
                 )))
             }),
             edit: Some(edit),
@@ -270,7 +270,7 @@ impl ShowFlow for Check {
 
     fn choice(&self, a: &Source, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Source::Typed => Line::Fixed(s.address_check_typed),
             Source::Scanned => Line::Fixed(s.address_check_scanned),
             Source::File(name) => Line::Filled(name.duplicate()),

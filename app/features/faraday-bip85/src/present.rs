@@ -349,7 +349,7 @@ impl ShowFlow for Bip85 {
     }
 
     fn choice(&self, a: &Answer, _show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Key(fp) => Line::Filled(fp_text(faraday_bip::keys::Fingerprint(*fp))),
             Answer::App(app, _) => Line::Fixed(Bip85::app_name(*app)),
             Answer::Index(i) => Line::Filled(Text::of(&i.to_string())),

@@ -3605,3 +3605,34 @@ fn a_refused_press_goes_when_its_layer_shows_something_else() {
     assert_eq!(refused(&runtime), None, "the sheet closed");
     take_log();
 }
+
+/// Invariant: A drag that goes down on a field whose owner keeps the caret places the caret where it began and then hands the field the places it is dragged to, as a drag; a drag on a field that keeps none sends nothing and pans.
+/// Regression: A drag on a field pans the page and selects nothing, or one on a plain field is handed to it as a selection.
+/// Owner: runtime
+#[test]
+fn a_drag_on_a_field_that_keeps_its_caret_selects() {
+    use port::event::TouchPhase;
+    let (from, to) = (
+        port::values::Point { x: 40, y: 38 },
+        port::values::Point { x: 90, y: 38 },
+    );
+    let mut runtime = drawing(draw_noted_field);
+    at(&mut runtime, 1_000);
+    let _ = PLACED.take();
+    let _ = presses();
+    touch(&mut runtime, from, TouchPhase::Down);
+    touch(&mut runtime, to, TouchPhase::Move);
+    assert!(PLACED.take().is_some_and(|p| p.drag), "a drag place");
+    touch(&mut runtime, to, TouchPhase::Up);
+    at(&mut runtime, 1_050);
+    assert!(presses() >= 3, "the field's press, the place, the drag");
+
+    let mut runtime = drawing(draw_plain_field);
+    at(&mut runtime, 1_000);
+    let _ = presses();
+    touch(&mut runtime, from, TouchPhase::Down);
+    touch(&mut runtime, to, TouchPhase::Move);
+    touch(&mut runtime, to, TouchPhase::Up);
+    at(&mut runtime, 1_050);
+    assert_eq!(presses(), 0);
+}

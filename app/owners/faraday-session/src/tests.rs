@@ -8272,3 +8272,68 @@ mod set_records {
         assert_eq!(state.keys().all().next().unwrap().slip39, Some(facts(6)));
     }
 }
+
+/// A PSBT of the test vectors, read from its base64 and put in the Inbox: its handle.
+fn psbt_in_inbox(state: &mut State, name: &str, text: &str) -> faraday_kernel::FileId {
+    let c = faraday_app_test::test_compute();
+    let Ok(psbt) = faraday_psbt::Psbt::parse_base64(c, text.trim()) else {
+        panic!("the fixture does not read");
+    };
+    let bytes = faraday_port::bytes::Bytes::new(psbt.to_bytes());
+    state.files.put_inbox(c, &Text::of(name), bytes).file
+}
+
+/// Invariant: Each PSBT the session holds is one row of Waiting, fewest signatures first, with Sign pressed on its own; a file waiting for the stick is a row of Home's band and not of a page's.
+/// Regression: Two PSBTs drawn as one count, in the order they came, or without Sign, or an Outbox file left out of Waiting.
+/// Owner: app
+#[test]
+fn each_waiting_psbt_is_a_row_with_sign_fewest_signatures_first() {
+    use faraday_kernel::session::Read;
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_display(1366, 768);
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let signed = psbt_in_inbox(
+        &mut state,
+        "signed.psbt",
+        include_str!("../../../../tools/vectors/psbt/signer-core-signed.psbt"),
+    );
+    let bare = psbt_in_inbox(
+        &mut state,
+        "bare.psbt",
+        include_str!("../../../../tools/vectors/psbt/demo-regtest.psbt"),
+    );
+    assert!(state.files.signatures_of(signed) > state.files.signatures_of(bare));
+    let out = give(
+        &mut state,
+        &cx,
+        1,
+        put_change("note.txt", "for the stick", false),
+    );
+    assert!(matches!(only_done(out), session::Done::PutOutbox(Ok(_))));
+    assert_eq!(state.outbox().len(), 1);
+    let (signs, home_rows) = view.showing(|v, show| {
+        let pane = <Session as faraday_present::Present>::present(&state, v, show);
+        let pane = pane.into_pane();
+        let signs: Vec<_> = pane
+            .rows()
+            .filter_map(|r| r.button.as_ref().map(|(_, o)| o.clone()))
+            .collect();
+        let home = pane.rows().filter(|r| r.home).count();
+        (signs, home)
+    });
+    assert!(
+        signs
+            == [
+                faraday_organisms::Offered::Yes(crate::Press::Sign(bare)),
+                faraday_organisms::Offered::Yes(crate::Press::Sign(signed)),
+            ]
+    );
+    assert_eq!(home_rows, 1, "the Outbox file is Home's alone");
+    let hits = pane_hits(&state, &view);
+    for id in [bare, signed] {
+        let press = crate::Press::Sign(id);
+        assert!(pressing(&hits, &press) == Some(press));
+    }
+}

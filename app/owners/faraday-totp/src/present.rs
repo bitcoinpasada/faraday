@@ -85,6 +85,14 @@ fn line(r: &Row, s: &Strings) -> Text {
     Text::joined(&parts, " · ")
 }
 
+/// The share of its period a code has left, 0 to 1: the bar under its row.
+fn share_left(r: &Row) -> Option<f32> {
+    match &r.code {
+        Code::Code { left, period, .. } => Some((*left as f32 / (*period).max(1) as f32).min(1.0)),
+        _ => None,
+    }
+}
+
 fn row<'s>(
     state: &State,
     view: &View<'_>,
@@ -193,9 +201,12 @@ impl Present for Totp {
             let rows = shown
                 .iter()
                 .enumerate()
-                .filter_map(|(at, i)| Some(row(state, view, s, state.held.rows.get(*i)?, at)))
+                .filter_map(|(at, i)| {
+                    let r = state.held.rows.get(*i)?;
+                    Some((row(state, view, s, r, at), share_left(r)))
+                })
                 .collect();
-            blocks.push(Block::Rows(rows));
+            blocks.push(Block::Counted(rows));
         }
         let open = state.place.typing || !state.place.query.as_str().is_empty();
         Model(Content(blocks), open.then_some(Press::SearchAway))

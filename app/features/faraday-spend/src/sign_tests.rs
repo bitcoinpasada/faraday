@@ -775,3 +775,102 @@ fn the_card_head_shows_the_signing_sequence() {
     let pulled = line(&TestView::device().with_stick_attached()).expect("a line");
     assert!(pulled.starts_with("Step 1 of 4 · Pull the "), "{pulled}");
 }
+
+/// What a worded line says.
+fn said(line: &faraday_kernel::Line) -> String {
+    match line {
+        faraday_kernel::Line::Fixed(t) => (*t).to_string(),
+        faraday_kernel::Line::Filled(t) => t.to_string(),
+    }
+}
+
+/// Invariant: Under the step that holds the keys (Signers, else Sign once reached) Your choices lists each key taking part by its fingerprint, "Signs here" on the key held here that is to sign and "Signed" on one that has; no other step lists keys.
+/// Regression: The keys listed under no step, or marked "Signs here" after the key signed, or listed under every row.
+/// Owner: app
+#[test]
+fn the_keys_stand_under_their_step_marked_where_they_sign_or_signed() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[0].clone());
+    let mut s = reviewed(&tv, registrable(&kits()[0]).expect("a spend"));
+    let home = if s.open().expect("open").work.steps.contains(&Step::Signers) {
+        Step::Signers
+    } else {
+        Step::Sign
+    };
+    let marks = |s: &Spend, step: Step| -> Vec<(String, Option<String>)> {
+        tv.showing(|view, show| {
+            ShowFlow::rows_under(s, step, view, show)
+                .into_iter()
+                .map(|k| (said(&k.fingerprint), k.mark.as_ref().map(said)))
+                .collect()
+        })
+    };
+    let before = marks(&s, home);
+    assert!(!before.is_empty(), "the keys are listed");
+    let here: Vec<&String> = before
+        .iter()
+        .filter(|(_, m)| m.as_deref() == Some(EN.step_signs_here))
+        .map(|(f, _)| f)
+        .collect();
+    assert_eq!(here.len(), 1, "{before:?}");
+    assert!(marks(&s, Step::Wallet).is_empty());
+    let w = &mut s.open.as_mut().expect("open").work;
+    let fp = w.held_keys[0];
+    w.to_sign.retain(|k| *k != fp);
+    w.spend.signed_here.push(fp);
+    let after = marks(&s, home);
+    assert!(
+        after
+            .iter()
+            .any(|(f, m)| *f == faraday_organisms::fp_text(fp.0).to_string()
+                && m.as_deref() == Some(EN.step_choice_signed)),
+        "{after:?}"
+    );
+    assert!(
+        !after
+            .iter()
+            .any(|(_, m)| m.as_deref() == Some(EN.step_signs_here))
+    );
+}
+
+/// Invariant: From the Transaction step on the pane carries the review's six facts (Wallet, Sends, To, Fee, Change, Transaction ID) under Your choices' rows, plain lines with no press, and at Sign the signatures box after them; with no transaction open it carries none.
+/// Regression: The review facts left out of the pane, or the signatures box standing before them, or the facts drawn where no transaction is open.
+/// Owner: app
+#[test]
+fn the_review_facts_stand_under_the_rows_and_the_signatures_box_after_them() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[0].clone());
+    let drawn = |flow: &State| {
+        tv.showing(|view, show| {
+            let model = faraday_present::fill(flow, view, show);
+            faraday_app_test::texts_of((1000, 1400), |ui| {
+                <Spend as faraday_present::Page>::draw(&model, ui)
+            })
+        })
+    };
+    let at = |texts: &[String], label: &str| texts.iter().rposition(|t| t == label);
+    let nothing = <Spend as Feature>::start(&mut Carried::empty(), &tv.ctx()).0;
+    let texts = drawn(&nothing);
+    assert!(at(&texts, EN.spend_panel_sends).is_none(), "{texts:?}");
+    assert!(at(&texts, EN.spend_panel_txid).is_none(), "{texts:?}");
+    let flow = continued_to_sign(&tv, registrable(&kits()[0]).expect("a spend"));
+    let texts = drawn(&flow);
+    let labels = [
+        EN.spend_panel_wallet,
+        EN.spend_panel_sends,
+        EN.spend_panel_to_label,
+        EN.spend_panel_fee,
+        EN.spend_panel_change,
+        EN.spend_panel_txid,
+        EN.spend_panel_signatures,
+    ];
+    let places: Vec<Option<usize>> = labels.iter().map(|l| at(&texts, l)).collect();
+    assert!(
+        places.iter().all(Option::is_some),
+        "{places:?} in {texts:?}"
+    );
+    let places: Vec<usize> = places.into_iter().flatten().collect();
+    assert!(places.windows(2).all(|w| w[0] < w[1]), "{places:?}");
+}

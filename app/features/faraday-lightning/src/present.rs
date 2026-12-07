@@ -487,7 +487,7 @@ impl ShowFlow for InvoiceFlow {
     }
 
     fn choice(&self, a: &Text, _show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(Line::Filled(a.duplicate()))
+        ChoiceLine::plain(Line::Filled(a.duplicate()))
     }
 
     fn card<'s>(&'s self, _view: &View<'s>, show: &Show<'s>) -> Content<'s, InvoiceOf> {
@@ -706,7 +706,7 @@ impl ShowFlow for LightningFlow {
     }
 
     fn choice(&self, a: &Text, _show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(Line::Filled(a.duplicate()))
+        ChoiceLine::plain(Line::Filled(a.duplicate()))
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, LightningOf> {
@@ -722,6 +722,6 @@ impl ShowFlow for LightningFlow {
 /// The press that puts the words field's caret where a press on it landed.
 fn words_placed(p: faraday_organisms::Place) -> FlowPress<LightningStep, LightningPress> {
     FlowPress::Own(LightningPress::Words(faraday_text_field::Press::placed(
-        p.to, p.double,
+        p.to, p.double, p.drag,
     )))
 }

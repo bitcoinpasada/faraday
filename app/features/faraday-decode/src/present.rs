@@ -324,7 +324,7 @@ impl DecodeFlow {
                 Block::Field(FieldModel {
                     keys: faraday_organisms::KeyFn::root().placed(|p| {
                         FlowPress::Own(DecodePress::Field(faraday_text_field::Press::placed(
-                            p.to, p.double,
+                            p.to, p.double, p.drag,
                         )))
                     }),
                     edit: Some(edit),
@@ -460,7 +460,7 @@ impl ShowFlow for DecodeFlow {
     }
 
     fn choice(&self, a: &Source, show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Source::File(name) => Line::Filled(name.duplicate()),
             Source::Typed => Line::Fixed(show.strings().decode_typed_source),
             Source::Scanned => Line::Fixed(show.strings().decode_scanned_source),

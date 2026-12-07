@@ -4,10 +4,10 @@
 
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_key_making::{Press as Making, WAYS, Way};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, InfoTip};
 use faraday_organisms::{
-    ButtonModel, ChoiceModel, Offered, OptionRow, SegmentedRowModel, Segments, Shown, StepperModel,
-    Style,
+    ButtonModel, ChoiceModel, Offered, OptionRow, OptionTip, SegmentedRowModel, Segments, Shown,
+    StepperModel, Style,
 };
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
@@ -231,12 +231,20 @@ impl MakeWallet {
             .into_iter()
             .map(|f| {
                 let (name, line) = backup_words(f, s);
-                self.row(
+                let mut row = self.row(
                     Shown::plain(name),
                     Shown::plain(line),
                     self.draft.backup == Some(f),
                     Press::Backup(f.code()),
-                )
+                );
+                if f == Form::Codex32 {
+                    row.tip = Some(OptionTip {
+                        word: Shown::plain(s.create_backup_tip_word),
+                        text: Shown::plain(s.create_backup_tip),
+                        press: FlowPress::Own(Press::SharesInfo),
+                    });
+                }
+                row
             })
             .collect();
         vec![self.rows(rows, None)]
@@ -284,30 +292,42 @@ impl MakeWallet {
         if step == Step::Quorum && d.kind.has_bip87() {
             let network = view.session.keys().network();
             let value = Text::of(d.kind.path_with(network, d.account, d.at_bip87()).as_str());
-            blocks.push(Block::Fact {
+            let info = || InfoTip {
+                text: Shown::plain(s.create_path_tip),
+                press: FlowPress::Own(Press::PathInfo),
+            };
+            let fact = Block::Fact {
                 label: Shown::plain(s.create_path),
                 value: Shown::made(value),
                 mono: true,
-            });
+            };
+            if !d.path_open {
+                blocks.push(Block::Info(Box::new(fact), info()));
+            } else {
+                blocks.push(fact);
+            }
             if d.path_open {
-                blocks.push(Block::Segmented(SegmentedRowModel {
-                    label: None,
-                    segments: Segments {
-                        items: vec![
-                            (
-                                Shown::plain(s.create_path_bip48),
-                                FlowPress::Own(Press::Path(false)),
-                            ),
-                            (
-                                Shown::plain(s.create_path_bip87),
-                                FlowPress::Own(Press::Path(true)),
-                            ),
-                        ],
-                        chosen: Some(usize::from(d.at_bip87())),
-                    },
-                    label_w: None,
-                    dim: false,
-                }));
+                blocks.push(Block::Info(
+                    Box::new(Block::Segmented(SegmentedRowModel {
+                        label: None,
+                        segments: Segments {
+                            items: vec![
+                                (
+                                    Shown::plain(s.create_path_bip48),
+                                    FlowPress::Own(Press::Path(false)),
+                                ),
+                                (
+                                    Shown::plain(s.create_path_bip87),
+                                    FlowPress::Own(Press::Path(true)),
+                                ),
+                            ],
+                            chosen: Some(usize::from(d.at_bip87())),
+                        },
+                        label_w: None,
+                        dim: false,
+                    })),
+                    info(),
+                ));
             } else {
                 blocks.push(self.buttons(
                     view,
@@ -772,7 +792,7 @@ impl ShowFlow for MakeWallet {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Kind(k) => Line::Fixed(kind_name(*k, s)),
             Answer::Quorum { m, n } => {
                 Line::Filled(Text::fill(s.create_threshold, &[&num(*m), &num(*n)]))
