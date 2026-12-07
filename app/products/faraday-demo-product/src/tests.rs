@@ -373,3 +373,31 @@ fn remove_the_stick_shows_in_the_demo() {
     run.settle();
     assert!(!drawn(&mut run), "the stick is out");
 }
+
+/// Invariant: Faraday Demo draws its page in the window less the 64 dp strip: every control of the page stands above the strip's top, the strip's controls stand in it, and the window's foot rows are the strip's one colour with the page's colour right above them.
+/// Regression: The page is laid out at the whole window's height, so its foot controls or its card run under the strip and are drawn over by it, or the strip's band is left unpainted.
+/// Owner: app
+#[test]
+fn the_page_stands_above_the_strip() {
+    let run = Run::start();
+    let (w, h, dpi) = (1024_usize, 600_i32, 170_f32);
+    let top = h - (64.0 * dpi / 160.0).round() as i32;
+    let mut below = 0;
+    for hit in run.runtime.hits() {
+        let in_strip = matches!(hit.press, Press::App(faraday_online::Press::Strip(_)));
+        let foot = hit.rect.y + hit.rect.h;
+        if in_strip {
+            assert!(hit.rect.y >= top, "a strip control stands above the strip");
+            below += 1;
+        } else {
+            assert!(foot <= top, "a page control runs under the strip");
+        }
+    }
+    assert!(below > 0);
+    let px = |y: i32| {
+        let i = (y as usize * w + 2) * 4;
+        run.last[i..i + 3].to_vec()
+    };
+    assert_eq!(px(top), px(h - 1));
+    assert_ne!(px(top), px(top - 1));
+}

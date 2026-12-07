@@ -51,6 +51,8 @@ pub struct Canvas {
     pixmap: Pixmap,
     /// The visible rows.
     rows: u32,
+    /// The rows the canvas was made with: what [`Canvas::set_rows`] cuts from and restores.
+    all: u32,
     scale: Scale,
     clips: Vec<Rect>,
     /// Glyph bitmaps filled from the outlines, kept between frames.
@@ -182,6 +184,7 @@ impl Canvas {
         Canvas {
             pixmap,
             rows: u32::from(height),
+            all: u32::from(height),
             scale,
             clips: Vec::new(),
             glyphs: GlyphCache::new(),
@@ -261,6 +264,20 @@ impl Canvas {
     /// Height in pixels.
     pub fn height(&self) -> i32 {
         self.rows as i32
+    }
+
+    /// Makes `rows` of the canvas the visible ones, for a part of it drawn above a foot another
+    /// part draws; returns the rows there were, to put back. The pixels stay where they are, so
+    /// a shorter canvas is the top of the whole one.
+    pub fn set_rows(&mut self, rows: i32) -> i32 {
+        let was = self.rows as i32;
+        self.rows = rows.clamp(0, self.all as i32) as u32;
+        was
+    }
+
+    /// The rows the canvas was made with.
+    pub fn all_rows(&self) -> i32 {
+        self.all as i32
     }
 
     /// The whole canvas as a rectangle.
