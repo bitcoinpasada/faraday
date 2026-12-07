@@ -382,18 +382,32 @@ fn a_config_is_read_up_to_fifteen_keys_and_refused_past_them() {
     );
 }
 
-/// Invariant: a BSMS signer record (BIP 129's round 1) is a piece bringing the one key it carries, with its origin.
-/// Regression: a cosigner's BSMS record is refused as no piece, or its key is taken at another path.
+/// Invariant: a BSMS signer record (BIP 129's round 1) is a piece bringing the one key it carries, with its origin, only when its signature holds for that key and description; a record changed after signing is refused and what is held stays as it was.
+/// Regression: a cosigner's record is refused as no piece or its key taken at another path, or a forged record (another key, or another description, under a signer's signature) is taken.
 /// Owner: domain
 #[test]
-fn a_bsms_signer_record_brings_its_key() {
-    let (_, descriptor, _) = vectors().into_iter().next().unwrap();
-    let key = &key_expressions(&descriptor)[0];
-    let record = format!(
-        "BSMS 1.0\n00\n{key}\nSigner 1 key\nH6DXgqkCb353BDPkzppMFpOcdJZlpur0WRetQhIBqSn6DFzoQWBtm+ibP5wERDRNi0bxxev9B+FIvyQWq0s6im4=\n"
-    );
-    let piece = read(&record).unwrap();
+fn a_bsms_signer_record_brings_its_key_only_when_signed() {
+    // BIP 129's `signer_1_key.bsms` for an extended key (`tools/vectors/bip129`).
+    const RECORD: &str = "BSMS 1.0\n00\n[1cf0bf7e/48'/0'/0'/2']xpub6FL8FhxNNUVnG64YurPd16AfGyvFLhh7S2uSsDqR3Qfcm6o9jtcMYwh6DvmcBF9qozxNQmTCVvWtxLpKTnhVLN3Pgnu2D3pAoXYFgVyd8Yz\nSigner 1 key\nIB7v+qi1b+Xrwm/3bF+Rjl8QbIJ/FMQ40kUsOOQo1SqUWn5QlFWbBD8BKPRetfo1L1N7DmYjVscZNsmMrqRJGWw=\n";
+    const SIGNED_KEY: &str = "[1cf0bf7e/48'/0'/0'/2']xpub6FL8FhxNNUVnG64YurPd16AfGyvFLhh7S2uSsDqR3Qfcm6o9jtcMYwh6DvmcBF9qozxNQmTCVvWtxLpKTnhVLN3Pgnu2D3pAoXYFgVyd8Yz";
+    // The BIP's signer 2 key in the same session: a key that parses, under signer 1's signature.
+    const OTHER_KEY: &str = "[4fc1dd4a/48'/0'/0'/2']xpub6EebMbEps7ZcV3FYEnddRsvrFWDrt2tiPmCeM7pPXQEmphvq9ZfJ1LWFUDjf3vxCeBuPrfyGrMazWUsYsetrnHatQZVLJH7LsgCjtMqdzgj";
+    assert!(RECORD.contains(SIGNED_KEY));
+
+    let piece = read(RECORD).unwrap();
     assert_eq!(piece.keys().len(), 1);
-    assert_eq!(piece.keys()[0].fingerprint(), "3442193e");
+    assert_eq!(piece.keys()[0].fingerprint(), "1cf0bf7e");
     assert_eq!(piece.keys()[0].derivation(), "m/48h/0h/0h/2h");
+
+    let mut held = Pieces::new();
+    held.add(piece).unwrap();
+    let before: Vec<String> = held.keys().iter().map(|k| k.xpub().to_owned()).collect();
+    for forged in [
+        RECORD.replace(SIGNED_KEY, OTHER_KEY),
+        RECORD.replace("Signer 1 key", "Signer 2 key"),
+    ] {
+        assert_eq!(read(&forged).err(), Some(Refusal::NotAPiece), "{forged}");
+        let after: Vec<String> = held.keys().iter().map(|k| k.xpub().to_owned()).collect();
+        assert_eq!(after, before);
+    }
 }

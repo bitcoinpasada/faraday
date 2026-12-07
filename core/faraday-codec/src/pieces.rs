@@ -9,7 +9,7 @@
 //!
 //! - a **config**: a multisig config, whole or a share, with its name, its `M of N`, its format
 //!   and the keys it holds, each under the derivation in force;
-//! - **keys**: key lines, a BSMS signer record's key, or the one key of a Coldcard export that the
+//! - **keys**: key lines, a BSMS signer record's key (taken only when its signature holds), or the one key of a Coldcard export that the
 //!   wallet's format names. A `ur:crypto-account` or `ur:crypto-hdkey` arrives as the key
 //!   expression it decodes to (`faraday-qr`), so it is a key line;
 //! - a **whole** description: a descriptor, a BIP-388 policy, a BSMS descriptor record, Sparrow's
@@ -370,8 +370,8 @@ fn key_expression(line: &str) -> Result<Key, Refusal> {
 
 /// Reads one piece of a description from text: a multisig config, whole or a share; key lines
 /// (`FINGERPRINT: xpub` under the `Derivation:` in force, or key expressions with their origin);
-/// a BSMS signer record (round 1; its signature is the signer's over its own key and says nothing
-/// of the wallet, so it is not checked); or a Coldcard key export. A whole description is
+/// a BSMS signer record (round 1), taken only when its signature holds for its key (BIP 129: the
+/// coordinator checks it), as the key-file reader takes one; or a Coldcard key export. A whole description is
 /// [`Piece::whole`]'s. Comment lines (`#`) and blank lines are skipped, and so is a config line
 /// of a field not read here (`Name`, `Policy`, `Format` and `Derivation` are).
 ///
@@ -395,7 +395,10 @@ pub fn read(text: &str) -> Result<Piece, Refusal> {
         });
     }
     if bsms::is_signer_record(t) {
-        let record = SignerRecord::parse(t).map_err(|_| Refusal::NotAPiece)?;
+        let record = SignerRecord::parse(t)
+            .ok()
+            .filter(|r| r.verify().is_ok())
+            .ok_or(Refusal::NotAPiece)?;
         return Ok(Piece {
             keys: alloc::vec![Key::of_policy(&record.key)?],
             ..Piece::default()

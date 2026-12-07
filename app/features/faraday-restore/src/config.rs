@@ -16,7 +16,9 @@ pub use faraday_codec::pieces::{Piece, Pieces, Refusal};
 ///
 /// # Errors
 ///
-/// [`Refusal`]: what the text is not, or which of its keys is refused.
+/// [`Refusal`]: what the text is not, or which of its keys is refused. A whole description
+/// `read_wallet` refuses is refused as [`Refusal::NotAPiece`], its reason lost until pieces are
+/// routed into Restore.
 pub fn piece(c: &Compute, text: &str) -> Result<Piece, Refusal> {
     match faraday_codec::pieces::read(text) {
         Err(Refusal::NotAPiece) => {
