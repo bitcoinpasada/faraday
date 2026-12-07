@@ -433,8 +433,9 @@ impl Krux {
     /// a seed and what the scanner reads have no part to go to here, so the read ends and they
     /// are dropped, never shown (`seeds/kef.rs:533-538, 692-700`).
     fn landed(&mut self, landing: Landing, cx: &Ctx<'_>) {
-        // Whatever came out, it starts behind the eye.
-        self.reveal.hide();
+        // Whatever came out, it starts behind the eye, and an ask made over what was read before
+        // opens nothing here.
+        self.reveal.forget();
         match landing {
             Landing::Note | Landing::Bytes => {}
             Landing::Deeper => self.clear_read(cx),
@@ -790,7 +791,7 @@ impl StepFlow for Krux {
                 self.draw.forget();
                 self.seal.forget();
                 self.read = None;
-                self.reveal.hide();
+                self.reveal.forget();
                 self.made = None;
                 for slot in [Slot::Read, Slot::Text, Slot::Make] {
                     let _ = faraday_pass_field::update(

@@ -259,8 +259,8 @@ fn answer(flow: &mut LightningFlow, gate: Gate, cx: &Ctx<'_>) {
     let _ = flow.own(LightningOwn::Reveal(Answer::cleared(gate)), cx);
 }
 
-/// Invariant: The node card draws the private key masked until the device check answers Show's own latest ask; an unasked answer, another gate's or one after Left shows nothing, Show again hides it, and after Left it is masked again on return.
-/// Regression: Show puts the private key on screen without the device check, any gate's answer shows it, or it is still shown when the page is opened again.
+/// Invariant: The node card draws the private key masked until the device check answers Show's own latest ask; an unasked answer, another gate's or one after Left shows nothing, the answer after the Devices sheet's hide shows it, Show again hides it, and after Left it is masked again on return.
+/// Regression: Show puts the private key on screen without the device check, any gate's answer shows it, the Devices sheet's hide dropped the ask so a second Show was needed, or it is still shown when the page is opened again.
 /// Owner: app
 #[test]
 fn the_private_key_shows_only_once_the_device_check_clears_it() {
@@ -284,6 +284,14 @@ fn the_private_key_shows_only_once_the_device_check_clears_it() {
                 .outs
                 .is_empty()
         );
+        assert_eq!(private_drawn(&flow, cx).as_deref(), Some(mask));
+        // The Devices sheet's hide between the ask and the answer keeps the ask: it opens.
+        let gate = show_asked(&mut flow, cx);
+        let _ = StepFlow::notice(&mut flow, &Notice::Hide, cx);
+        assert_eq!(private_drawn(&flow, cx).as_deref(), Some(mask));
+        answer(&mut flow, gate, cx);
+        assert!(flow.shown());
+        AtLock::hide(&mut flow);
         assert_eq!(private_drawn(&flow, cx).as_deref(), Some(mask));
         // Shown, then Left: masked when the page is opened again.
         let gate = show_asked(&mut flow, cx);

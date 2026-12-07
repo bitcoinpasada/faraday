@@ -1425,7 +1425,10 @@ everywhere, a flow's Cancel dialog included.
 - A reveal is the kernel's reveal part, `faraday_kernel::reveal::Reveal<K>`: its `press` mints a
   fresh gate for each ask (the part's slot in its low bits, its count of asks above them), its
   `answer` opens only for the ask out, and it hides at a step change, `Notice::Left`,
-  `Notice::Hide` and a lock, dropping the ask. It holds no secret value: the feature keeps or makes
+  `Notice::Hide` and a lock. A hide keeps the ask out, because the Devices sheet the ask brings up
+  hides the page under it and its answer must open the key after I understand; a lock and `forget`
+  (at `Notice::Left` and wherever the feature resets or replaces what it shows) drop the ask, so a
+  late answer opens nothing. It holds no secret value: the feature keeps or makes
   the value and lends it to the drawing only while its key is open. A feature holds one per secret
   it shows, takes the device check's answer as `Own::Reveal(reveal::Answer)`, whose gate it cannot
   read, and never matches `Cleared` itself. It draws through `faraday_present::reveal::block` as

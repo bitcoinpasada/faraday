@@ -3461,6 +3461,47 @@ fn lightning_node_key_takes_the_caret_and_the_passphrase() {
     );
 }
 
+/// Invariant: On the device, one press of Show on the Lightning node key's card and I understand on the Devices sheet it brings up put the private key on screen.
+/// Regression: The Devices sheet coming up hid the page and dropped Show's ask, so after I understand the key stayed masked and Show had to be pressed a second time.
+/// Owner: app
+#[test]
+fn lightning_node_keys_show_opens_after_one_press_and_i_understand() {
+    let masked = |run: &Run| run.texts().iter().any(|t| *t == "\u{2022}".repeat(8));
+    let mut run = Run::start();
+    run.watch_text();
+    tools_tile(&mut run, faraday_kernel::Tool::LightningNode);
+    run.bring_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pick(
+                faraday_lightning::NodeSource::CoreLightning
+            ))
+        )
+    }));
+    run.rest();
+    keys_of(
+        &mut run,
+        "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong",
+    );
+    run.bring_where(lightning_press(|p| {
+        matches!(p, faraday_present::FlowPress::Forward(_))
+    }));
+    run.rest();
+    assert!(masked(&run), "{:?}", run.texts());
+    run.bring_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Show)
+        )
+    }));
+    run.rest();
+    assert_eq!(run.sheets(), 1);
+    understood(&mut run);
+    run.rest();
+    assert_eq!(run.sheets(), 0);
+    assert!(!masked(&run), "{:?}", run.texts());
+}
+
 /// Invariant: On the Pi's panel the keyboard rising under Check a seed's words brings the words up into the page's view above it, and a scroll the person makes after is not undone.
 /// Regression: The keyboard rose over a field below the length chips and the page stayed where it was, so the words typed were never seen; or the page was pulled back to the field at every frame.
 /// Owner: app

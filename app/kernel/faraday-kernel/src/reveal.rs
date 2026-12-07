@@ -1,8 +1,9 @@
 //! The reveal part (04 §12.6.6, 06 §7): what a feature holds for each secret it shows. It asks the
 //! device check under a gate of its own, opens only on the answer to the ask it has out, and
-//! closes at a hide (every step change, Left, the idle warning's Hide) and at a lock. It holds no
-//! secret value: the feature keeps or makes the value and lends it to the drawing only while its
-//! key is open.
+//! closes at a hide (every step change, a sheet over the page, the idle warning's Hide) and at a
+//! lock. A hide keeps the ask out, since the device check's own sheet hides the page while it
+//! asks; a lock and a forget (Left, the feature's reset) drop it. It holds no secret value: the
+//! feature keeps or makes the value and lends it to the drawing only while its key is open.
 
 use crate::handle::Gate;
 use crate::lock::{AtLock, Holds};
@@ -90,8 +91,15 @@ impl<K: Copy + Eq> Reveal<K> {
         self.asked.is_some_and(|(_, a)| a == k)
     }
 
-    /// Everything off the screen and the ask dropped: an answer that comes later opens nothing.
+    /// Everything off the screen. The ask out stays: the Devices sheet that asks the person
+    /// hides the page under it, and its answer opens the key once I understand is pressed.
     pub fn hide(&mut self) {
+        self.open.clear();
+    }
+
+    /// Everything off the screen and the ask dropped, so an answer that comes later opens
+    /// nothing: at a lock, at Left and when the feature resets or what it shows is replaced.
+    pub fn forget(&mut self) {
         self.open.clear();
         self.asked = None;
     }
@@ -107,7 +115,7 @@ impl<K: Copy + Eq> AtLock for Reveal<K> {
     }
 
     fn at_lock(&mut self) {
-        Reveal::hide(self);
+        Reveal::forget(self);
     }
 }
 
@@ -172,22 +180,25 @@ mod tests {
         assert!(!a.is_open(()));
     }
 
-    /// Invariant: A hide or a lock between the ask and the answer drops the ask, so the answer that comes after opens nothing; either closes what is on show.
-    /// Regression: The answer to an ask made before a step change, the idle warning or a lock put the secret on screen after it.
+    /// Invariant: A hide between the ask and the answer closes what is on show but keeps the ask, so the answer after it opens the key; a lock or a forget drops the ask, so the answer after it opens nothing.
+    /// Regression: The Devices sheet the ask brought up hid the page and dropped the ask, so I understand opened nothing and Show had to be pressed twice; or an answer after a lock or Left put the secret on screen.
     /// Owner: app
     #[test]
-    fn a_hide_drops_the_ask() {
+    fn a_hide_keeps_the_ask_and_a_lock_drops_it() {
         let mut r = Reveal::<()>::new(0);
         let g = r.press(()).unwrap_or_else(|| panic!("asks"));
         AtLock::hide(&mut r);
-        assert_eq!(r.answer(Answer::cleared(g)), None);
-        let g = r.press(()).unwrap_or_else(|| panic!("asks"));
-        AtLock::at_lock(&mut r);
-        assert_eq!(r.answer(Answer::cleared(g)), None);
-        let g = r.press(()).unwrap_or_else(|| panic!("asks"));
+        assert!(r.asked(()));
         assert_eq!(r.answer(Answer::cleared(g)), Some(()));
         AtLock::hide(&mut r);
         assert!(!r.is_open(()));
         assert!(!AtLock::holds(&r).typed);
+        let g = r.press(()).unwrap_or_else(|| panic!("asks"));
+        AtLock::at_lock(&mut r);
+        assert_eq!(r.answer(Answer::cleared(g)), None);
+        let g = r.press(()).unwrap_or_else(|| panic!("asks"));
+        r.forget();
+        assert_eq!(r.answer(Answer::cleared(g)), None);
+        assert!(!r.is_open(()));
     }
 }

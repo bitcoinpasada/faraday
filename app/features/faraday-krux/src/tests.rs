@@ -1442,8 +1442,8 @@ fn show(k: &mut Krux, v: &TestView) -> faraday_kernel::Gate {
 
 const MASK: &str = "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}";
 
-/// Invariant: The note or bytes show only on the device check's answer to this page's latest own ask: an answer nobody here asked for, an earlier ask's answer, or one that comes after a step change, a lock or Left leaves them masked, and Left closes what showed.
-/// Regression: Any cleared gate of the right number opened the eye (a reveal another feature asked for, an earlier ask's, or one answered after the step changed, a lock or Left).
+/// Invariant: The note or bytes show only on the device check's answer to this page's latest own ask: an answer nobody here asked for, an earlier ask's answer, or one that comes after a lock or Left leaves them masked; the hide the Devices sheet brings keeps the ask, so its answer opens them; Left closes what showed.
+/// Regression: Any cleared gate of the right number opened the eye (a reveal another feature asked for, an earlier ask's, or one answered after a lock or Left), or the Devices sheet's hide dropped the ask and I understand opened nothing.
 /// Owner: app
 #[test]
 fn the_eye_opens_only_on_the_answer_to_its_own_ask() {
@@ -1469,11 +1469,15 @@ fn the_eye_opens_only_on_the_answer_to_its_own_ask() {
         let _ = give(&mut k, &v, Own::Reveal(cleared(second)));
         assert_eq!(contents(&k, &v).as_deref(), Some(clear));
         assert!(button_press(&k, &v, s.krux_hide) == Press::Eye);
-        // A step change, then a lock, between the ask and the answer: shut.
+        // A hide between the ask and the answer (the Devices sheet coming up over the page)
+        // keeps the ask: the answer opens. A lock drops it: shut.
         let mut k = opened_to(&v, plain);
         let gate = show(&mut k, &v);
-        AtLock::hide(&mut k);
+        let _ = StepFlow::notice(&mut k, &Notice::Hide, &v.ctx());
+        assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
         let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
+        assert_eq!(contents(&k, &v).as_deref(), Some(clear));
+        AtLock::hide(&mut k);
         assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
         let gate = show(&mut k, &v);
         AtLock::at_lock(&mut k);

@@ -202,9 +202,16 @@ impl LightningFlow {
         }
     }
 
-    /// The private key off the screen, and the ask out dropped.
+    /// The private key off the screen. The ask out stays: the Devices sheet it brought up hides
+    /// the page, and its answer opens the key once I understand is pressed.
     fn hide_private(&mut self) {
         self.reveal.hide();
+        self.private.hide();
+    }
+
+    /// The private key off the screen and the ask out dropped, so a late answer opens nothing.
+    fn forget_private(&mut self) {
+        self.reveal.forget();
         self.private.hide();
     }
 
@@ -213,7 +220,7 @@ impl LightningFlow {
     /// The reveal's count of asks goes on, so a late answer to an ask made before is never
     /// taken for a later one's.
     fn reset(&mut self) {
-        self.hide_private();
+        self.forget_private();
         let reveal = core::mem::replace(&mut self.reveal, RevealPart::new(0));
         *self = LightningFlow {
             reveal,
@@ -221,9 +228,10 @@ impl LightningFlow {
         };
     }
 
-    /// A node set or dropped: the private key goes back off the screen (`main`'s `set_node`).
+    /// A node set or dropped: the private key goes back off the screen and an ask made for the
+    /// node before opens nothing (`main`'s `set_node`).
     fn set_node(&mut self, node: Option<Node>) {
-        self.hide_private();
+        self.forget_private();
         *self.node = node;
     }
 

@@ -221,7 +221,7 @@ impl Krux {
         let mut timing = core::mem::take(&mut self.timing);
         let rate = self.rate;
         let mut reveal = core::mem::replace(&mut self.reveal, Reveal::new(0));
-        reveal.hide();
+        reveal.forget();
         timing.forget();
         file.forget();
         open.forget();
