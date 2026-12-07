@@ -18,9 +18,9 @@ use crate::{AppPress, Device, Page, Press};
 #[cfg(test)]
 mod device_own;
 mod held;
-mod sweep_left;
 mod lock_truth;
 mod remove_keys;
+mod sweep_left;
 
 struct NoWake;
 
