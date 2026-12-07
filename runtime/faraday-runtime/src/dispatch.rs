@@ -156,7 +156,13 @@ impl<R: Root> Runtime<R> {
                         self.frame.want();
                     }
                 }
-                Fx::View(order) => self.frame.orders.push(order),
+                Fx::View(order) => {
+                    let focus = matches!(order, faraday_kernel::ViewOrder::Focus(_));
+                    self.frame.orders.push(order);
+                    if focus {
+                        self.frame.want();
+                    }
+                }
             }
         }
     }

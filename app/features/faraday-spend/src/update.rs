@@ -201,6 +201,14 @@ impl StepFlow for Spend {
         match n {
             // Leaving the page keeps the spend, a flow in progress, with its round.
             Notice::Left | Notice::Hide | Notice::LockStopped | Notice::Facts(_) => {}
+            // The last key went (Remove every key): the spend ends with its round, as a lock
+            // ends it, so nothing of a key the person removed is left (`main`'s `clear_spend`).
+            Notice::Shared(faraday_kernel::shared::Changed::Session(
+                faraday_kernel::session::Changed::KeyGone(_),
+            )) if cx.view.session.keys().is_empty() => {
+                self.open = None;
+                self.drop_signing();
+            }
             // A wallet or key came or went: the spend is read again against the session.
             Notice::Shared(_) => {
                 self.refresh(cx);

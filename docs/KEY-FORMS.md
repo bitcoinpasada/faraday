@@ -259,6 +259,18 @@ never loads.
 `CopyOf` (an output, or the passphrase) names what a check compares, and
 the passphrase line, which is no form of the key, stays a copy of its own.
 
+A typed piece of a set is compared with something public, never a word:
+a codex32 string holds when its checksum does and its header is the
+set's, and k of them rebuild the key (`docs/BACKUP-FLOW.md` §17.23); a
+Seed XOR part matches by its master fingerprint, and a SLIP-39 share by
+its own fingerprint, a tagged SHA-256 of its words (`docs/BACKUP-FLOW.md`
+§17.26). A part's or a share's fingerprint is kept with its set's facts,
+on the key and on the plan's set line (`xor`, `slip39`), never in
+`What::Written`: a copy's spelling names a copy and carries no
+fingerprint, so a share's stays `slip0.1.2`, and the set's fingerprints
+are a field appended to its `slip39` line, so every line and note already
+written reads back as before.
+
 ## 6. An xprv and a hex seed read back (F300)
 
 ### 6.1 An extended private key

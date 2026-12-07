@@ -323,7 +323,7 @@ impl MakeWallet {
                             ],
                             chosen: Some(usize::from(d.at_bip87())),
                         },
-                        label_w: None,
+                        label_beside: false,
                         dim: false,
                     })),
                     info(),

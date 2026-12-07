@@ -14,7 +14,7 @@ use faraday_port::bytes::Entropy;
 use faraday_text::secret::SecretText;
 
 use crate::files::Files;
-use crate::random::{POOL, TAKE_MAX, answers};
+use crate::random::{Mix, POOL, TAKE_MAX, answers};
 use crate::store::stick_in_the_way;
 use crate::{Msg, Out, Session, State};
 
@@ -348,7 +348,8 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             }
             answer(id, session::Done::AddOwn(()))
         }
-        Change::Draw(draw) => draw_for(state, id, draw, cx),
+        Change::Draw(draw) => draw_for(state, id, Mix::Fresh(draw.what), draw.n, cx),
+        Change::DrawDevice(_) => draw_for(state, id, Mix::Device, 32, cx),
         Change::Hold(hold) => {
             state.store.hold(hold.0);
             state.changed();
@@ -669,16 +670,17 @@ pub(crate) fn forged(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     fx
 }
 
-/// A draw of `what`: `n` bytes, one pooled answer for every 32, from the pool once the seed is in
+/// A draw: `n` bytes made as `mix` says, one pooled answer for every 32, from the pool once the seed is in
 /// (the seed comes first), else kept until the system's answers are. More than the pool's most
 /// is refused, and so is any draw once the seed is a minute late with the system giving none.
 fn draw_for(
     state: &mut State,
     id: ChangeId,
-    draw: session::Draw,
+    mix: Mix<'static>,
+    n: usize,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    if draw.n > TAKE_MAX {
+    if n > TAKE_MAX {
         return answer(id, session::Done::Draw(Err(NoRandomness::TooLong)));
     }
     let now = cx.view.clock.now_ms;
@@ -686,11 +688,11 @@ fn draw_for(
         return answer(id, session::Done::Draw(Err(NoRandomness::System)));
     }
     if !state.random.is_waiting()
-        && let Some(bytes) = state.random.take_bytes(draw.what, draw.n)
+        && let Some(bytes) = state.random.take(mix, n)
     {
-        return answer(id, session::Done::Draw(Ok(bytes))).and(ask_more(state, answers(draw.n)));
+        return answer(id, session::Done::Draw(Ok(bytes))).and(ask_more(state, answers(n)));
     }
-    state.random.wait(id, draw.what, draw.n, now);
+    state.random.wait(id, mix, n, now);
     ask_more(state, 0)
 }
 

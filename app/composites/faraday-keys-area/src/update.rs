@@ -368,7 +368,9 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
         Asker::KeyGen => when(built::KEYGEN, || {
             route::<KeyGen>(
                 &mut state.keygen,
-                FlowMsg::Own(faraday_keygen::Own::Cleared(gate)),
+                FlowMsg::Own(faraday_keygen::Own::Reveal(
+                    faraday_kernel::reveal::Answer::cleared(gate),
+                )),
                 cx,
             )
             .lift(Msg::KeyGen, keygen_out)
@@ -376,7 +378,9 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
         Asker::Convert => when(built::CONVERT, || {
             route::<Convert>(
                 &mut state.convert,
-                FlowMsg::Own(faraday_convert::Own::Cleared(gate)),
+                FlowMsg::Own(faraday_convert::Own::Reveal(
+                    faraday_kernel::reveal::Answer::cleared(gate),
+                )),
                 cx,
             )
             .lift(Msg::Convert, convert_out)
@@ -384,7 +388,9 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
         Asker::Bip85 => when(built::BIP85, || {
             route::<Bip85>(
                 &mut state.bip85,
-                FlowMsg::Own(faraday_bip85::Own::Cleared(gate)),
+                FlowMsg::Own(faraday_bip85::Own::Reveal(
+                    faraday_kernel::reveal::Answer::cleared(gate),
+                )),
                 cx,
             )
             .lift(Msg::Bip85, bip85_out)
@@ -392,7 +398,9 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
         Asker::Vanity => when(built::VANITY, || {
             route::<Vanity>(
                 &mut state.vanity,
-                FlowMsg::Own(faraday_vanity::Own::Cleared(gate)),
+                FlowMsg::Own(faraday_vanity::Own::Reveal(
+                    faraday_kernel::reveal::Answer::cleared(gate),
+                )),
                 cx,
             )
             .lift(Msg::Vanity, vanity_out)

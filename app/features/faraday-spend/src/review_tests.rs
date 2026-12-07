@@ -37,7 +37,8 @@ pub(crate) fn tweaked(bytes: &[u8], f: impl FnOnce(&mut bitcoin::Psbt)) -> Vec<u
 }
 
 /// What the card says, line by line, with the kind of line it is drawn as: what is lost, a
-/// refusal, a caution, a plain line, or a row's headline, supporting line and trailing text.
+/// refusal, a caution, a plain line, a hold's label, or a row's headline, supporting line and
+/// trailing text.
 pub(crate) fn drawn_lines(s: &Spend, tv: &TestView) -> Vec<(&'static str, String)> {
     tv.showing(|view, show| {
         let mut out = Vec::new();
@@ -48,6 +49,7 @@ pub(crate) fn drawn_lines(s: &Spend, tv: &TestView) -> Vec<(&'static str, String
                 Block::Caution(c) => out.push(("caution", c.text.as_str().to_string())),
                 Block::Good(c) => out.push(("good", c.text.as_str().to_string())),
                 Block::Heading(h) => out.push(("plain", h.as_str().to_string())),
+                Block::Hold(h) => out.push(("hold", h.label.as_str().to_string())),
                 Block::Fact { label, value, .. } => {
                     out.push(("fact", format!("{}: {}", label.as_str(), value.as_str())))
                 }

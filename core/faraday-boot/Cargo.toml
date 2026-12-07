@@ -1,15 +1,18 @@
 [package]
 name = "faraday-boot"
 version = "0.2.0"
-description = "Which Faraday a stick's boot partition holds: the kernel's release string found in its bytes, as Faraday Starter reads a stick's version (docs/STARTER.md §4.1)"
+description = "What a Faraday stick is: the kernel's release string found in its boot partition's bytes, as Faraday Starter reads a stick's version, its layout, and the tables a stick or Pi card is made with (docs/STARTER.md §4.1, docs/STICK-IDENTITY.md §4.2)"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 publish = false
 
-# std alone: the caller hands it the bytes.
+# The caller hands it the bytes. CRC-32 for the GPT, the FAT32 formatter for
+# the data partition.
 [dependencies]
+faraday-crypto = { path = "../faraday-crypto" }
+faraday-fat = { path = "../faraday-fat" }
 
 [lints]
 workspace = true
