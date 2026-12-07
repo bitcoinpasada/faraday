@@ -203,7 +203,17 @@ impl<R: Pressed> FrameOut<R> {
     /// `(x, y)` landed: between the two characters nearest it on the line under it, or the
     /// nearest line, as this frame drew them; `double` where it is a second press soon after one
     /// that placed the caret. `None` where the field's owner keeps no caret.
-    pub fn place_at(&self, press: &R, (x, y): (i32, i32), double: bool) -> Option<R> {
+    pub fn place_at(&self, press: &R, at: (i32, i32), double: bool) -> Option<R> {
+        self.place_with(press, at, double, false)
+    }
+
+    /// The press that extends the selection of the field pressed with `press` to where a drag
+    /// at pixel `(x, y)` is, the drag having begun in the field.
+    pub fn drag_at(&self, press: &R, at: (i32, i32)) -> Option<R> {
+        self.place_with(press, at, false, true)
+    }
+
+    fn place_with(&self, press: &R, (x, y): (i32, i32), double: bool, drag: bool) -> Option<R> {
         let line = self
             .placing
             .iter()
@@ -223,6 +233,7 @@ impl<R: Pressed> FrameOut<R> {
         line.keys.place(crate::field::Place {
             to: line.index_at(x),
             double,
+            drag,
         })
     }
 }

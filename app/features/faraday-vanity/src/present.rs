@@ -204,7 +204,7 @@ impl Vanity {
         let mut blocks = vec![Block::Field(FieldModel {
             keys: faraday_organisms::KeyFn::root().placed(|p| {
                 FlowPress::Own(Press::Field(faraday_text_field::Press::placed(
-                    p.to, p.double,
+                    p.to, p.double, p.drag,
                 )))
             }),
             label: Some(Said::plain(s.vanity_characters)),

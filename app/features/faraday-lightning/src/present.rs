@@ -722,6 +722,6 @@ impl ShowFlow for LightningFlow {
 /// The press that puts the words field's caret where a press on it landed.
 fn words_placed(p: faraday_organisms::Place) -> FlowPress<LightningStep, LightningPress> {
     FlowPress::Own(LightningPress::Words(faraday_text_field::Press::placed(
-        p.to, p.double,
+        p.to, p.double, p.drag,
     )))
 }

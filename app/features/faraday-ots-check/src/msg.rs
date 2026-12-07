@@ -100,6 +100,8 @@ pub enum Press {
     Pick(Which, FileId),
     /// Give a field focus.
     Focus(Field),
+    /// A press on the field in focus: the caret goes where it landed (`KeyFn::placed`).
+    Field(faraday_text_field::Press),
     /// Take what is typed in a field.
     Use(Field),
     /// Scan the block header.
@@ -113,6 +115,7 @@ impl core::convert::From<Press> for Own {
         match press {
             Press::Pick(w, id) => Own::Pick(w, id),
             Press::Focus(f) => Own::Focus(f),
+            Press::Field(p) => Own::Field(faraday_text_field::Msg::Press(p)),
             Press::Use(f) => Own::Use(f),
             Press::ScanHeader => Own::Scan,
             Press::Another => Own::Another,
