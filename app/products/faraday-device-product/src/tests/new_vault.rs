@@ -147,3 +147,19 @@ fn cancel_asks_then_leaves_nothing_kept() {
     run.rest();
     assert!(run.shows(EN.vaults_every_passphrase));
 }
+
+/// Invariant: Enter on the second box of the passphrase starts Create vault as its drawn press does, and the made vault ends locked at its Unlock.
+/// Regression: Enter on the last box went nowhere once Create vault became the container's Continue.
+/// Owner: app
+#[test]
+fn enter_on_the_second_box_makes_the_vault() {
+    let mut run = Run::at_new_vault(480, 640, 286);
+    run.type_into(Which::First, "correct horse");
+    run.type_into(Which::Again, "correct horse");
+    run.input(faraday_port::event::Input::Key(
+        faraday_port::event::Key::Enter,
+    ));
+    run.rest();
+    let unlock = faraday_vaults::ANCHORS[1];
+    assert_eq!(run.page(), (unlock.scope, unlock.n));
+}
