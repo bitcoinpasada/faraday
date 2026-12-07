@@ -86,7 +86,7 @@ pub(crate) fn screen<'s>(
             frame: FrameModel::alone(Shown::plain(show.strings().nav_badge_many)),
             body,
             over: Vec::new(),
-            note: None,
+            note: faraday_present::note_on(show),
             refused: faraday_present::refused_line(show),
         });
     }
@@ -147,7 +147,7 @@ pub(crate) fn screen<'s>(
         frame: frame_model(app, find.as_ref(), owned, owner_title, view, show),
         body,
         over,
-        note: None,
+        note: faraday_present::note_on(show),
         refused: faraday_present::refused_line(show),
     })
 }

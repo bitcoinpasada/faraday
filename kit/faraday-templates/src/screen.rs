@@ -23,7 +23,7 @@ use faraday_organisms::nav::{
     self, BackLink, BarTool, NavModel, RailModel, SearchBarModel, SidebarModel, TopBarModel,
     WaysModel,
 };
-use faraday_organisms::snackbar::{self, SnackbarModel};
+use faraday_organisms::snackbar::{self, OnShow, SnackbarModel, Tone};
 use faraday_organisms::tooltip::{self, TipModel};
 use faraday_tokens::dims::{
     APP_BAR_H, GAP, GAP_SMALL, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH, KEYBOARD_BUTTON_TIP,
@@ -352,7 +352,7 @@ pub fn draw<'s, R: Pressed, O>(
     body: impl FnOnce(&mut Ui<'_, R>),
     over: &[(Anchor, O)],
     draw_over: impl Fn(&O, &mut Ui<'_, R>),
-    note: Option<&SnackbarModel<'s>>,
+    note: Option<(&SnackbarModel<'s>, OnShow<R>)>,
     refused: Option<Refusal>,
 ) {
     let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
@@ -593,11 +593,12 @@ pub fn draw<'s, R: Pressed, O>(
         let m = SnackbarModel {
             text: n.text.clone(),
         };
-        notices_foot -= snackbar::draw_held(&m, ui, (w, notices_foot), n.close.clone());
+        notices_foot -=
+            snackbar::draw_held(&m, ui, (0.0, w, notices_foot), n.close.clone(), Tone::Plain);
     }
-    if let Some(note) = note {
+    if let Some((bar, on)) = note {
         let foot = (h - kb_foot - bar_h - busy_h).min(notices_foot);
-        snackbar::draw_at(note, ui, (w, foot));
+        snackbar::draw_timed(bar, ui, (side_w, area_w, foot), on);
     }
     if let Some(tip) = &frame.tip {
         tooltip::draw(tip, ui);

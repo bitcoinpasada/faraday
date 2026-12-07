@@ -195,9 +195,11 @@ pub struct ScreenModel<'s, B, O, R: Pressed> {
     /// Sheets and dialogs over it, each with its anchor, the lowest first; only the top one
     /// takes presses.
     pub over: Vec<(Anchor, O)>,
-    /// The note on show (§10).
-    pub note: Option<kit::snackbar::SnackbarModel<'s>>,
+    /// The note on show (§10): its snackbar model, its id and its time left, worded by
+    /// `faraday_present::note_on`.
+    pub note: Option<NoteOn<'s>>,
 }
+/// `NoteOn { bar: SnackbarModel<'s>, id: u32, left_ms: u64 }`.
 
 /// In the presentation kernel. A body or sheet enum draws the variant it holds, each page's
 /// presses lifted into the root's `R` (`Ui::within`, §7.1).
@@ -860,11 +862,15 @@ note reaches the runtime from the top state it came out of.
 
 - The runtime takes each `Fx::Note` at the top, keeps them in arrival order, and puts one up at
   a time for the snackbar's time (`TOAST_SHOW_MS`), a later one waiting its turn. The one up is
-  `Show::note()`: `NoteUp { note: &Note, id: u32 }`.
-- The product crate's `frame` words it, `note.words(show)`, into the snackbar organism's model in
-  `ScreenModel::note`, and `draw` (§4) hands it to the screen template, which draws the snackbar
-  above the floating action button where one stands. Its rise and fade are the store's
-  `Motion::Shown` under `id`.
+  `Show::note()`: `NoteUp { note: &Note, id: u32, left_ms: u64 }`, `left_ms` the time it has left,
+  which only the runtime fills. At the end of its time the note goes when none waits, and a frame
+  is drawn at its end and at each Time event of its last `MOTION_SHORT4` ms, so the fade is drawn.
+- The product crate's `frame` fills `ScreenModel::note` with `faraday_present::note_on(show)`,
+  the one place a note is worded (`note.words(show)`), and `draw` (§4) hands it to the screen
+  template, which draws the snackbar timed (`snackbar::draw_timed`) centred in the page area, in
+  F163's shape: its text centred, Material's widths. No floating action button is drawn on next
+  yet, so the note stands above the foot alone. Its rise and fade are the store's
+  `Motion::Shown` under `id` and the fade over `left_ms`.
 - A lock drops the queue with the model. A note holds no secret (`Public`).
 - A note may name a key (`Worded::names_key`: a key added by Add key, Keep in the seed checks or Load as a key in Child keys, a key loaded from a vault). When a key
   is removed the feature sends `Fx::DropNotes(fingerprint)`: the notes that name it, the one up
@@ -1223,7 +1229,7 @@ is built and finds none on a screen the walk does not reach.
 | The scroll of a step's card and of Your choices | the step-flow template, keyed by the page's anchor and the step | nothing | K10 | keyed by the step alone |
 | A refused press's reason (§12.6.2) | `route` and the runner give it; the runtime keeps it; the product frame words it; the template of the layer pressed draws it at its foot | the refusal from `refuses` or `forward` | `Offered` (V11); no block draws a refusal of a press | yes |
 | A field's refusal | the content organism: `FieldModel::error`, `Block::Refused`, each in the line a field in error draws under itself, a field that takes no press included | the refusal of the value | `Block::Heading` takes no role, so a refusal drawn as one is not in the error role; `Block::Lost` is for what is lost, not a refusal (review) | yes |
-| Notes and the stick's toasts | the runtime's queue, the product frame, the screen template's snackbar | `Fx::Note` | §10; V8 | the queue; not the frame's part |
+| Notes and the stick's toasts | the runtime's queue, the product frame (`note_on`), the screen template's snackbar | `Fx::Note`; "{name} waits for the stick" is a note through the queue | §10; V8 | the queue; not the frame's part |
 | A press not wired or a feature not built (§12.6.4) | the composite that routes the out; the catalog | nothing: the control is left out | `lint-layers` refuses `Route::Drop` of an out a press makes; `kernel::wired` gates `present`, `draw` and `go` | no |
 | Back and Escape over a sheet (§12.6.5) | the sheet organism and the screen template; the runtime | each sheet's and view's `close` | a sheet model has no constructor without `close` | yes |
 | A sheet's ending (Cancel, Close, Keep going) | the sheet organism: the foot button whose press is the sheet's own `close` is drawn outlined | the sheet's foot and `close` | no sheet names the ending's style (`a_sheets_ending_is_drawn_outlined_whatever_the_sheet_passes`) | no |

@@ -70,7 +70,7 @@ impl<R: Root> Runtime<R> {
 
     /// Whether a note is on show (04 §10): read-only, like `seen`, for a product's test.
     pub fn note_shown(&self) -> bool {
-        self.notes.up().is_some()
+        self.notes.up(self.clock.now_ms).is_some()
     }
 
     /// Turn the ink record on (04 V21). The tour root's, the leak crate's and test support's

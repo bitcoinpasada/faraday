@@ -407,7 +407,9 @@ next frame. No model or state holds any of them (V3).
 - A hold that completes is the runtime's: when the pointer has been down on a hold control for its
   time, the runtime sends the control's press (04 V18).
 - Notes: the runtime keeps the queue of 04 §10. A note comes up when the one before it has been
-  up for `TOAST_SHOW_MS` by the runtime's clock, and the change draws a frame. `Fx::DropNotes(key)`
+  up for `TOAST_SHOW_MS` by the runtime's clock, and the change draws a frame; the last note goes
+  when its time is over with none waiting, and frames are drawn through its fade (its last
+  `MOTION_SHORT4` ms). `NoteUp` carries the time left. `Fx::DropNotes(key)`
   withdraws the notes that name that key (04 §10), the next waiting coming up at once.
 - A refused press: the runtime keeps the last refused press's reason (`Fx::Refused`) beside the
   note queue, never in it, with the layer of the frame's top hits it was pressed on and what that

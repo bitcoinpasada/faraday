@@ -1795,6 +1795,39 @@ fn explore_s_address_opens_its_code_and_back_puts_it_away() {
     assert_eq!(run.page(), page);
 }
 
+/// Invariant: A note a feature sends reaches the screen, stays for `TOAST_SHOW_MS` and then goes: the QR sheet's PNG press says the picture waits for the stick, and the line is drawn, then gone once its time has passed.
+/// Regression: The product passed no note to the frame, so no note ever showed; the runtime kept the last note up for good.
+/// Owner: app
+#[test]
+fn a_note_is_drawn_and_goes_when_its_time_is_over() {
+    // A wallet made from the loaded key offers its descriptor as a picture for the stick.
+    let mut run = making_a_wallet_with_a_key();
+    run.watch_text();
+    // Keys' Continue opens Check, which lists the descriptor.
+    let forward = create_flow(faraday_present::FlowPress::continue_hit());
+    run.scroll_to(&forward);
+    run.touch(&forward);
+    run.rest();
+    let descriptor = create_press(faraday_create::Press::Descriptor);
+    run.scroll_to(&descriptor);
+    run.touch(&descriptor);
+    run.rest();
+    // The note of the key added is on show first; the picture's note waits its turn behind it.
+    run.fixtures.advance(4_000 + 1);
+    run.settle();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Scan(
+        faraday_scan::Press::QrPng,
+    ))));
+    run.rest();
+    let waits = |run: &Run| run.texts().iter().any(|t| t.contains(" waits "));
+    assert!(waits(&run), "the note is drawn: {:?}", run.texts());
+    // `TOAST_SHOW_MS`: a product names no tokens crate.
+    run.fixtures.advance(4_000 + 1);
+    run.settle();
+    run.rest();
+    assert!(!waits(&run), "the note is gone: {:?}", run.texts());
+}
+
 /// Invariant: A digit typed on New key's dice step changes what the page draws, once Enter has moved the flow to that step.
 /// Regression: The keys area sent no typed key to New key, so dice could be rolled only by touch on the device.
 /// Owner: app

@@ -76,7 +76,7 @@ pub(crate) fn screen<'s>(
         frame: faraday_online::frame_model(app, menu.then_some(&find), view, show, Press::App),
         body,
         over,
-        note: None,
+        note: faraday_present::note_on(show),
         refused: faraday_present::refused_line(show),
     })
 }

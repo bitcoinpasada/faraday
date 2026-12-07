@@ -116,6 +116,25 @@ fn the_demo_starts_and_loads_a_sample() {
     assert!(!run.on_screen(&strip(faraday_strip::Press::Load)));
 }
 
+/// Invariant: A note a feature sends in Faraday Demo reaches the screen, is drawn, and goes once its time is over.
+/// Regression: The Demo's frame passed no note, so no note showed, and the runtime kept the last one up for good.
+/// Owner: app
+#[test]
+fn a_note_in_the_demo_is_drawn_and_goes_when_its_time_is_over() {
+    let mut run = Run::start();
+    run.touch(&strip(faraday_strip::Press::Menu(
+        faraday_strip::Menu::Samples,
+    )));
+    run.touch(&strip(faraday_strip::Press::Load));
+    let drawn = run.last.clone();
+    assert!(run.runtime.note_shown(), "loading a sample says so");
+    // `TOAST_SHOW_MS`: a product names no tokens crate.
+    run.fixtures.advance(4_000 + 1);
+    run.settle();
+    assert!(!run.runtime.note_shown());
+    assert_ne!(run.last, drawn, "the frame drew the note gone");
+}
+
 /// Invariant: On Mainnet, which the Demo never offers, the strip's Samples menu and Load ticked are refused.
 /// Regression: The Demo's composite does not ask the strip, so a Mainnet session is offered a published sample.
 /// Owner: app

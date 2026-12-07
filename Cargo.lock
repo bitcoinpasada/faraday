@@ -1302,6 +1302,7 @@ dependencies = [
  "faraday-present",
  "faraday-psbt",
  "faraday-runtime",
+ "faraday-scan",
  "faraday-seed-checks",
  "faraday-session",
  "faraday-settings",
@@ -2160,6 +2161,7 @@ dependencies = [
  "faraday-port",
  "faraday-selftest",
  "faraday-strings",
+ "faraday-tokens",
  "faraday-vault",
 ]
 

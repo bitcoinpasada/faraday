@@ -2,7 +2,7 @@
 
 use faraday_kernel::{Line, Show};
 use faraday_organisms::nav::BackLink;
-use faraday_organisms::snackbar::SnackbarModel;
+use faraday_organisms::snackbar::{OnShow, SnackbarModel};
 use faraday_organisms::{Pressed, Shown, Ui};
 use faraday_port::values::Anchor;
 use faraday_templates::screen::{FrameModel, Refusal};
@@ -20,10 +20,37 @@ pub struct ScreenModel<'s, B, O, R: Pressed> {
     /// presses.
     pub over: Vec<(Anchor, O)>,
     /// The note on show (04 §10).
-    pub note: Option<SnackbarModel<'s>>,
+    pub note: Option<NoteOn<'s>>,
     /// The last refused press's reason, the layer pressed and what it showed (04 §12.6.2, V26),
     /// worded by [`refused_line`]: the template of that layer draws it at its foot.
     pub refused: Option<Refusal>,
+}
+
+/// The note on show as a frame draws it: its bar, the number its rise is keyed by and its time
+/// left (04 §10).
+pub struct NoteOn<'s> {
+    /// The words of the note.
+    pub bar: SnackbarModel<'s>,
+    /// The note's number, from the runtime.
+    pub id: u32,
+    /// Milliseconds of its time left.
+    pub left_ms: u64,
+}
+
+/// The note the runtime has up, worded for the frame: every product's frame fills
+/// `ScreenModel::note` with this, so none words a note itself.
+pub fn note_on(show: &Show<'_>) -> Option<NoteOn<'static>> {
+    show.note().map(|up| {
+        let text = match up.note.words(show) {
+            Line::Fixed(text) => Shown::plain(text),
+            Line::Filled(text) => Shown::made(text),
+        };
+        NoteOn {
+            bar: SnackbarModel { text },
+            id: up.id,
+            left_ms: up.left_ms,
+        }
+    })
 }
 
 /// The refused press's reason the runtime keeps, worded for the frame with its layer: every
@@ -77,7 +104,19 @@ pub fn draw<B: Drawn<R>, O: Drawn<R>, R: Pressed>(
         |ui| m.body.draw(ui),
         &m.over,
         |sheet, ui| sheet.draw(ui),
-        m.note.as_ref(),
+        m.note.as_ref().map(|n| {
+            (
+                &n.bar,
+                OnShow {
+                    id: Anchor {
+                        scope: "note",
+                        n: n.id,
+                    },
+                    left_ms: n.left_ms,
+                    close: None,
+                },
+            )
+        }),
         m.refused.clone(),
     );
 }
