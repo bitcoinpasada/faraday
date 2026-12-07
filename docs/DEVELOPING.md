@@ -47,7 +47,7 @@ just check          cargo check over the workspace, every target
 just clippy         clippy over the workspace, warnings as errors
 just fmt            rustfmt's check
 just deny           cargo deny
-just vet            cargo vet --locked (F71)
+just vet            cargo vet --locked over the workspace and the keepass-rs cross-check program (F71)
 just lint           every lint of tools/ over the whole workspace, then the lints' own tests
 just lint-tests     the lints' own tests, each rule refused on a fixture tree
 just lint-carried   the lints that do not pass on next yet
@@ -56,6 +56,12 @@ just lint-release   before a release: the cross-check has run since the crypto l
 just lint-all       every lint of lint, each to the end
 just vet-refresh    online: fetch the imported audit sets and drop the exemptions they cover
 ```
+
+`lint` runs the guide lint's and the crypto manifest's own tests, which
+work on fixture trees. `lint-carried` holds the checks of next's tree that
+fail until what they read is ported: the fuzz crates (each fuzz folder has
+only its corpus yet), the stick's dev report writers that `lint-secrets`
+names, and the crypto manifest's checks of next's code.
 
 GitHub Actions runs `just` on every push and pull request (F183), as parallel
 jobs that between them run every recipe of the default: `static` (check,
@@ -78,6 +84,18 @@ The Pi is 32-bit, so a `usize` that wraps there is a crash or a wrong bound
 that a 64-bit run does not show. `test-i686` needs the `i686-unknown-linux-gnu`
 target (`rust-toolchain.toml` installs it) and, on Debian or Ubuntu,
 `gcc-multilib`. Both run in `just` and on GitHub.
+
+## The cross-check
+
+```
+just crosscheck [--fresh] [--area NAME] [--jobs N]  Faraday's crypto against the vendored Python references, offline; a pass writes the stamp lint-release reads
+just crosscheck-status [--follow] [--log]           how far a running cross-check has got
+just crosscheck-test                                the harness's own tests, no Rust and no network
+just crosscheck-identity                            the same report under 1 and 4 workers, at a small scale
+```
+
+`docs/CROSSCHECK.md` §10 and `tools/crosscheck/README.md` describe it. The
+recipes are in `tools/crosscheck/crosscheck.just`, which the justfile imports.
 
 ## Trying the image
 
