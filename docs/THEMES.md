@@ -511,9 +511,9 @@ A change fades in over 350 ms, as a change of theme does today (MOTION
 §3.5, F108). The Text size row (`docs/TEXT-SIZE.md`) sits under them
 when it is built.
 
-As built (`faraday-molecules` `appearance`, `chips`): Settings gives its Appearance and Display rows
-the column `APPEARANCE_LABEL_W`; where the panel is not compact each
-row's label stands in that column with its control beside it, and on a
+As built (`faraday-molecules` `appearance`, `chips`): Settings asks for the label column on its Appearance and Display rows;
+where the panel is not compact each row's label stands in a column
+`APPEARANCE_LABEL_W` wide with its control beside it, and on a
 compact panel the label stands over its control. A theme chip is drawn from that theme's own scheme in the
 mode and contrast on screen (`Ui::theme_chip`): its fill
 primary-container, its leading slot that theme's primary as a dot or,

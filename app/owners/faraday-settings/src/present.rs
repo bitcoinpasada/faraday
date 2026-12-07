@@ -6,8 +6,8 @@ use faraday_organisms::Offered;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::nav::BackLink;
 use faraday_organisms::{
-    APPEARANCE_LABEL_W, AppearanceModel, ButtonModel, ChipsModel, ChoiceModel, FieldModel,
-    OptionRow, SegmentedRowModel, Segments, Shown, Style, ThemeChip, TimeZoneKind, TimeZoneModel,
+    AppearanceModel, ButtonModel, ChipsModel, ChoiceModel, FieldModel, OptionRow,
+    SegmentedRowModel, Segments, Shown, Style, ThemeChip, TimeZoneKind, TimeZoneModel,
 };
 use faraday_present::{Present, offer, way_back as way_back_to};
 use faraday_strings::{Strings, fill};
@@ -67,7 +67,7 @@ fn row<'s>(
     Block::Segmented(SegmentedRowModel {
         label: Some(Shown::plain(label)),
         segments: Segments { items, chosen },
-        label_w: beside.then_some(APPEARANCE_LABEL_W),
+        label_beside: beside,
         dim,
     })
 }
@@ -280,7 +280,7 @@ fn appearance<'s>(c: &Choices, external: bool, s: &Strings, blocks: &mut Vec<Blo
                 Contrast::High => 2,
             }),
         },
-        label_w: Some(APPEARANCE_LABEL_W),
+        label_beside: true,
     }));
     let sizes = [
         (s.settings_text_standard, TextSize::Standard),

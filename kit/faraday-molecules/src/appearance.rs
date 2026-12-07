@@ -4,7 +4,8 @@
 
 use faraday_atoms::{Pressed, Shown, Ui};
 use faraday_tokens::dims::{
-    APPEARANCE_LABEL_GAP, APPEARANCE_ROW_GAP, BODY_M, FILTER_CHIP_H, LABEL_L, SEGMENTED_H,
+    APPEARANCE_LABEL_GAP, APPEARANCE_LABEL_W, APPEARANCE_ROW_GAP, BODY_M, FILTER_CHIP_H, LABEL_L,
+    SEGMENTED_H,
 };
 use faraday_tokens::palette::Role;
 
@@ -29,9 +30,9 @@ pub struct AppearanceModel<'s, A> {
     pub modes: Segments<'s, A>,
     /// The Contrast segments.
     pub contrasts: Segments<'s, A>,
-    /// Each row's label in a column this wide with its control beside it, where the panel is not
-    /// compact; none, or a compact panel, puts it over the control.
-    pub label_w: Option<f32>,
+    /// Each row's label in a column (`APPEARANCE_LABEL_W`) with its control beside it, where the
+    /// panel is not compact; false, or a compact panel, puts it over the control.
+    pub label_beside: bool,
 }
 
 /// One labelled row of segmented choices, one of two to five; the label is optional.
@@ -40,8 +41,8 @@ pub struct SegmentedRowModel<'s, A> {
     pub label: Option<Shown<'s>>,
     /// The segments.
     pub segments: Segments<'s, A>,
-    /// The label's column, as [`AppearanceModel::label_w`].
-    pub label_w: Option<f32>,
+    /// The label's column, as [`AppearanceModel::label_beside`].
+    pub label_beside: bool,
     /// Every choice is drawn dimmed and takes no press (Speed while Motion is Off).
     pub dim: bool,
 }
@@ -50,11 +51,11 @@ pub struct SegmentedRowModel<'s, A> {
 fn row_label<A: Pressed>(
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
-    label_w: Option<f32>,
+    label_beside: bool,
     label: &Shown<'_>,
     first_line: f32,
 ) -> (f32, f32, f32) {
-    let beside = label_w.filter(|_| !ui.compact);
+    let beside = (label_beside && !ui.compact).then_some(APPEARANCE_LABEL_W);
     ui.showing(label, |ui| match beside {
         // The label level with the control's first line.
         Some(lw) => {
@@ -96,7 +97,7 @@ pub fn draw<A: Pressed>(
         } else {
             ui.button_height(SEGMENTED_H)
         };
-        let (cx, cw, top) = row_label(ui, (x, at, w), m.label_w, label, line);
+        let (cx, cw, top) = row_label(ui, (x, at, w), m.label_beside, label, line);
         let used = match i {
             0 => chips::draw(&m.themes, ui, (cx, top, cw)),
             1 => segments(&m.modes, ui, (cx, top, cw)),
@@ -115,7 +116,7 @@ pub fn draw_segmented_row<A: Pressed>(
 ) -> f32 {
     let line = ui.button_height(SEGMENTED_H);
     let (cx, cw, top) = match &m.label {
-        Some(label) => row_label(ui, (x, y, w), m.label_w, label, line),
+        Some(label) => row_label(ui, (x, y, w), m.label_beside, label, line),
         None => (x, w, y),
     };
     let used = if m.dim {
@@ -190,7 +191,7 @@ mod tests {
             },
             modes: segs(&["Light", "Dark"], 0, 20),
             contrasts: segs(&["Standard", "Medium", "High"], 0, 30),
-            label_w: None,
+            label_beside: false,
         };
         let mut canvas = canvas(160);
         let mut h = 0.0;
@@ -213,7 +214,7 @@ mod tests {
         let row = |dim| SegmentedRowModel {
             label: Some(Shown::plain("Speed")),
             segments: segs(&["Quick", "Medium", "Relaxed"], 1, 40),
-            label_w: None,
+            label_beside: false,
             dim,
         };
         let presses = |dim| {
@@ -234,11 +235,11 @@ mod tests {
     /// Owner: kit
     #[test]
     fn the_label_column_is_beside_the_control_only_where_the_panel_is_wide() {
-        let first_x = |compact: bool, label_w: Option<f32>| {
+        let first_x = |compact: bool, label_beside: bool| {
             let m = SegmentedRowModel {
                 label: Some(Shown::plain("Speed")),
                 segments: segs(&["Quick", "Medium", "Relaxed"], 1, 40),
-                label_w,
+                label_beside,
                 dim: false,
             };
             let mut canvas = canvas(120);
@@ -249,8 +250,8 @@ mod tests {
             });
             out.hits.iter().map(|h| h.rect.x).min().unwrap()
         };
-        let over = first_x(false, None);
-        assert_eq!(first_x(true, Some(128.0)), over);
-        assert!(first_x(false, Some(128.0)) > over);
+        let over = first_x(false, false);
+        assert_eq!(first_x(true, true), over);
+        assert!(first_x(false, true) > over);
     }
 }
