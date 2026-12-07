@@ -2,11 +2,12 @@ use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, ChoiceModel, Offered, OptionRow, Paint, Role, RowModel,
-    Shown as Said, Style,
+    ButtonModel, CautionModel, CautionSize, ChoiceModel, HoldModel, HoldTone, Offered, OptionRow,
+    Paint, Role, RowModel, Shown as Said, Style,
 };
 use faraday_pass_field::Which;
 use faraday_port::Text;
+use faraday_port::values::Anchor;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model};
 use faraday_strings::Strings;
 
@@ -15,6 +16,12 @@ use crate::result::{descriptors, facts, failed_line, failed_lines, kept_lines, v
 use crate::{Answer, CoreImport, Press, Refusal, Step, Toast, Verdict, WhyNotWhole};
 
 type Pressing = FlowPress<Step, Press>;
+
+/// The hold on the sheet that shows a wallet of several keys.
+const CONFIRM_HOLD: Anchor = Anchor {
+    scope: "core_import.Hold",
+    n: 0,
+};
 
 /// The session's own words for a wallet it refused (`main`'s `Refusal::text`), every refusal
 /// named: the ones about files are worded by the domain.
@@ -168,6 +175,54 @@ impl CoreImport {
         blocks
     }
 
+    /// The sheet that shows the keys of a wallet of several keys, with its hold and Cancel.
+    fn sheet_blocks<'s>(
+        &'s self,
+        confirm: &faraday_kernel::session::Confirm,
+        view: &View<'_>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
+        let mut blocks = vec![Block::Heading(Said::plain(s.wallet_confirm_head))];
+        let rows = confirm
+            .policy
+            .keys()
+            .iter()
+            .enumerate()
+            .map(|(i, k)| {
+                let number = Text::fill(s.mscheck_key, &[Text::num(i as u64 + 1).as_str()]);
+                let headline = match k.fingerprint() {
+                    Some(fp) => Text::of(&format!("{} · {fp}", number.as_str())),
+                    None => number,
+                };
+                RowModel {
+                    headline: Said::made(headline),
+                    supporting: Said::made(Text::of(&k.xpub().to_string())),
+                    trailing: None,
+                    offered: Offered::No,
+                    chosen: false,
+                    whole: true,
+                    chevron: false,
+                }
+            })
+            .collect();
+        blocks.push(Block::Rows(rows));
+        blocks.push(Block::Heading(Said::plain(s.wallet_confirm_compare)));
+        blocks.push(Block::Hold(HoldModel {
+            label: Said::plain(s.wallet_confirm_hold),
+            tone: HoldTone::Primary,
+            id: CONFIRM_HOLD,
+            offered: self.offered(view, Press::Confirm),
+        }));
+        blocks.push(Block::Buttons(vec![ButtonModel {
+            label: Said::plain(s.wallet_confirm_cancel),
+            style: Style::Outlined,
+            offered: self.offered(view, Press::Decline),
+            chosen: false,
+            icon: None,
+        }]));
+        blocks
+    }
+
     fn result_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let mut blocks = Vec::new();
         let (Some(w), Some(verdict)) = (self.wallet(), self.verdict()) else {
@@ -222,6 +277,9 @@ impl CoreImport {
                     })
                     .collect(),
             ));
+        }
+        if let Some(sheet) = self.confirm.as_ref() {
+            blocks.extend(self.sheet_blocks(&sheet.0, view, s));
         }
         for (text, notes) in descriptors(s, w) {
             blocks.push(Block::Fact {
