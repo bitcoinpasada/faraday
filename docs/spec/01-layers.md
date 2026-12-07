@@ -477,7 +477,7 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   (`•` or `\u{2022}`) in a string or character literal, the name `MASK` (ceiling zero in every
   crate; the kit's mask is not re-exported to features), or a `RevealModel` built under any name:
   a secret is masked by `faraday_present::reveal::block` and the kit's `Block::Reveal` (Codex32
-  shares' and Seeds' input masks keep their ceilings). A `match`
+  shares', Seeds' and Convert's Check my copy's input masks keep their ceilings). A `match`
   arm or pattern handling a press is not a way in. Test code and doc comments are not read.
 
 ### 6.5 Kit models

@@ -443,6 +443,81 @@ fn a_lock_between_the_ask_and_the_answer_drops_it() {
     assert!(!state.keygen.inner().words_shown());
 }
 
+/// Vanity on its Passphrase dial, the search asked through the keys area and answered with a find.
+fn vanity_found(state: &mut State, cx: &Ctx<'_>) {
+    use faraday_kernel::session::{self, SearchFound, Searched};
+    use faraday_vanity::{FieldMsg, Own as VOwn, Press as VPress};
+    let own = |m| Msg::Vanity(FlowMsg::Own(m));
+    let _ = settle(state, own(VOwn::Press(VPress::Dial(0))), cx);
+    let _ = settle(state, own(VOwn::Press(VPress::Script(2))), cx);
+    let _ = settle(state, own(VOwn::Field(FieldMsg::Key(Key::Char('q')))), cx);
+    let enter = own(VOwn::Field(FieldMsg::Key(Key::Enter)));
+    let mut fx = seen(Keys::update(state, enter, cx));
+    assert_eq!(fx.changes.len(), 1, "the search is asked");
+    let (_, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let found = faraday_kernel::shared::Done::Session(session::Done::Search(Searched::Found(
+        SearchFound {
+            counter: 6,
+            account: 0,
+            address: faraday_port::Text::of("bc1qqfound"),
+            suffix: SecretText::of("ZZ"),
+        },
+    )));
+    let (m, _) = reply(found);
+    let _ = settle(state, m, cx);
+    assert!(state.vanity.inner().suffix_held());
+}
+
+/// Vanity's Show pressed, and the gate the device check is asked under.
+fn vanity_show_asked(state: &mut State, cx: &Ctx<'_>) -> Gate {
+    let show = Msg::Vanity(FlowMsg::Own(faraday_vanity::Own::Press(
+        faraday_vanity::Press::Show,
+    )));
+    match settle(state, show, cx).as_slice() {
+        [Out::Reveal(gate)] => *gate,
+        _ => panic!("one reveal asked"),
+    }
+}
+
+/// Invariant: The device check's answer to a Show on Vanity's find shows the suffix, only for the gate that was asked, and leaving the page between the ask and the answer drops it.
+/// Regression: The keys area lifted Vanity's reveal and dropped the answer, so the suffix never showed; or kept the ask after the page was left so a late answer was taken.
+/// Owner: app
+#[test]
+fn the_device_checks_answer_shows_the_suffix_of_the_vanity_find_that_asked() {
+    let view = TestView::device().with_key(faraday_testkit::test_seeds()[0]);
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    vanity_found(&mut state, &cx);
+    let gate = vanity_show_asked(&mut state, &cx);
+    assert!(!state.vanity.inner().suffix_shown());
+    // An answer for another gate is not this ask's.
+    let _ = settle(&mut state, Msg::Cleared(Gate::app(gate.get() + 1)), &cx);
+    assert!(!state.vanity.inner().suffix_shown());
+    let _ = settle(&mut state, Msg::Cleared(gate), &cx);
+    assert!(state.vanity.inner().suffix_shown());
+    // Hide it, ask again, and leave the page: the late answer shows nothing.
+    let hide = Msg::Vanity(FlowMsg::Own(faraday_vanity::Own::Press(
+        faraday_vanity::Press::Show,
+    )));
+    assert!(settle(&mut state, hide, &cx).is_empty());
+    assert!(!state.vanity.inner().suffix_shown());
+    let again = vanity_show_asked(&mut state, &cx);
+    let _ = settle(&mut state, Msg::Left, &cx);
+    // Back on the page with a new find on the same key: the late answer is not its ask.
+    let fp = cx
+        .view
+        .session
+        .keys()
+        .info(0)
+        .map(|i| i.fingerprint)
+        .expect("a key");
+    let pick = faraday_vanity::Own::Press(faraday_vanity::Press::Key(fp));
+    let _ = settle(&mut state, Msg::Vanity(FlowMsg::Own(pick)), &cx);
+    vanity_found(&mut state, &cx);
+    let _ = settle(&mut state, Msg::Cleared(again), &cx);
+    assert!(!state.vanity.inner().suffix_shown());
+}
+
 /// Invariant: A scan's text reaches the child that asked for the scan and no other, and a lock or leaving the page between the ask and the text drops it.
 /// Regression: The keys area dropped the scan's text, or gave it to every child, or kept the ask across a lock so the text of a scan nobody was waiting for landed in Add a key.
 /// Owner: app

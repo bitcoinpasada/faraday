@@ -727,6 +727,46 @@ fn the_value_shows_only_after_the_device_check_clears_show() {
     assert!(masked(&c) && c.shown().is_none());
 }
 
+/// The card's code blocks: each code it draws, and whether it stands in the reveal's block.
+fn codes(c: &Convert, v: &TestView) -> Vec<bool> {
+    let cx = v.ctx();
+    faraday_app_test::with_show(|show| {
+        c.card(&cx.view, show)
+            .0
+            .into_iter()
+            .filter_map(|b| match b {
+                Block::Code(_) => Some(false),
+                Block::Reveal(m) => m.code().map(|_| true),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// Invariant: A SeedQR made is drawn by the reveal's own block and only while it shows: shut, the reveal holds its masked row and no code; open after the device check, the code stands in the reveal above its Hide and nowhere else; Hide and a lock take it away.
+/// Regression: The page places the open code itself beside the reveal, so it stands apart from its Hide or without its gate, or the code stays drawn after Hide or a lock.
+/// Owner: app
+#[test]
+fn the_seedqr_is_drawn_by_the_reveal_only_while_it_shows() {
+    let v = view(&[TWELVE]);
+    let mut c = made(&v, 0, Target::SeedQr);
+    assert!(c.holds_value());
+    let mask = "\u{2022}".repeat(8);
+    assert!(codes(&c, &v).is_empty() && facts(&c, &v).contains(&mask));
+    opened(&mut c, &v);
+    assert_eq!(codes(&c, &v), [true]);
+    assert!(!facts(&c, &v).contains(&mask));
+    // Hide asks nothing and takes the code away.
+    let fx = press(&mut c, &v, Press::Show);
+    assert!(fx.outs.is_empty());
+    assert!(codes(&c, &v).is_empty() && facts(&c, &v).contains(&mask));
+    opened(&mut c, &v);
+    assert_eq!(codes(&c, &v), [true]);
+    AtLock::hide(&mut c);
+    AtLock::at_lock(&mut c);
+    assert!(codes(&c, &v).is_empty() && !c.holds_value());
+}
+
 /// Invariant: Leaving the page (`Notice::Left`) drops every converted form: the value, the open eye, the copy typed to check and the card stand on From again.
 /// Regression: A converted seed stays held or shown after the person leaves Convert, and opens again unasked.
 /// Owner: app

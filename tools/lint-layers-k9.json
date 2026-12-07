@@ -6,6 +6,6 @@
   "e": {},
   "f": {},
   "g": {"faraday-backup": 3, "faraday-create": 3, "faraday-gpg": 3, "faraday-totp": 2, "faraday-vault-contents": 2},
-  "h": {"faraday-codex-shares": 3, "faraday-create": 1, "faraday-seeds": 1, "faraday-vault-contents": 1},
-  "notes": {"h": "faraday-codex-shares and faraday-seeds draw input masks (the person's own worksheet, a count of typed words), not reveals: their ceilings stay."}
+  "h": {"faraday-codex-shares": 3, "faraday-convert": 1, "faraday-create": 1, "faraday-seeds": 1, "faraday-vault-contents": 1},
+  "notes": {"h": "faraday-codex-shares, faraday-convert and faraday-seeds draw input masks (the person's own worksheet, Convert's Check my copy typed back as a count of dots, a count of typed words), not reveals: their ceilings stay."}
 }
