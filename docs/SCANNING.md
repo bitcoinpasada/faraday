@@ -151,7 +151,7 @@ destination's action.
 | codex32 share | Add a key's codex32 form with the string in. **Add this share** |
 | SLIP-39 share | Add a key's SLIP-39 form with the share in. **Add this share** |
 | Seed XOR part | the seed sheet, which offers **It is a Seed XOR part** (§6) |
-| Words that fail their checksum | an LND aezeed (its own checksum holds): Lightning, the aezeed typed. **Use in Lightning**. An Electrum seed: named (`docs/INTEROP.md` §5, Electrum seed words). Anything else: named |
+| Words that fail their checksum | an LND aezeed (its own checksum holds): Lightning, the aezeed typed. **Use in Lightning**. An Electrum seed: named, and taken only typed on its form (`docs/KEY-FORMS.md` §8.1). Anything else: named |
 | WIF private key | the Sweep sheet (`docs/INTEROP.md` §5, Sweeping a private key, F171). **Sweep a private key** |
 | Extended private key (xprv, tprv) | Add a key's xprv form with the key in, which loads it when it is a master key (depth 0) and refuses any other by name as the typed form does (its depth, parent fingerprint and child number; no guessed origin). Home's Scan takes it there at once; with a stick in it says to remove the stick, as for a seed, and on the Seed check the card has no way to load it; the other scanners show the read card, whose way is **Add this key**. A scanned code of hex digits is kept as text on every scanner (Home's, Files', the read card's **Keep in Files**) and never read as a key, since it may as well be a txid or a file hash; a hex seed is taken only typed or from a file in Add a key |
 | `ur:crypto-seed`, private `hdkey`, Nostr secret key, silent payments spend key | named |
