@@ -25,6 +25,12 @@ pub trait AtLock {
     /// Only reads and keeps no copy of a name past the call; apart from `at_lock`, which it
     /// leaves as it is. Holds no file by default.
     fn held_files(&self, _into: &mut HeldFiles) {}
+    /// What a lock that changes the mode would lose that a plain lock carries (a backup under
+    /// way, whose entries cross no mode change): a move refuses for it (03 §7.4). The Lock sheet
+    /// of a plain lock does not name it. None by default.
+    fn lost_by_move(&self) -> Losses {
+        Losses::NONE
+    }
 }
 
 /// What a state holds that a lock would lose.
@@ -536,6 +542,10 @@ impl<T: AtLock> AtLock for Option<T> {
             v.held_files(into);
         }
     }
+
+    fn lost_by_move(&self) -> Losses {
+        self.as_ref().map_or(Losses::NONE, AtLock::lost_by_move)
+    }
 }
 
 /// What the items hold together; a lock wipes each and empties the list (its room stays).
@@ -556,6 +566,11 @@ impl<T: AtLock> AtLock for Vec<T> {
     fn held_files(&self, into: &mut HeldFiles) {
         self.iter().for_each(|v| v.held_files(into));
     }
+
+    fn lost_by_move(&self) -> Losses {
+        self.iter()
+            .fold(Losses::NONE, |l, v| l.merge(v.lost_by_move()))
+    }
 }
 
 /// What the items hold together; a lock wipes each.
@@ -574,6 +589,11 @@ impl<T: AtLock, const N: usize> AtLock for [T; N] {
 
     fn held_files(&self, into: &mut HeldFiles) {
         self.iter().for_each(|v| v.held_files(into));
+    }
+
+    fn lost_by_move(&self) -> Losses {
+        self.iter()
+            .fold(Losses::NONE, |l, v| l.merge(v.lost_by_move()))
     }
 }
 
@@ -595,6 +615,10 @@ macro_rules! at_lock_tuples {
 
                 fn held_files(&self, into: &mut HeldFiles) {
                     $(self.$i.held_files(into);)+
+                }
+
+                fn lost_by_move(&self) -> Losses {
+                    Losses::NONE$(.merge(self.$i.lost_by_move()))+
                 }
             }
         )*

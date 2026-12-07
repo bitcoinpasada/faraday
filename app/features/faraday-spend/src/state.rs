@@ -22,6 +22,10 @@ pub struct Spend {
     /// The last ticket given to a file the Outbox is asked for (several wait at once).
     #[lock(public)]
     pub(crate) ticket: u32,
+    /// The session answered `Moves` to a PSBT offered: what the next build opens again (05 §7.4,
+    /// A36). Put at the lock that follows, never at a plain lock.
+    #[lock(public)]
+    pub(crate) moved: Option<crate::kept::Offered>,
 }
 
 /// A signing out: the ticket and the PSBT it was asked for.
@@ -51,6 +55,7 @@ impl Spend {
             outs: Vec::new(),
             signing: Waiting::default(),
             ticket: 0,
+            moved: None,
         }
     }
 

@@ -83,6 +83,7 @@ impl Kept {
                 clean: true,
                 holds: Holds::NONE,
                 held_files: HeldFiles::none(),
+                lost_by_move: faraday_kernel::Losses::NONE,
                 system: SystemFacts {
                     computer: None,
                     disks: Vec::new(),
@@ -298,6 +299,17 @@ impl<R: Root> Runtime<R> {
         tops.vaults.iter().for_each(|t| t.held_files(held));
         tops.app.iter().for_each(|t| t.held_files(held));
         tops.outside.iter().for_each(|t| t.held_files(held));
+        // What a move would lose that a plain lock carries, collected afresh beside `holds`.
+        self.facts.facts.lost_by_move = [
+            tops.settings.as_ref().map(AtLock::lost_by_move),
+            tops.session.as_ref().map(AtLock::lost_by_move),
+            tops.vaults.as_ref().map(AtLock::lost_by_move),
+            tops.app.as_ref().map(AtLock::lost_by_move),
+            tops.outside.as_ref().map(AtLock::lost_by_move),
+        ]
+        .into_iter()
+        .flatten()
+        .fold(faraday_kernel::Losses::NONE, |a, l| a.merge(l));
         let busy = holds.iter().flatten().any(|h| h.kept || h.typed);
         if busy {
             self.facts.tainted = true;

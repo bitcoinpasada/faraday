@@ -2108,6 +2108,7 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
         clean: true,
         holds: now.facts.holds,
         held_files: faraday_kernel::shared::HeldFiles::none(),
+        lost_by_move: faraday_kernel::Losses::NONE,
         system: SystemFacts {
             computer: None,
             disks: Vec::new(),

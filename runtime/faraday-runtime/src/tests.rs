@@ -221,6 +221,13 @@ impl<P: Place> AtLock for ProbeState<P> {
             into.add(P::NAME);
         }
     }
+
+    fn lost_by_move(&self) -> faraday_kernel::Losses {
+        faraday_kernel::Losses::when(
+            self.typed,
+            faraday_kernel::Loss::new(P::NAME, |s| s.flow_loss_backup_key),
+        )
+    }
 }
 
 impl<P> Borrow<shared::Settings> for ProbeState<P> {
@@ -907,6 +914,28 @@ fn the_files_held_are_collected_from_every_top_state_and_fall_when_let_go() {
     assert!(!runtime.facts.facts.held_files.holds("vaults"));
     let _ = send(&mut runtime, Addr::App(Msg::Typed(false)));
     assert!(!runtime.facts.facts.held_files.holds("app"));
+}
+
+/// Invariant: What the top states name that a move would lose and a plain lock carries is told to the features as it is now: a loss rises when a state names it and falls when it is let go.
+/// Regression: The runtime never read `lost_by_move`, so an empty session moved to another network and dropped a backup under way with no sheet.
+/// Owner: runtime
+#[test]
+fn what_a_move_would_lose_is_collected_from_every_top_state() {
+    let mut runtime = started(Device::new());
+    let named = |runtime: &Runtime<Device>, name: &str| {
+        runtime
+            .facts
+            .facts
+            .lost_by_move
+            .iter()
+            .any(|l| l.name() == name)
+    };
+    assert!(!named(&runtime, "app"));
+    let _ = send(&mut runtime, Addr::App(Msg::Typed(true)));
+    assert!(named(&runtime, "app"));
+    assert!(!named(&runtime, "vaults"));
+    let _ = send(&mut runtime, Addr::App(Msg::Typed(false)));
+    assert!(!named(&runtime, "app"));
 }
 
 /// Invariant: A second `Start` in a process is dropped and builds nothing.

@@ -18,7 +18,7 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::effects::{JobKind, Note};
-use crate::lock::Holds;
+use crate::lock::{Holds, Losses};
 use crate::message::Public;
 use crate::shared::{HeldFiles, Settings, session, vaults};
 
@@ -95,6 +95,10 @@ pub struct Facts {
     /// The files every top state holds for something under way (a file in a backup), collected
     /// with `holds` after each event; read-only, and not latched (03 §2.3).
     pub held_files: HeldFiles,
+    /// What every top state names that a lock changing the mode would lose and a plain lock
+    /// carries (`AtLock::lost_by_move`), collected with `holds`; not latched. A move refuses for
+    /// any of it but the asker's own (03 §7.4).
+    pub lost_by_move: Losses,
     /// The Starter's system facts, latest of each.
     pub system: SystemFacts,
 }

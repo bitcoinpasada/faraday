@@ -42,42 +42,8 @@ fn not_signed(
 /// 84, 86 or 48 key path. A PSBT that says neither is taken on the session's network
 /// (`main`'s `psbt_network`).
 fn psbt_network(psbt: &Psbt, current: Network) -> Option<Network> {
-    let inner = psbt.inner();
-    if let Some(x) = inner.xpub.keys().next() {
-        return Some(faraday_intake::wallet::network_of_kind(x.network, current));
-    }
-    let paths = inner
-        .inputs
-        .iter()
-        .flat_map(|i| {
-            i.bip32_derivation
-                .values()
-                .map(|(_, p)| p)
-                .chain(i.tap_key_origins.values().map(|(_, (_, p))| p))
-        })
-        .chain(inner.outputs.iter().flat_map(|o| {
-            o.bip32_derivation
-                .values()
-                .map(|(_, p)| p)
-                .chain(o.tap_key_origins.values().map(|(_, (_, p))| p))
-        }));
-    for path in paths {
-        let v: Vec<ChildNumber> = path.into_iter().copied().collect();
-        if let [
-            ChildNumber::Hardened {
-                index: 44 | 49 | 84 | 86 | 48,
-            },
-            ChildNumber::Hardened { index: c },
-            ..,
-        ] = v[..]
-        {
-            return Some(match c {
-                0 => Network::Mainnet,
-                _ => faraday_intake::wallet::network_of_kind(NetworkKind::Test, current),
-            });
-        }
-    }
-    None
+    psbt.network_kind()
+        .map(|kind| faraday_intake::wallet::network_of_kind(kind, current))
 }
 
 /// Costs a key derivation per key, and one more per path a wallet names under a held fingerprint

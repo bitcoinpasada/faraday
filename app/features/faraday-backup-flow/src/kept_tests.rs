@@ -767,3 +767,45 @@ fn a_made_flow_names_the_files_it_keeps_for_its_writes_until_it_is_done() {
         assert!(!none.holds("vault.fvault") && !none.holds("a.asc"));
     }
 }
+
+/// Invariant: A backup whose key is made and not all written (the flow shown or one beside it), or a hold carried for one, is named as what a lock that changes the mode would lose, and not as what a plain lock loses; a flow with nothing made names nothing.
+/// Regression: A move to another network (a lock that changes the mode, which carries no backup) drops a GPG, Secure Boot or wallet backup under way with no sheet, or a plain Lock that carries the backup asks first as if it lost it.
+/// Owner: app
+#[test]
+fn a_backup_under_way_is_what_a_move_would_lose() {
+    use faraday_kernel::Feature;
+    let v = TestView::device();
+    let cx = v.ctx();
+    let named = |mut carried: Carried| {
+        let (state, _) = <BackupFlow as Feature>::start(&mut carried, &cx);
+        assert!(AtLock::holds(&state).asks_first.is_empty());
+        AtLock::lost_by_move(&state)
+            .iter()
+            .any(|l| l.name() == "backup.key")
+    };
+    let kept = |mut f: BackupFlow| {
+        let mut carried = Carried::empty();
+        StepFlow::carry(&mut f, &mut carried);
+        carried
+    };
+    let mut beside = key();
+    beside.beside = vec![wallet_made()];
+    let mut unmade = made();
+    unmade.made = false;
+    let hold_only = Carried::from_carry(
+        Carry {
+            inbox: Vec::new(),
+            outbox: Vec::new(),
+            kept: vec![(
+                t("backup_flow.holds"),
+                Bytes::new(b"gpg\taa\tone\t\t\n".to_vec()),
+            )],
+        },
+        false,
+    );
+    assert!(named(kept(made())));
+    assert!(named(kept(beside)));
+    assert!(named(hold_only));
+    assert!(!named(kept(key())));
+    assert!(!named(kept(unmade)));
+}
