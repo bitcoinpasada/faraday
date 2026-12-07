@@ -555,9 +555,7 @@ impl StepFlow for MakeWallet {
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
         match n {
             // A stick arriving empties the passphrase pair (`main`'s `pass_field::stick_arrived`).
-            Notice::Facts(FactsChanged::Sticks)
-                if cx.view.facts.sticks.attached || !cx.view.facts.sticks.listed.is_empty() =>
-            {
+            Notice::Facts(FactsChanged::Sticks) if cx.view.facts.stick_in() => {
                 if let Some(card) = self.card.as_mut() {
                     let _ = faraday_pass_field::update(
                         card.making.pass_mut(),

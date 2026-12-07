@@ -280,14 +280,14 @@ impl Present for AddKey {
             let which = faraday_pass_field::Which::First;
             let typing = view.facts.may_load_keys();
             blocks.push(Block::Pass(pass_model(
-                state.pass.read(which, typing, view.mode.practice),
+                state.pass.read(which, typing, view),
                 Press::Pass,
             )));
             if state.pair() {
                 blocks.push(Block::Pass(pass_model(
                     state
                         .pass
-                        .read(faraday_pass_field::Which::Again, typing, view.mode.practice),
+                        .read(faraday_pass_field::Which::Again, typing, view),
                     Press::Pass,
                 )));
             }

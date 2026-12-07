@@ -82,6 +82,9 @@ pub enum SearchPress {
     /// A second press on the field soon after one that placed its caret: all the words are
     /// selected, or, where all were, the caret goes between this many and the rest.
     All(usize),
+    /// A drag that began in the field reached this many characters: the selection runs from where
+    /// the drag began.
+    Drag(usize),
     /// A result: the tool, to open.
     Tool(Tool),
     /// A result: a Settings card, by its place in Settings' list, to open Settings.

@@ -1,5 +1,5 @@
 use faraday_crypto::Zeroizing;
-use faraday_kernel::{AtLock, FileId, Holds, Public, SelfTest};
+use faraday_kernel::{AtLock, FileId, Holds, Public};
 use faraday_keys::UnlockParts;
 use faraday_pass_field::{Kind, State as PassField};
 use faraday_text::Text;
@@ -258,7 +258,5 @@ impl State {
 /// Loading a key is allowed now: only once the self-test has passed, and never with a stick in
 /// the way (`may_load_keys`, `main`'s `inputs.rs:1095`).
 pub(crate) fn may_load(view: &faraday_kernel::View<'_>) -> bool {
-    let sticks = &view.facts.sticks;
-    matches!(view.facts.selftest, SelfTest::Passed)
-        && !(sticks.attached || !sticks.listed.is_empty())
+    view.facts.may_load_keys()
 }

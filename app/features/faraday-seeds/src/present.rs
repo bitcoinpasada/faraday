@@ -111,12 +111,12 @@ fn read<'s>(
     if s.adding() {
         blocks.push(Block::Heading(Shown::plain(EN.seed_read_passphrase_label)));
         blocks.push(Block::Pass(pass_model(
-            s.pass().read(Which::First, typing, view.mode.practice),
+            s.pass().read(Which::First, typing, view),
             Press::Pass,
         )));
         blocks.push(Block::Heading(Shown::plain(EN.seed_read_passphrase)));
         blocks.push(Block::Pass(pass_model(
-            s.pass().read(Which::Again, typing, view.mode.practice),
+            s.pass().read(Which::Again, typing, view),
             Press::Pass,
         )));
         if let Some(fp) = s.with() {

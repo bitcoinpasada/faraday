@@ -1,5 +1,5 @@
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Notice, Onward, Public,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Losses, Notice, Onward, Public,
     StepFlow, Steps, View, Width,
 };
 
@@ -89,6 +89,13 @@ impl StepFlow for BackupFlow {
     fn held_in(&self, into: &mut faraday_kernel::shared::HeldFiles) {
         self.held_files_of(into);
         self.beside.iter().for_each(|f| f.held_files_of(into));
+    }
+
+    /// A key made and not all written, here or beside, or a hold carried for one: a plain lock
+    /// carries it, a lock that changes the mode does not (`HOLDS`, `KEPT`), so a move refuses.
+    fn lost_by_move_in(&self) -> Losses {
+        let waits = self.waiting() || self.beside.iter().any(BackupFlow::waiting);
+        Losses::when(waits || !self.holds.is_empty(), KEY_NOT_WRITTEN)
     }
 
     fn steps(&self) -> Steps<Step> {

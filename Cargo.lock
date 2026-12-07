@@ -1261,8 +1261,10 @@ dependencies = [
  "faraday-scan",
  "faraday-secrets",
  "faraday-signing-area",
+ "faraday-spend",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
  "faraday-text-field",
  "faraday-tools-area",
@@ -2445,6 +2447,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",

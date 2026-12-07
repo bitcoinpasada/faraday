@@ -221,6 +221,13 @@ impl<P: Place> AtLock for ProbeState<P> {
             into.add(P::NAME);
         }
     }
+
+    fn lost_by_move(&self) -> faraday_kernel::Losses {
+        faraday_kernel::Losses::when(
+            self.typed,
+            faraday_kernel::Loss::new(P::NAME, |s| s.flow_loss_backup_key),
+        )
+    }
 }
 
 impl<P> Borrow<shared::Settings> for ProbeState<P> {
@@ -907,6 +914,28 @@ fn the_files_held_are_collected_from_every_top_state_and_fall_when_let_go() {
     assert!(!runtime.facts.facts.held_files.holds("vaults"));
     let _ = send(&mut runtime, Addr::App(Msg::Typed(false)));
     assert!(!runtime.facts.facts.held_files.holds("app"));
+}
+
+/// Invariant: What the top states name that a move would lose and a plain lock carries is told to the features as it is now: a loss rises when a state names it and falls when it is let go.
+/// Regression: The runtime never read `lost_by_move`, so an empty session moved to another network and dropped a backup under way with no sheet.
+/// Owner: runtime
+#[test]
+fn what_a_move_would_lose_is_collected_from_every_top_state() {
+    let mut runtime = started(Device::new());
+    let named = |runtime: &Runtime<Device>, name: &str| {
+        runtime
+            .facts
+            .facts
+            .lost_by_move
+            .iter()
+            .any(|l| l.name() == name)
+    };
+    assert!(!named(&runtime, "app"));
+    let _ = send(&mut runtime, Addr::App(Msg::Typed(true)));
+    assert!(named(&runtime, "app"));
+    assert!(!named(&runtime, "vaults"));
+    let _ = send(&mut runtime, Addr::App(Msg::Typed(false)));
+    assert!(!named(&runtime, "app"));
 }
 
 /// Invariant: A second `Start` in a process is dropped and builds nothing.
@@ -3605,4 +3634,35 @@ fn a_refused_press_goes_when_its_layer_shows_something_else() {
     at(&mut runtime, 13_000);
     assert_eq!(refused(&runtime), None, "the sheet closed");
     take_log();
+}
+
+/// Invariant: A drag that goes down on a field whose owner keeps the caret places the caret where it began and then hands the field the places it is dragged to, as a drag; a drag on a field that keeps none sends nothing and pans.
+/// Regression: A drag on a field pans the page and selects nothing, or one on a plain field is handed to it as a selection.
+/// Owner: runtime
+#[test]
+fn a_drag_on_a_field_that_keeps_its_caret_selects() {
+    use port::event::TouchPhase;
+    let (from, to) = (
+        port::values::Point { x: 40, y: 38 },
+        port::values::Point { x: 90, y: 38 },
+    );
+    let mut runtime = drawing(draw_noted_field);
+    at(&mut runtime, 1_000);
+    let _ = PLACED.take();
+    let _ = presses();
+    touch(&mut runtime, from, TouchPhase::Down);
+    touch(&mut runtime, to, TouchPhase::Move);
+    assert!(PLACED.take().is_some_and(|p| p.drag), "a drag place");
+    touch(&mut runtime, to, TouchPhase::Up);
+    at(&mut runtime, 1_050);
+    assert!(presses() >= 3, "the field's press, the place, the drag");
+
+    let mut runtime = drawing(draw_plain_field);
+    at(&mut runtime, 1_000);
+    let _ = presses();
+    touch(&mut runtime, from, TouchPhase::Down);
+    touch(&mut runtime, to, TouchPhase::Move);
+    touch(&mut runtime, to, TouchPhase::Up);
+    at(&mut runtime, 1_050);
+    assert_eq!(presses(), 0);
 }

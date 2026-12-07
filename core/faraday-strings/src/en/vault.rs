@@ -151,6 +151,8 @@ macro_rules! words_vault {
     vault_hide_passphrases: "Hide passphrase",
     /// Text in `create_body`.
     vault_show_passphrases: "Show passphrase",
+    /// A passphrase field's line in place of its content while a stick is attached.
+    vault_pass_stick_in: "Takes no typing while a stick is attached",
     /// Button in `create_body`.
     vault_generate_dice: "Generate with dice",
     /// Line in `create_body`.

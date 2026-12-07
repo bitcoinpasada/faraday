@@ -106,7 +106,7 @@ impl Feature for Seeds {
             // A stick arriving: the passphrase pair takes no typing, and what was typed into it
             // and the key it made are dropped.
             Notice::Facts(FactsChanged::Sticks) => {
-                if stick_in_the_way(&cx.view)
+                if cx.view.facts.stick_in()
                     && let Some(s) = state.read_mut().sheet.as_mut()
                 {
                     let _ = pass::update(&mut s.pass, pass::Msg::Clear, cx);
@@ -134,7 +134,7 @@ impl Feature for Seeds {
         match msg {
             Msg::Press(Press::SweepOpen) if view.mode.practice => Some(Refusal::Practice),
             // A press on a passphrase field with a stick in the way is refused.
-            Msg::Press(Press::Pass(pass::Press::Box(_))) if stick_in_the_way(view) => {
+            Msg::Press(Press::Pass(pass::Press::Box(_))) if view.facts.stick_in() => {
                 Some(Refusal::Stick(card))
             }
             // The Krux code waits for the stick to be out.
@@ -147,12 +147,6 @@ impl Feature for Seeds {
             _ => None,
         }
     }
-}
-
-/// A stick is in the way of keys: one is listed, or the kernel shows storage attached.
-fn stick_in_the_way(view: &View<'_>) -> bool {
-    let sticks = &view.facts.sticks;
-    sticks.attached || !sticks.listed.is_empty()
 }
 
 fn network_of(view: &View<'_>) -> Network {
@@ -1089,7 +1083,7 @@ fn read_key(sheet: &mut SweepSheet, text: &str, cx: &Ctx<'_>) -> Result<(), Swee
     let card = view.facts.medium == Medium::SdCard;
     sheet
         .keys
-        .set_stick_attached(stick_in_the_way(view).then_some(""));
+        .set_stick_attached(view.facts.stick_in().then_some(""));
     sheet.keys.sweep_read(cx.compute, text).map_err(|r| {
         use faraday_keys::sweep::Refusal as R;
         match r {

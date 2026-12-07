@@ -256,7 +256,7 @@ fn lock_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
     if !matches!(view.facts.selftest, faraday_kernel::SelfTest::Passed) {
         return Some(Refusal::SelfTest);
     }
-    if view.facts.sticks.attached || !view.facts.sticks.listed.is_empty() {
+    if view.facts.stick_in() {
         return Some(Refusal::Stick);
     }
     None

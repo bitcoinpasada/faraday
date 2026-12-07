@@ -14,7 +14,7 @@ use faraday_text::secret::SecretText;
 
 use crate::pairs::active_pairs;
 use crate::result::Faulted;
-use crate::state::{Done, stick};
+use crate::state::Done;
 use crate::{CoreImport, Out, Own, Press};
 
 /// The job that reads the file.
@@ -171,7 +171,7 @@ impl CoreImport {
         if self.running() {
             return Some(Refusal::Busy);
         }
-        if (self.chosen.is_some() || self.pass.holds_any()) && stick(view) {
+        if (self.chosen.is_some() || self.pass.holds_any()) && view.facts.stick_in() {
             return Some(Refusal::Stick(
                 view.facts.medium == faraday_port::values::Medium::SdCard,
             ));
@@ -214,7 +214,7 @@ impl CoreImport {
             return FlowFx::<CoreImport>::none();
         };
         // A stick that came while the bytes were on their way: nothing is read, the field is empty.
-        if stick(&cx.view) {
+        if cx.view.facts.stick_in() {
             return FlowFx::<CoreImport>::none();
         }
         let passphrase = (!self.pass.is_empty()).then(|| self.pass.take());
@@ -473,7 +473,7 @@ impl StepFlow for CoreImport {
         match n {
             // A stick arriving: the passphrase field loses what was typed.
             Notice::Facts(faraday_kernel::FactsChanged::Sticks) => {
-                if stick(&cx.view) {
+                if cx.view.facts.stick_in() {
                     let _ = pass::update(&mut self.pass, pass::Msg::Clear, cx);
                 }
             }

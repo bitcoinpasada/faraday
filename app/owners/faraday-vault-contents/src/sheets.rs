@@ -545,7 +545,7 @@ fn pass_seeds<'s>(
             prompt.pass.read(
                 faraday_pass_field::Which::First,
                 crate::loading::takes_typing(view),
-                view.mode.practice,
+                view,
             ),
             Press::Pass,
         )));

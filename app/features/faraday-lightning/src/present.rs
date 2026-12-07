@@ -623,7 +623,7 @@ impl LightningFlow {
         let typing = view.facts.may_load_keys();
         let mut pass = pass_model_keyed(
             self.pass()
-                .read(faraday_pass_field::Which::First, typing, view.mode.practice),
+                .read(faraday_pass_field::Which::First, typing, view),
             |p| FlowPress::Own(LightningPress::Pass(p)),
             faraday_organisms::KeyFn::new(|t| FlowPress::Own(LightningPress::PassKey(t))),
         );
@@ -722,6 +722,6 @@ impl ShowFlow for LightningFlow {
 /// The press that puts the words field's caret where a press on it landed.
 fn words_placed(p: faraday_organisms::Place) -> FlowPress<LightningStep, LightningPress> {
     FlowPress::Own(LightningPress::Words(faraday_text_field::Press::placed(
-        p.to, p.double,
+        p.to, p.double, p.drag,
     )))
 }

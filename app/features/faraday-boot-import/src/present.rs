@@ -394,7 +394,7 @@ impl Present for BootImport {
             });
             if view.facts.may_load_keys() {
                 blocks.push(Block::Pass(pass_model(
-                    state.pass.read(Which::First, true, view.mode.practice),
+                    state.pass.read(Which::First, true, view),
                     Press::Pass,
                 )));
             } else {

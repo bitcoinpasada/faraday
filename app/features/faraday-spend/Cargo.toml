@@ -13,6 +13,7 @@ faraday-strings = { path = "../../../core/faraday-strings" }
 faraday-organisms = { path = "../../../kit/faraday-organisms" }
 faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-bip = { path = "../../../core/faraday-bip" }
+faraday-intake = { path = "../../../core/faraday-intake" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
 

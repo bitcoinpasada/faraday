@@ -117,10 +117,6 @@ pub(crate) fn reveal() -> Gate {
     Gate::app(1)
 }
 
-fn stick_in_the_way(view: &View<'_>) -> bool {
-    view.facts.sticks.attached || !view.facts.sticks.listed.is_empty()
-}
-
 fn makes_secrets(view: &View<'_>) -> bool {
     !view.mode.practice
 }
@@ -1119,7 +1115,7 @@ impl StepFlow for Convert {
             Notice::Left | Notice::Hide | Notice::LockStopped => {}
             Notice::Facts(FactsChanged::Sticks) => {
                 // A stick attached: the copy typed goes.
-                if stick_in_the_way(&cx.view) {
+                if cx.view.facts.stick_in() {
                     self.check = None;
                     self.found = None;
                     self.found_part = None;
@@ -1210,7 +1206,7 @@ impl StepFlow for Convert {
                     key,
                     Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab
                 );
-                (typing && self.check.is_some() && stick_in_the_way(view)).then_some(Refusal::Stick)
+                (typing && self.check.is_some() && view.facts.stick_in()).then_some(Refusal::Stick)
             }
             Own::Press(Press::Show) => self.held.is_none().then_some(Refusal::NotOffered),
             Own::Press(_) if waiting => Some(Refusal::Waiting),
@@ -1222,7 +1218,7 @@ impl StepFlow for Convert {
                     .is_none()
                     .then_some(Refusal::NoKey),
                 Press::VaultKey(fp) => {
-                    if stick_in_the_way(view) {
+                    if view.facts.stick_in() {
                         Some(Refusal::Stick)
                     } else {
                         self.vault_keys
@@ -1289,7 +1285,7 @@ impl StepFlow for Convert {
                     let by_scan = self.target.is_some_and(Target::is_code);
                     if !self.checkable || by_scan {
                         Some(Refusal::NotOffered)
-                    } else if self.check.is_none() && stick_in_the_way(view) {
+                    } else if self.check.is_none() && view.facts.stick_in() {
                         Some(Refusal::Stick)
                     } else {
                         None
@@ -1297,7 +1293,7 @@ impl StepFlow for Convert {
                 }
                 Press::Compare | Press::CheckClear => match &self.check {
                     None => Some(Refusal::NotOffered),
-                    Some(c) if !c.text.is_empty() && stick_in_the_way(view) => Some(Refusal::Stick),
+                    Some(c) if !c.text.is_empty() && view.facts.stick_in() => Some(Refusal::Stick),
                     Some(_) => None,
                 },
             },

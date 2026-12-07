@@ -235,7 +235,7 @@ fn sheet<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> SheetModel<
         value: Shown::plain(PASSPHRASE),
         mono: true,
     }];
-    let stick_in = !view.facts.sticks.listed.is_empty() || view.facts.sticks.attached;
+    let stick_in = view.facts.stick_in();
     if matches!(view.facts.selftest, SelfTest::Passed) && stick_in {
         let card = matches!(view.facts.medium, Medium::SdCard);
         body.push(Block::Caution(CautionModel {

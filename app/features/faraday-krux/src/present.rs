@@ -55,7 +55,7 @@ fn lost<'s>(text: &'static str) -> Block<'s, Pressed> {
 
 fn pass<'s>(flow: &'s Krux, slot: Slot, which: Which, view: &View<'_>) -> Block<'s, Pressed> {
     let typing = view.facts.may_load_keys();
-    let read = flow.pass(slot).read(which, typing, view.mode.practice);
+    let read = flow.pass(slot).read(which, typing, view);
     use faraday_organisms::KeyFn;
     Block::Pass(match slot {
         Slot::Read => pass_model_keyed(

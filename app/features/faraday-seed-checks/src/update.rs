@@ -48,13 +48,9 @@ impl Flow {
 /// What the key store is told when a stick is in the way: the medium's noun in its line, as
 /// `main` told it (the Stick refusal's own line picks the same noun).
 fn stick_noun(view: &View<'_>) -> Option<&'static str> {
-    stick_in_the_way(view).then(|| crate::account::stick_noun(view.facts.medium == Medium::SdCard))
-}
-
-/// A stick is in the way of keys: one is listed, or the kernel shows storage attached.
-fn stick_in_the_way(view: &View<'_>) -> bool {
-    let sticks = &view.facts.sticks;
-    sticks.attached || !sticks.listed.is_empty()
+    view.facts
+        .stick_in()
+        .then(|| crate::account::stick_noun(view.facts.medium == Medium::SdCard))
 }
 
 impl StepFlow for Flow {
@@ -182,7 +178,7 @@ impl StepFlow for Flow {
             // A stick arriving: the words typed and the passphrase go, and a card that waited for
             // them goes back to the Seed card.
             Notice::Facts(FactsChanged::Sticks) => {
-                if stick_in_the_way(&cx.view) && self.begun {
+                if cx.view.facts.stick_in() && self.begun {
                     self.words.clear();
                     self.typed = false;
                     self.adding = false;
@@ -215,7 +211,7 @@ impl StepFlow for Flow {
 
     fn refuses(&self, msg: &Own, view: &View<'_>) -> Option<Refusal> {
         let card = view.facts.medium == Medium::SdCard;
-        let stick = stick_in_the_way(view);
+        let stick = view.facts.stick_in();
         match msg {
             // Open from a Files file.
             Own::OpenFile { .. } if stick => Some(Refusal::Stick(card)),

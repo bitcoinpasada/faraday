@@ -3,7 +3,7 @@
 use crate::cx::{Ctx, View};
 use crate::effects::{Effects, JobKind};
 use crate::feature::{Feature, Notice};
-use crate::lock::{AtLock, Carried, Holds, Loss};
+use crate::lock::{AtLock, Carried, Holds, Loss, Losses};
 use crate::message::{Message, Public};
 use crate::shared::HeldFiles;
 use crate::words::{Drawn, Line, Refused, Worded};
@@ -91,6 +91,11 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// (`AtLock::held_files`, which `Flow` calls through this).
     fn held_in(&self, into: &mut HeldFiles) {
         AtLock::held_files(self, into);
+    }
+    /// What a lock that changes the mode would lose that a plain lock carries, beside what its
+    /// fields name (`AtLock::lost_by_move`, which `Flow` calls through this).
+    fn lost_by_move_in(&self) -> Losses {
+        AtLock::lost_by_move(self)
     }
 }
 
@@ -290,6 +295,10 @@ impl<F: StepFlow> AtLock for Flow<F> {
 
     fn held_files(&self, into: &mut HeldFiles) {
         self.inner.held_in(into);
+    }
+
+    fn lost_by_move(&self) -> Losses {
+        self.inner.lost_by_move_in()
     }
 }
 

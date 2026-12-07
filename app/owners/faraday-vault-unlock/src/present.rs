@@ -58,7 +58,7 @@ impl Present for VaultUnlock {
         }
         let typing = crate::state::may_load(view) && !state.busy();
         blocks.push(Block::Pass(pass_model(
-            state.pass.read(Which::First, typing, view.mode.practice),
+            state.pass.read(Which::First, typing, view),
             Press::Pass,
         )));
         // The files a key file can be chosen from: those that are not vaults, one chosen.

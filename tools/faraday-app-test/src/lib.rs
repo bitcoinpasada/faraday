@@ -713,6 +713,14 @@ impl TestView {
         self
     }
 
+    /// What the top states name that a move would lose and a plain lock carries, as the runtime
+    /// merges it into `Facts::lost_by_move`.
+    #[must_use]
+    pub fn with_lost_by_move(mut self, losses: faraday_kernel::Losses) -> Self {
+        self.facts.lost_by_move = losses;
+        self
+    }
+
     /// Files the top states hold for something under way (a file in a backup), as the runtime
     /// collects them into `Facts::held_files`.
     #[must_use]
@@ -798,6 +806,13 @@ impl TestView {
     #[must_use]
     pub fn with_sticks(mut self, sticks: Vec<port::storage::StickInfo>) -> Self {
         self.facts.sticks.attached = !sticks.is_empty();
+        self.facts.sticks.listed = sticks;
+        self
+    }
+
+    /// The disk process lists sticks the kernel no longer shows attached.
+    #[must_use]
+    pub fn with_sticks_listed(mut self, sticks: Vec<port::storage::StickInfo>) -> Self {
         self.facts.sticks.listed = sticks;
         self
     }

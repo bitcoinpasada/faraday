@@ -44,7 +44,7 @@ pub fn lock_refusal(state: &State, view: &View<'_>) -> Option<LockRefusal> {
     if !matches!(view.facts.selftest, SelfTest::Passed) {
         return Some(LockRefusal::SelfTest);
     }
-    if view.facts.sticks.attached || !view.facts.sticks.listed.is_empty() {
+    if view.facts.stick_in() {
         return Some(LockRefusal::Stick);
     }
     if state.asks_passphrase() {

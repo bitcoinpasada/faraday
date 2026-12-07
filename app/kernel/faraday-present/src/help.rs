@@ -138,8 +138,8 @@ pub fn foot<'s>(running: &[Running], show: &Show<'s>) -> Option<BusyModel<'s>> {
 }
 
 /// The passphrase part's read view mapped to the kit's model; the text only while the eye is
-/// open, through `Shown::secret`. A field that takes no typing (a stick in the way) offers
-/// neither its box nor its eye.
+/// open, through `Shown::secret`. A field that takes no typing offers neither its box nor its
+/// eye, and while a stick is attached it says so in place of its content.
 pub fn pass_model<'s, A: Pressed>(
     v: faraday_pass_field::Read<'s>,
     to: fn(PassPress) -> A,
@@ -177,6 +177,9 @@ pub fn pass_model_keyed<'s, A: Pressed>(
         marked: v.marked(),
         hint: None,
         none: None,
+        off_line: v
+            .stick_in()
+            .then(|| Shown::plain(faraday_strings::EN.vault_pass_stick_in)),
         eye_tip: Shown::plain(tip),
         press: offer(PassPress::Box(v.which())),
         eye: offer(PassPress::Eye),

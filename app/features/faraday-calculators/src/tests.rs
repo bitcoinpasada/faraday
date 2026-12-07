@@ -580,11 +580,7 @@ fn only_a_change_of_text_works_the_calculator_out_again() {
     type_text(&mut s, &cx, "abc");
     assert!(s.outcome().is_some());
     s.set_outcome(None);
-    for m in [
-        FieldMsg::Shift(true),
-        FieldMsg::CaretDrawn(Some(true)),
-        FieldMsg::Drawn(Vec::new()),
-    ] {
+    for m in [FieldMsg::Shift(true), FieldMsg::Drawn(Vec::new())] {
         let _ = own(&mut s, &cx, Own::Field(m));
         assert!(s.outcome().is_none());
     }

@@ -121,7 +121,7 @@ impl Check {
         let mut blocks = vec![Block::Field(FieldModel {
             keys: faraday_organisms::KeyFn::root().placed(|p| {
                 FlowPress::Own(CheckPress::Field(faraday_text_field::Press::placed(
-                    p.to, p.double,
+                    p.to, p.double, p.drag,
                 )))
             }),
             edit: Some(edit),

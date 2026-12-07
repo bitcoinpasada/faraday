@@ -136,11 +136,6 @@ pub enum LightningRefusal {
     ThisKey,
 }
 
-fn stick(view: &View<'_>) -> bool {
-    let sticks = &view.facts.sticks;
-    sticks.attached || !sticks.listed.is_empty()
-}
-
 fn node_gate() -> Gate {
     Gate::app(SHOW_GATE)
 }
@@ -482,7 +477,7 @@ impl StepFlow for LightningFlow {
         match n {
             Notice::Hide => self.shown = Shown::Hidden,
             // A stick arriving: no keys load, and the words, the passphrase and the node go.
-            Notice::Facts(FactsChanged::Sticks) if stick(&cx.view) => {
+            Notice::Facts(FactsChanged::Sticks) if cx.view.facts.stick_in() => {
                 self.forget(cx);
                 self.at = if self.source == Some(NodeSource::CoreLightning) {
                     LightningStep::Words
@@ -510,7 +505,7 @@ impl StepFlow for LightningFlow {
             | LightningOwn::Pass(faraday_pass_field::Msg::Key(
                 Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab,
                 _,
-            )) if stick(view) => Some(LightningRefusal::Stick),
+            )) if view.facts.stick_in() => Some(LightningRefusal::Stick),
             LightningOwn::Pick(NodeSource::Key(id) | NodeSource::KeyCln(id))
                 if view.session.keys().position_of(*id).is_none() =>
             {

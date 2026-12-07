@@ -8,7 +8,7 @@ use faraday_port::storage::{StickId, StickInfo};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::{By, Kind, Last, Msg, Press, Refused, State, Which, differ, ready, update};
+use crate::{By, Kind, Last, Msg, Press, Read, Refused, State, Which, differ, ready, update};
 
 const PHRASE: &str = "correct horse battery staple";
 
@@ -24,6 +24,22 @@ fn key(state: &mut State, key: Key) -> Last {
     let view = TestView::device();
     let _ = seen(update(state, Msg::Key(key, By::Screen), &view.ctx()));
     state.last()
+}
+
+/// The read view in Practice (the demo) or on the device, neither with a stick in.
+trait ReadIn {
+    fn read_in(&self, which: Which, typing: bool, practice: bool) -> Read<'_>;
+}
+
+impl ReadIn for State {
+    fn read_in(&self, which: Which, typing: bool, practice: bool) -> Read<'_> {
+        let view = if practice {
+            TestView::demo()
+        } else {
+            TestView::device()
+        };
+        self.read(which, typing, &view.ctx().view)
+    }
 }
 
 fn with_stick() -> TestView {
@@ -204,7 +220,7 @@ fn a_lock_empties_both_texts_and_hide_only_closes_the_eye() {
     let held = s.holds();
     assert!(!held.kept && !held.typed && !held.session && held.asks_first.is_empty());
     assert!(s.secret().is_empty() && !s.holds_any() && !s.shown() && !s.waits() && !s.on_again());
-    assert!(s.read(Which::Again, true, false).revealed().is_none());
+    assert!(s.read_in(Which::Again, true, false).revealed().is_none());
 }
 
 /// Invariant: A clear when the screen is done, the entry given up or a stick arrives empties both texts and closes the eye; a take moves the passphrase out and leaves the field empty.
@@ -293,26 +309,26 @@ fn a_fill_is_withheld_from_the_log() {
 #[test]
 fn the_chip_is_offered_only_in_practice_and_over_nothing_typed() {
     let pair = State::pair(Kind::Vault);
-    assert!(pair.read(Which::First, true, true).chip());
-    assert!(pair.read(Which::Again, true, true).chip());
-    assert!(!pair.read(Which::First, true, false).chip());
+    assert!(pair.read_in(Which::First, true, true).chip());
+    assert!(pair.read_in(Which::Again, true, true).chip());
+    assert!(!pair.read_in(Which::First, true, false).chip());
     assert!(
         !State::pair(Kind::Kdbx)
-            .read(Which::First, true, true)
+            .read_in(Which::First, true, true)
             .chip()
     );
 
     let mut typed = State::pair(Kind::Vault);
     type_in(&mut typed, "ab", By::Screen);
-    assert!(!typed.read(Which::First, true, true).chip());
-    assert!(!typed.read(Which::Again, true, true).chip());
+    assert!(!typed.read_in(Which::First, true, true).chip());
+    assert!(!typed.read_in(Which::Again, true, true).chip());
     let mut again_typed = State::pair(Kind::Vault);
     let _ = key(&mut again_typed, Key::Tab);
     type_in(&mut again_typed, "ab", By::Screen);
-    assert!(!again_typed.read(Which::First, true, true).chip());
+    assert!(!again_typed.read_in(Which::First, true, true).chip());
     assert!(
         State::new(Kind::Vault)
-            .read(Which::First, true, true)
+            .read_in(Which::First, true, true)
             .chip()
     );
 }
@@ -326,14 +342,14 @@ fn the_read_view_gives_the_text_only_while_the_eye_is_open() {
     let cx = view.ctx();
     let mut s = State::pair(Kind::Vault);
     type_in(&mut s, "é1", By::Screen);
-    let first = s.read(Which::First, true, false);
+    let first = s.read_in(Which::First, true, false);
     assert_eq!(first.count(), 2);
     assert!(first.revealed().is_none() && first.focused());
-    assert!(!s.read(Which::Again, true, false).focused());
+    assert!(!s.read_in(Which::Again, true, false).focused());
     let _ = seen(update(&mut s, Msg::Press(Press::Eye), &cx));
-    assert_eq!(s.read(Which::First, true, false).revealed(), Some("é1"));
-    assert_eq!(s.read(Which::Again, true, false).revealed(), Some(""));
+    assert_eq!(s.read_in(Which::First, true, false).revealed(), Some("é1"));
+    assert_eq!(s.read_in(Which::Again, true, false).revealed(), Some(""));
     let _ = seen(update(&mut s, Msg::Press(Press::Box(Which::Again)), &cx));
-    assert!(s.read(Which::Again, true, false).focused());
-    assert!(!s.read(Which::Again, false, false).focused());
+    assert!(s.read_in(Which::Again, true, false).focused());
+    assert!(!s.read_in(Which::Again, false, false).focused());
 }

@@ -2109,6 +2109,7 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
         clean: true,
         holds: now.facts.holds,
         held_files: faraday_kernel::shared::HeldFiles::none(),
+        lost_by_move: faraday_kernel::Losses::NONE,
         system: SystemFacts {
             computer: None,
             disks: Vec::new(),
@@ -5948,6 +5949,46 @@ fn word_entrys_keys_are_all_on_the_screen_at_larger_and_type() {
         }
         run.rest();
     }
+}
+
+/// Invariant: A drag across the words typed in the one search selects from where it began to where it is, and the next character typed replaces what it went over.
+/// Regression: A drag on a field only panned the page, so nothing was selected and a character typed went in at the caret beside what the person meant to replace (TEXT-CURSOR).
+/// Owner: app
+#[test]
+fn a_drag_across_the_search_words_selects_them() {
+    use faraday_port::event::TouchPhase;
+    let mut run = Run::start_at(1280, 800, 96);
+    run.watch_text();
+    type_words(&mut run, "abcdef");
+    run.rest();
+    let (x, y, w, h) = faraday_app_test::ink_text_rect(run.runtime.seen().ink, "abcdef")
+        .unwrap_or_else(|| panic!("the field draws abcdef: {:?}", run.texts()));
+    // From between a and b to between d and e: one sixth to four sixths along six characters.
+    let point = |sixths: i32| faraday_port::values::Point {
+        x: x + w * sixths / 6,
+        y: y + h / 2,
+    };
+    run.input(Input::Touch {
+        at: point(1),
+        phase: TouchPhase::Down,
+    });
+    for step in 1..=6 {
+        run.input(Input::Touch {
+            at: faraday_port::values::Point {
+                x: point(1).x + (point(4).x - point(1).x) * step / 6,
+                y: point(1).y,
+            },
+            phase: TouchPhase::Move,
+        });
+    }
+    run.input(Input::Touch {
+        at: point(4),
+        phase: TouchPhase::Up,
+    });
+    run.rest();
+    run.input(Input::Key(faraday_port::event::Key::Char('x')));
+    run.rest();
+    assert!(run.texts().iter().any(|t| t == "axef"), "{:?}", run.texts());
 }
 
 /// Invariant: On a wide window the keyboard the bar's button brought up stands over the page's foot, and the field typing goes to, low on the page, is brought above it with the keyboard's clear to spare; a scroll the person makes after is not undone.
