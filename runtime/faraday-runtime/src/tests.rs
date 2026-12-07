@@ -1669,7 +1669,7 @@ fn a_failed_keep_ends_the_process_unless_an_only_copy_is_held() {
     let (id, _carry) = keep_asked(effects).expect("the keep is asked");
     lost.event(Event::Answer(id, Answer::Memory(None)));
     assert_eq!(lost.started, faraday_kernel::Started::Rebuilt);
-    assert!(lost.notes.up().is_some());
+    assert!(lost.notes.up(lost.clock.now_ms).is_some());
     assert!(!take_log().contains(&"app:carried 7".to_string()));
 }
 
@@ -3219,6 +3219,44 @@ impl faraday_kernel::Worded for Named {
     }
 }
 
+/// Invariant: A note stays up for `TOAST_SHOW_MS` and then goes with a frame drawn at its end and through its fade, whether or not another waits; a note waiting comes up as it did.
+/// Regression: The last note stayed up forever because only a waiting note ever replaced it, and the fade's frames were never wanted so it vanished or froze.
+/// Owner: runtime
+#[test]
+fn a_note_goes_when_its_time_is_over_and_a_frame_is_wanted_at_its_end() {
+    use crate::frame::{MOTION_SHORT4, TOAST_SHOW_MS};
+    // `timed` wants a frame exactly when `Notes::tick` says so.
+    fn wants(runtime: &mut Runtime<Device>, now_ms: u64) -> bool {
+        runtime.notes.tick(now_ms)
+    }
+    let mut runtime = started(Device::new());
+    at(&mut runtime, 1_000);
+    send(&mut runtime, Addr::App(Msg::Say));
+    assert!(runtime.notes.up(1_000).is_some());
+    // Early on it stands and wants no frame; in its last stretch it wants each one.
+    assert!(!wants(
+        &mut runtime,
+        1_000 + TOAST_SHOW_MS - MOTION_SHORT4 - 1
+    ));
+    assert!(runtime.notes.up(1_000 + TOAST_SHOW_MS - 1).is_some());
+    assert!(wants(&mut runtime, 1_000 + TOAST_SHOW_MS - 1));
+    let left = runtime
+        .notes
+        .up(1_000 + TOAST_SHOW_MS - 1)
+        .map(|up| up.left_ms);
+    assert_eq!(left, Some(1));
+    // Past its time it is gone, and a frame is wanted to draw it gone.
+    assert!(wants(&mut runtime, 1_000 + TOAST_SHOW_MS));
+    assert!(runtime.notes.up(1_000 + TOAST_SHOW_MS).is_none());
+    // A second note waiting comes up when the first ends.
+    send(&mut runtime, Addr::App(Msg::Say));
+    send(&mut runtime, Addr::App(Msg::Say));
+    let first = runtime.notes.up(runtime.clock.now_ms).map(|up| up.id);
+    assert!(wants(&mut runtime, 1_000 + 2 * TOAST_SHOW_MS));
+    let second = runtime.notes.up(runtime.clock.now_ms).map(|up| up.id);
+    assert!(second.is_some() && second != first);
+}
+
 /// Invariant: Dropping the notes of a key withdraws the notes that name it, the one on show and the ones waiting, and no other: the note on show goes and the next waiting comes up at once, a note that names no key keeps its turn, and a dropped note never comes up later.
 /// Regression: A drop that emptied the whole queue lost notes about other things unseen, or one that left a dropped note waiting showed a key that was gone once the time had passed.
 /// Owner: runtime
@@ -3231,24 +3269,26 @@ fn a_note_about_a_removed_key_is_withdrawn_and_the_others_wait_their_turn() {
     send(&mut runtime, Addr::App(Msg::SayKey(1)));
     send(&mut runtime, Addr::App(Msg::Unsay(1)));
     // The one that names no key is on show now, at once.
-    let up = runtime.notes.up().expect("the next note comes up at once");
+    let up = runtime
+        .notes
+        .up(runtime.clock.now_ms)
+        .expect("the next note comes up at once");
     assert!(up.note.names_key().is_none());
     // Once its time passes nothing else comes up: the second note of key 1 was withdrawn too.
     at(&mut runtime, 5_000);
     at(&mut runtime, 10_000);
     let shown_again = runtime
         .notes
-        .up()
+        .up(runtime.clock.now_ms)
         .is_some_and(|up| up.note.names_key().is_some());
     assert!(!shown_again);
     // A note about another key is not touched, and a note queued after the drop is shown.
     send(&mut runtime, Addr::App(Msg::SayKey(2)));
     send(&mut runtime, Addr::App(Msg::Unsay(1)));
     send(&mut runtime, Addr::App(Msg::SayKey(1)));
-    at(&mut runtime, 20_000);
     let up = runtime
         .notes
-        .up()
+        .up(runtime.clock.now_ms)
         .expect("key 2's note comes up in its turn");
     assert_eq!(up.note.names_key(), Some(Fingerprint([2, 0, 0, 0])));
 }
@@ -3403,10 +3443,13 @@ fn a_refused_press_is_kept_with_its_layer_until_the_next_press_and_never_queued(
     tap(&mut runtime, 1, 1_100);
     REFUSE_FAN.set(false);
     assert_eq!(refused(&runtime), Some(("busy".to_string(), 0)));
-    assert!(runtime.notes.up().is_none(), "a refusal is not a note");
+    assert!(
+        runtime.notes.up(runtime.clock.now_ms).is_none(),
+        "a refusal is not a note"
+    );
     // A note meanwhile goes to the queue; the refusal stays where it is.
     send(&mut runtime, Addr::App(Msg::Say));
-    assert!(runtime.notes.up().is_some());
+    assert!(runtime.notes.up(runtime.clock.now_ms).is_some());
     assert_eq!(refused(&runtime), Some(("busy".to_string(), 0)));
     // The next press, not refused, takes it away.
     tap(&mut runtime, 1, 1_200);

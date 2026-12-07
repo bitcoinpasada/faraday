@@ -36,7 +36,7 @@ pub use model::Model;
 pub use msg::{From, Msg, Out, Own, Press};
 pub use plan::recorded_plan;
 pub use state::{BackUp, State};
-pub use update::{Answer, Refusal, Step};
+pub use update::{Answer, ItemState, Refusal, Step};
 
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]

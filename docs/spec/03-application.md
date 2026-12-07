@@ -625,8 +625,11 @@ composite is the one place the hand-over is written, and its test is one routing
   at its start can keep the set as one more old set (four a seed, and only a set whose parts the
   plan places is kept), and is refused at the press that starts the split past that; a set made
   that arrives anyway past it is dropped with the toast, and the first set of a key joins the plan; the shape carries the stated quorum and ways to spend, the shares of a key
-  loaded without words, and the text-file reading of a held silent payments wallet; a backup
-  under way is held until the lock (`holds().session`), and a lock or the wallet going ends it.
+  loaded without words, and the text-file reading of a held silent payments wallet; once the
+  checklist is made each item is a step of its own (`Step::Item`) and Your choices lists them
+  as rows with their state (Done, After the item it waits on, To do), a waiting one refused
+  before it is pressed (`row_refusal`), and Change the plan stands under the checklist's rows;
+  a backup under way is held until the lock (`holds().session`), and a lock or the wallet going ends it.
 - Built: the codex32 item (`faraday-backup`, `codex32/`): a key with a codex32 set places its
   strings on paper at the start; the item lists the strings placed (checked, skipped or not
   checked) and opens one to type back; a string is checked only at its full length (box for box
@@ -1831,6 +1834,7 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Self>, Self::Refusal>;
     fn back(&mut self) -> Back;                     // Stepped | Leave
     fn open(&mut self, s: Self::Step) -> bool;      // a row of Your choices; false: not reachable
+    fn row_refusal(&self, s: Self::Step) -> Option<Self::Refusal>; // default None: why a row cannot open, before it is pressed
     fn own(&mut self, m: Self::Own, cx: &Ctx<'_>) -> FlowFx<Self>;
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Self>;
     fn refuses(&self, m: &Self::Own, view: &View<'_>) -> Option<Self::Refusal>;

@@ -38,6 +38,9 @@ pub struct Devices;
 
 /// The feature runs no job.
 pub const JOBS: &[JobKind] = &[];
+/// How long the list of what was plugged in at start stays, from when it was told (`main`'s
+/// `BOOT_NOTICE_MS`).
+pub const BOOT_LIST_MS: u64 = 10_000;
 /// The door's counts: devices kept out, presses beside a target, wrong letters, kept across a
 /// lock (any mode).
 pub const COUNTS: CarryName = CarryName::new("devices.input-counts", false, true);

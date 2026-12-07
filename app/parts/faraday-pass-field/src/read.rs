@@ -1,6 +1,7 @@
 //! The read view the owner's `present` maps to a kit model.
 
 use faraday_kernel::View;
+use faraday_text_field::Edit;
 
 use crate::kind::Kind;
 use crate::state::{State, Which};
@@ -54,6 +55,16 @@ impl<'s> Read<'s> {
     /// Typing goes to this field.
     pub fn focused(&self) -> bool {
         self.typing && (self.state.on_again() == (self.which == Which::Again))
+    }
+
+    /// Where the caret and the selection are, in characters (dots), in the field typing goes to;
+    /// in any other the caret is at the end and nothing is selected.
+    pub fn edit(&self) -> Edit {
+        if self.focused() {
+            self.state.edit
+        } else {
+            Edit::default()
+        }
     }
 
     /// How many characters it holds: the dots.

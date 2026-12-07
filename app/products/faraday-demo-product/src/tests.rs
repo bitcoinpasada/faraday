@@ -116,6 +116,25 @@ fn the_demo_starts_and_loads_a_sample() {
     assert!(!run.on_screen(&strip(faraday_strip::Press::Load)));
 }
 
+/// Invariant: A note a feature sends in Faraday Demo reaches the screen, is drawn, and goes once its time is over.
+/// Regression: The Demo's frame passed no note, so no note showed, and the runtime kept the last one up for good.
+/// Owner: app
+#[test]
+fn a_note_in_the_demo_is_drawn_and_goes_when_its_time_is_over() {
+    let mut run = Run::start();
+    run.touch(&strip(faraday_strip::Press::Menu(
+        faraday_strip::Menu::Samples,
+    )));
+    run.touch(&strip(faraday_strip::Press::Load));
+    let drawn = run.last.clone();
+    assert!(run.runtime.note_shown(), "loading a sample says so");
+    // `TOAST_SHOW_MS`: a product names no tokens crate.
+    run.fixtures.advance(4_000 + 1);
+    run.settle();
+    assert!(!run.runtime.note_shown());
+    assert_ne!(run.last, drawn, "the frame drew the note gone");
+}
+
 /// Invariant: On Mainnet, which the Demo never offers, the strip's Samples menu and Load ticked are refused.
 /// Regression: The Demo's composite does not ask the strip, so a Mainnet session is offered a published sample.
 /// Owner: app
@@ -289,4 +308,68 @@ fn the_demos_chosen_mode_colours_the_page() {
     }
     assert!(count(&run.last, dark) > run.last.len() / 40);
     assert_eq!(count(&run.last, light), 0);
+}
+
+/// Invariant: In Faraday Demo, with a sample in the session, a stick put in brings the Lock sheet; once it is cancelled "Remove the stick to keep working" is drawn over the page and the strip, and it goes when the stick is pulled.
+/// Regression: The strip, always along the Demo's foot, counted as a sheet up, so the warning never showed in the Demo.
+/// Owner: app
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the fixture stick is a folder the test makes and takes away, and the test reads the text the page drew"
+)]
+fn remove_the_stick_shows_in_the_demo() {
+    // The kit folder goes when the test ends, failed or not.
+    struct Kit(std::path::PathBuf);
+    impl Drop for Kit {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let kit =
+        Kit(std::env::temp_dir().join(format!("demo-product-in-the-way-{}", std::process::id())));
+    std::fs::create_dir_all(kit.0.join("stick")).expect("the kit folder");
+    let stick = faraday_port::storage::StickId(faraday_port::Text::of("stick"));
+    let mut fixtures = Fixtures::demo(&kit.0);
+    fixtures.display_of(1024, 600, 170);
+    let demo = Demo::new(DemoOptions {
+        text: None,
+        transfer: false,
+    });
+    let runtime = Runtime::new(demo, Arc::new(NoWake), Workers::Inline);
+    let mut run = Run {
+        runtime,
+        fixtures,
+        last: Vec::new(),
+    };
+    run.settle();
+    run.fixtures.input(&[Scripted::Stick(stick.clone(), false)]);
+    run.settle();
+    run.touch(&strip(faraday_strip::Press::Menu(
+        faraday_strip::Menu::Samples,
+    )));
+    run.touch(&strip(faraday_strip::Press::Load));
+    run.runtime.record_ink(true);
+    let line = faraday_port::Text::fill(
+        faraday_strings::EN.notices_remove_medium,
+        &[faraday_strings::EN.medium_stick_inline],
+    );
+    let drawn = |run: &mut Run| {
+        run.fixtures.advance(100);
+        run.settle();
+        faraday_app_test::ink_texts(run.runtime.seen().ink)
+            .iter()
+            .any(|t| t == line.as_str())
+    };
+    assert!(!drawn(&mut run), "no stick");
+    run.fixtures.input(&[Scripted::Stick(stick.clone(), true)]);
+    run.settle();
+    assert!(!drawn(&mut run), "the Lock sheet is up");
+    run.touch(&Press::App(faraday_online::Press::Device(
+        faraday_device::Press::Power(faraday_power::Press::Away),
+    )));
+    assert!(drawn(&mut run), "the warning is drawn");
+    run.fixtures.input(&[Scripted::Stick(stick, false)]);
+    run.settle();
+    assert!(!drawn(&mut run), "the stick is out");
 }

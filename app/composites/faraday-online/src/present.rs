@@ -10,7 +10,7 @@ use faraday_power::Power;
 use faraday_present::{Present, SearchPress, offer};
 use faraday_strip::Strip;
 use faraday_templates::menu_page::FindModel;
-use faraday_templates::screen::{FrameModel, Nav, Notice, SIDEBAR_W, Side, nav_of};
+use faraday_templates::screen::{FrameModel, Nav, Notice, SIDEBAR_W, Side, Stays, nav_of};
 
 use crate::{Body, Msg, Online, OnlineApp, Over, Page, Press, Refusal};
 
@@ -179,10 +179,11 @@ fn more<'s, R: Pressed>(
 }
 
 /// The frame's model, its presses lifted into the product's (06 §4.2): the navigation, the top
-/// app bar and, on the wide layout, the bar's search.
+/// app bar and, on the wide layout, the bar's search. `sheet_up`: a sheet stands over the page.
 pub fn frame_model<'s, R: Pressed>(
     app: &'s OnlineApp,
     find: Option<&FindModel<'s, SearchPress>>,
+    sheet_up: bool,
     view: &View<'s>,
     show: &Show<'s>,
     lift: fn(Press) -> R,
@@ -309,12 +310,17 @@ pub fn frame_model<'s, R: Pressed>(
         keyboard: None,
         pills: None,
         tip: None,
-        // The keyboards held back, named until a key is typed on a keyboard or the × is pressed.
-        notices: faraday_device::notices(app.device(), show)
+        // The keyboards held back, a stick in the way (no list of what was plugged in at start is
+        // told here).
+        notices: faraday_device::notices(app.device(), view, show, sheet_up)
             .into_iter()
-            .map(|(text, press)| Notice {
+            .map(|(text, stays)| Notice {
                 text: Shown::made(text),
-                close: lift(Press::Device(press)),
+                stays: match stays {
+                    faraday_device::Stays::Closed(p) => Stays::Closed(lift(Press::Device(p))),
+                    faraday_device::Stays::Escaped(p) => Stays::Escaped(lift(Press::Device(p))),
+                    faraday_device::Stays::Warns => Stays::Warns,
+                },
             })
             .collect(),
         keyboard_button: None,

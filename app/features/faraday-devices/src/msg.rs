@@ -159,6 +159,8 @@ pub enum Press {
     Use(u32),
     /// The × of the notice naming the keyboards held.
     CloseNotice,
+    /// The × of the list of what was plugged in at start, or Back or Escape over it.
+    CloseBootList,
 }
 
 /// What the feature tells the person in a toast.
@@ -186,8 +188,6 @@ pub enum Said {
         /// Whether no input is trusted, so pointers are among those ignored.
         alone: bool,
     },
-    /// What was plugged in when the start window closed.
-    Plugged(Vec<Text>),
     /// Check again found them still attached.
     Still,
     /// The keyboards held, named by a notice that stays until a key is typed on a keyboard or its

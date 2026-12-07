@@ -1795,6 +1795,39 @@ fn explore_s_address_opens_its_code_and_back_puts_it_away() {
     assert_eq!(run.page(), page);
 }
 
+/// Invariant: A note a feature sends reaches the screen, stays for `TOAST_SHOW_MS` and then goes: the QR sheet's PNG press says the picture waits for the stick, and the line is drawn, then gone once its time has passed.
+/// Regression: The product passed no note to the frame, so no note ever showed; the runtime kept the last note up for good.
+/// Owner: app
+#[test]
+fn a_note_is_drawn_and_goes_when_its_time_is_over() {
+    // A wallet made from the loaded key offers its descriptor as a picture for the stick.
+    let mut run = making_a_wallet_with_a_key();
+    run.watch_text();
+    // Keys' Continue opens Check, which lists the descriptor.
+    let forward = create_flow(faraday_present::FlowPress::continue_hit());
+    run.scroll_to(&forward);
+    run.touch(&forward);
+    run.rest();
+    let descriptor = create_press(faraday_create::Press::Descriptor);
+    run.scroll_to(&descriptor);
+    run.touch(&descriptor);
+    run.rest();
+    // The note of the key added is on show first; the picture's note waits its turn behind it.
+    run.fixtures.advance(4_000 + 1);
+    run.settle();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Scan(
+        faraday_scan::Press::QrPng,
+    ))));
+    run.rest();
+    let waits = |run: &Run| run.texts().iter().any(|t| t.contains(" waits "));
+    assert!(waits(&run), "the note is drawn: {:?}", run.texts());
+    // `TOAST_SHOW_MS`: a product names no tokens crate.
+    run.fixtures.advance(4_000 + 1);
+    run.settle();
+    run.rest();
+    assert!(!waits(&run), "the note is gone: {:?}", run.texts());
+}
+
 /// Invariant: A digit typed on New key's dice step changes what the page draws, once Enter has moved the flow to that step.
 /// Regression: The keys area sent no typed key to New key, so dice could be rolled only by touch on the device.
 /// Owner: app
@@ -2479,6 +2512,14 @@ impl Kit {
         let kit = faraday_testkit::kits().remove(1);
         let psbt = faraday_testkit::unsigned(&kit).expect("the unsigned spend");
         std::fs::write(stick.join("spend.psbt"), psbt).expect("the file");
+        Kit(dir)
+    }
+
+    /// One empty stick, named `stick`.
+    fn with_an_empty_stick() -> Kit {
+        let dir =
+            std::env::temp_dir().join(format!("device-product-in-the-way-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("stick")).expect("the kit folder");
         Kit(dir)
     }
 }
@@ -5547,7 +5588,7 @@ fn the_frame_carries_the_line_of_a_vault_being_made() {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|v, show| {
-            crate::present::frame_model(&app, None, None, None, v, show)
+            crate::present::frame_model(&app, None, None, None, false, v, show)
                 .busy
                 .map(|b| b.line().as_str().to_string())
         })
@@ -5575,7 +5616,7 @@ fn a_tools_page_names_its_way_back_after_tools() {
     let (mut app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
     let words = |app: &crate::DeviceApp| {
         view.showing(|v, show| {
-            crate::present::frame_model(app, None, None, None, v, show)
+            crate::present::frame_model(app, None, None, None, false, v, show)
                 .top
                 .back
                 .map(|b| b.phrase.as_str().to_string())
@@ -6135,4 +6176,401 @@ fn words_letter_press(p: &Press) -> Option<()> {
         )))
     )
     .then_some(())
+}
+
+/// The adapter tells what was plugged in at start: one device, named `Gadget`.
+fn boot_told(run: &mut Run) {
+    run.fixtures
+        .input(&[Scripted::BootUsb(vec![faraday_text::Text::of("Gadget")])]);
+    run.settle();
+    run.rest();
+}
+
+/// The list of what was plugged in at start is drawn.
+fn boot_list_drawn(run: &Run) -> bool {
+    run.texts().iter().any(|t| t.contains("Gadget"))
+}
+
+/// The Power sheet up over Settings, the list of what was plugged in at start told over it.
+fn boot_list_over_a_sheet() -> Run {
+    let mut run = at_settings();
+    run.watch_text();
+    run.touch(&Press::App(AppPress::More));
+    run.touch(&Press::App(AppPress::Power));
+    assert_eq!(run.sheets(), 1);
+    boot_told(&mut run);
+    assert!(
+        boot_list_drawn(&run),
+        "the list is drawn: {:?}",
+        run.texts()
+    );
+    run
+}
+
+/// Invariant: After a power-on, the list of what was plugged in at start is drawn over the page and stays until 10 s have passed, then goes.
+/// Regression: The list was a 4 s note, or never shown on the device, or never went.
+/// Owner: app
+#[test]
+fn the_start_up_list_is_drawn_and_goes_after_ten_seconds() {
+    let mut run = Run::start();
+    run.watch_text();
+    boot_told(&mut run);
+    assert!(
+        boot_list_drawn(&run),
+        "the list is drawn: {:?}",
+        run.texts()
+    );
+    // A note's time passes: the list stays.
+    run.fixtures.advance(9_000);
+    run.settle();
+    run.rest();
+    assert!(boot_list_drawn(&run), "the list stays: {:?}", run.texts());
+    run.fixtures.advance(1_000);
+    run.settle();
+    run.rest();
+    assert!(
+        !boot_list_drawn(&run),
+        "the list is gone: {:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: Escape over a sheet takes the list of what was plugged in at start away first and leaves the sheet; a second Escape closes the sheet.
+/// Regression: Escape closed the sheet under the list, and the list stayed up over the page.
+/// Owner: app
+#[test]
+fn escape_takes_the_start_up_list_before_the_sheet() {
+    let mut run = boot_list_over_a_sheet();
+    run.input(Input::Key(Key::Escape));
+    run.rest();
+    assert!(
+        !boot_list_drawn(&run),
+        "the list is gone: {:?}",
+        run.texts()
+    );
+    assert_eq!(run.sheets(), 1);
+    run.input(Input::Key(Key::Escape));
+    assert_eq!(run.sheets(), 0);
+}
+
+/// Invariant: Back over a sheet takes the list of what was plugged in at start away first and leaves the sheet, as Escape does.
+/// Regression: Back and Escape did different things over the list.
+/// Owner: app
+#[test]
+fn back_takes_the_start_up_list_before_the_sheet() {
+    let mut run = boot_list_over_a_sheet();
+    run.input(Input::Back);
+    run.rest();
+    assert!(
+        !boot_list_drawn(&run),
+        "the list is gone: {:?}",
+        run.texts()
+    );
+    assert_eq!(run.sheets(), 1);
+}
+
+/// Invariant: The × of the list of what was plugged in at start takes it away and leaves the sheet under it.
+/// Regression: The list had no × a person could press.
+/// Owner: app
+#[test]
+fn the_start_up_lists_x_takes_it_away() {
+    let mut run = boot_list_over_a_sheet();
+    run.touch(&Press::App(AppPress::Device(
+        faraday_device::Press::Devices(faraday_devices::Press::CloseBootList),
+    )));
+    run.rest();
+    assert!(
+        !boot_list_drawn(&run),
+        "the list is gone: {:?}",
+        run.texts()
+    );
+    assert_eq!(run.sheets(), 1);
+}
+
+/// Invariant: Started after a lock, the device shows nothing for the list of what was plugged in at start, though the adapter tells it again.
+/// Regression: The list came back after every lock.
+/// Owner: app
+#[test]
+fn after_a_lock_the_start_up_list_is_not_shown() {
+    let mut fixtures = Fixtures::device(Path::new(""));
+    fixtures.display_of(480, 640, 286);
+    fixtures.carrying(faraday_port::storage::Carry {
+        inbox: Vec::new(),
+        outbox: Vec::new(),
+        kept: Vec::new(),
+    });
+    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
+    let mut run = Run {
+        runtime,
+        fixtures,
+        last: Vec::new(),
+        size: (480, 640),
+    };
+    run.settle();
+    run.watch_text();
+    boot_told(&mut run);
+    assert!(
+        !boot_list_drawn(&run),
+        "the list is drawn: {:?}",
+        run.texts()
+    );
+}
+
+/// "Remove the stick to keep working" is drawn.
+fn in_the_way_drawn(run: &Run) -> bool {
+    let line = faraday_text::Text::fill(
+        faraday_strings::EN.notices_remove_medium,
+        &[faraday_strings::EN.medium_stick_inline],
+    );
+    run.texts().iter().any(|t| t == line.as_str())
+}
+
+/// Invariant: With a key in the session, a stick put in brings the Lock sheet and no warning; once the sheet is cancelled, "Remove the stick to keep working" is drawn, and it goes as soon as the stick is pulled.
+/// Regression: Nothing told the person why keys and secrets waited while a stick was in, or the warning stayed after the stick was out.
+/// Owner: app
+#[test]
+fn remove_the_stick_shows_while_a_stick_is_in_the_way() {
+    let kit = Kit::with_an_empty_stick();
+    let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
+    let mut run = Run::start_kit(&kit.0, 480, 640, 286);
+    run.fixtures.input(&[Scripted::Stick(stick.clone(), false)]);
+    run.settle();
+    let mut run = key_typed_on(run, ORDINARY);
+    run.watch_text();
+    assert!(!in_the_way_drawn(&run), "no stick: {:?}", run.texts());
+    run.fixtures.input(&[Scripted::Stick(stick.clone(), true)]);
+    run.settle();
+    run.rest();
+    assert_eq!(run.sheets(), 1);
+    assert!(
+        !in_the_way_drawn(&run),
+        "the Lock sheet is up: {:?}",
+        run.texts()
+    );
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Power(
+        faraday_power::Press::Away,
+    ))));
+    run.rest();
+    assert_eq!(run.sheets(), 0);
+    assert!(
+        in_the_way_drawn(&run),
+        "the warning is drawn: {:?}",
+        run.texts()
+    );
+    run.fixtures.input(&[Scripted::Stick(stick, false)]);
+    run.settle();
+    run.rest();
+    assert!(
+        !in_the_way_drawn(&run),
+        "the stick is out: {:?}",
+        run.texts()
+    );
+}
+
+/// Lightning node key's passphrase on the small panel, its eye open or shut, with `typed` typed
+/// in it by the hardware keys.
+fn at_lightning_passphrase(eye: bool, typed: &str) -> Run {
+    let mut run = Run::start();
+    run.watch_text();
+    tools_tile(&mut run, faraday_kernel::Tool::LightningNode);
+    run.bring_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pick(
+                faraday_lightning::NodeSource::CoreLightning
+            ))
+        )
+    }));
+    run.rest();
+    let mut presses = vec![faraday_pass_field::Press::Box(
+        faraday_pass_field::Which::First,
+    )];
+    if eye {
+        presses.insert(0, faraday_pass_field::Press::Eye);
+    }
+    for press in presses {
+        run.bring_where(lightning_press(move |p| {
+            matches!(
+                p,
+                faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pass(q))
+                    if *q == press
+            )
+        }));
+        run.rest();
+    }
+    keys_of(&mut run, typed);
+    run
+}
+
+/// Where the last frame drew `shown`, `of` parts of the way along its `parts` characters, in the
+/// middle of its line.
+fn along(run: &Run, shown: &str, of: i32, parts: i32) -> faraday_port::values::Point {
+    let (x, y, w, h) = faraday_app_test::ink_text_rect(run.runtime.seen().ink, shown)
+        .unwrap_or_else(|| panic!("the field draws {shown}: {:?}", run.texts()));
+    faraday_port::values::Point {
+        x: x + w * of / parts,
+        y: y + h / 2,
+    }
+}
+
+fn press_at(run: &mut Run, at: faraday_port::values::Point) {
+    run.fixtures.input(&[Scripted::Touch(at)]);
+    run.settle();
+}
+
+/// Invariant: A press on a passphrase puts its caret between the two characters nearest where it landed, its characters shown or behind their dots, and the next character typed goes in there.
+/// Regression: A press on the passphrase field only gave it the typing, so a character went in at the end, not where the person pressed (TEXT-CURSOR).
+/// Owner: app
+#[test]
+fn a_press_on_a_passphrase_puts_the_caret_where_it_landed_shown_or_masked() {
+    let mut run = at_lightning_passphrase(true, "pw12");
+    let at = along(&run, "pw12", 2, 4);
+    press_at(&mut run, at);
+    keys_of(&mut run, "x");
+    assert!(shows(&run, "pwx12"), "{:?}", run.texts());
+
+    let mut run = at_lightning_passphrase(false, "pw12");
+    let at = along(&run, "\u{2022}\u{2022}\u{2022}\u{2022}", 2, 4);
+    press_at(&mut run, at);
+    keys_of(&mut run, "x");
+    run.bring_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pass(
+                faraday_pass_field::Press::Eye
+            ))
+        )
+    }));
+    run.rest();
+    assert!(shows(&run, "pwx12"), "{:?}", run.texts());
+}
+
+/// Invariant: A drag across a passphrase's characters selects what it went over and a double press selects all of it; the next character typed replaces what is selected.
+/// Regression: A drag or a double press on the passphrase field selected nothing, so a character went in beside what the person meant to replace.
+/// Owner: app
+#[test]
+fn a_drag_or_a_double_press_on_a_passphrase_selects_and_a_character_replaces_it() {
+    use faraday_port::event::TouchPhase;
+    let mut run = at_lightning_passphrase(true, "pw12");
+    let (from, to) = (along(&run, "pw12", 1, 4), along(&run, "pw12", 3, 4));
+    run.input(Input::Touch {
+        at: from,
+        phase: TouchPhase::Down,
+    });
+    for step in 1..=6 {
+        run.input(Input::Touch {
+            at: faraday_port::values::Point {
+                x: from.x + (to.x - from.x) * step / 6,
+                y: from.y,
+            },
+            phase: TouchPhase::Move,
+        });
+    }
+    run.input(Input::Touch {
+        at: to,
+        phase: TouchPhase::Up,
+    });
+    run.rest();
+    keys_of(&mut run, "z");
+    assert!(shows(&run, "pz2"), "{:?}", run.texts());
+
+    let at = along(&run, "pz2", 1, 3);
+    press_at(&mut run, at);
+    press_at(&mut run, at);
+    keys_of(&mut run, "q7");
+    assert!(shows(&run, "q7"), "{:?}", run.texts());
+}
+
+/// Invariant: Left, Home and End move a passphrase's caret, and a character, Delete and Backspace change it there.
+/// Regression: The passphrase field only appended and took off its last character: Left, Home, End and Delete did nothing.
+/// Owner: app
+#[test]
+fn the_caret_keys_edit_a_passphrase_where_the_caret_is() {
+    use faraday_port::event::Key;
+    let mut run = at_lightning_passphrase(true, "pw12");
+    key(&mut run, Key::Left);
+    key(&mut run, Key::Left);
+    keys_of(&mut run, "x");
+    assert!(shows(&run, "pwx12"), "{:?}", run.texts());
+    key(&mut run, Key::Home);
+    key(&mut run, Key::Delete);
+    assert!(shows(&run, "wx12"), "{:?}", run.texts());
+    key(&mut run, Key::End);
+    key(&mut run, Key::Backspace);
+    assert!(shows(&run, "wx1"), "{:?}", run.texts());
+}
+
+/// Invariant: On Unlock, whose passphrase has no key route of its own, a press among its dots puts the caret there and the character typed goes in there, so the passphrase mended in the middle opens the vault.
+/// Regression: A press on a passphrase with no key route placed nothing, so a letter missed in the middle went in at the end and the vault stayed shut.
+/// Owner: app
+#[test]
+fn a_passphrase_mended_in_the_middle_on_unlock_opens_the_vault() {
+    let mut run = at_vaults();
+    run.watch_text();
+    open_the_vault(&mut run);
+    run.typed("test vaut");
+    run.rest();
+    let at = along(&run, &"\u{2022}".repeat(9), 8, 9);
+    press_at(&mut run, at);
+    run.typed("l");
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    let contents = faraday_vaults::ANCHORS[2];
+    assert_eq!(run.page(), (contents.scope, contents.n));
+}
+
+/// Invariant: On Unlock a character typed at a caret placed after a character of more than one byte goes in between the characters either side, and one taken off there takes that character whole, so the passphrase mended so opens the vault.
+/// Regression: A splice that counted the caret in bytes cut a character of more than one byte in two, so the passphrase was mangled (or the app stopped) and the vault stayed shut.
+/// Owner: app
+#[test]
+fn a_passphrase_mended_after_a_wide_character_on_unlock_opens_the_vault() {
+    let mut run = at_vaults();
+    run.watch_text();
+    open_the_vault(&mut run);
+    run.typed("\u{e9}test vaut");
+    run.rest();
+    let at = along(&run, &"\u{2022}".repeat(10), 9, 10);
+    press_at(&mut run, at);
+    run.typed("l");
+    run.rest();
+    let at = along(&run, &"\u{2022}".repeat(11), 1, 11);
+    press_at(&mut run, at);
+    key(&mut run, faraday_port::event::Key::Backspace);
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    let contents = faraday_vaults::ANCHORS[2];
+    assert_eq!(run.page(), (contents.scope, contents.n));
+}
+
+/// Invariant: On the Pi's panel a press on a passphrase places its caret and a key of the drawn keyboard types there.
+/// Regression: The drawn keyboard's key went in at the passphrase's end wherever the person had pressed.
+/// Owner: app
+#[test]
+fn a_drawn_key_types_at_the_caret_placed_in_a_passphrase_on_the_pi() {
+    let mut run = at_lightning_passphrase(true, "pw12");
+    let at = along(&run, "pw12", 2, 4);
+    press_at(&mut run, at);
+    run.rest();
+    run.touch_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::PassKey(t))
+                if t.by == faraday_port::event::KeyBy::Screen
+                    && t.key == faraday_port::event::Key::Char('x')
+        )
+    }));
+    run.rest();
+    assert!(shows(&run, "pwx12"), "{:?}", run.texts());
 }

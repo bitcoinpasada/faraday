@@ -1,11 +1,13 @@
 use faraday_kernel::session::Draw;
-use faraday_kernel::{Carried, Ctx, Effects, Feature, FrameSheet, Gate, Notice, Public, View};
+use faraday_kernel::{
+    Carried, Ctx, Effects, FactsChanged, Feature, FrameSheet, Gate, Notice, Public, Started, View,
+};
 use faraday_port::Order;
 use faraday_port::devices::InputId;
 
 use crate::check::DeviceCheck;
 use crate::inputs::{Admitted, DRAW_LEN, DRAW_WHAT, Hit, Inputs, Tried};
-use crate::{COUNTS, Devices, Msg, Out, Press, Said, State};
+use crate::{BOOT_LIST_MS, COUNTS, Devices, Msg, Out, Press, Said, State};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -203,6 +205,10 @@ fn press(state: &mut State, press: Press) -> Fx {
             state.inputs_mut().notice_close();
             Effects::none()
         }
+        Press::CloseBootList => {
+            state.set_boot(None);
+            Effects::none()
+        }
     }
 }
 
@@ -276,7 +282,7 @@ impl Feature for Devices {
         state_with(state, held, fx)
     }
 
-    fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Fx {
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
         match msg {
             Msg::Press(p) => press(state, p),
             Msg::Reveal(gate) => reveal(state, gate),
@@ -292,11 +298,14 @@ impl Feature for Devices {
                 let a = state.check_mut().unread(source);
                 arrived(state, a)
             }
+            // Shown once per power-on: the adapter tells it again at every reset, and a lock or
+            // a move shows nothing.
             Msg::BootUsb(names) => {
-                if names.is_empty() {
-                    return Effects::none();
+                if !names.is_empty() && state.boot().is_none() && cx.view.started == Started::Power
+                {
+                    state.set_boot(Some((names, cx.view.clock.now_ms)));
                 }
-                Effects::none().note(Said::Plugged(names))
+                Effects::none()
             }
             Msg::NewInput {
                 id,
@@ -382,8 +391,16 @@ impl Feature for Devices {
         }
     }
 
-    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Fx {
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match notice {
+            Notice::Facts(FactsChanged::Time)
+                if state
+                    .boot_since()
+                    .is_some_and(|since| cx.view.clock.now_ms >= since + BOOT_LIST_MS) =>
+            {
+                state.set_boot(None);
+                Effects::none()
+            }
             // The Devices sheet is not on show any more (Back, a lock's sheet over it): what
             // waited for the check is dropped, and Continue anyway asks again. The New input
             // sheet stays until its device is decided (F202), so this does not touch it.

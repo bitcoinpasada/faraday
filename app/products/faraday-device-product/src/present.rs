@@ -8,7 +8,9 @@ use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_present::{Present, ScreenModel, SearchPress, offer};
 use faraday_templates::menu_page::FindModel;
-use faraday_templates::screen::{FrameModel, Keyboard, Nav, Notice, SIDEBAR_W, Side, nav_of};
+use faraday_templates::screen::{
+    FrameModel, Keyboard, Nav, Notice, SIDEBAR_W, Side, Stays, nav_of,
+};
 
 use crate::{App, AppPress, Body, DeviceApp, Msg, Over, Page, Press, Refusal};
 
@@ -86,7 +88,7 @@ pub(crate) fn screen<'s>(
             frame: FrameModel::alone(Shown::plain(show.strings().nav_badge_many)),
             body,
             over: Vec::new(),
-            note: None,
+            note: faraday_present::note_on(show),
             refused: faraday_present::refused_line(show),
         });
     }
@@ -144,12 +146,30 @@ pub(crate) fn screen<'s>(
     };
     Some(ScreenModel {
         page,
-        frame: frame_model(app, find.as_ref(), owned, owner_title, view, show),
+        frame: frame_model(
+            app,
+            find.as_ref(),
+            owned,
+            owner_title,
+            !over.is_empty(),
+            view,
+            show,
+        ),
         body,
         over,
-        note: None,
+        note: faraday_present::note_on(show),
         refused: faraday_present::refused_line(show),
     })
+}
+
+/// The template's kind of notice for the composite's.
+fn stays_of(stays: faraday_device::Stays) -> Stays<Press> {
+    let lift = |p| Press::App(AppPress::Device(p));
+    match stays {
+        faraday_device::Stays::Closed(p) => Stays::Closed(lift(p)),
+        faraday_device::Stays::Escaped(p) => Stays::Escaped(lift(p)),
+        faraday_device::Stays::Warns => Stays::Warns,
+    }
 }
 
 /// The page a destination opens.
@@ -335,6 +355,7 @@ pub(crate) fn frame_model<'s>(
     find: Option<&FindModel<'s, SearchPress>>,
     owned: Option<BackLink<'s, Press>>,
     owner_title: Option<Shown<'s>>,
+    sheet_up: bool,
     view: &View<'s>,
     show: &Show<'s>,
 ) -> FrameModel<'s, Press> {
@@ -490,12 +511,12 @@ pub(crate) fn frame_model<'s>(
         }),
         pills: None,
         tip: None,
-        // The keyboards held back, named until a key is typed on a keyboard or the × is pressed.
-        notices: faraday_device::notices(app.device(), show)
+        // What was plugged in at start, the keyboards held back, a stick in the way.
+        notices: faraday_device::notices(app.device(), view, show, sheet_up)
             .into_iter()
-            .map(|(text, press)| Notice {
+            .map(|(text, stays)| Notice {
                 text: Shown::made(text),
-                close: Press::App(AppPress::Device(press)),
+                stays: stays_of(stays),
             })
             .collect(),
         keyboard_button: None,
@@ -538,7 +559,7 @@ mod tests {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|view, show| {
-            let model = frame_model(&app, None, None, None, view, show);
+            let model = frame_model(&app, None, None, None, false, view, show);
             let opens = |d: &Dest<'_, Press>| {
                 matches!(
                     d.offered,

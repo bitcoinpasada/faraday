@@ -95,6 +95,13 @@ where
         step
     }
 
+    /// The step the bar's way back from `at` is named after: the step before it in `steps`, where
+    /// the flow names no other (Back up's items name the checklist). None: the page's own way back.
+    fn before(&self, at: Self::Step, steps: &[Self::Step]) -> Option<Self::Step> {
+        let n = steps.iter().position(|s| *s == at)?;
+        steps.get(n.checked_sub(1)?).copied()
+    }
+
     /// Rows under `step`'s own in Your choices (keys under Signers), each opening that step.
     fn rows_under(&self, _step: Self::Step, _view: &View<'_>, _show: &Show<'_>) -> Vec<KeyLine> {
         Vec::new()
@@ -399,10 +406,7 @@ where
     );
     // The bar's way back is named after the step before (FLOW-CONTAINER §2); the first step's
     // leaves the flow, named as the page's own.
-    if let Some(&before) = place
-        .and_then(|n| n.checked_sub(1))
-        .and_then(|n| steps.list.get(n))
-    {
+    if let Some(before) = inner.before(at, &steps.list) {
         let link = crate::way_back(shown(inner.title(before, show)), (), show);
         model = model.with_before(link.name, link.phrase);
     }

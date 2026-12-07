@@ -141,7 +141,7 @@ impl<A: 'static> KeyFn<A> {
     /// A press on the field puts its caret where it landed, as `place` makes that press of the
     /// page (`.placed(|p| Press::Field(Field::At(p.to)))`).
     #[must_use]
-    pub fn placed(mut self, place: fn(Place) -> A) -> KeyFn<A> {
+    pub fn placed(mut self, place: impl Fn(Place) -> A + Send + Sync + 'static) -> KeyFn<A> {
         self.3 = Some(Arc::new(place));
         self
     }

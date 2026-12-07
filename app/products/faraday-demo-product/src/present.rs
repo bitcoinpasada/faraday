@@ -71,12 +71,24 @@ pub(crate) fn screen<'s>(
         Page::Settings(_) => settings.page() == faraday_settings::Page::Settings,
         _ => false,
     };
+    // The strip stands along the foot always: only its Samples sheet is a sheet up.
+    let sheet_up = over.iter().any(|(_, o)| match o {
+        Over::Online(faraday_online::Over::Strip(strip)) => strip.sheet_open(),
+        _ => true,
+    });
     Some(ScreenModel {
         page,
-        frame: faraday_online::frame_model(app, menu.then_some(&find), view, show, Press::App),
+        frame: faraday_online::frame_model(
+            app,
+            menu.then_some(&find),
+            sheet_up,
+            view,
+            show,
+            Press::App,
+        ),
         body,
         over,
-        note: None,
+        note: faraday_present::note_on(show),
         refused: faraday_present::refused_line(show),
     })
 }

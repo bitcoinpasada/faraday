@@ -397,6 +397,8 @@ pub struct NoteUp<'a> {
     pub note: &'a Note,
     /// The note's number.
     pub id: u32,
+    /// How long the note stays up, in ms; the runtime fills it.
+    pub left_ms: u64,
 }
 
 /// Entries keyed by (slot, the value's type, key); interior mutability, the runtime its only

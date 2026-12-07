@@ -25,8 +25,8 @@ use crate::root::{Root, Tops};
 use crate::runtime::{Phase, Runtime};
 use crate::seen::Mark;
 
-/// How long a note stays up before the next one comes up, by the runtime's clock (04 §10).
-const TOAST_SHOW_MS: u64 = 4000;
+pub(crate) use faraday_tokens::dims::TOAST_SHOW_MS;
+pub(crate) use faraday_tokens::motion::MOTION_SHORT4;
 
 /// How far a wheel notch scrolls, in design units, and how many pixels the adapters send a notch
 /// (`Input::Wheel`): a notch covers the same part of the page on every screen.
@@ -901,23 +901,22 @@ impl Notes {
         }
     }
 
-    /// The next note comes up once the one before has been up for `TOAST_SHOW_MS`. True when the
-    /// note on show changed.
+    /// The next note comes up once the one before has been up for `TOAST_SHOW_MS`; with none
+    /// waiting the note goes. True when a frame is wanted: the note on show changed, or it is in
+    /// its fade (its last `MOTION_SHORT4` ms), which nothing else marks as moving.
     pub(crate) fn tick(&mut self, now_ms: u64) -> bool {
-        let due = self
-            .up
-            .as_ref()
-            .is_some_and(|up| now_ms >= up.since_ms.saturating_add(TOAST_SHOW_MS));
-        if !due {
+        let Some(since) = self.up.as_ref().map(|up| up.since_ms) else {
             return false;
+        };
+        let end = since.saturating_add(TOAST_SHOW_MS);
+        if now_ms < end {
+            return now_ms >= end.saturating_sub(MOTION_SHORT4);
         }
         match self.waiting.pop_front() {
-            Some(next) => {
-                self.raise(next, now_ms);
-                true
-            }
-            None => false,
+            Some(next) => self.raise(next, now_ms),
+            None => self.up = None,
         }
+        true
     }
 
     fn raise(&mut self, note: Note, now_ms: u64) {
@@ -929,10 +928,11 @@ impl Notes {
         });
     }
 
-    pub(crate) fn up(&self) -> Option<NoteUp<'_>> {
+    pub(crate) fn up(&self, now_ms: u64) -> Option<NoteUp<'_>> {
         self.up.as_ref().map(|up| NoteUp {
             note: &up.note,
             id: up.id,
+            left_ms: TOAST_SHOW_MS.saturating_sub(now_ms.saturating_sub(up.since_ms)),
         })
     }
 
@@ -1167,7 +1167,7 @@ impl<R: Root> Runtime<R> {
         };
         let scale = units(&facts.facts.display, settings.scale_pct);
         let view = build_view(lent, &facts.facts, mode, clock, running, started);
-        let show = show_of(memo, notes.up(), notes.refused());
+        let show = show_of(memo, notes.up(clock.now_ms), notes.refused());
         let mut canvas = Canvas::at_pct(&facts.facts.display, settings.scale_pct);
         // The kit's `Theme` is mapped from `Settings::appearance` (04 §12.2).
         let theme = theme_of(&settings.appearance);

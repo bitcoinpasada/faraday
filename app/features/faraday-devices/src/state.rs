@@ -1,4 +1,5 @@
 use faraday_kernel::{AtLock, Gate};
+use faraday_text::Text;
 
 use crate::check::DeviceCheck;
 use crate::inputs::Inputs;
@@ -33,6 +34,10 @@ pub struct State {
     /// Devices whose draw is on its way.
     #[lock(public)]
     asked: Vec<u32>,
+    /// What was plugged in at a power-on, and when it was told: a notice that stays until its
+    /// × or `BOOT_LIST_MS` has passed.
+    #[lock(public)]
+    boot: Option<(Vec<Text>, u64)>,
 }
 
 impl State {
@@ -47,6 +52,7 @@ impl State {
             room_fits: false,
             target_drawn: false,
             asked: Vec::new(),
+            boot: None,
         }
     }
 
@@ -131,6 +137,22 @@ impl State {
     /// Whether a draw for device `id` is on its way.
     pub(crate) fn is_asked(&self, id: u32) -> bool {
         self.asked.contains(&id)
+    }
+
+    /// What was plugged in at a power-on, while its notice stays.
+    #[must_use]
+    pub fn boot(&self) -> Option<&[Text]> {
+        self.boot.as_ref().map(|(names, _)| names.as_slice())
+    }
+
+    /// Keeps the list told at `now_ms`; `None` drops it.
+    pub(crate) fn set_boot(&mut self, boot: Option<(Vec<Text>, u64)>) {
+        self.boot = boot;
+    }
+
+    /// When the list kept was told.
+    pub(crate) fn boot_since(&self) -> Option<u64> {
+        self.boot.as_ref().map(|(_, since)| *since)
     }
 
     pub(crate) fn ask(&mut self, id: u32, on: bool) {
