@@ -42,7 +42,11 @@ fn a_typed_address_is_grouped_wrapped_and_pressed_by_typed_characters() {
         run.input(Input::Key(Key::Char('a')));
     }
     run.rest();
-    assert!(rows(&run).contains(&"aaaa aa".to_owned()), "{:?}", run.texts());
+    assert!(
+        rows(&run).contains(&"aaaa aa".to_owned()),
+        "{:?}",
+        run.texts()
+    );
     for _ in 0..42 {
         run.input(Input::Key(Key::Char('a')));
     }
@@ -56,16 +60,19 @@ fn a_typed_address_is_grouped_wrapped_and_pressed_by_typed_characters() {
     let last = drawn.last().unwrap().clone();
     let (x, y, _, h) = faraday_app_test::ink_text_rect(run.runtime.seen().ink, &last)
         .expect("the last line is drawn");
-    run.fixtures.input(&[Scripted::Touch(faraday_port::values::Point {
-        x: x - 6,
-        y: y + h / 2,
-    })]);
+    run.fixtures
+        .input(&[Scripted::Touch(faraday_port::values::Point {
+            x: x - 6,
+            y: y + h / 2,
+        })]);
     run.settle();
     run.input(Input::Key(Key::Char('z')));
     run.rest();
     let after = rows(&run);
     assert!(
-        after.iter().any(|r| r.starts_with("zaaa") || r.starts_with("zaa")),
+        after
+            .iter()
+            .any(|r| r.starts_with("zaaa") || r.starts_with("zaa")),
         "{after:?}"
     );
     assert_eq!(

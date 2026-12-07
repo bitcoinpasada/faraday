@@ -60,7 +60,7 @@ impl<A: Pressed> Ui<'_, A> {
         let advance: Vec<u32> = chars.iter().map(|c| face.advance_64(*c)).collect();
         let space = face.advance_64(' ');
         let room = w - 2.0 * FIELD_PAD;
-        let room64 = (room * self.f * 64.0).max(0.0) as u32;
+        let room64 = ((room * self.f).max(0.0) as u32) << 6;
         let rows = rows(&advance, space, room64);
         let lh = self.line_as(FIELD_TEXT);
         let fh = self.field_h();
@@ -113,7 +113,7 @@ impl<A: Pressed> Ui<'_, A> {
         // row's start, the end of the text the end of the last.
         let caret_row = rows
             .iter()
-            .position(|r| caret >= r.from && (caret < r.to || caret == n))
+            .position(|r| caret >= r.from && caret < r.to)
             .unwrap_or(rows.len() - 1);
         let (px_x, ink) = (x + FIELD_PAD, Role::OnSurface);
         let before = self.fields.len();
