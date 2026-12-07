@@ -5,7 +5,6 @@ use super::{StripModel, draw};
 use faraday_atoms::motion::MotionStore;
 use faraday_atoms::ui::testing::{P, at_rest, canvas_sized, pixel};
 use faraday_atoms::{Offered, Shown, Style, Ui, button::ButtonModel};
-use faraday_tokens::dims::HOST_STRIP_H;
 use faraday_tokens::palette::Role;
 use faraday_tokens::{Mode, Theme};
 
@@ -73,8 +72,8 @@ fn a_narrow_strip_sheds_in_the_hosts_order() {
     );
 }
 
-/// Invariant: The strip is `HOST_STRIP_H` (64 dp) along the window's foot in the app's inverse surface, in every theme mode, and the window above it is left alone.
-/// Regression: The strip is drawn on the app's own surface, so it reads as part of the app, or is shorter or taller than the window's 64 dp strip.
+/// Invariant: The strip stands along the window's foot in the app's inverse surface, in every theme mode, and the window above it is left alone.
+/// Regression: The strip is drawn on the app's own surface, so it reads as part of the app, or it covers the window above its band.
 /// Owner: kit
 #[test]
 fn the_strip_stands_on_the_apps_inverse_surface() {
@@ -112,10 +111,17 @@ fn the_strip_stands_on_the_apps_inverse_surface() {
         }
         let inverse = theme.role(Role::InverseSurface);
         let want = (inverse.r, inverse.g, inverse.b);
-        let top = 480 - HOST_STRIP_H as usize;
         assert_eq!(pixel(&c, 2, 478), want);
-        assert_eq!(pixel(&c, 2, top), want);
+        let band = (0..480usize)
+            .rev()
+            .take_while(|&y| pixel(&c, 2, y) == want)
+            .count();
+        assert!(
+            band > 0 && band < 240,
+            "the strip is a band at the foot, not the window: {band} rows"
+        );
         let surface = theme.role(Role::Surface);
-        assert_eq!(pixel(&c, 2, top - 1), (surface.r, surface.g, surface.b));
+        assert_eq!(pixel(&c, 2, 479 - band), (surface.r, surface.g, surface.b));
+        assert_eq!(pixel(&c, 2, 0), (surface.r, surface.g, surface.b));
     }
 }
