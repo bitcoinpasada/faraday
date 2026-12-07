@@ -145,6 +145,28 @@ impl Feature for Wallets {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
+            // A binary code: only the Sweep sheet's scan takes one (a PSBT); any other child's
+            // scan takes text, so its ask is done with and the code dropped.
+            Msg::ScannedCode(code) => match state.asked.scanned() {
+                Some(Asker::Seeds) => when(built::SEEDS, || {
+                    route::<faraday_seeds::Seeds>(
+                        &mut state.seeds,
+                        faraday_seeds::Msg::Code(faraday_seeds::Scanned::Sweep, code),
+                        cx,
+                    )
+                    .lift(Msg::Seeds, seeds_out)
+                }),
+                Some(_) | None => Effects::none(),
+            },
+            // The scan ended with no code: the Sweep sheet stops waiting for its scanner; the
+            // other children keep no waiting state of their own.
+            Msg::ScanClosed => match state.asked.scanned() {
+                Some(Asker::Seeds) => when(built::SEEDS, || {
+                    route::<faraday_seeds::Seeds>(&mut state.seeds, faraday_seeds::Msg::Back, cx)
+                        .lift(Msg::Seeds, seeds_out)
+                }),
+                Some(_) | None => Effects::none(),
+            },
             Msg::Show(page) => shown(state, page, cx),
             // A page of the area was left: no ask waits, and each built child hears it (03 A13).
             Msg::Left => Self::notice(state, &Notice::Left, cx),
@@ -337,7 +359,9 @@ impl Feature for Wallets {
             | Msg::Dropped
             | Msg::Show(_)
             | Msg::Left
-            | Msg::Scanned(_) => None,
+            | Msg::Scanned(_)
+            | Msg::ScannedCode(_)
+            | Msg::ScanClosed => None,
         }
     }
 }

@@ -1261,6 +1261,7 @@ dependencies = [
  "faraday-scan",
  "faraday-secrets",
  "faraday-seed-checks",
+ "faraday-seeds",
  "faraday-signing-area",
  "faraday-spend",
  "faraday-strings",

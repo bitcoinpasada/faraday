@@ -74,6 +74,16 @@ pub enum Msg {
     Scanned(SecretText),
     /// The scan of a seed ended with Type the words instead: the area that asked for it is told.
     TypeWords,
+    /// The scan feature read a whole code that is no UTF-8 (a binary PSBT): the area that asked
+    /// for the scan is told.
+    #[withheld]
+    ScannedCode(faraday_port::bytes::Bytes),
+    /// The scan ended with Cancel or Done: the area that asked for it is told.
+    ScanClosed,
+    /// A way over taken from the scan's read card, with its code: the scan has ended, the area
+    /// that asked is told so, and the way goes to the area that takes it.
+    #[withheld]
+    ScanWay(faraday_scan::Gone),
 }
 
 impl Msg {

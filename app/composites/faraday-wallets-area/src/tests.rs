@@ -1280,6 +1280,11 @@ fn base64_of(bytes: &[u8]) -> String {
 
 /// A PSBT, as base64 text, that spends the native address of the key the sheet holds.
 fn sweep_psbt_text(state: &State) -> String {
+    base64_of(&sweep_psbt(state))
+}
+
+/// A PSBT, as its binary bytes, that spends the native address of the key the sheet holds.
+fn sweep_psbt(state: &State) -> Vec<u8> {
     use faraday_bip::bitcoin::{self, Address, address::NetworkUnchecked};
     let script_of = |a: &str| {
         a.parse::<Address<NetworkUnchecked>>()
@@ -1314,7 +1319,7 @@ fn sweep_psbt_text(state: &State) -> String {
         value: bitcoin::Amount::from_sat(100_000),
         script_pubkey: script_of(&native),
     });
-    base64_of(&psbt.serialize())
+    psbt.serialize()
 }
 
 /// Invariant: A PSBT scanned for the Sweep sheet that holds a key opens its review, so the sweep can be signed.
@@ -1343,6 +1348,55 @@ fn a_psbt_scanned_for_a_sweep_that_holds_a_key_opens_its_review() {
             .is_some_and(|s| s.review().is_some()),
         "the review opens"
     );
+}
+
+/// Invariant: A binary PSBT code scanned for the Sweep sheet that holds a key opens its review, as its base64 text does; one read for a scan another page asked for never reaches the sheet.
+/// Regression: Only a base64 PSBT reached the sheet, so a wallet that shows its PSBT as a binary code could not be swept; or a binary code fed the sheet another page's scan.
+/// Owner: app
+#[test]
+fn a_binary_psbt_scanned_for_a_sweep_opens_its_review_and_another_asks_does_not() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let reviewed = |state: &State| {
+        state
+            .seeds
+            .sweep()
+            .sheet()
+            .is_some_and(|s| s.review().is_some())
+    };
+    for other in [false, true] {
+        let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+        sweep_scanning(&mut state, &cx);
+        let _ = settle(&mut state, Msg::Scanned(SecretText::of(WIF)), &cx);
+        to_seeds(
+            &mut state,
+            faraday_seeds::Msg::Press(faraday_seeds::Press::SweepScan),
+            &cx,
+        );
+        if other {
+            let ask = Msg::Asked(Ask::Scan(Asker::Restore, faraday_kernel::ScanFor::Key));
+            let _ = settle(&mut state, ask, &cx);
+        }
+        let code = faraday_port::bytes::Bytes::new(sweep_psbt(&state));
+        let _ = settle(&mut state, Msg::ScannedCode(code), &cx);
+        assert_eq!(reviewed(&state), !other, "another page's ask: {other}");
+    }
+}
+
+/// Invariant: Cancel on the Sweep sheet's scan ends the sheet's wait: it no longer scans, and a code that comes after is not taken.
+/// Regression: No composite told the sheet its scanner had closed, so it kept waiting and a stray code after Cancel opened a review the person never scanned.
+/// Owner: app
+#[test]
+fn a_cancelled_sweep_scan_ends_the_sheets_wait() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    sweep_scanning(&mut state, &cx);
+    assert!(state.seeds.sweep().sheet().is_some_and(|s| s.scanning()));
+    let _ = settle(&mut state, Msg::ScanClosed, &cx);
+    assert!(state.seeds.sweep().sheet().is_some_and(|s| !s.scanning()));
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(WIF)), &cx);
+    assert!(!state.holds().typed, "the late key is not taken");
 }
 
 /// Invariant: A scanned private key the Sweep sheet refuses leaves the sheet as it was: it stays open, with what was typed in it and no key.

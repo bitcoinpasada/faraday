@@ -36,6 +36,7 @@ faraday-add-key = { path = "../../features/faraday-add-key" }
 faraday-decode = { path = "../../features/faraday-decode" }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-seed-checks = { path = "../../features/faraday-seed-checks" }
+faraday-seeds = { path = "../../features/faraday-seeds" }
 faraday-keygen = { path = "../../features/faraday-keygen" }
 faraday-key-making = { path = "../../parts/faraday-key-making" }
 faraday-spend = { path = "../../features/faraday-spend" }

@@ -50,6 +50,13 @@ pub enum Msg {
     /// The scan feature read this text: the child that asked for a scan is told, and no other.
     #[withheld]
     Scanned(SecretText),
+    /// The scan feature read a whole code that is no UTF-8 (a binary PSBT), as its bytes: the
+    /// child that asked for a scan is told, and no other.
+    #[withheld]
+    ScannedCode(faraday_port::bytes::Bytes),
+    /// The scan ended with Cancel or Done, or by a way over from its read card: the child that
+    /// asked stops waiting for its code.
+    ScanClosed,
     /// A page of the area is opened: the opener sends this beside `Out::Open`'s page, for the
     /// page that works its reading out on opening. Explore is the one that does.
     Show(Page),
@@ -60,6 +67,13 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// A private key taken from a read card by its Sweep way: the Sweep sheet opens on it, over
+    /// whatever page is shown.
+    #[must_use]
+    pub fn sweep_card(code: faraday_port::bytes::Bytes) -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Code(faraday_seeds::Scanned::Home, code))
+    }
+
     /// A text file of the Inbox is chosen on Check an address, to be read for its addresses.
     #[must_use]
     pub fn check_address_file(id: faraday_kernel::FileId) -> Msg {
