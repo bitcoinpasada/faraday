@@ -58,6 +58,9 @@ pub enum TableError {
     NotStickImage,
     /// The disk has no room for the data partition's 128 MiB.
     DiskTooSmall,
+    /// The disk is said to be larger than a byte offset can number
+    /// (2^55 sectors of 512 bytes): no disk is, so its size is wrong.
+    DiskTooLarge,
     /// The image is not a Pi card's: other than two FAT partitions of
     /// the card's sizes.
     NotCardImage,
@@ -168,8 +171,10 @@ pub struct Stick {
 /// The image's table must be whole (both CRCs) and a Faraday stick's
 /// (§5.1, [`is_stick`], the EFI system and basic data types); its MBR,
 /// header fields and entries (names, types, attributes) are kept but for
-/// the GUIDs, the places of §4.2 and the CRCs. A disk with no room for
-/// the data partition's 128 MiB is refused. A copy of 17 KiB and the
+/// the GUIDs, the places of §4.2 and the CRCs; the protective MBR's
+/// entry is the disk's (UEFI §5.2.3). A disk with no room for the data
+/// partition's 128 MiB is refused, as [`is_stick`] reads it, and so is a
+/// size whose bytes a 64-bit offset cannot number. A copy of 17 KiB and the
 /// formatter's lookup.
 pub fn stick(
     image_head: &[u8],
@@ -178,16 +183,18 @@ pub fn stick(
     label: Option<[u8; 11]>,
 ) -> Result<Stick, TableError> {
     let image = ImageTable::read(image_head)?;
-    if disk_sectors < DATA_START + DATA_SECTORS + FIRST_USABLE {
+    if disk_sectors.checked_mul(SECTOR).is_none() {
+        return Err(TableError::DiskTooLarge);
+    }
+    let last_usable = last_usable(disk_sectors);
+    if last_usable < DATA_START + DATA_SECTORS - 1 {
         return Err(TableError::DiskTooSmall);
     }
     let last = disk_sectors - 1;
-    let last_usable = last_usable(disk_sectors);
     let backup_entries = last - ENTRY_SECTORS;
 
     let mut mbr = image_head[..SECTOR as usize].to_vec();
-    let covered = u32::try_from(last).unwrap_or(u32::MAX);
-    mbr[MBR_ENTRIES + 12..MBR_ENTRIES + 16].copy_from_slice(&covered.to_le_bytes());
+    mbr[MBR_ENTRIES..MBR_ENTRIES + 16].copy_from_slice(&protective(last));
 
     let mut entries = image.entries.clone();
     let boot = &mut entries[image.boot..image.boot + ENTRY_SIZE];
@@ -262,6 +269,31 @@ pub fn stick(
             size: BOOT_SECTORS,
         },
     })
+}
+
+/// The protective MBR's one entry for a disk whose last sector is
+/// `last` (UEFI §5.2.3): not bootable, starting CHS 0/0/2 and LBA 1,
+/// type `0xEE`, ending at the last sector in CHS where 255 heads of 63
+/// sectors can state it and `FF FF FF` where they cannot, and covering
+/// the disk or `0xFFFFFFFF` sectors, whichever is fewer.
+fn protective(last: u64) -> [u8; 16] {
+    let (track, cylinder) = (63, 255 * 63);
+    let end = if last / cylinder < 1024 {
+        let c = last / cylinder;
+        let h = (last / track) % 255;
+        let s = last % track + 1;
+        [h as u8, (s as u8) | (((c >> 2) & 0xC0) as u8), c as u8]
+    } else {
+        [0xFF; 3]
+    };
+    let size = u32::try_from(last).unwrap_or(u32::MAX);
+    let mut e = [0u8; 16];
+    e[1..4].copy_from_slice(&[0x00, 0x02, 0x00]);
+    e[4] = 0xEE;
+    e[5..8].copy_from_slice(&end);
+    e[8..12].copy_from_slice(&1u32.to_le_bytes());
+    e[12..16].copy_from_slice(&size.to_le_bytes());
+    e
 }
 
 /// The release image's GPT, read and checked.

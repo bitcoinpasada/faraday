@@ -44,19 +44,24 @@ fn tool(name: &str) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(name))
 }
 
-fn have_tools() -> bool {
-    let ok = ["sgdisk", "sfdisk", "blkid", "mkfs.fat", "fsck.fat"]
+/// Every tool a test reads or makes its inputs with.
+const ALL: [&str; 5] = ["sgdisk", "sfdisk", "blkid", "mkfs.fat", "fsck.fat"];
+
+fn have_tools(tools: &[&str]) -> bool {
+    let missing: Vec<&str> = tools
         .iter()
-        .all(|t| Command::new(tool(t)).arg("--version").output().is_ok());
-    if !ok {
-        eprintln!("gdisk, util-linux or dosfstools is not installed: the table checks are skipped");
+        .copied()
+        .filter(|t| Command::new(tool(t)).arg("--version").output().is_err())
+        .collect();
+    if !missing.is_empty() {
+        eprintln!(
+            "{missing:?} not installed (gdisk, util-linux, dosfstools): the table checks are skipped"
+        );
         if std::env::var_os("FARADAY_JUDGES_REQUIRED").is_some() {
-            panic!(
-                "FARADAY_JUDGES_REQUIRED is set and gdisk, util-linux or dosfstools is not installed"
-            );
+            panic!("FARADAY_JUDGES_REQUIRED is set and {missing:?} is not installed");
         }
     }
-    ok
+    missing.is_empty()
 }
 
 struct Scratch(PathBuf);
@@ -220,9 +225,16 @@ fn used_before(disk: &std::fs::File, sectors: &[u64]) {
 /// A used 512 MiB stick made from a stick image: its path, its image's
 /// path and the size in sectors.
 fn made_stick(dir: &Path) -> (PathBuf, PathBuf, u64) {
-    let image = stick_image(dir, BOOT_SECTORS);
     let sectors = 1_048_576;
-    let path = dir.join("stick");
+    let (path, image) = made_stick_of(dir, sectors);
+    (path, image, sectors)
+}
+
+/// A used stick of `sectors` sectors made from a stick image: its path
+/// and its image's path.
+fn made_stick_of(dir: &Path, sectors: u64) -> (PathBuf, PathBuf) {
+    let image = stick_image(dir, BOOT_SECTORS);
+    let path = dir.join(format!("stick-{sectors}"));
     let disk = sparse(&path, sectors);
     used_before(&disk, &[0, DATA_START, DATA_START + 4096, sectors - 2048]);
     let made = stick(
@@ -234,7 +246,66 @@ fn made_stick(dir: &Path) -> (PathBuf, PathBuf, u64) {
     .unwrap();
     put(&disk, &made.regions, false);
     copy_span(&image, &disk, made.boot);
-    (path, image, sectors)
+    (path, image)
+}
+
+/// The smallest disk with room for the data partition's 128 MiB: its
+/// last usable sector, 34 before the end, is the partition's last.
+const LEAST: u64 = DATA_START + 262_144 + 33;
+
+/// The protective MBR's entry `sgdisk -o` writes on an empty disk of
+/// `sectors` sectors, and the one on `disk`.
+fn protective_entries(dir: &Path, sectors: u64, disk: &Path) -> ([u8; 16], [u8; 16]) {
+    let blank = dir.join(format!("blank-{sectors}"));
+    sparse(&blank, sectors);
+    let (ok, out) = run("sgdisk", &["-o", blank.to_str().unwrap()], None);
+    assert!(ok, "{out}");
+    let entry = |p: &Path| {
+        let mut e = [0u8; 16];
+        std::fs::File::open(p)
+            .unwrap()
+            .read_exact_at(&mut e, 446)
+            .unwrap();
+        e
+    };
+    (entry(&blank), entry(disk))
+}
+
+/// Invariant: The smallest stick, with room for the data partition's 128 MiB and no more, and a stick of an odd number of sectors are made whole: a clean table with the protective MBR sgdisk itself writes, and a clean FAT32 data partition.
+/// Regression: The floor set a sector high or low, a place or a CHS worked out wrong for a size that is not a round number.
+/// Owner: domain
+#[test]
+fn the_smallest_stick_and_an_odd_size_are_made_whole() {
+    if !have_tools(&ALL) {
+        return;
+    }
+    let dir = scratch("sizes");
+    for sectors in [LEAST, 1_000_001] {
+        let (disk, _) = made_stick_of(&dir.0, sectors);
+        let path = disk.to_str().unwrap();
+        let (ok, out) = run("sgdisk", &["-v", path], None);
+        assert!(ok && out.contains("No problems found"), "{sectors}: {out}");
+        let (ok, out) = run("sfdisk", &["--verify", path], None);
+        assert!(ok, "{sectors}: {out}");
+        let (want, got) = protective_entries(&dir.0, sectors, &disk);
+        assert_eq!(got, want, "{sectors}: the protective MBR's entry");
+        let (ok, dump) = run("sfdisk", &["--dump", path], None);
+        assert!(ok, "{dump}");
+        let parts = partitions(&dump);
+        assert_eq!(parts[1].0 + parts[1].1 - 1, last_usable(sectors), "{dump}");
+        let volume = dir.0.join(format!("data-{sectors}"));
+        extract(
+            &disk,
+            DATA_START,
+            last_usable(sectors) + 1 - DATA_START,
+            &volume,
+        );
+        let (ok, out) = run("fsck.fat", &["-n", volume.to_str().unwrap()], None);
+        assert!(
+            ok && out.lines().count() == 2,
+            "{sectors}: fsck.fat found something: {out}"
+        );
+    }
 }
 
 /// Invariant: A stick made for its size has a whole GPT for the whole disk, its data partition running to the last usable sector, with the stick's own disk and partition GUIDs, as sgdisk and sfdisk read it.
@@ -242,7 +313,7 @@ fn made_stick(dir: &Path) -> (PathBuf, PathBuf, u64) {
 /// Owner: domain
 #[test]
 fn a_stick_made_for_its_size_has_a_whole_table_with_its_own_ids() {
-    if !have_tools() {
+    if !have_tools(&ALL) {
         return;
     }
     let dir = scratch("stick");
@@ -300,7 +371,7 @@ fn a_stick_made_for_its_size_has_a_whole_table_with_its_own_ids() {
 /// Owner: domain
 #[test]
 fn a_stick_made_for_its_size_holds_the_release_boot_partition_and_a_clean_data_partition() {
-    if !have_tools() {
+    if !have_tools(&ALL) {
         return;
     }
     let dir = scratch("parts");
@@ -356,7 +427,7 @@ fn a_stick_made_for_its_size_holds_the_release_boot_partition_and_a_clean_data_p
 /// Owner: domain
 #[test]
 fn a_stick_over_2_tib_is_made_for_its_size_too() {
-    if !have_tools() {
+    if !have_tools(&ALL) {
         return;
     }
     let dir = scratch("large");
@@ -366,6 +437,9 @@ fn a_stick_over_2_tib_is_made_for_its_size_too() {
     let disk = sparse(&path, sectors);
     let made = stick(&head(&image, IMAGE_HEAD), sectors, &counting_ids(), None).unwrap();
     put(&disk, &made.regions, true);
+    drop(disk);
+    let (want, got) = protective_entries(&dir.0, sectors, &path);
+    assert_eq!(got, want, "the protective MBR's entry");
     let path = path.to_str().unwrap();
 
     let (ok, out) = run("sgdisk", &["-v", path], None);
@@ -415,7 +489,7 @@ fn card_image(dir: &Path) -> PathBuf {
 /// Owner: domain
 #[test]
 fn a_pi_card_gets_its_own_disk_signature_and_data_serial() {
-    if !have_tools() {
+    if !have_tools(&ALL) {
         return;
     }
     let dir = scratch("card");
@@ -471,23 +545,30 @@ fn a_pi_card_gets_its_own_disk_signature_and_data_serial() {
     );
 }
 
-/// Invariant: A stick is made only from a whole stick image of Faraday's layout and only on a disk with room for the data partition's 128 MiB, and a card's IDs only from a card image of the card's layout.
-/// Regression: An image with a damaged table, a 48 MiB boot partition from before F80, a card image, or a disk too small, made into a stick with a table that does not fit.
+/// Invariant: A stick is made only from a whole stick image of Faraday's layout and only on a disk with room for the data partition's 128 MiB and a size a byte offset can number, and a card's IDs only from a card image of the card's layout.
+/// Regression: An image with a damaged table, a 48 MiB boot partition from before F80, a card image, a disk too small, or a disk size so large its offsets wrap, made into a stick with a table that does not fit.
 /// Owner: domain
 #[test]
 fn what_is_not_a_stick_or_card_is_refused() {
-    if !have_tools() {
+    if !have_tools(&["sfdisk", "mkfs.fat"]) {
         return;
     }
     let dir = scratch("refused");
     let ids = counting_ids();
     let image = head(&stick_image(&dir.0, BOOT_SECTORS), IMAGE_HEAD);
-    let least = DATA_START + 262_144 + 34;
+    let least = LEAST;
     assert!(stick(&image, least, &ids, None).is_ok());
     assert_eq!(
         stick(&image, least - 1, &ids, None),
         Err(TableError::DiskTooSmall)
     );
+    // A size whose last sector's byte offset does not fit in 64 bits.
+    for huge in [(1u64 << 55) + 100, u64::MAX] {
+        assert_eq!(
+            stick(&image, huge, &ids, None),
+            Err(TableError::DiskTooLarge)
+        );
+    }
     // A byte of an entry changed: the entries' CRC no longer holds.
     let mut damaged = image.clone();
     damaged[2 * 512 + 56] ^= 1;
