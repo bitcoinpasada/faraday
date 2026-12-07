@@ -5,14 +5,14 @@ use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, CautionSize, HoldModel, HoldTone, Icon, Shown, Style,
 };
 use faraday_port::values::{Anchor, Medium};
-use faraday_present::lock_read::{Wiped, keys_and_wallets};
+use faraday_present::lock_read::{Wiped, keys, keys_and_wallets};
 use faraday_present::{Present, offer};
 use faraday_strings::{Strings, fill};
 use faraday_text::Text;
 
 use crate::{
-    FailedModel, HOLD_LEAVE, HOLD_RESTART, Locked, Model, Msg, Power, Press, Refusal, State, Which,
-    idle,
+    FailedModel, HOLD_LEAVE, HOLD_REMOVE, HOLD_RESTART, Locked, Model, Msg, Power, Press, Refusal,
+    State, Which, idle,
     rules::{lock_loses, lock_short, seal_waits},
     scroll,
 };
@@ -198,7 +198,9 @@ fn chain_loses(
 
 /// The Power sheet's Kept list: each open vault with no changes a seal would write and a copy
 /// outside the Outbox, which a power off leaves as it is (`main`'s `kept_wiped_now`). A vault
-/// with changes, or kept in the Outbox alone, is on the wiped list.
+/// with changes, or kept in the Outbox alone, is on the wiped list. Open: each line reads
+/// "Already written, nothing to seal" where `docs/VAULT.md` §6 gives a power-off the vault's
+/// currency line; no stick receipt's currency is worked out on `next` (05 §1.1).
 fn kept_vaults(s: &Strings, view: &View<'_>) -> Vec<Wiped> {
     let changed = view.vaults.unsealed();
     let outbox = outbox_only(view);
@@ -485,6 +487,38 @@ impl Present for Power {
                     Titled::Head(head(Icon::Lock, HeadTone::Primary, title)),
                     "",
                     vec![on(s.locked_continue, Style::Filled, Press::Away)],
+                )
+            }
+            // Remove every key (`main`'s `remove_keys_sheet`): the keys kept nowhere else, in the
+            // error tone, then what follows, Cancel and the hold. The wallets stay, so none is
+            // listed.
+            Which::RemoveKeys => {
+                blocks.push(Block::Heading(Shown::plain(s.settings_remove_every_line)));
+                blocks.extend(
+                    keys(view, s)
+                        .into_iter()
+                        .filter(|l| l.nowhere)
+                        .map(wiped_block),
+                );
+                holds.push(Block::Hold(HoldModel {
+                    label: Shown::plain(s.settings_hold_remove_every),
+                    tone: HoldTone::Error,
+                    id: HOLD_REMOVE,
+                    offered: offer::<Press, Power>(
+                        state,
+                        &Msg::Press(Press::RemoveKeys),
+                        Press::RemoveKeys,
+                        view,
+                    ),
+                }));
+                (
+                    Titled::Head(head(
+                        Icon::Warning,
+                        HeadTone::Warning,
+                        s.settings_remove_every_title,
+                    )),
+                    s.settings_remove_every_then,
+                    vec![on(s.power_cancel, Style::Tonal, Press::Away)],
                 )
             }
             Which::IdleWarn => {

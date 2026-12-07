@@ -789,7 +789,7 @@ type Seen = faraday_app_test::Seen<<BackUp as faraday_kernel::Feature>::Msg, Out
 /// What the page draws at the pair's size or the small panel's: its lines and its controls' presses.
 fn drawn(state: &Run, cx: &Ctx<'_>, compact: bool) -> (Vec<String>, Vec<Pressing>) {
     use faraday_present::Page;
-    let size = if compact { (480, 800) } else { (1300, 700) };
+    let size = if compact { (480, 1600) } else { (1300, 2000) };
     with_show(|show| {
         let model = faraday_present::fill(state, &cx.view, show);
         let texts = faraday_app_test::texts_of(size, |ui| {
