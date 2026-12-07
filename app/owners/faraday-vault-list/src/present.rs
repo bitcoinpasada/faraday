@@ -8,7 +8,6 @@ use faraday_present::{ChipLine, ChoiceLine, FlowPress, Present, ShowFlow, offer,
 use faraday_strings::Strings;
 use faraday_text::Text;
 use faraday_vault::file::Error;
-use faraday_vault::kdbx::{Error as Kdbx, Unsupported};
 
 use crate::CREATE_HOLD;
 use crate::cost::{MACHINE_MIB, PRESETS, SIZES, here_limit, new_file_len};
@@ -96,47 +95,10 @@ pub fn problem_line(
     }
 }
 
-/// What the vault crate's refusal says, in a few words (`main`'s `errors::error_text`).
+/// What the vault crate's refusal says, in a few words: the vault pages' one wording
+/// (`faraday_present::vault_error`).
 pub fn error_line(e: &Error, s: &Strings) -> Text {
-    match e {
-        Error::Kdbx(k) => kdbx_line(k, s),
-        Error::Xml(_) => Text::of(s.vault_error_contents),
-        Error::Unwritable(_) => Text::of(s.vault_error_unwritable),
-        Error::ReadOnly => Text::of(s.vault_error_read_only),
-        Error::Full { .. } => Text::of(s.vault_error_full),
-        Error::Memory(mib) => Text::fill(s.vault_error_memory, &[&Text::num(u64::from(*mib))]),
-    }
-}
-
-fn kdbx_line(k: &Kdbx, s: &Strings) -> Text {
-    match k {
-        Kdbx::NotKdbx => Text::of(s.vault_error_not_kdbx),
-        Kdbx::Older { .. } => Text::of(s.vault_error_older),
-        Kdbx::Newer { major, minor } => Text::fill(
-            s.vault_error_newer,
-            &[&Text::formatted(format_args!("{major}.{minor}"))],
-        ),
-        Kdbx::UnknownField(n) => {
-            Text::fill(s.vault_error_unknown_field, &[&Text::num(u64::from(*n))])
-        }
-        Kdbx::Unsupported(u) => Text::of(match u {
-            Unsupported::Twofish => s.vault_error_twofish,
-            Unsupported::OtherCipher => s.vault_error_other_cipher,
-            Unsupported::AesKdf => s.vault_error_aes_kdf,
-            Unsupported::OtherKdf => s.vault_error_other_kdf,
-            Unsupported::Compression => s.vault_error_compression,
-            Unsupported::Salsa20 => s.vault_error_salsa20,
-            Unsupported::OtherInnerStream => s.vault_error_other_inner,
-        }),
-        Kdbx::Cost => Text::of(s.vault_error_cost),
-        Kdbx::Memory(mib) => Text::fill(s.vault_error_memory, &[&Text::num(u64::from(*mib))]),
-        Kdbx::Passphrase => Text::of(s.vault_error_wrong),
-        Kdbx::EmptyPassphrase => Text::of(s.vault_error_empty_passphrase),
-        Kdbx::Damaged => Text::of(s.vault_error_damaged),
-        Kdbx::TooLarge => Text::of(s.vault_error_too_large),
-        Kdbx::Full(_) => Text::of(s.vault_error_full),
-        Kdbx::ReadBack => Text::of(s.vault_error_read_back),
-    }
+    faraday_present::vault_error(e, s)
 }
 
 fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
