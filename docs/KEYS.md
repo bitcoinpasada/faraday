@@ -96,8 +96,8 @@ boundary is.
   allows (a BIP-39 passphrase is printable ASCII and at most 256 bytes,
   F155; a Krux code's passphrase being read takes any character that is not a
   control character, as the code may be made elsewhere; Lightning's aezeed and `hsm_secret` passphrases have no most, their
-  standards set none) and says why it refused a key. While a stick is attached it takes
-  no key, and a stick's arrival empties every one. A field whose screen or
+  standards set none) and says why it refused a key. While a stick is attached or listed (`Facts::stick_in`) it takes
+  no key and the field says so, and a stick's arrival empties every one. A field whose screen or
   sheet is left is emptied after that event, however it was left (a
   field of a flow in progress, Make a new wallet's slot and New key's Key
   card, keeps what is typed until the flow is finished, let go or locked),

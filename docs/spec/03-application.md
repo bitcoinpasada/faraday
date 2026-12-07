@@ -1,7 +1,7 @@
 # The application layer: reducers and effects, step flows, worker answers
 
 **Kind:** Spec
-**Open:** what this section's own **Open:** lines name, chiefly a composite's start effects (A21), the mode change's Lock sheet listing a backup under way and the wallet offered through `Follow` (§7.4), and the parts of features not yet ported. The kernel, the owners and the step-flow runner are built.
+**Open:** what this section's own **Open:** lines name, chiefly the start effects some children's `start` tell and a composite drops (A21), the mode change's Lock sheet listing a backup under way and the wallet offered through `Follow` (§7.4), and the parts of features not yet ported. The kernel, the owners and the step-flow runner are built.
 
 This section gives the application kernel's full shapes (section 01, §4.1): `Feature`, the
 messages and `Public`, `Effects` with its orders, asks, changes and jobs, `Ctx` and `View`,
@@ -557,9 +557,14 @@ composite, handled before the next event (A15).
   `Follow` and change at start, §7.4, reach the runtime as section 05 §7.5 step 4 says), and its
   `AtLock` is the derive over its children's states (each `#[lock(...)]` field a child).
   Held by A11 and an update test of each composite's start.
-  **Open:** the device composite and the wallets, signing, keys and files areas keep only each
-  child's state from its `start` and drop its effects (the wallets area keeps the backup flow's
-  alone), so a carried item's `Follow` and `Out::Open` at start are lost.
+  **Open:** the device composite lifts the start effects of Home, Power, Devices, the wallets area
+  and the signing area; it keeps only the state of the keys, checks, tools and files areas, the scan
+  feature and the guide sheet and drops what their `start` tells. The wallets area lifts those of
+  the backup flow and Make a new wallet and drops the other children's (wallets, restore, seeds,
+  public files, core import, addresses, check, silent, back up, backups list, spend from a
+  backup); the signing area lifts Spend's and drops Decode's and Messages'. So a carried item
+  that one of these dropped children took in again at start would lose its `Follow` and `Out::Open`;
+  Make a new wallet's and Spend's do not.
 
 A product builds its own `frame_model`: a destination's press names the app's page, owner pages
 included, which one composite shared by two apps cannot serve; the composite gives only its frame
