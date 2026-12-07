@@ -943,7 +943,6 @@ dependencies = [
  "faraday-app-test",
  "faraday-intake",
  "faraday-kernel",
- "faraday-keys",
  "faraday-organisms",
  "faraday-pass-field",
  "faraday-port",
@@ -951,7 +950,6 @@ dependencies = [
  "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
- "faraday-vault",
 ]
 
 [[package]]
@@ -2040,12 +2038,14 @@ dependencies = [
  "faraday-app-test",
  "faraday-forms",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-organisms",
  "faraday-pass-field",
  "faraday-port",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-vault",
  "faraday-ways-in",
  "faraday-word-grid",
 ]
