@@ -1,7 +1,8 @@
+use faraday_kernel::reveal::Reveal;
 use faraday_kernel::session::Hold;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId,
-    Loss, Notice, Onward, Public, StepFlow, Steps, View,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Loss,
+    Notice, Onward, Public, StepFlow, Steps, View,
 };
 use faraday_key_making::{COUNTS, LockRefusal, Press as Making, QuizState};
 
@@ -12,11 +13,6 @@ use crate::{KeyGen, Out, Own, Press};
 
 /// What Cancel in Make a key loses.
 const ENTRIES: Loss = Loss::new("keygen.entries", |s| s.flow_loss_keygen_entries);
-
-/// The gate the words' Show is asked under: the device check answers it before they show.
-pub(crate) fn reveal() -> Gate {
-    Gate::app(1)
-}
 
 /// Why a step or a message is refused.
 #[derive(Public)]
@@ -157,17 +153,19 @@ impl KeyGen {
         if !takes {
             return FlowFx::<KeyGen>::none();
         }
-        // The words show only once the device check has cleared the press.
-        if let M::Press(Making::Show) = &msg
-            && !self.making.shown()
-        {
-            // A press asks again while one waits, replacing it: the Devices sheet's Cancel drops
-            // a request without an answer (06 §7).
+        // The words show only once the device check has answered this press's own ask; Show
+        // while they show hides them. The making's own Show is never pressed here: the reveal
+        // part alone says whether the words show.
+        if let M::Press(Making::Show) = &msg {
             if !self.making.made() {
                 return FlowFx::<KeyGen>::none();
             }
-            self.revealing = true;
-            return FlowFx::<KeyGen>::none().out(Out::Reveal(reveal()));
+            // A press while an ask waits asks again under a fresh gate, replacing it: the Devices
+            // sheet's Cancel drops a request without an answer (06 §7).
+            return match self.reveal.press(()) {
+                Some(gate) => FlowFx::<KeyGen>::none().out(Out::Reveal(gate)),
+                None => FlowFx::<KeyGen>::none(),
+            };
         }
         let before = self.making.words();
         let words = match &msg {
@@ -415,12 +413,13 @@ impl StepFlow for KeyGen {
                 FlowFx::<KeyGen>::none()
             }
             Own::Held => FlowFx::<KeyGen>::none(),
-            Own::Cleared(gate) => {
-                if self.revealing && gate == reveal() && matches!(self.at, Step::Key | Step::Words)
+            // The words open only on Key and Words, made: an answer on another step opens nothing.
+            Own::Reveal(a) => {
+                if self.reveal.answer(a).is_some()
+                    && !(self.making.made() && matches!(self.at, Step::Key | Step::Words))
                 {
-                    self.making.show(true);
+                    self.reveal.hide();
                 }
-                self.revealing = false;
                 FlowFx::<KeyGen>::none()
             }
         }
@@ -447,9 +446,16 @@ impl StepFlow for KeyGen {
 
     /// The screen is left: what only it needed goes, the words and entries too, unless the
     /// session's answer to the key is still awaited.
+    /// The words' ask is dropped either way, so an answer after Left opens nothing; the reveal's
+    /// count of asks goes on, so a late answer is never taken for a later ask's.
     fn left(&mut self) {
+        self.reveal.forget();
         if !self.adding {
-            *self = KeyGen::new(false);
+            let reveal = core::mem::replace(&mut self.reveal, Reveal::new(0));
+            *self = KeyGen {
+                reveal,
+                ..KeyGen::new(false)
+            };
         }
     }
 
@@ -467,12 +473,13 @@ impl StepFlow for KeyGen {
             | Own::Key(_)
             | Own::Added(_)
             | Own::Held
-            | Own::Cleared(_) => None,
+            | Own::Reveal(_) => None,
         }
     }
 
     fn cancelled(&mut self) -> Ending {
         AtLock::at_lock(&mut self.making);
+        self.reveal.forget();
         Ending::Cancelled
     }
 }

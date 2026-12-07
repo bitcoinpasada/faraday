@@ -114,6 +114,10 @@ pub struct TopBarModel<'s, A> {
     /// Cancel, Material's text button left of the tools, over a step flow that can be left
     /// (`docs/DESIGN.md` §4.1); the screen template sets it from what the flow recorded.
     pub cancel: Option<(Shown<'s>, A)>,
+    /// Your choices, Material's text button in Cancel's style, after Cancel and before the tools,
+    /// over a step flow with one column and no pane; it folds into the ⋮ as a row where the bar
+    /// has no room. The screen template sets it from what the flow recorded.
+    pub choices: Option<(Shown<'s>, A)>,
     /// Where a step flow's first step leaves to, named, where it is not the page's own way back
     /// (a flow opened again from another page lands on the page it was first begun from, 06
     /// §4.3): the screen template names the flow's Back after it there.
@@ -185,6 +189,13 @@ pub fn went_in<A: Pressed>(m: &TopBarModel<'_, A>, ui: &Ui<'_, A>) -> Vec<usize>
         reason = "a small count"
     )]
     chosen(&m.tools, count as usize)
+}
+
+/// Whether the bar's last drawing folded the labelled Your choices into the ⋮ as a row.
+pub fn choices_went<A: Pressed>(ui: &Ui<'_, A>) -> bool {
+    ui.kept_heights(BAR_TOOLS, [0; 4])
+        .and_then(|h| h.get(1).copied())
+        .is_some_and(|folded| folded > 0.0)
 }
 
 /// A destination as the bar draws it: the destination molecule, centred in the box at (x, y),
@@ -517,6 +528,14 @@ pub fn draw_top_less<A: Pressed>(
         ui.button_width(label.as_str(), Look::Ghost) + GAP_SMALL
     });
     let power_w = if m.power.is_some() { TOUCH } else { 0.0 } + cancel_w;
+    let choices_w = m.choices.as_ref().map_or(0.0, |(label, _)| {
+        ui.button_width(label.as_str(), Look::Ghost) + GAP_SMALL
+    });
+    // Your choices folds into the ⋮ where it would leave the title less room than it takes.
+    let folded = m.more.is_some()
+        && choices_w > 0.0
+        && (w - GAP_SMALL - TOUCH - power_w).min(stop) - start - m.pill_w - choices_w < choices_w;
+    let power_w = if folded { power_w } else { power_w + choices_w };
     let n = m.tools.len();
     let fits = |edge: f32| ((edge - start - m.pill_w) / TOUCH).floor().max(0.0) as usize;
     let edge_with = (w - GAP_SMALL - TOUCH - power_w).min(stop);
@@ -524,14 +543,19 @@ pub fn draw_top_less<A: Pressed>(
     let rows = m
         .more
         .as_ref()
-        .is_some_and(|more| !more.first.is_empty() || !more.last.is_empty());
+        .is_some_and(|more| !more.first.is_empty() || !more.last.is_empty())
+        || folded;
     let (more_shown, went) = match &m.more {
         None => (false, 0),
         Some(_) if rows => (true, n.saturating_sub(fits(edge_with))),
         Some(_) if n <= fits(edge_without) => (false, 0),
         Some(_) => (true, n.saturating_sub(fits(edge_with))),
     };
-    ui.keep_heights(BAR_TOOLS, [0; 4], &[went as f32]);
+    ui.keep_heights(
+        BAR_TOOLS,
+        [0; 4],
+        &[went as f32, f32::from(u8::from(folded))],
+    );
     let mut right = w - GAP_SMALL;
     let mut bare = true;
     if let (true, Some(more)) = (more_shown, &m.more) {
@@ -559,6 +583,10 @@ pub fn draw_top_less<A: Pressed>(
             tool.icon,
             (tool.press.clone(), tool.lit, &tool.tip),
         );
+    }
+    if let (false, Some((label, press))) = (folded, &m.choices) {
+        bare = false;
+        right = bar_cancel(ui, right, label, press.clone());
     }
     if let Some((label, press)) = &m.cancel {
         bare = false;
@@ -1235,6 +1263,7 @@ mod tests {
                 tools: Vec::new(),
                 more: None,
                 cancel: None,
+                choices: None,
                 leave: None,
             };
             let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);

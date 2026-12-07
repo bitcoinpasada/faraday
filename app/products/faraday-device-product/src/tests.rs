@@ -14,6 +14,12 @@ use faraday_device::PublishedPress;
 
 use crate::{AppPress, Device, Page, Press};
 
+// Marked again so the layer lint reads it as test-only: it finds the container's Continue.
+#[cfg(test)]
+mod device_own;
+mod held;
+mod remove_keys;
+
 struct NoWake;
 
 impl Waker for NoWake {
@@ -2620,6 +2626,85 @@ fn a_new_single_key_wallet_is_finished_by_presses_alone() {
         !in_make_a_wallet(&mut run),
         "Check's Continue ends Make a new wallet"
     );
+}
+
+/// Whether the drawn hit is one of Your choices' rows in Make a new wallet.
+fn is_create_row(p: &Press) -> bool {
+    matches!(
+        p,
+        Press::App(AppPress::Device(faraday_device::Press::Wallets(
+            faraday_wallets_area::Press::Create(faraday_present::FlowPress::Open(_))
+        )))
+    )
+}
+
+/// Make a new wallet opened from Home by its tile, on a window of `size`.
+fn make_a_wallet_opened_at(size: (u16, u16, u16)) -> Run {
+    let mut run = Run::start_at(size.0, size.1, size.2);
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Make,
+    ))));
+    run.rest();
+    run
+}
+
+/// Invariant: On a medium window (one column, the rail) Make a new wallet draws no Your choices rows on its page: the bar draws a button labelled Your choices, its press opens the sheet, a row of the sheet opens its step and shuts it, and Escape shuts it too.
+/// Regression: Your choices drawn under the card or as a pane on a window that is not the wide layout, or the bar's button left an icon without its name there, or the sheet not shutting by a row or Escape.
+/// Owner: app
+#[test]
+fn a_medium_window_reaches_your_choices_by_the_labelled_button_and_sheet() {
+    use faraday_present::FlowPress;
+    let open = create_flow(FlowPress::ChoicesOpen);
+    let mut run = make_a_wallet_opened_at((683, 768, 96));
+    run.watch_text();
+    assert!(
+        !run.runtime.hits().iter().any(|h| is_create_row(&h.press)),
+        "no Your choices row on the page"
+    );
+    assert!(shows(&run, "Your choices"), "the bar names the button");
+    run.touch(&open);
+    run.rest();
+    assert!(
+        run.runtime.hits().iter().any(|h| is_create_row(&h.press)),
+        "the sheet lists the rows"
+    );
+    run.input(Input::Key(faraday_port::event::Key::Escape));
+    run.rest();
+    assert!(
+        !run.runtime.hits().iter().any(|h| is_create_row(&h.press)),
+        "Escape shuts the sheet"
+    );
+    run.touch(&open);
+    run.rest();
+    let row = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| is_create_row(&h.press))
+        .expect("a row in the sheet")
+        .press
+        .clone();
+    run.touch(&row);
+    run.rest();
+    assert!(
+        !run.runtime.hits().iter().any(|h| is_create_row(&h.press)),
+        "a row opens its step and shuts the sheet"
+    );
+    assert!(has(&run, &open), "the button is back on the bar");
+}
+
+/// Invariant: On the small panel the bar's Your choices is an icon: the button is a hit and no text of the bar names it while the sheet is shut.
+/// Regression: The labelled button drawn on the small panel, where the bar has no room for it.
+/// Owner: app
+#[test]
+fn the_small_panel_keeps_your_choices_an_icon() {
+    let mut run = make_a_wallet_opened_at((480, 640, 286));
+    run.watch_text();
+    assert!(has(
+        &run,
+        &create_flow(faraday_present::FlowPress::ChoicesOpen)
+    ));
+    assert!(!shows(&run, "Your choices"), "the icon has no label");
 }
 
 /// A press of Back up's flow, as the container draws it.

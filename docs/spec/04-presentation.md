@@ -390,7 +390,7 @@ Cancel while a step runs, 03 A29) is never drawn live:
 | `choices` | a `ChoiceRow` for each step of `steps()` whose `row_of` is itself: its title, `answer(step)` worded by `choice` (with its mono or address mark) or "Not chosen yet", its `Offered` from `FlowMsg::Open(step)`, and the `SubRow`s of `rows_under(step)`, each with the `Offered` of that `Open` and none while the step is the open one |
 | `under` | `under()` |
 | `foot` | `foot()`: pinned in the pane under a hairline outside the scroll, in the scroll after `under` where under three rows would fit above it, after the card's content where no pane stands; the reason of a refused press and the busy line stand in it while it is pinned |
-| `sheet` | `Flow::choices_open()` and the presses `FlowMsg::ChoicesOpen` and `ChoicesClose`: the bar's Your choices button and its sheet on the small panel |
+| `sheet` | `Flow::choices_open()` and the presses `FlowMsg::ChoicesOpen` and `ChoicesClose`: the bar's Your choices button and its sheet on every one-column window and a full-width step |
 | `back` | the `Offered` of `FlowMsg::Back` |
 | `cancel` | `cancel()`: `NotOffered` gives `None`, no button; `Now` and `Ask` give the button, with the `Offered` of `FlowMsg::Cancel` |
 | `asking` | `Flow::asking()`: the cancel sheet's model: the flow's own question (`ShowFlow::cancel_question`) as its title and one line with the loss worded; Keep going is outlined by the sheet organism |
@@ -463,7 +463,7 @@ The fill of the answer's face (`ChoiceLine::mono`, `address`), of one row for se
 (`ShowFlow::row_of`), of the rows under a step's own (`rows_under`), of `under` (Sign a
 transaction's six facts; Back up's map under the checklist and its items) and of the pinned `foot`
 (Sign a transaction's signatures box at Finish) is built, as is the bar's Your choices button
-and its sheet on the small panel (`FlowMsg::ChoicesOpen`, `ChoicesClose`; shut by a row, Back,
+and its sheet on every one-column window and a full-width step (`FlowMsg::ChoicesOpen`, `ChoicesClose`; shut by a row, Back,
 Escape, Cancel and the close).
 **Open:** the fill of the take; the pick: no hook on `ShowFlow`, no
 `PickDecl` or `PickTake`, and the template's `Pick` still holds plain rows (`RowModel`) with public
@@ -793,8 +793,9 @@ pub enum ViewOrder {
 ```
 
 `Focus` is carried out as the other orders are: kept until a frame draws its anchor (V18), then
-the runtime moves the focus there. **Open:** `Focus` is not built; the kernel's `ViewOrder` has
-`Reveal` and `Top` only.
+the runtime moves the focus there: to the first Tab-reachable control drawn inside the anchor's
+place (the field itself where the anchor is a field's), the ring set and a frame asked for; an
+order whose anchor the frame did not draw waits.
 
 - **Rule V18.** A one-shot or a timed change is decided in `update` or by the runtime's clock,
   never consumed by drawing: a jump or follow is an `Fx::View`, carried out by the runtime at the
@@ -1277,13 +1278,13 @@ is built and finds none on a screen the walk does not reach.
 |---|---|---|---|---|
 | A step's way on and its kind: one choice, several values, an act, the end card (§12.6.1) | the fill and the step-flow template | `StepFlow::onward`, required; `ShowFlow::onward_label` | `card` and `under` take `CardPress`, which has no Forward, Back or Cancel (compiler); `lint-layers` refuses a call of `StepFlow::forward` outside the kernel | no |
 | Back and Cancel of a flow, and where they land | the runner, the fill; the screen template in the top bar | `back_stop`, `cancel`; the page a flow was begun from is `Nav`'s (06 §4.3) | `CardPress`; V12 | in the bar (`Ui::flow_way`, `screen::flow_bar`) |
-| Your choices: its rows (a step not reached reads "Not chosen yet"; a lead row never stands alone), a button and sheet on one-column windows | the fill and the step-flow template | `answer`, `ShowFlow::choice` | V12; `lint-layers` K8 rule d (01 K8) counts a flow that iterates the session's keys, wallets or held files for rows | the rows; not the sheet |
+| Your choices: its rows (a step not reached reads "Not chosen yet"; a lead row never stands alone), a button and sheet on one-column windows | the fill and the step-flow template | `answer`, `ShowFlow::choice` | V12; `lint-layers` K8 rule d (01 K8) counts a flow that iterates the session's keys, wallets or held files for rows | yes |
 | A step's pick: the loaded items a step takes (§12.6.10) | the fill and the session pane organism; the step-flow template places it | its declaration, `ShowFlow::pick` (`PickDecl`, a `PickTake` per item) | the template's `Pick` and the organism's pick rows are built by the fill alone (`disallowed-methods`); the declaration has no order field and names no row type; `lint-layers` K8 rule d | no |
 | What a Cancel or a lock loses (`Loss`) | the kernel's `Loss`: a name and the words its feature gives it; the fill's asking dialog and the Lock sheet draw it | `cancel()`'s `Ask(loss)`; `Holds::asks_first` | `Loss` is a worded value, never a name matched in the fill (§12.6.6) | no |
 | What leaving a flow drops | the runner, at `Notice::Left` | `StepFlow::left`, required | the compiler | no |
 | A flow's busy line (§12.6.3) | the fill | `StepFlow::JOBS`, `running()` | no block of the content organism draws a job's line; `disallowed-methods` on `BusyModel::new` (V27) | yes |
 | Every other job's busy line (§12.6.3) | the product frame, along the window's foot | nothing: the job's kind | the same | yes |
-| A step's width and wide content (LAYOUT §14, F114) | the step-flow template | `StepFlow::REACH`: `Column`, or `Wide` with each step's `Width` | V9; the template alone places the card | yes on the wide layout; one-column windows: not yet |
+| A step's width and wide content (LAYOUT §14, F114) | the step-flow template | `StepFlow::REACH`: `Column`, or `Wide` with each step's `Width` | V9; the template alone places the card | yes |
 | A step's raised card (F331; F39's flat steps give way, F339) | the step-flow template | nothing | `card` is a `Content` (§5), which has no surface block; `lint-layers` refuses a flow's own layout (01 K8) | yes |
 | The scroll of a step's card and of Your choices | the step-flow template, keyed by the page's anchor and the step | nothing | K10 | keyed by the step alone |
 | A refused press's reason (§12.6.2) | `route` and the runner give it; the runtime keeps it; the product frame words it; the template of the layer pressed draws it at its foot | the refusal from `refuses` or `forward` | `Offered` (V11); no block draws a refusal of a press | yes |
@@ -1296,7 +1297,7 @@ is built and finds none on a screen the walk does not reach.
 | The field typing goes to, and the keys (§12.6.7) | the runtime's focus, the field atom, the root | `FieldModel::keys` | `lint-layers` refuses a match on `Key` in an app crate but the root's frame keys and the field parts | the key route and its ratchet (`lint-layers-v30.json`); not `ViewOrder::Focus` |
 | The on-screen keyboard (§12.6.7) | the screen template | the field's keyboard kind | the keyboard organism is drawn by the screen template alone (`lint-layers`) | the drawing; not when it rises |
 | Holds (§12.6.8) | the hold atom and the runtime | a press marked `#[held]` | the runtime drops a held press that no completed hold sent | the hold; not the mark |
-| Reveals: asked, cleared, shown, hidden | the kernel's reveal part (`faraday_kernel::reveal::Reveal`), drawn by `faraday_present::reveal::block` as the kit's `Block::Reveal` | one `Reveal` per secret shown; `Out::Reveal` with the gate its `press` mints; the answer handed to its `answer` | `lint-layers` K9 rules g (`Cleared` in a feature crate) and h (a bullet or a `RevealModel` in a feature crate), per-crate ratchets (01 §6.4) | the part, the block and its two forms, Krux codes and Lightning node key on them; not yet Back up's codex32, BIP-85, Convert, Create, GPG keys, New key, TOTP, Vanity, the vault's records and Explore |
+| Reveals: asked, cleared, shown, hidden | the kernel's reveal part (`faraday_kernel::reveal::Reveal`), drawn by `faraday_present::reveal::block` as the kit's `Block::Reveal` (and a secret that is a code by `faraday_present::reveal::code_block`: the kit's reveal holds the code, lent only while open, and draws it through the QR part) | one `Reveal` per secret shown; `Out::Reveal` with the gate its `press` mints; the answer handed to its `answer` | `lint-layers` K9 rules g (`Cleared` in a feature crate) and h (a bullet or a `RevealModel` in a feature crate), per-crate ratchets (01 §6.4) | the part, the block and its two forms, Krux codes, Lightning node key, New key's words, Convert's value and its SeedQR, BIP-85's child (the masked form, its eye in the field) and Vanity's suffix on them; not yet Back up's codex32, Create, GPG keys, TOTP, the vault's records and Explore |
 | The empty state of a list (DESIGN §4.14) | the content organism's list block | its `empty` line and ways, required | the type | no |
 | The segmented choice, tags and pills (F332, what can be pressed shows it) | the content organism for the segmented choice; the kit's atoms for tags and pills | a `Choose`: the content organism draws one of two to five options that fit the width as a segmented button itself, and no feature picks segmented | the type: no block of the content organism is a segmented row (§12.3); the outlined label with no press is gone from the atoms (a word a press takes, `Ui::word_pill`, stays): `lint-layers` K9 rules d and e (01 §6.4) hold, at ceiling zero, a call of it and accent text in a status, tag, chip or badge as ratchets, and a fact is a tag | the atoms; not the segmented choice (`Block::Segmented` is still a page's, §12.3) |
 | Fingerprints and amounts (DESIGN §4.4, §4.5) | the kit's atoms: `fp_text`, `btc`, beside `grouped` and `short` | the value | `lint-layers` K9 rule f (01 §6.4) refuses a feature's own `fp_text`, `btc`, `.to_btc()` or eight-place format, ceiling zero | yes |

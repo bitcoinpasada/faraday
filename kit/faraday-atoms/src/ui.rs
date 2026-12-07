@@ -502,6 +502,20 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.window().class()
     }
 
+    /// Whether the layout is the wide one: a large window that is not low, where the sidebar
+    /// stands and a pane stands beside a card (the same reading as the screen template's
+    /// sidebar). Every other window has one column.
+    pub fn wide_layout(&self) -> bool {
+        let window = self.window();
+        window.class() >= faraday_tokens::dims::WindowClass::Large && !window.low()
+    }
+
+    /// Whether the window is the small panel: compact and short, where the navigation is a menu.
+    pub fn small_panel(&self) -> bool {
+        let window = self.window();
+        window.class() == faraday_tokens::dims::WindowClass::Compact && window.short()
+    }
+
     /// The window the layout reads: the canvas in dp, divided by the text size's factor.
     fn window(&self) -> faraday_tokens::dims::Window {
         let factor = self.c.scale().factor().max(f32::EPSILON) * self.text.max(1.0);

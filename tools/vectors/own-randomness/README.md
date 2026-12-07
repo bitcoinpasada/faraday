@@ -10,7 +10,9 @@ answers, not a published standard's. A reproduction by an outside party is asked
 in `docs/AUDIT-SUBMISSIONS.md` §10.
 
 Faraday's tests read `vectors.json`
-(`faraday/faraday-core/tests/all/own_randomness.rs`): the app is given
+(`app/owners/faraday-session/src/tests/device_own.rs` and
+`app/products/faraday-device-product/src/tests/device_own.rs` for This
+device's answer and words): the app is given
 the system answers and the batches below, and what it draws must be
 these bytes.
 

@@ -62,6 +62,8 @@ fn input_sheet(state: &mut State) -> Fx {
         ),
         None => (false, None),
     };
+    let id = state.inputs().shown().map(|d| d.id);
+    state.sheet_shows(id);
     let mut fx = Effects::none();
     if shown && !state.input_up() {
         state.set_input_up(true);
@@ -69,7 +71,7 @@ fn input_sheet(state: &mut State) -> Fx {
     } else if !shown && state.input_up() {
         state.set_input_up(false);
         state.set_target_drawn(false);
-        state.set_room_fits(false);
+        state.set_room_fits(true);
         fx = fx.out(Out::Away(FrameSheet::NewInput));
     }
     if aims != state.aimed() {
@@ -207,6 +209,27 @@ fn press(state: &mut State, press: Press) -> Fx {
         }
         Press::CloseBootList => {
             state.set_boot(None);
+            Effects::none()
+        }
+        // Only a trusted device's press reaches here (a held one's is the root's `Msg::Hit`):
+        // it lets the device whose target it pressed in at once (F202).
+        Press::Target { id, .. } => {
+            let inputs = state.inputs();
+            if inputs
+                .shown()
+                .is_some_and(|d| d.id == id && inputs.by_target(d))
+            {
+                believe(state, id)
+            } else {
+                Effects::none()
+            }
+        }
+        Press::Room(fits) => {
+            state.set_room_fits(fits);
+            Effects::none()
+        }
+        Press::Aimed(drawn) => {
+            state.set_target_drawn(drawn);
             Effects::none()
         }
     }
@@ -347,8 +370,13 @@ impl Feature for Devices {
                 used(state, id).and(draw(state, id))
             }
             Msg::Hit { id, hit } => {
-                if !state.inputs().is_used(id) || state.inputs().shown().is_none_or(|d| d.id != id)
-                {
+                // A device not yet used is only marked used, as its first press is: it could not
+                // aim at a sheet it had not brought up, so nothing counts.
+                if !state.inputs().is_used(id) {
+                    return used(state, id).and(draw(state, id));
+                }
+                // A used device whose sheet does not show pressed at what it could not see.
+                if state.inputs().shown().is_none_or(|d| d.id != id) {
                     return Effects::none();
                 }
                 if hit == Hit::Beside && !state.target_drawn() {

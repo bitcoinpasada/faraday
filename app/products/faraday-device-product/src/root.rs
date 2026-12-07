@@ -71,9 +71,13 @@ impl Root for Device {
 
     fn press(press: Press) -> Addr<Self> {
         match press {
-            // Settings' Lock and Power off buttons are the power feature's (06 §4.3).
+            // Settings' Lock, Remove every key and Power off buttons are the power feature's
+            // (06 §4.3).
             Press::Settings(faraday_settings::Press::Lock) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::Lock { asks_first: true }),
+            )),
+            Press::Settings(faraday_settings::Press::RemoveEvery) => Addr::App(Msg::Device(
+                faraday_device::Msg::Power(faraday_power::Msg::RemoveKeys),
             )),
             Press::Settings(faraday_settings::Press::PowerAsk) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::Show(faraday_power::Which::Power)),
@@ -174,29 +178,25 @@ impl Root for Device {
     }
 
     /// The device check's facts go to the device check (06 §6.1). The camera, host and system
-    /// facts have no feature in this app yet.
-    fn fact(&self, _tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
+    /// facts have no feature in this app yet. A held device's press is placed here (F202).
+    fn fact(&self, tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
         use faraday_port::event::DevicesFact as F;
         let fact = match fact {
             Stream::Devices(fact) => fact,
             Stream::Camera(_) | Stream::Host(_) | Stream::System(_) => return None,
         };
-        // Every device fact goes to the device check. A held-back device's first press only brings
-        // up its sheet (`Msg::Tapped`); where later presses landed (`Msg::Hit`) needs the frame's
-        // targets, which a fact does not carry (06 §7, Open).
+        let devices = |msg| Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(msg))));
         match fact {
+            F::Tapped { id, at } => devices(held_press(tops, id.0, at)),
             F::Usb(_)
             | F::Screen(_)
             | F::Unread(_)
             | F::BootUsb(_)
             | F::NewInput { .. }
             | F::Typed { .. }
-            | F::Tapped { .. }
             | F::Used { .. }
             | F::Gone { .. }
-            | F::Trust { .. } => Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(
-                fact.into(),
-            )))),
+            | F::Trust { .. } => devices(fact.into()),
         }
     }
 
@@ -339,6 +339,44 @@ impl Root for Device {
 fn warning_takes(top: Option<&FrameSheet>, input: &Input) -> bool {
     top == Some(&FrameSheet::IdleWarn)
         && matches!(input, Input::Key(_) | Input::Back | Input::Forward)
+}
+
+/// What a held device's press at `at` tells the device check (F202). Over any top sheet but its
+/// New input sheet it only marks the device used (`Tapped`): it could not aim at what it did not
+/// bring up. On that sheet it is placed on the controls the last frame drew, as drawn: its own
+/// target is a hit on it, its own Ignore ignores it, and anything else (another device's control,
+/// Use this pointer, the list of what was plugged in at start, no control at all) is a press
+/// beside. Nothing a held device presses is passed on as the press it landed on.
+fn held_press(
+    tops: &Tops<'_, Device>,
+    id: u32,
+    at: faraday_port::values::Point,
+) -> faraday_devices::Msg {
+    use faraday_devices::{Hit, Msg as D, Press as P};
+    let on_its_sheet = tops
+        .app()
+        .is_some_and(|app| app.frame().sheets().first() == Some(&FrameSheet::NewInput));
+    if !on_its_sheet {
+        return D::Tapped { id };
+    }
+    let pressed = match tops.pressed_at(at) {
+        Some(Press::App(AppPress::Device(faraday_device::Press::Devices(p)))) => Some(p),
+        _ => None,
+    };
+    match pressed {
+        Some(P::Target { id: t, step, of }) if *t == id => D::Hit {
+            id,
+            hit: Hit::Target {
+                step: *step,
+                of: *of,
+            },
+        },
+        Some(P::Ignore(t)) if *t == id => D::Press(P::Ignore(id)),
+        _ => D::Hit {
+            id,
+            hit: Hit::Beside,
+        },
+    }
 }
 
 /// Whether a key typed on this page of the device app goes to its feature rather than the focus

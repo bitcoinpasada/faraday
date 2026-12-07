@@ -19,6 +19,7 @@ pub mod session_pane;
 pub mod sheet;
 pub mod snackbar;
 pub mod string_boxes;
+pub mod target;
 pub mod tooltip;
 pub mod viewfinder;
 pub mod ways_in;

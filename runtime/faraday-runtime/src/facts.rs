@@ -268,6 +268,9 @@ impl<R: Root> Runtime<R> {
             self.fault("a fact before the model was built");
             return;
         };
+        // The hits the last frame drew, where a held device's press is placed.
+        let hits = self.frame.last().map_or(&[][..], |out| out.hits.as_slice());
+        let tops = tops.with_hits(hits);
         if let Some(addr) = self.root.fact(&tops, stream) {
             self.queue.push(Item::Msg(addr));
         }
