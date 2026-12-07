@@ -4369,6 +4369,32 @@ fn the_wide_home_page_pane_holds_no_control() {
     );
 }
 
+/// Invariant: Home's first-action pills in the bar draw their words only: no icon glyph is drawn inside any of them.
+/// Regression: A first action drew a leading icon, so the three pills read as buttons of another family than the bar's own words.
+/// Owner: app
+#[test]
+fn the_first_action_pills_draw_no_icon() {
+    let mut run = Run::start_at(1280, 800, 96);
+    run.watch_text();
+    let ink = run.runtime.seen().ink.expect("the ink is recorded");
+    let mut pills = 0;
+    for press in [faraday_home::Press::Make, faraday_home::Press::Restore] {
+        let want = home_press(press);
+        let hit = run
+            .runtime
+            .hits()
+            .iter()
+            .find(|h| h.press == want)
+            .expect("the pill is drawn");
+        pills += 1;
+        let (words, icons) =
+            faraday_app_test::ink_in(Some(ink), (hit.rect.x, hit.rect.y, hit.rect.w, hit.rect.h));
+        assert!(!words.is_empty(), "the pill draws its words");
+        assert_eq!(icons, 0, "the pill draws an icon");
+    }
+    assert_eq!(pills, 2);
+}
+
 /// Invariant: The small panel's Home still leads with Make a new wallet while nothing is loaded.
 /// Regression: Blanking the wide Home's page pane also blanks the Pi's Home, which has no top bar.
 /// Owner: app

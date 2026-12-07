@@ -72,11 +72,11 @@ impl Present for Home {
             },
         )
         .with_lead(lead);
-        // The one search is the frame's on every menu page: on the small panel and the phone its
-        // row has no first actions beside it (the phone's stand under it, the Pi's are the lead);
-        // the others' search is in the bar, with the three first actions beside it.
+        // The Pi's Home draws no search row (`docs/HOME.md` §1): its head, the box, the lead, the
+        // places and the foot. The phone's row has its first actions under it; the others'
+        // search is in the bar, with the three first actions beside it.
         let page = if small {
-            page.with_fixed_columns(2).with_search(None)
+            page.with_fixed_columns(2)
         } else if phone {
             page.with_search(None)
         } else {
