@@ -91,10 +91,11 @@ impl OtsCheck {
         self.waiting = waiting;
     }
 
-    /// Whether a secret file may be asked of the session as the proof's digest: a key line, with
-    /// a proof in whose file hash is one the session compares (any of the three a proof may name).
+    /// Whether a secret file may be asked of the session as the proof's digest: a key line, before
+    /// a proof is in (it waits for the proof) or with one whose file hash is one the session
+    /// compares (any of the three a proof may name).
     pub(crate) fn stands_for_digest(&self, f: &FileView) -> bool {
-        f.kind == FileKind::KeyLine && self.held_wanted().is_some()
+        f.kind == FileKind::KeyLine && (self.proof.is_none() || self.held_wanted().is_some())
     }
 
     fn proof_op(&self) -> Option<HashOp> {
@@ -125,6 +126,22 @@ impl OtsCheck {
     /// here, and a file over a few MiB is hashed as the session's job.
     fn ask_digest(&mut self, id: FileId, name: Text) -> FlowFx<OtsCheck> {
         let Some((kind, digest)) = self.held_wanted() else {
+            if self.proof.is_none() {
+                // No proof names the hash yet: the file waits, as main's hashed under SHA-256, and
+                // the proof that comes asks the session with its own hash and digest.
+                self.file = Some(FileGiven {
+                    name: Named::File(name),
+                    id: None,
+                    digests: Vec::new(),
+                    digest_only: true,
+                    from_text: false,
+                    differs: false,
+                    keyline: Some(id),
+                });
+                self.shown = None;
+                self.refused[1] = None;
+                self.advance(Step::File);
+            }
             return Effects::none();
         };
         let ticket = self.waiting.begin();
