@@ -1431,7 +1431,8 @@ everywhere, a flow's Cancel dialog included.
   late answer opens nothing. It holds no secret value: the feature keeps or makes
   the value and lends it to the drawing only while its key is open. A feature holds one per secret
   it shows, takes the device check's answer as `Own::Reveal(reveal::Answer)`, whose gate it cannot
-  read, and never matches `Cleared` itself. It draws through `faraday_present::reveal::block` as
+  read, never matches `Cleared` itself and makes no `Answer` (`Answer::cleared` is the composite's
+  and the root's alone). It draws through `faraday_present::reveal::block` as
   the kit's `Block::Reveal` in one of two forms: `Masked`, DESIGN §4.10's Masked secret row (the
   box, the eye at its end), or `Button`, principle 8's Show and Hide button under the rows. Shut,
   each value is eight bullets, whatever its length.

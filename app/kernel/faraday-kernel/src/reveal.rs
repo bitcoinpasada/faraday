@@ -20,7 +20,7 @@ pub struct Answer(Gate);
 
 impl Answer {
     /// The device check cleared `gate`. Only a composite or root, which routes the answer, makes
-    /// one.
+    /// one: `lint-layers` K9 rule g refuses it in a feature crate.
     #[must_use]
     pub fn cleared(gate: Gate) -> Answer {
         Answer(gate)
@@ -92,7 +92,8 @@ impl<K: Copy + Eq> Reveal<K> {
     }
 
     /// Everything off the screen. The ask out stays: the Devices sheet that asks the person
-    /// hides the page under it, and its answer opens the key once I understand is pressed.
+    /// hides the page under it, and its answer opens the key once I understand is pressed. A step
+    /// change is a hide too and keeps the ask, which can only happen while that sheet is up.
     pub fn hide(&mut self) {
         self.open.clear();
     }

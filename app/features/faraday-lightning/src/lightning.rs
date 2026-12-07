@@ -184,6 +184,13 @@ impl LightningFlow {
         self.error.as_ref()
     }
 
+    /// Whether the private key's hex is held, which it is only from the device check's answer to
+    /// the next hide, lock, reset or node change.
+    #[cfg(test)]
+    pub(crate) fn holds_private(&self) -> bool {
+        matches!(self.private, PrivateHex::On(_))
+    }
+
     /// Whether the node key is shown rather than hidden.
     pub fn shown(&self) -> bool {
         self.node.is_some() && self.reveal.is_open(())

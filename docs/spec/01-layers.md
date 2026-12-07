@@ -461,11 +461,13 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   inside the literal of, a status, tag, chip or badge name; (e) a call of the outlined `pill` or
   `pill_in` or of the pill atom's `draw`, a label that takes no press (a fact is a tag); (f) in an app crate, a `fn` named `fp_text` or `btc`, a `.to_btc()` call or the format `"{}.{:08}"`: a fingerprint and an amount are the kit's `fp_text` and `btc`, ceiling zero; (g) in a feature
   crate, the identifier `Cleared`, the device check's answer matched by hand rather than by the
-  kernel's reveal part (`faraday-devices`, the check that answers, and `faraday-vaults`, which
-  routes its own gates, stay outside); (h) in a feature crate, a bullet (`•` or `\u{2022}`) in a
-  string or character literal, or a `RevealModel` built under any name: a secret is masked by
-  `faraday_present::reveal::block` and the kit's `Block::Reveal` (Codex32 shares' and Seeds' input
-  masks keep their ceilings). A `match`
+  kernel's reveal part, and `Answer::cleared` (under any name of `reveal::Answer`), an answer made
+  by hand, ceiling zero in every crate (`faraday-devices`, the check that answers, and
+  `faraday-vaults`, which routes its own gates, stay outside); (h) in a feature crate, a bullet
+  (`•` or `\u{2022}`) in a string or character literal, the name `MASK` (ceiling zero in every
+  crate; the kit's mask is not re-exported to features), or a `RevealModel` built under any name:
+  a secret is masked by `faraday_present::reveal::block` and the kit's `Block::Reveal` (Codex32
+  shares' and Seeds' input masks keep their ceilings). A `match`
   arm or pattern handling a press is not a way in. Test code and doc comments are not read.
 
 ### 6.5 Kit models

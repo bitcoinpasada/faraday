@@ -42,7 +42,7 @@ pub use faraday_molecules::buttons::ButtonsModel;
 pub use faraday_molecules::caution::{CautionModel, Size as CautionSize};
 pub use faraday_molecules::chips::{ChipsModel, ThemeChip};
 pub use faraday_molecules::flow_text::FlowText;
-pub use faraday_molecules::masked::{Form as RevealForm, MASK, RevealModel};
+pub use faraday_molecules::masked::{Form as RevealForm, RevealModel};
 pub use faraday_molecules::options::{ChoiceModel, OptionRow, OptionTip};
 pub use faraday_molecules::pads::{Face, PadModel};
 pub use faraday_molecules::pass::{PassModel, PassView};

@@ -4,11 +4,11 @@
 
 use faraday_kernel::reveal::Reveal;
 use faraday_organisms::content::Block;
-use faraday_organisms::{MASK, RevealForm, RevealModel, Shown};
+use faraday_organisms::{RevealForm, RevealModel, Shown};
 
 /// The masked secret of `part`'s key `k`: each row's label and the value the feature lends, which
 /// it lends only while `part.is_open(k)`. Open, a lent value is drawn as the secret it is; shut,
-/// or with nothing lent, the mask.
+/// or with nothing lent, the row holds nothing and the kit draws its mask.
 pub fn block<'s, K: Copy + Eq, A>(
     part: &Reveal<K>,
     k: K,
@@ -22,7 +22,7 @@ pub fn block<'s, K: Copy + Eq, A>(
         .map(|(label, value)| {
             let value = match value {
                 Some(v) if open => Shown::secret(v),
-                Some(_) | None => Shown::plain(MASK),
+                Some(_) | None => Shown::plain(""),
             };
             (label, value)
         })

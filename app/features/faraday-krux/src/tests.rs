@@ -1482,7 +1482,8 @@ fn the_eye_opens_only_on_the_answer_to_its_own_ask() {
         let gate = show(&mut k, &v);
         AtLock::at_lock(&mut k);
         let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
-        assert!(contents(&k, &v).is_none_or(|c| c == MASK));
+        // The lock closes the read itself; that it drops the ask is the kernel's reveal test.
+        assert!(contents(&k, &v).is_none());
         // Asked, page left, a late answer: shut.
         let mut k = opened_to(&v, plain);
         let gate = show(&mut k, &v);

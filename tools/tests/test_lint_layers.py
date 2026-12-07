@@ -579,6 +579,10 @@ class K9(Base):
         "h bullet char": ("h", "src/present.rs", "fn f() { let _ = '\u2022'; }\n"),
         "h model": ("h", "src/present.rs", "fn f() { let _ = RevealModel::new(rows, false, false, form); }\n"),
         "h model alias": ("h", "src/present.rs", "use faraday_organisms::RevealModel as Masked;\nfn f() { let _ = Masked::new(rows, false, false, form); }\n"),
+        "g answer made": ("g", "src/update.rs", "fn f(r: &mut R) { if let Some(g) = r.press(()) { r.answer(faraday_kernel::reveal::Answer::cleared(g)); } }\n"),
+        "g answer alias": ("g", "src/update.rs", "use faraday_kernel::reveal::Answer as Yes;\nfn f(g: Gate) { let _ = Yes::cleared(g); }\n"),
+        "h mask name": ("h", "src/present.rs", "fn f() -> Shown<'static> { Shown::plain(faraday_organisms::MASK) }\n"),
+        "h mask own const": ("h", "src/present.rs", "const MASK: &str = HIDDEN;\nfn f() -> &'static str { MASK }\n"),
         "c type it and scan": ("c", "src/page.rs", "fn f() { b(Press::TypeIt); b(Press::Scan); }\n"),
         "c way model": ("c", "src/present.rs", "fn f() { let _ = WayModel { label, look, press }; }\n"),
         "c ways model": ("c", "src/present.rs", "fn f() { let _ = WaysInModel { first, others }; }\n"),
@@ -651,12 +655,21 @@ class K9(Base):
         Regression: Rules g and h refuse the components a feature is pointed to, or the feature that moved onto the reveal part.
         Owner: tool"""
         cleared = {"src/update.rs": self.BAD["g arm"][2], "src/present.rs": self.BAD["h escaped bullets"][2]}
-        devices = app("faraday-devices", "feature", deps=["faraday-kernel"], files={"src/update.rs": self.BAD["g arm"][2]})
+        devices = app("faraday-devices", "feature", deps=["faraday-kernel"], files={"src/update.rs": self.BAD["g arm"][2], "src/answer.rs": self.BAD["g answer made"][2]})
         vaults = app("faraday-vaults", "composite", deps=["faraday-kernel"], files=cleared)
         part = app("faraday-scan-part", "part", deps=["faraday-kernel"], files=cleared)
         present = app("faraday-present", "present", deps=["faraday-kernel"], files={"src/reveal.rs": self.BAD["h model"][2]})
         moved = {"src/update.rs": "fn f(m: Own) { match m { Own::Reveal(a) => { let _ = r.answer(a); } _ => {} } }\n"}
         self.assertEqual(self.k9(moved, extra=(devices, vaults, part, present))[0], [])
+
+    def test_a_made_answer_or_the_mask_passes_no_ceiling(self):
+        """Invariant: A feature that makes its own `reveal::Answer` or names the mask is refused whatever ceiling its crate has for rules g and h.
+        Regression: A feature with a ceiling for `Cleared` or for bullets opened its reveal without the device check, or drew the kit's mask by hand, within that ceiling.
+        Owner: tool"""
+        for label in ("g answer made", "h mask name"):
+            rule, path, bad = self.BAD[label]
+            items, _ = self.k9({path: bad}, ceiling={"g": {"f": 5}, "h": {"f": 5}})
+            self.assertTrue(any(f"rule {rule}," in i[2] for i in items), f"{label}: {items}")
 
     def test_kinds_say_which_gap(self):
         """Invariant: A way in a page fills is refused as not template-owned and the other rules as a missing component.

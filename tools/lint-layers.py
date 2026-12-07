@@ -1125,9 +1125,12 @@ K9_RULES = {
     "d": "accent-in-status: text in the accent (`Role::Primary`) in or beside a status, tag, chip or badge: accent text is for presses only and a status is a tag in its container's colours",
     "e": "fact-in-outline: `Ui::pill` or `Ui::pill_in`, or the pill atom's `draw`, an outlined label that takes no press: a fact is a tag",
     "f": "own-fp-or-btc: a `fn` named `fp_text` or `btc`, a `.to_btc()` call or the format `\"{}.{:08}\"` in an app crate: a fingerprint and an amount are the kit's `fp_text` and `btc` (`faraday_organisms::`), spelled one way on every screen",
-    "g": "reveal-outside: the device check's answer named `Cleared` in a feature crate: a reveal is the kernel's reveal part (`faraday_kernel::reveal`), which takes the answer to its own ask alone; the feature's message carries `reveal::Answer`",
-    "h": "own-mask: a bullet (`•`, `\\u{2022}`) in a literal, or a `RevealModel` built, in a feature crate: a secret is masked by the reveal part's drawing (`faraday_present::reveal::block`, the kit's `Block::Reveal`)",
+    "g": "reveal-outside: the device check's answer named `Cleared`, or a `reveal::Answer` made (`Answer::cleared`), in a feature crate: a reveal is the kernel's reveal part (`faraday_kernel::reveal`), which takes the answer to its own ask alone; the feature's message carries `reveal::Answer` and only a composite or root makes one",
+    "h": "own-mask: a bullet (`•`, `\\u{2022}`) in a literal, the name `MASK`, or a `RevealModel` built, in a feature crate: a secret is masked by the reveal part's drawing (`faraday_present::reveal::block`, the kit's `Block::Reveal`)",
 }  # fmt: skip
+# Shapes of g and h no crate is allowed, whatever its ceiling: a feature that makes its own answer
+# opens its reveal without the device check, and the kit's mask by name is a hand-built mask.
+K9_ZERO = {"g0": "g", "h0": "h"}
 K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component"}
 # What stays outside the rules, each said once. a: fn parameters (a copy passed in, not a held
 # field); the variants of the top-level `msg.rs`'s enums and the fields of the kernel's `shared/`
@@ -1465,9 +1468,15 @@ def _k9_gh(c, sfs):
     for sf in sfs:
         toks = sf.rest
         model = {"RevealModel"} | {a for a, p in sf.amap.items() if p and p[-1] == "RevealModel"}
+        answer = {"Answer"} | {a for a, p in sf.amap.items() if p and p[-1] == "Answer"}
         for i, t in enumerate(toks):
             if t.kind == "id" and t.text == "Cleared" and c.name not in K9_REVEAL_EXEMPT:
                 out.append(("g", f"{sf.where}:{t.line}"))
+            made = t.text == "cleared" and i >= 2 and toks[i - 1].text == "::" and toks[i - 2].text in answer
+            if made and c.name not in K9_REVEAL_EXEMPT:
+                out.append(("g0", f"{sf.where}:{t.line}"))
+            if t.kind == "id" and t.text == "MASK":
+                out.append(("h0", f"{sf.where}:{t.line}"))
             if t.kind in ("str", "chr") and any(b in t.text for b in K9_BULLETS):
                 out.append(("h", f"{sf.where}:{t.line}"))
             if t.kind == "id" and t.text in model and i + 1 < len(toks) and (
@@ -1520,7 +1529,7 @@ def _fn_end_line(toks, i):
 
 
 def check_k9(crates, root, r):
-    hits = {k: {} for k in K9_RULES}
+    hits = {k: {} for k in [*K9_RULES, *K9_ZERO]}
     for c in sorted(crates.values(), key=lambda x: x.name):
         if c.layer not in ("app", "kit"):
             continue
@@ -1544,6 +1553,10 @@ def check_k9(crates, root, r):
                     r.add("K9", where, f"{K9_KIND[k]}: {why} (rule {k}, {name}: {n} hits, the ceiling in {K9_FILE} is {cap}; counts only fall)")
             elif n < cap:
                 r.add("K9", K9_FILE, f"rule {k}, {name}: {n} hits, below the ceiling {cap}: lower it in {K9_FILE} in this change")
+    for z, k in K9_ZERO.items():
+        for name, wheres in sorted(hits[z].items()):
+            for where in wheres:
+                r.add("K9", where, f"{K9_KIND[k]}: {K9_RULES[k]} (rule {k}, {name}: {len(wheres)} hits of a shape whose ceiling is 0 in every crate)")
 
 
 # ---------------------------------------------------------------------------------------------

@@ -244,12 +244,32 @@ fn private_drawn(flow: &LightningFlow, cx: &Ctx<'_>) -> Option<String> {
     })
 }
 
-/// Show pressed: the gate it asks the device check under.
+/// What the node card's drawn Show (or Hide) sends, as a person presses it; it must be offered.
+fn drawn_show(flow: &LightningFlow, cx: &Ctx<'_>) -> LightningOwn {
+    use faraday_organisms::{Offered, RevealForm};
+    use faraday_present::{FlowPress, ShowFlow};
+    with_show(|show| {
+        ShowFlow::card(flow, &cx.view, show)
+            .0
+            .into_iter()
+            .find_map(|b| match b {
+                Block::Reveal(m) => match m.form() {
+                    RevealForm::Button {
+                        offered: Offered::Yes(FlowPress::Own(p)),
+                        ..
+                    } => Some(LightningOwn::from(p.clone())),
+                    _ => None,
+                },
+                _ => None,
+            })
+    })
+    .unwrap_or_else(|| panic!("the node card draws an offered Show"))
+}
+
+/// Show pressed on the drawn card: the gate it asks the device check under.
 fn show_asked(flow: &mut LightningFlow, cx: &Ctx<'_>) -> Gate {
-    match faraday_app_test::seen(flow.own(LightningOwn::Show, cx))
-        .outs
-        .as_slice()
-    {
+    let show = drawn_show(flow, cx);
+    match faraday_app_test::seen(flow.own(show, cx)).outs.as_slice() {
         [Out::Reveal(g)] => *g,
         _ => panic!("Show asks the device check"),
     }
@@ -259,12 +279,13 @@ fn answer(flow: &mut LightningFlow, gate: Gate, cx: &Ctx<'_>) {
     let _ = flow.own(LightningOwn::Reveal(Answer::cleared(gate)), cx);
 }
 
-/// Invariant: The node card draws the private key masked until the device check answers Show's own latest ask; an unasked answer, another gate's or one after Left shows nothing, the answer after the Devices sheet's hide shows it, Show again hides it, and after Left it is masked again on return.
+/// Invariant: The node card draws the private key masked until the device check answers its drawn Show's own latest ask; an unasked answer, another gate's or one after Left shows nothing, the answer after the Devices sheet's hide shows it, Show again hides it, the hex is held only while it shows (gone at a hide, Show again and a node picked again), and after Left it is masked again on return.
 /// Regression: Show puts the private key on screen without the device check, any gate's answer shows it, the Devices sheet's hide dropped the ask so a second Show was needed, or it is still shown when the page is opened again.
 /// Owner: app
 #[test]
 fn the_private_key_shows_only_once_the_device_check_clears_it() {
-    let mask = faraday_organisms::MASK;
+    let mask = "\u{2022}".repeat(8);
+    let mask = mask.as_str();
     with_key(TestView::device(), |cx, fp| {
         let mut flow = LightningFlow::new();
         let _ = flow.own(LightningOwn::Pick(NodeSource::Key(fp)), cx);
@@ -277,21 +298,27 @@ fn the_private_key_shows_only_once_the_device_check_clears_it() {
         answer(&mut flow, gate, cx);
         let clear = private_drawn(&flow, cx).unwrap_or_default();
         assert!(!clear.is_empty() && !clear.contains('\u{2022}'), "{clear}");
-        assert!(flow.shown());
-        // Show again hides it, asking nothing.
-        assert!(
-            faraday_app_test::seen(flow.own(LightningOwn::Show, cx))
-                .outs
-                .is_empty()
-        );
+        assert!(flow.shown() && flow.holds_private());
+        // Show again (the drawn Hide) hides it, asking nothing, and the hex goes.
+        let hide = drawn_show(&flow, cx);
+        assert!(faraday_app_test::seen(flow.own(hide, cx)).outs.is_empty());
         assert_eq!(private_drawn(&flow, cx).as_deref(), Some(mask));
+        assert!(!flow.holds_private());
         // The Devices sheet's hide between the ask and the answer keeps the ask: it opens.
         let gate = show_asked(&mut flow, cx);
         let _ = StepFlow::notice(&mut flow, &Notice::Hide, cx);
         assert_eq!(private_drawn(&flow, cx).as_deref(), Some(mask));
         answer(&mut flow, gate, cx);
-        assert!(flow.shown());
+        assert!(flow.shown() && flow.holds_private());
         AtLock::hide(&mut flow);
+        assert_eq!(private_drawn(&flow, cx).as_deref(), Some(mask));
+        assert!(!flow.holds_private());
+        // Shown, then the node picked again: the hex goes with the node.
+        let gate = show_asked(&mut flow, cx);
+        answer(&mut flow, gate, cx);
+        assert!(flow.holds_private());
+        let _ = flow.own(LightningOwn::Pick(NodeSource::Key(fp)), cx);
+        assert!(!flow.holds_private());
         assert_eq!(private_drawn(&flow, cx).as_deref(), Some(mask));
         // Shown, then Left: masked when the page is opened again.
         let gate = show_asked(&mut flow, cx);

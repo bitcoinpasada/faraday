@@ -3499,6 +3499,14 @@ fn lightning_node_keys_show_opens_after_one_press_and_i_understand() {
     understood(&mut run);
     run.rest();
     assert_eq!(run.sheets(), 0);
+    // The node card is still drawn, its private key open: its label, Hide and no mask.
+    let s = &faraday_strings::EN;
+    let drawn = |t: &str| run.texts().iter().any(|d| d == t);
+    assert!(
+        drawn(s.lightning_private_key) && drawn(s.lightning_hide) && !drawn(s.lightning_show),
+        "{:?}",
+        run.texts()
+    );
     assert!(!masked(&run), "{:?}", run.texts());
 }
 
