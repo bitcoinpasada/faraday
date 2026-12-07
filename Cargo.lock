@@ -1304,6 +1304,7 @@ dependencies = [
  "faraday-power",
  "faraday-present",
  "faraday-psbt",
+ "faraday-public-files",
  "faraday-runtime",
  "faraday-scan",
  "faraday-seed-checks",

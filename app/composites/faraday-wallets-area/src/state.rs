@@ -23,7 +23,6 @@ pub(crate) mod built {
     pub(crate) const CREATE: bool = true;
     pub(crate) const RESTORE: bool = true;
     pub(crate) const SEEDS: bool = true;
-    pub(crate) const PUBLIC_FILES: bool = faraday_kernel::wired::PUBLIC_FILES;
     pub(crate) const CORE_IMPORT: bool = true;
     /// Check an address and what a scan's answer is for.
     pub(crate) const CHECK_ADDRESS: bool = true;
