@@ -17,9 +17,10 @@ pub struct FlowWay<A> {
     pub cancel: Option<(Shown<'static>, A)>,
     /// What the mouse's forward button presses, while there is a step Back left.
     pub again: Option<A>,
-    /// Your choices' button where the layout has one column and no pane: its tooltip and its
-    /// press, which opens the sheet of Your choices.
-    pub choices: Option<(Shown<'static>, A)>,
+    /// Your choices' button where the layout has one column and no pane: its name, its press,
+    /// which opens the sheet of Your choices, and whether the bar labels it (every window but
+    /// the small panel, whose bar draws the icon and the name as its tooltip).
+    pub choices: Option<(Shown<'static>, A, bool)>,
 }
 
 impl<A> FlowWay<A> {
@@ -30,7 +31,9 @@ impl<A> FlowWay<A> {
             back: self.back.map(&lift),
             cancel: self.cancel.map(|(label, press)| (label, lift(press))),
             again: self.again.map(&lift),
-            choices: self.choices.map(|(tip, press)| (tip, lift(press))),
+            choices: self
+                .choices
+                .map(|(tip, press, labelled)| (tip, lift(press), labelled)),
         }
     }
 }

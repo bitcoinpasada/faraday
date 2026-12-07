@@ -392,7 +392,7 @@ fn heading<A: Pressed>(
 /// (a refused one still presses, and the runtime says why at this foot), or on the first step
 /// Back that leaves the flow where the flow takes it, else the page's own way back stays; Cancel
 /// while the flow offers it; the mouse's forward button's step Back left.
-fn way<A: Pressed>(m: &FlowModel<'_, A>, compact: bool) -> FlowWay<A> {
+fn way<A: Pressed>(m: &FlowModel<'_, A>, one_column: bool, labelled: bool) -> FlowWay<A> {
     let press = |offered: &Offered<A>| match offered {
         Offered::Yes(a) | Offered::Refused(a, _) => Some(a.clone()),
         Offered::No => None,
@@ -419,9 +419,11 @@ fn way<A: Pressed>(m: &FlowModel<'_, A>, compact: bool) -> FlowWay<A> {
             .sheet
             .as_ref()
             .filter(|s| {
-                (compact || m.reach == Reach::Wide(Width::Full)) && !s.open && !m.choices.is_empty()
+                (one_column || m.reach == Reach::Wide(Width::Full))
+                    && !s.open
+                    && !m.choices.is_empty()
             })
-            .map(|s| (m.words.your_choices.kept(), s.show.clone())),
+            .map(|s| (m.words.your_choices.kept(), s.show.clone(), labelled)),
     }
 }
 
@@ -756,7 +758,9 @@ fn asking<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f
 /// both, under it where it does not; over them the asking dialog. Its Back and Cancel are recorded
 /// for the top app bar.
 pub fn draw<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>) {
-    ui.flow_way(way(m, ui.compact));
+    // A pane stands only on the wide layout; every other window has one column, and Your
+    // choices is the bar's button and the sheet. The bar labels the button but on the small panel.
+    ui.flow_way(way(m, ui.compact || !ui.wide_layout(), !ui.small_panel()));
     let room = page_room(ui);
     if ui.compact {
         compact::page(m, ui, room);
@@ -777,12 +781,14 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     };
     let wants_pane =
         !m.choices.is_empty() || m.instead.is_some() || m.under.is_some() || m.foot.is_some();
-    let pair = if full || !wants_pane {
+    // A pane stands only where the layout is wide: the pair where the room holds it, else the
+    // pane at the card's right; a Wide flow's card stands at the navigation's edge.
+    let pair = if full || !wants_pane || !ui.wide_layout() {
         None
     } else if is_wide {
-        panes::pair(cw).map(|_| panes::at_edge(cw))
+        Some(panes::at_edge(cw))
     } else {
-        panes::pair(cw)
+        Some(panes::pair(cw).unwrap_or_else(|| panes::pane_at_right(cw, false)))
     };
     let (x, w) = match (&pair, m.reach) {
         (Some(p), Reach::Wide(Width::Column)) => (p.card_x, p.card_w.min(COLUMN_MAX)),
@@ -806,7 +812,6 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     // What scrolls stands in the card's flat part, a corner's radius inside its foot, so a moved
     // frame moves nothing of the card's shape.
     let view_end = clip_end - SHAPE_L;
-    let alone = pair.is_none() && !m.choices.is_empty() && !full;
     // The pinned foot: the height it takes under the pane's hairline, and whether the room above
     // it holds three rows at least; where not, the foot is drawn in the scroll.
     let foot_h = pair.filter(|_| m.foot.is_some()).map_or(0.0, |p| {
@@ -815,14 +820,7 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     });
     let pinned =
         foot_h > 0.0 && clip_end - PAD - content_top - foot_h >= CHOICES_FOOT_ROWS * CHOICES_ROW;
-    let column_need = ui.measured(|ui| {
-        let mut used = column(m, ui, (x, 0.0, w), (false, under, !pinned));
-        // The room holds no pair: Your choices stand under the card.
-        if alone {
-            used += GAP + choices(m, ui, (x, used + GAP, w), (false, false, false));
-        }
-        used
-    });
+    let column_need = ui.measured(|ui| column(m, ui, (x, 0.0, w), (false, under, !pinned)));
     let pane_need = pair.map_or(0.0, |p| {
         let (px, pw) = (p.pane_x + CHOICES_INSET, p.pane_w - 2.0 * CHOICES_INSET);
         let rows = ui.measured(|ui| choices(m, ui, (px, 0.0, pw), (true, true, pinned)));
@@ -865,16 +863,7 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     });
     let clip = ui.rect(from, content_top, to - from, view_end - content_top);
     let open = ui.region_open(on_card(Region::new(card_scroll(m.step), clip)));
-    let mut used = column(m, ui, (x, content_top, w), (false, under, !pinned));
-    if alone {
-        used += GAP
-            + choices(
-                m,
-                ui,
-                (x, content_top + used + GAP, w),
-                (false, false, false),
-            );
-    }
+    let used = column(m, ui, (x, content_top, w), (false, under, !pinned));
     ui.region_close(open, content_top + used + FLOW_END_PAD - clip_end);
     if let Some(p) = pair {
         let (px, pw) = (p.pane_x + CHOICES_INSET, p.pane_w - 2.0 * CHOICES_INSET);
@@ -1061,26 +1050,31 @@ mod tests {
         assert_ne!(drawn(0.2, false), drawn(0.8, false));
     }
 
-    /// Invariant: On the wide layout where the room holds no pair Your choices stand under the card, each row taking its press.
-    /// Regression: Your choices dropped from a window too narrow for the pane, so no step could be reopened.
+    /// Invariant: On a medium window, which is not the wide layout, no pane and no Your choices rows stand under the card: the flow's way carries Your choices as a labelled bar button.
+    /// Regression: Your choices drawn under the card (or a pane beside it) on a window that is one column, or the button left to the icon there.
     /// Owner: kit
     #[test]
-    fn a_room_too_narrow_for_the_pair_puts_your_choices_under_the_card() {
-        let mut c = canvas(160);
-        let m = flow(2);
+    fn a_medium_window_has_one_column_and_the_labelled_button() {
+        let mut c = canvas_sized(160, (700, 800));
+        let m = sheeted(false);
+        let mut way = None;
         let out = frame(&mut c, &at_rest(None), |ui| {
             ui.compact = false;
             draw(&m, ui);
+            way = ui.take_flow_way();
         });
-        let at = |n: u8| {
-            out.hits
-                .iter()
-                .find(|h| h.press == P(n))
-                .expect("a control")
-                .rect
-                .y
-        };
-        assert!(at(2) > at(1));
+        assert!(
+            !out.hits.iter().any(|h| h.press == P(2)),
+            "no Your choices row on the page"
+        );
+        let (name, press, labelled) = way
+            .expect("the flow's way")
+            .choices
+            .expect("the bar's button");
+        assert_eq!(
+            (name.as_str(), press, labelled),
+            ("Your choices", P(20), true)
+        );
     }
 
     /// Invariant: A step's Back and Cancel are not drawn on its card: the flow records them for the top app bar, Back named after the step before, with the mouse's forward button's press; a step that takes no Back records none.
@@ -1138,9 +1132,9 @@ mod tests {
     type Seen = (Vec<u8>, Vec<(P, i32, i32, i32, i32)>);
     type Box4 = (P, i32, i32, i32, i32);
 
-    /// A wide frame 1000 by 700 (the pair fits): its pixels and each hit's press and box.
+    /// A wide frame 1300 by 700 (the pair fits): its pixels and each hit's press and box.
     fn wide_frame(m: &FlowModel<'static, P>, high: bool) -> Seen {
-        let mut c = canvas_sized(160, (1000, 700));
+        let mut c = canvas_sized(160, (1300, 700));
         let out = frame(&mut c, &at_rest(None), |ui| {
             ui.compact = false;
             ui.clear(Role::Surface);
@@ -1164,7 +1158,7 @@ mod tests {
     }
 
     fn pixel_at(rgba: &[u8], (x, y): (i32, i32)) -> [u8; 4] {
-        let i = ((y * 1000 + x) * 4) as usize;
+        let i = ((y * 1300 + x) * 4) as usize;
         [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]
     }
 
@@ -1174,7 +1168,7 @@ mod tests {
     #[test]
     fn the_raised_card_is_outlined_at_high_contrast_alone() {
         let m = flow(2);
-        let place = panes::pair(1000.0).expect("the pair fits");
+        let place = panes::pair(1300.0).expect("the pair fits");
         let x = (place.card_x + 100.0) as i32;
         let edge = 8; // the card's top: a padding above its content
         let (std, _) = wide_frame(&m, false);
@@ -1195,7 +1189,7 @@ mod tests {
     #[test]
     fn the_pair_is_one_card_with_a_shadow_and_a_short_divider() {
         let m = flow(2);
-        let place = panes::pair(1000.0).expect("the pair fits");
+        let place = panes::pair(1300.0).expect("the pair fits");
         let (px, _) = wide_frame(&m, false);
         // Just above the card's top, where its shadow falls, against the page far above it.
         assert_ne!(pixel_at(&px, (600, 7)), pixel_at(&px, (600, 0)));
@@ -1309,8 +1303,8 @@ mod tests {
             draw(&m, ui);
         });
         assert!(out.hits.iter().any(|h| h.press == P(6)));
-        // A wide window with no room for the pair: Your choices stands under the card, so the
-        // chip stays above it and the lead is not drawn there.
+        // A window that is one column: Your choices is the bar's, so the
+        // chip stays above the card and the lead is not drawn there.
         let out = frame(&mut c, &at_rest(None), |ui| {
             ui.compact = false;
             draw(&m, ui);
@@ -1334,7 +1328,7 @@ mod tests {
             subs: Vec::new(),
         };
         let seen = |m: &FlowModel<'static, P>| {
-            let mut c = canvas_sized(160, (1000, 700));
+            let mut c = canvas_sized(160, (1300, 700));
             let out = frame(&mut c, &at_rest(None), |ui| {
                 ui.compact = false;
                 page(ui);
@@ -1394,7 +1388,7 @@ mod tests {
             m
         };
         let first_row = |m: &FlowModel<'static, P>, store: &mut MotionStore| {
-            let mut c = canvas_sized(160, (1000, 700));
+            let mut c = canvas_sized(160, (1300, 700));
             let out =
                 faraday_atoms::ui::testing::frame_in(&mut c, &at_rest(None), (store, 1), |ui| {
                     ui.compact = false;
@@ -1460,7 +1454,7 @@ mod tests {
         let look = |mono: bool| {
             let mut m = flow(2);
             m.choices[0].mono = mono;
-            let (c, _, _) = drawn_at(&m, false, (1000, 700));
+            let (c, _, _) = drawn_at(&m, false, (1300, 700));
             faraday_atoms::ui::testing::ink_look_at(&c, "Single").expect("the answer is drawn")
         };
         assert!(look(true).0.contains("Mono"), "{:?}", look(true));
@@ -1481,7 +1475,7 @@ mod tests {
         let seen = |name: &'static str, offered: Offered<P>| {
             let mut m = flow(2);
             m.choices[0].subs = vec![key(name, offered)];
-            let (c, hits, _) = drawn_at(&m, false, (1000, 700));
+            let (c, hits, _) = drawn_at(&m, false, (1300, 700));
             (c, hits)
         };
         let (c, hits) = seen("Spending", Offered::Yes(P(8)));
@@ -1516,7 +1510,7 @@ mod tests {
             let mut m = flow(2);
             m.choices[0].answer = Shown::plain(if address { ADDRESS } else { "Single" });
             m.choices[0].address = address;
-            let (c, hits, _) = drawn_at(&m, false, (1000, 700));
+            let (c, hits, _) = drawn_at(&m, false, (1300, 700));
             let row = hits.iter().find(|h| h.0 == P(2)).expect("the row");
             (c, row.4)
         };
@@ -1592,14 +1586,20 @@ mod tests {
     #[test]
     fn the_foot_is_pinned_outside_the_scroll_and_inside_it_where_the_room_is_short() {
         let m = footed();
-        let (foot, row) = foot_and_row(&m, (1000, 700), 0.0);
-        let (foot_after, row_after) = foot_and_row(&m, (1000, 700), 200.0);
+        let (foot, row) = foot_and_row(&m, (1300, 700), 0.0);
+        let (foot_after, row_after) = foot_and_row(&m, (1300, 700), 200.0);
         let (foot, row) = (foot.expect("the pinned foot"), row.expect("a row"));
         assert!(row_after.expect("a row") < row, "the rows scroll");
         assert_eq!(Some(foot), foot_after, "the pinned foot stays");
         assert!(foot > 400, "at the pane's foot, not after the rows: {foot}");
-        let (foot_low, _) = foot_and_row(&m, (1000, 250), 0.0);
-        let (foot_low_end, _) = foot_and_row(&m, (1000, 250), 1900.0);
+        // The wide layout is at least 600 dp tall, so a short room is a foot too tall to pin.
+        let tall = footed().with_foot(Content(
+            (0..10)
+                .map(|_| Block::Buttons(vec![button("Write", Style::Filled, 7)]))
+                .collect(),
+        ));
+        let (foot_low, _) = foot_and_row(&tall, (1300, 600), 0.0);
+        let (foot_low_end, _) = foot_and_row(&tall, (1300, 600), 1900.0);
         assert!(
             foot_low.is_none(),
             "short of room the foot waits after the rows"
@@ -1616,7 +1616,7 @@ mod tests {
     #[test]
     fn a_refused_reason_shows_in_the_pinned_part() {
         let reason_at = |m: &FlowModel<'static, P>| {
-            let (c, _, _) = drawn_at(m, false, (1000, 700));
+            let (c, _, _) = drawn_at(m, false, (1300, 700));
             faraday_atoms::ui::testing::ink_text_at(&c, "Not now").map(|t| t.1)
         };
         let with = footed().with_refused(Shown::plain("Not now"));
@@ -1643,8 +1643,8 @@ mod tests {
     /// Owner: kit
     #[test]
     fn on_a_one_column_window_the_button_opens_the_sheet_of_your_choices() {
-        let way_of = |m: &FlowModel<'static, P>, compact: bool| {
-            let mut c = canvas(160);
+        let way_of = |m: &FlowModel<'static, P>, compact: bool, size: (u16, u16)| {
+            let mut c = canvas_sized(160, size);
             let mut way = None;
             frame(&mut c, &at_rest(None), |ui| {
                 ui.compact = compact;
@@ -1653,15 +1653,17 @@ mod tests {
             });
             way.expect("the flow's way").choices
         };
-        let button = way_of(&sheeted(false), true).expect("the button on the small panel");
+        let button =
+            way_of(&sheeted(false), true, (480, 400)).expect("the button on the small panel");
         assert_eq!(button.1, P(20));
+        assert!(!button.2, "the small panel's bar draws the icon");
         assert_eq!(button.0.as_str(), "Your choices");
         assert!(
-            way_of(&sheeted(false), false).is_none(),
-            "wide layouts have the pane"
+            way_of(&sheeted(false), false, (1300, 700)).is_none(),
+            "the wide layout has the pane"
         );
         assert!(
-            way_of(&sheeted(true), true).is_none(),
+            way_of(&sheeted(true), true, (480, 400)).is_none(),
             "none over the open sheet"
         );
         let (c, hits, close) = drawn_at(&sheeted(true), true, (480, 800));
@@ -1691,7 +1693,7 @@ mod tests {
     #[test]
     fn a_full_width_step_reaches_your_choices_by_the_button_and_sheet() {
         let way_of = |m: &FlowModel<'static, P>| {
-            let mut c = canvas_sized(160, (1000, 700));
+            let mut c = canvas_sized(160, (1300, 700));
             let mut way = None;
             frame(&mut c, &at_rest(None), |ui| {
                 draw(m, ui);
@@ -1701,12 +1703,12 @@ mod tests {
         };
         let reach = |m: FlowModel<'static, P>, r: Reach| FlowModel { reach: r, ..m };
         let full = |open| reach(sheeted(open), Reach::Wide(Width::Full));
-        let (_, shut, _) = drawn_at(&full(false), false, (1000, 700));
+        let (_, shut, _) = drawn_at(&full(false), false, (1300, 700));
         assert!(!shut.iter().any(|h| h.0 == P(2)), "no row beside the card");
         let button = way_of(&full(false)).expect("the button on the bar");
         assert_eq!(button.1, P(20));
         assert!(way_of(&full(true)).is_none(), "none over the open sheet");
-        let (_, open, _) = drawn_at(&full(true), false, (1000, 700));
+        let (_, open, _) = drawn_at(&full(true), false, (1300, 700));
         let presses: Vec<P> = open.iter().map(|h| h.0).collect();
         assert!(presses.contains(&P(2)) && presses.contains(&P(21)));
         for under in [1, 3, 4] {
@@ -1715,7 +1717,7 @@ mod tests {
         let (_, beside, _) = drawn_at(
             &reach(sheeted(false), Reach::Wide(Width::Column)),
             false,
-            (1000, 700),
+            (1300, 700),
         );
         assert!(
             beside.iter().any(|h| h.0 == P(2)),

@@ -246,6 +246,7 @@ impl<'s, R> FrameModel<'s, R> {
                 tools: Vec::new(),
                 more: None,
                 cancel: None,
+                choices: None,
                 leave: None,
             },
             busy: None,
@@ -321,9 +322,11 @@ fn flow_bar<'t, R: Pressed>(
             None => bar.cancel = Some((label.clone(), press.clone())),
         }
     }
-    // Your choices, where no pane holds it: a tool of the bar before the others, its tooltip
-    // and its menu row the same words.
-    if let Some((tip, press)) = &way.choices {
+    // Your choices, where no pane holds it: the bar's labelled text button after Cancel, or on
+    // the small panel an icon tool before the others, its tooltip and its menu row the same words.
+    if let Some((tip, press, true)) = &way.choices {
+        bar.choices = Some((tip.clone(), press.clone()));
+    } else if let Some((tip, press, false)) = &way.choices {
         bar.tools.insert(
             0,
             BarTool {
@@ -528,6 +531,13 @@ pub fn draw<'s, R: Pressed, O>(
     // rows and the rows after them.
     if let Some(more) = bar.more.as_ref().filter(|m| m.open) {
         let mut lines = more.first.clone();
+        if let (true, Some((label, press))) = (nav::choices_went(ui), &bar.choices) {
+            lines.push(MenuLine::Item(
+                label.clone(),
+                Offered::Yes(press.clone()),
+                false,
+            ));
+        }
         for i in nav::went_in(bar, ui) {
             let tool = &bar.tools[i];
             lines.push(MenuLine::Item(
@@ -716,6 +726,7 @@ mod tests {
                 tools: Vec::new(),
                 more: None,
                 cancel: None,
+                choices: None,
                 leave: None,
             },
             busy: None,

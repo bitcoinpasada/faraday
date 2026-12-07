@@ -302,6 +302,7 @@ pub fn frame_model<'s, R: Pressed>(
             tools: Vec::new(),
             more: more(app, view, s, small, lift),
             cancel: None,
+            choices: None,
             leave: None,
         },
         busy,

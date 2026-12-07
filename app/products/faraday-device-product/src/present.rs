@@ -499,6 +499,7 @@ pub(crate) fn frame_model<'s>(
             tools: Vec::new(),
             more: more(app, view, s, small),
             cancel: None,
+            choices: None,
             leave,
         },
         busy,

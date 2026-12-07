@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; what a flow gives the pane (the pick, the take-away); Your choices' button labelled by its name on the wider one-column windows and the sheet's fade; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
+**Open:** the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; what a flow gives the pane (the pick, the take-away); the sheet's fade; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -96,8 +96,8 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   names the wallet is not drawn: the wallet is Your choices' first row (`FlowModel::with_lead`,
   "Wallet: Savings"), with the chip's press and the place it opens its list from. The chip's press
   opens the list of loaded wallets, and a pick in it starts that wallet's backup. Where no pane
-  stands the chip stays, where more than one wallet is loaded; where Your choices stands under the
-  card (no room for the pair) the chip stays above the card and the lead is not drawn. A flow gives
+  stands the chip stays, where more than one wallet is loaded; where no pane stands
+  (one column) the chip stays above the card and the lead is not drawn. A flow gives
   them through `ShowFlow::chip`, `note` and `lead`, which the fill passes to the template (04 §5).
   A lead row never stands alone: with no step row Your choices is not drawn. Back up gives the chip
   and the lead; Sign a transaction gives its sequence line as the note, from the file it was
@@ -218,8 +218,8 @@ the label, and under it the answer or "Not chosen yet", each row a press in its 
 *Not built on next:* `flow::wide` raises only the step's column, with no shadow and the `Outline`
 role, and leaves Your choices outside the card; its divider runs from the top bar to the window's
 foot; a one-column flow is not raised; the device product keeps the sidebar raised and the search
-and pills at level 1 in a flow; where the pair does not fit, Your choices stands under the card;
-and the pair is chosen by the room's width, not by the wide layout.
+and pills at level 1 in a flow; the pair is chosen by the wide layout (`Ui::wide_layout`), and where the room does not hold it
+the pane stands at the card's right (`panes::pane_at_right`).
 
 A flow whose open step is a pick says so (`FlowModel::with_pick`, `flow::Pick`: the question, then
 groups of the session pane's pick rows, `session_pane::draw_pick`, `docs/SESSION-PANE.md` §4).
@@ -296,9 +296,11 @@ tooltip "Your choices" among the bar's tools before the others (`FlowWay::choice
 (`FlowMsg::ChoicesOpen` and `ChoicesClose`, the sheet organism, its rows the list items of the
 rows with the keys under them, and one string for its close); a press on a row opens the step and
 shuts the sheet, as do Back, Escape, Cancel and the close. A full-width step on the wide layout
-has the same button and sheet (`flow::choices_sheet`) and no pane. *Not built on next:* the button
-labelled by its name on the wider one-column windows, which draw Your choices under the card or as
-the pair, by the room, and the sheet's fade in.
+has the same button and sheet (`flow::choices_sheet`) and no pane. Every window that is not the wide layout (the rail's medium and expanded
+windows, a low large one, the compact navigation bar's) has the card in the column, no pane, and
+the button labelled by its name, a text button in Cancel's style after Cancel (`TopBarModel::choices`,
+folded into the ⋮ as a row where the bar has no room); only the small panel keeps the icon.
+*Not built on next:* the sheet's fade in.
 
 On the wide layout Guide's ? opens its supporting pane at the right instead of the sheet whenever
 the pair at its narrowest and the pane fit (`panes::holds_guide`: 1536 dp of window). The pair then
