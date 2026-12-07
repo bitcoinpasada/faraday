@@ -62,9 +62,10 @@ jobs that between them run every recipe of the default: `static` (check,
 clippy, fmt, deny, vet), `test` as three jobs (`just test count:k/3` runs the
 kth of three nextest partitions; `just test` alone runs them all), `test-i686`
 and `lint` (with the impact check). A failed job does not stop the others, so
-one run lists every failure. Each job restores the build of its last push to
-next (its compiled libraries and fingerprints, not the linked programs) and
-compiles only what changed; only a push to next saves a cache.
+one run lists every failure. Each job restores the compiled dependencies
+cached under its own name (the three test jobs share one) and compiles
+Faraday's own crates in that run, so the code a check judges is always built
+by it; only a push to next saves a cache (F212).
 
 ## The tests
 

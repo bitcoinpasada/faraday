@@ -10,9 +10,6 @@ inputs:
   deps:
     description: The name this job's compiled dependencies are cached under, if any
     default: ""
-  build:
-    description: The name this job's whole build (Faraday's own crates too) is cached under, if any
-    default: ""
 runs:
   using: composite
   steps:
@@ -98,23 +95,6 @@ runs:
         # rebuilds only what changed, and save-deps saves the new set on next.
         restore-keys: |
           deps-${{ runner.os }}-${{ inputs.deps }}-
-
-    - name: The key of this job's build
-      if: inputs.build != ''
-      shell: bash
-      # Toolchain, lock file and every Rust source: an exact hit is a build with nothing left to compile.
-      run: echo "BUILD_KEY=build-${{ runner.os }}-${{ inputs.build }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-${{ hashFiles('**/*.rs', '**/Cargo.toml', '.cargo/**') }}" >> "$GITHUB_ENV"
-
-    - name: This job's build
-      if: inputs.build != '' && github.event.inputs.uncached != 'true'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: target
-        key: ${{ env.BUILD_KEY }}
-        # Changed sources find the job's latest build; cargo recompiles what changed.
-        restore-keys: |
-          build-${{ runner.os }}-${{ inputs.build }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-
-          build-${{ runner.os }}-${{ inputs.build }}-
 
     - name: The check's tools
       shell: bash

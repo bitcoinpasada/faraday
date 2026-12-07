@@ -4,7 +4,7 @@
 # parallel jobs: no image, no app for publishing, no release, no signature. It
 # reads only: no secrets, the checkout's token not kept, GitHub's own actions
 # pinned by commit. Its cache holds the downloaded crates, the installed tools
-# and each job's build, written only by a push to next.
+# and compiled dependencies, never Faraday's own crates, written only by a push to next.
 #
 # The parts of main's check that next has no code for yet (the sharded tests,
 # the lints, the gate and warm jobs) come with that code.
@@ -46,14 +46,14 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          build: static
+          deps: static
       - run: just check
       - run: just clippy
       - run: just fmt
       - run: just deny
       - run: just vet
       - if: github.event_name == 'push' && github.ref == 'refs/heads/next'
-        uses: ./.github/actions/save-build
+        uses: ./.github/actions/save-deps
 
   test:
     name: test ${{ matrix.part }}
@@ -71,10 +71,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          build: test
+          deps: test
       - run: just test ${{ matrix.part }}
       - if: github.event_name == 'push' && github.ref == 'refs/heads/next'
-        uses: ./.github/actions/save-build
+        uses: ./.github/actions/save-deps
 
   test-i686:
     name: test-i686
@@ -88,10 +88,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          build: test-i686
+          deps: test-i686
       - run: just test-i686
       - if: github.event_name == 'push' && github.ref == 'refs/heads/next'
-        uses: ./.github/actions/save-build
+        uses: ./.github/actions/save-deps
 
   lint:
     name: lint
@@ -117,9 +117,9 @@ jobs:
           fi
       - uses: ./.github/actions/setup
         with:
-          build: lint
+          deps: lint
       - run: just lint
       - name: No pair of the registry left unmet (08 IMP1)
         run: python3 -I -B tools/impact.py check --quiet
       - if: github.event_name == 'push' && github.ref == 'refs/heads/next'
-        uses: ./.github/actions/save-build
+        uses: ./.github/actions/save-deps
