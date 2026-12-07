@@ -84,3 +84,35 @@ lint-all:
 # they now cover (F71); online, run when chosen (tools/vet-refresh.py).
 vet-refresh:
     python3 tools/vet-refresh.py
+
+# The generators. Each rewrites files committed in the tree from their sources; run one when its source changes,
+# then the check, whose tests hold what it wrote. None runs in the check.
+
+# Regenerate the embedded BIP-39 wordlists from the BIP repository and the SLIP-39 list from the SLIPs repository
+# (online), into core/faraday-bip/src/wordlists/ (tools/wordlists/README.md).
+wordlists:
+    python3 -I -B tools/wordlists/gen.py
+    python3 -I -B tools/wordlists/gen-slip39.py
+    cargo fmt --all
+
+# Regenerate the embedded EFF diceware wordlists from the lists committed under tools/vectors/eff/ (offline), into
+# core/faraday-bip/src/diceware/.
+diceware:
+    python3 -I -B tools/diceware/gen.py
+    cargo fmt --all
+
+# Re-bake the glyph outlines from the fonts in tools/fonts/ into kit/faraday-draw/assets/ and
+# kit/faraday-draw/src/fonts_generated.rs (tools/fontbake/README.md). Offline but for the mono and CJK faces,
+# which the baker downloads once into tools/fonts/ and checks against pinned digests.
+fonts:
+    cargo run -q --locked --release -p faraday-fontbake
+    cargo fmt --all
+
+# Rewrite the one PSBT per policy warning, the registered-wallet policy and transaction, the MuSig2 and taproot
+# multisig spends and the signer check's PSBTs in tools/vectors/psbt/ (offline).
+psbt-fixtures:
+    cargo run -q --locked --release -p faraday-psbt --example warnings -- tools/vectors/psbt
+    cargo run -q --locked --release -p faraday-psbt --example wallet -- tools/vectors/psbt
+    cargo run -q --locked --release -p faraday-psbt --example musig -- tools/vectors/psbt
+    cargo run -q --locked --release -p faraday-psbt --example tapmulti -- tools/vectors/psbt
+    cargo run -q --locked --release -p faraday-psbt --example signer -- tools/vectors/psbt

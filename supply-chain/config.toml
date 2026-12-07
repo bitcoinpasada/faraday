@@ -577,6 +577,11 @@ version = "0.1.44"
 criteria = "safe-to-deploy"
 notes = "F71: not reviewed; desktop shells only, linked through winit or softbuffer (docs/deps/winit.md, docs/deps/softbuffer.md)"
 
+[[exemptions.ttf-parser]]
+version = "0.25.1"
+criteria = "safe-to-deploy"
+notes = "F71: not reviewed; the font baker (tools/fontbake) only, in no shipped binary (docs/deps/ttf-parser.md)"
+
 [[exemptions.typenum]]
 version = "1.20.1"
 criteria = "safe-to-deploy"

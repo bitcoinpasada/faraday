@@ -79,6 +79,27 @@ that a 64-bit run does not show. `test-i686` needs the `i686-unknown-linux-gnu`
 target (`rust-toolchain.toml` installs it) and, on Debian or Ubuntu,
 `gcc-multilib`. Both run in `just` and on GitHub.
 
+## The generators
+
+```
+just wordlists      online: the BIP-39 and SLIP-39 wordlists into core/faraday-bip/src/wordlists/
+just diceware       the EFF diceware lists of tools/vectors/eff/ into core/faraday-bip/src/diceware/
+just fonts          the fonts of tools/fonts/ baked into kit/faraday-draw/assets/ and its fonts_generated.rs
+just psbt-fixtures  the PSBTs the policy, wallet, MuSig2, taproot multisig and signer check tests read, in tools/vectors/psbt/
+```
+
+Each rewrites files committed in the tree from their sources, and none runs in
+the check: run one when its source changes, then the check, whose tests hold
+what it wrote (the wordlists' digests in `core/faraday-bip/tests/all/wordlists.rs`,
+the fonts' glyphs in `kit/faraday-draw/src/fonts.rs`, the fixtures in
+`core/faraday-psbt/tests/all/fixtures.rs`). `wordlists` downloads the lists
+from the BIP and SLIP repositories. `fonts` builds the baker
+(`tools/fontbake`); the mono face (Iosevka) and the CJK fallback (Noto Sans
+CJK) are not committed, and the baker downloads each into `tools/fonts/` the
+first time and checks it against the digest pinned in
+`tools/fontbake/src/main.rs`. `tools/fonts/README.md` lists every font and
+its licence, `tools/fontbake/README.md` the outline format.
+
 ## Trying the image
 
 While working on the stick image, rewrite only the boot partition of a
