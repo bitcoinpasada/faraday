@@ -3,7 +3,8 @@ use faraday_codec::bolt12;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Offered, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Offered, RevealForm, Shown,
+    Style,
 };
 use faraday_present::{ChoiceLine, FlowPress, Present, ShowFlow, pass_model_keyed};
 use faraday_strings::Strings;
@@ -646,33 +647,29 @@ impl LightningFlow {
                 value: Shown::made(hex(node.public())),
                 mono: true,
             });
-            if self.shown()
-                && let Some(private) = crate::lightning::private_hex(node)
-            {
-                blocks.push(Block::Fact {
-                    label: Shown::plain(s.lightning_private_key),
-                    value: Shown::made(private),
-                    mono: true,
-                });
+            let show = node_button(
+                self,
+                view,
+                Shown::plain(s.lightning_show),
+                Style::Tonal,
+                LightningPress::Show,
+            );
+            blocks.push(faraday_present::reveal::block(
+                self.reveal(),
+                (),
+                vec![(Shown::plain(s.lightning_private_key), self.private())],
+                true,
+                RevealForm::Button {
+                    offered: show.offered,
+                    show: Shown::plain(s.lightning_show),
+                    hide: Shown::plain(s.lightning_hide),
+                },
+            ));
+            if self.shown() {
                 blocks.push(Block::Caution(CautionModel {
                     text: Shown::plain(s.lightning_whoever_has),
                     size: CautionSize::Body,
                 }));
-                blocks.push(Block::Buttons(vec![node_button(
-                    self,
-                    view,
-                    Shown::plain(s.lightning_hide),
-                    Style::Tonal,
-                    LightningPress::Hide,
-                )]));
-            } else {
-                blocks.push(Block::Buttons(vec![node_button(
-                    self,
-                    view,
-                    Shown::plain(s.lightning_show),
-                    Style::Tonal,
-                    LightningPress::Show,
-                )]));
             }
         }
         blocks.push(Block::Buttons(vec![node_button(

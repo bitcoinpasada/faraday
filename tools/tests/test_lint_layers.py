@@ -573,6 +573,18 @@ class K9(Base):
         "c other module": ("c", "src/rows.rs", "fn f() { b(Press::OtherForms); }\n"),
         "c alias": ("c", "src/present.rs", "use faraday_ways_in::Press as WaysPress;\nfn f() { b(WaysPress::Form(c)); }\n"),
         "c bare import": ("c", "src/present.rs", "use faraday_ways_in::Press;\nfn f() { b(Press::Form(c)); }\n"),
+        "g arm": ("g", "src/update.rs", "fn f(m: Own) { match m { Own::Cleared(g) => {} _ => {} } }\n"),
+        "g variant": ("g", "src/msg.rs", "pub enum Own { Cleared(Gate), }\n"),
+        "h escaped bullets": ("h", "src/present.rs", "fn f() { let _ = \"\\u{2022}\".repeat(8); }\n"),
+        "h bullet char": ("h", "src/present.rs", "fn f() { let _ = '\u2022'; }\n"),
+        "h model": ("h", "src/present.rs", "fn f() { let _ = RevealModel::new(rows, false, false, form); }\n"),
+        "h model alias": ("h", "src/present.rs", "use faraday_organisms::RevealModel as Masked;\nfn f() { let _ = Masked::new(rows, false, false, form); }\n"),
+        "g answer made": ("g", "src/update.rs", "fn f(r: &mut R) { if let Some(g) = r.press(()) { r.answer(faraday_kernel::reveal::Answer::cleared(g)); } }\n"),
+        "g answer alias": ("g", "src/update.rs", "use faraday_kernel::reveal::Answer as Yes;\nfn f(g: Gate) { let _ = Yes::cleared(g); }\n"),
+        "g answer type alias": ("g", "src/update.rs", "type Yes = faraday_kernel::reveal::Answer;\nfn f(g: Gate) { let _ = Yes::cleared(g); }\n"),
+        "g answer qualified": ("g", "src/update.rs", "fn f(g: Gate) { let _ = <faraday_kernel::reveal::Answer>::cleared(g); }\n"),
+        "h mask name": ("h", "src/present.rs", "fn f() -> Shown<'static> { Shown::plain(faraday_organisms::MASK) }\n"),
+        "h mask own const": ("h", "src/present.rs", "const MASK: &str = HIDDEN;\nfn f() -> &'static str { MASK }\n"),
         "c type it and scan": ("c", "src/page.rs", "fn f() { b(Press::TypeIt); b(Press::Scan); }\n"),
         "c way model": ("c", "src/present.rs", "fn f() { let _ = WayModel { label, look, press }; }\n"),
         "c ways model": ("c", "src/present.rs", "fn f() { let _ = WaysInModel { first, others }; }\n"),
@@ -625,10 +637,10 @@ class K9(Base):
             self.assertTrue(any(f"rule {rule}," in i[2] for i in items), f"{label}: {items}")
 
     def test_reexported_models_are_refused(self):
-        """Invariant: A pass field or way-in model built under a name a crate re-exports from its root is refused like the original.
+        """Invariant: A pass field or way-in model built, or the device check's answer made, under a name a crate re-exports from its root is refused like the original.
         Regression: One `pub use ... as Field` line in `lib.rs` hands a page its own passphrase field or way-in list.
         Owner: tool"""
-        for rule, ty, lit in (("a", "faraday_organisms::PassModel", "Field { view, focused: true }"), ("c", "faraday_organisms::ways_in::WaysInModel", "Field { first, others }")):
+        for rule, ty, lit in (("a", "faraday_organisms::PassModel", "Field { view, focused: true }"), ("c", "faraday_organisms::ways_in::WaysInModel", "Field { first, others }"), ("g", "faraday_kernel::reveal::Answer", "Field::cleared(g)")):
             files = {"src/lib.rs": f"pub use {ty} as Field;\n", "src/present.rs": f"use crate::Field;\nfn f() {{ let _ = {lit}; }}\n"}
             items, _ = self.k9(files)
             self.assertTrue(any(f"rule {rule}," in i[2] for i in items), f"{rule}: {items}")
@@ -639,6 +651,27 @@ class K9(Base):
         Owner: tool"""
         for label, (path, good) in self.GOOD.items():
             self.assertEqual(self.k9({path: good})[0], [], label)
+
+    def test_reveal_rules_leave_the_owning_crates_outside(self):
+        """Invariant: The device check that answers, the vault composite that routes its gates, a part and the present crate's mapping name `Cleared`, draw bullets and build the masked model without a refusal; a feature that matches the answer through the part does too.
+        Regression: Rules g and h refuse the components a feature is pointed to, or the feature that moved onto the reveal part.
+        Owner: tool"""
+        cleared = {"src/update.rs": self.BAD["g arm"][2], "src/present.rs": self.BAD["h escaped bullets"][2]}
+        devices = app("faraday-devices", "feature", deps=["faraday-kernel"], files={"src/update.rs": self.BAD["g arm"][2], "src/answer.rs": self.BAD["g answer made"][2]})
+        vaults = app("faraday-vaults", "composite", deps=["faraday-kernel"], files=cleared)
+        part = app("faraday-scan-part", "part", deps=["faraday-kernel"], files=cleared)
+        present = app("faraday-present", "present", deps=["faraday-kernel"], files={"src/reveal.rs": self.BAD["h model"][2]})
+        moved = {"src/update.rs": "fn f(m: Own) { match m { Own::Reveal(a) => { let _ = r.answer(a); } _ => {} } }\n"}
+        self.assertEqual(self.k9(moved, extra=(devices, vaults, part, present))[0], [])
+
+    def test_a_made_answer_or_the_mask_passes_no_ceiling(self):
+        """Invariant: A feature that makes its own `reveal::Answer` or names the mask is refused whatever ceiling its crate has for rules g and h.
+        Regression: A feature with a ceiling for `Cleared` or for bullets opened its reveal without the device check, or drew the kit's mask by hand, within that ceiling.
+        Owner: tool"""
+        for label in ("g answer made", "h mask name"):
+            rule, path, bad = self.BAD[label]
+            items, _ = self.k9({path: bad}, ceiling={"g": {"f": 5}, "h": {"f": 5}})
+            self.assertTrue(any(f"rule {rule}," in i[2] for i in items), f"{label}: {items}")
 
     def test_kinds_say_which_gap(self):
         """Invariant: A way in a page fills is refused as not template-owned and the other rules as a missing component.

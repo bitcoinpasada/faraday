@@ -378,6 +378,23 @@ fn cards(k: &Krux, v: &TestView) -> (Vec<Drawn>, Vec<(String, Press)>) {
                     out.push(Drawn::Switch(label.clone(), p.is_some(), m.on));
                     presses.extend(p.map(|p| (label, p)));
                 }
+                Block::Reveal(m) => {
+                    for (label, value) in m.rows() {
+                        out.push(Drawn::Fact(label.as_str().to_string(), value.to_string()));
+                    }
+                    if let faraday_organisms::RevealForm::Button {
+                        offered,
+                        show,
+                        hide,
+                        ..
+                    } = m.form()
+                    {
+                        let label = if m.open() { hide } else { show }.as_str().to_string();
+                        let p = own(offered);
+                        out.push(Drawn::Button(label.clone(), p.is_some(), false));
+                        presses.extend(p.map(|p| (label, p)));
+                    }
+                }
                 Block::Buttons(bs) => {
                     for b in &bs {
                         let label = b.label.as_str().to_string();
@@ -698,7 +715,7 @@ fn open_sends_the_forms_and_the_note_waits_behind_the_eye() {
         [Out::Reveal(g)] => *g,
         _ => panic!("the eye asks the device check"),
     };
-    let _ = give(&mut k, &v, Own::Cleared(gate));
+    let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
     assert_eq!(note(&k).as_deref(), Some("buy milk"));
     let _ = StepFlow::notice(&mut k, &Notice::Hide, &v.ctx());
     assert_eq!(note(&k).as_deref(), Some("\u{2022}".repeat(8).as_str()));
@@ -721,7 +738,7 @@ fn a_step_change_closes_the_notes_eye() {
         [Out::Reveal(g)] => *g,
         _ => panic!("the eye asks the device check"),
     };
-    let _ = give(&mut k, &v, Own::Cleared(gate));
+    let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
     let clear = |k: &Krux| {
         drawn(k, &v)
             .into_iter()
@@ -1400,34 +1417,110 @@ fn opened_to(v: &TestView, plain: &[u8]) -> Krux {
     k
 }
 
-/// Invariant: The eye opens only on the device check's answer to this read's own ask; a check answer nobody here asked for, or one that comes after the page was left, leaves the contents hidden.
-/// Regression: Any cleared gate of the right number opened the eye of a note or bytes (a reveal another feature asked for, or one answered after Left).
+/// The device check's answer to `gate`, as the keys area routes it.
+fn cleared(gate: faraday_kernel::Gate) -> faraday_kernel::reveal::Answer {
+    faraday_kernel::reveal::Answer::cleared(gate)
+}
+
+/// The value drawn under the note's or the bytes' label.
+fn contents(k: &Krux, v: &TestView) -> Option<String> {
+    let s = &faraday_strings::EN;
+    drawn(k, v).into_iter().find_map(|d| match d {
+        Drawn::Fact(l, value) if l == s.kef_note_title || l == s.kef_bytes_title => Some(value),
+        _ => None,
+    })
+}
+
+/// The drawn Show pressed: the gate it asks the device check under.
+fn show(k: &mut Krux, v: &TestView) -> faraday_kernel::Gate {
+    let p = button_press(k, v, faraday_strings::EN.krux_show);
+    match press(k, v, p).outs.as_slice() {
+        [Out::Reveal(g)] => *g,
+        _ => panic!("Show asks the device check"),
+    }
+}
+
+const MASK: &str = "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}";
+
+/// Invariant: The note or bytes show only on the device check's answer to this page's latest own ask: an answer nobody here asked for, an earlier ask's answer, or one that comes after a lock or Left leaves them masked; the hide the Devices sheet brings keeps the ask, so its answer opens them; Left closes what showed.
+/// Regression: Any cleared gate of the right number opened the eye (a reveal another feature asked for, an earlier ask's, or one answered after a lock or Left), or the Devices sheet's hide dropped the ask and I understand opened nothing.
 /// Owner: app
 #[test]
 fn the_eye_opens_only_on_the_answer_to_its_own_ask() {
     let v = view();
-    for plain in [&b"buy milk"[..], &[0xff, 0xfe, 0x01][..]] {
-        let open = |k: &Krux| k.read().is_some_and(|r| r.eye.is_open());
+    let s = &faraday_strings::EN;
+    for (plain, clear) in [
+        (&b"buy milk"[..], "buy milk"),
+        (&[0xff, 0xfe, 0x01][..], "fffe01"),
+    ] {
         // Not asked: shut.
         let mut k = opened_to(&v, plain);
-        let _ = give(&mut k, &v, Own::Cleared(faraday_kernel::Gate::app(1)));
-        assert!(!open(&k));
-        // Asked, then answered: open.
-        let gate = match press(&mut k, &v, Press::Eye).outs.as_slice() {
-            [Out::Reveal(g)] => *g,
-            _ => panic!("the eye asks the device check"),
-        };
-        let _ = give(&mut k, &v, Own::Cleared(gate));
-        assert!(open(&k));
+        let _ = give(
+            &mut k,
+            &v,
+            Own::Reveal(cleared(faraday_kernel::Gate::app(9))),
+        );
+        assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
+        // Asked twice: the first ask's answer opens nothing, the second's opens.
+        let first = show(&mut k, &v);
+        let second = show(&mut k, &v);
+        let _ = give(&mut k, &v, Own::Reveal(cleared(first)));
+        assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
+        let _ = give(&mut k, &v, Own::Reveal(cleared(second)));
+        assert_eq!(contents(&k, &v).as_deref(), Some(clear));
+        assert!(button_press(&k, &v, s.krux_hide) == Press::Eye);
+        // A hide between the ask and the answer (the Devices sheet coming up over the page)
+        // keeps the ask: the answer opens. A lock drops it: shut.
+        let mut k = opened_to(&v, plain);
+        let gate = show(&mut k, &v);
+        let _ = StepFlow::notice(&mut k, &Notice::Hide, &v.ctx());
+        assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
+        let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
+        assert_eq!(contents(&k, &v).as_deref(), Some(clear));
+        AtLock::hide(&mut k);
+        assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
+        let gate = show(&mut k, &v);
+        AtLock::at_lock(&mut k);
+        let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
+        // The lock closes the read itself; that it drops the ask is the kernel's reveal test.
+        assert!(contents(&k, &v).is_none());
         // Asked, page left, a late answer: shut.
         let mut k = opened_to(&v, plain);
-        let gate = match press(&mut k, &v, Press::Eye).outs.as_slice() {
-            [Out::Reveal(g)] => *g,
-            _ => panic!("the eye asks the device check"),
-        };
+        let gate = show(&mut k, &v);
         StepFlow::left(&mut k);
-        let _ = give(&mut k, &v, Own::Cleared(gate));
-        assert!(!open(&k));
+        let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
+        assert!(contents(&k, &v).is_none());
+        // Shown, then Left: the same code read again starts masked.
+        let mut k = opened_to(&v, plain);
+        let gate = show(&mut k, &v);
+        let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
+        assert_eq!(contents(&k, &v).as_deref(), Some(clear));
+        StepFlow::left(&mut k);
+        AtLock::hide(&mut k);
+        let first = press(&mut k, &v, Press::File(0));
+        let _ = StepFlow::own(&mut k, answered(first, unhex(CODE_20)), &v.ctx());
+        let (_, answer) = opening(&mut k, &v);
+        let _ = give(
+            &mut k,
+            &v,
+            answer(Done::OpenKef(Ok(KefOpened {
+                plaintext: Bytes::new(plain.to_vec()),
+                retried: false,
+            }))),
+        );
+        assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
+    }
+}
+
+/// Invariant: A masked note is eight bullets whatever its length, so the mask says nothing of what it hides.
+/// Regression: The mask drew one bullet per character and gave the note's length away.
+/// Owner: app
+#[test]
+fn the_mask_is_eight_bullets_whatever_the_length() {
+    let v = view();
+    for plain in [&b"ok"[..], &b"a note far longer than eight characters"[..]] {
+        let k = opened_to(&v, plain);
+        assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
     }
 }
 

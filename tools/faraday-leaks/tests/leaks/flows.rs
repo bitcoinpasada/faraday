@@ -308,10 +308,6 @@ fn lightning_node_key() {
     run.touch_where(own(|l| matches!(l, L::Show)));
     harness::understood(&mut run);
     run.rest();
-    if run.draws_where(own(|l| matches!(l, L::Show))) {
-        run.touch_where(own(|l| matches!(l, L::Show)));
-        run.rest();
-    }
     let shown = fresh(&run, &before);
     assert!(
         !shown.is_empty(),
@@ -322,7 +318,7 @@ fn lightning_node_key() {
     drop(forms);
     drop(shown);
     run.ink(false);
-    run.touch_where(own(|l| matches!(l, L::Hide)));
+    run.touch_where(own(|l| matches!(l, L::Show)));
     run.rest();
     harness::no_more_than("the node key after Hide", 0);
     // Back opens the step before, and from the first step leaves the flow's page.

@@ -72,6 +72,8 @@ pub enum Msg {
     /// The scan feature read this text: the area that asked for the scan is told.
     #[withheld]
     Scanned(SecretText),
+    /// The scan of a seed ended with Type the words instead: the area that asked for it is told.
+    TypeWords,
 }
 
 impl Msg {

@@ -1511,6 +1511,7 @@ fn key_typed_on(mut run: Run, words: &str) -> Run {
     }
     run.rest();
     run.touch_where(|p| p.kind() == "faraday-add-key.Add");
+    run.rest();
     run
 }
 
@@ -3615,6 +3616,55 @@ fn lightning_node_key_takes_the_caret_and_the_passphrase() {
     );
 }
 
+/// Invariant: On the device, one press of Show on the Lightning node key's card and I understand on the Devices sheet it brings up put the private key on screen.
+/// Regression: The Devices sheet coming up hid the page and dropped Show's ask, so after I understand the key stayed masked and Show had to be pressed a second time.
+/// Owner: app
+#[test]
+fn lightning_node_keys_show_opens_after_one_press_and_i_understand() {
+    let masked = |run: &Run| run.texts().iter().any(|t| *t == "\u{2022}".repeat(8));
+    let mut run = Run::start();
+    run.watch_text();
+    tools_tile(&mut run, faraday_kernel::Tool::LightningNode);
+    run.bring_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pick(
+                faraday_lightning::NodeSource::CoreLightning
+            ))
+        )
+    }));
+    run.rest();
+    keys_of(
+        &mut run,
+        "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong",
+    );
+    run.bring_where(lightning_press(|p| {
+        matches!(p, faraday_present::FlowPress::Forward(_))
+    }));
+    run.rest();
+    assert!(masked(&run), "{:?}", run.texts());
+    run.bring_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Show)
+        )
+    }));
+    run.rest();
+    assert_eq!(run.sheets(), 1);
+    understood(&mut run);
+    run.rest();
+    assert_eq!(run.sheets(), 0);
+    // The node card is still drawn, its private key open: its label, Hide and no mask.
+    let s = &faraday_strings::EN;
+    let drawn = |t: &str| run.texts().iter().any(|d| d == t);
+    assert!(
+        drawn(s.lightning_private_key) && drawn(s.lightning_hide) && !drawn(s.lightning_show),
+        "{:?}",
+        run.texts()
+    );
+    assert!(!masked(&run), "{:?}", run.texts());
+}
+
 /// Invariant: On the Pi's panel the keyboard rising under Check a seed's words brings the words up into the page's view above it, and a scroll the person makes after is not undone.
 /// Regression: The keyboard rose over a field below the length chips and the page stayed where it was, so the words typed were never seen; or the page was pulled back to the field at every frame.
 /// Owner: app
@@ -3712,6 +3762,78 @@ fn the_on_screen_keyboard_types_into_the_focused_field() {
     run.touch_where(key('w'));
     run.rest();
     assert!(shows(&run, "qw"), "{:?}", run.texts());
+}
+
+/// Invariant: On Check my seed's words typed on the drawn keyboard, a key that leads to no word of the list is dimmed and sends no press, and a key that continues a word is drawn live.
+/// Regression: Every key of the words keyboard was drawn live whatever was typed, so a word on no list was typed out letter by letter.
+/// Owner: app
+#[test]
+fn the_drawn_keyboard_dims_the_keys_that_lead_to_no_word() {
+    use faraday_port::event::{Key, KeyBy};
+    use faraday_seed_checks::Field;
+    let typed = |c: char| {
+        seed_press(
+            move |p| matches!(p, SeedOwn::Key(Field::Words, t) if t.by == KeyBy::Screen && t.key == Key::Char(c)),
+        )
+    };
+    let mut run = at_seed_type();
+    assert!(
+        run.draws_where(typed('a')),
+        "every key is live before a word"
+    );
+    run.touch_where(typed('z'));
+    run.touch_where(typed('o'));
+    run.rest();
+    assert!(
+        run.draws_where(typed('o')) && run.draws_where(typed('n')),
+        "zoo and zone"
+    );
+    // A dimmed key is drawn with no press: there is nothing a touch on it sends.
+    assert!(!run.draws_where(typed('a')), "no word is zoa");
+}
+
+/// Invariant: On Add a key's words form the word grid is drawn and twelve words typed on the drawn keyboard add the key.
+/// Regression: Add a key drew no word grid at all, so the words form could only be typed into with a hardware keyboard that went nowhere.
+/// Owner: app
+#[test]
+fn add_a_key_types_its_words_on_the_drawn_keyboard() {
+    use faraday_port::event::{Key, KeyBy};
+    let mut run = Run::start();
+    run.watch_text();
+    go_to(
+        &mut run,
+        faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+        faraday_home::Place::Tools,
+    );
+    let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
+        faraday_tools_area::Press::Catalog(faraday_kernel::Tool::AddKey),
+    )));
+    run.scroll_to(&tile);
+    run.touch(&tile);
+    run.rest();
+    // A press on a cell of the grid puts the caret there and the drawn keyboard rises.
+    run.touch_where(|p| p.kind() == "faraday-add-key.Field");
+    run.rest();
+    let osk = |c: char| {
+        keys_press(move |k| {
+            matches!(k, faraday_keys_area::Press::AddKey(faraday_add_key::Press::Words(t))
+                if t.by == KeyBy::Screen && t.key == Key::Char(c))
+        })
+    };
+    assert!(
+        shows(&run, "12 words"),
+        "the grid's counts are drawn: {:?}",
+        run.texts()
+    );
+    for c in PUBLISHED.chars().filter(|c| *c != ' ') {
+        run.touch_where(osk(c));
+    }
+    run.rest();
+    run.touch_where(|p| p.kind() == "faraday-add-key.Add");
+    assert!(
+        caution_up(&run),
+        "the key typed on the drawn keyboard was added"
+    );
 }
 
 /// Invariant: A sheet over a page with a focused field takes the keys: the on-screen keyboard goes down, a key typed reaches no field under the sheet, and once the sheet is put away typing goes on in the same field.
@@ -6117,17 +6239,14 @@ fn word_entrys_keys_are_all_on_the_screen_at_larger_and_type() {
         assert!(k.w + 2 >= widest, "a key is cut narrow in the row at {k:?}");
     }
     for c in 'a'..='z' {
-        let typed = c.to_string().repeat(2);
-        for _ in 0..2 {
-            run.touch_where(seed_press(
-                move |p| matches!(p, SeedOwn::Key(Field::Words, t) if t.by == KeyBy::Screen && t.key == Key::Char(c)),
-            ));
-        }
+        // One letter at a time: a second one would dim the keys that continue no word.
+        let typed = c.to_string();
+        run.touch_where(seed_press(
+            move |p| matches!(p, SeedOwn::Key(Field::Words, t) if t.by == KeyBy::Screen && t.key == Key::Char(c)),
+        ));
         run.rest();
         assert!(shows(&run, &typed), "{c}: {:?}", run.texts());
-        for _ in 0..2 {
-            run.input(Input::Key(Key::Backspace));
-        }
+        run.input(Input::Key(Key::Backspace));
         run.rest();
     }
 }

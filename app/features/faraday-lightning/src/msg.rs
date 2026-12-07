@@ -77,10 +77,8 @@ pub enum Press {
 pub enum LightningPress {
     /// Pick where the node key comes from.
     Pick(NodeSource),
-    /// Show the node key.
+    /// Show the node key, or hide it while it shows.
     Show,
-    /// Hide the node key.
-    Hide,
     /// Start again with another key.
     Another,
     /// The words' box: typing goes to it.
@@ -98,7 +96,6 @@ impl From<LightningPress> for LightningOwn {
         match press {
             LightningPress::Pick(s) => LightningOwn::Pick(s),
             LightningPress::Show => LightningOwn::Show,
-            LightningPress::Hide => LightningOwn::Hide,
             LightningPress::Another => LightningOwn::Another,
             LightningPress::Words(p) => LightningOwn::Words(faraday_text_field::Msg::Press(p)),
             LightningPress::Pass(p) => LightningOwn::Pass(faraday_pass_field::Msg::Press(p)),

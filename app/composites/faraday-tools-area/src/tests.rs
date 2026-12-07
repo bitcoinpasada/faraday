@@ -187,7 +187,7 @@ fn a_scan_answers_the_child_that_asked_once() {
 /// Owner: app
 #[test]
 fn a_cleared_gate_answers_only_the_ask_under_it() {
-    use faraday_lightning::{LightningOwn, NodeSource, SHOW_GATE};
+    use faraday_lightning::{LightningOwn, NodeSource};
     let view = TestView::device().with_key(test_seeds()[0]);
     let cx = view.ctx();
     let fp = cx
@@ -199,28 +199,36 @@ fn a_cleared_gate_answers_only_the_ask_under_it() {
         .unwrap_or_default();
     let own = |m| Msg::Lightning(faraday_lightning::Msg::Lightning(FlowMsg::Own(m)));
     let mut state = started(&cx);
+    // Show pressed through the area: the ask goes up, under the gate Lightning minted.
+    let show = |state: &mut State| -> Gate {
+        let mut waiting = vec![own(LightningOwn::Show)];
+        let mut outs = Vec::new();
+        while let Some(m) = waiting.pop() {
+            let fx = seen(Tools::update(state, m, &cx));
+            outs.extend(fx.outs);
+            waiting.extend(fx.thens);
+        }
+        match outs.as_slice() {
+            [Out::Reveal(g)] => *g,
+            _ => panic!("Show asks the device check"),
+        }
+    };
     let _ = Tools::update(
         &mut state,
         own(LightningOwn::Pick(NodeSource::Key(fp))),
         &cx,
     );
-    let gate = Gate::app(SHOW_GATE);
-    let _ = Tools::update(&mut state, Msg::Asked(Ask::Reveal(gate)), &cx);
-    let _ = Tools::update(&mut state, Msg::Cleared(Gate::app(SHOW_GATE + 1)), &cx);
+    let gate = show(&mut state);
+    let _ = Tools::update(&mut state, Msg::Cleared(Gate::app(gate.get() + 1)), &cx);
     assert!(!state.lightning.private_key_shown());
     let _ = Tools::update(&mut state, Msg::Cleared(gate), &cx);
     assert!(state.lightning.private_key_shown());
     // Hidden again, the same answer a second time shows nothing.
-    let _ = Tools::update(&mut state, own(LightningOwn::Hide), &cx);
+    let _ = Tools::update(&mut state, own(LightningOwn::Show), &cx);
     let _ = Tools::update(&mut state, Msg::Cleared(gate), &cx);
     assert!(!state.lightning.private_key_shown());
     // The page left between the ask and the answer.
-    let _ = Tools::update(
-        &mut state,
-        own(LightningOwn::Pick(NodeSource::Key(fp))),
-        &cx,
-    );
-    let _ = Tools::update(&mut state, Msg::Asked(Ask::Reveal(gate)), &cx);
+    let gate = show(&mut state);
     let _ = Tools::update(&mut state, Msg::Left, &cx);
     let _ = Tools::update(
         &mut state,

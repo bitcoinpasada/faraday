@@ -4,7 +4,7 @@
 //! not the live one.
 
 use faraday_kernel::session::{KefRefusal, OpenFailure as OpenFailed};
-use faraday_kernel::{AtLock, Holds, Public, Ticket, Waiting};
+use faraday_kernel::{AtLock, Public, Ticket, Waiting};
 use faraday_port::bytes::Bytes;
 use faraday_text::secret::SecretText;
 
@@ -99,51 +99,6 @@ pub struct Read {
     /// The open passed only after putting NULs back (`docs/KEF.md` §4.2).
     #[lock(public)]
     pub(crate) retried: bool,
-    /// The contents are shown: the eye is open. A step change or a lock closes it.
-    #[lock(shown)]
-    pub(crate) eye: Eye,
-}
-
-/// The eye over the note or bytes: closed, or open. A hide (every step change) closes it.
-#[derive(Default)]
-pub enum Eye {
-    #[default]
-    Shut,
-    /// The reveal ask is out; only the answer to it opens the eye.
-    Asked,
-    Open,
-}
-
-impl Eye {
-    pub fn is_open(&self) -> bool {
-        matches!(self, Self::Open)
-    }
-
-    /// The reveal ask was sent.
-    pub fn ask(&mut self) {
-        *self = Self::Asked;
-    }
-
-    /// The answer to the reveal ask: opens the eye only if this read asked.
-    pub fn answered(&mut self) {
-        if matches!(self, Self::Asked) {
-            *self = Self::Open;
-        }
-    }
-}
-
-impl AtLock for Eye {
-    fn holds(&self) -> Holds {
-        Holds::secret(self.is_open())
-    }
-
-    fn hide(&mut self) {
-        *self = Self::Shut;
-    }
-
-    fn at_lock(&mut self) {
-        *self = Self::Shut;
-    }
 }
 
 /// What a press on Open does next.
@@ -170,7 +125,6 @@ impl Read {
             blocked: false,
             held: false,
             retried: false,
-            eye: Eye::default(),
         }
     }
 
@@ -281,11 +235,6 @@ impl Read {
         Some(self.road(plain, false, c))
     }
 
-    /// The contents are hidden: the eye is closed.
-    pub fn hide(&mut self) {
-        self.eye.hide();
-    }
-
     /// The road for what came out (`seeds/kef.rs:529-704`, the part that needs no scanner).
     fn road(&mut self, plain: Bytes, offer: bool, c: &faraday_crypto::work::Compute) -> Landing {
         let bytes = plain.expose().clone();
@@ -310,7 +259,6 @@ impl Read {
         let Ok(text) = core::str::from_utf8(&bytes) else {
             self.shown = Some(SecretText::of(&faraday_crypto::hex::encode_secret(&bytes)));
             self.stage = Stage::Bytes;
-            self.eye.hide();
             return Landing::Bytes;
         };
         let is_code = faraday_codec::kef::recognize(&bytes).is_some();
@@ -320,7 +268,6 @@ impl Read {
         }
         self.shown = Some(SecretText::of(text));
         self.stage = Stage::Note;
-        self.eye.hide();
         Landing::Note
     }
 }

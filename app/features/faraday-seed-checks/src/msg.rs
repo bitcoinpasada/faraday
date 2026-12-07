@@ -49,6 +49,9 @@ pub enum Own {
         /// Whether the words are typed on an on-screen keyboard.
         on_keys: bool,
     },
+    /// The scan of a seed ended with Type the words instead: the card goes on to its words,
+    /// typed, as the words way does.
+    TypeWords,
     /// A SeedQR's words, scanned, with the passphrase of the sheet that asked.
     #[withheld]
     Scanned {
@@ -103,6 +106,9 @@ pub enum Press {
     Ways(ways::Press),
     /// A word the keyed grid offers, by its place in the strip.
     Candidate(u8),
+    /// A press on a cell of the grid, which places the caret: the characters of the words before
+    /// it, or the place of the word of a keyed list to open again.
+    WordsAt(usize),
     /// The words typed are taken.
     Words,
     /// Passphrase card: no passphrase.

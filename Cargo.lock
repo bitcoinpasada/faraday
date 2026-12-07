@@ -1260,6 +1260,7 @@ dependencies = [
  "faraday-present",
  "faraday-scan",
  "faraday-secrets",
+ "faraday-seed-checks",
  "faraday-signing-area",
  "faraday-spend",
  "faraday-strings",
@@ -1276,6 +1277,7 @@ dependencies = [
 name = "faraday-device-product"
 version = "0.0.0"
 dependencies = [
+ "faraday-add-key",
  "faraday-addresses",
  "faraday-app-test",
  "faraday-backup",
@@ -2044,6 +2046,7 @@ dependencies = [
  "faraday-templates",
  "faraday-text",
  "faraday-ways-in",
+ "faraday-word-grid",
 ]
 
 [[package]]

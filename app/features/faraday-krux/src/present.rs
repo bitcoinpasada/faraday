@@ -1,7 +1,8 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, Offered, QrModel, RowModel, Shown, Style, SwitchModel,
+    ButtonModel, CautionModel, CautionSize, Offered, QrModel, RevealForm, RowModel, Shown, Style,
+    SwitchModel,
 };
 use faraday_pass_field::Which;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
@@ -255,37 +256,33 @@ impl Krux {
                 ]));
             }
             Stage::Note | Stage::Bytes => {
-                if let Some(text) = read.shown.as_ref() {
-                    let value = if read.eye.is_open() {
-                        Shown::secret(text.as_str())
-                    } else {
-                        Shown::made(Text::of(&"\u{2022}".repeat(text.as_str().chars().count())))
-                    };
-                    blocks.push(Block::Fact {
-                        label: Shown::plain(if read.stage() == Stage::Bytes {
-                            s.kef_bytes_title
-                        } else {
-                            s.kef_note_title
-                        }),
-                        value,
-                        mono: read.stage() == Stage::Bytes,
-                    });
-                }
+                let bytes = read.stage() == Stage::Bytes;
+                let label = Shown::plain(if bytes {
+                    s.kef_bytes_title
+                } else {
+                    s.kef_note_title
+                });
+                // The value is lent to the drawing only while the eye is open.
+                let lent = read
+                    .shown
+                    .as_ref()
+                    .filter(|_| self.reveal.is_open(()))
+                    .map(|t| t.as_str());
+                let eye = button(self, view, s.krux_show, Style::Tonal, Press::Eye, false);
+                blocks.push(faraday_present::reveal::block(
+                    &self.reveal,
+                    (),
+                    vec![(label, lent)],
+                    bytes,
+                    RevealForm::Button {
+                        offered: eye.offered,
+                        show: Shown::plain(s.krux_show),
+                        hide: Shown::plain(s.krux_hide),
+                    },
+                ));
                 if read.retried {
                     blocks.push(Block::Heading(Shown::plain(s.kef_retried)));
                 }
-                blocks.push(Block::Buttons(vec![button(
-                    self,
-                    view,
-                    if read.eye.is_open() {
-                        s.krux_hide
-                    } else {
-                        s.krux_show
-                    },
-                    Style::Tonal,
-                    Press::Eye,
-                    read.eye.is_open(),
-                )]));
             }
         }
         blocks

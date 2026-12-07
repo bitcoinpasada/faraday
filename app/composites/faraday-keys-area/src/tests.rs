@@ -750,6 +750,57 @@ fn a_message_reaches_krux_and_a_lock_wipes_it() {
     assert!(state.krux.inner().read().is_none());
 }
 
+/// Invariant: The device check's answer reaches Krux codes through the keys area and opens the eye over the note an open gave, the answer to Krux's own ask alone.
+/// Regression: The keys area handed Krux the gate in a form its reveal part does not take, so the note stayed masked after the check passed.
+/// Owner: app
+#[test]
+fn the_device_checks_answer_opens_the_krux_notes_eye() {
+    use faraday_kernel::session::{Done, KefOpened};
+    use faraday_krux::{Own as KOwn, Press as KPress, Slot};
+    use faraday_port::bytes::Bytes;
+    use faraday_port::event::{KeyBy, Typed};
+    const CODE: &str = "S*VS6+0.7RT-$XFK16VWY16TJ4A*9V9DD/C/$KUZDRI+LMQZ4YT8BSP5W92TT";
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let krux = |own| Msg::Krux(FlowMsg::Own(own));
+    let _ = settle(&mut state, krux(KOwn::Press(KPress::Scan)), &cx);
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(CODE)), &cx);
+    let typed = Typed {
+        key: Key::Char('p'),
+        by: KeyBy::Hardware,
+    };
+    let _ = settle(
+        &mut state,
+        krux(KOwn::Press(KPress::Key(Slot::Read, typed))),
+        &cx,
+    );
+    let mut open = seen(Keys::update(
+        &mut state,
+        krux(KOwn::Press(KPress::Open)),
+        &cx,
+    ));
+    assert_eq!(open.changes.len(), 1, "Open asks the session");
+    let opened = faraday_app_test::done(
+        open.changes.remove(0),
+        faraday_kernel::Done::Session(Done::OpenKef(Ok(KefOpened {
+            plaintext: Bytes::new(b"buy milk".to_vec()),
+            retried: false,
+        }))),
+    );
+    let _ = settle(&mut state, opened, &cx);
+    assert!(!state.krux.inner().contents_shown());
+    let asked = settle(&mut state, krux(KOwn::Press(KPress::Eye)), &cx);
+    let gate = match asked.as_slice() {
+        [Out::Reveal(g)] => *g,
+        other => panic!("the eye asks the device check: {}", other.len()),
+    };
+    let _ = settle(&mut state, Msg::Cleared(Gate::app(gate.get() + 1)), &cx);
+    assert!(!state.krux.inner().contents_shown());
+    let _ = settle(&mut state, Msg::Cleared(gate), &cx);
+    assert!(state.krux.inner().contents_shown());
+}
+
 /// Invariant: A key's words typed on Add a key are gone when the person leaves a page of the keys area.
 /// Regression: The area's `Msg::Left` told only the worksheet, so Add a key kept the typed words after a page was left and the next page's person read them.
 /// Owner: app

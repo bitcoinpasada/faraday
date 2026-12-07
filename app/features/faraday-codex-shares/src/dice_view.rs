@@ -15,7 +15,7 @@ use crate::make::Make;
 use crate::types::{DIE_SIZES, DieColour};
 
 /// What a hidden roll shows.
-const MASK: &str = "\u{2022}";
+const DOT: &str = "\u{2022}";
 
 /// A die's body and the ink of its numbers: the same in every theme, as dice are things on the
 /// table, not the screen's colours.
@@ -105,7 +105,7 @@ fn die_line(m: &Make, die: usize) -> Text {
     let d = m.dice();
     match (d.first(die), d.second(die)) {
         (Some(_), Some(_)) if m.masked() => Text::of(EN.codex32_die_masked),
-        (Some(_), None) if m.masked() => Text::of(MASK),
+        (Some(_), None) if m.masked() => Text::of(DOT),
         (Some(f), Some(s)) => {
             let bit = faraday_entropy::booklet::bit(f, s);
             Text::fill(
@@ -141,7 +141,7 @@ pub(crate) fn rows<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>) {
     }
     for row in m.rows().iter().filter(|r| r.bit().is_none()) {
         let (f, s) = if m.masked() {
-            (Text::of(MASK), Text::of(MASK))
+            (Text::of(DOT), Text::of(DOT))
         } else {
             (
                 Text::formatted(format_args!("{}", row.first)),
@@ -208,7 +208,7 @@ pub(crate) fn sheet<'s>(m: &'s Make, unit: Option<f32>, out: &mut Vec<Block<'s, 
             free: EN.codex32_free_space,
             pads: EN.codex32_die_pads,
             pads_large: EN.codex32_die_pads_large,
-            mask: MASK,
+            mask: DOT,
         },
         open: m.dice_sheet_open(),
         toggle: Press::DiceSheet,

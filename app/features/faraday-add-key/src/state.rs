@@ -142,6 +142,9 @@ pub struct State {
     /// Typing goes to the passphrase rather than the words.
     #[lock(session)]
     pub(crate) on_passphrase: bool,
+    /// A press on the grid has put the caret there, so the grid is drawn focused though empty.
+    #[lock(session)]
+    pub(crate) grid_pressed: bool,
     /// What is typed in a form other than words: a share's words, a string, a key, a seed.
     #[lock(typed)]
     pub(crate) line: SecretText,
@@ -188,6 +191,7 @@ impl State {
             begun,
             pass: pass.waiting_for_eye(),
             on_passphrase: false,
+            grid_pressed: false,
             line: SecretText::new(),
             xprv: None,
             parts: Parts::held(),
@@ -225,6 +229,12 @@ impl State {
     #[must_use]
     pub fn form(&self) -> Form {
         self.ways.form()
+    }
+
+    /// The words grid has the keys: something is typed in it or a press put the caret there.
+    #[must_use]
+    pub fn grid_has_caret(&self) -> bool {
+        self.typed() || self.grid_pressed
     }
 
     /// Something typed: the words or the line.

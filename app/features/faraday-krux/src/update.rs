@@ -6,7 +6,7 @@ use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Notice, Onward,
     Public, StepFlow, Steps, View,
 };
-use faraday_kernel::{Gate, ScanFor, Ticket};
+use faraday_kernel::{ScanFor, Ticket};
 use faraday_keys::kef::WRITTEN_VERSIONS;
 
 use crate::read::{Go, Landing, OpenFailure, Read, Stage};
@@ -232,15 +232,12 @@ impl Krux {
                 }
                 none
             }
-            Press::Eye => match self.read.as_mut() {
-                Some(read) if read.eye.is_open() => {
-                    read.hide();
-                    none
-                }
-                Some(read) if matches!(read.stage(), Stage::Note | Stage::Bytes) => {
-                    read.eye.ask();
-                    none.out(Out::Reveal(eye_gate()))
-                }
+            // The eye shows only the note or bytes a read gave; a press while they show hides them.
+            Press::Eye => match self.read.as_ref().map(Read::stage) {
+                Some(Stage::Note | Stage::Bytes) => match self.reveal.press(()) {
+                    Some(gate) => none.out(Out::Reveal(gate)),
+                    None => none,
+                },
                 Some(_) | None => none,
             },
             Press::Hex => {
@@ -436,6 +433,9 @@ impl Krux {
     /// a seed and what the scanner reads have no part to go to here, so the read ends and they
     /// are dropped, never shown (`seeds/kef.rs:533-538, 692-700`).
     fn landed(&mut self, landing: Landing, cx: &Ctx<'_>) {
+        // Whatever came out, it starts behind the eye, and an ask made over what was read before
+        // opens nothing here.
+        self.reveal.forget();
         match landing {
             Landing::Note | Landing::Bytes => {}
             Landing::Deeper => self.clear_read(cx),
@@ -630,11 +630,6 @@ impl Krux {
     }
 }
 
-/// The gate of the eye on a note or bytes an open gave.
-fn eye_gate() -> Gate {
-    Gate::app(1)
-}
-
 /// The largest code written: a descriptor's (`docs/QR.md`).
 const LARGEST_CODE: u8 = 25;
 
@@ -772,13 +767,8 @@ impl StepFlow for Krux {
                 }
                 FlowFx::<Krux>::none()
             }
-            Own::Cleared(gate) => {
-                if gate == eye_gate()
-                    && let Some(read) = self.read.as_mut()
-                    && matches!(read.stage(), Stage::Note | Stage::Bytes)
-                {
-                    read.eye.answered();
-                }
+            Own::Reveal(a) => {
+                let _ = self.reveal.answer(a);
                 FlowFx::<Krux>::none()
             }
             Own::Ended => FlowFx::<Krux>::none(),
@@ -795,6 +785,7 @@ impl StepFlow for Krux {
                 self.draw.forget();
                 self.seal.forget();
                 self.read = None;
+                self.reveal.forget();
                 self.made = None;
                 for slot in [Slot::Read, Slot::Text, Slot::Make] {
                     let _ = faraday_pass_field::update(
@@ -816,11 +807,7 @@ impl StepFlow for Krux {
                         .change(StopKef(KefJob::Seal), (), |(), ()| FlowMsg::Own(Own::Ended));
                 }
             }
-            Notice::Hide => {
-                if let Some(read) = self.read.as_mut() {
-                    read.hide();
-                }
-            }
+            Notice::Hide => self.reveal.hide(),
             Notice::Facts(_) | Notice::Shared(_) | Notice::LockStopped => {}
         }
         FlowFx::<Krux>::none()
@@ -859,7 +846,7 @@ impl StepFlow for Krux {
             | Own::Sealed { .. }
             | Own::Scanned(_)
             | Own::Timed { .. }
-            | Own::Cleared(_) => None,
+            | Own::Reveal(_) => None,
         }
     }
 

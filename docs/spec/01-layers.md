@@ -24,7 +24,7 @@ on nothing else.
 | Port | The one contract between app and shells: events in, effects out, the frame out | Domain | Kit, application, runtime, adapters, roots |
 | UI kit, tokens to templates | Faraday's look, by atomic level; no app types (`Ui<A>` is generic over the action) | Lower kit levels, port value types, domain | Application, runtime, adapters, roots |
 | Application kernel | The shared shapes every feature uses: `Ctx`, `Effects`, `Message`, `Public`, `AtLock`, the step-flow machine, the handles | Port, domain | Kit, features, runtime, adapters, roots |
-| Presentation kernel (`role = "present"`) | `Present`, `Page`, `ShowFlow`, the step-flow fill and the helpers every `present` shares (section 04 §2) | Kernel, port, domain, the passphrase part (for `pass_model`, through its read view, A3), the ways-in part (for `ways_model`, through its read view), the kit's templates and organisms | Features, other parts, runtime, adapters, roots |
+| Presentation kernel (`role = "present"`) | `Present`, `Page`, `ShowFlow`, the step-flow fill and the helpers every `present` shares (section 04 §2) | Kernel, port, domain, the passphrase part (for `pass_model`, through its read view, A3), the ways-in part (for `ways_model`, through its read view), the word grid part (for `word_grid`, through its read view), the kit's templates and organisms | Features, other parts, runtime, adapters, roots |
 | Application parts | State machines a feature embeds and owns (a text field, the passphrase field, the scanner sheet's state) | Kernel, port, domain | Features, kit, runtime, adapters, roots |
 | Application features | One feature each: `State`, `Msg`, `update`; and its presentation, `present` and its pages (§5) | Kernel, presentation kernel, parts, port, domain; its `model`, `present` and `page` also the kit's templates and organisms | Another feature (but a composite's children, §4.3), the kit below organisms, runtime, adapters, roots |
 | Product crates (`role = "product"`) | One per product: the runtime's `Root` for that product, its app composite's frame and the assertion of L1 (§7.2) | Runtime, composites, features, parts, the kernels, the kit's templates and organisms, port, domain | Adapters, roots |
@@ -451,7 +451,7 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   items, is rule d's.
 - **Rule K9.** The component rules, each a ratchet per crate in `tools/lint-layers-k9.json`: a
   crate's count above its ceiling fails, and one below it fails until the ceiling is lowered in
-  that change. Five are a "missing component" and one a "not template-owned", read in the app
+  that change. Seven are a "missing component" and one a "not template-owned", read in the app
   layer (d and e also in the kit): (a) a passphrase held in a `SecretText` or text box field (named with
   "pass" anywhere in it, case-insensitive, or ending in `phrase`, or `pp` or `again`, under `Option`, `Box`, an array,
   a tuple struct, a type alias or a renamed import; or any `SecretText` field or tuple variant whose
@@ -469,8 +469,16 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   words, Type, and the Scan beside them, however the enum is imported, and a `WaysInModel` or
   `WayModel` filled; (d) accent text (`Role::Primary`) within two lines of, or
   inside the literal of, a status, tag, chip or badge name; (e) a call of the outlined `pill` or
-  `pill_in` or of the pill atom's `draw`, a label that takes no press (a fact is a tag); (f) in an app crate, a `fn` named `fp_text` or `btc`, a `.to_btc()` call or the format `"{}.{:08}"`: a fingerprint and an amount are the kit's `fp_text` and `btc`, ceiling zero. A `match`
-  arm or pattern handling a press is not a way in. Test code is not read.
+  `pill_in` or of the pill atom's `draw`, a label that takes no press (a fact is a tag); (f) in an app crate, a `fn` named `fp_text` or `btc`, a `.to_btc()` call or the format `"{}.{:08}"`: a fingerprint and an amount are the kit's `fp_text` and `btc`, ceiling zero; (g) in a feature
+  crate, the identifier `Cleared`, the device check's answer matched by hand rather than by the
+  kernel's reveal part, and `Answer::cleared` (under any name of `reveal::Answer`), an answer made
+  by hand, ceiling zero in every crate (`faraday-devices`, the check that answers, and
+  `faraday-vaults`, which routes its own gates, stay outside); (h) in a feature crate, a bullet
+  (`•` or `\u{2022}`) in a string or character literal, the name `MASK` (ceiling zero in every
+  crate; the kit's mask is not re-exported to features), or a `RevealModel` built under any name:
+  a secret is masked by `faraday_present::reveal::block` and the kit's `Block::Reveal` (Codex32
+  shares' and Seeds' input masks keep their ceilings). A `match`
+  arm or pattern handling a press is not a way in. Test code and doc comments are not read.
 
 ### 6.5 Kit models
 

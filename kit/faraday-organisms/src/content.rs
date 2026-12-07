@@ -11,6 +11,7 @@ use faraday_molecules::appearance::{AppearanceModel, SegmentedRowModel};
 use faraday_molecules::buttons::draw_items;
 use faraday_molecules::caution::CautionModel;
 use faraday_molecules::flow_text::FlowText;
+use faraday_molecules::masked::{RevealModel, fact};
 use faraday_molecules::options::{ChoiceModel, info_button};
 use faraday_molecules::pads::PadModel;
 use faraday_molecules::pass::PassModel;
@@ -116,6 +117,10 @@ pub enum Block<'s, A> {
     Field(FieldModel<'s, A>),
     /// The passphrase field part's drawing, from its read view.
     Pass(PassModel<'s, A>),
+    /// A secret the device holds or made, masked until the reveal part opens it: the Masked
+    /// secret row or the Show and Hide button (`docs/DESIGN.md` §4.10). Only `faraday-present`'s
+    /// `reveal::block` builds one.
+    Reveal(RevealModel<'s, A>),
     /// A grid of words.
     Words(WordGridModel<'s, A>),
     /// Dice, cards, coin.
@@ -162,25 +167,6 @@ pub enum Organism<'s, A> {
     DemoOnly(DemoOnlyModel<'s, A>),
     /// The camera's picture, the full width and [`VIEWFINDER_RATIO`] of it tall.
     Viewfinder(ViewfinderModel<'s, A>),
-}
-
-/// A fact: its label over its value, each wrapped, a rule under. Returns the height it took,
-/// without the gap that follows a block.
-fn fact<A: Pressed>(
-    ui: &mut Ui<'_, A>,
-    (x, y, w): (f32, f32, f32),
-    (label, value, mono): (&Shown<'_>, &Shown<'_>, bool),
-) -> f32 {
-    let value_role = if mono { BODY_M.mono() } else { BODY_M };
-    ui.showing(label, |ui| {
-        ui.showing(value, |ui| {
-            let vy =
-                ui.wrap_as((x, y, w), BODY_S, Role::OnSurfaceVariant, label.as_str()) + GAP_SMALL;
-            let vh = ui.wrap_as((x, y + vy, w), value_role, Role::OnSurface, value.as_str());
-            ui.rule(x, y + vy + vh + GAP_SMALL, w, Role::OutlineVariant);
-            vy + vh + GAP_SMALL
-        })
-    })
 }
 
 /// A summary row (`Block::Summary`): the fact's label and mono value, the value's lines leaving
@@ -269,6 +255,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         Block::Segmented(m) => faraday_molecules::appearance::draw_segmented_row(m, ui, at),
         Block::Zone(m) => faraday_molecules::time_zone::draw(m, ui, at),
         Block::Pass(m) => faraday_molecules::pass::draw(m, ui, at),
+        Block::Reveal(m) => faraday_molecules::masked::draw(m, ui, at),
         Block::Words(m) => faraday_molecules::words::draw(m, ui, at),
         Block::Pad(m) => faraday_molecules::pads::draw(m, ui, at),
         Block::Code(m) => faraday_molecules::qr::draw(m, ui, at),

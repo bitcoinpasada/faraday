@@ -104,7 +104,10 @@ impl Feature for Feat {
                 | Press::Passphrase
                 | Press::Scan
                 | Press::Keep
-                | Press::Replace,
+                | Press::Replace
+                | Press::Words(_)
+                | Press::Candidate(_)
+                | Press::WordsAt(_),
             )
             | Msg::Key(_)
             | Msg::Scanned(_)

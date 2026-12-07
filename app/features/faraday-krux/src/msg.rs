@@ -60,8 +60,8 @@ pub enum Own {
     /// A scanned code's text, answered to the scan this flow asked for.
     #[withheld]
     Scanned(SecretText),
-    /// The device check cleared the reveal this flow asked for.
-    Cleared(Gate),
+    /// The device check's answer to a reveal ask.
+    Reveal(faraday_kernel::reveal::Answer),
     /// The session's answer to the short timed run, with the ticket of the ask that made it: the
     /// milliseconds it took, none for a run that was stopped or not started.
     Timed {

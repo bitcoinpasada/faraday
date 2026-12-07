@@ -56,6 +56,16 @@ impl Live {
         }
     }
 
+    /// The keys of `chars` live, those past the keyboard's most dropped.
+    #[must_use]
+    pub fn from_chars(chars: impl IntoIterator<Item = char>) -> Live {
+        let mut live = Live::none();
+        for c in chars {
+            live.add(c);
+        }
+        live
+    }
+
     /// Whether the key `c` can be pressed.
     pub fn contains(&self, c: char) -> bool {
         self.keys[..usize::from(self.n)].contains(&c)

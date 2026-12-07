@@ -1062,7 +1062,11 @@ pub enum Style { Filled, Tonal, Outlined, Text, Elevated, Error }
   eye, the chips, the caret and the selection, and the text only while the eye is open. Only the
   part's crate names its state; the presentation kernel maps the view to `PassModel`, the text
   through `Shown::secret`, and declares the press that places the caret (`KeyFn::placed`).
-- Built: the molecules `pass` (the passphrase field: dots, or the revealed text through `Shown::secret`; its view is private so a plain text cannot be made revealed), `appearance` with `chips` (theme chips, Mode and Contrast, Text size), `stick_pill`, `tabs`, `options` (`ChoiceModel`) and `time_zone` each draw from their box, `draw(m, ui, (x, y, w))` returning the height.
+- `Block::Reveal` is filled from the kernel's reveal part (§12.6.6): `faraday_present::reveal::block`
+  maps the part and the values a feature lends while it is open to `RevealModel`, the open text
+  through `Shown::secret` and the shut one as eight bullets; `RevealModel` has no public fields and
+  rule h of K9 refuses one built in a feature crate.
+- Built: the molecules `masked` (the masked secret, its `Masked` and `Button` forms), `pass` (the passphrase field: dots, or the revealed text through `Shown::secret`; its view is private so a plain text cannot be made revealed), `appearance` with `chips` (theme chips, Mode and Contrast, Text size), `stick_pill`, `tabs`, `options` (`ChoiceModel`) and `time_zone` each draw from their box, `draw(m, ui, (x, y, w))` returning the height.
 - **Open:** the content organism does not draw a `Choose` as segmented: `Block::Segmented`
   (`SegmentedRowModel`, `kit/faraday-molecules/src/appearance.rs:37`) is still a block a page
   picks, in Create (`app/features/faraday-create/src/present.rs:311`), Scan
@@ -1292,7 +1296,7 @@ is built and finds none on a screen the walk does not reach.
 | The field typing goes to, and the keys (§12.6.7) | the runtime's focus, the field atom, the root | `FieldModel::keys` | `lint-layers` refuses a match on `Key` in an app crate but the root's frame keys and the field parts | the key route and its ratchet (`lint-layers-v30.json`); not `ViewOrder::Focus` |
 | The on-screen keyboard (§12.6.7) | the screen template | the field's keyboard kind | the keyboard organism is drawn by the screen template alone (`lint-layers`) | the drawing; not when it rises |
 | Holds (§12.6.8) | the hold atom and the runtime | a press marked `#[held]` | the runtime drops a held press that no completed hold sent | the hold; not the mark |
-| Reveals: asked, cleared, shown, hidden | the kernel's reveal part | `Out::Reveal` through the part | `lint-layers` refuses a feature matching `Cleared` outside the part | no |
+| Reveals: asked, cleared, shown, hidden | the kernel's reveal part (`faraday_kernel::reveal::Reveal`), drawn by `faraday_present::reveal::block` as the kit's `Block::Reveal` | one `Reveal` per secret shown; `Out::Reveal` with the gate its `press` mints; the answer handed to its `answer` | `lint-layers` K9 rules g (`Cleared` in a feature crate) and h (a bullet or a `RevealModel` in a feature crate), per-crate ratchets (01 §6.4) | the part, the block and its two forms, Krux codes and Lightning node key on them; not yet Back up's codex32, BIP-85, Convert, Create, GPG keys, New key, TOTP, Vanity, the vault's records and Explore |
 | The empty state of a list (DESIGN §4.14) | the content organism's list block | its `empty` line and ways, required | the type | no |
 | The segmented choice, tags and pills (F332, what can be pressed shows it) | the content organism for the segmented choice; the kit's atoms for tags and pills | a `Choose`: the content organism draws one of two to five options that fit the width as a segmented button itself, and no feature picks segmented | the type: no block of the content organism is a segmented row (§12.3); the outlined label with no press is gone from the atoms (a word a press takes, `Ui::word_pill`, stays): `lint-layers` K9 rules d and e (01 §6.4) hold, at ceiling zero, a call of it and accent text in a status, tag, chip or badge as ratchets, and a fact is a tag | the atoms; not the segmented choice (`Block::Segmented` is still a page's, §12.3) |
 | Fingerprints and amounts (DESIGN §4.4, §4.5) | the kit's atoms: `fp_text`, `btc`, beside `grouped` and `short` | the value | `lint-layers` K9 rule f (01 §6.4) refuses a feature's own `fp_text`, `btc`, `.to_btc()` or eight-place format, ceiling zero | yes |
@@ -1481,9 +1485,20 @@ everywhere, a flow's Cancel dialog included.
   seal and block lines (05 §1.1).
 - `StepFlow::left(&mut self)` is required; the runner calls it at `Notice::Left` after `hide()`,
   and it empties what was typed (03 A13).
-- A reveal is the kernel's reveal part: it asks the gate, takes `Cleared(gate)` only for its own
-  ask, shows, and hides at a step change, `Notice::Left`, `Notice::Hide` and a lock. A feature
-  holds one per secret it shows and never matches `Cleared` itself.
+- A reveal is the kernel's reveal part, `faraday_kernel::reveal::Reveal<K>`: its `press` mints a
+  fresh gate for each ask (the part's slot in its low bits, its count of asks above them), its
+  `answer` opens only for the ask out, and it hides at a step change, `Notice::Left`,
+  `Notice::Hide` and a lock. A hide keeps the ask out, because the Devices sheet the ask brings up
+  hides the page under it and its answer must open the key after I understand; a lock and `forget`
+  (at `Notice::Left` and wherever the feature resets or replaces what it shows) drop the ask, so a
+  late answer opens nothing. It holds no secret value: the feature keeps or makes
+  the value and lends it to the drawing only while its key is open. A feature holds one per secret
+  it shows, takes the device check's answer as `Own::Reveal(reveal::Answer)`, whose gate it cannot
+  read, never matches `Cleared` itself and makes no `Answer` (`Answer::cleared` is the composite's
+  and the root's alone). It draws through `faraday_present::reveal::block` as
+  the kit's `Block::Reveal` in one of two forms: `Masked`, DESIGN §4.10's Masked secret row (the
+  box, the eye at its end), or `Button`, principle 8's Show and Hide button under the rows. Shut,
+  each value is eight bullets, whatever its length.
 
 #### 12.6.7 The field typing goes to, and the keyboard
 
@@ -1491,7 +1506,7 @@ This completes §7.1's reach order. A field declares its keys with its model: `k
 (`FieldModel`, `PassModel`, the word grid's `Cells`), made from the page's press variant
 (`KeyFn::new(Press::Key)`), which takes a `Typed` (the key and `KeyBy`, a hardware key or the
 on-screen keyboard's) and becomes a `#[withheld]` message (V6), lifted like every press. It also
-names the field's `KeyKind` (text, words, hex, path) and whether the field takes Tab in this frame
+names the field's `KeyKind` (text, words, hex, path, and the four lists typed on a keyboard of their own: kana, jamo, pinyin, 注音), the keys of its keyboard that lead somewhere (`KeyFn::live`, a key mask: the rest are dimmed and send no press) and whether the field takes Tab in this frame
 (`KeyFn::tab`: a words field whose letters can become one word only; the lists typed on a
 keyboard of their own, the non-Latin ones, have no Tab key and take a whole word by themselves,
 so Tab finishes a word on a Latin list alone). `KeyFn::root()` declares
@@ -1548,7 +1563,7 @@ A key goes, in order:
   takes typing with no field to focus; on the wide layout only from the bar's keyboard button,
   whose state the frame keeps. It is put away by its button or by leaving the page. Its keys are
   the `keys` of the field typing goes to (the ring's field before the one drawn focused), its
-  kind (path, address, passphrase) that field's, and the page has the room that kind leaves
+  kind (path, address, passphrase, the words of each list) that field's, dimmed by the field's live keys, and the page has the room that kind leaves
   (the runtime lends the last frame's `KeyKind`). While it is drawn, the field it types into is
   kept in view: when it rises, when that field changes and when the field grows or moves in its
   page, the runtime glides the region the field was drawn in (`FrameOut::focus_at`) only as far
