@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use faraday_kernel::session::{Draw, NoRandomness};
+use faraday_kernel::session::{Draw, DrawDevice, NoRandomness};
 use faraday_kernel::{Ctx, Effects, Message, Never};
 use faraday_port::bytes::Bytes;
 
@@ -111,14 +111,9 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
             // The generator is asked for by this press and never otherwise (`main`'s
             // `keygen_device`); one ask is open at a time.
             if state.asks_device() {
-                return Effects::none().change(
-                    Draw {
-                        what: "new key",
-                        n: 32,
-                    },
-                    false,
-                    |_, drew| Msg::Drawn(drew),
-                );
+                // One pooled answer as it is, or mixed with the person's own as "faraday device
+                // own" (OWN-RANDOMNESS §2.3).
+                return Effects::none().change(DrawDevice, false, |_, drew| Msg::Drawn(drew));
             }
         }
         Msg::Press(press) => press_on(state, press),
