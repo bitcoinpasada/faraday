@@ -934,8 +934,8 @@ notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/ke
 [[exemptions.zlib-rs]]
 version = "0.6.7"
 criteria = "safe-to-deploy"
+
 [[exemptions.zlib-rs]]
 version = "0.6.8"
 criteria = "safe-to-deploy"
 notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
-
