@@ -116,7 +116,7 @@ Generated from each document's header (`python3 -I -B tools/docs-index.py write`
 **Spec**
 
 - `docs/AUDIT-SUBMISSIONS.md`: Audits: the request, the submission and the record. Open: the Audits page showing §10's outside reviews of Faraday's own specifications.
-- `docs/AUDIT.md`: What is cryptography, and where it lives. Open: the files it cites in main's `faraday-core` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
+- `docs/AUDIT.md`: What is cryptography, and where it lives. Open: the files it cites in main's `faraday-core` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature; the Starter's image writing and its BitLocker recovery key (§4) are not ported.
 - `docs/BACKUP-FLOW.md`: The backup flow. Open: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 - `docs/CODEX32.md`: Codex32: making, checking and repairing shares. Built on `main`.
 - `docs/COMPARE.md`: Comparing two transactions, and the fee bump. Built on `main` (F233, F270).
