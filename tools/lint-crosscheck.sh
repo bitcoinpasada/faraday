@@ -9,7 +9,10 @@
 # `tools/reference/core/release.pin` pins.
 #
 # Run before a release, from the repository root; `just lint-release` does.
-# Between releases the tip is not kept cross-checked (F197).
+# Between releases the tip is not kept cross-checked (F197). It first
+# refuses a crypto manifest that still names code on `main` in an
+# `[action.on_main]` table (MG10, docs/spec/10-migration.md §8).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+python3 -I -B docs/crypto/check.py release
 exec python3 -I -B tools/crosscheck/stamp.py check
