@@ -15,6 +15,7 @@ use std::path::Path;
 
 use faraday_crypto::Secret;
 use faraday_port::ask::{Answer, Failure};
+use faraday_port::bytes::{Entropy, EntropyBytes, EntropySource};
 use faraday_port::camera;
 use faraday_port::devices::{Edid, UsbDevice};
 use faraday_port::event::{
@@ -69,6 +70,8 @@ pub struct Fixtures {
     watching: bool,
     /// The USB devices attached, as the script last gave them.
     usb: Vec<UsbDevice>,
+    /// The fixed randomness `Ask::Entropy` is answered with; `None`: there is none.
+    randomness: Option<[u8; 32]>,
 }
 
 impl Fixtures {
@@ -138,6 +141,7 @@ impl Fixtures {
             external: false,
             watching: false,
             usb: Vec::new(),
+            randomness: None,
         }
     }
 
@@ -145,6 +149,12 @@ impl Fixtures {
     /// product's own. Set before the first `poll`.
     pub fn display_of(&mut self, width: u16, height: u16, dpi: u16) {
         self.size = Some((width, height, dpi));
+    }
+
+    /// Every `Ask::Entropy` is answered with `bytes`, from the operating system's random call;
+    /// without it there is none. Fixed randomness, for a test.
+    pub fn randomness(&mut self, bytes: [u8; 32]) {
+        self.randomness = Some(bytes);
     }
 
     /// The root file system is mounted writable: the self-test the run makes at its start
@@ -384,8 +394,13 @@ impl Fixtures {
                 self.printed.push((job.name.clone(), job.holds_secret));
                 Answer::Printed(Ok(job.name))
             }
-            // Fixed randomness waits for the port's `EntropyBytes`, which has no body yet.
-            Ask::Entropy => Answer::Entropy(Err(Failure::Unavailable)),
+            Ask::Entropy => Answer::Entropy(match self.randomness {
+                Some(bytes) => Ok(Entropy {
+                    bytes: EntropyBytes::new(bytes),
+                    source: EntropySource::Os,
+                }),
+                None => Err(Failure::Unavailable),
+            }),
             Ask::Memory => Answer::Memory(Some(1024)),
             Ask::Settings(text) => {
                 if self.product == Product::Starter {

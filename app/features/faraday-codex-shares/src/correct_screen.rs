@@ -202,30 +202,50 @@ fn proposal<'s, A: Pressed>(
     out.push(Block::Buttons(ways));
 }
 
-/// The string's boxes in groups of four as the re-entry shows them: a character where a box is
-/// locked or typed again, a dot where it waits.
-fn boxes(c: &Correction) -> Text {
-    let mut s = String::new();
-    for n in 1..=c.len() {
-        if n > 1 && (n - 1) % 4 == 0 {
-            s.push(' ');
+/// The string's boxes as the re-entry shows them, one button a group of four: a character where a
+/// box is locked or typed again, a dot where it waits. The group holding the caret is chosen; a
+/// group with no box typed again is dimmed, since a press on it moves nothing.
+fn groups<'s, A: Pressed>(c: &Correction, to: &impl Fn(Press) -> A) -> Vec<ButtonModel<'s, A>> {
+    let mut out = Vec::new();
+    let mut group = 0u8;
+    let mut n = 1;
+    while n <= c.len() {
+        let mut label = String::new();
+        let (mut open, mut caret) = (false, false);
+        for k in n..(n + 4).min(c.len() + 1) {
+            let shown = c.box_at(k);
+            label.push(match shown {
+                Some(BoxShown::Locked(ch) | BoxShown::Typed { ch, .. }) => char::from(ch),
+                _ => '\u{b7}',
+            });
+            match shown {
+                Some(BoxShown::Open { next }) => (open, caret) = (true, caret || next),
+                Some(BoxShown::Typed { next, .. }) => (open, caret) = (true, caret || next),
+                _ => {}
+            }
         }
-        s.push(match c.box_at(n) {
-            Some(BoxShown::Locked(ch) | BoxShown::Typed { ch, .. }) => char::from(ch),
-            _ => '\u{b7}',
+        out.push(ButtonModel {
+            label: Shown::made(Text::of(&label)),
+            style: Style::Outlined,
+            offered: if open {
+                Offered::Yes(to(Press::Group(group)))
+            } else {
+                Offered::No
+            },
+            chosen: caret,
+            icon: None,
         });
+        group += 1;
+        n += 4;
     }
-    Text::of(&s)
+    out
 }
 
 /// The re-entry: the boxes, the count typed, the line where the last re-entry differed, and
 /// **Check the boxes**.
 fn retype<'s, A: Pressed>(out: &mut Vec<Block<'s, A>>, c: &Correction, to: &impl Fn(Press) -> A) {
-    out.push(Block::Fact {
-        label: Shown::plain(EN.codex32_correct_type_again),
-        value: Shown::made(boxes(c)),
-        mono: true,
-    });
+    out.push(Block::Heading(Shown::plain(EN.codex32_correct_type_again)));
+    out.push(Block::Buttons(groups(c, to)));
     let (typed, total) = c.retyped();
     out.push(Block::Heading(Shown::made(Text::fill(
         EN.codex32_correct_typed_of,

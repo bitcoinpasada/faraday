@@ -180,3 +180,97 @@ pub fn word_key(typed: &mut SecretText, lang: Language, numbers: bool, key: Key)
         _ => WordKey::Ignored,
     }
 }
+
+/// The byte index of character `at` of `s` (its length for one past the end).
+fn byte_of(s: &str, at: usize) -> usize {
+    s.char_indices().nth(at).map_or(s.len(), |(i, _)| i)
+}
+
+/// The caret after an edit: `None` at the end of `len` characters.
+fn caret_at(len: usize, at: usize) -> Option<usize> {
+    (at < len).then_some(at)
+}
+
+/// Puts `insert` in place of characters `lo..hi` of `typed`, or takes them out (TEXT-CURSOR): the
+/// text after them is held in a wiping buffer while it is spliced back.
+fn splice(typed: &mut SecretText, (lo, hi): (usize, usize), insert: Option<char>) {
+    let (b_lo, b_hi) = (byte_of(typed, lo), byte_of(typed, hi));
+    let tail = SecretText::of(&typed[b_hi..]);
+    typed.truncate(b_lo);
+    if let Some(c) = insert {
+        typed.push(c);
+    }
+    typed.push_str(&tail);
+}
+
+/// One key of a Latin list typed on the computer's keyboard with the caret at `at` (characters
+/// into `typed`; `None` at the end, where [`word_key`] handles every key as it always did).
+/// Left, Right, Home and End move it; a letter, Space, Backspace and Delete edit at it; no word is
+/// completed or taken while it is inside the text, and a number is typed at the end only.
+pub fn word_key_at(
+    typed: &mut SecretText,
+    at: &mut Option<usize>,
+    lang: Language,
+    numbers: bool,
+    key: Key,
+) -> WordKey {
+    let n = typed.chars().count();
+    let off = at.map_or(n, |a| a.min(n));
+    match key {
+        Key::Left | Key::Right | Key::Home | Key::End | Key::Delete if n == 0 => {
+            return WordKey::Ignored;
+        }
+        Key::Left => *at = caret_at(n, off.saturating_sub(1)),
+        Key::Right => *at = caret_at(n, (off + 1).min(n)),
+        Key::Home => *at = Some(0),
+        Key::End => *at = None,
+        Key::Delete => {
+            if off < n {
+                splice(typed, (off, off + 1), None);
+            }
+            *at = caret_at(n.saturating_sub(usize::from(off < n)), off);
+        }
+        _ if off >= n => {
+            *at = None;
+            return word_key(typed, lang, numbers, key);
+        }
+        Key::Backspace => {
+            if off > 0 {
+                splice(typed, (off - 1, off), None);
+                *at = caret_at(n - 1, off - 1);
+            }
+        }
+        Key::Char(c) if c.is_ascii_alphabetic() || c == ' ' => {
+            splice(typed, (off, off), Some(c.to_ascii_lowercase()));
+            *at = caret_at(n + 1, off + 1);
+        }
+        Key::Enter => return WordKey::Enter,
+        Key::Escape => return WordKey::Escape,
+        _ => return WordKey::Ignored,
+    }
+    WordKey::Edited
+}
+
+/// The letters that lead to a word of `lang` from the last word of `typed` (the one being typed,
+/// as typed, folded to ASCII): every letter where no word is begun, none past a whole word.
+#[must_use]
+pub fn live_letters(lang: Language, typed: &str) -> Vec<char> {
+    let last = typed.rsplit(' ').next().unwrap_or("");
+    if last.is_empty() {
+        return ('a'..='z').collect();
+    }
+    let n = last.chars().count();
+    let mut out: Vec<char> = Vec::new();
+    for i in typed_candidates(lang, last) {
+        let next = lang
+            .typed(i)
+            .and_then(|t| t.as_chars().get(n).copied())
+            .map(|c| c.to_ascii_lowercase());
+        if let Some(c) = next
+            && !out.contains(&c)
+        {
+            out.push(c);
+        }
+    }
+    out
+}

@@ -3,7 +3,7 @@
 use faraday_bip::bip39::Language;
 
 use crate::board::Board;
-use crate::entry::WordEntry;
+use crate::entry::{Live, WordEntry};
 use crate::state::State;
 
 /// The read view the owner's `present` maps to a kit model: the words are a secret and are read
@@ -65,6 +65,30 @@ impl<'s> Read<'s> {
     #[must_use]
     pub fn typed(&self) -> &'s str {
         self.state.typed()
+    }
+
+    /// The caret of a Latin list's text, in characters; `None` at the end.
+    #[must_use]
+    pub fn at(&self) -> Option<usize> {
+        self.state.at()
+    }
+
+    /// The keys that lead to a word now, as characters, for the owner's keyboard to dim the rest:
+    /// the entry's own on a list with a keyboard of its own; on a Latin list the next letter of
+    /// every word the one being typed can become (every letter where none is begun, none past a
+    /// whole word, every letter while the caret is inside the text).
+    #[must_use]
+    pub fn live(&self) -> Live {
+        if let Some(keys) = self.state.keys() {
+            return *keys.live();
+        }
+        if self.state.at().is_some() {
+            return Live::from_chars('a'..='z');
+        }
+        Live::from_chars(crate::words::live_letters(
+            self.state.language(),
+            self.state.typed(),
+        ))
     }
 
     /// The on-screen keyboard's shift is on.

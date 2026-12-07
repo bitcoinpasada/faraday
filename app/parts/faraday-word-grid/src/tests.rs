@@ -211,3 +211,80 @@ fn a_word_is_found_by_the_keys_that_type_it() {
         assert_eq!(crate::typed_index(lang, &typed), Some(i));
     }
 }
+
+fn word_at(s: &State, text: &str) -> bool {
+    s.typed() == text
+}
+
+/// Invariant: A press inside a typed word puts the caret there: a letter, Backspace and Delete edit the words at it, Left and Right move it a character, and End goes back to typing at the end.
+/// Regression: A press on a cell was dropped and every key went to the end of the text, so a misspelt word in the middle was corrected only by deleting every word after it.
+/// Owner: app
+#[test]
+fn a_press_in_a_word_puts_the_caret_there() {
+    let mut s = english();
+    keys(&mut s, "abandon abandon abandon ");
+    let view = TestView::device();
+    // The second word starts at 8: the press lands after its third letter.
+    let _ = seen(update(&mut s, Msg::Place(11), &view.ctx()));
+    assert_eq!(s.at(), Some(11));
+    keys(&mut s, "x");
+    assert!(word_at(&s, "abandon abaxndon abandon "), "{:?}", s.at());
+    assert_eq!(s.at(), Some(12));
+    let _ = seen(update(&mut s, Msg::Key(Key::Delete, false), &view.ctx()));
+    assert!(word_at(&s, "abandon abaxdon abandon "));
+    let _ = seen(update(&mut s, Msg::Key(Key::Backspace, false), &view.ctx()));
+    assert!(word_at(&s, "abandon abadon abandon "));
+    let _ = seen(update(&mut s, Msg::Key(Key::Left, false), &view.ctx()));
+    assert_eq!(s.at(), Some(10));
+    let _ = seen(update(&mut s, Msg::Key(Key::Right, false), &view.ctx()));
+    assert_eq!(s.at(), Some(11));
+    // Inside the text no word is completed or taken: a space splits, it does not complete.
+    keys(&mut s, "b");
+    assert!(word_at(&s, "abandon ababdon abandon "));
+    let _ = seen(update(&mut s, Msg::Key(Key::End, false), &view.ctx()));
+    assert_eq!(s.at(), None);
+    keys(&mut s, "z");
+    assert!(s.typed().ends_with("abandon z"), "{:?}", s.typed());
+}
+
+/// Invariant: Every key that leads to no word of the list is dead: on English only the next letters of the words the typed ones can become are live, all of them where no word is begun.
+/// Regression: The keyboard offered every key and a word that is on no list was typed to its end before anything said so.
+/// Owner: app
+#[test]
+fn only_the_letters_that_continue_a_word_are_live() {
+    let mut s = english();
+    let all = crate::Read::of(&s).live();
+    assert!(all.contains('a') && all.contains('z'));
+    keys(&mut s, "zo");
+    let live = crate::Read::of(&s).live();
+    assert!(live.contains('o') && live.contains('n'), "zoo and zone");
+    assert!(!live.contains('a') && !live.contains('z'));
+}
+
+/// Invariant: A press on a taken word's cell on a list's own keyboard opens the word again, a change to it is taken, and the words after it are kept in their places.
+/// Regression: A taken word could only be changed by taking back every word after it.
+/// Owner: app
+#[test]
+fn a_taken_word_opened_again_keeps_the_words_after_it() {
+    let mut s = State::new(true);
+    for c in "zoozonezero".chars() {
+        letter(&mut s, c);
+    }
+    let words = |s: &State| -> Vec<&'static str> {
+        s.keys()
+            .map(|k| {
+                k.committed_indices()
+                    .map(|i| Language::English.word(i))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    assert_eq!(words(&s), ["zoo", "zone", "zero"]);
+    let view = TestView::device();
+    let _ = seen(update(&mut s, Msg::Place(1), &view.ctx()));
+    press(&mut s, Press::Back);
+    press(&mut s, Press::Back);
+    // zone and zoo, from zo: the second is zoo.
+    let _ = seen(update(&mut s, Msg::Pick(1), &view.ctx()));
+    assert_eq!(words(&s), ["zoo", "zoo", "zero"]);
+}

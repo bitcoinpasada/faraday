@@ -195,6 +195,12 @@ impl Present for Scan {
                         Press::Cancel,
                     ),
                 ];
+                if ask == ScanFor::Key {
+                    foot.insert(
+                        1,
+                        on(EN.scan_type_the_words, Style::Outlined, Press::WordsInstead),
+                    );
+                }
                 foot.extend(ways(state, view, card));
                 Model::Scan(Box::new(Sheet {
                     title: title(ask),
@@ -234,6 +240,14 @@ impl Present for Scan {
                     card: None,
                     foot: {
                         let mut foot = Vec::new();
+                        // A scan of a seed offers its typed way.
+                        if ask == ScanFor::Key {
+                            foot.push(on(
+                                EN.scan_type_the_words,
+                                Style::Outlined,
+                                Press::WordsInstead,
+                            ));
+                        }
                         // Paste only where the shell has a clipboard.
                         if state.pastes() && view.facts.abilities.clipboard {
                             foot.push(on(EN.scan_paste, Style::Outlined, Press::Paste));

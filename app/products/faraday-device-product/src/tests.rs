@@ -14,6 +14,8 @@ use faraday_device::PublishedPress;
 
 use crate::{AppPress, Device, Page, Press};
 
+mod held;
+
 struct NoWake;
 
 impl Waker for NoWake {
@@ -1511,6 +1513,7 @@ fn key_typed_on(mut run: Run, words: &str) -> Run {
     }
     run.rest();
     run.touch_where(|p| p.kind() == "faraday-add-key.Add");
+    run.rest();
     run
 }
 
@@ -2619,6 +2622,85 @@ fn a_new_single_key_wallet_is_finished_by_presses_alone() {
         !in_make_a_wallet(&mut run),
         "Check's Continue ends Make a new wallet"
     );
+}
+
+/// Whether the drawn hit is one of Your choices' rows in Make a new wallet.
+fn is_create_row(p: &Press) -> bool {
+    matches!(
+        p,
+        Press::App(AppPress::Device(faraday_device::Press::Wallets(
+            faraday_wallets_area::Press::Create(faraday_present::FlowPress::Open(_))
+        )))
+    )
+}
+
+/// Make a new wallet opened from Home by its tile, on a window of `size`.
+fn make_a_wallet_opened_at(size: (u16, u16, u16)) -> Run {
+    let mut run = Run::start_at(size.0, size.1, size.2);
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Make,
+    ))));
+    run.rest();
+    run
+}
+
+/// Invariant: On a medium window (one column, the rail) Make a new wallet draws no Your choices rows on its page: the bar draws a button labelled Your choices, its press opens the sheet, a row of the sheet opens its step and shuts it, and Escape shuts it too.
+/// Regression: Your choices drawn under the card or as a pane on a window that is not the wide layout, or the bar's button left an icon without its name there, or the sheet not shutting by a row or Escape.
+/// Owner: app
+#[test]
+fn a_medium_window_reaches_your_choices_by_the_labelled_button_and_sheet() {
+    use faraday_present::FlowPress;
+    let open = create_flow(FlowPress::ChoicesOpen);
+    let mut run = make_a_wallet_opened_at((683, 768, 96));
+    run.watch_text();
+    assert!(
+        !run.runtime.hits().iter().any(|h| is_create_row(&h.press)),
+        "no Your choices row on the page"
+    );
+    assert!(shows(&run, "Your choices"), "the bar names the button");
+    run.touch(&open);
+    run.rest();
+    assert!(
+        run.runtime.hits().iter().any(|h| is_create_row(&h.press)),
+        "the sheet lists the rows"
+    );
+    run.input(Input::Key(faraday_port::event::Key::Escape));
+    run.rest();
+    assert!(
+        !run.runtime.hits().iter().any(|h| is_create_row(&h.press)),
+        "Escape shuts the sheet"
+    );
+    run.touch(&open);
+    run.rest();
+    let row = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| is_create_row(&h.press))
+        .expect("a row in the sheet")
+        .press
+        .clone();
+    run.touch(&row);
+    run.rest();
+    assert!(
+        !run.runtime.hits().iter().any(|h| is_create_row(&h.press)),
+        "a row opens its step and shuts the sheet"
+    );
+    assert!(has(&run, &open), "the button is back on the bar");
+}
+
+/// Invariant: On the small panel the bar's Your choices is an icon: the button is a hit and no text of the bar names it while the sheet is shut.
+/// Regression: The labelled button drawn on the small panel, where the bar has no room for it.
+/// Owner: app
+#[test]
+fn the_small_panel_keeps_your_choices_an_icon() {
+    let mut run = make_a_wallet_opened_at((480, 640, 286));
+    run.watch_text();
+    assert!(has(
+        &run,
+        &create_flow(faraday_present::FlowPress::ChoicesOpen)
+    ));
+    assert!(!shows(&run, "Your choices"), "the icon has no label");
 }
 
 /// A press of Back up's flow, as the container draws it.
@@ -3761,6 +3843,78 @@ fn the_on_screen_keyboard_types_into_the_focused_field() {
     run.touch_where(key('w'));
     run.rest();
     assert!(shows(&run, "qw"), "{:?}", run.texts());
+}
+
+/// Invariant: On Check my seed's words typed on the drawn keyboard, a key that leads to no word of the list is dimmed and sends no press, and a key that continues a word is drawn live.
+/// Regression: Every key of the words keyboard was drawn live whatever was typed, so a word on no list was typed out letter by letter.
+/// Owner: app
+#[test]
+fn the_drawn_keyboard_dims_the_keys_that_lead_to_no_word() {
+    use faraday_port::event::{Key, KeyBy};
+    use faraday_seed_checks::Field;
+    let typed = |c: char| {
+        seed_press(
+            move |p| matches!(p, SeedOwn::Key(Field::Words, t) if t.by == KeyBy::Screen && t.key == Key::Char(c)),
+        )
+    };
+    let mut run = at_seed_type();
+    assert!(
+        run.draws_where(typed('a')),
+        "every key is live before a word"
+    );
+    run.touch_where(typed('z'));
+    run.touch_where(typed('o'));
+    run.rest();
+    assert!(
+        run.draws_where(typed('o')) && run.draws_where(typed('n')),
+        "zoo and zone"
+    );
+    // A dimmed key is drawn with no press: there is nothing a touch on it sends.
+    assert!(!run.draws_where(typed('a')), "no word is zoa");
+}
+
+/// Invariant: On Add a key's words form the word grid is drawn and twelve words typed on the drawn keyboard add the key.
+/// Regression: Add a key drew no word grid at all, so the words form could only be typed into with a hardware keyboard that went nowhere.
+/// Owner: app
+#[test]
+fn add_a_key_types_its_words_on_the_drawn_keyboard() {
+    use faraday_port::event::{Key, KeyBy};
+    let mut run = Run::start();
+    run.watch_text();
+    go_to(
+        &mut run,
+        faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+        faraday_home::Place::Tools,
+    );
+    let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
+        faraday_tools_area::Press::Catalog(faraday_kernel::Tool::AddKey),
+    )));
+    run.scroll_to(&tile);
+    run.touch(&tile);
+    run.rest();
+    // A press on a cell of the grid puts the caret there and the drawn keyboard rises.
+    run.touch_where(|p| p.kind() == "faraday-add-key.Field");
+    run.rest();
+    let osk = |c: char| {
+        keys_press(move |k| {
+            matches!(k, faraday_keys_area::Press::AddKey(faraday_add_key::Press::Words(t))
+                if t.by == KeyBy::Screen && t.key == Key::Char(c))
+        })
+    };
+    assert!(
+        shows(&run, "12 words"),
+        "the grid's counts are drawn: {:?}",
+        run.texts()
+    );
+    for c in PUBLISHED.chars().filter(|c| *c != ' ') {
+        run.touch_where(osk(c));
+    }
+    run.rest();
+    run.touch_where(|p| p.kind() == "faraday-add-key.Add");
+    assert!(
+        caution_up(&run),
+        "the key typed on the drawn keyboard was added"
+    );
 }
 
 /// Invariant: A sheet over a page with a focused field takes the keys: the on-screen keyboard goes down, a key typed reaches no field under the sheet, and once the sheet is put away typing goes on in the same field.
@@ -6139,17 +6293,14 @@ fn word_entrys_keys_are_all_on_the_screen_at_larger_and_type() {
         assert!(k.w + 2 >= widest, "a key is cut narrow in the row at {k:?}");
     }
     for c in 'a'..='z' {
-        let typed = c.to_string().repeat(2);
-        for _ in 0..2 {
-            run.touch_where(seed_press(
-                move |p| matches!(p, SeedOwn::Key(Field::Words, t) if t.by == KeyBy::Screen && t.key == Key::Char(c)),
-            ));
-        }
+        // One letter at a time: a second one would dim the keys that continue no word.
+        let typed = c.to_string();
+        run.touch_where(seed_press(
+            move |p| matches!(p, SeedOwn::Key(Field::Words, t) if t.by == KeyBy::Screen && t.key == Key::Char(c)),
+        ));
         run.rest();
         assert!(shows(&run, &typed), "{c}: {:?}", run.texts());
-        for _ in 0..2 {
-            run.input(Input::Key(Key::Backspace));
-        }
+        run.input(Input::Key(Key::Backspace));
         run.rest();
     }
 }

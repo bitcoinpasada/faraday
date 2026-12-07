@@ -29,7 +29,7 @@ function for what it reads (`Faraday::scanned` in
 | Purpose | Opened from (button) | Title | Ways in under the picture |
 |---|---|---|---|
 | `Files` | Home's **Scan** (floating, every panel); Files' **Scan a QR code**; Tools' **Scan a QR code**, **Check an address**, Decode a Lightning invoice's **Scan**, and **Sign a transaction** and **Decode a transaction** with nothing to sign or decode in Files; Restore's **Scan it** and **Scan descriptor**; Create's **Scan its xpub** on a key slot; Restore's seeds card's **Scan** (a cosigner's box); Spend's **Scan a copy** at Finish; the Spend tab's **Scan it** and **Scan the PSBT** | "Scan a QR code", from every one of them | Paste (desktop only), Cancel |
-| `Seed` | Add a key's **Scan a SeedQR**; New key's Start, **Scan a SeedQR**; a Restore slot's **Scan a SeedQR**; Tools' **Scan a SeedQR** | "Scan a SeedQR" | Paste (desktop), Cancel |
+| `Seed` | Add a key's **Scan a SeedQR**; New key's Start, **Scan a SeedQR**; a Restore slot's **Scan a SeedQR**; Tools' **Scan a SeedQR** | "Scan a SeedQR" | Type the words instead, Paste (desktop), Cancel |
 | `KeyPart` | Add a key's **Scan a QR code** on the codex32, SLIP-39 and Seed XOR forms | "Scan a QR code" | Paste (desktop), Cancel |
 | `WalletKey(w)` | a wallet's **Scan a key for {wallet}** and **Scan a key**; Spend's Signers **Scan a key**; the Spend tab's signers **Scan a key**; Add a key opened for a wallet | "Scan a key for {wallet}", over a line per missing key ("Key 2 · 1A2B3C4D · Place 2") | Type the words instead, Paste (desktop), Cancel |
 | `Intake` | the Spend tab's **Scan the QR codes you have**, **Scan more**, **Scan the description** | "Scan what you have", over the question's hint | Type the words instead, Paste (desktop), **Done** |

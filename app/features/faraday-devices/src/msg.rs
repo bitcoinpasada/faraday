@@ -45,8 +45,9 @@ pub enum Msg {
         /// The character typed.
         ch: char,
     },
-    /// A held-back device pressed or touched. Where is the root's: it resolves the place
-    /// against the frame's targets and sends `Hit` for a press that counts.
+    /// A held-back device pressed or touched where its own sheet is not the top one: it is
+    /// marked used, and nothing counts. On its sheet the root places the press on the frame's
+    /// drawn controls and sends `Hit`, or `Press::Ignore` of the device for its own Ignore.
     Tapped {
         /// The held-back device's id.
         id: u32,
@@ -59,8 +60,9 @@ pub enum Msg {
         hit: Hit,
     },
     /// Whether the room the sheet has for its target holds the room the count of targets assumed
-    /// ([`crate::assumed_room`]): a laid fact, a yes or no (04 V16). With `false`, or before any
-    /// is sent, no target is drawn and the sheet says none fits.
+    /// ([`crate::assumed_room`]): a laid fact, a yes or no (04 V16). With `false` no target is
+    /// drawn and the sheet says none fits; before any is sent the sheet shows the target's lines,
+    /// and no target counts until `Aimed(true)`.
     Room(bool),
     /// The last frame drew a target of the device whose sheet shows (`true`), or none (`false`):
     /// a laid fact, a yes or no (04 V16). A press beside counts only after a `true`.
@@ -87,8 +89,14 @@ pub enum Msg {
 }
 
 impl From<Press> for Msg {
+    /// A layout answer the target block reported goes as the fact it is; every other press as a
+    /// press.
     fn from(press: Press) -> Msg {
-        Msg::Press(press)
+        match press {
+            Press::Room(fits) => Msg::Room(fits),
+            Press::Aimed(drawn) => Msg::Aimed(drawn),
+            press => Msg::Press(press),
+        }
     }
 }
 
@@ -137,8 +145,9 @@ pub enum Out {
     PowerOff,
 }
 
-/// What a press on this feature's pages sends. No press is a target: a held device's press
-/// arrives as a fact (`Msg::Hit`), never from a trusted device's hit.
+/// What a press on this feature's pages sends. A held device's press is never one of these: it
+/// arrives as a fact, which the root places on the frame's drawn controls and sends as `Msg::Hit`
+/// (or as `Ignore` of that device); a `Target` that arrives as a press is a trusted device's.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
     /// Check again.
@@ -161,6 +170,20 @@ pub enum Press {
     CloseNotice,
     /// The × of the list of what was plugged in at start, or Back or Escape over it.
     CloseBootList,
+    /// The target drawn for held device `id`, number `step` of `of`. Pressed by a trusted device,
+    /// it lets the device in at once (F202); a held device's press on it is the root's `Msg::Hit`.
+    Target {
+        /// The held device's id.
+        id: u32,
+        /// The number of the target.
+        step: u8,
+        /// How many targets there are.
+        of: u8,
+    },
+    /// The target block's layout answer: whether its room holds the room the count assumed.
+    Room(bool),
+    /// The target block's layout answer: whether it drew the target.
+    Aimed(bool),
 }
 
 /// What the feature tells the person in a toast.

@@ -43,7 +43,7 @@ fn send(state: &mut State, view: &TestView, msg: Msg) -> Vec<Out> {
 fn read_text(outs: &[Out]) -> Option<&str> {
     outs.iter().find_map(|o| match o {
         Out::Read(t) => Some(t.as_str()),
-        Out::Camera(_) | Out::Code(..) | Out::Way(_) => None,
+        Out::Camera(_) | Out::Code(..) | Out::Way(_) | Out::TypeWords => None,
     })
 }
 
@@ -434,6 +434,36 @@ fn paste_is_drawn_only_where_main_drew_it() {
     let mut s = started(&device);
     let _ = send(&mut s, &device, Msg::Ask(ScanFor::Any));
     assert!(!foot_presses(&s, &device).contains(&Press::Paste));
+}
+
+/// Invariant: A scan of a seed draws Type the words instead and a scan for anything else draws none; pressing it ends the scan, puts the camera off and tells the asker.
+/// Regression: A scan of a seed had no way to the typed words, so a person whose camera could not read the code had only Paste or Cancel.
+/// Owner: app
+#[test]
+fn a_scan_of_a_seed_offers_typing_the_words_instead() {
+    let view = TestView::device().with_selftest_passed();
+    for (ask, drawn) in [
+        (ScanFor::Key, true),
+        (ScanFor::Psbt, false),
+        (ScanFor::Wallet, false),
+    ] {
+        let mut s = started(&view);
+        let _ = send(&mut s, &view, Msg::Ask(ask));
+        assert_eq!(
+            foot_presses(&s, &view).contains(&Press::WordsInstead),
+            drawn,
+            "{ask:?}"
+        );
+    }
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Key));
+    let outs = send(&mut s, &view, Msg::Press(Press::WordsInstead));
+    assert!(
+        matches!(outs.as_slice(), [Out::Camera(false), Out::TypeWords]),
+        "{}",
+        outs.len()
+    );
+    assert!(foot_presses(&s, &view).is_empty(), "the scan is over");
 }
 
 /// Invariant: Pasting nothing says "Nothing to paste" once, as a note that goes with its time, and the scan's own line does not keep it.

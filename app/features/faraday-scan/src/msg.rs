@@ -76,6 +76,9 @@ pub enum Out {
     /// A way over taken from the read card, with the code it carries.
     #[withheld]
     Way(Gone),
+    /// Type the words instead, from a scan of a seed: the scan has ended as Cancel ends it and
+    /// the area that asked chooses its way of typing the words.
+    TypeWords,
 }
 
 /// What a press on this feature's page sends.
@@ -89,6 +92,9 @@ pub enum Press {
     Again,
     /// Cancel or Done: the scan ends and the camera goes off.
     Cancel,
+    /// Type the words instead, on a scan of a seed: the scan ends as Cancel ends it and the area
+    /// that asked goes on to its own way of typing them.
+    WordsInstead,
     /// A QR view's format, as the nth of the formats offered.
     QrFormat(usize),
     /// A QR view's part size, as the nth of the sizes.

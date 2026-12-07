@@ -6,8 +6,10 @@
 //! Tab completing a single match) or on the list's own on-screen keyboard (kana, jamo, pinyin,
 //! 注音). Add a key, Check my copy and the making of a key embed it. The words are held in
 //! `SecretText` and inline fixed-size arrays alone: never `Clone`, never printed, wiped by a
-//! clear, a lock and a drop. The keys that can be pressed are given as characters, which the
-//! owner's `present` maps to the kit's keyboard.
+//! clear, a lock and a drop. The keys that can be pressed (`Read::live`, for every list) are given
+//! as characters, which `faraday_present::word_grid` maps to the field's route for the keyboard the
+//! screen template raises; the caret is placed by a press on a cell (`Msg::Place`) and moved by
+//! Left, Right, Home, End and Delete.
 
 #![cfg_attr(
     not(test),
