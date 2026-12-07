@@ -1,7 +1,7 @@
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, StepFlow, Steps, View,
-    Width, session,
+    session,
 };
 use faraday_ways_in::Opening;
 
@@ -209,10 +209,6 @@ impl StepFlow for Restore {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, _s: Step) -> Width {
-        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Restore, FlowFx<Restore>) {

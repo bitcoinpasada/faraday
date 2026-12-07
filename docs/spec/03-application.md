@@ -1815,6 +1815,7 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// The job kinds this flow starts, whose busy line the flow's fill draws (04 §12.6.3, V27);
     /// `&[]` for a flow that starts none. Required, no default.
     const JOBS: &'static [JobKind];
+    const REACH: Reach<Self::Step> = Reach::Column;  // Column | Wide(fn(Step) -> Width) (LAYOUT §14)
 
     // What the runner and present read.
     fn steps(&self) -> Steps<Self::Step>;            // in order; whether the count is known
@@ -1824,7 +1825,6 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn running(&self) -> bool;
     fn begun(&self) -> bool;                        // listed among flows in progress
     fn cancel(&self) -> CancelOffer;                // Now | Ask(Loss) | NotOffered
-    fn width(&self, s: Self::Step) -> Width;        // Column | Wide | Full (LAYOUT §14)
 
     // What the runner calls.
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (Self, FlowFx<Self>);
@@ -1871,6 +1871,8 @@ pub enum CancelOffer { Now, Ask(Loss), NotOffered }
 pub enum Back { Stepped, Leave }
 /// How a step's card is laid out (LAYOUT §14 on `main`).
 pub enum Width { Column, Wide, Full }
+/// Whether a flow holds wide content: `StepFlow::REACH`, default `Column` (LAYOUT §14).
+pub enum Reach<S> { Column, Wide(fn(S) -> Width) }
 /// How a flow ended: Back from its first step, a Cancel, or its last step done.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Ending { Left, Cancelled, Finished }

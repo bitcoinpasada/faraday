@@ -2,7 +2,7 @@ use faraday_kernel::session::Changed;
 use faraday_kernel::shared::Changed as Shared;
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Loss, Notice, Onward,
-    StepFlow, Steps, View, Width,
+    StepFlow, Steps, View,
 };
 
 use crate::cards::reveal;
@@ -412,13 +412,6 @@ impl StepFlow for MakeWallet {
     fn carry(&mut self, into: &mut Carried) {
         if let Some(offered) = self.moved.take() {
             into.put(COSIGNER, &offered);
-        }
-    }
-
-    fn width(&self, s: Step) -> Width {
-        match s {
-            Step::Kind | Step::Quorum | Step::BackupForm => Width::Column,
-            Step::Keys | Step::Check => Width::Wide,
         }
     }
 

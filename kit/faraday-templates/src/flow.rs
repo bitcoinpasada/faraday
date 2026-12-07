@@ -39,6 +39,17 @@ pub enum Width {
     Full,
 }
 
+/// Whether the flow holds wide content (LAYOUT §14): the kernel's `Reach`, with the open step's
+/// width inside `Wide`. `Column` draws every step in the reading column; `Wide` stands the card
+/// at the navigation's edge on every step, so a change of step moves nothing.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Reach {
+    /// Every step stands in the reading column.
+    Column,
+    /// The card is wide; the open step's width.
+    Wide(Width),
+}
+
 /// One row of Your choices (04 §5).
 pub struct ChoiceRow<'s, A> {
     /// The step's title.
@@ -142,7 +153,7 @@ pub struct FlowModel<'s, A> {
     asking: Option<Box<DialogModel<'s, A>>>,
     refused: Option<Shown<'s>>,
     busy: Option<BusyModel<'s>>,
-    width: Width,
+    reach: Reach,
     /// The anchor of the fade through.
     step: Anchor,
     words: FlowWords<'s>,
@@ -166,14 +177,14 @@ impl<'s, A> FlowModel<'s, A> {
         self.lead.is_some() && !self.choices.is_empty() && self.instead.is_none()
     }
 
-    /// The fields every flow has: the heading, the step's title and card, Back, the card's width,
+    /// The fields every flow has: the heading, the step's title and card, Back, the flow's reach,
     /// the anchor of the fade through and the words the template draws. The rest is named by the `with_*` methods.
     pub fn new(
         heading: Shown<'s>,
         title: Shown<'s>,
         card: Content<'s, A>,
         back: Offered<A>,
-        width: Width,
+        reach: Reach,
         step: Anchor,
         words: FlowWords<'s>,
     ) -> Self {
@@ -190,7 +201,7 @@ impl<'s, A> FlowModel<'s, A> {
             asking: None,
             refused: None,
             busy: None,
-            width,
+            reach,
             step,
             words,
             lead: None,
@@ -407,7 +418,9 @@ fn way<A: Pressed>(m: &FlowModel<'_, A>, compact: bool) -> FlowWay<A> {
         choices: m
             .sheet
             .as_ref()
-            .filter(|s| compact && !s.open && !m.choices.is_empty())
+            .filter(|s| {
+                (compact || m.reach == Reach::Wide(Width::Full)) && !s.open && !m.choices.is_empty()
+            })
             .map(|s| (m.words.your_choices.kept(), s.show.clone())),
     }
 }
@@ -747,32 +760,44 @@ pub fn draw<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>) {
     let room = page_room(ui);
     if ui.compact {
         compact::page(m, ui, room);
-        compact::choices_sheet(m, ui, room);
     } else {
         wide(m, ui, room);
     }
+    choices_sheet::draw(m, ui, room);
     asking(m, ui, room);
 }
 
-/// The wide layout: the card at its place and Your choices in a pane beside it.
+/// The wide layout: the card at its place and Your choices in a pane beside it. A `Wide` flow
+/// stands the card at the navigation's edge with the pane at its right on every step; a `Full`
+/// step has no pane, and Your choices is the sheet.
 fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32)) {
-    let full = m.width == Width::Full;
+    let (is_wide, full) = match m.reach {
+        Reach::Column => (false, false),
+        Reach::Wide(w) => (true, w == Width::Full),
+    };
     let wants_pane =
         !m.choices.is_empty() || m.instead.is_some() || m.under.is_some() || m.foot.is_some();
     let pair = if full || !wants_pane {
         None
+    } else if is_wide {
+        panes::pair(cw).map(|_| panes::at_edge(cw))
     } else {
         panes::pair(cw)
     };
-    let (x, w) = match (&pair, m.width) {
+    let (x, w) = match (&pair, m.reach) {
+        (Some(p), Reach::Wide(Width::Column)) => (p.card_x, p.card_w.min(COLUMN_MAX)),
         (Some(p), _) => (p.card_x, p.card_w),
-        (None, Width::Column) => {
+        (None, Reach::Column) => {
             let w = (cw - 2.0 * MARGIN_WIDE).min(COLUMN_MAX);
             ((cw - w) / 2.0, w)
         }
-        (None, Width::Wide) => (MARGIN_WIDE, (cw - 2.0 * MARGIN_WIDE).min(COLUMN_MAX * 2.0)),
-        (None, Width::Full) => (MARGIN_WIDE, cw - 2.0 * MARGIN_WIDE),
+        (None, Reach::Wide(Width::Column)) => {
+            (MARGIN_WIDE, (cw - 2.0 * MARGIN_WIDE).min(COLUMN_MAX))
+        }
+        (None, Reach::Wide(_)) => (MARGIN_WIDE, cw - 2.0 * MARGIN_WIDE),
     };
+    // The pane stands at the card's right where the flow is wide.
+    let at_right = pair.is_some_and(|p| !p.pane_left());
     let under = pair.is_none();
     // The flow's one card, raised at level 3 (F331): round both panes of the pair, round the
     // one column otherwise. Its content starts half a padding lower than a flat page's.
@@ -781,7 +806,7 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     // What scrolls stands in the card's flat part, a corner's radius inside its foot, so a moved
     // frame moves nothing of the card's shape.
     let view_end = clip_end - SHAPE_L;
-    let alone = pair.is_none() && !m.choices.is_empty();
+    let alone = pair.is_none() && !m.choices.is_empty() && !full;
     // The pinned foot: the height it takes under the pane's hairline, and whether the room above
     // it holds three rows at least; where not, the foot is drawn in the scroll.
     let foot_h = pair.filter(|_| m.foot.is_some()).map_or(0.0, |p| {
@@ -805,7 +830,12 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     });
     // The card ends level, where the longer side ends, at most a padding above the window's foot.
     let longer = panes::level(column_need, pane_need, clip_end - PAD - content_top);
-    let (left, right) = pair.map_or((x, x + w), |p| (p.pane_x, x + w));
+    let (left, right) = match (pair, is_wide) {
+        (Some(p), true) => (p.card_x, p.pane_x + p.pane_w),
+        (None, true) => (MARGIN_WIDE, cw - MARGIN_WIDE),
+        (Some(p), false) => (p.pane_x, x + w),
+        (None, false) => (x, x + w),
+    };
     panes::pair_card(ui, (left, right), (content_top, content_top + longer));
     // The step's place is the card's: a change of step fades through there alone (04 §8.3).
     let card_at = ui.rect(left, content_top, right - left, longer);
@@ -820,13 +850,20 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     };
     // The step's side runs from the divider (a padding outside the column where there is none)
     // to the card's right edge.
-    let from = pair.map_or(x - PAD, |p| x - p.gap / 2.0);
-    let clip = ui.rect(
-        from,
-        content_top,
-        x + w + PAD - from,
-        view_end - content_top,
+    let from = pair.map_or(
+        x - PAD,
+        |p| {
+            if at_right { x - PAD } else { x - p.gap / 2.0 }
+        },
     );
+    let to = pair.map_or(right + PAD, |p| {
+        if at_right {
+            p.pane_x - p.gap / 2.0
+        } else {
+            x + w + PAD
+        }
+    });
+    let clip = ui.rect(from, content_top, to - from, view_end - content_top);
     let open = ui.region_open(on_card(Region::new(card_scroll(m.step), clip)));
     let mut used = column(m, ui, (x, content_top, w), (false, under, !pinned));
     if alone {
@@ -845,7 +882,11 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
             scope: "flow choices",
             n: m.pane,
         };
-        let divider = p.pane_x + p.pane_w + p.gap / 2.0;
+        let divider = if at_right {
+            p.pane_x - p.gap / 2.0
+        } else {
+            p.pane_x + p.pane_w + p.gap / 2.0
+        };
         // With the foot pinned, what scrolls ends above it, at the card's own end.
         let bottom = (content_top + longer).min(view_end);
         let (scroll_end, past) = if pinned {
@@ -853,10 +894,15 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
         } else {
             (view_end, clip_end)
         };
+        let (pane_from, pane_to) = if at_right {
+            (divider, p.pane_x + p.pane_w + PAD)
+        } else {
+            (p.pane_x - PAD, divider)
+        };
         let clip = ui.rect(
-            p.pane_x - PAD,
+            pane_from,
             content_top,
-            divider - p.pane_x + PAD,
+            pane_to - pane_from,
             scroll_end - content_top,
         );
         let open = ui.region_open(on_card(Region::new(id, clip)));
@@ -877,6 +923,7 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     }
 }
 
+mod choices_sheet;
 mod compact;
 
 #[cfg(test)]
@@ -918,7 +965,7 @@ mod tests {
             Shown::plain("Choose"),
             Content(blocks),
             Offered::Yes(P(3)),
-            Width::Column,
+            Reach::Column,
             STEP,
             FlowWords {
                 your_choices: Shown::plain("Your choices"),
@@ -1071,7 +1118,7 @@ mod tests {
             Shown::plain("Choose"),
             Content(Vec::new()),
             Offered::No,
-            Width::Column,
+            Reach::Column,
             STEP,
             FlowWords {
                 your_choices: Shown::plain("Your choices"),
@@ -1636,5 +1683,47 @@ mod tests {
         }
         let (_, shut, _) = drawn_at(&sheeted(false), true, (480, 800));
         assert!(!shut.iter().any(|h| h.0 == P(21)));
+    }
+
+    /// Invariant: On the wide layout a full-width step draws no Your choices pane: the bar carries the button, its press opens the sheet, and open the sheet's rows and close are the only hits; a wide flow's other steps keep the rows in the pane beside the card.
+    /// Regression: A full-width step drawn with the pane beside it, or with no button and no sheet to reach Your choices.
+    /// Owner: kit
+    #[test]
+    fn a_full_width_step_reaches_your_choices_by_the_button_and_sheet() {
+        let way_of = |m: &FlowModel<'static, P>| {
+            let mut c = canvas_sized(160, (1000, 700));
+            let mut way = None;
+            frame(&mut c, &at_rest(None), |ui| {
+                draw(m, ui);
+                way = ui.take_flow_way();
+            });
+            way.expect("the flow's way").choices
+        };
+        let reach = |m: FlowModel<'static, P>, r: Reach| FlowModel { reach: r, ..m };
+        let full = |open| reach(sheeted(open), Reach::Wide(Width::Full));
+        let (_, shut, _) = drawn_at(&full(false), false, (1000, 700));
+        assert!(!shut.iter().any(|h| h.0 == P(2)), "no row beside the card");
+        let button = way_of(&full(false)).expect("the button on the bar");
+        assert_eq!(button.1, P(20));
+        assert!(way_of(&full(true)).is_none(), "none over the open sheet");
+        let (_, open, _) = drawn_at(&full(true), false, (1000, 700));
+        let presses: Vec<P> = open.iter().map(|h| h.0).collect();
+        assert!(presses.contains(&P(2)) && presses.contains(&P(21)));
+        for under in [1, 3, 4] {
+            assert!(!presses.contains(&P(under)), "P({under}) under the sheet");
+        }
+        let (_, beside, _) = drawn_at(
+            &reach(sheeted(false), Reach::Wide(Width::Column)),
+            false,
+            (1000, 700),
+        );
+        assert!(
+            beside.iter().any(|h| h.0 == P(2)),
+            "the rows beside the card"
+        );
+        assert!(
+            way_of(&reach(sheeted(false), Reach::Wide(Width::Column))).is_none(),
+            "no button where the pane holds the rows"
+        );
     }
 }

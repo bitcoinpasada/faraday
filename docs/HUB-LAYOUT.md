@@ -102,6 +102,8 @@ window places it differently and never stacks.
   the window `h` tall with a margin under them, or none; always none in Fill the window.
 - `Panes::pane_beside_work(area_w)`: the pane's width at the right of content that fills the room
   (a flow's wide content, the backup board).
+- `at_edge(room)`: a wide flow's place: the card from `MARGIN_WIDE` to the pane at the right edge,
+  the work width between them.
 - `level(a, b, most)`: where the pair ends, level: in Centred the longer of the two, at most
   `most`; in Full height and Fill the window `most`, a `MARGIN_WIDE` above the window's foot.
 - `tile_surface`, `card`, `pair_card`, `divider` and `limits`: a menu page's tile, a flow's

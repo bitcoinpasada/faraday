@@ -1,7 +1,7 @@
 use faraday_crypto::work::Compute;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, Notice, Onward, Public,
-    ScanFor, StepFlow, Steps, Ticket, View, Width,
+    ScanFor, StepFlow, Steps, Ticket, View,
     session::{FileKind, FileView, HeldDigest, HeldHash, HeldIsDigest, TakeFile},
 };
 use faraday_ots::{HashOp, Proof};
@@ -424,10 +424,6 @@ impl StepFlow for OtsCheck {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, _s: Step) -> Width {
-        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (OtsCheck, FlowFx<OtsCheck>) {

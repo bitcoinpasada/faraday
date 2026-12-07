@@ -3,7 +3,7 @@ use faraday_kernel::session::{self, PassphraseThen, WalletView, WithPassphrase};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Notice, Onward, Public, StepFlow,
-    Steps, View, Width,
+    Steps, View,
 };
 use faraday_text::secret::SecretText;
 
@@ -268,13 +268,6 @@ impl StepFlow for SpendBackup {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, s: Step) -> Width {
-        match s {
-            Step::Check => Width::Wide,
-            Step::Map | Step::Holding | Step::Write | Step::Bring | Step::Away => Width::Column,
-        }
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (SpendBackup, FlowFx<SpendBackup>) {

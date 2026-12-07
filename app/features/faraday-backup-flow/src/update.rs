@@ -1,6 +1,6 @@
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Losses, Notice, Onward, Public,
-    StepFlow, Steps, View, Width,
+    StepFlow, Steps, View,
 };
 
 use crate::edit::{self, Gated};
@@ -153,10 +153,6 @@ impl StepFlow for BackupFlow {
         } else {
             CancelOffer::Now
         }
-    }
-
-    fn width(&self, _s: Step) -> Width {
-        Width::Column
     }
 
     /// The flows a lock carried, the one that was on screen shown and the others beside it; none

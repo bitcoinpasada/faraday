@@ -1,7 +1,7 @@
 //! The step-flow template filled from `StepFlow` (04 §5).
 
 use faraday_kernel::{
-    CancelOffer, Flow, FlowMsg, Line, Loss, Onward, Show, StepFlow, View, Width, Worded,
+    CancelOffer, Flow, FlowMsg, Line, Loss, Onward, Reach, Show, StepFlow, View, Width, Worded,
 };
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
@@ -400,7 +400,7 @@ where
         shown(inner.title(at, show)),
         inner.card(view, show),
         gate(FlowMsg::Back, FlowPress::Back),
-        width(inner.width(at)),
+        reach::<F>(at),
         step,
         words,
     );
@@ -569,6 +569,14 @@ fn shown<'s>(line: Line) -> Shown<'s> {
     match line {
         Line::Fixed(text) => Shown::plain(text),
         Line::Filled(text) => Shown::made(text),
+    }
+}
+
+/// The flow's reach, with the open step's width, as the template's.
+fn reach<F: StepFlow>(at: F::Step) -> flow::Reach {
+    match F::REACH {
+        Reach::Column => flow::Reach::Column,
+        Reach::Wide(f) => flow::Reach::Wide(width(f(at))),
     }
 }
 

@@ -1,6 +1,5 @@
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, StepFlow, Steps, View,
-    Width,
 };
 
 use crate::{MakeStick, Out, Own};
@@ -50,10 +49,6 @@ impl StepFlow for MakeStick {
     }
 
     fn cancel(&self) -> CancelOffer {
-        todo!()
-    }
-
-    fn width(&self, _s: Step) -> Width {
         todo!()
     }
 

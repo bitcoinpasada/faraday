@@ -37,6 +37,7 @@ faraday-psbt = { path = "../../../core/faraday-psbt" }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-signing-area = { path = "../../composites/faraday-signing-area" }
 faraday-create = { path = "../../features/faraday-create" }
+faraday-backup = { path = "../../features/faraday-backup" }
 faraday-addresses = { path = "../../features/faraday-addresses" }
 faraday-files-area = { path = "../../composites/faraday-files-area" }
 faraday-stick-visit = { path = "../../features/faraday-stick-visit" }

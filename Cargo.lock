@@ -1278,6 +1278,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-addresses",
  "faraday-app-test",
+ "faraday-backup",
  "faraday-bip",
  "faraday-bip85",
  "faraday-checks-area",

@@ -1,7 +1,7 @@
 use faraday_kernel::session::Hold;
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId,
-    Loss, Notice, Onward, Public, StepFlow, Steps, View, Width,
+    Loss, Notice, Onward, Public, StepFlow, Steps, View,
 };
 use faraday_key_making::{COUNTS, LockRefusal, Press as Making, QuizState};
 
@@ -267,13 +267,6 @@ impl StepFlow for KeyGen {
             CancelOffer::Ask(ENTRIES)
         } else {
             CancelOffer::Now
-        }
-    }
-
-    fn width(&self, s: Step) -> Width {
-        match s {
-            Step::Start | Step::Length | Step::Source => Width::Column,
-            Step::Enter | Step::Key | Step::Words | Step::Quiz => Width::Wide,
         }
     }
 
