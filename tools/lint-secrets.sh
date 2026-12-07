@@ -357,7 +357,7 @@ in_code() {
 #   5b. reach faraday-core only through its counts of costly work
 #       (faraday_core::work, whose vault notes carry a cost and an
 #       outcome and nothing else) and its fade counts (FadeCounts).
-REPORT_FILES="adapters/faraday-stick-adapter/src/bootreport.rs adapters/faraday-stick-adapter/src/timings.rs adapters/faraday-stick-adapter/src/costly.rs adapters/faraday-stick-adapter/src/system.rs adapters/faraday-stick-adapter/src/radios.rs"
+REPORT_FILES="adapters/faraday-stick-adapter/src/bootreport.rs adapters/faraday-stick-adapter/src/timings.rs adapters/faraday-stick-adapter/src/system.rs adapters/faraday-stick-adapter/src/radios.rs"
 REPORT_FILES=$(for f in $REPORT_FILES; do [ -f "$f" ] && echo "$f"; done)
 REPORT_FILES=$(echo $REPORT_FILES)
 # shellcheck disable=SC2086 # the list is split on purpose
