@@ -28,7 +28,7 @@ pub use need::{APP_MIB, LIGHT_MIB, Need, need_mib};
 pub use problem::Problem;
 pub use state::{KeyFile, MadeParts, Pick, Stage, State};
 pub use update::Refusal;
-pub use words::{error_text, mib_text, problem_line};
+pub use words::problem_line;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct VaultUnlock;
