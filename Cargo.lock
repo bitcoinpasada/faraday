@@ -935,6 +935,10 @@ dependencies = [
 [[package]]
 name = "faraday-boot"
 version = "0.2.0"
+dependencies = [
+ "faraday-crypto",
+ "faraday-fat",
+]
 
 [[package]]
 name = "faraday-boot-import"
