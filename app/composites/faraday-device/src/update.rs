@@ -539,6 +539,10 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Sample(sample) => Route::Up(Out::Sample(sample)),
         K::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         K::Code(of, text) => code(of, text),
+        // A Krux code's seed goes to the seed sheet, and its note used as a passphrase to the
+        // next seed's fields: both are the wallets area's (`docs/KEF.md` §6).
+        K::Seed(opening) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::seed_read(*opening))),
+        K::Carry(note) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::carry(note))),
     }
 }
 

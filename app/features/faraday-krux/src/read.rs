@@ -8,6 +8,7 @@ use faraday_kernel::{AtLock, Public, Ticket, Waiting};
 use faraday_port::bytes::Bytes;
 use faraday_text::secret::SecretText;
 
+use crate::Sealed;
 use crate::rules::{Code, DEPTH_MAX, is_note_text, unhex};
 
 /// What the read is doing.
@@ -57,8 +58,9 @@ impl From<OpenFailed> for OpenFailure {
 /// What came out of an open, as the road takes it.
 #[derive(Public, PartialEq, Eq)]
 pub enum Landing {
-    /// 16 or 32 bytes that are not text: a seed's entropy for the seed sheet, and the code's id.
-    Seed,
+    /// A seed for the seed sheet, sealed in this form: 16 or 32 bytes that are not text, or
+    /// BIP-39 words or a SeedQR's digits as text. Its words wait in the read to be handed on.
+    Seed(Sealed),
     /// Another encrypted code inside, offered.
     Deeper,
     /// Text that names nothing, shown as a note.
@@ -84,6 +86,9 @@ pub struct Read {
     pub(crate) shown: Option<SecretText>,
     #[lock(typed)]
     pub(crate) offered: Option<Bytes>,
+    /// The words of a seed the open gave, until they are handed to the seed sheet.
+    #[lock(typed)]
+    pub(crate) seed: Option<SecretText>,
     #[lock(public)]
     pub(crate) sure: bool,
     #[lock(public)]
@@ -119,6 +124,7 @@ impl Read {
             hex: false,
             shown: None,
             offered: None,
+            seed: None,
             sure: false,
             failed: false,
             bad_hex: false,
@@ -235,14 +241,49 @@ impl Read {
         Some(self.road(plain, false, c))
     }
 
+    /// The seed's words the road left, taken to be handed on: none stay in the read.
+    pub fn take_seed(&mut self) -> Option<SecretText> {
+        self.seed.take()
+    }
+
+    /// Whether the note shown is exactly 16 or 32 bytes: it offers **Read as a seed**
+    /// (`docs/KEF.md` §6). A note of another length never does.
+    pub fn note_seed_sized(&self) -> bool {
+        self.stage == Stage::Note
+            && self
+                .shown
+                .as_ref()
+                .is_some_and(|t| matches!(t.as_str().len(), 16 | 32))
+    }
+
+    /// **Read as a seed** on a note of 16 or 32 bytes: those same bytes are a seed's entropy, and
+    /// the note is no longer held. Elsewhere nothing happens.
+    pub fn note_as_seed(&mut self) -> Option<SecretText> {
+        if !self.note_seed_sized() {
+            return None;
+        }
+        let words = faraday_intake::seedqr_words(self.shown.as_ref()?.as_str().as_bytes())?;
+        self.shown = None;
+        Some(SecretText::of(words.as_str()))
+    }
+
+    /// **Use as a passphrase** on a note: the note's text, no longer held here.
+    pub fn take_note(&mut self) -> Option<SecretText> {
+        if self.stage != Stage::Note {
+            return None;
+        }
+        self.shown.take()
+    }
+
     /// The road for what came out (`seeds/kef.rs:529-704`, the part that needs no scanner).
     fn road(&mut self, plain: Bytes, offer: bool, c: &faraday_crypto::work::Compute) -> Landing {
         let bytes = plain.expose().clone();
         if matches!(bytes.len(), 16 | 32)
             && !is_note_text(&bytes)
-            && faraday_intake::seedqr_words(&bytes).is_some()
+            && let Some(words) = faraday_intake::seedqr_words(&bytes)
         {
-            return Landing::Seed;
+            self.seed = Some(SecretText::of(words.as_str()));
+            return Landing::Seed(Sealed::Entropy);
         }
         if offer
             && self.depth + 1 < DEPTH_MAX
@@ -261,8 +302,13 @@ impl Read {
             self.stage = Stage::Bytes;
             return Landing::Bytes;
         };
+        let check = faraday_secrets::check(c, text);
+        if let Some((words, sealed)) = sealed_seed(&check, text) {
+            self.seed = Some(words);
+            return Landing::Seed(sealed);
+        }
         let is_code = faraday_codec::kef::recognize(&bytes).is_some();
-        let secret = is_secret(c, &bytes, text);
+        let secret = is_secret(&check, &bytes);
         if is_code || secret || (!is_code && names_something(c, &bytes)) {
             return Landing::Scanner;
         }
@@ -272,14 +318,37 @@ impl Read {
     }
 }
 
-/// Costs what `faraday_secrets::check` costs. Whether text that came out of a code is a secret
-/// the scanner takes (`main`'s `scan_read::secret_kind`, `seeds/kef.rs:672-677`): the shared
-/// text check, whose first step is that classifier. 16 or 32 bytes of note text are a note here,
-/// though a scanned code of those bytes is a CompactSeedQR. What the check cannot judge (over
-/// its text limit, part of a code) goes to the scanner, never shown as a note.
-fn is_secret(c: &faraday_crypto::work::Compute, bytes: &[u8], text: &str) -> bool {
+/// A seed sealed as text, as the shared text check found it: BIP-39 words, one space between,
+/// or a SeedQR's digits read as their words (`docs/KEF.md` §6). Costs a SeedQR's decoding.
+fn sealed_seed(check: &faraday_secrets::TextCheck, text: &str) -> Option<(SecretText, Sealed)> {
     use faraday_secrets::{SecretKind, TextCheck};
-    match faraday_secrets::check(c, text) {
+    match check {
+        TextCheck::Secret(SecretKind::SeedWords) => {
+            let mut words = SecretText::new();
+            for (n, word) in text.split_whitespace().enumerate() {
+                if n > 0 {
+                    words.push(' ');
+                }
+                words.push_str(word);
+            }
+            Some((words, Sealed::Words))
+        }
+        TextCheck::Secret(SecretKind::SeedQr) => {
+            let words = faraday_intake::seedqr_words(text.trim().as_bytes())?;
+            Some((SecretText::of(words.as_str()), Sealed::Digits))
+        }
+        _ => None,
+    }
+}
+
+/// Whether text that came out of a code is a secret the scanner takes (`main`'s
+/// `scan_read::secret_kind`, `seeds/kef.rs:672-677`), from the shared text check, whose first
+/// step is that classifier. 16 or 32 bytes of note text are a note here, though a scanned code of
+/// those bytes is a CompactSeedQR. What the check cannot judge (over its text limit, part of a
+/// code) goes to the scanner, never shown as a note.
+fn is_secret(check: &faraday_secrets::TextCheck, bytes: &[u8]) -> bool {
+    use faraday_secrets::{SecretKind, TextCheck};
+    match check {
         TextCheck::Fine | TextCheck::SeedHex => false,
         TextCheck::Secret(SecretKind::CompactSeedQr) => !is_note_text(bytes),
         TextCheck::TooLong | TextCheck::Partial | TextCheck::Secret(_) | TextCheck::Inside(_) => {

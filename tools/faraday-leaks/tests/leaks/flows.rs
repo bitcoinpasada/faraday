@@ -2,6 +2,7 @@
 
 use faraday_addresses::{ExplorePress, Eye};
 use faraday_device::Press as D;
+use faraday_present::Pressed as _;
 
 use crate::harness::{self, Run};
 
@@ -513,4 +514,95 @@ fn vault_key_words_eye() {
     // The open vault keeps its records for the session: only the lock is asserted.
     harness::lock(&mut run);
     harness::nothing_live("the vault key's words after a lock");
+}
+
+/// A press of the Krux tool's own control that `is`.
+fn krux(
+    is: impl Fn(&faraday_krux::Press) -> bool,
+) -> impl Fn(&faraday_device_product::Press) -> bool {
+    harness::keys(
+        move |k| matches!(k, faraday_keys_area::Press::Krux(faraday_present::FlowPress::Own(p)) if is(p)),
+    )
+}
+
+/// A press of the seed sheet that `is`.
+fn seed_sheet(
+    is: impl Fn(&faraday_seeds::Press) -> bool,
+) -> impl Fn(&faraday_device_product::Press) -> bool {
+    move |p| {
+        matches!(
+            p,
+            faraday_device_product::Press::App(faraday_device_product::AppPress::Device(
+                D::Wallets(faraday_wallets_area::Press::Seeds(s))
+            )) if is(s)
+        )
+    }
+}
+
+/// The Inbox's Krux code at `n` read, its passphrase typed, and Open pressed.
+fn open_krux(run: &mut Run, n: u8) {
+    use faraday_krux::{Press as K, Slot};
+    run.touch_where(krux(|k| *k == K::File(n)));
+    run.rest();
+    run.touch_where(krux(|k| {
+        matches!(k, K::Pass(Slot::Read, faraday_pass_field::Press::Box(_)))
+    }));
+    run.typed(PASSPHRASE);
+    run.touch_where(krux(|k| *k == K::Open));
+    run.rest();
+}
+
+/// Invariant: What a Krux code opened to is not live in any block once it is handed on and done with: a seed's words after the seed sheet's Cancel, and a note used as a passphrase after a lock.
+/// Regression: The read keeps the opened plaintext after handing it to the seed sheet or carrying it on, or the hand-off leaves a copy behind.
+/// Owner: app
+#[test]
+fn krux_opened_seed_and_note() {
+    const NOTE: &str = "a note to carry, 4711";
+    let sealed = |plain: &str| {
+        faraday_testkit::krux_code(plain.as_bytes(), PASSPHRASE, b"leaks").unwrap_or_default()
+    };
+    let kit = std::env::temp_dir().join(format!("leaks-krux-{}", std::process::id()));
+    let stick = kit.join("stick");
+    std::fs::create_dir_all(&stick).expect("the kit folder");
+    std::fs::write(stick.join("a-words.kef"), sealed(WORDS)).expect("the code's file");
+    std::fs::write(stick.join("b-note.kef"), sealed(NOTE)).expect("the code's file");
+    let mut run = Run::tall_with_sticks(&kit);
+    // The codes come in by the stick visit's Copy, the stick then pulled.
+    let rail = |p: &faraday_device_product::Press| {
+        *p == faraday_device_product::Press::App(faraday_device_product::AppPress::Open(
+            faraday_device_product::Page::Device(faraday_device::Page::FILES),
+        ))
+    };
+    if run.draws_where(rail) {
+        run.touch_where(rail);
+    } else {
+        run.touch_where(harness::device(D::Home(faraday_home::Press::Place(
+            faraday_home::Place::Files,
+        ))));
+    }
+    run.rest();
+    run.touch_where(|p| p.kind() == "faraday-stick-visit.Copy");
+    run.rest();
+    run.fixtures
+        .input(&[faraday_fixture_adapters::Scripted::Stick(
+            faraday_port::storage::StickId(faraday_text::Text::of("stick")),
+            false,
+        )]);
+    run.rest();
+    let _ = std::fs::remove_dir_all(&kit);
+    harness::open_tool(&mut run, faraday_kernel::Tool::KruxCode);
+    harness::watch(&[WORDS.as_bytes(), NOTE.as_bytes()]);
+    open_krux(&mut run, 0);
+    assert!(
+        run.draws_where(seed_sheet(|_| true)),
+        "the seed sheet did not open: the flow does not reach the hand-off"
+    );
+    run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::Cancel));
+    run.rest();
+    harness::nothing_live("a Krux code's seed words after the seed sheet's Cancel");
+    open_krux(&mut run, 1);
+    run.touch_where(krux(|k| *k == faraday_krux::Press::UsePassphrase));
+    run.rest();
+    harness::lock(&mut run);
+    harness::nothing_live("a Krux code's note used as a passphrase, after a lock");
 }

@@ -48,6 +48,7 @@ fn opening(source: Source) -> Opening {
         spend: None,
         read_as: None,
         kef: None,
+        code_id: None,
     }
 }
 

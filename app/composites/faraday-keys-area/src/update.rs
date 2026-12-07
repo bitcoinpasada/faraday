@@ -515,6 +515,27 @@ fn krux_out(out: faraday_krux::Out) -> Route<Msg, Out> {
         K::Leave(ending) => Route::Up(Out::Leave(ending)),
         K::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Krux, scan))),
         K::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Krux, gate))),
+        K::Seed(seed) => Route::Up(Out::Seed(Box::new(seed_opening(seed)))),
+        K::Carry(note) => Route::Up(Out::Carry(note)),
+    }
+}
+
+/// A seed a Krux code held, as the seed sheet opens on it: titled for the form it was sealed
+/// in, with the code's id (`docs/KEF.md` §6, §7.3).
+fn seed_opening(seed: faraday_krux::Seed) -> faraday_seeds::Opening {
+    use faraday_krux::Sealed;
+    use faraday_seeds::ReadAs;
+    faraday_seeds::Opening {
+        source: faraday_seeds::Source::Words(seed.words),
+        wallet: None,
+        spend: None,
+        read_as: Some(match seed.sealed {
+            Sealed::Words => ReadAs::Words,
+            Sealed::Digits => ReadAs::SeedQr,
+            Sealed::Entropy => ReadAs::Compact,
+        }),
+        kef: None,
+        code_id: Some(seed.id),
     }
 }
 

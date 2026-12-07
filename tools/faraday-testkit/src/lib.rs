@@ -270,6 +270,33 @@ pub fn vault_of_codes(n: usize) -> Result<Vec<u8>, KitError> {
     Ok(vault::vault_of_codes(n)?)
 }
 
+/// A Krux encrypted code of `plaintext` (`docs/KEF.md`): version 20 at Krux's lowest count,
+/// under `passphrase`, with `id` in its header and a fixed IV, as its envelope's bytes.
+///
+/// # Errors
+///
+/// When KEF refuses the passphrase, the id or an empty plaintext.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test data: a code of a known plaintext, sealed for the tests that open it"
+)]
+pub fn krux_code(plaintext: &[u8], passphrase: &str, id: &[u8]) -> Result<Vec<u8>, KitError> {
+    let how = faraday_kef::Sealing {
+        version: 20,
+        id,
+        count: faraday_kef::COUNT_MIN,
+        iv: &[7; 12],
+    };
+    faraday_kef::seal(
+        &compute(),
+        passphrase.as_bytes(),
+        plaintext,
+        &how,
+        &mut |_| true,
+    )
+    .map_err(|e| KitError(format!("{e:?}")))
+}
+
 /// The test EFI image: a minimal PE32+ EFI application for Secure Boot signing, which does
 /// nothing if started.
 #[must_use]

@@ -77,6 +77,29 @@ fn lost<'s>(text: Text) -> Block<'s, Press> {
 
 /// The seed passphrase sheet: the key the words make with no passphrase, and the choice: use it
 /// as it is, add a passphrase typed twice, not this one, or cancel.
+/// The line for the id of the Krux code a seed came out of (`docs/KEF.md` §7.3): an id of 8 hex
+/// characters is compared with the key's fingerprint, a difference only noted, since an id may
+/// be anything; another id is shown as it is, as text or else as hex.
+fn code_id_line(id: &[u8], plain: Option<faraday_bip::keys::Fingerprint>) -> Text {
+    let Some(text) = faraday_codec::kef::id_text(id) else {
+        let hex = Text::fill("0x{}", &[&faraday_crypto::hex::encode_string(id)]);
+        return Text::fill(EN.kef_id_line, &[&hex]);
+    };
+    let fingerprint = text.len() == 8 && text.bytes().all(|b| b.is_ascii_hexdigit());
+    match plain {
+        Some(fp) if fingerprint => {
+            let same = text.as_bytes().eq_ignore_ascii_case(&fp.to_hex());
+            let line = if same {
+                EN.kef_id_matches
+            } else {
+                EN.kef_id_differs
+            };
+            Text::fill(line, &[text])
+        }
+        Some(_) | None => Text::fill(EN.kef_id_line, &[text]),
+    }
+}
+
 fn read<'s>(
     s: &'s ReadSheet,
     state: &State,
@@ -106,6 +129,9 @@ fn read<'s>(
             value: Shown::made(Text::of(&fp.to_string().to_uppercase())),
             mono: true,
         });
+    }
+    if let Some(id) = s.code_id() {
+        blocks.push(Block::Heading(Shown::made(code_id_line(id, s.plain()))));
     }
     let typing = view.facts.may_load_keys() && !s.busy();
     if s.adding() {
