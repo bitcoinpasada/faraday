@@ -668,7 +668,7 @@ changed = ["`Cargo.toml`: `main`'s with `[package.metadata.faraday] layer = \"to
 main = "tools/fontbake"
 fate = "copy"
 next = ["tools/fontbake"]
-changed = []
+changed = ["`Cargo.toml`: `layer = \"tool\"`; the keycaps come from `faraday-organisms`, where the keyboard is on next, and `faraday-draw` is no longer an edge (the baker links none of it); `src/main.rs`: the keyboard from `faraday_organisms::keyboard`, and the outlines written to `kit/faraday-draw/assets/` and `kit/faraday-draw/src/fonts_generated.rs`, whose `include_bytes!` paths are one folder up; `README.md`: the same paths"]
 
 [[module]]
 main = "tools/op-cost"
@@ -728,7 +728,7 @@ changed = []
 main = "tools/fonts"
 fate = "copy"
 next = ["tools/fonts"]
-changed = []
+changed = ["`README.md`: the baked outlines' paths are `kit/faraday-draw/`'s"]
 
 [[module]]
 main = "faraday/tools/alloc-count"
@@ -1397,7 +1397,7 @@ changed = []
 main = "docs/deps"
 fate = "copy"
 next = ["docs/deps"]
-changed = []
+changed = ["`ttf-parser.md`: the baker's paths on next, and on next the baker, not `winit`, brings the crate into the lock"]
 
 [[module]]
 main = "docs/guide"
@@ -3184,7 +3184,7 @@ changed = []
 [[module]]
 main = "core/faraday-draw/src/fonts/generated.rs"
 fate = "port"
-next = ["kit/faraday-draw/src/fonts.rs"]
+next = ["kit/faraday-draw/src/fonts_generated.rs"]
 feature = ["draw-base"]
 changed = ["baked by tools/fontbake, now writing this path"]
 
