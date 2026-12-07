@@ -1,7 +1,7 @@
 # The runtime: the queue, the memo, the workers, the lock and the restart
 
 **Kind:** Spec
-**Open:** what this section's own **Open:** lines name: the refused press's keeping (§3), the carry entries not yet ported (§7.4), lines of the Lock and Power sheets (§1) and a camera answer during a lock (§5.5). The runtime is built.
+**Open:** what this section's own **Open:** lines name: the carry entries not yet ported (§7.4), lines of the Lock and Power sheets (§1) and a camera answer during a lock (§5.5). The runtime is built.
 
 This section gives the runtime (section 01, R1 to R5): the crate that owns the model, takes every
 event, dispatches every effect, runs the worker pool, keeps the memo and the last frame, and
@@ -433,7 +433,6 @@ The runtime takes a returned list with `Effects::into_list` (its only caller), w
 | `Then(m)` | pushed, to the same top state |
 | `Out(top)` | handled as §1.1 says |
 | `Note(n)` | kept in the note queue (04 §10) |
-| `Refused(n)` | kept with the layer of the hit that sent it, in place of the one kept before, until the next press (04 §12.6.2). Not built |
 | `DropNotes(key)` | the notes naming `key` leave the note queue, the one up and those waiting (04 §10) |
 | `Refused(n)` | kept beside the note queue with the layer pressed and what it showed, in place of the one kept, until the next press, Back, a lock or a frame where that layer shows anything else (04 §12.6.2) |
 | `View(order)` | kept until a frame draws its anchor (§2.5 step 5) |

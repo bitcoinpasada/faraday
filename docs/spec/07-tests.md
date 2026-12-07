@@ -116,8 +116,7 @@ pub fn test_compute() -> &'static Compute;
 pub fn work_stopped<M: Message>(job: Job<M>) -> (JobKind, M);
 /// What an update returned, by kind, in order, no kind left out; `order`
 /// gives each effect's kind in the order returned, across the kinds.
-pub struct Seen<M, O> { /* orders, asks, changes, jobs, thens, outs, notes, refused (not built,
-                           with `Fx::Refused`), dones, stops, views, order: Vec<Kind> */ }
+pub struct Seen<M, O> { /* orders, asks, changes, jobs, thens, outs, notes, refused (`Fx::Refused`), dones, stops, views, order: Vec<Kind> */ }
 pub fn seen<M: Message, O: Message>(fx: Effects<M, O>) -> Seen<M, O>;
 /// Answers an ask or a change as an adapter or an owner would.
 pub fn answer<M: Message>(ask: AskFor<M>, a: port::Answer) -> M;
