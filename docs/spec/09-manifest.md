@@ -136,7 +136,7 @@ last column.
 | `faraday-entropy` | `core/` | `no_std` | bip, crypto | none | |
 | `faraday-selftest` | `core/` | `no_std` | bip, crypto, psbt, text | crypto | the mount-list read moves to the stick adapter |
 | `faraday-handwriting` | `faraday/` | | bip, text | none | no application crate depends on it (F325: compiled out of the app) |
-| `faraday-boot` | `faraday/` | | none | none | |
+| `faraday-boot` | `faraday/` | | crypto, fat | none | gains `table` (the stick's partition tables and a Pi card's IDs, `docs/STICK-IDENTITY.md` §4.2) |
 | `faraday-payload` | `faraday/` | | none | none | |
 | `faraday-keys` | `faraday/` | `boundary` | bip, codec, crypto, entropy, kef, pgp, psbt, sb, strings, text, vault | none | ~~forms~~, ~~intake~~; gains `Refusal`, `Makes` |
 | `faraday-vault` | `faraday/` | `no_std`, `boundary` | bip, codec, crypto, entropy, text | alloc-count | ~~intake~~ |
