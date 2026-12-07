@@ -236,13 +236,17 @@ impl<'s, R> FrameModel<'s, R> {
 /// the step before (on the first step, after the page the bar names, which Back leaves the flow
 /// for); Cancel stands at its right end while the flow can be left, or on the compact layouts is
 /// the ⋮'s first row, so the bar has one way out. Where the flow does not take Back, the page's
-/// own way back stays.
+/// own way back stays. Over a page of cards' open card it names the card, and its way back
+/// returns to the list (`docs/MENU-PAGE.md` §7).
 fn flow_bar<'t, R: Pressed>(
     top: &TopBarModel<'t, R>,
     way: &'t FlowWay<R>,
     compact: bool,
 ) -> TopBarModel<'t, R> {
     let mut bar = top.clone();
+    if let Some(title) = &way.title {
+        bar.title = title.clone();
+    }
     if let Some(press) = &way.back {
         bar.back = match (&way.before, &top.back) {
             (Some((name, phrase)), _) => Some(BackLink {
@@ -685,6 +689,7 @@ mod tests {
                 ui,
                 |ui| {
                     ui.flow_way(FlowWay {
+                        title: None,
                         before: before.map(|name| {
                             (
                                 Shown::plain(name).kept(),

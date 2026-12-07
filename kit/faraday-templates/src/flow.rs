@@ -294,6 +294,7 @@ fn way<A: Pressed>(m: &FlowModel<'_, A>) -> FlowWay<A> {
         _ => None,
     };
     FlowWay {
+        title: None,
         before: m
             .before
             .as_ref()

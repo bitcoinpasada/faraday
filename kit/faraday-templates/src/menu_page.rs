@@ -11,10 +11,10 @@
 
 use faraday_atoms::hits::Shape;
 use faraday_atoms::region::Region;
-use faraday_atoms::{Anchor, Glyph, HeightsKey, Offered, Pressed, Shown, Ui};
+use faraday_atoms::{Anchor, FlowWay, Glyph, HeightsKey, Offered, Pressed, Shown, Ui};
 use faraday_molecules::row::RowModel;
 use faraday_organisms::content::{self, Block, Content};
-use faraday_organisms::nav;
+use faraday_organisms::nav::{self, BackLink};
 use faraday_organisms::row_details::RowDetailsModel;
 use faraday_organisms::session_pane::{self, SessionPaneModel, SessionRow};
 use faraday_tokens::dims::{
@@ -109,15 +109,16 @@ pub struct PairTile<'s, A> {
 
 /// A page of cards on a compact window (Settings): Material's list and detail one pane at a time
 /// (`docs/MENU-PAGE.md` §7). The list names each card in a list item that opens it; an open card
-/// stands alone on the page under its own scroll, so the list keeps where it was scrolled, and
-/// Back closes it to the list. From medium up the cards stand as §6 says and this is not drawn.
+/// stands alone on the page under its own scroll, the top app bar naming it, so the list keeps
+/// where it was scrolled, and Back closes it to the list. From medium up the cards stand as §6 says and this is not drawn.
 pub struct CardList<'s, A> {
     /// Each card's list item, in the cards' order.
     pub items: Vec<CardItem<'s, A>>,
     /// The card opened on a compact window, by its place among the cards.
     pub open: Option<usize>,
-    /// What closes the open card: Back's and Escape's press while it is open.
-    pub close: A,
+    /// The way back to the list while a card is open: the bar's, named after the page, and its
+    /// press is Back's and Escape's.
+    pub back: BackLink<'s, A>,
     /// The open cards' scrolls: the card at place `i` scrolls under this anchor with `i` added
     /// to its number, so each card opens where it was last left and the list keeps its own.
     pub scroll: Anchor,
@@ -1021,7 +1022,19 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
     // closes it before the page is left (`docs/MENU-PAGE.md` §7).
     let opened = m.listed(compact).filter(|l| l.open.is_some());
     if let Some(list) = opened {
-        ui.close(faraday_atoms::Close::Press(list.close.clone()));
+        let back = &list.back;
+        ui.close(faraday_atoms::Close::Press(back.press.clone()));
+        // The top app bar names the open card, its way back the list's page.
+        ui.flow_way(FlowWay {
+            title: list
+                .open
+                .and_then(|i| list.items.get(i))
+                .map(|item| item.name.kept()),
+            before: Some((back.name.kept(), back.phrase.kept())),
+            back: Some(back.press.clone()),
+            cancel: None,
+            again: None,
+        });
     }
     let scroll = opened.map_or(m.scroll, |l| card_scroll(l, l.open.unwrap_or(0)));
     let row = m.row.as_ref().filter(|_| compact && opened.is_none());
@@ -1337,7 +1350,12 @@ mod tests {
                     })
                     .collect(),
                 open,
-                close: P(9),
+                back: BackLink {
+                    name: Shown::plain("Page"),
+                    phrase: Shown::plain("Back to Page"),
+                    tip: Shown::plain("Back to Page"),
+                    press: P(9),
+                },
                 scroll: card_scroll,
             })
         };

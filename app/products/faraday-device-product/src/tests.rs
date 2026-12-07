@@ -252,8 +252,8 @@ fn the_vaults_place_draws_the_vault_list() {
     assert_eq!(run.page(), (home.scope, home.n));
 }
 
-/// Invariant: On the small panel Settings is a list of its cards, Mode's naming the mode in use: a card opens alone, Back closes it to the list, and the next Back leaves Settings.
-/// Regression: Every card stacked one under another on the panel, the list giving no sign of the mode the session is in, or Back leaving Settings with a card open so the list is never seen again.
+/// Invariant: On the small panel Settings is a list of its cards, Mode's naming the mode in use: a card opens alone under a top app bar naming it with its way back to Settings, Back closes it to the list, and the next Back leaves Settings.
+/// Regression: Every card stacked one under another on the panel, the list giving no sign of the mode the session is in, the bar still naming Settings over an open card with Back to Home, or Back leaving Settings with a card open so the list is never seen again.
 /// Owner: app
 #[test]
 fn the_small_panels_settings_lists_its_cards_and_back_closes_the_open_one() {
@@ -271,12 +271,15 @@ fn the_small_panels_settings_lists_its_cards_and_back_closes_the_open_one() {
     run.wheel_until(&|p| *p == ask, 40);
     assert!(has(&run, &ask), "the Mode card is open");
     assert!(!has(&run, &open(Part::Appearance)), "the card stands alone");
+    let bar = |run: &Run| (shows(run, "Settings"), shows(run, "Back to Settings"));
+    assert_eq!(bar(&run), (false, true), "the bar names the card, Back to Settings");
     run.input(Input::Back);
     assert_eq!(run.page(), settings_page());
     assert!(
         has(&run, &open(Part::Mode)),
         "Back closes the card to the list"
     );
+    assert_eq!(bar(&run), (true, false), "the bar names Settings again");
     run.input(Input::Back);
     assert_ne!(run.page(), settings_page());
 }

@@ -115,7 +115,7 @@ fn settings_page<'s>(
         open: state
             .open()
             .and_then(|o| rows::PARTS.iter().position(|&p| p == o)),
-        close: Press::CloseCard,
+        back: way_back_to(Shown::plain(s.compact_settings), Press::CloseCard, show),
         scroll: crate::CARD_SCROLL,
     };
     MenuPageModel::new(
