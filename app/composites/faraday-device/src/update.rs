@@ -252,6 +252,14 @@ impl Feature for Device {
                 }
                 None => Effects::none(),
             },
+            Msg::SecretCode(title, text) => Self::update(
+                state,
+                Msg::Scan(faraday_scan::Msg::Show(faraday_scan::QrShow::secret(
+                    title,
+                    faraday_text::Text::of(text.as_str()),
+                ))),
+                cx,
+            ),
             Msg::Camera(on) => Effects::none()
                 .out(Out::Camera(on))
                 .then(Msg::Files(faraday_files_area::Msg::camera(on))),

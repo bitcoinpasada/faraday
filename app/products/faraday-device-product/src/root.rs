@@ -242,6 +242,18 @@ impl Root for Device {
         ))))
     }
 
+    /// A secret the vault owner shows as a code: the device's code sheet opens with it, marked
+    /// Secret.
+    fn secret_code(
+        &self,
+        title: faraday_kernel::feature::CodeTitle,
+        text: ScanText,
+    ) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::SecretCode(
+            title, text,
+        ))))
+    }
+
     /// What the camera read for the vault owner's ask.
     fn scan_read(&self, ticket: Ticket, text: ScanText) -> Option<Addr<Self>> {
         Some(Addr::Vaults(faraday_vaults::Msg::Scanned(ticket, text)))

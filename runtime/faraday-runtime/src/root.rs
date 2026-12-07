@@ -100,6 +100,15 @@ pub trait Root: Sized + 'static {
     ) -> Option<Addr<Self>> {
         None
     }
+    /// The vault owner shows a secret as a code on the code sheet (`Top::SecretCode`): the message
+    /// that opens the sheet in the app. Default `None`: nothing opens, and the text is wiped.
+    fn secret_code(
+        &self,
+        _title: faraday_kernel::feature::CodeTitle,
+        _text: faraday_kernel::feature::ScanText,
+    ) -> Option<Addr<Self>> {
+        None
+    }
     /// The Files area's import asks the vault owner to unlock a vault it brought
     /// (`Top::UnlockAsked`): the message that gives the ask to the vault owner. Default `None`: the
     /// passphrase is dropped, and wiped, and nothing comes back.

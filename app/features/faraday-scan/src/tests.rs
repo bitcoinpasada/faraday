@@ -974,3 +974,30 @@ fn the_qr_sheets_choices_are_segmented_rows_with_the_one_in_use_chosen() {
     let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), true)), &cx);
     assert_eq!(qr_rows(&s, &view).len(), 2, "no format row for a secret");
 }
+
+/// Invariant: A secret shown as a code (an entry's TOTP secret) is one plain code of its text, marked Secret, with no format or part size to choose, no picture and no text printed under it; a text too long for one code makes no code, and the sheet says it cannot.
+/// Regression: The secret's code was drawn in the page without the sheet's Secret mark, or came as animated UR frames that an authenticator cannot read, or offered formats and a picture that leave the secret on a stick.
+/// Owner: app
+#[test]
+fn a_secret_code_is_one_plain_marked_code_and_a_long_one_makes_none() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut s = started(&view);
+    let show = |text: faraday_text::Text| {
+        Msg::Show(crate::QrShow::secret(
+            faraday_text::Text::of("Mail · TOTP secret"),
+            text,
+        ))
+    };
+    let _ = <Scan as Feature>::update(&mut s, show(faraday_text::Text::of(OTPAUTH)), &cx);
+    let Some(q) = s.qr() else {
+        panic!("the code is up")
+    };
+    assert!(q.secret() && q.count() == 1 && q.whole().is_none());
+    assert!(q.formats().is_empty() && !q.offers_png(&cx.view));
+    assert_eq!(q.made(), faraday_qr::send::Made::KeyOne);
+    // Too long for one code at the version a scanner reads: none, and no animation instead.
+    let mut s = started(&view);
+    let _ = <Scan as Feature>::update(&mut s, show(long_text()), &cx);
+    assert!(s.qr().is_none());
+}

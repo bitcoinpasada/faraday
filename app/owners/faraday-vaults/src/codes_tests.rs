@@ -371,20 +371,19 @@ fn drive_asks(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Vec<faraday_kernel::
     asks
 }
 
-/// Whether the entry page of the vault area draws a QR code, at the clock `cx_at` reads.
-fn draws_qr(view: &TestView, state: &State) -> bool {
-    let cx = cx_at(view);
-    let cx = crate::update::reading(&cx, state);
-    faraday_app_test::with_show(|show| {
-        match <Vaults as faraday_present::Present>::present(state, &cx.view, show) {
-            crate::Model::Contents(m) => {
-                m.0.0
-                    .iter()
-                    .any(|b| matches!(b, faraday_organisms::content::Block::Code(_)))
-            }
-            _ => false,
-        }
-    })
+/// Whether answering this gate hands a secret up to the code sheet (`Top::SecretCode`).
+fn cleared_sends_a_code(state: &mut State, gate: faraday_kernel::Gate, cx: &Ctx<'_>) -> bool {
+    let mut sent = false;
+    let mut queue = std::collections::VecDeque::from([Msg::Cleared(gate)]);
+    while let Some(m) = queue.pop_front() {
+        let fx = seen(Vaults::update(state, m, cx));
+        sent |= fx
+            .outs
+            .iter()
+            .any(|o| matches!(o, faraday_kernel::Top::SecretCode(..)));
+        queue.extend(fx.thens);
+    }
+    sent
 }
 
 /// Invariant: the contents page's eye and the codes screen's Show each ask the device check with a gate of the composite's own, though both count their own from 1, and an answer reaches only the child that asked, once; a gate nobody asked shows nothing.
@@ -412,17 +411,10 @@ fn the_device_check_answers_the_child_that_asked_and_no_other() {
     };
     let asked = drive_asks(&mut state, eye(), &cx);
     assert_eq!(asked.len(), 1);
-    // Nothing shows before the answer, and a gate nobody asked shows nothing.
-    assert!(!draws_qr(&view, &state));
-    drive(&mut state, Msg::Cleared(faraday_kernel::Gate::app(99)), &cx);
-    assert!(!draws_qr(&view, &state));
-    drive(&mut state, Msg::Cleared(asked[0]), &cx);
-    assert!(draws_qr(&view, &state));
-    // The same answer again, after the eye hid it, shows nothing.
-    drive(&mut state, eye(), &cx);
-    assert!(!draws_qr(&view, &state));
-    drive(&mut state, Msg::Cleared(asked[0]), &cx);
-    assert!(!draws_qr(&view, &state));
+    // A gate nobody asked shows nothing; the answer hands the secret to the code sheet, once.
+    assert!(!cleared_sends_a_code(&mut state, faraday_kernel::Gate::app(99), &cx));
+    assert!(cleared_sends_a_code(&mut state, asked[0], &cx));
+    assert!(!cleared_sends_a_code(&mut state, asked[0], &cx));
     // Both children now count a gate 1 and 2 of their own: the codes screen's answer is its own.
     let again = drive_asks(&mut state, eye(), &cx);
     let other = drive_asks(&mut state, Msg::Codes, &cx);
@@ -431,7 +423,6 @@ fn the_device_check_answers_the_child_that_asked_and_no_other() {
     drive(&mut state, Msg::Cleared(other[0]), &cx);
     assert!(state.totp.holds_a_code());
     drive(&mut state, totp(faraday_totp::Press::Back), &cx);
-    assert!(!draws_qr(&view, &state));
 }
 
 /// Invariant: the codes screen answered by the device check with no checked clock asks for Set the time, which goes up out of the vault area.
@@ -480,10 +471,8 @@ fn a_stale_answer_to_the_codes_screen_shows_nothing_on_the_entry_page() {
     let entry_ask = drive_asks(&mut state, eye, &cx);
     assert_eq!(entry_ask.len(), 1);
     assert_ne!(codes_ask[0], entry_ask[0]);
-    drive(&mut state, Msg::Cleared(codes_ask[0]), &cx);
-    assert!(!draws_qr(&view, &state));
-    drive(&mut state, Msg::Cleared(entry_ask[0]), &cx);
-    assert!(draws_qr(&view, &state));
+    assert!(!cleared_sends_a_code(&mut state, codes_ask[0], &cx));
+    assert!(cleared_sends_a_code(&mut state, entry_ask[0], &cx));
 }
 
 /// An entry's page with its TOTP QR eye pressed: the gate asked, and the state.
@@ -540,4 +529,98 @@ fn an_answer_after_leaving_the_vault_pages_shows_nothing() {
     ));
     drive(&mut state, Msg::Cleared(gate), &cx);
     assert!(!state.contents.holds_a_secret());
+}
+
+/// The camera asks the vault owner made while `msg` and what it queued ran: each ticket and what
+/// it asked for.
+fn camera_asks(
+    state: &mut State,
+    msg: Msg,
+    cx: &Ctx<'_>,
+) -> Vec<(faraday_kernel::Ticket, faraday_kernel::ScanFor)> {
+    let mut asks = Vec::new();
+    let mut queue = std::collections::VecDeque::from([msg]);
+    while let Some(m) = queue.pop_front() {
+        let fx = seen(Vaults::update(state, m, cx));
+        for out in fx.outs {
+            if let faraday_kernel::Top::ScanAsked(t, scan) = out {
+                asks.push((t, scan));
+            }
+        }
+        queue.extend(fx.thens);
+    }
+    asks
+}
+
+/// A TOTP setup code as a service's QR holds it.
+const SETUP: &str =
+    "otpauth://totp/Example:ann%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Example";
+
+/// Invariant: Scan a setup code on the codes screen asks the camera for a setup code, and the one code it reads opens the new entry's form filled (the title and username its label names, the code in the TOTP field), which shows the codes screen again with the new row once it is saved; the answer is taken once, and a code that is no setup code opens nothing.
+/// Regression: The codes screen had no Scan a setup code (the vault owner asked the camera for no setup code), or the code read went to the GPG page that asks for a paperkey.
+/// Owner: app
+#[test]
+fn a_setup_code_scanned_from_the_codes_screen_fills_the_new_entrys_form() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = cx_at(&view);
+    let (mut state, id, _) = opened(&cx);
+    codes(&mut state, &cx);
+    let asks = camera_asks(&mut state, totp(faraday_totp::Press::Scan), &cx);
+    let [(ticket, faraday_kernel::ScanFor::Entries)] = asks.as_slice() else {
+        panic!("one camera ask for a setup code: {}", asks.len())
+    };
+    let ticket = *ticket;
+    // Words are no setup code: nothing opens, and the ask is spent.
+    drive(
+        &mut state,
+        Msg::Scanned(ticket, SecretText::of("seven words")),
+        &cx,
+    );
+    assert!(state.totp.is_up() && !state.contents.form_is_up());
+    // A second ask, answered with a setup code.
+    let asks = camera_asks(&mut state, totp(faraday_totp::Press::Scan), &cx);
+    let ticket = asks[0].0;
+    drive(&mut state, Msg::Scanned(ticket, SecretText::of(SETUP)), &cx);
+    assert!(!state.totp.is_up() && state.contents.form_is_up() && state.open.from_codes);
+    // The answer is taken once.
+    drive(&mut state, Msg::Scanned(ticket, SecretText::of(SETUP)), &cx);
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::FormSave),
+        &cx,
+    );
+    assert!(state.totp.is_up() && !state.contents.form_is_up());
+    let records = state.open.store.records(id);
+    assert_eq!(records.of(kind::ENTRY).count(), 2);
+    let Some((at, made)) = records
+        .of(kind::ENTRY)
+        .find(|(_, r)| r.public_text(field::TITLE) == Some("Example"))
+    else {
+        panic!("the scanned entry is saved")
+    };
+    assert_eq!(made.public_text(field::USERNAME), Some("ann@example.com"));
+    // The secret in it reads as a TOTP secret of the label's account.
+    let why = faraday_keys::session::Reveal::VaultEntry(faraday_keys::session::Part::Totp);
+    let read = state.open.store.totp(id, at, Some(59), why);
+    assert_eq!(
+        read.and_then(|t| t.account).as_deref(),
+        Some("ann@example.com")
+    );
+}
+
+/// Invariant: Cancelling the camera or a lock after Scan a setup code leaves the codes screen as it was and takes no later answer: nothing opens and nothing of the code is kept.
+/// Regression: A scan ended by Cancel or a lock still answered the ask's ticket later, opening a filled form over a locked or unrelated page.
+/// Owner: app
+#[test]
+fn a_setup_code_that_arrives_after_the_ask_was_dropped_opens_nothing() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = cx_at(&view);
+    let (mut state, _, _) = opened(&cx);
+    codes(&mut state, &cx);
+    let asks = camera_asks(&mut state, totp(faraday_totp::Press::Scan), &cx);
+    let ticket = asks[0].0;
+    // Another ask replaces the first: the first's answer is stale.
+    let _ = camera_asks(&mut state, totp(faraday_totp::Press::Scan), &cx);
+    drive(&mut state, Msg::Scanned(ticket, SecretText::of(SETUP)), &cx);
+    assert!(state.totp.is_up() && !state.contents.form_is_up());
 }

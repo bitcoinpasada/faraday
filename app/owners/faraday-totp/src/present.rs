@@ -67,7 +67,7 @@ fn line(r: &Row, s: &Strings) -> Text {
     };
     let left = match &r.code {
         Code::Code { left, .. } => Some(Text::fill(
-            s.gpg_seconds,
+            s.codes_seconds,
             &[Text::formatted(format_args!("{left}")).as_str()],
         )),
         _ => None,
@@ -149,16 +149,13 @@ impl Present for Totp {
             },
             mono: false,
         });
-        blocks.push(Block::Buttons(vec![
-            button(
-                state,
-                view,
-                s.codes_set_the_time,
-                Style::Tonal,
-                Press::SetTime,
-            ),
-            button(state, view, s.codes_add_an_entry, Style::Tonal, Press::Add),
-        ]));
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.codes_set_the_time,
+            Style::Tonal,
+            Press::SetTime,
+        )]));
         let p = &state.place;
         let shown = state.visible();
         // The search box is there only with rows or a query.
@@ -207,6 +204,21 @@ impl Present for Totp {
                 })
                 .collect();
             blocks.push(Block::Counted(rows));
+        }
+        // Under the list: Scan a setup code and Add an entry; with no entry in the list the scan
+        // is the filled one (the empty state's way in).
+        if p.cleared {
+            let empty = state.held.rows.is_empty();
+            blocks.push(Block::Buttons(vec![
+                button(
+                    state,
+                    view,
+                    s.codes_scan_a_setup,
+                    if empty { Style::Filled } else { Style::Tonal },
+                    Press::Scan,
+                ),
+                button(state, view, s.codes_add_an_entry, Style::Tonal, Press::Add),
+            ]));
         }
         let open = state.place.typing || !state.place.query.as_str().is_empty();
         Model(Content(blocks), open.then_some(Press::SearchAway))

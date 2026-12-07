@@ -40,6 +40,9 @@ pub enum Out {
     /// Showing the codes would show secrets: the device check answers `Cleared`; no code is made
     /// before it.
     Reveal(Gate),
+    /// "Scan a setup code": the camera asks for a TOTP setup code (`ScanFor::Entries`); what it
+    /// reads goes to the entry form of the vault last shown (the vault owner's).
+    Scan,
     /// "Add an entry": the entry form of the vault last shown (Inside a vault's, which saves it).
     Add,
 }
@@ -60,6 +63,8 @@ pub enum Press {
     SetTime,
     /// Add an entry.
     Add,
+    /// Scan a setup code.
+    Scan,
     /// Show the codes: asks the device check, as often as it is pressed while no answer holds.
     Show,
     /// Leave the codes screen.

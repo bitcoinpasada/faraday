@@ -29,6 +29,12 @@ faraday-keys-area = { path = "../../composites/faraday-keys-area" }
 faraday-strip = { path = "../../features/faraday-strip" }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-fixture-adapters = { path = "../../../tools/faraday-fixture-adapters" }
+faraday-testkit = { path = "../../../tools/faraday-testkit" }
+faraday-text = { path = "../../../core/faraday-text" }
+faraday-totp = { path = "../../owners/faraday-totp" }
+faraday-vault-contents = { path = "../../owners/faraday-vault-contents" }
+faraday-vault-list = { path = "../../owners/faraday-vault-list" }
+faraday-vault-unlock = { path = "../../owners/faraday-vault-unlock" }
 
 [lints]
 workspace = true
