@@ -62,11 +62,12 @@ fn row<'s>(
     items: Vec<(Shown<'s>, Press)>,
     chosen: Option<usize>,
     dim: bool,
+    beside: bool,
 ) -> Block<'s, Press> {
     Block::Segmented(SegmentedRowModel {
         label: Some(Shown::plain(label)),
         segments: Segments { items, chosen },
-        label_w: None,
+        label_beside: beside,
         dim,
     })
 }
@@ -192,7 +193,7 @@ fn mode<'s>(view: &View<'s>, s: &Strings, blocks: &mut Vec<Block<'s, Press>>, st
         .map(|&m| (Shown::plain(mode_name(s, m)), Press::ModeAsk(m)))
         .collect();
     let on = all.iter().position(|&m| m == in_use);
-    blocks.push(row(s.mode_sheet_title, items, on, false));
+    blocks.push(row(s.mode_sheet_title, items, on, false, false));
     // A pick the Lock sheet is asking about, with its way out.
     if let Some(m) = state.mode_asked() {
         blocks.push(Block::Buttons(vec![ButtonModel {
@@ -279,7 +280,7 @@ fn appearance<'s>(c: &Choices, external: bool, s: &Strings, blocks: &mut Vec<Blo
                 Contrast::High => 2,
             }),
         },
-        label_w: None,
+        label_beside: true,
     }));
     let sizes = [
         (s.settings_text_standard, TextSize::Standard),
@@ -294,6 +295,7 @@ fn appearance<'s>(c: &Choices, external: bool, s: &Strings, blocks: &mut Vec<Blo
             .collect(),
         sizes.iter().position(|&(_, t)| t == a.text),
         false,
+        true,
     ));
     let styles = [
         (
@@ -328,6 +330,7 @@ fn appearance<'s>(c: &Choices, external: bool, s: &Strings, blocks: &mut Vec<Blo
             .collect(),
         styles.iter().position(|&(_, _, m)| m == motion),
         false,
+        true,
     ));
     // What the chosen style does, as a fact.
     if let Some(&(_, line, _)) = styles.iter().find(|&&(_, _, m)| m == motion) {
@@ -347,6 +350,7 @@ fn appearance<'s>(c: &Choices, external: bool, s: &Strings, blocks: &mut Vec<Blo
             .collect(),
         speeds.iter().position(|&(_, v)| v == a.speed),
         motion == MotionStyle::Off,
+        true,
     ));
 }
 
@@ -410,6 +414,7 @@ fn session<'s>(state: &State, view: &View<'s>, s: &Strings, blocks: &mut Vec<Blo
             .collect(),
         IDLE_LOCK_CHOICES.iter().position(|&m| m == c.idle_lock_min),
         false,
+        false,
     ));
     // The power-off timer only where the device can power off.
     if !online {
@@ -420,6 +425,7 @@ fn session<'s>(state: &State, view: &View<'s>, s: &Strings, blocks: &mut Vec<Blo
                 .map(|&m| (minutes(s, m), Press::Choose(Choice::IdleOff(m))))
                 .collect(),
             IDLE_OFF_CHOICES.iter().position(|&m| m == c.idle_off_min),
+            false,
             false,
         ));
     }
@@ -488,6 +494,7 @@ fn display<'s>(view: &View<'s>, s: &Strings, blocks: &mut Vec<Block<'s, Press>>)
             .collect(),
         SCALES.iter().position(|&pct| pct == c.scale_pct),
         false,
+        true,
     ));
     // Rotation only where the shell can turn its frame.
     if view.facts.display.rotation_offered.is_some() {
@@ -506,6 +513,7 @@ fn display<'s>(view: &View<'s>, s: &Strings, blocks: &mut Vec<Block<'s, Press>>)
             ],
             Some(usize::from(c.rotation == Orientation::Portrait)),
             false,
+            true,
         ));
     }
 }
@@ -525,6 +533,7 @@ fn remembered<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) 
         ],
         Some(usize::from(!c.seal_amounts)),
         false,
+        false,
     ));
     blocks.push(row(
         s.settings_signatures_made,
@@ -539,6 +548,7 @@ fn remembered<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) 
             ),
         ],
         Some(usize::from(!c.nonce_history)),
+        false,
         false,
     ));
 }
