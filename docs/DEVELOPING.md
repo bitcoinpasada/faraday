@@ -42,9 +42,9 @@ the repository makes.
 ## The check
 
 ```
-just                the whole check: check, clippy, fmt, deny, vet, test, test-i686 and lint
+just                the whole check: check, clippy, fmt, deny, vet, test, test-doc, test-i686 and lint-all
 just check          cargo check over the workspace, every target
-just clippy         clippy over the workspace, warnings as errors
+just clippy         clippy over the workspace, warnings as errors, then over the stick's app alone
 just fmt            rustfmt's check
 just deny           cargo deny
 just vet            cargo vet --locked (F71)
@@ -58,11 +58,21 @@ just lint-all       every lint of lint, each to the end
 just vet-refresh    online: fetch the imported audit sets and drop the exemptions they cover
 ```
 
+`just` runs every part to its end, whatever fails before it (`python3 -I -B
+tools/lint-all.py --recipes <recipe>...` runs `just <recipe>` for each, one
+after another), then prints the end of each failed part's output and the
+command to run it again. Within a part each run also goes to its end:
+`check` and `clippy` go on past a crate that fails (`--keep-going`), the tests
+past a test that fails (`--no-fail-fast`), and `lint-all` runs every lint.
+Clippy runs twice: over the workspace, then over the stick's app alone, since
+cargo builds a crate the roots share with the features any of them turns on,
+and the stick's app is built without the others'.
+
 GitHub Actions runs `just` on every push and pull request (F183), as parallel
 jobs that between them run every recipe of the default: `static` (check,
 clippy, fmt, deny, vet), `test` as three jobs (`just test count:k/3` runs the
-kth of three nextest partitions; `just test` alone runs them all), `test-i686`
-and `lint` (with the impact check). A failed job does not stop the others, so
+kth of three nextest partitions; `just test` alone runs them all), `test-doc`,
+`test-i686` and `lint-all` (with the impact check). A failed job does not stop the others, so
 one run lists every failure. Each job restores the compiled dependencies
 cached under its own name (the three test jobs share one) and compiles
 Faraday's own crates in that run, so the code a check judges is always built
@@ -72,8 +82,19 @@ by it; only a push to next saves a cache (F212).
 
 ```
 just test [count:k/n]  every workspace test (or one nextest partition of them), then the vendored QR reader's (rqrr is not a workspace member)
+just test-doc       the doc tests: the documentation's examples and its compile_fail blocks, which nextest does not run
 just test-i686      the parsers of untrusted input as 32-bit programs: faraday-sb, -fat, -files, -disk, -codec, -psbt, -bip and rqrr
 ```
+
+nextest's settings are `.config/nextest.toml`. A test that fails is run once
+more, and one that then passes is reported as flaky, so it is seen and fixed;
+a test that fails twice fails the run. The tests that assert a wall-clock
+limit are in the `wall-clock` group and run one at a time, since beside other
+tests on a loaded machine their time is not the code's: a new test that
+asserts a time joins it there. The dev profile (`Cargo.toml`) builds the
+crates the tests drive hardest at `opt-level = 2`, and turns off the debug
+assertions and overflow checks of `crypto-bigint`, `crypto-primes` and `rsa`,
+whose RSA key generation is otherwise about 35 s a test.
 
 The Pi is 32-bit, so a `usize` that wraps there is a crash or a wrong bound
 that a 64-bit run does not show. `test-i686` needs the `i686-unknown-linux-gnu`

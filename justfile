@@ -1,13 +1,21 @@
 # The check. Recipes for tests and the lints come with the code they check.
 import 'build/build.just'
 
-default: check clippy fmt deny vet test test-i686 lint
+# The whole check, every part run to its end whatever fails before it (07 TS21): each part as `just <part>`, one
+# after another, then the output of each that failed and the command to run it again (tools/lint-all.py --recipes).
+default:
+    python3 -I -B tools/lint-all.py --recipes check clippy fmt deny vet test test-doc test-i686 lint-all
 
+# Every crate checked, every target, on past a crate that fails.
 check:
-    cargo check --workspace --all-targets --locked
+    cargo check --workspace --all-targets --locked --keep-going
 
+# Clippy over the workspace, every target, then over the stick's app alone: the workspace builds faraday-stick
+# with the features the other roots turn on in the crates it shares with them (cargo unifies a crate's features
+# across one build), and the stick's app is built without them.
 clippy:
-    python3 -I -B tools/clippy.py --workspace --all-targets --locked -- -D warnings
+    python3 -I -B tools/clippy.py --workspace --all-targets --locked --keep-going -- -D warnings
+    python3 -I -B tools/clippy.py -p faraday-stick --locked --keep-going -- -D warnings
 
 fmt:
     cargo fmt --all --check
@@ -17,6 +25,12 @@ test partition="":
     cargo nextest run --workspace --locked --no-fail-fast {{ if partition == "" { "" } else { "--partition " + partition } }}
     # The vendored QR reader is not a workspace member; its tests guard Faraday's patches against crafted frames.
     cargo nextest run --locked --no-fail-fast -p rqrr {{ if partition == "" { "" } else { "--partition " + partition } }}
+
+# The doc tests: the examples in the crates' documentation (faraday-bip's vectors among them), and the
+# `compile_fail` blocks that hold what the compiler refuses (faraday-crypto's `Compute` copied, sent or made from
+# nothing; a flow's Forward, a menu page or a session pane built outside its owner). nextest runs no doc tests.
+test-doc:
+    cargo test --workspace --locked --doc --no-fail-fast
 
 # The tests of the parsers of untrusted input as a 32-bit program: the Pi is 32-bit, and a usize that wraps there is a crash or a wrong bound. Needs gcc-multilib.
 test-i686:

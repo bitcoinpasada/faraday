@@ -310,7 +310,10 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 2
 
-# The domain crates that the tests drive thousands of times.
+# The domain crates that the tests drive thousands of times, the rasteriser,
+# whose full-screen render is 19 ms unoptimised and 4 ms optimised, and the
+# handwriting reader, whose tests read many drawn letters. Debug assertions
+# and overflow checks stay on.
 [profile.dev.package.faraday-crypto]
 opt-level = 2
 [profile.dev.package.faraday-bip]
@@ -321,6 +324,24 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.faraday-entropy]
 opt-level = 2
+[profile.dev.package.faraday-draw]
+opt-level = 2
+[profile.dev.package.faraday-handwriting]
+opt-level = 2
+
+# RSA key generation (faraday-sb) runs in some tests: about 0.4 s in a release
+# build, and with the big-integer crates' debug assertions and overflow checks
+# on it took 35 s. Off for these three crates, in dev builds only; the release
+# profile, which the device builds with, is not changed.
+[profile.dev.package.crypto-bigint]
+debug-assertions = false
+overflow-checks = false
+[profile.dev.package.crypto-primes]
+debug-assertions = false
+overflow-checks = false
+[profile.dev.package.rsa]
+debug-assertions = false
+overflow-checks = false
 
 [profile.release]
 panic = "abort"

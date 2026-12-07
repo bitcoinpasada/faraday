@@ -7,8 +7,14 @@ only on the next run. This runs each command of the recipe (and of the recipes
 it depends on, in just's order) from the repository's root, prints one line
 per command, then the end of the output of each that failed and the command to
 run it again. Exits 1 if any failed. An argument names another recipe
-(`lint-repo`) to run the same way. The list of commands is the one
+(`lint-carried`) to run the same way. The list of commands is the one
 tools/impact.py reads from the justfile, so the two cannot differ.
+
+`--recipes <name>...` runs `just <name>` for each recipe named, one after
+another, in the order given, and reports them the same way: the justfile's
+default runs the whole check so (07 TS21), every part to its end whatever
+fails before it. The parts build in one target folder, so none runs beside
+another.
 """
 import importlib.util
 import os
@@ -101,7 +107,20 @@ def report(cmds, results):
     return 0
 
 
+def parts(names):
+    """The commands of `--recipes`: `just <name>` for each recipe, in the order given."""
+    return [f"just {n}" for n in names]
+
+
 def main(argv):
+    if argv and argv[0] == "--recipes":
+        cmds = parts(argv[1:])
+        if not cmds:
+            print("lint-all: --recipes names no recipe", file=sys.stderr)
+            return 2
+        # One worker: each part builds in the workspace's target folder, and one after another their
+        # lines print in the order given.
+        return report(cmds, run_all(cmds, run, 1))
     name = argv[0] if argv else "lint"
     cmds = recipe(name)
     return report(cmds, run_all(cmds, run, workers()))
