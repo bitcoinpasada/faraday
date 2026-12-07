@@ -178,8 +178,8 @@ fn presses_beside_the_target_take_the_tries_and_the_third_keeps_it_out() {
     assert_eq!(run.sheets(), 0);
 }
 
-/// Invariant: A held press just outside the target's drawn box, where a trusted press may still be taken by the nearest control, is a press beside.
-/// Regression: The root placed a held press by a target grown round a control, so a blind press near the target counted as on it.
+/// Invariant: A held press one pixel outside the target's drawn box takes a try, as any press beside it does.
+/// Regression: The root took a held press near the target as on it, so a blind device that pressed close to the target lost no try.
 /// Owner: app
 #[test]
 fn a_press_just_outside_the_target_is_beside_it() {
@@ -357,4 +357,41 @@ fn under_the_lock_sheet_a_held_press_counts_nothing() {
     assert!(!run.texts().contains(&tries_left(2)), "{:?}", run.texts());
     run.held_press(7, BESIDE);
     assert!(run.texts().contains(&tries_left(2)), "{:?}", run.texts());
+}
+
+/// Invariant: A held touchscreen's press on another held device's Ignore this device or target, drawn on that device's sheet, counts for neither: the shown device is not decided, its sheet stays and its run does not move on, and the presser is not decided either.
+/// Regression: The root took a press on a held device's control as the presser's own, so one device could ignore itself or another, or press another's target for it.
+/// Owner: app
+#[test]
+fn a_held_press_on_another_devices_controls_counts_for_neither() {
+    let mut run = Run::start_random(WIDE.0, WIDE.1, WIDE.2);
+    run.watch_text();
+    held(&mut run, 8, (false, true));
+    device_fact(
+        &mut run,
+        F::NewInput {
+            id: InputId(9),
+            name: faraday_text::Text::of("Other"),
+            keyboard: false,
+            pointer: false,
+            touch: true,
+        },
+    );
+    device_fact(&mut run, F::Used { id: InputId(9) });
+    run.rest();
+    let first = |run: &Run| run.texts().iter().any(|t| t.starts_with("Target 1 of"));
+    assert!(first(&run), "{:?}", run.texts());
+    let ignore = run
+        .centre_of(|p| *p == faraday_devices::Press::Ignore(8))
+        .expect("the shown device's Ignore is drawn");
+    run.held_press(9, ignore);
+    let target = run
+        .target_of(8)
+        .expect("the shown device's target is drawn");
+    run.held_press(9, target);
+    assert_eq!(run.decided(8), None);
+    assert_eq!(run.decided(9), None);
+    assert_eq!(run.sheets(), 1);
+    assert!(run.target_of(8).is_some());
+    assert!(first(&run), "{:?}", run.texts());
 }

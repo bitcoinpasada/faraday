@@ -332,6 +332,11 @@ impl Root for Device {
 
 /// Whether the idle warning on top of the frame's stack takes this input: every key, and Back
 /// and Forward. The sheet is the top layer, so no press behind it is met.
+fn warning_takes(top: Option<&FrameSheet>, input: &Input) -> bool {
+    top == Some(&FrameSheet::IdleWarn)
+        && matches!(input, Input::Key(_) | Input::Back | Input::Forward)
+}
+
 /// What a held device's press at `at` tells the device check (F202). Over any top sheet but its
 /// New input sheet it only marks the device used (`Tapped`): it could not aim at what it did not
 /// bring up. On that sheet it is placed on the controls the last frame drew, as drawn: its own
@@ -368,11 +373,6 @@ fn held_press(
             hit: Hit::Beside,
         },
     }
-}
-
-fn warning_takes(top: Option<&FrameSheet>, input: &Input) -> bool {
-    top == Some(&FrameSheet::IdleWarn)
-        && matches!(input, Input::Key(_) | Input::Back | Input::Forward)
 }
 
 /// Whether a key typed on this page of the device app goes to its feature rather than the focus

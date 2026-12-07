@@ -96,7 +96,7 @@ mod tests {
         }
     }
 
-    /// Invariant: A target block narrower than the room the count of targets assumed draws no target and reports no room and no target; one that holds it draws the one target and reports both.
+    /// Invariant: A target block narrower than the room the count of targets assumed draws no target and reports no room and no target; one that holds it draws the one target and reports both; one not wholly on show reports the room but draws no target.
     /// Regression: The target was drawn in less room than the count assumed, so a blind device's chance of pressing it was better than a keyboard's.
     /// Owner: kit
     #[test]
@@ -120,6 +120,16 @@ mod tests {
         assert_eq!(
             laid,
             vec![(Laid::Room(true), P(10)), (Laid::Fits(true), P(20))]
+        );
+        // Past the foot of the canvas the width holds, but no target is drawn where none sees it.
+        let hidden = frame(&mut c, &at_rest(None), |ui| {
+            draw(&model((200.0, 100.0)), ui, (0.0, 400.0, 300.0));
+        });
+        assert!(hidden.hits.is_empty());
+        let laid: Vec<_> = hidden.laid.iter().map(|(_, l, p)| (*l, *p)).collect();
+        assert_eq!(
+            laid,
+            vec![(Laid::Room(true), P(10)), (Laid::Fits(false), P(21))]
         );
     }
 }
