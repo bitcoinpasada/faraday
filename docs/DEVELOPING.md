@@ -54,6 +54,7 @@ just lint-carried   the lints that do not pass on next yet
 just lint-migration the mapping of main's files (not in lint yet)
 just lint-release   before a release: the cross-check has run since the crypto last changed (F197)
 just lint-all       every lint of lint, each to the end
+just lint-carried-all  every lint of lint-carried, each to the end: what still fails, in one run
 just vet-refresh    online: fetch the imported audit sets and drop the exemptions they cover
 ```
 
