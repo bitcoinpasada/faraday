@@ -16,8 +16,8 @@ mapping is `docs/migration/mapping.toml`: rows of `[[module]]` with `main`, `fat
   diff P   MG3: the difference between the file (or each file under the directory) P of `main`
            and its place on `next`, each moved directory prefix folded so a file only moved shows
            none.
-  parity   MG8: the rows of `docs/migration/inventory/fixes.md`, of a feature whose crates hold no
-           `todo!()`, that nothing accounts for (a test whose Regression line ends `(main <hash>)`,
+  parity   MG8: the rows of `docs/migration/inventory/fixes.md`, of a feature whose every row's
+           crates hold no `todo!()`, that nothing accounts for (a test whose Regression line ends `(main <hash>)`,
            or an entry of `docs/migration/parity.toml`: `[[fix]] commit = "<hash>"`, `held =
            "compiler: ..." | "lint: ..." | "gone: ..." | "device: ..."`), and every entry naming a
            commit not in `fixes.md`.
@@ -402,6 +402,22 @@ def same_commit(a, b):
     return a.startswith(b) or b.startswith(a)
 
 
+def live_features(root, rows):
+    """The features whose every row is built: each row naming the feature, but a drop, has `next`
+    paths whose crates exist and hold no `todo!()`. One row of a feature built is not the feature
+    built; its other rows may still be skeletons."""
+    ok, seen = {}, set()
+    for r in rows:
+        if r.fate == "drop":
+            continue
+        crates = {crate_of(root, p) for p in r.next}
+        built = bool(r.next) and all(todo_count(root, c) == 0 and (Path(root) / c).exists() for c in crates)
+        for f in r.feature:
+            seen.add(f)
+            ok[f] = ok.get(f, True) and built
+    return {f for f in seen if ok[f]}
+
+
 def parity(root, out=print):
     fails = []
     rows = load_rows(root, fails)
@@ -426,11 +442,7 @@ def parity(root, out=print):
                 fails.append(f"{PARITY}: {c or '?'} is not a commit of {FIXES}")
             held[c] = h
     tests = regression_hashes(root)
-    live = set()
-    for r in rows:
-        crates = {crate_of(root, p) for p in r.next}
-        if r.next and all(todo_count(root, c) == 0 and (Path(root) / c).exists() for c in crates):
-            live.update(r.feature)
+    live = live_features(root, rows)
     left = 0
     for c, slug, what in fixes:
         if slug not in live:

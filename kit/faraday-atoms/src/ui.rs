@@ -1716,7 +1716,7 @@ mod tests {
     }
 
     /// Invariant: A name cut in the middle keeps its start and its end, its extension, within the room given.
-    /// Regression: Cutting a long file name drops its extension or leaves it wider than its room.
+    /// Regression: Cutting a long file name drops its extension or leaves it wider than its room (main 55dabefab)
     /// Owner: kit
     #[test]
     fn a_name_cut_in_the_middle_keeps_its_start_and_its_end() {

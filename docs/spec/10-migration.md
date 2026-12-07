@@ -197,9 +197,10 @@ variants of 09 §4.4 are fixed; everything else below is written by the port, fr
   3. a shape that does not exist on `next` (a measure written while drawing, a field of
      `Faraday`), as `held = "gone: <why>"`;
   4. a check on the hardware or in a tour, as `held = "device: <tour or walk>"`.
-- **Rule MG8.** `python3 -I -B tools/migration.py parity` lists every row of a feature whose
-  crate holds no `todo!()` that is not accounted for, and every `parity.toml` entry naming a
-  commit not in `fixes.md`. Held by the script.
+- **Rule MG8.** `python3 -I -B tools/migration.py parity` (`just lint-parity`) lists every row
+  of a feature whose crates, those of every row naming it but a drop, hold no `todo!()` that is
+  not accounted for, and every `parity.toml` entry naming a commit not in `fixes.md`. Held by the
+  script.
 
 ### 5.4 Fixtures
 
@@ -439,7 +440,7 @@ table in the crypto manifest (MG10); and the parity checks on the hardware are p
 
 **Decision: the cut-over change moves `docs/plan/` and `docs/migration/` to `docs/history/`,
 with sections 09 and 10 of the specification (DOC4), and deletes `tools/migration.py` and its
-recipe.** `docs/spec/README.md` keeps the two sections' lines, naming where they went;
+recipes.** `docs/spec/README.md` keeps the two sections' lines, naming where they went;
 `docs/README.md`'s lines change with them (DOC1). The documents, records and specification keep
 citing `main`'s paths, which resolve at the tag (MG1). Then the branch `main` is set to `next`'s
 tip; the two share no history, so this replaces the branch and does not merge it, and

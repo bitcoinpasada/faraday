@@ -52,6 +52,7 @@ just lint           every lint of tools/ over the whole workspace, then the lint
 just lint-tests     the lints' own tests, each rule refused on a fixture tree
 just lint-carried   the lints that do not pass on next yet
 just lint-migration the mapping of main's files (not in lint yet)
+just lint-parity    main's fixes in built features that no test or held entry accounts for (a report)
 just lint-release   before a release: the cross-check has run since the crypto last changed (F197)
 just lint-all       every lint of lint, each to the end
 just vet-refresh    online: fetch the imported audit sets and drop the exemptions they cover
