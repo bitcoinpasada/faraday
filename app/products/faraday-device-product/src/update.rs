@@ -77,6 +77,12 @@ impl Feature for App {
                 state.toggle_symbols();
                 Effects::none()
             }
+            // From the bar or from the ⋮'s row, which the menu puts away (S17).
+            Msg::Press(AppPress::Keyboard) => {
+                take_out(state.parts().1, FrameSheet::Menu);
+                state.toggle_osk();
+                Effects::none()
+            }
             Msg::Press(AppPress::More) => {
                 cover(state.parts().1, Some(FrameSheet::Menu));
                 hide_under(Some(FrameSheet::Menu))

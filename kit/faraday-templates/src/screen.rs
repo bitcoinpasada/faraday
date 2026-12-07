@@ -20,13 +20,15 @@ use faraday_molecules::status::{self, BusyModel};
 use faraday_organisms::keyboard::{self, KeyboardModel};
 use faraday_organisms::menu::{self, MenuLine, MenuModel};
 use faraday_organisms::nav::{
-    self, BackLink, NavModel, RailModel, SearchBarModel, SidebarModel, TopBarModel, WaysModel,
+    self, BackLink, BarTool, NavModel, RailModel, SearchBarModel, SidebarModel, TopBarModel,
+    WaysModel,
 };
 use faraday_organisms::snackbar::{self, SnackbarModel};
 use faraday_organisms::tooltip::{self, TipModel};
 use faraday_tokens::dims::{
     APP_BAR_H, GAP, GAP_SMALL, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH, KEYBOARD_BUTTON_TIP,
     KEYBOARD_BUTTON_Y, MARGIN_COMPACT, MENU_GAP, NAV_BAR_H, RAIL_W, SEARCH_BAR_H, SEARCH_FIELD_MAX,
+    TOUCH,
 };
 use faraday_tokens::palette::{Role, on_selected, selected_or};
 use faraday_tokens::type_roles::TITLE_L;
@@ -108,7 +110,8 @@ pub enum Side<'s, R> {
 /// The on-screen keyboard: on the small panel it takes the foot and the page stands above it,
 /// while a typed field is focused (04 §12.6.7, K20); its typing keys are the focused field's
 /// route and no page builds a press for them. On the wide window it stands over the page's foot,
-/// which keeps its height and is drawn `lift` units up to keep the focused field in view.
+/// which keeps its height and is drawn `lift` units up to keep the focused field in view, and is up
+/// only from its button.
 pub struct Keyboard<'s, R> {
     /// The keyboard's keys and layout.
     pub model: KeyboardModel<'s, R>,
@@ -116,6 +119,11 @@ pub struct Keyboard<'s, R> {
     pub lift: f32,
     /// Up whether or not a typed field is focused (a keyboard of a page that is only a keypad).
     pub always: bool,
+    /// The wide window's keyboard button, a tool of the top app bar, `lit` while the keyboard is
+    /// up: on the wide layout the keyboard is up only from it, and the bar carries it where a
+    /// typed field is focused or while the keyboard is up (`docs/DESIGN.md` §4.3). The one-column
+    /// layouts raise the keyboard under a focused field and draw no button.
+    pub button: Option<BarTool<'s, R>>,
 }
 
 impl<'s, R> Keyboard<'s, R> {
@@ -139,6 +147,7 @@ impl<'s, R> Keyboard<'s, R> {
             },
             lift: 0.0,
             always: false,
+            button: None,
         }
     }
 }
@@ -321,11 +330,16 @@ pub fn draw<'s, R: Pressed, O>(
     let area_w = w - side_w;
     // The keyboard rises on the small panel while a typed field is focused (K20), of the kind
     // that field takes: the runtime lends what the last frame's focused field took, so the page
-    // is given what that keyboard leaves before it is drawn.
-    let osk = frame
-        .keyboard
-        .as_ref()
-        .filter(|k| k.always || (ui.compact && ui.typing().is_some()));
+    // is given what that keyboard leaves before it is drawn. On the wide layout it is up only
+    // from its button.
+    let osk = frame.keyboard.as_ref().filter(|k| {
+        k.always
+            || if ui.compact {
+                ui.typing().is_some()
+            } else {
+                k.button.as_ref().is_some_and(|b| b.lit)
+            }
+    });
     let kb_kind = osk.map(|k| keyboard::kind_for(k.model.kind, ui.typing()));
     let kb_h = kb_kind.map_or(0.0, |kind| keyboard::height(kind, ui.compact));
     // The small panel's keyboard takes the foot, so the page stands above it; the wide one
@@ -367,6 +381,24 @@ pub fn draw<'s, R: Pressed, O>(
         .as_ref()
         .map(|way| flow_bar(&frame.top, way, ui.compact));
     let bar = flow_top.as_ref().unwrap_or(&frame.top);
+    // On the wide layout the keyboard's button stands among the bar's tools where typing goes or
+    // while the keyboard is up.
+    let with_keys;
+    let bar = match frame
+        .keyboard
+        .as_ref()
+        .and_then(|k| k.button.as_ref())
+        .filter(|b| !ui.compact && !held && (b.lit || ui.typing().is_some()))
+    {
+        Some(button) => {
+            with_keys = TopBarModel {
+                tools: bar.tools.iter().chain([button]).cloned().collect(),
+                ..bar.clone()
+            };
+            &with_keys
+        }
+        None => bar,
+    };
     // A refused press on a page with no foot of its own (not a step flow, which took it or, on
     // another step, dropped it): its reason stands pinned at the foot of the page area, over the
     // page on its surface, which takes the presses of the controls it covers.
@@ -413,7 +445,10 @@ pub fn draw<'s, R: Pressed, O>(
         let back = if bar.back.is_some() { 48.0 } else { 0.0 };
         let name = ui.measure_as(TITLE_L, bar.title.as_str());
         let from = MARGIN_COMPACT + back + name + bar.pill_w + MENU_GAP;
-        let to = bar.right - taken - GAP_SMALL;
+        // Clear of the power button and the tools at the bar's right end.
+        let ends = bar.tools.iter().map(|_| TOUCH).sum::<f32>()
+            + if bar.power.is_some() { TOUCH } else { 0.0 };
+        let to = (bar.right - taken - GAP_SMALL).min(area_w - 2.0 * GAP_SMALL - ends);
         nav::draw_group(
             &search.field,
             search.ways.as_ref(),
@@ -991,11 +1026,87 @@ mod tests {
             },
             lift: 0.0,
             always: true,
+            button: None,
         });
         let (room, out) = room_of(&m, true);
         let kb = keyboard::height(keyboard::KeyboardKind::Pin, true);
         assert!((bare.1 - room.1 - kb).abs() < 0.5);
         assert!(out.hits.iter().any(|h| h.press == P(9)));
+    }
+
+    /// Invariant: On the wide layout the keyboard is up only from its button: the bar carries the button where a typed field is focused or while the keyboard is up, and the keyboard is drawn under a focused field only while the button is lit.
+    /// Regression: The wide keyboard rising by itself under every focused field over the page, or the button missing where typing goes so the keyboard cannot be brought up.
+    /// Owner: kit
+    #[test]
+    fn the_wide_keyboard_is_up_only_from_its_bar_button() {
+        fn act(_: keyboard::OskPress) -> P {
+            P(9)
+        }
+        let drawn = |lit: bool, typing: bool| {
+            let mut m = model("Home", 0);
+            let mut k = Keyboard::for_fields(Shown::plain("Done"), keyboard::Keys::default(), act);
+            k.button = Some(BarTool {
+                icon: Icon::Keyboard.into(),
+                tip: Shown::plain("Keyboard"),
+                row: Shown::plain("Show keyboard"),
+                press: P(8),
+                lit,
+                goes: 0,
+            });
+            m.keyboard = Some(k);
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                ui.compact = false;
+                if typing {
+                    ui.set_typing(Some(faraday_atoms::KeyKind::Text));
+                }
+                draw(
+                    anchor(1),
+                    &m,
+                    ui,
+                    |ui| {
+                        if typing {
+                            let field = faraday_atoms::field::FieldModel {
+                                label: None,
+                                text: Shown::plain(""),
+                                focused: true,
+                                error: None,
+                                offered: faraday_atoms::Offered::Yes(P(5)),
+                                edit: None,
+                                keys: faraday_atoms::KeyFn::new(|_| P(6)),
+                            };
+                            faraday_atoms::field::draw(&field, ui, (0.0, 0.0, 200.0));
+                        }
+                    },
+                    &[] as &[(Anchor, ())],
+                    |_, _| {},
+                    None,
+                    None,
+                );
+            });
+            let has = |p: P| out.hits.iter().any(|h| h.press == p);
+            (has(P(8)), has(P(9)))
+        };
+        assert_eq!(
+            drawn(false, false),
+            (false, false),
+            "nothing types: no button"
+        );
+        assert_eq!(
+            drawn(false, true),
+            (true, false),
+            "a field types: the button, no keyboard"
+        );
+        assert_eq!(
+            drawn(true, false),
+            (true, false),
+            "lit: the button, no field to type in"
+        );
+        assert_eq!(
+            drawn(true, true),
+            (true, true),
+            "lit: the keyboard under the field"
+        );
     }
 
     /// Invariant: A strip of stick pills across the top pushes the page down by its height, and a pill with a press takes it.

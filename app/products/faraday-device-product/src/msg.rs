@@ -50,7 +50,8 @@ impl Msg {
             | AppPress::Back
             | AppPress::Forward
             | AppPress::Shift
-            | AppPress::Symbols => Msg::Press(press),
+            | AppPress::Symbols
+            | AppPress::Keyboard => Msg::Press(press),
         }
     }
 }
@@ -77,6 +78,9 @@ pub enum AppPress {
     Shift,
     /// The on-screen keyboard's symbol layer.
     Symbols,
+    /// The wide window's keyboard button, on the top app bar or as the ⋮'s row: the keyboard
+    /// comes up, or is put away.
+    Keyboard,
 }
 
 /// One variant per top state's press (`Root::Press`, 06 §4.2).

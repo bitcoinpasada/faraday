@@ -14,6 +14,9 @@ pub struct DeviceApp {
     osk_shift: bool,
     #[lock(session)]
     osk_symbols: bool,
+    /// The wide window's on-screen keyboard is up, from its button (`docs/DESIGN.md` §4.3).
+    #[lock(session)]
+    osk_up: bool,
     /// The key whose row stands open on a page, its details in the page's second pane
     /// (`docs/SESSION-PANE.md` §2).
     #[lock(session)]
@@ -51,6 +54,7 @@ impl DeviceApp {
             frame: Frame::new(Page::Device(faraday_device::Page::Home)),
             osk_shift: false,
             osk_symbols: false,
+            osk_up: false,
             open_row: OpenRow::default(),
         }
     }
@@ -79,6 +83,16 @@ impl DeviceApp {
 
     pub(crate) fn toggle_symbols(&mut self) {
         self.osk_symbols = !self.osk_symbols;
+    }
+
+    /// Whether the wide window's keyboard is up, from its button.
+    #[must_use]
+    pub fn osk_up(&self) -> bool {
+        self.osk_up
+    }
+
+    pub(crate) fn toggle_osk(&mut self) {
+        self.osk_up = !self.osk_up;
     }
 
     /// The key whose row stands open on the page shown, if one does.

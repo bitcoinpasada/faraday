@@ -272,7 +272,11 @@ fn the_small_panels_settings_lists_its_cards_and_back_closes_the_open_one() {
     assert!(has(&run, &ask), "the Mode card is open");
     assert!(!has(&run, &open(Part::Appearance)), "the card stands alone");
     let bar = |run: &Run| (shows(run, "Settings"), shows(run, "Back to Settings"));
-    assert_eq!(bar(&run), (false, true), "the bar names the card, Back to Settings");
+    assert_eq!(
+        bar(&run),
+        (false, true),
+        "the bar names the card, Back to Settings"
+    );
     run.input(Input::Back);
     assert_eq!(run.page(), settings_page());
     assert!(
@@ -5396,4 +5400,41 @@ fn a_flow_begun_from_a_search_ends_on_the_page_it_was_begun_from() {
             "nothing of the flow is behind Home: {w}"
         );
     }
+}
+
+/// Invariant: On a wide window the on-screen keyboard is up only from its button: a focused typed field puts the button on the top app bar, a press on it brings the keyboard up under the field, and a second puts it away; the one-column window raises the keyboard by itself and draws no button.
+/// Regression: The wide window's button left unbuilt, so a person with no keyboard plugged in cannot type there, or the wide keyboard rising by itself over the page.
+/// Owner: app
+#[test]
+fn the_wide_windows_keyboard_comes_up_only_from_its_button() {
+    use faraday_seed_checks::Field;
+    let button = Press::App(AppPress::Keyboard);
+    let mut run = Run::start_at(1280, 800, 96);
+    to_seed_type(&mut run);
+    assert!(
+        has(&run, &button),
+        "a field types: the button is on the bar"
+    );
+    assert!(
+        !run.draws_where(seed_osk(Field::Words)),
+        "the keyboard is not up by itself"
+    );
+    run.touch(&button);
+    run.rest();
+    assert!(
+        run.draws_where(seed_osk(Field::Words)),
+        "the button brings the keyboard up"
+    );
+    keys_of(&mut run, "ab");
+    run.touch(&button);
+    run.rest();
+    assert!(
+        !run.draws_where(seed_osk(Field::Words)) && has(&run, &button),
+        "a second press puts it away"
+    );
+    let run = at_seed_type();
+    assert!(
+        run.draws_where(seed_osk(Field::Words)) && !has(&run, &button),
+        "the one-column window raises the keyboard by itself, with no button"
+    );
 }

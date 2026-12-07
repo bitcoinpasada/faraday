@@ -2,7 +2,7 @@ use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::menu::MenuLine;
 use faraday_organisms::nav::{BackLink, WaysModel};
 use faraday_organisms::nav::{
-    Badge, Dest, More, NavModel, RailModel, Raise, SidebarModel, TopBarModel,
+    Badge, BarTool, Dest, More, NavModel, RailModel, Raise, SidebarModel, TopBarModel,
 };
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Shown, Style};
 use faraday_port::values::Anchor;
@@ -323,6 +323,24 @@ fn osk_press(press: faraday_organisms::keyboard::OskPress) -> Press {
     })
 }
 
+/// The wide window's keyboard button: the template puts it among the bar's tools where typing
+/// goes, lit while the keyboard is up; as the ⋮'s row it says what a press does now.
+fn osk_button(app: &DeviceApp, s: &'static faraday_strings::Strings) -> BarTool<'static, Press> {
+    let up = app.osk_up();
+    BarTool {
+        icon: Icon::Keyboard.into(),
+        tip: Shown::plain(s.tip_keyboard),
+        row: Shown::plain(if up {
+            s.bar_menu_hide_keyboard
+        } else {
+            s.bar_menu_show_keyboard
+        }),
+        press: Press::App(AppPress::Keyboard),
+        lit: up,
+        goes: 0,
+    }
+}
+
 pub(crate) fn frame_model<'s>(
     app: &'s DeviceApp,
     find: Option<&FindModel<'s, SearchPress>>,
@@ -475,11 +493,10 @@ pub(crate) fn frame_model<'s>(
         busy,
         search,
         side,
-        keyboard: Some(Keyboard::for_fields(
-            Shown::plain(s.app_done),
-            osk_keys(app),
-            osk_press,
-        )),
+        keyboard: Some(Keyboard {
+            button: Some(osk_button(app, s)),
+            ..Keyboard::for_fields(Shown::plain(s.app_done), osk_keys(app), osk_press)
+        }),
         pills: None,
         tip: None,
         // The keyboards held back, named until a key is typed on a keyboard or the × is pressed.

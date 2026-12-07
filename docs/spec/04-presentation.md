@@ -1110,7 +1110,7 @@ which would put a measure into the frame's state for no decision.
 
 Built (`nav.rs`, `menu.rs`, `screen.rs`): `TopBarModel::tools` and `more`, the ⋮ drawn by the bar, the count of tools that went in kept in the motion store under `nav::BAR_TOOLS` and read by the screen template, the menu organism's `draw_sheet`, and the open menu drawn as the lowest sheet (`screen::MENU`) with Close at its foot. `More` also carries `close_label`, what Close reads.
 
-**Open:** the popup's place is still in pixels (`MenuModel::anchor`) and not an `Anchor` looked up in the frame's anchors; the bar's tools other than the power button (the ?, the keyboard button, the eye, Your choices) are not in any product's model, because the features that draw them are not built.
+**Open:** the popup's place is still in pixels (`MenuModel::anchor`) and not an `Anchor` looked up in the frame's anchors; the bar's tools other than the power button and the keyboard button (the ?, the eye, Your choices) are not in any product's model, because the features that draw them are not built. The keyboard button is the device frame's: the screen template puts it among the bar's tools on the wide layout where a typed field is focused or while the keyboard is up (`Keyboard::button`), and the keyboard is up there only from it.
 
 ### 12.6 Behaviours many screens share, and their one owner
 
