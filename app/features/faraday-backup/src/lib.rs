@@ -7,6 +7,8 @@
 
 pub mod board;
 #[cfg(test)]
+mod board_layout_tests;
+#[cfg(test)]
 mod board_tests;
 mod checklist;
 mod codex32;

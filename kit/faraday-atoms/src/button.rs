@@ -37,6 +37,16 @@ pub fn draw<A: Pressed>(
     } else {
         Look::from(m.style)
     };
+    draw_as(m, ui, (x, y, w, h), look)
+}
+
+/// As [`draw`], drawn as `look` whatever the model's style and choice.
+pub fn draw_as<A: Pressed>(
+    m: &ButtonModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w, h): (f32, f32, Option<f32>, f32),
+    look: Look,
+) -> f32 {
     ui.showing(&m.label, |ui| {
         ui.offered(&m.offered, |ui, press, off| {
             ui.button_offered(

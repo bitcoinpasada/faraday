@@ -752,9 +752,12 @@ changed = []
 
 [[module]]
 main = "faraday/tools/core-check.py"
-fate = "copy"
-next = ["tools/core-check.py"]
-changed = []
+fate = "rewrite"
+next = ["tools/crosscheck/area_regtest.py"]
+contract = "10 §9.2"
+changed = [
+    "becomes the cross-check area `regtest` (10 §9.2): each of its steps judged through the domain function the feature calls, served by the cross-check server, with Core on regtest offline (`core_node.py`); no step drives the application, since the `interop` example it ran is dropped (TS20)",
+]
 
 [[module]]
 main = "faraday/tools/disk-test.py"
@@ -1314,18 +1317,27 @@ main = "docs/WORKERS.md"
 fate = "rewrite"
 next = ["docs/WORKERS.md"]
 contract = "08 §4.4"
+changed = [
+    "written for `next`: the runtime's two lanes and its `Job` API (05 §5) in place of `main`'s pool, the busy line and the refusals read from `View::running`, a stop by kind (A27) and at a lock (R16); the list of jobs names next's job kinds, and `main`'s timings stay at its frozen commit",
+]
 
 [[module]]
 main = "docs/AT-LOCK.md"
 fate = "rewrite"
 next = ["docs/AT-LOCK.md"]
 contract = "08 §4.4"
+changed = [
+    "written for `next`: the kernel's `AtLock` trait and its derive with five marks (A11), the hand-written list in `lint-layers`, and the lock order of 05 §7.2 in place of `main`'s one model",
+]
 
 [[module]]
 main = "docs/SECRET-LEAKS.md"
 fate = "rewrite"
 next = ["docs/SECRET-LEAKS.md"]
 contract = "08 §4.4"
+changed = [
+    "written for `next`: the leak crate under `tools/faraday-leaks`, a scan of live memory only with `drop_checked` for a type's own wipe (F336), the screens check in `faraday-snapshot`, and `lint-leak-reveals` with its list of gaps; section numbers kept, since other documents cite them",
+]
 
 [[module]]
 main = "docs/SPEED.md"
@@ -2121,7 +2133,7 @@ feature = ["codex-backup"]
 [[module]]
 main = "faraday/faraday-core/src/copy_check.rs"
 fate = "port"
-next = ["app/features/faraday-seed-checks/src/state.rs", "app/features/faraday-seed-checks/src/update.rs"]
+next = ["app/features/faraday-seed-checks/src/copy_check.rs", "app/features/faraday-seed-checks/src/update.rs"]
 feature = ["seed-checks", "secrets"]
 
 [[module]]
@@ -2605,7 +2617,7 @@ feature = ["tools"]
 [[module]]
 main = "faraday/faraday-core/src/multisig_check/mod.rs"
 fate = "port"
-next = ["app/features/faraday-seed-checks/src/state.rs", "app/features/faraday-seed-checks/src/update.rs"]
+next = ["app/features/faraday-seed-checks/src/multisig_check/mod.rs", "app/features/faraday-seed-checks/src/multisig_check/judge.rs", "app/features/faraday-seed-checks/src/update.rs"]
 feature = ["tools"]
 
 [[module]]
@@ -4106,7 +4118,7 @@ feature = ["secure-boot"]
 [[module]]
 main = "faraday/faraday-core/src/seed_check"
 fate = "port"
-next = ["app/features/faraday-seed-checks/src/state.rs", "app/features/faraday-seed-checks/src/update.rs", "app/features/faraday-seed-checks/src/present.rs", "app/features/faraday-seed-checks/src/model.rs"]
+next = ["app/features/faraday-seed-checks/src/lib.rs", "app/features/faraday-seed-checks/src/flow.rs", "app/features/faraday-seed-checks/src/account.rs", "app/features/faraday-seed-checks/src/path.rs", "app/features/faraday-seed-checks/src/made.rs", "app/features/faraday-seed-checks/src/update.rs", "app/features/faraday-seed-checks/src/present.rs", "app/features/faraday-seed-checks/src/model.rs"]
 feature = ["seed-checks"]
 
 [[module]]

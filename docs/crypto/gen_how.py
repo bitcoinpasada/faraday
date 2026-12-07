@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""The Learn blocks: faraday/faraday-guide/src/how.rs (docs/CRYPTO-LEARN.md §3.1).
+"""The Learn blocks: core/faraday-guide/src/how.rs (docs/CRYPTO-LEARN.md §3.1).
 
     gen_how.py --check-screens    the screens check (§9.2): fail when a screen's code
                                   calls an action's root and the screen is missing from
-                                  the action's `screens`
+                                  the action's `screens`. A screen is a crate of the
+                                  application whose role is `feature` or `composite`,
+                                  named by its package; its code is its own `src/` and
+                                  that of each `part` crate it depends on
     gen_how.py --self-test
 
 `gen.py write` and `gen.py check` call `how_text(root, data)`; everything above the
@@ -31,7 +34,10 @@ What a block reads, and from where:
                                 specification's label and what ends it, then what the
                                 cross-check compares Faraday with: others' code,
                                 Faraday's second version or both (F179)
-    Source                      `code`, split at the first `::` into file and function
+    Source                      `code`, split at the first `::` into file and function; a
+                                function still on `main` (`on_main.functions`, 10 §8) has
+                                the file written "on main: <file>", and so has the crate of
+                                an action whose every function is still there
     Secret handling, own calls  the manifest
 
 Kinds: `Warn` for what is not checked ("no fuzz target: ...", "not stated by the
@@ -42,10 +48,13 @@ character (paths, functions, versions, names of tests and checks), else `Plain`.
 import pathlib
 import re
 import sys
+import tempfile
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-HOW = "faraday/faraday-guide/src/how.rs"
+HOW = "core/faraday-guide/src/how.rs"
+# A path still on `main` (10 §8): the app shows text as it is, so the word has no backticks here.
+ON_MAIN = "on main: "
 LOCK = "Cargo.lock"
 STAMP = "tools/crosscheck/stamp"
 MARKER = "// ---- lookups (the same in every generation) ----"
@@ -241,7 +250,11 @@ def implementation_lines(data, a, versions):
         tail = f", through {through}" if through else ""
         out.append(("plain", bare_text(f"Library: {lib} "
                                        f"{' and '.join(sorted(set(have)))}, by {author}{tail}")))
-    out.append(("plain", f"Faraday's code: {impl['crate']}: {sentence(impl['adds'])}"))
+    om = a.get("on_main") if isinstance(a.get("on_main"), dict) else {}
+    crate = impl["crate"]
+    if not as_list(a.get("functions")) and as_list(om.get("functions")):
+        crate = ON_MAIN + crate
+    out.append(("plain", f"Faraday's code: {crate}: {sentence(impl['adds'])}"))
     return out
 
 
@@ -340,8 +353,12 @@ def independence_lines(a):
 
 def code_entries(a):
     out = []
+    om = a.get("on_main") if isinstance(a.get("on_main"), dict) else {}
+    main_fns = set(as_list(om.get("functions")))
     for f in as_list(a.get("code")):
         file, _, fn = f.partition("::")
+        if f in main_fns:
+            file = ON_MAIN + file
         out.append(f"c({rs(file)}, {rs(fn)})")
     return "&[" + ", ".join(out) + "]"
 
@@ -444,29 +461,43 @@ def how_text(root, data, constructions=""):
 
 # ------------------------------------------------------------- the screens check
 
-def code_map(root):
-    """({Screen variant: file}, {file: [variants]}) from lib.rs's code map table."""
-    text = (pathlib.Path(root) / "faraday/faraday-core/src/lib.rs").read_text()
-    rows = re.findall(r"^//! \| `(\w+)` \| `([^`]+)` \|$", text, re.M)
-    by_file = {}
-    for screen, file in rows:
-        by_file.setdefault(file, []).append(screen)
-    return dict(rows), by_file
+# The roles of the application's crates (09 §2.2): a screen is a page or a flow that declares
+# itself (04 K22), a crate of role `feature` (an owner too) or `composite`; a `part` crate is code
+# a screen holds.
+SCREEN_ROLES = {"feature", "composite"}
+PART_ROLES = {"part"}
 
 
-def module_screens(by_file, rel):
-    """The screens a file of faraday-core serves: the file itself or its folder's screen.rs,
-    or, for another file of an area's folder, the screens of that area."""
-    parts = rel.split("/")
-    keys = [rel]
-    for i in range(len(parts) - 1, 0, -1):
-        folder = "/".join(parts[:i])
-        keys += [f"{folder}/screen.rs", f"{folder}/mod.rs", f"{folder}.rs"]
-    out = []
-    for k in keys:
-        if k in by_file:
-            out = by_file[k]
-            break
+def app_crates(root):
+    """{package name: (folder, role, [names of the crates it depends on])} of `app/`."""
+    out = {}
+    for toml in sorted((pathlib.Path(root) / "app").glob("*/*/Cargo.toml")):
+        try:
+            d = tomllib.loads(toml.read_text())
+        except (OSError, tomllib.TOMLDecodeError):
+            continue
+        pkg = d.get("package", {})
+        role = pkg.get("metadata", {}).get("faraday", {}).get("role")
+        out[pkg.get("name")] = (toml.parent, role, sorted(d.get("dependencies", {})))
+    return out
+
+
+def screen_code(root):
+    """{screen crate: [its source folders]}: its own `src/`, then the `src/` of each part crate
+    it depends on, directly or through another part."""
+    crates = app_crates(root)
+    out = {}
+    for name, (folder, role, deps) in crates.items():
+        if role not in SCREEN_ROLES:
+            continue
+        seen, stack = [], list(deps)
+        while stack:
+            d = stack.pop()
+            if d in seen or d not in crates or crates[d][1] not in PART_ROLES:
+                continue
+            seen.append(d)
+            stack.extend(crates[d][2])
+        out[name] = [folder / "src"] + [crates[d][0] / "src" for d in sorted(seen)]
     return out
 
 
@@ -501,27 +532,38 @@ def names_type(text, crate, typ):
 
 
 def screens_check(root, data, detail=False):
-    """[(action id, screen, file)] for each screen whose code, a file of faraday-core, calls
-    an action's root and is missing from the action's `screens`.
+    """[(action id, screen, file)] for each screen whose code calls an action's root and is
+    missing from the action's `screens` (or `screens_not`).
 
     A call is a path call that ends in the root's last two segments, or a method call by
     the method's name for a root that is a method (`Type::name`) where the file names the
-    type. The files read are those of faraday-core's `src/` (tests excluded)."""
+    type. A screen's code is its crate's `src/` and its part crates' (`screen_code`), tests
+    excluded: a `tests.rs` file or a `tests/` folder."""
     root = pathlib.Path(root)
-    _, by_file = code_map(root)
-    base = root / "faraday/faraday-core/src"
-    if not base.is_dir() or not (base / "lib.rs").is_file():
-        return []
-    files = {}
-    for p in sorted(base.rglob("*.rs")):
-        rel = str(p.relative_to(base))
-        text = re.sub(r"//[^\n]*", "", p.read_text())
-        files[rel] = text
+    texts = {}
+    by_screen = {}
+    for screen, folders in screen_code(root).items():
+        rels = []
+        for base in folders:
+            for p in sorted(base.rglob("*.rs")):
+                rel = p.relative_to(root).as_posix()
+                if p.name == "tests.rs" or "tests" in p.relative_to(base).parts[:-1]:
+                    continue
+                if rel not in texts:
+                    texts[rel] = re.sub(r"//[^\n]*", "", p.read_text())
+                rels.append(rel)
+        by_screen[screen] = rels
+    screens_of = {}
+    for screen, rels in by_screen.items():
+        for rel in rels:
+            screens_of.setdefault(rel, []).append(screen)
     found = set()
     for a in data["action"]:
         crates = [f.partition("::")[0].split("/")[1].replace("-", "_") if f.count("/") else ""
                   for f in as_list(a.get("functions"))]
-        have = set(as_list(a.get("screens"))) | {n["screen"] for n in as_list(a.get("screens_not"))}
+        om = a.get("on_main") if isinstance(a.get("on_main"), dict) else {}
+        have = (set(as_list(a.get("screens"))) | set(as_list(om.get("screens")))
+                | {n["screen"] for n in as_list(a.get("screens_not"))})
         for (tail, simple, module), crate in zip(root_names(a), crates):
             segs = tail.split("::")
             if len(segs) >= 2:
@@ -531,7 +573,7 @@ def screens_check(root, data, detail=False):
             else:
                 path_re = re.compile(rf"\b{re.escape(module)}::{re.escape(simple)}\b")
                 meth_re = None
-            for rel, text in files.items():
+            for rel, text in texts.items():
                 if simple not in text:
                     continue
                 m_ = path_re.search(text)
@@ -542,7 +584,7 @@ def screens_check(root, data, detail=False):
                     continue
                 at = text.count("\n", 0, m_.start()) + 1
                 snippet = text.split("\n")[at - 1].strip()[:100]
-                for screen in module_screens(by_file, rel):
+                for screen in screens_of.get(rel, ()):
                     if screen not in have:
                         found.add((a["id"], screen, f"{rel}:{at}: {snippet}" if detail else rel))
     return sorted(found)
@@ -615,12 +657,45 @@ def self_test():
     expect('CrossCheck::Not("not cross-checked: No second one")' in out, "no area says why")
     expect('w("no decision")' in out and 'w("not stated by the library.")' in out, "no decision warns")
     expect('c("core/f/src/a.rs", "T::go")' in out, "code splits at the first ::")
+    old = dict(a, code=["core/f/src/a.rs::T::go", "faraday/f/src/b.rs::run"],
+               on_main={"functions": ["faraday/f/src/b.rs::run"]})
+    expect('c("on main: faraday/f/src/b.rs", "run")' in code_entries(old)
+           and 'c("core/f/src/a.rs", "T::go")' in code_entries(old),
+           "a function still on main is written so, the others as they are")
+    gone = dict(a, functions=[], on_main={"functions": ["faraday/f/src/b.rs::run"]})
+    expect(implementation_lines(data, gone, {"k": ["1.2.3"]})[-1][1].startswith(
+        "Faraday's code: on main: core/f: "), "a crate all of whose code is on main says so")
     expect(prose("its files `x` are") == "Its files x are.", "prose capitalises a word, not a path")
     expect(prose("faraday_bip::bip39") == "faraday_bip::bip39.", "and leaves an identifier alone")
     clash = "use faraday_shell_api::Key;\nlet k = FileKind::Key;\n"
     expect(not names_type(clash, "faraday_pgp", "Key"), "another crate's Key is not faraday_pgp's")
     expect(names_type("use faraday_pgp::{Key, Other};", "faraday_pgp", "Key"), "a use line names the type")
     expect(names_type("let k = faraday_pgp::Key::new();", "faraday_pgp", "Key"), "a path names the type")
+    with tempfile.TemporaryDirectory() as d:
+        root = pathlib.Path(d)
+
+        def crate(folder, name, role, deps=(), src=""):
+            (root / folder / "src").mkdir(parents=True)
+            dep = "".join(f'{x} = {{ path = "../{x}" }}\n' for x in deps)
+            (root / folder / "Cargo.toml").write_text(
+                f'[package]\nname = "{name}"\n\n[dependencies]\n{dep}\n'
+                f'[package.metadata.faraday]\nrole = "{role}"\n')
+            (root / folder / "src/lib.rs").write_text(src)
+
+        crate("app/parts/p", "p", "part", src="fn x() { faraday_bip::Mnemonic::from_entropy(c); }\n")
+        crate("app/features/f", "f", "feature", deps=["p"])
+        crate("app/features/g", "g", "feature", src="fn y() {}\n")
+        crate("app/kernel/k", "k", "kernel", src="fn z() { faraday_bip::Mnemonic::from_entropy(c); }\n")
+        crate("app/composites/c", "c", "composite", deps=["f", "k"])
+        (root / "app/features/f/src/tests.rs").write_text("fn t() { Mnemonic::from_entropy(c); }\n")
+        words = {"action": [{"id": "w", "screens": ["g"], "functions": [
+            "core/faraday-bip/src/words.rs::Mnemonic::from_entropy"]}]}
+        found = {(a, s_) for a, s_, _ in screens_check(root, words)}
+        expect(found == {("w", "f")},
+               f"a part's call counts for each screen that holds it, not a composite or the kernel: {found}")
+        words["action"][0]["on_main"] = {"screens": ["Check"]}
+        words["action"][0]["screens_not"] = [{"screen": "f", "reason": "r"}]
+        expect(not screens_check(root, words), "a screen in `screens_not` is not asked for")
     if failures:
         print(f"{len(failures)} failed")
         return 1

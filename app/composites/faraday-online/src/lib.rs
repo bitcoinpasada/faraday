@@ -16,6 +16,7 @@ use faraday_kernel::{CarryName, JobKind, Public, settings, vaults};
 use faraday_port::values::Anchor;
 
 pub use faraday_device::frame::FrameSheetModel;
+pub use faraday_organisms_online::strip::above as above_strip;
 pub use model::{Body, Over};
 pub use msg::{Msg, Out, Press};
 pub use present::{body, frame_model, over, shown};
