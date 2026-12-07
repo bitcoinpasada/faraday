@@ -400,4 +400,6 @@ pub enum ViewOrder {
     Reveal(faraday_port::values::Anchor),
     /// The region named starts at its top.
     Top(faraday_port::values::Anchor),
+    /// The focus ring moves to the anchor's field or control (04 §12.6.7).
+    Focus(faraday_port::values::Anchor),
 }

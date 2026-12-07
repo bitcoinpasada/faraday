@@ -1,5 +1,5 @@
 use faraday_bip::keys::Network;
-use faraday_kernel::feature::ScanText;
+use faraday_kernel::feature::{ScanText, UnlockAnswer, UnlockName, UnlockText};
 use faraday_kernel::settings::TextSize;
 use faraday_kernel::{
     Carried, Facts, FrameSheet, Gate, Mode, Modes, Public, ScanFor, Show, Ticket, View,
@@ -266,6 +266,28 @@ impl Root for Demo {
         Some(Addr::Vaults(faraday_vaults::Msg::Scanned(ticket, text)))
     }
 
+    /// The Files area's import asks the vault owner to unlock a vault it brought in: the owner
+    /// takes it with the ticket, the file and the passphrase.
+    fn unlock_asked(
+        &self,
+        ticket: Ticket,
+        file: faraday_kernel::FileId,
+        name: UnlockName,
+        passphrase: UnlockText,
+    ) -> Option<Addr<Self>> {
+        Some(Addr::Vaults(faraday_vaults::Msg::UnlockAsked(
+            ticket, file, name, passphrase,
+        )))
+    }
+
+    /// How the vault owner's unlock ended: the Files area, inside the online app's device
+    /// composite, takes it with the ticket.
+    fn unlock_answered(&self, ticket: Ticket, answer: UnlockAnswer) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::UnlockAnswered(
+            ticket, answer,
+        ))))
+    }
+
     /// Set the time is the settings owner's page: the frame shows Settings, which the owner then
     /// puts on Set the time.
     fn set_time_asked(&self) -> Vec<Addr<Self>> {
@@ -371,5 +393,40 @@ mod tests {
                 faraday_settings::Press::ModeCancel
             )))
         ));
+    }
+
+    /// Invariant: Faraday Demo's import unlock ask goes to the vault owner with its ticket, file, name and passphrase, and the owner's answer goes to the device composite's Files area inside the online app with the ticket.
+    /// Regression: The hooks stay at their default, so the import's passphrase is dropped and the import waits on "Unlocking" for ever.
+    /// Owner: app
+    #[test]
+    fn the_import_unlock_ask_and_its_answer_keep_their_ticket() {
+        let root = Demo {
+            options: DemoOptions {
+                text: None,
+                transfer: false,
+            },
+        };
+        let ticket = faraday_kernel::Waiting::default().begin();
+        let file = faraday_kernel::FileId::minted(3);
+        let Some(Addr::Vaults(faraday_vaults::Msg::UnlockAsked(t, f, name, pass))) = root
+            .unlock_asked(
+                ticket,
+                file,
+                UnlockName::of("a.kdbx"),
+                UnlockText::of("abc"),
+            )
+        else {
+            panic!("the ask goes to the vault owner")
+        };
+        assert_eq!((t, f), (ticket, file));
+        assert_eq!((name.as_str(), pass.as_str()), ("a.kdbx", "abc"));
+        let Some(Addr::App(faraday_online::Msg::Device(faraday_device::Msg::UnlockAnswered(
+            t,
+            UnlockAnswer::Wrong,
+        )))) = root.unlock_answered(ticket, UnlockAnswer::Wrong)
+        else {
+            panic!("the answer goes to the device composite's Files area")
+        };
+        assert_eq!(t, ticket);
     }
 }
