@@ -70,10 +70,7 @@ type CompactRows<'s> = (
 /// (its need as its line), Backups while a key waits for its backup, then the keys no wallet
 /// uses, each with Make a wallet, and All keys with the count at its end while any key is held.
 /// The lead is not here: it is Home's.
-fn compact_rows<'s>(
-    state: &'s State,
-    show: &Show<'s>,
-) -> CompactRows<'s> {
+fn compact_rows<'s>(state: &'s State, show: &Show<'s>) -> CompactRows<'s> {
     use faraday_kernel::session::{Read, WaitingItem};
     let s = show.strings();
     let plain = |icon: Icon, head: Shown<'s>, sub: Shown<'s>, press: Press| SessionRow {
