@@ -34,7 +34,7 @@ changed = []
 main = ".config/nextest.toml"
 fate = "copy"
 next = [".config/nextest.toml"]
-changed = []
+changed = ["the wall-clock group's stick tests are in `faraday-stick-adapter`, where the stick shell's files went; its three `faraday-core` tests are left out, since no crate on next holds them yet, and join the group with the code they test"]
 
 [[module]]
 main = ".github"
