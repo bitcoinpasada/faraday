@@ -2,7 +2,7 @@ use faraday_kernel::session::{AddRefusal, AddWallet, FileKind, TakeFile, WalletS
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, JobKind, Notice, Onward,
-    Public, ScanFor, StepFlow, Steps, Ticket, View, Width,
+    Public, ScanFor, StepFlow, Steps, Ticket, View,
 };
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_port::bytes::Bytes;
@@ -94,10 +94,6 @@ impl StepFlow for Calculators {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, _s: Card) -> Width {
-        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Calculators, FlowFx<Calculators>) {

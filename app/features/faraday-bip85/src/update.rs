@@ -6,7 +6,7 @@ use faraday_kernel::session::AddChild;
 use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Gate, Notice, Onward, Public,
-    StepFlow, Steps, View, Width,
+    StepFlow, Steps, View,
 };
 use faraday_keys::Reveal;
 use faraday_keys::bip85::App as KeysApp;
@@ -421,10 +421,6 @@ impl StepFlow for Bip85 {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, _s: Step) -> Width {
-        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Bip85, FlowFx<Bip85>) {

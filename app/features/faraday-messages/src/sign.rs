@@ -10,7 +10,7 @@
 use faraday_kernel::session::{MessageAt, MessageRefusal, SignMessage, WaitingItem, WalletView};
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Onward,
-    Public, ScanFor, StepFlow, Steps, View, WalletId, Width,
+    Public, ScanFor, StepFlow, Steps, View, WalletId,
 };
 use faraday_port::Text;
 use faraday_psbt::message::{Error, Format as Standard, Signed, verify};
@@ -622,10 +622,6 @@ impl StepFlow for SignFlow {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, _s: SignStep) -> Width {
-        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (SignFlow, FlowFx<SignFlow>) {

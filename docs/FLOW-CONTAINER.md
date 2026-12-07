@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; what a flow gives the pane (the pick, the take-away); Your choices' button labelled by its name on the wider one-column windows and the sheet's fade; the full-width and wide steps; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
+**Open:** the pair as one raised card with its divider, and the pane at the right and beside Guide's pane; what a flow gives the pane (the pick, the take-away); Your choices' button labelled by its name on the wider one-column windows and the sheet's fade; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -59,7 +59,7 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   where it keeps and clears them; the runner adds no clearing. A row after the current one opens
   only if the flow's `open` says it can be reached, and one it refuses is remembered (`shut`) and
   drawn not live until the step changes (A29).
-- **Which steps are wide or full width** (`StepFlow::width`, `Width::{Column, Wide, Full}`; §5, §6).
+- **Which steps are wide or full width** (`StepFlow::REACH`, `Reach::{Column, Wide(fn(Step) -> Width)}` and the open step's `Width::{Column, Wide, Full}`; §5, §6). A flow that names no wide step takes the default `Column`.
 - **Where Back stops** (`StepFlow::back_stop`): the step after a point that made something the flow
   cannot take back, and whether the current step is running (`StepFlow::running`, F104,
   Back and Forward within a flow).
@@ -109,7 +109,7 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
 
 - **The card's place.** The card's head stands `PAGE_TOP_BAR` under the top app bar, after the
   flow's chip and note where it has them, in the reading column (`COLUMN_MAX`, in the pair the
-  pane container places, `panes::pair`; or from the navigation's edge plus its margin in a flow
+  pane container places, `panes::pair`; or from the navigation's edge plus its margin, `panes::at_edge`, in a flow
   whose steps hold wide content, §6). The place is the same for every step of a flow, so nothing
   moves when a step changes. The head is no press, except the note and the chip; a press on the
   current step's card does nothing.
@@ -207,8 +207,9 @@ the card's padding, is the only line between the two, and runs to where the tall
 (`panes::divider`): a pair ends level, tops and bottoms in line, in the Centred look the pane
 never stretched to the window's foot; in Full height and Fill the window the pair runs to
 `MARGIN_WIDE` above the window's foot, and in Fill the window the card takes the room right of the
-pane (F341, `docs/HUB-LAYOUT.md` §3). Where the pair does not fit, and for the wide content that stands at the
-navigation's edge, the pane stands at the right as Make a new vault's does (`panes::pane_at_right`,
+pane (F341, `docs/HUB-LAYOUT.md` §3). Where the pair does not fit, the pane stands at the right as Make a new vault's does
+(`panes::pane_at_right`, and for the wide content that stands at the navigation's edge,
+`panes::at_edge`, which gives the card the work width between;
 `panes::side_panel_w`: 31% of the page area, 240 to 320 dp), with the same divider at the middle of
 the gap before it. Guide's pane is its own card and draws none; a full-width step and every
 one-column layout draw neither. The heading **Your choices** is in Label L, then one row per step:
@@ -294,7 +295,8 @@ scrolls within itself. On `next` the small panel (`flow::compact`) has the butto
 tooltip "Your choices" among the bar's tools before the others (`FlowWay::choices`), and the sheet
 (`FlowMsg::ChoicesOpen` and `ChoicesClose`, the sheet organism, its rows the list items of the
 rows with the keys under them, and one string for its close); a press on a row opens the step and
-shuts the sheet, as do Back, Escape, Cancel and the close. *Not built on next:* the button
+shuts the sheet, as do Back, Escape, Cancel and the close. A full-width step on the wide layout
+has the same button and sheet (`flow::choices_sheet`) and no pane. *Not built on next:* the button
 labelled by its name on the wider one-column windows, which draw Your choices under the card or as
 the pair, by the room, and the sheet's fade in.
 
@@ -358,10 +360,12 @@ work width from the card's start to `SPACER` before the Your choices pane, which
 (§4), not to the window's edge; only §5's two steps run to the area's edge less `MARGIN_WIDE`. No
 rule of a step's rows runs the work width, since no card is stacked. A flow whose steps can hold
 wide content keeps its card at the navigation's edge plus its margin on every step, so the place
-does not move. *Not built on next:* the width is the step's alone (`StepFlow::width`), so the card's
-place changes with it (Make a new wallet's Keys and Check, Make a new key's Enter to Quiz, Spend
-from a backup's Check are `Wide`, their other steps `Column`); and a `Wide` step stands in the pair
-at `COLUMN_MAX` where the pair fits.
+does not move. The flow declares it once (`StepFlow::REACH`: `Reach::Wide` with each step's
+`Width`) and the template places the card (`panes::at_edge`) and gives a step its width: the work
+width, `COLUMN_MAX` at the card's start, or, for `Full`, from margin to margin with no pane and Your
+choices as the sheet. *Not built on next:* no flow but Back up (whose plan is `Full`) declares
+`Wide`; codex32's steps (Make a new key) and the backup flow's board remain to build; reading blocks
+keeping `COLUMN_MAX` inside a wide card are the content organism's.
 
 ## 7. The end of a flow
 

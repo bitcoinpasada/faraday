@@ -4,7 +4,7 @@ use faraday_crypto::work::Compute;
 use faraday_kernel::session::{AddRefusal, AddWallet, FileKind, TakeFile, WalletSource};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Job, JobKind, Notice, Onward,
-    Public, StepFlow, Steps, Ticket, View, Width,
+    Public, StepFlow, Steps, Ticket, View,
 };
 use faraday_pass_field as pass;
 use faraday_port::Text;
@@ -412,10 +412,6 @@ impl StepFlow for CoreImport {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, _s: Step) -> Width {
-        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (CoreImport, FlowFx<CoreImport>) {

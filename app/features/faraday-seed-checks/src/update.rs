@@ -3,7 +3,7 @@ use faraday_forms::Form;
 use faraday_kernel::session::{KeepCheck, NotKept};
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice,
-    Onward, Public, ScanFor, SelfTest, StepFlow, Steps, Ticket, View, Width,
+    Onward, Public, ScanFor, SelfTest, StepFlow, Steps, Ticket, View,
 };
 use faraday_keys::Keys;
 use faraday_pass_field as pass;
@@ -101,10 +101,6 @@ impl StepFlow for Flow {
     /// A Cancel ends the flow at once, as it always has.
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, _s: Step) -> Width {
-        Width::Column
     }
 
     fn start(_carried: &mut Carried, cx: &Ctx<'_>) -> (Flow, FlowFx<Flow>) {

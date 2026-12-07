@@ -6,7 +6,7 @@ use faraday_kernel::session::{
 };
 use faraday_kernel::{
     Back, CancelOffer, Carried, CodeOf, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId,
-    Notice, Onward, Public, StepFlow, Steps, View, Width,
+    Notice, Onward, Public, StepFlow, Steps, View,
 };
 use faraday_keys::{Refusal as KeysRefusal, Spec};
 use faraday_port::Text;
@@ -437,10 +437,6 @@ impl StepFlow for Vanity {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, _s: Step) -> Width {
-        Width::Column
     }
 
     fn start(_carried: &mut Carried, cx: &Ctx<'_>) -> (Vanity, Fx) {

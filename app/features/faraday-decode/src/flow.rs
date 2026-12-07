@@ -6,7 +6,7 @@ use faraday_kernel::session::TakeFile;
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, JobKind, Message,
-    Notice, Onward, Public, ScanFor, StepFlow, Steps, View, Width,
+    Notice, Onward, Public, ScanFor, StepFlow, Steps, View,
 };
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_port::bytes::Bytes;
@@ -226,10 +226,6 @@ impl StepFlow for DecodeFlow {
 
     fn cancel(&self) -> CancelOffer {
         CancelOffer::Now
-    }
-
-    fn width(&self, _s: DecodeStep) -> Width {
-        Width::Column
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (DecodeFlow, Fx) {

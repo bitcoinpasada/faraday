@@ -4,7 +4,7 @@ use faraday_kernel::session::{
 };
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Notice, Onward,
-    Public, StepFlow, Steps, View, Width,
+    Public, StepFlow, Steps, View,
 };
 use faraday_kernel::{Gate, ScanFor, Ticket};
 use faraday_keys::kef::WRITTEN_VERSIONS;
@@ -696,12 +696,6 @@ impl StepFlow for Krux {
             CancelOffer::Ask(TYPED)
         } else {
             CancelOffer::Now
-        }
-    }
-
-    fn width(&self, s: Step) -> Width {
-        match s {
-            Step::Read | Step::Contents | Step::Make | Step::Code => Width::Column,
         }
     }
 
