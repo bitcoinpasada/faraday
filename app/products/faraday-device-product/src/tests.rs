@@ -6087,3 +6087,211 @@ fn words_letter_press(p: &Press) -> Option<()> {
     )
     .then_some(())
 }
+
+/// Lightning node key's passphrase on the small panel, its eye open or shut, with `typed` typed
+/// in it by the hardware keys.
+fn at_lightning_passphrase(eye: bool, typed: &str) -> Run {
+    let mut run = Run::start();
+    run.watch_text();
+    tools_tile(&mut run, faraday_kernel::Tool::LightningNode);
+    run.bring_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pick(
+                faraday_lightning::NodeSource::CoreLightning
+            ))
+        )
+    }));
+    run.rest();
+    let mut presses = vec![faraday_pass_field::Press::Box(
+        faraday_pass_field::Which::First,
+    )];
+    if eye {
+        presses.insert(0, faraday_pass_field::Press::Eye);
+    }
+    for press in presses {
+        run.bring_where(lightning_press(move |p| {
+            matches!(
+                p,
+                faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pass(q))
+                    if *q == press
+            )
+        }));
+        run.rest();
+    }
+    keys_of(&mut run, typed);
+    run
+}
+
+/// Where the last frame drew `shown`, `of` parts of the way along its `parts` characters, in the
+/// middle of its line.
+fn along(run: &Run, shown: &str, of: i32, parts: i32) -> faraday_port::values::Point {
+    let (x, y, w, h) = faraday_app_test::ink_text_rect(run.runtime.seen().ink, shown)
+        .unwrap_or_else(|| panic!("the field draws {shown}: {:?}", run.texts()));
+    faraday_port::values::Point {
+        x: x + w * of / parts,
+        y: y + h / 2,
+    }
+}
+
+fn press_at(run: &mut Run, at: faraday_port::values::Point) {
+    run.fixtures.input(&[Scripted::Touch(at)]);
+    run.settle();
+}
+
+/// Invariant: A press on a passphrase puts its caret between the two characters nearest where it landed, its characters shown or behind their dots, and the next character typed goes in there.
+/// Regression: A press on the passphrase field only gave it the typing, so a character went in at the end, not where the person pressed (TEXT-CURSOR).
+/// Owner: app
+#[test]
+fn a_press_on_a_passphrase_puts_the_caret_where_it_landed_shown_or_masked() {
+    let mut run = at_lightning_passphrase(true, "pw12");
+    let at = along(&run, "pw12", 2, 4);
+    press_at(&mut run, at);
+    keys_of(&mut run, "x");
+    assert!(shows(&run, "pwx12"), "{:?}", run.texts());
+
+    let mut run = at_lightning_passphrase(false, "pw12");
+    let at = along(&run, "\u{2022}\u{2022}\u{2022}\u{2022}", 2, 4);
+    press_at(&mut run, at);
+    keys_of(&mut run, "x");
+    run.bring_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pass(
+                faraday_pass_field::Press::Eye
+            ))
+        )
+    }));
+    run.rest();
+    assert!(shows(&run, "pwx12"), "{:?}", run.texts());
+}
+
+/// Invariant: A drag across a passphrase's characters selects what it went over and a double press selects all of it; the next character typed replaces what is selected.
+/// Regression: A drag or a double press on the passphrase field selected nothing, so a character went in beside what the person meant to replace.
+/// Owner: app
+#[test]
+fn a_drag_or_a_double_press_on_a_passphrase_selects_and_a_character_replaces_it() {
+    use faraday_port::event::TouchPhase;
+    let mut run = at_lightning_passphrase(true, "pw12");
+    let (from, to) = (along(&run, "pw12", 1, 4), along(&run, "pw12", 3, 4));
+    run.input(Input::Touch {
+        at: from,
+        phase: TouchPhase::Down,
+    });
+    for step in 1..=6 {
+        run.input(Input::Touch {
+            at: faraday_port::values::Point {
+                x: from.x + (to.x - from.x) * step / 6,
+                y: from.y,
+            },
+            phase: TouchPhase::Move,
+        });
+    }
+    run.input(Input::Touch {
+        at: to,
+        phase: TouchPhase::Up,
+    });
+    run.rest();
+    keys_of(&mut run, "z");
+    assert!(shows(&run, "pz2"), "{:?}", run.texts());
+
+    let at = along(&run, "pz2", 1, 3);
+    press_at(&mut run, at);
+    press_at(&mut run, at);
+    keys_of(&mut run, "q7");
+    assert!(shows(&run, "q7"), "{:?}", run.texts());
+}
+
+/// Invariant: Left, Home and End move a passphrase's caret, and a character, Delete and Backspace change it there.
+/// Regression: The passphrase field only appended and took off its last character: Left, Home, End and Delete did nothing.
+/// Owner: app
+#[test]
+fn the_caret_keys_edit_a_passphrase_where_the_caret_is() {
+    use faraday_port::event::Key;
+    let mut run = at_lightning_passphrase(true, "pw12");
+    key(&mut run, Key::Left);
+    key(&mut run, Key::Left);
+    keys_of(&mut run, "x");
+    assert!(shows(&run, "pwx12"), "{:?}", run.texts());
+    key(&mut run, Key::Home);
+    key(&mut run, Key::Delete);
+    assert!(shows(&run, "wx12"), "{:?}", run.texts());
+    key(&mut run, Key::End);
+    key(&mut run, Key::Backspace);
+    assert!(shows(&run, "wx1"), "{:?}", run.texts());
+}
+
+/// Invariant: On Unlock, whose passphrase has no key route of its own, a press among its dots puts the caret there and the character typed goes in there, so the passphrase mended in the middle opens the vault.
+/// Regression: A press on a passphrase with no key route placed nothing, so a letter missed in the middle went in at the end and the vault stayed shut.
+/// Owner: app
+#[test]
+fn a_passphrase_mended_in_the_middle_on_unlock_opens_the_vault() {
+    let mut run = at_vaults();
+    run.watch_text();
+    open_the_vault(&mut run);
+    run.typed("test vaut");
+    run.rest();
+    let at = along(&run, &"\u{2022}".repeat(9), 8, 9);
+    press_at(&mut run, at);
+    run.typed("l");
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    let contents = faraday_vaults::ANCHORS[2];
+    assert_eq!(run.page(), (contents.scope, contents.n));
+}
+
+/// Invariant: On Unlock a character typed at a caret placed after a character of more than one byte goes in between the characters either side, and one taken off there takes that character whole, so the passphrase mended so opens the vault.
+/// Regression: A splice that counted the caret in bytes cut a character of more than one byte in two, so the passphrase was mangled (or the app stopped) and the vault stayed shut.
+/// Owner: app
+#[test]
+fn a_passphrase_mended_after_a_wide_character_on_unlock_opens_the_vault() {
+    let mut run = at_vaults();
+    run.watch_text();
+    open_the_vault(&mut run);
+    run.typed("\u{e9}test vaut");
+    run.rest();
+    let at = along(&run, &"\u{2022}".repeat(10), 9, 10);
+    press_at(&mut run, at);
+    run.typed("l");
+    run.rest();
+    let at = along(&run, &"\u{2022}".repeat(11), 1, 11);
+    press_at(&mut run, at);
+    key(&mut run, faraday_port::event::Key::Backspace);
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    let contents = faraday_vaults::ANCHORS[2];
+    assert_eq!(run.page(), (contents.scope, contents.n));
+}
+
+/// Invariant: On the Pi's panel a press on a passphrase places its caret and a key of the drawn keyboard types there.
+/// Regression: The drawn keyboard's key went in at the passphrase's end wherever the person had pressed.
+/// Owner: app
+#[test]
+fn a_drawn_key_types_at_the_caret_placed_in_a_passphrase_on_the_pi() {
+    let mut run = at_lightning_passphrase(true, "pw12");
+    let at = along(&run, "pw12", 2, 4);
+    press_at(&mut run, at);
+    run.rest();
+    run.touch_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::PassKey(t))
+                if t.by == faraday_port::event::KeyBy::Screen
+                    && t.key == faraday_port::event::Key::Char('x')
+        )
+    }));
+    run.rest();
+    assert!(shows(&run, "pwx12"), "{:?}", run.texts());
+}

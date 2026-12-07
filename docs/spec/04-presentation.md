@@ -1053,8 +1053,9 @@ pub enum Style { Filled, Tonal, Outlined, Text, Elevated, Error }
 ```
 
 - `Block::Pass` is filled from the passphrase part's read view (01 A2, A3): the dot count, the
-  eye, the chips, and the text only while the eye is open. Only the part's crate names its state;
-  the presentation kernel maps the view to `PassModel`, the text through `Shown::secret`.
+  eye, the chips, the caret and the selection, and the text only while the eye is open. Only the
+  part's crate names its state; the presentation kernel maps the view to `PassModel`, the text
+  through `Shown::secret`, and declares the press that places the caret (`KeyFn::placed`).
 - Built: the molecules `pass` (the passphrase field: dots, or the revealed text through `Shown::secret`; its view is private so a plain text cannot be made revealed), `appearance` with `chips` (theme chips, Mode and Contrast, Text size), `stick_pill`, `tabs`, `options` (`ChoiceModel`) and `time_zone` each draw from their box, `draw(m, ui, (x, y, w))` returning the height.
 - **Open:** the content organism does not draw a `Choose` as segmented: `Block::Segmented`
   (`SegmentedRowModel`, `kit/faraday-molecules/src/appearance.rs:37`) is still a block a page
@@ -1488,7 +1489,7 @@ names the field's `KeyKind` (text, words, hex, path) and whether the field takes
 keyboard of their own, the non-Latin ones, have no Tab key and take a whole word by themselves,
 so Tab finishes a word on a Latin list alone). `KeyFn::root()` declares
 no route: a page not yet on it, whose keys still reach `Root::input`. A field whose owner keeps
-its caret (the text-field part) also names the press that places it (`KeyFn::placed`, from a
+its caret (the text-field part, the passphrase field part) also names the press that places it (`KeyFn::placed`, from a
 `Place`): the frame keeps the edges each such field drew its characters at
 (`FrameOut::placing`), and a press on the field sends the field's own press and then that one,
 with the place between the two characters nearest where it landed, worked out from the last

@@ -79,8 +79,12 @@ pub struct PassModel<'s, A> {
     pub press: Offered<A>,
     /// A press on the eye.
     pub eye: Offered<A>,
-    /// How a key typed in the field becomes a press (04 §12.6.7).
+    /// How a key typed in the field becomes a press, and a press on it places its caret
+    /// (04 §12.6.7).
     pub keys: faraday_atoms::KeyFn<A>,
+    /// Where the caret and the selection are, in characters (one dot each), as the passphrase
+    /// part keeps them; only read while drawing.
+    pub edit: faraday_atoms::field::FieldEdit,
 }
 
 /// The press an offer takes, and whether the control is drawn as off.
@@ -124,17 +128,8 @@ pub fn draw<A: Pressed>(
     if let Some(press) = press {
         ui.press_box(x, y, w - h, h, press.clone());
         // The box is a typed field with a route of its own, where its page declares one.
-        if m.keys.routed() {
-            ui.fields.push(faraday_atoms::field::FieldAt {
-                action: press.clone(),
-                first: 0,
-                edges: Vec::new(),
-                band: None,
-                keys: m.keys.clone(),
-            });
-            if m.focused {
-                ui.typing_here(press.clone(), m.keys.clone());
-            }
+        if m.keys.routed() && m.focused {
+            ui.typing_here(press.clone(), m.keys.clone());
         }
     }
     let room = w - TYPED_INSET - h;
@@ -150,10 +145,12 @@ pub fn draw<A: Pressed>(
                     &line,
                 );
             });
+            empty_field(m, ui, press);
             eye(m, ui, (x, y, w), h);
         }
         (_, Some(none)) if empty => {
             no_passphrase(ui, (x, y, h), none, m.focused);
+            empty_field(m, ui, press);
         }
         _ => {
             typed(m, ui, (x + TYPED_INSET, y, h), room);
@@ -203,7 +200,24 @@ fn disabled<A: Pressed>(
     h
 }
 
-/// What is typed: the dots, or the revealed text drawn from its borrow.
+/// An empty field drawn without its typed line: any place in it is the start, and it keeps its
+/// route.
+fn empty_field<A: Pressed>(m: &PassModel<'_, A>, ui: &mut Ui<'_, A>, press: Option<&A>) {
+    if let Some(press) = press
+        && (m.keys.routed() || m.keys.places())
+    {
+        ui.fields.push(faraday_atoms::field::FieldAt {
+            action: press.clone(),
+            first: 0,
+            edges: Vec::new(),
+            band: None,
+            keys: m.keys.clone(),
+        });
+    }
+}
+
+/// What is typed: the dots, or the revealed text drawn from its borrow, with the caret and the
+/// selection where the part keeps them. Each field it notes for a press takes the model's route.
 fn typed<A: Pressed>(
     m: &PassModel<'_, A>,
     ui: &mut Ui<'_, A>,
@@ -215,6 +229,15 @@ fn typed<A: Pressed>(
     let Some(press) = taken(&m.press).0 else {
         return;
     };
+    let host = core::mem::replace(
+        &mut ui.edit,
+        faraday_atoms::field::Edit {
+            field: None,
+            caret: m.edit.caret,
+            anchor: m.edit.anchor,
+        },
+    );
+    let before = ui.fields.len();
     match &m.view.0 {
         Held::Revealed(text) => ui.showing(text, |ui| {
             let size = BODY_M.size;
@@ -248,6 +271,10 @@ fn typed<A: Pressed>(
             );
         }
         Held::Public(_) => {}
+    }
+    ui.edit = host;
+    for f in &mut ui.fields[before..] {
+        f.keys = m.keys.clone();
     }
 }
 
@@ -363,6 +390,7 @@ mod tests {
             press: Offered::Yes(P(1)),
             eye: Offered::Yes(P(2)),
             keys: faraday_atoms::KeyFn::root(),
+            edit: faraday_atoms::field::FieldEdit::default(),
         }
     }
 

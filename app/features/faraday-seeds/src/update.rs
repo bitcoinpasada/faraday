@@ -756,7 +756,7 @@ fn typed_pass(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             s.cancel_job();
             s.problem = None;
         }
-        pass::Last::Nothing | pass::Last::Escape | pass::Last::Ignored => {}
+        pass::Last::Nothing | pass::Last::Moved | pass::Last::Escape | pass::Last::Ignored => {}
     }
     Effects::none()
 }

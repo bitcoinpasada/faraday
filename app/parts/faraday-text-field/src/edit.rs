@@ -43,7 +43,7 @@ impl Edit {
 
     /// The caret at `at` in a text `len` long (the end is `None`), with `anchor` the selection's
     /// other end; an anchor at the caret is no selection.
-    pub(crate) fn placed(at: usize, anchor: Option<usize>, len: usize) -> Edit {
+    pub fn placed(at: usize, anchor: Option<usize>, len: usize) -> Edit {
         Edit {
             caret: (at < len).then_some(at),
             anchor: anchor.filter(|&a| a != at),
