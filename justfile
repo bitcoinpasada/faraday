@@ -1,5 +1,7 @@
 # The check. Recipes for tests and the lints come with the code they check.
 import 'build/build.just'
+# The crypto cross-check's recipes (docs/CROSSCHECK.md §10).
+import 'tools/crosscheck/crosscheck.just'
 
 # The whole check, every part run to its end whatever fails before it (07 TS21): each part as `just <part>`, one
 # after another, then the output of each that failed and the command to run it again (tools/lint-all.py --recipes).
@@ -43,6 +45,8 @@ deny:
 # Every dependency trusted, audited or exempted, against the committed imports, offline.
 vet:
     cargo vet --locked
+    # The keepass-rs cross-check program is a workspace of its own, vetted against the same store (docs/deps/keepass.md).
+    cargo vet --locked --manifest-path tools/crosscheck/keepass-rs/Cargo.toml --store-path supply-chain
 
 # Every lint of `tools/`, each over the whole workspace, and the lints' own tests. One command per line.
 lint:
@@ -56,12 +60,14 @@ lint:
     bash tools/lint-tokens.sh
     bash tools/lint-themes.sh
     bash tools/lint-tree.sh
-    # Each fuzz crate's README table lists exactly its targets.
-    python3 -I -B tools/lint-fuzz-parsers.py
     # The named costly operations, each run once under valgrind (F238); needs valgrind.
     python3 -I -B tools/op-cost.py
     # Each cross-check area's facts are stated, their paths resolve, and the README's table is what they say.
     python3 -I -B tools/crosscheck/facts.py check
+    # The guide lint and the crypto manifest's checks, each on its own fixture tree (no tree of next's read).
+    python3 -I -B tools/lint-guide.py --self-test
+    python3 -I -B docs/crypto/verified.py --self-test
+    python3 -I -B docs/crypto/check.py --self-test
     just lint-tests
 
 # Make the colour tables in kit/faraday-tokens/src/palette.rs from the vendored material-color-utilities (docs/THEMES.md §10); needs Node 22 or later.
@@ -89,6 +95,13 @@ lint-carried:
     python3 -I -B tools/lint-upstream.py
     python3 -I -B tools/lint-builds.py
     python3 -I -B tools/crosscheck/judges.py harness
+    # Each fuzz crate's README table lists exactly its targets; fails while a fuzz folder has no crate.
+    python3 -I -B tools/lint-fuzz-parsers.py
+    # Every STANDARDS row names a check (verified.py), every cryptographic function is an action's (check.py),
+    # and the documents the crypto manifest makes are what it makes (gen.py): over next's tree.
+    python3 -I -B docs/crypto/verified.py check
+    python3 -I -B docs/crypto/check.py check
+    python3 -I -B docs/crypto/gen.py check
 
 # Before a release, after the cross-check's fresh run (F197): the crypto has not changed since it ran.
 lint-release:

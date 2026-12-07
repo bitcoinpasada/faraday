@@ -26,6 +26,11 @@ url = "https://raw.githubusercontent.com/zcash/rust-ecosystem/main/supply-chain/
 audit-as-crates-io = false
 notes = "Vendored in third_party/rqrr and patched (PATCHES.md): first-party code, reviewed as such (F71)"
 
+[[exemptions.aes]]
+version = "0.9.4"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
 [[exemptions.ahash]]
 version = "0.8.12"
 criteria = "safe-to-deploy"
@@ -41,6 +46,11 @@ version = "0.2.2"
 criteria = "safe-to-deploy"
 notes = "F71: not reviewed; desktop shells only, linked through winit or softbuffer (docs/deps/winit.md, docs/deps/softbuffer.md)"
 
+[[exemptions.android_system_properties]]
+version = "0.1.6"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
 [[exemptions.arrayvec]]
 version = "0.7.8"
 criteria = "safe-to-deploy"
@@ -50,6 +60,16 @@ version = "1.0.1"
 criteria = "safe-to-deploy"
 notes = "F71: not reviewed; desktop shells only, linked through winit or softbuffer (docs/deps/winit.md, docs/deps/softbuffer.md)"
 
+[[exemptions.base64]]
+version = "0.22.1"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.base64]]
+version = "0.23.1"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
 [[exemptions.bip39]]
 version = "2.2.2"
 criteria = "safe-to-run"
@@ -57,6 +77,21 @@ criteria = "safe-to-run"
 [[exemptions.bitflags]]
 version = "2.13.2"
 criteria = "safe-to-deploy"
+
+[[exemptions.blake2b_simd]]
+version = "1.0.5"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.block-modes]]
+version = "0.9.1"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.block-padding]]
+version = "0.4.2"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
 
 [[exemptions.block2]]
 version = "0.5.1"
@@ -70,6 +105,11 @@ criteria = "safe-to-deploy"
 [[exemptions.bytemuck_derive]]
 version = "1.12.0"
 criteria = "safe-to-deploy"
+
+[[exemptions.byteorder]]
+version = "1.5.0"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
 
 [[exemptions.bytes]]
 version = "1.12.1"
@@ -86,6 +126,21 @@ version = "0.3.0"
 criteria = "safe-to-deploy"
 notes = "F71: not reviewed; desktop shells only, linked through winit or softbuffer (docs/deps/winit.md, docs/deps/softbuffer.md)"
 
+[[exemptions.cc]]
+version = "1.11.0"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.cfg-if]]
+version = "1.0.5"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.chrono]]
+version = "0.4.45"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
 [[exemptions.combine]]
 version = "4.6.8"
 criteria = "safe-to-deploy"
@@ -95,6 +150,11 @@ notes = "F71: not reviewed; desktop shells only, linked through winit or softbuf
 version = "2.5.0"
 criteria = "safe-to-deploy"
 notes = "F71: not reviewed; desktop shells only, linked through winit or softbuffer (docs/deps/winit.md, docs/deps/softbuffer.md)"
+
+[[exemptions.constant_time_eq]]
+version = "0.4.2"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
 
 [[exemptions.core-graphics]]
 version = "0.23.2"
@@ -110,6 +170,11 @@ notes = "not reviewed; a dev-dependency of the backup property tests only (docs/
 version = "1.5.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.crc32fast]]
+version = "1.5.4"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
 [[exemptions.crossbeam-utils]]
 version = "0.8.23"
 criteria = "safe-to-deploy"
@@ -124,6 +189,11 @@ notes = "F71: not reviewed by a person; read by an AI model (docs/deps/crypto-pr
 version = "0.10.1"
 criteria = "safe-to-deploy"
 notes = "F71: not reviewed; desktop shells only, linked through winit or softbuffer (docs/deps/winit.md, docs/deps/softbuffer.md)"
+
+[[exemptions.ctutils]]
+version = "0.4.8"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
 
 [[exemptions.cursor-icon]]
 version = "1.2.0"
@@ -190,6 +260,11 @@ version = "2.5.0"
 criteria = "safe-to-deploy"
 notes = "F71: not reviewed; desktop shells only, linked through winit or softbuffer (docs/deps/winit.md, docs/deps/softbuffer.md)"
 
+[[exemptions.find-msvc-tools]]
+version = "0.1.15"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
 [[exemptions.flagset]]
 version = "0.4.7"
 criteria = "safe-to-deploy"
@@ -229,9 +304,34 @@ version = "0.5.3"
 criteria = "safe-to-deploy"
 notes = "F71: not reviewed; desktop shells only, linked through winit or softbuffer (docs/deps/winit.md, docs/deps/softbuffer.md)"
 
+[[exemptions.hex]]
+version = "0.4.3"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.hex-literal]]
+version = "1.1.0"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
 [[exemptions.hex_lit]]
 version = "0.1.1"
 criteria = "safe-to-deploy"
+
+[[exemptions.iana-time-zone]]
+version = "0.1.65"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.iana-time-zone-haiku]]
+version = "0.1.2"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.inout]]
+version = "0.2.5"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
 
 [[exemptions.jni]]
 version = "0.22.4"
@@ -265,6 +365,16 @@ notes = "F71: not reviewed; desktop shells only, linked through winit or softbuf
 
 [[exemptions.js-sys]]
 version = "0.3.107"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.keepass]]
+version = "0.17.0"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.libc]]
+version = "0.2.191"
 criteria = "safe-to-deploy"
 notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
 
@@ -421,6 +531,11 @@ criteria = "safe-to-deploy"
 notes = "F71: not reviewed; desktop shells only, linked through winit or softbuffer (docs/deps/winit.md, docs/deps/softbuffer.md)"
 
 [[exemptions.pin-project-lite]]
+version = "0.2.17"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.pin-project-lite]]
 version = "0.2.19"
 criteria = "safe-to-deploy"
 notes = "F71: not reviewed; desktop shells only, linked through winit or softbuffer (docs/deps/winit.md, docs/deps/softbuffer.md)"
@@ -452,6 +567,11 @@ notes = "not reviewed; a dev-dependency of the backup property tests only (docs/
 [[exemptions.quick-xml]]
 version = "0.41.0"
 criteria = "safe-to-deploy"
+
+[[exemptions.quick-xml]]
+version = "0.42.0"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
 
 [[exemptions.r-efi]]
 version = "5.3.0"
@@ -492,10 +612,35 @@ version = "0.8.12"
 criteria = "safe-to-run"
 notes = "not reviewed; a dev-dependency of the backup property tests only (docs/deps/proptest.md), in no shipped binary"
 
+[[exemptions.rust-argon2]]
+version = "3.0.0"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.salsa20]]
+version = "0.11.0"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
 [[exemptions.sctk-adwaita]]
 version = "0.10.1"
 criteria = "safe-to-deploy"
 notes = "F71: not reviewed; desktop shells only, linked through winit or softbuffer (docs/deps/winit.md, docs/deps/softbuffer.md)"
+
+[[exemptions.secrecy]]
+version = "0.10.3"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.serde_json]]
+version = "1.0.154"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.sha2]]
+version = "0.11.1"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
 
 [[exemptions.simd-adler32]]
 version = "0.3.10"
@@ -534,6 +679,11 @@ notes = "F71: not reviewed; desktop shells only, linked through winit or softbuf
 [[exemptions.strict-num]]
 version = "0.1.1"
 criteria = "safe-to-deploy"
+
+[[exemptions.syn]]
+version = "3.0.9"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
 
 [[exemptions.thiserror]]
 version = "2.0.21"
@@ -582,6 +732,11 @@ version = "0.25.1"
 criteria = "safe-to-deploy"
 notes = "F71: not reviewed; the font baker (tools/fontbake) only, in no shipped binary (docs/deps/ttf-parser.md)"
 
+[[exemptions.twofish]]
+version = "0.8.0"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
 [[exemptions.typenum]]
 version = "1.20.1"
 criteria = "safe-to-deploy"
@@ -590,6 +745,16 @@ criteria = "safe-to-deploy"
 version = "0.1.4"
 criteria = "safe-to-run"
 notes = "not reviewed; a dev-dependency of the backup property tests only (docs/deps/proptest.md), in no shipped binary"
+
+[[exemptions.unicode-ident]]
+version = "1.0.27"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.uuid]]
+version = "1.29.0"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
 
 [[exemptions.version_check]]
 version = "0.9.5"
@@ -691,6 +856,31 @@ version = "0.3.105"
 criteria = "safe-to-deploy"
 notes = "F71: not reviewed; desktop shells only, linked through winit or softbuffer (docs/deps/winit.md, docs/deps/softbuffer.md)"
 
+[[exemptions.windows-core]]
+version = "0.62.2"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.windows-implement]]
+version = "0.60.2"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.windows-interface]]
+version = "0.59.3"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.windows-result]]
+version = "0.4.1"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
+[[exemptions.windows-strings]]
+version = "0.5.1"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
 [[exemptions.winit]]
 version = "0.30.13"
 criteria = "safe-to-deploy"
@@ -736,6 +926,16 @@ version = "0.8.57"
 criteria = "safe-to-deploy"
 notes = "F71: not reviewed; desktop shells only, linked through winit or softbuffer (docs/deps/winit.md, docs/deps/softbuffer.md)"
 
+[[exemptions.zeroize]]
+version = "1.9.1"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+
 [[exemptions.zlib-rs]]
 version = "0.6.7"
 criteria = "safe-to-deploy"
+[[exemptions.zlib-rs]]
+version = "0.6.8"
+criteria = "safe-to-deploy"
+notes = "F193: not reviewed; the keepass-rs cross-check crate only (docs/deps/keepass.md), in no shipped binary"
+

@@ -47,7 +47,7 @@ just check          cargo check over the workspace, every target
 just clippy         clippy over the workspace, warnings as errors, then over the stick's app alone
 just fmt            rustfmt's check
 just deny           cargo deny
-just vet            cargo vet --locked (F71)
+just vet            cargo vet --locked over the workspace and the keepass-rs cross-check program (F71)
 just themes         make the colour tables in kit/faraday-tokens from the vendored material-color-utilities (Node 22 or later)
 just lint           every lint of tools/ over the whole workspace, then the lints' own tests
 just lint-tests     the lints' own tests, each rule refused on a fixture tree
@@ -67,6 +67,12 @@ past a test that fails (`--no-fail-fast`), and `lint-all` runs every lint.
 Clippy runs twice: over the workspace, then over the stick's app alone, since
 cargo builds a crate the roots share with the features any of them turns on,
 and the stick's app is built without the others'.
+
+`lint` runs the guide lint's and the crypto manifest's own tests, which
+work on fixture trees. `lint-carried` holds the checks of next's tree that
+fail until what they read is ported: the fuzz crates (each fuzz folder has
+only its corpus yet), the stick's dev report writers that `lint-secrets`
+names, and the crypto manifest's checks of next's code.
 
 GitHub Actions runs `just` on every push and pull request (F183), as parallel
 jobs that between them run every recipe of the default: `static` (check,
@@ -121,6 +127,18 @@ CJK) are not committed, and the baker downloads each into `tools/fonts/` the
 first time and checks it against the digest pinned in
 `tools/fontbake/src/main.rs`. `tools/fonts/README.md` lists every font and
 its licence, `tools/fontbake/README.md` the outline format.
+
+## The cross-check
+
+```
+just crosscheck [--fresh] [--area NAME] [--jobs N]  Faraday's crypto against the vendored Python references, offline; a pass writes the stamp lint-release reads
+just crosscheck-status [--follow] [--log]           how far a running cross-check has got
+just crosscheck-test                                the harness's own tests, no Rust and no network
+just crosscheck-identity                            the same report under 1 and 4 workers, at a small scale
+```
+
+`docs/CROSSCHECK.md` §10 and `tools/crosscheck/README.md` describe it. The
+recipes are in `tools/crosscheck/crosscheck.just`, which the justfile imports.
 
 ## Trying the image
 

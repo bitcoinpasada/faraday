@@ -907,7 +907,7 @@ changed = ["rules 1, 2 and 5 as 08 4.6 says: the headers of 4.1 (a Record has St
 main = "tools/lint-fuzz-parsers.py"
 fate = "copy"
 next = ["tools/lint-fuzz-parsers.py"]
-changed = ["the folders are `fuzz` and `fuzz/faraday`; a folder with no `Cargo.toml` is skipped (next has the corpora before the crates)"]
+changed = ["the folders are `fuzz` and `fuzz/faraday`; a folder with no `Cargo.toml` is a failure that names it (next has the corpora before the crates, so the lint is in `lint-carried`)"]
 
 [[module]]
 main = "tools/lint-guide.allow"
@@ -937,7 +937,7 @@ changed = ["the paths: `faraday-keys/src/session.rs` at `core/`, the leak flows 
 main = "tools/lint-secrets.sh"
 fate = "copy"
 next = ["tools/lint-secrets.sh"]
-changed = ["the header names next's crates; `src_files` and `type_files` read `core/`, `app/`, `kit/` and `runtime/` (and the disk, storage, scanner and grant adapters for rule 3), leave out `tests.rs`, `*_tests.rs`, `tests_*.rs` and the derive crate; `UNHELD` is empty (no allowed file); `NAMELESS` loses `faraday-keys/src/parts.rs` (it names a secret type now) and `PATH_FILES` and `REPORT_FILES` are at their next paths, a report file that is not written yet is skipped; rule 1 passes the runtime's own `crate::log::` module"]
+changed = ["the header names next's crates; `src_files` and `type_files` read `core/`, `app/`, `kit/` and `runtime/` (and the disk, storage, scanner and grant adapters for rule 3), leave out `tests.rs`, `*_tests.rs`, `tests_*.rs` and the derive crate; `UNHELD` is empty (no allowed file); `NAMELESS` loses `faraday-keys/src/parts.rs` (it names a secret type now) and `PATH_FILES` and `REPORT_FILES` are at their next paths, a report file that is not there is a failure that names it, as on main, and the rules read the ones that are; rule 1 passes the runtime's own `crate::log::` module"]
 
 [[module]]
 main = "tools/lint-standards.py"
@@ -1397,7 +1397,10 @@ changed = []
 main = "docs/deps"
 fate = "copy"
 next = ["docs/deps"]
-changed = ["`ttf-parser.md`: the baker's paths on next, and on next the baker, not `winit`, brings the crate into the lock"]
+changed = [
+  "`ttf-parser.md`: the baker's paths on next, and on next the baker, not `winit`, brings the crate into the lock",
+  "`keepass.md`: `just vet` vets the program's workspace (main named the CI check)",
+]
 
 [[module]]
 main = "docs/guide"
