@@ -356,6 +356,7 @@ mod tests {
     /// Regression: The code is drawn while shut, or a page has to place an open code itself outside the reveal, so it can stand apart from the reveal's Hide or without its gate.
     /// Owner: kit
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "a test's cost token, no secret")]
     fn a_code_secret_draws_its_code_only_while_open_inside_its_block() {
         let compute = faraday_crypto::work::Compute::unchecked();
         let qr = faraday_codec::qr::encode(
