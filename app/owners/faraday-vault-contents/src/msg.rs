@@ -135,8 +135,9 @@ pub enum Out {
     /// A file of Files was chosen as this vault's key file: its name, for the vaults' list of key
     /// files used (a stick's Delete files takes a hold for them).
     KeyFileUsed(faraday_text::Text),
-    /// Create a vault: an item waits for it to be copied or moved into it.
-    Create,
+    /// Make a new vault: an item waits for it to be copied or moved into it; its public title,
+    /// where it has one, for the flow's "Then:" chip.
+    Create(Option<faraday_text::Text>),
     /// An edit of the key file of this open vault, for step `n`, for the vault composite to make
     /// (`KeyApplied` answers). It holds a key or a file's bytes, so it is withheld.
     #[withheld]

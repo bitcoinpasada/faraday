@@ -22,6 +22,7 @@ faraday-pass-field = { path = "../../parts/faraday-pass-field" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
+faraday-present = { path = "../../kernel/faraday-present", features = ["test-support"] }
 
 [lints]
 workspace = true

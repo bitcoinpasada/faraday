@@ -1,4 +1,4 @@
-//! Create a vault's form and what a press on one of its cards changes (`main`'s
+//! Make a new vault's form and what a press on one of its cards changes (`main`'s
 //! `vault/area.rs:2104-2249` and `vault/act_create.rs`). The form holds typed passphrases, so it
 //! is wiped at a lock ([`Create`]).
 
@@ -243,49 +243,57 @@ pub(crate) fn keep_what_fits(form: &mut CreateForm, free: Option<u32>, changed: 
     }
 }
 
+/// Step `k` opened, from Your choices or by Back. Returns the focus to take, `Some(None)` to drop
+/// it.
+pub(crate) fn open_step(
+    form: &mut CreateForm,
+    k: Step,
+    current: Option<Focus>,
+) -> Option<Option<Focus>> {
+    // A step left with the passphrases open has been reached.
+    if form.open == Some(Step::Phrases) && k != Step::Phrases {
+        form.done[Step::Phrases.index()] = true;
+    }
+    form.open = Some(k);
+    if k == Step::Phrases {
+        Some(Some(Focus::Phrase(0, false)))
+    } else if matches!(current, Some(Focus::Phrase(..) | Focus::Name)) {
+        // Typing goes nowhere on a card with no field.
+        Some(None)
+    } else {
+        None
+    }
+}
+
+/// Step `k` answered, by the container's Continue or a choice that moves on by itself: the first
+/// step not done opens; with all done, the one after this, or this one: a step is always open.
+/// Returns the focus to take.
+pub(crate) fn next_step(form: &mut CreateForm, k: Step) -> Option<Option<Focus>> {
+    form.done[k.index()] = true;
+    let order = form.steps();
+    let after = order
+        .iter()
+        .position(|&i| i == k)
+        .and_then(|p| order.get(p + 1));
+    form.open = order
+        .iter()
+        .copied()
+        .find(|i| !form.done[i.index()])
+        .or(after.copied())
+        .or(Some(k));
+    form.error = None;
+    (form.open == Some(Step::Phrases)).then_some(Some(Focus::Phrase(0, false)))
+}
+
 /// A press on one of the form's cards. Returns the focus to take, `Some(None)` to drop it.
 pub(crate) fn card(
     form: &mut CreateForm,
     free: Option<u32>,
     press: Card,
     may_load: bool,
-    current: Option<Focus>,
 ) -> Option<Option<Focus>> {
     let mut focus = None;
     match press {
-        Card::Step(k) => {
-            // A step left with the passphrases open has been reached.
-            if form.open == Some(Step::Phrases) && k != Step::Phrases {
-                form.done[Step::Phrases.index()] = true;
-            }
-            form.open = Some(k);
-            if k == Step::Phrases {
-                focus = Some(Some(Focus::Phrase(0, false)));
-            } else if matches!(current, Some(Focus::Phrase(..) | Focus::Name)) {
-                // Typing goes nowhere on a card with no field.
-                focus = Some(None);
-            }
-        }
-        Card::Next(k) => {
-            form.done[k.index()] = true;
-            // The first step not done; with all done, the one after this, or this one: a step is
-            // always open.
-            let order = form.steps();
-            let after = order
-                .iter()
-                .position(|&i| i == k)
-                .and_then(|p| order.get(p + 1));
-            form.open = order
-                .iter()
-                .copied()
-                .find(|i| !form.done[i.index()])
-                .or(after.copied())
-                .or(Some(k));
-            form.error = None;
-            if form.open == Some(Step::Phrases) {
-                focus = Some(Some(Focus::Phrase(0, false)));
-            }
-        }
         Card::Here => {
             form.not_here = !form.not_here;
             form.error = None;
@@ -336,10 +344,6 @@ pub(crate) fn card(
 /// A press on the form's cards (`main`'s `VaultAction::C*`).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Card {
-    /// A step of the form.
-    Step(Step),
-    /// The step after this one.
-    Next(Step),
     /// Here, on this computer.
     Here,
     /// A machine to size the vault for.
