@@ -4,7 +4,7 @@ use faraday_key_making::{
     CHOICES, COUNTS, LockRefusal, Note, Press as Making, QuizState, WAYS, Way,
 };
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, Shown, Style};
+use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, RevealForm, Shown, Style};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -287,40 +287,29 @@ impl KeyGen {
         blocks
     }
 
-    /// The words, hidden until shown; the eye is the Show button.
-    fn words_blocks<'s>(&'s self) -> Vec<Block<'s, Pressing>> {
-        let shown = self.making.shown();
-        (0..self.making.words())
-            .map(|i| Block::Fact {
-                label: Shown::made(Text::of(&(i + 1).to_string())),
-                value: match (shown, self.making.word(i)) {
-                    (true, Some(w)) => Shown::secret(w),
-                    _ => Shown::plain("\u{2022}\u{2022}\u{2022}\u{2022}"),
-                },
-                mono: true,
-            })
-            .collect()
-    }
-
-    fn show_button<'s>(&self, view: &View<'_>, s: &'static Strings) -> Block<'s, Pressing> {
-        let label = if self.making.shown() {
-            s.keygen_hide_words
-        } else {
-            s.keygen_show_words
-        };
-        Block::Buttons(vec![self.button(
-            view,
-            Shown::plain(label),
-            Style::Tonal,
-            Press::Making(Making::Show),
-        )])
+    /// The words through the reveal part: one row per word, masked until the device check
+    /// answered Show's own ask, then the Show (or Hide) button.
+    fn words_block<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Block<'s, Pressing> {
+        let rows = (0..self.making.words())
+            .map(|i| (Shown::made(Text::of(&(i + 1).to_string())), self.word(i)))
+            .collect();
+        faraday_present::reveal::block(
+            &self.reveal,
+            (),
+            rows,
+            true,
+            RevealForm::Button {
+                offered: self.offered(view, Press::Making(Making::Show)),
+                show: Shown::plain(s.keygen_show_words),
+                hide: Shown::plain(s.keygen_hide_words),
+            },
+        )
     }
 
     fn key_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let mut blocks = Vec::new();
         if self.making.made() {
-            blocks.extend(self.words_blocks());
-            blocks.push(self.show_button(view, s));
+            blocks.push(self.words_block(view, s));
         }
         if let Some(key) = self.key
             && let Some(k) = view.session.key(key)
@@ -346,11 +335,10 @@ impl KeyGen {
     }
 
     fn words_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let mut blocks = self.words_blocks();
+        let mut blocks = vec![self.words_block(view, s)];
         if let Some(note) = self.making.note() {
             blocks.push(Block::Refused(Shown::made(note_line(s, note))));
         }
-        blocks.push(self.show_button(view, s));
         blocks
     }
 

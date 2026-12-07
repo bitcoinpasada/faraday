@@ -1839,6 +1839,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-atoms",
  "faraday-codec",
+ "faraday-crypto",
  "faraday-draw",
  "faraday-strings",
  "faraday-text",
