@@ -52,7 +52,7 @@ just lint           every lint of tools/ over the whole workspace, then the lint
 just lint-tests     the lints' own tests, each rule refused on a fixture tree
 just lint-carried   the lints that do not pass on next yet
 just lint-migration the mapping of main's files (not in lint yet)
-just lint-release   before a release: the cross-check has run since the crypto last changed (F197), and no crypto action names code on main (MG10)
+just lint-release   before a release: the cross-check has run since the crypto last changed (F197), no crypto action names code on main (MG10), and no crate a root reaches holds a todo!() (08 §3.5)
 just lint-all       every lint of lint, each to the end
 just vet-refresh    online: fetch the imported audit sets and drop the exemptions they cover
 ```
