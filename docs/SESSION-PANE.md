@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, Vaults' mode (Vaults declares no pane), the vault marks, the scan in the pane, the small panel's box, the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
+**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, Vaults' mode (Vaults declares no pane), the vault marks, the scan in the pane, the small panel's box (the organism's compact mode, §3), a row's details reaching the container with the session pane rather than through the page's model (§2), the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -20,7 +20,7 @@ Who does what:
 | The organism | `kit/faraday-organisms/src/session_pane.rs` | the model types (`SessionPaneModel`, `Group`, `SessionRow`, `ScanModel`, `PickGroup`, `PickRow`) and every drawing of them: the card (`draw`, `draw_in`, `height`), the card over a stacked page (`draw_stacked`), the page's mode (`draw_page`, `page_content_h`), the scan (`scan_block`), a list of rows (`list_rows`, `rows_h`) and the pick (`draw_pick`) |
 | The fill | the session owner, `app/owners/faraday-session/src/present.rs` | the groups from what the session holds (03 §7.1: the key store, the wallets, what waits, the Inbox and Outbox) |
 | The frame's additions | the frame (06 §4.4), from `View::session` and the composite's own state | what another owner or the composite holds: the flows in progress, the jobs of a spend or a write, the vaults' marks, the scan |
-| The places | the pane container (`Left::Session` of `Panes`, `kit/faraday-templates/src/panes.rs`), the menu-page template (`Body::Box`, `kit/faraday-templates/src/menu_page.rs`), the step-flow template (the pick, `kit/faraday-templates/src/flow.rs`) | where the pane stands on each page (`docs/HUB-LAYOUT.md`) |
+| The places | the pane container (`Left::Session` of `Panes`, `kit/faraday-templates/src/panes.rs`), the menu-page template (the compact mode's box on the one-column layouts, §3), the step-flow template (the pick, `kit/faraday-templates/src/flow.rs`) | where the pane stands on each page (`docs/HUB-LAYOUT.md`) |
 | The presses | `faraday_session::Press` (`Key`, `Wallet`, `Files`, `AddKey`, `Backups`) | the session answers none; each is an opening the root routes to the feature that owns what the row names (01, "areas exchange only messages") |
 
 ## 1. The rows as data
@@ -158,8 +158,9 @@ wallet. Vaults' wallet rows have Save instead, and the cards of the phone and th
 a row.
 
 A key's or a held file's row opens its details in the page's second pane: the row details
-organism (`kit/faraday-organisms/src/row_details.rs`, offers first, then facts), which the pane
-container draws in the tile's place (`Parts::details`, `MenuPageModel::details`), the open row
+organism (`kit/faraday-organisms/src/row_details.rs`, offers first, then facts), which the session
+pane draws from the session's own state and the pane container places in the tile's place; the page
+gives nothing for them (spec 04 §12.6), the open row
 `selected` in the secondary container. On Home, Tools, Check and Wallets a key's row opens its
 details: the tools it offers, then its fingerprint (mono) and its row's line. Each offer opens its
 tool with the key picked, as a press on the key's row in that tool would pick it. A press on
@@ -168,6 +169,11 @@ Back closes them before it leaves the page. Which row is open is the frame's, ke
 it was opened on (`DeviceApp::open_row`): the details stand only while that page is shown, and a
 lock drops them with the rest. A wallet's row opens the wallet's page. Settings shows the pane
 and opens no details.
+
+**Open:** the details still reach the pane container through the page's model, not the session
+pane's: `MenuPageModel::with_details` and `fill_details`
+(`kit/faraday-templates/src/menu_page.rs:249`, `:295`) and `Parts::details`, filled by the frame
+through a `fill_details` on Home's (wide), Tools', Check's and Wallets' models.
 
 **Open:** `stacks` is false on Tools and Check; no
 Files or In progress group, no file row buttons, no vault marks (Vaults
@@ -229,15 +235,19 @@ reports no place and does not glide; the page turn itself is open (04 §8.3).
 
 ## 3. The phone and the Pi
 
-On the small panel the pane is one tinted box of rows, `docs/HOME.md` §4 on `main`: the menu-page
-template's `Body::Box` (`RowsBox`, `kit/faraday-templates/src/menu_page.rs`), its rows drawn by the
-organism's `list_rows`: the lead, what needs the person, the keys no wallet uses with their Make a
-wallet button, and All keys where keys are cut (`RowsBox::keys`, up to `HOME_BOX_KEYS` and as many
-as the room holds), scrolling within itself on the rail's windows (`RowsBox::fit`). Its rows come
-from the same fill as the card's, the size class choosing which (04 V10); each row keeps one press.
+On the small panel and the phone-size window the pane is one tinted box of rows, `docs/HOME.md`
+§4 on `main` (`main`'s `compact_rows`): the organism's compact mode, not a template's and not
+Home's. The organism draws it: the lead, what needs the person, the keys no wallet uses with their
+Make a wallet button, and All keys where keys are cut (up to `HOME_BOX_KEYS` and as many as the
+room holds), scrolling within itself on the rail's windows. The session owner fills it from the
+same fill as the card's, the size class choosing which rows (04 V10); each row keeps one press.
+The menu-page template places it above the search row; Home declares nothing about it but its
+`Left::Session(Mode::Home)`.
 
-**Open:** nothing fills `RowsBox`; the small panel's Home draws place tiles (Wallets, Keys, Files
-and the rest) instead of the box.
+**Open:** the organism has no compact mode; the box is still the menu-page template's own body
+(`menu_page::Body::Box`, `RowsBox`, `kit/faraday-templates/src/menu_page.rs:70`, `:75`), which a
+page would fill with session rows, and nothing fills it; the small panel's Home draws place tiles
+(Wallets, Keys, Files and the rest) instead of the box.
 
 ## 4. The pick
 
