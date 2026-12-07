@@ -52,6 +52,10 @@ fn urandom() -> Option<u32> {
     Some(u32::from_le_bytes(b))
 }
 
+#[cfg(test)]
+#[global_allocator]
+static LEAK: faraday_leak_scan::Leak = faraday_leak_scan::Leak::new();
+
 /// The alignment a read straight from the medium needs, and the largest
 /// block a medium may have.
 const ALIGN: usize = 4096;
@@ -949,6 +953,27 @@ fn name_volume(place: &mut Fat<Node>, label: &str) -> Result<(), Text> {
         return Err(Text::of(EN.stick_name_boot));
     }
     place.0.set_label(bytes).map_err(faraday_files::fat_text)
+}
+
+#[cfg(test)]
+mod leak {
+    use super::Aligned;
+    use faraday_leak_scan::Leak;
+
+    /// Invariant: an aligned read buffer wipes what it read when it drops.
+    /// Regression: `Aligned`'s `Drop` stopped zeroizing its buffer, so a vault file read back from the stick stayed in its block.
+    /// Owner: adapter
+    #[test]
+    fn a_dropped_aligned_buffer_wipes_what_it_read() {
+        let read: Vec<u8> = (0..64u8)
+            .map(|i| i.wrapping_mul(41).wrapping_add(0x0d))
+            .collect();
+        assert!(Leak::wiped(&read, || {
+            let mut a = Aligned::new(read.len());
+            a.bytes().copy_from_slice(&read);
+            a
+        }));
+    }
 }
 
 #[cfg(test)]

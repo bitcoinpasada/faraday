@@ -1,7 +1,7 @@
 //! The wipe of faraday-bip's secret types, under the leak allocator (07 §6.2, F336). A type kept
-//! private to the crate (the BIP-85 derived bytes, the SLIP-39 points, the AEZ key schedule, the
-//! codex32 decoder's damaged string and changes) is held by a public type here or inside one call,
-//! and has no value a test can hold.
+//! private to the crate (the SLIP-39 points, the AEZ key schedule, the MuSig2 secret scalar, the
+//! padded word, the codex32 decoder's damaged string and changes) is tested beside it, in the
+//! crate's own `leak` modules; the BIP-85 derived bytes are held by the public types here.
 #![allow(
     clippy::disallowed_methods,
     reason = "a leak test copies the secret it plants, to name the form it looks for"
@@ -9,7 +9,9 @@
 
 use faraday_bip::bip39::{Language, Mnemonic, Typed, last_word_candidates};
 use faraday_bip::bip85;
-use faraday_bip::codex32::{ChecksumWorksheet, Codex32, TranslationWorksheet, charval, correct};
+use faraday_bip::codex32::{
+    ChecksumWorksheet, Codex32, Length, Scheme, TranslationWorksheet, charval, correct, fresh_set,
+};
 use faraday_bip::keys::{MasterKey, Network, WifAscii};
 use faraday_bip::musig::SecNonce;
 use faraday_bip::silent::Receiver;
@@ -342,4 +344,24 @@ fn a_dropped_codex32_proposal_wipes_its_string() {
 fn a_dropped_vanity_counter_wipes_its_text() {
     let make = || vanity::counter_text(987_654_321_012).expect("a counter");
     assert!(wipes(make, |k| k.as_bytes().to_vec()));
+}
+
+/// Invariant: a fresh codex32 set wipes its shares and its secret when it drops.
+/// Regression: a `FreshSet` field stopped being a wiping string, so a fresh set's shares stayed in their blocks.
+/// Owner: domain
+#[test]
+fn a_dropped_fresh_codex32_set_wipes_its_strings() {
+    let c = Compute::unchecked();
+    let scheme = Scheme::new(2, 3, *b"leak", Length::Chars48).expect("a scheme");
+    let n = Length::Chars48.data_len();
+    let a: Vec<u8> = (0..n)
+        .map(|i| u8::try_from((i * 11 + 5) % 32).unwrap_or(0))
+        .collect();
+    let b: Vec<u8> = (0..n)
+        .map(|i| u8::try_from((i * 17 + 9) % 32).unwrap_or(0))
+        .collect();
+    let make = || fresh_set(&c, &scheme, &[&a, &b]).expect("a set");
+    let secret = symbols(make().secret().encode().as_str());
+    assert!(Leak::wiped(&a[..16], make));
+    assert!(Leak::wiped(&secret[8..24], make));
 }

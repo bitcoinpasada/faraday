@@ -5,9 +5,10 @@
 )]
 
 use faraday_codec::ur::Encoder;
-use faraday_codec::{Ecc, Payload, qr};
+use faraday_codec::{Decoded, Ecc, Payload, PayloadKind, qr};
 use faraday_crypto::work::Compute;
 use faraday_leak_scan::Leak;
+use zeroize::Zeroizing;
 
 #[global_allocator]
 static LEAK: Leak = Leak::new();
@@ -47,4 +48,16 @@ fn a_dropped_ur_encoder_wipes_its_fragments() {
         &message, 64
     )
     .expect("an encoder")));
+}
+
+/// Invariant: a QR code read from a frame wipes its payload when it drops.
+/// Regression: `Decoded`'s bytes stopped being a wiping buffer, so a SeedQR read by the camera stayed in its block.
+/// Owner: domain
+#[test]
+fn a_dropped_decoded_code_wipes_its_payload() {
+    let digits = b"193400180120116015011723090502140715078508930391";
+    assert!(Leak::wiped(digits, || Decoded {
+        bytes: Zeroizing::new(digits.to_vec()),
+        kind: PayloadKind::SeedQr { words: 12 },
+    }));
 }

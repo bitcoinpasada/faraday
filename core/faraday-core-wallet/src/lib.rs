@@ -47,6 +47,10 @@ use zeroize::{Zeroize, Zeroizing};
 
 use faraday_strings::network_name;
 
+#[cfg(test)]
+#[global_allocator]
+static LEAK: faraday_leak_scan::Leak = faraday_leak_scan::Leak::new();
+
 mod normal;
 use normal::{Failed, Need};
 
@@ -1412,5 +1416,30 @@ impl Reader<'_> {
             // The record was read and its method and rounds checked above.
             Err(_) => self.fail("mkey", &[], Fault::Layout),
         }
+    }
+}
+
+#[cfg(test)]
+mod leak {
+    use super::Accounts;
+    use faraday_keys::core_wallet::AccountCheck;
+    use faraday_leak_scan::Leak;
+
+    /// Invariant: a wallet's cached accounts wipe the master key's chain code when they drop.
+    /// Regression: `Accounts`' `Drop` stopped zeroizing each check's chain code, so a Core wallet's master chain code stayed in its block.
+    /// Owner: domain
+    #[test]
+    fn dropped_accounts_wipe_the_chain_code() {
+        let chain_code: [u8; 32] =
+            core::array::from_fn(|i| (i as u8).wrapping_mul(19).wrapping_add(0x33));
+        assert!(Leak::wiped(&chain_code, || Accounts {
+            places: vec![0],
+            checks: vec![AccountCheck {
+                meta: [0; 9],
+                chain_code,
+                path: vec![0x8000_0054],
+                cached: [0; 74],
+            }],
+        }));
     }
 }

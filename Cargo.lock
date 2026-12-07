@@ -1032,6 +1032,7 @@ dependencies = [
  "faraday-entropy",
  "faraday-kernel",
  "faraday-keys",
+ "faraday-leak-scan",
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
@@ -1091,6 +1092,7 @@ dependencies = [
  "faraday-bip",
  "faraday-crypto",
  "faraday-keys",
+ "faraday-leak-scan",
  "faraday-sqlite",
  "faraday-strings",
  "faraday-text",
@@ -1366,6 +1368,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-fat",
  "faraday-files",
+ "faraday-leak-scan",
  "faraday-strings",
  "faraday-text",
  "libc",
@@ -1526,6 +1529,7 @@ name = "faraday-handwriting"
 version = "0.2.0"
 dependencies = [
  "faraday-bip",
+ "faraday-leak-scan",
  "faraday-text",
  "sha2",
  "zeroize",
@@ -1623,6 +1627,7 @@ dependencies = [
  "faraday-entropy",
  "faraday-kernel",
  "faraday-keys",
+ "faraday-leak-scan",
  "faraday-pass-field",
  "faraday-port",
  "faraday-text",
@@ -1664,6 +1669,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-entropy",
  "faraday-kef",
+ "faraday-leak-scan",
  "faraday-pgp",
  "faraday-psbt",
  "faraday-sb",
@@ -1961,6 +1967,7 @@ version = "0.2.0"
 dependencies = [
  "faraday-codec",
  "faraday-crypto",
+ "faraday-leak-scan",
  "faraday-strings",
  "faraday-tokens",
  "zeroize",
@@ -3091,8 +3098,10 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-kernel",
+ "faraday-leak-scan",
  "faraday-port",
  "faraday-text",
+ "zeroize",
 ]
 
 [[package]]

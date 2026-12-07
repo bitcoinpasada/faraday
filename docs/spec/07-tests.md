@@ -428,7 +428,9 @@ only, as on `main`, SECRET-LEAKS §2) needs a global allocator, and so does read
 drop frees. So `faraday-leak-scan` keeps its allocator; it reads a freed block only inside
 `Leak::drop_checked`, which drops one value and reports a form in a block that drop freed, and
 otherwise scans live blocks on request (`Leak::live`). Held by `drop_checked`'s shape: it takes
-the one value it drops, so it checks that value's blocks and no other. Reason:
+the one value it drops, so it checks that value's blocks and no other. A secret type's test calls
+`Leak::wiped`, which builds the value on an armed thread, boxes it, fails unless a live block holds
+the planted form, and drops it through `drop_checked`. Reason:
 with the freed check reachable only around one drop, no flow can scan freed memory by mistake,
 and the live scan, the in-scope rule, keeps `main`'s mechanism. Turned down: a live scan without an
 allocator of its own, which has no list of a thread's blocks to read: the system allocator
@@ -437,11 +439,15 @@ gives none, and tests running side by side in one process would read each other'
 ### 6.2 Where they sit
 
 The leak allocator is a global allocator, and a test binary has one. So every leak test is in a
-test binary of its own, never in a binary of update tests.
+test binary of its own, never in a binary of update tests, with one exception: a secret type
+private to its crate, which no test outside the crate can build, is tested in a `#[cfg(test)]`
+`leak` module beside it, and the crate's unit-test binary then has the allocator. That costs the
+crate's other unit tests nothing they can see: the allocator lists only the blocks of a thread a
+test armed, and reads freed memory only inside `drop_checked`.
 
 | What | Owner | Where |
 |---|---|---|
-| A Faraday secret type wipes on drop | `domain` | the type's crate: `tests/leak.rs`, one binary, the allocator as a dev-dependency |
+| A Faraday secret type wipes on drop | the type's crate's layer | the type's crate: `tests/leak.rs`, one binary, the allocator as a dev-dependency; a private type, a `leak` module beside it |
 | The stick adapter's frame copies wipe at `Exit` (P13) | `adapter` | the stick adapter's `tests/leak.rs` |
 | A flow's secret is not live after its screen is left, nor after a lock | `app` | the leak crate (below) |
 | A reveal of `faraday_keys::Reveal` has a flow that ends clean | `app` | the leak crate's `tests/leaks/reveals.rs` |
