@@ -61,7 +61,10 @@ impl Problem {
                 need: *need,
                 free: *free,
             },
-            Problem::MemoryUnknown { memory } => UnlockWhy::MemoryUnknown { memory: *memory },
+            Problem::MemoryUnknown { memory } => UnlockWhy::MemoryUnknown {
+                memory: *memory,
+                light: crate::need::LIGHT_MIB,
+            },
             Problem::AlreadyOpen { label, file } => UnlockWhy::AlreadyOpen {
                 label: label.clone(),
                 file: file.clone(),

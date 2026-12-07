@@ -24,8 +24,8 @@ pub enum Own {
     Added(Result<KeyId, faraday_keys::Refusal>),
     /// The session's answer to the hold put on the key added (made here, so held until backed up).
     Held,
-    /// The device check's answer to a press that would show the words.
-    Cleared(Gate),
+    /// The device check's answer to a reveal ask.
+    Reveal(faraday_kernel::reveal::Answer),
 }
 
 /// What the flow tells its parent.

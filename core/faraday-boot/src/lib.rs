@@ -11,15 +11,21 @@
 //! there (0.1.0 and earlier) has none.
 //!
 //! It reads nothing itself: the caller hands it the bytes. It uses std
-//! alone, so the crate builds for every system the Starter runs on.
+//! and two of Faraday's own `no_std` crates (`faraday-crypto`'s CRC-32,
+//! `faraday-fat`'s formatter), so the crate builds for every system the
+//! Starter runs on.
 //!
 //! [`layout`] says what makes a disk a Faraday stick or card and what
 //! marks a boot partition, and [`medium`] how the device records the
 //! medium it started from (F174, `docs/STICK-IDENTITY.md` §5): the device
 //! finds its own stick with [`holds_release`].
+//! [`table`] works out what the Starter writes to make a whole stick or
+//! Pi card from the release image (§4.2): the stick's partition tables,
+//! its data partition's FAT32, and a card's own IDs.
 
 pub mod layout;
 pub mod medium;
+pub mod table;
 
 /// What the image build puts in the kernel's release string before the
 /// Faraday version: `6.6.84-faraday-0.2.0+4d0680b1a2b3`.

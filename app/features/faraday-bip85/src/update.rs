@@ -2,11 +2,12 @@
 
 use faraday_bip::bip39::Language;
 use faraday_bip::bip85::MAX_INDEX;
+use faraday_kernel::reveal::Reveal as RevealPart;
 use faraday_kernel::session::AddChild;
 use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Gate, Notice, Onward, Public,
-    StepFlow, Steps, View,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Notice, Onward, Public, StepFlow,
+    Steps, View,
 };
 use faraday_keys::Reveal;
 use faraday_keys::bip85::App as KeysApp;
@@ -100,15 +101,11 @@ pub enum Answer {
     Index(u32),
 }
 
-fn gate(ticket: u32) -> Gate {
-    Gate::app(ticket)
-}
-
 impl Bip85 {
     /// Any change to what the value is: it goes, and every ask in flight is stale.
     fn changed(&mut self) {
         self.child = Child::Hidden;
-        self.revealing = false;
+        self.reveal.forget();
         self.asking = None;
         self.ticket = self.ticket.wrapping_add(1);
     }
@@ -245,20 +242,26 @@ impl Bip85 {
                 self.changed();
                 self.settle();
             }
+            // The value shows only once the device check answered this press's own ask; the eye
+            // while it shows hides it.
             Press::Show => {
-                if self.shown() {
-                    self.child = Child::Hidden;
-                } else if self.at == Step::Value && self.derive_possible() {
-                    self.revealing = true;
-                    return FlowFx::<Bip85>::none().out(Out::Reveal(gate(self.ticket)));
+                if self.reveal.is_open(()) || (self.at == Step::Value && self.derive_possible()) {
+                    match self.reveal.press(()) {
+                        Some(gate) => return FlowFx::<Bip85>::none().out(Out::Reveal(gate)),
+                        None => self.child = Child::Hidden,
+                    }
                 }
             }
             Press::Another => {
                 let key = self.key;
                 let ticket = self.ticket.wrapping_add(1);
+                // The ask out is dropped and the count of asks goes on: a late answer opens nothing.
+                self.reveal.forget();
+                let reveal = core::mem::replace(&mut self.reveal, RevealPart::new(0));
                 *self = Bip85::new();
                 self.key = key;
                 self.ticket = ticket;
+                self.reveal = reveal;
                 self.done[0] = key.is_some();
                 self.at = if key.is_some() { Step::App } else { Step::Key };
             }
@@ -471,16 +474,17 @@ impl StepFlow for Bip85 {
                 self.type_key(k, cx);
                 FlowFx::<Bip85>::none()
             }
-            Own::Cleared(g) => {
-                // Only the live ask's gate shows a value; any edit since has taken a new ticket.
-                if self.revealing
-                    && g == gate(self.ticket)
-                    && self.at == Step::Value
-                    && let Some(held) = self.derive(cx)
-                {
-                    self.child = Child::Shown(held);
+            // Only the live ask's answer shows a value, on Value; any edit since dropped the ask.
+            Own::Reveal(a) => {
+                if self.reveal.answer(a).is_some() {
+                    if self.at == Step::Value
+                        && let Some(held) = self.derive(cx)
+                    {
+                        self.child = Child::Shown(held);
+                    } else {
+                        self.reveal.hide();
+                    }
                 }
-                self.revealing = false;
                 FlowFx::<Bip85>::none()
             }
             Own::Put(ticket, done) => {
@@ -525,7 +529,14 @@ impl StepFlow for Bip85 {
 
     fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Bip85> {
         match n {
-            Notice::Hide => self.changed(),
+            // The Devices sheet a Show brings up hides the page: the value goes, its ask stays, so
+            // the answer after I understand opens it.
+            Notice::Hide => {
+                self.child = Child::Hidden;
+                self.reveal.hide();
+                self.asking = None;
+                self.ticket = self.ticket.wrapping_add(1);
+            }
             Notice::Left | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<Bip85>::none()
@@ -552,7 +563,7 @@ impl StepFlow for Bip85 {
             )),
             Own::Press(_)
             | Own::Key(_)
-            | Own::Cleared(_)
+            | Own::Reveal(_)
             | Own::Put(..)
             | Own::Memory(..)
             | Own::Loaded(..) => None,
@@ -561,6 +572,7 @@ impl StepFlow for Bip85 {
 
     fn cancelled(&mut self) -> Ending {
         self.child = Child::Hidden;
+        self.reveal.forget();
         Ending::Cancelled
     }
 }

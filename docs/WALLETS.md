@@ -869,8 +869,10 @@ its parts are counted there. An old Seed XOR part still kept (Make new
 parts, F285) has a sheet with **I destroyed it** and no check. A Seed XOR part's sheet has **Check my copy**:
 the words typed back are compared by their master fingerprint with the
 part's recorded one, with no part kept here, so a part counts as
-**Checked** after Back up is gone. A SLIP-39 share has no fingerprint of
-its own kept, so its sheet has no check. A node's **Mark checked** dates
+**Checked** after Back up is gone. A SLIP-39 share's sheet has **Check my
+copy** the same way, compared by the share's own fingerprint kept with its
+set (`docs/BACKUP-FLOW.md` §17.26); a share whose set keeps none has no
+check. A node's **Mark checked** dates
 what a node holds except Seed XOR parts, SLIP-39 shares and codex32
 strings: a copy is dated only by a check that matched. The wallet card's
 line under its shape says the same in one line ("Backup:
