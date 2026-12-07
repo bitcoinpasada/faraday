@@ -8,7 +8,8 @@ publish = false
 
 [dependencies]
 # A Faraday stick's layout, the boot partitions' names and the medium's
-# record; std alone.
+# record (its `table` module, which brings faraday-crypto and faraday-fat,
+# is not called here).
 faraday-boot = { path = "../../core/faraday-boot" }
 # prctl, setuid and capset (docs/deps/libc.md).
 libc.workspace = true
