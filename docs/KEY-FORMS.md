@@ -1,11 +1,12 @@
 # Key forms: one registry of the forms a key comes in
 
 **Kind:** Spec
-**Open:** Convert's From card draws Add a key through the ways-in component, but not its aezeed way nor Other forms, because the aezeed's entry card is not built; the ways-in component on the other openers of §4.2, which wait on screens next does not have yet (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways); and the ways it does not yet draw where it is (the scan on Add a key; codex32 and Other forms on My seed makes my wallet's Seed card). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Convert's From card draws Add a key through the ways-in component, but not its aezeed way nor Other forms, because the aezeed's entry card is not built; the ways-in component on the other openers of §4.2, which wait on screens next does not have yet (Spend's multisig sign card; each opener's matching source and Restore's Its xpub, a way the table does not list; and the word lists, holders and Files as ways); and the ways it does not yet draw where it is (the scan on Add a key; codex32 and Other forms on My seed makes my wallet's Seed card). Electrum seed words (§8) are not built: the form is not in the registry's table, and neither its reader, its extension's field nor its load is written; and no vault record yet keeps an Electrum key's words, extension and seed type, so a key read back from a vault is a hex seed's key (§8.4). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 A key comes into Faraday in one of a few forms: BIP-39 words, SLIP-39
-shares, codex32 strings, Seed XOR parts, a Krux code, and, by F300, an
-extended private key (xprv) and a master seed in hex. Each form has the
+shares, codex32 strings, Seed XOR parts, a Krux code, by F300 an
+extended private key (xprv) and a master seed in hex, and Electrum seed
+words (§8). Each form has the
 same few facts wherever it appears: its name, how it is typed, which codes
 scanned are it, whether a passphrase goes with it, what it makes (words, a
 seed, a master key), what it is written as on paper and in files, and how
@@ -97,15 +98,23 @@ fact. Each method is a `match` over every form.
   a list of words (SLIP-39); strings on the codex32 keyboard, one secret or
   shares (codex32); parts, each BIP-39 words, every one needed (Seed XOR);
   one line of text (xprv, hex seed); not typed, read from a code or a file
-  only (Krux).
-- **`collects`**: one piece, or a set put together (SLIP-39 shares, codex32
-  shares, Seed XOR parts).
+  only (Krux); Electrum's words on the word grid of the English list, 12 or
+  13 of them, checked by Electrum's seed version where BIP-39 words are
+  checked by their checksum (Electrum, a typing of its own, so the seed
+  version and BIP-39's checksum never stand in for each other).
+- **`collects`**: one piece (words, Krux, xprv, hex seed, Electrum), or a
+  set put together (SLIP-39 shares, codex32 shares, Seed XOR parts).
 - **`passphrase`**: what goes with it once read: a BIP-39 passphrase
   (words, Seed XOR, a Krux code, whose sealed contents are words), SLIP-39's
-  own (SLIP-39), or none (codex32, xprv, hex seed). A Krux code also has
-  the passphrase that opens it, which is its own sheet, not this one.
+  own (SLIP-39), Electrum's extension (Electrum), or none (codex32, xprv,
+  hex seed). A Krux code also has the passphrase that opens it, which is
+  its own sheet, not this one. Electrum's extension is a pass-field kind of
+  its own (`docs/KEYS.md` §2), never BIP-39's: Electrum puts it through
+  its own normalisation, so an extension typed in capitals makes the same
+  key, where a BIP-39 passphrase is taken as typed (§8.2).
 - **`makes`**: what it gives the key boundary: words, SLIP-39 shares, a
-  master seed (codex32, hex seed), or a master key with no seed (xprv).
+  master seed (codex32, hex seed, Electrum: the 64 bytes its words and
+  extension make, §8.3), or a master key with no seed (xprv).
   `faraday_keys::Material` has one variant for each, matched exhaustively.
 - **`outputs`**: what a key of this form is written as for a backup, each
   output with its medium (paper by hand, a file on a stick) and its check
@@ -113,10 +122,14 @@ fact. Each method is a `match` over every form.
   picture in files. codex32: each string and its Codex32QR on paper, each
   as `.txt` and `.png`. Seed XOR: each part's words on paper. SLIP-39: each
   share's words on paper. Krux: the code drawn by hand, and as a picture
-  and a `.kef` file. xprv and hex seed: none (§6.4).
+  and a `.kef` file. xprv and hex seed: none (§6.4). Electrum: its words on
+  paper by hand only: never a SeedQR, a CompactSeedQR or Seed XOR parts
+  (each defined on BIP-39 words), SLIP-39 shares (defined on a secret of
+  16 or 32 bytes, not on Electrum's words) or a words file (a stick's
+  words are read back as BIP-39 words).
 - **`made_here`**: whether Faraday makes a new key in it from randomness
   (words, codex32, SLIP-39), which New key's Start and Create's Backup card
-  read.
+  read. Faraday never makes Electrum seed words.
 
 ### 3.3 Scanned kinds
 
@@ -128,7 +141,7 @@ share is a part; a Krux code is a whole Krux code; an xprv is a whole xprv
 a seed scanner loads at once, a part it hands to its form's collection in
 Add a key, a Krux code it opens on its passphrase sheet; `Kind::seed` is
 the first. Every scanner's seed branch reads `Kind::route` (built, with no
-change to what any scanner takes in that step). A key slot (Restore's, a new wallet's) takes a scanned codex32 or SLIP-39 share, opening that share's form with it in, and a Krux code read at a form's own Scan (codex32, SLIP-39, Seed XOR) opens its sheet: both built. A hex seed has no kind (§6.2).
+change to what any scanner takes in that step). A key slot (Restore's, a new wallet's) takes a scanned codex32 or SLIP-39 share, opening that share's form with it in, and a Krux code read at a form's own Scan (codex32, SLIP-39, Seed XOR) opens its sheet: both built. A hex seed has no kind (§6.2), and nor have Electrum seed words (§8.1).
 
 A scanned xprv, a master key or one below it, is `Route::Line`: a key scan
 and Home's Scan take it to Add a key's xprv form with the key in, which
@@ -147,12 +160,14 @@ else that is no form keeps its row of `docs/SCANNING.md` §4.2.
   `Type` of each form, so a Krux code is `Type(Krux)` and opens Add a key's
   Krux page, and an xprv and a hex seed are typed choices like the others.
   Which choices show first and which under Other forms is New key's own
-  list (§4.2).
+  list (§4.2). Electrum seed words are `Type(Electrum)` only, since they
+  are not `made_here`.
 - **Create's Backup card.** The forms `made_here` that Create offers
   (words, and codex32 where making codex32 shares is offered), each carried
   by its code.
 - **Check's backup menu.** The copies (§5) Check reads back against a
-  loaded key, each by form and output.
+  loaded key, each by form and output: an Electrum key's words typed back
+  among them.
 - **Samples.** A sample is of a form, or an aezeed. A master seed sample
   is of the hex seed form, named by the form's name and read by its
   reader, as Add a key reads one typed.
@@ -166,7 +181,9 @@ else that is no form keeps its row of `docs/SCANNING.md` §4.2.
   its standard is defined on: SeedQR for 12 or 24 English words, Seed XOR
   and the first letters for English words, SLIP-39 for a seed of 16 or 32
   bytes, and codex32 and SLIP-39 only where a seed is kept beside the key.
-  `Target::form` names the form of each target that is one (words, Seed
+  An Electrum key is offered what `docs/SEED-CONVERSION.md` §4.5 lists for
+  it, its master seed hex and its xprv, and no other target, though its
+  seed is kept beside it. `Target::form` names the form of each target that is one (words, Seed
   XOR, SLIP-39, codex32, hex seed, xprv), so its result is read back by
   that form's reader.
 - **`Material`.** Its variants follow `makes`, and an xprv is passed as
@@ -189,8 +206,8 @@ Other forms. The owner's rule (2026-11-20):
 - **Other forms**: one text button with a chevron, under the standard
   buttons and above the field. It opens its rows in place; on the small
   panel it opens a modal bottom sheet. Its rows: SLIP-39, Seed XOR, Krux
-  code, xprv, hex seed, the other word lists, the other vaults and loaded
-  keys, From Files. Where an opener has no other way built, there is no
+  code, xprv, hex seed, Electrum seed words, the other word lists, the
+  other vaults and loaded keys, From Files. Where an opener has no other way built, there is no
   Other forms.
 - A screen opened for one form starts on that form. The form used last is
   not promoted.
@@ -208,7 +225,10 @@ Each opener is a constant: the forms it takes and its up-front ways. Its
 Other forms are the forms it takes less those shown first, worked out, so
 no screen lists them by hand, then its ways the table does not list. Where
 Add a key is shown first, every form is taken through it and none is a way
-of its own.
+of its own. Every opener that takes every form takes Electrum seed words,
+under its Other forms, so none lists them by hand; New key's Start offers
+them to type only, and Check's backup menu reads back their words on
+paper.
 
 | Opener | Takes | Up front |
 |---|---|---|
@@ -246,13 +266,15 @@ form, the seed, the piece, the output and the medium
 (`core/faraday-plan/src/copies.rs`), accepted only for a pair the
 form's registry outputs list, rather than one hand-built variant for each
 pair. A form added to the registry adds a spelling and a label row there
-and no variant. The spellings the plan writes into the vault's notes
+and no variant: Electrum's words on paper are spelled `ew` and the seed
+(`ew0`), labelled as a seed's words are, a prefix no other row starts
+with. The spellings the plan writes into the vault's notes
 (`w0`, `q0`, `file0`, `xp0.1`, `kefp0` and the others) are kept, each the
 spelling of its form and output, so every note already written reads
 back as the same copy; a test reads each of today's spellings back.
 
-A check is the output's: typed back (words, a codex32 string, a part, a
-share, the xprv or hex text) or a drawn code scanned back (a SeedQR, a
+A check is the output's: typed back (words, Electrum's words, a codex32
+string, a part, a share, the xprv or hex text) or a drawn code scanned back (a SeedQR, a
 CompactSeedQR, a Codex32QR, a Krux code). One camera purpose checks a
 drawn copy (`ScanFor::Text`), naming the copy it compares; it compares and
 never loads.
@@ -345,3 +367,86 @@ is touched:
 - a hex seed: BIP-32's vector seeds load and give the published master
   keys; 15 and 65 bytes and an odd digit count are refused; the same key
   checked against an implementation Faraday did not write.
+- Electrum seed words: Electrum's own English seed cases load and give
+  their published seeds and keys (`docs/INTEROP.md` §5 names them); an
+  extension typed in capitals or with accents makes the key its plain
+  lower-case spelling makes; a BIP-39 phrase that is no Electrum seed is
+  refused on this form; an Electrum key's backup offers its words by hand
+  and nothing else, and Convert its master seed hex and xprv alone.
+
+## 8. Electrum seed words
+
+Electrum's own seed scheme, Electrum 2.0 and later. What the scheme
+computes (the seed version, the stretch and the paths of its wallets) is
+`docs/INTEROP.md` §5, Electrum seed words; this section is the form.
+
+### 8.1 Read
+
+- **Its row.** Named **Electrum seed words**; code 7, the table's eighth
+  row, after the hex seed (§1 point 3).
+- **Typed** on the word grid of the English list, which is Electrum's
+  English list too, at 12 or 13 words; no other list and no other length.
+  No BIP-39 checksum is asked: the words are an Electrum seed when their
+  seed version is standard's or segwit's, and every other answer is
+  refused with its own line (`docs/INTEROP.md` §5). Words that are BIP-39
+  words and no Electrum seed are refused here; words that are both are read
+  as Electrum's, since the person chose this form.
+- **No scan kind.** Electrum shows its words as text, never as a code, and
+  a scanned run of words is BIP-39's (§3.3). A scanned run that fails its
+  BIP-39 checksum and is an Electrum seed is named so (`docs/SCANNING.md`
+  §4.2) and is taken only typed on this form. The Inbox lists no file as
+  this form: a file of words is BIP-39 words.
+
+### 8.2 The extension
+
+- **Its field.** The extension is typed in a passphrase field of kind
+  `Electrum` (`docs/KEYS.md` §2), and may be left empty. Each key typed is
+  taken unless it is a control character, and there is no most, since
+  Electrum sets none.
+- **Its normalisation** is Electrum's own (`normalize_text` in Electrum's
+  `electrum/mnemonic.py`), the one its words go through too: Unicode NFKD,
+  lower case, combining marks removed, each run of whitespace made one
+  space and both ends trimmed, and whitespace between two CJK characters
+  removed. It is applied once, to the whole text, where the extension
+  leaves its field for the stretch inside the key boundary, never key by
+  key: a space typed between two words is not yet told from one left at
+  the end. The field shows what was typed. So an extension typed in
+  capitals or with accents makes the key Electrum makes from it, where a
+  BIP-39 passphrase is taken byte for byte as typed.
+
+### 8.3 How it loads
+
+- **Where.** The scheme (the normalisation, the seed version and the
+  stretch) is written in `faraday-bip` beside BIP-39 and the aezeed; the
+  load is in `faraday-keys`, as a codex32 key's is, so no seed worked out
+  from the words leaves the key boundary.
+- **The load.** The words and the extension go in; the words are
+  stretched with the extension into Electrum's 64-byte seed (a PBKDF2,
+  costly work that takes `c: &Compute`), and it loads as a master seed's
+  key, with no passphrase after it. The key keeps beside its seed its
+  words, its extension as typed and its seed type (standard or segwit, from
+  the seed version). The words and the extension are secret, wiped as a
+  passphrase is, and leave only as a paper form (`Reveal::PaperForm`), as a
+  codex32 key's strings do; the seed type is a public fact of the key,
+  which gives its Electrum wallet (`docs/INTEROP.md` §5).
+- **Never BIP-39 words.** The key has no BIP-39 words, so nothing offers
+  it a writing of them: no SeedQR, no Seed XOR, no word list's other
+  spellings, and in Convert only its master seed hex and xprv (§3.4).
+
+### 8.4 What is kept of it
+
+- **In the backup plan** a copy is its words on paper (`ew`, §5), checked
+  by typing them back against the words the key keeps; an extension typed
+  is the plan's passphrase line, as a BIP-39 key's passphrase is, checked
+  by typing it back against the extension the key keeps, both put through
+  Electrum's normalisation first, so a copy in capitals matches.
+- **In a vault** it is saved as its master seed (`docs/VAULT.md` §7, a
+  `seed` record's `hex`), never as words: a `seed` record's words are read
+  as BIP-39's, and one Electrum seed in sixteen passes their checksum as
+  another key. No record yet keeps its words, extension and seed type, so
+  read back from a vault it is a hex seed's key, and that loses three
+  things: its words copy and passphrase line cannot be checked, Convert
+  offers it a hex seed's targets (codex32 among them) rather
+  than §8.3's two, and it no longer offers its Electrum wallet. A wallet
+  of its saved as a wallet record keeps its paths and signs. A record of
+  its own in VAULT §7 closes this.

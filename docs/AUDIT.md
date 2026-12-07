@@ -1,7 +1,7 @@
 # What is cryptography, and where it lives
 
 **Kind:** Spec
-**Open:** the files it cites in main's `faraday-core` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
+**Open:** the files it cites in main's `faraday-core` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature; the Starter's image writing and its BitLocker recovery key (§4) are not ported.
 
 `core/` is Faraday's code. One row per crate
 that touches a key, a seed, a signature, a cipher or a passphrase,
@@ -12,8 +12,8 @@ to read to audit this device, or how far a change reaches.
 Code that defines bytes, or answers a question with no screen in it, is a
 `core/` crate (`docs/WALLETS.md` §1 rule 5). Key use is one crate,
 `core/faraday-keys`: it holds every key in memory and is the only
-code that calls the primitive crates' secret-taking functions. The app,
-`faraday-core`, holds handles, public results and the input a person is
+code that calls the primitive crates' secret-taking functions. The app (the
+crates under `app/`), holds handles, public results and the input a person is
 typing; §2 says what that means and how `just` holds it. This file says
 which crates compute cryptography, which hold keys, which only carry or
 display bytes other crates computed, and which never see a key at all.
@@ -37,7 +37,7 @@ Three tiers, used through the rest of this file:
 
 | Crate | What it computes | Written here, or from a crate | Checked against |
 |---|---|---|---|
-| `faraday-crypto` | The hash/KDF choke point every other crate calls through, except that the session generator (`faraday-core`'s `fresh.rs`) uses bitcoin_hashes' SHA-256 (`sha256`, `hmac_sha256`/`512`, `hkdf_sha256_expand`, `pbkdf2_hmac_sha256`/`512`, `blake2b`, `scrypt`); `Secret`, `Pinned` (mlock'd pages; `Send` and `Sync` where its value is, by two `unsafe impl`s, so that a signing job on the worker shares a key through an `Arc`, `docs/KEYS.md` §2) that hold a secret in memory; CRC-32 (UR, PNG, the Starter's GPT). No signing, no curve operations, no random number generator: entropy is handed in by the shell. | SHA-256, HMAC, PBKDF2: RustCrypto crates; BLAKE2b is `blake2`'s block core behind a wrapper of about 25 lines. **scrypt is written here** (one caller, LND's `aezeed`) rather than taken as a crate; HKDF-Expand (RFC 5869) is written here over `hmac`. | `core/faraday-crypto/tests/primitives.rs` (HKDF-Expand against RFC 5869's test cases 1 to 3); BLAKE2b against RFC 7693's own vectors, also in `primitives.rs`, scrypt against RFC 7914's, inline in `scrypt.rs`. |
+| `faraday-crypto` | The hash/KDF choke point every other crate calls through, except that the session generator (`faraday-session`'s `random.rs`) uses bitcoin_hashes' SHA-256 (`sha256`, `hmac_sha256`/`512`, `hkdf_sha256_expand`, `pbkdf2_hmac_sha256`/`512`, `blake2b`, `scrypt`); `Secret`, `Pinned` (mlock'd pages; `Send` and `Sync` where its value is, by two `unsafe impl`s, so that a signing job on the worker shares a key through an `Arc`, `docs/KEYS.md` §2) that hold a secret in memory; CRC-32 (UR, PNG, the Starter's GPT). No signing, no curve operations, no random number generator: entropy is handed in by the shell. | SHA-256, HMAC, PBKDF2: RustCrypto crates; BLAKE2b is `blake2`'s block core behind a wrapper of about 25 lines. **scrypt is written here** (one caller, LND's `aezeed`) rather than taken as a crate; HKDF-Expand (RFC 5869) is written here over `hmac`. | `core/faraday-crypto/tests/primitives.rs` (HKDF-Expand against RFC 5869's test cases 1 to 3); BLAKE2b against RFC 7693's own vectors, also in `primitives.rs`, scrypt against RFC 7914's, inline in `scrypt.rs`. |
 | `faraday-selftest` | The start-up self-test, run before any key is accepted: BIP-39 words and seed (PBKDF2-HMAC-SHA512), BIP-32 derivation, a BIP-84 address, ECDSA (RFC 6979) and BIP-340 signing, scrypt and Argon2id, each through the function the product itself calls, with fixed vector keys only. A failure names the check and blocks the app. | Nothing computed here: it calls `faraday-bip`, `faraday-psbt` and `faraday-crypto`. | Its expected values are copied from the vector files the integration tests use (`tools/vectors/bip39/`, `tools/vectors/psbt/rfc6979.txt`, `tools/vectors/kdf/`) and from libsecp256k1's copy of the BIP-340 vectors. |
 | `faraday-bip` | BIP-32 keys (wraps `bitcoin::bip32`, so private material never gains `Debug`/`Clone`/a text form), BIP-39 mnemonics, BIP-44/49/84/86 accounts, SLIP-132, BIP-380 descriptor checksums, BIP-85 child mnemonics, SLIP-39 Shamir backup, BIP-327 MuSig2, BIP 93 codex32 (its worksheets, fresh sets and error correction), aezeed and AEZ, BIP-352 silent payments. | Keys/addresses: `bitcoin`'s own `bip32` (external, vetted). **BIP-39, SLIP-39, MuSig2, codex32, aezeed with AEZ and silent payments are written here** — BIP-39: the bip39 crate's word lookup takes a time that follows the words; Faraday's is being made constant time, and the crate is what the tests compare it with. MuSig2: libsecp256k1's MuSig2 is in rust-secp256k1 0.32 and later; bitcoin 0.32, which Faraday uses, is on 0.29, and no miniscript release builds on bitcoin 0.33 yet. The others: no vetted `no_std` crate exists for them on this tree's pin. | `tools/vectors/{bip32,bip39,bip85,bip93,bip129,bip327,bip328,bip352,bip387,bip390,bip392}/`; BIP-39 and seed derivation additionally cross-checked against the `bip39` crate as a dev-dependency (`core/faraday-bip/tests/all/crosscheck.rs`). |
 | `faraday-psbt` | PSBT parse/serialise, inspection (amounts, fee, verified change, warnings) from non-secret data only, signing (key derived from the PSBT's own origin data, never a guessed path; deterministic nonces; verifies its own signature before writing it; signs twice to check determinism), BIP-137/BIP-322 message signing, finalisation, and verification of signatures already on a transaction. | Signing itself: `faraday-bip`'s keys, over `bitcoin`'s secp256k1. The PSBT format, inspection and verification logic: written here. | `tools/vectors/psbt/`, `tools/vectors/message/`; wallet fixtures built and checked in `core/faraday-psbt/examples/wallet.rs` / `tests/all/wallet_fixtures.rs`. |
@@ -52,7 +52,7 @@ the vanity grinder derives keys while it searches.
 | Crate | What it computes | Written here, or from a crate | Checked against |
 |---|---|---|---|
 | `faraday-keys` | **Holds and uses keys.** The session's keys (words, passphrase, master key), the open vaults' slot keys and decrypted records, and every operation on them: PSBT, message and BSMS signing, BIP-85, Lightning node keys, silent payments, vanity grinding, key texts and fingerprints, paper forms (Seed XOR, codex32, SLIP-39), a typed SLIP-39 set held for Convert a seed (`slip39_set.rs`: a share at a member index, a new set of the same EMS), the GPG and Secure Boot keys and what is signed with them, TOTP codes, unlocking and sealing a vault and writing KDBX. Seed words become a `Mnemonic` only in its `words` module. A secret leaves only through one of sixteen named reasons (§2). | Written here: the opening of Core Lightning's encrypted hsm_secret (libsodium's secretstream pull over RustCrypto's ChaCha20 and Poly1305, `hsm_secret.rs`, F228); every other operation calls a crate in this section or `core/`. Which key is derived, when, and for what is decided here. | `core/faraday-keys/tests/`: BIP-32/39, BIP-85, BIP-137, BIP-352 and RFC 6238 vectors, a vault end to end; `faraday/faraday-core/tests/` for each flow end to end (among others `bip85.rs`, `lightning.rs`, `gpg.rs`); the primitives' own vectors. |
-| `faraday-core` | The session's randomness (`fresh.rs`, `docs/OWN-RANDOMNESS.md` §2.3): the seed and pool from the shell's answers, a person's own randomness mixed in by SHA-256, the seeds of signing rounds; Faraday Demo's dice roller; the files a backup stick and the Outbox get, from secrets `faraday-keys` lends. The rest of the app is §4's. | The session's generator is written here, over bitcoin_hashes' SHA-256 (`faraday_bip::bitcoin::hashes::sha256`). | `faraday/faraday-core/tests/` and the F79 area `own-randomness` against §2.3 written out over `hashlib`. |
+| `faraday-session` | The session's randomness (`random.rs`, `docs/OWN-RANDOMNESS.md` §2.3): the seed and pool from the shell's answers, a person's own randomness mixed in by SHA-256, the seeds of signing rounds. The rest of the session's owner is §4's. | The session's generator is written here, over bitcoin_hashes' SHA-256 (`faraday_bip::bitcoin::hashes::sha256`). | The F79 area `own-randomness` against §2.3 written out over `hashlib`; `main`'s `faraday/faraday-core/tests/` at the tag until the port names `next`'s. |
 | `faraday-vault` | The Faraday vault: one KDBX 4 file under one passphrase. Argon2id stretches the passphrase; SHA-256 and SHA-512 take it and the master seed to the encryption key and the HMAC keys as KeePass specifies; ChaCha20 (RFC 8439) is the cipher and the inner stream, and a file a KeePass app saved may also be AES-256-CBC (read only); HMAC-SHA-256 holds the header and each block of the stream. | Argon2id, ChaCha20, AES-CBC (read only), SHA-256, SHA-512, HMAC: RustCrypto crates. TOTP codes (RFC 6238, `totp.rs`) are HMAC over SHA-1, SHA-256 or SHA-512 from `hmac`, `sha1` and `sha2`. The KDBX reader and writer (the part of KDBX 4 Faraday uses), the key schedule over those primitives and the TOTP code derivation: written here. | `core/faraday-vault/tests/vectors.rs` against `tools/vectors/vault/`; `tools/vault/open.py` reads the same vectors with pykeepass, a KDBX implementation Faraday did not write (`core/faraday-vault/tests/open_py.rs`). |
 | `faraday-pgp` | Version-4 OpenPGP packets for one key shape (Ed25519 certification + Ed25519 signing subkey): self-signatures, the subkey's back-signature, detached signatures over SHA-256/512, a revocation certificate and its `.rev` file, a `paperkey`-format export and its reading back, the reader of public armour that decides what Faraday calls a public file (every packet read to its exact end), and a key restored from its paperkey and certificate, every signature of the key's made again and compared byte for byte. | Ed25519: `ed25519-dalek`. SHA-1 (fingerprints only, not signatures), SHA-256/512: `sha1`/`sha2`. The packet format: written here. | `core/faraday-pgp/tests/gnupg.rs`: every packet judged by `gpg` 2.4 (imports, verifies including signatures whose r or s starts with a zero byte, rejects other data, takes the revocation, sees a key expire and be renewed, refuses a `.rev` file until its colon is removed) and by `paperkey` 1.6 (identical lines, seeds with leading zero bytes); `tests/read.rs` and the `pgp_armor` fuzz target for the reader; `tests/paperkey.rs` for a key restored from its paperkey and certificate (`docs/GPG-PAPERKEY.md` §8: paperkey's text and raw forms read as paperkey reads them, the same lines refused, paperkey's restore of Faraday's lines, GnuPG's keys refused by algorithm, shape and passphrase, certificates merged, revoked and certified by GnuPG), with the `pgp_paperkey` and `pgp_restore` fuzz targets. |
 | `faraday-kef` | Krux's encrypted code (KEF, `docs/KEF.md`): all twelve versions sealed and opened under a key PBKDF2 makes from a passphrase, id and count, with the format's own checks and padding and a limit on what inflates. | AES-256, CBC, CTR and GCM: `aes`, `cbc`, `ctr`, `aes-gcm`; SHA-256 and HMAC: `sha2`, `hmac` through `faraday-crypto`; deflate: `miniz_oxide`. The envelope, the version table, the checks, base43 and PBKDF2's stoppable loop: written here. | `core/faraday-kef/tests/kef.rs`: Krux's own test data for versions 5, 15 and 20 (`tools/vectors/kef/`), every version opening what it seals and the refusals Krux makes. Krux's `kef.py` is run against it in the `kef` cross-check area for all twelve versions, and no device is. |
@@ -67,7 +67,7 @@ auditor can state from it:
 
 - **Every key in memory is in `faraday-keys`.** The session's keys and
   the open vaults' records sit in private fields of `Keys` and
-  `OpenVaults`. faraday-core addresses a key by its place and a record by
+  `OpenVaults`. The app addresses a key by its place and a record by
   its vault and index, and reads public values: a key's `KeyInfo`
   (fingerprint, label, word count, share), a record's public fields
   (`vault::SECRET_FIELDS` lists the secret ones).
@@ -88,26 +88,27 @@ auditor can state from it:
   (`MadeKey`), and
   faraday-psbt's `MusigSession`. Each gives public values, and its secret
   leaves only through a method that takes a reason.
-- **What faraday-core may hold** is the input a person is giving, until
+- **What the app may hold** is the input a person is giving, until
   it is handed in (KEYS §2): typed words and passphrases, a scanned
   SeedQR, a vault passphrase while it is typed, dice and other entropy,
   an Inbox file that is a secret. It holds them in `Zeroizing` buffers
   and hands them to `Keys`; it can derive nothing from them.
-- **`just` holds it.** clippy's `disallowed-types` and `disallowed-methods` (`faraday/clippy.toml`, the entries marked "key boundary") refuse, under
-  `faraday/` outside `faraday-keys`, a key or seed in hand (`MasterKey`,
+- **`just` holds it.** clippy's `disallowed-types` and `disallowed-methods` (each layer's `clippy.toml`, the entries marked "key boundary",
+  kept alike by `tools/clippy.py`) refuse, outside `faraday-keys`, a key or seed in hand (`MasterKey`,
   `SecretKey`, `Xpriv`, `to_seed` and the rest), seed words made into a
   `Mnemonic`, the primitive crates' secret-taking functions, and a held
   secret taken out of its guard outside one named site (a GPG paperkey
   drawn while held). Exempt: the primitive crates, tests, examples, fuzz
-  targets, the snapshot shell and `faraday/tools/` (never shipped), and
-  faraday-core's testkit. `tools/lint-keys-tests.sh` fails when a shipped
-  binary turns on the testkit or `Keys::master_for_tests`. Rules 1 to 3
-  of `lint-secrets` refuse printing and `Debug` of secret types
-  everywhere in faraday-core and `core/`.
+  targets, the snapshot root and `tools/` (never shipped).
+  `tools/lint-keys-tests.sh` fails when a shipped binary turns on
+  faraday-keys' `master-for-tests` feature (`Keys::master_for_tests`) or
+  faraday-kernel's `testkit`. Rules 1 to 3 of `lint-secrets` refuse
+  printing and `Debug` of secret types in every crate under `core/`,
+  `app/`, `kit/` and `runtime/`.
 
 To audit key use, read `core/faraday-keys` and the primitive crates of
 §1, then the `Reveal` list and every call that names a reason
-(`grep -rn "Reveal::" faraday/faraday-core/src`).
+(`grep -rn "Reveal::" app core`).
 
 ## 3. In-house algorithms, named
 
@@ -122,7 +123,7 @@ used is written:
 
 - BIP-39 entry and display: words typed by pinyin, zhuyin, kana or hangul, the last word's candidates, the explorer's view of the checksum (`faraday-bip::bip39`)
 - Dice, coin, card, hex and camera entropy accumulation and packing, and the mix of sources (`faraday-entropy`)
-- The session's random generator: its seed and pool, and the mixing of a person's own randomness (`faraday-core::fresh`)
+- The session's random generator: its seed and pool, and the mixing of a person's own randomness (`faraday-session::random`)
 - PSBT inspection, signing orchestration and verification logic (`faraday-psbt`)
 - The choice among a script's satisfactions by real signature size (`faraday-psbt::finalize`)
 
@@ -146,7 +147,7 @@ used is written:
 - CMS SignedData, Authenticode's image hash and signature, EFI signature lists and `.auth` files (`faraday-sb`)
 - The FAT32 formatter for the Starter's data partition (`faraday-fat::format`) (carries)
 - GPT and MBR tables, read and rewritten (`faraday-starter-shell::gpt`, `faraday-starter-shell::ids`) (carries)
-- The PDF writer (`faraday-core::pdf`, `faraday-starter::sheets`) (carries)
+- The PDF writer (`faraday-paper::pdf`, `faraday-starter::sheets`) (carries)
 
 **One exists but does not fit the key rules** (5)
 
@@ -188,15 +189,18 @@ outside review in `docs/STANDARDS.md` §7.
 
 | Crate | What it does with the bytes |
 |---|---|
-| `faraday-core` | The app: flows, state, screens and wording. Holds handles to keys and records, public results (signatures, xpubs, addresses, fingerprints, signed files), and the input a person is typing until it is handed to `faraday-keys` (§2). Hashes for integrity and for ids, as the *Hashes* tier does. Its session randomness is §1's. |
+| `faraday-dice` | Faraday Demo's dice roller: maps bytes the session's generator gives to faces. Computes nothing on them. |
+| `faraday-vault-contents` | A vault's page: the files a backup stick and the Outbox get for a key, its words as one line and its SeedQR as a picture, from the secrets `faraday-keys` lends; writes them to a stick's FAT through `faraday-fat`. Computes nothing on them. |
+| `faraday-secrets` | The secret sheet: a secret the person holds "save without encryption" for goes to the Outbox, marked with the digest of its bytes the hold covers. Computes nothing else. |
+| `faraday-scan-part` | What a scan, paste or file reads as: a seed, a private key or another secret is recognised (through `faraday-intake` and `faraday-keys`) and refused where no secret is taken. Computes nothing on it. |
 | `faraday-codec` | QR/UR encoding and decoding, classification, PNG. Calls `faraday-crypto::sha256` only for SeedQR's own integrity check; never holds a private key. |
 | `faraday-qr` | BBQr, numbered text parts, the Faraday file envelope, the UR registry's key/wallet types. Calls `sha256` to check an envelope's declared hash against its data; computes no key material. |
 | `faraday-draw` | Layout engine and renderer. Takes `faraday-bip`/`faraday-codec` types (a fingerprint, an address, a QR code) to draw; never computes one. |
-| `faraday-shell-api` | The event/command contract between an app and its shell. No dependency on any crypto crate. |
+| `faraday-port` | The one contract between the application and the adapters: events in, effects out, the frame out (`docs/spec/02-port.md`). Carries what the app hands an adapter to write or show; computes nothing on it. |
 | `faraday-text` | `Text`, heap text that wipes its whole buffer when it grows, is cleared or is dropped, and `Num`, a number written on the stack. Its one dependency is `zeroize`. | Written here (a byte buffer that only `&str` and `char` are written into). | Its own tests. |
 | `faraday-payload` | The Starter's image list and decoder: reads the release's `IMAGES` list, checks an image's `.xz` SHA-256 against its line before a byte is written, decompresses it as a stream (`lzma-rust2`'s xz decoder, which checks xz's own CRCs), and succeeds only if what was written has the list's size and SHA-256. The *Hashes* tier: no key, no signature. |
-| `faraday-window` | The desktop app's shell: answers the app's request for randomness with 32 bytes of the operating system's generator (`getrandom`), and computes nothing with them. |
-| `faraday-starter` | The Starter's state and screens: writes images through `faraday-payload`, and reads a BitLocker recovery key for the notes sheet, holds it in a zeroizing string until the sheet is made and wipes it; it computes nothing with the key. It holds a `faraday-core` in online mode for Transfer and Learn. |
+| `faraday-window` | The desktop app's window adapter: answers the app's request for randomness with 32 bytes of the operating system's generator (`getrandom`), and computes nothing with them. |
+| `faraday-starter` | The Starter's composite: its pages, with the online composite (`faraday-online`) for Transfer and Learn. On `main` the Starter also wrote images through `faraday-payload` and read a BitLocker recovery key for the notes sheet, holding it in a zeroizing string until the sheet was made; that code is not ported (the crypto manifest's `starter-recovery-key` action names it in its `on_main` table). |
 | `faraday-intake` | Reads every scan, paste and file first: whether it is a seed (SeedQR, words, checked through `faraday-bip`) or another secret, and what a transfer becomes. Holds what it reads in `Zeroizing` buffers until it is handed on; computes no key. |
 | `faraday-core-wallet` | A Bitcoin Core descriptor wallet's records, read from a `wallet.dat` through `faraday-sqlite` (`docs/decisions/F229.md`): descriptors, keys and encrypted keys, and the master key's record. Calls `faraday-crypto::sha256` for each descriptor's id, checked against the record's key; opens no key: the private and encrypted keys go to `faraday-keys`' `core_wallet` checks. |
 
@@ -208,15 +212,14 @@ trait, the pipe protocol), `faraday-storage` (Inbox/Outbox, PDFs),
 `faraday-scanner` (camera frames), `faraday-strings` (the words on
 screen), `faraday-plan` (the backup plan: what each place keeps, the
 checklist, its codex32 and text forms), `faraday-boot` (the release string the Starter reads a
-stick's version by), `faraday-ui` (the desktop app's and the Starter's drawing),
-`faraday-guide` (Learn pages) and the Starter's `start_pages` module (the start-from-stick
-guides), every shell but the desktop app's window (`faraday-demo`, `faraday-stick`,
-`faraday-snapshot`, `faraday-mediafoundation`, the
-Starter's, `faraday-v4l2`), and the dev
-tools (`faraday-testkit`, `faraday-fontbake`,
-`costs-lint`). The snapshot shell and the testkit tool build the test
-keys and wallets they render and write, and ship in nothing. The Starter
-reads a BitLocker recovery password through Windows' own API (§4).
+stick's version by), the kit (`faraday-tokens`, `faraday-atoms`, `faraday-molecules`,
+`faraday-organisms`, `faraday-templates`, `faraday-draw`'s drawing beyond §4's row),
+`faraday-guide` (Learn pages), the runtime (`faraday-runtime`), every adapter but the
+window's (`faraday-camera`, `faraday-v4l2`, `faraday-mediafoundation`, `faraday-desktop-adapter`,
+`faraday-os-adapter`, `faraday-stick-adapter`), the roots (`faraday-demo`, `faraday-stick`,
+`faraday-snapshot`, `faraday-starter-shell`), and the dev tools (`faraday-testkit`,
+`faraday-fontbake`, `costs-lint`). The snapshot root and the testkit build the test
+keys and wallets they render and write, and ship in nothing.
 These matter to the trust model (`docs/SECURITY-MODEL.md`: privilege separation,
 untrusted input, the stick rule) but never see a key, a seed or a
 passphrase; that is a property of the process boundaries, not of
@@ -247,16 +250,16 @@ faraday-psbt  faraday-vault  faraday-codec
               faraday-keys               (every key held and used; the reveals)
                      │
                      ▼
-              faraday-core               (flows and wording; handles and public results)
+              the app (app/)             (flows and wording; handles and public results)
                      │
                      ▼
-            faraday-draw, every shell          (rendering, input, storage; zero cryptography)
+   the kit, the runtime, the adapters, the roots   (drawing, input, storage; zero cryptography)
 ```
 
 A change below the first horizontal line can change what a key, a
 signature or a ciphertext *is*. A change in `faraday-keys` can change
 which key signs, and when and why a secret leaves. A change in
-`faraday-core`, `faraday-draw` or a shell can change what the person sees
+the app, the kit, the runtime, an adapter or a root can change what the person sees
 and when, and which handle and reason it passes to `faraday-keys`, never
 the bytes underneath it.
 
@@ -269,12 +272,10 @@ replaces or what it is pinned against): `argon2.md`, `chacha20.md`,
 `rand_core.md`, `rsa.md`, `sha1.md`, `sha2.md`, `sha3.md`, `keccak.md`, `ripemd.md`, `subtle.md`, `getrandom.md`,
 `zeroize.md`, `rqrr.md`, `miniscript.md`, plus non-cryptographic
 build/platform deps (`cc.md`, `libc.md`,
-`windows-sys.md`, `rustbus.md`, `miniz_oxide.md`, `lzma-rust2.md`). `bitcoin`, the most important dependency, has
-no page yet. `deny.toml` (advisories, licences, duplicate and source
-checks) runs in `just lint`. `supply-chain/` holds `cargo vet`'s files,
-but `cargo vet` does not pass today (23 crates are covered by neither an
-audit nor an exemption, and 223 are exempt) and runs in no recipe; F71
-makes it true.
+`windows-sys.md`, `miniz_oxide.md`, `lzma-rust2.md`), and `bitcoin.md`. `deny.toml`
+(advisories, licences, duplicate and source checks) and `cargo vet --locked` run in
+`just lint`; `supply-chain/` holds cargo vet's files, and `docs/deps/README.md` says what
+trust, an imported audit and an exemption each mean there (F71).
 
 ## 8. Reading a change
 
@@ -295,7 +296,7 @@ functions needs only an integrity-check read (§4); a new function there
 that starts touching a key would move it into §1 and this file would be
 wrong until updated.
 
-A diff under `faraday-core`, `faraday-draw`, a shell or anything in §5
+A diff under `app/`, `kit/`, `runtime/`, `adapters/`, `roots/` or anything in §5
 changes a screen, a flow or a process boundary, never a cryptographic
 result, unless it changes which handle, input or reason it passes to
 `faraday-keys`: worth noticing, since that is the one way a "flows only"

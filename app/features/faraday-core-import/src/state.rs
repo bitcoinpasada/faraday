@@ -1,4 +1,5 @@
 use faraday_core_wallet::{Refusal as ReadRefusal, Wallet};
+use faraday_kernel::session::Confirm;
 use faraday_kernel::{AtLock, FileId, Holds, Waiting, Wiped, plain_at_lock};
 use faraday_pass_field as pass;
 use faraday_port::Text;
@@ -10,6 +11,12 @@ use crate::Step;
 pub struct Done(pub(crate) Result<Wallet, ReadRefusal>);
 
 plain_at_lock!(Done);
+
+/// The wallet of several keys the session held back for its sheet: public text only, shown
+/// until it is confirmed or put away.
+pub struct Sheet(pub(crate) Confirm);
+
+plain_at_lock!(Sheet);
 
 /// The flow's own state: the file chosen from Files, the passphrase typed (held only by the
 /// passphrase field), and what the read found.
@@ -36,6 +43,9 @@ pub struct CoreImport {
     /// A wallet on its way to the session.
     #[lock(session)]
     pub(crate) adding: Waiting,
+    /// The wallet of several keys held back for the sheet that shows its keys (F254).
+    #[lock(session)]
+    pub(crate) confirm: Option<Sheet>,
 }
 
 /// The flow's state: the kernel's part and the flow's own.
@@ -52,6 +62,7 @@ impl CoreImport {
             gone: false,
             reading: Waiting::default(),
             adding: Waiting::default(),
+            confirm: None,
         }
     }
 
@@ -66,6 +77,7 @@ impl CoreImport {
         self.gone = false;
         self.reading.forget();
         self.adding.forget();
+        self.confirm = None;
     }
 
     /// Whether a wallet file is chosen.

@@ -1,7 +1,7 @@
 # How Faraday does it: one manifest for every cryptographic action
 
 **Kind:** Spec
-**Open:** the files it cites in main's `faraday-core` and `tools/` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
+**Open:** the manifest names `next`'s paths, and the code not ported yet in each action's `[action.on_main]` table, checked at the tag (schema 6, MG10, `docs/spec/10-migration.md` §8); the prose that still describes `main`'s `faraday-core` (§4's counts, §9.1's test, §12) resolves at `main`'s frozen commit (DOC5); its sections about an app screen wait for that feature.
 
 Every screen that does something cryptographic opens a block that says
 how Faraday does it: the standard, the code, what checks it, how the
@@ -60,7 +60,8 @@ a text file read by a tool avoids.
 ### 2.2 Schema
 
 ```toml
-schema = 4                   # 2: constructions (§18); 3: independence and label (§10.3); 4: F177's classes, label, libraries and vectors
+schema = 6                   # 2: constructions (§18); 3: independence and label (§10.3); 4: F177's classes, label, libraries and vectors;
+                             # 5: established libraries (ESTABLISHED §2.2); 6: on_main (10-migration §8)
 
 # One table per standard, the only place its name and status are written.
 [standard."BIP 174"]
@@ -109,14 +110,14 @@ action = "Signs a transaction input with ECDSA, from the key the PSBT's origin n
 row = "ecdsa-nonces"
 standards = ["BIP 143", "RFC 6979"]
 name = "Sign with ECDSA"     # the block's heading: 2 to 6 words, plain
-screens_not = [{ screen = "Vaults", reason = "…" }]   # a screen whose code calls a root and does not offer it (§9.2)
-screens = ["Spend", "SpendBackup"]   # Screen variants, or "starter:<page>" (write, confirm, writing, done, start)
-from_step = [{ screen = "Spend", step = 5 }]   # optional: on a screen that is a flow of steps, the step (the flow's own number) the action is offered from (§8.1)
+screens_not = [{ screen = "faraday-vault-list", reason = "…" }]   # a screen whose code calls a root and does not offer it (§9.2)
+screens = ["faraday-spend"]  # screen crates (§9.2), or "starter:<page>" (write, confirm, writing, done, start)
+from_step = [{ screen = "faraday-spend", step = 5 }]   # optional: on a screen that is a flow of steps, the step (the flow's own number) the action is offered from (§8.1)
 functions = [                # the roots this entry covers (§4.4)
   "core/faraday-psbt/src/sign.rs::sign_ecdsa",
   "core/faraday-keys/src/psbt.rs::sign",
 ]
-code = ["core/faraday-psbt/src/sign.rs::sign_ecdsa"]   # what the block's Source field shows
+code = ["core/faraday-psbt/src/sign.rs::sign_ecdsa"]   # what the block's Source field shows; may name an on_main function
 novel_rank = 3               # an action with a Novel own call: its place in STANDARDS §7
 label = "own specification, not yet reviewed outside Faraday"   # F160, F177: every action with a novel_rank, and any other of Faraday's own specification
 
@@ -129,6 +130,12 @@ through = [{ library = "pbkdf2", crate = "core/faraday-crypto" }]
                              # crate, and that crate; check.py holds that the crate depends on it,
                              # that it has a [library.*] table and that the action's functions
                              # reach the crate; not that every such library is listed
+[action.on_main]             # schema 6: what this action names on `main` and `next` does not yet hold,
+                             # checked at the tag (MG10); written "on `main`" where generated
+functions = ["faraday/faraday-core/src/wallet.rs::Session::sign"]
+tests = ["faraday/faraday-core/tests/all/spend.rs::a_held_key_is_refused"]
+screens = ["SpendBackup"]    # a Screen variant of `main`'s faraday-core
+
 [[action.implementation.written_here]]   # one per piece the crate writes itself rather than takes from a library (AUDIT §3, ESTABLISHED §2.1)
 what = "…"
 why = "…"
@@ -219,13 +226,14 @@ code.
 |---|---|
 | `docs/AUDIT.md` §1 and §4 | Every crate an action's implementation names has a row in §1, or in §4 for a crate that touches cryptographic bytes and computes none, and every row of §1 is named by an action. A §1 row says "written here" exactly when one of its crate's actions gives `implementation.written_here`; a §4 crate's actions give none. |
 | `docs/AUDIT.md` §2 and `docs/KEYS.md` | Every variant of `Reveal` in `core/faraday-keys/src/session.rs` is named by at least one action's `secrets.reveal`, and every named reveal exists. The count in words ("fifteen named reasons") in AUDIT §2, KEYS and CLAUDE.md is the variants' count. |
-| `docs/COMPUTE.md` §2.3 | Every root that table names, for the kinds `WordsParse`, `Kdf`, `MasterKey`, `KeyDerive`, `DescriptorParse`, `Address`, `PsbtParse`, `PsbtInspect`, `Sign`, `QrEncode`, `QrDecode` and `FileHash`, is covered by an action (§4.4); an action function that takes `&Compute` counts a `Work` kind the table lists. |
+| `docs/COMPUTE.md` §2.3 | Read at the tag while `next`'s COMPUTE has no §2.3. Every root that table names, for the kinds `WordsParse`, `Kdf`, `MasterKey`, `KeyDerive`, `DescriptorParse`, `Address`, `PsbtParse`, `PsbtInspect`, `Sign`, `QrEncode`, `QrDecode` and `FileHash`, is covered by an action (§4.4); an action function that takes `&Compute` counts a `Work` kind the table lists. |
 | `docs/CROSSCHECK.md` and `tools/crosscheck/` | An action's `crosscheck` names an area whose file exists (`tools/crosscheck/area_<name>.py`), or `not_crosschecked` gives a reason. Every area file is named by at least one action. |
 | `tools/vectors/` | Every folder an action names exists; every folder under `tools/vectors/` is named by an action, or by the manifest's list of vector folders for no action, each with its reason (the Diceware lists' digests are an action's; the word lists are not). |
-| Fuzz targets | A named target is a `[[bin]]` in `fuzz/Cargo.toml` or `faraday/fuzz/Cargo.toml`; `fuzz_none` gives a reason. |
+| Fuzz targets | A named target is a `[[bin]]` in `fuzz/Cargo.toml` or `faraday/fuzz/Cargo.toml`, read at the tag while `next` holds neither (a copy row brings the second to fuzz/faraday on `next`, where it is read once there); `fuzz_none` gives a reason. |
 | The self-test | Every check function in `core/faraday-selftest/src/lib.rs` (`bip39_vector`, `ecdsa_vector` and the rest) is named by an action's `selftest`, and every name given exists. |
-| The Tools tiles | Each tag on a tile in `faraday/faraday-core/src/catalog.rs` names a standard (by number, by a spelling its `tags` lists, or by its name) of an action whose screens include the screens the tile opens or Tools, or is a `[[tag_no_standard]]` with its reason. |
+| The Tools tiles | Each tag on a tile (`Tool::X => def(…, &[tags])`) in `app/composites/faraday-tools-area/src/catalog.rs` names a standard (by number, by a spelling its `tags` lists, or by its name) of an action whose screens include the screen crates the tile opens, or `faraday-tools-area` or `faraday-calculators` (the Tools page), or is a `[[tag_no_standard]]` with its reason. |
 | The screens list | §9.2: the screens whose code calls an action's functions are its `screens`. |
+| `main`'s code (MG10) | Each path in an action's `[action.on_main]` resolves at the tag `history/main-2026-11` and not on `next`; a function's or a screen's mapping row is not done, nor a test's when its row is a copy (`main`'s tests are not ported, TS4). `check.py release`, which `just lint-release` runs, refuses any `on_main` table. |
 
 ### 3.3 Named for review
 
@@ -665,12 +673,15 @@ test kit's tour states, as the snapshot tours use them.
 
 ### 9.2 Which screens offer an action
 
-The inventory also lists every call site in `faraday-core` of an
-action's roots in `faraday-keys` and `core/` (app code reaches
-cryptography only there, KEYS §2), with the module it is in. The code
-map in `faraday/faraday-core/src/lib.rs` gives each module's screen; the
-checker fails when a screen whose code calls an action's root is not in
-that action's `screens`. A path call is resolved through the file's `use`
+A screen is a crate of the application whose
+`[package.metadata.faraday] role` is `feature` or `composite`, named by its
+package name (04 K22). A screen's code is its own `src/` and the `src/` of
+every `part` crate it depends on, directly or through other parts; a
+composite or the kernel does not take a feature's code. Tests (`tests.rs`,
+`tests/`) are not a screen's code. The checker fails when a screen whose
+code calls an action's root (in `core/`, where app code reaches
+cryptography, KEYS §2) is not in that action's `screens`, its
+`on_main.screens` or its `screens_not`. A path call is resolved through the file's `use`
 lines. A method call is taken by its name, for a method of a type the
 calling file names in a `use` line or a path; without types, the name alone
 would take every `push` and `get` of a root of that name. A method
@@ -678,8 +689,8 @@ called on a field whose type the file never names is therefore not listed.
 The closures of §4.4 take their method edges by this same rule (the types a
 file names counting every identifier in it, and a cryptographic callee
 kept where the receiver's type is not known), so that the two agree on
-what a call names. Each line says `path` or `method`. A module that serves several screens (an area's
-`mod.rs`) gives all of its area's screens; an action may narrow them
+what a call names. Each line says `path` or `method`. A part that serves several screens
+gives all of them; an action may narrow them
 with `screens_not = [{ screen, reason }]`, each counted in
 `tools/lint-crypto.counts` (`screens_not`, only falls). Built as
 `docs/crypto/gen_how.py`'s `screens_check`, which `check.py check` runs: a path call
@@ -724,7 +735,8 @@ block's last line reads it.
 code, for all of it at once: any change to a crypto crate since the stamp
 fails `just lint-release` until `just crosscheck` runs again, before a
 release (F197, F259); the tip between releases is not kept cross-checked.
-It is the only check `just lint-release` runs.
+With `check.py release` (MG10: no action still names code on `main`),
+it is what `just lint-release` runs.
 
 - The stamp's `FILES` and `VECTORS` are read from the manifest by
   `stamp.py`: the files holding a function of an action with an area
@@ -1081,8 +1093,8 @@ checked, or named for review.
 | `tools/vectors/` and their READMEs | Vector folders | Checked; READMEs named for review |
 | `fuzz/`, `fuzz/faraday/` | Fuzz targets | Checked |
 | `core/faraday-selftest/src/lib.rs` | Its check names | Checked |
-| `faraday/faraday-core/src/catalog.rs` | The Tools tiles' standard tags | Checked |
-| `faraday/faraday-core/src/guide.rs` | Which pages each screen opens | Tested (§9.1) |
+| `app/composites/faraday-tools-area/src/catalog.rs` | The Tools tiles' standard tags | Checked |
+| `faraday/faraday-core/src/guide.rs` (on `main`) | Which pages each screen opens | Tested (§9.1), on `main` |
 | `docs/SECURITY-MODEL.md` | Where keys live, the vault's cryptography | Named for review |
 | `docs/INTEROP.md` | What is read and written, the refusals | Named for review |
 | `docs/VAULT.md`, `docs/CODEX32.md`, `docs/TOTP.md`, `docs/QR.md`, `docs/OWN-RANDOMNESS.md`, `docs/WALLETS.md` §3.3, `docs/SPEND-FROM-BACKUP.md` | Their constructions and refusals | Named for review |
