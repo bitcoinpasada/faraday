@@ -7,8 +7,7 @@ use faraday_bip::keys::Network;
 use faraday_kernel::session::{self, AddRefusal, FileKind};
 use faraday_kernel::shared::{AnyChange, Done};
 use faraday_kernel::{
-    AtLock, Carried, Ctx, Feature, FileId, FlowMsg, FlowRefusal, Line, Notice, StepFlow, WalletId,
-    Worded,
+    AtLock, Carried, Ctx, Feature, FileId, FlowMsg, FlowRefusal, Notice, StepFlow, WalletId,
 };
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
@@ -17,7 +16,7 @@ use faraday_port::event::Key;
 use faraday_present::{FlowPress, ShowFlow};
 use faraday_strings::EN;
 
-use crate::{CoreImport, Msg, Out, Own, Press, Refusal, State, Step, Toast, Verdict, WhyNotWhole};
+use crate::{CoreImport, Msg, Out, Own, Press, Refusal, State, Step, Verdict, WhyNotWhole};
 
 const PLAIN: &[u8] = include_bytes!("../../../../tools/vectors/core-wallet/plain.dat");
 const ENCRYPTED: &[u8] = include_bytes!("../../../../tools/vectors/core-wallet/encrypted.dat");
