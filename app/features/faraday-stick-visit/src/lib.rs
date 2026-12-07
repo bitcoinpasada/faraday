@@ -47,6 +47,7 @@ pub use state::{
 };
 pub use update::Refusal;
 pub use wait::{WRITE_WAITING, WriteWait};
+pub use words::in_the_way;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct StickVisit;

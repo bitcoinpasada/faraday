@@ -352,6 +352,9 @@ impl Fixtures {
                         return Some(Event::Devices(DevicesFact::Unread(watched)));
                     }
                 }
+                Scripted::BootUsb(names) => {
+                    return Some(Event::Devices(DevicesFact::BootUsb(names)));
+                }
             }
         }
         None
@@ -642,4 +645,7 @@ pub enum Scripted {
     Screen(Option<Edid>),
     /// A look at this source failed, told while the device check watches.
     Unread(Watched),
+    /// The USB devices present when the start window closed, by name: told whether or not the
+    /// device check watches, as the adapter tells it at every start.
+    BootUsb(Vec<Text>),
 }

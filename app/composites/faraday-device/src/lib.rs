@@ -29,7 +29,7 @@ pub use find::find_model;
 pub use frame::FailedModel;
 pub use model::{Body, Over};
 pub use msg::{Msg, Out, Press};
-pub use present::{anchor, body, notices, over};
+pub use present::{Stays, anchor, body, notices, over};
 pub use published::PublishedPress;
 pub use state::State;
 pub use update::Refusal;

@@ -2514,6 +2514,14 @@ impl Kit {
         std::fs::write(stick.join("spend.psbt"), psbt).expect("the file");
         Kit(dir)
     }
+
+    /// One empty stick, named `stick`.
+    fn with_an_empty_stick() -> Kit {
+        let dir =
+            std::env::temp_dir().join(format!("device-product-in-the-way-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("stick")).expect("the kit folder");
+        Kit(dir)
+    }
 }
 
 #[expect(
@@ -5531,7 +5539,7 @@ fn the_frame_carries_the_line_of_a_vault_being_made() {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|v, show| {
-            crate::present::frame_model(&app, None, None, None, v, show)
+            crate::present::frame_model(&app, None, None, None, false, v, show)
                 .busy
                 .map(|b| b.line().as_str().to_string())
         })
@@ -5559,7 +5567,7 @@ fn a_tools_page_names_its_way_back_after_tools() {
     let (mut app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
     let words = |app: &crate::DeviceApp| {
         view.showing(|v, show| {
-            crate::present::frame_model(app, None, None, None, v, show)
+            crate::present::frame_model(app, None, None, None, false, v, show)
                 .top
                 .back
                 .map(|b| b.phrase.as_str().to_string())
@@ -6119,4 +6127,193 @@ fn words_letter_press(p: &Press) -> Option<()> {
         )))
     )
     .then_some(())
+}
+
+/// The adapter tells what was plugged in at start: one device, named `Gadget`.
+fn boot_told(run: &mut Run) {
+    run.fixtures
+        .input(&[Scripted::BootUsb(vec![faraday_text::Text::of("Gadget")])]);
+    run.settle();
+    run.rest();
+}
+
+/// The list of what was plugged in at start is drawn.
+fn boot_list_drawn(run: &Run) -> bool {
+    run.texts().iter().any(|t| t.contains("Gadget"))
+}
+
+/// The Power sheet up over Settings, the list of what was plugged in at start told over it.
+fn boot_list_over_a_sheet() -> Run {
+    let mut run = at_settings();
+    run.watch_text();
+    run.touch(&Press::App(AppPress::More));
+    run.touch(&Press::App(AppPress::Power));
+    assert_eq!(run.sheets(), 1);
+    boot_told(&mut run);
+    assert!(
+        boot_list_drawn(&run),
+        "the list is drawn: {:?}",
+        run.texts()
+    );
+    run
+}
+
+/// Invariant: After a power-on, the list of what was plugged in at start is drawn over the page and stays until 10 s have passed, then goes.
+/// Regression: The list was a 4 s note, or never shown on the device, or never went.
+/// Owner: app
+#[test]
+fn the_start_up_list_is_drawn_and_goes_after_ten_seconds() {
+    let mut run = Run::start();
+    run.watch_text();
+    boot_told(&mut run);
+    assert!(
+        boot_list_drawn(&run),
+        "the list is drawn: {:?}",
+        run.texts()
+    );
+    // A note's time passes: the list stays.
+    run.fixtures.advance(9_000);
+    run.settle();
+    run.rest();
+    assert!(boot_list_drawn(&run), "the list stays: {:?}", run.texts());
+    run.fixtures.advance(1_000);
+    run.settle();
+    run.rest();
+    assert!(
+        !boot_list_drawn(&run),
+        "the list is gone: {:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: Escape over a sheet takes the list of what was plugged in at start away first and leaves the sheet; a second Escape closes the sheet.
+/// Regression: Escape closed the sheet under the list, and the list stayed up over the page.
+/// Owner: app
+#[test]
+fn escape_takes_the_start_up_list_before_the_sheet() {
+    let mut run = boot_list_over_a_sheet();
+    run.input(Input::Key(Key::Escape));
+    run.rest();
+    assert!(
+        !boot_list_drawn(&run),
+        "the list is gone: {:?}",
+        run.texts()
+    );
+    assert_eq!(run.sheets(), 1);
+    run.input(Input::Key(Key::Escape));
+    assert_eq!(run.sheets(), 0);
+}
+
+/// Invariant: Back over a sheet takes the list of what was plugged in at start away first and leaves the sheet, as Escape does.
+/// Regression: Back and Escape did different things over the list.
+/// Owner: app
+#[test]
+fn back_takes_the_start_up_list_before_the_sheet() {
+    let mut run = boot_list_over_a_sheet();
+    run.input(Input::Back);
+    run.rest();
+    assert!(
+        !boot_list_drawn(&run),
+        "the list is gone: {:?}",
+        run.texts()
+    );
+    assert_eq!(run.sheets(), 1);
+}
+
+/// Invariant: The × of the list of what was plugged in at start takes it away and leaves the sheet under it.
+/// Regression: The list had no × a person could press.
+/// Owner: app
+#[test]
+fn the_start_up_lists_x_takes_it_away() {
+    let mut run = boot_list_over_a_sheet();
+    run.touch(&Press::App(AppPress::Device(
+        faraday_device::Press::Devices(faraday_devices::Press::CloseBootList),
+    )));
+    run.rest();
+    assert!(
+        !boot_list_drawn(&run),
+        "the list is gone: {:?}",
+        run.texts()
+    );
+    assert_eq!(run.sheets(), 1);
+}
+
+/// Invariant: Started after a lock, the device shows nothing for the list of what was plugged in at start, though the adapter tells it again.
+/// Regression: The list came back after every lock.
+/// Owner: app
+#[test]
+fn after_a_lock_the_start_up_list_is_not_shown() {
+    let mut fixtures = Fixtures::device(Path::new(""));
+    fixtures.display_of(480, 640, 286);
+    fixtures.carrying(faraday_port::storage::Carry {
+        inbox: Vec::new(),
+        outbox: Vec::new(),
+        kept: Vec::new(),
+    });
+    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
+    let mut run = Run {
+        runtime,
+        fixtures,
+        last: Vec::new(),
+        size: (480, 640),
+    };
+    run.settle();
+    run.watch_text();
+    boot_told(&mut run);
+    assert!(
+        !boot_list_drawn(&run),
+        "the list is drawn: {:?}",
+        run.texts()
+    );
+}
+
+/// "Remove the stick to keep working" is drawn.
+fn in_the_way_drawn(run: &Run) -> bool {
+    let line = faraday_text::Text::fill(
+        faraday_strings::EN.notices_remove_medium,
+        &[faraday_strings::EN.medium_stick_inline],
+    );
+    run.texts().iter().any(|t| t == line.as_str())
+}
+
+/// Invariant: With a key in the session, a stick put in brings the Lock sheet and no warning; once the sheet is cancelled, "Remove the stick to keep working" is drawn, and it goes as soon as the stick is pulled.
+/// Regression: Nothing told the person why keys and secrets waited while a stick was in, or the warning stayed after the stick was out.
+/// Owner: app
+#[test]
+fn remove_the_stick_shows_while_a_stick_is_in_the_way() {
+    let kit = Kit::with_an_empty_stick();
+    let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
+    let mut run = Run::start_kit(&kit.0, 480, 640, 286);
+    run.fixtures.input(&[Scripted::Stick(stick.clone(), false)]);
+    run.settle();
+    let mut run = key_typed_on(run, ORDINARY);
+    run.watch_text();
+    assert!(!in_the_way_drawn(&run), "no stick: {:?}", run.texts());
+    run.fixtures.input(&[Scripted::Stick(stick.clone(), true)]);
+    run.settle();
+    run.rest();
+    assert_eq!(run.sheets(), 1);
+    assert!(
+        !in_the_way_drawn(&run),
+        "the Lock sheet is up: {:?}",
+        run.texts()
+    );
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Power(
+        faraday_power::Press::Away,
+    ))));
+    run.rest();
+    assert_eq!(run.sheets(), 0);
+    assert!(
+        in_the_way_drawn(&run),
+        "the warning is drawn: {:?}",
+        run.texts()
+    );
+    run.fixtures.input(&[Scripted::Stick(stick, false)]);
+    run.settle();
+    run.rest();
+    assert!(
+        !in_the_way_drawn(&run),
+        "the stick is out: {:?}",
+        run.texts()
+    );
 }

@@ -78,17 +78,17 @@ pub enum Tone {
     Warning,
 }
 
-/// A notice that stays until its × is pressed (a warning has none), over the foot of the window:
-/// fully shown at once, no rise and no fade. Returns the room it takes above `foot`, its real
-/// height and the gap to the next, where a second one's foot goes.
+/// A notice that stays, over the foot of the window, with the × of `close` where one is given (a
+/// warning has none): fully shown at once, no rise and no fade. Returns the room it takes above
+/// `foot`, its real height and the gap to the next, where a second one's foot goes.
 pub fn draw_held<A: Pressed>(
     m: &SnackbarModel<'_>,
     ui: &mut Ui<'_, A>,
     (left, width, foot): (f32, f32, f32),
-    close: A,
+    close: Option<A>,
     tone: Tone,
 ) -> f32 {
-    let close = (tone == Tone::Plain).then_some(close);
+    let close = close.filter(|_| tone == Tone::Plain);
     bar(m, ui, (left, width, foot), (1.0, 0.0), (close, tone)) + TOAST_STACK_GAP
 }
 
@@ -254,7 +254,7 @@ mod tests {
                 let m = SnackbarModel {
                     text: Shown::plain(text),
                 };
-                foot -= draw_held(&m, ui, (0.0, 360.0, foot), P(1), Tone::Warning);
+                foot -= draw_held(&m, ui, (0.0, 360.0, foot), None, Tone::Warning);
             }
         });
         let texts: Vec<_> = c

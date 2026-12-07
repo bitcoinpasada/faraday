@@ -52,13 +52,39 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
     }
 }
 
-/// The notices that stay over the page: each one's words and the press of its ×, the first
-/// lowest (06 §4.4). Now only the keyboards held back that have not acted.
-pub fn notices(state: &State, show: &Show<'_>) -> Vec<(faraday_text::Text, Press)> {
-    Devices::stays(&state.devices, show)
-        .map(|text| (text, Press::Devices(faraday_devices::Press::CloseNotice)))
-        .into_iter()
-        .collect()
+/// How a notice that stays is closed (the screen template's `Stays`, which a composite does not
+/// name).
+pub enum Stays {
+    /// Its ×, and nothing else (the keyboards held).
+    Closed(Press),
+    /// Its ×, and Back or Escape before any sheet (what was plugged in at start).
+    Escaped(Press),
+    /// No ×, a warning: it goes when what it names is over (a stick in the way).
+    Warns,
+}
+
+/// The notices that stay over the page, the first lowest (06 §4.4): what was plugged in at a
+/// power-on, the keyboards held back that have not acted, and "Remove the stick to keep working"
+/// while no sheet is up (`sheet_up`).
+pub fn notices(
+    state: &State,
+    view: &View<'_>,
+    show: &Show<'_>,
+    sheet_up: bool,
+) -> Vec<(faraday_text::Text, Stays)> {
+    let boot = Devices::boot_list(&state.devices, show).map(|text| {
+        let close = Press::Devices(faraday_devices::Press::CloseBootList);
+        (text, Stays::Escaped(close))
+    });
+    let held = Devices::stays(&state.devices, show).map(|text| {
+        let close = Press::Devices(faraday_devices::Press::CloseNotice);
+        (text, Stays::Closed(close))
+    });
+    let stick = (!sheet_up)
+        .then(|| faraday_files_area::in_the_way(view, show))
+        .flatten()
+        .map(|text| (text, Stays::Warns));
+    [boot, held, stick].into_iter().flatten().collect()
 }
 
 /// The sheets over the page, each with its anchor, the lowest first: the areas' own, the

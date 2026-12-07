@@ -161,13 +161,24 @@ impl<'s, R> Keyboard<'s, R> {
     }
 }
 
-/// A note that stays until it is closed (what was plugged in at start, the keyboards waiting):
-/// its words and the press of its ×.
+/// A note that stays until it is closed or what it names is over (what was plugged in at start,
+/// the keyboards waiting, a stick in the way): its words and how it stays.
 pub struct Notice<'s, R> {
     /// The words of the note.
     pub text: Shown<'s>,
-    /// What a press to close sends.
-    pub close: R,
+    /// How it stays and what closes it.
+    pub stays: Stays<R>,
+}
+
+/// How a notice stays (04 §12.4).
+pub enum Stays<R> {
+    /// A ×, and nothing else closes it: Back and Escape pass it by (the keyboards waiting).
+    Closed(R),
+    /// A ×, and Back and Escape close it before any sheet, dialog or menu (the list of what was
+    /// plugged in at start).
+    Escaped(R),
+    /// No ×, in the warning tone: it goes when what it names is over (a stick in the way).
+    Warns,
 }
 
 /// The wide window's keyboard button, in the top row with its right edge at `right`: it brings
@@ -584,8 +595,9 @@ pub fn draw<'s, R: Pressed, O>(
             ui.keyboard_types_into(field, from);
         }
     }
-    // What was plugged in at start, over the page and any sheet at the foot of the window (above
-    // the keyboard), the first lowest; the page's note above them.
+    // The notices that stay, over the page and any sheet at the foot of the window (above the
+    // keyboard), the first lowest; the page's note above them. One Back and Escape close is drawn
+    // last of all, so it is the top layer's close (04 V29).
     ui.ox = ox;
     ui.oy = oy;
     let mut notices_foot = h - kb_h;
@@ -593,8 +605,14 @@ pub fn draw<'s, R: Pressed, O>(
         let m = SnackbarModel {
             text: n.text.clone(),
         };
-        notices_foot -=
-            snackbar::draw_held(&m, ui, (0.0, w, notices_foot), n.close.clone(), Tone::Plain);
+        let (close, tone) = match &n.stays {
+            Stays::Closed(r) | Stays::Escaped(r) => (Some(r.clone()), Tone::Plain),
+            Stays::Warns => (None, Tone::Warning),
+        };
+        notices_foot -= snackbar::draw_held(&m, ui, (0.0, w, notices_foot), close, tone);
+        if let Stays::Escaped(r) = &n.stays {
+            ui.close(faraday_atoms::Close::Press(r.clone()));
+        }
     }
     if let Some((bar, on)) = note {
         let foot = (h - kb_foot - bar_h - busy_h).min(notices_foot);
@@ -1130,17 +1148,44 @@ mod tests {
         m.notices = vec![
             Notice {
                 text: Shown::plain("Keyboard in"),
-                close: P(5),
+                stays: Stays::Closed(P(5)),
             },
             Notice {
                 text: Shown::plain("Wireless keyboard"),
-                close: P(6),
+                stays: Stays::Closed(P(6)),
             },
         ];
         let (_, out) = room_of(&m, false);
         let y = |p: u8| out.hits.iter().find(|h| h.press == P(p)).map(|h| h.rect.y);
         assert!(y(5).is_some() && y(6).is_some());
         assert!(y(6) < y(5));
+    }
+
+    /// Invariant: Back and Escape take the list of what was plugged in at start before anything under it, and pass by the keyboards' notice and the stick's warning, which has no ×.
+    /// Regression: Escape closed the sheet under the start-up list and left the list up, or took the keyboards' notice.
+    /// Owner: kit
+    #[test]
+    fn back_and_escape_take_only_the_start_up_list() {
+        let with = |stays: Stays<P>| {
+            let mut m = model("Home", 0);
+            m.notices = vec![Notice {
+                text: Shown::plain("Plugged in"),
+                stays,
+            }];
+            room_of(&m, false).1
+        };
+        let out = with(Stays::Escaped(P(5)));
+        assert_eq!(out.close, Some(faraday_atoms::Close::Press(P(5))));
+        assert!(out.hits.iter().any(|h| h.press == P(5)));
+        assert_eq!(with(Stays::Closed(P(6))).close, None);
+        let warns = with(Stays::Warns);
+        assert_eq!(warns.close, None);
+        assert!(
+            !warns
+                .hits
+                .iter()
+                .any(|h| h.press == P(5) || h.press == P(6))
+        );
     }
 
     /// Invariant: The wide window's keyboard button takes its press at the top row.

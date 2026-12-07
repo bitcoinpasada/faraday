@@ -30,6 +30,12 @@ fn named(name: &Text) -> &str {
     }
 }
 
+/// The devices named in `template`, each by [`named`], joined by commas.
+fn listed(template: &str, names: &[Text]) -> Text {
+    let named: Vec<&str> = names.iter().map(named).collect();
+    Text::fill(template, &[Text::joined(&named, ", ").as_str()])
+}
+
 impl Worded for Said {
     fn words(&self, _show: &Show<'_>) -> Line {
         let one =
@@ -45,21 +51,8 @@ impl Worded for Said {
             Said::WrongTaps(n) => one(EN.inputs_wrong_taps, n),
             Said::Ignoring { alone: true } => Line::Fixed(EN.inputs_new_devices_ignored),
             Said::Ignoring { alone: false } => Line::Fixed(EN.inputs_new_keyboards_ignored),
-            Said::Plugged(names) => {
-                let named: Vec<&str> = names.iter().map(named).collect();
-                Line::Filled(Text::fill(
-                    EN.inputs_plugged_in_at_start,
-                    &[Text::joined(&named, ", ").as_str()],
-                ))
-            }
             Said::Still => Line::Fixed(EN.devices_still),
-            Said::KeyboardsHeld(names) => {
-                let named: Vec<&str> = names.iter().map(named).collect();
-                Line::Filled(Text::fill(
-                    EN.inputs_keyboard_attached,
-                    &[Text::joined(&named, ", ").as_str()],
-                ))
-            }
+            Said::KeyboardsHeld(names) => Line::Filled(listed(EN.inputs_keyboard_attached, names)),
         }
     }
 }
@@ -317,6 +310,16 @@ impl Devices {
             Line::Filled(text) => Some(text),
             Line::Fixed(fixed) => Some(Text::of(fixed)),
         }
+    }
+
+    /// The words of the list of what was plugged in at a power-on, while it stays: its × or
+    /// Back or Escape closes it, and it goes `BOOT_LIST_MS` after it was told. It shows over the
+    /// New input sheet too.
+    #[must_use]
+    pub fn boot_list(state: &State, _show: &Show<'_>) -> Option<Text> {
+        state
+            .boot()
+            .map(|names| listed(EN.inputs_plugged_in_at_start, names))
     }
 }
 

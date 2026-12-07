@@ -741,3 +741,49 @@ fn a_held_keyboard_is_named_until_a_key_or_the_x() {
     let _ = run(&mut typing, Msg::Typed { id: 1, ch: 'a' });
     assert_eq!(words(&typing), None);
 }
+
+/// Invariant: The list of what was plugged in at start is kept only at a power-on: the same fact told again after a lock or a move keeps nothing, and told again while one is kept does not start its time over.
+/// Regression: The adapter tells the boot list again at every reset, so the list came back after every lock.
+/// Owner: app
+#[test]
+fn the_start_up_list_is_kept_once_per_power_on() {
+    use faraday_kernel::{FactsChanged, Started};
+    let words = |state: &State| {
+        with_show(|show| Devices::boot_list(state, show).map(|t| t.as_str().to_string()))
+    };
+    let told = |state: &mut State, started: Started, now: u64| {
+        let view = TestView::device().with_started(started).with_now(now);
+        let _ = seen(route::<Devices>(
+            state,
+            Msg::BootUsb(vec![Text::of("Acme Hub")]),
+            &view.ctx(),
+        ));
+    };
+    let time = |state: &mut State, now: u64| {
+        let view = TestView::device().with_now(now);
+        let _ = seen(<Devices as Feature>::notice(
+            state,
+            &Notice::Facts(FactsChanged::Time),
+            &view.ctx(),
+        ));
+    };
+    for started in [Started::Lock, Started::Moved] {
+        let mut state = state_on(&machine());
+        told(&mut state, started, 0);
+        assert_eq!(words(&state), None);
+    }
+    let mut state = state_on(&machine());
+    told(&mut state, Started::Power, 1_000);
+    assert!(words(&state).is_some_and(|w| w.contains("Acme Hub")));
+    // Told again later, it keeps the first time: the list still goes 10 s after the first.
+    told(&mut state, Started::Power, 5_000);
+    time(&mut state, 1_000 + crate::BOOT_LIST_MS - 1);
+    assert!(words(&state).is_some());
+    time(&mut state, 1_000 + crate::BOOT_LIST_MS);
+    assert_eq!(words(&state), None);
+    // The x drops it at once.
+    let mut closed = state_on(&machine());
+    told(&mut closed, Started::Power, 0);
+    let _ = run(&mut closed, Msg::Press(Press::CloseBootList));
+    assert_eq!(words(&closed), None);
+}
