@@ -701,7 +701,7 @@ fn typed_characters_reach_the_vault_pages() {
 /// Regression: The frame never sent the vault owner Notice::Left, so a vault page's secrets and codes stayed held and came back on screen with no new device check.
 /// Owner: app
 #[test]
-fn back_from_a_vault_page_tells_the_vault_owner() {
+fn leaving_the_vault_pages_tells_the_vault_owner() {
     let mut run = Run::start_at(1366, 768, 96);
     let vaults = Press::App(AppPress::Open(Page::Vaults(faraday_vaults::Page::Vaults)));
     run.touch(&vaults);
