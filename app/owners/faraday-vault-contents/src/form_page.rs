@@ -72,19 +72,27 @@ pub(crate) fn page<'s>(
     let typing = crate::loading::takes_typing(view) || !form.holds_secrets();
     for (i, f) in form.fields.iter().enumerate() {
         let focused = typing && form.focus == i;
-        let text = match &f.slot {
-            Slot::Plain(t) => Shown::plain(t),
+        // A secret field's caret is its part's: its keys move it, so the field draws it there.
+        let (text, edit) = match &f.slot {
+            Slot::Plain(t) => (Shown::plain(t), None),
             Slot::Secret(p) => {
                 let r = p.read(Form::WHICH, typing, view);
-                match r.revealed() {
+                let e = r.edit();
+                let edit = faraday_organisms::FieldEdit {
+                    first: 0,
+                    caret: e.caret,
+                    anchor: e.anchor,
+                };
+                let text = match r.revealed() {
                     Some(t) => Shown::secret(t),
                     None => Shown::made(dots(r.count())),
-                }
+                };
+                (text, Some(edit))
             }
         };
         blocks.push(Block::Field(FieldModel {
             keys: faraday_organisms::KeyFn::root(),
-            edit: None,
+            edit,
             label: Some(Shown::plain(label(s, form.kind, f.number))),
             text,
             focused,

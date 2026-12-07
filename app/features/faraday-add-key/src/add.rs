@@ -166,7 +166,7 @@ fn pass_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         // Tab of a field that is not a pair leaves it.
         pass::Last::Ignored if key == Key::Tab => state.on_passphrase = false,
-        pass::Last::Nothing | pass::Last::Typed | pass::Last::Ignored => {}
+        pass::Last::Nothing | pass::Last::Typed | pass::Last::Moved | pass::Last::Ignored => {}
     }
     Effects::none()
 }

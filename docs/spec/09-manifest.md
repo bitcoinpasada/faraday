@@ -480,7 +480,7 @@ and what the row adds.
 
 | Crate | Holds | Adds | Inventory |
 |---|---|---|---|
-| `faraday-pass-field` | the passphrase field and its eye, the one holder of a typed passphrase (A3) | bip, keys, text | `secrets.md` (the field) |
+| `faraday-pass-field` | the passphrase field and its eye, the one holder of a typed passphrase (A3) | bip, keys, text, text-field | `secrets.md` (the field) |
 | `faraday-text-field` | a text field, its caret and selection, invisible characters | text, forms | `typing.md` |
 | `faraday-word-grid` | the on-screen word grid and the wordlist pick | text, bip | `add-key.md` (the grid) |
 | `faraday-ways-in` | the ways in to a key (Scan, From Files, Type) and the key-form pick | bip, text, forms, intake, text-field, word-grid | `add-key.md` (the ways in) |
@@ -504,7 +504,7 @@ pub enum SecretKind { SeedWords, SeedQr, CompactSeedQr, Codex32Secret, Codex32Sh
                       Entries, Wallet }
 ```
 
-**Built:** `faraday-pass-field`: the kinds, the stick rule, the pair, the eye and its wait for a hardware passphrase, the wipes, and its `Read` (which the presentation kernel's `pass_model` maps to the kit's `PassModel`, whose box and eye are offered or not).
+**Built:** `faraday-pass-field`: the kinds, the stick rule, the pair, the eye and its wait for a hardware passphrase, its caret and selection (a press, a double press and a drag place them; Left, Right, Home, End, Delete and select all; an edit spliced through `SecretText`), the wipes, and its `Read` (which the presentation kernel's `pass_model` maps to the kit's `PassModel`, whose box and eye are offered or not).
 
 **Built:** `faraday-secrets`: who may read a file (`exposure`; `classify` and `read_key` are the scan part's, re-exported), the text check (`check`, `TextCheck`, `SecretKind`, which refuses what the scan part's classifier calls a secret) and the Secret out sheet's state and messages; the sheet's write to the Outbox is the session's `PutOutbox` change, which the session owner serves; the unprotected file goes to the Outbox with `PutOutbox { secret: true }`, as `main`'s `outbox_secret`, and `main`'s `made` (a convert set's public facts) has no place until the convert feature is built.
 
