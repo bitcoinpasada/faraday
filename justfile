@@ -50,10 +50,17 @@ lint:
     python3 -I -B tools/op-cost.py
     # Each cross-check area's facts are stated, their paths resolve, and the README's table is what they say.
     python3 -I -B tools/crosscheck/facts.py check
-    # The guide lint and the crypto manifest's checks, each on its own fixture tree (no tree of next's read).
+    # The guide lint's self-test, on its own fixture tree (no tree of next's read).
     python3 -I -B tools/lint-guide.py --self-test
-    python3 -I -B docs/crypto/verified.py --self-test
+    # Every STANDARDS row names a check (verified.py, after its self-test), every cryptographic function is an
+    # action's (check.py), and the documents the crypto manifest makes are what it makes (gen.py): over next's tree.
     python3 -I -B docs/crypto/check.py --self-test
+    python3 -I -B docs/crypto/verified.py check
+    python3 -I -B docs/crypto/check.py check
+    python3 -I -B docs/crypto/gen.py check
+    # No layer above the domain holds a secret outside a faraday-keys or wiping type, and the dev reports'
+    # writers read none of the app's state (docs/spec/01-layers.md §8).
+    bash tools/lint-secrets.sh
     just lint-tests
 
 # Make the colour tables in kit/faraday-tokens/src/palette.rs from the vendored material-color-utilities (docs/THEMES.md §10); needs Node 22 or later.
@@ -72,7 +79,6 @@ lint-migration:
 # The lints ported from `main` that fail on next's code or need what is not there yet: not in `lint` yet, each
 # fails until the gaps it lists are fixed, and then moves into `lint`. One command per line.
 lint-carried:
-    bash tools/lint-secrets.sh
     python3 -I -B tools/lint-standards.py
     bash tools/lint-strings.sh
     python3 -I -B tools/lint-guide.py
@@ -83,11 +89,6 @@ lint-carried:
     python3 -I -B tools/crosscheck/judges.py harness
     # Each fuzz crate's README table lists exactly its targets; fails while a fuzz folder has no crate.
     python3 -I -B tools/lint-fuzz-parsers.py
-    # Every STANDARDS row names a check (verified.py), every cryptographic function is an action's (check.py),
-    # and the documents the crypto manifest makes are what it makes (gen.py): over next's tree.
-    python3 -I -B docs/crypto/verified.py check
-    python3 -I -B docs/crypto/check.py check
-    python3 -I -B docs/crypto/gen.py check
 
 # Before a release, after the cross-check's fresh run (F197): the crypto has not changed since it ran.
 lint-release:

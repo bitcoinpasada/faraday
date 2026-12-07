@@ -58,11 +58,14 @@ just lint-all       every lint of lint, each to the end
 just vet-refresh    online: fetch the imported audit sets and drop the exemptions they cover
 ```
 
-`lint` runs the guide lint's and the crypto manifest's own tests, which
-work on fixture trees. `lint-carried` holds the checks of next's tree that
-fail until what they read is ported: the fuzz crates (each fuzz folder has
-only its corpus yet), the stick's dev report writers that `lint-secrets`
-names, and the crypto manifest's checks of next's code.
+`lint` runs the guide lint's own tests, which work on fixture trees, the
+crypto manifest's checks of next's code (`docs/crypto/verified.py`,
+`check.py` and `gen.py`) and `lint-secrets`. A STANDARDS row whose code is
+still on main is checked by the tests its actions name on main, which
+`check.py` finds at main's frozen commit (MG10); `lint-release` refuses any
+such row. `lint-carried` holds the checks of next's tree that fail until what
+they read is ported, such as the fuzz crates (each fuzz folder has only its
+corpus yet).
 
 GitHub Actions runs `just` on every push and pull request (F183), as parallel
 jobs that between them run every recipe of the default: `static` (check,
