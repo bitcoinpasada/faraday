@@ -14,6 +14,7 @@ pub mod chip;
 pub mod dimmed;
 pub mod fab;
 pub mod field;
+mod field_grouped;
 pub mod flow_way;
 pub mod focus;
 pub mod frame_out;
