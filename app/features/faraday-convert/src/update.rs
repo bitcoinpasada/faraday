@@ -1,11 +1,12 @@
 use faraday_bip::keys::Fingerprint;
+use faraday_kernel::reveal::Reveal;
 use faraday_kernel::session::{
     self, AezeedRefusal, Draw, ForgetAezeed, ForgetSet, HoldShare, LoadVaultKey, NoRandomness,
     ReadAezeed, ShareRefusal, VaultKeyRefusal,
 };
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Gate, Notice, Onward, Public,
+    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Notice, Onward, Public,
     StepFlow, Steps, Ticket, View,
 };
 use faraday_port::bytes::Bytes;
@@ -112,11 +113,6 @@ pub enum NoAezeed {
     Refused(Text),
 }
 
-/// The gate Show is asked under: the device check answers it before the value shows.
-pub(crate) fn reveal() -> Gate {
-    Gate::app(1)
-}
-
 fn makes_secrets(view: &View<'_>) -> bool {
     !view.mode.practice
 }
@@ -177,7 +173,7 @@ impl Convert {
     /// Drops the value and what is typed to check it.
     fn drop_value(&mut self) {
         self.held = None;
-        self.revealing = false;
+        self.reveal.forget();
         self.eye = Eye::Shut;
         self.check = None;
         self.found = None;
@@ -520,6 +516,9 @@ impl Convert {
                     .unwrap_or_default()
             });
             self.eye = shown.map_or(Eye::Shut, Eye::Open);
+            if matches!(self.eye, Eye::Shut) {
+                self.reveal.hide();
+            }
         }
     }
 
@@ -800,14 +799,13 @@ impl Convert {
                     self.refresh_eye();
                 }
             }
+            // The value shows only once the device check answered this press's own ask; Show
+            // while it shows hides it.
             Press::Show => {
                 if self.held.is_some() {
-                    if matches!(self.eye, Eye::Open(_)) {
-                        self.eye = Eye::Shut;
-                    } else {
-                        // The value shows only once the device check has cleared the press.
-                        self.revealing = true;
-                        return none().out(Out::Reveal(reveal()));
+                    match self.reveal.press(()) {
+                        Some(gate) => return none().out(Out::Reveal(gate)),
+                        None => self.eye = Eye::Shut,
                     }
                 }
             }
@@ -907,7 +905,11 @@ impl Convert {
         let mut sharing = core::mem::take(&mut self.sharing);
         sharing.forget();
         let (owed, owed_set) = (self.owed, self.owed_set);
+        // The ask out is dropped and the count of asks goes on, so a late answer opens nothing.
+        self.reveal.forget();
+        let reveal = core::mem::replace(&mut self.reveal, Reveal::new(0));
         *self = Convert::new(key);
+        self.reveal = reveal;
         self.draw = draw;
         self.reading = reading;
         self.sharing = sharing;
@@ -1093,12 +1095,16 @@ impl StepFlow for Convert {
             Own::Share { ticket, answer } => self.share_held(ticket, answer, cx),
             Own::VaultKey { ticket, answer } => self.vault_key_loaded(ticket, answer),
             Own::Forgot => FlowFx::<Convert>::none(),
-            Own::Cleared(gate) => {
-                if self.revealing && gate == reveal() && self.at == Step::Result {
-                    self.eye = Eye::Open(Text::new());
-                    self.refresh_eye();
+            // The value opens only on Result, with a value: an answer elsewhere opens nothing.
+            Own::Reveal(a) => {
+                if self.reveal.answer(a).is_some() {
+                    if self.at == Step::Result && self.held.is_some() {
+                        self.eye = Eye::Open(Text::new());
+                        self.refresh_eye();
+                    } else {
+                        self.reveal.hide();
+                    }
                 }
-                self.revealing = false;
                 FlowFx::<Convert>::none()
             }
         }
@@ -1189,7 +1195,7 @@ impl StepFlow for Convert {
         let waiting = self.draw.live();
         match m {
             Own::Drew { .. }
-            | Own::Cleared(_)
+            | Own::Reveal(_)
             | Own::ReadAezeed { .. }
             | Own::Aezeed { .. }
             | Own::Share { .. }

@@ -3,10 +3,11 @@
 
 use faraday_app_test::{TestView, changed, seen, test_compute, with_show};
 use faraday_bip::keys::{Fingerprint, Network};
+use faraday_kernel::reveal::Answer as Cleared;
 use faraday_kernel::session::{self, FileView, KeyView, WaitingItem, WalletView};
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::vaults::{self, Change as VaultChange};
-use faraday_kernel::{AtLock, Ctx, Edits, KeyId, Line, Onward, StepFlow, WalletId, Worded};
+use faraday_kernel::{AtLock, Ctx, Edits, Gate, KeyId, Line, Onward, StepFlow, WalletId, Worded};
 use faraday_keys::Keys;
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_organisms::Offered;
@@ -17,7 +18,6 @@ use faraday_strings::EN;
 use faraday_vault::Record;
 use faraday_vault::records::{self, field, kind};
 
-use crate::state::Child;
 use crate::{App, Bip85, Out, Own, Press, Refusal, Step, Toast};
 
 /// BIP-85's published test vectors (`tools/vectors/bip85/vectors.json`): name, application, length, value.
@@ -218,18 +218,62 @@ fn with_cx<R>(s: &Session, tv: &TestView, f: impl FnOnce(&Ctx<'_>) -> R) -> R {
     f(&cx)
 }
 
-/// What the eye shows for the flow as it stands: asks the device check, answers it, reads.
+/// The value as the Value card draws it, and what its eye sends where the eye is offered.
+fn drawn_value(flow: &Bip85, cx: &Ctx<'_>) -> (String, Option<Press>) {
+    use faraday_organisms::RevealForm;
+    use faraday_present::FlowPress;
+    with_show(|show| {
+        ShowFlow::card(flow, &cx.view, show)
+            .0
+            .into_iter()
+            .find_map(|b| match b {
+                Block::Reveal(m) => Some((
+                    m.rows()
+                        .next()
+                        .map(|(_, v)| v.to_owned())
+                        .unwrap_or_default(),
+                    match m.form() {
+                        RevealForm::Masked {
+                            offered: Offered::Yes(FlowPress::Own(p)),
+                            ..
+                        } => Some(p.clone()),
+                        _ => None,
+                    },
+                )),
+                _ => None,
+            })
+    })
+    .unwrap_or_else(|| panic!("the Value card draws the value"))
+}
+
+/// The drawn eye pressed: the gate it asks the device check under, if it asks.
+fn eye_asked(flow: &mut Bip85, cx: &Ctx<'_>) -> Option<Gate> {
+    let press = drawn_value(flow, cx).1?;
+    seen(flow.own(Own::Press(press), cx))
+        .outs
+        .iter()
+        .find_map(|o| match o {
+            Out::Reveal(g) => Some(*g),
+            _ => None,
+        })
+}
+
+fn answer(flow: &mut Bip85, gate: Gate, cx: &Ctx<'_>) {
+    let _ = flow.own(Own::Reveal(Cleared::cleared(gate)), cx);
+}
+
+/// The value drawn, unless the mask stands in its place.
+fn drawn_open(flow: &Bip85, cx: &Ctx<'_>) -> Option<String> {
+    let (v, _) = drawn_value(flow, cx);
+    (v != "\u{2022}".repeat(8)).then_some(v)
+}
+
+/// What the eye shows for the flow as it stands: presses the drawn eye, answers its ask, reads
+/// what the card draws.
 fn eye(flow: &mut Bip85, cx: &Ctx<'_>) -> Option<String> {
-    let fx = seen(flow.own(Own::Press(Press::Show), cx));
-    let gate = fx.outs.iter().find_map(|o| match o {
-        Out::Reveal(g) => Some(*g),
-        _ => None,
-    })?;
-    let _ = flow.own(Own::Cleared(gate), cx);
-    match &flow.child {
-        Child::Shown(v) => Some(v.as_str().to_owned()),
-        Child::Hidden => None,
-    }
+    let gate = eye_asked(flow, cx)?;
+    answer(flow, gate, cx);
+    drawn_open(flow, cx)
 }
 
 fn to_value(flow: &mut Bip85, fp: [u8; 4], app: u8, length: usize, cx: &Ctx<'_>) {
@@ -348,8 +392,38 @@ fn a_shown_child_goes_and_a_late_answer_shows_nothing() {
             panic!("the eye asks the device check");
         };
         let _ = flow.own(Own::Press(Press::Index(true)), cx);
-        let _ = flow.own(Own::Cleared(gate), cx);
+        let _ = flow.own(Own::Reveal(Cleared::cleared(gate)), cx);
         assert!(!flow.shown());
+        assert_eq!(drawn_open(&flow, cx), None);
+    });
+}
+
+/// Invariant: The child is drawn masked in its field (eight bullets, never the value nor its length) until the device check answers the drawn eye's own latest ask: an unasked answer, an earlier ask's or another gate's shows nothing; the Devices sheet's hide between the ask and the answer keeps the ask, so one press and its answer show the child; the eye open hides it asking nothing.
+/// Regression: The eye shows the child without the device check, a stray or stale answer shows it, or the Devices sheet's hide dropped the ask so the eye had to be pressed twice.
+/// Owner: app
+#[test]
+fn the_child_shows_only_for_the_answer_to_the_eyes_own_ask() {
+    let (s, fp) = session();
+    let tv = TestView::device_on(Network::Mainnet);
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 0, 24, cx);
+        assert_eq!(drawn_open(&flow, cx), None);
+        answer(&mut flow, Gate::app(8), cx);
+        assert_eq!(drawn_open(&flow, cx), None);
+        let first = eye_asked(&mut flow, cx).unwrap_or_else(|| panic!("the eye asks"));
+        let second = eye_asked(&mut flow, cx).unwrap_or_else(|| panic!("the eye asks again"));
+        assert_ne!(first, second);
+        answer(&mut flow, first, cx);
+        answer(&mut flow, Gate::app(second.get() + 1), cx);
+        assert_eq!(drawn_open(&flow, cx), None);
+        let _ = flow.notice(&faraday_kernel::Notice::Hide, cx);
+        flow.hide();
+        answer(&mut flow, second, cx);
+        let child = drawn_open(&flow, cx).unwrap_or_default();
+        assert_eq!(child.split_whitespace().count(), 24, "{child}");
+        assert_eq!(eye_asked(&mut flow, cx), None);
+        assert_eq!(drawn_open(&flow, cx), None);
     });
 }
 

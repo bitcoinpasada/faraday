@@ -1,3 +1,4 @@
+use faraday_kernel::reveal::Reveal;
 use faraday_kernel::{AtLock, Flow, KeyId, Public};
 
 use crate::start::Start;
@@ -36,9 +37,9 @@ pub struct KeyGen {
     /// The session refused the key; the card says why.
     #[lock(public)]
     pub(crate) failed: Option<Why>,
-    /// The device check was asked whether the words may show, and has not answered.
-    #[lock(public)]
-    pub(crate) revealing: bool,
+    /// The words' reveal: on screen only once the device check answered its own ask.
+    #[lock(shown)]
+    pub(crate) reveal: Reveal<()>,
     /// The ways of adding a key already held are offered: New key opened on its own offers only
     /// the ways of making one.
     #[lock(public)]
@@ -61,7 +62,7 @@ impl KeyGen {
             adding: false,
             key: None,
             failed: None,
-            revealing: false,
+            reveal: Reveal::new(0),
             held_offered: false,
         }
     }
@@ -119,5 +120,19 @@ impl KeyGen {
     /// The key is added.
     pub fn locked(&self) -> bool {
         self.making.locked()
+    }
+
+    /// Whether the words are on screen: made, and the device check answered this flow's own ask.
+    pub fn words_shown(&self) -> bool {
+        self.making.made() && self.reveal.is_open(())
+    }
+
+    /// The word at `place`, lent to the drawing only while the words show.
+    pub(crate) fn word(&self, place: usize) -> Option<&'static str> {
+        if self.words_shown() {
+            self.making.word(place)
+        } else {
+            None
+        }
     }
 }

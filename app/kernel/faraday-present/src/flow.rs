@@ -489,22 +489,15 @@ where
         show: FlowPress::ChoicesOpen,
         hide: FlowPress::ChoicesClose,
     });
-    if !matches!(inner.onward(view), Onward::Hidden) {
-        model = model.with_forward(ButtonsModel::row(vec![ButtonModel {
-            label: onward_shown(inner, at, view, show),
-            style: Style::Filled,
-            offered: match gate(FlowMsg::Forward, FlowPress::Forward(Seal::drawn())) {
-                // Drawn refused with the step's reason; the press still reaches `forward`, whose
-                // refusal fills the foot.
-                Offered::Yes(press) => match inner.onward(view) {
-                    Onward::Refused(why) => Offered::Refused(press, crate::help::refused(&why)),
-                    Onward::Hidden | Onward::Ready => Offered::Yes(press),
-                },
-                other => other,
-            },
-            chosen: false,
-            icon: None,
-        }]));
+    if let Some(mut button) = onward_button(inner, view, show) {
+        // The step's own Continue (drawn refused with the step's reason; the press still reaches
+        // `forward`, whose refusal fills the foot), unless the flow's gate refuses it first.
+        if let other @ (Offered::Refused(..) | Offered::No) =
+            gate(FlowMsg::Forward, FlowPress::Forward(Seal::drawn()))
+        {
+            button.offered = other;
+        }
+        model = model.with_forward(ButtonsModel::row(vec![button]));
     }
     if inner.cancel() != CancelOffer::NotOffered {
         model = model.with_cancel(gate(FlowMsg::Cancel, FlowPress::Cancel));

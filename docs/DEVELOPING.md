@@ -48,6 +48,7 @@ just clippy         clippy over the workspace, warnings as errors
 just fmt            rustfmt's check
 just deny           cargo deny
 just vet            cargo vet --locked (F71)
+just themes         make the colour tables in kit/faraday-tokens from the vendored material-color-utilities (Node 22 or later)
 just lint           every lint of tools/ over the whole workspace, then the lints' own tests
 just lint-tests     the lints' own tests, each rule refused on a fixture tree
 just lint-carried   the lints that do not pass on next yet
@@ -57,12 +58,20 @@ just lint-all       every lint of lint, each to the end
 just vet-refresh    online: fetch the imported audit sets and drop the exemptions they cover
 ```
 
-GitHub Actions runs `just` on every push and pull request (F183).
+GitHub Actions runs `just` on every push and pull request (F183), as parallel
+jobs that between them run every recipe of the default: `static` (check,
+clippy, fmt, deny, vet), `test` as three jobs (`just test count:k/3` runs the
+kth of three nextest partitions; `just test` alone runs them all), `test-i686`
+and `lint` (with the impact check). A failed job does not stop the others, so
+one run lists every failure. Each job restores the compiled dependencies
+cached under its own name (the three test jobs share one) and compiles
+Faraday's own crates in that run, so the code a check judges is always built
+by it; only a push to next saves a cache (F212).
 
 ## The tests
 
 ```
-just test           every workspace test, then the vendored QR reader's (rqrr is not a workspace member)
+just test [count:k/n]  every workspace test (or one nextest partition of them), then the vendored QR reader's (rqrr is not a workspace member)
 just test-i686      the parsers of untrusted input as 32-bit programs: faraday-sb, -fat, -files, -disk, -codec, -psbt, -bip and rqrr
 ```
 

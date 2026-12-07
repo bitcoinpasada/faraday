@@ -1013,6 +1013,32 @@ pub struct Draw {
     pub n: usize,
 }
 
+/// New key's This device: 32 bytes, one answer from the session's pool, as it is, or with the
+/// person's own randomness SHA-256("faraday device own" ‖ answer ‖ acc) (`docs/OWN-RANDOMNESS.md`
+/// §2.3); never hashed as a `Draw` is. Answered as a `Draw` is.
+pub struct DrawDevice;
+
+impl From<DrawDevice> for crate::shared::AnyChange {
+    fn from(change: DrawDevice) -> crate::shared::AnyChange {
+        crate::shared::AnyChange::Session(Change::DrawDevice(change))
+    }
+}
+
+impl crate::shared::Change for DrawDevice {
+    type Done = Result<Bytes, NoRandomness>;
+
+    fn take(done: crate::shared::Done) -> Result<Self::Done, crate::shared::Done> {
+        match done {
+            crate::shared::Done::Session(Done::Draw(done)) => Ok(done),
+            other => Err(other),
+        }
+    }
+
+    fn fault() -> Self::Done {
+        Err(NoRandomness::System)
+    }
+}
+
 /// The adapter's entropy.
 pub struct Seed(pub Entropy);
 
@@ -1475,6 +1501,8 @@ pub enum Change {
     SignMessage(SignMessage),
     /// Draws random bytes.
     Draw(Draw),
+    /// Draws This device's bytes for New key.
+    DrawDevice(DrawDevice),
     /// Seeds the session's answers.
     Seed(Seed),
     /// Adds the person's own randomness.

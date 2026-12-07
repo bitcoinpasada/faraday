@@ -2,7 +2,8 @@
 //! drawn as bullets until the reveal part opens it. Its two forms are the Masked secret row (a box
 //! outlined in the warning colour with the eye at its end) and the Show and Hide button under the
 //! rows. The bullets are always [`MASK`], whatever the value's length, so the mask says nothing of
-//! the secret. Also the labelled fact every block of facts draws with.
+//! the secret. Open, it draws the value or, where the secret is a code (a SeedQR), the code through
+//! the QR part. Also the labelled fact every block of facts draws with.
 
 use faraday_atoms::button::ButtonModel;
 use faraday_atoms::icon_button::IconButtonModel;
@@ -13,6 +14,7 @@ use faraday_tokens::dims::{
 use faraday_tokens::palette::Role;
 
 use crate::buttons::draw_items;
+use crate::qr::QrModel;
 
 /// What a shut secret's value is drawn as: eight bullets, never as many as the value has.
 pub const MASK: &str = "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}";
@@ -40,10 +42,12 @@ pub enum Form<'s, A> {
     },
 }
 
-/// A masked secret: its rows (a label and a value each), whether it is open, the face of its
-/// values and its form. Only the reveal part's mapping in `faraday-present` builds one.
+/// A masked secret: its rows (a label and a value each), the code it shows open where the secret
+/// is one, whether it is open, the face of its values and its form. Only the reveal part's mapping
+/// in `faraday-present` builds one.
 pub struct RevealModel<'s, A> {
     rows: Vec<(Shown<'s>, Shown<'s>)>,
+    code: Option<QrModel<'s>>,
     open: bool,
     mono: bool,
     form: Form<'s, A>,
@@ -61,10 +65,25 @@ impl<'s, A> RevealModel<'s, A> {
     ) -> Self {
         RevealModel {
             rows,
+            code: None,
             open,
             mono,
             form,
         }
+    }
+
+    /// The same, open on a code: drawn through the QR part above the rows while open, never while
+    /// shut.
+    #[must_use]
+    pub fn with_code(mut self, code: QrModel<'s>) -> Self {
+        self.code = Some(code);
+        self
+    }
+
+    /// The code drawn: the one it holds while open, none while shut.
+    #[must_use]
+    pub fn code(&self) -> Option<&QrModel<'s>> {
+        self.code.as_ref().filter(|_| self.open)
     }
 
     /// Each row's label and the value drawn for it: the value open, the mask shut.
@@ -148,6 +167,9 @@ fn buttoned<A: Pressed>(
     (x, y, w): (f32, f32, f32),
 ) -> f32 {
     let mut cy = y;
+    if let Some(code) = m.code() {
+        cy += crate::qr::draw(code, ui, (x, cy, w)) + GAP;
+    }
     for (label, v) in &m.rows {
         cy += fact(ui, (x, cy, w), (label, &value(m, v), m.mono)) + GAP;
     }
@@ -171,12 +193,18 @@ fn boxed<A: Pressed>(
 ) -> f32 {
     let side = ui.touch.max(TOUCH);
     let mut cy = y + GAP;
+    // The code, where open, stands first and leaves the eye its square.
+    if let Some(code) = m.code() {
+        cy +=
+            crate::qr::draw(code, ui, (x + FIELD_PAD, cy, w - 2.0 * FIELD_PAD - side)) + GAP_SMALL;
+    }
+    let first = m.code().is_none();
     for (i, (label, v)) in m.rows.iter().enumerate() {
         if i > 0 {
             cy += GAP_SMALL;
         }
         // The first row leaves the eye its square.
-        let room = w - 2.0 * FIELD_PAD - if i == 0 { side } else { 0.0 };
+        let room = w - 2.0 * FIELD_PAD - if i == 0 && first { side } else { 0.0 };
         cy += lines(ui, (x + FIELD_PAD, cy, room), (label, &value(m, v), m.mono));
     }
     let h = (cy + GAP - y).max(side);
@@ -277,5 +305,91 @@ mod tests {
         assert!(!icons.contains(&Icon::Eye), "{icons:?}");
         let (texts, _, _) = drawn(&model(true, false));
         assert!(texts.iter().any(|t| t.contains("a note")) && texts.contains(&"Hide".to_owned()));
+    }
+
+    /// Draws `m` over a mid grey and gives the pure white and pure black pixels' rows, and the
+    /// top of the button's label `label`.
+    fn coded(m: &RevealModel<'_, P>, label: &str) -> (Vec<usize>, Vec<usize>, i32) {
+        let mut c = canvas(200);
+        let mut store = faraday_atoms::MotionStore::new();
+        let pointer = at_rest(None);
+        let mut ui: Ui<'_, P> = Ui::new(
+            &mut c,
+            faraday_atoms::Theme::default(),
+            1.0,
+            &mut store,
+            &pointer,
+            true,
+        );
+        ui.fill(
+            0.0,
+            0.0,
+            640.0,
+            480.0,
+            0.0,
+            faraday_tokens::palette::Color::rgb(128, 128, 128),
+        );
+        let _ = draw(m, &mut ui, (16.0, 16.0, 300.0));
+        let _ = ui.finish();
+        let top = c
+            .ink()
+            .iter()
+            .find_map(|i| match &i.kind {
+                InkKind::Text { text, .. } if text.as_str() == label => Some(i.rect.y),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{label} is drawn"));
+        let f = c.pixels();
+        let (mut white, mut black) = (Vec::new(), Vec::new());
+        for (i, px) in f.rgba.chunks(4).enumerate() {
+            let row = i / usize::from(f.width);
+            match (px[0], px[1], px[2]) {
+                (255, 255, 255) => white.push(row),
+                (0, 0, 0) => black.push(row),
+                _ => {}
+            }
+        }
+        (white, black, top)
+    }
+
+    /// Invariant: A masked secret that is a code draws nothing of the code while shut, only the mask and Show; open, it draws the code's modules on its white card inside its own block, above its Hide.
+    /// Regression: The code is drawn while shut, or a page has to place an open code itself outside the reveal, so it can stand apart from the reveal's Hide or without its gate.
+    /// Owner: kit
+    #[test]
+    #[expect(clippy::disallowed_methods, reason = "a test's cost token, no secret")]
+    fn a_code_secret_draws_its_code_only_while_open_inside_its_block() {
+        let compute = faraday_crypto::work::Compute::unchecked();
+        let qr = faraday_codec::qr::encode(
+            &compute,
+            faraday_codec::Payload::Numeric(b"000000000000000000000000000000000000000000000003"),
+            faraday_codec::Ecc::Low,
+        )
+        .expect("a code");
+        let model = |open| {
+            let form = Form::Button {
+                offered: Offered::Yes(P(1)),
+                show: Shown::plain("Show"),
+                hide: Shown::plain("Hide"),
+            };
+            let rows = if open {
+                Vec::new()
+            } else {
+                vec![(Shown::plain("SeedQR"), Shown::plain(""))]
+            };
+            RevealModel::new(rows, open, true, form).with_code(QrModel {
+                code: &qr,
+                caption: Shown::plain("SeedQR"),
+            })
+        };
+        let (white, black, _) = coded(&model(false), "Show");
+        assert!(white.is_empty() && black.is_empty(), "the code drawn shut");
+        assert!(model(false).code().is_none());
+        let (white, black, hide) = coded(&model(true), "Hide");
+        assert!(white.len() > 100 && black.len() > 100, "no code drawn open");
+        let hide = usize::try_from(hide).expect("on the canvas");
+        assert!(
+            white.iter().chain(&black).all(|&row| row < hide),
+            "the code stands below its Hide"
+        );
     }
 }

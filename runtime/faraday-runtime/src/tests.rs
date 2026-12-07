@@ -72,6 +72,8 @@ enum Msg {
     AskCamera,
     Camera(bool),
     Typed(bool),
+    /// An update that moves the focus to the place the test draws as `HOLD`.
+    FocusHold,
     Look,
     Loop,
     Job,
@@ -430,6 +432,7 @@ impl<P: Place> Feature for Probe<P> {
                 state.typed = typed;
                 Effects::none()
             }
+            Msg::FocusHold => Effects::none().view(faraday_kernel::ViewOrder::Focus(HOLD)),
             Msg::Look => {
                 log(format!(
                     "{name}:Look session seeded={}, display width={}",
@@ -2118,6 +2121,31 @@ fn tab_moves_the_focus_only_where_the_root_takes_nothing() {
     assert_eq!(runtime.frame.pointer.focused, Some(Press(true)));
     key(&mut runtime, Key::Tab, true);
     assert_eq!(runtime.frame.pointer.focused, Some(Press(false)));
+}
+
+/// Two controls on the page, and from the fifth second the place named `HOLD` drawn.
+fn draw_buttons_then_place(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_two_buttons(view, ui);
+    if view.clock.now_ms >= 5_000 {
+        ui.anchor(HOLD);
+    }
+}
+
+/// Invariant: An update that asks to focus a place moves the focus ring to a control drawn in it once the frame draws the place, and an order for a place not yet drawn waits for the frame that draws it.
+/// Regression: `ViewOrder::Focus` is kept and never carried out, so a page that moves the focus after an update leaves the ring where it was.
+/// Owner: runtime
+#[test]
+fn an_update_moves_the_focus_to_the_place_it_names_once_it_is_drawn() {
+    let mut runtime = drawing(draw_buttons_then_place);
+    at(&mut runtime, 1_000);
+    send(&mut runtime, Addr::App(Msg::FocusHold));
+    at(&mut runtime, 2_000);
+    assert_eq!(
+        runtime.frame.pointer.focused, None,
+        "the place is not drawn"
+    );
+    at(&mut runtime, 6_000);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(true)));
 }
 
 /// Invariant: Over an open menu Up and Down move the keyboard between its items, round at the ends, and reach neither the root nor the page's scroll; with no menu up they move no focus.

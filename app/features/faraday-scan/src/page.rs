@@ -151,7 +151,7 @@ fn qr_sheet(s: &QrSheet<'_>, ui: &mut Ui<'_, Press>) {
                     .collect(),
                 chosen: row.chosen,
             },
-            label_w: None,
+            label_beside: false,
             dim: false,
         }));
     }

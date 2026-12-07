@@ -113,6 +113,7 @@ pub fn busy<'s>(running: &[Running], kind: JobKind, show: &Show<'s>) -> Option<B
         "vault-unlock.stretch" => s.working_vault_open,
         "vault-make" => s.working_vault_make,
         "strip.load" => s.working_samples,
+        "ots_check.hash" | "session.held_hash" => s.working_hashing,
         _ => return None,
     };
     let done = (job.of > 0).then(|| (job.done.min(job.of) as f32) / (job.of as f32));
