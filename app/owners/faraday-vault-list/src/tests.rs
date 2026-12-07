@@ -105,16 +105,16 @@ fn create_refuses_in_main_s_order() {
         create_refusal(&form, true, Some(4000)),
         Some((None, Problem::RemoveFirst))
     );
-    // A step other than the passphrases not done.
+    // A step other than the passphrases not done, numbered as its heading (the size is step 1).
     form.customise = true;
     assert_eq!(
         create_refusal(&form, false, Some(4000)),
-        Some((Some(Step::Where), Problem::FinishStep(1)))
+        Some((Some(Step::Where), Problem::FinishStep(2)))
     );
     form.done[Step::Where.index()] = true;
     assert_eq!(
         create_refusal(&form, false, Some(4000)),
-        Some((Some(Step::Cost), Problem::FinishStep(2)))
+        Some((Some(Step::Cost), Problem::FinishStep(3)))
     );
     form.done[Step::Cost.index()] = true;
     assert_eq!(
@@ -591,7 +591,8 @@ fn a_vault_with_a_drawn_key_file_is_made_only_by_its_hold() {
     let _ = seen(up(&mut state, Msg::Press(Press::KeyNone), &cx));
     assert!(!state.held_go);
 
-    // Enter on the last passphrase box is the same gate: no hold, no draw, no stretch, no ask.
+    // Enter on the last passphrase box is the container's Continue, so the same gate: no hold,
+    // no draw, no stretch, no ask.
     let _ = seen(up(&mut state, Msg::Press(Press::KeyMake), &cx));
     state.create.focus = Some(crate::form::Focus::Phrase(0, true));
     let fx = seen(up(
@@ -599,6 +600,8 @@ fn a_vault_with_a_drawn_key_file_is_made_only_by_its_hold() {
         Msg::Key(faraday_port::event::Key::Enter),
         &cx,
     ));
+    assert!(matches!(fx.thens[..], [faraday_kernel::FlowMsg::Forward]));
+    let fx = seen(onward(&mut state, &cx));
     assert!(fx.asks.is_empty() && fx.changes.is_empty() && fx.jobs.is_empty() && !state.busy());
     // A refused hold (no key file drawn) leaves no hold behind.
     state.held_go = true;

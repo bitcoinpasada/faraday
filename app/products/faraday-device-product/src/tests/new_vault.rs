@@ -1,5 +1,6 @@
 //! Make a new vault, a step flow the container draws: made by drawn presses alone on the small
-//! panel and on a wide window, refused in `main`'s order, and left by Cancel with nothing kept.
+//! panel and on a wide window, refused in `main`'s order (by the press and by Enter), walked back
+//! a step at a time, and left by Cancel, the sidebar or Home with nothing kept.
 
 #![cfg(test)]
 
@@ -162,4 +163,179 @@ fn enter_on_the_second_box_makes_the_vault() {
     run.rest();
     let unlock = faraday_vaults::ANCHORS[1];
     assert_eq!(run.page(), (unlock.scope, unlock.n));
+}
+
+/// Which of Make a new vault's steps is open, by what its card draws: the size rows,
+/// the machines, the costs, or the passphrase's box.
+fn open_step(run: &Run) -> Option<faraday_vault_list::Step> {
+    use faraday_vault_list::{Card, Step};
+    let card = |c: fn(&Card) -> bool| {
+        run.draws_where(|p| matches!(p, Press::Vaults(faraday_vaults::Press::List(ListPress::Flow(FlowPress::Own(CreatePress::Card(k))))) if c(k)))
+    };
+    if card(|k| matches!(k, Card::SizeRow(_))) {
+        Some(Step::Preset)
+    } else if card(|k| matches!(k, Card::Here | Card::Machine(_))) {
+        Some(Step::Where)
+    } else if card(|k| matches!(k, Card::Preset(_))) {
+        Some(Step::Cost)
+    } else if run.draws_where(|p| *p == passphrase_box(Which::First)) {
+        Some(Step::Phrases)
+    } else {
+        None
+    }
+}
+
+/// Invariant: Enter on the last passphrase box is Create vault's press: a refusal shows once, at the container's foot, and goes at the next key; with the passphrase fixed, Create vault makes the vault.
+/// Regression: Enter went around the flow's Continue and the card drew its own refusal line, which stayed after the passphrase was fixed and stood with the foot's.
+/// Owner: app
+#[test]
+fn enter_refuses_once_at_the_foot_and_the_reason_goes() {
+    let mut run = Run::at_new_vault(1366, 768, 96);
+    run.type_into(Which::First, "correct horse");
+    run.type_into(Which::Again, "correct horsf");
+    let enter = faraday_port::event::Input::Key(faraday_port::event::Key::Enter);
+    run.input(enter);
+    run.rest();
+    let reason = |run: &Run| {
+        run.texts()
+            .iter()
+            .filter(|t| t.contains(EN.vaults_each_passphrase))
+            .count()
+    };
+    assert_eq!(reason(&run), 1, "{:?}", run.texts());
+    run.input(faraday_port::event::Input::Key(
+        faraday_port::event::Key::Backspace,
+    ));
+    run.input(faraday_port::event::Input::Key(
+        faraday_port::event::Key::Char('e'),
+    ));
+    run.rest();
+    assert_eq!(reason(&run), 0, "{:?}", run.texts());
+    run.touch(&flow(FlowPress::continue_hit()));
+    run.rest();
+    let unlock = faraday_vaults::ANCHORS[1];
+    assert_eq!(run.page(), (unlock.scope, unlock.n));
+}
+
+/// Invariant: after Customise, Back and Escape go back one step at a time inside Make a new vault (Unlock cost to Opens on, Opens on to Size, the passphrases to Unlock cost), never out of it, and the passphrase typed is kept: Create vault makes the vault.
+/// Regression: with Customise the size step left the order, so Back from Opens on left the flow and dropped the typed passphrases without asking.
+/// Owner: app
+#[test]
+fn back_after_customise_stays_in_the_flow_and_keeps_the_passphrase() {
+    let mut run = Run::at_new_vault(480, 640, 286);
+    run.type_into(Which::First, "correct horse");
+    run.type_into(Which::Again, "correct horse");
+    let back = faraday_port::event::Input::Back;
+    let escape = faraday_port::event::Input::Key(faraday_port::event::Key::Escape);
+    use faraday_vault_list::Step;
+    let on = |run: &Run, step: Step| open_step(run) == Some(step);
+    assert!(on(&run, Step::Phrases), "{:?}", run.texts());
+    run.input(back);
+    run.rest();
+    assert!(on(&run, Step::Preset), "{:?}", run.texts());
+    let customise = flow(FlowPress::Own(CreatePress::Card(
+        faraday_vault_list::Card::Customise,
+    )));
+    run.touch(&customise);
+    run.rest();
+    assert!(on(&run, Step::Where), "{:?}", run.texts());
+    // Opens on: Back opens Size, inside the flow.
+    run.input(escape);
+    run.rest();
+    assert!(on(&run, Step::Preset), "{:?}", run.texts());
+    run.touch(&customise);
+    run.touch(&flow(FlowPress::continue_hit()));
+    run.rest();
+    assert!(on(&run, Step::Cost), "{:?}", run.texts());
+    // Unlock cost: Back opens Opens on.
+    run.input(back);
+    run.rest();
+    assert!(on(&run, Step::Where), "{:?}", run.texts());
+    run.touch(&flow(FlowPress::continue_hit()));
+    run.touch(&flow(FlowPress::continue_hit()));
+    run.rest();
+    assert!(on(&run, Step::Phrases), "{:?}", run.texts());
+    // The passphrases: Back opens Unlock cost, and Continue comes back to them.
+    run.input(escape);
+    run.rest();
+    assert!(on(&run, Step::Cost), "{:?}", run.texts());
+    run.touch(&flow(FlowPress::continue_hit()));
+    run.rest();
+    assert!(on(&run, Step::Phrases), "{:?}", run.texts());
+    run.touch(&flow(FlowPress::continue_hit()));
+    run.rest();
+    let unlock = faraday_vaults::ANCHORS[1];
+    assert_eq!(run.page(), (unlock.scope, unlock.n));
+}
+
+/// Leaves the vault pages by the drawn page press `is` picks while Make a new vault is up with a
+/// passphrase typed, opens Vaults again, and checks the list is shown with a blank form behind
+/// New vault.
+fn left_by(width: u16, height: u16, dpi: u16, is: impl Fn(&Press) -> bool) {
+    let mut run = Run::at_new_vault(width, height, dpi);
+    run.type_into(Which::First, "correct horse");
+    let hit = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| is(&h.press))
+        .map(|h| h.press.clone());
+    let Some(leave) = hit else {
+        panic!("no such press drawn");
+    };
+    run.touch(&leave);
+    run.rest();
+    assert_ne!(run.page(), {
+        let a = faraday_vaults::ANCHORS[0];
+        (a.scope, a.n)
+    });
+    let nav = Press::App(AppPress::Open(crate::Page::Vaults(
+        faraday_vaults::Page::Vaults,
+    )));
+    if run.draws_where(|p| *p == nav) {
+        run.touch(&nav);
+    } else {
+        run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+            faraday_home::Press::Place(faraday_home::Place::Vaults),
+        ))));
+    }
+    run.rest();
+    assert!(run.draws_where(|p| *p == list(ListPress::Create)));
+    assert!(!run.shows(EN.vault_create_a_vault), "{:?}", run.texts());
+    // New vault opens a blank form.
+    run.touch(&list(ListPress::Create));
+    run.rest();
+    assert!(run.shows(EN.vault_no_passphrase), "{:?}", run.texts());
+}
+
+/// Invariant: leaving Make a new vault by the sidebar for another area, a passphrase typed, ends the flow: Vaults opened again shows the list, and New vault a blank form.
+/// Regression: a page change while the flow was up left it standing with the typed passphrase held, back on screen when Vaults was opened again.
+/// Owner: app
+#[test]
+fn the_sidebar_leaves_the_flow_with_nothing_kept() {
+    left_by(1366, 768, 96, |p| {
+        matches!(
+            p,
+            Press::App(AppPress::Open(crate::Page::Device(
+                faraday_device::Page::Tools(_)
+            )))
+        )
+    });
+}
+
+/// Invariant: leaving Make a new vault for Home, a passphrase typed, ends the flow on the wide window and on the small panel: Vaults opened again shows the list, and New vault a blank form.
+/// Regression: a page change while the flow was up left it standing with the typed passphrase held, back on screen when Vaults was opened again.
+/// Owner: app
+#[test]
+fn home_leaves_the_flow_with_nothing_kept() {
+    let home = |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Open(crate::Page::Device(
+                faraday_device::Page::Home
+            )))
+        )
+    };
+    left_by(1366, 768, 96, home);
+    left_by(480, 640, 286, home);
 }

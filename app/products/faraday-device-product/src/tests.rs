@@ -691,25 +691,33 @@ fn typed_characters_reach_the_vault_pages() {
     assert_ne!(run.last, before);
 }
 
-/// Invariant: Leaving the vault pages by Back tells the vault owner, so Create's form is gone when Vaults is opened again; Back on Make a new vault opens its step before, then the list.
+/// Invariant: Leaving the vault pages by the sidebar while Make a new vault is up, a passphrase typed, tells the vault owner, so the flow is gone when Vaults is opened again.
 /// Regression: The frame never sent the vault owner Notice::Left, so a vault page's secrets and codes stayed held and came back on screen with no new device check.
 /// Owner: app
 #[test]
 fn back_from_a_vault_page_tells_the_vault_owner() {
-    let mut run = at_create();
+    let mut run = Run::start_at(1366, 768, 96);
+    let vaults = Press::App(AppPress::Open(Page::Vaults(faraday_vaults::Page::Vaults)));
+    run.touch(&vaults);
+    run.touch(&Press::Vaults(faraday_vaults::Press::List(
+        faraday_vault_list::Press::Create,
+    )));
     assert!(create_is_up(&run));
-    // The flow opens on its last step: Back opens the size, then leaves for the list.
-    run.input(Input::Back);
-    assert!(create_is_up(&run));
-    run.input(Input::Back);
-    assert!(!create_is_up(&run));
-    assert_eq!(run.page(), vaults_list_page());
-    run.input(Input::Back);
-    let home = faraday_home::ANCHORS[0];
-    assert_eq!(run.page(), (home.scope, home.n));
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Vaults),
-    ))));
+    run.touch(&Press::Vaults(faraday_vaults::Press::List(
+        faraday_vault_list::Press::Flow(faraday_present::FlowPress::Own(
+            faraday_vault_list::CreatePress::Pass(
+                0,
+                faraday_pass_field::Press::Box(faraday_pass_field::Which::First),
+            ),
+        )),
+    )));
+    run.input(Input::Key(Key::Char('a')));
+    let home = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home)));
+    assert!(run.draws_where(|p| *p == home), "the sidebar's Home");
+    run.touch(&home);
+    let at_home = faraday_home::ANCHORS[0];
+    assert_eq!(run.page(), (at_home.scope, at_home.n));
+    run.touch(&vaults);
     assert_eq!(run.page(), vaults_list_page());
     assert!(!create_is_up(&run));
 }

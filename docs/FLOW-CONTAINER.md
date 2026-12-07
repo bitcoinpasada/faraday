@@ -52,9 +52,7 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
 - **Which step a row opens**: its own (`FlowMsg::Open`). One row standing for several steps
   (Make a new vault's size row stands for Opens on and Unlock cost until Customise, and opens the
   size) is `ShowFlow::row_of`: the step whose row stands for a step, itself by default; the rows
-  of the others are not drawn and the row is the open one while any of them is. No flow on `next`
-  gives one: Make a new vault lists its Size step alone until Customise puts Opens on and Unlock
-  cost in its place (`CreateForm::steps`), so its step count reads the steps it shows.
+  of the others are not drawn and the row is the open one while any of them is.
 - **What still fits.** When an earlier answer changes, the flow keeps each later answer that still
   holds and clears the rest. On `next` the answers are the flow's own state, so its `update` is
   where it keeps and clears them; the runner adds no clearing. A row after the current one opens
@@ -422,7 +420,7 @@ its crate, not on the step-flow template.
 
 | Flow | On `next` | Its steps in the template | Full-width step | Under Your choices' rows, or beside |
 |---|---|---|---|---|
-| Make a new vault | `NewVault` of `app/owners/faraday-vault-list`, run inside the vault list; an item that waits for the vault gives its "Then:" chip, back to the item | Size, then Name and passphrases; the size stands for Opens on and Unlock cost until Customise puts those two in its place; a size or a preset cost chosen moves on by itself (F103) | none | its summary and Create vault |
+| Make a new vault | `NewVault` of `app/owners/faraday-vault-list`, run inside the vault list; an item that waits for the vault gives its "Then:" chip, back to the item | Size, Opens on, Unlock cost, Name and passphrases; the size row stands for the two after it until Customise | none | its summary and Create vault |
 | Make a new wallet | `faraday-create` | Kind, then Quorum or Backup form, Keys, Check; the count known once the kind is chosen (03 §9.3) | none | a multisig's Keys step is a pick, one slot at a time (the first empty slot, or the filled one its Change opens again): the held keys at the left, one standing in another slot dimmed with its slot, then the open slot's other ways in (Make a new key or New words, Scan its xpub, Type or paste an xpub, Someone else adds it later); the card keeps each slot's name, state, Change and Clear, its xpub outputs and fields, and for the open slot the Inbox's files and the open vaults' keys with Unlock, and marks the open slot |
 | Restore an existing wallet | `faraday-restore` | its steps, count not known; a typed word is never in a row | none | none |
 | Sign a transaction | `faraday-spend` | its steps, count not known | none | the six review facts (Wallet, Sends, To, Fee, Change, Transaction ID), plain lines with no press; the sequence line as the card head's note; the keys under Signers; the pinned foot |

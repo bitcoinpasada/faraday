@@ -289,6 +289,18 @@ impl ShowFlow for NewVault {
         Some(show.strings().vault_create_a_vault)
     }
 
+    /// The size's row stands for Opens on and Unlock cost until Customise.
+    fn row_of(&self, step: Step) -> Step {
+        self.form().map_or(step, |form| form.row_of(step))
+    }
+
+    /// The bar's way back is named after the step Back opens: the one before in the steps walked.
+    fn before(&self, at: Step, _steps: &[Step]) -> Option<Step> {
+        let order = self.form()?.steps();
+        let n = order.iter().position(|s| *s == at)?;
+        order.get(n.checked_sub(1)?).copied()
+    }
+
     /// Create vault ends the last card; the steps before it go on with Continue.
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
@@ -303,6 +315,7 @@ impl ShowFlow for NewVault {
         let s = show.strings();
         ChoiceLine::plain(match a {
             Answer::Size(k) => Line::Fixed(size_labels(s).get(*k).copied().unwrap_or("")),
+            Answer::Custom => Line::Fixed(s.vault_custom),
             Answer::Where(here, on) => {
                 let mut names = Vec::new();
                 if *here {

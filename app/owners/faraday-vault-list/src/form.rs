@@ -23,7 +23,8 @@ pub enum Step {
     Cost,
     /// The name and the passphrases.
     Phrases,
-    /// One of two presets, standing for the first two steps until Customise opens them.
+    /// The size: one of the size rows, standing for Opens on and Unlock cost until Customise
+    /// opens them.
     Preset,
 }
 
@@ -125,13 +126,22 @@ impl CreateForm {
         }
     }
 
-    /// The steps shown, in order: the preset and the passphrases, or, once Customise is pressed,
-    /// the two cards the preset stands for in its place.
+    /// The steps walked, in order: the size and the passphrases, or, once Customise is pressed,
+    /// the size, the two cards it stood for, and the passphrases.
     pub fn steps(&self) -> &'static [Step] {
         if self.customise {
-            &[Step::Where, Step::Cost, Step::Phrases]
+            &[Step::Preset, Step::Where, Step::Cost, Step::Phrases]
         } else {
             &[Step::Preset, Step::Phrases]
+        }
+    }
+
+    /// The step whose card and row stand for `k`: the size for Opens on and Unlock cost until
+    /// Customise, else `k`'s own.
+    pub fn row_of(&self, k: Step) -> Step {
+        match k {
+            Step::Where | Step::Cost if !self.customise => Step::Preset,
+            _ => k,
         }
     }
 
@@ -313,6 +323,8 @@ pub(crate) fn card(
         }
         Card::SizeRow(k) => {
             if let Some(&(preset, on)) = SIZES.get(k) {
+                // A size chosen stands for Opens on and Unlock cost again.
+                form.customise = false;
                 form.preset = Some(preset);
                 form.on = on;
                 form.not_here = false;

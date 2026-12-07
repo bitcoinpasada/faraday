@@ -284,7 +284,7 @@ fn used(
 }
 
 /// A key typed: on the name, or on a passphrase's box, which takes it by its own rule. Enter on
-/// the second box of the last passphrase starts Create (`vault/mod.rs:2844-2850`).
+/// the second box of the last passphrase presses Create vault (`vault/mod.rs:2844-2850`).
 fn typed(state: &mut NewVault, key: Key, cx: &Ctx<'_>) -> FlowFx<NewVault> {
     if state.busy() {
         return Effects::none();
@@ -306,7 +306,8 @@ fn typed(state: &mut NewVault, key: Key, cx: &Ctx<'_>) -> FlowFx<NewVault> {
         Some(Focus::Phrase(i, second)) => {
             let last = i + 1 == form.phrases.len();
             if key == Key::Enter && second && last {
-                return go(state);
+                // Enter is Create vault: the runner's Continue, whose refusal fills the foot.
+                return Effects::none().then(FlowMsg::Forward);
             }
             if key == Key::Tab {
                 state.create.focus = Some(if second {

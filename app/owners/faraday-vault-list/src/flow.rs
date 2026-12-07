@@ -23,6 +23,8 @@ const TYPED: Loss = Loss::new("vault.typed", |s| s.flow_loss_vault_typed);
 pub enum Answer {
     /// The size row chosen, by its index.
     Size(usize),
+    /// Customise pressed, and the size no longer one of the rows.
+    Custom,
     /// This computer, and the machines chosen, in `MACHINE_MIB`'s order.
     Where(bool, [bool; 5]),
     /// The cost's place (`CUSTOM` for a custom one) and its memory, MiB.
@@ -88,14 +90,11 @@ impl StepFlow for NewVault {
     type Answer = Answer;
     const JOBS: &'static [faraday_kernel::JobKind] = crate::JOBS;
 
-    /// The size and the passphrases; once Customise is pressed, Opens on and Unlock cost in the
-    /// size's place: the size step stands for those two until then.
+    /// Size, Opens on, Unlock cost, Name and passphrases (FLOW-CONTAINER §8): the size stands for
+    /// the two after it until Customise (`ShowFlow::row_of`), and the walk skips them till then.
     fn steps(&self) -> Steps<Step> {
-        let list = self
-            .form()
-            .map_or(&[Step::Preset, Step::Phrases][..], CreateForm::steps);
         Steps {
-            list: list.to_vec(),
+            list: vec![Step::Preset, Step::Where, Step::Cost, Step::Phrases],
             known: true,
         }
     }
@@ -107,7 +106,10 @@ impl StepFlow for NewVault {
     fn answer(&self, s: Step) -> Option<Answer> {
         let form = self.form()?;
         match s {
-            Step::Preset => form.size_row().map(Answer::Size),
+            Step::Preset => form
+                .size_row()
+                .map(Answer::Size)
+                .or(form.customise.then_some(Answer::Custom)),
             Step::Where if form.done[s.index()] => Some(Answer::Where(!form.not_here, form.on)),
             Step::Cost if form.done[s.index()] => {
                 let (k, mem, _) = form.cost(here_limit(self.free_mib, new_file_len()));
