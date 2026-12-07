@@ -91,4 +91,7 @@ pub enum Press {
     Lock,
     /// Power off or Quit: the power feature's Power sheet (the product routes it).
     PowerAsk,
+    /// Remove every key, which asks first where a key would be lost: the power feature's (the
+    /// product routes it).
+    RemoveEvery,
 }

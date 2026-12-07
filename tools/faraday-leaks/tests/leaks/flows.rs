@@ -229,11 +229,9 @@ fn child_keys_eye() {
         run.touch_where(&forward);
     }
     let before = lines(&run);
-    // The first eye press asks the screen caution; once understood, the eye is pressed again.
+    // The eye's one press asks the screen caution; once understood, the child shows.
     run.touch_where(&show);
     harness::understood(&mut run);
-    run.rest();
-    run.touch_where(&show);
     run.rest();
     let child = fresh(&run, &before);
     assert!(
