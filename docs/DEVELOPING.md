@@ -56,6 +56,7 @@ just lint-migration the mapping of main's files (not in lint yet)
 just lint-parity    main's fixes in built features that no test or held entry accounts for (a report)
 just lint-release   before a release: the cross-check has run since the crypto last changed (F197), no crypto action names code on main (MG10), and no crate a root reaches holds a todo!() (08 §3.5)
 just lint-all       every lint of lint, each to the end
+just lint-carried-all  every lint of lint-carried, each to the end: what still fails, in one run
 just vet-refresh    online: fetch the imported audit sets and drop the exemptions they cover
 ```
 

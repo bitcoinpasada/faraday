@@ -112,9 +112,14 @@ lint-carried:
 lint-release:
     bash tools/lint-crosscheck.sh
 
-# Every lint of `lint`, each to the end (tools/lint-all.py); `lint-all.py lint-carried` runs the carried ones.
+# Every lint of `lint`, each to the end (tools/lint-all.py).
 lint-all:
     python3 -I -B tools/lint-all.py
+
+# Every lint of `lint-carried`, each to the end, side by side as `lint-all` runs `lint`'s (main's `lint-repo-all`): the
+# list of what still fails in one run.
+lint-carried-all:
+    python3 -I -B tools/lint-all.py lint-carried
 
 # Fetch the audit sets supply-chain/config.toml imports, write them to imports.lock and drop the exemptions
 # they now cover (F71); online, run when chosen (tools/vet-refresh.py).
