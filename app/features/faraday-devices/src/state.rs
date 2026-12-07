@@ -25,12 +25,18 @@ pub struct State {
     /// The pointer whose targets the adapter's arrow aims at.
     #[lock(public)]
     aimed: Option<u32>,
-    /// The room the sheet has for its target holds the room the count assumed.
+    /// The room the sheet has for its target holds the room the count assumed: `false` only once
+    /// the target block said it does not (`Msg::Room(false)`), so the sheet's lines do not change
+    /// on the block's first answer and move it.
     #[lock(public)]
     room_fits: bool,
     /// The last frame drew a target of the device whose sheet shows.
     #[lock(public)]
     target_drawn: bool,
+    /// The device the New input sheet shows: the two layout answers above are its own, and go
+    /// back to none told when it shows another.
+    #[lock(public)]
+    sheet_for: Option<u32>,
     /// Devices whose draw is on its way.
     #[lock(public)]
     asked: Vec<u32>,
@@ -49,8 +55,9 @@ impl State {
             input_up: false,
             waiting: None,
             aimed: None,
-            room_fits: false,
+            room_fits: true,
             target_drawn: false,
+            sheet_for: None,
             asked: Vec::new(),
             boot: None,
         }
@@ -132,6 +139,17 @@ impl State {
 
     pub(crate) fn set_target_drawn(&mut self, on: bool) {
         self.target_drawn = on;
+    }
+
+    /// The New input sheet shows device `id` (or none): where that is another device than it
+    /// showed, the layout answers were another's and go back to none told (no target drawn)
+    /// until its own come.
+    pub(crate) fn sheet_shows(&mut self, id: Option<u32>) {
+        if self.sheet_for != id {
+            self.sheet_for = id;
+            self.room_fits = true;
+            self.target_drawn = false;
+        }
     }
 
     /// Whether a draw for device `id` is on its way.

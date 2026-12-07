@@ -97,13 +97,17 @@ pub trait Root: Sized + 'static {
 }
 
 /// The top states, lent read-only. `None`: the Starter's lock scope is not built.
-pub struct Tops<'a, R: Root> { /* settings, session, vaults, app, outside */ }
+pub struct Tops<'a, R: Root> { /* settings, session, vaults, app, outside, the last frame's hits */ }
 impl<'a, R: Root> Tops<'a, R> {
     pub fn settings(&self) -> &'a OwnerState<R::Settings>;
     pub fn session(&self) -> Option<&'a OwnerState<R::Session>>;
     pub fn vaults(&self) -> Option<&'a OwnerState<R::Vaults>>;
     pub fn app(&self) -> Option<&'a <R::App as Feature>::State>;
     pub fn outside(&self) -> &'a <R::Outside as Feature>::State;
+    /// Lent to `Root::fact` alone (empty elsewhere): the press the last frame drew at `at`, of
+    /// its top layer, the last drawn first, by the control as drawn and never its grown target.
+    /// A held device's press (F202) is placed here; `None` is a press beside every control.
+    pub fn pressed_at(&self, at: Point) -> Option<&'a R::Press>;
 }
 
 /// A message addressed to one top state. The variant names the part it is for.

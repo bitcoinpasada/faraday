@@ -404,6 +404,9 @@ pub const FINISH_BUTTON_GAP: f32 = 8.0;
 pub const FINISH_HINT_GAP: f32 = 20.0;
 /// Slack added to a keyboard's area so its rows do not round down.
 pub const KEY_AREA_SLACK: f32 = 0.01;
+/// Slack for a held device's target block (F202), so the room across, worked out twice, holds
+/// the room its count of targets assumed when the two are the same.
+pub const TARGET_ROOM_SLACK: f32 = 0.01;
 
 /// Cells in one row of candidates on a list whose words are one
 /// character — the two Chinese lists, looked up by a Mandarin reading.

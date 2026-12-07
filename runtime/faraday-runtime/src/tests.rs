@@ -605,7 +605,11 @@ macro_rules! test_root {
                 .then_some(Addr::App(Msg::Look))
             }
 
-            fn fact(&self, _tops: &Tops<'_, Self>, _fact: Stream) -> Option<Addr<Self>> {
+            fn fact(&self, tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
+                // Where a held device pressed, as the root places it.
+                if let Stream::Devices(port::event::DevicesFact::Tapped { at, .. }) = fact {
+                    PRESSED.with(|p| p.borrow_mut().push(tops.pressed_at(at).cloned()));
+                }
                 None
             }
 
@@ -651,6 +655,9 @@ macro_rules! test_root {
 thread_local! {
     /// How many inputs reached `Root::input` on this thread.
     static TAKES_TAB: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+
+    /// What `Tops::pressed_at` gave the test root for each held device's press.
+    static PRESSED: RefCell<Vec<Option<Press>>> = const { RefCell::new(Vec::new()) };
 
     /// How many inputs reached `Root::input` on this thread.
     static ROOT_INPUTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -1904,6 +1911,39 @@ fn a_scrolled_region_shows_its_bar_after_a_scroll_and_it_fades() {
         gone,
         "the page at rest does not change"
     );
+}
+
+/// A control drawn smaller than a touch, so its target grows past it.
+fn draw_small_press(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    ui.press(
+        faraday_atoms::Shape::new(100.0, 100.0, 10.0, 10.0, 0.0),
+        faraday_tokens::palette::Role::OnSurface.paint(),
+        Press(false),
+    );
+}
+
+/// Invariant: A held device's press is placed on a control only where the control is drawn: a press on the control gives its press, one in the target grown round it gives none.
+/// Regression: The root placed a held press by the grown target, so a blind device pressing near a target was let in as if it had pressed it.
+/// Owner: runtime
+#[test]
+fn a_held_press_is_placed_on_the_control_as_drawn_never_its_grown_target() {
+    let mut runtime = drawing(draw_small_press);
+    at(&mut runtime, 1_000);
+    let hit = &runtime.hits()[0];
+    let (rect, target) = (hit.rect, hit.target);
+    assert!(target.w > rect.w, "the target grows past the control");
+    let tapped = |x, y| {
+        Event::Devices(port::event::DevicesFact::Tapped {
+            id: port::devices::InputId(1),
+            at: port::values::Point { x, y },
+        })
+    };
+    PRESSED.with(|p| p.borrow_mut().clear());
+    runtime.event(tapped(rect.x + rect.w / 2, rect.y + rect.h / 2));
+    runtime.event(tapped(target.x + 1, target.y + 1));
+    let pressed = PRESSED.with(|p| p.borrow_mut().split_off(0));
+    assert_eq!(pressed, vec![Some(Press(false)), None]);
 }
 
 /// Invariant: A hold sends its press once when it is held to its end, sends nothing when the contact lifts before, and sends nothing more when it lifts after.
