@@ -522,9 +522,12 @@ fields, which lets the gate and the drawing read different things.
 
 **Decision: randomness is drawn by a change to the session, not through `Ctx`.** A draw consumes
 the session's pool and may have to wait for the seed (F102 on `main`): `session::Draw { what, n }`
-is answered with the bytes or `NoRandomness` after the wait. Reason: a shared borrow cannot wait
-or consume, and an update test gives the bytes as the answer. Turned down: a randomness handle in
-`Ctx` with interior mutability, which would be the one write through `&Ctx` and could not wait.
+is answered with the bytes or `NoRandomness` after the wait. New key's This device asks
+`session::DrawDevice` instead, answered as a draw is: one pooled answer as it is, or hashed with
+the person's own as `docs/OWN-RANDOMNESS.md` §2.3's "faraday device own", never as a `Draw`'s
+"faraday fresh". Reason: a shared borrow cannot wait or consume, and an update test gives the
+bytes as the answer. Turned down: a randomness handle in `Ctx` with interior mutability, which
+would be the one write through `&Ctx` and could not wait.
 
 ## 6. Composites and routing
 
