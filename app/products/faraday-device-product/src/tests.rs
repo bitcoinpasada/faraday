@@ -15,6 +15,7 @@ use faraday_device::PublishedPress;
 use crate::{AppPress, Device, Page, Press};
 
 mod held;
+mod lock_truth;
 
 struct NoWake;
 
@@ -2146,6 +2147,7 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
         holds: now.facts.holds,
         held_files: faraday_kernel::shared::HeldFiles::none(),
         lost_by_move: faraday_kernel::Losses::NONE,
+        flow_shown: false,
         system: SystemFacts {
             computer: None,
             disks: Vec::new(),

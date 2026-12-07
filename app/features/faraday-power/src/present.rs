@@ -198,7 +198,9 @@ fn chain_loses(
 
 /// The Power sheet's Kept list: each open vault with no changes a seal would write and a copy
 /// outside the Outbox, which a power off leaves as it is (`main`'s `kept_wiped_now`). A vault
-/// with changes, or kept in the Outbox alone, is on the wiped list.
+/// with changes, or kept in the Outbox alone, is on the wiped list. Open: each line reads
+/// "Already written, nothing to seal" where `docs/VAULT.md` §6 gives a power-off the vault's
+/// currency line; no stick receipt's currency is worked out on `next` (05 §1.1).
 fn kept_vaults(s: &Strings, view: &View<'_>) -> Vec<Wiped> {
     let changed = view.vaults.unsealed();
     let outbox = outbox_only(view);
