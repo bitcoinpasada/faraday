@@ -1,6 +1,6 @@
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Notice, Onward, Public,
-    StepFlow, Steps, View, Width,
+    Question, StepFlow, Steps, View, Width,
 };
 
 use crate::edit::{self, Gated};
@@ -12,6 +12,7 @@ use crate::{BackupFlow, Out, Own, Said, Step};
 
 /// What Cancel in a backup loses.
 const KEY_NOT_WRITTEN: Loss = Loss::new("backup.key", |s| s.flow_loss_backup_key);
+const ASK: Question = Question::new(|s| s.flow_cancel_backup);
 
 /// Why a step or a message is refused.
 #[derive(Public)]
@@ -137,6 +138,10 @@ impl StepFlow for BackupFlow {
 
     fn begun(&self) -> bool {
         self.made || self.step != Step::Where || self.slots.iter().any(|s| s.bound.is_some())
+    }
+
+    fn cancel_question(&self) -> Option<Question> {
+        Some(ASK)
     }
 
     /// A key made and not yet written has no other copy: the Cancel asks first.

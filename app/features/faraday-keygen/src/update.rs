@@ -1,7 +1,7 @@
 use faraday_kernel::session::Hold;
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId,
-    Loss, Notice, Onward, Public, StepFlow, Steps, View, Width,
+    Loss, Notice, Onward, Public, Question, StepFlow, Steps, View, Width,
 };
 use faraday_key_making::{COUNTS, LockRefusal, Press as Making, QuizState};
 
@@ -12,6 +12,7 @@ use crate::{KeyGen, Out, Own, Press};
 
 /// What Cancel in Make a key loses.
 const ENTRIES: Loss = Loss::new("keygen.entries", |s| s.flow_loss_keygen_entries);
+const ASK: Question = Question::new(|s| s.flow_cancel_key_title);
 
 /// The gate the words' Show is asked under: the device check answers it before they show.
 pub(crate) fn reveal() -> Gate {
@@ -260,6 +261,10 @@ impl StepFlow for KeyGen {
 
     fn begun(&self) -> bool {
         self.start.is_some() || self.making.entered_any()
+    }
+
+    fn cancel_question(&self) -> Option<Question> {
+        Some(ASK)
     }
 
     fn cancel(&self) -> CancelOffer {

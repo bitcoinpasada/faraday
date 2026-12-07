@@ -1783,6 +1783,7 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn running(&self) -> bool;
     fn begun(&self) -> bool;                        // listed among flows in progress
     fn cancel(&self) -> CancelOffer;                // Now | Ask(Loss) | NotOffered
+    fn cancel_question(&self) -> Option<Question> { None } // the Cancel dialog's title, its words
     fn width(&self, s: Self::Step) -> Width;        // Column | Wide | Full (LAYOUT §14)
 
     // What the runner calls.

@@ -3,7 +3,7 @@ use faraday_kernel::session::{NotSigned, Sign, SignRefusal, TakeFile, WaitingIte
 use faraday_kernel::vaults::{NoteAmounts, SignedAmounts};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Onward, Public,
-    StepFlow, Steps, Ticket, View, Width,
+    Question, StepFlow, Steps, Ticket, View, Width,
 };
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -22,6 +22,7 @@ use crate::{Out, Own, Press, Spend};
 
 /// What Cancel in Spend loses.
 const SPEND: Loss = Loss::new("spend.spend", |s| s.flow_loss_spend);
+const ASK: Question = Question::new(|s| s.flow_cancel_spend);
 
 pub use crate::kind::Step;
 
@@ -99,6 +100,10 @@ impl StepFlow for Spend {
 
     fn begun(&self) -> bool {
         self.open.is_some()
+    }
+
+    fn cancel_question(&self) -> Option<Question> {
+        Some(ASK)
     }
 
     fn cancel(&self) -> CancelOffer {

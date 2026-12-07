@@ -7,6 +7,7 @@ use crate::lock::{AtLock, Carried, Holds, Loss};
 use crate::message::{Message, Public};
 use crate::shared::HeldFiles;
 use crate::words::{Drawn, Line, Refused, Worded};
+use faraday_strings::Strings;
 
 /// A flow of steps that the step-flow template runs and draws.
 pub trait StepFlow: AtLock + Sized + 'static {
@@ -40,6 +41,11 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn begun(&self) -> bool;
     /// What Cancel offers at this point.
     fn cancel(&self) -> CancelOffer;
+    /// The question the Cancel dialog asks as its title where Cancel asks first ("Cancel making
+    /// this wallet?", `docs/DESIGN.md` §4, Cancel a flow); `None` asks in the loss's own words.
+    fn cancel_question(&self) -> Option<Question> {
+        None
+    }
     /// How wide the card of the given step is.
     fn width(&self, s: Self::Step) -> Width;
 
@@ -495,6 +501,24 @@ pub struct Steps<S> {
     pub list: Vec<S>,
     /// Whether the count is known.
     pub known: bool,
+}
+
+/// The question a flow's Cancel dialog asks as its title, in the words its feature gives.
+#[derive(Clone, Copy)]
+pub struct Question(fn(&Strings) -> &'static str);
+
+impl Question {
+    /// The question whose words come from `words`.
+    #[must_use]
+    pub const fn new(words: fn(&Strings) -> &'static str) -> Question {
+        Question(words)
+    }
+
+    /// The question's words.
+    #[must_use]
+    pub fn words(self, strings: &Strings) -> &'static str {
+        (self.0)(strings)
+    }
 }
 
 /// What Cancel offers.

@@ -1,11 +1,13 @@
 //! The step-flow template filled from `StepFlow` (04 §5).
 
 use faraday_kernel::{
-    CancelOffer, Flow, FlowMsg, Line, Loss, Onward, Show, StepFlow, View, Width, Worded,
+    CancelOffer, Flow, FlowMsg, Line, Loss, Onward, Question, Show, StepFlow, View, Width, Worded,
 };
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
-use faraday_organisms::{ButtonModel, ButtonsModel, Offered, Pressed, Shown, Style, Ui};
+use faraday_organisms::{
+    BODY_M, ButtonModel, ButtonsModel, FlowText, Offered, Pressed, Shown, Style, Ui,
+};
 use faraday_port::values::Anchor;
 use faraday_templates::flow::{self, ChoiceRow, FlowModel, FlowWords};
 use faraday_text::Text;
@@ -306,7 +308,7 @@ where
         model = model.with_cancel(gate(FlowMsg::Cancel, FlowPress::Cancel));
     }
     if let Some(loss) = flow.asking() {
-        let lost = cancel_headline(strings, loss);
+        let body = cancel_body(strings, inner.cancel_question(), loss);
         let button = |label: &'static str, style: Style, press: PressOf<F>| ButtonModel {
             label: Shown::plain(label),
             style,
@@ -317,7 +319,7 @@ where
         model = model.with_asking(Box::new(DialogModel {
             sheet: SheetModel {
                 head: None,
-                body: Content(vec![Block::Headline(Shown::made(lost))]),
+                body: Content(body),
                 foot: ButtonsModel::row(vec![
                     button(
                         strings.flow_keep_going,
@@ -375,8 +377,31 @@ fn width(w: Width) -> flow::Width {
 }
 
 /// The Cancel dialog's headline: the loss in the words its feature gave it.
-pub(crate) fn cancel_headline(strings: &faraday_strings::Strings, loss: Loss) -> Text {
-    Text::fill(strings.flow_cancel_loses, &[loss.words(strings)])
+pub(crate) fn cancel_headline(s: &faraday_strings::Strings, loss: Loss) -> Text {
+    Text::fill(s.flow_cancel_loses, &[loss.words(s)])
+}
+
+/// The Cancel dialog's words: the flow's question as the headline and one line naming what is
+/// lost (`docs/DESIGN.md` §4, Cancel a flow), or, where the flow gives no question, the one
+/// headline that asks in the loss's words.
+pub(crate) fn cancel_body<'s, A>(
+    s: &faraday_strings::Strings,
+    question: Option<Question>,
+    loss: Loss,
+) -> Vec<Block<'s, A>> {
+    match question {
+        Some(q) => vec![
+            Block::Headline(Shown::plain(q.words(s))),
+            Block::Para(FlowText {
+                runs: vec![(
+                    Shown::made(Text::fill(s.flow_cancel_line, &[loss.words(s)])),
+                    false,
+                )],
+                role: BODY_M,
+            }),
+        ],
+        None => vec![Block::Headline(Shown::made(cancel_headline(s, loss)))],
+    }
 }
 
 /// "Step N of M" where the count is known, else "Step N".

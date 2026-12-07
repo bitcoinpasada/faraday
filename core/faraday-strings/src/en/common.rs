@@ -1530,6 +1530,9 @@ macro_rules! words_common {
     flow_continue: "Continue",
     /// Headline of a step flow's Cancel dialog. `{}`: what the cancel loses.
     flow_cancel_loses: "Cancel and lose {}?",
+    /// The line under a step flow's Cancel dialog where its flow gives the question as the
+    /// headline. `{}`: what the cancel loses.
+    flow_cancel_line: "This loses {}.",
     /// The note when a step flow's Back, Open or Cancel is pressed while its step is working.
     flow_refused_running: "Wait until this step is done",
     /// The note when a step flow's Back or Open would reach a step it cannot return to.

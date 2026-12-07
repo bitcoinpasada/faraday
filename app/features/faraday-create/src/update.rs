@@ -2,7 +2,7 @@ use faraday_kernel::session::Changed;
 use faraday_kernel::shared::Changed as Shared;
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Loss, Notice, Onward,
-    StepFlow, Steps, View, Width,
+    Question, StepFlow, Steps, View, Width,
 };
 
 use crate::cards::reveal;
@@ -18,6 +18,7 @@ use faraday_forms::Form;
 /// The Lock sheet's line for a key made here and not yet kept, and Cancel's question.
 const ENTRIES: Loss = Loss::new("create.entries", |s| s.flow_loss_create_entries);
 const ANSWERS: Loss = Loss::new("create.answers", |s| s.flow_loss_create_answers);
+const ASK: Question = Question::new(|s| s.flow_cancel_create);
 
 impl MakeWallet {
     /// The steps a kind lists: Kind, then Quorum for a multisig or Backup form for a single key,
@@ -372,6 +373,10 @@ impl StepFlow for MakeWallet {
     fn begun(&self) -> bool {
         let d = &self.draft;
         !d.unchosen || d.filled() > 0 || d.built()
+    }
+
+    fn cancel_question(&self) -> Option<Question> {
+        Some(ASK)
     }
 
     /// Cancel asks on `main`'s rule (`cancel_loses`): while entries or a locked-in key made on

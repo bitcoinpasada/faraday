@@ -39,8 +39,8 @@ pub use effects::{
 };
 pub use feature::{End, Feature, Lock, Notice, Top, route};
 pub use flow::{
-    Back, CancelOffer, Ending, Flow, FlowFx, FlowMsg, FlowRefusal, Forget, Onward, Owed, StepFlow,
-    Steps, Width,
+    Back, CancelOffer, Ending, Flow, FlowFx, FlowMsg, FlowRefusal, Forget, Onward, Owed, Question,
+    StepFlow, Steps, Width,
 };
 pub use handle::{
     CodeOf, FileId, Gate, KeyId, SampleAsk, ScanFor, Ticket, Tool, Waiting, WalletId,

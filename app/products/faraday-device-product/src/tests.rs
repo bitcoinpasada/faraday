@@ -1681,8 +1681,9 @@ fn cancel_in_new_key_with_entries_typed_names_the_loss() {
     );
     run.rest();
     let drawn = run.texts().join(" ");
+    assert!(drawn.contains("Discard this key?"), "{drawn}");
     assert!(
-        drawn.contains("Cancel and lose the entries typed for this key?"),
+        drawn.contains("This loses the entries typed for this key."),
         "{drawn}"
     );
 }

@@ -523,6 +523,42 @@ fn the_cancel_dialog_words_the_loss() {
     assert_eq!(known.as_str(), "Cancel and lose a vault with changes?");
 }
 
+/// Invariant: Where a flow gives its Cancel question, the dialog's headline is that question and the one line under it names what is lost in the loss's words; with none, the dialog asks in the loss's words alone.
+/// Regression: The dialog kept the generic "Cancel and lose ...?" headline and dropped the flow's own question, so every flow's Cancel read alike.
+/// Owner: app
+#[test]
+fn the_cancel_dialog_asks_the_flows_question() {
+    use faraday_organisms::content::Block;
+    let s = &faraday_strings::EN;
+    let loss = Loss::new("test.work", |s| s.flow_loss_create_answers);
+    let words = |b: &[Block<'_, ()>]| -> Vec<String> {
+        b.iter()
+            .map(|b| match b {
+                Block::Headline(t) => t.as_str().to_owned(),
+                Block::Para(p) => p.runs.iter().map(|(t, _)| t.as_str()).collect(),
+                _ => String::from("?"),
+            })
+            .collect()
+    };
+    let asked = crate::flow::cancel_body::<()>(
+        s,
+        Some(faraday_kernel::Question::new(|s| s.flow_cancel_create)),
+        loss,
+    );
+    assert_eq!(
+        words(&asked),
+        [
+            "Cancel making this wallet?",
+            "This loses the answers given for this wallet."
+        ]
+    );
+    let plain = crate::flow::cancel_body::<()>(s, None, loss);
+    assert_eq!(
+        words(&plain),
+        ["Cancel and lose the answers given for this wallet?"]
+    );
+}
+
 /// Invariant: A step flow's heading counts "Step N of M" where the count is known and "Step N" where it is not, and a refusal of the runner is worded and dimmed.
 /// Regression: The heading counted from zero or ignored whether the count is known.
 /// Owner: app
