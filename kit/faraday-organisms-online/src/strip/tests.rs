@@ -3,10 +3,8 @@
 use super::fit::{Fit, Sticks, Widths, fit};
 use super::{StripModel, draw};
 use faraday_atoms::motion::MotionStore;
-use faraday_atoms::ui::testing::{P, at_rest, canvas_sized, pixel};
-use faraday_atoms::{Offered, Shown, Style, Ui, button::ButtonModel};
-use faraday_tokens::palette::Role;
-use faraday_tokens::{Mode, Theme};
+use faraday_atoms::ui::testing::{P, at_rest, canvas_sized, page, pixel};
+use faraday_atoms::{Offered, Shown, Style, Theme, Ui, button::ButtonModel};
 
 /// Three sticks of 100, a fold pill of 90 (80 reading "Sticks"), Samples 80, Size 120 (60 alone),
 /// the name 50.
@@ -77,11 +75,9 @@ fn a_narrow_strip_sheds_in_the_hosts_order() {
 /// Owner: kit
 #[test]
 fn the_strip_stands_on_the_apps_inverse_surface() {
-    for mode in [Mode::Light, Mode::Dark] {
-        let theme = Theme {
-            mode,
-            ..Theme::default()
-        };
+    let luma =
+        |(r, g, b): (u8, u8, u8)| 299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b);
+    for theme in Theme::all() {
         let mut c = canvas_sized(160, (640, 480));
         let pointer = at_rest(None);
         let mut motion = MotionStore::new();
@@ -106,12 +102,24 @@ fn the_strip_stands_on_the_apps_inverse_surface() {
         };
         {
             let mut ui = Ui::new(&mut c, theme, 1.0, &mut motion, &pointer, false);
-            ui.clear(Role::Surface);
+            ui.clear(page());
+        }
+        let window = pixel(&c, 2, 0);
+        {
+            let mut ui = Ui::new(&mut c, theme, 1.0, &mut motion, &pointer, false);
             draw(&m, &mut ui);
         }
-        let inverse = theme.role(Role::InverseSurface);
-        let want = (inverse.r, inverse.g, inverse.b);
-        assert_eq!(pixel(&c, 2, 478), want);
+        let want = pixel(&c, 2, 478);
+        assert_ne!(
+            want, window,
+            "{theme:?}: the strip stands apart from the window"
+        );
+        // Inverse: dark on a light window, light on a dark one.
+        assert_eq!(
+            luma(want) < luma(window),
+            theme.mode.id() == "light",
+            "{theme:?}: the strip is the window's inverse"
+        );
         let band = (0..480usize)
             .rev()
             .take_while(|&y| pixel(&c, 2, y) == want)
@@ -120,8 +128,7 @@ fn the_strip_stands_on_the_apps_inverse_surface() {
             band > 0 && band < 240,
             "the strip is a band at the foot, not the window: {band} rows"
         );
-        let surface = theme.role(Role::Surface);
-        assert_eq!(pixel(&c, 2, 479 - band), (surface.r, surface.g, surface.b));
-        assert_eq!(pixel(&c, 2, 0), (surface.r, surface.g, surface.b));
+        assert_eq!(pixel(&c, 2, 479 - band), window);
+        assert_eq!(pixel(&c, 2, 0), window);
     }
 }
