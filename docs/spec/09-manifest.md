@@ -462,6 +462,7 @@ pub fn busy<'s>(running: &[Running], kind: JobKind, show: &Show<'s>) -> Option<B
 pub fn foot<'s>(running: &[Running], show: &Show<'s>) -> Option<BusyModel<'s>>;
 pub fn pass_model<'s, A: Pressed>(v: faraday_pass_field::Read<'s>, to: fn(PassPress) -> A) -> PassModel<'s, A>;
 pub fn pass_model_keyed<'s, A: Pressed>(v: faraday_pass_field::Read<'s>, to: fn(PassPress) -> A, keys: KeyFn<A>) -> PassModel<'s, A>; // `pass_model` with `KeyFn::root()`: the route a typed key takes (04 §12.6.7)
+pub fn pass_field_model<'s, A: Pressed>(v: faraday_pass_field::Read<'s>, label: Shown<'s>, focused: bool, offered: Offered<A>, keys: KeyFn<A>) -> FieldModel<'s, A>; // a form's secret field: its dots or its text shown, its caret where the part keeps it
 
 // flow
 /// One line of Your choices, worded by `ShowFlow::choice` (04 §5).

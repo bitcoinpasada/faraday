@@ -447,7 +447,7 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   a tuple struct, a type alias or a renamed import; or any `SecretText` field or tuple variant whose
   doc comment says it holds a passphrase, or in a struct or enum, or a struct-like variant of one, named for one), a `PassModel` or `PassView` built under any
   name (a rename, a type alias or a re-export), or a printable-ASCII key filter beside a
-  passphrase, outside `faraday-pass-field` and the `pass_model` and `pass_model_keyed` of `faraday-present` that maps
+  passphrase, outside `faraday-pass-field` and the `pass_model`, `pass_model_keyed` and `pass_field_model` of `faraday-present` that map
   its read view to the kit's model (function parameters, the variants of the top-level `msg.rs`'s
   enums and the kernel's `shared/` message copies stay outside; no struct, variant or tuple struct
   is excepted by its name, and a worker job that carries a passphrase counts like any other, in the

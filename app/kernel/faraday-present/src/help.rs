@@ -196,6 +196,37 @@ pub fn pass_model_keyed<'s, A: Pressed>(
     }
 }
 
+/// A secret typed in a form's field, as the kit's field: the text only while the eye is open,
+/// through `Shown::secret`, else one dot for each character; the caret and the selection where
+/// the part keeps them, which its keys move (04 §12.6.7). The page declares the label, whether
+/// the typing goes to it, its focusing press and its key route; the field itself is built here.
+pub fn pass_field_model<'s, A: Pressed>(
+    v: faraday_pass_field::Read<'s>,
+    label: Shown<'s>,
+    focused: bool,
+    offered: Offered<A>,
+    keys: faraday_organisms::KeyFn<A>,
+) -> faraday_organisms::FieldModel<'s, A> {
+    let e = v.edit();
+    let text = match v.revealed() {
+        Some(t) => Shown::secret(t),
+        None => Shown::made(Text::of(&"\u{2022}".repeat(v.count()))),
+    };
+    faraday_organisms::FieldModel {
+        keys,
+        edit: Some(faraday_organisms::FieldEdit {
+            first: 0,
+            caret: e.caret,
+            anchor: e.anchor,
+        }),
+        label: Some(label),
+        text,
+        focused,
+        error: None,
+        offered,
+    }
+}
+
 /// What [`ways_model`] draws: one opener's ways, and how they are pressed and shown.
 pub struct Ways<A> {
     /// The opener.

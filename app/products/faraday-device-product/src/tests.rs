@@ -6246,6 +6246,35 @@ fn a_passphrase_mended_in_the_middle_on_unlock_opens_the_vault() {
     assert_eq!(run.page(), (contents.scope, contents.n));
 }
 
+/// Invariant: On Unlock a character typed at a caret placed after a character of more than one byte goes in between the characters either side, and one taken off there takes that character whole, so the passphrase mended so opens the vault.
+/// Regression: A splice that counted the caret in bytes cut a character of more than one byte in two, so the passphrase was mangled (or the app stopped) and the vault stayed shut.
+/// Owner: app
+#[test]
+fn a_passphrase_mended_after_a_wide_character_on_unlock_opens_the_vault() {
+    let mut run = at_vaults();
+    run.watch_text();
+    open_the_vault(&mut run);
+    run.typed("\u{e9}test vaut");
+    run.rest();
+    let at = along(&run, &"\u{2022}".repeat(10), 9, 10);
+    press_at(&mut run, at);
+    run.typed("l");
+    run.rest();
+    let at = along(&run, &"\u{2022}".repeat(11), 1, 11);
+    press_at(&mut run, at);
+    key(&mut run, faraday_port::event::Key::Backspace);
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    let contents = faraday_vaults::ANCHORS[2];
+    assert_eq!(run.page(), (contents.scope, contents.n));
+}
+
 /// Invariant: On the Pi's panel a press on a passphrase places its caret and a key of the drawn keyboard types there.
 /// Regression: The drawn keyboard's key went in at the passphrase's end wherever the person had pressed.
 /// Owner: app

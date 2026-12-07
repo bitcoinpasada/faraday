@@ -6,7 +6,6 @@ use faraday_organisms::content::Block;
 use faraday_organisms::{ButtonModel, FieldModel, Offered, Shown, Style};
 use faraday_present::offer;
 use faraday_strings::Strings;
-use faraday_text::Text;
 use faraday_vault::records::{field, kind};
 
 use crate::edit::Refused;
@@ -49,11 +48,6 @@ pub(crate) fn why(s: &'static Strings, refused: Refused) -> &'static str {
     }
 }
 
-/// The dots a hidden secret field shows: one for each character typed, never the text.
-fn dots(n: usize) -> Text {
-    Text::of(&"\u{2022}".repeat(n))
-}
-
 pub(crate) fn page<'s>(
     state: &'s State,
     view: &View<'s>,
@@ -72,36 +66,31 @@ pub(crate) fn page<'s>(
     let typing = crate::loading::takes_typing(view) || !form.holds_secrets();
     for (i, f) in form.fields.iter().enumerate() {
         let focused = typing && form.focus == i;
-        // A secret field's caret is its part's: its keys move it, so the field draws it there.
-        let (text, edit) = match &f.slot {
-            Slot::Plain(t) => (Shown::plain(t), None),
-            Slot::Secret(p) => {
-                let r = p.read(Form::WHICH, typing, view);
-                let e = r.edit();
-                let edit = faraday_organisms::FieldEdit {
-                    first: 0,
-                    caret: e.caret,
-                    anchor: e.anchor,
-                };
-                let text = match r.revealed() {
-                    Some(t) => Shown::secret(t),
-                    None => Shown::made(dots(r.count())),
-                };
-                (text, Some(edit))
-            }
+        let label = Shown::plain(label(s, form.kind, f.number));
+        let offered = if typing {
+            gate(state, view, Press::FormFocus(i))
+        } else {
+            Offered::No
         };
-        blocks.push(Block::Field(FieldModel {
-            keys: faraday_organisms::KeyFn::root(),
-            edit,
-            label: Some(Shown::plain(label(s, form.kind, f.number))),
-            text,
-            focused,
-            error: None,
-            offered: if typing {
-                gate(state, view, Press::FormFocus(i))
-            } else {
-                Offered::No
+        let keys = faraday_organisms::KeyFn::root();
+        blocks.push(Block::Field(match &f.slot {
+            Slot::Plain(t) => FieldModel {
+                keys,
+                edit: None,
+                label: Some(label),
+                text: Shown::plain(t),
+                focused,
+                error: None,
+                offered,
             },
+            // A secret field, its caret and its dots are the part's, built by `present`.
+            Slot::Secret(p) => faraday_present::pass_field_model(
+                p.read(Form::WHICH, typing, view),
+                label,
+                focused,
+                offered,
+                keys,
+            ),
         }));
     }
     if form
