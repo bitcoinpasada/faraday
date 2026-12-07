@@ -1,5 +1,7 @@
+use faraday_kernel::session::{FileKind, WaitingItem};
 use faraday_kernel::{Line, Refused, Show, View, Worded, wired};
 use faraday_organisms::content::{Block, Content};
+use faraday_organisms::lead::LeadModel;
 use faraday_organisms::nav::{Raise, WaysModel};
 use faraday_organisms::{ButtonModel, Icon, Offered, Shown, Style};
 use faraday_present::{Present, offer};
@@ -9,7 +11,7 @@ use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
-use crate::lead::{Lead, jobs, make, pick, small_panel};
+use crate::lead::{Lead, jobs, make, phone, pick, small_panel};
 use crate::{Home, Model, Msg, Place, Press, Refusal, SCROLL, State, TILE_SCROLL};
 
 impl Worded for Refusal {
@@ -30,71 +32,88 @@ impl Present for Home {
 
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
-        let small = small_panel(&view.facts.display, faraday_present::window_by(view));
-        let (above, sections) = if small {
-            // The Pi's lead falls back to Make a new wallet, the last job.
+        let by = faraday_present::window_by(view);
+        let small = small_panel(&view.facts.display, by);
+        let phone = phone(&view.facts.display, by);
+        let (lead, sections) = if small {
+            // The Pi's lead falls back to Make a new wallet, the last job; the places, then Lock
+            // and Power off at the foot.
             let mut waiting = jobs(view, s);
             waiting.push(make(s));
-            let lead = lead_card(state, view, waiting);
-            (lead, places(state, view, show))
+            (
+                lead_model(state, view, waiting),
+                vec![places(state, view, show, false), foot(state, view, s)],
+            )
+        } else if phone {
+            // On the phone nothing leads but a job: Make a new wallet is the first of the first
+            // actions, which stand while nothing is loaded.
+            let mut sections = Vec::new();
+            if !loaded(view) {
+                sections.push(first_actions(state, view, s));
+            }
+            sections.push(places(state, view, show, true));
+            (lead_model(state, view, jobs(view, s)), sections)
         } else {
             // The wide Home's page pane is blank: its first actions are the bar's and its jobs
             // and wallets are the session pane's.
             (None, Vec::new())
         };
-        Model {
-            page: MenuPageModel::new(
-                SCROLL,
-                2,
-                sections,
-                Panes {
-                    left: Left::Session(Mode::Home),
-                    tile: Tile::Fill,
-                    // The stacked arm is not built.
-                    stacks: false,
-                    narrow: Narrow::OneColumn,
-                    tile_scroll: TILE_SCROLL,
-                },
-            )
-            // The Pi's Home has no search field: its head, lead, places and Scan are all there is
-            // (`main`'s Pi menu model); the others' search is the frame's, with the three first
-            // actions beside it.
-            .with_search((!small).then(|| ways(state, view, s)))
-            .with_above(above),
-        }
+        let page = MenuPageModel::new(
+            SCROLL,
+            2,
+            sections,
+            Panes {
+                left: Left::Session(Mode::Home),
+                tile: Tile::Fill,
+                // The stacked arm is not built.
+                stacks: false,
+                narrow: Narrow::OneColumn,
+                tile_scroll: TILE_SCROLL,
+            },
+        )
+        .with_lead(lead);
+        // The one search is the frame's on every menu page: on the small panel and the phone its
+        // row has no first actions beside it (the phone's stand under it, the Pi's are the lead);
+        // the others' search is in the bar, with the three first actions beside it.
+        let page = if small {
+            page.with_fixed_columns(2).with_search(None)
+        } else if phone {
+            page.with_search(None)
+        } else {
+            page.with_search(Some(ways(state, view, s)))
+        };
+        Model { page }
     }
 }
 
-/// Home's first actions beside the search: New wallet, Restore and Spend from backup, tonal
-/// with their icons, and the one Start button that stands for them where they do not fit.
+/// Whether anything is loaded: a key, a wallet or an open vault (`docs/HOME.md` §1).
+fn loaded(view: &View<'_>) -> bool {
+    !view.session.key_ids().is_empty()
+        || !view.session.wallets().is_empty()
+        || view.vaults.open().ids().next().is_some()
+}
+
+/// Home's first actions beside the search: New wallet, Restore and Spend from backup, tonal and
+/// text only (F323), and the one Start button that stands for them where they do not fit.
 fn ways<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> WaysModel<'s, Press> {
-    let button = |icon: Icon, label: &'static str, press: Press, style: Style| ButtonModel {
+    let button = |label: &'static str, press: Press, style: Style| ButtonModel {
         label: Shown::plain(label),
         style,
         offered: gate(state, view, press),
         chosen: false,
-        icon: Some(icon),
+        icon: None,
     };
     WaysModel {
         pills: [
-            button(Icon::Flag, s.home_ways_new_short, Press::Make, Style::Tonal),
-            button(
-                Icon::Wallet,
-                s.home_ways_restore_short,
-                Press::Restore,
-                Style::Tonal,
-            ),
+            button(s.home_ways_new_short, Press::Make, Style::Tonal),
+            button(s.home_ways_restore_short, Press::Restore, Style::Tonal),
         ]
         .into_iter()
         // A way whose page is not wired is not drawn (`faraday_kernel::wired`).
-        .chain(wired::SPEND_BACKUP.then(|| {
-            button(
-                Icon::Sign,
-                s.home_ways_spend_short,
-                Press::SpendBackup,
-                Style::Tonal,
-            )
-        }))
+        .chain(
+            wired::SPEND_BACKUP
+                .then(|| button(s.home_ways_spend_short, Press::SpendBackup, Style::Tonal)),
+        )
         .collect(),
         start: ButtonModel {
             label: Shown::plain(s.home_ways_start),
@@ -108,26 +127,68 @@ fn ways<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> WaysModel<'s, Pre
     }
 }
 
-/// The lead as a block across the page: its icon's row in the selected tone, the card as the
-/// press.
-fn lead_card<'s>(state: &State, view: &View<'s>, jobs: Vec<Lead>) -> Option<Content<'s, Press>> {
+/// The lead as the one row the template places: the job's icon and line, what the gate offers.
+fn lead_model<'s>(state: &State, view: &View<'s>, jobs: Vec<Lead>) -> Option<LeadModel<'s, Press>> {
     let lead = pick(jobs, state.shown())?;
-    Some(Content(vec![Block::Rows(vec![
-        faraday_organisms::RowModel {
-            headline: Shown::made(lead.line),
-            supporting: Shown::made(lead.under),
-            trailing: None,
-            offered: gate(state, view, lead.press),
-            chosen: true,
-            whole: false,
-            chevron: true,
-        },
-    ])]))
+    Some(LeadModel {
+        icon: lead.icon.into(),
+        line: Shown::made(lead.line),
+        offered: gate(state, view, lead.press),
+        why: Shown::plain(""),
+    })
 }
 
-/// The places the Pi's Home lists, in the panel's order: Wallets, Check, Files, Vaults, Tools,
-/// Guide and Settings, each with what it holds.
-fn places<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<'s, Press>> {
+/// The phone's first actions while nothing is loaded: Make a new wallet, Restore an existing
+/// wallet and Spend from a backup (while its page is wired), each a face with its full heading and
+/// no line, stacked as Wallets start's ways in are.
+fn first_actions<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> Section<'s, Press> {
+    let way = |icon: Icon, name: &'static str, press: Press| Face {
+        mark: Mark::Beside(icon.into()),
+        name: Shown::plain(name),
+        line: Shown::plain(""),
+        warn: false,
+        tags: Vec::new(),
+        offered: gate(state, view, press),
+    };
+    let mut faces = vec![
+        way(Icon::Flag, s.start_make_a_new_wallet, Press::Make),
+        way(Icon::Wallet, s.start_restore_an_existing, Press::Restore),
+    ];
+    if wired::SPEND_BACKUP {
+        faces.push(way(Icon::Sign, s.catalog_spend_backup, Press::SpendBackup));
+    }
+    Section {
+        label: None,
+        body: Body::Tiles(faces),
+    }
+}
+
+/// The Pi's foot: Lock while something is held (by the test the bar's rows use) and Power off, two
+/// outlined buttons side by side, or Power off alone across the page.
+fn foot<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> Section<'s, Press> {
+    let button = |label: &'static str, press: Press| ButtonModel {
+        label: Shown::plain(label),
+        style: Style::Outlined,
+        offered: gate(state, view, press),
+        chosen: false,
+        icon: None,
+    };
+    let holds = view.facts.holds;
+    let mut buttons = Vec::new();
+    if holds.kept || holds.typed || holds.session {
+        buttons.push(button(s.compact_lock, Press::Lock));
+    }
+    buttons.push(button(s.nav_power_off, Press::PowerOff));
+    Section {
+        label: None,
+        body: Body::Block(Content(vec![Block::Buttons(buttons)])),
+    }
+}
+
+/// The places Home lists as tiles, each with what it holds (`docs/HOME.md` §6.2): the Pi's in the
+/// panel's order, Wallets, Check, Backups (while a wallet is known), Files, Vaults, Tools, Guide
+/// and Settings; the phone's with Check first and no Guide.
+fn places<'s>(state: &State, view: &View<'s>, show: &Show<'s>, phone: bool) -> Section<'s, Press> {
     let s = show.strings();
     let session = view.session;
     let count = |n: usize| match n {
@@ -142,55 +203,101 @@ fn places<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<'s
         tags: Vec::new(),
         offered: gate(state, view, press),
     };
+    let wallets = tile(
+        Icon::Wallet,
+        s.compact_wallets,
+        count(session.wallets().len()),
+        Press::Place(Place::Wallets),
+    );
+    let check = tile(
+        Icon::Verified,
+        s.compact_check,
+        Shown::plain(""),
+        Press::Place(Place::Check),
+    );
+    let unbacked = session
+        .waiting()
+        .iter()
+        .filter(|item| matches!(item, WaitingItem::Held(_)))
+        .count();
+    let backups = (!session.wallets().is_empty()).then(|| {
+        tile(
+            Icon::Shield,
+            s.compact_backups,
+            if unbacked == 0 {
+                Shown::plain("")
+            } else {
+                Shown::made(Text::fill(s.home_ways_not_backed, &[&unbacked.to_string()]))
+            },
+            Press::Place(Place::Backups),
+        )
+    });
     let files = Text::of(&format!(
         "{} \u{b7} {}",
         session.inbox().len(),
         session.outbox().len()
     ));
-    vec![Section {
+    let files = tile(
+        Icon::File,
+        s.compact_files,
+        Shown::made(files),
+        Press::Place(Place::Files),
+    );
+    let open = view.vaults.open().ids().count();
+    let locked = session
+        .inbox()
+        .iter()
+        .filter(|f| f.kind == FileKind::Vault)
+        .count();
+    let vaults = tile(
+        Icon::Lock,
+        s.compact_vaults,
+        if open > 0 {
+            Shown::made(Text::fill(s.compact_open, &[&open.to_string()]))
+        } else if locked > 0 {
+            Shown::made(Text::fill(s.compact_locked, &[&locked.to_string()]))
+        } else {
+            Shown::plain("")
+        },
+        Press::Place(Place::Vaults),
+    );
+    let tools = tile(
+        Icon::Tools,
+        s.compact_tools,
+        Shown::plain(""),
+        Press::Place(Place::Tools),
+    );
+    let guide = tile(Icon::Help, s.compact_guide, Shown::plain(""), Press::Guide);
+    let settings = tile(
+        Icon::Settings,
+        s.compact_settings,
+        Shown::plain(""),
+        Press::Place(Place::Settings),
+    );
+    let tiles = if phone {
+        vec![
+            Some(check),
+            Some(wallets),
+            backups,
+            Some(files),
+            Some(vaults),
+            Some(tools),
+            Some(settings),
+        ]
+    } else {
+        vec![
+            Some(wallets),
+            Some(check),
+            backups,
+            Some(files),
+            Some(vaults),
+            Some(tools),
+            Some(guide),
+            Some(settings),
+        ]
+    };
+    Section {
         label: None,
-        body: Body::Tiles(vec![
-            tile(
-                Icon::Wallet,
-                s.compact_wallets,
-                count(session.wallets().len()),
-                Press::Place(Place::Wallets),
-            ),
-            tile(
-                Icon::Verified,
-                s.compact_check,
-                Shown::plain(""),
-                Press::Place(Place::Check),
-            ),
-            tile(
-                Icon::File,
-                s.compact_files,
-                Shown::made(files),
-                Press::Place(Place::Files),
-            ),
-            tile(
-                Icon::Lock,
-                s.compact_vaults,
-                if view.vaults.current().is_some() {
-                    Shown::made(Text::fill(s.compact_open, &["1"]))
-                } else {
-                    Shown::plain("")
-                },
-                Press::Place(Place::Vaults),
-            ),
-            tile(
-                Icon::Tools,
-                s.compact_tools,
-                Shown::plain(""),
-                Press::Place(Place::Tools),
-            ),
-            tile(Icon::Help, s.compact_guide, Shown::plain(""), Press::Guide),
-            tile(
-                Icon::Settings,
-                s.compact_settings,
-                Shown::plain(""),
-                Press::Place(Place::Settings),
-            ),
-        ]),
-    }]
+        body: Body::Tiles(tiles.into_iter().flatten().collect()),
+    }
 }

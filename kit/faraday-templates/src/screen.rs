@@ -20,8 +20,8 @@ use faraday_molecules::status::{self, BusyModel};
 use faraday_organisms::keyboard::{self, KeyboardModel};
 use faraday_organisms::menu::{self, MenuLine, MenuModel};
 use faraday_organisms::nav::{
-    self, BackLink, BarTool, NavModel, RailModel, SearchBarModel, SidebarModel, TopBarModel,
-    WaysModel,
+    self, BackLink, BarTool, HeadModel, NavModel, RailModel, SearchBarModel, SidebarModel,
+    TopBarModel, WaysModel,
 };
 use faraday_organisms::snackbar::{self, OnShow, SnackbarModel, Tone};
 use faraday_organisms::tooltip::{self, TipModel};
@@ -218,6 +218,9 @@ pub struct FrameModel<'s, R> {
     pub notices: Vec<Notice<'s, R>>,
     /// The keyboard button of a wide window where a sheet has a field of its own.
     pub keyboard_button: Option<KeyboardButton<'s, R>>,
+    /// The Pi's Home's head, drawn in the top app bar's place: the mark, the name and, off
+    /// mainnet, the mode pill.
+    pub head: Option<HeadModel<'s, R>>,
     /// A held app's frame (the holder draws the top app bar and the way in): no sidebar, rail,
     /// navigation bar or top app bar of its own, the page the whole window; the press is the
     /// holder's way back, the one Back and Escape take.
@@ -256,6 +259,7 @@ impl<'s, R> FrameModel<'s, R> {
             tip: None,
             notices: Vec::new(),
             keyboard_button: None,
+            head: None,
             held: None,
         }
     }
@@ -490,7 +494,10 @@ pub fn draw<'s, R: Pressed, O>(
     // they stand there.
     ui.ox = ox + side_w;
     let taken = frame.pills.as_ref().map_or(0.0, |p| pills::bar_room(p, ui));
-    if !held {
+    if let (false, Some(head)) = (held, &frame.head) {
+        nav::fill_behind(bar, ui, (0.0, area_w, APP_BAR_H));
+        nav::draw_head(head, ui, (nav::HEAD_Y, area_w));
+    } else if !held {
         nav::draw_top_less(bar, ui, area_w, taken);
     }
     if let (false, false, Some(search)) = (held, ui.compact, &frame.search) {
@@ -726,6 +733,7 @@ mod tests {
             tip: None,
             notices: Vec::new(),
             keyboard_button: None,
+            head: None,
             held: None,
         }
     }

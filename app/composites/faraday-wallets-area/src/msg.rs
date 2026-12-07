@@ -74,6 +74,13 @@ impl Msg {
         Msg::Wallets(faraday_wallets::Press::Open(id).into())
     }
 
+    /// Make a new wallet from the key `fp`, a held one no wallet uses: the press of Wallets
+    /// start's Make a wallet from this key, asked from the session pane's compact box.
+    #[must_use]
+    pub fn make_from_key(fp: [u8; 4]) -> Msg {
+        Msg::Wallets(faraday_wallets::Press::from_key(fp).into())
+    }
+
     /// A Bitcoin Core wallet file of the Inbox is chosen on Read a wallet file.
     #[must_use]
     pub fn read_wallet_file(id: faraday_kernel::FileId) -> Msg {

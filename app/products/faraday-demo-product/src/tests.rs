@@ -27,8 +27,12 @@ struct Run {
 
 impl Run {
     fn start() -> Run {
+        Run::start_at(1024, 600, 170)
+    }
+
+    fn start_at(width: u16, height: u16, dpi: u16) -> Run {
         let mut fixtures = Fixtures::demo(Path::new(""));
-        fixtures.display_of(1024, 600, 170);
+        fixtures.display_of(width, height, dpi);
         let demo = Demo::new(DemoOptions {
             text: None,
             transfer: false,
@@ -372,4 +376,20 @@ fn remove_the_stick_shows_in_the_demo() {
     run.fixtures.input(&[Scripted::Stick(stick, false)]);
     run.settle();
     assert!(!drawn(&mut run), "the stick is out");
+}
+
+/// Invariant: Faraday Demo on the small panel shows the Pi's Home: its head carries the mode pill (the Demo starts in Practice), which opens Settings.
+/// Regression: The Demo's frame left the Pi's head and foot to the device product, so the small window's Home had no mode pill.
+/// Owner: app
+#[test]
+fn the_demos_small_home_has_the_head_pill() {
+    let device = |p: faraday_device::Press| Press::App(faraday_online::Press::Device(p));
+    let pill = device(faraday_device::Press::Find(
+        faraday_present::SearchPress::Setting(faraday_present::help::MODE_CARD),
+    ));
+    let mut run = Run::start_at(480, 640, 286);
+    assert!(run.on_screen(&pill), "the Practice pill stands in the head");
+    let home = run.page();
+    run.touch(&pill);
+    assert_ne!(run.page(), home, "the pill opens Settings");
 }

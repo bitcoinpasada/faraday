@@ -44,6 +44,15 @@ pub enum Msg {
     TicksKept(Result<(), faraday_kernel::vaults::TicksRefusal>),
 }
 
+impl Press {
+    /// Make a new wallet from the key whose fingerprint is `fp` (the session pane's compact box
+    /// asks it by the four bytes the session pane names a key by).
+    #[must_use]
+    pub fn from_key(fp: [u8; 4]) -> Press {
+        Press::FromKey(Fingerprint(fp))
+    }
+}
+
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
         Msg::Press(press)
