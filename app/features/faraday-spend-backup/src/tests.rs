@@ -752,7 +752,7 @@ fn a_guess_ends_with_its_wallet_or_its_key() {
 }
 
 /// Invariant: Choosing another wallet opens the money check and the write page again and counts the addresses from the start; choosing the one already chosen changes nothing.
-/// Regression: A check answered for one wallet is taken as answered for the next, and a payment is written for a wallet whose money was never checked.
+/// Regression: A check answered for one wallet is taken as answered for the next, and a payment is written for a wallet whose money was never checked (main 6d057e83b)
 /// Owner: app
 #[test]
 fn choosing_another_wallet_asks_the_money_check_again() {

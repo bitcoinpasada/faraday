@@ -86,7 +86,7 @@ fn each_secret_form_is_named_by_its_kind() {
 }
 
 /// Invariant: SeedQR digits copied in groups of four, one group to a line or as one run, are refused; a short run of groups is an ordinary number.
-/// Regression: A SeedQR written as groups of four digits is sent as ordinary text.
+/// Regression: A SeedQR written as groups of four digits is sent as ordinary text (main f28995a18)
 /// Owner: app
 #[test]
 fn seedqr_digits_in_groups_of_four_are_refused() {

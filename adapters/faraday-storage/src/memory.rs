@@ -31,7 +31,7 @@ mod tests {
     use super::*;
 
     /// Invariant: a control group's limit leaves its limit less its use, and no limit leaves none.
-    /// Regression: Argon2id sized to the machine's memory while the group allows less, and killed for it.
+    /// Regression: Argon2id sized to the machine's memory while the group allows less, and killed for it (main 919b82756)
     /// Owner: adapter
     #[test]
     fn a_cgroup_limit_leaves_its_limit_less_its_use_and_no_limit_leaves_none() {

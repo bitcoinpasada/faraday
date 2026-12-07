@@ -83,6 +83,11 @@ lint-tests:
 lint-migration:
     python3 -I -B tools/migration.py check
 
+# The parity list (10 §5.3, MG8): each fix of `main` in a feature whose every row is built that no test's Regression line
+# and no entry of docs/migration/parity.toml accounts for. A report until the cut-over: it fails while any is left.
+lint-parity:
+    python3 -I -B tools/migration.py parity
+
 # The lints ported from `main` that fail on next's code or need what is not there yet: not in `lint` yet, each
 # fails until the gaps it lists are fixed, and then moves into `lint`. One command per line.
 lint-carried:

@@ -1,0 +1,14 @@
+# The parity list's held rows (docs/spec/10-migration.md §5.3, MG8): a fix of `main` in
+# docs/migration/inventory/fixes.md that no test's Regression line accounts for, accounted for here.
+# One table per fix:
+#
+#   [[fix]]
+#   commit = "<the hash as fixes.md gives it>"
+#   held = "compiler: <the type that makes the break impossible>"
+#        | "lint: <the lint that refuses it>"
+#        | "gone: <why the shape does not exist on next>"
+#        | "device: <the tour or walk on the hardware that checks it>"
+#
+# A fix a test guards is accounted for by the test instead: its Regression line ends with
+# `(main <hash>)` (07 §3). `just lint-parity` reads this file; an entry naming a commit that is not
+# in fixes.md, or a `held` of another kind, is a failure.
