@@ -382,6 +382,14 @@ fn session<'s>(state: &State, view: &View<'s>, s: &Strings, blocks: &mut Vec<Blo
             Style::Tonal,
             Press::Lock,
         ));
+        // In the error tone at its first press (F332 point 6): it can lose keys.
+        buttons.push(button(
+            state,
+            view,
+            s.settings_remove_every,
+            Style::Error,
+            Press::RemoveEvery,
+        ));
     }
     let leave = if online {
         s.settings_quit

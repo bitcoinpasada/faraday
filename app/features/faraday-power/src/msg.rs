@@ -12,6 +12,8 @@ pub enum Which {
     Locked,
     /// The warning before the idle lock.
     IdleWarn,
+    /// Remove every key, asked while a key loaded is kept nowhere else.
+    RemoveKeys,
 }
 
 impl Which {
@@ -23,6 +25,7 @@ impl Which {
             Which::Locked => 2,
             Which::Power => 3,
             Which::IdleWarn => 4,
+            Which::RemoveKeys => 5,
         };
         crate::ANCHORS[at]
     }
@@ -35,6 +38,9 @@ impl Which {
             Which::LockAsk => FrameSheet::LockAsk,
             Which::Locked => FrameSheet::Lock,
             Which::IdleWarn => FrameSheet::IdleWarn,
+            // It is not a lock's own sheet: it takes the Power sheet's place on the frame's stack,
+            // under the idle warning (06 §4.4).
+            Which::RemoveKeys => FrameSheet::Power,
         }
     }
 }
@@ -57,6 +63,11 @@ pub enum Msg {
     /// anything would be lost, and its Lock seals (`main`'s `mode_act` into `lock_ask`).
     /// Carries the mode asked (`Top::ModeLock`).
     ModeLock(u8),
+    /// Settings' Remove every key: the sheet comes first while a key loaded is kept nowhere
+    /// else (`main`'s `keys_kept_nowhere`), else every key is removed at once. The wallets stay.
+    RemoveKeys,
+    /// The session's answer to the removal: nothing follows it.
+    KeysRemoved,
 }
 
 impl From<Press> for Msg {
@@ -87,4 +98,6 @@ pub enum Press {
     Restart,
     /// Power off; Quit in the desktop app.
     PowerOff,
+    /// Hold to remove every key, on the Remove every key sheet.
+    RemoveKeys,
 }
