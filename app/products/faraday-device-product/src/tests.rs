@@ -15,6 +15,7 @@ use faraday_device::PublishedPress;
 use crate::{AppPress, Device, Page, Press};
 
 mod held;
+mod sweep_left;
 
 struct NoWake;
 

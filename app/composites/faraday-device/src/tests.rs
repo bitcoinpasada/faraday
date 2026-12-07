@@ -9,6 +9,7 @@ use faraday_text::secret::SecretText;
 
 use crate::{Device, Msg, Out, State};
 
+mod decode_scan;
 mod sweep_scan;
 
 /// Runs a message and every message it queues, as the runtime does, and gives what went up.

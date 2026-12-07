@@ -74,6 +74,13 @@ impl Msg {
         Msg::Seeds(faraday_seeds::Msg::Code(faraday_seeds::Scanned::Home, code))
     }
 
+    /// The Sweep sheet closes, its key erased: Back over it, or the page under it left. It is
+    /// the sheet's Done, which closes it at any stage.
+    #[must_use]
+    pub fn sweep_close() -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Press(faraday_seeds::Press::SweepDone))
+    }
+
     /// A text file of the Inbox is chosen on Check an address, to be read for its addresses.
     #[must_use]
     pub fn check_address_file(id: faraday_kernel::FileId) -> Msg {

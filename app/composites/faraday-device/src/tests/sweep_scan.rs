@@ -41,7 +41,7 @@ fn camera_reads(state: &mut State, n: u32, code: Vec<u8>, cx: &Ctx<'_>) -> Vec<O
 }
 
 /// A PSBT, as its binary bytes, of one input and one output.
-fn binary_psbt() -> Vec<u8> {
+pub(super) fn binary_psbt() -> Vec<u8> {
     use faraday_bip::bitcoin::{self, Address, address::NetworkUnchecked};
     let script = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"
         .parse::<Address<NetworkUnchecked>>()

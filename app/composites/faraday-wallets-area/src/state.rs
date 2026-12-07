@@ -97,4 +97,10 @@ impl State {
         };
         (state, flow_fx, create_fx)
     }
+
+    /// Whether the Sweep sheet is up, over whatever page is shown.
+    #[must_use]
+    pub fn sweep_open(&self) -> bool {
+        self.seeds.sweep().sheet().is_some()
+    }
 }

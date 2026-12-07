@@ -148,6 +148,13 @@ impl Msg {
         Msg::Wallets(faraday_wallets_area::Msg::Left)
     }
 
+    /// The Sweep sheet closes and its key is erased: Back over it, or the page under it left
+    /// (03 A13, 06 §4.3).
+    #[must_use]
+    pub fn sweep_close() -> Msg {
+        Msg::Wallets(faraday_wallets_area::Msg::sweep_close())
+    }
+
     /// The Devices sheet is put away without an answer: what waited under it is dropped.
     #[must_use]
     pub fn devices_away() -> Msg {

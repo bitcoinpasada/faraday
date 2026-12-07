@@ -33,8 +33,10 @@ faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-vault = { path = "../../../core/faraday-vault" }
 faraday-add-key = { path = "../../features/faraday-add-key" }
+faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-decode = { path = "../../features/faraday-decode" }
 faraday-forms = { path = "../../../core/faraday-forms" }
+faraday-qr = { path = "../../../core/faraday-qr" }
 faraday-seed-checks = { path = "../../features/faraday-seed-checks" }
 faraday-seeds = { path = "../../features/faraday-seeds" }
 faraday-keygen = { path = "../../features/faraday-keygen" }

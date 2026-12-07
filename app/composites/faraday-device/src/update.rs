@@ -219,12 +219,18 @@ impl Feature for Device {
                 }
                 _ => Effects::none(),
             },
-            // Only the wallets area's Sweep sheet takes a binary code (a PSBT); every other
-            // area's scan takes text, so its ask is done with and the code dropped.
+            // A binary code (a PSBT) goes to the area whose scan asked for a PSBT: the wallets
+            // area's Sweep sheet or the signing area's Decode. Every other area's scan takes
+            // text, so its ask is done with and the code dropped.
             Msg::ScannedCode(code) => match state.waiting.scanned() {
                 Some(Area::Wallets) => Self::update(
                     state,
                     Msg::Wallets(faraday_wallets_area::Msg::ScannedCode(code)),
+                    cx,
+                ),
+                Some(Area::Signing) => Self::update(
+                    state,
+                    Msg::Signing(faraday_signing_area::Msg::ScannedCode(code)),
                     cx,
                 ),
                 _ => Effects::none(),
