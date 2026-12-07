@@ -10,7 +10,9 @@ answers, not a published standard's. A reproduction by an outside party is asked
 in `docs/AUDIT-SUBMISSIONS.md` §10.
 
 Faraday's tests read `vectors.json`
-(`faraday/faraday-core/tests/all/own_randomness.rs`): the app is given
+(`app/owners/faraday-session/src/tests/device_own.rs` and
+`app/products/faraday-device-product/src/tests/device_own.rs` for This
+device's answer and words): the app is given
 the system answers and the batches below, and what it draws must be
 these bytes.
 
@@ -19,7 +21,7 @@ these bytes.
 | `seed_answer`, `pooled_answer` | the system's first answer (the seed) and its second (waiting in the pool), 32 bytes each |
 | `what`, `draw_what`, `draw_count` | what the fresh answer is for, and what the seed's draw is for with its count, as ASCII |
 | `commitments` | the batches added: the dice rolls 1 to 6, the coin flips heads, tails, tails, heads, and five pointer-and-keys events with their 17-byte records |
-| `cases` | for no batch, the dice, the dice then the coins, and the pointer-and-keys batch: the accumulator after each batch (`acc`), the seed, the seed's draw and the fresh answer; for the dice, also This device's answer (`device_own`) over `seed_answer` |
+| `cases` | for no batch, the dice, the dice then the coins, and the pointer-and-keys batch: the accumulator after each batch (`acc`), the seed, the seed's draw and the fresh answer; for the dice, also This device's answer (`device_own`) over the pooled answer |
 | `many_fresh` | 70 fresh bytes with three answers pooled: an answer for every 32 bytes, the latest first, the last cut to what is left |
 
 `acc` and `seed` are steps on the way: Faraday's tests check the draw,

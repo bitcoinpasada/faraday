@@ -5,8 +5,8 @@ use faraday_kernel::session::{
     AddFound, AddRefusal, AddWallet, Hold, Search, SearchDial, Searched, StopSearch, WalletSource,
 };
 use faraday_kernel::{
-    Back, CancelOffer, Carried, CodeOf, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId,
-    Notice, Onward, Public, StepFlow, Steps, View,
+    Back, CancelOffer, Carried, CodeOf, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice,
+    Onward, Public, StepFlow, Steps, View,
 };
 use faraday_keys::{Refusal as KeysRefusal, Spec};
 use faraday_port::Text;
@@ -99,11 +99,6 @@ pub enum Answer {
     BackUp,
     /// This search's tries so far.
     Tried(u64),
-}
-
-/// The gate the suffix's Show is asked under.
-pub(crate) fn reveal() -> Gate {
-    Gate::app(1)
 }
 
 type Fx = FlowFx<Vanity>;
@@ -374,8 +369,10 @@ impl Vanity {
     fn again(&mut self) {
         let key = self.key;
         let waiting = std::mem::take(&mut self.waiting);
+        let reveal = self.fresh_reveal();
         *self = Vanity::new();
         self.waiting = waiting;
+        self.reveal = reveal;
         self.waiting.begin();
         self.key = key;
         self.at = if key.is_some() { Step::Dial } else { Step::Key };
@@ -547,18 +544,22 @@ impl StepFlow for Vanity {
                         Fx::none()
                     }
                     Press::Stop => {
+                        self.reveal.hide();
                         if self.found.is_none() {
                             self.at = Step::Prefix;
                         }
                         self.stop()
                     }
+                    // The suffix shows only once the device check answered this press's own ask;
+                    // Show while it shows hides it.
                     Press::Show => {
-                        if self.shown {
-                            self.shown = false;
-                            Fx::none()
-                        } else if self.found.is_some() && self.dial == Dial::Passphrase {
-                            self.revealing = true;
-                            Fx::none().out(Out::Reveal(reveal()))
+                        if self.reveal.is_open(())
+                            || (self.found.is_some() && self.dial == Dial::Passphrase)
+                        {
+                            match self.reveal.press(()) {
+                                Some(gate) => Fx::none().out(Out::Reveal(gate)),
+                                None => Fx::none(),
+                            }
                         } else {
                             Fx::none()
                         }
@@ -583,10 +584,10 @@ impl StepFlow for Vanity {
                 }
             }
             Own::Field(m) => self.typed(m, cx),
-            Own::Cleared(gate) => {
-                if self.revealing && gate == reveal() && self.found.is_some() {
-                    self.shown = true;
-                    self.revealing = false;
+            // The suffix opens only with a find: an answer without one opens nothing.
+            Own::Reveal(a) => {
+                if self.reveal.answer(a).is_some() && self.found.is_none() {
+                    self.reveal.hide();
                 }
                 Fx::none()
             }
@@ -673,8 +674,10 @@ impl StepFlow for Vanity {
     /// key go, the waiting stays.
     fn left(&mut self) {
         let waiting = std::mem::take(&mut self.waiting);
+        let reveal = self.fresh_reveal();
         *self = Vanity::new();
         self.waiting = waiting;
+        self.reveal = reveal;
         self.waiting.begin();
     }
 
@@ -696,7 +699,7 @@ impl StepFlow for Vanity {
             Own::Press(Press::Show | Press::Code) if self.found.is_none() => Some(Refusal::NoFind),
             Own::Press(_)
             | Own::Field(_)
-            | Own::Cleared(_)
+            | Own::Reveal(_)
             | Own::Searched(..)
             | Own::KeyAdded(..)
             | Own::Stopped

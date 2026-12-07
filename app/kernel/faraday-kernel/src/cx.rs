@@ -99,6 +99,10 @@ pub struct Facts {
     /// carries (`AtLock::lost_by_move`), collected with `holds`; not latched. A move refuses for
     /// any of it but the asker's own (03 §7.4).
     pub lost_by_move: Losses,
+    /// The last frame drew a step flow: the flow template marks its step on the frame
+    /// (`FrameOut::step`), so every flow sets it by being drawn, and nothing else does. Set after
+    /// each frame and cleared at a lock; the idle power-off waits while it is set (05 §1.1).
+    pub flow_shown: bool,
     /// The Starter's system facts, latest of each.
     pub system: SystemFacts,
 }

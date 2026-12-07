@@ -297,27 +297,23 @@ Electrum's `BIE1` envelope. Not done: `electrum-check.py`.
 
 ### Electrum seed words
 
-Add a key › Other forms › **Type Electrum seed words** (and the Entry
-form's other forms): 12 or 13 English words, Electrum 2.0 and later.
-Normalised as Electrum does (lower-case, whitespace collapsed). The seed
-version is the hex of HMAC-SHA512(key "Seed version", words): prefix `01`
-standard, `100` segwit; `101`/`102` (2FA) and pre-2.0 seeds are refused
-with their own lines; anything else "These words are not an Electrum
-seed". The seed is PBKDF2-HMAC-SHA512(words, "electrum" + extension, 2048
-rounds, 64 bytes); the key loads through `Session::add_seed`. Paths:
-standard `pkh([fp]xpub/<0;1>/*)` at the master; segwit `wpkh([fp/0h]…)`;
-as a multisig cosigner (from an Electrum file) segwit `m/1h` (`wsh`),
-standard `m/` (`sh`). After Lock in, the Key card offers **Load its
-Electrum wallet**. The key is never treated as BIP-39 words: `Key` gains
-`electrum: Option<ElectrumType>`; its Backup menu offers the words by hand
-and the vault or encrypted backup of the master seed, never SeedQR,
-CompactSeedQR, Seed XOR or SLIP-39; in a vault it is a
-master-seed record. Tests: Electrum's `test_mnemonic.py` English seed
-cases (seed version and seed bytes, with and without an extension);
+The form, how it is typed, its extension's field, how it loads and what is
+kept of it are a row of the key forms' registry (`docs/KEY-FORMS.md` §8);
+this is what the scheme computes, Electrum 2.0 and later. Words and
+extension are each normalised as Electrum's `normalize_text` does
+(KEY-FORMS §8.2). The seed version is the hex of HMAC-SHA512(key "Seed
+version", the words): prefix `01` standard, `100` segwit; `101`/`102`
+(2FA) and pre-2.0 seeds are refused with their own lines; anything else
+"These words are not an Electrum seed". The seed is
+PBKDF2-HMAC-SHA512(words, "electrum" + extension, 2048 rounds, 64 bytes),
+taken as BIP-32's seed. Paths: standard `pkh([fp]xpub/<0;1>/*)` at the
+master; segwit `wpkh([fp/0h]…)`; as a multisig cosigner (from an Electrum
+file) segwit `m/1h` (`wsh`), standard `m/` (`sh`). Once loaded, the key
+offers **Load its Electrum wallet**, the singlesig wallet its seed type
+gives. Tests: Electrum's `test_mnemonic.py` English seed cases (seed
+version and seed bytes, with and without an extension);
 `test_wallet_vertical.py` standard and segwit (xpub/zpub, first receive
-and change addresses); a BIP-39 phrase that is no Electrum seed is
-refused here; an Electrum key's Backup menu has no SeedQR; an extension in
-capitals gives the same key.
+and change addresses); 2FA and pre-2.0 seeds refused with their lines.
 
 ### Specter DIY addwallet
 

@@ -104,9 +104,12 @@ impl Root for Demo {
 
     fn press(press: Press) -> Addr<Self> {
         match press {
-            // Settings' Lock and Power off buttons are the power feature's.
+            // Settings' Lock, Remove every key and Power off buttons are the power feature's.
             Press::Settings(faraday_settings::Press::Lock) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::Lock { asks_first: true }),
+            )),
+            Press::Settings(faraday_settings::Press::RemoveEvery) => Addr::App(Msg::Device(
+                faraday_device::Msg::Power(faraday_power::Msg::RemoveKeys),
             )),
             Press::Settings(faraday_settings::Press::PowerAsk) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::Show(faraday_power::Which::Power)),
@@ -334,10 +337,20 @@ impl Root for Demo {
             |(_, o)| matches!(o, Over::Online(faraday_online::Over::Strip(m)) if !m.sheet_open()),
         );
         let strip = at.map(|at| screen.over.remove(at));
-        faraday_present::draw(&screen, ui);
-        // Over a sheet the strip would take the presses the sheet shields.
-        if let (Some((_, strip)), true) = (strip, screen.over.is_empty()) {
-            strip.draw(ui);
+        // The page is drawn in the window less the strip, which stands along the foot.
+        faraday_online::above_strip(ui, |ui| {
+            faraday_present::draw(&screen, ui);
+        });
+        // Over a sheet the strip is still drawn, but takes none of the presses the sheet shields.
+        if let Some((_, strip)) = strip {
+            if screen.over.is_empty() {
+                strip.draw(ui);
+            } else {
+                let mark = ui.presses_mark();
+                strip.draw(ui);
+                let none = ui.rect(0.0, 0.0, 0.0, 0.0);
+                ui.clip_presses_since(mark, none);
+            }
         }
     }
 }
