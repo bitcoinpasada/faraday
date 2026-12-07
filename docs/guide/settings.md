@@ -20,7 +20,7 @@ The device offers **Mainnet**, **Testnet**, **Signet** and **Regtest**. Faraday 
 
 **Key:** settings.session
 
-This section shows how many keys are loaded. **Lock** and **Remove every key** appear while a secret is held; **Power off**, or **Quit** in the desktop app, ends the session.
+This section shows how many keys are loaded. **Lock** and **Remove every key** appear while a key is loaded; **Power off**, or **Quit** in the desktop app, ends the session.
 
 **Remove every key** unloads the keys and keeps the wallets. **Lock after** locks after the minutes with no input, and **Power off after** powers off after them, on the device only. Each is set to **2 min**, **5 min** or more, or **Never**. A line names any input device ignored until it is unplugged.
 

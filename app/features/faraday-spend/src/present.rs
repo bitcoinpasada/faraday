@@ -1,11 +1,11 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::fp_text;
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, Role,
     RowModel, Shown, Style,
 };
+use faraday_organisms::{fp_text, thousands};
 use faraday_port::Text;
 use faraday_port::values::Anchor;
 use faraday_present::{ChoiceLine, FlowPress, KeyLine, ShowFlow};
@@ -777,19 +777,37 @@ impl ShowFlow for Spend {
                 }
                 blocks.extend(Self::key_blocks(s, &w.key_rows));
                 blocks.push(Self::table_rows(s, &w.table));
-                if let Some(stop) = review_stop(i, &w.held) {
-                    blocks.push(Block::Lost(CautionModel {
+                match review_stop(i, &w.held) {
+                    // A fee a hold accepts (F136, `main`'s `review_stop_block`): the fee, its
+                    // rate and its share of what is sent in the error tone, the cases such a fee
+                    // is for, and the hold.
+                    Some(Stop::HoldFirst) if w.held.is_empty() => {
+                        blocks.push(Block::Lost(CautionModel {
+                            text: Shown::made(Text::fill(
+                                s.step_fee_hold_facts,
+                                &[
+                                    thousands(i.fee.to_sat()).as_str(),
+                                    &i.fee_rate_sat_vb
+                                        .map(|r| format!("{r:.1}"))
+                                        .unwrap_or_default(),
+                                    &i.fee_share_pct().unwrap_or_default().to_string(),
+                                ],
+                            )),
+                            size: CautionSize::Body,
+                        }));
+                        blocks.push(Block::Heading(Shown::plain(s.step_fee_hold_cases)));
+                        blocks.push(Block::Hold(HoldModel {
+                            label: Shown::plain(s.step_fee_hold),
+                            tone: HoldTone::Warning,
+                            id: HOLD,
+                            offered: self.offered(view, Press::Hold),
+                        }));
+                    }
+                    Some(stop) => blocks.push(Block::Lost(CautionModel {
                         text: Shown::plain(stop.words(s)),
                         size: CautionSize::Body,
-                    }));
-                }
-                if w.held.is_empty() && review_stop(i, &[]) == Some(Stop::HoldFirst) {
-                    blocks.push(Block::Hold(HoldModel {
-                        label: Shown::plain(s.step_review_hold_first),
-                        tone: HoldTone::Warning,
-                        id: HOLD,
-                        offered: self.offered(view, Press::Hold),
-                    }));
+                    })),
+                    None => {}
                 }
             }
             Step::Txid => {

@@ -104,9 +104,12 @@ impl Root for Demo {
 
     fn press(press: Press) -> Addr<Self> {
         match press {
-            // Settings' Lock and Power off buttons are the power feature's.
+            // Settings' Lock, Remove every key and Power off buttons are the power feature's.
             Press::Settings(faraday_settings::Press::Lock) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::Lock { asks_first: true }),
+            )),
+            Press::Settings(faraday_settings::Press::RemoveEvery) => Addr::App(Msg::Device(
+                faraday_device::Msg::Power(faraday_power::Msg::RemoveKeys),
             )),
             Press::Settings(faraday_settings::Press::PowerAsk) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::Show(faraday_power::Which::Power)),
