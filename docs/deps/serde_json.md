@@ -21,7 +21,7 @@ since it changes serde_json for every user in the workspace.
 flag per value and no string, so no copy of a key or seed is made beyond
 serde_json's own scratch buffer for a string with escapes.
 
-**Cost.** Version 1.0.151 with `default-features = false`, `alloc`
+**Cost.** Version 1.0.157 with `default-features = false`, `alloc`
 (`faraday-bip` is `no_std`) and `float_roundtrip`, without which a number's
 `f64` can be one step from the nearest, so that the same number written two
 ways reads as two values and another reader takes a third. It adds no
