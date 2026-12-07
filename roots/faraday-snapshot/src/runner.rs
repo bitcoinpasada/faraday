@@ -24,6 +24,10 @@ pub enum Product {
     Starter,
 }
 
+/// What a tour whose feature is not ported answers: the ratchet and the recipes name it and go on,
+/// and a tour that stops for any other reason is a failure (07 §5.1, TS16).
+pub const NOT_BUILT: &str = "not built: its feature is not ported to next yet";
+
 /// What the command line asks of one run.
 pub struct Command {
     pub product: Product,
@@ -163,6 +167,35 @@ impl Tour {
         };
         self.play.input(&[Scripted::Touch(at)]);
         Ok(())
+    }
+
+    /// [`Tour::press`] on the `n`th control drawn with this kind, from the first.
+    pub fn press_nth(&mut self, kind: &str, n: usize) -> Result<(), String> {
+        let hit = self
+            .last
+            .as_ref()
+            .and_then(|look| look.hits.iter().filter(|h| h.message == kind).nth(n))
+            .ok_or_else(|| format!("no control {n} with the press {kind} in the frame"))?;
+        let at = faraday_port::values::Point {
+            x: hit.rect.x + hit.rect.w / 2,
+            y: hit.rect.y + hit.rect.h / 2,
+        };
+        self.play.input(&[Scripted::Touch(at)]);
+        Ok(())
+    }
+
+    /// Runs the queue to rest and reads the frame, with no picture and no check: a tour's way
+    /// through a page it has no step for, as a person goes through it.
+    pub fn refresh(&mut self) -> Result<(), String> {
+        self.last = Some(self.play.settle()?);
+        Ok(())
+    }
+
+    /// How many controls of the frame last taken have this press.
+    #[must_use]
+    pub fn count(&self, kind: &str) -> usize {
+        self.look()
+            .map_or(0, |l| l.hits.iter().filter(|h| h.message == kind).count())
     }
 
     /// Moves the scripted clock on.
@@ -451,6 +484,7 @@ fn play(
 fn ratchet(command: &Command, file: &str) -> Result<(), String> {
     let held = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
     let mut found = std::collections::BTreeMap::new();
+    let mut skipped: Vec<String> = Vec::new();
     let mut names: Vec<Option<&str>> = vec![None];
     names.extend(tours::TOURS.iter().map(|(n, _)| Some(*n)));
     for (label, size, dpi) in SIZES {
@@ -459,7 +493,16 @@ fn ratchet(command: &Command, file: &str) -> Result<(), String> {
             .iter()
             .filter(|n| n.is_none_or(|n| tours::window_of(n).is_none()))
         {
-            shorts.extend(play(command, *name, size, dpi, None, true)?.shorts);
+            match play(command, *name, size, dpi, None, true) {
+                Ok(tour) => shorts.extend(tour.shorts),
+                Err(e) if e.ends_with(NOT_BUILT) => {
+                    let name = name.unwrap_or("default");
+                    if !skipped.iter().any(|s| s == name) {
+                        skipped.push(String::from(name));
+                    }
+                }
+                Err(e) => return Err(e),
+            }
         }
         found.extend(targets::counted(label, &shorts));
     }
@@ -470,6 +513,9 @@ fn ratchet(command: &Command, file: &str) -> Result<(), String> {
             &format!("window_{}x{}", size.0, size.1),
             &shorts,
         ));
+    }
+    if !skipped.is_empty() {
+        println!("not walked, {}: {}", NOT_BUILT, skipped.join(" "));
     }
     match targets::ratchet(&found, &held) {
         Ok(lower) => {
@@ -587,17 +633,22 @@ mod tests {
         assert!(parse_from(&args(&["--sizee", "1x1"])).is_err());
     }
 
-    /// Invariant: Every tour written so far runs to its end at a small size with no pictures, the screens check run on each of its frames.
+    /// Invariant: Every tour of the table that is written runs to its end at a small size with no pictures, the screens check run on each of its frames; one not written answers that its feature is not ported, and no tour fails any other way.
     /// Regression: A tour stops early on a press its frame no longer offers, or a frame fails the screens check, and nothing says so until a person renders it.
     /// Owner: root
     #[test]
     fn the_tours_written_run_to_their_end() {
         let command = parse_from(&[]).expect("the default command line");
-        // Home and the Power sheet (06 §8). Each tour joins this list when it is written; the
-        // rest of the table is still its `todo!()` bodies.
-        for name in ["default", "power", "settings"] {
-            let played = play(&command, Some(name), (480, 640), 286, None, false);
-            assert!(played.is_ok(), "{name}: {:?}", played.err());
+        let mut names = vec!["default", "boot"];
+        names.extend(tours::TOURS.iter().map(|(n, _)| *n));
+        let mut written = 0;
+        for name in names {
+            match play(&command, Some(name), (480, 640), 286, None, false) {
+                Ok(_) => written += 1,
+                Err(e) if e.ends_with(NOT_BUILT) => {}
+                Err(e) => panic!("{name}: {e}"),
+            }
         }
+        assert!(written >= 12, "{written} tours ran to their end");
     }
 }
