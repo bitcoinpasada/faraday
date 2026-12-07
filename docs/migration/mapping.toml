@@ -752,9 +752,12 @@ changed = []
 
 [[module]]
 main = "faraday/tools/core-check.py"
-fate = "copy"
-next = ["tools/core-check.py"]
-changed = []
+fate = "rewrite"
+next = ["tools/crosscheck/area_regtest.py"]
+contract = "10 §9.2"
+changed = [
+    "becomes the cross-check area `regtest` (10 §9.2): each of its steps judged through the domain function the feature calls, served by the cross-check server, with Core on regtest offline (`core_node.py`); no step drives the application, since the `interop` example it ran is dropped (TS20)",
+]
 
 [[module]]
 main = "faraday/tools/disk-test.py"
@@ -2130,7 +2133,7 @@ feature = ["codex-backup"]
 [[module]]
 main = "faraday/faraday-core/src/copy_check.rs"
 fate = "port"
-next = ["app/features/faraday-seed-checks/src/state.rs", "app/features/faraday-seed-checks/src/update.rs"]
+next = ["app/features/faraday-seed-checks/src/copy_check.rs", "app/features/faraday-seed-checks/src/update.rs"]
 feature = ["seed-checks", "secrets"]
 
 [[module]]
@@ -2614,7 +2617,7 @@ feature = ["tools"]
 [[module]]
 main = "faraday/faraday-core/src/multisig_check/mod.rs"
 fate = "port"
-next = ["app/features/faraday-seed-checks/src/state.rs", "app/features/faraday-seed-checks/src/update.rs"]
+next = ["app/features/faraday-seed-checks/src/multisig_check/mod.rs", "app/features/faraday-seed-checks/src/multisig_check/judge.rs", "app/features/faraday-seed-checks/src/update.rs"]
 feature = ["tools"]
 
 [[module]]
@@ -4115,7 +4118,7 @@ feature = ["secure-boot"]
 [[module]]
 main = "faraday/faraday-core/src/seed_check"
 fate = "port"
-next = ["app/features/faraday-seed-checks/src/state.rs", "app/features/faraday-seed-checks/src/update.rs", "app/features/faraday-seed-checks/src/present.rs", "app/features/faraday-seed-checks/src/model.rs"]
+next = ["app/features/faraday-seed-checks/src/lib.rs", "app/features/faraday-seed-checks/src/flow.rs", "app/features/faraday-seed-checks/src/account.rs", "app/features/faraday-seed-checks/src/path.rs", "app/features/faraday-seed-checks/src/made.rs", "app/features/faraday-seed-checks/src/update.rs", "app/features/faraday-seed-checks/src/present.rs", "app/features/faraday-seed-checks/src/model.rs"]
 feature = ["seed-checks"]
 
 [[module]]
