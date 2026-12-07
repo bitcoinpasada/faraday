@@ -7,8 +7,9 @@ mod fit;
 
 use faraday_atoms::button::{self, ButtonModel};
 use faraday_atoms::{Icon, Look, Offered, Pressed, Shown, Style, Ui};
-use faraday_tokens::dims::{BODY_S, BUTTON_H, GAP, GAP_SMALL, PAD};
+use faraday_tokens::dims::{BODY_S, GAP, GAP_SMALL, HOST_CONTROL_H, HOST_STRIP_H, PAD, RADIUS};
 use faraday_tokens::palette::Role;
+use faraday_tokens::{Mode, Theme};
 
 pub use fit::{Fit, Sticks, Widths, fit};
 
@@ -113,8 +114,27 @@ fn pieces<'a, 's, A: Pressed>(
 /// Draws the strip along the foot of the frame.
 pub fn draw<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
-    let bar = ui.button_height(BUTTON_H);
-    let y = h - bar - GAP_SMALL;
+    // The strip is the window's: `HOST_STRIP_H` along its foot in the app's inverse surface, its
+    // 48 dp controls with 8 dp above and below, and what stands on it drawn in the host scheme,
+    // the app's theme in the opposite mode (DESKTOP-HOST §2).
+    let bar = HOST_CONTROL_H;
+    let y = h - HOST_STRIP_H + GAP;
+    let app = ui.theme;
+    ui.fill(
+        0.0,
+        h - HOST_STRIP_H,
+        w,
+        HOST_STRIP_H,
+        0.0,
+        Role::InverseSurface,
+    );
+    ui.theme = Theme {
+        mode: match app.mode {
+            Mode::Light => Mode::Dark,
+            Mode::Dark => Mode::Light,
+        },
+        ..app
+    };
     let room = w - 2.0 * PAD;
     let width = |ui: &Ui<'_, A>, b: &ButtonModel<'_, A>| {
         ui.button_width(b.label.as_str(), look(b)) + GAP_SMALL
@@ -164,7 +184,11 @@ pub fn draw<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     if fit.head && head_w > 0.0 {
         ui.showing(&m.head, |ui| {
             let cy = y + (bar - ui.line_as(BODY_S)) / 2.0;
-            ui.text_as(x, cy, BODY_S, Role::OnSurfaceVariant, m.head.as_str());
+            // The name reads in the app's inverse on-surface, on the strip's own fill.
+            let host = ui.theme;
+            ui.theme = app;
+            ui.text_as(x, cy, BODY_S, Role::InverseOnSurface, m.head.as_str());
+            ui.theme = host;
         });
         x += head_w;
     }
@@ -219,19 +243,32 @@ pub fn draw<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     // The menu opens up from the bar, at the strip's end or over the fold pill, one row above
     // the next.
     let over = fold_x.filter(|_| m.menu_at_fold && at_fold);
+    let menu_w = m
+        .menu
+        .iter()
+        .map(|r| ui.button_icon_width(r.label.as_str(), Look::from(r.style)))
+        .fold(0.0_f32, f32::max);
+    let mx = match over {
+        Some(fx) => fx.clamp(PAD, (w - menu_w - PAD).max(PAD)),
+        None => (w - menu_w - PAD).max(PAD),
+    };
+    let rows = m.menu.len() as f32;
+    if rows > 0.0 {
+        // A menu: the host scheme's surface container with an outline-variant edge.
+        let top = y - GAP_SMALL - rows * bar - (rows - 1.0) * GAP_SMALL - GAP_SMALL;
+        let (bx, bw, bh) = (mx - GAP_SMALL, menu_w + 2.0 * GAP_SMALL, y - top);
+        ui.fill(bx, top, bw, bh, RADIUS, Role::SurfaceContainer);
+        ui.stroke(bx, top, bw, bh, RADIUS, Role::OutlineVariant);
+    }
     let mut my = y - GAP_SMALL;
     for r in m.menu.iter().rev() {
         my -= bar;
         ui.showing(&r.label, |ui| {
-            let rw = ui.button_icon_width(r.label.as_str(), Look::from(r.style));
-            let mx = match over {
-                Some(fx) => fx.clamp(PAD, (w - rw - PAD).max(PAD)),
-                None => (w - rw - PAD).max(PAD),
-            };
             button::draw(r, ui, (mx, my, None, bar));
         });
         my -= GAP_SMALL;
     }
+    ui.theme = app;
 }
 
 #[cfg(test)]

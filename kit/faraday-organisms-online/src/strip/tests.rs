@@ -1,6 +1,13 @@
 //! The strip's shedding at a narrow window: the order Faraday Demo's host gave controls up.
 
 use super::fit::{Fit, Sticks, Widths, fit};
+use super::{StripModel, draw};
+use faraday_atoms::motion::MotionStore;
+use faraday_atoms::ui::testing::{P, at_rest, canvas_sized, pixel};
+use faraday_atoms::{Offered, Shown, Style, Ui, button::ButtonModel};
+use faraday_tokens::dims::HOST_STRIP_H;
+use faraday_tokens::palette::Role;
+use faraday_tokens::{Mode, Theme};
 
 /// Three sticks of 100, a fold pill of 90 (80 reading "Sticks"), Samples 80, Size 120 (60 alone),
 /// the name 50.
@@ -64,4 +71,51 @@ fn a_narrow_strip_sheds_in_the_hosts_order() {
             head: false
         }
     );
+}
+
+/// Invariant: The strip is `HOST_STRIP_H` (64 dp) along the window's foot in the app's inverse surface, in every theme mode, and the window above it is left alone.
+/// Regression: The strip is drawn on the app's own surface, so it reads as part of the app, or is shorter or taller than the window's 64 dp strip.
+/// Owner: kit
+#[test]
+fn the_strip_stands_on_the_apps_inverse_surface() {
+    for mode in [Mode::Light, Mode::Dark] {
+        let theme = Theme {
+            mode,
+            ..Theme::default()
+        };
+        let mut c = canvas_sized(160, (640, 480));
+        let pointer = at_rest(None);
+        let mut motion = MotionStore::new();
+        let one = |label: &'static str| ButtonModel {
+            label: Shown::plain(label),
+            style: Style::Tonal,
+            offered: Offered::Yes(P(1)),
+            chosen: false,
+            icon: None,
+        };
+        let m = StripModel {
+            head: Shown::plain("Practice"),
+            sticks: Vec::new(),
+            fold: None,
+            controls: vec![one("Samples")],
+            size: one("Size"),
+            size_short: one("Size"),
+            menu: Vec::new(),
+            menu_at_fold: false,
+            scroll: 0,
+            pan: |_| P(2),
+        };
+        {
+            let mut ui = Ui::new(&mut c, theme, 1.0, &mut motion, &pointer, false);
+            ui.clear(Role::Surface);
+            draw(&m, &mut ui);
+        }
+        let inverse = theme.role(Role::InverseSurface);
+        let want = (inverse.r, inverse.g, inverse.b);
+        let top = 480 - HOST_STRIP_H as usize;
+        assert_eq!(pixel(&c, 2, 478), want);
+        assert_eq!(pixel(&c, 2, top), want);
+        let surface = theme.role(Role::Surface);
+        assert_eq!(pixel(&c, 2, top - 1), (surface.r, surface.g, surface.b));
+    }
 }
