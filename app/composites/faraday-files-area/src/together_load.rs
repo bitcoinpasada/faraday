@@ -107,9 +107,12 @@ pub(crate) struct TogetherLoad {
     /// The seed's name, said when it loads.
     #[lock(public)]
     label: Text,
-    /// Each file's text as read, with what it holds, until the last read is in.
+    /// What each file read holds, in the order read.
+    #[lock(public)]
+    parts: Vec<Part>,
+    /// Each file's text as read, beside its part, until the last read is in.
     #[lock(typed)]
-    read: Vec<(Part, SecretText)>,
+    read: Vec<SecretText>,
 }
 
 impl TogetherLoad {
@@ -117,6 +120,7 @@ impl TogetherLoad {
     fn clear(&mut self) {
         AtLock::at_lock(self);
         self.left.clear();
+        self.parts.clear();
         self.reading = None;
         self.label = Text::new();
     }
@@ -174,7 +178,8 @@ impl TogetherLoad {
             Part::Passphrase => passphrase_of(text),
             Part::Share => share_of(text),
         };
-        self.read.push((part, held));
+        self.parts.push(part);
+        self.read.push(held);
         self.next()
     }
 
@@ -185,7 +190,8 @@ impl TogetherLoad {
         let mut words = SecretText::new();
         let mut kept_beside = None;
         let mut shares = Vec::new();
-        for (part, text) in std::mem::take(&mut self.read) {
+        let parts = std::mem::take(&mut self.parts);
+        for (part, text) in parts.into_iter().zip(std::mem::take(&mut self.read)) {
             match part {
                 Part::Words => words = text,
                 Part::Passphrase => kept_beside = Some(text),
