@@ -1,7 +1,5 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
-use faraday_key_making::{
-    CHOICES, COUNTS, LockRefusal, Press as Making, QuizState,
-};
+use faraday_key_making::{CHOICES, COUNTS, LockRefusal, Press as Making, QuizState};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, RevealForm, Shown, Style};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
@@ -155,9 +153,7 @@ impl KeyGen {
 
     /// The pad of the way chosen, as the key-making part draws it.
     fn enter_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        faraday_present::making::pad(&self.making, s, &|p| {
-            self.offered(view, Press::Making(p))
-        })
+        faraday_present::making::pad(&self.making, s, &|p| self.offered(view, Press::Making(p)))
     }
 
     /// The words through the reveal part: one row per word, masked until the device check
@@ -210,7 +206,9 @@ impl KeyGen {
     fn words_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let mut blocks = vec![self.words_block(view, s)];
         if let Some(note) = self.making.note() {
-            blocks.push(Block::Refused(Shown::made(faraday_present::making::note_line(s, note))));
+            blocks.push(Block::Refused(Shown::made(
+                faraday_present::making::note_line(s, note),
+            )));
         }
         blocks
     }
@@ -317,9 +315,10 @@ impl ShowFlow for KeyGen {
             Answer::Length(n) => {
                 Line::Filled(Text::fill(s.keygen_words_n, &[&Text::num(u64::from(*n))]))
             }
-            Answer::Source(i) => Way::at(*i).map_or(Line::Fixed(s.keygen_not_chosen), |way| {
-                Line::Filled(way_name(s, way))
-            }),
+            Answer::Source(i) => faraday_key_making::Way::at(*i)
+                .map_or(Line::Fixed(s.keygen_not_chosen), |way| {
+                    Line::Filled(faraday_present::making::way_name(s, way))
+                }),
             Answer::Entered { have, need } => Line::Filled(Text::fill(
                 s.keygen_entry_count,
                 &[&Text::num(*have as u64), &Text::num(*need as u64)],

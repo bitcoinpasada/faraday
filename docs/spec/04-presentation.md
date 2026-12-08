@@ -312,6 +312,11 @@ where
     /// the step takes nothing loaded. The flow declares; the fill builds the rows.
     fn pick<'s>(&'s self, at: Self::Step, view: &View<'s>, show: &Show<'s>)
         -> Option<PickDecl<'s, <Self as ShowFlow>::Press>> { None }
+    /// A notice over the card with its one action (Create's BIP-85 child seed notice, F166):
+    /// its head, text, action word and the flow's own press the action and closing it send. The
+    /// fill places it as the flow's dialog where Cancel's question does not stand.
+    fn notice(&self, view: &View<'_>, show: &Show<'_>)
+        -> Option<NoticeLine<<Self as ShowFlow>::Press>> { None }
 }
 
 /// In the presentation kernel (`flow`). A step's pick as the flow declares it: the question,

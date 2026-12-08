@@ -21,6 +21,9 @@ pub(crate) struct OnCard {
     pub(crate) adding: bool,
     /// The session refused the key.
     pub(crate) failed: Option<KeyRefusal>,
+    /// The passphrase pair was pressed: typing goes to it and the keyboard comes up for it, not
+    /// before (Show words stands above it, uncovered).
+    pub(crate) pass_focus: bool,
 }
 
 impl OnCard {
@@ -34,6 +37,7 @@ impl OnCard {
             making,
             adding: false,
             failed: None,
+            pass_focus: false,
         }
     }
 }
@@ -53,6 +57,8 @@ pub(crate) struct Flight {
     pub(crate) known: Vec<WalletId>,
     /// What Check shows of the wallet being added, worked out when it is made.
     pub(crate) paths: Option<Paths>,
+    /// The first addresses of the wallet being added, worked out when it is made.
+    pub(crate) addresses: Vec<faraday_text::Text>,
     /// The first key of the wallet being added recorded as a BIP-85 child seed.
     pub(crate) child: Option<faraday_bip::keys::Fingerprint>,
 }

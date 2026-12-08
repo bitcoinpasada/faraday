@@ -3,8 +3,8 @@
 //! `create_xpub_take`, `create_scan_arrived`, `create_slot_cosigner`).
 
 use faraday_bip::policy::WalletPolicy;
-use faraday_kernel::session::{Follow, Followed, Hold};
 use faraday_kernel::reveal::Answer;
+use faraday_kernel::session::{Follow, Followed, Hold};
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, KeyId, Losses, ScanFor, StepFlow};
 use faraday_key_making::{COUNTS, Msg as MakingMsg, Press as MakingPress};
 use faraday_text::Text;
@@ -134,25 +134,15 @@ impl MakeWallet {
         if self.draft.xpub_slot.is_some() {
             return self.xpub_msg(faraday_text_field::Msg::Key(key), cx);
         }
-        if self
-            .card
-            .as_ref()
-            .is_some_and(|c| c.making.made() && c.making.asks_passphrase())
-        {
-            let by = faraday_pass_field::By::from(key.by);
-            return self.making_msg(
-                MakingMsg::Pass(faraday_pass_field::Msg::Key(key, by)),
-                cx,
-            );
-        }
         let press = self
             .card
             .as_ref()
             .filter(|c| !c.making.made())
             .and_then(|c| faraday_key_making::press_of_key(&c.making, key));
         match press {
-            Some(p) if StepFlow::refuses(self, &Own::from(Press::Making(p.clone())), &cx.view)
-                .is_none() =>
+            Some(p)
+                if StepFlow::refuses(self, &Own::from(Press::Making(p.clone())), &cx.view)
+                    .is_none() =>
             {
                 self.making_msg(MakingMsg::Press(p), cx)
             }

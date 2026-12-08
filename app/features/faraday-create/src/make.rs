@@ -126,6 +126,7 @@ impl MakeWallet {
         let descriptor = self.draft.kind.descriptor(self.draft.m, &keys);
         let policy = WalletPolicy::parse_any(cx.compute, &descriptor).map_err(Refusal::Policy)?;
         self.flight.paths = Some(Paths::of(&policy));
+        self.flight.addresses = first_addresses(cx, &policy);
         self.flight.known = cx.view.session.wallets().iter().map(|w| w.id).collect();
         self.flight.child = self.child_key(cx);
         self.flight.adding = true;
@@ -205,6 +206,8 @@ impl MakeWallet {
             added,
             removed: Vec::new(),
             paths,
+            addresses: core::mem::take(&mut self.flight.addresses),
+            notice: self.flight.child.is_some(),
             child: self.flight.child.take(),
             checked: false,
             handed: false,
@@ -216,15 +219,15 @@ impl MakeWallet {
         self.at = Step::Check;
     }
 
-    /// Check's Continue: the wallet is marked checked this power-on, and Back up begins on it
-    /// unless money is being moved, when Check stays open with its foot offering the spend of the
-    /// old wallet.
+    /// Check's Continue. It matches marks the wallet checked this power-on and leaves Check open,
+    /// its Continue now Back up now (and Move the money beside it where money is moved); Back up
+    /// now begins Back up on it.
     pub(crate) fn check(&mut self) -> Result<FlowFx<MakeWallet>, Refusal> {
         let Some(made) = self.draft.made.as_mut() else {
             return Err(Refusal::NotOffered);
         };
         if made.checked {
-            // Back up wallet, on a Check the person came back to.
+            // Back up now.
             made.handed = true;
             return Ok(FlowFx::<MakeWallet>::none().out(Out::Checked {
                 wallet: made.wallet,
@@ -240,17 +243,9 @@ impl MakeWallet {
 
     pub(crate) fn marked(&mut self, done: Result<(), faraday_keys::Refusal>) -> FlowFx<MakeWallet> {
         self.flight.marking = false;
-        let moving = self.draft.moving.is_some();
+        // Check stays open, its foot now Back up now (WALLETS, Make a new wallet).
         match (done, self.draft.made.as_mut()) {
-            (Ok(()), Some(made)) => {
-                made.checked = true;
-                if !moving {
-                    made.handed = true;
-                    return FlowFx::<MakeWallet>::none().out(Out::Checked {
-                        wallet: made.wallet,
-                    });
-                }
-            }
+            (Ok(()), Some(made)) => made.checked = true,
             (Err(why), _) => self.failed = Some(Refusal::Keys(why)),
             (Ok(()), None) => {}
         }
@@ -314,4 +309,19 @@ impl MakeWallet {
         self.failed = None;
         self.at = self.draft.account_card().unwrap_or(Step::Kind);
     }
+}
+
+/// Costs three address derivations. The wallet's first addresses as Check lists them: receive
+/// 0/0 and 0/1, then change 1/0 (WALLETS, Make a new wallet). One that cannot be worked out ends
+/// the list.
+fn first_addresses(cx: &Ctx<'_>, policy: &WalletPolicy) -> Vec<Text> {
+    [(false, 0), (false, 1), (true, 0)]
+        .into_iter()
+        .map_while(|(change, index)| {
+            policy
+                .address_at(cx.compute, cx.view.mode.network, change, index)
+                .ok()
+                .map(|a| Text::of(&a.to_string()))
+        })
+        .collect()
 }

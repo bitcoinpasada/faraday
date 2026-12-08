@@ -140,6 +140,9 @@ pub enum Press {
     Making(faraday_key_making::Press),
     /// A press on the passphrase pair of the key made on the card.
     Pass(faraday_pass_field::Press),
+    /// A key typed in the passphrase pair, from the route the runtime sends keys through (04
+    /// §12.6.7), with where it came from: a key typed on hardware waits for the eye.
+    PassKey(faraday_port::event::Typed),
     /// Keys' row, a vault already on a stick.
     ExistingVault(bool),
     /// Check's Path Change: the made wallet taken back.
@@ -148,14 +151,22 @@ pub enum Press {
     MoveMoney,
     /// Check's descriptor row: the wallet's code, its descriptor whole under it.
     Descriptor,
+    /// Check's address row `n` of the wallet's first addresses: its code.
+    Address(u8),
     /// The confirm sheet's Cancel.
     Decline,
+    /// The BIP-85 child seed notice's OK (F166).
+    NoticeOk,
 }
 
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
         match press {
             Press::Making(p) => Own::Making(faraday_key_making::Msg::Press(p)),
+            // A typed key can be a secret: it becomes the making's withheld message.
+            Press::PassKey(t) => Own::Making(faraday_key_making::Msg::Pass(
+                faraday_pass_field::Msg::Key(t.key, t.by.into()),
+            )),
             other => Own::Press(other),
         }
     }

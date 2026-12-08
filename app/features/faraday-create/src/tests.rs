@@ -415,11 +415,15 @@ fn the_make_adds_the_wallet_and_check_marks_it() {
         session_done(Done::MarkChecked(Ok(()))),
         |ch| assert!(matches!(some_change(ch), session::Change::MarkChecked(_))),
     );
-    assert!(matches!(after.outs.as_slice(), [Out::Checked { .. }]));
+    // It matches leaves Check open; its Continue is now Back up now, which hands it on.
+    assert!(after.outs.is_empty(), "Check stays open");
+    assert_eq!(f.at, Step::Check);
     assert!(matches!(
         StepFlow::answer(&f, Step::Check),
         Some(Answer::Check(_))
     ));
+    let now = forward(&mut f, &c).expect("Back up now");
+    assert!(matches!(now.outs.as_slice(), [Out::Checked { .. }]));
 }
 
 /// Invariant: The session's refusal of the wallet stays on the card and nothing is made; a wallet held for its sheet waits for Confirm, which makes it.
@@ -812,6 +816,7 @@ fn a_made_wallet_is_taken_back_only_while_nothing_uses_it() {
         session_done(Done::MarkChecked(Ok(()))),
         |_| {},
     );
+    let _ = forward(&mut g, &c).expect("Back up now");
     assert!(matches!(
         refused(&g, &c, Press::TakeBack),
         Some(Refusal::NotOffered)
@@ -1151,7 +1156,10 @@ fn a_typed_xpub_fills_the_cosigners_slot() {
         session_done(Done::Follow(Ok(Followed::Same))),
         |_| {},
     );
-    assert!(f.draft.xpub_slot.is_none(), "the field closes on the key taken");
+    assert!(
+        f.draft.xpub_slot.is_none(),
+        "the field closes on the key taken"
+    );
     assert_eq!(f.draft.slots[1], crate::draft::Source::Cosigner(text));
 }
 
@@ -1170,7 +1178,10 @@ fn make_words(f: &mut MakeWallet, c: &Ctx<'_>, byte: u8) {
     let _ = press(f, c, Press::Making(P::Draw));
     let _ = StepFlow::own(
         f,
-        Own::Making(M::Drawn(Ok(faraday_port::bytes::Bytes::new(vec![byte; 32])))),
+        Own::Making(M::Drawn(Ok(faraday_port::bytes::Bytes::new(vec![
+            byte;
+            32
+        ])))),
         c,
     );
     let _ = press(f, c, Press::Making(P::Finish));
@@ -1228,29 +1239,63 @@ fn the_cards_words_show_only_after_the_device_check_answers_show() {
     assert!(f.card.is_none() && f.word(0).is_none());
 }
 
-/// Invariant: Once the words are made, the card draws its passphrase pair and keys typed on the page go to it.
-/// Regression: The card's passphrase pair is not drawn or takes no keys, so a key made for a wallet's slot cannot be given the passphrase the person means it to have.
+/// Invariant: Once the words are made, the card draws its passphrase pair, each field with its own key route; a passphrase typed on the on-screen keyboard and repeated locks in, and one typed on a hardware keyboard waits for the eye first.
+/// Regression: The card's passphrase pair takes no keys, or takes them without where they came from, so every passphrase typed on screen is refused at Lock in until the person shows it.
 /// Owner: app
 #[test]
-fn keys_typed_after_the_words_go_to_the_cards_passphrase_pair() {
-    use faraday_port::event::Key;
+fn the_cards_passphrase_pair_takes_keys_with_where_they_came_from() {
+    use faraday_key_making::LockRefusal;
+    use faraday_port::event::{Key, KeyBy, Typed};
     let (tv, s) = (view(), Session::of(&[]));
     let c = cx(&tv, &s);
+    let type_in = |f: &mut MakeWallet, by: KeyBy| {
+        for which in [
+            faraday_pass_field::Which::First,
+            faraday_pass_field::Which::Again,
+        ] {
+            let _ = press(f, &c, Press::Pass(faraday_pass_field::Press::Box(which)));
+            for ch in "pw".chars() {
+                let key = Typed {
+                    key: Key::Char(ch),
+                    by,
+                };
+                let _ = press(f, &c, Press::PassKey(key));
+            }
+        }
+    };
     let mut f = card_with_words(&c, 7);
-    assert!(drawn_presses(&f, &tv, &s).contains(&Press::Lock));
-    let pairs = faraday_app_test::with_show(|show| {
+    // Each field of the pair draws its own key route, which the runtime sends keys through.
+    let routes = faraday_app_test::with_show(|show| {
         f.card(&c.view, show)
             .0
             .iter()
-            .filter(|b| matches!(b, Block::Pass(_)))
+            .filter(|b| match b {
+                Block::Pass(m) => {
+                    let t = Typed {
+                        key: Key::Char('p'),
+                        by: KeyBy::Screen,
+                    };
+                    m.keys.press(t.clone()) == Some(FlowPress::Own(Press::PassKey(t)))
+                }
+                _ => false,
+            })
             .count()
     });
-    assert_eq!(pairs, 2, "the passphrase and its repeat are drawn");
-    for ch in "pw".chars() {
-        let _ = seen(StepFlow::own(&mut f, Own::Key(Key::Char(ch)), &c));
-    }
-    let card = f.card.as_ref().expect("the card");
-    assert!(card.making.pass().holds_any(), "the first field took the keys");
+    assert_eq!(routes, 2, "the passphrase and its repeat each take keys");
+    type_in(&mut f, KeyBy::Screen);
+    assert!(f.card.as_ref().is_some_and(|c| c.making.pass().holds_any()));
+    assert_eq!(
+        refused(&f, &c, Press::Lock),
+        None,
+        "typed on screen, it locks in"
+    );
+    let mut g = card_with_words(&c, 7);
+    type_in(&mut g, KeyBy::Hardware);
+    assert_eq!(
+        refused(&g, &c, Press::Lock),
+        Some(Refusal::Lock(LockRefusal::EyeWaits)),
+        "typed blind on a keyboard, the eye comes first"
+    );
 }
 
 fn asks(f: &MakeWallet) -> bool {
@@ -1321,6 +1366,7 @@ fn cancel_asks_while_back_up_runs_and_a_confirmed_one_ends_the_lock_question() {
         session_done(Done::MarkChecked(Ok(()))),
         |_| {},
     );
+    let _ = forward(&mut f, &c).expect("Back up now");
     assert!(f.draft.made.as_ref().is_some_and(|m| m.handed));
     assert!(asks(&f));
     assert!(!AtLock::holds(&f).asks_first.is_empty());
@@ -1344,6 +1390,8 @@ fn the_lock_asks_until_back_up_has_finished() {
         session_done(Done::MarkChecked(Ok(()))),
         |_| {},
     );
+    assert!(after.outs.is_empty(), "Check stays open");
+    let after = forward(&mut f, &c).expect("Back up now");
     assert!(matches!(after.outs.as_slice(), [Out::Checked { .. }]));
     assert!(
         !AtLock::holds(&f).asks_first.is_empty(),
@@ -1647,4 +1695,101 @@ fn shares_and_the_path_row_declare_their_rich_tips() {
     assert!(tips_drawn(&f, &tv, &s) == tip("fact"));
     let _ = press(&mut f, &c, Press::PathChange);
     assert!(tips_drawn(&f, &tv, &s) == tip("segments"));
+}
+
+/// A single native SegWit wallet over the session's key `fp`, made and answered as added.
+fn single_made(c: &Ctx<'_>, fp: Fingerprint) -> MakeWallet {
+    let mut f = MakeWallet::new();
+    let _ = press(&mut f, c, Press::Kind(NewKind::NativeSegwit.index()));
+    let _ = press(&mut f, c, Press::Backup(Form::Words.code()));
+    here(&mut f, c, 0, fp);
+    let mut fx = forward(&mut f, c).expect("the slot is ready");
+    let _ = answer(
+        &mut f,
+        c,
+        &mut fx,
+        session_done(Done::AddWallet(Ok(WalletId::minted(0)))),
+        |_| {},
+    );
+    assert_eq!(f.at, Step::Check);
+    f
+}
+
+/// Invariant: Check lists the wallet's first addresses, receive 0/0 and 0/1 and change 1/0, under their own label, each opening its code; for BIP-84's published mnemonic they are BIP-84's published addresses.
+/// Regression: Check shows no addresses, or addresses of another path or chain, so the person compares the wrong ones with their online wallet.
+/// Owner: app
+#[test]
+fn check_lists_the_wallets_first_addresses_as_bip84_publishes_them() {
+    const BIP84: [&str; 3] = [
+        "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
+        "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g",
+        "bc1q8c6fshw2dlwun7ekn9qwf37cu2rn755upcp6el",
+    ];
+    let tv = view();
+    let mut s = Session::of(&[]);
+    let words = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon \
+                 abandon about";
+    let fp = s
+        .keys
+        .add_words(test_compute(), words, "BIP-84", None)
+        .expect("BIP-84's mnemonic");
+    let c = cx(&tv, &s);
+    let mut f = single_made(&c, fp);
+    let drawn: Vec<String> = faraday_app_test::with_show(|show| {
+        f.card(&c.view, show)
+            .0
+            .iter()
+            .filter_map(|b| match b {
+                Block::Address(a, _) => Some(a.address.as_str().to_owned()),
+                _ => None,
+            })
+            .collect()
+    });
+    assert_eq!(drawn, BIP84);
+    let code = press(&mut f, &c, Press::Address(2));
+    assert!(matches!(
+        code.outs.as_slice(),
+        [Out::Code(faraday_kernel::CodeOf::Address, t)] if t.as_str() == BIP84[2]
+    ));
+    assert!(matches!(
+        refused(&f, &c, Press::Address(3)),
+        Some(Refusal::NotOffered)
+    ));
+}
+
+/// Invariant: A wallet made over a key recorded as a BIP-85 child seed opens the child seed notice naming that key, once, until its OK; a key not recorded opens none (F166).
+/// Regression: The notice never shows, so a person who relies on Faraday to remember a child seed's parent loses it, or it shows for every key, or again after OK.
+/// Owner: app
+#[test]
+fn a_wallet_over_a_recorded_child_seed_opens_the_notice_once() {
+    let tv = view();
+    let notice = |f: &MakeWallet, c: &Ctx<'_>| {
+        faraday_app_test::with_show(|show| {
+            f.notice(&c.view, show).map(|n| n.body.as_str().to_owned())
+        })
+    };
+    for record in [true, false] {
+        let mut s = Session::of(&[0]);
+        let child = s
+            .keys
+            .add_bip85_child(test_compute(), 0, 12, 0, record)
+            .expect("a child of the test key");
+        let c = cx(&tv, &s);
+        let mut f = single_made(&c, child);
+        if !record {
+            assert_eq!(notice(&f, &c), None, "a key not recorded gives no notice");
+            continue;
+        }
+        let body = notice(&f, &c).expect("the notice");
+        assert!(
+            body.contains(&child.to_string()),
+            "it names the key: {body}"
+        );
+        let _ = press(&mut f, &c, Press::NoticeOk);
+        assert_eq!(notice(&f, &c), None, "once, until OK");
+        assert!(matches!(
+            refused(&f, &c, Press::NoticeOk),
+            Some(Refusal::NotOffered)
+        ));
+    }
 }

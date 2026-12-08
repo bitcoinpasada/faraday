@@ -58,6 +58,9 @@ fn the_cards_hex_pad_makes_the_vectors_words_shown_after_the_device_check() {
         run.rest();
         understood(&mut run);
         run.rest();
+        // The small panel scrolls: the words stand by their Hide button.
+        run.scroll_to(&create_press(C::Making(M::Show)));
+        run.rest();
         let text = drawn(&run);
         if w >= 1280 {
             let mut from = 0;
@@ -71,4 +74,37 @@ fn the_cards_hex_pad_makes_the_vectors_words_shown_after_the_device_check() {
             assert!(text.contains("abandon"), "the words show: {text}");
         }
     }
+}
+
+/// Invariant: On the device, the card's passphrase pair is typed on the on-screen keyboard that comes up when a field of the pair is pressed, and a passphrase typed and repeated there locks in: Check opens, with no ask to show the passphrase first.
+/// Regression: Keys typed on screen reach the pair as if typed blind on a keyboard, so Lock in asks to show every passphrase typed on screen, or the keyboard covers Show before the person asks for the pair.
+/// Owner: app
+#[test]
+fn a_passphrase_typed_on_the_screen_keyboard_locks_in() {
+    use faraday_pass_field::{Press as P, Which};
+    use faraday_port::event::{Key, KeyBy, Typed};
+    let s = &faraday_strings::EN;
+    let mut run = hex_typed_on_the_card(Run::start_at(480, 640, 286));
+    run.watch_text();
+    run.touch(&create_press(C::Making(M::Finish)));
+    run.rest();
+    for which in [Which::First, Which::Again] {
+        run.touch(&create_press(C::Pass(P::Box(which))));
+        run.rest();
+        for c in "pw".chars() {
+            run.touch(&create_press(C::PassKey(Typed {
+                key: Key::Char(c),
+                by: KeyBy::Screen,
+            })));
+            run.rest();
+        }
+    }
+    run.touch(&create_press(C::Lock));
+    run.rest();
+    let text = drawn(&run);
+    assert!(
+        !text.contains(s.keygen_show_the_passphrase_first),
+        "no ask to show it first: {text}"
+    );
+    assert!(text.contains(s.create_it_matches), "Check opens: {text}");
 }

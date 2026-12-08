@@ -64,6 +64,17 @@ where
         None
     }
 
+    /// A notice the flow opens over its card, with its one action (Create's BIP-85 child seed
+    /// notice, F166). The template places it as the flow's dialog, where Cancel's question does
+    /// not stand; the action's press and closing the dialog send the flow's own press.
+    fn notice(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<NoticeLine<<Self as ShowFlow>::Press>> {
+        None
+    }
+
     /// The line under the chip, with a primary bar at its left (Sign a transaction's sequence).
     fn note(&self, _view: &View<'_>, _show: &Show<'_>) -> Option<Line> {
         None
@@ -182,6 +193,19 @@ pub struct ChipLine<P> {
     pub label: Line,
     /// What a press on it sends.
     pub press: Option<P>,
+}
+
+/// A notice over the card: its head, its text and its one action, with the flow's own press
+/// that action (and closing the notice) sends.
+pub struct NoticeLine<P> {
+    /// The notice's head.
+    pub head: &'static str,
+    /// The notice's text.
+    pub body: Text,
+    /// The action's label.
+    pub action: &'static str,
+    /// What the action sends.
+    pub press: P,
 }
 
 /// The lead row of Your choices: a title over an answer, and the flow's own press a row on it
@@ -534,6 +558,34 @@ where
                 close: faraday_organisms::Close::Press(FlowPress::CancelNot),
                 scroll: Anchor {
                     scope: "flow asking",
+                    n: 0,
+                },
+            },
+            want: 0.0,
+        }));
+    } else if let Some(notice) = inner.notice(view, show) {
+        let press = FlowPress::Own(notice.press.clone());
+        model = model.with_asking(Box::new(DialogModel {
+            sheet: SheetModel {
+                head: None,
+                body: Content(vec![
+                    Block::Headline(Shown::plain(notice.head)),
+                    Block::Para(FlowText {
+                        runs: vec![(Shown::made(notice.body), false)],
+                        role: BODY_M,
+                    }),
+                ]),
+                foot: ButtonsModel::row(vec![ButtonModel {
+                    label: Shown::plain(notice.action),
+                    style: Style::Filled,
+                    offered: own(notice.press),
+                    chosen: false,
+                    icon: None,
+                }]),
+                beside: Some(press.clone()),
+                close: faraday_organisms::Close::Press(press),
+                scroll: Anchor {
+                    scope: "flow notice",
                     n: 0,
                 },
             },

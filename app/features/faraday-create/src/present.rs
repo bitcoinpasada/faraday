@@ -6,8 +6,8 @@ use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_key_making::Press as Making;
 use faraday_organisms::content::{Block, Content, InfoTip};
 use faraday_organisms::{
-    ButtonModel, ChoiceModel, Offered, OptionRow, OptionTip, RevealForm, SegmentedRowModel,
-    Segments, Shown, StepperModel, Style,
+    AddressModel, ButtonModel, ChoiceModel, Offered, OptionRow, OptionTip, RevealForm,
+    SegmentedRowModel, Segments, Shown, StepperModel, Style,
 };
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
@@ -73,9 +73,7 @@ impl Refusal {
             Refusal::Keys(why) => keys_words(why, s),
             Refusal::Lock(_) => Text::of(s.keygen_not_made_yet),
             Refusal::Made => Text::of(s.create_make_again),
-            Refusal::NotOffered | Refusal::SharesElsewhere => {
-                Text::of(s.keygen_not_yet)
-            }
+            Refusal::NotOffered | Refusal::SharesElsewhere => Text::of(s.keygen_not_yet),
         }
     }
 }
@@ -621,10 +619,13 @@ impl MakeWallet {
                     faraday_pass_field::Which::First,
                     faraday_pass_field::Which::Again,
                 ] {
-                    blocks.push(Block::Pass(faraday_present::pass_model(
+                    let mut pass = faraday_present::pass_model_keyed(
                         making.pass().read(which, typing, view),
                         |p| FlowPress::Own(Press::Pass(p)),
-                    )));
+                        faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::PassKey(t))),
+                    );
+                    pass.focused &= card.pass_focus;
+                    blocks.push(Block::Pass(pass));
                 }
             }
             if !making.locked() {
@@ -711,6 +712,26 @@ impl MakeWallet {
                 mono: true,
             });
         }
+        // The first addresses under their own label, so a multisig's rows do not read as one
+        // address per key; each opens its code.
+        if !made.addresses.is_empty() {
+            blocks.push(Block::Heading(Shown::plain(s.first_addresses_heading)));
+            let labels = [
+                s.first_addresses_receive_0_0,
+                s.first_addresses_receive_0_1,
+                s.first_addresses_change,
+            ];
+            for (i, (label, address)) in labels.into_iter().zip(&made.addresses).enumerate() {
+                let n = u8::try_from(i).unwrap_or(u8::MAX);
+                blocks.push(Block::Address(
+                    AddressModel {
+                        label: Shown::plain(label),
+                        address: Shown::plain(address),
+                    },
+                    self.gate(view, Press::Address(n)),
+                ));
+            }
+        }
         let mut list = Vec::new();
         if self.can_take_back(view) {
             list.push((
@@ -745,11 +766,31 @@ impl ShowFlow for MakeWallet {
         show.strings().flow_cancel_create
     }
 
+    /// The BIP-85 child seed notice over Check, once for the wallet made (F166).
+    fn notice(
+        &self,
+        _view: &View<'_>,
+        show: &Show<'_>,
+    ) -> Option<faraday_present::NoticeLine<Press>> {
+        let s = show.strings();
+        let made = self.draft.made.as_ref().filter(|m| m.notice)?;
+        let fp = made.child?;
+        Some(faraday_present::NoticeLine {
+            head: s.create_child_head,
+            body: Text::fill(s.create_child_body, &[&fp.to_string()]),
+            action: s.create_child_ok,
+            press: Press::NoticeOk,
+        })
+    }
+
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
             Step::Keys if self.confirm.is_some() => s.create_continue,
             Step::Keys => s.create_make_the_wallet,
+            Step::Check if self.draft.made.as_ref().is_some_and(|m| m.checked) => {
+                s.wallet_done_back_up_now
+            }
             Step::Check => s.create_it_matches,
             Step::Kind | Step::Quorum | Step::BackupForm => s.create_continue,
         }

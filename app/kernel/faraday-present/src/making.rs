@@ -93,12 +93,23 @@ pub fn pad<'s, A>(
     const FACES: [&str; 6] = ["1", "2", "3", "4", "5", "6"];
     match making.way() {
         Way::DiceFlips => blocks.push(keys(
-            FACES.iter().zip(1u8..).map(|(l, n)| (*l, Press::DieFlip(n))).collect(),
+            FACES
+                .iter()
+                .zip(1u8..)
+                .map(|(l, n)| (*l, Press::DieFlip(n)))
+                .collect(),
         )),
         Way::DiceWords | Way::DiceHashed | Way::DiceSixAsZero => blocks.push(keys(
-            FACES.iter().zip(1u8..).map(|(l, n)| (*l, Press::Roll(n))).collect(),
+            FACES
+                .iter()
+                .zip(1u8..)
+                .map(|(l, n)| (*l, Press::Roll(n)))
+                .collect(),
         )),
-        Way::Coins => blocks.push(keys(vec![("1", Press::Flip(true)), ("0", Press::Flip(false))])),
+        Way::Coins => blocks.push(keys(vec![
+            ("1", Press::Flip(true)),
+            ("0", Press::Flip(false)),
+        ])),
         Way::Hex => {
             const DIGITS: [&str; 16] = [
                 "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f",
@@ -116,10 +127,18 @@ pub fn pad<'s, A>(
             ];
             const SUITS: [&str; 4] = ["S", "H", "D", "C"];
             blocks.push(keys(
-                RANKS.iter().zip(0u8..).map(|(l, n)| (*l, Press::Rank(n))).collect(),
+                RANKS
+                    .iter()
+                    .zip(0u8..)
+                    .map(|(l, n)| (*l, Press::Rank(n)))
+                    .collect(),
             ));
             blocks.push(keys(
-                SUITS.iter().zip(0u8..).map(|(l, n)| (*l, Press::Suit(n))).collect(),
+                SUITS
+                    .iter()
+                    .zip(0u8..)
+                    .map(|(l, n)| (*l, Press::Suit(n)))
+                    .collect(),
             ));
         }
         Way::Device => blocks.push(Block::Buttons(vec![button(

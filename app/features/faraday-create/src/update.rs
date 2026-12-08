@@ -140,9 +140,12 @@ impl MakeWallet {
                     );
                 (!open).then_some(Refusal::NotOffered)
             }),
-            Press::XpubTake => self
-                .on(Step::Keys)
-                .or_else(|| self.draft.xpub_slot.is_none().then_some(Refusal::NotOffered)),
+            Press::XpubTake => self.on(Step::Keys).or_else(|| {
+                self.draft
+                    .xpub_slot
+                    .is_none()
+                    .then_some(Refusal::NotOffered)
+            }),
             Press::KeyOnCard(k) => self.on(Step::Keys).or_else(|| {
                 if !self.slot_in(*k) || self.card.as_ref().is_some_and(|c| c.adding) {
                     Some(Refusal::NotOffered)
@@ -166,7 +169,7 @@ impl MakeWallet {
             },
             Press::Making(p) => self.refuses_making(&faraday_key_making::Msg::Press(p.clone())),
             // The passphrase pair is on the card once the words are made, until Lock in.
-            Press::Pass(_) => match self.card.as_ref() {
+            Press::Pass(_) | Press::PassKey(_) => match self.card.as_ref() {
                 Some(c) if !c.adding && c.making.made() && !c.making.locked() => None,
                 _ => Some(Refusal::NotOffered),
             },
@@ -198,7 +201,17 @@ impl MakeWallet {
             Press::Descriptor => {
                 (self.at != Step::Check || !self.draft.built()).then_some(Refusal::NotOffered)
             }
+            Press::Address(n) => (self.at != Step::Check
+                || !self
+                    .draft
+                    .made
+                    .as_ref()
+                    .is_some_and(|m| usize::from(*n) < m.addresses.len()))
+            .then_some(Refusal::NotOffered),
             Press::Decline => self.confirm.is_none().then_some(Refusal::NotOffered),
+            Press::NoticeOk => {
+                (!self.draft.made.as_ref().is_some_and(|m| m.notice)).then_some(Refusal::NotOffered)
+            }
         }
     }
 
@@ -277,8 +290,19 @@ impl MakeWallet {
             Press::Lock => return self.card_lock(cx),
             Press::Making(p) => return self.making_msg(faraday_key_making::Msg::Press(p), cx),
             Press::Pass(p) => {
+                if !matches!(p, faraday_pass_field::Press::Eye)
+                    && let Some(card) = self.card.as_mut()
+                {
+                    card.pass_focus = true;
+                }
                 return self.making_msg(
                     faraday_key_making::Msg::Pass(faraday_pass_field::Msg::Press(p)),
+                    cx,
+                );
+            }
+            Press::PassKey(t) => {
+                return self.making_msg(
+                    faraday_key_making::Msg::Pass(faraday_pass_field::Msg::Key(t.key, t.by.into())),
                     cx,
                 );
             }
@@ -301,7 +325,23 @@ impl MakeWallet {
                         .out(Out::Code(faraday_kernel::CodeOf::Descriptor(w.id), text));
                 }
             }
+            Press::Address(n) => {
+                if let Some(a) = self
+                    .draft
+                    .made
+                    .as_ref()
+                    .and_then(|m| m.addresses.get(usize::from(n)))
+                {
+                    return FlowFx::<MakeWallet>::none()
+                        .out(Out::Code(faraday_kernel::CodeOf::Address, a.clone()));
+                }
+            }
             Press::Decline => self.confirm = None,
+            Press::NoticeOk => {
+                if let Some(made) = self.draft.made.as_mut() {
+                    made.notice = false;
+                }
+            }
         }
         FlowFx::<MakeWallet>::none()
     }
@@ -610,7 +650,11 @@ impl StepFlow for MakeWallet {
         match m {
             Own::Press(p) => self.refuses_press(p, view),
             Own::Making(msg) => self.refuses_making(msg),
-            Own::Xpub(_) => self.draft.xpub_slot.is_none().then_some(Refusal::NotOffered),
+            Own::Xpub(_) => self
+                .draft
+                .xpub_slot
+                .is_none()
+                .then_some(Refusal::NotOffered),
             Own::Offered(_) => {
                 if self.draft.built() {
                     Some(Refusal::Made)
