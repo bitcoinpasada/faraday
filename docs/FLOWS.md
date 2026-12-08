@@ -2421,8 +2421,8 @@ check reads exactly what loading would read:
   refused. A BIP 129 signer's record (one key) is not a setup.
 - **A loaded wallet**: its own descriptor, as kept on it.
 
-**What it refuses**, each as one result line in `ERR` in the Setup
-card's place, with no Result drawn (nothing of a refused setup is shown
+**What it refuses**, each as one result line in `ERR` on the Setup
+card, which stays open, with no Result drawn (nothing of a refused setup is shown
 as if it held), the line coming from the reader where it has one:
 
 - **A file or text that does not read as a wallet**: the reader's own
@@ -2445,8 +2445,8 @@ as if it held), the line coming from the reader where it has one:
   cleared.
 - **A wallet of one key**: "One key: not a multisig setup". My seed
   makes my wallet checks a single-key account.
-- **A wallet of another network** than the one in use: the reader's
-  line, as Files gives it.
+- **A wallet of another network** than the one in use: "That is of
+  another network", as Compare gives it.
 - **A wallet whose keys repeat** is not refused, as Restore does not
   refuse it: each repeat has the warning line the Descriptor checksum
   tool gives ("Key 2 is the same as key 1", `docs/WALLETS.md` §7), above

@@ -15,6 +15,7 @@ use faraday_text::Text;
 
 use crate::draft::{Paths, Source};
 use crate::kind::{NewKind, backup_forms};
+use crate::state::Shows;
 use crate::ways::{Offer, SlotWay};
 use crate::{Answer, CosignerRefusal, MakeWallet, Own, Press, Refusal, Step};
 use faraday_forms::Form;
@@ -72,7 +73,7 @@ impl Refusal {
             Refusal::Session(_) => Text::of(s.create_not_made_yet),
             Refusal::Keys(why) => keys_words(why, s),
             Refusal::Lock(_) => Text::of(s.keygen_not_made_yet),
-            Refusal::Made => Text::of(s.create_make_again),
+            Refusal::Made => Text::of(s.create_made_already),
             Refusal::NotOffered | Refusal::NotBuilt | Refusal::SharesElsewhere => {
                 Text::of(s.keygen_not_yet)
             }
@@ -587,9 +588,11 @@ impl MakeWallet {
         blocks
     }
 
-    /// A key made on the card: the ways and the pad of the way chosen (the key-making part's
-    /// drawing, as New key's), then the words through the reveal part, the passphrase pair and
-    /// Lock in.
+    /// A key made on the card (F282): the count, 12 words · 24 words; once one is pressed the
+    /// pad of the way chosen, dice that name the words unless Other ways chose another (the
+    /// key-making part's drawing, as New key's), Words so far behind the card's reveal, Make the
+    /// words and Other ways; then the words through the reveal part, Make again, Add a
+    /// passphrase and its pair, and Make the wallet or Lock in.
     fn making_blocks<'s>(
         &'s self,
         card: &'s crate::state::OnCard,
@@ -604,7 +607,7 @@ impl MakeWallet {
                 .collect();
             blocks.push(faraday_present::reveal::block(
                 &self.reveal,
-                (),
+                Shows::Words,
                 rows,
                 true,
                 RevealForm::Button {
@@ -613,7 +616,22 @@ impl MakeWallet {
                     hide: Shown::plain(s.keygen_hide_words),
                 },
             ));
-            if making.asks_passphrase() && !making.locked() {
+            if !making.locked() {
+                let mut again = vec![(
+                    Shown::plain(s.create_make_again),
+                    Style::Text,
+                    Press::MakeAgain,
+                )];
+                if making.asks_passphrase() && !card.passphrase {
+                    again.push((
+                        Shown::plain(s.create_add_a_passphrase),
+                        Style::Text,
+                        Press::AddPassphrase,
+                    ));
+                }
+                blocks.push(self.buttons(view, again));
+            }
+            if making.asks_passphrase() && card.passphrase && !making.locked() {
                 let typing = view.facts.may_load_keys();
                 for which in [
                     faraday_pass_field::Which::First,
@@ -629,29 +647,52 @@ impl MakeWallet {
                 }
             }
             if !making.locked() {
+                // The filled button is named for the kind: a single key's makes the wallet, a
+                // multisig's fills its slot.
+                let label = if self.draft.kind.multi() {
+                    s.create_lock_button
+                } else {
+                    s.create_make_the_wallet_button
+                };
                 blocks.push(self.buttons(
                     view,
-                    vec![(
-                        Shown::plain(s.create_lock_button),
-                        Style::Filled,
-                        Press::Lock,
-                    )],
+                    vec![(Shown::plain(label), Style::Filled, Press::Lock)],
                 ));
             }
         } else {
-            let gate = |p: Making| self.gate(view, Press::Making(p));
-            blocks.extend(faraday_present::making::ways(making, s, |p| {
-                FlowPress::Own(Press::Making(p))
-            }));
-            blocks.extend(faraday_present::making::pad(making, s, &gate));
-            blocks.push(self.buttons(
-                view,
-                vec![(
+            blocks.push(faraday_present::making::length(
+                making,
+                s,
+                card.length,
+                |p| FlowPress::Own(Press::Making(p)),
+            ));
+            if card.length {
+                let gate = |p: Making| self.gate(view, Press::Making(p));
+                if card.other_ways {
+                    blocks.extend(faraday_present::making::ways(making, s, |p| {
+                        FlowPress::Own(Press::Making(p))
+                    }));
+                }
+                blocks.extend(faraday_present::making::pad_with(
+                    making,
+                    s,
+                    &gate,
+                    Some((&self.reveal, Shows::SoFar)),
+                ));
+                let mut foot = vec![(
                     Shown::plain(s.keygen_make_the_words),
                     Style::Filled,
                     Press::Making(Making::Finish),
-                )],
-            ));
+                )];
+                if !card.other_ways {
+                    foot.push((
+                        Shown::plain(s.create_other_ways),
+                        Style::Text,
+                        Press::OtherWays,
+                    ));
+                }
+                blocks.push(self.buttons(view, foot));
+            }
         }
         if let Some(why) = card.failed.as_ref() {
             blocks.push(Block::Refused(Shown::made(keys_words(why, s))));

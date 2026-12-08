@@ -197,38 +197,6 @@ fn guide_press(press: faraday_device::Press) -> Press {
     Press::App(AppPress::Device(press))
 }
 
-/// The guide's place of a destination: its page, or none where it has none written (the
-/// contents then).
-fn guide_key(dest: Option<Dest_>) -> &'static str {
-    match dest {
-        Some(Dest_::Home) => "home",
-        Some(Dest_::Check) => "check",
-        Some(Dest_::Wallets) => "wallets",
-        Some(Dest_::Files) => "files",
-        Some(Dest_::Vaults) => "vaults",
-        Some(Dest_::Tools) => "tools",
-        Some(Dest_::Settings) => "settings",
-        None => "",
-    }
-}
-
-/// Where the guide stands for the page on show: the step's own section where the page's flow has
-/// one, else the destination's page; and whether the page leaves the supporting pane's place
-/// free (the backup flow's board and the dice column keep it, so Guide is the sheet there,
-/// `docs/LAYOUT.md` section 6). The ? and the root's follows both read it, so they never
-/// disagree.
-pub(crate) fn guide_spot(app: &DeviceApp, shown: Page) -> (&'static str, bool) {
-    let part = match shown {
-        Page::Device(page) => app.device().guide_part(page),
-        _ => None,
-    };
-    let keeps = match shown {
-        Page::Device(page) => app.device().keeps_pane(page),
-        _ => false,
-    };
-    (part.unwrap_or_else(|| guide_key(under(shown))), !keeps)
-}
-
 /// A destination's name, as the bar and the way back say it; none for no destination.
 fn dest_name(dest: Option<Dest_>, s: &'static faraday_strings::Strings) -> &'static str {
     match dest {
@@ -430,6 +398,22 @@ pub(crate) fn frame_model<'s>(
             bar: !matches!(dest, Dest_::Check | Dest_::Settings),
         }
     };
+    // Guide in the rail and the sidebar, under the divider, opens as the bar's ? does.
+    let spot = crate::guide_key::guide_spot(app, shown, view);
+    let guide_dest = || {
+        let open = faraday_device::frame::guide_open(view, spot.0, spot.1);
+        let msg = Msg::from(AppPress::Device(open.clone()));
+        let press = guide_press(open);
+        Dest {
+            icon: Icon::Help.into(),
+            label: Shown::plain(s.compact_guide),
+            offered: offer::<Press, App>(app, &msg, press, view),
+            current: false,
+            badge: Badge::None,
+            flows: 0,
+            bar: false,
+        }
+    };
     let all = [
         (Dest_::Home, Icon::House, s.compact_home),
         (Dest_::Check, Icon::Verify, s.compact_check),
@@ -450,7 +434,9 @@ pub(crate) fn frame_model<'s>(
                     dests: top.iter().copied().map(dest_of).collect(),
                     many: many(),
                 },
-                under: under.iter().copied().map(dest_of).collect(),
+                under: std::iter::once(guide_dest())
+                    .chain(under.iter().copied().map(dest_of))
+                    .collect(),
                 foot: Vec::new(),
                 // Scan has no press in the device app yet.
                 button: None,
@@ -463,7 +449,12 @@ pub(crate) fn frame_model<'s>(
                 w: SIDEBAR_W,
                 raised: true,
                 suffix: NameSuffix::Offline,
-                tabs: all.iter().copied().map(dest_of).collect(),
+                tabs: all
+                    .iter()
+                    .copied()
+                    .map(dest_of)
+                    .chain(std::iter::once(guide_dest()))
+                    .collect(),
                 many: many(),
                 // Scan has no press in the device app yet: drawn dimmed, taking none.
                 scan: ButtonModel {
@@ -540,15 +531,9 @@ pub(crate) fn frame_model<'s>(
             right: f32::MAX,
             // The small panel's bar has no power button: Lock and Power off are the ⋮'s rows.
             power: (!small).then(|| (Press::App(AppPress::Power), Shown::plain(s.tip_power))),
-            tools: faraday_device::frame::guide_tool(
-                view,
-                show,
-                guide_spot(app, shown).0,
-                guide_spot(app, shown).1,
-                guide_press,
-            )
-            .into_iter()
-            .collect(),
+            tools: faraday_device::frame::guide_tool(view, show, spot.0, spot.1, guide_press)
+                .into_iter()
+                .collect(),
             more: more(app, view, s, small),
             cancel: None,
             choices: None,

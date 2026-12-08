@@ -24,6 +24,12 @@ pub enum Msg {
     ShowWallet(WalletId),
     /// A page stood side by side: the navigation holds every page after it so until Home.
     StoodBeside,
+    /// GPG's sign sheet asked for Set the time (`Top::SetTimeAndBack`): the page shown is kept
+    /// to go back to, and Settings is shown (F63).
+    SetTimeAndBack,
+    /// Set the time is done (`Top::SetTimeDone`): the page kept by `SetTimeAndBack` is shown
+    /// again, while Settings is still shown.
+    SetTimeDone,
 }
 
 impl Msg {

@@ -130,6 +130,9 @@ fn rewritten_attrs(
     (image, keys.db.cert)
 }
 
+/// Invariant: An image's signature is checked over its signed attributes as they are written in the file, so attributes in DER order or reversed and signed as written are both valid.
+/// Regression: The signed attributes are put in DER order before hashing, so a signature made over them as written is called invalid.
+/// Owner: domain
 #[test]
 fn a_signature_over_attributes_written_out_of_der_order_is_valid() {
     // In DER order, as Faraday writes them.
@@ -140,6 +143,9 @@ fn a_signature_over_attributes_written_out_of_der_order_is_valid() {
     assert_eq!(pe::check(&image, &cert).unwrap(), Check::Valid);
 }
 
+/// Invariant: An unchanged image whose signature carries a second SignerInfo beside its own is not read, since firmware judges every signer.
+/// Regression: The first signer that verifies is taken, so a second signer the check never judged passes with it.
+/// Owner: domain
 #[test]
 fn an_image_with_a_second_signer_is_not_read() {
     // Firmware judges every signer: with two, this check does not say.
@@ -156,6 +162,9 @@ fn an_image_with_a_second_signer_is_not_read() {
     assert_eq!(pe::check(&image, &cert).unwrap(), Check::NotRead);
 }
 
+/// Invariant: A changed image carrying a second signer is still changed, as firmware refuses the hash before it reads the signers.
+/// Regression: Two signers make a changed image read as unreadable, so the change is hidden.
+/// Owner: domain
 #[test]
 fn a_changed_image_with_a_second_signer_is_changed() {
     // Firmware refuses the changed hash before it reads the signers, so
@@ -174,6 +183,9 @@ fn a_changed_image_with_a_second_signer_is_changed() {
     assert_eq!(pe::signer(&changed).unwrap(), pe::Signer::Broken);
 }
 
+/// Invariant: A signature whose signed content-type attribute names id-data instead of Authenticode's SPC_INDIRECT_DATA is unreadable.
+/// Regression: The content-type attribute is not compared with the signed content, so a signature over other content is taken.
+/// Owner: domain
 #[test]
 fn a_signature_whose_content_type_attribute_is_another_type_is_unreadable() {
     let (image, cert) = rewritten_attrs(
@@ -209,6 +221,9 @@ fn digest_attr(attrs: &[Vec<u8>]) -> usize {
         .expect("a message digest attribute")
 }
 
+/// Invariant: A signature with two message digest attributes is unreadable, as RFC 5652 11.2 allows one.
+/// Regression: An Authenticode signature with two message digest attributes, or one attribute with two values, was read as valid (main ee5976a9c)
+/// Owner: domain
 #[test]
 fn a_signature_with_two_message_digest_attributes_is_unreadable() {
     let (image, cert) = rewritten_attrs(
@@ -223,6 +238,9 @@ fn a_signature_with_two_message_digest_attributes_is_unreadable() {
     assert_eq!(pe::check(&image, &cert).unwrap(), Check::Unreadable);
 }
 
+/// Invariant: A message digest attribute holding two values, the digest and another after it, is unreadable.
+/// Regression: The first value of a message digest attribute is taken and the second ignored.
+/// Owner: domain
 #[test]
 fn a_message_digest_attribute_with_two_values_is_unreadable() {
     let (image, cert) = rewritten_attrs(

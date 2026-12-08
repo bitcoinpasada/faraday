@@ -74,6 +74,12 @@ pub trait Read {
     }
     /// Whether the session has been seeded with its random answers.
     fn seeded(&self) -> bool;
+    /// Whether the system gives no randomness: the seed was still missing a minute after the
+    /// session began, as of the last tick (F102, `main`'s `randomness_gives_none`). A reader
+    /// that is never seeded by a system says it waits.
+    fn gives_none(&self) -> bool {
+        false
+    }
     /// How many of the system's random answers wait unused (each is 32 bytes): what the seals of
     /// a lock draw from (`main`'s `seal_answers_ready`).
     fn answers(&self) -> usize {

@@ -235,6 +235,10 @@ impl session::Read for State {
         self.random.seeded()
     }
 
+    fn gives_none(&self) -> bool {
+        self.random.none_said()
+    }
+
     fn answers(&self) -> usize {
         self.random.ready()
     }

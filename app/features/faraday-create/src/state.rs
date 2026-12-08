@@ -23,21 +23,45 @@ pub(crate) struct OnCard {
     /// The passphrase pair was pressed: typing goes to it and the keyboard comes up for it, not
     /// before (Show words stands above it, uncovered).
     pub(crate) pass_focus: bool,
+    /// A word count was pressed: the pad and the rest of the making are drawn only after it
+    /// (F282, neither count chosen when the card opens).
+    pub(crate) length: bool,
+    /// Add a passphrase was pressed: the passphrase pair is drawn and takes keys.
+    pub(crate) passphrase: bool,
+    /// Other ways was pressed: the making's ways are drawn above the pad.
+    pub(crate) other_ways: bool,
 }
 
 impl OnCard {
     pub(crate) fn new(slot: u8) -> OnCard {
-        // A key made for a wallet's slot asks a passphrase, and starts on the one way drawn.
-        let mut making = faraday_key_making::State::new(true, faraday_pass_field::Where::MakeSlot);
-        making.choose(faraday_key_making::Way::Device);
+        // A key made for a wallet's slot asks a passphrase, and starts on the dice that name
+        // the words (F282); the other ways are behind Other ways.
         OnCard {
             slot,
-            making,
+            making: faraday_key_making::State::new(true, faraday_pass_field::Where::MakeSlot),
             adding: false,
             failed: None,
             pass_focus: false,
+            length: false,
+            passphrase: false,
+            other_ways: false,
         }
     }
+
+    /// The passphrase pair is open and takes keys: Add a passphrase was pressed over the words
+    /// made, and the key is not yet being added.
+    pub(crate) fn pair_open(&self) -> bool {
+        self.passphrase && !self.adding && self.making.made() && !self.making.locked()
+    }
+}
+
+/// What the card's reveal opens: the words made, or the words so far under the pad.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Shows {
+    /// The words made.
+    Words,
+    /// Words so far, under the pad.
+    SoFar,
 }
 
 /// What waits for the session's answer.
@@ -81,8 +105,9 @@ pub struct MakeWallet {
     pub(crate) at: Step,
     /// A key being made on the Keys card.
     pub(crate) card: Option<OnCard>,
-    /// The words' reveal on the card: on screen only once the device check answered its own ask.
-    pub(crate) reveal: Reveal<()>,
+    /// The words' reveal on the card, the words made or the words so far: on screen only once the
+    /// device check answered its own ask.
+    pub(crate) reveal: Reveal<Shows>,
     /// The xpub typed into the open slot's field.
     pub(crate) xpub: faraday_text_field::State,
     /// Why the last key typed or offered was refused.

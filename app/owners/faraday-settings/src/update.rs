@@ -248,7 +248,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         Press::SetTimeBack => {
             state.show(settings::Page::Settings);
-            Effects::none()
+            Effects::none().out(Out::SetTimeDone)
         }
         Press::Focus(focus) => {
             state.form_mut().set_focus(focus);
@@ -277,7 +277,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             if clock::now(&cx.view.clock).is_some() {
                 state.settings_mut().checked = true;
                 state.show(settings::Page::Settings);
-                changed(settings::Changed::Clock)
+                changed(settings::Changed::Clock).out(Out::SetTimeDone)
             } else {
                 Effects::none()
             }
@@ -332,7 +332,7 @@ fn set(state: &mut State, view: &View<'_>) -> Effects<Msg, Out> {
     s.offset_secs = clock::offset_for(local, tz, &view.clock);
     s.checked = true;
     state.show(settings::Page::Settings);
-    changed(settings::Changed::Clock)
+    changed(settings::Changed::Clock).out(Out::SetTimeDone)
 }
 
 /// A key typed on Set the time.
@@ -352,7 +352,7 @@ fn key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         Typed::Back => {
             state.show(settings::Page::Settings);
-            Effects::none()
+            Effects::none().out(Out::SetTimeDone)
         }
     }
 }
@@ -769,7 +769,9 @@ mod tests {
             Msg::Press(Press::Set),
             &view.ctx(),
         ));
-        assert_eq!(out.outs.len(), 1);
+        // The clock changed, and Set the time is done (the page that asked it is shown again).
+        assert_eq!(out.outs.len(), 2);
+        assert!(out.outs.iter().any(|o| matches!(o, Out::SetTimeDone)));
         assert!(state.settings().checked);
         assert_ne!(state.settings().offset_secs, 0);
         assert_eq!(state.page(), settings::Page::Settings);
