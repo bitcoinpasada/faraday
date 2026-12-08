@@ -1,6 +1,6 @@
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, ProgressLineModel, RowModel, Shown, Style,
 };
@@ -76,6 +76,15 @@ fn back_up_first<'s>(s: &'s Strings) -> Block<'s, Pressed> {
 
 fn line<'s>(text: Text) -> Block<'s, Pressed> {
     Block::Heading(Shown::made(text))
+}
+
+/// The empty state of a list that fills as the backup comes in: "Nothing in yet", no way of its
+/// own (the card's own buttons are the ways in).
+fn nothing_in_yet<'s>(s: &Strings) -> EmptyModel<'s, Pressed> {
+    EmptyModel {
+        line: Shown::plain(s.spend_backup_nothing_in_yet),
+        ways: Vec::new(),
+    }
 }
 
 fn say<'s>(text: &'static str) -> Block<'s, Pressed> {
@@ -405,10 +414,11 @@ impl SpendBackup {
             }
         }
         let rows = self.came_rows(view, s);
-        if !rows.is_empty() {
+        {
             blocks.push(say(s.spend_backup_came_in_heading));
-            blocks.push(Block::Rows(
-                rows.into_iter()
+            blocks.push(Block::List {
+                rows: rows
+                    .into_iter()
                     .map(|t| RowModel {
                         headline: Shown::made(t),
                         supporting: Shown::plain(""),
@@ -419,7 +429,8 @@ impl SpendBackup {
                         chevron: false,
                     })
                     .collect(),
-            ));
+                empty: nothing_in_yet(s),
+            });
         }
         if !a.ready && session.inbox().iter().any(|f| f.kind == FileKind::Share) {
             blocks.push(Block::Buttons(vec![button(
@@ -498,10 +509,10 @@ impl SpendBackup {
             Question::Shape => {}
         }
         let wallets = session.wallets();
-        if !wallets.is_empty() {
+        {
             blocks.push(say(s.spend_backup_spend_from_label));
-            blocks.push(Block::Rows(
-                wallets
+            blocks.push(Block::List {
+                rows: wallets
                     .iter()
                     .map(|w| {
                         let found = slots(w, session.keys());
@@ -524,7 +535,11 @@ impl SpendBackup {
                         }
                     })
                     .collect(),
-            ));
+                empty: EmptyModel {
+                    line: Shown::plain(s.wallets_none_loaded),
+                    ways: Vec::new(),
+                },
+            });
         }
         let _ = starting;
         if !self.came().is_empty() || self.route().is_some() {
@@ -823,10 +838,10 @@ impl SpendBackup {
             .iter()
             .filter(|f| f.kind == FileKind::Psbt)
             .collect();
-        if !files.is_empty() {
+        {
             blocks.push(say(s.spend_backup_in_files));
-            blocks.push(Block::Rows(
-                files
+            blocks.push(Block::List {
+                rows: files
                     .into_iter()
                     .map(|f| RowModel {
                         headline: Shown::made(Text::of(f.name.as_str())),
@@ -838,7 +853,8 @@ impl SpendBackup {
                         chevron: true,
                     })
                     .collect(),
-            ));
+                empty: nothing_in_yet(s),
+            });
         }
         blocks
     }

@@ -1,7 +1,7 @@
 use faraday_kernel::vaults::PutRefusal;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_keys::vault::gpg_facts;
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, Close, FieldModel, HoldModel, HoldTone, Icon, Offered,
@@ -537,11 +537,10 @@ fn sign_blocks<'s>(
     let rows = page.rows(inbox);
     if rows.is_empty() {
         if page.pending.is_empty() {
-            blocks.push(Block::Fact {
-                label: Shown::plain(s.gpg_sign_no_files),
-                value: Shown::plain(""),
-                mono: false,
-            });
+            blocks.push(Block::Empty(EmptyModel {
+                line: Shown::plain(s.gpg_sign_no_files),
+                ways: Vec::new(),
+            }));
         }
         return;
     }

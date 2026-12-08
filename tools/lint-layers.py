@@ -1202,12 +1202,13 @@ K9_RULES = {
     "h": "own-mask: a bullet (`•`, `\\u{2022}`) in a literal, the name `MASK`, or a `RevealModel` built, in a feature crate: a secret is masked by the reveal part's drawing (`faraday_present::reveal::block`, the kit's `Block::Reveal`)",
     "i": "own-confirm-sheet: the wallet confirmation sheet's hold (`wallet_confirm_hold`) named in an app crate outside `faraday-present`: the sheet is `faraday-present`'s `confirm`, which a flow declares (`ShowFlow::confirm_line`) and the fill places",
     "j": "own-vault-keys: an open vault's key records read (`.vault_keys()`) in an app crate outside `faraday-present`: the open vaults' key rows are `faraday-present`'s `vault_keys`, which looks them up and draws them",
+    "l": "own-empty-line: a `Block::Heading` whose string is a \"nothing here\" line (a name with `no`, `none` or `nothing` as a word), in an app crate: what a list says while it has nothing in it is the kit's empty state (`Block::List`, `Block::Empty`, `EmptyModel`: a line and the ways that start the list, DESIGN §4.14, K21), which no screen builds itself",
     "k": "own-paragraph: a `Block::Para` in an app crate outside the guide's own crates: a working screen carries labels, values and actions in one line each (DESIGN §2.1), and what explains is in the guide (`docs/guide/`); a warning is a `Block::Caution` and a fact a `Block::Fact`",
 }  # fmt: skip
 # Shapes of g and h no crate is allowed, whatever its ceiling: a feature that makes its own answer
 # opens its reveal without the device check, and the kit's mask by name is a hand-built mask.
 K9_ZERO = {"g0": "g", "h0": "h"}
-K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component", "k": "missing component"}
+K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component", "k": "missing component", "l": "missing component"}
 # What stays outside the rules, each said once. a: fn parameters (a copy passed in, not a held
 # field); the variants of the top-level `msg.rs`'s enums and the fields of the kernel's `shared/`
 # (a message's or a job's copy, moved on from the pass field by `take`); the pass field's own crate and `faraday-present`, which
@@ -1598,12 +1599,36 @@ def _k9_k(c, sfs):
     return out
 
 
+K9_NONE_WORD = re.compile(r"(^|_)(no|none|nothing)(_|$)")
+
+
+def _k9_l(c, sfs):
+    """Rule l: a `Block::Heading` whose string is named for nothing being there."""
+    out = []
+    for sf in sfs:
+        toks = sf.rest
+        for i, t in enumerate(toks):
+            if not _seq(toks, i, ("Block", "::", "Heading", "(")):
+                continue
+            depth = 1
+            for j in range(i + 4, min(i + 24, len(toks))):
+                x = toks[j].text
+                depth += (x == "(") - (x == ")")
+                if depth == 0:
+                    break
+                if toks[j - 1].text == "." and toks[j].kind == "id" and K9_NONE_WORD.search(x):
+                    out.append(("l", f"{sf.where}:{t.line}"))
+                    break
+    return out
+
+
 def _k9_hits(c, sfs):
     """(rule letter, where) for each K9 hit in one crate's library code."""
     out = _k9_de(c, sfs)
     if c.layer == "app":
         out += _k9_f(c, sfs)
         out += _k9_k(c, sfs)
+        out += _k9_l(c, sfs)
         if c.role in K9_REVEAL_ROLES:
             out += _k9_gh(c, sfs)
         if c.name not in (PASS_FIELD_CRATE, K9_PRESENT_CRATE):
