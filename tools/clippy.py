@@ -33,7 +33,7 @@ from pathlib import Path
 # no rule names are the keys set.
 SETS = [
     # V12 (a flow's model filled once) and V32 (a step's pick built by the fill alone, from the declaration).
-    ("flow", re.compile(r"^(faraday_templates::flow::(FlowModel::|Pick::new$)|faraday_organisms::session_pane::(PickRow|PickGroup)::new$)")),
+    ("flow", re.compile(r"^(faraday_templates::flow::(FlowModel::|Pick::new$)|faraday_organisms::session_pane::(PickRow::new|PickGroup::(new|empty))$)")),
     ("busy", re.compile(r"^(faraday_molecules::status::BusyModel::new|faraday_present::help::(busy|foot))$")),
     ("mint", re.compile(r"::Compute::")),
     ("owner", re.compile(r"^(faraday_kernel::Job::(heavy|seal)|faraday_keys::Keys::(job_view|compare_view|compare_view_taken|search_view|passphrase_job|aezeed_job|aezeed_seed_job|sign_job|sign_message|kef_entropy)|faraday_keys::job::StretchJob::(open|open_within|make)|faraday_keys::vault::OpenVaults::seal_job|faraday_keys::kef::(SealJob::new|OpenJob::new|seed_plaintext)|faraday_kernel::vaults::(Nonces|Amounts)::(read_vault|note|keep_open|set_on)|faraday_kernel::session::Consent::held)$")),

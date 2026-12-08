@@ -1180,13 +1180,30 @@ impl<'s, A> PickRow<'s, A> {
 pub struct PickGroup<'s, A> {
     head: Shown<'s>,
     rows: Vec<PickRow<'s, A>>,
+    /// The line in the rows' place when there are none.
+    none: Option<Shown<'s>>,
 }
 
 impl<'s, A> PickGroup<'s, A> {
     /// The rows under their heading.
     #[must_use]
     pub fn new(head: Shown<'s>, rows: Vec<PickRow<'s, A>>) -> Self {
-        PickGroup { head, rows }
+        PickGroup {
+            head,
+            rows,
+            none: None,
+        }
+    }
+
+    /// A group with nothing in it: its heading over the line that says so ("No cosigner's copy
+    /// in Files"), drawn as the session pane says it holds nothing.
+    #[must_use]
+    pub fn empty(head: Shown<'s>, none: Shown<'s>) -> Self {
+        PickGroup {
+            head,
+            rows: Vec::new(),
+            none: Some(none),
+        }
     }
 }
 
@@ -1215,6 +1232,13 @@ pub fn draw_pick<A: Pressed>(
             ui.text_mid_as((x, cy, h), LABEL_L, Role::OnSurfaceVariant, &text);
         });
         cy += h;
+        if let (true, Some(none)) = (g.rows.is_empty(), &g.none) {
+            let laid = ui.wrapped_as(BODY_L, none.as_str(), w - LIST_PAD);
+            ui.showing(none, |ui| {
+                ui.draw_wrapped((x + LIST_PAD, cy), Role::OnSurfaceVariant.paint(), &laid);
+            });
+            cy += laid.h + GAP_SMALL;
+        }
         for r in &g.rows {
             cy += ui.offered(&r.offered, |ui, press, dimmed| {
                 pick_row(ui, (x, cy, w), r, (press, dimmed))

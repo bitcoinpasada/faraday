@@ -6,10 +6,9 @@ use faraday_app_test::TestView;
 use faraday_kernel::shared::{AnyChange, Changed};
 use faraday_kernel::vaults::{self, NonceEntry, Nonces};
 use faraday_kernel::{Line, Notice, StepFlow, Worded};
-use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
-use faraday_present::{FlowPress, ShowFlow};
+use faraday_present::ShowFlow;
 use faraday_testkit::{kits, spend};
 
 use crate::{Own, Press, Spend, Step};
@@ -25,43 +24,39 @@ fn offered(tv: &TestView) -> Spend {
         },
         &tv.ctx(),
     );
-    s.open.as_mut().expect("opened").work.open = Some(Step::Finish);
+    let w = &mut s.open.as_mut().expect("opened").work;
+    // Finish is reached with Review gone through.
+    for step in w.steps.clone() {
+        w.done[step.index()] = true;
+    }
+    w.mark_reviewed();
+    w.open = Some(Step::Finish);
     s
 }
 
-/// The texts of Finish's card, and whether it offers the finished transaction.
+/// The texts of Finish's card, and whether its gate lets the finished transaction out.
 fn finish(s: &Spend, tv: &TestView) -> (Vec<String>, bool) {
     tv.showing(|view, show| {
-        let (mut texts, mut offers) = (Vec::new(), false);
+        let mut texts = Vec::new();
         for block in ShowFlow::card(s, view, show).0 {
             match block {
                 Block::Lost(m) | Block::Caution(m) | Block::Good(m) => {
                     texts.push(m.text.as_str().to_string());
                 }
                 Block::Para(p) => texts.extend(p.runs.iter().map(|(t, _)| t.as_str().to_string())),
-                Block::Buttons(list) => {
-                    offers |= list.iter().any(|b| {
-                        matches!(b.offered, Offered::Yes(FlowPress::Own(Press::TxToOutbox)))
-                    });
-                }
                 _ => {}
             }
         }
+        // Whether the gate lets the finished transaction out (Make again, Write, Decode it).
+        let offers = StepFlow::refuses(s, &Own::from(Press::TxToOutbox), view).is_none();
         (texts, offers)
     })
 }
 
-/// What pressing Finish's drawn **Finished transaction** says when the button is refused.
+/// What the gate says of the finished transaction's press (Make again, and so Write and Decode
+/// it), which a held spend does not draw: it has no finished transaction.
 fn finish_refused(s: &Spend, tv: &TestView) -> Option<String> {
     tv.showing(|view, show| {
-        let drawn = ShowFlow::card(s, view, show).0.into_iter().any(|block| {
-            matches!(block, Block::Buttons(list) if list.iter().any(|b| {
-                matches!(b.offered, Offered::Refused(FlowPress::Own(Press::TxToOutbox), _))
-            }))
-        });
-        if !drawn {
-            return None;
-        }
         StepFlow::refuses(s, &Own::from(Press::TxToOutbox), view).map(|why| match why.words(show) {
             Line::Fixed(t) => t.to_string(),
             Line::Filled(t) => t.as_str().to_string(),
@@ -109,7 +104,7 @@ fn reused(s: &Spend) -> Vec<NonceEntry> {
         .collect()
 }
 
-/// Invariant: A signature whose key used its nonce before over another message, in an open vault's history, holds the spend: Finish says the key's nonce was used before and offers no finished transaction, its refused button saying "Not finished: a nonce was used before" as the Nonce check page does; the hold stays when the vault closes or the history is turned off, and when the session's keys change, until the spend is closed.
+/// Invariant: A signature whose key used its nonce before over another message, in an open vault's history, holds the spend: Finish says the key's nonce was used before and offers no finished transaction, its press refused as "Not finished: a nonce was used before" as the Nonce check page says it; the hold stays when the vault closes or the history is turned off, and when the session's keys change, until the spend is closed.
 /// Regression: A spend held for nonce reuse was released by closing the vault, turning history off or opening another vault (main 432aaae12).
 /// Owner: app
 #[test]
