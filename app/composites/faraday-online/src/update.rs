@@ -85,10 +85,19 @@ impl Feature for Online {
                 cover(state.parts().2, Some(FrameSheet::Menu));
                 hide_under(Some(FrameSheet::Menu))
             }
-            // Any other press puts the menu away first, then does what it says (06 §4.5).
+            // Any other press puts the menu away first, then does what it says (06 §4.5). One
+            // chosen from the strip's More (an aid of the sheet on show) closes More after it.
             Msg::Press(press) => {
                 take_out(state.parts().2, FrameSheet::Menu);
-                Self::update(state, Msg::of_press(press), cx)
+                let more = faraday_strip::Menu::More;
+                let chosen =
+                    state.strip().menu() == Some(more) && !matches!(press, Press::Strip(_));
+                let fx = Self::update(state, Msg::of_press(press), cx);
+                if chosen {
+                    fx.then(Msg::Strip(faraday_strip::Press::Menu(more).into()))
+                } else {
+                    fx
+                }
             }
         }
     }

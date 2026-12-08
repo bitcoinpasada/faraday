@@ -342,7 +342,7 @@ unsigned spend where the testkit makes one (`testkit::unsigned`,
 ## 6. Use a sample
 
 In Practice, with `samples` set, each step below hands **Use a sample** to
-the page's "Demo only" card while its field is empty, and the scanner
+the host strip while its field is empty, and the scanner
 its sample (owner, 2026-10-24; §6.3). A
 press puts the sample into the step through the function the step's
 own input already calls, as if typed or scanned, and the flow goes on
@@ -385,20 +385,21 @@ and what a press puts in, stands.
   chip, at least the touch floor's height on compact and the field's
   height on wide. The field's caret and placeholder are not drawn while
   the chip shows.
-- **Shown** while the field is empty and the person has not pressed in
-  it or typed this visit. A press elsewhere in the field focuses it and
-  hides the chip for that visit, so a person can type and watch the
-  field behave; emptying the field again does not bring it back until
-  the step is left and opened again. A chip press fills the field and
-  hides the chip.
+- **Shown** while the field is empty and the person has not typed in it
+  this visit. A press in the field focuses it and leaves the chip; any
+  key hides it for that visit, so a person can type and watch the field
+  behave; emptying the field again does not bring it back until the step
+  is left and opened again (the field's Clear). A chip press fills the
+  field and hides the chip.
 - **A secret filled by a sample** (a seed's words, a share) is drawn
   unmasked in Practice: samples are public. Typing into the field masks it
   again as the field does today.
-- **Wide**: the chip in the field. **Compact** and the small panel: the
-  same chip; where the field is narrower than the chip, its label is
-  "Sample" (`scan_sample`).
-- The state ("chip shown", "filled by a sample") lives on the step's
-  state beside its field, not in the drawing memo; drawing reads it.
+- Where the strip is narrow, its label is "Sample" (`samples_aid_short`;
+  `docs/DESKTOP-HOST.md` §3).
+- The state lives on the step's state beside its field, not in the
+  drawing memo: for a passphrase field, the pass field's own state (what
+  it holds and its last edit), which `faraday_pass_field::Read::chip`
+  reads and `faraday_present::aids::Aids::pass_chip` hands the strip.
 
 | Step | Where (file, function) | What a press puts in |
 |---|---|---|
@@ -441,8 +442,8 @@ own path, with the handler's `Compute`.
 In Practice every passphrase and password field works as it does outside
 Practice: empty, typed by the person, masked, with the eye and with the
 caution line "Never type a seed that holds real bitcoin here." under it
-where the shell is online. In addition an empty field hands the "Demo
-only" card **Use faraday** (owner, 2026-10-24; §6.3); a
+where the shell is online. In addition an empty field hands the host
+strip **Use faraday** (owner, 2026-10-24; §6.3); a
 passphrase and its repeat hand one, which fills both where they are
 empty. Nothing is drawn inside the field, which keeps its caret and,
 where it is optional, its **No passphrase** pill. It is gone once the
@@ -508,9 +509,10 @@ dice's strength line where the dice made it.
 Everything that exists only for Practice stands in Faraday Demo's host
 strip at the window's foot, under "Practice", in the host's own look
 (F118, `docs/DESKTOP-HOST.md` §3); it shows only the aids of the screen
-or sheet on show. A page hands each item to the frame where it would
-have drawn it (`faraday_ui::demo`); nothing practice-only is drawn in a
-page. Practice is the one condition (owner, 2026-10-24): in Testnet,
+or sheet on show. A page's or sheet's `present` hands each item to the
+frame (`faraday_present::aids`: `Aided::aids` into `Aids`), which stands
+the aids of what is on show in the strip; nothing practice-only is drawn
+in a page. Practice is the one condition (owner, 2026-10-24): in Testnet,
 Signet, Regtest and Mainnet, on Faraday Demo too, the aids are gone, and
 the computer's dice rollers are Practice's alone (`Faraday::roller_offered`).
 

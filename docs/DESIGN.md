@@ -711,8 +711,9 @@ colour values of its own.
 
 Replaced by Faraday Demo's host strip (§4.19, F118): what a page or
 a sheet offers only in Practice stands outside the app, under "Practice" in the
-strip, never in a card beside the page (owner, 2026-10-25). A page hands
-each item over where it would have drawn it (`faraday_ui::demo`).
+strip, never in a card beside the page (owner, 2026-10-25). A page's or
+sheet's `present` hands each item to the frame (`faraday_present::aids`:
+`Aids`, `Aided`), which stands the aids of what is on show in the strip.
 
 ### 4.19 Faraday Demo's host strip
 
@@ -727,7 +728,7 @@ surface or its components.
 |---|---|---|
 | The strip | `HOST_STRIP_H` (64 dp: its 48 dp controls with 8 dp above and below) along the window's foot, set by the window alone, whatever preview the app is shown at; in the app's inverse surface, so a light app has a dark strip and a dark app a light one in every theme, mode and contrast level; taller, to the roller's row, only while the page shows the computer's die. | The app is laid out in the window above it, or framed at a preview size centred above it; the strip is never inside the frame. Its row is centred in the window; where even folded it is wider than the window less its margins, it starts at the margin and scrolls sideways under the wheel or a finger, a scroll indicator along its foot. |
 | Its controls | Outlined, `HOST_CONTROL_H` (48 dp) tall, their press their whole box, labels in Material's title medium (16 sp) in the app's inverse on-surface, outlines in the host scheme's outline, Material's state layers hovered and pressed; a control whose menu is open filled in the app's inverse primary; one that takes no press now at the disabled opacities. | Left to right, the always-there controls: the stick pills, **Samples** (Practice), **Size · <size>**; then the screen's practice aids in a section of their own, a tertiary container of the host scheme with its on-tertiary-container text: Practice, the aids, those with no room in **More**, and the lines saying what Practice puts in place of the person's own, cut to one line; the step's main press (codex32's Next, Roll) filled in tertiary. |
-| Its menus | Material's menu, `HOST_MENU_W` (280 dp), rows `HOST_MENU_ROW` (48 dp) with title-medium labels, on the host scheme's surface container with an outline-variant edge, the chosen row checked; opening up from its control. | In on the emphasized decelerate (medium 1), out on the emphasized accelerate (short 3), at once under Reduce motion; a choice acts and closes it; a press beside it closes it and does nothing else. Size, Sticks, Play options (codex32's walk: how far Play runs, how fast), Rolls per click, More. Narrow, the strip gives way: the sticks fold, Size loses its size's name, the aids go into More (the step's main press last), Samples joins More, and narrowest More reads "Practice" (`docs/DESKTOP-HOST.md` §3). |
+| Its menus | Material's menu, `HOST_MENU_W` (280 dp), rows `HOST_MENU_ROW` (48 dp) with title-medium labels, on the host scheme's surface container with an outline-variant edge, the chosen row checked; opening up from its control. | In on the emphasized decelerate (medium 1), out on the emphasized accelerate (short 3), at once under Reduce motion; a choice acts and closes it; a press beside it closes it and does nothing else. Size, Sticks, Play options (codex32's walk: how far Play runs, how fast), Rolls per click, More. Narrow, the strip gives way: the sticks fold, Size loses its size's name, the aids read their short words ("Sample"), the aids go into More (the step's main press last), Samples joins More, and narrowest More reads "Practice" (`docs/DESKTOP-HOST.md` §3). |
 | The dice roller | The die (§4.3) in the host scheme, first among the aids in their section, the strip growing to its height while it shows; then the strip's **Roll** and **Rolls per click · N**. | As in §4.3; Rolls per click opens its menu. |
 
 ### 4.20 Table

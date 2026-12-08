@@ -4,7 +4,6 @@ use faraday_guide_sheet::GuideSheet;
 use faraday_organisms::Ui;
 use faraday_power::Power;
 use faraday_present::{Drawn, Page as Drawable};
-use faraday_strip::Strip;
 use faraday_transfer::Transfer;
 
 use crate::{Body, Over, Press};
@@ -31,7 +30,7 @@ impl Drawn<Press> for Over<'_> {
     fn draw(&self, ui: &mut Ui<'_, Press>) {
         match self {
             Over::Device(sheet) => ui.within(device_press, |ui| sheet.draw(ui)),
-            Over::Strip(model) => ui.within(Press::Strip, |ui| Strip::draw(model, ui)),
+            Over::Strip(model) => model.draw(ui),
             Over::Frame(FrameSheetModel::Power(model)) => ui.within(
                 |p| device_press(faraday_device::Press::Power(p)),
                 |ui| Power::draw(model, ui),
