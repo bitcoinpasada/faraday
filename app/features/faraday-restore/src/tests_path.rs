@@ -81,6 +81,19 @@ fn field(flow: &State, tv: &TestView) -> Option<(String, String, Option<String>)
     })
 }
 
+/// The on-screen keyboard the card's typed field raises.
+fn keyboard(flow: &State, tv: &TestView) -> Option<faraday_organisms::KeyKind> {
+    tv.showing(|view, show| {
+        ShowFlow::card(flow.inner(), view, show)
+            .0
+            .into_iter()
+            .find_map(|b| match b {
+                Block::Field(f) => Some(f.keys.kind()),
+                _ => None,
+            })
+    })
+}
+
 /// `text` typed into the open field over what it holds.
 fn typed(flow: &mut State, tv: &TestView, text: &str) {
     let _ = say(
@@ -121,8 +134,8 @@ fn made(flow: &mut State, tv: &TestView) -> Vec<String> {
 const CUSTOM_PATH: &str = "Custom path";
 const CHANGE: &str = "Change";
 
-/// Invariant: Keys' Custom path row shows the path the seeds' keys are taken at; its Change opens the typed field filled with that path, and a path taken replaces the kind's standard path and the account for the wallet made: from the test phrase at m/0'/7, Make the wallet gives the addresses Bitcoin Core gives; the Account row then reads the path's account step with no stepper to change it.
-/// Regression: The path typed is shown and ignored, so the wallet is made at the kind's standard path and its addresses are not the ones the person had, or the account stepper still moves a path it no longer makes.
+/// Invariant: Keys' Custom path row shows the path the seeds' keys are taken at; its Change opens the typed field filled with that path on the path keyboard, and a path taken replaces the kind's standard path and the account for the wallet made: from the test phrase at m/0'/7, Make the wallet gives the addresses Bitcoin Core gives; the Account row then reads the path's account step (its third) with no stepper to change it, and a path with no third step has no Account row.
+/// Regression: The path typed is shown and ignored, so the wallet is made at the kind's standard path and its addresses are not the ones the person had, or the account stepper still moves a path it no longer makes, or a path with no account step reads as account 0, or the path raises the text keyboard.
 /// Owner: app
 #[test]
 fn a_custom_path_makes_the_wallet_at_it() {
@@ -144,11 +157,14 @@ fn a_custom_path_makes_the_wallet_at_it() {
         Some((CUSTOM_PATH.to_owned(), "m/84'/0'/1'".to_owned(), None)),
         "the field opens on the path the keys are at"
     );
-    typed(&mut flow, &tv, " 0h / 7 ");
+    assert_eq!(
+        keyboard(&flow, &tv),
+        Some(faraday_organisms::KeyKind::Path),
+        "a path is typed on the path keyboard"
+    );
+    typed(&mut flow, &tv, "m/84'/0'/5'");
     let _ = press(&mut flow, &tv, "Use this path", 0);
-    assert!(field(&flow, &tv).is_none(), "the field closes");
-    assert_eq!(fact(&flow, &tv, CUSTOM_PATH).as_deref(), Some("m/0'/7"));
-    assert_eq!(fact(&flow, &tv, "Account").as_deref(), Some("0"));
+    assert_eq!(fact(&flow, &tv, "Account").as_deref(), Some("5"));
     assert_eq!(
         drawn(&flow, &tv)
             .iter()
@@ -157,13 +173,23 @@ fn a_custom_path_makes_the_wallet_at_it() {
         1,
         "the Account row offers no Change while a custom path is set"
     );
+    let _ = press(&mut flow, &tv, CHANGE, 0);
+    typed(&mut flow, &tv, " 0h / 7 ");
+    let _ = press(&mut flow, &tv, "Use this path", 0);
+    assert!(field(&flow, &tv).is_none(), "the field closes");
+    assert_eq!(fact(&flow, &tv, CUSTOM_PATH).as_deref(), Some("m/0'/7"));
+    assert_eq!(
+        fact(&flow, &tv, "Account"),
+        None,
+        "a path with no third step has no account"
+    );
     let _ = say(&mut flow, &tv, Own::Account(Some(Count::More)));
-    assert_eq!(fact(&flow, &tv, "Account").as_deref(), Some("0"));
+    assert_eq!(fact(&flow, &tv, "Account"), None);
     let _ = say(&mut flow, &tv, Own::Took(fp));
     assert_eq!(made(&mut flow, &tv), AT_CUSTOM);
 }
 
-/// Invariant: A custom path that is not one Restore takes (not a path, `m` alone, a step past 2^31-1, more than 255 steps) stands in the row as typed, and Make the wallet is refused with "Type a derivation path" in its place and asks the session for nothing; one at the edge (2^31-1, 255 steps) is taken; Clear on the row goes back to the kind's standard path, the account and its Change.
+/// Invariant: A custom path that is not one Restore takes (not a path, `m` alone, a step past 2^31-1, more than 16 steps, the most a wallet's key origin takes) stands in the row as typed, and Make the wallet is refused with "Type a derivation path" in its place and asks the session for nothing; one at the edge (2^31-1, 16 steps) is taken and Make the wallet asks the session for the wallet at it; Clear on the row goes back to the kind's standard path, the account and its Change.
 /// Regression: A path that is none is taken as `m` or a guessed one, so a wallet is made at a path the person did not type, or Clear leaves the custom path in force.
 /// Owner: app
 #[test]
@@ -180,7 +206,7 @@ fn a_path_that_is_none_is_refused_in_place_of_make() {
         "m".to_owned(),
         "m/84'/x".to_owned(),
         "m/2147483648".to_owned(),
-        many(256),
+        many(17),
     ] {
         let _ = press(&mut flow, &tv, CHANGE, 1);
         typed(&mut flow, &tv, &bad);
@@ -209,16 +235,24 @@ fn a_path_that_is_none_is_refused_in_place_of_make() {
             Some("m/84'/0'/0'")
         );
     }
-    for good in ["m/2147483647'".to_owned(), many(255)] {
+    for good in ["m/2147483647'".to_owned(), many(16)] {
         let _ = press(&mut flow, &tv, CHANGE, 1);
         typed(&mut flow, &tv, &good);
         let _ = press(&mut flow, &tv, "Use this path", 0);
         assert!(matches!(onward(&flow, &tv), Onward::Ready), "{good}");
-        let _ = press(&mut flow, &tv, "Clear", 0);
+        assert_eq!(
+            fact(&flow, &tv, CUSTOM_PATH).as_deref(),
+            Some(good.as_str())
+        );
+        if good == many(16) {
+            assert_eq!(made(&mut flow, &tv).len(), 3, "a wallet is made at {good}");
+        } else {
+            let _ = press(&mut flow, &tv, "Clear", 0);
+        }
     }
 }
 
-/// Invariant: On a multisig's open slot with no description, Its xpub typed fills the slot as a scanned key does, by the button or by Enter: a key at the kind's path and account is taken; one at another path, a bare xpub and a SLIP-132 spelling of another script are refused under the field and fill nothing; with a custom path set the key must be at it; a path set or cleared empties the cosigners' keys taken at the path before; and the wallet made over one seed and two typed keys gives Bitcoin Core's addresses.
+/// Invariant: On a multisig's open slot with no description, Its xpub, typed on the text keyboard, fills the slot as a scanned key does, by the button or by Enter: a key at the kind's path and account is taken; one at another path, a bare xpub and a SLIP-132 spelling of another script are refused under the field and fill nothing; with a custom path set the key must be at it; a path set or cleared empties the cosigners' keys taken at the path before; and the wallet made over one seed and two typed keys gives Bitcoin Core's addresses.
 /// Regression: A typed key skips the scanned key's checks, so a key at another path or of another script fills a slot, or a key taken at the old path stays after the path changed.
 /// Owner: app
 #[test]
@@ -241,6 +275,11 @@ fn its_xpub_typed_fills_the_slot_at_the_path() {
     let _ = say(&mut flow, &tv, Own::Took(fp));
     let en = &faraday_strings::EN;
     let _ = press(&mut flow, &tv, en.create_type_xpub, 0);
+    assert_eq!(
+        keyboard(&flow, &tv),
+        Some(faraday_organisms::KeyKind::Text),
+        "an xpub is typed on the text keyboard"
+    );
     // At account 0 the description's keys, at account 1, are at another path.
     typed(&mut flow, &tv, &described_key(1));
     let _ = press(&mut flow, &tv, en.create_use_xpub, 0);

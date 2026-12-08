@@ -301,13 +301,17 @@ impl Restore {
         if !self.kind.has_account() || self.made.is_some() || self.described.is_some() {
             return Vec::new();
         }
-        // A custom path says the account: its third step, and no Change.
+        // A custom path says the account: its third step, and no Change; no row where it has none.
         if self.custom.is_some() {
-            return vec![Block::Fact {
-                label: Shown::plain(s.restore_account),
-                value: Shown::made(Text::formatted(format_args!("{}", self.account_shown()))),
-                mono: true,
-            }];
+            return self
+                .account_shown()
+                .map(|account| Block::Fact {
+                    label: Shown::plain(s.restore_account),
+                    value: Shown::made(Text::formatted(format_args!("{account}"))),
+                    mono: true,
+                })
+                .into_iter()
+                .collect();
         }
         if self.account_open {
             let step = |by: Count, on: bool| {
@@ -391,15 +395,21 @@ impl Restore {
     ) -> Vec<Block<'s, Pressed>> {
         let read = self.field.read(view.clock.now_ms);
         let edit = read.window_edit();
+        // A path is typed on the path keyboard, an xpub on the text one.
+        let keyboard = if self.typing == Some(Typing::Path) {
+            faraday_organisms::KeyKind::Path
+        } else {
+            faraday_organisms::KeyKind::Text
+        };
         vec![
             Block::Field(faraday_organisms::FieldModel {
-                keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::FieldKey(t))).placed(
-                    |p| {
+                keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::FieldKey(t)))
+                    .of(keyboard)
+                    .placed(|p| {
                         FlowPress::Own(Press::FieldAt(faraday_text_field::Press::placed(
                             p.to, p.double, p.drag,
                         )))
-                    },
-                ),
+                    }),
                 edit: Some(faraday_organisms::FieldEdit {
                     first: read.first(),
                     caret: edit.caret,
@@ -436,12 +446,11 @@ impl Restore {
             return vec![Block::Heading(Shown::plain(s.restore_make_the_wallet))];
         };
         // The line names the account where the kind's path has one, the path alone otherwise.
-        let account = Text::formatted(format_args!("{}", self.account_shown()));
-        let has_account = match &self.custom {
-            Some(c) => c.account().is_some(),
-            None => self.kind.has_account(),
-        };
-        let line = if has_account {
+        let shown = self
+            .account_shown()
+            .filter(|_| self.kind.has_account() || self.custom.is_some());
+        let account = Text::formatted(format_args!("{}", shown.unwrap_or(0)));
+        let line = if shown.is_some() {
             Text::fill(
                 s.restore_made_from_seed,
                 &[self.kind.name(s), account.as_str(), made.path.as_str()],
@@ -713,16 +722,14 @@ impl ShowFlow for Restore {
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
         let num = |n: u64| Text::num(n);
-        // A row's value, with the account where it is not 0 (WALLETS §11, "2 of 3 · account 1").
-        let at = |value: Text, account: u32| {
-            if account == 0 {
-                value
-            } else {
-                Text::fill(
-                    s.restore_with_account,
-                    &[value.as_str(), &num(u64::from(account))],
-                )
-            }
+        // A row's value, with the account where the path has one and it is not 0 (WALLETS §11,
+        // "2 of 3 · account 1").
+        let at = |value: Text, account: Option<u32>| match account {
+            Some(account) if account != 0 => Text::fill(
+                s.restore_with_account,
+                &[value.as_str(), &num(u64::from(account))],
+            ),
+            _ => value,
         };
         ChoiceLine::plain(match a {
             Answer::Kind(kind) => Line::Fixed(kind.name(s)),

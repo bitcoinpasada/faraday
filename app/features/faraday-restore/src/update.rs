@@ -57,8 +57,8 @@ pub enum Answer {
         m: u8,
         /// The number of keys.
         n: u8,
-        /// The account, where it is not 0.
-        account: u32,
+        /// The account, where the path has one; it is shown where it is not 0.
+        account: Option<u32>,
     },
     /// No description: the wallet comes from the seeds alone.
     NoDescription,
@@ -77,8 +77,8 @@ pub enum Answer {
         here: u8,
         /// The slots in all.
         all: u8,
-        /// The account.
-        account: u32,
+        /// The account, where the path has one.
+        account: Option<u32>,
     },
     /// Check was answered: true where the wallet matches, false where there was nothing to
     /// compare.

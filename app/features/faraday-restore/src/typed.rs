@@ -44,12 +44,12 @@ impl Restore {
         }
     }
 
-    /// The account the wallet is at: a custom path's third step (0 where it has none), the
+    /// The account the wallet is at: a custom path's third step (none where it has none), the
     /// account chosen otherwise.
-    pub(crate) fn account_shown(&self) -> u32 {
+    pub(crate) fn account_shown(&self) -> Option<u32> {
         match &self.custom {
-            Some(c) => c.account().unwrap_or(0),
-            None => self.account,
+            Some(c) => c.account(),
+            None => Some(self.account),
         }
     }
 

@@ -492,8 +492,8 @@ fn row_heads(flow: &State, tv: &TestView) -> Vec<String> {
     })
 }
 
-/// Invariant: Scan it on Kind asks the scanner for a wallet; the description it reads fills the kind, the quorum and a slot for each of its keys ("Key k of the wallet") and opens Seeds; pieces that do not yet say the whole wallet wait on Description, which counts the keys in hand, until the last one arrives; a text that is no description, a key with no origin and a wallet of another network are refused with their words, and leave the flow where it was.
-/// Regression: A scanned description is dropped or read as the seeds' kind at its own quorum, a piece is taken for the whole wallet, or a bare xpub fills a slot with a guessed origin.
+/// Invariant: Scan it on Kind asks the scanner for a wallet; the description it reads fills the kind, the quorum and a slot for each of its keys ("Key k of the wallet") and opens Seeds; pieces that do not yet say the whole wallet wait on Description, which counts the keys in hand, until the last one arrives; a text that is no description, a key with no origin, one key used twice (BIP-388's keys are distinct) and a wallet of another network are refused with their words, and leave the flow where it was.
+/// Regression: A scanned description is dropped or read as the seeds' kind at its own quorum, a piece is taken for the whole wallet, a bare xpub fills a slot with a guessed origin, or a description using one key twice loads.
 /// Owner: app
 #[test]
 fn a_scanned_description_fills_the_kind_quorum_and_its_slots() {
@@ -557,6 +557,20 @@ fn a_scanned_description_fills_the_kind_quorum_and_its_slots() {
         assert_eq!(flow.inner().at, Step::Kind, "{text}");
         assert!(flow.inner().described.is_none());
     }
+    // One key twice, under another origin: BIP-388's keys are distinct, so the policy refuses it.
+    let first = DESCRIPTION
+        .split([',', ')'])
+        .find(|p| p.starts_with('['))
+        .expect("a key");
+    let again = first.replacen("[bf459b98/48h/0h/1h/2h]", "[00000001/48h/0h/7h/2h]", 1);
+    let twice = DESCRIPTION.replacen("(2,", &format!("(2,{again},"), 1);
+    let mut flow = started(&tv);
+    let seen = scanned(&mut flow, &tv, &twice);
+    let said = noted(&tv, &seen);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains(en.bip_policy_repeated_key), "{said:?}");
+    assert_eq!(flow.inner().at, Step::Kind);
+    assert!(flow.inner().described.is_none());
 }
 
 /// Invariant: A described wallet's slots take only the description's keys: a seed of the description fills its slot, another seed is refused with the slots' words, Not here fills the next empty slot so Make the wallet stands, a slot Not here pressed is empty again, and Make the wallet asks the session for the description's own wallet: with one seed typed and two Not here, its first receive addresses are the ones Bitcoin Core gives for the description.

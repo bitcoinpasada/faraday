@@ -99,8 +99,9 @@ pub(crate) struct Custom {
 /// (`faraday-create`'s `XPUB_MOST`).
 pub(crate) const FIELD_MOST: usize = 400;
 
-/// The most steps a custom path has: the description model's rule.
-const MOST_STEPS: usize = 255;
+/// The most steps a custom path has: the most a wallet policy's key origin takes, so a path
+/// Restore takes is one a wallet can be made at.
+const MOST_STEPS: usize = faraday_bip::keys::MAX_PATH_STEPS;
 
 /// The most characters Keys' field takes for a path: `m` and the most steps, each as long as one
 /// is written (`/2147483647'`), so the rule on steps, not the field, says no.
@@ -108,7 +109,7 @@ pub(crate) const PATH_MOST: usize = 1 + MOST_STEPS * 12;
 
 impl Custom {
     /// A custom path as typed: `m/48'/0'/0'/2'`, `48h/0h/0h/2h` or with spaces (`main`'s
-    /// `normal_path`), 1 to 255 steps each below 2^31; anything else, `m` alone included, is kept
+    /// `normal_path`), 1 to 16 steps (`MOST_STEPS`) each below 2^31; anything else, `m` alone included, is kept
     /// as typed with no path.
     pub(crate) fn read(typed: &str) -> Custom {
         let t: Text = typed.chars().filter(|c| !c.is_whitespace()).collect();
