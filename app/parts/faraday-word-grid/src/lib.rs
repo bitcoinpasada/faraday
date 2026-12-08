@@ -21,6 +21,10 @@ mod entry;
 mod read;
 mod state;
 #[cfg(test)]
+#[global_allocator]
+static LEAK: faraday_leak_scan::Leak = faraday_leak_scan::Leak::new();
+
+#[cfg(test)]
 mod tests;
 mod update;
 mod words;

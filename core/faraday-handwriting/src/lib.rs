@@ -13,6 +13,10 @@
 
 use core::fmt;
 
+#[cfg(test)]
+#[global_allocator]
+static LEAK: faraday_leak_scan::Leak = faraday_leak_scan::Leak::new();
+
 mod clean;
 mod decode;
 mod detector;

@@ -348,3 +348,49 @@ impl crate::Keys {
         })
     }
 }
+
+#[cfg(test)]
+mod leak {
+    use super::{HeldAezeed, KeyId, KeyInfo, aezeed};
+    use faraday_bip::bip39::Language;
+    use faraday_bip::keys::{MasterKey, Network};
+    use faraday_crypto::work::Compute;
+    use faraday_crypto::{Secret, SeedBytes};
+    use faraday_leak_scan::Leak;
+    use faraday_text::Text;
+    use zeroize::Zeroizing;
+
+    /// Invariant: an aezeed held as a seed wipes its entropy when it drops.
+    /// Regression: `HeldAezeed`'s entropy stopped being a wiping buffer, so a node's aezeed entropy stayed in its block.
+    /// Owner: domain
+    #[test]
+    fn a_dropped_held_aezeed_wipes_its_entropy() {
+        let c = Compute::unchecked();
+        let entropy: [u8; aezeed::ENTROPY_SIZE] =
+            core::array::from_fn(|i| (i as u8).wrapping_mul(43).wrapping_add(0x29));
+        let make = || {
+            let bytes = SeedBytes::new(&entropy[..]).expect("a seed's length");
+            let master = MasterKey::from_seed_bytes(&c, &Secret::new(bytes), Network::Mainnet);
+            let info = KeyInfo {
+                id: KeyId(crate::identity::master_id(&c, &master)),
+                fingerprint: master.fingerprint(),
+                label: Text::new(),
+                language: Language::English,
+                word_count: None,
+                seed_len: Some(aezeed::ENTROPY_SIZE),
+                has_passphrase: false,
+                codex32: None,
+                child_of: None,
+                xor: None,
+                slip39: None,
+            };
+            HeldAezeed {
+                entropy: Zeroizing::new(entropy),
+                birthday: (2026, 1, 1),
+                master,
+                info,
+            }
+        };
+        assert!(Leak::wiped(&entropy, make));
+    }
+}
