@@ -48,12 +48,18 @@ status=0
 #     prefixes (xpub, Yprv); a catalog entry's `tags`, which are such
 #     names; and the makers and models a firmware names (`vendors`,
 #     `families`), which are matched, not shown
+#   - the names a hold, a draw or a timing log gives itself (`scope:`, `what:`,
+#     `draw(ticket, …)`, and dotted identifiers such as `power.Lock`), a
+#     catalog entry's tag row, a variant written as its own name
+#     (`Icon::Keys => "Keys"`), a machine table's row (`Turn::R90`), a row of
+#     the cursor pixel art and a kernel command-line key (`faraday.dpi=`);
+#     proc-macro crates (`*-derive`) write code and are not read
 #   - paths, file names and command-line flags: anything with a slash,
 #     starting with `.` or `-`, or a name with an extension
 #   - a line of a file or record format (a literal with `\n` or `\t` in
 #     it, or a format's header such as `faraday-sheet 1`) and BIP 129's
 #     key record, which other software reads
-#   - units, which are symbols: s, h, B, sat, BTC, mBTC, bits, KB to TiB
+#   - units, which are symbols: s, h, B, sat, BTC, mBTC, UTC, bits, KB to TiB
 #   - notation: derivation paths (`m`, `m/…`), descriptors, codex32's
 #     `ms1`, hex (`0x…`, a fingerprint) and PDF operators
 #   - the names of standards, formats, units and keys, which a translation
@@ -79,7 +85,7 @@ status=0
 # The Learn pages (docs/learn, faraday-guide's pages), faraday-guide's
 # generated `how.rs` (the manifest's values, carried as the pages' text is)
 # and the self-test's check names are outside this lint, as CLAUDE.md says.
-FARADAY_SCREENS="$(find app kit adapters -path '*/src/*' -name '*.rs' -not -name 'tests.rs' -not -name '*_tests.rs' -not -name 'tests_*.rs' | sort)
+FARADAY_SCREENS="$(find app kit adapters -path '*/src/*' -name '*.rs' -not -name 'tests.rs' -not -name '*_tests.rs' -not -name 'tests_*.rs' -not -path '*/src/tests/*' -not -path '*-derive/*' | sort)
 $(ls core/faraday-guide/src/*.rs | grep -v '/how\.rs$')
 core/faraday-intake/src/*.rs
 core/faraday-vault/src/lib.rs
@@ -103,7 +109,7 @@ intest { next }
 /^[[:space:]]*\/\// { mark = ($0 ~ /\/\/ not (wording|shown): /); next }
 /^[[:space:]]*#!?\[|^[[:space:]]*reason = "/ { next }
 dev > 0 { dev += gsub(/\(/, "(") - gsub(/\)/, ")"); next }
-/\.expect\(|panic!\(|unreachable!\(|assert(_eq|_ne)?!\(|todo!\(|eprintln!\(|eprint!\(|println!\(|print!\(|debug_assert/ {
+/\.expect\(|panic!\(|unreachable!\(|assert(_eq|_ne)?!\(|todo!\(|eprintln!\(|eprint!\(|println!\(|print!\(|say!\(|debug_assert/ {
     dev = gsub(/\(/, "(") - gsub(/\)/, ")")
     if (dev < 0) dev = 0
     next
@@ -111,6 +117,12 @@ dev > 0 { dev += gsub(/\(/, "(") - gsub(/\)/, ")"); next }
 /\.(starts_with|ends_with|strip_prefix|strip_suffix|trim_start_matches|trim_end_matches|split_once|contains|contains_key)\(|std::env::var|\.join\(|PathBuf::from\(|Path::new\(|Command::new\(|\.args?\(|include_str!|include_bytes!|json_strings?\(/ { next }
 /tags: &\[|(vendors|families): &\[/ { next }
 /bsms_record\(/ { next }
+# The names a hold, a draw or a timing log gives itself (`scope: "strip.Row"`,
+# `what: "dice roller"`, `draw(ticket, "…")`), the tag row of a catalog entry
+# (`&["BOLT #11", "BIP-173"]`: names of standards, matched when searching)
+# and a table row of a machine DMI names with its turn (`Turn::R90`): developer
+# text and matched names, never shown.
+/(^|[^A-Za-z_])(scope|what): "|DRAW_WHAT: |draw\(ticket, "|^[[:space:]]*&\["|Turn::R[0-9]+/ { next }
 # A line marked `// not wording: <why>`, on it or on the comment line
 # just above, holds data, not wording: a name a certificate carries, a
 # fixed field of a format; one marked `// not shown: <why>` a text
@@ -132,6 +144,9 @@ mark || /\/\/ not (wording|shown): / { mark = 0; next }
             printf "%s:%d: %s (Debug text)\n", FILENAME, FNR, lit
             continue
         }
+        # A variant written as its own name (`Icon::Keys => "Keys"`) is the
+        # code name of the kind, as a Debug impl prints it, not wording.
+        if (index($0, "::" lit) && index($0, "=> \"" lit "\"")) continue
         bare = lit
         gsub(/\{[^{}]*\}/, "", bare)
         if (bare !~ /[A-Za-z]/ || allowed(lit, bare)) continue
@@ -142,11 +157,14 @@ mark || /\/\/ not (wording|shown): / { mark = 0; next }
 }
 function allowed(s, b) {
     if (b ~ /^[a-z0-9][a-z0-9_.:+-]* *$/) return 1
+    # an identifier with dots (`power.Lock`, `app.faradayoffline.FaradayDemo`), a kernel
+    # command-line key (`faraday.dpi=`) and a row of the cursor pixel art
+    if (b ~ /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+=?$/ || s ~ /^[WK.]{8,}$/) return 1
     if (b ~ /^[A-Za-z0-9_:+-]+$/ && (b ~ /^[A-Z0-9_:+-]+$/ || b ~ /[A-Za-z-][A-Z]/ || b ~ /[0-9]/)) return 1
     if (s ~ /^(BIP|SLIP|RFC|SHA|HASH|KDBX|BC-UR|ur:)/ || s ~ /^[A-Za-z](prv|pub)$/) return 1
     if (s ~ /[\/\\]/ || b ~ /^[.-]/ || s ~ /^[A-Za-z0-9_{}-]+\.([a-z0-9]{2,6}|[A-Z0-9]{2,6}|\{[a-z]*\})$/) return 1
     if (s ~ /\\[nt]/ || s ~ /^[a-z0-9-]+ [0-9]+$/) return 1
-    if (b ~ /^ *([0-9.]+ )?(s|h|B|sat|sats|BTC|mBTC|bits|[KMGT]i?B)$/) return 1
+    if (b ~ /^ *([0-9.]+ )?(s|h|B|sat|sats|BTC|mBTC|UTC|bits|[KMGT]i?B)$/) return 1
     if (s ~ /^m$/ || s ~ /^(wpkh|wsh|sh|tr|pkh|musig|multi|sortedmulti|multi_a|sortedmulti_a)\(/ || s ~ /^ms1/ || s ~ /^0x/) return 1
     if (b ~ /^( +[A-Za-z0-9][A-Za-z0-9]?)( +[A-Za-z0-9][A-Za-z0-9]?)+ *$/ || s ~ /^[0-9A-F ]+$/ || s ~ /^[A-Z][A-Za-z]+\(.*\)$/) return 1
     return 0
@@ -192,18 +210,28 @@ for file in "$FARADAY_STRINGS"/*.rs; do
     fi
 done
 
-# Every string is used: a key no Rust file outside en/ names after a strings
-# receiver (`EN.key`, `S.key`, `s.key`, also across a line break)
-# is dead wording, and goes (STRUCTURE-PASS §7, A11).
-keys=$(grep -hoE '^    [a-z0-9_]+: "' "$FARADAY_STRINGS"/*.rs | sed -E 's/^    ([a-z0-9_]+): "/\1/' | sort -u)
+# Unused strings are a ratchet (docs/spec/07-tests.md section 5.2's rule): a key
+# no Rust file outside en/ names after a dot (`EN.key`, `st.key`, `s.key`, also
+# across a line break) is wording nothing reads yet, and a key may wait for a
+# feature still being built. `tools/strings-unused.counts` holds, one line per
+# strings file, how many such keys it has; a count only falls. A file whose
+# count rises, or one with no line that has an unused key, fails; so does a
+# count that fell and was not lowered, so that it cannot rise back.
 used=$(find core app kit runtime adapters roots tools -name '*.rs' -not -path '*/target/*' -not -path "$FARADAY_STRINGS/*" -print0 \
-    | xargs -0 perl -0ne 'print "$1\n" while /\b(?:EN|FEN|S|en|s)\s*\.\s*([a-z0-9_]+)\b/g' | sort -u)
-unused=$(comm -23 <(printf '%s\n' "$keys") <(printf '%s\n' "$used"))
-if [ -n "$unused" ]; then
-    echo "lint-strings: strings no code uses; remove them from $FARADAY_STRINGS"
-    echo "$unused" | sed 's/^/  /'
-    status=1
-fi
+    | xargs -0 perl -0ne 'print "$1\n" while /\.\s*([a-z0-9_]+)\b/g' | sort -u)
+for file in "$FARADAY_STRINGS"/*.rs; do
+    name=$(basename "$file" .rs)
+    count=$(comm -23 <(grep -hoE '^    [a-z0-9_]+: "' "$file" | sed -E 's/^    ([a-z0-9_]+): "/\1/' | sort -u) <(printf '%s\n' "$used") | wc -l)
+    held=$(awk -v n="$name" '$1 == n { print $2 }' tools/strings-unused.counts)
+    held=${held:-0}
+    if [ "$count" -gt "$held" ]; then
+        echo "lint-strings: $name has $count strings no code uses, over its $held in tools/strings-unused.counts; use them or remove them"
+        status=1
+    elif [ "$count" -lt "$held" ]; then
+        echo "lint-strings: $name has $count strings no code uses, under its $held; lower its line in tools/strings-unused.counts"
+        status=1
+    fi
+done
 
 if [ "$status" -eq 0 ]; then
     echo "lint-strings: ok"

@@ -40,6 +40,7 @@ impl Panel {
         let ppi = match ppi {
             Some(p) if (50..=1000).contains(&p) => f64::from(p),
             Some(_) => return Err(String::from("--ppi needs this screen's pixels per inch")),
+            // not shown: a line on the console of the desktop shell, no screen shows it
             None => screen_ppi().ok_or("this screen's pixels per inch are unknown: give --ppi")?,
         };
         Ok(Panel {

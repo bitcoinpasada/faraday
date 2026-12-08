@@ -64,13 +64,16 @@ fn loaded_keys_are_ways_only_for_the_seed_that_makes_a_wallet() {
     );
 }
 
-/// Invariant: Convert's From shows Add a key first and has only the aezeed under Other forms: every form is taken through Add a key, as a loaded key, and none is a way of its own, nor is a loaded key.
-/// Regression: Convert's From lists every registry form under Other forms beside Add a key, though Convert takes a form only once it is loaded.
+/// Invariant: Convert's From shows Add a key first and, under Other forms, only what it takes beyond a loaded key: a SLIP-39 set and an aezeed; no other form is a way of its own, nor is a loaded key.
+/// Regression: Convert's From lists every registry form under Other forms beside Add a key, or has no way to a SLIP-39 set.
 /// Owner: app
 #[test]
 fn convert_takes_its_forms_through_add_a_key() {
     assert_eq!(Opening::ConvertFrom.up_front(), &[Way::AddAKey]);
-    assert_eq!(Opening::ConvertFrom.others(2), vec![Way::Aezeed]);
+    assert_eq!(
+        Opening::ConvertFrom.others(2),
+        vec![Way::Form(Form::Slip39), Way::Aezeed]
+    );
 }
 
 /// Invariant: Choosing another form forgets what the words form held and shows the chips of the other forms.

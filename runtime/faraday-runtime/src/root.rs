@@ -100,6 +100,15 @@ pub trait Root: Sized + 'static {
     ) -> Option<Addr<Self>> {
         None
     }
+    /// The vault owner shows a secret as a code on the code sheet (`Top::SecretCode`): the message
+    /// that opens the sheet in the app. Default `None`: nothing opens, and the text is wiped.
+    fn secret_code(
+        &self,
+        _title: faraday_kernel::feature::CodeTitle,
+        _text: faraday_kernel::feature::ScanText,
+    ) -> Option<Addr<Self>> {
+        None
+    }
     /// The vault owner offers a secret it made (`Top::SecretOffered`): the message that gives it
     /// to the app's Secret out sheet. Default `None`: the secret is dropped, and wiped.
     fn secret_offered(&self, _secret: Box<faraday_kernel::SecretOut>) -> Option<Addr<Self>> {

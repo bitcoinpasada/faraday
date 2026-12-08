@@ -9,6 +9,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod entry;
 mod make;
 mod model;
 mod msg;
@@ -31,7 +32,7 @@ pub use faraday_bip::keys::Fingerprint;
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
 pub use set::{SetAct, SetState, facts_of};
-pub use state::{Convert, Failed, State};
+pub use state::{Convert, Entry, Failed, State};
 pub use target::{NotOffered, Slip, Target, What, makes, offered, rows};
 pub use update::{Answer, NoAezeed, Refusal, Said, Step};
 pub use vault_key::{NoVaultKey, VaultKeyRow};

@@ -18,6 +18,35 @@ pub enum Failed {
     NotGiven,
 }
 
+/// The entry card open on From: a source typed here rather than loaded as a key.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Entry {
+    /// An LND aezeed's 24 words and its passphrase.
+    Aezeed,
+    /// A SLIP-39 set, one share at a time.
+    Set,
+}
+
+/// The longest aezeed words typed, in characters: 24 words of at most 8 letters, spaced, with room.
+const WORDS_MAX: usize = 250;
+/// The longest SLIP-39 share typed: 33 words of at most 8 letters, spaced, with room.
+const SHARE_MAX: usize = 400;
+
+/// An empty box for the aezeed's words.
+pub(crate) fn words_box() -> faraday_text_field::State {
+    faraday_text_field::State::new(faraday_text_field::Rules::latin().capped(WORDS_MAX))
+}
+
+/// An empty box for one share.
+pub(crate) fn share_box() -> faraday_text_field::State {
+    faraday_text_field::State::new(faraday_text_field::Rules::latin().capped(SHARE_MAX))
+}
+
+/// An empty box for the aezeed's passphrase.
+pub(crate) fn pass_box() -> faraday_pass_field::State {
+    faraday_pass_field::State::new(faraday_pass_field::Kind::Lightning)
+}
+
 /// The flow's own state: public facts, and the value with what shows and checks it.
 #[derive(AtLock)]
 pub struct Convert {
@@ -111,6 +140,21 @@ pub struct Convert {
     /// The session's answer to the vault key asked to load.
     #[lock(session)]
     pub(crate) loading: Waiting,
+    /// The entry card open on From, if any.
+    #[lock(public)]
+    pub(crate) entry: Option<Entry>,
+    /// The aezeed's words, as typed: kept until the session holds the aezeed read from them.
+    #[lock(typed)]
+    pub(crate) words: faraday_text_field::State,
+    /// The aezeed's passphrase; empty is none.
+    #[lock(typed)]
+    pub(crate) pass: faraday_pass_field::State,
+    /// Typing goes to the passphrase, not the words: the last box pressed.
+    #[lock(public)]
+    pub(crate) pass_focus: bool,
+    /// The share being typed: kept until the session holds it.
+    #[lock(typed)]
+    pub(crate) share: faraday_text_field::State,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -152,6 +196,11 @@ impl Convert {
             tries: 0,
             vault_keys: Vec::new(),
             loading: Waiting::default(),
+            entry: None,
+            words: words_box(),
+            pass: pass_box(),
+            pass_focus: false,
+            share: share_box(),
         }
     }
 
@@ -181,6 +230,11 @@ impl Convert {
     /// What Check my copy has typed, while it is open.
     pub fn typed(&self) -> Option<&str> {
         self.check.as_ref().map(|c| c.text.as_str())
+    }
+
+    /// What the last comparison of a copy with the value found: `Some(true)` where it matched.
+    pub fn found(&self) -> Option<bool> {
+        self.found
     }
 
     /// Whether a value is held, masked or not.
