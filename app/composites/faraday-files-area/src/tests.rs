@@ -596,11 +596,16 @@ fn each_kind_offers_what_main_offered_and_a_press_sends_its_out() {
             Offer::Decode(psbt)
         ]
     );
-    // A words file, a share and a signed message have offers of features not built here: the menu
-    // draws none of them (`Offer::routed`).
-    for id in [words, share, message, other] {
+    // A words file and a share have offers of features not built here: the menu draws none of
+    // them (`Offer::routed`). A signed message offers Check this message, which the Messages page
+    // takes.
+    for id in [words, share, other] {
         assert!(offers_of(&menu_of(&mut state, &view, id)).is_empty());
     }
+    assert_eq!(
+        offers_of(&menu_of(&mut state, &view, message)),
+        vec![Offer::CheckMessage(message)]
+    );
     assert_eq!(
         offers_of(&menu_of(&mut state, &view, a)),
         vec![Offer::CheckSigner(a), Offer::Decode(a)]
