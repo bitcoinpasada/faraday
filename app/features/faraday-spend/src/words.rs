@@ -179,3 +179,10 @@ pub fn shape_line(r: &faraday_psbt::Registration, reading: usize, st: &'static S
         &[&n(r.threshold), &n(r.cosigners.len()), wrapper, order],
     )
 }
+
+/// The name a copy scanned on Collect goes by: where its signatures came from, in Collect's rows
+/// and its refusals ("Scanned").
+#[must_use]
+pub fn scanned_name() -> faraday_port::Text {
+    faraday_port::Text::of(faraday_strings::EN.decode_scanned_source)
+}
