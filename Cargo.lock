@@ -1223,6 +1223,7 @@ dependencies = [
  "faraday-port",
  "faraday-power",
  "faraday-present",
+ "faraday-restore",
  "faraday-runtime",
  "faraday-samples",
  "faraday-session",
@@ -1235,6 +1236,7 @@ dependencies = [
  "faraday-vault-list",
  "faraday-vault-unlock",
  "faraday-vaults",
+ "faraday-wallets-area",
 ]
 
 [[package]]
@@ -2197,6 +2199,7 @@ dependencies = [
  "faraday-templates",
  "faraday-testkit",
  "faraday-text",
+ "faraday-text-field",
  "faraday-vault",
  "faraday-ways-in",
 ]

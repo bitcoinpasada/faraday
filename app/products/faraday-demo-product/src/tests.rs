@@ -822,3 +822,35 @@ fn the_demos_question_mark_opens_the_pane_and_its_close_puts_it_away() {
     touch_where(&mut run, &closes);
     assert!(!drawn(&run, &closes), "the pane is away");
 }
+
+/// Invariant: In Faraday Demo, Restore's Custom path on Keys takes the path typed with the keyboard and Enter: the row's Clear is then drawn, and Clear puts the standard path back.
+/// Regression: Restore's field takes no keys by the route from the root in the Demo, so a custom path can be typed on the device and not in the Demo.
+/// Owner: app
+#[test]
+fn restores_custom_path_is_typed_in_the_demo() {
+    use faraday_port::event::{Input, Key};
+    let restore = |p: faraday_restore::Press| {
+        Press::App(faraday_online::Press::Device(
+            faraday_device::Press::Wallets(faraday_wallets_area::Press::Restore(
+                faraday_present::FlowPress::Own(p),
+            )),
+        ))
+    };
+    let mut run = Run::start();
+    use faraday_present::Pressed as _;
+    run.touch_where(&|p: &Press| p.kind() == "faraday-home.Restore");
+    run.touch_where(&|p: &Press| *p == restore(faraday_restore::Press::Kind(0)));
+    run.touch_where(&|p: &Press| *p == restore(faraday_restore::Press::Seeds));
+    run.touch_where(&|p: &Press| *p == restore(faraday_restore::Press::CustomPath));
+    for c in "/5".chars() {
+        run.input(Input::Key(Key::Char(c)));
+    }
+    run.input(Input::Key(Key::Enter));
+    let clear = restore(faraday_restore::Press::ClearPath);
+    assert!(
+        !run.draws_where(&|p: &Press| *p == restore(faraday_restore::Press::UseTyped)),
+        "Enter takes the path"
+    );
+    run.touch_where(&|p: &Press| *p == clear);
+    assert!(!run.draws_where(&|p: &Press| *p == clear));
+}
