@@ -47,6 +47,7 @@ mod krux_reads;
 mod lightning_out;
 mod lock_truth;
 mod new_vault;
+mod no_randomness;
 mod nonce_page;
 mod public_files;
 mod remove_keys;

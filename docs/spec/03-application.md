@@ -838,6 +838,9 @@ pub mod session {
         /// a published key, on Mainnet with no demo, not kept; `None` for a reader with no keys.
         fn published_pending(&self) -> Option<KeyId>;
         fn seeded(&self) -> bool;
+        /// The system gives no randomness: the seed was still missing a minute after the
+        /// session began, as the last tick found it (F102); never once seeded.
+        fn gives_none(&self) -> bool;
         /// The random answers waiting unused, each 32 bytes: what the seals of a lock draw from.
         /// The pool holds at most `session::ANSWER_POOL` (26); a seal that needs more waits for
         /// no more than that, as the pool refills while the seals draw.

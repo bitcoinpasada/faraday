@@ -19,7 +19,7 @@ const MINUTE: u64 = 60_000;
 
 /// The ⋮ menu's Lock, which opens the Lock sheet: on the small panel the menu has it off Home,
 /// so from Home the Vaults place is opened first.
-fn press_lock(run: &mut Run) {
+pub(super) fn press_lock(run: &mut Run) {
     let vaults = Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
     )));

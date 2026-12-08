@@ -266,8 +266,8 @@ fn wiped_block<'s>(line: Wiped) -> Block<'s, Press> {
 
 /// What a sealing Lock would lose, one line each in the error tone: each loss the session asks
 /// first about, in the words its feature gave it; the seals wait for randomness
-/// (`main`'s `waiting_for_randomness`), or a vault is named with how far past the ceiling its
-/// changes are, or that it cannot be written as it is.
+/// (`main`'s `waiting_for_randomness`) or the system gives none (`no_randomness`), or a vault
+/// is named with how far past the ceiling its changes are, or that it cannot be written as it is.
 fn loss_blocks<'s>(s: &Strings, view: &View<'_>, blocks: &mut Vec<Block<'s, Press>>) {
     let line = |text: Text| {
         Block::Lost(CautionModel {
@@ -286,8 +286,14 @@ fn loss_blocks<'s>(s: &Strings, view: &View<'_>, blocks: &mut Vec<Block<'s, Pres
     {
         blocks.push(line(Text::of(&fill(s.lock_sheet_loses, &[loss.words(s)]))));
     }
+    // Once the system is found to give none, the seals no longer wait: the line says so
+    // (F102, `main`'s `randomness_gives_none` on the Lock sheet).
     if seal_waits(view) {
-        blocks.push(line(Text::of(s.waiting_for_randomness)));
+        blocks.push(line(Text::of(if view.session.gives_none() {
+            s.no_randomness
+        } else {
+            s.waiting_for_randomness
+        })));
     }
     for b in view.vaults.lock_blocks() {
         if let Some(target) = &b.moved {
