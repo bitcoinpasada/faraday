@@ -63,7 +63,8 @@ pub fn lock(
     ))
 }
 
-/// The vault card's Lock: one vault sealed and closed. `None` while a run is under way.
+/// One vault sealed alone and closed, the rest left open: never the vault card's, whose Lock is
+/// the app's Lock and seals every open vault. `None` while a run is under way.
 pub fn lock_one(
     state: &mut State,
     store: &mut OpenVaults,

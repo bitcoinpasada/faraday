@@ -2,6 +2,7 @@ use faraday_kernel::settings::{self, Change, Set};
 use faraday_kernel::shared::{self, Changed};
 use faraday_kernel::{AnyChange, ChangeId, FactsChanged, Owner};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_port::Order;
 use faraday_port::storage::{Read, StickId};
 
 use crate::clock::{self, Key, Typed};
@@ -85,7 +86,7 @@ impl Feature for Settings {
             }
             None => State::new(Default::default(), Look::Waiting, None, in_use),
         };
-        let fx = look(&mut state, cx);
+        let fx = look(&mut state, cx).and(turn(&state, &cx.view));
         (state, fx)
     }
 
@@ -116,12 +117,14 @@ impl Feature for Settings {
                 // A failed read, like a file ignored whole, leaves what the settings are.
                 state.on_stick_known();
                 if file::body(state.settings()) != before {
-                    Effects::none().out(Out::Shared(Changed::Settings(settings::Changed::Choices)))
+                    Effects::none()
+                        .out(Out::Shared(Changed::Settings(settings::Changed::Choices)))
+                        .and(turn(state, &cx.view))
                 } else {
                     Effects::none()
                 }
             }
-            Msg::Given(id, change) => given(state, id, change),
+            Msg::Given(id, change) => given(state, id, change, &cx.view),
             Msg::Found(part) => {
                 state.set_found(Some(part));
                 if faraday_present::compact_window(&cx.view) {
@@ -136,6 +139,9 @@ impl Feature for Settings {
         state.refresh(cx.view.mode.index());
         match notice {
             Notice::Facts(FactsChanged::Sticks) => look(state, cx),
+            // The shell offers Rotation (or sends its display) after the settings were kept: the
+            // kept choice turns the screen then, before the passphrase.
+            Notice::Facts(FactsChanged::Display) => turn(state, &cx.view),
             // The page left by the bar or a menu: Set the time is given up (what was typed goes
             // with it, the form opens afresh), and a pick left on the mode sheet is given up; one
             // the Lock sheet is asking about waits for its answer.
@@ -173,13 +179,14 @@ impl Feature for Settings {
 }
 
 /// One choice given by another feature: applied with the offered-value checks, answered once.
-fn given(state: &mut State, id: ChangeId, change: AnyChange) -> Effects<Msg, Out> {
+fn given(state: &mut State, id: ChangeId, change: AnyChange, view: &View<'_>) -> Effects<Msg, Out> {
     match change {
         AnyChange::Settings(Change::Set(Set(choice))) => {
             let changed = file::choose(state.settings_mut(), choice);
             let fx = Effects::none().done(id, shared::Done::Settings(settings::Done::Set(())));
             if changed {
                 fx.out(Out::Shared(Changed::Settings(settings::Changed::Choices)))
+                    .and(turn(state, view))
             } else {
                 fx
             }
@@ -220,7 +227,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         },
         Press::Choose(choice) => {
             if file::choose(state.settings_mut(), choice) {
-                changed(settings::Changed::Choices)
+                changed(settings::Changed::Choices).and(turn(state, &cx.view))
             } else {
                 Effects::none()
             }
@@ -278,6 +285,19 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::SelfTest => Effects::none().out(Out::SelfTest),
         // The power feature's: the product routes these presses there.
         Press::Lock | Press::PowerAsk | Press::RemoveEvery => Effects::none(),
+    }
+}
+
+/// The order that turns the shell's screen to the kept Rotation, where the shell offers it and the
+/// screen is not turned so already: after a press on a segment, and once the display is offered
+/// with a choice kept (`docs/ORIENTATION.md` §7, §8). The shell answers with its turned display,
+/// which matches, so nothing is sent twice.
+fn turn(state: &State, view: &View<'_>) -> Effects<Msg, Out> {
+    let display = &view.facts.display;
+    if display.rotation_offered.is_some() && display.orientation != state.settings().rotation {
+        Effects::none().order(Order::Turn(state.settings().rotation))
+    } else {
+        Effects::none()
     }
 }
 

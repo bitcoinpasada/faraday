@@ -1162,7 +1162,6 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
             let parts = Parts {
                 own: Some(&mut own_pane),
                 details: m.details.as_ref(),
-                guide: None,
                 on_placed: m.on_placed,
                 scroll: Some(panes.tile_scroll),
                 session: m.session.as_ref(),
@@ -1292,6 +1291,7 @@ mod tests {
                 |_, _| {},
                 None,
                 None,
+                None,
             );
         });
         let presses: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
@@ -1356,6 +1356,7 @@ mod tests {
                 |_, _| {},
                 None,
                 None,
+                None,
             );
         });
         out.hits.iter().map(|h| h.press.0).collect()
@@ -1377,6 +1378,7 @@ mod tests {
                 |ui| draw(m, ui),
                 &[] as &[(Anchor, ())],
                 |_, _| {},
+                None,
                 None,
                 None,
             );
@@ -1513,6 +1515,7 @@ mod tests {
                 |_, _| {},
                 None,
                 None,
+                None,
             );
         });
         out.hits.iter().map(|h| (h.press.0, h.rect.x)).collect()
@@ -1582,6 +1585,7 @@ mod tests {
                     |ui| draw(&m, ui),
                     &[] as &[(Anchor, ())],
                     |_, _| {},
+                    None,
                     None,
                     None,
                 );

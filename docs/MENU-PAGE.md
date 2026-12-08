@@ -416,9 +416,11 @@ template's), what the page puts above the search row, the row full width
   where it scrolls (the ways' row of Wallets start; not shown in a vault
   made from another flow). The phone-size window and the Pi keep their
   list. Built on the template (`MenuPageModel` with these panes, the one search
-  and the pane's rows' presses filled by the frame): a card for each vault file that opens it
-  (the card's own View contents and Lock or Unlock buttons, the sample offer, the vault marks and
-  Save under the pane's rows are not built).
+  and the pane's rows' presses filled by the frame): in the tile a card for each vault file
+  (`Body::Cards`) with its name, Open or Locked, and View contents or Unlock, in one column a
+  row for each, and the vault marks and Save under a
+  key's row of the pane (the card's Lock, the sample offer and Save under a wallet's row are not
+  built).
 - **Settings** (`faraday-settings`, `present.rs`): its sections' cards
   (Mode, Appearance, Lock and power, Time, Display, What is remembered,
   About) as a `Cards` section of at most two columns, the one search's

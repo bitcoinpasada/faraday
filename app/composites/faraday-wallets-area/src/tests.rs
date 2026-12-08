@@ -1039,6 +1039,28 @@ fn a_message_and_a_scan_reach_check_an_address() {
     assert_eq!(check_field(&view, &state), ("scanned".to_owned(), true));
 }
 
+/// Invariant: Restore's Scan it asks for a wallet's scan, and the text scanned reaches Restore, whose description opens its slots.
+/// Regression: The area dropped the scan Restore asked for, so a description scanned on Kind went to no one.
+/// Owner: app
+#[test]
+fn a_scan_restore_asked_for_reaches_restore() {
+    use faraday_kernel::StepFlow;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let scan_it = Msg::Restore(FlowMsg::Own(faraday_restore::Own::Scan));
+    assert!(matches!(
+        settle(&mut state, scan_it, &cx).as_slice(),
+        [crate::Out::Scan(faraday_kernel::ScanFor::Wallet)]
+    ));
+    let description = "wpkh([9a6a2580/84h/0h/0h]xpub6EeqK2JLwngrHJEQ4X4iqrySZV9qU3TgwMgf6NStLZa37AfNiHTtTE9ji1F9YQDLArJMLy8sw3Q2samVj5VQQjaaUHr5z2Hz57NWHJCfh31/<0;1>/*)";
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(description)), &cx);
+    assert_eq!(
+        StepFlow::at(state.restore.inner()),
+        faraday_restore::Step::Seeds
+    );
+}
+
 /// Invariant: A lock empties the field of Check an address the area holds, so a mistyped secret is not drawn or held after it.
 /// Regression: The area's lock did not reach Check an address, so the text typed stayed in its field.
 /// Owner: app

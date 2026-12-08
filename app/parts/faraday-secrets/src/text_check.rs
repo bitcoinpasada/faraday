@@ -102,7 +102,8 @@ fn named(kind: Option<Kind>) -> Option<SecretKind> {
         Kind::Codex32Secret => SecretKind::Codex32Secret,
         Kind::Codex32Share => SecretKind::Codex32Share,
         Kind::Slip39Share => SecretKind::Slip39Share,
-        Kind::BadChecksum => SecretKind::BadChecksum,
+        // Electrum's words are words whose BIP-39 checksum fails, to a text field.
+        Kind::BadChecksum | Kind::ElectrumSeed => SecretKind::BadChecksum,
         Kind::Aezeed => SecretKind::Aezeed,
         Kind::Wif => SecretKind::Wif,
         Kind::Xprv => SecretKind::Xprv,

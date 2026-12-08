@@ -23,12 +23,12 @@ faraday-organisms = { path = "../../../kit/faraday-organisms" }
 faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-keys-area = { path = "../../composites/faraday-keys-area" }
+faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
 
 [dev-dependencies]
 faraday-present = { path = "../../kernel/faraday-present", features = ["test-support"] }
 faraday-checks-area = { path = "../../composites/faraday-checks-area" }
 faraday-tools-area = { path = "../../composites/faraday-tools-area" }
-faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
 faraday-public-files = { path = "../../features/faraday-public-files" }
 faraday-wallets = { path = "../../features/faraday-wallets" }
 faraday-messages = { path = "../../features/faraday-messages" }
@@ -60,6 +60,7 @@ faraday-key-making = { path = "../../parts/faraday-key-making" }
 faraday-codex-shares = { path = "../../features/faraday-codex-shares" }
 faraday-convert = { path = "../../features/faraday-convert" }
 faraday-totp = { path = "../../owners/faraday-totp" }
+faraday-guide-sheet = { path = "../../features/faraday-guide-sheet" }
 faraday-vault-list = { path = "../../owners/faraday-vault-list" }
 faraday-vault-unlock = { path = "../../owners/faraday-vault-unlock" }
 faraday-vault-contents = { path = "../../owners/faraday-vault-contents" }

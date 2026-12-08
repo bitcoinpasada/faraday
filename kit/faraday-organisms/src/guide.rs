@@ -14,6 +14,7 @@
 //! matches.
 
 use faraday_atoms::button::{self, ButtonModel, Look};
+use faraday_atoms::hits::Shape;
 use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, Offered, Plain, Pressed, Shown, Ui, W};
 use faraday_molecules::guide_block;
@@ -366,6 +367,54 @@ pub fn draw_pane<A: Pressed>(
         (x + w - GAP - TOUCH, y + GUIDE_PANE_CLOSE_TOP),
         close,
         tip,
+    );
+}
+
+/// The guide as the strip pinned at the window's foot where the window is too narrow for the
+/// pane (`docs/LAYOUT.md` §6): the page's title, a press anywhere on it opens the whole guide,
+/// and a close button puts it away.
+pub struct GuideStripModel<'s, A> {
+    /// What the strip names: the page on show's title, or the guide's name where the contents
+    /// is.
+    pub title: Shown<'s>,
+    /// The press on the strip, which opens the guide over the page.
+    pub open: A,
+    /// The close button's press.
+    pub close: A,
+    /// The close button's tip.
+    pub close_tip: Shown<'s>,
+}
+
+/// Draws the strip in the box (x, y, w, h): a container over the foot of the page, its title at
+/// the start, the close button at the end. The strip takes the presses of what it covers.
+pub fn draw_strip<A: Pressed>(
+    m: &GuideStripModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w, h): (f32, f32, f32, f32),
+) {
+    let area = ui.rect(x, y, w, h);
+    ui.drop_presses_inside(area);
+    ui.fill(x, y, w, h, 0.0, Role::SurfaceContainer);
+    ui.fill(x, y, w, 1.0, 0.0, Role::OutlineVariant);
+    let body = Shape::new(x, y, w - GAP - TOUCH, h, 0.0);
+    ui.press_to(
+        body,
+        (x, y, w - GAP - TOUCH, h),
+        Role::OnSurface.paint(),
+        m.open.clone(),
+    );
+    ui.text_as(
+        x + GUIDE_PANE_PAD,
+        y + (h - ui.line_as(TITLE_S)) / 2.0,
+        TITLE_S,
+        Role::OnSurface,
+        m.title.as_str(),
+    );
+    nav::close_button(
+        ui,
+        (x + w - GAP - TOUCH, y + (h - TOUCH) / 2.0),
+        m.close.clone(),
+        &m.close_tip,
     );
 }
 

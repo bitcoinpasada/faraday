@@ -34,16 +34,16 @@ anchor whose `Laid::Placed` it wants (`on_placed`), the tile's scroll, and the t
 divider where the tile scrolls, the surface drawn round both by the container). The page gives
 nothing for an open row's details, which come with the session pane the frame fills (the
 session pane organism draws them from the session's state, `docs/SESSION-PANE.md` §2), nor for
-Guide's pane, a `Content` the Guide feature presents and the frame fills while Guide stands as
-a pane. A menu page gives its parts through its `MenuPageModel` (`with_on_placed`, `tile_scroll`,
+Guide's pane, which the screen template draws from the Guide feature's model while Guide
+stands as a pane. A menu page gives its parts through its `MenuPageModel` (`with_on_placed`, `tile_scroll`,
 its own pane), built only through `new` and `with_*`; the template builds `Parts` from it, and
 `Parts` is the templates' own.
 
-**Open:** `Parts` is public and takes the page's own pane (`own`, `OwnPane`), Guide's pane
-(`guide`, `GuidePane`) and the tile's foot (`foot`, `FootPane`) as closures drawn at the place
-given (`kit/faraday-templates/src/panes.rs:83-115`); a menu page declares its own pane as data
-(`MenuPageModel::with_own`, `menu_page::OwnPane`, sections) and the template makes the closure
-it gives; the open row's details come through the page's model
+**Open:** `Parts` is public and takes the page's own pane (`own`, `OwnPane`) and the tile's foot (`foot`,
+`FootPane`) as closures drawn at the place given (`kit/faraday-templates/src/panes.rs`); Guide's pane is the screen
+template's, which sets `Ui::stand_guide` for the container; a menu page declares its own pane as data
+(`MenuPageModel::with_own`, `menu_page::OwnPane`, sections) and the template makes the closure it gives; the open
+row's details come through the page's model
 (`Parts::details`, `MenuPageModel::with_details` and `fill_details`, filled by the frame
 through Home's, Tools', Check's and Wallets' models). The session pane's glide is the container's own: it keys its anchor and times the move.
 
@@ -148,7 +148,7 @@ anchor the page names (spec 04 §7.3), in place of `main`'s memo written while d
 - **Where a flow's pair stands.** The pane is `LIST_PANE` wide, the gap `SPACER`, the card the
   rest up to `COLUMN_MAX`, the pair centred in the room beside the navigation. A narrower room
   narrows the card to `FLOW_CARD_MIN`, then the pane to `CHOICES_PANE_MIN`; narrower still,
-  `narrow` says. With Guide's pane the pair moves left only as far as that pane needs. This is
+  `narrow` says. With Guide's pane the left pane stays and the card ends left of the pane's room where that leaves `FLOW_CARD_MIN`, else the pair moves left only as far as that pane needs (`panes::pair_by`). This is
   the pair's place in Centred and Full height (F341). In Fill the window the pane is `LIST_PANE`
   wide at the left of the set and the card takes the rest of the room, the set (the margins, the
   pane, the gap and the card) at most 1680 dp wide, the room `MENU_TILE_WIDE_MAX` is worked out

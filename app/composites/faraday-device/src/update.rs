@@ -547,6 +547,7 @@ pub(crate) fn home_place() -> faraday_guide_sheet::Place {
             compact: false,
             held: false,
             place_free: true,
+            narrow: false,
         },
     }
 }

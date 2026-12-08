@@ -81,8 +81,6 @@ pub struct Panes {
 
 /// The template's drawing of a page's declared own pane, at `(x, y, w)`; returns its height.
 pub type OwnPane<'a, A> = &'a mut dyn FnMut(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
-/// Guide's pane, drawn at `(x, y, w, h)`.
-pub type GuidePane<'a, A> = &'a mut dyn FnMut(&mut Ui<'_, A>, (f32, f32, f32, f32));
 /// A tile's foot, drawn at the place it is given, `(x, y, w)`; returns its height.
 pub type FootPane<'a, A> = &'a dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 /// Where the page stood: the laid fact's anchor and the message it becomes.
@@ -97,9 +95,6 @@ pub struct Parts<'a, 's, A: Pressed> {
     /// The open row's details, which stand in the tile's place: under the card where they fit,
     /// else beside it.
     pub details: Option<&'a RowDetailsModel<'s, A>>,
-    /// Guide's pane, drawn in the place it is given, `(x, y, w, h)`, where the room holds it
-    /// beside the pair.
-    pub guide: Option<GuidePane<'a, A>>,
     /// Where the page stood, reported as `Laid::Placed`.
     pub on_placed: Option<OnPlaced<A>>,
     /// The scroll of the tile in a pair, which scrolls within the window's height.
@@ -120,7 +115,6 @@ impl<A: Pressed> Parts<'_, '_, A> {
         Parts {
             own: None,
             details: None,
-            guide: None,
             on_placed: None,
             scroll: None,
             session: None,
@@ -221,6 +215,24 @@ pub fn pair(room: f32) -> Option<Place> {
 /// [`pair`] with `guide` when Guide's pane stands at the room's right edge: the pair then
 /// stands left of its room, as far left as the room needs.
 pub fn pair_by(room: f32, guide: bool) -> Option<Place> {
+    let stays = pair_in(room, false)?;
+    if !guide {
+        return Some(stays);
+    }
+    // The left pane stays where it is and the card ends left of Guide's room where that leaves
+    // it `FLOW_CARD_MIN`; else the pair moves left only as far as the pane needs.
+    let avail = room - guide_room() - stays.card_x;
+    if avail < FLOW_CARD_MIN {
+        return pair_in(room, true);
+    }
+    Some(Place {
+        card_w: stays.card_w.min(avail),
+        ..stays
+    })
+}
+
+/// The pair in a `room` wide, stood left of Guide's room as far as it needs where `guide`.
+fn pair_in(room: f32, guide: bool) -> Option<Place> {
     let limit = if guide { room - guide_room() } else { room };
     // A margin at the left, and at the right unless Guide's room has it.
     let avail = limit
@@ -363,9 +375,11 @@ pub fn pane_at_right(room: f32, guide: bool) -> Place {
 
 /// A wide flow's place in a `room`: the card from the navigation's edge plus `MARGIN_WIDE`, the
 /// pane at its right edge, the work width between them (`card_w`) on every step.
-pub fn at_edge(room: f32) -> Place {
+pub fn at_edge(room: f32, guide: bool) -> Place {
+    // Beside Guide's pane the pane stands left of its room.
+    let end = if guide { room - guide_room() } else { room };
     let pane_w = side_panel_w(room);
-    let pane_x = room - MARGIN_WIDE - pane_w;
+    let pane_x = end - MARGIN_WIDE - pane_w;
     Place {
         card_x: MARGIN_WIDE,
         card_w: pane_x - SPACER - MARGIN_WIDE,
@@ -545,15 +559,14 @@ pub fn draw_with<A: Pressed>(
         }
         None => tile_of(ui, (x, y, w)),
     };
-    let guide = parts.guide.is_some() && holds_guide(room);
+    // Guide's pane is the screen template's: it stands where `guide_place` says, and the pair
+    // is placed left of its room.
+    let guide = ui.guide_stands() && holds_guide(room);
     let report = |ui: &mut Ui<'_, A>, parts: &Parts<'_, '_, A>, placement: Placement| {
         if let Some((id, to)) = parts.on_placed {
             ui.laid(id, Laid::Placed(placement), to);
         }
     };
-    if guide && let Some(g) = parts.guide.as_deref_mut() {
-        g(ui, guide_place((x0, room, h)));
-    }
     // The area the page has beside Guide's pane: Home's span within the room the pane leaves.
     let beside = if guide { room - guide_room() } else { room };
     let (hx, hw) = {
@@ -757,6 +770,25 @@ mod tests {
             assert!(p.card_x + p.card_w < room, "{room}");
         }
         assert!(pair(800.0).is_none());
+    }
+
+    /// Invariant: In a room where the card can end left of Guide's room at its least or more, a flow's left pane stays where it stands without Guide's pane and only the card narrows; in a narrower room the pair moves left and still ends before the room.
+    /// Regression: The whole pair sliding left to make room for Guide where only the card needed to narrow.
+    /// Owner: kit
+    #[test]
+    fn the_pane_stays_and_the_card_narrows_beside_guide() {
+        for room in [1680.0, 1920.0, 2300.0] {
+            let still = pair_by(room, false).unwrap();
+            let beside = pair_by(room, true).unwrap();
+            assert_eq!(beside.pane_x, still.pane_x, "{room}");
+            assert!(beside.card_w <= still.card_w, "{room}");
+            assert!(
+                beside.card_x + beside.card_w <= room - guide_room() + 0.01,
+                "{room}"
+            );
+        }
+        let tight = pair_by(1300.0, true).unwrap();
+        assert!(tight.card_x + tight.card_w <= 1300.0 - guide_room() + 0.01);
     }
 
     /// Invariant: Beside Guide's pane the pair ends where the pane's room begins, and a room that cannot hold both has no guide.

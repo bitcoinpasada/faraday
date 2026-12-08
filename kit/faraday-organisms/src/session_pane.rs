@@ -101,6 +101,10 @@ impl<A> SessionRow<'_, A> {
     }
 }
 
+/// What a page's owner marks a row of its mode with (`SessionPaneModel::marking`): the text at
+/// the row's end, and the button under its lines where it has one.
+pub type RowMark<'s, A> = (Shown<'s>, Option<(Shown<'s>, Offered<A>)>);
+
 /// A group of rows under a small label. The band is the pane's last group, drawn across the
 /// foot of the card outside the part that scrolls.
 #[derive(Clone)]
@@ -293,6 +297,34 @@ impl<'s, A> SessionPaneModel<'s, A> {
         mark(&mut self.groups);
         if let Some(page) = self.page.as_mut() {
             mark(page);
+        }
+        self
+    }
+
+    /// The same pane with the marks a page's owner gives its rows, by each row's press
+    /// (`docs/SESSION-PANE.md` §2, Vaults' mode): the text at the row's end (`trailing`), and
+    /// where a button is given it, the button under the row's lines, the row's own press moving
+    /// to its chevron (`open`). A row `mark` gives nothing keeps what it has; the compact box's
+    /// rows are not marked.
+    pub fn marking(mut self, mark: impl Fn(&A) -> Option<RowMark<'s, A>>) -> Self
+    where
+        A: Clone,
+    {
+        let put = |groups: &mut Vec<Group<'s, A>>| {
+            for r in groups.iter_mut().flat_map(|g| g.rows.iter_mut()) {
+                let Some((trailing, button)) = mark(&r.press) else {
+                    continue;
+                };
+                r.trailing = trailing;
+                if let Some(button) = button {
+                    r.button = Some(button);
+                    r.open = Some(r.press.clone());
+                }
+            }
+        };
+        put(&mut self.groups);
+        if let Some(page) = self.page.as_mut() {
+            put(page);
         }
         self
     }
@@ -1418,6 +1450,50 @@ mod tests {
         };
         assert_eq!(hits(Some(9)), vec![7, 9]);
         assert_eq!(hits(None), vec![7]);
+    }
+
+    /// Invariant: A page's owner marks the pane's rows by their presses, beside a page as on the card: a row given a button draws it with its own press and keeps the row's press on the rest of it; a row given only a mark keeps its one press; a row given nothing is left as it was.
+    /// Regression: Vaults' Save drawn under the wrong row, the row's own press lost under the button, or the marks given to the card but not to the rows beside the page.
+    /// Owner: kit
+    #[test]
+    fn marked_rows_take_their_button_and_keep_their_press() {
+        let hits = |mode: Option<crate::session_pane::Mode>| {
+            let mut c = canvas(240);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                let m = pane(vec![group(
+                    "Keys",
+                    vec![row("Savings", 1), row("Spending", 2), row("Cold", 3)],
+                    false,
+                )]);
+                let m = match mode {
+                    Some(mode) => m.in_mode(mode),
+                    None => m,
+                };
+                let m = m.marking(|p| match p.0 {
+                    1 => Some((
+                        Shown::plain("Not saved"),
+                        Some((Shown::plain("Save"), Offered::Yes(P(7)))),
+                    )),
+                    2 => Some((Shown::plain("In a vault"), None)),
+                    _ => None,
+                });
+                let marked: Vec<&str> = m.page_groups()[0]
+                    .rows
+                    .iter()
+                    .map(|r| r.trailing.as_str())
+                    .collect();
+                assert_eq!(marked, vec!["Not saved", "In a vault", ""]);
+                draw(&m, ui, (0.0, 0.0, 700.0));
+            });
+            let mut pressed: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
+            pressed.sort_unstable();
+            pressed
+        };
+        assert_eq!(hits(None), vec![1, 2, 3, 7]);
+        assert_eq!(
+            hits(Some(crate::session_pane::Mode::Vaults)),
+            vec![1, 2, 3, 7]
+        );
     }
 
     /// Invariant: A button the gate refuses is drawn from its `Offered`, and a press on it still sends the button's press so the refusal is answered; a button not offered takes none.

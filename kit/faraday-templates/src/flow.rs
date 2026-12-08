@@ -783,12 +783,15 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
         !m.choices.is_empty() || m.instead.is_some() || m.under.is_some() || m.foot.is_some();
     // A pane stands only where the layout is wide: the pair where the room holds it, else the
     // pane at the card's right; a Wide flow's card stands at the navigation's edge.
+    // Beside Guide's pane the pair stands as the pane container places it: Your choices stays
+    // and the card ends left of Guide's room.
+    let guide = ui.guide_stands() && panes::holds_guide(cw);
     let pair = if full || !wants_pane || !ui.wide_layout() {
         None
     } else if is_wide {
-        Some(panes::at_edge(cw))
+        Some(panes::at_edge(cw, guide))
     } else {
-        Some(panes::pair(cw).unwrap_or_else(|| panes::pane_at_right(cw, false)))
+        Some(panes::pair_by(cw, guide).unwrap_or_else(|| panes::pane_at_right(cw, guide)))
     };
     let (x, w) = match (&pair, m.reach) {
         (Some(p), Reach::Wide(Width::Column)) => (p.card_x, p.card_w.min(COLUMN_MAX)),
