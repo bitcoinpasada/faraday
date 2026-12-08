@@ -1817,7 +1817,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[m("Reveal::BackupStick"), p("Not applicable: the secret is copied into a file's bytes, not compared or computed on here."), p("The file's bytes are a zeroizing buffer, and the pixels drawn for a picture are wiped once it is made.")],
         limits: &[p("A SeedQR file is made for English words only."), p("A key with no words gets no words file, and a key with no passphrase no passphrase file."), p("A codex32 string this session does not hold gets no file.")],
         own_calls: &[p("A secret goes to a stick only for the backup-stick reason, and only the part that reason names. Conservative."), w("no decision")],
-        screens: &["faraday-backup-flow", "faraday-backup", "faraday-backups-list", "faraday-vault-contents", "faraday-vault-seal"],
+        screens: &["faraday-backup-flow", "faraday-backup", "faraday-backups-list", "faraday-vault-contents", "faraday-vault-seal", "faraday-wallets"],
         from_step: &[],
     },
     Block {

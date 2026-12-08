@@ -5204,10 +5204,6 @@ reason = "Converts four fingerprint bytes between Faraday's Fingerprint and bitc
 function = "core/faraday-bip/src/keys.rs::Network::from"
 reason = "Converts Faraday's Network to bitcoin's Network type; a name mapping with no hash, key or signature."
 
-[[not_crypto]]
-function = "core/faraday-bip/src/policy.rs::WalletPolicy::single_key"
-reason = "Says whether a wallet policy is one key in one of the four single-key templates, by its template's text and key count; no hash, key or signature."
-
 # --- end: keys, wallets, randomness, derived keys and tools ---
 
 # --- group: signing, transfer, backups ---
@@ -7772,6 +7768,7 @@ screens = [
   "faraday-backups-list",
   "faraday-vault-contents",
   "faraday-vault-seal",
+  "faraday-wallets",
 ]
 functions = [
   "app/owners/faraday-vault-contents/src/stick.rs::open",
@@ -7866,10 +7863,6 @@ places = [
   "docs/BACKUP-FLOW.md",
   "docs/KEYS.md",
 ]
-
-[[action.screens_not]]
-screen = "faraday-wallets"
-reason = "The wallet card reads a backup plan's record in an open vault only for the holder's name a note gives a key; it writes no stick file"
 
 [[action]]
 id = "outbox"
