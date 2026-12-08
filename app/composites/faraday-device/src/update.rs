@@ -538,6 +538,7 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
         H::SpendBackup if faraday_kernel::wired::SPEND_BACKUP => Route::Up(Out::Open(
             Page::Wallets(faraday_wallets_area::Page::SpendBackup),
         )),
+        // quiet: a stale press of Home's Spend from a backup, which is drawn only while wired.
         H::SpendBackup => Route::Drop,
         H::Guide => Route::To(Msg::GuideHome),
         // The lead's press is Files' Sign offer: Spend opens on the file. An unfinished backup is
@@ -779,6 +780,7 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
     use faraday_kernel::Tool as T;
     // A tool that is not wired has no tile; a stale press of one opens nothing.
     if !tool.wired() {
+        // quiet: a stale press of a tool not wired, which has no tile.
         return Route::Drop;
     }
     let page = match tool {
@@ -881,6 +883,7 @@ fn files_outs(held: bool) -> fn(faraday_files_area::Out) -> Route<Msg, Out> {
 fn files_out_held(out: faraday_files_area::Out) -> Route<Msg, Out> {
     use faraday_files_area::Out as F;
     match out {
+        // quiet: the backup flow on screen takes the stick that arrived, so the visit is not shown.
         F::Show | F::LockFirst => Route::Drop,
         other => files_out(other),
     }

@@ -128,7 +128,7 @@ fn check_a_signed_message_needs_a_message_to_check() {
     assert!(Checks::refuses(&state, &msg, &cx.view).is_none());
 }
 
-/// Invariant: Check a backup opens a menu of the forms whose tool is wired: SeedQR and codex32 first and SLIP-39, Seed XOR and Krux under Other forms, and nothing else; a form closes the menu and opens its tool.
+/// Invariant: Check a backup opens a menu of the forms whose tool is wired: SeedQR and codex32 first and SLIP-39, Seed XOR and Krux under Other forms, and nothing else; with no form first wired, the other forms are the menu's rows with no Other forms above them; a form closes the menu and opens its tool.
 /// Regression: The menu offered Words, an xprv or a hex seed, or a form's press left the menu open.
 /// Owner: app
 #[test]
@@ -142,16 +142,21 @@ fn the_backup_menu_offers_only_the_forms_main_lists() {
     for form in UP_FRONT {
         assert_eq!(shown.contains(&way(form)), form.tool().wired());
     }
-    for form in OTHER {
-        assert!(!shown.contains(&way(form)));
-    }
     for other in [Form::Words, Form::Xprv, Form::HexSeed] {
         assert!(!shown.contains(&Press::Ways(ways::Press::Form(other.code()))));
     }
     assert!(!shown.contains(&Press::Ways(ways::Press::Scan)));
-    assert!(shown.contains(&OTHER_FORMS));
-    assert!(send(&mut state, &cx, OTHER_FORMS).is_empty());
-    let shown = menu_drawn(&state, &cx);
+    let shown = if UP_FRONT.iter().any(|form| form.tool().wired()) {
+        for form in OTHER {
+            assert!(!shown.contains(&way(form)));
+        }
+        assert!(shown.contains(&OTHER_FORMS));
+        assert!(send(&mut state, &cx, OTHER_FORMS).is_empty());
+        menu_drawn(&state, &cx)
+    } else {
+        assert!(!shown.contains(&OTHER_FORMS));
+        shown
+    };
     for form in OTHER {
         assert_eq!(shown.contains(&way(form)), form.tool().wired());
     }
