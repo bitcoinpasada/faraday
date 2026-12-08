@@ -2,7 +2,7 @@
 //! chosen (a held file, a scan, or Type it's field), then Result, the transaction taken apart.
 //! A tool left before its end keeps its result as a flow in progress; the typed text goes.
 
-use faraday_kernel::session::TakeFile;
+use faraday_kernel::session::{FileKind, ReadFile, TakeFile};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, JobKind, Message,
@@ -16,7 +16,7 @@ use faraday_text_field::{Last, Msg as FieldMsg};
 use crate::state::Shown;
 use crate::tx::{self, AmountsFrom, Read, Source};
 use crate::typed::{TYPED_MAX, Typed, Why};
-use crate::update::{Said, taken};
+use crate::update::{Said, file_name, taken};
 use crate::{Out, Refusal};
 
 /// The card the flow is on.
@@ -63,6 +63,11 @@ pub enum DecodeOwn {
     Scan,
     /// Open Files, where a transaction is brought in.
     Files,
+    /// A PSBT of Files read, for a finished transaction's amounts going in.
+    #[withheld]
+    Read(FileId, Result<Bytes, KeysRefusal>),
+    /// Load a wallet: Restore opens, and Decode is where Back and the loaded wallet return.
+    LoadWallet,
 }
 
 /// Decode's flow: the step, Type it's field and the transaction on show. A lock drops both.
@@ -153,6 +158,7 @@ impl DecodeFlow {
     /// Costs what `tx::decode` costs. A PSBT is taken apart as it states its amounts; a finished
     /// transaction has no amounts going in here (the Inbox's PSBTs are `tx::amounts_in`'s).
     fn take_apart(&mut self, cx: &Ctx<'_>, read: Read, source: Source) -> Fx {
+        let finished = matches!(read, Read::Transaction(_));
         let (tx, prevouts, from) = match read {
             Read::Psbt(p) => {
                 let prevouts = tx::prevouts_of(&p);
@@ -178,9 +184,78 @@ impl DecodeFlow {
             Ok(mut decoded) => {
                 decoded.amounts_from = from;
                 self.show(Shown::new(decoded));
-                Fx::none()
+                if finished {
+                    self.ask_psbts(cx)
+                } else {
+                    Fx::none()
+                }
             }
             Err(refused) => Fx::none().note(Said::Refused(refused)),
+        }
+    }
+}
+
+impl DecodeFlow {
+    /// A finished transaction is on show: every PSBT of Files that holds no secret is read, for
+    /// the amounts its inputs spend (`docs/COMPARE.md` §2.2). The transaction shows at once, its
+    /// amounts as not known until the reads are in.
+    fn ask_psbts(&mut self, cx: &Ctx<'_>) -> Fx {
+        let s = cx.view.session;
+        let ids: Vec<FileId> = s
+            .inbox()
+            .iter()
+            .chain(s.outbox())
+            .filter(|f| !f.secret && f.kind == FileKind::Psbt)
+            .map(|f| f.id)
+            .collect();
+        let Some(on) = self.shown.as_mut() else {
+            return Fx::none();
+        };
+        on.waiting = ids.clone();
+        on.psbts.clear();
+        let mut fx = Fx::none();
+        for id in ids {
+            fx = fx.change(ReadFile(id), id, |id, done| {
+                FlowMsg::Own(DecodeOwn::Read(id, done))
+            });
+        }
+        fx
+    }
+
+    /// Costs a PSBT parse, and once the last read is in what `tx::decode` costs. A PSBT of Files
+    /// arrived for the transaction on show; with every one in, the amounts are taken from those
+    /// of this unsigned transaction. A read after a lock or a newer transaction finds nothing
+    /// waiting for it.
+    fn read_psbt(&mut self, cx: &Ctx<'_>, id: FileId, bytes: Option<&[u8]>) {
+        let Some(on) = self.shown.as_mut() else {
+            return;
+        };
+        let Some(at) = on.waiting.iter().position(|w| *w == id) else {
+            return;
+        };
+        on.waiting.remove(at);
+        if let (Some(bytes), Some(name)) = (bytes, file_name(cx, id))
+            && let Some(psbt) = faraday_psbt::Psbt::read(cx.compute, bytes)
+        {
+            on.psbts.push((Source::File(name), psbt));
+        }
+        if !on.waiting.is_empty() || on.psbts.is_empty() {
+            return;
+        }
+        let have: Vec<(Source, &faraday_psbt::Psbt)> =
+            on.psbts.iter().map(|(n, p)| (n.clone(), p)).collect();
+        let (prevouts, from) = tx::amounts_in(&on.decoded.tx, &have);
+        // An amount over the most money refuses the whole: the transaction stays as it was.
+        if let Ok(mut decoded) = tx::decode(
+            cx.compute,
+            &on.decoded.tx,
+            &prevouts,
+            cx.view.session.wallets(),
+            cx.view.mode.network,
+            on.decoded.source.clone(),
+        ) {
+            decoded.amounts_from = from;
+            on.decoded = decoded;
         }
     }
 }
@@ -350,6 +425,15 @@ impl StepFlow for DecodeFlow {
             DecodeOwn::Taken(_, Err(_)) => Fx::none().note(Said::NoSuchFile),
             DecodeOwn::Scan => Fx::none().out(Out::Scan(ScanFor::Psbt)),
             DecodeOwn::Files => Fx::none().out(Out::Files),
+            DecodeOwn::LoadWallet => Fx::none().out(Out::LoadWallet),
+            DecodeOwn::Read(id, Ok(bytes)) => {
+                self.read_psbt(cx, id, Some(bytes.expose()));
+                Fx::none()
+            }
+            DecodeOwn::Read(id, Err(_)) => {
+                self.read_psbt(cx, id, None);
+                Fx::none()
+            }
         }
     }
 
