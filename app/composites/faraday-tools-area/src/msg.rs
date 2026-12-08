@@ -61,6 +61,8 @@ pub enum Out {
     ShowWallets,
     /// Lightning's reveal of the node's private key waits on this gate.
     Reveal(Gate),
+    /// Lightning's node key out as a file: the secrets sheet asks first.
+    Secret(Box<faraday_kernel::SecretOut>),
 }
 
 /// What a press on a child's page sends.

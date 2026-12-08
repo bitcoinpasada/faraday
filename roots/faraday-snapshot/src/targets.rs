@@ -73,8 +73,9 @@ pub fn excepted(message: &str, small: bool) -> bool {
 pub fn shorts(look: &Look, floor: i32, small: bool) -> Vec<Short> {
     let mut found = Vec::new();
     for hit in &look.hits {
-        // The screen beside a sheet is its way out, not a control with a floor.
-        if hit.beside {
+        // The screen beside a sheet is its way out, not a control with a floor; a control cut
+        // short by its clip or a surface over it cannot be larger.
+        if hit.beside || hit.cut {
             continue;
         }
         let t = hit.target;
@@ -177,6 +178,7 @@ mod tests {
                 target,
                 message: String::from(message),
                 beside: false,
+                cut: false,
             }],
             ..Look::default()
         }
@@ -264,6 +266,24 @@ mod tests {
         );
         assert!(shorts(&key, floor, true).is_empty());
         assert_eq!(shorts(&key, floor, false).len(), 1);
+    }
+
+    /// Invariant: A control cut short by its clip or a surface over it is not counted, one the page left small is.
+    /// Regression: Rows at a pane's foot cut to a sliver fill the ratchet with targets that cannot be larger, hiding the controls that can.
+    /// Owner: root
+    #[test]
+    fn a_control_cut_short_is_not_counted_and_the_same_control_uncut_is() {
+        let floor = floor_px(480, 640, 286);
+        let small = Box4 {
+            x: 0,
+            y: 0,
+            w: 200,
+            h: 3,
+        };
+        let mut look = look_with(small, small, "x.Row");
+        assert_eq!(shorts(&look, floor, false).len(), 1);
+        look.hits[0].cut = true;
+        assert!(shorts(&look, floor, false).is_empty());
     }
 
     /// Invariant: The ratchet passes the counts the file holds, passes a fall, and fails a count above the file's or one the file lacks.

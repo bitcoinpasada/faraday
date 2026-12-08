@@ -50,6 +50,7 @@ struct TestVaults {
     sources: Vec<faraday_kernel::FileId>,
     last: vaults::LastSeal,
     key_files: Vec<faraday_port::Text>,
+    nonces: vaults::Nonces,
 }
 
 impl vaults::Read for TestVaults {
@@ -95,6 +96,10 @@ impl vaults::Read for TestVaults {
 
     fn key_files_used(&self) -> &[faraday_port::Text] {
         &self.key_files
+    }
+
+    fn nonces(&self) -> vaults::Nonces {
+        self.nonces.clone()
     }
 }
 
@@ -201,6 +206,8 @@ pub struct TestView {
     slip39: Vec<&'static str>,
     /// The codex32 strings of each set `with_codex32_key` loads a key from, after the passphrased.
     codex32: Vec<Vec<&'static str>>,
+    /// The words and extension of each Electrum key `with_electrum_key` loads, after the codex32.
+    electrum: Vec<(&'static str, &'static str)>,
     seeded: bool,
     answers: usize,
     wallets: Vec<TestWallet>,
@@ -231,6 +238,8 @@ pub struct TestView {
     vault_last: vaults::LastSeal,
     /// The files chosen as a key file since power-on, by name.
     vault_key_files: Vec<faraday_port::Text>,
+    /// The nonce history the vaults lend (`vaults::Read::nonces`).
+    vault_nonces: vaults::Nonces,
     /// What an open vault holds of the session: the vault's name, the loaded wallets (by place)
     /// and the keys (by place) it holds a record of.
     vault_holds: Vec<(String, Vec<u32>, Vec<usize>)>,
@@ -317,6 +326,7 @@ impl TestView {
             aezeed: None,
             slip39: Vec::new(),
             codex32: Vec::new(),
+            electrum: Vec::new(),
             passphrased: Vec::new(),
             seeded: false,
             answers: 0,
@@ -340,6 +350,7 @@ impl TestView {
             vault_sources: Vec::new(),
             vault_last: vaults::LastSeal::NONE,
             vault_key_files: Vec::new(),
+            vault_nonces: vaults::Nonces::default(),
             vault_holds: Vec::new(),
             from_vault: Vec::new(),
         }
@@ -391,6 +402,16 @@ impl TestView {
         self
     }
 
+    /// The key of these Electrum seed words and extension (`Keys::add_electrum`), as Add a key's
+    /// Electrum form loads it: its place is after the codex32 keys. Panics on words the keys
+    /// refuse.
+    #[must_use]
+    pub fn with_electrum_key(mut self, words: &'static str, extension: &'static str) -> Self {
+        self.electrum.push((words, extension));
+        self.rebuild_session();
+        self
+    }
+
     /// The key these codex32 strings recover (exactly the set's threshold of them), loaded with
     /// its set's facts as a set typed in on Add a key leaves it (`Keys::add_codex32`), one more
     /// string made: its place is after the seeds, the passphrased keys and the codex32 keys added
@@ -433,6 +454,10 @@ impl TestView {
             .expect("a test set");
             keys.add_codex32(test_compute(), &work, "codex32")
                 .expect("a test codex32 key");
+        }
+        for (words, extension) in &self.electrum {
+            keys.add_electrum(test_compute(), words, extension, "electrum")
+                .expect("a test Electrum key");
         }
         if let Some(words) = self.aezeed {
             let mut idx = [0u16; faraday_keys::lightning::AEZEED_WORDS];
@@ -557,6 +582,7 @@ impl TestView {
             sources: self.vault_sources.clone(),
             last: self.vault_last,
             key_files: self.vault_key_files.clone(),
+            nonces: self.vault_nonces.clone(),
         });
     }
 
@@ -573,6 +599,14 @@ impl TestView {
     pub fn with_answers(mut self, answers: usize) -> Self {
         self.answers = answers;
         self.rebuild_session();
+        self
+    }
+
+    /// The nonce history the open vaults lend (`vaults::Read::nonces`; `Nonces::of_entries`).
+    #[must_use]
+    pub fn with_nonces(mut self, nonces: vaults::Nonces) -> Self {
+        self.vault_nonces = nonces;
+        self.rebuild_vaults();
         self
     }
 

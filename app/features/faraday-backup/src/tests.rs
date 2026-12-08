@@ -28,6 +28,12 @@ pub(crate) struct Held {
 }
 
 impl Held {
+    /// The first key, loaded under the handle `KeyId::minted(0)`.
+    pub(crate) fn with_first_key(mut self) -> Held {
+        self.held_key = self.keys.all().next().map(|k| k.fingerprint);
+        self
+    }
+
     pub(crate) fn of(keys: Keys, wallets: Vec<WalletView>) -> Held {
         Held {
             keys,
@@ -51,6 +57,11 @@ impl session::Read for Held {
             sample: false,
             made_online: false,
         })
+    }
+    fn key_ids(&self) -> Vec<faraday_kernel::KeyId> {
+        self.held_key
+            .map(|_| vec![faraday_kernel::KeyId::minted(0)])
+            .unwrap_or_default()
     }
     fn wallets(&self) -> &[WalletView] {
         &self.wallets
@@ -782,12 +793,12 @@ fn the_map_stands_under_the_rows_from_the_checklist_on() {
     assert_eq!(under(&checklist(&cx)), Some(1));
 }
 
-type Pressing = faraday_present::FlowPress<Step, Press>;
-type Run = <BackUp as faraday_kernel::Feature>::State;
-type Seen = faraday_app_test::Seen<<BackUp as faraday_kernel::Feature>::Msg, Out>;
+pub(crate) type Pressing = faraday_present::FlowPress<Step, Press>;
+pub(crate) type Run = <BackUp as faraday_kernel::Feature>::State;
+pub(crate) type Seen = faraday_app_test::Seen<<BackUp as faraday_kernel::Feature>::Msg, Out>;
 
 /// What the page draws at the pair's size or the small panel's: its lines and its controls' presses.
-fn drawn(state: &Run, cx: &Ctx<'_>, compact: bool) -> (Vec<String>, Vec<Pressing>) {
+pub(crate) fn drawn(state: &Run, cx: &Ctx<'_>, compact: bool) -> (Vec<String>, Vec<Pressing>) {
     use faraday_present::Page;
     let size = if compact { (480, 1600) } else { (1300, 2000) };
     with_show(|show| {
@@ -808,7 +819,7 @@ fn drawn(state: &Run, cx: &Ctx<'_>, compact: bool) -> (Vec<String>, Vec<Pressing
 }
 
 /// A press of a control the page draws, through the runner's routing (a refused one gives its words).
-fn press_drawn(state: &mut Run, cx: &Ctx<'_>, compact: bool, p: Pressing) -> Seen {
+pub(crate) fn press_drawn(state: &mut Run, cx: &Ctx<'_>, compact: bool, p: Pressing) -> Seen {
     assert!(
         drawn(state, cx, compact).1.contains(&p),
         "the page draws no such control"
@@ -817,7 +828,7 @@ fn press_drawn(state: &mut Run, cx: &Ctx<'_>, compact: bool, p: Pressing) -> See
 }
 
 /// A press of one of the bar's controls (Back, Your choices), which the page's own draw leaves out.
-fn press_bar(state: &mut Run, cx: &Ctx<'_>, p: Pressing) -> Seen {
+pub(crate) fn press_bar(state: &mut Run, cx: &Ctx<'_>, p: Pressing) -> Seen {
     seen(faraday_kernel::route::<BackUp>(
         state,
         faraday_kernel::FlowMsg::from(p),

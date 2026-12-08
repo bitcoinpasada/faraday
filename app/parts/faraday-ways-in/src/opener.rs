@@ -78,10 +78,11 @@ pub const CHECK_BACKUP: Opener = Opener {
     other_ways: &[],
 };
 
-/// Convert's source: every form, as a loaded key, and an aezeed; Add a key first, the aezeed under
-/// Other forms. Its forms are taken through Add a key, so none is a way of its own.
+/// Convert's source: every form as a loaded key, through Add a key shown first; under Other forms
+/// the forms Convert takes beyond Add a key (a SLIP-39 set, typed one share at a time, which is no
+/// key) and an aezeed.
 pub const CONVERT_FROM: Opener = Opener {
-    forms: &Form::ALL,
+    forms: &[Form::Slip39],
     up_front: &[Way::AddAKey],
     other_ways: &[Way::Aezeed],
 };
@@ -168,13 +169,9 @@ impl Opener {
         })
     }
 
-    /// The forms the opener takes that are not shown first. Where Add a key is shown first, every
-    /// form is taken through it and none is a way of its own.
+    /// The forms the opener takes that are not shown first.
     #[must_use]
     pub fn other_forms(&self) -> Vec<Form> {
-        if self.up_front.contains(&Way::AddAKey) {
-            return Vec::new();
-        }
         self.forms
             .iter()
             .copied()

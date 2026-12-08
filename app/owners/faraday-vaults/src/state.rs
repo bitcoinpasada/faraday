@@ -682,6 +682,9 @@ pub struct State {
     /// answered, the page is left or a lock.
     #[lock(session)]
     pub(crate) scan: faraday_kernel::Waiting,
+    /// The child that asked for it: the answer goes to it alone.
+    #[lock(public)]
+    pub(crate) scan_by: Option<Asker>,
     /// The unlock the Files area's import has out: its ticket and the file asked for, until it is
     /// answered, replaced by a second ask or a lock.
     #[lock(public)]
@@ -716,6 +719,7 @@ impl State {
             import_ask: None,
             import_live: faraday_kernel::Waiting::default(),
             scan: faraday_kernel::Waiting::default(),
+            scan_by: None,
             nonces: Nonces::default(),
             amounts: crate::signed::start(carried, cx.view.settings.seal_amounts),
         }

@@ -11,7 +11,7 @@ use faraday_vault_unlock::VaultUnlock;
 
 use crate::state::{Asker, OpenVault, Reader};
 use crate::summaries::{Summary, hex_id};
-use crate::{gpg, history, keys_read, labels, signed, ticks};
+use crate::{gpg, history, keys_read, labels, save, signed, ticks};
 
 use crate::{Msg, Out, State, Vaults};
 
@@ -117,8 +117,14 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Some(gate) => Effects::none().out(Out::Reveal(gate)),
                 None => Effects::none(),
             },
-            Msg::ScanAsked(scan) => {
+            Msg::ScanAsked(who, scan) => {
+                // A setup code is scanned into the form Add an entry opens: where that form is
+                // refused (a read-only vault, a stick in the way) the camera is not asked.
+                if who == Asker::Totp && form_refused(state, cx) {
+                    return Effects::none();
+                }
                 let ticket = state.scan.begin();
+                state.scan_by = Some(who);
                 Effects::none().out(Out::ScanAsked(ticket, scan))
             }
             // Only the ask this composite has out is answered; a late answer, or one for another
@@ -127,7 +133,13 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 if !state.scan.take(ticket) {
                     return Effects::none();
                 }
-                Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Code(text)), cx)
+                match state.scan_by.take() {
+                    Some(Asker::Totp) => scanned_setup(state, text, cx),
+                    Some(Asker::Gpg) => {
+                        Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Code(text)), cx)
+                    }
+                    Some(Asker::Contents) | None => Effects::none(),
+                }
             }
             Msg::Cleared(gate) => match state.gates.answer(gate) {
                 Some((Asker::Contents, inner)) => Vaults::update(
@@ -144,7 +156,8 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 None => Effects::none(),
             },
             Msg::List(m) => route::<VaultList>(&mut state.list, m, cx).lift(Msg::List, list_out),
-            Msg::SaveKey(key, fp) => save_key(state, key, fp, cx),
+            Msg::SaveKey(key, fp) => save::key(state, key, fp, cx),
+            Msg::SaveWallet(wallet) => save::wallet(state, wallet, cx),
             Msg::Unlock(m) => {
                 route::<VaultUnlock>(&mut state.unlock, m, cx).lift(Msg::Unlock, unlock_out)
             }
@@ -815,7 +828,7 @@ fn told_closed(state: &State, mut gone: Vec<VaultId>, closed: bool) -> Effects<M
 /// As every other write, after a record was put in vault `v`: the watchers hear of the vault
 /// edited (a silent payments label raise waiting on it is sent again), and the Lock card follows
 /// at once. Nothing where nothing was written.
-fn put_told(state: &mut State, v: Option<VaultId>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+pub(crate) fn put_told(state: &mut State, v: Option<VaultId>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(v) = v else {
         return Effects::none();
     };
@@ -828,51 +841,6 @@ fn put_told(state: &mut State, v: Option<VaultId>, cx: &Ctx<'_>) -> Effects<Msg,
         fx = fx.and(keys_read::start(state, cx));
     }
     fx
-}
-
-/// Vaults' Save under a key's row "Not saved": session key `key`, while it is still the key whose
-/// fingerprint was marked, saved as a key record into the one open vault with the checks of every
-/// put (`put_staged`). The record says its backup is not done while the key is held, and that it
-/// was written on an online computer where it was (`faraday-secrets`' Save). Its words move into
-/// the store in their guard and nothing of them is kept here. With no vault or several open, or a
-/// put refused (no room, the vault cannot be written), nothing is written.
-fn save_key(
-    state: &mut State,
-    key: faraday_kernel::KeyId,
-    fp: faraday_bip::keys::Fingerprint,
-    cx: &Ctx<'_>,
-) -> Effects<Msg, Out> {
-    let [one] = state.open.each() else {
-        return Effects::none();
-    };
-    let v = one.id;
-    let Some(view) = cx.view.session.key(key).filter(|k| k.fingerprint == fp) else {
-        return Effects::none();
-    };
-    let keys = cx.view.session.keys();
-    let Some(at) = keys.position(fp) else {
-        return Effects::none();
-    };
-    let flags =
-        faraday_kernel::session::key_record_flags(view.held, view.made_online, cx.view.mode);
-    let Some(record) = keys.key_record(
-        cx.compute,
-        at,
-        flags,
-        false,
-        &[],
-        faraday_keys::Reveal::VaultEntry(faraday_keys::Part::Words),
-    ) else {
-        return Effects::none();
-    };
-    let written = put_staged(
-        state,
-        Some(v),
-        faraday_keys::vault::Staged::Held(record),
-        false,
-        cx,
-    );
-    put_told(state, written.ok(), cx)
 }
 
 /// A feature's record written into open vault `put.vault`, else the current one (the first open
@@ -889,7 +857,7 @@ fn put_record(
 
 /// A record put in open vault `vault`, else the current one, with every check of a put: the vault
 /// is open, not sealing, asked first for a share of a set it holds (unless `also`), and has room.
-fn put_staged(
+pub(crate) fn put_staged(
     state: &mut State,
     vault: Option<VaultId>,
     staged: faraday_keys::vault::Staged,
@@ -1122,6 +1090,7 @@ pub(crate) fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
         faraday_vault_list::Out::KeyFileUsed(name) => Route::To(Msg::KeyFileUsed(name)),
         faraday_vault_list::Out::Left => Route::To(ended()),
         faraday_vault_list::Out::SaveKey(key, fp) => Route::To(Msg::SaveKey(key, fp)),
+        faraday_vault_list::Out::SaveWallet(wallet) => Route::To(Msg::SaveWallet(wallet)),
     }
 }
 
@@ -1363,6 +1332,8 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         faraday_vault_contents::Out::RestoreGpg => Route::To(Msg::RestoreGpg),
         // Set the time is the settings owner's page: the root opens it (`Top::SetTime`).
         faraday_vault_contents::Out::SetTime => Route::Up(Out::SetTime),
+        // A secret as a code: the code sheet is the app's, drawn over the page.
+        faraday_vault_contents::Out::Code(title, text) => Route::Up(Out::SecretCode(title, text)),
         // Where another area opens (Explore, the backup, Convert, Wallets): the device
         // composite's pages for them are not built, so the frame has none to show and none opens.
         faraday_vault_contents::Out::OpenKey(_)
@@ -1429,6 +1400,10 @@ fn totp_out(out: faraday_totp::Out) -> Route<Msg, Out> {
     match out {
         faraday_totp::Out::OpenEntry(id, record) => Route::To(Msg::OpenEntry(id, record)),
         faraday_totp::Out::Add => Route::To(Msg::AddEntry),
+        faraday_totp::Out::Scan => Route::To(Msg::ScanAsked(
+            Asker::Totp,
+            faraday_kernel::ScanFor::Entries,
+        )),
         faraday_totp::Out::SetTime => Route::Up(Out::SetTime),
         // The device check is asked with the composite's own gate; no answer, no code.
         faraday_totp::Out::Reveal(gate) => Route::To(Msg::Asked(Asker::Totp, gate)),
@@ -1447,7 +1422,7 @@ fn gpg_out(out: faraday_gpg::Out) -> Route<Msg, Out> {
             faraday_vault_contents::Press::ItemBack,
         ))),
         // The paperkey's code is read by the camera: the composite asks with a ticket of its own.
-        faraday_gpg::Out::Scan(scan) => Route::To(Msg::ScanAsked(scan)),
+        faraday_gpg::Out::Scan(scan) => Route::To(Msg::ScanAsked(Asker::Gpg, scan)),
         // A revocation certificate goes to the app's Secret out sheet.
         faraday_gpg::Out::Secret(secret) => Route::Up(Out::SecretOffered(secret)),
     }
@@ -1488,6 +1463,48 @@ fn open_entry(
     })
 }
 
+/// Whether the entry form of the vault last shown is refused: a read-only vault, or a stick in
+/// the way (Inside a vault's form).
+fn form_refused(state: &State, cx: &Ctx<'_>) -> bool {
+    use faraday_vault_contents::{Msg as C, Press as P};
+    let Some(id) = state.contents.current() else {
+        return true;
+    };
+    let reader = Reader {
+        open: &state.open,
+        current: state.contents.current(),
+        nonces: &state.nonces,
+        amounts: &state.amounts,
+    };
+    let reading = reading(cx, &reader);
+    state.open.store.read_only(id).is_some()
+        || VaultContents::refuses(
+            &state.contents,
+            &C::Press(P::AddKind(ENTRIES)),
+            &reading.view,
+        )
+        .is_some()
+}
+
+/// What the camera read for the codes screen's Scan a setup code: one `otpauth://` URI opens the
+/// new entry's form, filled, and the screen is the codes screen again once it is saved or
+/// cancelled. Anything else (several entries, no URI) opens nothing and is wiped.
+fn scanned_setup(
+    state: &mut State,
+    text: faraday_text::secret::SecretText,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    use faraday_vault_contents::Msg as C;
+    if faraday_vault::entries::otpauth_names(text.as_str()).is_none() {
+        return Effects::none();
+    }
+    let fx = add_entry(state, cx);
+    if !state.contents.form_is_up() {
+        return fx;
+    }
+    fx.and(Vaults::update(state, Msg::Contents(C::Setup(text)), cx))
+}
+
 /// Add an entry, on the codes screen: it is left, and the entry form of the vault last shown is up
 /// (Inside a vault's form, so a stick in the way refuses it there). A save goes out as that
 /// page's `Out::Edit`.
@@ -1498,21 +1515,7 @@ fn add_entry(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     };
     // A vault that is read-only, or a stick in the way, refuses the form: the person stays on the
     // codes screen, as `main` left them.
-    let reader = Reader {
-        open: &state.open,
-        current: state.contents.current(),
-        nonces: &state.nonces,
-        amounts: &state.amounts,
-    };
-    let reading = reading(cx, &reader);
-    let refused = state.open.store.read_only(id).is_some()
-        || VaultContents::refuses(
-            &state.contents,
-            &C::Press(P::AddKind(ENTRIES)),
-            &reading.view,
-        )
-        .is_some();
-    if refused {
+    if form_refused(state, cx) {
         return Effects::none();
     }
     let left = Vaults::update(state, Msg::Totp(faraday_totp::Press::Back.into()), cx);

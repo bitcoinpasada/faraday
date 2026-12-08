@@ -24,7 +24,7 @@ on nothing else.
 | Port | The one contract between app and shells: events in, effects out, the frame out | Domain | Kit, application, runtime, adapters, roots |
 | UI kit, tokens to templates | Faraday's look, by atomic level; no app types (`Ui<A>` is generic over the action) | Lower kit levels, port value types, domain | Application, runtime, adapters, roots |
 | Application kernel | The shared shapes every feature uses: `Ctx`, `Effects`, `Message`, `Public`, `AtLock`, the step-flow machine, the handles | Port, domain | Kit, features, runtime, adapters, roots |
-| Presentation kernel (`role = "present"`) | `Present`, `Page`, `ShowFlow`, the step-flow fill and the helpers every `present` shares (section 04 §2) | Kernel, port, domain, the passphrase part (for `pass_model`, through its read view, A3), the ways-in part (for `ways_model`, through its read view), the word grid part (for `word_grid`, through its read view), the key-making part (for `making`, the ways and entry pads New key and Create share, through its state's accessors), the kit's templates and organisms | Features, other parts, runtime, adapters, roots |
+| Presentation kernel (`role = "present"`) | `Present`, `Page`, `ShowFlow`, the step-flow fill and the helpers every `present` shares (section 04 §2) | Kernel, port, domain, the passphrase part (for `pass_model`, through its read view, A3), the ways-in part (for `ways_model`, through its read view), the word grid part (for `word_grid`, through its read view), the key-making part (for `making`, the ways and entry pads New key and Create share, through its state's accessors), the nonce check part (for `nonce_card`, the one wording of a check, through `NonceCheck`'s public findings), the kit's templates and organisms | Features, other parts, runtime, adapters, roots |
 | Application parts | State machines a feature embeds and owns (a text field, the passphrase field, the scanner sheet's state) | Kernel, port, domain | Features, kit, runtime, adapters, roots |
 | Application features | One feature each: `State`, `Msg`, `update`; and its presentation, `present` and its pages (§5) | Kernel, presentation kernel, parts, port, domain; its `model`, `present` and `page` also the kit's templates and organisms | Another feature (but a composite's children, §4.3), the kit below organisms, runtime, adapters, roots |
 | Product crates (`role = "product"`) | One per product: the runtime's `Root` for that product, its app composite's frame and the assertion of L1 (§7.2) | Runtime, composites, features, parts, the kernels, the kit's templates and organisms, port, domain | Adapters, roots |
@@ -360,7 +360,7 @@ pub trait Page: Present {
   hit targets in the `FrameOut` it returns to the runtime (section 04 §7.1), and a page cannot
   reach state.
 - **Rule V4.** Every user-facing string a model carries comes from the wording crate. Held by
-  `lint-strings` (as on `main`).
+  `lint-strings` (as on `main`); a string no code reads yet is a ratchet, `tools/strings-unused.counts`: a count only falls (07 §5.2's rule).
 
 **Decision: the stages are modules, not crates.** Reason: a feature's stages share its `Msg` and
 model types, and the signature already keeps `draw` from state; three crates per feature would

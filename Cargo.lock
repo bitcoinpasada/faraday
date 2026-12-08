@@ -842,6 +842,7 @@ dependencies = [
  "faraday-keys",
  "faraday-organisms",
  "faraday-paper",
+ "faraday-pass-field",
  "faraday-plan",
  "faraday-port",
  "faraday-present",
@@ -1055,14 +1056,17 @@ dependencies = [
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
+ "faraday-pass-field",
  "faraday-port",
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",
  "faraday-text",
+ "faraday-text-field",
  "faraday-vault",
  "faraday-ways-in",
+ "faraday-word-grid",
 ]
 
 [[package]]
@@ -1218,11 +1222,13 @@ dependencies = [
  "faraday-home",
  "faraday-kernel",
  "faraday-keys-area",
+ "faraday-lightning",
  "faraday-online",
  "faraday-organisms",
  "faraday-port",
  "faraday-power",
  "faraday-present",
+ "faraday-restore",
  "faraday-runtime",
  "faraday-samples",
  "faraday-session",
@@ -1231,10 +1237,14 @@ dependencies = [
  "faraday-strip",
  "faraday-templates",
  "faraday-testkit",
+ "faraday-text",
+ "faraday-tools-area",
+ "faraday-totp",
  "faraday-vault-contents",
  "faraday-vault-list",
  "faraday-vault-unlock",
  "faraday-vaults",
+ "faraday-wallets-area",
 ]
 
 [[package]]
@@ -1260,6 +1270,7 @@ dependencies = [
  "faraday-bip",
  "faraday-checks-area",
  "faraday-codec",
+ "faraday-convert",
  "faraday-decode",
  "faraday-devices",
  "faraday-files-area",
@@ -1795,6 +1806,7 @@ dependencies = [
  "faraday-session",
  "faraday-settings",
  "faraday-starter-product",
+ "faraday-strings",
  "faraday-testkit",
  "faraday-text",
  "faraday-tools-area",
@@ -1825,6 +1837,7 @@ dependencies = [
  "faraday-testkit",
  "faraday-text",
  "faraday-text-field",
+ "faraday-vault",
 ]
 
 [[package]]
@@ -1895,6 +1908,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-kernel",
  "faraday-psbt",
+ "faraday-testkit",
  "faraday-text",
 ]
 
@@ -2084,13 +2098,18 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-codec",
+ "faraday-crypto",
  "faraday-forms",
  "faraday-kernel",
  "faraday-key-making",
  "faraday-keys",
+ "faraday-nonce-check",
  "faraday-organisms",
+ "faraday-paper",
  "faraday-pass-field",
  "faraday-port",
+ "faraday-psbt",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
@@ -2199,6 +2218,7 @@ dependencies = [
  "faraday-templates",
  "faraday-testkit",
  "faraday-text",
+ "faraday-text-field",
  "faraday-vault",
  "faraday-ways-in",
 ]
@@ -2327,6 +2347,7 @@ dependencies = [
  "faraday-psbt",
  "faraday-qr",
  "faraday-scan-part",
+ "faraday-testkit",
  "faraday-text",
  "faraday-vault",
 ]
@@ -2511,6 +2532,7 @@ dependencies = [
  "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
+ "faraday-nonce-check",
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
@@ -3027,6 +3049,7 @@ dependencies = [
  "faraday-plan",
  "faraday-port",
  "faraday-present",
+ "faraday-silent",
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",

@@ -76,6 +76,7 @@ fn property(node: &Path, name: &str) -> Option<String> {
 /// A node's status, `okay` where it states none (the device tree's own
 /// rule).
 fn status(node: &Path) -> String {
+    // not shown: the stick shell's console, log and timing report; no screen shows it
     property(node, "status").unwrap_or_else(|| String::from("okay (no status)"))
 }
 

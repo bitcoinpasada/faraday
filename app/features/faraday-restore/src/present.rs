@@ -9,7 +9,7 @@ use faraday_text::Text;
 use faraday_ways_in::{Opening, SlotRefusal, Way};
 
 use crate::msg::{Count, Then};
-use crate::state::Mark;
+use crate::state::{Mark, Typing};
 use crate::{Answer, NotRead, Own, Press, Refusal, Restore, Step};
 
 /// What a refusal says.
@@ -26,6 +26,7 @@ fn refusal_text(why: &Refusal, s: &'static Strings) -> Text {
                 },
             ],
         ),
+        Refusal::Path => Text::of(s.seeds_type_a_derivation),
         Refusal::Derive | Refusal::Session | Refusal::Keys(_) => Text::of(s.restore_not_made_yet),
         Refusal::NotOffered => Text::of(s.keygen_not_yet),
     }
@@ -41,30 +42,32 @@ impl Refused for Refusal {}
 
 impl Worded for NotRead {
     fn words(&self, show: &Show<'_>) -> Line {
-        let s = show.strings();
-        match self {
-            NotRead::NotAWallet(Some(said)) => Line::Filled(said.clone()),
-            NotRead::NotAWallet(None) => Line::Fixed(s.restore_scan_not_description),
-            NotRead::NoOrigin => Line::Fixed(s.restore_scan_no_origin),
-            NotRead::KeyTwice(fp) => Line::Filled(Text::fill(s.restore_scan_key_twice, &[fp])),
-            NotRead::OtherWallet => Line::Fixed(s.restore_scan_other_wallet),
-            NotRead::WrongScript(fp) => {
-                Line::Filled(Text::fill(s.restore_scan_wrong_script, &[fp]))
-            }
-            NotRead::Network => Line::Fixed(s.restore_scan_network),
-            NotRead::Ambiguous => Line::Fixed(s.restore_scan_ambiguous),
-            NotRead::TooManyKeys => Line::Fixed(s.restore_scan_too_many),
-            NotRead::Kind => Line::Fixed(s.restore_scan_kind),
-            NotRead::NotAKey => Line::Fixed(s.restore_xpub_not_a_key),
-            NotRead::OtherPath(its, kinds) => {
-                Line::Filled(Text::fill(s.restore_xpub_other_path, &[its, kinds]))
-            }
-            NotRead::KeyNetwork => Line::Fixed(s.restore_xpub_network),
-            NotRead::InHand(slot) => Line::Filled(Text::fill(
-                s.restore_key_in_hand,
-                &[&Text::num(u64::from(*slot))],
-            )),
+        not_read_line(self, show.strings())
+    }
+}
+
+/// What a text read for a description or a cosigner's key says where it is not taken.
+fn not_read_line(why: &NotRead, s: &'static Strings) -> Line {
+    match why {
+        NotRead::NotAWallet(Some(said)) => Line::Filled(said.clone()),
+        NotRead::NotAWallet(None) => Line::Fixed(s.restore_scan_not_description),
+        NotRead::NoOrigin => Line::Fixed(s.restore_scan_no_origin),
+        NotRead::KeyTwice(fp) => Line::Filled(Text::fill(s.restore_scan_key_twice, &[fp])),
+        NotRead::OtherWallet => Line::Fixed(s.restore_scan_other_wallet),
+        NotRead::WrongScript(fp) => Line::Filled(Text::fill(s.restore_scan_wrong_script, &[fp])),
+        NotRead::Network => Line::Fixed(s.restore_scan_network),
+        NotRead::Ambiguous => Line::Fixed(s.restore_scan_ambiguous),
+        NotRead::TooManyKeys => Line::Fixed(s.restore_scan_too_many),
+        NotRead::Kind => Line::Fixed(s.restore_scan_kind),
+        NotRead::NotAKey => Line::Fixed(s.restore_xpub_not_a_key),
+        NotRead::OtherPath(its, kinds) => {
+            Line::Filled(Text::fill(s.restore_xpub_other_path, &[its, kinds]))
         }
+        NotRead::KeyNetwork => Line::Fixed(s.restore_xpub_network),
+        NotRead::InHand(slot) => Line::Filled(Text::fill(
+            s.restore_key_in_hand,
+            &[&Text::num(u64::from(*slot))],
+        )),
     }
 }
 
@@ -298,6 +301,18 @@ impl Restore {
         if !self.kind.has_account() || self.made.is_some() || self.described.is_some() {
             return Vec::new();
         }
+        // A custom path says the account: its third step, and no Change; no row where it has none.
+        if self.custom.is_some() {
+            return self
+                .account_shown()
+                .map(|account| Block::Fact {
+                    label: Shown::plain(s.restore_account),
+                    value: Shown::made(Text::formatted(format_args!("{account}"))),
+                    mono: true,
+                })
+                .into_iter()
+                .collect();
+        }
         if self.account_open {
             let step = |by: Count, on: bool| {
                 if on {
@@ -331,6 +346,99 @@ impl Restore {
         ]
     }
 
+    /// The Custom path row of a wallet made from the seeds alone: the path the keys are taken
+    /// at with Change, and Clear once a custom path is set; Change opens the field in its place.
+    /// Not drawn once a description says the paths, or once the wallet is made.
+    fn path_blocks<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+        if self.made.is_some() || self.described.is_some() {
+            return Vec::new();
+        }
+        if self.typing == Some(Typing::Path) {
+            return self.field_blocks(view, s, (s.seeds_custom_path, s.restore_use_path));
+        }
+        let network = view.session.keys().network();
+        let mut buttons = vec![button(
+            self,
+            view,
+            s.restore_seeds_change,
+            Style::Text,
+            Press::CustomPath,
+            false,
+        )];
+        if self.custom.is_some() {
+            buttons.push(button(
+                self,
+                view,
+                s.restore_path_clear,
+                Style::Text,
+                Press::ClearPath,
+                false,
+            ));
+        }
+        vec![
+            Block::Fact {
+                label: Shown::plain(s.seeds_custom_path),
+                value: Shown::made(self.path(network)),
+                mono: true,
+            },
+            Block::Buttons(buttons),
+        ]
+    }
+
+    /// Keys' typed field, `label` over it, with why the text was not taken under it, and the
+    /// button `take` that takes it as Enter does.
+    fn field_blocks<'s>(
+        &self,
+        view: &View<'_>,
+        s: &'static Strings,
+        (label, take): (&'static str, &'static str),
+    ) -> Vec<Block<'s, Pressed>> {
+        let read = self.field.read(view.clock.now_ms);
+        let edit = read.window_edit();
+        // A path is typed on the path keyboard, an xpub on the text one.
+        let keyboard = if self.typing == Some(Typing::Path) {
+            faraday_organisms::KeyKind::Path
+        } else {
+            faraday_organisms::KeyKind::Text
+        };
+        vec![
+            Block::Field(faraday_organisms::FieldModel {
+                keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::FieldKey(t)))
+                    .of(keyboard)
+                    .placed(|p| {
+                        FlowPress::Own(Press::FieldAt(faraday_text_field::Press::placed(
+                            p.to, p.double, p.drag,
+                        )))
+                    }),
+                edit: Some(faraday_organisms::FieldEdit {
+                    first: read.first(),
+                    caret: edit.caret,
+                    anchor: edit.anchor,
+                }),
+                label: Some(Shown::plain(label)),
+                text: Shown::made(Text::of(read.window())),
+                focused: true,
+                error: self.field_note.as_ref().map(|why| {
+                    Shown::made(match not_read_line(why, s) {
+                        Line::Fixed(t) => Text::of(t),
+                        Line::Filled(t) => t,
+                    })
+                }),
+                offered: Offered::Yes(FlowPress::Own(Press::FieldAt(
+                    faraday_text_field::Press::Field,
+                ))),
+            }),
+            Block::Buttons(vec![button(
+                self,
+                view,
+                take,
+                Style::Filled,
+                Press::UseTyped,
+                false,
+            )]),
+        ]
+    }
+
     /// The Check card: how the wallet was made, its descriptor's summary row, its first receive
     /// addresses, and I have nothing to compare beside the container's It matches.
     fn check_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
@@ -338,8 +446,11 @@ impl Restore {
             return vec![Block::Heading(Shown::plain(s.restore_make_the_wallet))];
         };
         // The line names the account where the kind's path has one, the path alone otherwise.
-        let account = Text::formatted(format_args!("{}", self.account));
-        let line = if self.kind.has_account() {
+        let shown = self
+            .account_shown()
+            .filter(|_| self.kind.has_account() || self.custom.is_some());
+        let account = Text::formatted(format_args!("{}", shown.unwrap_or(0)));
+        let line = if shown.is_some() {
             Text::fill(
                 s.restore_made_from_seed,
                 &[self.kind.name(s), account.as_str(), made.path.as_str()],
@@ -425,6 +536,7 @@ impl Restore {
         } else {
             self.account_blocks(view, s)
         };
+        blocks.extend(self.path_blocks(view, s));
         if let Some(why) = self.problem {
             blocks.push(Block::Refused(Shown::plain(slot_text(why, s))));
         }
@@ -433,7 +545,14 @@ impl Restore {
         } else {
             self.seed_slots(view, s, &mut blocks);
         }
-        if let Some(why) = self.failed.as_ref() {
+        // A custom path that is not one says why here, in place of Make the wallet.
+        let path = Refusal::Path;
+        let why = if self.custom.as_ref().is_some_and(|c| c.path.is_none()) {
+            Some(&path)
+        } else {
+            self.failed.as_ref()
+        };
+        if let Some(why) = why {
             blocks.push(Block::Refused(Shown::made(refusal_text(why, s))));
         }
         blocks
@@ -480,14 +599,31 @@ impl Restore {
             blocks.push(self.ways());
             // A multisig's open slot takes a cosigner's key instead: Its xpub.
             if self.takes_xpub() {
-                blocks.push(Block::Buttons(vec![button(
-                    self,
-                    view,
-                    s.restore_seeds_its_xpub,
-                    Style::Text,
-                    Press::ItsXpub,
-                    false,
-                )]));
+                blocks.push(Block::Buttons(vec![
+                    button(
+                        self,
+                        view,
+                        s.restore_seeds_its_xpub,
+                        Style::Text,
+                        Press::ItsXpub,
+                        false,
+                    ),
+                    button(
+                        self,
+                        view,
+                        s.create_type_xpub,
+                        Style::Text,
+                        Press::TypeXpub,
+                        false,
+                    ),
+                ]));
+                if self.typing == Some(Typing::Xpub) {
+                    blocks.extend(self.field_blocks(
+                        view,
+                        s,
+                        (s.create_type_xpub, s.create_use_xpub),
+                    ));
+                }
             }
             blocks.push(Block::Rows(
                 (here..all)
@@ -586,16 +722,14 @@ impl ShowFlow for Restore {
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
         let num = |n: u64| Text::num(n);
-        // A row's value, with the account where it is not 0 (WALLETS §11, "2 of 3 · account 1").
-        let at = |value: Text, account: u32| {
-            if account == 0 {
-                value
-            } else {
-                Text::fill(
-                    s.restore_with_account,
-                    &[value.as_str(), &num(u64::from(account))],
-                )
-            }
+        // A row's value, with the account where the path has one and it is not 0 (WALLETS §11,
+        // "2 of 3 · account 1").
+        let at = |value: Text, account: Option<u32>| match account {
+            Some(account) if account != 0 => Text::fill(
+                s.restore_with_account,
+                &[value.as_str(), &num(u64::from(account))],
+            ),
+            _ => value,
         };
         ChoiceLine::plain(match a {
             Answer::Kind(kind) => Line::Fixed(kind.name(s)),

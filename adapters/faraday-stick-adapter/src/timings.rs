@@ -119,6 +119,7 @@ pub const CARRY: &str = "timings-carry";
 pub const MAX_KEPT: usize = 1 << 20;
 
 /// The line that says the oldest runs were dropped.
+// not shown: the stick shell's console, log and timing report; no screen shows it
 const DROPPED: &str = "dropped: the oldest runs, to keep the file under 1 MiB";
 
 const CPUFREQ: &str = "/sys/devices/system/cpu/cpu0/cpufreq";
@@ -152,6 +153,7 @@ const NAMES: [&str; 12] = [
 const WORK_ROWS: usize = 24;
 
 /// The row an interval's costly work goes on past [`WORK_ROWS`].
+// not shown: the stick shell's console, log and timing report; no screen shows it
 const OTHER_WORK: &str = "other work";
 
 /// How many fade steps one block lists.
@@ -174,6 +176,7 @@ struct Tally {
 const SCREEN_ROWS: usize = 24;
 
 /// The row of the table by screen past [`SCREEN_ROWS`].
+// not shown: the stick shell's console, log and timing report; no screen shows it
 const OTHER_SCREENS: &str = "other screens";
 
 /// The passes that drew one kind of frame since the last block: how
@@ -300,6 +303,7 @@ impl Timings {
             fade_steps: Vec::new(),
             next: INTERVAL,
             header: format!(
+                // not shown: the stick shell's console, log and timing report; no screen shows it
                 "faraday {version} panel {width}x{height} pixels {} \
                  columns: bucket count mean_ms worst_ms\n\
                  costly work columns: work count mean_ms worst_ms kind (the costliest an event did)\n\
@@ -496,6 +500,7 @@ impl Timings {
             };
             let after = if changed { "yes" } else { "no" };
             let what = format!(
+                // not shown: the stick shell's console, log and timing report; no screen shows it
                 "screen {} frame {frame} after_change {after} largest_ms {top}",
                 name
             );

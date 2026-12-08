@@ -39,6 +39,7 @@ use crate::evdev::{
 
 /// The name to look for when no `--touch-name` is given: the controller
 /// on the panel this shell was written for.
+// not shown: the stick shell's console, log and timing report; no screen shows it
 pub const DEFAULT_TOUCH_NAME: &str = "Goodix";
 /// The reporting grid to assume when no `--touch-grid` is given: what
 /// that controller reports for the 480×640 panel.

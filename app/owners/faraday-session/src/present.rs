@@ -283,7 +283,7 @@ pub fn details<'s>(
     let (_, k) = state.store.infos().find(|(id, _)| *id == open)?;
     let s = show.strings();
     let fp = k.fingerprint.0;
-    let offers = KEY_OFFERS
+    let mut offers: Vec<OfferModel<'s, Press>> = KEY_OFFERS
         .iter()
         .map(|&tool| OfferModel {
             label: Shown::plain(match tool {
@@ -297,6 +297,17 @@ pub fn details<'s>(
             danger: false,
         })
         .collect();
+    // An Electrum key offers the wallet Electrum makes from its words (`docs/INTEROP.md` §5); a
+    // key read back as its seed alone is no longer one (`docs/KEY-FORMS.md` §8.4).
+    if k.electrum.is_some() {
+        offers.push(OfferModel {
+            label: Shown::plain(s.forms_electrum_load_wallet),
+            icon: None,
+            press: Press::ElectrumWallet(fp),
+            opens: true,
+            danger: false,
+        });
+    }
     Some(RowDetailsModel::new(
         Shown::plain(s.wallets_what_you_can_do),
         offers,

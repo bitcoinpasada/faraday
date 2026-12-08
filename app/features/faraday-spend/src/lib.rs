@@ -16,6 +16,7 @@ mod kept;
 mod kind;
 mod model;
 mod msg;
+mod nonces;
 mod open;
 mod outbox;
 mod paths;
@@ -32,6 +33,8 @@ mod warnings;
 mod words;
 mod work;
 
+#[cfg(test)]
+mod nonce_tests;
 #[cfg(test)]
 mod outbox_tests;
 #[cfg(test)]

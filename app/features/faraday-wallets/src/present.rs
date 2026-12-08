@@ -31,6 +31,9 @@ impl Worded for Refusal {
             Refusal::Checking => Line::Fixed(show.strings().wallets_checking_passphrase),
             Refusal::NotInWallet => Line::Fixed(show.strings().wallets_tick_not_in_wallet),
             Refusal::KeyGone => Line::Fixed(show.strings().wallet_key_that_key),
+            Refusal::ElectrumNotLoaded => {
+                Line::Fixed(show.strings().forms_electrum_wallet_not_loaded)
+            }
         }
     }
 }

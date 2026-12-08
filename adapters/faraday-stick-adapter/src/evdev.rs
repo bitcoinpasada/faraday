@@ -367,6 +367,7 @@ impl Device {
             }
         }
         if let Some(r) = self.range.filter(|_| self.touchscreen) {
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             kinds.push(format!("range {}..{} x {}..{}", r.x.0, r.x.1, r.y.0, r.y.1));
         }
         kinds.join("+")

@@ -6,6 +6,7 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_vault::records::kind;
 
+use crate::code_row;
 use crate::copy;
 use crate::editing;
 use crate::export;
@@ -73,7 +74,7 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Press(press) => return pressed(state, press, cx),
             Msg::Key(key) => return typed(state, key, cx),
-            Msg::Cleared(gate) => cleared(state, gate, cx),
+            Msg::Cleared(gate) => return cleared(state, gate, cx),
             Msg::Memory(free) => {
                 if let Some(m) = state.forms.form.as_mut().and_then(|f| f.memory.as_mut()) {
                     m.free = free;
@@ -106,6 +107,11 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Refresh => find(state, cx),
             // A sheet the copy put up is not covered by the Load sheet an unlock offers.
             Msg::Offer(_) if state.copy.sheet.is_some() || state.copy.hold.is_some() => {}
+            Msg::Setup(code) => {
+                if let Some(form) = state.forms.form.as_mut().filter(|f| f.record.is_none()) {
+                    form.fill_setup(code, cx);
+                }
+            }
             Msg::Cover(covered) => {
                 state.place.covered = covered;
                 if covered {
@@ -544,35 +550,35 @@ fn eye(state: &mut State, which: Secret) -> Effects<Msg, Out> {
 
 /// The device check cleared the press: the secret is revealed, if the page is still where the
 /// press was.
-fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) {
+fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if state.place.waiting_form == Some(gate) {
         state.place.waiting_form = None;
         let up = state.is_up();
         if let Some(f) = state.forms.form.as_mut().filter(|f| up && !f.eye_open()) {
             f.toggle_eye(cx);
         }
-        return;
+        return Effects::none();
     }
     if state.place.waiting_notes == Some(gate) {
         state.place.waiting_notes = None;
         state.place.notes_ok = state.is_up() && state.place.category == 3;
-        return;
+        return Effects::none();
     }
     let Some(w) = state.place.waiting.take_if(|w| w.gate == gate) else {
-        return;
+        return Effects::none();
     };
     if state.current() != Some(w.vault) || !state.secrets_allowed(w.record) {
-        return;
+        return Effects::none();
     }
     let store = cx.view.vaults.open();
     let Some(r) = store.records(w.vault).get(w.record) else {
-        return;
+        return Effects::none();
     };
     let Some((number, part)) = w.which.of(r.kind()) else {
-        return;
+        return Effects::none();
     };
     if w.which == Secret::TotpQr {
-        return cleared_qr(state, (w.vault, w.record), cx);
+        return code_row::show_as_qr(state, (w.vault, w.record), cx);
     }
     // A key's words cost a parse and are worked out once and held while shown; every other
     // secret is a flag, its text lent from the vault each frame it is drawn.
@@ -586,7 +592,7 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) {
         );
         let text: &str = &words;
         if text.is_empty() {
-            return;
+            return Effects::none();
         }
         Some(SecretText::of(text))
     } else {
@@ -594,7 +600,7 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) {
             .lend(w.vault, w.record, number, Reveal::VaultLent(part))
             .is_empty()
         {
-            return;
+            return Effects::none();
         }
         None
     };
@@ -603,51 +609,8 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) {
         record: w.record,
         which: w.which,
         made,
-        qr: None,
     });
-}
-
-/// Show as QR: the entry's stored `otpauth://` URI (a bare key is stored as one) as one code, held
-/// while shown and wiped with the rest. Only where the secret reads as TOTP: an HOTP or unreadable
-/// one has no code to show here (`vault_totp_view`). One QR encoding, here and never at drawing;
-/// a URI too long for one code at version 25 shows nothing.
-fn cleared_qr(state: &mut State, (vault, record): (VaultId, usize), cx: &Ctx<'_>) {
-    use faraday_codec::qr::{Ecc, Payload, encode_bounded};
-    /// The largest code written: a descriptor's.
-    const LARGEST: u8 = 25;
-    let store = cx.view.vaults.open();
-    let why = Reveal::VaultEntry(faraday_keys::session::Part::Totp);
-    if !store
-        .totp(vault, record, None, why)
-        .is_some_and(|t| t.code.is_ok())
-    {
-        return;
-    }
-    let uri = store.reveal(
-        cx.compute,
-        vault,
-        record,
-        faraday_vault::records::field::TOTP,
-        why,
-    );
-    if uri.is_empty() {
-        return;
-    }
-    let code = encode_bounded(
-        cx.compute,
-        Payload::Bytes(uri.as_bytes()),
-        Ecc::Medium,
-        LARGEST,
-    );
-    if let Ok(code) = code {
-        state.secrets.shown.push(Shown {
-            vault,
-            record,
-            which: Secret::TotpQr,
-            made: None,
-            qr: Some(Box::new(code)),
-        });
-    }
+    Effects::none()
 }
 
 /// A key typed in the search box. Every change to the query drops the chosen item.

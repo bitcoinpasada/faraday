@@ -59,3 +59,9 @@ Type one line: an xprv, or a tprv on a test network. **Scan a QR code** on the f
 **Key:** entry.hexseed
 
 Type one line of 32 to 128 hex digits, 16 to 64 bytes, in either case, spaces ignored. It is the BIP-32 seed itself, not the entropy of BIP-39 words. **Add key** loads it as a master seed, with no passphrase. A wrong length is refused with its length.
+
+## Electrum seed words
+
+**Key:** entry.electrum
+
+Type Electrum's 12 or 13 words, and the extension if the seed has one. A key with no extension is saved into a vault with its words. One with an extension keeps its words and extension only by **Save with its passphrase**; otherwise it is saved as its master seed alone, and read back it is that seed's key, with no Electrum wallet.

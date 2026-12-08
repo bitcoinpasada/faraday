@@ -671,6 +671,24 @@ fn sweeps_scan_hands_up_a_wif_and_not_a_seed() {
     assert!(outs.is_empty() && !card);
 }
 
+/// Invariant: Electrum's seed words read by Add a key's own Scan go up to it as text and the camera goes off; read by any other key scan (Check my copy's, New key's, Make a wallet's, Wallets' Scan a key) they go up nowhere and the read card names them as Electrum seed words.
+/// Regression: Every key scan hands Electrum's words up, so Check my copy refuses them as a mistyped BIP-39 seed and New key, Make a wallet and Wallets drop them with nothing said; or Add a key's Scan cards them with no way over.
+/// Owner: app
+#[test]
+fn only_add_a_keys_scan_hands_up_electrums_words() {
+    const ELECTRUM: &str =
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+    let (outs, card) = read_for(ScanFor::AddKey, ELECTRUM);
+    assert_eq!(read_text(&outs), Some(ELECTRUM));
+    assert!(!card);
+    let view = TestView::device().with_selftest_passed();
+    let s = carded(&view, ScanFor::Key, ELECTRUM);
+    assert_eq!(
+        s.read().card().map(faraday_scan_part::Card::kind),
+        Some(faraday_scan_part::Kind::ElectrumSeed)
+    );
+}
+
 /// Invariant: A key slot's scan hands up an account key and a cosigner's scan hands up an account key alone; a wallet description read for a cosigner is carded.
 /// Regression: A cosigner's scan hands up a whole wallet description, as the wallet scan does.
 /// Owner: app
@@ -1035,6 +1053,33 @@ fn the_qr_sheets_choices_are_segmented_rows_with_the_one_in_use_chosen() {
     );
     let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), true)), &cx);
     assert_eq!(qr_rows(&s, &view).len(), 2, "no format row for a secret");
+}
+
+/// Invariant: A secret shown as a code (an entry's TOTP secret) is one plain code of its text, marked Secret, with no format or part size to choose, no picture and no text printed under it; a text too long for one code makes no code, and the sheet says it cannot.
+/// Regression: The secret's code was drawn in the page without the sheet's Secret mark, or came as animated UR frames that an authenticator cannot read, or offered formats and a picture that leave the secret on a stick.
+/// Owner: app
+#[test]
+fn a_secret_code_is_one_plain_marked_code_and_a_long_one_makes_none() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut s = started(&view);
+    let show = |text: faraday_text::Text| {
+        Msg::Show(crate::QrShow::secret(
+            faraday_text::Text::of("Mail · TOTP secret"),
+            text,
+        ))
+    };
+    let _ = <Scan as Feature>::update(&mut s, show(faraday_text::Text::of(OTPAUTH)), &cx);
+    let Some(q) = s.qr() else {
+        panic!("the code is up")
+    };
+    assert!(q.secret() && q.count() == 1 && q.whole().is_none());
+    assert!(q.formats().is_empty() && !q.offers_png(&cx.view));
+    assert_eq!(q.made(), faraday_qr::send::Made::KeyOne);
+    // Too long for one code at the version a scanner reads: none, and no animation instead.
+    let mut s = started(&view);
+    let _ = <Scan as Feature>::update(&mut s, show(long_text()), &cx);
+    assert!(s.qr().is_none());
 }
 
 /// Electrum's `test_electrum_seed_segwit` words: English words whose BIP-39 checksum fails.

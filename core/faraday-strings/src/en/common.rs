@@ -658,9 +658,10 @@ macro_rules! words_common {
     /// Line in place of the rows when no entry's title holds what the search bar holds.
     codes_search_none: "No codes match",
     /// Button in `compact`.
-    codes_scan_a_setup: "Scan a setup code",
-    /// Button in `compact`.
     codes_add_an_entry: "Add an entry",
+    /// The seconds a code has left, in muted text under its row and beside an entry's code. `{}`:
+    /// the seconds.
+    codes_seconds: "{} s",
     // ----- flow (faraday-core/src/flow.rs) -----
     /// Text in `flow::container`. `{}`: `i + 1`, the step count.
     flow_step_count: "Step {} of {}",
@@ -933,8 +934,8 @@ macro_rules! words_common {
     nonce_screen_refused: "Not finished: a signature is wrong",
     /// Line in `Screen::NonceCheck` when a key's nonce was used before on another transaction.
     nonce_screen_refused_used: "Not finished: a nonce was used before",
-    /// Why Spend has no finished transaction, nothing to save or show as a code: a signature reuses a nonce, in this transaction or held in an open vault.
-    spend_nonce_held: "Not finished: a signature reuses a nonce",
+    /// Why Spend's transaction cannot be finished while the nonce check holds it, where the check itself is not at hand (the Finish buttons say the check's own line, `nonce_screen_refused_*`).
+    spend_nonce_held: "Not finished: the nonce check holds it",
     /// Line in `Screen::NonceCheck` when a PSBT has an input, final or not, whose output cannot be read or is stated falsely.
     nonce_screen_refused_unread: "Not finished: an input's output cannot be read",
     /// Line in `Screen::NonceCheck` when a PSBT has an input, final or not, whose `witness_utxo` and previous transaction state different outputs.

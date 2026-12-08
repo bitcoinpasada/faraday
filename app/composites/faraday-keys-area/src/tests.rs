@@ -383,10 +383,10 @@ fn show_asked(state: &mut State, cx: &Ctx<'_>) -> Gate {
 /// the ask is the message its press will send (`Out::Scan`, lifted by the area), not a press.
 fn add_key_scanning(state: &mut State, cx: &Ctx<'_>) {
     open_xprv(state, cx);
-    let ask = Msg::Asked(Ask::Scan(Asker::AddKey, ScanFor::Key));
+    let ask = Msg::Asked(Ask::Scan(Asker::AddKey, ScanFor::AddKey));
     assert!(matches!(
         settle(state, ask, cx).as_slice(),
-        [Out::Scan(ScanFor::Key)]
+        [Out::Scan(ScanFor::AddKey)]
     ));
 }
 

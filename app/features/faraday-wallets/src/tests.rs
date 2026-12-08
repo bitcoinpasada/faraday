@@ -1751,3 +1751,135 @@ fn a_merged_sheet_is_handed_to_the_vaults() {
     );
     assert!(matches!(refused, Some(Refusal::Gone)));
 }
+
+/// Electrum's wallets for its seed words (`tools/vectors/electrum/wallets-generated.json`,
+/// written by Electrum 4.5.8 itself): the words, the extension, the key's origin (its root
+/// fingerprint and the path Electrum derives the account at), and the first receive and change
+/// addresses. The first two are Electrum's own published `test_electrum_seed_standard` and
+/// `test_electrum_seed_segwit` cases, which that run reproduced.
+/// One case: the words, the extension, the root fingerprint, the account's path, and the first
+/// receive and change addresses.
+type ElectrumCase = (
+    &'static str,
+    &'static str,
+    [u8; 4],
+    &'static str,
+    &'static str,
+    &'static str,
+);
+
+const ELECTRUM_WALLETS: [ElectrumCase; 4] = [
+    (
+        "cycle rocket west magnet parrot shuffle foot correct salt library feed song",
+        "",
+        [0x48, 0xad, 0xc7, 0xa0],
+        "m",
+        "1NNkttn1YvVGdqBW4PR6zvc3Zx3H5owKRf",
+        "1KSezYMhAJMWqFbVFB2JshYg69UpmEXR4D",
+    ),
+    (
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver",
+        "",
+        [0xb2, 0xe3, 0x5a, 0x7d],
+        "m/0h",
+        "bc1q3g5tmkmlvxryhh843v4dz026avatc0zzr6h3af",
+        "bc1qdy94n2q5qcp0kg7v9yzwe6wvfkhnvyzje7nx2p",
+    ),
+    (
+        "cycle rocket west magnet parrot shuffle foot correct salt library feed song",
+        "Did you ever hear the tragedy of Darth Plagueis the Wise?",
+        [0x3d, 0x25, 0x43, 0xb5],
+        "m",
+        "1CG2LPrgcKNHeSQHtvfiUVBmz5BP5xgDuN",
+        "1HaWRBu9rrHqt43FhPh3VsVNp4EKriN4sc",
+    ),
+    (
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver",
+        "Did you ever hear the tragedy of Darth Plagueis the Wise?",
+        [0xf0, 0x7b, 0x25, 0xc7],
+        "m/0h",
+        "bc1qsjgprk2zju9pmm2shw086rzuwlvmp6j8nq78cq",
+        "bc1qv9gpxvlsc09sgd709w8uweapr3t4sf6nxrmvu7",
+    ),
+];
+
+/// A session holding the one key `add` loads, on mainnet.
+fn held_one(add: impl FnOnce(&mut faraday_keys::Keys) -> Fingerprint) -> (Held, Fingerprint) {
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    let fp = add(&mut keys);
+    let held = Held {
+        keys,
+        wallets: Vec::new(),
+        waiting: Vec::new(),
+        name: Text::of("Key"),
+    };
+    (held, fp)
+}
+
+/// Invariant: Load its Electrum wallet on a key loaded from Electrum's standard or segwit seed words, with or without an extension, asks the session for the wallet whose first receive and change addresses are those Electrum itself gives for the words; the session's answer opens the wallet's card. A key of BIP-39 words is refused it.
+/// Regression: The wallet loaded is at another path or script than Electrum's for the seed type (BIP-44 or BIP-84 accounts, `m/0'` for a standard seed), or drops the key's origin, so its addresses are not the Electrum wallet's and its coins are not seen.
+/// Owner: app
+#[test]
+fn an_electrum_keys_wallet_is_the_one_electrum_makes() {
+    let c = test_compute();
+    let file = include_str!("../../../../tools/vectors/electrum/wallets-generated.json");
+    for (words, extension, root, derivation, receive, change_at) in ELECTRUM_WALLETS {
+        assert!(
+            file.contains(receive) && file.contains(change_at),
+            "{receive}"
+        );
+        let (held, fp) = held_one(|k| k.add_electrum(c, words, extension, "").expect("a key"));
+        let view = TestView::demo();
+        let mut cx = view.ctx();
+        cx.view.session = &held;
+        let mut state = State::new();
+        let press = Msg::Press(Press::Electrum(fp));
+        assert!(Wallets::refuses(&state, &press, &cx.view).is_none());
+        let mut fx = seen(Wallets::update(&mut state, press, &cx));
+        let asked = fx.changes.pop().expect("the wallet asked for");
+        let (request, reply) = faraday_app_test::changed(asked);
+        let faraday_kernel::shared::AnyChange::Session(session::Change::AddWallet(add)) = request
+        else {
+            panic!("an AddWallet");
+        };
+        let net = faraday_bip::keys::Network::Mainnet;
+        let first = |change: bool| {
+            add.policy
+                .address_at(c, net, change, 0)
+                .expect("an address")
+                .to_string()
+        };
+        // The key carries Electrum's origin: its root fingerprint and the path to the account.
+        let [key] = add.policy.keys() else {
+            panic!("a single-key wallet");
+        };
+        assert_eq!(
+            key.fingerprint(),
+            Some(Fingerprint(root)),
+            "{words} / {extension:?}"
+        );
+        let path: DerivationPath = derivation.parse().expect("a path");
+        assert_eq!(key.path(), Some(&path), "{words} / {extension:?}");
+        assert_eq!(first(false), receive, "{words} / {extension:?}");
+        assert_eq!(first(true), change_at, "{words} / {extension:?}");
+        let (answer, _) = reply(faraday_kernel::shared::Done::Session(
+            session::Done::AddWallet(Ok(WalletId::minted(1))),
+        ));
+        let outs = seen(Wallets::update(&mut state, answer, &cx)).outs;
+        assert!(matches!(outs.as_slice(), [Out::Open(crate::Page::Wallets)]));
+    }
+    // A key of BIP-39 words has no Electrum wallet.
+    let seed = test_seeds()[0];
+    let (held, fp) = held_one(|k| {
+        k.add_words_with(c, seed.words, "", seed.name, None)
+            .expect("a key")
+    });
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let press = Msg::Press(Press::Electrum(fp));
+    assert!(matches!(
+        Wallets::refuses(&State::new(), &press, &cx.view),
+        Some(Refusal::KeyGone)
+    ));
+}
