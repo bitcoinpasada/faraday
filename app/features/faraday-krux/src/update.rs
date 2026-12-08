@@ -223,7 +223,7 @@ impl Krux {
         {
             return Some(Refusal::Passphrase);
         }
-        self.options.problem().map(Refusal::Options)
+        self.options().problem().map(Refusal::Options)
     }
 
     /// A press on the card of the open step.
@@ -675,18 +675,18 @@ impl Krux {
         let public = |id: Vec<u8>| {
             (
                 KefId::Bytes(id),
-                faraday_keys::kef::count_with_change(self.options.count, number),
+                faraday_keys::kef::count_with_change(self.rounds.count(), number),
             )
         };
         let (id, count) = match &self.options.id {
-            IdChoice::Random(_) => (KefId::Bytes(fresh.to_vec()), self.options.count),
+            IdChoice::Random(_) => (KefId::Bytes(fresh.to_vec()), self.rounds.count()),
             IdChoice::Label(l) => public(l.as_bytes().to_vec()),
             IdChoice::Fingerprint(f) => public(fingerprint_id(*f)),
             // The fingerprint of the key's words: worked out inside the key store.
             IdChoice::WordsFingerprint => match self.source {
                 Source::Key(..) => (
                     KefId::WordsFingerprint,
-                    faraday_keys::kef::count_with_change(self.options.count, number),
+                    faraday_keys::kef::count_with_change(self.rounds.count(), number),
                 ),
                 Source::Typed => {
                     self.said = Some(Said::Id);
@@ -732,7 +732,7 @@ impl Krux {
                 let sealed = faraday_keys::kef::unwrap(&bytes);
                 let (version, count) = sealed
                     .as_ref()
-                    .map_or((self.options.version, self.options.count), |e| {
+                    .map_or((self.options.version, self.rounds.count()), |e| {
                         (e.version, e.count)
                     });
                 // Low error correction is for version 5 only, taken from the code made.
@@ -834,10 +834,7 @@ impl Krux {
                 self.typing = Some(f);
             }
             match f {
-                Field::Rounds => {
-                    let _ = faraday_text_field::update(&mut self.rounds, msg, cx);
-                    self.sync_rounds();
-                }
+                Field::Rounds => self.rounds.update(msg, cx),
                 Field::Label => {
                     let _ = faraday_text_field::update(&mut self.label, msg, cx);
                     self.options.id =
@@ -848,14 +845,13 @@ impl Krux {
         FlowFx::<Krux>::none()
     }
 
-    /// The rounds the field says: whole digits only, else none, which the count's refusal names.
-    pub(crate) fn sync_rounds(&mut self) {
-        let t = self.rounds.secret().as_str();
-        self.options.count = if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) {
-            t.parse().unwrap_or(0)
-        } else {
-            0
-        };
+    /// The options as Make seals them: the version, low error correction and id chosen, and
+    /// the count the Rounds field says, its one home.
+    pub(crate) fn options(&self) -> crate::rules::Options {
+        crate::rules::Options {
+            count: self.rounds.count(),
+            ..crate::rules::clone_options(&self.options)
+        }
     }
 
     /// Check my code: the code made is opened under the passphrase typed again, in the forms

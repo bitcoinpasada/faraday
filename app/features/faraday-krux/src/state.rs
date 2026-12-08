@@ -8,6 +8,7 @@ use faraday_pass_field::{Kind, State as Pass};
 use faraday_text_field::{Rules, State as TextField};
 
 use crate::read::Read;
+use crate::rounds::Rounds;
 use crate::rules::Options;
 use crate::update::Step;
 
@@ -23,9 +24,6 @@ pub enum Slot {
     /// The passphrase typed once more to check the code made.
     Check,
 }
-
-/// The most characters the rounds field takes: 500,000 is six, and a seventh is never valid.
-pub(crate) const ROUNDS_CHARS: usize = 7;
 
 /// The rounds of the session's timed run (`faraday-session`'s `TIMED_ROUNDS`).
 pub(crate) const TIMED_ROUNDS: u64 = 50_000;
@@ -111,6 +109,8 @@ pub struct Krux {
     pub(crate) text: Pass,
     #[lock(typed)]
     pub(crate) make_pass: Pass,
+    /// The version, low error correction and id chosen. Its count is never read: the count is
+    /// the Rounds field's (`Krux::options`), so a lock cannot leave the two apart.
     #[lock(public)]
     pub(crate) options: Options,
     /// The file asked for from Files, awaited.
@@ -150,11 +150,12 @@ pub struct Krux {
     /// An open's contents went to a part that is not built: they were dropped, not shown.
     #[lock(public)]
     pub(crate) handed: bool,
-    /// The rounds, as the field shows them: a public count, never a typed secret, so the
-    /// process stays clean and a stick that arrives is offered its visit. It shows the count the
-    /// options start with, again whenever the flow is reset, so Make seals what it shows.
+    /// The rounds, as the field shows them, and the one count Make seals with (`Krux::options`
+    /// reads it): a public count, never typed text held. It shows 100000 when the flow starts,
+    /// again whenever it is reset and after a lock (its own lock rule, `Rounds`), so the field and
+    /// what Make seals stay in step by construction.
     #[lock(session)]
-    pub(crate) rounds: TextField,
+    pub(crate) rounds: Rounds,
     /// The label, as typed: public once the code is made, printed on it.
     #[lock(typed)]
     pub(crate) label: TextField,
@@ -283,10 +284,7 @@ impl Krux {
             key_name: faraday_text::Text::of(""),
             timing: Waiting::default(),
             rate: None,
-            rounds: TextField::public(
-                Rules::digits().capped(ROUNDS_CHARS),
-                &Options::default().count.to_string(),
-            ),
+            rounds: Rounds::new(),
             label: TextField::new(Rules::any().capped(faraday_keys::kef::ID_MAX)),
             check_pass: Pass::new(Kind::KefMake),
             check: Check::Idle,

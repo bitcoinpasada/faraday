@@ -2188,3 +2188,56 @@ fn copy_by_hand_swaps_the_picture_for_the_grid_and_a_large_code_has_none() {
     );
     assert!(card.contains(&Drawn::Heading(largest.as_str().to_string())));
 }
+
+/// Invariant: A lock puts the Rounds field back to 100000 and Make then seals 100000 rounds, whatever count was typed before it, one the count's refusal names included; after the lock the flow holds nothing.
+/// Regression: A lock left the typed count in the field, or put the field back while Make still sealed or refused the count typed before the lock, so a code is made with rounds the screen does not show.
+/// Owner: app
+#[test]
+fn a_lock_puts_the_rounds_back_to_100000_and_make_seals_them() {
+    let strings = &faraday_strings::EN;
+    let v = view();
+    for typed in ["20000", "9"] {
+        let mut k = on_make(&v);
+        let _ = give(
+            &mut k,
+            &v,
+            Own::Field(
+                Field::Rounds,
+                faraday_text_field::Msg::Fill(SecretText::of(typed)),
+            ),
+        );
+        assert_eq!(
+            field_text(&k, &v, strings.kef_opt_rounds).as_deref(),
+            Some(typed)
+        );
+        k.at_lock();
+        let held = k.holds();
+        assert!(!held.kept && !held.typed && !held.session, "{typed}");
+        k.at = Step::Contents;
+        fill(&mut k, &v, Slot::Text, "a text");
+        k.at = Step::Make;
+        for msg in [
+            PassMsg::Fill(SecretText::of("one")),
+            PassMsg::FillAgain(SecretText::of("one")),
+        ] {
+            let _ = give(&mut k, &v, Own::Pass(Slot::Make, msg));
+        }
+        assert_eq!(
+            field_text(&k, &v, strings.kef_opt_rounds).as_deref(),
+            Some("100000"),
+            "{typed}"
+        );
+        assert!(refused_at(&k, &v.ctx().view).is_none(), "{typed}");
+        let (_, answer) = asked(forward(&mut k, &v));
+        let fx = give(
+            &mut k,
+            &v,
+            answer(Done::Draw(Ok(Bytes::new((1..=24).collect())))),
+        );
+        let (change, _) = asked(fx);
+        let Change::SealKef(seal) = change else {
+            panic!("a seal")
+        };
+        assert_eq!(seal.count, 100_000, "{typed}");
+    }
+}

@@ -103,7 +103,7 @@ fn typed_field<'s>(
     view: &View<'_>,
 ) -> Block<'s, Pressed> {
     let field = match which {
-        Field::Rounds => &flow.rounds,
+        Field::Rounds => flow.rounds.field(),
         Field::Label => &flow.label,
     };
     let read = field.read(view.clock.now_ms);

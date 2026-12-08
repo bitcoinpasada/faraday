@@ -148,23 +148,19 @@ fn a_latin_word_field_takes_ascii_letters_and_space_only() {
     assert_eq!(s.edit().caret, Some(1));
 }
 
-/// Invariant: A number field takes the digits 0 to 9, at the end and inside the text, and refuses every other character with its reason; a public field starts with its value, holds nothing typed and keeps its value at a lock.
-/// Regression: A letter, a sign or a space typed in a number field is accepted, so a count the field shows is not a number; or a public count counted as typed text, so the process was never clean.
+/// Invariant: A number field takes the digits 0 to 9, at the end and inside the text, and refuses every other character with its reason; a field started filled shows its text.
+/// Regression: A letter, a sign or a space typed in a number field is accepted, so a count the field shows is not a number.
 /// Owner: app
 #[test]
 fn a_number_field_takes_digits_only() {
-    let mut s = State::public(Rules::digits(), "100000");
+    let mut s = State::filled(Rules::digits(), "100000");
     assert_eq!(text(&s), "100000");
-    assert!(!s.holds().typed);
     for c in ['a', '-', ' ', '.', '٣'] {
         assert_eq!(key(&mut s, Key::Char(c)), Last::Refused(Refused::Digits));
     }
     assert_eq!(text(&s), "100000");
     let _ = key(&mut s, Key::Home);
     assert_eq!(key(&mut s, Key::Char('2')), Last::Typed);
-    assert_eq!(text(&s), "2100000");
-    assert!(!s.holds().typed);
-    s.at_lock();
     assert_eq!(text(&s), "2100000");
 }
 
