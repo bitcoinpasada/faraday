@@ -26,6 +26,7 @@ impl Feature for Online {
     }
 
     fn update(state: &mut OnlineApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        tell_shown(state);
         match msg {
             Msg::Device(m) => {
                 let (device, _, _) = state.parts();
@@ -97,6 +98,7 @@ impl Feature for Online {
     /// Every notice goes to the device composite, which tells its children, to the strip and
     /// to Transfer.
     fn notice(state: &mut OnlineApp, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        tell_shown(state);
         let (device, strip, _) = state.parts();
         let fx = <faraday_device::Device as Feature>::notice(device, notice, cx)
             .lift(Msg::Device, device_out)
@@ -137,6 +139,16 @@ fn hide_under(sheet: Option<FrameSheet>) -> Effects<Msg, Out> {
         None => Effects::none(),
         Some(_) => Effects::none().out(Top::Hide),
     }
+}
+
+/// The device composite is told the page shown, so a stick that arrives over the backup flow does
+/// not take the person away from it.
+fn tell_shown(state: &mut OnlineApp) {
+    let page = match state.frame().nav().shown() {
+        Page::Device(page) => page,
+        _ => faraday_device::Page::Home,
+    };
+    state.parts().0.set_shown(&page);
 }
 
 /// A sheet comes up in its place of the stack. The Lock sheet and the Power sheet replace the

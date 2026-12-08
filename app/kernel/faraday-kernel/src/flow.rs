@@ -65,6 +65,12 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn row_refusal(&self, _s: Self::Step) -> Option<Self::Refusal> {
         None
     }
+    /// The section of the guide that explains step `s` (`<place>.<part>`, a `**Key:**` line of
+    /// `docs/guide`); none where the flow's guide page has no section for it, and the guide
+    /// opens at the destination's page then.
+    fn guide_part(&self, _s: Self::Step) -> Option<&'static str> {
+        None
+    }
     /// Takes one of the flow's own messages.
     fn own(&mut self, m: Self::Own, cx: &Ctx<'_>) -> FlowFx<Self>;
     /// Whether this message begins the flow afresh (Back up's and Seed checks' `Begin`): the
@@ -243,6 +249,12 @@ impl<F: StepFlow> Flow<F> {
     /// so it starts at its top.
     pub fn pane(&self) -> u32 {
         self.pane
+    }
+
+    /// The guide's section of the step the flow stands at, if the flow has one for it.
+    #[must_use]
+    pub fn guide_part(&self) -> Option<&'static str> {
+        self.inner.guide_part(self.inner.at())
     }
 
     /// The flow the runner holds.

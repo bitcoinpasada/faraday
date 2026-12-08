@@ -117,6 +117,9 @@ fn spokes() -> Vec<u8> {
     img
 }
 
+/// Invariant: A frame of repeating stripes that look like corner rings ends in bounded time with no read.
+/// Regression: Every stripe is taken as a corner candidate and flood-filled, so a striped frame stalls the scan.
+/// Owner: domain
 #[test]
 fn a_frame_of_repeating_stripes_ends_without_a_read() {
     let patterns: [&[usize]; 2] = [&[1, 1, 3, 1, 1, 1], &[2, 2, 5, 2, 2, 1]];
@@ -132,6 +135,9 @@ fn a_frame_of_repeating_stripes_ends_without_a_read() {
     }
 }
 
+/// Invariant: A frame of spokes around where the alignment search goes ends in bounded time with no read.
+/// Regression: Each fill, eviction and copy of the alignment search has its own budget, so a crafted frame repaints regions over and over (main 63406cdc3).
+/// Owner: domain
 #[test]
 fn a_frame_of_spokes_around_the_alignment_search_ends_without_a_read() {
     let frame = spokes();
@@ -142,6 +148,9 @@ fn a_frame_of_spokes_around_the_alignment_search_ends_without_a_read() {
     assert_eq!(read, 0);
 }
 
+/// Invariant: A real dense code reads using under a quarter of a frame's work budget.
+/// Regression: The work budget is set so low, or counted so widely, that an honest dense code runs out of it.
+/// Owner: domain
 #[test]
 fn a_dense_code_reads_with_most_of_its_budget_left() {
     let c = Compute::unchecked();
@@ -167,6 +176,9 @@ fn a_dense_code_reads_with_most_of_its_budget_left() {
     assert_eq!(read, 1);
 }
 
+/// Invariant: A frame of tens of thousands of corner marks ends in bounded time with no read.
+/// Regression: Every group of three corner marks is tried, so a lattice of marks stalls the scanner (main 0e8d55d2a).
+/// Owner: domain
 #[test]
 fn a_frame_of_tens_of_thousands_of_corner_marks_ends_without_a_read() {
     let frame = capstone_lattice(8);
@@ -175,6 +187,9 @@ fn a_frame_of_tens_of_thousands_of_corner_marks_ends_without_a_read() {
     assert_eq!(read, 0);
 }
 
+/// Invariant: A frame of a few hundred corner marks in groups the search fits ends in bounded time with no read.
+/// Regression: The budget counts fills but not the copies and fits of each group tried.
+/// Owner: domain
 /// Few enough corner marks to pass the count, in groups the search tries
 /// and fits: these spend the budget on copies and fits rather than fills.
 #[test]
@@ -186,6 +201,9 @@ fn a_frame_of_a_few_hundred_corner_marks_ends_without_a_read() {
     }
 }
 
+/// Invariant: A real code still reads in a frame that also holds a few stray corner marks.
+/// Regression: The search stops at the first groups it tries, so stray marks hide a real code.
+/// Owner: domain
 #[test]
 fn a_real_code_still_reads_beside_a_few_stray_corner_marks() {
     let c = Compute::unchecked();
@@ -234,6 +252,9 @@ fn draw_mark(img: &mut [u8], cx: f64, cy: f64, module: f64, angle: f64) {
     }
 }
 
+/// Invariant: Corner marks with nearly parallel edges end the search without an integer wrapping.
+/// Regression: The lines through nearly parallel edges are intersected in unchecked arithmetic, which wraps far outside the frame.
+/// Owner: domain
 /// Three corner marks whose edges are nearly parallel, as far apart as
 /// the frame allows, with the turns of the three a hair apart: the lines
 /// the search draws through them cross far outside the frame, or nearly

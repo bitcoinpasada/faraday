@@ -4,6 +4,9 @@
 use crate::common::{bip39_english, interop};
 use faraday_intake::{TextSecret, secret_text};
 
+/// Invariant: Every phrase of the English BIP-39 vectors, with or without spaces around it, is a secret of words.
+/// Regression: Surrounding whitespace stops a phrase being found, so a scanned seed is filed as plain text.
+/// Owner: domain
 #[test]
 fn every_english_bip39_vector_phrase_is_a_secret_of_words() {
     let c = crate::common::compute();
@@ -18,6 +21,9 @@ fn every_english_bip39_vector_phrase_is_a_secret_of_words() {
     }
 }
 
+/// Invariant: Every master key of the BIP-39 vectors is a secret extended private key, alone or after a descriptor's origin.
+/// Regression: An extended private key is found only at the start of a line, so one after its origin is filed as ordinary.
+/// Owner: domain
 #[test]
 fn every_bip39_vector_master_key_is_a_secret_extended_private_key() {
     let c = crate::common::compute();
@@ -32,6 +38,9 @@ fn every_bip39_vector_master_key_is_a_secret_extended_private_key() {
     }
 }
 
+/// Invariant: A public key, an address, an empty line or a descriptor of public keys is not a secret.
+/// Regression: Any extended key or long base58 text is named a secret, so a wallet's public file is held back.
+/// Owner: domain
 #[test]
 fn a_public_key_or_an_address_is_not_a_secret() {
     let c = crate::common::compute();
@@ -50,6 +59,9 @@ fn a_public_key_or_an_address_is_not_a_secret() {
     assert_eq!(secret_text(&c, &wallet), None);
 }
 
+/// Invariant: An extended private key inside a descriptor with no origin is a secret.
+/// Regression: An extended private key is found only after an origin in brackets, so one written straight into a descriptor is filed as ordinary (main 59f8b56bc).
+/// Owner: domain
 #[test]
 fn an_extended_private_key_in_a_descriptor_without_an_origin_is_a_secret() {
     let c = crate::common::compute();
@@ -61,6 +73,9 @@ fn an_extended_private_key_in_a_descriptor_without_an_origin_is_a_secret() {
     }
 }
 
+/// Invariant: Twelve words that fail the checksum, or eleven words, are not a secret.
+/// Regression: Any run of list words is named a seed, so an ordinary note of words is held back.
+/// Owner: domain
 #[test]
 fn twelve_words_that_are_not_a_valid_seed_are_not_a_secret() {
     let c = crate::common::compute();
@@ -73,6 +88,9 @@ fn twelve_words_that_are_not_a_valid_seed_are_not_a_secret() {
     assert_eq!(secret_text(&c, eleven), None);
 }
 
+/// Invariant: A WIF private key is a secret and one with a changed character is not.
+/// Regression: A WIF key's checksum is not checked, so any base58 text of its length is named a secret.
+/// Owner: domain
 #[test]
 fn a_wif_private_key_is_a_secret_and_a_changed_one_is_not() {
     let c = crate::common::compute();
