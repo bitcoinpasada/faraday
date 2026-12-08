@@ -114,6 +114,10 @@ pub struct Bip85 {
     /// The child words were loaded as this key: the Value card ends on what the key is for.
     #[lock(public)]
     pub(crate) loaded: Option<[u8; 4]>,
+    /// The key was taken as the only one loaded, and the person has pressed nothing since: a key
+    /// coming or going before they do stands the flow again as the keys now stand.
+    #[lock(public)]
+    pub(crate) by_itself: bool,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -133,6 +137,7 @@ impl Bip85 {
             reveal: Reveal::new(0),
             asking: None,
             loaded: None,
+            by_itself: false,
         }
     }
 
@@ -178,4 +183,29 @@ pub(crate) fn vault_label(view: &View<'_>) -> Option<Text> {
         .find_map(|(_, r)| r.public_text(field::LABEL))
         .filter(|l| !l.is_empty())
         .map(Text::of)
+}
+
+/// The way to a vault where none is open (`main`'s `vault_way`).
+pub(crate) enum VaultWay {
+    /// No vault file in the Inbox or the Outbox: make one.
+    Make,
+    /// One vault file: unlock it, by its name.
+    Unlock(Text),
+    /// Several: unlock one.
+    Several,
+}
+
+/// Which way to a vault the card offers: by the vault files the session holds.
+pub(crate) fn vault_way(view: &View<'_>) -> VaultWay {
+    let mut files = view
+        .session
+        .inbox()
+        .iter()
+        .chain(view.session.outbox())
+        .filter(|f| f.kind == faraday_kernel::session::FileKind::Vault);
+    match (files.next(), files.next()) {
+        (None, _) => VaultWay::Make,
+        (Some(one), None) => VaultWay::Unlock(one.name.clone()),
+        (Some(_), Some(_)) => VaultWay::Several,
+    }
 }

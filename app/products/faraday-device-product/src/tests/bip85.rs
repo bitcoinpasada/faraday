@@ -7,8 +7,8 @@ use faraday_port::event::{Input, Key};
 use faraday_present::FlowPress;
 
 use super::{
-    KeysPress, ORDINARY_TOO, Run, at_child_key_result, key_typed_on, keys_press, open_keys_page,
-    vaults_list_page, with_the_key_loaded,
+    KeysPress, ORDINARY_TOO, Run, at_child_key_result, in_make_a_wallet, key_typed_on, keys_press,
+    open_keys_page, vaults_list_page, with_the_key_loaded,
 };
 use crate::{AppPress, Press};
 
@@ -62,7 +62,7 @@ fn child_keys_opens_on_the_only_key_and_its_key_card_adds_another() {
     );
 }
 
-/// Invariant: "Record it as a child seed?" stands over the Value card as a sheet of its own: Back, Escape and a press beside it put it away unanswered and leave the card as it was; answered, the key is loaded and the card says so and offers Make a wallet and Explore in place of Load, and Explore opens Explore.
+/// Invariant: "Record it as a child seed?" stands over the Value card as a sheet of its own: Back, Escape and a press beside it put it away unanswered and leave the card as it was; answered, the key is loaded and the card says so and offers Make a wallet and Explore in place of Load: Explore opens Explore, and Make a wallet opens Make a new wallet.
 /// Regression: The question was drawn in the Value card, so Back left the card for Index with the question still waiting; after Load a toast said the key was added and nothing led on from it, and Load stood again for a key already loaded.
 /// Owner: app
 #[test]
@@ -94,6 +94,14 @@ fn record_it_as_a_child_seed_is_a_sheet_and_the_loaded_key_leads_on() {
             faraday_wallets_area::Page::Explore
         ))
     );
+
+    let mut run = at_child_key_result((480, 640, 286));
+    asked_to_record(&mut run);
+    run.touch_where(own(|p| *p == P::Record(true)));
+    run.rest();
+    run.touch_where(own(|p| *p == P::Wallet));
+    run.rest();
+    assert!(in_make_a_wallet(&mut run), "Make a wallet opens Create");
 }
 
 /// Invariant: Save as a file on the Value card opens the Secret out sheet over the page, which Back puts away; with no vault open the way to a vault stands beside Save and opens the vault list.

@@ -9,7 +9,7 @@ use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, Question, ShowFlow};
 use faraday_strings::Strings;
 
-use crate::state::To;
+use crate::state::{To, VaultWay};
 use crate::{Answer, App, Bip85, Press, Refusal, Step, Toast};
 
 impl Worded for Refusal {
@@ -336,19 +336,12 @@ impl Bip85 {
     }
 }
 
-/// The way to a vault where none is open (`main`'s `vault_way`): unlock the one vault in Files,
-/// by its name; with several, unlock one; with none, make one.
+/// The way to a vault where none is open, worded (`main`'s `vault_way`).
 fn vault_way(view: &View<'_>, s: &'static Strings) -> Text {
-    let mut files = view
-        .session
-        .inbox()
-        .iter()
-        .chain(view.session.outbox())
-        .filter(|f| f.kind == faraday_kernel::session::FileKind::Vault);
-    match (files.next(), files.next()) {
-        (None, _) => Text::of(s.vaults_make_a_vault),
-        (Some(one), None) => Text::fill(s.vaults_unlock, &[&one.name]),
-        (Some(_), Some(_)) => Text::of(s.vaults_unlock_way),
+    match crate::state::vault_way(view) {
+        VaultWay::Make => Text::of(s.vaults_make_a_vault),
+        VaultWay::Unlock(name) => Text::fill(s.vaults_unlock, &[&name]),
+        VaultWay::Several => Text::of(s.vaults_unlock_way),
     }
 }
 

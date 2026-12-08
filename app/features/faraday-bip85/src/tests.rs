@@ -860,8 +860,8 @@ fn save_as_a_file_offers_the_value_under_mains_names() {
     });
 }
 
-/// Invariant: With no key chosen, the only loaded key is the key and the flow stands on Application, both when the flow starts and when a key comes in after (the scope is built before any key is loaded); with two keys it stays on the Key card, and a key chosen is never changed by a key coming in.
-/// Regression: The flow opened on the Key card with one key loaded, because its start ran when the scope was built and no key was loaded then.
+/// Invariant: With no key chosen, the only loaded key is the key and the flow stands on Application, both when the flow starts and when a key comes in after (the scope is built before any key is loaded); with two keys it stands on the Key card, a key taken by itself is given up when a second comes in before any press, and a key chosen is never changed by a key coming in.
+/// Regression: The flow opened on the Key card with one key loaded, because its start ran when the scope was built and no key was loaded then; or, picking the first key loaded, it opened on that key with two loaded.
 /// Owner: app
 #[test]
 fn the_only_loaded_key_is_the_key() {
@@ -888,9 +888,16 @@ fn the_only_loaded_key_is_the_key() {
         .add_xprv(test_compute(), CASES[4].3, "other")
         .expect("the vector's child xprv loads");
     with_cx(&two, &tv, |cx| {
-        let mut flow = Bip85::new();
+        let mut fresh = Bip85::new();
+        let _ = fresh.notice(&faraday_kernel::Notice::Shared(&any), cx);
+        assert_eq!((fresh.key, fresh.at), (None, Step::Key));
+        // The key taken by itself is given up when a second comes in before any press.
         let _ = flow.notice(&faraday_kernel::Notice::Shared(&any), cx);
-        assert_eq!((flow.key, flow.at), (None, Step::Key));
+        assert_eq!(
+            (flow.key, flow.at),
+            (None, Step::Key),
+            "two keys: the Key card"
+        );
     });
     with_cx(&one, &tv, |cx| {
         let mut flow = Bip85::new();

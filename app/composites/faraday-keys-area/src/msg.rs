@@ -103,6 +103,8 @@ pub enum Out {
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// Open a tool's page (BIP-85's Make a wallet, Explore, and the vaults).
     Go(faraday_kernel::Tool),
+    /// Make a new wallet from the key with this fingerprint (BIP-85's Make a wallet).
+    MakeWallet([u8; 4]),
     /// Explore the loaded key at this place.
     Explore(u8),
     /// A seed a Krux code held, for the seed sheet. Withheld: it is the seed.

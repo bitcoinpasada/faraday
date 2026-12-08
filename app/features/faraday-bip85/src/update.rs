@@ -201,6 +201,7 @@ impl Bip85 {
     }
 
     fn press(&mut self, p: Press, cx: &Ctx<'_>) -> FlowFx<Bip85> {
+        self.by_itself = false;
         match p {
             Press::Pick(fp) => {
                 self.key = Some(fp);
@@ -289,8 +290,10 @@ impl Bip85 {
                 }
             }
             // What the key just loaded is for: a wallet made with it, or its addresses.
-            Press::Wallet if self.loaded.is_some() => {
-                return FlowFx::<Bip85>::none().out(Out::Go(Tool::CreateWallet));
+            Press::Wallet => {
+                if let Some(fp) = self.loaded {
+                    return FlowFx::<Bip85>::none().out(Out::MakeWallet(fp));
+                }
             }
             Press::Explore => {
                 let keys = cx.view.session.keys();
@@ -310,15 +313,23 @@ impl Bip85 {
                 return FlowFx::<Bip85>::none().out(Out::Go(Tool::Vaults));
             }
             Press::AddKey => return FlowFx::<Bip85>::none().out(Out::AddKey),
-            Press::Wallet | Press::Vault => {}
+            Press::Vault => {}
         }
         FlowFx::<Bip85>::none()
     }
 
     /// With no key chosen yet, the only loaded key is the key and the flow stands on App. The
-    /// scope is built before any key is loaded, so this runs again each time the keys change.
+    /// scope is built before any key is loaded, so this runs again each time the keys change; a
+    /// key taken so, before the person pressed anything, is given up again when the keys change
+    /// (a second key loaded before the page opens leaves the choice to the Key card).
     fn only_key(&mut self, cx: &Ctx<'_>) {
         let keys = cx.view.session.keys();
+        if self.by_itself && self.at == Step::App {
+            self.key = None;
+            self.done[Step::Key.place()] = false;
+            self.at = Step::Key;
+            self.by_itself = false;
+        }
         if self.key.is_none()
             && self.at == Step::Key
             && keys.len() == 1
@@ -327,6 +338,7 @@ impl Bip85 {
             self.key = Some(k.fingerprint.0);
             self.done[Step::Key.place()] = true;
             self.at = Step::App;
+            self.by_itself = true;
         }
     }
 
@@ -499,6 +511,7 @@ impl StepFlow for Bip85 {
     }
 
     fn back(&mut self) -> Back {
+        self.by_itself = false;
         // Back over "Record it as a child seed?" puts the question away and stays.
         if self.asking.take().is_some() {
             return Back::Stepped;

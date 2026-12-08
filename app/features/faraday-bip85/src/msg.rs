@@ -41,6 +41,8 @@ pub enum Out {
     Secret(Box<SecretOut>),
     /// Open a tool's page: Make a wallet, Explore, or the vaults to make or unlock one.
     Go(Tool),
+    /// Make a new wallet from the key with this fingerprint: Create, begun on that key.
+    MakeWallet([u8; 4]),
     /// Explore the loaded key at this place (sent before `Go(Tool::Explore)`).
     Explore(u8),
     /// Add a key: the keys area's own page.

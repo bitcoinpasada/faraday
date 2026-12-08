@@ -558,6 +558,7 @@ fn bip85_out(out: faraday_bip85::Out) -> Route<Msg, Out> {
         B::Secret(secret) => Route::Up(Out::Secret(secret)),
         B::Go(tool) => Route::Up(Out::Go(tool)),
         B::Explore(place) => Route::Up(Out::Explore(place)),
+        B::MakeWallet(fp) => Route::Up(Out::MakeWallet(fp)),
         B::AddKey => Route::Up(Out::Open(Page::Entry)),
     }
 }
