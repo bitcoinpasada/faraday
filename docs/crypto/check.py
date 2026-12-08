@@ -1978,7 +1978,7 @@ def report(errors, show_all=False, out=sys.stdout):
         cats.setdefault(cat, []).append((a, msg))
     for cat in ("deps", "schema", "construction", "untrue", "coverage", "uncovered", "unnamed",
                 "audit", "reveal", "compute", "tiles", "screens", "ratchet",
-                "learn-list"):
+                "learn-list", "on_main"):
         items = cats.get(cat, [])
         if not items:
             continue

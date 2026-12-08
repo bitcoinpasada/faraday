@@ -1833,7 +1833,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated; the seed and master key functions it calls state their own."), p("The text of a file read as a secret and the words made from it are zeroizing; an Inbox or Outbox file's bytes are held in wiping buffers, as are the messages that hand them to the disk process and back, and the text a wallet file is read from when it is added, restored or used; a file that may hold a secret is dropped from the Inbox at a lock.")],
         limits: &[p("Text of a seed's words is read only if the words are in a BIP 39 list and their checksum holds."), p("A scanner that loads a seed takes the seed's own forms and refuses a private key.")],
         own_calls: &[p("A secret pasted or scanned where a secret may not go is refused, whatever its form. Conservative."), w("no decision")],
-        screens: &["faraday-files-area", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-seeds", "faraday-session", "faraday-vault-contents"],
+        screens: &["faraday-files-area", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-seeds", "faraday-session", "faraday-vault-contents", "faraday-seed-checks"],
         from_step: &[],
     },
     Block {

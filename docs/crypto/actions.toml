@@ -969,10 +969,6 @@ code = [
   "core/faraday-keys/src/words.rs::parse",
 ]
 
-[action.on_main]
-screens = [
-  "SeedCheck",
-]
 
 [action.implementation]
 crate = "core/faraday-bip"
@@ -1239,10 +1235,6 @@ code = [
   "core/faraday-keys/src/identity.rs::master_id",
 ]
 
-[action.on_main]
-screens = [
-  "SeedCheck",
-]
 
 [action.implementation]
 crate = "core/faraday-bip"
@@ -1378,6 +1370,7 @@ functions = [
   "app/features/faraday-addresses/src/explore/update.rs::reading",
   "app/features/faraday-seed-checks/src/path.rs::parse",
   "app/features/faraday-seed-checks/src/path.rs::read",
+  "app/owners/faraday-session/src/compare.rs::run",
   "app/owners/faraday-session/src/wallets.rs::forged_key",
   "app/parts/faraday-ways-in/src/slot.rs::Wants::refusal",
 ]
@@ -1388,11 +1381,6 @@ code = [
 ]
 
 [action.on_main]
-functions = [
-  "faraday/faraday-core/src/seed_check/compare.rs::run",
-  "faraday/faraday-core/src/seed_check/compare.rs::CompareWork::run",
-  "faraday/faraday-core/src/seed_check/mod.rs::read_path",
-]
 tests = [
   "faraday/faraday-core/tests/all/explore.rs::bip84_and_bip86s_first_addresses",
   "faraday/faraday-core/tests/all/explore.rs::a_path_typed_wrongly_is_named",
@@ -1401,9 +1389,6 @@ tests = [
   "faraday/faraday-core/tests/all/seed_check.rs::another_accounts_key_does_not_match",
   "faraday/faraday-core/tests/all/seed_check.rs::a_key_made_without_the_passphrase_says_so",
   "faraday/faraday-core/tests/all/seed_check.rs::a_key_with_no_origin_is_refused",
-]
-screens = [
-  "SeedCheck",
 ]
 
 [action.implementation]
@@ -2277,9 +2262,6 @@ tests = [
   "faraday/faraday-core/tests/all/explore_addresses.rs::a_whole_address_is_found_at_its_index_on_each_chain",
   "faraday/faraday-core/tests/all/seed_check.rs::an_address_of_the_second_chain_is_found_with_its_index",
 ]
-screens = [
-  "SeedCheck",
-]
 
 [action.implementation]
 crate = "core/faraday-bip"
@@ -2421,10 +2403,6 @@ code = [
   "core/faraday-bip/src/descriptor.rs::descriptor_checksum",
 ]
 
-[action.on_main]
-screens = [
-  "SeedCheck",
-]
 
 [[action.screens_not]]
 screen = "faraday-vault-list"
@@ -2726,9 +2704,6 @@ tests = [
   "faraday/faraday-core/tests/all/seed_check.rs::a_two_of_three_wallet_file_names_which_key_this_seed_is",
   "faraday/faraday-core/tests/all/seed_check.rs::a_wallet_key_at_the_account_picked_names_no_path",
   "faraday/faraday-core/tests/all/seed_check.rs::a_key_with_this_seeds_fingerprint_and_another_key_warns_though_another_key_matches",
-]
-screens = [
-  "SeedCheck",
 ]
 
 [action.implementation]
@@ -3109,10 +3084,6 @@ code = [
   "core/faraday-bip/src/slip132.rs::decode_xpub",
 ]
 
-[action.on_main]
-screens = [
-  "SeedCheck",
-]
 
 [action.implementation]
 crate = "core/faraday-bip"
@@ -7874,8 +7845,10 @@ screens = [
   "faraday-seeds",
   "faraday-session",
   "faraday-vault-contents",
+  "faraday-seed-checks",
 ]
 functions = [
+  "app/owners/faraday-session/src/compare.rs::refusal",
   "app/parts/faraday-scan-part/src/state.rs::pasted_secret",
   "app/parts/faraday-scan-part/src/files.rs::text_may_be_secret",
   "core/faraday-keys/src/identity.rs::is_wif",
@@ -7889,10 +7862,6 @@ code = [
 ]
 
 [action.on_main]
-functions = [
-  "faraday/faraday-core/src/seed_check/compare.rs::refusal",
-  "faraday/faraday-core/src/seed_check/compare.rs::refuse_secret",
-]
 tests = [
   "faraday/faraday-core/tests/all/inbox_found.rs::a_seed_in_several_backups_is_one_seed",
   "faraday/faraday-core/tests/all/inbox_found.rs::a_passphrase_makes_the_potential_wallet_another_key",
@@ -7902,9 +7871,6 @@ tests = [
   "faraday/faraday-core/tests/all/paste_a_seed.rs::seed_words_pasted_into_a_scanner_that_takes_no_seed_are_refused",
   "faraday/faraday-core/tests/all/seed_check.rs::a_private_key_or_a_seed_typed_is_refused_and_gone",
   "faraday/faraday-core/tests/all/stick_copy.rs::a_gpg_private_key_block_is_still_offered_as_something_that_may_be_a_secret",
-]
-screens = [
-  "SeedCheck",
 ]
 
 [action.implementation]
