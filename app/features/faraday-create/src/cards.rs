@@ -3,9 +3,9 @@
 //! `create_xpub_take`, `create_scan_arrived`, `create_slot_cosigner`).
 
 use faraday_bip::policy::WalletPolicy;
+use faraday_forms::Form;
 use faraday_kernel::reveal::Answer;
 use faraday_kernel::session::{Follow, Followed, Hold, WaitingItem};
-use faraday_forms::Form;
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, KeyId, Losses, ScanFor, StepFlow, View};
 use faraday_key_making::{Msg as MakingMsg, Press as MakingPress};
 use faraday_text::Text;

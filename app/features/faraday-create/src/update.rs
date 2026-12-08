@@ -151,8 +151,7 @@ impl MakeWallet {
             }),
             Press::KeyOnCard(k) => self.on(Step::Keys).or_else(|| {
                 // Not on the slot whose making already stands: New key is not drawn there.
-                if !self.slot_in(*k)
-                    || self.card.as_ref().is_some_and(|c| c.adding || c.slot == *k)
+                if !self.slot_in(*k) || self.card.as_ref().is_some_and(|c| c.adding || c.slot == *k)
                 {
                     Some(Refusal::NotOffered)
                 } else if !multi {

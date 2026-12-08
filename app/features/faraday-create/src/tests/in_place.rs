@@ -25,9 +25,11 @@ fn count_row(f: &MakeWallet, tv: &TestView, s: &Session) -> Option<Option<usize>
     faraday_app_test::with_show(|show| {
         f.card(&c.view, show).0.into_iter().find_map(|b| match b {
             Block::Segmented(row)
-                if row.segments.items.iter().any(|(_, p)| {
-                    matches!(p, FlowPress::Own(Press::Making(P::Words(_))))
-                }) =>
+                if row
+                    .segments
+                    .items
+                    .iter()
+                    .any(|(_, p)| matches!(p, FlowPress::Own(Press::Making(P::Words(_))))) =>
             {
                 Some(row.segments.chosen)
             }
@@ -38,7 +40,11 @@ fn count_row(f: &MakeWallet, tv: &TestView, s: &Session) -> Option<Option<usize>
 
 /// The place in the card's blocks of the first block that draws a held key's row, and of the
 /// count row.
-fn held_row_and_count(f: &MakeWallet, tv: &TestView, s: &Session) -> (Option<usize>, Option<usize>) {
+fn held_row_and_count(
+    f: &MakeWallet,
+    tv: &TestView,
+    s: &Session,
+) -> (Option<usize>, Option<usize>) {
     let c = cx(tv, s);
     faraday_app_test::with_show(|show| {
         let blocks = f.card(&c.view, show).0;
@@ -101,8 +107,18 @@ fn lock_in_key_1(f: &mut MakeWallet, tv: &TestView, s: &Session) {
     let _ = tap(f, tv, s, Press::Making(P::Finish));
     let c = cx(tv, s);
     let mut fx = tap(f, tv, s, Press::Lock);
-    let _ = answer(f, &c, &mut fx, session_done(Done::AddKey(Ok(s.id(0)))), |_| {});
-    assert_eq!(f.draft.slots[0], Source::Here(s.fp(0)), "Key 1 holds the key");
+    let _ = answer(
+        f,
+        &c,
+        &mut fx,
+        session_done(Done::AddKey(Ok(s.id(0)))),
+        |_| {},
+    );
+    assert_eq!(
+        f.draft.slots[0],
+        Source::Here(s.fp(0)),
+        "Key 1 holds the key"
+    );
 }
 
 /// Invariant: A single key backed up as words stands its making on the slot when Keys opens, with no press: the count row with neither count chosen, no New key and no Change, both refused; a key the session holds is drawn above the making.
@@ -116,7 +132,11 @@ fn a_single_keys_slot_holds_the_making_when_keys_opens() {
     let _ = tap(&mut f, &tv, &s, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = tap(&mut f, &tv, &s, Press::Backup(Form::Words.code()));
     assert_eq!(f.at, Step::Keys);
-    assert_eq!(count_row(&f, &tv, &s), Some(None), "the count, neither chosen");
+    assert_eq!(
+        count_row(&f, &tv, &s),
+        Some(None),
+        "the count, neither chosen"
+    );
     let drawn = drawn_presses(&f, &tv, &s);
     assert!(!drawn.contains(&Press::KeyOnCard(0)), "no New key");
     assert!(!drawn.contains(&Press::CardAway), "no Change");
@@ -124,7 +144,10 @@ fn a_single_keys_slot_holds_the_making_when_keys_opens() {
     assert!(refused(&f, &c, Press::CardAway).is_some());
     // A key the session holds: its row stands above the making.
     let (held, count) = held_row_and_count(&f, &tv, &s);
-    let (held, count) = (held.expect("the held key's row"), count.expect("the count row"));
+    let (held, count) = (
+        held.expect("the held key's row"),
+        count.expect("the count row"),
+    );
     assert!(held < count, "the held key's row comes first");
 }
 
@@ -156,7 +179,10 @@ fn a_multisigs_key_1_holds_the_making_and_the_next_slot_offers_new_words() {
     );
     let _ = tap(&mut f, &tv, &s, Press::KeyOnCard(1));
     assert_eq!(count_row(&f, &tv, &s), Some(None), "Key 2's card, no count");
-    assert!(drawn_presses(&f, &tv, &s).contains(&Press::CardAway), "with Change");
+    assert!(
+        drawn_presses(&f, &tv, &s).contains(&Press::CardAway),
+        "with Change"
+    );
     let _ = tap(&mut f, &tv, &s, Press::CardAway);
     assert!(f.card.is_none(), "Key 1 holds a key: no making");
 }
@@ -180,7 +206,11 @@ fn key_1_makes_in_place_only_while_no_slot_holds_a_key_made_here() {
         assert_eq!(f.draft.pick_open(), Some(0));
         let drawn = drawn_presses(&f, &tv, &s);
         if made_here {
-            assert_eq!(count_row(&f, &tv, &s), None, "no making beside a key made here");
+            assert_eq!(
+                count_row(&f, &tv, &s),
+                None,
+                "no making beside a key made here"
+            );
             assert!(drawn.contains(&Press::Scan));
             assert!(drawn.contains(&Press::KeyOnCard(0)), "New words on Key 1");
         } else {
@@ -244,7 +274,11 @@ fn a_slot_filled_another_way_puts_away_its_making_and_an_emptied_one_brings_it_b
         let (msg, _) = answer(session_done(Done::LoadVaultKey(given)));
         let _ = seen(faraday_kernel::route::<MakeWallet>(&mut r, msg, &c));
         if gone {
-            assert_eq!(count_row(r.inner(), &tv, &ses), Some(None), "a fresh making");
+            assert_eq!(
+                count_row(r.inner(), &tv, &ses),
+                Some(None),
+                "a fresh making"
+            );
             assert!(!entered(r.inner()));
         } else {
             assert_eq!(r.inner().draft.slots[0], Source::Here(about()));
@@ -272,26 +306,40 @@ fn the_card_takes_presses_only_at_keys() {
     .into_iter()
     .enumerate()
     {
-        assert!(refused(r.inner(), &c, p).is_some(), "press {i} is refused at Quorum");
+        assert!(
+            refused(r.inner(), &c, p).is_some(),
+            "press {i} is refused at Quorum"
+        );
     }
     let _ = onward(&mut r, &tv, &s);
     assert_eq!(r.inner().at, Step::Keys);
     assert!(refused(r.inner(), &c, Press::Making(P::Words(12))).is_none());
     let _ = card(&mut r, &tv, &s, Press::Making(P::Words(12)));
     let _ = card(&mut r, &tv, &s, Press::Making(P::Roll(1)));
-    assert!(refused(r.inner(), &c, Press::OtherWays).is_none(), "Other ways at Keys");
+    assert!(
+        refused(r.inner(), &c, Press::OtherWays).is_none(),
+        "Other ways at Keys"
+    );
     let _ = super::run::send(&mut r, &c, FlowPress::Back);
     assert_eq!(r.inner().at, Step::Quorum);
-    assert!(r.inner().card.as_ref().is_some_and(|k| k.making.entered_any()));
+    assert!(
+        r.inner()
+            .card
+            .as_ref()
+            .is_some_and(|k| k.making.entered_any())
+    );
     for (i, p) in [
         Press::Making(P::Roll(2)),
         Press::Making(P::Words(24)),
         Press::OtherWays,
     ]
     .into_iter()
-        .enumerate()
+    .enumerate()
     {
-        assert!(refused(r.inner(), &c, p).is_some(), "press {i} is refused after Back");
+        assert!(
+            refused(r.inner(), &c, p).is_some(),
+            "press {i} is refused after Back"
+        );
     }
 }
 
@@ -341,9 +389,7 @@ fn the_xpub_field_and_the_making_on_key_1_take_keys_one_at_a_time() {
     });
     let _ = press(&mut f, &c, typed);
     assert!(
-        f.card
-            .as_ref()
-            .is_some_and(|k| k.making.pass().holds_any()),
+        f.card.as_ref().is_some_and(|k| k.making.pass().holds_any()),
         "the key reaches the pair"
     );
 }

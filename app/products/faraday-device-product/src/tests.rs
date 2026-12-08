@@ -2566,7 +2566,10 @@ fn leaving_make_a_new_wallet_empties_the_key_on_its_card() {
     let twelve = create_press(faraday_create::Press::Making(M::Words(12)));
     run.scroll_to(&twelve);
     assert!(has(&run, &twelve), "the making stands again");
-    assert!(!has(&run, &make), "no count is chosen, so no Make the words");
+    assert!(
+        !has(&run, &make),
+        "no count is chosen, so no Make the words"
+    );
     let open = create_press(faraday_create::Press::KeyOnCard(0));
     run.scroll_to(&open);
     assert!(!has(&run, &open), "no New key over the making");

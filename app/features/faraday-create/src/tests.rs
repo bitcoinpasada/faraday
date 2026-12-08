@@ -1398,7 +1398,11 @@ fn cancel_asks_once_something_is_answered_and_only_a_confirmed_one_ends_the_crea
     let mut f = MakeWallet::new();
     multi_keys(&mut f, &c);
     assert!(f.card.is_some(), "the making stands on Key 1");
-    assert_eq!(asked(&f), Some("create.answers"), "a blank making asks the answers' question");
+    assert_eq!(
+        asked(&f),
+        Some("create.answers"),
+        "a blank making asks the answers' question"
+    );
     here(&mut f, &c, 0, s.fp(0));
     assert!(asks(&f));
     // Not confirmed: the question leaves everything as it was.
@@ -1425,7 +1429,11 @@ fn cancel_asks_once_something_is_answered_and_only_a_confirmed_one_ends_the_crea
         Press::Making(faraday_key_making::Press::Roll(3)),
     );
     assert!(f.card.as_ref().is_some_and(|k| k.making.entered_any()));
-    assert_eq!(asked(&f), Some("create.entries"), "rolls in ask the entries' question");
+    assert_eq!(
+        asked(&f),
+        Some("create.entries"),
+        "rolls in ask the entries' question"
+    );
     // The wallet made.
     let f = made_two(&tv, &s);
     assert!(asks(&f));
