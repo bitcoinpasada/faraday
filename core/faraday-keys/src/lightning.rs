@@ -8,7 +8,7 @@ use faraday_bip::bitcoin::secp256k1::{PublicKey, Secp256k1};
 use faraday_bip::keys::{DerivedKey, MasterKey, Network, SecretKey};
 use faraday_crypto::work::Compute;
 use faraday_crypto::{Secret, SeedBytes};
-use faraday_text::{Text, text};
+use faraday_text::Text;
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::session::{KeyId, KeyInfo, Secrets};
@@ -103,7 +103,7 @@ pub fn node_from_words(
 /// Costs an scrypt run, key derivations and an elliptic-curve
 /// multiplication. The node key an aezeed gives: `words` are indices into
 /// the English list, `passphrase` is LND's (empty is its default). The
-/// debug text of the aezeed's refusal when it does not read.
+/// aezeed's refusal, worded, when it does not read.
 pub fn node_from_aezeed(
     c: &Compute,
     words: &[u16; AEZEED_WORDS],
@@ -111,7 +111,7 @@ pub fn node_from_aezeed(
     network: Network,
 ) -> Result<Node, Text> {
     aezeed::decode(c, words, passphrase)
-        .map_err(|e| text!("{e:?}"))
+        .map_err(|e| faraday_strings::bip::aezeed_error(&e))
         .map(|seed| {
             let birthday = aezeed::birthday_date(seed.birthday);
             let mut entropy = Secret::new([0u8; aezeed::ENTROPY_SIZE]);
@@ -184,7 +184,8 @@ fn seed_from_aezeed(
     passphrase: &[u8],
     network: Network,
 ) -> Result<(HeldAezeed, [u8; 33]), Text> {
-    let seed = aezeed::decode(c, words, passphrase).map_err(|e| text!("{e:?}"))?;
+    let seed =
+        aezeed::decode(c, words, passphrase).map_err(|e| faraday_strings::bip::aezeed_error(&e))?;
     let mut entropy = Secret::new([0u8; aezeed::ENTROPY_SIZE]);
     entropy
         .expose_mut()
@@ -268,8 +269,7 @@ impl crate::Keys {
         let Found::Node(found) = read.found else {
             return Err(Text::new());
         };
-        let node =
-            found.map_err(|e| Text::fill(faraday_strings::EN.lightning_not_an_aezeed, &[&e]))?;
+        let node = found?;
         if self.is_sample_node(node.public()) {
             return Err(Text::of(faraday_strings::EN.published_sample_node));
         }
@@ -298,8 +298,7 @@ impl crate::Keys {
                 &[noun],
             ));
         }
-        let (held, public) =
-            found.map_err(|e| Text::fill(faraday_strings::EN.lightning_not_an_aezeed, &[&e]))?;
+        let (held, public) = found?;
         if self.is_sample_node(&public) {
             return Err(Text::of(faraday_strings::EN.published_sample_node));
         }

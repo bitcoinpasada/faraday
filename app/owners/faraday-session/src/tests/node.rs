@@ -189,38 +189,88 @@ fn an_aezeed_is_read_into_a_node_and_its_sample_refused_on_mainnet() {
     ));
 }
 
-/// The worded line of an aezeed that does not read: `EN.lightning_not_an_aezeed`'s text before
-/// its slot.
-fn not_an_aezeed(r: Result<Node, NodeRefusal>) -> bool {
-    let head = faraday_strings::EN
-        .lightning_not_an_aezeed
-        .split("{}")
-        .next()
-        .unwrap_or_default();
-    matches!(r, Err(NodeRefusal::Aezeed(line)) if line.as_str().starts_with(head))
+/// The refusal line of a read that did not give a node, `None` for any other answer.
+fn refusal(r: Result<Node, NodeRefusal>) -> Option<String> {
+    match r {
+        Err(NodeRefusal::Aezeed(line)) => Some(line.as_str().to_owned()),
+        _ => None,
+    }
 }
 
-/// Invariant: LND's aezeed with a passphrase other than its own, or with one word swapped for another on the list, is refused with the worded line that it is not an aezeed for this passphrase.
-/// Regression: A wrong passphrase or a mistyped word gives a node, or its refusal reaches the card as the decoder's bare error name.
+/// The refusal line of a Convert read (`ReadAezeed`) the keys refused, `None` for any other
+/// answer.
+fn hold_refusal(
+    state: &mut State,
+    cx: &Ctx<'_>,
+    n: u32,
+    words: &str,
+    pass: &str,
+) -> Option<String> {
+    let mut fx = give(
+        state,
+        cx,
+        n,
+        Change::ReadAezeed(session::ReadAezeed {
+            words: SecretText::of(words),
+            passphrase: SecretText::of(pass),
+        }),
+    );
+    assert!(!fx.jobs.is_empty(), "the read runs as a job");
+    let (_, msg) = work(fx.jobs.remove(0));
+    let mut fx = seen(Session::update(state, msg, cx));
+    match fx.dones.pop() {
+        Some((
+            _,
+            Done::Session(session::Done::ReadAezeed(Err(session::AezeedRefusal::Refused(line)))),
+        )) => Some(line.as_str().to_owned()),
+        _ => None,
+    }
+}
+
+/// No line a person reads carries the aezeed decoder's own error names.
+fn no_debug_name(line: &str) -> bool {
+    !["Passphrase", "Checksum", "Version(", "Kdf"]
+        .iter()
+        .any(|name| line.contains(name))
+}
+
+/// Invariant: LND's aezeed with a passphrase other than its own is refused with the line "Wrong passphrase, or not an aezeed", and with one word swapped for another on the list with "A word is wrong, or two words are in the wrong order", both for the Lightning read and for Convert's; neither line names the decoder's error.
+/// Regression: A wrong passphrase or a mistyped word gives a node, or its refusal reaches the card as the decoder's bare error name (`Passphrase`, `Checksum`), alone or after a worded start.
 /// Owner: app
 #[test]
 fn an_aezeed_with_a_wrong_passphrase_or_word_is_refused_in_words() {
     let view = device(Network::Testnet);
     let cx = view.ctx();
     let mut state = started(&view);
-    assert!(not_an_aezeed(answered(
-        &mut state,
-        &cx,
-        1,
-        aezeed(LND, "not its passphrase")
-    )));
     let swapped = LND.replacen("judge", "juice", 1);
-    assert!(not_an_aezeed(answered(
-        &mut state,
-        &cx,
-        2,
-        aezeed(&swapped, "")
-    )));
+    let lines = [
+        (
+            refusal(answered(
+                &mut state,
+                &cx,
+                1,
+                aezeed(LND, "not its passphrase"),
+            )),
+            faraday_strings::EN.bip_aezeed_passphrase,
+        ),
+        (
+            refusal(answered(&mut state, &cx, 2, aezeed(&swapped, ""))),
+            faraday_strings::EN.bip_aezeed_checksum,
+        ),
+        (
+            hold_refusal(&mut state, &cx, 3, LND, "not its passphrase"),
+            faraday_strings::EN.bip_aezeed_passphrase,
+        ),
+        (
+            hold_refusal(&mut state, &cx, 4, &swapped, ""),
+            faraday_strings::EN.bip_aezeed_checksum,
+        ),
+    ];
+    for (line, worded) in lines {
+        let line = line.expect("the keys refuse the read with a line");
+        assert_eq!(line, worded);
+        assert!(no_debug_name(&line), "{line}");
+    }
 }
 
 /// Invariant: A newer read answers the one out `Stopped` and the older job's late node is dropped; a lock that stops answers the read out `Stopped`, and after a lock a late result answers nothing.
