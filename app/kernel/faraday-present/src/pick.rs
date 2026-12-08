@@ -243,8 +243,9 @@ fn rows<'s, P, A: Pressed>(
 
 /// The template's `Pick` from the step's declaration and what the session holds: Keys, Wallets,
 /// Files, then the ways in, under "Other ways in" while anything is listed and "Ways in" when
-/// nothing is; an empty group is left out, or stands with the declaration's words for none. `own` is the flow's gate for its own presses, `wrap`
-/// the flow's press that carries one of its own (a way in's, which the part answers).
+/// nothing is; an empty group is left out, or stands with the declaration's words for none.
+/// `own` is the flow's gate for its own presses, `wrap` the flow's press that carries one of its
+/// own (a way in's, which the part answers).
 pub(crate) fn build<'s, P: Pressed, A: Pressed>(
     decl: PickDecl<'s, P>,
     view: &View<'s>,

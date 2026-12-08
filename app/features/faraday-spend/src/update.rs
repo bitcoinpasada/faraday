@@ -466,8 +466,6 @@ impl Spend {
             .unwrap_or_default()
     }
 
-    /// Costs an inspection when the PSBT or the session changed, and three address derivations
-    /// when the spend's wallet changed: keeps the open spend in step.
     /// Whether the open spend asked for held file `id` on Collect's pick and awaits it; the
     /// answer is taken once.
     fn asked_for(&mut self, id: FileId) -> bool {
@@ -479,6 +477,8 @@ impl Spend {
         o.work.taking.len() < before
     }
 
+    /// Costs an inspection when the PSBT or the session changed, and three address derivations
+    /// when the spend's wallet changed: keeps the open spend in step.
     pub(crate) fn refresh(&mut self, cx: &Ctx<'_>) {
         let Some(o) = self.open.as_mut() else {
             return;

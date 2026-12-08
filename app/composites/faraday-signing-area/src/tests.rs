@@ -473,3 +473,175 @@ fn a_lock_drops_collects_scan_and_read_in_flight() {
     }
     assert!(!verified(&view, &state), "the read asked before the lock");
 }
+
+/// A stick in the port, holding nothing.
+fn a_stick() -> faraday_port::storage::StickInfo {
+    faraday_port::storage::StickInfo {
+        id: faraday_port::storage::StickId(faraday_text::Text::of("one")),
+        label: faraday_text::Text::of("FIRST"),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: Default::default(),
+    }
+}
+
+/// The Savings session (`savings_view`), a stick in or not, and these files in the Outbox.
+fn finish_view(stick: bool, outbox: &[&str]) -> TestView {
+    let mut view = savings_view();
+    for name in outbox {
+        view = view.with_outbox_named(name);
+    }
+    if stick {
+        view = view.with_sticks(vec![a_stick()]);
+    }
+    view
+}
+
+/// The Outbox puts among `changes` answered as an owner would, the file given handle `200 + n`
+/// for the `n`th: the names they went out under.
+fn put_all(
+    state: &mut State,
+    view: &TestView,
+    changes: Vec<faraday_kernel::ChangeFor<Msg>>,
+) -> Vec<String> {
+    use faraday_kernel::shared::{AnyChange, Done, session};
+    let mut names = Vec::new();
+    for change in changes {
+        let (any, reply) = faraday_app_test::changed(change);
+        let AnyChange::Session(session::Change::PutOutbox(put)) = any else {
+            continue;
+        };
+        names.push(put.name.as_str().to_string());
+        let n = u32::try_from(names.len()).unwrap_or(0);
+        let id = faraday_kernel::FileId::minted(200 + n);
+        let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(id))));
+        let _ = run(state, view, msg);
+    }
+    names
+}
+
+/// The Savings spend signed by both its keys offered to the composite, taken by its drawn
+/// Continues to Finish, and its results put in the Outbox by Finish's drawn Make again, as an
+/// owner would: the names they went out under, the finished transaction's first.
+fn at_finish(view: &TestView, size: (u16, u16)) -> (State, [String; 2]) {
+    use faraday_spend::{Press as P, Step};
+    let cx = view.ctx();
+    let mut state = Signing::start(&mut Carried::empty(), &cx).0;
+    let signed = faraday_testkit::spend_complete().expect("the Savings spend, signed");
+    let _ = run(
+        &mut state,
+        view,
+        Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::Offer {
+            name: faraday_text::Text::of("pay.psbt"),
+            bytes: faraday_port::bytes::Bytes::new(signed),
+        })),
+    );
+    let tx_out = SpendPress::Own(P::TxToOutbox);
+    for _ in 0..10 {
+        let (hits, texts) = spend_frame(view, &state, size);
+        if hits.contains(&tx_out) {
+            break;
+        }
+        // Sign has nothing to do on a spend signed already: Finish is opened from the summary.
+        let on = [SpendPress::continue_hit(), SpendPress::Open(Step::Finish)]
+            .into_iter()
+            .find(|p| hits.contains(p))
+            .unwrap_or_else(|| panic!("no way on: {texts:?}"));
+        let _ = spend_touch(&mut state, view, size, on);
+    }
+    // Finish reached, both results go out on the transaction's Make again.
+    let (_, changes) = spend_touch(&mut state, view, size, tx_out);
+    let mut names = put_all(&mut state, view, changes);
+    names.sort_by_key(|n| !n.ends_with(".txn"));
+    match names.as_slice() {
+        [tx, signed] if tx.ends_with(".txn") && signed.ends_with(".psbt") => {
+            let names = [tx.clone(), signed.clone()];
+            (state, names)
+        }
+        _ => panic!("both results put: {names:?}"),
+    }
+}
+
+/// Invariant: Finish's drawn Write, pressed with a stick in, sends the finished transaction to the stick and then reads Writing, offering no second press, while the file waits; once the file leaves the Outbox it is a Written row and Write is offered for the signed PSBT; with both gone Write reads Written and neither Remove nor Make again is drawn. A stick pulled while it writes leaves Write dimmed with each file waiting for a stick, and Write is offered again once a stick is in.
+/// Regression: Write stays offered while the visit writes and a second press writes the transaction again; Finish offers Make again for a written transaction, which puts it back for the next stick; or Write stays Writing forever after the stick is pulled.
+/// Owner: app
+#[test]
+fn finishs_drawn_write_says_writing_then_written() {
+    use faraday_strings::EN;
+    use faraday_spend::Press as P;
+    let write = SpendPress::Own(P::Write);
+    let gone_rows = [
+        P::RemoveSigned,
+        P::RemoveTx,
+        P::SignedToOutbox,
+        P::TxToOutbox,
+    ]
+    .map(SpendPress::Own);
+    // Wide, where Finish's take-away stands in the frame; at 480x640 it is below the fold.
+    let size = (1600, 1100);
+    let (mut state, [tx, signed]) = at_finish(&finish_view(true, &[]), size);
+    let (tx, signed) = (tx.as_str(), signed.as_str());
+    let both = finish_view(true, &[signed, tx]);
+    let (outs, _) = spend_touch(&mut state, &both, size, write.clone());
+    assert!(
+        matches!(outs.as_slice(), [Out::Write(n)] if n.as_str() == tx),
+        "the transaction goes first"
+    );
+    let (hits, texts) = spend_frame(&both, &state, size);
+    assert!(!hits.contains(&write), "a second press is offered");
+    assert!(texts.iter().any(|t| t == EN.take_away_writing), "{texts:?}");
+
+    // The transaction was written and left the Outbox.
+    let signed_left = finish_view(true, &[signed]);
+    let (hits, texts) = spend_frame(&signed_left, &state, size);
+    assert!(hits.contains(&write), "Write for the signed PSBT: {texts:?}");
+    assert!(
+        !hits.contains(&SpendPress::Own(P::TxToOutbox)),
+        "Make again of a written transaction"
+    );
+    assert!(
+        texts.iter().any(|t| t.contains(EN.pull_line_written_checked)),
+        "{texts:?}"
+    );
+    let (outs, _) = spend_touch(&mut state, &signed_left, size, write.clone());
+    assert!(matches!(outs.as_slice(), [Out::Write(n)] if n.as_str() == signed));
+
+    let none_left = finish_view(true, &[]);
+    let (hits, texts) = spend_frame(&none_left, &state, size);
+    assert!(!hits.contains(&write), "{texts:?}");
+    assert!(
+        !gone_rows.iter().any(|g| hits.contains(g)),
+        "Remove or Make again of a written result: {texts:?}"
+    );
+    let written = texts
+        .iter()
+        .filter(|t| *t == EN.pull_line_written_checked)
+        .count();
+    assert_eq!(written, 3, "two Written rows and Write reading Written: {texts:?}");
+
+    // The stick pulled while the transaction is written.
+    let (mut state, _) = at_finish(&finish_view(true, &[]), size);
+    let _ = spend_touch(&mut state, &both, size, write.clone());
+    let pulled = finish_view(false, &[signed, tx]);
+    let _ = Signing::notice(
+        &mut state,
+        &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
+        &pulled.ctx(),
+    );
+    let (hits, texts) = spend_frame(&pulled, &state, size);
+    assert!(!hits.contains(&write), "Write with no stick: {texts:?}");
+    assert!(
+        !texts.iter().any(|t| t == EN.take_away_writing),
+        "still Writing with the stick pulled: {texts:?}"
+    );
+    let waiting = faraday_text::Text::fill(EN.files_waiting_medium, &[EN.medium_a_stick_inline]);
+    assert_eq!(
+        texts.iter().filter(|t| *t == waiting.as_str()).count(),
+        2,
+        "each file waits for a stick: {texts:?}"
+    );
+    let (hits, texts) = spend_frame(&both, &state, size);
+    assert!(hits.contains(&write), "Write again with a stick in: {texts:?}");
+}
