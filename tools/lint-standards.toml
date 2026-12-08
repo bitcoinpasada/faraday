@@ -35,6 +35,10 @@ crate = "tools/op-cost"
 reason = "Counts the instructions of named costly operations (F238) by calling faraday-bip, faraday-entropy and faraday-psbt on public test vectors, with the compute token that counts nothing; computes nothing of its own, and the functions it calls are cross-checked in their areas."
 
 [[uncovered]]
+crate = "app/kernel/faraday-present"
+reason = "Uses faraday-crypto for `work::Compute` and hex of a public id; no cryptography of its own."
+
+[[uncovered]]
 crate = "adapters/faraday-disk"
 reason = "Takes the compute token for its file reads; computes nothing cryptographic."
 

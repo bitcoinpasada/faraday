@@ -761,7 +761,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("Only public keys are used; nothing here holds a secret."), p("Nothing secret is held.")],
         limits: &[p("An address index of 2^31 or more is refused."), p("A search looks only as far as the index it is given."), p("A search keeps its first 50 matches and counts the rest.")],
         own_calls: &[p("none")],
-        screens: &["faraday-create", "faraday-wallets", "faraday-addresses", "faraday-spend", "faraday-spend-backup", "faraday-calculators", "faraday-seed-checks", "faraday-messages", "faraday-public-files", "faraday-restore", "faraday-session"],
+        screens: &["faraday-decode", "faraday-create", "faraday-wallets", "faraday-addresses", "faraday-spend", "faraday-spend-backup", "faraday-calculators", "faraday-seed-checks", "faraday-messages", "faraday-public-files", "faraday-restore", "faraday-session"],
         from_step: &[("faraday-spend", 1)],
     },
     Block {
@@ -777,7 +777,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("Only public keys and public text are read; nothing here holds a secret."), p("Nothing secret is held.")],
         limits: &[p("A threshold above the keys, a key repeated, a key with no origin outside a single-key template, and a miniscript that is not sane are refused."), p("A key expression's derivation must be /** or /<0;1>/*."), p("Multisig takes at most 15 keys.")],
         own_calls: &[p("Only BIP 341's H, or an extended key over H, counts as an unspendable internal key. Conservative, F132."), p("One text is written, with h for hardened. Neutral, F66.")],
-        screens: &["faraday-core-import", "faraday-wallets", "faraday-files-area", "faraday-restore", "faraday-create", "faraday-calculators", "faraday-addresses", "faraday-silent", "faraday-vault-contents", "faraday-seed-checks", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-device", "faraday-krux", "faraday-messages", "faraday-public-files", "faraday-scan", "faraday-seeds", "faraday-session", "faraday-spend", "faraday-vanity", "faraday-vault-seal", "faraday-vaults"],
+        screens: &["faraday-decode", "faraday-core-import", "faraday-wallets", "faraday-files-area", "faraday-restore", "faraday-create", "faraday-calculators", "faraday-addresses", "faraday-silent", "faraday-vault-contents", "faraday-seed-checks", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-device", "faraday-krux", "faraday-messages", "faraday-public-files", "faraday-scan", "faraday-seeds", "faraday-session", "faraday-spend", "faraday-vanity", "faraday-vault-seal", "faraday-vaults"],
         from_step: &[],
     },
     Block {
@@ -1273,7 +1273,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[m("Reveal::LightningKey"), p("Poly1305's tag is compared in constant time (subtle); the rest is not stated."), p("The passphrase, the Argon2id key, the secret and the node key are held in zeroizing buffers; the node key leaves only as hex for a reason that names it.")],
         limits: &[p("Reading only: an hsm_secret is never made and never loaded as a key."), p("A file shorter than 32 bytes, or longer than the mnemonic form can be, is refused. In the mnemonic form the words are English only, in single-space form with no NUL, newline or other whitespace; Core Lightning's text reading is stricter in no case and looser in some, which Faraday refuses.")],
         own_calls: &[p("none")],
-        screens: &["faraday-lightning"],
+        screens: &["faraday-session", "faraday-lightning"],
         from_step: &[],
     },
     Block {
@@ -1561,7 +1561,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("No secret is handled."), p("Nothing secret is held.")],
         limits: &[p("A raw transaction is read only when its bytes are exactly the serialisation of what was read."), p("A previous transaction with another id does not state the spent output."), p("Amounts that two PSBTs state differently for an input are not used."), p("A transaction with an amount or a total over 21,000,000 BTC, in its outputs or the amounts its inputs are stated to spend, is not decoded.")],
         own_calls: &[p("A previous transaction is attached to an input only when its id is the spent one. Conservative."), w("no decision")],
-        screens: &["faraday-decode", "faraday-silent", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents"],
+        screens: &["faraday-spend", "faraday-decode", "faraday-silent", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents"],
         from_step: &[],
     },
     Block {

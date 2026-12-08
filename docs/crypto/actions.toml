@@ -2226,6 +2226,7 @@ standards = [
   "BIP 350",
 ]
 screens = [
+  "faraday-decode",
   "faraday-create",
   "faraday-wallets",
   "faraday-addresses",
@@ -2240,6 +2241,8 @@ screens = [
 ]
 from_step = [{ screen = "faraday-spend", step = 1 }]
 functions = [
+  "app/parts/faraday-nonce-check/src/proof.rs::proved_here",
+  "app/parts/faraday-nonce-check/src/proof.rs::derives",
   "core/faraday-bip/src/policy.rs::WalletPolicy::script_at",
   "core/faraday-bip/src/policy.rs::WalletPolicy::script_at_with",
   "core/faraday-bip/src/policy.rs::WalletPolicy::keys_at",
@@ -2341,6 +2344,7 @@ standards = [
   "BIP 381",
 ]
 screens = [
+  "faraday-decode",
   "faraday-core-import",
   "faraday-wallets",
   "faraday-files-area",
@@ -4798,6 +4802,7 @@ standards = [
   "BIP 39",
 ]
 screens = [
+  "faraday-session",
   "faraday-lightning",
 ]
 functions = [
@@ -6449,6 +6454,7 @@ action = "Reads a raw transaction, or a PSBT's transaction, to its txid, wtxid, 
 row = "decode-tx"
 standards = ["BIP 141", "BIP 144"]
 screens = [
+  "faraday-spend",
   "faraday-decode",
   "faraday-silent",
   "faraday-addresses",
