@@ -16,6 +16,7 @@ static TAKEN: PracticeSamples = PracticeSamples {
     handouts: &[],
     public: &[],
     nodes: &[],
+    signer: None,
 };
 
 fn practice() -> TestView {

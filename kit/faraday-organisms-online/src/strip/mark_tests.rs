@@ -29,6 +29,11 @@ fn strip(marks: Vec<Mark>) -> StripModel<'static, P> {
         menu_at_fold: false,
         scroll: 0,
         pan: |_| P(2),
+        scroll_key: 0,
+        menu_open: false,
+        menu_away: None,
+        focus: true,
+        drop: false,
     }
 }
 

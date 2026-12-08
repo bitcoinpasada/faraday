@@ -1557,6 +1557,14 @@ pub mod testing {
         })
     }
 
+    /// A pointer resting at pixel (x, y), nothing pressed or focused.
+    pub fn at_point(x: i32, y: i32) -> Pointer<P> {
+        Pointer {
+            at: Some(Point { x, y }),
+            ..at_rest(None)
+        }
+    }
+
     /// A pointer resting nowhere, and the keyboard on `focused`.
     pub fn at_rest(focused: Option<P>) -> Pointer<P> {
         Pointer {

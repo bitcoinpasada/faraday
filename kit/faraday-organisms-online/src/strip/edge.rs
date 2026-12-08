@@ -1,0 +1,43 @@
+//! The edges Faraday Demo's host draws round the app's frame (DESKTOP-HOST §4): the focus border
+//! that says where the pointer and the keys go, and the accent edge of a file dragged over the
+//! window. Drawing reads the model and the pointer and works out nothing else.
+
+use faraday_atoms::{Anchor, Pressed, Ui};
+use faraday_tokens::dims::{BOARD_EDGE, HOST_FOCUS_EDGE, HOST_FOCUS_FADE_MS, HOST_STRIP_H};
+use faraday_tokens::motion::EASE_STANDARD;
+use faraday_tokens::palette::Role;
+
+/// Keys the border's colour as it changes.
+const FOCUS: Anchor = Anchor {
+    scope: "strip.Focus",
+    n: 0,
+};
+
+/// Draws the app's frame's edges in the app's own scheme, on the window less the strip: the
+/// focus border and, over it, the drop edge while a file is dragged over the window. `menu` is the
+/// room a menu takes, where one is drawn.
+pub(super) fn draw<A: Pressed>(
+    ui: &mut Ui<'_, A>,
+    (w, h): (f32, f32),
+    (focus, drop): (bool, bool),
+    menu: Option<(f32, f32, f32, f32)>,
+) {
+    let above = h - HOST_STRIP_H;
+    // The pointer is on the app's frame unless it is on the strip or a menu; with none in the
+    // window the keys are the app's.
+    let on_strip = ui.pointer_over(0.0, above, w, HOST_STRIP_H);
+    let on_menu = menu.is_some_and(|(x, y, mw, mh)| ui.pointer_over(x, y, mw, mh));
+    let primary = focus && !on_strip && !on_menu;
+    let level = ui.level_toward(
+        FOCUS,
+        if primary { 1.0 } else { 0.0 },
+        HOST_FOCUS_FADE_MS,
+        EASE_STANDARD,
+    );
+    let frame = (0.0, 0.0, w, above);
+    ui.stroke_width(frame, 0.0, HOST_FOCUS_EDGE, Role::OutlineVariant);
+    ui.stroke_width(frame, 0.0, HOST_FOCUS_EDGE, Role::Primary.at(level));
+    if drop {
+        ui.stroke_width(frame, 0.0, BOARD_EDGE, Role::Primary);
+    }
+}

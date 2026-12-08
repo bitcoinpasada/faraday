@@ -26,6 +26,20 @@ pub enum Msg {
     StoodBeside,
 }
 
+impl Msg {
+    /// The window gained or lost the keyboard: the focus border follows.
+    #[must_use]
+    pub fn window_focus(on: bool) -> Msg {
+        Msg::Strip(faraday_strip::Msg::Focus(on))
+    }
+
+    /// A file is dragged over the window, or no longer is: the drop edge follows.
+    #[must_use]
+    pub fn file_dragged(on: bool) -> Msg {
+        Msg::Strip(faraday_strip::Msg::Dragged(on))
+    }
+}
+
 impl From<Press> for Msg {
     /// A press reaches the app as itself: `update` puts the ⋮ menu away before it acts on any
     /// press (06 §4.5).

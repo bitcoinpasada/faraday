@@ -434,7 +434,7 @@ its crate, not on the step-flow template.
 | Convert a seed | `faraday-convert` | From, To, Settings where asked, Result | none | none |
 | Silent payments | `faraday-silent` | its steps | none | none |
 | Vanity address | `faraday-vanity` | its steps | none | none |
-| Check a signer | not ported (`faraday-decode`'s Open line) | its steps | none | none |
+| Check a signer | `faraday-decode` (`SignerFlow`) | Sent, Returned (each the held PSBTs and transactions as rows, Scan, Open Files with none held), Result; no Cancel | none | none |
 | Check a multisig setup | `faraday-seed-checks` (`multisig_check`) | its steps | none | none |
 | My seed makes my wallet | `faraday-seed-checks` | its steps, a foot ending the last card | none | none |
 | Read a Bitcoin Core wallet | `faraday-core-import` | its steps, a foot ending the last card | none | none |

@@ -80,6 +80,9 @@ fn independent_sighash(psbt: &Psbt, script_type: ScriptType) -> Message {
     }
 }
 
+/// Invariant: A spend of each single-key script type of the loaded key is reviewed with its amounts, signed with a signature that verifies against an independent sighash, and finalized into a transaction that round-trips.
+/// Regression: The sighash or witness of one script type changes, so its signature or final witness is wrong.
+/// Owner: domain
 #[test]
 #[expect(
     clippy::cognitive_complexity,
@@ -237,6 +240,9 @@ fn sign_verify_finalize_every_script_type() {
     }
 }
 
+/// Invariant: Signing refuses a selected fingerprint whose master key is not given, and a loaded key that no input names signs nothing.
+/// Regression: The signer uses whichever master key is given, not the one the selection names.
+/// Owner: domain
 #[test]
 fn signing_needs_a_matching_master_key() {
     let c = Compute::unchecked();
@@ -283,6 +289,9 @@ fn signing_needs_a_matching_master_key() {
     assert_eq!(finalize(&mut psbt).unwrap(), None);
 }
 
+/// Invariant: An input whose key origin names a loaded fingerprint at a path that does not derive its key is not the person's, is refused on Review and is left unsigned.
+/// Regression: The signer trusts the stated fingerprint without deriving the key.
+/// Owner: domain
 #[test]
 fn key_origin_that_does_not_match_the_derived_key_is_refused() {
     let c = Compute::unchecked();
@@ -326,6 +335,9 @@ fn key_origin_that_does_not_match_the_derived_key_is_refused() {
     assert!(psbt.inner().inputs[0].partial_sigs.is_empty());
 }
 
+/// Invariant: A taproot input stating a script tree but no leaf of it, whose internal key with that tree is not the spent output, has nothing to sign and signing says so.
+/// Regression: The signer signs the key path with a tweak that does not give the spent output.
+/// Owner: domain
 /// A taproot input that states a script tree and then gives no leaf of
 /// it, and whose internal key with that tree is not the output being
 /// spent, has nothing this device can sign, and says so.
@@ -376,6 +388,9 @@ fn reread(psbt: bitcoin::Psbt) -> Psbt {
     Psbt::parse_bytes(&Compute::unchecked(), &psbt.serialize()).unwrap()
 }
 
+/// Invariant: An input that arrives final with a funding transaction lacking the output it spends is refused when the PSBT is finalized, and the program goes on.
+/// Regression: Finalize hands the PSBT to bitcoin's extractor unchecked, and it panics (main 11da09a2a)
+/// Owner: domain
 /// An input that arrives final, carrying a funding transaction with no
 /// output at the index it spends, is refused when the PSBT is finalized
 /// rather than stopping the program (the release fuzz run's psbt_parse
@@ -397,6 +412,9 @@ fn a_final_input_whose_funding_transaction_lacks_the_spent_output_is_refused() {
     );
 }
 
+/// Invariant: The input the finalizer cannot build is named by its own index in the refusal.
+/// Regression: The refusal names the first input whatever input failed (main 5a47047e4)
+/// Owner: domain
 /// An input the finalizer cannot build names itself: the second input,
 /// a script this crate does not know, is the one the refusal reports.
 #[test]
@@ -422,6 +440,9 @@ fn a_refused_second_input_is_named_when_the_psbt_is_finalized() {
     );
 }
 
+/// Invariant: A taproot input beside an input whose funding transaction lacks its spent output leaves its signature unchecked and the PSBT unsigned, and the program goes on.
+/// Regression: Taproot signature checking calls bitcoin's spend_utxo, which panics on the absent output.
+/// Owner: domain
 /// A taproot input's signature commits to every input's spent output;
 /// another input whose funding transaction lacks the output it spends
 /// leaves that signature unchecked and the PSBT unsigned, and stops
@@ -467,6 +488,9 @@ fn a_taproot_signature_beside_an_input_without_its_spent_output_does_not_stop_th
     assert!(finalize(&mut psbt).is_err());
 }
 
+/// Invariant: A taproot key-path input of a loaded key that carries another program's proprietary records is signed, and its records stay as they were.
+/// Regression: Unknown proprietary records block signing or are dropped when the file is written out.
+/// Owner: domain
 /// A taproot key-path input of a loaded key that carries another
 /// program's proprietary records is signed, and the records stay as they
 /// were: BIP 174 has a signer pass over proprietary fields it does not
@@ -614,12 +638,18 @@ fn signed_with_uncompressed_derivations(n: u32) -> (Vec<u8>, Vec<u8>, std::time:
     (before, after, took)
 }
 
+/// Invariant: A signed file carrying uncompressed derivations of other keys is written out as the bytes read with only the signature put in.
+/// Regression: Writing out a signed file re-encodes its derivations, so the coordinator's bytes change beyond the signature.
+/// Owner: domain
 #[test]
 fn a_signed_file_with_uncompressed_derivations_is_written_with_its_bytes_as_read() {
     let (before, after, _) = signed_with_uncompressed_derivations(20);
     assert!(after.len() > before.len());
 }
 
+/// Invariant: A signed file carrying two hundred thousand uncompressed derivations is written out in under ten seconds.
+/// Regression: Placing the signature among a map's many keys takes quadratic time and stalls the device (main cfd3086c9)
+/// Owner: domain
 #[test]
 fn a_signed_file_with_many_uncompressed_derivations_is_written_out_quickly() {
     let (_, _, took) = signed_with_uncompressed_derivations(200_000);
@@ -693,6 +723,9 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+/// Invariant: A BIP-322 to_sign handed over as a spend is refused as a signed-message request, even with every hold held, and nothing is signed.
+/// Regression: A transaction whose only output is a 0 OP_RETURN is signed as a spend (main 40f0b80e6)
+/// Owner: domain
 /// A coordinator hands over BIP-322's `to_sign` for "Hello World" and
 /// the person's first receive address, as a PSBT: a version 0
 /// transaction spending 0 from that address to an `OP_RETURN`. Signing
@@ -860,6 +893,9 @@ fn assert_message_request_blocked(psbt: &Psbt) {
     assert!(!signed);
 }
 
+/// Invariant: A version 2 BIP-322 request with its to_spend attached is refused as a message request.
+/// Regression: Only version 0 transactions are checked for the message request's shape.
+/// Owner: domain
 /// A message request in a version 2 transaction, with the transaction
 /// it spends attached, is refused as one.
 #[test]
@@ -878,6 +914,9 @@ fn a_version_2_bip322_request_with_its_to_spend_is_not_signed() {
     assert_message_request_blocked(&Psbt::from(inner));
 }
 
+/// Invariant: A version 2 BIP-322 request stating only the amount spent is refused as a message request, for a native SegWit key and for a taproot key.
+/// Regression: The message request check needs the previous transaction, so a request carrying only its witness output is signed.
+/// Owner: domain
 /// A message request in a version 2 transaction that states only the
 /// amount spent (0, which the signature commits to) is refused too, for
 /// a native SegWit key and for a taproot key.
@@ -895,6 +934,9 @@ fn a_version_2_bip322_request_with_only_the_amount_spent_is_not_signed() {
     }
 }
 
+/// Invariant: A version 2 BIP-322 request whose input carries only the transaction it spends is refused as a message request.
+/// Regression: The message request check reads only the witness output, so a request carrying only the previous transaction is signed.
+/// Owner: domain
 /// A message request in a version 2 transaction whose input 0 carries
 /// only the transaction it spends (no `witness_utxo`) is refused.
 #[test]
@@ -913,6 +955,9 @@ fn a_version_2_bip322_request_with_only_the_transaction_spent_is_not_signed() {
     assert_message_request_blocked(&Psbt::from(inner));
 }
 
+/// Invariant: A BIP-322 proof of funds stating an amount on its first input is refused as a message request whatever the script type of the person's coin, and nothing is signed.
+/// Regression: The check asks input 0 to state 0, so a proof of funds stating 1 sat is signed as a spend.
+/// Owner: domain
 /// BIP-322's proof of funds: input 0 is the `to_spend` and states only
 /// 1 sat, which is not checked (SegWit v0 and legacy signatures do not
 /// commit to it), and input 1 is the person's own coin. It is refused as a message request, whatever
@@ -953,6 +998,9 @@ fn a_bip322_proof_of_funds_stating_an_amount_on_its_first_input_is_not_signed() 
     }
 }
 
+/// Invariant: A payment with an OP_RETURN note beside it is not a message request, while a coin burned to a lone 0 OP_RETURN is one whatever its position and sighash.
+/// Regression: The message request check looks only at input 0 or at SIGHASH_ALL, so an ANYONECANPAY burn is signed.
+/// Owner: domain
 /// A payment with an OP_RETURN note beside it is not taken for a message
 /// request. A coin burned to a 0 OP_RETURN as the only output is one,
 /// whichever output of its transaction it is and whatever the sighash:

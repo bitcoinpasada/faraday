@@ -10,6 +10,8 @@ pub(crate) type SpendFx = faraday_kernel::Effects<
 #[derive(Public, Copy, PartialEq, Eq)]
 pub(crate) enum Asker {
     Decode,
+    /// Check a signer's Sent or Returned card.
+    Signer,
     Message,
     CheckMessage,
 }
