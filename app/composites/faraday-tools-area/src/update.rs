@@ -201,7 +201,7 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
         Asker::OtsCheck => when(built::OTS_CHECK, || {
             route::<OtsCheck>(
                 &mut state.ots_check,
-                FlowMsg::Own(faraday_ots_check::Own::Scanned(Text::of(&text))),
+                FlowMsg::Own(faraday_ots_check::Own::Scanned(text)),
                 cx,
             )
             .lift(Msg::OtsCheck, ots_check_out)

@@ -1988,6 +1988,7 @@ dependencies = [
  "faraday-ots",
  "faraday-port",
  "faraday-present",
+ "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",

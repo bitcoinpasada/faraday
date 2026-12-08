@@ -315,6 +315,13 @@ impl ShowFlow for OtsCheck {
             Step::File => {
                 let mut b = self.files_card(Which::File, view, show);
                 b.extend(self.field_blocks(Field::Hash, show));
+                b.push(Block::Buttons(vec![ButtonModel {
+                    label: Shown::plain(show.strings().ots_scan),
+                    style: Style::Tonal,
+                    offered: Offered::Yes(FlowPress::Own(Press::ScanHash)),
+                    chosen: false,
+                    icon: None,
+                }]));
                 b
             }
             Step::Header => {
