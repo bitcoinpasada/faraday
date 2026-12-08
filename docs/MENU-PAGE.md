@@ -429,11 +429,13 @@ template's), what the page puts above the search row, the row full width
 - **Files** (`faraday-files-area`) declares In Faraday as its own pane
   (`with_own(OwnPane)`: the Found panel's tiles, then In Faraday's lists,
   or the stick visit's In Faraday card as a `Child` with a stick in) and
-  On the stick, the visit's card as a `Child`, as its sections. The
+  On the stick, the visit's card as a `Child` (while the boot import's
+  list is up, the import's list in its place, F328), as its sections. The
   template draws the pane at the pair's left, beside the tile
   (`Tile::Equal`, `docs/HUB-LAYOUT.md`); on one column (a compact
   window, or a room that does not hold the pair) it draws Material's
-  primary tabs, In Faraday and On {stick}, over the shown one's sections
+  primary tabs, In Faraday (This session while the import's list is up)
+  and On {stick}, over the shown one's sections
   alone, a tab's press the page's, and Files keeps which is shown (a
   stick arriving and the boot import's list going up bring On the stick
   forward, the last stick going In Faraday).

@@ -19,10 +19,17 @@ pub struct Model<'s> {
     pub(crate) content: Content<'s, Press>,
 }
 
-impl Model<'_> {
+impl<'s> Model<'s> {
     /// Which step this is: the list is the Files page's tile, the others are sheets.
     #[must_use]
     pub fn step(&self) -> Step {
         self.step
+    }
+
+    /// The step's blocks, for the page that places them: the list's are the card Files draws in On
+    /// the stick's place (F328 point 1).
+    #[must_use]
+    pub fn into_content(self) -> Content<'s, Press> {
+        self.content
     }
 }
