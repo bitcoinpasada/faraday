@@ -27,6 +27,15 @@ impl Present for Vaults {
                 show,
             ));
         }
+        // Make a new vault stands over the page it was begun from: an item's page that waits
+        // for the vault included (VAULT §7.2).
+        if state.list.inner().creating() {
+            return Model::List(faraday_vault_list::VaultList::present(
+                &state.list,
+                view,
+                show,
+            ));
+        }
         // The codes screen is over the contents page under it.
         if state.totp.is_up() {
             return Model::Codes(faraday_totp::Totp::present(&state.totp, view, show));
@@ -71,6 +80,10 @@ pub fn way_back<'s>(
             Press::Unlock(faraday_vault_unlock::Press::Back),
             show,
         ));
+    }
+    // Make a new vault is a step flow: its bar's way back is the flow's own.
+    if state.list.inner().creating() {
+        return None;
     }
     if state.totp.is_up() {
         return Some(way_back_to(

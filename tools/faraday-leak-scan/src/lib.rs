@@ -212,6 +212,27 @@ impl Leak {
     }
 }
 
+impl Leak {
+    /// Whether the type `make` builds wipes what it holds: it plants `form`, builds the value on
+    /// an armed thread, boxes it (so a value held inline is in a block too), asserts a live block
+    /// holds `form` (a test that never held it would pass for nothing), and drops it through
+    /// [`Leak::drop_checked`]. `true` is a wipe: no block that drop freed holds `form`.
+    ///
+    /// # Panics
+    /// When the built value holds no copy of `form` before the drop.
+    #[must_use]
+    pub fn wiped<T>(form: &[u8], make: impl FnOnce() -> T) -> bool {
+        Leak::watch(form);
+        Leak::arm();
+        let held = Box::new(make());
+        let live = Leak::copies();
+        assert!(live > 0, "the value never held the planted form");
+        let found = Leak::drop_checked(held);
+        Leak::disarm();
+        !found
+    }
+}
+
 impl Default for Leak {
     fn default() -> Leak {
         Leak::new()

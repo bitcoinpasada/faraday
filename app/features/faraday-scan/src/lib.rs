@@ -20,6 +20,7 @@ mod words;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use faraday_scan_part::{Gone, Way};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use qr::{Enveloped, Fault, QrShow, QrView, Title};

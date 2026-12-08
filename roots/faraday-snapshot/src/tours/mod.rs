@@ -60,6 +60,7 @@ mod m3;
 mod menu;
 mod modes;
 mod multisig_check;
+mod nav;
 mod nonce;
 mod oldparts;
 mod open_tools;

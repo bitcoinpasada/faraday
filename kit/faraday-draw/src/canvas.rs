@@ -2027,7 +2027,7 @@ mod tests {
     }
 
     /// Invariant: After the glyphs are forgotten the cache holds none.
-    /// Regression: Forgetting the glyphs leaves drawn text in the cache.
+    /// Regression: Forgetting the glyphs leaves drawn text in the cache (main 77545b296)
     /// Owner: kit
     ///
     /// What was drawn is not kept in the glyph cache once it is dropped.
@@ -2324,7 +2324,7 @@ mod tests {
     }
 
     /// Invariant: A fade starts on the old frame and ends on the new frame exactly as drawn.
-    /// Regression: The last step of a fade differs from the frame it was fading to.
+    /// Regression: The last step of a fade differs from the frame it was fading to (main 6a6c3caf6)
     /// Owner: kit
     #[test]
     fn a_fade_starts_on_the_old_frame_and_ends_on_the_new_one_as_drawn() {

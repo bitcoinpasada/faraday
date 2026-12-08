@@ -35,6 +35,9 @@ pub enum Msg {
     Secrets(faraday_secrets::Msg),
     /// The page that offered a secret was left: the sheet closes and its state is wiped.
     SecretsLeft,
+    /// The Krux tool was left: the keys area is told, and the wallets area drops the passphrase
+    /// a Krux note carried to the next seed sheet.
+    KruxLeft,
     /// The vault owner's answer to the unlock the Files area's import asked for
     /// (`Top::UnlockAnswered`): it goes to the Files area, which takes it only for its ticket.
     UnlockAnswered(
@@ -74,6 +77,16 @@ pub enum Msg {
     Scanned(SecretText),
     /// The scan of a seed ended with Type the words instead: the area that asked for it is told.
     TypeWords,
+    /// The scan feature read a whole code that is no UTF-8 (a binary PSBT): the area that asked
+    /// for the scan is told.
+    #[withheld]
+    ScannedCode(faraday_port::bytes::Bytes),
+    /// The scan ended with Cancel or Done: the area that asked for it is told.
+    ScanClosed,
+    /// A way over taken from the scan's read card, with its code: the scan has ended, the area
+    /// that asked is told so, and the way goes to the area that takes it.
+    #[withheld]
+    ScanWay(faraday_scan::Gone),
 }
 
 impl Msg {
@@ -94,6 +107,7 @@ impl Msg {
         use faraday_checks_area::Page as C;
         use faraday_tools_area::Page as T;
         match page {
+            Page::Keys(faraday_keys_area::Page::KefTool) => Some(Msg::KruxLeft),
             Page::Keys(_) => Some(Msg::keys_left()),
             Page::Wallets(_) => Some(Msg::wallets_left()),
             Page::Signing(_) => Some(Msg::Signing(faraday_signing_area::Msg::Left)),
@@ -136,6 +150,13 @@ impl Msg {
     #[must_use]
     pub fn wallets_left() -> Msg {
         Msg::Wallets(faraday_wallets_area::Msg::Left)
+    }
+
+    /// The Sweep sheet closes and its key is erased: Back over it, or the page under it left
+    /// (03 A13, 06 §4.3).
+    #[must_use]
+    pub fn sweep_close() -> Msg {
+        Msg::Wallets(faraday_wallets_area::Msg::sweep_close())
     }
 
     /// The Devices sheet is put away without an answer: what waited under it is dropped.
