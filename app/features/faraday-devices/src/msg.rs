@@ -59,10 +59,10 @@ pub enum Msg {
         /// What the press hit.
         hit: Hit,
     },
-    /// Whether the room the sheet has for its target holds the room the count of targets assumed
-    /// ([`crate::assumed_room`]): a laid fact, a yes or no (04 V16). With `false` no target is
-    /// drawn and the sheet says none fits; before any is sent the sheet shows the target's lines,
-    /// and no target counts until `Aimed(true)`.
+    /// Whether the sheet's target block is wholly on show and its width holds the room the count
+    /// of targets assumed ([`crate::assumed_room`]): a laid fact, a yes or no (04 V16). With
+    /// `false` no target is drawn and the block says, in the same frame, that none fits; no
+    /// target counts until `Aimed(true)`.
     Room(bool),
     /// The last frame drew a target of the device whose sheet shows (`true`), or none (`false`):
     /// a laid fact, a yes or no (04 V16). A press beside counts only after a `true`.
@@ -191,7 +191,8 @@ pub enum Press {
         /// How many targets there are.
         of: u8,
     },
-    /// The target block's layout answer: whether its room holds the room the count assumed.
+    /// The target block's layout answer: whether it is wholly on show and its room holds the
+    /// room the count assumed.
     Room(bool),
     /// The target block's layout answer: whether it drew the target.
     Aimed(bool),

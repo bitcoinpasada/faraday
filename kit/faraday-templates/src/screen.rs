@@ -52,6 +52,15 @@ pub fn compact_window(width: u16, height: u16, dpi: u16, by: f32) -> bool {
     Window::of_px(width, height, dpi, by).class() == WindowClass::Compact
 }
 
+/// The window, `(width, height)` in the units the frame lays it out in, of a display `width` by
+/// `height` pixels at `dpi` at the person's Display scale `scale` (1.0 at 100 %): the size a sheet
+/// over the whole window is drawn at, for an owner that has to know it before the frame is drawn.
+#[must_use]
+pub fn laid_window((width, height, dpi): (u16, u16, u16), scale: f32) -> (f32, f32) {
+    let window = faraday_tokens::dims::Window::of_px(width, height, dpi, scale);
+    (window.width, window.height)
+}
+
 /// The open ⋮ menu's anchor: first of the sheets (04 K18), under every entry of `over`.
 pub const MENU: Anchor = Anchor {
     scope: "faraday-templates.screen.menu",

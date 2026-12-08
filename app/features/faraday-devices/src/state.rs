@@ -25,9 +25,9 @@ pub struct State {
     /// The pointer whose targets the adapter's arrow aims at.
     #[lock(public)]
     aimed: Option<u32>,
-    /// The room the sheet has for its target holds the room the count assumed: `false` only once
-    /// the target block said it does not (`Msg::Room(false)`), so the sheet's lines do not change
-    /// on the block's first answer and move it.
+    /// The sheet's target block was wholly on show and held the room the count assumed, as it
+    /// last answered (`Msg::Room`); `true` until it answers. The block chooses its own lines in
+    /// the frame it draws, so this moves nothing on the sheet.
     #[lock(public)]
     room_fits: bool,
     /// The last frame drew a target of the device whose sheet shows.

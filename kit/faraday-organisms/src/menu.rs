@@ -302,7 +302,7 @@ pub fn draw_sheet<A: Pressed>(m: &MenuModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): 
         ui,
         (GAP, w - 2.0 * GAP),
         (h, GAP, 2.0 * GRID),
-        (false, Role::SurfaceContainerLow),
+        (false, Role::SurfaceContainerLow, sheet::Tall::Held),
     );
     // The sheet recorded its close: it is a menu's, so Up and Down move between its items
     // (04 §12.6.7).
