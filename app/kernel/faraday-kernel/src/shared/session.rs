@@ -89,6 +89,19 @@ pub struct KeyView<'a> {
     pub made_online: bool,
 }
 
+/// The marks of a session key's vault key record: its backup is pending while the key is held, and
+/// it was written on an online computer when the key was made online or the app runs online
+/// (`main`'s `written_online`). Every way a session key is saved into a vault marks it so.
+#[must_use]
+pub fn key_record_flags(held: bool, made_online: bool, mode: crate::Mode) -> Option<u8> {
+    use faraday_vault::records::{BACKUP_PENDING, MADE_ONLINE};
+    let pending = held.then_some(BACKUP_PENDING);
+    match (pending, made_online || mode.online) {
+        (p, true) => Some(p.unwrap_or(0) | MADE_ONLINE),
+        (p, false) => p,
+    }
+}
+
 /// Public data only: `main`'s `Wallet` holds no secret.
 pub struct WalletView {
     /// The wallet's handle.

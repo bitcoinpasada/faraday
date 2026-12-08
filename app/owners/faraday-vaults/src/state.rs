@@ -649,6 +649,10 @@ impl AtLock for Open {
 pub struct State {
     #[lock(kept)]
     pub(crate) list: faraday_vault_list::State,
+    /// What the one open vault holds of the session's keys and wallets, for Vaults' pane: read in
+    /// update, never while drawing.
+    #[lock(kept)]
+    pub(crate) marks: faraday_vault_list::Marks,
     #[lock(kept)]
     pub(crate) unlock: faraday_vault_unlock::State,
     #[lock(kept)]
@@ -692,6 +696,7 @@ impl State {
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {
         State {
             list: <faraday_vault_list::VaultList as Feature>::start(carried, cx).0,
+            marks: faraday_vault_list::Marks::default(),
             unlock: <faraday_vault_unlock::VaultUnlock as Feature>::start(carried, cx).0,
             contents: <faraday_vault_contents::VaultContents as Feature>::start(carried, cx).0,
             seal: <faraday_vault_seal::VaultSeal as Feature>::start(carried, cx).0,

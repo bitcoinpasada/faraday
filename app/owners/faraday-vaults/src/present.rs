@@ -52,11 +52,15 @@ impl Present for Vaults {
                 show,
             ));
         }
-        Model::List(faraday_vault_list::VaultList::present(
-            &state.list,
-            view,
-            show,
-        ))
+        // The list, its pane's rows marked with what the one open vault holds.
+        Model::List(
+            faraday_vault_list::VaultList::present(&state.list, view, show).with_marks(
+                &state.marks,
+                &state.list,
+                view,
+                show,
+            ),
+        )
     }
 }
 
