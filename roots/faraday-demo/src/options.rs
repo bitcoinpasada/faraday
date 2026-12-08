@@ -5,7 +5,7 @@ use faraday_demo_product::TextSize;
 use faraday_port::Text;
 use faraday_window::WindowOptions;
 
-const HELP: &str = "faraday [--sticks DIR] [--size WxH] [--transfer] [--downloads DIR] [--panel INCHES [--aspect W:H] [--ppi N]] [--text standard|large|larger] [--timings] [--no-camera]\n  the sticks are the pills at the top of the window\n  --transfer: open on Transfer · --downloads: the folder Transfer sends from and saves into (default ~/Downloads)\n  --panel: a device's screen at its true size: 2.8 is the Pi's panel (3:4), 5 a phone (9:16)\n  --aspect: the panel's width to height · --ppi: this screen's pixels per inch, if its EDID is wrong\n  --text: the text size to start at, as Settings sets it\n  --timings: once a second, what the frames cost (render, copy to the window, frame to frame) on stderr\n  --no-camera: no camera is offered";
+const HELP: &str = "faraday [--sticks DIR] [--size WxH] [--downloads DIR] [--panel INCHES [--aspect W:H] [--ppi N]] [--text standard|large|larger] [--timings] [--no-camera]\n  the sticks are the pills at the top of the window\n  --downloads: the folder Transfer sends from and saves into (default ~/Downloads)\n  --panel: a device's screen at its true size: 2.8 is the Pi's panel (3:4), 5 a phone (9:16)\n  --aspect: the panel's width to height · --ppi: this screen's pixels per inch, if its EDID is wrong\n  --text: the text size to start at, as Settings sets it\n  --timings: once a second, what the frames cost (render, copy to the window, frame to frame) on stderr\n  --no-camera: no camera is offered";
 
 /// What the command line gives: the product's options, the window's, and the two folders.
 pub struct Options {
@@ -96,7 +96,8 @@ pub fn read(args: impl IntoIterator<Item = String>, home: &str) -> Result<Option
         match arg.as_str() {
             "--sticks" => sticks = value("--sticks needs a directory")?,
             "--downloads" => downloads = Some(value("--downloads needs a directory")?),
-            "--transfer" => product.transfer = true,
+            // `--transfer` is refused as unknown until Transfer is a page the Demo shows: the
+            // online app routes it, but no destination opens it yet.
             "--timings" => window.timings = true,
             "--no-camera" => window.no_camera = true,
             "--text" => {
@@ -170,14 +171,13 @@ mod tests {
     }
 
     /// Invariant: Each flag of the command line reaches the option it names.
-    /// Regression: A flag is read into the wrong field or dropped, so the window opens at the wrong size or Transfer is not first.
+    /// Regression: A flag is read into the wrong field or dropped, so the window opens at the wrong size.
     /// Owner: root
     #[test]
     fn the_flags_reach_their_options() {
         let Ok(o) = args(&[
             "--size",
             "800x600",
-            "--transfer",
             "--sticks",
             "/s",
             "--downloads",
@@ -201,7 +201,7 @@ mod tests {
             ("/s", Some("/d"))
         );
         assert_eq!(o.window.ppi, Some(300));
-        assert!(o.product.transfer && o.window.no_camera && o.window.timings);
+        assert!(o.window.no_camera && o.window.timings);
         assert!(matches!(o.product.text, Some(TextSize::Large)));
     }
 
@@ -222,6 +222,7 @@ mod tests {
             ),
             (&["--ppi"], "--ppi needs this screen's pixels per inch"),
             (&["--wat"], "unknown argument --wat"),
+            (&["--transfer"], "unknown argument --transfer"),
         ] {
             assert_eq!(args(bad).err(), Some(Stop::Refused(text.to_string())));
         }
