@@ -11,7 +11,7 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{LoadVaultKey, VaultKeyRefusal};
 use faraday_kernel::{FlowFx, FlowMsg, Public, Ticket, View};
-use faraday_present::vault_keys::rows;
+use faraday_present::vault_keys::row_of;
 
 use crate::draft::Source;
 use crate::msg::Own;
@@ -51,7 +51,7 @@ impl MakeWallet {
         if !self.slot_in(slot) || self.flight.load.is_some() {
             return Some(Refusal::NotOffered);
         }
-        (!rows(view).iter().any(|r| r.fingerprint == fp)).then_some(Refusal::NotHeld)
+        row_of(view, fp).is_none().then_some(Refusal::NotHeld)
     }
 
     /// A vault key pressed for slot `slot`: the session loads it from its record.
@@ -61,7 +61,7 @@ impl MakeWallet {
         fp: Fingerprint,
         view: &View<'_>,
     ) -> FlowFx<MakeWallet> {
-        let Some(row) = rows(view).into_iter().find(|r| r.fingerprint == fp) else {
+        let Some(row) = row_of(view, fp) else {
             return FlowFx::<MakeWallet>::none();
         };
         let Some(before) = self.draft.slots.get(usize::from(slot)).cloned() else {

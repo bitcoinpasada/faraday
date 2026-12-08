@@ -30,9 +30,10 @@ pub struct VaultKeyRow {
 /// The key records of the open vaults that the session does not hold, in the vaults' order, as
 /// the vault owner read them (`vaults::Read::vault_keys`). Each fingerprint is listed once, under
 /// the first vault that keeps it; a vault read at another version than the open one is left out
-/// until the vault owner reads it again. A lookup.
+/// until the vault owner reads it again. A lookup, private to the kernel: a screen reads one row by
+/// [`row_of`] and the list is drawn only by [`blocks`], so no screen can build the list itself.
 #[must_use]
-pub fn rows(view: &View<'_>) -> Vec<VaultKeyRow> {
+pub(crate) fn rows(view: &View<'_>) -> Vec<VaultKeyRow> {
     let open = view.vaults.open();
     let mut out: Vec<VaultKeyRow> = Vec::new();
     for read in view.vaults.vault_keys() {
@@ -62,6 +63,15 @@ pub fn rows(view: &View<'_>) -> Vec<VaultKeyRow> {
         }
     }
     out
+}
+
+/// The open vaults' key record of `fingerprint`, where the session does not hold it, as
+/// [`rows`] lists it; `None` for a key no open vault offers. A lookup.
+#[must_use]
+pub fn row_of(view: &View<'_>, fingerprint: Fingerprint) -> Option<VaultKeyRow> {
+    rows(view)
+        .into_iter()
+        .find(|r| r.fingerprint == fingerprint)
 }
 
 /// The rows of `rows(view)` under their vaults' names: each vault's heading, then its keys, the

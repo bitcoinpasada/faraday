@@ -479,7 +479,8 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   the sheet is `faraday-present`'s `confirm`, which a flow declares and the fill places (Core
   import's own sheet keeps its ceiling); (j) in an app crate outside `faraday-present`, an open
   vault's key records read (`.vault_keys()`): the rows are `faraday-present`'s `vault_keys`
-  (Convert's own list keeps its ceiling). A `match`
+  (Convert's own list keeps its ceiling), whose list is crate-private, so a screen reads one row by
+  fingerprint (`row_of`) and the list only through `blocks`. A `match`
   arm or pattern handling a press is not a way in. Test code and doc comments are not read.
 
 ### 6.5 Kit models
