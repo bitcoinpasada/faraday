@@ -309,6 +309,7 @@ impl TestView {
                 offset_secs: 0,
                 set: false,
                 last_input_ms: 0,
+                prev_key_ms: 0,
             },
             seeds: Vec::new(),
             aezeed: None,
@@ -911,6 +912,7 @@ impl TestView {
                     offset_secs: self.clock.offset_secs,
                     set: self.clock.set,
                     last_input_ms: self.clock.last_input_ms,
+                    prev_key_ms: self.clock.prev_key_ms,
                 },
                 running: &self.running,
                 started: self.started,
@@ -1264,6 +1266,30 @@ pub fn ink_text_at(
         faraday_draw::canvas::InkKind::Text { text: t, .. } if t.as_str() == text => Some(i.rect),
         _ => None,
     })
+}
+
+/// What the ink record drew wholly inside the box (x, y, w, h): its lines of text and the number
+/// of icon glyphs.
+pub fn ink_in(
+    ink: Option<&faraday_draw::canvas::Ink>,
+    (x, y, w, h): (i32, i32, i32, i32),
+) -> (Vec<String>, usize) {
+    let mut texts = Vec::new();
+    let mut icons = 0;
+    for i in ink.map(|k| k.0.as_slice()).unwrap_or_default() {
+        let r = i.rect;
+        if r.x < x || r.y < y || r.x + r.w > x + w || r.y + r.h > y + h {
+            continue;
+        }
+        match &i.kind {
+            faraday_draw::canvas::InkKind::Text { text, .. } => {
+                texts.push(text.as_str().to_string())
+            }
+            faraday_draw::canvas::InkKind::Icon(_) => icons += 1,
+            _ => {}
+        }
+    }
+    (texts, icons)
 }
 
 /// Where the ink record drew the line of text `text`: x, y, width and height in pixels.

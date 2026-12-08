@@ -946,6 +946,7 @@ fn today_is_the_local_day_from_the_time_zone_setting() {
         offset_secs: 7200,
         set: true,
         last_input_ms: 0,
+        prev_key_ms: 0,
     };
     // The clock reads 2 hours on from `unix` by its correction; the zone is the setting's alone.
     let (today, zone) = crate::present::when(&clock, Some(600));

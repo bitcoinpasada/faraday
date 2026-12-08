@@ -9,7 +9,11 @@
 //! pane in a menu page's mode (one list in the pane's width), the Waiting band, the scan in the
 //! pane's place and the pick's rows, which a flow's first step draws through [`draw_pick`].
 //!
-//! Not built: the small panel's tinted box of rows (the menu page's compact form).
+//! The compact mode is the small panel's and the phone's box of what is loaded: one tinted,
+//! outlined container of one-line rows (what needs the person, the keys no wallet uses with their
+//! own Make a wallet, All keys), as many key rows as the room holds ([`draw_compact`]). The
+//! session owner fills it ([`SessionPaneModel::compact`]); the menu page template places it. Home's
+//! lead is not in it: the lead is Home's, drawn under the box.
 
 use faraday_atoms::button::Look;
 use faraday_atoms::hits::Shape;
@@ -18,10 +22,11 @@ use faraday_atoms::{Anchor, Glyph, Icon, Offered, Pressed, Shown, Ui};
 use faraday_molecules::buttons::{self, ButtonsModel};
 use faraday_tokens::dims::{
     BODY_L, BODY_M, BUTTON_H, DISABLED_CONTENT, ELEVATION_SHEET, GAP, GAP_SMALL, GRID,
-    HOME_BOX_MIN_ROWS, HOME_CARD_GAP, HOME_CARD_HEAD, ICON_GLYPH, ICON_GLYPH_BUTTON, ICON_SMALL,
-    LABEL_L, LIST_1, LIST_2, LIST_PAD, LIST_PAD_V, MARGIN_WIDE, MENU_PAGE_W, NAV_ICON, PAD,
-    PICK_RADIO_DOT_INSET, ROW_CHEVRON_ROOM, SCAN_PANE_ASPECT, SCAN_PANE_MIN_H, SCAN_PANE_RADIUS,
-    SESSION_BAND_SHARE, SESSION_COL_MIN, SHAPE_M, SHAPE_S, SPACER, TITLE_M, TITLE_S,
+    HOME_BOX_KEYS, HOME_BOX_MIN_ROWS, HOME_CARD_GAP, HOME_CARD_HEAD, ICON_GLYPH, ICON_GLYPH_BUTTON,
+    ICON_SMALL, LABEL_L, LIST_1, LIST_2, LIST_PAD, LIST_PAD_V, MARGIN_WIDE, MENU_PAGE_W, NAV_ICON,
+    PAD, PICK_RADIO_DOT_INSET, ROW_CHEVRON_ROOM, SCAN_PANE_ASPECT, SCAN_PANE_MIN_H,
+    SCAN_PANE_RADIUS, SESSION_BAND_SHARE, SESSION_COL_MIN, SHAPE_M, SHAPE_S, SPACER, TITLE_M,
+    TITLE_S,
 };
 use faraday_tokens::palette::{Paint, Role};
 
@@ -178,9 +183,21 @@ pub struct SessionPaneModel<'s, A> {
     page: Option<Vec<Group<'s, A>>>,
     /// A scan stands in the pane's place.
     scan: Option<ScanModel<'s, A>>,
+    /// The rows of the compact mode, on a compact window ([`SessionPaneModel::compact`]).
+    compact: Option<Compact<'s, A>>,
     /// The scroll of the groups, and of the band at the foot.
     scroll: Anchor,
     band_scroll: Anchor,
+    /// The compact box's own scroll, where it holds the room under the fixed part.
+    box_scroll: Anchor,
+}
+
+/// The rows of the compact box: what needs the person first, then the keys no wallet uses (shown
+/// as many as the room holds), then the All keys row.
+struct Compact<'s, A> {
+    rows: Vec<SessionRow<'s, A>>,
+    keys: Vec<SessionRow<'s, A>>,
+    all: Option<SessionRow<'s, A>>,
 }
 
 impl<'s, A> SessionPaneModel<'s, A> {
@@ -193,6 +210,7 @@ impl<'s, A> SessionPaneModel<'s, A> {
             groups: Vec::new(),
             page: None,
             scan: None,
+            compact: None,
             scroll: Anchor {
                 scope: "session-pane",
                 n: 0,
@@ -201,7 +219,32 @@ impl<'s, A> SessionPaneModel<'s, A> {
                 scope: "session-pane",
                 n: 1,
             },
+            box_scroll: Anchor {
+                scope: "session-pane",
+                n: 2,
+            },
         }
+    }
+
+    /// The same pane with the rows of its compact mode: `rows` (what needs the person), `keys`
+    /// (the keys no wallet uses, shown as many as the room holds) and the All keys row. Only the
+    /// session owner calls it, on a compact window (`docs/SESSION-PANE.md` §3). Rows are one line
+    /// each and one press each; none is the lead.
+    pub fn compact(
+        mut self,
+        rows: Vec<SessionRow<'s, A>>,
+        keys: Vec<SessionRow<'s, A>>,
+        all: Option<SessionRow<'s, A>>,
+    ) -> Self {
+        self.compact = Some(Compact { rows, keys, all });
+        self
+    }
+
+    /// Whether the compact box has a row to show: where it has none the box is not drawn.
+    pub fn has_compact(&self) -> bool {
+        self.compact
+            .as_ref()
+            .is_some_and(|c| !c.rows.is_empty() || !c.keys.is_empty() || c.all.is_some())
     }
 
     /// The same pane holding `groups`.
@@ -287,8 +330,14 @@ impl<'s, A> SessionPaneModel<'s, A> {
                 .page
                 .map(|page| page.into_iter().map(|g| group_map(g, lift)).collect()),
             scan: None,
+            compact: self.compact.map(|c| Compact {
+                rows: c.rows.into_iter().map(|r| row_map(r, lift)).collect(),
+                keys: c.keys.into_iter().map(|r| row_map(r, lift)).collect(),
+                all: c.all.map(|r| row_map(r, lift)),
+            }),
             scroll: self.scroll,
             band_scroll: self.band_scroll,
+            box_scroll: self.box_scroll,
         }
     }
 
@@ -302,33 +351,34 @@ fn group_map<'s, A, B>(g: Group<'s, A>, lift: fn(A) -> B) -> Group<'s, B> {
     Group {
         kind: g.kind,
         label: g.label,
-        rows: g
-            .rows
-            .into_iter()
-            .map(|r| SessionRow {
-                icon: r.icon,
-                head: r.head,
-                sub: r.sub,
-                trailing: r.trailing,
-                accent: r.accent,
-                press: lift(r.press),
-                button: r.button.map(|(label, offered)| {
-                    (
-                        label,
-                        match offered {
-                            Offered::Yes(a) => Offered::Yes(lift(a)),
-                            Offered::Refused(a, d) => Offered::Refused(lift(a), d),
-                            Offered::No => Offered::No,
-                        },
-                    )
-                }),
-                wrap: r.wrap,
-                selected: r.selected,
-                open: r.open.map(lift),
-                home: r.home,
-            })
-            .collect(),
+        rows: g.rows.into_iter().map(|r| row_map(r, lift)).collect(),
         band: g.band,
+    }
+}
+
+/// A row with each press taken to `B`.
+fn row_map<'s, A, B>(r: SessionRow<'s, A>, lift: fn(A) -> B) -> SessionRow<'s, B> {
+    SessionRow {
+        icon: r.icon,
+        head: r.head,
+        sub: r.sub,
+        trailing: r.trailing,
+        accent: r.accent,
+        press: lift(r.press),
+        button: r.button.map(|(label, offered)| {
+            (
+                label,
+                match offered {
+                    Offered::Yes(a) => Offered::Yes(lift(a)),
+                    Offered::Refused(a, d) => Offered::Refused(lift(a), d),
+                    Offered::No => Offered::No,
+                },
+            )
+        }),
+        wrap: r.wrap,
+        selected: r.selected,
+        open: r.open.map(lift),
+        home: r.home,
     }
 }
 
@@ -533,6 +583,81 @@ fn card_surface<A: Pressed>(ui: &mut Ui<'_, A>, (x, y, w, h): (f32, f32, f32, f3
     if ui.theme.is_high_contrast() {
         ui.stroke(x, y, w, h, SHAPE_M, Role::Outline);
     }
+}
+
+// ---- the compact mode ----
+
+/// How many of `keys` key rows (two lines each) the box shows: up to `cap`, and only as many as
+/// `avail` holds besides the other rows' `rest_h`.
+fn keys_fitting(avail: f32, rest_h: f32, keys: usize, cap: usize) -> usize {
+    let room = ((avail - rest_h) / LIST_2).floor().max(0.0) as usize;
+    keys.min(cap).min(room)
+}
+
+/// The surface of the compact box: a tinted, outlined, rounded container.
+fn loaded_surface<A: Pressed>(ui: &mut Ui<'_, A>, (x, y, w, h): (f32, f32, f32, f32)) {
+    ui.fill(x, y, w, h, SHAPE_M, Role::SurfaceContainerLow);
+    ui.stroke(x, y, w, h, SHAPE_M, Role::OutlineVariant);
+}
+
+/// The height the compact box takes at `(w, window)`, as [`draw_compact`] draws it: none where it
+/// has no row.
+pub fn compact_height<A: Pressed>(
+    m: &SessionPaneModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    w: f32,
+    window: Option<f32>,
+) -> f32 {
+    if !m.has_compact() {
+        return 0.0;
+    }
+    ui.measured(|ui| draw_compact(m, ui, (0.0, 0.0, w), window))
+}
+
+/// The compact box from `(x, y)`, `w` wide: its heading, then the rows (what needs the person)
+/// and as many key rows as the room holds, then All keys, scrolling within itself where it holds
+/// fewer than two rows' worth. `window` is the page's height where the box takes the room under
+/// the fixed part (the page then scrolls the rest); without one the page scrolls as a whole and
+/// the box shows up to the most keys. Returns the height it takes, none where it has no row.
+pub fn draw_compact<A: Pressed>(
+    m: &SessionPaneModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+    window: Option<f32>,
+) -> f32 {
+    let Some(c) = m.compact.as_ref().filter(|_| m.has_compact()) else {
+        return 0.0;
+    };
+    section_label(ui, x, y, &m.heading);
+    let head = ui.line_as(TITLE_S) + GRID;
+    let by = y + head;
+    let rest_h = rows_h(ui, w, c.rows.iter().chain(c.all.iter()));
+    // Without a window height the page scrolls as a whole: up to the most keys. With one, the
+    // box's room runs to a margin above the foot.
+    let avail = window.map_or(f32::INFINITY, |h| (h - by - MARGIN_WIDE).floor());
+    let n = keys_fitting(avail, rest_h, c.keys.len(), HOME_BOX_KEYS);
+    let all_h = rest_h + n as f32 * LIST_2;
+    let rows: Vec<&SessionRow<'_, A>> = c
+        .rows
+        .iter()
+        .chain(c.keys.iter().take(n))
+        .chain(c.all.iter())
+        .collect();
+    if all_h <= avail || avail < HOME_BOX_MIN_ROWS * LIST_2 {
+        let h = rows_h(ui, w, rows.iter().copied());
+        loaded_surface(ui, (x, by, w, h));
+        list_rows(ui, (x, by), w, rows.iter().copied());
+        return head + h;
+    }
+    // Scrolls within itself: the surface stays, the rows move.
+    loaded_surface(ui, (x, by, w, avail));
+    let clip = ui.rect(x, by, w, avail);
+    let mark = ui.presses_mark();
+    let open = ui.region_open(Region::new(m.box_scroll, clip).moves());
+    list_rows(ui, (x, by), w, rows.iter().copied());
+    ui.clip_presses_since(mark, clip);
+    ui.region_close(open, (all_h - avail).max(0.0));
+    head + avail
 }
 
 // ---- columns ----
@@ -1372,5 +1497,54 @@ mod tests {
             );
         });
         assert!(many > few);
+    }
+
+    fn key_presses(window: f32) -> usize {
+        let m = SessionPaneModel::<P>::empty(
+            Shown::plain("Loaded"),
+            Shown::plain("Nothing loaded"),
+            false,
+        )
+        .compact(Vec::new(), (10..20).map(|n| row("Key", n)).collect(), None);
+        let mut c = canvas(160);
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            draw_compact(&m, ui, (0.0, 0.0, 400.0), Some(window));
+        });
+        out.hits.iter().filter(|h| h.press.0 >= 10).count()
+    }
+
+    /// Invariant: The box of what is loaded shows more key rows in a tall window than in a short one, and never every key it was given.
+    /// Regression: The Pi's box of what is loaded running past the foot of the panel, or showing every key.
+    /// Owner: kit
+    #[test]
+    fn the_box_shows_only_the_key_rows_the_room_holds() {
+        let (tall, short) = (key_presses(1600.0), key_presses(150.0));
+        assert!(tall > short, "{tall} {short}");
+        assert!(tall < 10);
+    }
+
+    /// Invariant: The compact box reports the height it draws (the page places what stands under it by it), and has none where it holds no row.
+    /// Regression: The lead or the search row drawn over the box, or an empty box drawn as a bare heading.
+    /// Owner: kit
+    #[test]
+    fn the_compact_box_reports_the_height_it_draws_and_none_when_empty() {
+        let held = SessionPaneModel::<P>::empty(Shown::plain("Loaded"), Shown::plain(""), false)
+            .compact(
+                vec![row("Backups", 1)],
+                vec![row("Key", 2)],
+                Some(row("All", 3)),
+            );
+        let none = SessionPaneModel::<P>::empty(Shown::plain("Loaded"), Shown::plain(""), false)
+            .compact(Vec::new(), Vec::new(), None);
+        let mut c = canvas(160);
+        let (mut said, mut drawn, mut empty) = (0.0, 0.0, 1.0);
+        frame(&mut c, &at_rest(None), |ui| {
+            said = compact_height(&held, ui, 400.0, None);
+            drawn = draw_compact(&held, ui, (0.0, 0.0, 400.0), None);
+            empty = draw_compact(&none, ui, (0.0, 0.0, 400.0), None);
+        });
+        assert_eq!(said, drawn);
+        assert!(drawn > 0.0);
+        assert_eq!(empty, 0.0);
     }
 }
