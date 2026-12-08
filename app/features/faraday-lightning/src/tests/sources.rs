@@ -5,8 +5,10 @@ use faraday_app_test::{TestView, done, seen};
 use faraday_bip::keys::Network;
 use faraday_kernel::session::{self, Change, NodeFrom, NodeRefusal};
 use faraday_kernel::shared::AnyChange;
+use faraday_kernel::vaults;
 use faraday_kernel::{AtLock, Ctx, FileId, FlowMsg, StepFlow};
 use faraday_keys::lightning::Node;
+use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
@@ -16,6 +18,21 @@ use crate::{LightningFlow, LightningOwn, LightningStep, NodeSource, Out};
 fn ones() -> Node {
     let c = faraday_app_test::test_compute();
     faraday_keys::hsm_secret::node_from_file(c, &[1u8; 32], &SecretText::new()).expect("node")
+}
+
+/// Open vaults with the one a save goes to.
+struct Shelf(OpenVaults, VaultId);
+
+impl vaults::Read for Shelf {
+    fn open(&self) -> &OpenVaults {
+        &self.0
+    }
+    fn current(&self) -> Option<VaultId> {
+        Some(self.1)
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        faraday_kernel::Edits::NONE
+    }
 }
 
 fn view() -> TestView {
@@ -28,13 +45,20 @@ fn file() -> FileId {
     FileId::minted(100)
 }
 
-fn own(flow: &mut LightningFlow, m: LightningOwn, cx: &Ctx<'_>) -> faraday_app_test::Seen<FlowMsg<LightningStep, LightningOwn>, Out> {
+fn own(
+    flow: &mut LightningFlow,
+    m: LightningOwn,
+    cx: &Ctx<'_>,
+) -> faraday_app_test::Seen<FlowMsg<LightningStep, LightningOwn>, Out> {
     seen(flow.own(m, cx))
 }
 
 fn type_words(flow: &mut LightningFlow, text: &str, cx: &Ctx<'_>) {
     for c in text.chars() {
-        let _ = flow.own(LightningOwn::Words(faraday_text_field::Msg::Key(Key::Char(c))), cx);
+        let _ = flow.own(
+            LightningOwn::Words(faraday_text_field::Msg::Key(Key::Char(c))),
+            cx,
+        );
     }
 }
 
@@ -46,7 +70,10 @@ fn answer(
     cx: &Ctx<'_>,
 ) {
     let change = fx.changes.remove(0);
-    match done(change, faraday_kernel::Done::Session(session::Done::ReadNode(a))) {
+    match done(
+        change,
+        faraday_kernel::Done::Session(session::Done::ReadNode(a)),
+    ) {
         FlowMsg::Own(m) => {
             let _ = flow.own(m, cx);
         }
@@ -76,7 +103,10 @@ fn an_aezeed_read_goes_to_the_session_and_its_node_shows() {
         panic!("an aezeed read")
     };
     assert_eq!(words.as_str(), "above judge");
-    let FlowMsg::Own(m) = reply(faraday_kernel::Done::Session(session::Done::ReadNode(Ok(ones())))).0
+    let FlowMsg::Own(m) = reply(faraday_kernel::Done::Session(session::Done::ReadNode(Ok(
+        ones(),
+    ))))
+    .0
     else {
         panic!("the page's own message")
     };
@@ -115,9 +145,15 @@ fn a_file_that_asks_is_read_again_with_its_passphrase() {
         panic!("the read is the session's")
     };
     match read.from {
-        NodeFrom::File { file: f, passphrase } => {
+        NodeFrom::File {
+            file: f,
+            passphrase,
+        } => {
             assert_eq!(f, file());
-            assert_eq!(passphrase.map(|p| p.as_str().to_string()).as_deref(), Some("test_password"));
+            assert_eq!(
+                passphrase.map(|p| p.as_str().to_string()).as_deref(),
+                Some("test_password")
+            );
         }
         NodeFrom::Aezeed { .. } => panic!("a file read"),
     }
@@ -167,18 +203,24 @@ fn save_and_out_carry_the_node_key_only_where_they_may() {
     assert!(flow.refuses(&LightningOwn::Save, &cx.view).is_some());
     assert!(flow.refuses(&LightningOwn::Out, &cx.view).is_none());
     let out = own(&mut flow, LightningOwn::Out, &cx);
-    assert!(out.changes.is_empty(), "nothing goes to the Outbox without the sheet");
+    assert!(
+        out.changes.is_empty(),
+        "nothing goes to the Outbox without the sheet"
+    );
     match out.outs.as_slice() {
         [Out::Secret(secret)] => {
             let text = String::from_utf8_lossy(secret.bytes.expose()).to_string();
-            assert!(text.starts_with("node id 026f61d7ee82f937"));
+            assert!(text.contains(
+                "\nnode id 026f61d7ee82f937f9697f4f3e44bfaaa25849cc4f526b3a57326130eba6346002\n"
+            ));
             assert!(text.contains("\nprivate key "));
         }
         _ => panic!("the node key goes to the secrets sheet"),
     }
+    let (store, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
     let open = TestView::device_on(Network::Testnet)
         .with_selftest_passed()
-        .with_open_vaults(&["v"]);
+        .with_vaults(Box::new(Shelf(store, id)));
     let cx = open.ctx();
     assert!(flow.refuses(&LightningOwn::Save, &cx.view).is_none());
     let save = own(&mut flow, LightningOwn::Save, &cx);

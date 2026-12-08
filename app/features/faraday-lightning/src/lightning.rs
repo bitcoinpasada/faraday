@@ -8,24 +8,24 @@
 //! owners' under rule A35, and the answer, the node, comes back under this page's ticket.
 
 use faraday_kernel::reveal::{Answer, Reveal as RevealPart};
+use faraday_kernel::session::NodeRefusal as ReadRefusal;
+use faraday_kernel::session::{NodeFrom, ReadNode};
+use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FileId, FlowFx, Holds, Message,
     Notice, Onward, Public, StepFlow, Steps, Ticket, View, Waiting, Wiped,
 };
-use faraday_kernel::session::{NodeFrom, ReadNode};
-use faraday_kernel::vaults::{Put, PutRefusal};
-use faraday_keys::{Part, Reveal};
-use faraday_vault::Record;
-use faraday_vault::records::{field, kind};
-use faraday_kernel::session::NodeRefusal as ReadRefusal;
 use faraday_keys::hsm_node::{NodeRefusal, WordsRefusal};
 use faraday_keys::lightning::Node;
+use faraday_keys::{Part, Reveal};
 use faraday_pass_field::Kind;
 use faraday_port::event::Key;
 use faraday_strings::EN;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_text_field::Rules;
+use faraday_vault::Record;
+use faraday_vault::records::{field, kind};
 
 use crate::Out;
 
@@ -77,7 +77,7 @@ pub struct LightningFlow {
     pass_focus: bool,
     /// The `hsm_secret` file chosen in Files, for Core Lightning.
     #[lock(session)]
-    file: Option<FileId>,
+    file: Option<Chosen>,
     /// The chosen file's name, for its lines.
     #[lock(session)]
     file_name: Option<Text>,
@@ -103,6 +103,12 @@ pub struct LightningFlow {
     #[lock(shown)]
     private: PrivateHex,
 }
+
+/// The `hsm_secret` file chosen in Files: the session's name for it, no secret; a lock drops it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Chosen(FileId);
+
+faraday_kernel::plain_at_lock!(Chosen);
 
 /// The private key as hex while it shows: a secret on its way, gone at a hide and at a lock.
 enum PrivateHex {
@@ -229,7 +235,7 @@ impl LightningFlow {
 
     /// The `hsm_secret` file chosen, and whether it asks for a passphrase.
     pub fn file(&self) -> Option<(FileId, bool)> {
-        self.file.map(|f| (f, self.file_asks))
+        self.file.map(|Chosen(f)| (f, self.file_asks))
     }
 
     /// The node key, once found.
@@ -321,7 +327,7 @@ impl LightningFlow {
                 words: SecretText::of(self.words.secret().as_str()),
                 passphrase: SecretText::of(self.pass.secret().as_str()),
             },
-            (Some(NodeSource::CoreLightning), Some(file)) => NodeFrom::File {
+            (Some(NodeSource::CoreLightning), Some(Chosen(file))) => NodeFrom::File {
                 file,
                 passphrase: self
                     .file_asks
@@ -368,7 +374,7 @@ impl LightningFlow {
         let (id, cln) = match source {
             NodeSource::Key(id) => (id, false),
             NodeSource::KeyCln(id) => (id, true),
-            NodeSource::CoreLightning => return Ok(()),
+            NodeSource::CoreLightning | NodeSource::Aezeed => return Ok(()),
         };
         let place = keys.position_of(id).ok_or(LightningRefusal::ThisKey)?;
         let found = if cln {
@@ -457,7 +463,8 @@ impl LightningFlow {
 /// `LOut`); `None` with no node.
 fn node_text(node: &Node, why: Reveal) -> Option<(Text, Text)> {
     let id = faraday_crypto::hex::encode_string(node.public());
-    node.private_hex(why).map(|private| (Text::of(&id), private))
+    node.private_hex(why)
+        .map(|private| (Text::of(&id), private))
 }
 
 /// The line for a refusal of the session's read of an aezeed or a file.
@@ -665,7 +672,7 @@ impl StepFlow for LightningFlow {
                     .map(|f| f.name.duplicate());
                 let _ =
                     faraday_pass_field::update(&mut self.pass, faraday_pass_field::Msg::Clear, cx);
-                self.file = Some(id);
+                self.file = Some(Chosen(id));
                 self.file_name = name;
                 self.file_asks = false;
                 self.pass_focus = false;
@@ -713,15 +720,9 @@ impl StepFlow for LightningFlow {
                     "lightning-{}.txt",
                     id.as_str().get(..16).unwrap_or(id.as_str())
                 ));
-                let bytes = faraday_port::bytes::Bytes::new(
-                    Text::formatted(format_args!(
-                        "node id {}\nprivate key {}\n",
-                        id.as_str(),
-                        private.as_str()
-                    ))
-                    .as_bytes()
-                    .to_vec(),
-                );
+                let mut body = Text::fill(EN.lightning_lightning, &[id.as_str(), private.as_str()]);
+                body.push('\n');
+                let bytes = faraday_port::bytes::Bytes::new(body.as_bytes().to_vec());
                 let out = faraday_kernel::SecretOut::new(
                     name.as_str(),
                     bytes,
@@ -795,7 +796,9 @@ impl StepFlow for LightningFlow {
             LightningOwn::Save | LightningOwn::Out if self.node.is_none() => {
                 Some(LightningRefusal::NoNode)
             }
-            LightningOwn::Save if view.vaults.current().is_none() => Some(LightningRefusal::NoVault),
+            LightningOwn::Save if view.vaults.current().is_none() => {
+                Some(LightningRefusal::NoVault)
+            }
             LightningOwn::File(id) if !view.session.inbox().iter().any(|f| f.id == *id) => {
                 Some(LightningRefusal::NoFile)
             }

@@ -23,6 +23,7 @@ mod core_wallet;
 mod device_own;
 mod held;
 mod krux_reads;
+mod lightning_file;
 mod lock_truth;
 mod new_vault;
 mod public_files;

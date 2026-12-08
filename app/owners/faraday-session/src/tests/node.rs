@@ -31,6 +31,8 @@ fn unhex(s: &str) -> Vec<u8> {
 
 fn id_of(node: &Node) -> String {
     faraday_crypto::hex::encode_string(node.public())
+        .as_str()
+        .to_owned()
 }
 
 fn held(state: &mut State, name: &str, bytes: Vec<u8>) -> FileId {
@@ -69,7 +71,10 @@ fn answered(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> Result<N
             _ => panic!("the read was not answered"),
         };
     }
-    assert!(fx.dones.is_empty(), "nothing is answered before the job ends");
+    assert!(
+        fx.dones.is_empty(),
+        "nothing is answered before the job ends"
+    );
     let (_, msg) = work(fx.jobs.remove(0));
     let mut fx = seen(Session::update(state, msg, cx));
     match fx.dones.pop() {
@@ -91,7 +96,7 @@ fn a_plain_hsm_secret_file_gives_core_lightnings_node() {
     let cx = view.ctx();
     let mut state = started(&view);
     let f = held(&mut state, "hsm_secret", vec![1u8; 32]);
-    let node = answered(&mut state, &cx, 1, file(f, None)).expect("node");
+    let node = answered(&mut state, &cx, 1, file(f, None)).unwrap_or_else(|_| panic!("no node"));
     assert_eq!(id_of(&node), ONES_ID);
     assert!(state.files.size_of(f).is_some());
 }
@@ -111,7 +116,8 @@ fn a_sealed_file_asks_for_its_passphrase() {
         asked.dones.as_slice(),
         [(i, Done::Session(session::Done::ReadNode(Err(NodeRefusal::Asks))))] if *i == id(1)
     ));
-    let node = answered(&mut state, &cx, 2, file(f, Some("test_password"))).expect("opens");
+    let node = answered(&mut state, &cx, 2, file(f, Some("test_password")))
+        .unwrap_or_else(|_| panic!("the sealed file did not open"));
     assert_eq!(id_of(&node), ONES_ID);
     assert!(matches!(
         answered(&mut state, &cx, 3, file(f, Some("wrong"))),
@@ -142,7 +148,10 @@ fn a_gone_file_or_a_stick_reads_nothing() {
     assert!(fx.jobs.is_empty());
     assert!(matches!(
         fx.dones.as_slice(),
-        [(_, Done::Session(session::Done::ReadNode(Err(NodeRefusal::Refused(_)))))]
+        [(
+            _,
+            Done::Session(session::Done::ReadNode(Err(NodeRefusal::Refused(_))))
+        )]
     ));
 }
 
@@ -190,16 +199,28 @@ fn a_newer_read_or_a_lock_stops_the_one_out() {
         newer.dones.as_slice(),
         [(i, Done::Session(session::Done::ReadNode(Err(NodeRefusal::Stopped))))] if *i == id(1)
     ));
-    assert!(seen(Session::update(&mut state, older, &cx)).dones.is_empty());
+    assert!(
+        seen(Session::update(&mut state, older, &cx))
+            .dones
+            .is_empty()
+    );
     let (_, late) = work(newer.jobs.remove(0));
     let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
     assert!(matches!(
         fx.dones.as_slice(),
         [(i, Done::Session(session::Done::ReadNode(Err(NodeRefusal::Stopped))))] if *i == id(2)
     ));
-    assert!(seen(Session::update(&mut state, late, &cx)).dones.is_empty());
+    assert!(
+        seen(Session::update(&mut state, late, &cx))
+            .dones
+            .is_empty()
+    );
     let mut third = give(&mut state, &cx, 3, file(f, None));
     let (_, after) = work(third.jobs.remove(0));
     state.at_lock();
-    assert!(seen(Session::update(&mut state, after, &cx)).dones.is_empty());
+    assert!(
+        seen(Session::update(&mut state, after, &cx))
+            .dones
+            .is_empty()
+    );
 }

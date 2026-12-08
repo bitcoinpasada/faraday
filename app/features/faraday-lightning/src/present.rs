@@ -652,14 +652,18 @@ impl LightningFlow {
     /// there are none (`main`'s `hsm_files`): a file of no other kind, of a secret's or a word
     /// file's length.
     fn hsm_files<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Block<'s, LightningOf> {
-        let lengths = faraday_keys::hsm_secret::PLAIN_LEN..=faraday_keys::hsm_secret::MNEMONIC_MAX_LEN;
+        let lengths =
+            faraday_keys::hsm_secret::PLAIN_LEN..=faraday_keys::hsm_secret::MNEMONIC_MAX_LEN;
         let rows: Vec<RowModel<'s, LightningOf>> = view
             .session
             .inbox()
             .iter()
             .filter(|f| {
                 matches!(f.kind, FileKind::Other | FileKind::Text)
-                    && view.session.file_len(f.id).is_some_and(|n| lengths.contains(&n))
+                    && view
+                        .session
+                        .file_len(f.id)
+                        .is_some_and(|n| lengths.contains(&n))
             })
             .map(|f| {
                 let press = LightningPress::File(f.id);
@@ -797,7 +801,8 @@ impl LightningFlow {
                     size: CautionSize::Body,
                 }));
             }
-            let vault = crate::lightning::vault_label(view).unwrap_or_else(|| Text::of(s.vaults_vault));
+            let vault =
+                crate::lightning::vault_label(view).unwrap_or_else(|| Text::of(s.vaults_vault));
             blocks.push(Block::Buttons(vec![
                 node_button(
                     self,

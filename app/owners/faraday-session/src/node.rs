@@ -95,9 +95,7 @@ pub(crate) fn read(
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
     let older = replaced(state);
-    let refuse = |why: NodeRefusal| {
-        crate::update::answer(id, session::Done::ReadNode(Err(why)))
-    };
+    let refuse = |why: NodeRefusal| crate::update::answer(id, session::Done::ReadNode(Err(why)));
     // As the aezeed read for Convert: a stick in the way or a self-test not yet passed refuses
     // before any work, and what was typed is dropped unread.
     if let Some(noun) = stick_in_the_way(cx.view.facts) {
