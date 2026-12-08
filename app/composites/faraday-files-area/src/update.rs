@@ -521,10 +521,11 @@ fn read(
 }
 
 /// A key while the Rename popup is up: its characters go into the name, Enter renames, Escape
-/// closes. With no popup, a key is none of this page's.
+/// closes. With no popup of the page's own, a key goes to the stick visit, whose Rename popup of a
+/// stick's file takes it the same way.
 fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if state.menus.rename.is_none() {
-        return Effects::none();
+        return Effects::none().then(Msg::StickVisit(faraday_stick_visit::Msg::Key(key)));
     }
     match key {
         Key::Enter => return rename_go(state, cx),

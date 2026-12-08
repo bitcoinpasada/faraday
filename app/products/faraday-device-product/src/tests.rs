@@ -45,6 +45,7 @@ mod restore_slot;
 mod rotation_turns;
 mod signer_check;
 mod silent;
+mod stick_file_menu;
 mod stick_pull;
 mod stick_return;
 mod sweep_left;

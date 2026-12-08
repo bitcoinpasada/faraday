@@ -194,7 +194,27 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             } else {
                 in_faraday_lists(state, view, &mut faraday);
             }
-            files_page(state, view, show, faraday, vec![card(on_the_stick)])
+            // While the boot import's list is up it stands in On the stick's place (F328 point
+            // 1), its presses the import's; its passphrase and picture steps are sheets.
+            let import = state
+                .boot_import
+                .tile_up()
+                .then(|| {
+                    <faraday_boot_import::BootImport as Present>::present(
+                        &state.boot_import,
+                        view,
+                        show,
+                    )
+                })
+                .filter(|m| m.step() == faraday_boot_import::Step::List);
+            let stick = match import {
+                Some(list) => Section {
+                    label: None,
+                    body: Section_::Child(Child::new(list.into_content(), Press::BootImport)),
+                },
+                None => card(on_the_stick),
+            };
+            files_page(state, view, show, faraday, vec![stick])
         }
     }
 }
@@ -243,8 +263,13 @@ fn files_page<'s>(
 ) -> Body<'s> {
     let own = OwnPane {
         sections: faraday,
+        // In Faraday reads "This session" while the boot import's list is up (F328 point 1).
         tab: (
-            Shown::plain(EN.visit_in_faraday),
+            Shown::plain(if state.boot_import.tile_up() {
+                EN.home_box_heading
+            } else {
+                EN.visit_in_faraday
+            }),
             Press::Files(FilesPress::Tab(false)),
         ),
         tile_tab: (

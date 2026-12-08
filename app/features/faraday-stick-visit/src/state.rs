@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use faraday_kernel::{AtLock, FileId, Public, plain_at_lock};
+use faraday_kernel::{AtLock, FileId, Public, Underway, Waiting, plain_at_lock};
 use faraday_port::Failure;
 use faraday_port::storage::{Sha256, StickId};
 use faraday_port::values::Medium;
@@ -30,8 +30,54 @@ pub enum Sheet {
     WriteOut,
     /// What needs the stick out.
     Pull,
-    /// A file's menu on the stick (F54): Delete from the stick, Cancel.
+    /// A file's menu on the stick (F54): Rename, Delete from the stick, Details, Cancel.
     File,
+    /// The Rename popup of a file on the stick.
+    Rename,
+    /// The Details sheet of a file on the stick: its name, kind, size and SHA-256.
+    Details,
+}
+
+/// The Rename popup of a file on a stick: the stick it was opened on, the file's name, and the
+/// name before its extension, typed. The extension stays as it is. A file's name is no secret; a
+/// lock loses what was typed.
+#[derive(AtLock)]
+pub(crate) struct Renaming {
+    #[lock(public)]
+    pub(crate) stick: StickId,
+    #[lock(public)]
+    pub(crate) from: Text,
+    #[lock(session)]
+    pub(crate) stem: Text,
+    #[lock(public)]
+    pub(crate) ext: Text,
+    /// A name being typed is something a lock loses for as long as the popup is up.
+    #[lock(session)]
+    pub(crate) underway: Underway,
+}
+
+/// Why the disk process did not hash a file, as it said (the port's own failure, which is not
+/// `Public`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct NotHashed(pub(crate) Failure);
+
+plain_at_lock!(NotHashed);
+
+/// The Details sheet of a file on a stick: its size from the listing and what the disk process's
+/// hash of the whole file gave (never the bytes, which stay on the stick). Nothing of it is secret.
+#[derive(AtLock)]
+pub(crate) struct Detailing {
+    #[lock(public)]
+    pub(crate) stick: StickId,
+    #[lock(public)]
+    pub(crate) name: Text,
+    #[lock(public)]
+    pub(crate) size: u64,
+    #[lock(public)]
+    pub(crate) sha: Option<Sha256>,
+    /// Why the file was not hashed.
+    #[lock(session)]
+    pub(crate) why: Option<NotHashed>,
 }
 
 /// Why a read or a write failed, as the person is told.
@@ -238,6 +284,14 @@ pub enum Logged {
     StoppedPulled(u32, Medium),
     /// Zeroing stopped at this percent because a step failed.
     StoppedFailed(u32, Failure),
+    /// A file renamed on the stick (its name before, its name now).
+    Renamed(Text, Text),
+    /// A rename refused: another file of the stick has the name.
+    RenameTaken(Text),
+    /// A rename refused: the file under the name is a copy of the same vault.
+    RenameSameVault(Text),
+    /// A file not renamed, and why.
+    NotRenamed(Text, Failure),
 }
 
 /// One file of the last write: what became of it.
@@ -297,6 +351,16 @@ pub struct State {
     /// The stick's file whose menu is up, with the stick it was opened on.
     #[lock(public)]
     pub(crate) menu: Option<(StickId, Text)>,
+    /// The Rename popup of a stick's file, while it is up.
+    #[lock(session)]
+    pub(crate) rename: Option<Renaming>,
+    /// The Details sheet of a stick's file, while it is up.
+    #[lock(session)]
+    pub(crate) details: Option<Detailing>,
+    /// The hash the Details sheet asked and not answered: one counter for every sheet, so an
+    /// answer for a sheet since closed is dropped.
+    #[lock(public)]
+    pub(crate) hashing: Waiting,
     /// Where the visit began, to go back to when the stick is pulled.
     #[lock(public)]
     pub(crate) origin: Option<Origin>,
@@ -393,6 +457,9 @@ impl State {
             looked: false,
             shown: 0,
             menu: None,
+            rename: None,
+            details: None,
+            hashing: Waiting::default(),
             origin: None,
             sheet: None,
             out: Vec::new(),
