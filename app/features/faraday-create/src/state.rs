@@ -30,6 +30,9 @@ pub(crate) struct OnCard {
     pub(crate) passphrase: bool,
     /// Other ways was pressed: the making's ways are drawn above the pad.
     pub(crate) other_ways: bool,
+    /// Opened in place by the slot's rule (F282, Where), not by a press: it stands in place of
+    /// New key, with no Change.
+    pub(crate) in_place: bool,
 }
 
 impl OnCard {
@@ -45,6 +48,15 @@ impl OnCard {
             length: false,
             passphrase: false,
             other_ways: false,
+            in_place: false,
+        }
+    }
+
+    /// A card put on slot `slot` by the slot's rule, not by a press.
+    pub(crate) fn placed(slot: u8) -> OnCard {
+        OnCard {
+            in_place: true,
+            ..OnCard::new(slot)
         }
     }
 
