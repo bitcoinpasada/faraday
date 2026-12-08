@@ -16,6 +16,7 @@ use faraday_word_grid as grid;
 use crate::account::{Account, coin};
 use crate::flow::{Answer, Facts, Flow, Problem, Setup, Step, step};
 use crate::made::{self, Refused};
+use crate::compare;
 use crate::multisig_check;
 use crate::path;
 use crate::{Field, Out, Own, Page, Press, Said};
@@ -94,8 +95,10 @@ impl StepFlow for Flow {
         None
     }
 
+    /// A compare is out: the check is in the session until it answers, so nothing that drops
+    /// the Result goes before then.
     fn running(&self) -> bool {
-        false
+        compare::out(self)
     }
 
     fn begun(&self) -> bool {
@@ -166,6 +169,8 @@ impl StepFlow for Flow {
             Own::TypeWords => type_words(self),
             Own::Press(p) => press(self, p, cx),
             Own::Kept { ticket, done } => kept(self, ticket, done, cx),
+            Own::Compared { ticket, done } => compare::compared(self, ticket, done, cx),
+            Own::CompareTaken(ticket, done) => compare::taken(self, ticket, done, cx),
         }
     }
 
@@ -182,6 +187,9 @@ impl StepFlow for Flow {
                     self.words.clear();
                     self.typed = false;
                     self.adding = false;
+                    // The compare's field goes as typed text goes; a compare out still brings
+                    // the check back.
+                    compare::close(self);
                     if self.open == step::PASSPHRASE && self.facts.is_none() {
                         // A re-read card kept the key for the read: no card reaches it now.
                         self.keys.check_forget();
@@ -234,7 +242,9 @@ impl StepFlow for Flow {
             | Own::Begin { .. }
             | Own::TypeWords
             | Own::Scanned { .. }
-            | Own::Kept { .. } => None,
+            | Own::Kept { .. }
+            | Own::Compared { .. }
+            | Own::CompareTaken(..) => None,
         }
     }
 
@@ -279,12 +289,24 @@ fn network(view: &View<'_>) -> Network {
 }
 
 /// The flow starts again, nothing held. Its tickets go on counting, so that the answer to a Keep
-/// of the flow before is not the answer to one of this flow.
+/// or a Compare of the flow before is not the answer to one of this flow.
 fn renew(f: &mut Flow, for_check: bool, on_keys: bool, cx: &Ctx<'_>) {
     f.end();
     let keeping = core::mem::take(&mut f.keeping);
+    let comparing = core::mem::take(&mut f.comparing);
+    let taking = core::mem::take(&mut f.taking);
     *f = Flow::new(fresh_keys(&cx.view), for_check, on_keys);
     f.keeping = keeping;
+    f.comparing = comparing;
+    f.taking = taking;
+}
+
+/// The key is gone: the same flow starts again on its first card, as a Result whose key is gone
+/// does.
+pub(crate) fn restart_flow(f: &mut Flow, cx: &Ctx<'_>) {
+    let for_check = f.for_check;
+    let on_keys = f.ways.grid().on_keys();
+    renew(f, for_check, on_keys, cx);
 }
 
 /// The flow opens on its first card (Check a multisig setup's Setup card, else the Seed card),
@@ -340,6 +362,7 @@ fn reset_cards(f: &mut Flow, from: u8, forget: bool) {
         f.path_focus = false;
         f.made = None;
         f.code = None;
+        compare::close(f);
     }
     f.keeping.forget();
     f.problem = None;
@@ -434,6 +457,10 @@ fn scanned(
     passphrase: &SecretText,
     cx: &Ctx<'_>,
 ) -> FlowFx<Flow> {
+    // The compare's scan: the text read is the value compared.
+    if compare::waits_scan(f) {
+        return compare::scanned(f, words.as_str(), cx);
+    }
     // The Setup card's scan: the text read is the setup.
     if f.begun && f.open == step::SETUP && core::mem::take(&mut f.setup_scan) {
         setup_text(f, words.as_str(), cx);
@@ -584,7 +611,9 @@ fn open_card(f: &mut Flow, k: u8) {
 /// The words typed on the Seed card: the word grid opens, as the words way opens it. The Setup
 /// card types no words: a scan of it that ends so ends with nothing taken.
 fn type_words(f: &mut Flow) -> FlowFx<Flow> {
-    if f.begun && f.open == step::SETUP {
+    if let Some(c) = f.compare.as_mut().filter(|c| c.scan) {
+        c.scan = false;
+    } else if f.begun && f.open == step::SETUP {
         f.setup_scan = false;
     } else if f.begun {
         f.typing = true;
@@ -599,6 +628,25 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
         return FlowFx::<Flow>::none();
     }
     let mut restart = false;
+    // While a compare is out the check is in the session: nothing that drops or keeps the Result
+    // goes, nor another compare, scan or file.
+    if compare::out(f)
+        && matches!(
+            press,
+            Press::Pick(_)
+                | Press::UsePath
+                | Press::Another
+                | Press::AnotherSeed
+                | Press::Keep
+                | Press::Compare
+                | Press::CompareGo
+                | Press::CompareScan
+                | Press::CompareFiles
+                | Press::CompareFile(_)
+        )
+    {
+        return FlowFx::<Flow>::none();
+    }
     match press {
         Press::Ways(p) => match p {
             ways::Press::Grid(g) => {
@@ -693,15 +741,19 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
                 FlowMsg::Own(Own::Kept { ticket, done })
             });
         }
+        Press::Compare => compare::toggle(f),
+        Press::CompareGo => return compare::send(f, cx),
+        Press::CompareScan => return compare::scan(f),
+        Press::CompareFiles => compare::files(f),
+        Press::CompareFile(id) => return compare::take_file(f, id, cx),
+        Press::CompareField(p) => compare::placed(f, p, cx),
         Press::Done => {
             f.end();
             return FlowFx::<Flow>::none().out(Out::Leave(Ending::Finished));
         }
     }
     if restart {
-        let for_check = f.for_check;
-        let on_keys = f.ways.grid().on_keys();
-        renew(f, for_check, on_keys, cx);
+        restart_flow(f, cx);
     }
     FlowFx::<Flow>::none()
 }
@@ -765,13 +817,16 @@ fn typed(f: &mut Flow, field: Field, typed: Typed, cx: &Ctx<'_>) -> FlowFx<Flow>
                 f.problem = None;
             }
             Key::Char(ch) => {
-                if path::takes(ch) && f.path.len() < path::FIELD_CHARS {
+                // A path as a wallet app writes it starts `m/`: the `m` is taken first alone.
+                let takes = path::takes(ch) || (ch == 'm' && f.path.is_empty());
+                if takes && f.path.len() < path::FIELD_CHARS {
                     f.path.push(ch);
                 }
                 f.problem = None;
             }
             _ => {}
         },
+        Field::Compare if f.open == step::RESULT => return compare::typed(f, key, cx),
         _ => {}
     }
     FlowFx::<Flow>::none()

@@ -3,14 +3,19 @@ use faraday_forms::Form;
 use faraday_kernel::{Line, Public, Refused, Show, StepFlow, View, Worded};
 
 use faraday_organisms::content::{Block, Content, Organism};
-use faraday_organisms::{ButtonModel, FieldModel, Look, Offered, QrModel, RowModel, Shown, Style};
+use faraday_kernel::session::Compared;
+use faraday_organisms::{
+    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Look, Offered, QrModel,
+    RowModel, Shown, Style,
+};
 use faraday_pass_field as pass;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
+use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow, pass_model_keyed};
 use faraday_strings::Strings;
 use faraday_text::Text;
 use faraday_ways_in::Way;
 
 use crate::account::{ACCOUNTS, coin};
+use crate::compare::{self, Comparing};
 use crate::flow::{Facts, Flow, Problem, Step, step};
 use crate::{Field, Own, Press, Refusal};
 
@@ -73,27 +78,30 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
             ],
         ),
         Problem::Mnemonic(e) => faraday_strings::bip::bip39_error(e),
-        Problem::Keys(r) => match r {
-            faraday_keys::Refusal::Duplicate(fp) => Text::fill(
-                s.wallet_is_already_loaded,
-                &[&Text::formatted(format_args!("{fp}"))],
-            ),
-            faraday_keys::Refusal::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
-            faraday_keys::Refusal::StickAttached(noun) => {
-                Text::fill(s.stick_keys_keys_load, &[*noun])
-            }
-            faraday_keys::Refusal::NotAllowed(fp) => Text::fill(s.wallet_is_not_a_key, &[fp]),
-            faraday_keys::Refusal::Network { offered, loaded } => Text::fill(
-                s.wallet_is_not_the_network,
-                &[
-                    faraday_strings::network_name(*offered),
-                    faraday_strings::network_name(*loaded),
-                ],
-            ),
-            _ => Text::of(s.seed_check_not_valid),
-        },
+        Problem::Keys(r) => keys_text(r, s),
         Problem::Path(e) => Text::of(e.words()),
         Problem::Setup(line) => line.clone(),
+    }
+}
+
+/// What a refusal of the key store says: the check's refusals, and a refused compare's.
+pub(crate) fn keys_text(r: &faraday_keys::Refusal, s: &'static Strings) -> Text {
+    match r {
+        faraday_keys::Refusal::Duplicate(fp) => Text::fill(
+            s.wallet_is_already_loaded,
+            &[&Text::formatted(format_args!("{fp}"))],
+        ),
+        faraday_keys::Refusal::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
+        faraday_keys::Refusal::StickAttached(noun) => Text::fill(s.stick_keys_keys_load, &[*noun]),
+        faraday_keys::Refusal::NotAllowed(fp) => Text::fill(s.wallet_is_not_a_key, &[fp]),
+        faraday_keys::Refusal::Network { offered, loaded } => Text::fill(
+            s.wallet_is_not_the_network,
+            &[
+                faraday_strings::network_name(*offered),
+                faraday_strings::network_name(*loaded),
+            ],
+        ),
+        _ => Text::of(s.seed_check_not_valid),
     }
 }
 
@@ -478,8 +486,120 @@ fn result_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Blo
             Style::Tonal,
             Press::AnotherSeed,
         ),
-        button(f, view, s.seed_check_keep, Style::Tonal, Press::Keep),
     ]));
+    // Compare with the wallet app's: My seed makes my wallet's alone, after Another seed.
+    if let Some(Block::Buttons(row)) = blocks.last_mut() {
+        if !f.for_check {
+            row.push(ButtonModel {
+                chosen: f.compare.is_some(),
+                ..button(f, view, s.seed_check_compare, Style::Text, Press::Compare)
+            });
+        }
+        row.push(button(f, view, s.seed_check_keep, Style::Tonal, Press::Keep));
+    }
+    if let Some(c) = f.compare.as_ref().filter(|_| !f.for_check) {
+        blocks.extend(compare_blocks(f, c, view, s));
+    }
+    blocks
+}
+
+/// The compare under the Result: the field, its refusal, Compare, Scan and From Files in one row,
+/// and the answer's line under them. The files From Files offers are the step's pick, which the
+/// fill lists; the page lists none itself.
+fn compare_blocks<'s>(
+    f: &'s Flow,
+    c: &'s Comparing,
+    view: &View<'_>,
+    s: &'static Strings,
+) -> Vec<Block<'s, Pressing>> {
+    let read = c.field.read(view.clock.now_ms);
+    let edit = read.window_edit();
+    let mut blocks = vec![Block::Field(FieldModel {
+        keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(Field::Compare, t)))
+            .placed(|p| {
+                FlowPress::Own(Press::CompareField(faraday_text_field::Press::placed(
+                    p.to, p.double, p.drag,
+                )))
+            }),
+        edit: Some(FieldEdit {
+            first: read.first(),
+            caret: edit.caret,
+            anchor: edit.anchor,
+        }),
+        label: Some(Shown::plain(s.seed_check_compare_field)),
+        text: Shown::secret(read.window()),
+        focused: true,
+        error: None,
+        offered: gate(
+            f,
+            view,
+            Press::CompareField(faraday_text_field::Press::Field),
+        ),
+    })];
+    if let Some(Compared::Refused(t) | Compared::Secret(t)) = &c.answer {
+        blocks.push(Block::Refused(Shown::plain(t)));
+    }
+    let fits = view
+        .session
+        .inbox()
+        .iter()
+        .any(|file| compare::fits(file.kind, file.secret));
+    let unless = |offered: bool, b: ButtonModel<'s, Pressing>| ButtonModel {
+        offered: if offered { b.offered } else { Offered::No },
+        ..b
+    };
+    blocks.push(Block::Buttons(vec![
+        unless(
+            !c.field.is_empty(),
+            button(f, view, s.seed_check_compare_go, Style::Tonal, Press::CompareGo),
+        ),
+        button(
+            f,
+            view,
+            s.seed_check_compare_scan,
+            Style::Tonal,
+            Press::CompareScan,
+        ),
+        unless(
+            fits,
+            choice(
+                f,
+                view,
+                s.seed_check_compare_files,
+                Press::CompareFiles,
+                c.files,
+            ),
+        ),
+    ]));
+    let line = |t: &'s Option<Text>| t.as_ref().map(Shown::plain);
+    match &c.answer {
+        Some(Compared::Matches(t)) => {
+            blocks.push(Block::Good(CautionModel {
+                text: Shown::plain(s.seed_check_matches),
+                size: CautionSize::Body,
+            }));
+            if let Some(t) = line(t) {
+                blocks.push(Block::Heading(t));
+            }
+        }
+        Some(Compared::Differs(t, warn)) => {
+            blocks.push(Block::Lost(CautionModel {
+                text: Shown::plain(s.seed_check_differs),
+                size: CautionSize::Body,
+            }));
+            if let Some(t) = line(t) {
+                blocks.push(if *warn {
+                    Block::Caution(CautionModel {
+                        text: t,
+                        size: CautionSize::Body,
+                    })
+                } else {
+                    Block::Heading(t)
+                });
+            }
+        }
+        Some(Compared::Refused(_) | Compared::Secret(_) | Compared::Replaced) | None => {}
+    }
     blocks
 }
 
@@ -495,6 +615,26 @@ impl ShowFlow for Flow {
             Step::Account => s.seed_check_use_path,
             Step::Result => s.seed_check_done,
         }
+    }
+
+    /// The Result's From Files, while it is open: the held files a compare takes (a wallet, a
+    /// key or plain text, none that holds a secret), each a row the fill draws.
+    fn pick<'s>(
+        &'s self,
+        at: Step,
+        _view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Option<PickDecl<'s, Press>> {
+        let open = self.compare.as_ref().is_some_and(|c| c.files);
+        if at != Step::Result || self.for_check || !open {
+            return None;
+        }
+        Some(
+            PickDecl::new(show.strings().seed_check_compare_files).files(|file| {
+                compare::fits(file.kind, file.secret)
+                    .then(|| PickTake::of(false, Press::CompareFile(file.id)))
+            }),
+        )
     }
 
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
