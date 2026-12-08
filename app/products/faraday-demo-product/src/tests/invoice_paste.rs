@@ -2,7 +2,7 @@
 //! clipboard's invoice is read and its rows drawn.
 
 use faraday_fixture_adapters::Scripted;
-use faraday_present::{Pressed as _, SearchPress as S};
+use faraday_present::SearchPress as S;
 
 use super::Run;
 use crate::Press;
@@ -24,25 +24,55 @@ fn at_the_invoice(run: &mut Run) {
             .input(&[Scripted::Key(faraday_port::event::Key::Char(c))]);
         run.settle();
     }
-    run.touch(&find(S::Tool(faraday_kernel::Tool::Invoice)));
+    let tools: Vec<faraday_kernel::Tool> = run
+        .runtime
+        .hits()
+        .iter()
+        .filter_map(|h| match &h.press {
+            Press::App(faraday_online::Press::Device(dp)) => {
+                match faraday_device::Msg::from(dp.clone()) {
+                    faraday_device::Msg::Find(S::Tool(t)) => Some(t),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .collect();
+    let invoice = run
+        .runtime
+        .hits()
+        .iter()
+        .map(|h| h.press.clone())
+        .find(|p| {
+            matches!(p, Press::App(faraday_online::Press::Device(dp))
+                if matches!(faraday_device::Msg::from(dp.clone()), faraday_device::Msg::Find(S::Tool(faraday_kernel::Tool::Invoice))))
+        })
+        .unwrap_or_else(|| panic!("Decode a Lightning invoice is not among the {} search results", tools.len()));
+    run.touch(&invoice);
 }
 
 /// Invariant: In the Demo, which has a clipboard, Decode a Lightning invoice draws Paste, and pressing it reads the BOLT 11 invoice on the clipboard and draws its rows.
 /// Regression: Paste was not drawn where a clipboard is, or the clipboard's answer was dropped and nothing was decoded.
 /// Owner: app
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the product test reads the text the page drew"
+)]
 fn paste_decodes_the_invoice_on_the_clipboard() {
     let mut run = Run::start();
     run.fixtures.clipboard(DONATION);
     at_the_invoice(&mut run);
     run.runtime.record_ink(true);
-    let paste = run
-        .runtime
-        .hits()
-        .iter()
-        .map(|h| h.press.clone())
-        .find(|p| p.kind() == "faraday-lightning.Paste")
-        .expect("Paste is drawn where the product has a clipboard");
+    let paste = Press::App(faraday_online::Press::Device(faraday_device::Press::Tools(
+        faraday_tools_area::Press::Lightning(faraday_lightning::Press::Invoice(
+            faraday_present::FlowPress::Own(faraday_lightning::InvoicePress::Paste),
+        )),
+    )));
+    assert!(
+        run.on_screen(&paste),
+        "Paste is not drawn where the product has a clipboard"
+    );
     run.touch(&paste);
     let texts = faraday_app_test::ink_texts(run.runtime.seen().ink);
     assert!(

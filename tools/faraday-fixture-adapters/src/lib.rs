@@ -397,7 +397,7 @@ impl Fixtures {
             Ask::Camera(_) => Answer::Camera(Err(camera::Failure::Unavailable)),
             Ask::Clipboard => Answer::Clipboard(match (&self.clipboard, device) {
                 (_, true) => Err(Failure::Unsupported),
-                (Some(text), false) => Ok(SecretText::of(text)),
+                (Some(text), false) => Ok(faraday_text::secret::SecretText::of(text)),
                 (None, false) => Err(Failure::Empty),
             }),
             Ask::Print(job) => {

@@ -1216,6 +1216,7 @@ dependencies = [
  "faraday-home",
  "faraday-kernel",
  "faraday-keys-area",
+ "faraday-lightning",
  "faraday-online",
  "faraday-organisms",
  "faraday-port",
@@ -1228,6 +1229,7 @@ dependencies = [
  "faraday-strings",
  "faraday-strip",
  "faraday-templates",
+ "faraday-tools-area",
  "faraday-vaults",
 ]
 
