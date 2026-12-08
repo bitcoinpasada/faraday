@@ -311,7 +311,7 @@ impl StepFlow for InvoiceFlow {
             // it dropped. A file gone fills nothing.
             InvoiceOwn::Filed(ticket, done) => {
                 if let (true, Ok(bytes)) = (self.asked.take(ticket), done) {
-                    let text = String::from_utf8_lossy(bytes.expose());
+                    let text = faraday_text::Text::from_utf8_lossy(bytes.expose());
                     self.fill(text.trim(), cx);
                     self.decode();
                 }
