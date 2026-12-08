@@ -5,7 +5,7 @@ use faraday_plan::Item;
 use faraday_port::event::Input;
 use faraday_present::FlowPress;
 
-use super::{Run, back_up, back_ups_plan_at, has, understood};
+use super::{Run, back_up, back_up_continue, back_ups_plan_at, has, understood};
 use crate::{AppPress, Press};
 
 /// The last word of the key the wallet is made from, drawn just above Show the seed.
@@ -14,7 +14,7 @@ const LAST: &str = "crucial";
 /// The small panel, a new wallet's checklist made and walked by its own presses to the copy item.
 fn on_the_copy() -> Run {
     let mut run = back_ups_plan_at((480, 640, 286));
-    let forward = back_up(FlowPress::continue_hit());
+    let forward = back_up_continue();
     let show = back_up(FlowPress::Own(faraday_backup::Press::CopyShow));
     let copy = back_up(FlowPress::Own(faraday_backup::Press::Open(Item::Copy(0))));
     // Make the checklist.
@@ -69,7 +69,10 @@ fn asks(p: &Press) -> bool {
 fn show_the_seed_draws_the_words_and_back_puts_them_away() {
     let mut run = on_the_copy();
     run.watch_text();
-    assert!(!run.texts().iter().any(|t| t == LAST), "the seed starts hidden");
+    assert!(
+        !run.texts().iter().any(|t| t == LAST),
+        "the seed starts hidden"
+    );
     let show = back_up(FlowPress::Own(faraday_backup::Press::CopyShow));
     run.scroll_to(&show);
     run.touch(&show);
@@ -90,6 +93,7 @@ fn show_the_seed_draws_the_words_and_back_puts_them_away() {
     run.scroll_to(&copy);
     run.touch(&copy);
     run.rest();
+    run.wheel_until(&|p| *p == show, -40);
     run.scroll_to(&show);
     assert!(has(&run, &show), "the copy item is open again");
     assert!(

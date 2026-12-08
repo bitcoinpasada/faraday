@@ -308,14 +308,6 @@ impl crate::BackUp {
 /// a 12 or 24 word seed at the default version (`docs/KEF.md` §15.5).
 const KEF_TEMPLATE_SIDE: usize = 33;
 
-/// A line of body text.
-fn para(text: Shown<'_>) -> Block<'_, Press2> {
-    Block::Para(faraday_organisms::FlowText {
-        runs: vec![(text, false)],
-        role: faraday_organisms::BODY_M,
-    })
-}
-
 /// Why the open vaults did not take the plan, as the toast says it.
 fn plan_refusal_words(why: faraday_kernel::vaults::PlanRefusal) -> &'static str {
     use faraday_kernel::vaults::PlanRefusal;
@@ -328,12 +320,12 @@ fn plan_refusal_words(why: faraday_kernel::vaults::PlanRefusal) -> &'static str 
 
 impl crate::BackUp {
     /// The open copy item's body (`docs/WALLETS.md` §13): the seed (or the passphrase) behind
-    /// Show, through the reveal's mask; once Check my copy is pressed, the typed check in its
-    /// place, with what the last comparison found and Clear. Draws only through the kit's reveal,
-    /// the word grid and the passphrase field.
+    /// Show, drawn only while it is on show, each word a fact with its number; once Check my copy
+    /// is pressed, the typed check in its place, with what the last comparison found and Clear.
+    /// Draws only through the kit's facts, buttons, the word grid and the passphrase field.
     fn copy_blocks<'s>(&'s self, view: &View<'s>) -> Vec<Block<'s, Press2>> {
         use crate::copy::{Found, Of};
-        use faraday_organisms::{KeyFn, RevealForm, RevealModel};
+        use faraday_organisms::KeyFn;
         let Some(of) = self.open_copy() else {
             return Vec::new();
         };
@@ -343,11 +335,6 @@ impl crate::BackUp {
             (EN.backup_show_the_seed, EN.backup_hide_the_seed)
         } else {
             (EN.backup_show_the_passphrase, EN.backup_hide_the_passphrase)
-        };
-        let show_form = RevealForm::Button {
-            offered: Offered::Yes(FlowPress::Own(Press::CopyShow)),
-            show: Shown::plain(show),
-            hide: Shown::plain(hide),
         };
         match self.copy().check(of) {
             Some(check) => {
@@ -384,28 +371,32 @@ impl crate::BackUp {
                     blocks.extend(self.seedqr_blocks(of, view));
                 }
                 let shown = self.copy().shown(of);
-                let rows = if words {
-                    let n = self.copy_words(of, view);
-                    let mut list = shown.map(|t| t.split(' ')).into_iter().flatten();
-                    (0..n)
-                        .map(|k| {
-                            let label = Shown::made(Text::of(Text::num(k as u64 + 1).as_str()));
-                            (label, list.next().map_or(Shown::plain(""), Shown::secret))
-                        })
-                        .collect()
-                } else {
-                    let label = Shown::made(Text::fill(
-                        EN.backup_passphrase_item,
-                        &[self.title_names(of).as_str()],
-                    ));
-                    vec![(label, shown.map_or(Shown::plain(""), Shown::secret))]
-                };
-                blocks.push(Block::Reveal(RevealModel::new(
-                    rows,
-                    shown.is_some(),
-                    true,
-                    show_form,
-                )));
+                // What is on show, only while it is: each word with its number, or the passphrase.
+                if let Some(text) = shown {
+                    if words {
+                        blocks.extend(text.split(' ').enumerate().map(|(k, word)| Block::Fact {
+                            label: Shown::made(Text::of(Text::num(k as u64 + 1).as_str())),
+                            value: Shown::secret(word),
+                            mono: true,
+                        }));
+                    } else {
+                        blocks.push(Block::Fact {
+                            label: Shown::made(Text::fill(
+                                EN.backup_passphrase_item,
+                                &[self.title_names(of).as_str()],
+                            )),
+                            value: Shown::secret(text),
+                            mono: true,
+                        });
+                    }
+                }
+                blocks.push(Block::Buttons(vec![ButtonModel {
+                    label: Shown::plain(if shown.is_some() { hide } else { show }),
+                    style: Style::Outlined,
+                    offered: Offered::Yes(FlowPress::Own(Press::CopyShow)),
+                    chosen: false,
+                    icon: None,
+                }]));
             }
         }
         match self.copy().found() {
@@ -654,7 +645,10 @@ impl crate::BackUp {
                 &[num(kef).as_str(), side.as_str(), side.as_str()],
             ));
         }
-        lines.into_iter().map(|t| para(Shown::made(t))).collect()
+        lines
+            .into_iter()
+            .map(|t| Block::Heading(Shown::made(t)))
+            .collect()
     }
 
     /// One envelope per place's body: what each place's envelope holds, as the plan's map

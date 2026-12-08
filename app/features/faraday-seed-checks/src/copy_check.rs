@@ -14,4 +14,3 @@ pub fn pin_on(rows: bool, pin: usize, n: usize) -> usize {
     let count = if rows { n } else { copy_blocks(n).pow(2) };
     pin.min(count.saturating_sub(1))
 }
-

@@ -64,8 +64,8 @@ pub(crate) struct Copy {
     /// What the last comparison found.
     found: Option<Found>,
     /// The SeedQR drawn beside the words on show, made at the device check's answer: wiped with
-    /// them.
-    qr: Option<faraday_keys::Held<faraday_codec::qr::QrMatrix>>,
+    /// them; boxed, as a code is some kilobytes and the flow's state moves whole.
+    qr: Option<Box<faraday_keys::Held<faraday_codec::qr::QrMatrix>>>,
     /// The SeedQR is the Compact one.
     compact: bool,
     /// The grid is marked by rows rather than blocks.
@@ -131,13 +131,13 @@ impl Copy {
             self.pin = 0;
             self.qr = keys
                 .seedqr_matrix(cx.compute, place, self.compact, Reveal::SeedQr)
-                .map(|(m, _)| m);
+                .map(|(m, _)| Box::new(m));
         }
     }
 
     /// The SeedQR on show beside the words.
     pub(crate) fn qr(&self) -> Option<&faraday_codec::qr::QrMatrix> {
-        self.qr.as_deref()
+        self.qr.as_deref().map(std::ops::Deref::deref)
     }
 
     /// Whether the SeedQR is the Compact one.
@@ -171,13 +171,13 @@ impl Copy {
                 .session
                 .keys()
                 .seedqr_matrix(cx.compute, place, compact, Reveal::SeedQr)
-                .map(|(m, _)| m);
+                .map(|(m, _)| Box::new(m));
         }
     }
 
     /// The block (or row) marked: `at`, kept within the code's blocks (rows).
     pub(crate) fn mark(&mut self, at: usize) {
-        let Some(n) = self.qr.as_deref().map(faraday_codec::qr::QrMatrix::size) else {
+        let Some(n) = self.qr().map(faraday_codec::qr::QrMatrix::size) else {
             return;
         };
         let count = if self.rows {
@@ -223,10 +223,9 @@ impl Copy {
         });
         let found = match read {
             Some(CopyCheck::Matches) => Found::Matches,
-            Some(CopyCheck::WrongWord(k) | CopyCheck::AnotherSeed(k)) => Found::Differs(Text::fill(
-                EN.copy_check_word_differs,
-                &[Text::num(k as u64).as_str()],
-            )),
+            Some(CopyCheck::WrongWord(k) | CopyCheck::AnotherSeed(k)) => Found::Differs(
+                Text::fill(EN.copy_check_word_differs, &[Text::num(k as u64).as_str()]),
+            ),
             None => Found::Differs(Text::of(EN.copy_scanned_not_seedqr)),
         };
         self.found = Some(found.clone());
@@ -264,7 +263,10 @@ impl Copy {
 
     /// The typed check of `of`, while it is open.
     pub(crate) fn check(&self, of: Of) -> Option<&WordCheck> {
-        self.check.as_ref().filter(|(o, _)| *o == of).map(|(_, c)| c)
+        self.check
+            .as_ref()
+            .filter(|(o, _)| *o == of)
+            .map(|(_, c)| c)
     }
 
     pub(crate) fn check_mut(&mut self, of: Of) -> Option<&mut WordCheck> {
@@ -329,7 +331,8 @@ impl Copy {
                 match keys.words_match(cx.compute, place, typed.as_slice()) {
                     Some(CopyCheck::Matches) => Found::Matches,
                     Some(CopyCheck::WrongWord(k) | CopyCheck::AnotherSeed(k)) => {
-                        let line = Text::fill(EN.copy_check_word_differs, &[Text::num(k as u64).as_str()]);
+                        let line =
+                            Text::fill(EN.copy_check_word_differs, &[Text::num(k as u64).as_str()]);
                         check.wrong(k, line.clone(), cx);
                         self.found = Some(Found::Differs(line));
                         return false;

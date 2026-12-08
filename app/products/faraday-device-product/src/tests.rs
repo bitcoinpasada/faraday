@@ -2886,6 +2886,11 @@ fn back_up(
     )))
 }
 
+/// Back up's Continue, as the flow's container draws it.
+fn back_up_continue() -> Press {
+    back_up(faraday_present::FlowPress::continue_hit())
+}
+
 /// Whether the drawn hit is one of Your choices' rows in Back up.
 fn is_back_up_row(p: &Press) -> bool {
     matches!(

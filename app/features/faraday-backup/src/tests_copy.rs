@@ -25,7 +25,8 @@ fn on_the_copy(cx: &Ctx<'_>) -> Run {
 /// As [`on_the_copy`], the board's `presses` pressed on the plan first.
 fn on_the_copy_with(cx: &Ctx<'_>, presses: &[BoardPress]) -> Run {
     use faraday_kernel::Feature;
-    let (mut state, _) = <crate::BackUp as Feature>::start(&mut faraday_kernel::Carried::empty(), cx);
+    let (mut state, _) =
+        <crate::BackUp as Feature>::start(&mut faraday_kernel::Carried::empty(), cx);
     let begin = FlowMsg::Own(Own::Begin {
         wallet: faraday_kernel::WalletId::minted(0),
         from: crate::From::Wallet,
@@ -109,17 +110,20 @@ fn the_seed_shows_after_the_device_check_and_goes_when_the_item_is_left_or_locke
         panic!("Show the seed asks the device check");
     };
     let gate = *gate;
-    assert!(!seed_drawn(&state, &cx), "nothing shows before the check clears it");
+    assert!(
+        !seed_drawn(&state, &cx),
+        "nothing shows before the check clears it"
+    );
     let answer = |state: &mut Run| {
-        let _ = faraday_kernel::route::<crate::BackUp>(
-            state,
-            FlowMsg::Own(Own::Cleared(gate)),
-            &cx,
-        );
+        let _ =
+            faraday_kernel::route::<crate::BackUp>(state, FlowMsg::Own(Own::Cleared(gate)), &cx);
     };
     answer(&mut state);
     assert!(seed_drawn(&state, &cx), "the cleared press shows the seed");
-    assert!(AtLock::holds(&state).typed, "the seed on show is a secret held");
+    assert!(
+        AtLock::holds(&state).typed,
+        "the seed on show is a secret held"
+    );
 
     // Hide the seed: the same button.
     let _ = press_drawn(&mut state, &cx, false, own(Press::CopyShow));
@@ -131,9 +135,15 @@ fn the_seed_shows_after_the_device_check_and_goes_when_the_item_is_left_or_locke
     answer(&mut state);
     assert!(seed_drawn(&state, &cx));
     let _ = press_bar(&mut state, &cx, FlowPress::Back);
-    assert!(!AtLock::holds(&state).typed, "leaving the item drops the seed");
+    assert!(
+        !AtLock::holds(&state).typed,
+        "leaving the item drops the seed"
+    );
     let _ = press_drawn(&mut state, &cx, false, own(Press::Open(Item::Copy(0))));
-    assert!(!seed_drawn(&state, &cx), "the item opens again with the seed hidden");
+    assert!(
+        !seed_drawn(&state, &cx),
+        "the item opens again with the seed hidden"
+    );
 
     // A lock.
     let _ = press_drawn(&mut state, &cx, false, own(Press::CopyShow));
@@ -178,15 +188,24 @@ fn check_my_copy(view: TestView) {
         texts.iter().any(|t| t == "Word 24 differs from the seed"),
         "the first word that differs is named: {texts:?}"
     );
-    assert!(!state.inner().rows()[1].done, "a copy that differs is not done");
+    assert!(
+        !state.inner().rows()[1].done,
+        "a copy that differs is not done"
+    );
 
     // The words before it stay: the last is typed again and taken by Enter.
     typed(&mut state, &cx, WORD);
     key(&mut state, &cx, Key::Enter);
-    assert!(state.inner().rows()[1].done, "the matching copy marks the item done");
+    assert!(
+        state.inner().rows()[1].done,
+        "the matching copy marks the item done"
+    );
     let (texts, _) = drawn(&state, &cx, false);
     assert!(texts.iter().any(|t| t == EN.copy_check_your_copy));
-    assert!(!AtLock::holds(&state).typed, "nothing typed is kept after the match");
+    assert!(
+        !AtLock::holds(&state).typed,
+        "nothing typed is kept after the match"
+    );
 }
 
 /// Invariant: Where the plan copies the seed as a SeedQR, the copy item offers Standard and Compact SeedQR and draws the grid to copy only once the device check clears Show the seed; Hide, leaving the item and a lock each take the grid away with the words.
@@ -209,14 +228,20 @@ fn the_seedqr_grid_shows_with_the_seed_and_goes_with_it() {
 
     // Hide the seed hides the grid too.
     let _ = press_drawn(&mut state, &cx, false, own(Press::CopyShow));
-    assert!(!grid_drawn(&state, &cx), "Hide the seed takes the grid away");
+    assert!(
+        !grid_drawn(&state, &cx),
+        "Hide the seed takes the grid away"
+    );
     assert!(!AtLock::holds(&state).typed, "and keeps nothing of it");
 
     // Back leaves the item.
     show(&mut state, &cx);
     assert!(grid_drawn(&state, &cx));
     let _ = press_bar(&mut state, &cx, FlowPress::Back);
-    assert!(!AtLock::holds(&state).typed, "leaving the item drops the grid");
+    assert!(
+        !AtLock::holds(&state).typed,
+        "leaving the item drops the grid"
+    );
     let _ = press_drawn(&mut state, &cx, false, own(Press::Open(Item::Copy(0))));
     assert!(!grid_drawn(&state, &cx));
 
@@ -243,11 +268,8 @@ fn scanned(state: &mut Run, cx: &Ctx<'_>, digits: &str) {
         "Scan my copy opens the camera"
     );
     let text = faraday_text::secret::SecretText::of(digits);
-    let _ = faraday_kernel::route::<crate::BackUp>(
-        state,
-        FlowMsg::Own(Own::StringScanned(text)),
-        cx,
-    );
+    let _ =
+        faraday_kernel::route::<crate::BackUp>(state, FlowMsg::Own(Own::StringScanned(text)), cx);
 }
 
 /// Invariant: With a camera listed, a SeedQR copy is checked by Scan my copy: a scan of another seed names the first word that differs and counts the scans without a match, and the item is done only once the typed words and the scan have both matched.
@@ -261,17 +283,32 @@ fn a_seedqr_copy_is_done_only_once_its_scan_matches_too() {
     let mut state = on_the_copy_with(&cx, &WITH_SEEDQR);
     scanned(&mut state, &cx, &seedqr_digits("abandon"));
     let (texts, _) = drawn(&state, &cx, false);
-    assert!(texts.iter().any(|t| t == "Word 1 differs from the seed"), "{texts:?}");
-    assert!(texts.iter().any(|t| t == "1 scans without a match"), "{texts:?}");
+    assert!(
+        texts.iter().any(|t| t == "Word 1 differs from the seed"),
+        "{texts:?}"
+    );
+    assert!(
+        texts.iter().any(|t| t == "1 scans without a match"),
+        "{texts:?}"
+    );
     // The words typed back match, but the SeedQR is not checked yet.
     let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
     typed(&mut state, &cx, &[WORD; 24].join(" "));
     key(&mut state, &cx, Key::Enter);
-    assert!(!state.inner().rows()[1].done, "the SeedQR copy is still to check");
+    assert!(
+        !state.inner().rows()[1].done,
+        "the SeedQR copy is still to check"
+    );
     scanned(&mut state, &cx, &seedqr_digits(WORD));
-    assert!(state.inner().rows()[1].done, "both forms matched: the item is done");
+    assert!(
+        state.inner().rows()[1].done,
+        "both forms matched: the item is done"
+    );
     let (_, hits) = drawn(&state, &cx, false);
-    assert!(!hits.contains(&own(Press::CopyScan)), "a matched scan is not offered again");
+    assert!(
+        !hits.contains(&own(Press::CopyScan)),
+        "a matched scan is not offered again"
+    );
 }
 
 /// Invariant: Keep the words only on a SeedQR copy's item takes the seed's SeedQR off the plan: the scan is no longer asked, and the typed words alone mark the item done.
@@ -287,15 +324,27 @@ fn keep_the_words_only_drops_the_seedqr_check() {
         scanned(&mut state, &cx, &seedqr_digits("abandon"));
     }
     let (texts, _) = drawn(&state, &cx, false);
-    assert!(texts.iter().any(|t| t == "3 scans without a match"), "{texts:?}");
+    assert!(
+        texts.iter().any(|t| t == "3 scans without a match"),
+        "{texts:?}"
+    );
     let _ = press_drawn(&mut state, &cx, false, own(Press::CopyKeepWords));
     let (_, hits) = drawn(&state, &cx, false);
-    assert!(!hits.contains(&own(Press::CopyScan)), "no scan is asked once the words are kept");
-    assert!(!hits.contains(&own(Press::CopyCompact(true))), "the SeedQR block is gone");
+    assert!(
+        !hits.contains(&own(Press::CopyScan)),
+        "no scan is asked once the words are kept"
+    );
+    assert!(
+        !hits.contains(&own(Press::CopyCompact(true))),
+        "the SeedQR block is gone"
+    );
     let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
     typed(&mut state, &cx, &[WORD; 24].join(" "));
     key(&mut state, &cx, Key::Enter);
-    assert!(state.inner().rows()[1].done, "the words alone now mark the item done");
+    assert!(
+        state.inner().rows()[1].done,
+        "the words alone now mark the item done"
+    );
 }
 
 fn camera() -> faraday_port::camera::CameraInfo {
@@ -354,11 +403,17 @@ fn a_match_with_two_copies_asks_which_copy_it_was() {
     typed(&mut state, &cx, &[WORD; 24].join(" "));
     key(&mut state, &cx, Key::Enter);
     let (texts, hits) = drawn(&state, &cx, false);
-    assert!(texts.iter().any(|t| t == EN.copy_check_which_copy), "{texts:?}");
+    assert!(
+        texts.iter().any(|t| t == EN.copy_check_which_copy),
+        "{texts:?}"
+    );
     assert!(hits.contains(&own(Press::CopyWhich(0))));
     assert!(hits.contains(&own(Press::CopyWhich(1))));
     let _ = press_drawn(&mut state, &cx, false, own(Press::CopyWhich(1)));
     let (texts, _) = drawn(&state, &cx, false);
     assert!(!texts.iter().any(|t| t == EN.copy_check_which_copy));
-    assert!(state.inner().marks().which.contains(&(0, 1)), "the answer is kept");
+    assert!(
+        state.inner().marks().which.contains(&(0, 1)),
+        "the answer is kept"
+    );
 }
