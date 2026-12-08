@@ -11,7 +11,7 @@ use faraday_vault_unlock::VaultUnlock;
 
 use crate::state::{Asker, OpenVault, Reader};
 use crate::summaries::{Summary, hex_id};
-use crate::{gpg, history, keys_read, labels, signed, ticks};
+use crate::{gpg, history, keys_read, labels, save, signed, ticks};
 
 use crate::{Msg, Out, State, Vaults};
 
@@ -144,7 +144,8 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 None => Effects::none(),
             },
             Msg::List(m) => route::<VaultList>(&mut state.list, m, cx).lift(Msg::List, list_out),
-            Msg::SaveKey(key, fp) => save_key(state, key, fp, cx),
+            Msg::SaveKey(key, fp) => save::key(state, key, fp, cx),
+            Msg::SaveWallet(wallet) => save::wallet(state, wallet, cx),
             Msg::Unlock(m) => {
                 route::<VaultUnlock>(&mut state.unlock, m, cx).lift(Msg::Unlock, unlock_out)
             }
@@ -815,7 +816,7 @@ fn told_closed(state: &State, mut gone: Vec<VaultId>, closed: bool) -> Effects<M
 /// As every other write, after a record was put in vault `v`: the watchers hear of the vault
 /// edited (a silent payments label raise waiting on it is sent again), and the Lock card follows
 /// at once. Nothing where nothing was written.
-fn put_told(state: &mut State, v: Option<VaultId>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+pub(crate) fn put_told(state: &mut State, v: Option<VaultId>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(v) = v else {
         return Effects::none();
     };
@@ -828,51 +829,6 @@ fn put_told(state: &mut State, v: Option<VaultId>, cx: &Ctx<'_>) -> Effects<Msg,
         fx = fx.and(keys_read::start(state, cx));
     }
     fx
-}
-
-/// Vaults' Save under a key's row "Not saved": session key `key`, while it is still the key whose
-/// fingerprint was marked, saved as a key record into the one open vault with the checks of every
-/// put (`put_staged`). The record says its backup is not done while the key is held, and that it
-/// was written on an online computer where it was (`faraday-secrets`' Save). Its words move into
-/// the store in their guard and nothing of them is kept here. With no vault or several open, or a
-/// put refused (no room, the vault cannot be written), nothing is written.
-fn save_key(
-    state: &mut State,
-    key: faraday_kernel::KeyId,
-    fp: faraday_bip::keys::Fingerprint,
-    cx: &Ctx<'_>,
-) -> Effects<Msg, Out> {
-    let [one] = state.open.each() else {
-        return Effects::none();
-    };
-    let v = one.id;
-    let Some(view) = cx.view.session.key(key).filter(|k| k.fingerprint == fp) else {
-        return Effects::none();
-    };
-    let keys = cx.view.session.keys();
-    let Some(at) = keys.position(fp) else {
-        return Effects::none();
-    };
-    let flags =
-        faraday_kernel::session::key_record_flags(view.held, view.made_online, cx.view.mode);
-    let Some(record) = keys.key_record(
-        cx.compute,
-        at,
-        flags,
-        false,
-        &[],
-        faraday_keys::Reveal::VaultEntry(faraday_keys::Part::Words),
-    ) else {
-        return Effects::none();
-    };
-    let written = put_staged(
-        state,
-        Some(v),
-        faraday_keys::vault::Staged::Held(record),
-        false,
-        cx,
-    );
-    put_told(state, written.ok(), cx)
 }
 
 /// A feature's record written into open vault `put.vault`, else the current one (the first open
@@ -889,7 +845,7 @@ fn put_record(
 
 /// A record put in open vault `vault`, else the current one, with every check of a put: the vault
 /// is open, not sealing, asked first for a share of a set it holds (unless `also`), and has room.
-fn put_staged(
+pub(crate) fn put_staged(
     state: &mut State,
     vault: Option<VaultId>,
     staged: faraday_keys::vault::Staged,
@@ -1122,6 +1078,7 @@ pub(crate) fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
         faraday_vault_list::Out::KeyFileUsed(name) => Route::To(Msg::KeyFileUsed(name)),
         faraday_vault_list::Out::Left => Route::To(ended()),
         faraday_vault_list::Out::SaveKey(key, fp) => Route::To(Msg::SaveKey(key, fp)),
+        faraday_vault_list::Out::SaveWallet(wallet) => Route::To(Msg::SaveWallet(wallet)),
     }
 }
 

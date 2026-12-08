@@ -701,6 +701,10 @@ fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
         S::MakeWallet(fp) => {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::make_from_key(fp)))
         }
+        // Load its Electrum wallet: Wallets adds it, and its card opens.
+        S::ElectrumWallet(fp) => {
+            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::electrum_wallet(fp)))
+        }
         // No Explore page is a destination on this build: the keys are listed on Wallets.
         S::AllKeys => Effects::none().out(Out::Open(Page::WALLETS)),
         S::Search(_) | S::Placed(_) => Effects::none(),

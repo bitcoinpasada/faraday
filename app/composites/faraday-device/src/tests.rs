@@ -164,7 +164,7 @@ fn a_scan_add_a_key_asked_for_fills_its_line() {
         open_form(state);
         let ask = keys(faraday_keys_area::Msg::Asked(faraday_keys_area::Ask::Scan(
             faraday_keys_area::Asker::AddKey,
-            faraday_kernel::ScanFor::Key,
+            faraday_kernel::ScanFor::AddKey,
         )));
         let outs = settle(state, ask, &cx);
         assert!(matches!(outs.as_slice(), [Out::Camera(true)]));
@@ -1333,7 +1333,7 @@ fn the_scan_sheet_draws_through_the_device_composite() {
     let _ = settle(&mut state, keys(form), &cx);
     let ask = keys(faraday_keys_area::Msg::Asked(faraday_keys_area::Ask::Scan(
         faraday_keys_area::Asker::AddKey,
-        faraday_kernel::ScanFor::Key,
+        faraday_kernel::ScanFor::AddKey,
     )));
     let _ = settle(&mut state, ask, &cx);
     let drawn = with_show(|show| {

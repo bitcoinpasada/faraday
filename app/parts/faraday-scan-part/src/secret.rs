@@ -86,8 +86,9 @@ pub fn secret_text_kind(c: &Compute, text: &str) -> Option<Kind> {
         if is_aezeed(&words) {
             return Some(Kind::Aezeed);
         }
-        // 12 English words whose BIP-39 checksum fails may be an Electrum seed, named so and
-        // taken only typed on its form (`docs/KEY-FORMS.md` §8.1).
+        // 12 English words whose BIP-39 checksum fails may be an Electrum seed: Add a key's own
+        // Scan opens its form with them in, every other scanner names them
+        // (`docs/KEY-FORMS.md` §8.1).
         return Some(if lang == Language::English && is_electrum(&words) {
             Kind::ElectrumSeed
         } else {

@@ -59,6 +59,13 @@ pub(crate) fn check_record(
     (check, None)
 }
 
+/// Costs `check_record`'s derivations. How the record `w` stands against the loaded keys, for
+/// another owner that must not save a record a loaded key contradicts (Vaults' Save, `main`'s
+/// `vault_save_wallet`); the receiver stays here.
+pub fn record_check(c: &Compute, keys: &Keys, w: &SilentWallet) -> RecordCheck {
+    check_record(c, keys, w).0
+}
+
 /// Costs two key derivations per loaded key (four at an account other than 0). The fingerprint
 /// of the first loaded key that gives both of the record's points, at its account or at account
 /// 0, while the record states a fingerprint that no loaded key has.

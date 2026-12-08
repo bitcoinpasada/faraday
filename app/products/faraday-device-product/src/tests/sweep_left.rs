@@ -44,7 +44,7 @@ fn swept_over_add_a_key(view: &TestView) -> DeviceApp {
     send(&mut state, keys(form), view);
     let ask = faraday_keys_area::Ask::Scan(
         faraday_keys_area::Asker::AddKey,
-        faraday_kernel::ScanFor::Key,
+        faraday_kernel::ScanFor::AddKey,
     );
     send(&mut state, keys(faraday_keys_area::Msg::Asked(ask)), view);
     let stream = AskId {

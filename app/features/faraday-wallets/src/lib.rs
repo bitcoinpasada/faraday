@@ -8,6 +8,7 @@
 
 mod card;
 mod chart;
+mod electrum;
 mod keycheck;
 mod loose;
 mod model;
