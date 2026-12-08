@@ -559,13 +559,18 @@ fn over_a_lone_pointers_sheet_the_focused_control_keeps_its_enter() {
     assert_eq!(run.decided(7), Some(false));
 }
 
-/// Invariant: With a trusted keyboard and nothing trusted that points, Tab then Enter at once over a new pointer's or a new touchscreen's sheet lets nothing in, on the small panel and on a wide screen: no key presses the target.
+/// Invariant: With a trusted keyboard and nothing trusted that points, Tab then Enter (or Space) at once over a new pointer's or a new touchscreen's sheet lets nothing in, on the small panel and on a wide screen: no key presses the target.
 /// Regression: The target took the keyboard's focus, so Tab then Enter, as a person ends a passphrase, let a device in by keyboard alone with no quiet wait.
 /// Owner: app
 #[test]
 fn tab_then_enter_at_once_lets_no_new_pointer_or_touchscreen_in() {
     for (w, h, dpi) in [(480, 640, 286), WIDE] {
-        for (pointer, touch) in [(true, false), (false, true)] {
+        for ((pointer, touch), press) in [
+            ((true, false), Key::Enter),
+            ((false, true), Key::Enter),
+            ((true, false), Key::Char(' ')),
+            ((false, true), Key::Char(' ')),
+        ] {
             let mut run = Run::start_random(w, h, dpi);
             device_fact(
                 &mut run,
@@ -588,11 +593,12 @@ fn tab_then_enter_at_once_lets_no_new_pointer_or_touchscreen_in() {
             );
             device_fact(&mut run, F::Used { id: InputId(7) });
             run.rest();
-            let case = (w, pointer, touch);
+            let case = (w, pointer, touch, press);
             assert!(run.target_of(7).is_some(), "a target is drawn: {case:?}");
             run.key(Key::Tab);
-            run.key(Key::Enter);
-            assert_eq!(run.decided(7), None, "{case:?}");
+            run.key(press);
+            // Tab is on Ignore this device, so Enter or Space keeps it out; never let in.
+            assert_ne!(run.decided(7), Some(true), "{case:?}");
         }
     }
 }
