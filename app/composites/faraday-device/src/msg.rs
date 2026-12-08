@@ -152,6 +152,12 @@ impl Msg {
         Msg::Keys(faraday_keys_area::Msg::sheet_back())
     }
 
+    /// The codex32 sample New key's worksheet asked for (`SampleAsk::Codex32`), answered.
+    #[must_use]
+    pub fn codex32_sample(set: Vec<faraday_bip::codex32::Codex32>) -> Msg {
+        Msg::Keys(faraday_keys_area::Msg::codex32_sample(set))
+    }
+
     /// A page of the wallets area was left: the area drops what waited for an answer.
     #[must_use]
     pub fn wallets_left() -> Msg {

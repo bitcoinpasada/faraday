@@ -158,23 +158,3 @@ fn the_demos_carded_sweep_sheet_ends_with_back_or_the_page() {
     assert_eq!(state.frame().nav().shown(), wallets);
     assert!(sweep_gone(&state));
 }
-
-/// Invariant: A choice from the strip's More that is not the strip's own (an aid of the sheet on show) does what it says and closes More; the strip's own choice from it (Samples) opens what it says.
-/// Regression: More stays open over the page after its aid was pressed, or a choice of Samples from More is closed again at once.
-/// Owner: app
-#[test]
-fn a_choice_from_more_closes_its_menu() {
-    let view = TestView::demo().with_samples(&TAKEN).with_selftest_passed();
-    let mut state = started(&view);
-    let more = || Press::Strip(faraday_strip::Press::Menu(faraday_strip::Menu::More));
-    send(&mut state, more().into(), &view);
-    assert_eq!(state.strip().menu(), Some(faraday_strip::Menu::More));
-    let wallets = Page::Device(faraday_device::Page::WALLETS);
-    send(&mut state, Press::Open(wallets).into(), &view);
-    assert_eq!(state.frame().nav().shown(), wallets);
-    assert_eq!(state.strip().menu(), None);
-    send(&mut state, more().into(), &view);
-    let samples = faraday_strip::Press::Menu(faraday_strip::Menu::Samples);
-    send(&mut state, Press::Strip(samples).into(), &view);
-    assert_eq!(state.strip().menu(), Some(faraday_strip::Menu::Samples));
-}

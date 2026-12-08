@@ -1,4 +1,3 @@
-use faraday_codex_shares::CodexShares;
 use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::menu::MenuLine;
 use faraday_organisms::nav::WaysModel;
@@ -8,7 +7,7 @@ use faraday_organisms::nav::{
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Pressed, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_power::Power;
-use faraday_present::aids::{Aided, Aids};
+use faraday_present::aids::{Aids, Hands};
 use faraday_present::{Present, SearchPress, offer};
 use faraday_strip::Strip;
 use faraday_templates::menu_page::FindModel;
@@ -398,32 +397,16 @@ pub fn body<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Option<
     }
 }
 
-/// A codex32 sheet's press, lifted into the app's.
-fn codex_press(p: faraday_codex_shares::Press) -> Press {
-    Press::Device(faraday_device::Press::Keys(
-        faraday_keys_area::Press::CodexShares(p),
-    ))
-}
-
-/// The aids (`faraday_present::aids`) of `top`, the sheet on show, their presses lifted into the
-/// app's; none where it hands none. Read each frame from what is on show, so a sheet's aids are
-/// gone with it. A page's aids, and those of the device's other sheets, are the device
-/// composite's to hand on, which it does not yet.
-fn aids_of<'s>(top: Option<&Over<'s>>, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
-    use faraday_device::Over as D;
-    use faraday_keys_area::Over as K;
-    match top {
-        Some(Over::Device(D::Keys(K::CodexShares(m)))) => {
-            CodexShares::aids(m, view, show).lifted(codex_press)
-        }
-        _ => Aids::none(),
-    }
-}
-
 /// The sheets over the page, each with its anchor, the lowest first. The strip is the last: its
-/// model is always there, holding the aids of the sheet on show, and the product draws it along
-/// the foot and over it the Samples sheet where one is open.
-pub fn over<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
+/// model is always there, holding the aids of what is on show (the top sheet, else `page`, the
+/// app's page where it is the one shown), and the product draws it along the foot and over it
+/// the Samples sheet where one is open.
+pub fn over<'s>(
+    app: &'s OnlineApp,
+    page: Option<&Body<'s>>,
+    view: &View<'s>,
+    show: &Show<'s>,
+) -> Vec<(Anchor, Over<'s>)> {
     // A failed self-test draws its page alone: no sheet, the strip's included.
     if self_test_failed(view) {
         return Vec::new();
@@ -437,7 +420,13 @@ pub fn over<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Vec<(An
             .into_iter()
             .map(|(anchor, sheet)| (anchor, Over::Frame(sheet))),
     );
-    let aids = aids_of(over.last().map(|(_, top)| top), view, show);
+    // The aids are read each frame from what is on show, so a sheet's or a page's are gone with
+    // it.
+    let aids = match (over.last(), page) {
+        (Some((_, top)), _) => top.aids(view, show),
+        (None, Some(page)) => page.aids(view, show),
+        (None, None) => Aids::none(),
+    };
     let strip = Strip::present(app.strip(), view, show).host(aids, Press::Strip);
     over.push((faraday_strip::ANCHORS[0], Over::Strip(Box::new(strip))));
     over

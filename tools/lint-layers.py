@@ -1181,6 +1181,47 @@ def check_v30(crates, root, r):
         r.notes.append(f"V30: {n} hits, below the ceiling {cap}: lower it in {V30_FILE}")
 
 
+# AIDS (`docs/MODES.md` §6.3, `docs/DESKTOP-HOST.md` §3): nothing practice-only is drawn in a
+# page. A page hands its Practice aids to the frame through `faraday_present::aids` from a function
+# named `aids` (`Aided::aids`, `ShowFlow::aids`); an aid's words used anywhere else in the app layer
+# is a page drawing its own sample button. Each such use is a hit, and there are none.
+AID_WORDS = ("use_a_sample", "demo_use_faraday", "samples_aid_short", "scan_sample_psbt",
+             "scan_sample_signed_elsewhere")
+
+
+def _fn_of(toks, o):
+    """The name of the `fn` whose body's brace opens at `o`, or ''."""
+    if toks[o].text != "{":
+        return ""
+    for k in range(o - 1, max(-1, o - 120), -1):
+        if toks[k].text in (";", "}", "{"):
+            return ""
+        if toks[k].kind == "id" and toks[k].text == "fn" and k + 1 < len(toks):
+            return toks[k + 1].text
+    return ""
+
+
+def check_aids(crates, root, r):
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer != "app":
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            if sf.where.endswith("faraday-present/src/aids.rs"):
+                continue
+            toks = sf.rest
+            encl = _enclosing(toks)
+            for i, t in enumerate(toks):
+                if t.kind != "id" or t.text not in AID_WORDS or i == 0 or toks[i - 1].text != ".":
+                    continue
+                if any(_fn_of(toks, o) == "aids" for o in _ancestors(encl, i)):
+                    continue
+                r.add("AIDS", f"{sf.where}:{t.line}", f"a Practice aid's words (`{t.text}`) outside an `aids` function: a page hands its aids to the frame (`faraday_present::aids`) and draws none itself")
+
+
 # ---------------------------------------------------------------------------------------------
 
 # K9 (01 §6.4): the component rules. "A screen declares; templates place and fill; components draw."
@@ -1688,6 +1729,7 @@ def run(meta, root):
     check_sources(crates, root, r)
     check_k8(crates, root, r)
     check_v30(crates, root, r)
+    check_aids(crates, root, r)
     check_k9(crates, root, r)
     run.notes = r.notes
     return crates, r.items

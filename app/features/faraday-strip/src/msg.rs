@@ -1,5 +1,6 @@
 use faraday_bip::policy::WalletPolicy;
-use faraday_kernel::{KeyId, Message, WalletId};
+use faraday_bip::codex32::Codex32;
+use faraday_kernel::{KeyId, Message, SampleAsk, WalletId};
 use faraday_port::storage::StickId;
 use faraday_present::Pressed;
 
@@ -21,6 +22,9 @@ pub enum Msg {
     WalletAdded(Option<WalletId>),
     /// The session's answer to a key sent: the key's handle where it was added.
     KeyAdded(Option<KeyId>),
+    /// A published sample a page of the app asked for (its Use a sample, from the strip's aids),
+    /// routed here by the online composite: the strip answers what it can.
+    Ask(SampleAsk),
 }
 
 impl From<Press> for Msg {
@@ -34,6 +38,8 @@ impl From<Press> for Msg {
 pub enum Out {
     /// The first wallet a load added, to be shown.
     Show(WalletId),
+    /// The codex32 sample asked for (BIP 93's second vector's shares), for the share worksheet.
+    Codex32(Vec<Codex32>),
 }
 
 /// What a press on this feature's strip or sheet sends.

@@ -90,9 +90,9 @@ impl<'s> Read<'s> {
     /// Practice's `faraday` chip is offered: only in Practice, never for a KeePass prompt (its
     /// minimum is a rule the sample is under), and only while this field and the other of a pair
     /// are empty, so it never writes over what was typed. An entry's or a note's field has none.
-    /// It stands while the field is untouched this visit (`docs/MODES.md` §6.1): once a key has
-    /// reached the field it is gone, even where the field is emptied again, until the field is
-    /// cleared as its step is left; a press in the field leaves it, and its own press fills the
+    /// It stands while the field is untouched this visit (`docs/MODES.md` §6.1): once the person
+    /// has pressed in the field or a key has reached it, it is gone, even where the field is
+    /// emptied again, until the field is cleared as its step is left; its own press fills the
     /// field, which hides it.
     pub fn chip(&self) -> bool {
         self.practice
@@ -100,6 +100,7 @@ impl<'s> Read<'s> {
             && self.text().is_empty()
             && !self.state.other_typed(self.which)
             && self.state.last == Last::Nothing
+            && !self.state.pressed
     }
 }
 
@@ -109,7 +110,7 @@ mod chip_tests {
     use faraday_port::event::Key;
     use faraday_text::secret::SecretText;
 
-    use crate::{By, Kind, Msg, Press, State, Which, update};
+    use crate::{By, Kind, Msg, Press, State, Where, Which, update};
 
     fn send(state: &mut State, msg: Msg) {
         let view = TestView::demo();
@@ -121,14 +122,16 @@ mod chip_tests {
         state.read(Which::First, true, &view.ctx().view).chip()
     }
 
-    /// Invariant: In Practice a passphrase field's chip stands while the field is empty and untouched, stays through a press in the field, and once a key has gone in it is gone for the visit, even with the field emptied again; clearing the field as its step is left brings it back, and the chip's own fill hides it.
-    /// Regression: The chip comes back as soon as the typed text is deleted, so it stands over a field the person is typing in, or a press in the field hides it before anything is typed.
+    /// Invariant: In Practice a passphrase field's chip stands while the field is empty and untouched; a press in the field, or a key gone in, hides it for the visit, even with the field emptied again; clearing the field as its step is left brings it back, and the chip's own fill hides it.
+    /// Regression: The chip still stands after the person pressed in the field to type, or comes back as soon as the typed text is deleted, so it stands over a field the person is typing in.
     /// Owner: app
     #[test]
     fn a_typed_field_hides_its_chip_for_the_visit() {
-        let mut s = State::new(Kind::Bip39);
+        let mut s = State::new(Kind::Bip39, Where::AddKey);
         assert!(chip(&s));
         send(&mut s, Msg::Press(Press::At(Which::First, 0)));
+        assert!(!chip(&s));
+        send(&mut s, Msg::Clear);
         assert!(chip(&s));
         send(&mut s, Msg::Key(Key::Char('a'), By::Hardware));
         assert!(!chip(&s));

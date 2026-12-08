@@ -1,8 +1,9 @@
 //! Practice's aids (`docs/MODES.md` §6.3, `docs/DESKTOP-HOST.md` §3): what a page or a sheet
 //! offers only in Practice (a sample, the sample passphrase, a line saying what Practice puts in
-//! place of the person's own). Nothing practice-only is drawn in a page: its `present` hands each
-//! aid here, where it would have drawn it, and the frame stands the aids of the page or sheet on
-//! show in Faraday Demo's host strip, in their section after Size. Practice is the one condition:
+//! place of the person's own). Nothing practice-only is drawn in a page: the page declares its
+//! aids ([`Aided`]), each composite hands those of what it holds ([`Hands`]), and the frame stands
+//! the aids of the sheet on show, else the page, in Faraday Demo's host strip, in their section
+//! after Size. Practice is the one condition:
 //! off it the aids are gone, so a page hands them whatever the mode and the channel drops them.
 
 use faraday_kernel::{Show, View};
@@ -10,17 +11,8 @@ use faraday_organisms::{Offered, Pressed, Shown};
 
 use crate::Page;
 
-/// One button a page hands the strip.
-pub struct Aid<'s, A> {
-    /// What it says ("Use a sample", "Use faraday").
-    pub label: Shown<'s>,
-    /// What it says where the strip is narrow ("Sample").
-    pub short: Shown<'s>,
-    /// Its press, and whether it is offered now.
-    pub offered: Offered<A>,
-    /// The step's main press (codex32's Next, Roll): the last aid to give up its place.
-    pub main: bool,
-}
+/// One button a page hands the strip: the flow template's, so a step flow's model carries it.
+pub use faraday_templates::flow::Aid;
 
 /// The aids a page or sheet hands the frame: its buttons and its lines, in the order handed.
 pub struct Aids<'s, A> {
@@ -48,6 +40,16 @@ impl<'s, A: Pressed> Aids<'s, A> {
             practice: false,
             buttons: Vec::new(),
             lines: Vec::new(),
+        }
+    }
+
+    /// The aids a model carried, as handed (already only in Practice).
+    #[must_use]
+    pub fn of_parts(buttons: Vec<Aid<'s, A>>, lines: Vec<Shown<'s>>) -> Self {
+        Aids {
+            practice: true,
+            buttons,
+            lines,
         }
     }
 
@@ -174,6 +176,15 @@ pub trait Aided: Page {
     /// The aids of the page or sheet as `model` shows it.
     fn aids<'s>(model: &Self::Model<'s>, view: &View<'s>, show: &Show<'s>)
     -> Aids<'s, Self::Press>;
+}
+
+/// A body or sheet enum hands the aids of the variant it holds, each page's presses lifted into
+/// `R` as its [`crate::Drawn`] lifts them: a composite answers for every variant it draws, so the
+/// frame reads whatever is on show without naming a page, and a page that declares [`Aided`]
+/// reaches the strip through each composite above it.
+pub trait Hands<'s, R: Pressed> {
+    /// The aids of the page or sheet this holds.
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, R>;
 }
 
 #[cfg(test)]

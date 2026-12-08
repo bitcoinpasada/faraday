@@ -1,3 +1,5 @@
+use faraday_kernel::{Show, View};
+use faraday_present::aids::{Aids, Hands};
 use faraday_organisms::Ui;
 use faraday_organisms::sheet;
 use faraday_present::Drawn;
@@ -30,6 +32,22 @@ impl Drawn<Press> for Over<'_> {
             Over::Zeroing(model) => ui.within(Press::Zeroing, |ui| {
                 <faraday_zeroing::Zeroing as faraday_present::Page>::draw(model, ui)
             }),
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Body::Files(_) => Aids::none(),
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Over::File(_) | Over::Visit(_) | Over::Zeroing(_) | Over::Import(_) => Aids::none(),
         }
     }
 }

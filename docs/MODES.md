@@ -385,12 +385,12 @@ and what a press puts in, stands.
   chip, at least the touch floor's height on compact and the field's
   height on wide. The field's caret and placeholder are not drawn while
   the chip shows.
-- **Shown** while the field is empty and the person has not typed in it
-  this visit. A press in the field focuses it and leaves the chip; any
-  key hides it for that visit, so a person can type and watch the field
-  behave; emptying the field again does not bring it back until the step
-  is left and opened again (the field's Clear). A chip press fills the
-  field and hides the chip.
+- **Shown** while the field is empty and the person has not pressed in
+  it or typed this visit. A press elsewhere in the field focuses it and
+  hides the chip for that visit, so a person can type and watch the
+  field behave; emptying the field again does not bring it back until
+  the step is left and opened again. A chip press fills the field and
+  hides the chip.
 - **A secret filled by a sample** (a seed's words, a share) is drawn
   unmasked in Practice: samples are public. Typing into the field masks it
   again as the field does today.
@@ -510,8 +510,9 @@ Everything that exists only for Practice stands in Faraday Demo's host
 strip at the window's foot, under "Practice", in the host's own look
 (F118, `docs/DESKTOP-HOST.md` §3); it shows only the aids of the screen
 or sheet on show. A page's or sheet's `present` hands each item to the
-frame (`faraday_present::aids`: `Aided::aids` into `Aids`), which stands
-the aids of what is on show in the strip; nothing practice-only is drawn
+frame (`faraday_present::aids`: `Aided::aids` into `Aids`, a step flow's
+`ShowFlow::aids`, each composite's `Hands`), which stands the aids of the
+sheet on show, else the page, in the strip; nothing practice-only is drawn
 in a page. Practice is the one condition (owner, 2026-10-24): in Testnet,
 Signet, Regtest and Mainnet, on Faraday Demo too, the aids are gone, and
 the computer's dice rollers are Practice's alone (`Faraday::roller_offered`).

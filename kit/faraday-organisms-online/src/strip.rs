@@ -411,7 +411,7 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     };
     // The screen's aids stand in a section of their own after Size, the mode's name at its head
     // (DESKTOP-HOST §3); with none, the name stands at the strip's start.
-    let section = !m.aids.buttons.is_empty();
+    let section = !m.aids.buttons.is_empty() || !m.aids.lines.is_empty();
     let head_w = if m.head.as_str().is_empty() {
         0.0
     } else if section {

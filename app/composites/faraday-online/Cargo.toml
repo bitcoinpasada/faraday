@@ -13,8 +13,6 @@ faraday-strings = { path = "../../../core/faraday-strings" }
 faraday-organisms = { path = "../../../kit/faraday-organisms" }
 faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-device = { path = "../faraday-device" }
-faraday-keys-area = { path = "../faraday-keys-area" }
-faraday-codex-shares = { path = "../../features/faraday-codex-shares" }
 faraday-strip = { path = "../../features/faraday-strip" }
 faraday-transfer = { path = "../../features/faraday-transfer" }
 faraday-organisms-online = { path = "../../../kit/faraday-organisms-online" }

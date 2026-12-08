@@ -394,18 +394,24 @@ impl Root for Demo {
         faraday_online::above_strip(ui, |ui| {
             faraday_present::draw(&screen, ui);
         });
-        // Over a sheet the strip is still drawn, but takes none of the presses the sheet shields.
+        // Over a sheet the strip is still drawn and is the window's, not the app's: the aids of
+        // the sheet on show and More take their presses over it, and the strip's own controls
+        // (the sticks, Size, Samples) none of the presses the sheet shields.
         if let Some((_, strip)) = strip {
             if screen.over.is_empty() {
                 strip.draw(ui);
             } else {
                 let mark = ui.presses_mark();
                 strip.draw(ui);
-                let none = ui.rect(0.0, 0.0, 0.0, 0.0);
-                ui.clip_presses_since(mark, none);
+                ui.keep_presses_since(mark, |p| !strip_own(p));
             }
         }
     }
+}
+
+/// A press of the strip's own controls other than More, which a sheet up shields.
+fn strip_own(press: &Press) -> bool {
+    matches!(press, Press::App(p) if p.strip_own())
 }
 
 /// Whether the idle warning on top of the frame's stack takes this input: every key, and Back

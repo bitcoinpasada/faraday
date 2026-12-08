@@ -1,3 +1,5 @@
+use faraday_kernel::{Show, View};
+use faraday_present::aids::{Aided, Aids, Hands};
 use faraday_organisms::Ui;
 use faraday_present::{Drawn, Page};
 
@@ -46,6 +48,34 @@ impl Drawn<Press> for Over<'_> {
             Over::PublicFiles(m) => ui.within(Press::PublicFiles, |ui| {
                 faraday_public_files::PublicFiles::draw(m, ui)
             }),
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Body::SpendBackup(m) => faraday_spend_backup::SpendBackup::aids(m, view, show)
+                .lifted(Press::SpendBackup),
+            Body::WalletsStart(_)
+            | Body::Wallets(_)
+            | Body::Create(_)
+            | Body::Restore(_)
+            | Body::CoreWallet(_)
+            | Body::Explore(_)
+            | Body::CheckAddress(_)
+            | Body::Silent(_)
+            | Body::Backup(_)
+            | Body::BackupFlow(_)
+            | Body::Backups(_) => Aids::none(),
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Over::Seeds(_) | Over::PublicFiles(_) => Aids::none(),
         }
     }
 }

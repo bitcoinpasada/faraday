@@ -1,4 +1,6 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, SelfTest, View};
+use faraday_bip::codex32::Codex32;
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, SampleAsk, SelfTest, View};
+use faraday_samples::SAMPLES;
 use faraday_port::Order;
 use faraday_port::values::Medium;
 
@@ -53,6 +55,9 @@ impl Feature for Strip {
             Msg::KeyAdded(id) => {
                 crate::load::answered(state, |t| t.keys += usize::from(id.is_some()))
             }
+            // A sample asked for is answered only where the strip's own Samples are on.
+            Msg::Ask(ask) if on(&cx.view) => asked(ask),
+            Msg::Ask(_) => Effects::none(),
         }
     }
 
@@ -135,5 +140,26 @@ fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
         }
         Press::Sheet => Effects::none(),
         Press::Load => crate::load::begin(state),
+    }
+}
+
+/// A published sample a page asked for, answered to the page that asked: the codex32
+/// worksheet's set. A sample spend and a tool's text are not answered from here yet.
+fn asked(ask: SampleAsk) -> Effects<Msg, Out> {
+    match ask {
+        SampleAsk::Codex32 => {
+            let set: Vec<Codex32> = SAMPLES
+                .keys
+                .iter()
+                .find(|k| k.name == "sample_codex32_shares")
+                .map(|k| k.parts.iter().filter_map(|p| Codex32::parse(p).ok()).collect())
+                .unwrap_or_default();
+            if set.is_empty() {
+                Effects::none()
+            } else {
+                Effects::none().out(Out::Codex32(set))
+            }
+        }
+        SampleAsk::Spend | SampleAsk::ToolText(_) => Effects::none(),
     }
 }

@@ -54,8 +54,13 @@ pub(crate) fn screen<'s>(
                 .map(|(anchor, sheet)| (anchor, Over::Vaults(sheet))),
         );
     }
+    // The strip holds the aids of the app's top sheet, else of its page where that is shown.
+    let page_of_app = match &body {
+        Body::Online(page) => Some(page),
+        Body::Settings(_) | Body::Vaults(_) => None,
+    };
     over.extend(
-        faraday_online::over(app, view, show)
+        faraday_online::over(app, page_of_app, view, show)
             .into_iter()
             .map(|(anchor, sheet)| (anchor, Over::Online(sheet))),
     );

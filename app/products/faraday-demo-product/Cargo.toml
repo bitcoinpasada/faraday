@@ -42,6 +42,8 @@ faraday-vault-contents = { path = "../../owners/faraday-vault-contents" }
 faraday-vault-list = { path = "../../owners/faraday-vault-list" }
 faraday-vault-unlock = { path = "../../owners/faraday-vault-unlock" }
 faraday-add-key = { path = "../../features/faraday-add-key" }
+faraday-codex-shares = { path = "../../features/faraday-codex-shares" }
+faraday-keygen = { path = "../../features/faraday-keygen" }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }
 faraday-ways-in = { path = "../../parts/faraday-ways-in" }

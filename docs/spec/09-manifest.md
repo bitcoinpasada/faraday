@@ -209,8 +209,9 @@ Reason: `faraday-draw` is `no_std` on `main` and stays so (D2), while `faraday-u
 controls use `std` (`Rc`, collections); one crate would force a rewrite of one or the other.
 Turned down: one atoms crate made `no_std`, which rewrites `faraday-ui`'s copied code. **Decision:
 the host strip's organism is a crate of its own, `online = true`**, so that no drawing of the strip
-reaches the device's graph (S8). The "Demo only" card is drawn by device-composite pages in
-Practice and stays in `faraday-organisms`. Both need same-level edges (asked of section 01, K1).
+reaches the device's graph (S8). What a page offers only in Practice is no card in the page: the
+page declares it (`faraday_present::aids::Aided`), each composite hands what it holds
+(`Hands`) and the strip stands it. Both need same-level edges (asked of section 01, K1).
 
 ### 3.2 Modules and what each crate exports
 
@@ -305,7 +306,6 @@ This answers section 04's question.
 | the structure chart and the wallet cards | `faraday-organisms` | `chart` | `ChartModel<'s, A>`, `WalletCardModel<'s, A>` |
 | the backup board | `faraday-organisms` | `board` | `BoardModel<'s, A>` |
 | QR codes and the QR copy grid | `faraday-organisms` | `qr_grid` | `QrGridModel<'s, A>` |
-| the "Demo only" card | `faraday-organisms` | `demo_only` | `DemoOnlyModel<'s, A>` |
 | Faraday Demo's host strip | `faraday-organisms-online` | `strip` | `StripModel<'s, A>` |
 | the screen template | `faraday-templates` | `screen` | `FrameModel<'s, R>`; `draw` (04 §4) |
 | the pane container | `faraday-templates` | `panes` | `Panes<'s, A>` |
@@ -325,7 +325,6 @@ pub enum Organism<'s, A> {
     Board(BoardModel<'s, A>),
     WaysIn(WaysInModel<'s, A>),
     QrGrid(QrGridModel<'s, A>),       // Krux's codes and their copy grid (inventory `krux-codes.md`)
-    DemoOnly(DemoOnlyModel<'s, A>),   // Spend from backup's sample PSBT (`spend-backup.md`)
 }
 
 /// `screen`: the screen template's model. The navigation is one model at every size; the
@@ -702,7 +701,7 @@ marked. Every row adds the feature base.
 | `faraday-devices` | device | `devices-inputs.md` | the Devices, NewInput sheets | paper (the screen's EDID rules: a TV or a KVM is held by its screen), text (the wiping text that holds a device's code and what it typed) |
 | `faraday-scan` | device; the Starter | `scanner-qr.md` | the Scan, Qr sheets | scan-part, codec, qr |
 | `faraday-guide-sheet` | device | `guide.md` | the Guide sheet | guide |
-| `faraday-keys-area` (composite) | device | none | none of its own | its nine children; seeds (the seed sheet's opening, which a Krux code's seed is handed up as) |
+| `faraday-keys-area` (composite) | device | none | none of its own | its nine children; seeds (the seed sheet's opening, which a Krux code's seed is handed up as); bip (the codex32 sample answered to the worksheet) |
 | `faraday-keygen` | keys | `keygen-flow.md` | KeyGen | key-making, pass-field, bip, crypto, entropy, keys, forms, text |
 | `faraday-randomness` | keys | `randomness.md` | Randomness | bip, dice, entropy, text |
 | `faraday-codex-shares` | keys | `codex-shares.md` | the worksheet in KeyGen and Entry | bip, codec, crypto, dice, entropy, keys, text |
@@ -905,7 +904,7 @@ Its normal edges: the feature base, its eleven direct children's crates. Dev: ap
 | Crate | Directory | Role, metadata | Inventory | Adds (normal) |
 |---|---|---|---|---|
 | `faraday-online` | `app/composites/` | composite, `online` | none of its own | device, strip, transfer, organisms-online, text, home, power, devices, guide-sheet, wallets, wallets-area (the strip's `Out::Show` opens a wallet; the frame's Power, Devices and Guide sheets and the failed self-test page are drawn here) |
-| `faraday-strip` | `app/features/` | feature, `online` | `practice-demo.md` | samples, organisms-online, intake, keys, bip (the wallet a job reads), forms (the form a sample key is read in) |
+| `faraday-strip` | `app/features/` | feature, `online` | `practice-demo.md` | samples, organisms-online, intake, keys, bip (the wallet a job reads, the codex32 sample it answers), forms (the form a sample key is read in) |
 | `faraday-transfer` | `app/features/` | feature, `online` | `transfer.md` | text-field, codec, crypto, intake, qr, text |
 | `faraday-starter` | `app/composites/` | composite, `online` | `starter-app.md` | its seven children, transfer, scan |
 | `faraday-starter-home` | `app/features/` | feature, `online` | the Starter's Home of `starter-app.md` | guide |
@@ -916,9 +915,9 @@ Its normal edges: the feature base, its eleven direct children's crates. Dev: ap
 | `faraday-make-stick` | `app/features/` | feature, `online` | `starter-make-stick.md` | boot, crypto, fat, files, payload, sb |
 | `faraday-starter-start` | `app/features/` | feature, `online` | `starter-start.md` | codec, crypto, guide |
 
-**Built:** `faraday-strip`: the stick pills' marks (the strip's component draws a pill marked `Mark::Asked` with an outline and a primary layer that pulses `HOST_PULSES` times and holds, and one marked `Mark::Flash` flashing every `HOST_FLASH_MS`, both steady under Reduce motion, asking a frame only while one runs; the strip marks the boot stick's pill to flash while `Facts::asks_stick_out`); the Samples sheet (the rows as the session stands, Select all, a tick that a loaded row does not take, Load ticked reading the ticked wallets in a job and sending each to the session as `AddKept` and each key as `AddKey`, one note counting what loaded, the first wallet shown by `Out::Show`), refused off Practice and on Mainnet, with a stick in, before the self-test, with nothing ticked and while a load runs; the Size menu's `PreviewSize` order, the stick pills (a folder not plugged in has its pill, pressing one sends `ToggleStick`), the strip's shedding when the window is narrow (the later sticks fold into "Sticks · N" after the boot stick, Size reads "Size" alone, the sticks stand as one pill, then the mode's name goes and the pill reads "Sticks"), and its sideways scroll by two arrows, the wheel and a finger where the row is still wider, in `faraday-organisms-online`; the menus (`HOST_MENU_W` wide, `HOST_MENU_ROW` rows, in over medium 1 and out over short 3, scrolling inside the room above the strip, closed by Escape and by a press outside; the strip keeps the last menu's rows to fade them out), the focus border round the app's frame in This window (over `HOST_FOCUS_FADE_MS`, from `Input::Focus` and the pointer's place) and the drop edge of a file dragged over the window (`HostFact::Hovered`); the strip's look as the host's (DESKTOP-HOST §2): `HOST_STRIP_H` along the window's foot in the app's inverse surface with the page drawn in the window less the strip (`Ui::above_foot`; the Demo frame), 48 dp controls, the scheme of the opposite mode for what stands on it, the arrows and the mode's name in inverse on-surface, an open menu's control filled, a dot on each stick pill (green in, outline out).
+**Built:** `faraday-strip`: the stick pills' marks (the strip's component draws a pill marked `Mark::Asked` with an outline and a primary layer that pulses `HOST_PULSES` times and holds, and one marked `Mark::Flash` flashing every `HOST_FLASH_MS`, both steady under Reduce motion, asking a frame only while one runs; the strip marks the boot stick's pill to flash while `Facts::asks_stick_out`); the Samples sheet (the rows as the session stands, Select all, a tick that a loaded row does not take, Load ticked reading the ticked wallets in a job and sending each to the session as `AddKept` and each key as `AddKey`, one note counting what loaded, the first wallet shown by `Out::Show`), refused off Practice and on Mainnet, with a stick in, before the self-test, with nothing ticked and while a load runs; the Size menu's `PreviewSize` order, the stick pills (a folder not plugged in has its pill, pressing one sends `ToggleStick`), the screen's aids in their section after Size (`faraday_present::aids`: a page or sheet declares them with `Aided`, a step flow with `ShowFlow::aids`, each composite hands those of what it holds with `Hands`, and `faraday_online::over` reads the top sheet's, else the page's, each frame; Add a key's Use faraday, codex32's Use a sample, Check a signer's Load sample PSBT pair and Spend from a backup's Load sample PSBT hand theirs), the aids and More taking presses over a sheet while the strip's own controls do not, the codex32 sample answered by the strip (`SampleAsk::Codex32` routed to it, BIP 93's second vector's shares sent to the worksheet, which puts them in), the strip's shedding when the window is narrow (the later sticks fold into "Sticks · N" after the boot stick, Size reads "Size" alone, the sticks stand as one pill, then the mode's name goes and the pill reads "Sticks"; the aids read short, then go into More from the last, the step's main press last of all), and its sideways scroll by two arrows, the wheel and a finger where the row is still wider, in `faraday-organisms-online`; the menus (`HOST_MENU_W` wide, `HOST_MENU_ROW` rows, in over medium 1 and out over short 3, scrolling inside the room above the strip, closed by Escape and by a press outside; the strip keeps the last menu's rows to fade them out), the focus border round the app's frame in This window (over `HOST_FOCUS_FADE_MS`, from `Input::Focus` and the pointer's place) and the drop edge of a file dragged over the window (`HostFact::Hovered`); the strip's look as the host's (DESKTOP-HOST §2): `HOST_STRIP_H` along the window's foot in the app's inverse surface with the page drawn in the window less the strip (`Ui::above_foot`; the Demo frame), 48 dp controls, the scheme of the opposite mode for what stands on it, the arrows and the mode's name in inverse on-surface, an open menu's control filled, a dot on each stick pill (green in, outline out).
 
-**Open:** `faraday-strip`: which stick the Pull sheet or the backup flow asks for (the strip's component draws the 2 dp outline and the three pulses of a `Mark::Asked` pill, DESKTOP-HOST §3, but no feature yet says which stick; the boot stick's flash is built: `Facts::asks_stick_out`) and the flash of the empty Vaults page's Use a sample button (the Demo section it belongs to is not built), the aids' section in the tertiary container, the demo aids the pages hand over (the dice roller, the lines about Practice) and with them More and Rolls in the shedding order, Samples joining More, Samples' sheet in the host's look, place and fade (it is the app's sheet), the focus border's keys and the pointer leaving the window (the runtime tells the host neither), the preview's frame and its host space, the drop edge beside the navigation and Transfer taking a drop, the codex32 sample and `SampleAsk` answers.
+**Open:** `faraday-strip`: which stick the Pull sheet or the backup flow asks for (the strip's component draws the 2 dp outline and the three pulses of a `Mark::Asked` pill, DESKTOP-HOST §3, but no feature yet says which stick; the boot stick's flash is built: `Facts::asks_stick_out`) and the flash of the empty Vaults page's Use a sample button (the Demo section it belongs to is not built), the aids the pages do not hand yet (the dice roller and Rolls, the lines about Practice, and **Use faraday** on every passphrase field but Add a key's), Samples joining More, Samples' sheet in the host's look, place and fade (it is the app's sheet), the focus border's keys and the pointer leaving the window (the runtime tells the host neither), the preview's frame and its host space, the drop edge beside the navigation and Transfer taking a drop, and the other `SampleAsk` answers (a sample spend, a tool's text).
 
 `faraday-online` exports `State`, `Msg`, `Out`, `Press`, `Page` (06 §4.2), `Body<'s>`, `Over<'s>`,
 `FrameSheetModel` (the device composite's, re-exported), and the online app. An owner's page is
@@ -1314,7 +1313,7 @@ file's screens and its update tests.
 | `transfer` | `faraday-transfer` | |
 | `typing` | `faraday-text-field` | |
 | `ui-controls` | `faraday-atoms` | `faraday-molecules` (the appearance rows) |
-| `ui-guide-text` | `faraday-molecules` | `faraday-organisms` (`guide`, `demo_only`) |
+| `ui-guide-text` | `faraday-molecules` | `faraday-organisms` (`guide`) |
 | `ui-navigation` | `faraday-organisms` | `faraday-molecules` (`tabs`) |
 | `ui-press` | `faraday-atoms` | |
 | `ui-regions` | `faraday-atoms` | |

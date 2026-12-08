@@ -1,6 +1,7 @@
 use faraday_kernel::{CodeOf, Line, Refused, ScanFor, Show, View, Worded};
-use faraday_organisms::{Offered, Style};
+use faraday_organisms::{Offered, Shown, Style};
 use faraday_port::values::Medium;
+use faraday_present::aids::{Aided, Aids};
 use faraday_present::{Present, offer};
 use faraday_qr::send::Format;
 use faraday_scan_part::{Card, Way};
@@ -226,6 +227,7 @@ impl Present for Scan {
                         .then_some(EN.read_need_no_stick),
                     }),
                     foot,
+                    samples: Vec::new(),
                 }))
             }
             None => {
@@ -255,21 +257,44 @@ impl Present for Scan {
                         if state.pastes() && view.facts.abilities.clipboard {
                             foot.push(on(EN.scan_paste, Style::Outlined, Press::Paste));
                         }
-                        // Practice's sample pairs on Check a signer's scanners (MODES §5.3).
-                        for (elsewhere, label) in [
-                            (false, EN.scan_sample_psbt),
-                            (true, EN.scan_sample_signed_elsewhere),
-                        ] {
-                            if state.sample(elsewhere, view).is_some() {
-                                foot.push(on(label, Style::Outlined, Press::Sample(elsewhere)));
-                            }
-                        }
                         foot.push(on(EN.scan_cancel, Style::Outlined, Press::Cancel));
                         foot
                     },
+                    // Practice's sample pairs on Check a signer's scanners (MODES §5.3).
+                    samples: [false, true]
+                        .into_iter()
+                        .filter(|&elsewhere| state.sample(elsewhere, view).is_some())
+                        .collect(),
                 }))
             }
         }
+    }
+}
+
+impl Aided for Scan {
+    /// Practice's sample pairs on Check a signer's scanners (MODES §5.3), Load sample PSBT and
+    /// Load sample PSBT, signed elsewhere, while the scanner waits: handed to the host strip,
+    /// never drawn in the scanner's foot.
+    fn aids<'s>(model: &Model<'s>, view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        let mut aids = Aids::new(view);
+        if let Model::Scan(sheet) = model {
+            for &elsewhere in &sheet.samples {
+                // The pair signed elsewhere keeps its words where the strip is narrow, so the two
+                // never read alike; it goes into More first.
+                let (label, short) = if elsewhere {
+                    let all = EN.scan_sample_signed_elsewhere;
+                    (all, all)
+                } else {
+                    (EN.scan_sample_psbt, EN.samples_aid_short)
+                };
+                aids.offer(
+                    Shown::plain(label),
+                    Shown::plain(short),
+                    Offered::Yes(Press::Sample(elsewhere)),
+                );
+            }
+        }
+        aids
     }
 }
 

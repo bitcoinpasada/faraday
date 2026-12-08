@@ -304,8 +304,8 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
         // Faraday Demo opens no row's details.
         D::Row(_) => Route::Drop,
         D::Top(top) => Route::Up(top),
-        // A published sample asked for has no path to the strip's own load: dropped.
-        D::Sample(_) => Route::Drop,
+        // A published sample asked for goes to the strip, which answers what it can.
+        D::Sample(ask) => Route::To(Msg::Strip(faraday_strip::Msg::Ask(ask))),
         // A flow that ends leaves its page, as Back does.
         D::Leave(_) => Route::To(Msg::Press(Press::Back)),
         // The camera's holder is not routed here yet, so a hold is dropped.
@@ -313,9 +313,13 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What the strip tells the app: the first wallet a load added is shown.
+/// What the strip tells the app: the first wallet a load added is shown, and a sample asked for
+/// goes to the page that asked.
 pub(crate) fn strip_out(out: faraday_strip::Out) -> Route<Msg, Out> {
     match out {
         faraday_strip::Out::Show(id) => Route::To(Msg::ShowWallet(id)),
+        faraday_strip::Out::Codex32(set) => Route::To(Msg::Device(
+            faraday_device::Msg::codex32_sample(set),
+        )),
     }
 }

@@ -129,6 +129,15 @@ where
         Vec::new()
     }
 
+    /// Practice's aids of the step on show (`crate::aids`), which the frame stands in the host
+    /// strip: a flow hands them here and never draws them in its card.
+    fn aids<'s>(&'s self, _view: &View<'s>, _show: &Show<'s>) -> crate::aids::Aids<'s, PressOf<Self>>
+    where
+        Self: Sized,
+    {
+        crate::aids::Aids::none()
+    }
+
     /// What stands pinned at the foot of Your choices' pane.
     fn foot<'s>(
         &'s self,
@@ -373,6 +382,21 @@ where
 
     fn present<'s>(s: &'s Flow<F>, view: &View<'s>, show: &Show<'s>) -> Self::Model<'s> {
         fill(s, view, show)
+    }
+}
+
+/// A step flow's aids are the ones its [`ShowFlow::aids`] handed, carried in its model.
+impl<F: ShowFlow> crate::aids::Aided for F
+where
+    <F as StepFlow>::Own: From<<F as ShowFlow>::Press>,
+{
+    fn aids<'s>(
+        model: &Self::Model<'s>,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> crate::aids::Aids<'s, PressOf<F>> {
+        let (buttons, lines) = model.aids();
+        crate::aids::Aids::of_parts(buttons.to_vec(), lines.to_vec())
     }
 }
 
@@ -721,7 +745,9 @@ where
             model = model.with_busy(busy);
         }
     }
-    model
+    // Practice's aids of the step, carried for the frame's host strip and never drawn here.
+    let (buttons, lines) = inner.aids(view, show).into_parts();
+    model.with_aids(buttons, lines)
 }
 
 /// A worded line as the kit's text, owned where the line is made.

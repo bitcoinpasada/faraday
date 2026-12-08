@@ -30,7 +30,6 @@ use faraday_tokens::type_roles::sheet_head;
 
 use crate::board::BoardModel;
 use crate::chart::{ChartModel, WalletCardModel};
-use crate::demo_only::DemoOnlyModel;
 use crate::dice_sheet::DiceSheetModel;
 use crate::lead::LeadModel;
 use crate::qr_grid::QrGridModel;
@@ -185,8 +184,6 @@ pub enum Organism<'s, A> {
     WaysIn(WaysInModel<'s, A>),
     /// A grid of QR codes.
     QrGrid(QrGridModel<'s, A>),
-    /// A part shown in Faraday Demo only.
-    DemoOnly(DemoOnlyModel<'s, A>),
     /// The camera's picture, the full width and [`VIEWFINDER_RATIO`] of it tall.
     Viewfinder(ViewfinderModel<'s, A>),
     /// A held device's target, at its place in the room its count assumed (F202).
@@ -297,7 +294,6 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         Block::Pad(m) => faraday_molecules::pads::draw(m, ui, at),
         Block::Code(m) => faraday_molecules::qr::draw(m, ui, at),
         Block::Address(m, offered) => faraday_molecules::address::draw(m, ui, at, offered),
-        Block::Part(Organism::DemoOnly(m)) => crate::demo_only::draw(m, ui, at),
         Block::Part(o) => part(o, ui, at),
         Block::Info(inner, tip) => info(inner, tip, ui, at),
     }
@@ -330,7 +326,6 @@ fn part<A: Pressed>(o: &Organism<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)
         Organism::Board(m) => crate::board::draw(m, ui, at),
         Organism::WaysIn(m) => crate::ways_in::draw(m, ui, at),
         Organism::QrGrid(m) => crate::qr_grid::draw(m, ui, at),
-        Organism::DemoOnly(_) => 0.0,
         Organism::Viewfinder(m) => {
             let (x, y, w) = at;
             let h = w * VIEWFINDER_RATIO;

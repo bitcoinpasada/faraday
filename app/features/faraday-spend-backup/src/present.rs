@@ -4,6 +4,7 @@ use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, ProgressLineModel, RowModel, Shown, Style,
 };
+use faraday_present::aids::Aids;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -157,6 +158,18 @@ impl ShowFlow for SpendBackup {
             Answer::Loaded => Line::Fixed(s.spend_backup_loaded_in_sparrow),
             Answer::Written => Line::Fixed(s.spend_backup_done_in_sparrow),
         })
+    }
+
+    /// Practice's Load sample PSBT while the step brings the transaction (Bring, and Write from
+    /// a card): handed to the host strip, never drawn in the card.
+    fn aids<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Pressed> {
+        let s = show.strings();
+        let mut aids = Aids::new(view);
+        if self.at() == Step::Bring || (self.at() == Step::Write && self.from_card()) {
+            let b = button(self, view, s.scan_sample_psbt, Style::Outlined, Press::Sample);
+            aids.offer(b.label, Shown::plain(s.samples_aid_short), b.offered);
+        }
+        aids
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, Pressed> {
@@ -794,15 +807,6 @@ impl SpendBackup {
             Style::Filled,
             Press::ScanPsbt,
         )];
-        if view.mode.practice {
-            ways.push(button(
-                self,
-                view,
-                s.scan_sample_psbt,
-                Style::Outlined,
-                Press::Sample,
-            ));
-        }
         self.stick_ways(
             &mut ways,
             view,

@@ -101,21 +101,27 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
     match msg {
         // A field that takes no typing has no press (it is drawn off).
         Msg::Press(_) if stick => {}
-        Msg::Press(Press::Box(which)) => focus(state, which),
+        Msg::Press(Press::Box(which)) => {
+            state.pressed = true;
+            focus(state, which);
+        }
         Msg::Press(Press::Eye) => state.eye.toggle(),
         // A single field has no repeat to place a caret in.
         Msg::Press(
             Press::At(Which::Again, _) | Press::All(Which::Again, _) | Press::Drag(Which::Again, _),
         ) if state.again.is_none() => {}
         Msg::Press(Press::At(which, to)) => {
+            state.pressed = true;
             focus(state, which);
             place_at(state, to);
         }
         Msg::Press(Press::All(which, to)) => {
+            state.pressed = true;
             focus(state, which);
             select_all(state, to);
         }
         Msg::Press(Press::Drag(which, to)) => {
+            state.pressed = true;
             focus(state, which);
             drag_to(state, to);
         }

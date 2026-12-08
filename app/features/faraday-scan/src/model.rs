@@ -49,6 +49,10 @@ pub struct Sheet<'s> {
     pub(crate) card: Option<CardView<'s>>,
     /// The foot: Scan again (on a card), Cancel or Done, then the ways over, the last filled.
     pub(crate) foot: Vec<Foot>,
+    /// Practice's sample pairs this scanner offers (MODES §5.3), each by whether it is the pair
+    /// signed elsewhere: handed to the host strip ([`faraday_present::aids::Aided`]), never drawn
+    /// in the foot.
+    pub(crate) samples: Vec<bool>,
 }
 
 /// The read card.

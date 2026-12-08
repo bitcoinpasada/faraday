@@ -132,9 +132,15 @@ impl Feature for CodexShares {
                 state.put(Make::given(kind, strings, mark, begin));
                 Effects::none()
             }
+            // The sample asked for by Use a sample: kept, and put in where the entry still
+            // offers it, as the press would have.
             Msg::Sample(set) => {
                 state.make_mut().put_demo(set);
-                Effects::none()
+                if state.make().sample_offered_open() {
+                    act(state, &Press::Sample, cx)
+                } else {
+                    Effects::none()
+                }
             }
             // An answer that comes after the flow has locked or begun its work is dropped.
             Msg::Drawn(bytes) => {

@@ -1,3 +1,5 @@
+use faraday_kernel::{Show, View};
+use faraday_present::aids::{Aids, Hands};
 use faraday_organisms::Ui;
 use faraday_organisms::sheet;
 use faraday_present::{Drawn, Page};
@@ -23,6 +25,22 @@ impl Drawn<Press> for Over<'_> {
                 let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
                 sheet::dialog(dialog, ui, (0.0, w, h));
             }
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Body::Check(_) | Body::SeedCheck(_) | Body::MultisigCheck(_) => Aids::none(),
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Over::Backups(_) => Aids::none(),
         }
     }
 }

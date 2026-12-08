@@ -42,6 +42,13 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
             state.grid_pressed = false;
             Effects::none()
         }
+        Press::UseFaraday => {
+            if cx.view.mode.practice {
+                let fill = pass::Msg::Fill(SecretText::of(pass::SAMPLE));
+                let _ = pass::update(&mut state.pass, fill, cx);
+            }
+            Effects::none()
+        }
         Press::Add => add_words(state, cx),
         Press::Clear => {
             let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Clear), cx);
