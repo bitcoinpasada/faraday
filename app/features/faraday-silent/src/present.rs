@@ -1,6 +1,6 @@
 use faraday_kernel::vaults::{PutRefusal, Unraised};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
     ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow, Shown as Said, Style,
 };
@@ -442,11 +442,10 @@ impl Silent {
             })
             .collect();
         if files.is_empty() {
-            blocks.push(Block::Fact {
-                label: Said::plain(s.silent_no_transaction),
-                value: Said::plain(""),
-                mono: false,
-            });
+            blocks.push(Block::Empty(EmptyModel {
+                line: Said::plain(s.silent_no_transaction),
+                ways: Vec::new(),
+            }));
         } else {
             blocks.push(Block::Buttons(files));
         }

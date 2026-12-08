@@ -1,7 +1,7 @@
 use faraday_kernel::feature::UnlockWhy;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, CautionSize, Close, Offered, RowModel, Shown, Style,
@@ -221,8 +221,9 @@ fn line(file: &StagedFile, s: &Strings, card: bool) -> Text {
 }
 
 /// The list's one line: before Import, "1 vault · 2 PSBTs · 4 other files, by their names",
-/// leaving out what there is none of; after, "3 of 7 files read".
-fn count_line(import: &Import, s: &Strings) -> Text {
+/// leaving out what there is none of; after, "3 of 7 files read". None where nothing is
+/// listed: the list's empty state says so.
+fn count_line(import: &Import, s: &Strings) -> Option<Text> {
     if import.asked {
         let asked = import
             .files
@@ -234,10 +235,10 @@ fn count_line(import: &Import, s: &Strings) -> Text {
             .iter()
             .filter(|f| f.state == Staged::Reading)
             .count();
-        return Text::fill(
+        return Some(Text::fill(
             s.boot_import_files_read,
             &[&(asked - reading).to_string(), &asked.to_string()],
-        );
+        ));
     }
     let (mut vaults, mut psbts, mut other) = (0usize, 0usize, 0usize);
     for f in import.files.iter().filter(|f| f.state == Staged::Listed) {
@@ -268,11 +269,7 @@ fn count_line(import: &Import, s: &Strings) -> Text {
             s.boot_import_other_files,
         ));
     }
-    if parts.is_empty() {
-        Text::of(s.boot_import_no_files)
-    } else {
-        Text::fill(s.boot_import_by_names, &[&parts.join(" · ")])
-    }
+    (!parts.is_empty()).then(|| Text::fill(s.boot_import_by_names, &[&parts.join(" · ")]))
 }
 
 impl Present for BootImport {
@@ -373,7 +370,9 @@ impl Present for BootImport {
             s.boot_import_read_source,
             &[import.label.as_str()],
         ))));
-        blocks.push(Block::Heading(Shown::made(count_line(import, s))));
+        if let Some(line) = count_line(import, s) {
+            blocks.push(Block::Heading(Shown::made(line)));
+        }
         let rows: Vec<RowModel<'s, Press>> = import
             .files
             .iter()
@@ -412,7 +411,13 @@ impl Present for BootImport {
                 Press::All,
             )]));
         }
-        blocks.push(Block::Rows(rows));
+        blocks.push(Block::List {
+            rows,
+            empty: EmptyModel {
+                line: Shown::plain(s.boot_import_no_files),
+                ways: Vec::new(),
+            },
+        });
         if !import.asked {
             if stick_in {
                 for line in [
