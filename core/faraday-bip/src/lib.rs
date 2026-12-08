@@ -52,6 +52,10 @@
 
 extern crate alloc;
 
+#[cfg(test)]
+#[global_allocator]
+static LEAK: faraday_leak_scan::Leak = faraday_leak_scan::Leak::new();
+
 pub mod account;
 pub mod address;
 pub mod aez;

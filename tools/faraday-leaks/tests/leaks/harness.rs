@@ -45,7 +45,11 @@ impl Run {
     /// The tall display with the test vault already in the session's files, as a lock leaves the
     /// Outbox.
     pub fn tall_with_vault() -> Run {
-        let file = faraday_testkit::test_vault().unwrap_or_default();
+        Run::tall_with(faraday_testkit::test_vault().unwrap_or_default())
+    }
+
+    /// The tall display with the vault `file` in the session's files, as a lock leaves the Outbox.
+    pub fn tall_with(file: Vec<u8>) -> Run {
         Run::start_with(
             480,
             2400,

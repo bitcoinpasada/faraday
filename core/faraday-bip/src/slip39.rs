@@ -1525,3 +1525,22 @@ fn split_secret(
     }
     digest_share.zeroize();
 }
+
+#[cfg(test)]
+mod leak {
+    use super::Points;
+    use faraday_leak_scan::Leak;
+
+    /// Invariant: SLIP-39's interpolation points wipe the share values they hold when they drop.
+    /// Regression: `Points`' `Drop` stopped zeroizing its values, so a share's secret bytes stayed in their block.
+    /// Owner: domain
+    #[test]
+    fn dropped_points_wipe_their_values() {
+        let y: [u8; 32] = core::array::from_fn(|i| (i as u8).wrapping_mul(29).wrapping_add(7));
+        assert!(Leak::wiped(&y, || {
+            let mut p = Points::new(32);
+            p.push(3, &y);
+            p
+        }));
+    }
+}
