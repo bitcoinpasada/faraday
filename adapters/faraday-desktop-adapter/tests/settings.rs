@@ -45,8 +45,7 @@ fn kept(d: &mut Desktop, n: u32, text: &str) -> Result<(), Failure> {
     panic!("no answer to the settings ask in five seconds");
 }
 
-/// Invariant: An installed Starter keeps the Text size chosen, as the one line `text=…` of its
-/// settings file, so that it is at that size when started again; a later choice replaces it.
+/// Invariant: An installed Starter keeps the Text size chosen, as the one line `text=…` of its settings file, so that it is at that size when started again; a later choice replaces it.
 /// Regression: The Text size chosen in an installed Starter is lost when it is started again.
 /// Owner: adapter
 #[test]
@@ -63,8 +62,7 @@ fn an_installed_starter_keeps_the_text_size_chosen() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Invariant: A Starter run without installing writes no settings file; the choice holds for the
-/// run alone.
+/// Invariant: A Starter run without installing writes no settings file; the choice holds for the run alone.
 /// Regression: Running the Starter without installing leaves a settings file on the computer.
 /// Owner: adapter
 #[test]

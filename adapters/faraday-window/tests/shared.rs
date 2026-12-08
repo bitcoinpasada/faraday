@@ -14,10 +14,8 @@ fn facts(events: Vec<Event>) -> Vec<HostFact> {
         .collect()
 }
 
-/// Invariant: The first reading sends each fact the system can tell; a reading that changes
-/// nothing sends nothing; a change sends that fact alone.
-/// Regression: Start keeps its restart held after the wireless display is gone, or the window
-/// floods the queue with the same fact on every reading.
+/// Invariant: The first reading sends each fact the system can tell; a reading that changes nothing sends nothing; a change sends that fact alone.
+/// Regression: Start keeps its restart held after the wireless display is gone, or the window floods the queue with the same fact on every reading.
 /// Owner: adapter
 #[test]
 fn a_shared_screen_is_reported_once_and_on_change() {
@@ -45,8 +43,7 @@ fn a_shared_screen_is_reported_once_and_on_change() {
 }
 
 /// Invariant: A fact the system cannot tell is never sent, and does not clear what was sent.
-/// Regression: A system that cannot read the remote session reports one that is not there, or
-/// takes back a remote session it reported.
+/// Regression: A system that cannot read the remote session reports one that is not there, or takes back a remote session it reported.
 /// Owner: adapter
 #[test]
 fn a_fact_the_system_cannot_tell_is_not_sent() {
