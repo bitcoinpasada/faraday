@@ -949,7 +949,7 @@ changed = ["the paths: `faraday-keys/src/session.rs` at `core/`, the leak flows 
 main = "tools/lint-secrets.sh"
 fate = "copy"
 next = ["tools/lint-secrets.sh"]
-changed = ["the header names next's crates; `src_files` and `type_files` read `core/`, `app/`, `kit/` and `runtime/` (and the disk, storage, scanner and grant adapters for rule 3), leave out `tests.rs`, `*_tests.rs`, `tests_*.rs` and the derive crate; `UNHELD` is empty (no allowed file); `NAMELESS` loses `faraday-keys/src/parts.rs` (it names a secret type now) and `PATH_FILES` and `REPORT_FILES` are at their next paths, a report file that is not there is a failure that names it, as on main, and the rules read the ones that are; rule 1 passes the runtime's own `crate::log::` module"]
+changed = ["the header names next's crates; `src_files` and `type_files` read `core/`, `app/`, `kit/` and `runtime/` (and the disk, storage, scanner and grant adapters for rule 3), leave out `tests.rs`, `*_tests.rs`, `tests_*.rs` and the derive crate; `UNHELD` is empty (no allowed file); `NAMELESS` loses `faraday-keys/src/parts.rs` (it names a secret type now) and `PATH_FILES` and `REPORT_FILES` are at their next paths without `costly.rs` (a drop row), a report file that is not there is a failure that names it, as on main, and the rules read the ones that are; rule 1 passes the runtime's own `crate::log::` module"]
 
 [[module]]
 main = "tools/lint-standards.py"

@@ -1,7 +1,7 @@
 # Conventions for next: its CLAUDE.md, documents and decisions
 
 **Kind:** Spec
-**Open:** the workspace's clippy lints and `missing_docs` (§3.1), and `costs-lint`, `lint-docs`, `lint-secrets` and `lint-strings` passing in `lint` (they run in `lint-carried`). The rest is built.
+**Open:** the workspace's clippy lints and `missing_docs` (§3.1), and `costs-lint`, `lint-docs` and `lint-strings` passing in `lint` (they run in `lint-carried`). The rest is built.
 
 This section fixes the rules that `next` holds itself to as a repository, outside its code: the
 rules its `CLAUDE.md` carries, the documents it keeps and how they are checked, its decisions

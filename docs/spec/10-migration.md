@@ -324,12 +324,13 @@ screens   = ["SpendBackup"]
   and names in the action's `checked.tests` the test on `next` that holds the same invariant.
 - `gen.py` writes a path in `on_main` as "on `main`" in the generated places, which resolve at the
   tag (DOC5, 08 §4.6).
+- `docs/crypto/verified.py` takes the tests of a row's actions' `on_main` tables as its check when
+  its actions name none on `next`, since MG10 holds those tests at the tag.
 - `lint-release` refuses a manifest with any `on_main` table. Held by `lint-release`.
 
 **Open:** `actions.toml` is schema 6 and MG10 is built, in `check.py check` and in `check.py
 release`, which `tools/lint-crosscheck.sh` runs for `lint-release`; 48 actions keep an `on_main`
-table until their code is ported. `docs/crypto/verified.py` fails `starter-recovery-key`, whose
-every function is on `main`.
+table until their code is ported.
 
 Reason: the manifest stays whole and checked through the migration, and what is left is one table
 per action. Turned down: dropping the actions whose code is unported until it is, which would
