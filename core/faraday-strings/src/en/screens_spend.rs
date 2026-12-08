@@ -165,6 +165,9 @@ macro_rules! words_screens_spend {
     step_change_1_0: "Change 1/0",
     /// Line in `step_body`.
     step_no_wallet_to_show: "No wallet to show addresses from",
+    /// Line in `step_body`: the spend's wallet is loaded, and its first addresses could not be
+    /// derived from it.
+    step_addresses_not_worked_out: "The wallet's first addresses could not be worked out",
     /// Text in `step_body`.
     step_sends: "Sends",
     /// Text in `step_body`: the first row of the Review on a small panel.

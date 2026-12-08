@@ -6,7 +6,7 @@ use faraday_kernel::View;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
-    ButtonModel, ButtonsModel, HoldModel, HoldTone, Icon, Offered, RowModel, Shown, Style,
+    ButtonModel, ButtonsModel, HoldModel, HoldTone, Icon, KeyFn, Offered, RowModel, Shown, Style,
 };
 use faraday_port::values::Anchor;
 use faraday_present::file_sheet::Sha;
@@ -241,6 +241,47 @@ pub(crate) fn sheet(
                         button(state, view, s.rename_button, go, Press::RenameGo),
                     ],
                     5,
+                ),
+            ));
+        }
+        Sheet::StickName => {
+            let n = state.naming.as_ref()?;
+            let made = crate::stick_name::checked(s, n.typed.as_str());
+            let (refused, note, go) = match &made {
+                crate::stick_name::Label::Refused(why) => {
+                    (Some(Text::of(why)), None, Style::Outlined)
+                }
+                crate::stick_name::Label::Written(w) if w.is_empty() => {
+                    (None, Some(Text::of(s.stick_name_none)), Style::Filled)
+                }
+                crate::stick_name::Label::Written(w) => (
+                    None,
+                    (w.as_str() != n.typed.as_str())
+                        .then(|| Text::fill(s.stick_name_written_as, &[w.as_str()])),
+                    Style::Filled,
+                ),
+            };
+            return Some((
+                crate::ANCHORS[7],
+                bare(
+                    faraday_present::file_sheet::stick_name(
+                        Text::fill(s.stick_name_button, &[words::noun(s, m)]),
+                        n.typed.as_str(),
+                        refused,
+                        note,
+                        offer::<Press, StickVisit>(
+                            state,
+                            &Msg::Press(Press::StickNameField),
+                            Press::StickNameField,
+                            view,
+                        ),
+                        KeyFn::new(Press::StickNameKey),
+                    ),
+                    vec![
+                        button(state, view, s.rename_cancel, Style::Text, Press::Cancel),
+                        button(state, view, s.rename_button, go, Press::StickNameGo),
+                    ],
+                    7,
                 ),
             ));
         }

@@ -33,6 +33,7 @@ mod decode_ways;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod device_own;
+mod electrum_offer;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
 mod electrum_words;
@@ -47,6 +48,7 @@ mod invoice_no_paste;
 mod key_mix;
 mod krux_reads;
 mod lightning_out;
+mod lightning_pick;
 mod lock_truth;
 mod new_vault;
 mod nonce_page;
@@ -57,8 +59,10 @@ mod restore_slot;
 mod rotation_turns;
 mod signer_check;
 mod silent;
+mod spend_review;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 mod stick_file_menu;
+mod stick_name;
 #[cfg(test)]
 mod stick_over_backup;
 mod stick_pull;

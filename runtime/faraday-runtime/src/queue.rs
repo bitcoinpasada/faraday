@@ -40,6 +40,8 @@ pub(crate) enum Pending {
     Stopped,
     Shared(Arc<shared::Changed>),
     Facts(FactsChanged),
+    /// A stick arrived: `Facts(Sticks)` to the feature, after the state's own `stick_arrived`.
+    Arrived,
 }
 
 impl Pending {
@@ -51,6 +53,7 @@ impl Pending {
             Pending::Stopped => Pending::Stopped,
             Pending::Shared(changed) => Pending::Shared(Arc::clone(changed)),
             Pending::Facts(facts) => Pending::Facts(*facts),
+            Pending::Arrived => Pending::Arrived,
         }
     }
 }

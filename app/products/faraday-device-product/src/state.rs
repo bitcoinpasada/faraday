@@ -40,6 +40,9 @@ pub(crate) enum KeyboardUp {
 }
 
 impl faraday_kernel::AtLock for KeyboardUp {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> faraday_kernel::Holds {
         faraday_kernel::Holds::NONE
     }
@@ -63,6 +66,9 @@ pub(crate) enum OpenRow {
 }
 
 impl faraday_kernel::AtLock for OpenRow {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> faraday_kernel::Holds {
         faraday_kernel::Holds::NONE
     }

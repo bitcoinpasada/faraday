@@ -10,6 +10,7 @@ use faraday_port::Text;
 use faraday_port::event::Key;
 use faraday_testkit::test_seeds;
 
+mod pick;
 mod sources;
 
 use crate::present::invoice_rows;

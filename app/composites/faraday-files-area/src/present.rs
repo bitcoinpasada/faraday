@@ -196,18 +196,9 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
                 in_faraday_lists(state, view, &mut faraday);
             }
             // While the boot import's list is up it stands in On the stick's place (F328 point
-            // 1), its presses the import's; its passphrase and picture steps are sheets.
-            let import = state
-                .boot_import
-                .tile_up()
-                .then(|| {
-                    <faraday_boot_import::BootImport as Present>::present(
-                        &state.boot_import,
-                        view,
-                        show,
-                    )
-                })
-                .filter(|m| m.step() == faraday_boot_import::Step::List);
+            // 1), its presses the import's; its passphrase and picture steps are sheets (`over`).
+            let import = import_list(state, view, show);
+            let this_session = import.is_some();
             let stick = match import {
                 Some(list) => Section {
                     label: None,
@@ -215,9 +206,24 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
                 },
                 None => card(on_the_stick),
             };
-            files_page(state, view, show, faraday, vec![stick])
+            files_page(state, view, show, faraday, vec![stick], this_session)
         }
     }
+}
+
+/// The boot import's list, while it stands in On the stick's place: up, and at its list step.
+fn import_list<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    show: &Show<'s>,
+) -> Option<faraday_boot_import::Model<'s>> {
+    state
+        .boot_import
+        .tile_up()
+        .then(|| {
+            <faraday_boot_import::BootImport as Present>::present(&state.boot_import, view, show)
+        })
+        .filter(|m| m.step() == faraday_boot_import::Step::List)
 }
 
 /// In Faraday without a stick: the Outbox "For the stick" and the Inbox "From the stick", each
@@ -261,12 +267,15 @@ fn files_page<'s>(
     show: &Show<'s>,
     faraday: Vec<Section<'s, Press>>,
     stick: Vec<Section<'s, Press>>,
+    this_session: bool,
 ) -> Body<'s> {
     let own = OwnPane {
         sections: faraday,
-        // In Faraday reads "This session" while the boot import's list is up (F328 point 1).
+        // In Faraday reads "This session" while the boot import's list stands in On the stick's
+        // place (F328 point 1); over the stick's own card, at the import's sheets, it is In
+        // Faraday again.
         tab: (
-            Shown::plain(if state.boot_import.tile_up() {
+            Shown::plain(if this_session {
                 EN.home_box_heading
             } else {
                 EN.visit_in_faraday
@@ -297,8 +306,8 @@ pub fn anchor(page: Page) -> Anchor {
 }
 
 /// The sheets over the page, each with its anchor, the lowest first: the file menu, the Rename
-/// popup or the Details sheet, whichever is up; the stick visit's sheet; Delete files or
-/// Zeroing.
+/// popup or the Details sheet, whichever is up; the stick visit's sheet; the boot import's
+/// passphrase or picture step; Delete files or Zeroing.
 pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
     let mut sheets: Vec<(Anchor, Over<'s>)> = sheets::sheet(state, view)
         .map(|dialog| (crate::ANCHORS[1], Over::File(dialog)))
@@ -308,6 +317,21 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     // menu).
     if let Some((anchor, dialog)) = faraday_stick_visit::sheet(&state.stick_visit, view, show) {
         sheets.push((anchor, Over::Visit(dialog)));
+    }
+    // The boot import's passphrase or picture step: its sheet, over the page shown (F328 point
+    // 5).
+    if state.boot_import.open() {
+        let model =
+            <faraday_boot_import::BootImport as Present>::present(&state.boot_import, view, show);
+        if model.is_sheet() {
+            let anchor = match model.step() {
+                faraday_boot_import::Step::TextSeed => faraday_boot_import::ANCHORS[1],
+                faraday_boot_import::Step::List | faraday_boot_import::Step::Vault => {
+                    faraday_boot_import::ANCHORS[0]
+                }
+            };
+            sheets.push((anchor, Over::Import(model)));
+        }
     }
     // Delete files and Zeroing: the sheet of the child, over the page.
     if state.zeroing.busy() {

@@ -56,8 +56,9 @@ pub enum Msg {
     UnlockAnswered(Ticket, faraday_kernel::feature::UnlockAnswer),
     /// Keys may load: the seeds of these files, by the names Import read them as.
     AfterPull(Vec<Text>),
-    /// The visit's last stick went: "Stick removed" is said, with the keys the pull loaded.
-    VisitPulled,
+    /// The visit's last stick went, with the Inbox files its Import and load brought: they load,
+    /// and "Stick removed" is said with the keys the pull loaded.
+    VisitPulled(Vec<FileId>),
     /// The session's answer to a file of the import put in the Inbox: the name asked, its kind.
     Put(
         Text,

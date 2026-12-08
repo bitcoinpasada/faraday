@@ -132,13 +132,15 @@ impl Feature for BootImport {
             }
             Notice::Hide | Notice::Shared(_) | Notice::LockStopped => Effects::none(),
             Notice::Facts(FactsChanged::Sticks) => sticks(state, cx),
+            // The self-test's outcome comes with no notice of its own: the names kept for the
+            // pull go out with the first fact after keys may load, the clock's tick at the latest.
             Notice::Facts(
                 FactsChanged::Display
                 | FactsChanged::Cameras
                 | FactsChanged::Time
                 | FactsChanged::Downloads
                 | FactsChanged::System,
-            ) => Effects::none(),
+            ) => release(state, &cx.view),
         }
     }
 
@@ -220,10 +222,6 @@ fn end(state: &mut State, cx: &Ctx<'_>) -> Fx {
 fn sticks(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let view = &cx.view;
     let mut fx = Effects::none();
-    // A stick's arrival empties the passphrase, and none is typed while one is in (KEYS.md §2).
-    if view.facts.stick_in() {
-        clear_pass(state, cx);
-    }
     // The list comes back only when every stick in is a boot stick; with another in, the stick
     // is visited and the import waits (`main`'s `import_keeps_home`).
     let boots = view.facts.sticks.listed.iter().all(|s| s.boot);
@@ -304,11 +302,16 @@ fn sticks(state: &mut State, cx: &Ctx<'_>) -> Fx {
     if pulled {
         fx = fx.and(finish(state, cx));
     }
+    fx.and(release(state, view))
+}
+
+/// The names kept for the pull go out once keys may load (the self-test passed, no stick in).
+fn release(state: &mut State, view: &View<'_>) -> Fx {
     if view.facts.may_load_keys() && !state.load_after.is_empty() {
         let names = core::mem::take(&mut state.load_after);
-        fx = fx.out(Out::LoadAfterPull(names));
+        return Effects::none().out(Out::LoadAfterPull(names));
     }
-    fx
+    Effects::none()
 }
 
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
@@ -724,7 +727,7 @@ fn submit(state: &mut State) -> Fx {
 
 /// A key typed for the passphrase; Enter unlocks the vault offered where Unlock is not refused.
 fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Fx {
-    if state.offered().is_none() {
+    if !state.passphrase_up() {
         return Effects::none();
     }
     let _ = pass::update(&mut state.pass, pass::Msg::Key(key, pass::By::Hardware), cx);

@@ -30,10 +30,12 @@ pub(crate) struct Fresh {
     pub(crate) key_rows: Vec<KeyRow>,
     /// The wallet each output pays into, one per output.
     pub(crate) pays: Vec<Option<Pays>>,
+    /// What the transaction's id is before and after signing.
+    pub(crate) txid: crate::txid::TxidSays,
 }
 
 /// Costs an inspection, the aggregation of a MuSig2 round, a second inspection when it gained a
-/// signature, `Spending::signing`, `wallet_for` and a finalize of a copy. Reads `spend` and the
+/// signature, `Spending::signing`, `wallet_for`, a finalize of a copy and `txid::says`. Reads `spend` and the
 /// session as they are, and finishes the transaction in `spend` when it has the signatures.
 pub(crate) fn worked_out(
     cx: &Ctx<'_>,
@@ -54,6 +56,7 @@ pub(crate) fn worked_out(
     let wallet = held.wallet_for(cx, &spend.psbt);
     let wallet_id = wallet.and_then(|w| held.id(w));
     let complete = spend.finished.is_some() || spend.finish().is_ok();
+    let txid = crate::txid::says(&spend.psbt, spend.finished.as_ref());
     // Every key of a wallet of several keys, as Review shows them: only a key's own tick makes it
     // checked, never the wallet's Check step (F286; `main`'s `KeyChecks::apply`), as
     // `Rows::of_descriptor` does.
@@ -78,5 +81,6 @@ pub(crate) fn worked_out(
         complete,
         key_rows,
         pays,
+        txid,
     }
 }
