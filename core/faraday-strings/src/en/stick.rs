@@ -1,5 +1,4 @@
 //! Faraday's English words for the stick area.
-//! Unported: faraday-make-stick
 
 macro_rules! words_stick {
     ([$next:ident $($rest:ident)*] $($acc:tt)*) => {

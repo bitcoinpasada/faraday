@@ -6,6 +6,8 @@ macro_rules! words_tools {
             [$($rest)*]
             $($acc)*
     // ----- tools (faraday-core/src/tools/screen.rs) -----
+    /// Text in `GUIDE`.
+    tools_calculators_each: "Calculators: each takes what you type, works one thing out and keeps nothing. None of them touches a key; an extended private key is refused.",
     /// Button at the foot of Units' left pane: adds an amount (a tab).
     tools_add_amount: "Add an amount",
     /// A Units tab: the amount typed, then its unit. `{}`: `amount`, `unit`.
@@ -14,6 +16,8 @@ macro_rules! words_tools {
     tools_amount_tab_empty: "0 {}",
     /// Title of the result card of a tool drawn as a flow (`tools/flow.rs`).
     tools_card_result: "Result",
+    /// Button under the input card of a tool drawn as a flow: opens the result.
+    tools_next: "Next",
     /// Text in `body`.
     tools_read_as_automatic: "Read as: automatic",
     /// Text in `body`.
@@ -38,8 +42,12 @@ macro_rules! words_tools {
     tools_clear: "Clear",
     /// Button under the field of Convert an xpub, Descriptor checksum and Miniscript: reads a code into it.
     tools_scan: "Scan",
+    /// The pick's way in that types into the field.
+    tools_way_type: "Type it",
     /// The same tools' button, one file of Files.
     tools_from_file: "From Files · {}",
+    /// Title of the scanner those tools open.
+    tools_scan_title: "Scan the text",
     /// A file or code that does not fit in the field.
     tools_too_long: "Too long for the field",
     /// Text in `body`.

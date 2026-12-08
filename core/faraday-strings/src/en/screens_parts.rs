@@ -5,18 +5,37 @@ macro_rules! words_screens_parts {
         $next! {
             [$($rest)*]
             $($acc)*
+    // ----- ticked (faraday-core/src/screens/parts.rs) -----
+    /// Text in `ticked`.
+    ticked_none: "None",
     // ----- kind_rows (faraday-core/src/screens/parts.rs) -----
     /// Button in `kind_rows`.
     kind_rows_more_kinds: "More kinds",
     // ----- first_addresses (faraday-core/src/screens/parts.rs) -----
     /// Section label in `first_addresses`.
     first_addresses_heading: "The wallet's first addresses",
+    /// Label in `first_addresses`, over the addresses, so that "It matches"
+    /// answers it. `{}`: the plan's wallet software.
+    first_addresses_compare: "Same in {}?",
+    /// In `first_addresses_compare`, where the plan names no software.
+    first_addresses_your_software: "your wallet software",
     /// Text in `first_addresses`.
     first_addresses_receive_0_0: "Receive 0/0",
     /// Text in `first_addresses`.
     first_addresses_receive_0_1: "Receive 0/1",
     /// Text in `first_addresses`.
     first_addresses_change: "Change 1/0",
+    // ----- made_place (faraday-core/src/screens/parts.rs) -----
+    /// Text in `made_place`. `{}`: `r.label`.
+    made_place_written: "Written to {}",
+    // ----- made_state (faraday-core/src/screens/parts.rs) -----
+    /// Text in `made_state`.
+    made_state_remove: "Remove",
+    /// Text in `made_state`.
+    made_state_make_again: "Make again",
+    // ----- locked_tag (faraday-core/src/screens/parts.rs) -----
+    /// Text in `locked_tag`.
+    locked_tag_text: "Locked in",
     // ----- descriptor_row (faraday-core/src/screens/parts.rs) -----
     /// Line in `descriptor_row`.
     descriptor_row_descriptor: "Descriptor",
@@ -44,6 +63,16 @@ macro_rules! words_screens_parts {
     kind_name_split_share: "Share of a split backup",
     /// Text in `kind_name`.
     kind_name_vault_locked: "Vault, locked",
+    /// Text in `visit_inbox_line`.
+    kind_name_vault_open: "Vault, open",
+    /// Text in `pull_line`. `{}`: `noun`, `v`.
+    pull_line_remove_to_unlock: "Remove the {} to unlock {}",
+    /// Text in `pull_line`, once the files For the stick are written and read back.
+    pull_line_written_checked: "Written and checked",
+    /// Text in `pull_line`. `{}`: `noun`.
+    pull_line_1_key_copied: "1 key copied in · remove the {} to load it",
+    /// Text in `pull_line`. `{}`: `n`, `noun`.
+    pull_line_keys_copied: "{} keys copied in · remove the {} to load them",
     /// Text in `kind_name`.
     kind_name_vault_entries: "Entries for a vault",
     /// Text in `kind_name`.
@@ -74,12 +103,17 @@ macro_rules! words_screens_parts {
     kind_name_krux_code: "Krux encrypted code",
     /// Text in `kind_name`.
     kind_name_file: "File",
+    // ----- word_keys (faraday-core/src/screens/parts.rs) -----
+    /// Button in `word_keys`.
+    word_keys_shift: "Shift",
     // ----- tz_row (faraday-core/src/screens/parts.rs) -----
     /// Line in `tz_row`.
     tz_row_time_zone: "Time zone",
     // ----- nothing_to_work_on (faraday-core/src/screens/parts.rs) -----
     /// Button in `nothing_to_work_on`: opens Files.
     parts_open_files: "Open Files",
+    /// Button in `nothing_to_work_on`, with the stick attached. `{}`: the stick's name.
+    parts_bring_in_from: "Bring in from {}",
         }
     };
 }

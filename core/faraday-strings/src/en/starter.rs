@@ -1,5 +1,4 @@
 //! Faraday's English words for the starter area.
-//! Unported: faraday-starter-start
 
 macro_rules! words_starter {
     ([$next:ident $($rest:ident)*] $($acc:tt)*) => {

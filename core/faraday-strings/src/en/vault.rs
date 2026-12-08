@@ -6,36 +6,64 @@ macro_rules! words_vault {
             [$($rest)*]
             $($acc)*
     // ----- A vault's key and wallet, shown and saved (docs/BACKUP-FLOW.md §17.7), faraday-core -----
+    /// A key record's SeedQR, shown by its eye.
+    vault_show_seedqr: "Show SeedQR",
     /// A vault record's button and the popup's title: its files to the
     /// Files, For the stick.
     vault_save_to_a_stick: "Save to a stick",
     /// The popup's line for a key record's files, before anything is made.
     vault_anyone_who_finds: "Anyone who finds this stick has this seed",
     // ----- vault (faraday-core/src/vault/screen.rs) -----
+    /// Text in `stick_field`. `{}`: `medium.noun()`.
+    vault_remove_the_first: "Remove the {} first",
     /// Button in `hold_delete`.
     vault_hold_to_delete: "Hold to delete from vault",
+    /// Text in `unlock`. `{}`: `app.vaults.time_text(mem, f.header.co…`.
+    vault_unlock_time_here: "{} here",
     /// Text in `ONCE_MORE`.
     vault_type_the_passphrase: "Type the passphrase once more to open it",
+    /// Text in `unlock_back`.
+    vault_import: "Import",
     /// Line in `list_compact`.
     vault_no_vault_in_files: "No vault in Files",
+    /// Text in `list_compact`. `{}`: `app.medium.noun()`.
+    vault_remove_to_unlock: "Remove the {} to unlock",
     /// Text in `list_compact`.
     vault_new_vault: "New vault",
+    /// Text in `list_compact`.
+    vault_locked_not_written: "Locked · not written yet",
     /// Text in `list_compact`, and the state line of a locked vault's card on Vaults.
     vault_locked: "Locked",
     /// Text in `list_compact`.
     vault_view_contents: "View contents",
+    /// Text in `list_compact`. `{}`: `app.medium.a()`, `app.medium.for_the()`.
+    vault_a_vault_holds: "A vault holds keys, wallets, entries and notes under its passphrase. It is copied in on {} visit and sealed {} again when the session locks with changes.",
+    /// Text in `unlock_compact`. `{}`: `app.medium.noun()`.
+    vault_remove_the_then_type: "Remove the {}, then type the passphrase",
     /// Line in `unlock_compact`.
     vault_no_locked_vault: "No locked vault in Files",
+    /// Text in `unlock_compact`. `{}`: `t`.
+    vault_unlocking: "Unlocking · {}",
     /// Button in `unlock_compact`.
     vault_unlock: "Unlock",
+    /// Text button under Unlock's passphrase.
+    vault_add_key_file: "Add a key file",
     /// Head of the dialog that lists the files a key file is chosen from.
     vault_choose_key_file: "Choose a key file",
+    /// Button of that dialog.
+    vault_choose: "Choose",
+    /// That dialog when Files holds no file that is not a vault.
+    vault_no_key_files: "Files holds no file that is not a vault",
     /// Row of that dialog: Faraday makes the key file at Create.
     vault_make_key_file: "Make a key file",
     /// Row of that dialog: a file in Files is the key file.
     vault_choose_a_file: "Choose a file",
     /// Body of that dialog.
     vault_key_file_warning: "If this file is lost or changed, the vault cannot be opened. Keep it apart from the vault's file.",
+    /// Create a vault's closed passphrase line, after the match.
+    vault_with_key_file: "key file",
+    /// Chip on Create a vault for a key file Faraday makes. `{}`: the vault's file name without `.kdbx`.
+    vault_keyx_made_at_create: "{}.keyx · made at Create",
     /// Create a vault: the key file could not be put in Files, For the stick, so no vault was made.
     vault_key_file_not_kept: "The key file could not be put in Files, For the stick. No vault was made.",
     /// Under Unlock: the key file read as damaged. `{}`: its name.
@@ -49,14 +77,40 @@ macro_rules! words_vault {
     vault_key_file_gone: "{} is no longer in Files.",
     /// Under Unlock: the vault file picked is no longer in Files.
     vault_gone: "The vault is no longer in Files.",
+    /// The toast when the confirmation sheet Add to vault asked is held
+    /// and its vault is closed or another is the current one. `{}`: the
+    /// file's name.
+    vault_add_other_vault: "{} was not added: its vault is no longer the one shown.",
+    /// Text in `unlock_compact`. `{}`: `mib_text(m)`.
+    vault_this_computer_free: "This computer: {} free",
+    /// Text in `unlock_compact`.
+    vault_this_computer_memory: "This computer: memory not reported",
+    /// Text in `unlock_compact`.
+    vault_choose_the_vault: "Choose the vault and type its passphrase. The time is the Argon2id cost the vault was made with, measured on this computer.",
+    /// Text in `VSTEPS`.
+    vault_where_will_you: "Where will you open it?",
+    /// Text in `VSTEPS`.
+    vault_opens_on_step: "Opens on",
     /// Text in `create`. `{}`: `app.back_name(s)`.
     vault_then: "Then: {}",
+    /// Text in `create`.
+    vault_home: "Home",
     /// Text in `create`.
     vault_create_a_vault: "Make a new vault",
     /// Make a new vault's Name and passphrase row of Your choices, for a vault given no name.
     vault_no_name: "No name",
     /// The item Make a new vault's "Then:" chip goes back to, where it has no public title.
     vault_the_item: "the item",
+    /// Under Create a vault's passphrase fields.
+    vault_passphrase_no_reset: "A vault cannot be opened without this passphrase. Nobody can reset it.",
+    /// Text in `create_summaries`.
+    vault_none_chosen: "None chosen",
+    /// Text. `{}`: `name`, `mib_text(mem)`, `passes`.
+    vault_cost_row: "{} · {} · {} passes",
+    /// Text in `create_summaries`.
+    vault_match: "match",
+    /// Text in `create_summaries`.
+    vault_not_finished: "not finished",
     /// Text in `create_body`. `{}`: `mib_text(app.vaults.here_limit())`, `mib_text(free)`.
     vault_free: "{} ({} free)",
     /// Text in `create_body`.
@@ -71,6 +125,8 @@ macro_rules! words_vault {
     vault_too_large: "Too large for {}",
     /// Text in `create_body`. `{}`: `mib_text(m)`, `p`, `vault::cost_bits(m, p)`.
     vault_memory_passes_bits: "{} · {} passes · ≈{} bits",
+    /// Text in `rekey_screen`. `{}`: `next.passes`, `vault::cost_bits(mib, next.passes)`.
+    vault_passes_bits: "{} passes · ≈{} bits",
     /// Line in `create_body`.
     vault_memory: "Memory",
     /// Text in `create_body`. `{}`: `mib_text(mem)`.
@@ -81,6 +137,8 @@ macro_rules! words_vault {
     vault_cost_bits: "Each guess costs about as much as 2^{} plain hashes",
     /// Text in `create_body`. `{}`: `app.vaults.time_text(mem, passes)`.
     vault_unlocks_in_here: "Unlocks in {} here",
+    /// Text in `create_body`. `{}`: `cost`, `app.vaults.time_text(mem, passes)`.
+    vault_here: "{} · {} here",
     /// Text in `create_body`. `{}`: `mib_text(f)`.
     vault_this_computer_has: "This computer has {} free",
     /// Button in `create_body`.
@@ -89,12 +147,27 @@ macro_rules! words_vault {
     vault_continue: "Continue",
     /// Line in `create_body`.
     vault_name: "Name",
+    /// Text in `create_body`. `{}`: `app.medium.noun()`.
+    vault_what_it_holds: "What it holds, for anyone who sees the {} · leave empty for vault.kdbx",
+    /// Text in `create_body`. `{}`: `app.medium.noun()`.
+    vault_remove_the_then: "Remove the {}, then type the passphrase",
     /// Text in `create_body`.
     vault_hide_passphrases: "Hide passphrase",
     /// Text in `create_body`.
     vault_show_passphrases: "Show passphrase",
     /// A passphrase field's line in place of its content while a stick is attached.
     vault_pass_stick_in: "Takes no typing while a stick is attached",
+    /// Button in `create_body`.
+    vault_generate_dice: "Generate with dice",
+    /// Line in `create_body`.
+    vault_or_type_your: "or type your own below",
+    /// Line in `create_body`, in Practice, once the dice made a
+    /// passphrase (`docs/DEMO.md` §5.2).
+    vault_demo_uses_public: "Practice puts faraday in place of these words",
+    /// Text in `create_body`. `{}`: `own`, `cost`, `own + cost`.
+    vault_bits_from_dice: "{} bits from dice + ≈{} from the unlock cost ≈ {} bits",
+    /// Text in `create_body`. `{}`: `cost`.
+    vault_typed_its_own: "Typed: its own bits are not measured · each guess costs about as much as 2^{} plain hashes",
     /// Text in `dice_panel`. `{}`: `list.dice_per_word()`.
     vault_dice_per_word: "Roll {} dice for each word and type the numbers",
     /// Line in `dice_panel`.
@@ -136,8 +209,18 @@ macro_rules! words_vault {
     vault_file: "File",
     /// Text in `create_summary`.
     vault_size: "Size",
+    /// Text in `create_summary`.
+    vault_unlock_memory: "Unlock memory",
+    /// Text in `create_summary`.
+    vault_unlock_here: "Unlock here",
+    /// Text in `create_summary`.
+    vault_unlock_cost_adds: "Unlock cost adds",
     /// Text in `create_summary`. `{}`: `cost`.
     vault_bits: "≈{} bits",
+    /// Text in `create_summary`.
+    vault_strength: "Strength",
+    /// Text in `create_summary`.
+    vault_goes_to_label: "Goes to",
     /// Text in `create_button`. `{}`: `app.vaults.time_text(mem, passes)`.
     vault_creating: "Creating · {}",
     /// Button in `create_button`.
@@ -160,16 +243,30 @@ macro_rules! words_vault {
     vault_recovery_sheet: "Recovery sheet",
     /// Text in `item_heading`. `{}`: `name`.
     vault_recovery_sheet_n: "Recovery sheet · {}",
+    /// Text in `item_heading`.
+    vault_ed25519_does: "Ed25519 · does not expire",
+    /// Text in `item_heading`. `{}`: `g.expires`.
+    vault_ed25519_expires: "Ed25519 · expires {}",
+    /// Text in `item_heading`.
+    vault_owner_keys: "Owner keys",
     /// Text in `item_heading`: the Secure Boot keys a record holds.
     vault_pk_kek_db: "PK, KEK, db",
     /// Text in `item_heading`.
     vault_record: "Record",
     /// Text in `contents`.
     vault_vaults: "Vaults",
+    /// Title in `contents`.
+    vault_vault_contents: "Vault contents",
+    /// Text in `NOTHING_YET`.
+    vault_empty_line: "Nothing in it yet",
+    /// Text in `empty_buttons`. `{}`: `app.medium.a()`.
+    vault_write_to_medium: "Write it to {}",
     /// Text in `add_full`.
     vault_save_a_bitcoin: "Save a bitcoin key",
     /// Text in `add_full`.
     vault_make_a_gpg_key: "Make a GPG key",
+    /// Text in `add_short`.
+    vault_bitcoin_key: "Bitcoin key",
     /// Text in `add_short`.
     vault_wallet: "Wallet",
     /// Text in `add_short`.
@@ -180,10 +277,22 @@ macro_rules! words_vault {
     vault_secure_boot: "Secure Boot",
     /// Line in `contents_compact`.
     vault_no_vault_is_open: "No vault is open",
+    /// Text in `contents_compact`. `{}`: `v.changes`, `if v.changes == 1 { FEN.vault_change …`.
+    vault_open_unsaved: "Open · {} unsaved {}",
+    /// Text in `contents_compact`.
+    vault_change: "change",
+    /// Text in `contents_compact`.
+    vault_changes: "changes",
     /// Button in `contents_compact`.
     vault_rename: "Rename",
     /// Text in `contents_compact`.
+    vault_scan_a_code: "Scan a code",
+    /// Text in `contents_compact`. `{}`: `entries_files`.
+    vault_import_from_files: "Import from Files ({})",
+    /// Text in `contents_compact`.
     vault_totp_codes: "TOTP codes",
+    /// Line in `contents_compact`.
+    vault_none_here: "None in this vault",
     /// The items column's search bar's placeholder, on Wallets (`vault/search_screen.rs`).
     vault_search_wallets: "Search wallets",
     /// The search bar's placeholder, on Entries.
@@ -194,30 +303,75 @@ macro_rules! words_vault {
     vault_search_none: "No titles match",
     /// Tooltip on a search bar's ×, which empties it.
     vault_search_clear: "Clear search",
+    /// Text in `contents_compact`. `{}`: `app.medium.noun()`.
+    vault_secret_values: "A secret value shows after a press on its eye and hides at the next press or when the page is left. Changes stay in this session until it locks; locking seals them, and the next {} visit writes the vault back over its own file.",
     /// Text in `detail`.
     vault_rename_the_vault: "Rename the vault",
     /// Text in `detail`.
     vault_add_a_note: "Add a note",
     /// Text in `detail`.
+    vault_edit_the_note: "Edit the note",
+    /// Text in `detail`.
+    vault_make_a_key: "Make a key",
+    /// Text in `detail`.
     vault_make_secure_boot: "Make Secure Boot keys",
     /// Text in `detail`.
     vault_add_an_entry: "Add an entry",
+    /// Text in `detail`.
+    vault_edit_the_entry: "Edit the entry",
+    /// Line in `detail`.
+    vault_expires: "Expires",
+    /// Text in `detail`.
+    vault_make_the_key: "Make the key",
+    /// Text in `detail`.
+    vault_make_the_keys: "Make the keys",
+    /// Text in `detail`.
+    vault_load_with_a_bip: "Load with a BIP-39 passphrase",
     /// Line in `detail`.
     vault_passphrase: "Passphrase",
+    /// Button on the open vault's page and head of its dialog.
+    vault_change_passphrase: "Change passphrase",
+    /// Field in Change passphrase.
+    vault_new_passphrase: "New passphrase",
     /// Field in Change passphrase.
     vault_passphrase_again: "Passphrase again",
+    /// Row of the open vault's Memory dialog: the step the next seal writes.
+    vault_next_seal: "Next seal",
+    /// Toast after Memory.
+    vault_memory_next_seal: "Takes effect at the next seal. Copies sealed before keep their step.",
     /// Line in `detail`.
     vault_sealing: "Sealing",
     /// Text in `detail`, and the state line of an open vault's card on Vaults.
     vault_open_button: "Open",
     /// Text in `detail`.
     vault_seal_and_export: "Seal and export",
+    /// Text in `detail`.
+    vault_load: "Load",
     /// Button in `detail`.
     vault_cancel: "Cancel",
+    /// Text in `detail`. `{}`: `app.medium.from_the()`.
+    vault_no_file: "No file {}",
+    /// Chip in `detail`.
+    vault_signed: "Signed",
+    /// Button in `detail`.
+    vault_back_to_the_key: "Back to the key",
     /// Label in `detail`.
     vault_words: "Words",
+    /// Label in `detail`.
+    vault_bip_39_passphrase: "BIP-39 passphrase",
+    /// Text in `detail`.
+    vault_stored: "Stored",
+    /// Text in `detail`.
+    vault_not_stored: "Not stored",
     /// Label in `detail`, and the action that turns it on (F62).
     vault_load_at_unlock: "Load at unlock",
+    /// Text in `detail`: a key that loads with a wallet of its vault.
+    /// `{}`: the wallet's name.
+    vault_loads_with_wallet: "Loads with {}",
+    /// Text in `detail`.
+    vault_yes: "Yes",
+    /// Text in `detail`.
+    vault_no: "No",
     /// Label in `detail`.
     vault_in_this_session: "In this session",
     /// Text in `detail`.
@@ -298,18 +452,38 @@ macro_rules! words_vault {
     vault_notes: "Notes",
     /// Text in `detail`.
     vault_export_for_keepass: "Export for KeePass",
+    /// Label in `detail`.
+    vault_text: "Text",
     /// Text in `detail`.
     vault_edit: "Edit",
     /// Label in `detail`.
     vault_descriptor: "Descriptor",
     /// Label in `detail`.
     vault_note: "Note",
+    /// Label in `detail`.
+    vault_fingerprint: "Fingerprint",
+    /// Label in `detail`.
+    vault_signing_subkey: "Signing subkey",
+    /// Label in `detail`.
+    vault_user_id: "User ID",
+    /// Text in `detail`. `{}`: `g.created`.
+    vault_gpg_no_expiry: "From {} · does not expire",
+    /// Text in `detail`. `{}`: `g.created`, `g.expires`.
+    vault_gpg_validity: "{} to {}",
+    /// Label in `detail`.
+    vault_valid: "Valid",
+    /// Label in `detail`.
+    vault_paperkey: "Paperkey",
     /// Line in `detail`.
     vault_renew_label: "Renew for",
     /// Button in `detail`.
     vault_renew: "Renew",
     /// Text in `detail`.
+    vault_export_public: "Export public key",
+    /// Text in `detail`.
     vault_revocation_certificate: "Revocation certificate",
+    /// Text in `detail`.
+    vault_sign_a_file: "Sign a file",
     /// Label in `detail`.
     vault_owner_guid: "Owner GUID",
     /// Line in `detail`.
@@ -325,16 +499,29 @@ macro_rules! words_vault {
     /// Button in `detail`.
     vault_hold_for_enrolment_files: "Hold for enrolment files",
     /// Text in `save_panel`.
+    vault_save_a_key: "Save a key",
+    /// Text in `save_panel`.
     vault_save_a_wallet: "Save a wallet",
+    /// Text in `save_panel`. `{}`: `key.label`.
+    vault_bip_39_passphrase_n: "{} · BIP-39 passphrase",
+    /// Button in `save_panel`.
+    vault_save_passphrase_button: "Save with its passphrase",
+    /// Line in `save_panel`.
+    vault_every_key_saved: "Every key in this session is in the vault",
     /// Button in `save_panel`, and beside each key or wallet in no vault
     /// on `lock_ask_sheet`.
     vault_save: "Save",
+    /// Line in `save_panel`.
+    vault_every_wallet: "Every wallet in this session is in the vault",
     /// Text in `idle_warn_sheet`, in place of Sealed while the system has
     /// given no randomness.
     vault_not_sealed: "Not sealed",
     /// Toast in `vault_lock_one` and the Lock sheet's line. `{}`: the
     /// vault's name, the bytes its changes are over the most a vault holds.
     vault_cannot_seal: "{} cannot be sealed: its changes are {} bytes over the most a vault holds",
+    /// The head, for a file Faraday sealed. `{}`: the size its length
+    /// shows, which the vault holds to within 32 KiB.
+    vault_holds_up_to: "Holds up to {}",
     /// Button in `lock_ask_sheet`, in place of Lock while the system has given
     /// no randomness or a vault cannot be sealed: the changes are lost.
     vault_lock_without_sealing: "Lock without sealing",
@@ -371,6 +558,8 @@ macro_rules! words_vault {
     vault_5_years: "5 years",
     /// Text in `years_row`.
     vault_never: "Never",
+    /// Text in `images_panel`. `{}`: `item.name`.
+    vault_sign_n: "Sign {}",
     /// Button in `images_panel`.
     vault_hold_to_sign: "Hold to sign",
     /// Button in `images_panel`.
@@ -454,6 +643,10 @@ macro_rules! words_vault {
     vaults_gib: "{} GiB",
     /// Text in `size_text`. `{}`: `slot / 1_048_576`.
     vaults_mib: "{} MiB",
+    /// Text in `cost_text`.
+    vaults_pass: "pass",
+    /// Text in `cost_text`.
+    vaults_passes: "passes",
     /// Text in `seconds_text`. `{}`: `s.round() as u64`.
     vaults_about_s: "~{} s",
     /// Text in `weakest`.
@@ -462,6 +655,10 @@ macro_rules! words_vault {
     vaults_file: "file",
     /// Text in `kept_wiped`.
     vaults_files: "files",
+    /// Text in `kept_wiped`. `{}`: `v`.
+    vaults_in_copy_checked: "in {} · copy checked",
+    /// Text in `kept_wiped`.
+    vaults_copy_checked: "copy checked",
     /// Text in `kept_wiped`. `{}`: `fp`.
     vaults_seed_n: "Seed {}",
     /// Text in `kept_wiped`. `{}`: `v`.
@@ -476,12 +673,39 @@ macro_rules! words_vault {
     vaults_unlock: "Unlock {}",
     /// Text in `vault_way`.
     vaults_unlock_way: "Unlock a vault",
+    /// Text in `back_name`.
+    vaults_make_a_new_wallet: "Make a new wallet",
+    /// Text in `back_name`.
+    vaults_restore_an_existing: "Restore an existing wallet",
+    /// Text in `back_name`.
+    vaults_spend: "Spend from a backup",
+    /// Text in `back_name`.
+    vaults_back_up_a_wallet: "Back up a wallet",
+    /// Text in `back_name`.
+    vaults_child_seeds: "Child seeds and passwords",
+    /// Text in `back_name`.
+    vaults_lightning_node: "Lightning node key",
+    /// Text in `back_name`.
+    vaults_import: "Import",
+    /// Text in `back_link_name`.
+    vaults_tools: "Tools",
     /// Text in `vault_act`. `{}`: `keys`, `if keys == 1 { EN.vaults_seed_inline } else …`, `wallets`, `if wallets == 1 { EN.vaults_wallet_inline …`.
     vaults_and_loaded: "{} {} and {} {} loaded",
     /// Text in `vault_act`.
     vaults_wallet_inline: "wallet",
     /// Text in `vault_act`.
     vaults_wallets_inline: "wallets",
+    /// Toast in `vault_import_entries`, text in `vault_scanned_entry`.
+    /// `{}`: the bytes the entries take, the bytes left under the ceiling.
+    vaults_those_entries: "Those entries take {} bytes; this vault has {} left",
+    /// Text in `vault_scanned_entry`. `{}`: `n`, `if n == 1 { EN.vaults_entry_inline } else …`.
+    vaults_added: "{} {} added",
+    /// Text in `vault_scanned_entry`.
+    vaults_entry_inline: "entry",
+    /// Text in `vault_scanned_entry`.
+    vaults_entries_inline: "entries",
+    /// Error in `vault_scanned_entry`.
+    vaults_not_a_totp_setup: "Not a TOTP setup code",
     /// Error in `vault_prompt_go`.
     vaults_a_passphrase: "A passphrase of 8 characters or more",
     /// Text in `vault_unlock_check`. `{}`: `self.medium.noun()`.
@@ -496,6 +720,8 @@ macro_rules! words_vault {
     /// Text in `vault_unlock_check`, free memory not reported. `{}`:
     /// Light's memory, then the vault's.
     vaults_memory_unknown_unlock: "This computer does not say how much memory it has free. It unlocks vaults of {}; this one takes {}.",
+    /// Toast in `vault_unlock`. `{}`: `self.vaults.open[v].name`.
+    vaults_unlocked: "{} unlocked",
     /// Toast in `unlock_landed`. `{}`: `what`, `from`.
     vaults_loaded_note: "{} loaded from {}",
     /// Text in `vault_rows`.
@@ -538,6 +764,16 @@ macro_rules! words_vault {
     vaults_totp_secret: "TOTP secret",
     /// Text in `vault_form`.
     vaults_text: "Text",
+    /// Text in `vault_form`.
+    vaults_name: "Name",
+    /// Text in `vault_form`.
+    vaults_email: "Email",
+    /// Text in `vault_form`.
+    vaults_owner_name: "Owner name",
+    /// Text. `{}`: `vault::vault_stem(&c.name.text)`, `if ok { FEN.vault_match } else { FEN.…`.
+    vault_kdbx: "{}.kdbx · passphrase {}",
+    /// Text beside the name field. `{}`: `vault::vault_stem(&c.name.text)`.
+    vault_file_kdbx: "File {}.kdbx",
     // ----- A vault refused (faraday-core/src/vault/errors.rs) -----
     /// Under Unlock: the file is not KeePass.
     vault_error_not_kdbx: "Not a KeePass file",
@@ -621,14 +857,45 @@ macro_rules! words_vault {
     vault_read_only_newer: "Made by a newer version of Faraday: open to read only",
     /// The head: its database settings are ambiguous.
     vault_read_only_settings: "Its database settings cannot be read unambiguously: open to read only",
+    /// The head: the vault was saved by another program.
+    vault_saved_by_other: "Saved by another program · {}",
+    /// The head. `{}`: the cipher, key derivation and compression.
+    vault_other_settings: "Saved in {}",
+    /// A cipher, key derivation or compression in the other-settings line.
+    vault_setting_aes256: "AES-256",
+    /// As above.
+    vault_setting_chacha20: "ChaCha20",
+    /// As above.
+    vault_setting_argon2d: "Argon2d",
+    /// As above.
+    vault_setting_argon2id: "Argon2id",
+    /// As above.
+    vault_setting_gzip: "gzip",
+    /// As above.
+    vault_setting_uncompressed: "uncompressed",
+    /// The version in the other-settings line, for a file of minor version
+    /// 4.1. `{}`: the minor version.
+    vault_setting_version: "KDBX 4.{}",
+    /// A file's size in KiB, in the unpadded-size line. `{}`: the number.
+    vault_kib: "{} KiB",
+    /// The head and Unlock: a file Faraday never sealed.
+    vault_not_sealed_yet: "Not sealed by Faraday yet",
     /// Unlock refused. `{}`: the vault, the file it is open from.
     vault_already_open: "{} is open already, from {}",
     /// Section title. `{}`: how many items.
     vault_not_read: "Not read here · {}",
+    /// Row title of an item without one.
+    vault_no_title: "No title",
+    /// Toast at unlock: one item.
+    vault_not_read_toast_one: "1 item in {} could not be read",
+    /// Toast at unlock. `{}`: how many, the vault.
+    vault_not_read_toast: "{} items in {} could not be read",
     /// Label of a passphrase choice on the Load sheet. `{}`: the fingerprint of the key it makes.
     vault_related_passphrase: "Passphrase for key {}",
     /// A passphrase choice on the Load sheet when several vaults are open. `{}`: the label, the vault.
     vault_related_in: "{} · {}",
+    /// Line of a codex32 share record that another share of its threshold, identifier, index and key is held with. `{}`: the share's index.
+    vault_related_share: "Also saved: another share {} of this set",
     /// Title of the dialog before a second share of a set is saved.
     vault_save_also_head: "Save another?",
     /// Line of that dialog. `{}`: the vault.
@@ -717,6 +984,8 @@ macro_rules! words_vault {
     vault_open_the_key: "Open the key",
     /// Button on a loaded seed's page: the backup of the wallet it belongs to.
     vault_back_it_up: "Back it up",
+    /// Button on a wallet's page: its backup checklist.
+    vault_backup_checklist: "Backup checklist",
     /// Item of the open vault's ⋮ and head of its dialog.
     vault_key_file: "Key file",
     /// Row of that dialog where the vault has a key file or one waits.
@@ -731,6 +1000,8 @@ macro_rules! words_vault {
     vault_key_file_next_seal: "Takes effect at the next seal. Copies sealed before keep the key file they had.",
     /// The open vault's key file could not be put in Files, For the stick, so none was made.
     vault_key_file_not_kept_open: "The key file could not be put in Files, For the stick. The vault keeps the key file it had.",
+    /// Line under the open vault's name: the next seal needs a key file.
+    vault_needs_key_file: "Needs a key file",
     /// Title of the dialog before a move.
     vault_move_head: "Move this item?",
     /// Line of that dialog. `{}`: the vault it goes to, the vault it is in,
@@ -753,6 +1024,60 @@ macro_rules! words_vault {
     vault_move_ring: "Lock {} first",
     /// Toast after a move. `{}`: the vault it went to.
     vault_moved_to: "Moved to {}",
+    /// Toast when a vault is locked alone while an item moved out of it
+    /// is not yet sealed in its target. `{}`: the target.
+    vault_moved_lock_first: "Lock {} first, which holds an item moved from this vault",
+    /// Fault of an item.
+    vault_fault_unknown_kind: "Kind not known to this build",
+    /// Fault of an item.
+    vault_fault_unknown_field: "Field not known to this build",
+    /// Fault of an item.
+    vault_fault_missing: "A required field is missing",
+    /// Fault of an item.
+    vault_fault_value: "A value in a form this build does not read",
+    /// Fault of an item.
+    vault_fault_twice: "Written twice",
+    /// Fault of an item.
+    vault_fault_format: "A format this build does not read",
+    /// Fault of an item.
+    vault_fault_same_uuid: "Shares its UUID with another item",
+    /// Fault of an item.
+    vault_fault_same_field: "Two fields of one name",
+    /// Fault of an item.
+    vault_fault_ambiguous: "Cannot be told apart from another item",
+    /// A wallet item that no wallet rule reads.
+    vault_fault_wallet: "Not a wallet this build reads",
+    /// The wallet fault, then the refusal's reason.
+    vault_fault_wallet_why: "{}: {}",
+    // ----- vault seal count (faraday-core/src/vault/seals.rs) -----
+    /// Text in `times`: a count of one.
+    vault_once: "once",
+    /// Text in `times`. `{}`: the count.
+    vault_times: "{} times",
+    /// Text in `seals_line`. `{}`: `times(count)`.
+    vault_seals: "Sealed {}",
+    /// Text in `seals_line`. `{}`: the date and time.
+    vault_sealed_last: "last {}",
+    /// Text in `seals_line`.
+    vault_sealed_no_time: "last time not recorded",
+    /// Text in `seals_line`. `{}`: day, month name, year, time of day.
+    vault_sealed_date: "{} {} {}, {}",
+    /// Text in `seals_line`: the twelve months' short names, split at spaces.
+    vault_months: "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec",
+    /// Text in `seals_line`. `{}`: the count, the time sealed.
+    vault_seals_joined: "{} · {}",
+    /// Text in `SealWarn::line`. `{}`: `times(mine)`, `times(seen)`.
+    vault_seals_older: "An older copy: sealed {}. A copy sealed {} was open since power-on.",
+    /// Text in `SealWarn::line`. `{}`: `times(mine)`, the plan's vault, `times(seen)`.
+    vault_seals_older_plan: "An older copy: sealed {}. {}'s backup plan records a copy sealed {}.",
+    /// Text in `SealWarn::line`. `{}`: `times(count)`.
+    vault_seals_same_count: "Another copy was sealed {} too, with other changes.",
+    /// Head of `older_copy`, the dialog an unlock of an older copy stops at.
+    vault_older_head: "Open this copy?",
+    /// Action in `older_copy`: the copy closes, nothing of it read.
+    vault_older_back: "Keep locked",
+    /// Action in `older_copy`: the unlock goes on.
+    vault_older_open: "Open",
         }
     };
 }

@@ -47,6 +47,12 @@ macro_rules! words_explore {
     seed_check_card_result: "Result",
     /// A way in on the Seed card of My seed makes my wallet.
     seed_check_scan: "Scan a SeedQR",
+    /// The keys loaded, on the Seed card of My seed makes my wallet.
+    seed_check_loaded: "A key loaded here",
+    /// The question over the loaded keys, at the left of the Seed card of My seed makes my wallet.
+    seed_check_which_key: "Which key?",
+    /// A loaded key's mark on the Seed card of My seed makes my wallet.
+    seed_check_with_passphrase_mark: "passphrase",
     /// The Seed card's summary of My seed makes my wallet. `{}`: how many words.
     seed_check_words_n: "{} words",
     /// The Seed card's action of My seed makes my wallet.
@@ -57,6 +63,10 @@ macro_rules! words_explore {
     seed_check_no_passphrase: "No passphrase",
     /// A choice on the Passphrase card of My seed makes my wallet.
     seed_check_add_passphrase: "Add a passphrase",
+    /// A field of the Passphrase card of My seed makes my wallet.
+    seed_check_passphrase: "Passphrase",
+    /// A field of the Passphrase card of My seed makes my wallet.
+    seed_check_passphrase_again: "Passphrase again",
     /// An action of the Passphrase card of My seed makes my wallet.
     seed_check_use_passphrase: "Use this passphrase",
     /// The Passphrase card's summary of My seed makes my wallet. `{}`: the fingerprint.
@@ -83,6 +93,8 @@ macro_rules! words_explore {
     seed_check_receive: "First receive address",
     /// A row of the Result in My seed makes my wallet.
     seed_check_change_address: "First change address",
+    /// The plain spelling of the Xpub row in My seed makes my wallet.
+    seed_check_plain: "xpub",
     /// An action of the Result in My seed makes my wallet.
     seed_check_another_account: "Another account",
     /// An action of the Result in My seed makes my wallet.
@@ -91,12 +103,30 @@ macro_rules! words_explore {
     seed_check_keep: "Keep this key",
     /// An action of the Result in My seed makes my wallet.
     seed_check_done: "Done",
+    /// An action of My seed makes my wallet.
+    seed_check_cancel: "Cancel",
     /// The title of the Xpub's code sheet in My seed makes my wallet.
     seed_check_xpub_code: "Account xpub",
     /// The title of the receive address's code sheet in My seed makes my wallet.
     seed_check_receive_code: "Receive address",
     /// The Seed card, words a scanner read that are no BIP-39 seed.
     seed_check_not_seed: "Not a BIP-39 seed",
+    /// The text button on My seed makes my wallet's Result that opens the comparison.
+    seed_check_compare: "Compare with the wallet app's",
+    /// The comparison's field, its label.
+    seed_check_compare_field: "Key, address or wallet file",
+    /// The comparison's Scan button.
+    seed_check_compare_scan: "Scan",
+    /// The comparison's From Files button, with no file in Files to take.
+    seed_check_compare_files: "From Files",
+    /// The comparison's From Files button, one file of Files.
+    seed_check_compare_file: "From Files · {}",
+    /// The comparison's action.
+    seed_check_compare_go: "Compare",
+    /// The comparison's answer, the value is this account's or this seed's.
+    seed_check_matches: "Matches",
+    /// The comparison's answer, the value is not.
+    seed_check_differs: "Does not match",
     /// The comparison's line under "Does not match": the same seed with no passphrase makes it.
     seed_check_without_pass: "It matches without the passphrase",
     /// The comparison's line: an origin names this seed and its key at {path} is not the one given.
@@ -135,6 +165,8 @@ macro_rules! words_explore {
     explore_public_key: "Public key",
     /// Text in `draw`.
     explore_extended_key: "Extended key",
+    /// Line in `header`.
+    explore_wallets: "Wallets",
     /// Title in `header`.
     explore_explore: "Explore",
         }

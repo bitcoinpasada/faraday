@@ -36,6 +36,8 @@ macro_rules! words_vanity {
     vanity_vanity_passphrase: "{} · vanity passphrase",
     /// Text in `vanity_use`.
     vanity_vanity_search: "Vanity search",
+    /// Toast in `vanity_use`. `{}`: `name`.
+    vanity_is_open: "{} is open",
     /// Error in `vanity_key_in`. `{}`: `c`.
     vanity_cannot_stand: "{} cannot appear there in this kind of address",
     // ----- vanity (faraday-core/src/vanity/screen.rs) -----
@@ -49,6 +51,10 @@ macro_rules! words_vanity {
     vanity_characters: "Characters",
     /// Text in `TITLES`.
     vanity_search: "Search",
+    /// Text in `draw`.
+    vanity_wallets: "Wallets",
+    /// Text in `draw`.
+    vanity_vanity_address: "Vanity address",
     /// Text in `summary`.
     /// Text in `summary`. `{}`: `thousands(v.grind.tested)`.
     vanity_tried_count: "{} tried",

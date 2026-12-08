@@ -42,6 +42,10 @@ macro_rules! words_plan {
     plan_form_text_file: "Text file",
     /// A public file's form, in `form_name`.
     plan_form_qr_picture: "QR picture",
+    /// A node's thing on the chart. `{}`: the key's number.
+    glance_key_seedqr_file: "Key {} SeedQR file",
+    /// A node's thing on the chart. `{}`: the key's number.
+    glance_passphrase_file: "Passphrase {} file",
     /// Text in `text`.
     plan_yes_with_the_vault: "Yes, with the vault's passphrase",
     /// Text in `text`.

@@ -39,6 +39,8 @@ macro_rules! words_seeds {
     /// The seed sheet's line for a key a loaded wallet has. `{}`: its place in the wallet, the wallet.
     seed_read_key_of: "Key {} of {}",
     // ----- seeds (faraday-core/src/seeds/mod.rs) -----
+    /// Error in `seeds_take_file`.
+    seeds_no_account_key: "No account key in that file",
     /// Error in `seeds_descriptor`, and Restore's refusal line for a custom path that is none.
     seeds_type_a_derivation: "Type a derivation path, like m/48'/0'/0'/2'",
     /// Error in `seeds_descriptor`.
@@ -53,11 +55,15 @@ macro_rules! words_seeds {
     seeds_not_account_key: "Key {} is not an account key",
     /// Error in `seeds_descriptor`. `{}`: `keys.len()`, `s.n`.
     seeds_of_keys_in_hand: "{} of {} keys in hand",
+    /// Toast in `seeds_from_vault`. `{}`: `want`, `self.vaults.open[v].name`.
+    seeds_loaded_from_vault: "{} loaded from {}",
     /// Text in `seeds_make`.
     seeds_typed_seed: "Typed seed",
     /// Text in `seeds_make`.
     seeds_typed_seeds: "Typed seeds",
     // ----- seeds (faraday-core/src/seeds/screen.rs) -----
+    /// Text in `more_ways`. `{}`: `fp`, `name`.
+    seeds_load_from_vault: "Load {} from {}",
     /// Text in `quorum`. `{}`: `s.m.max(1)`, `n`.
     seeds_quorum: "{} of {}",
     /// Text in `quorum`.
@@ -72,11 +78,41 @@ macro_rules! words_seeds {
     seeds_signatures: "Signatures",
     /// Text in `quorum`.
     seeds_keys: "Keys",
+    /// Button in `cosigner`.
+    seeds_change: "Change",
+    /// Label in `cosigner`.
+    seeds_type_or_paste: "Type or paste an xpub",
+    /// Line in `cosigner`.
+    seeds_not_an_account: "Not an account key",
+    /// Text in `cosigner`. `{}`: `n`.
+    seeds_use: "Use {}",
+    /// Dimmed reason on a loaded key already in the set.
+    seeds_in_set: "Already in this set",
     /// Dimmed reason on an unticked loaded key once the ticks fill the free
     /// slots.
     seeds_no_free_slot: "No free slot to tick",
+    /// Button under the loaded keys.
+    seeds_use_ticked: "Use the ticked keys",
+    /// Text in `cosigner`.
+    seeds_scan: "Scan",
+    /// Line in `shape`.
+    seeds_cosigners_account: "Cosigners' account keys (xpub)",
+    /// Line in `shape`.
+    seeds_kind: "Kind",
+    /// Line in `shape`.
+    seeds_derivation_path: "Derivation path",
+    /// Line in `shape`.
+    seeds_standard: "Standard",
+    /// Text in `shape`.
+    seeds_account: "Account",
     /// Line in `shape`, and Restore's Custom path row on Keys.
     seeds_custom_path: "Custom path",
+    /// Line in `shape`.
+    seeds_first_receive: "First receive address · 0/0",
+    /// Text in `shape`.
+    seeds_back_to_the_seeds: "Back to the seeds",
+    /// Text in `shape`.
+    seeds_make_the_wallet: "Make the wallet",
     /// A key the session did not take, said when the key store gives no words of its own.
     seeds_not_taken: "This key was not taken",
         }

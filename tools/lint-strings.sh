@@ -210,39 +210,28 @@ for file in "$FARADAY_STRINGS"/*.rs; do
     fi
 done
 
-# Every string is used: a key no Rust file outside en/ names after a dot
-# (`EN.key`, `st.key`, `s.key`, also across a line break) is dead wording,
-# and goes (STRUCTURE-PASS §7, A11). A strings file whose first lines hold
-# `//! Unported: <crate>[, <crate>]` is words for features not yet ported: its
-# keys are not checked while each named crate is still a shell (its lib.rs or
-# main.rs says its bodies are not written), and the marker is refused once one
-# is not, so that it goes with the port.
-keys_of() { grep -hoE '^    [a-z0-9_]+: "' "$@" | sed -E 's/^    ([a-z0-9_]+): "/\1/' | sort -u; }
-checked=""
-for file in "$FARADAY_STRINGS"/*.rs; do
-    crates=$(sed -n 's,^//! Unported: \(.*\)$,\1,p' "$file" | head -1 | tr -d ',')
-    if [ -z "$crates" ]; then
-        checked="$checked $file"
-        continue
-    fi
-    for crate in $crates; do
-        main=$(find app roots \( -path "*/$crate/src/lib.rs" -o -path "*/$crate/src/main.rs" \) | head -1)
-        if [ -z "$main" ] || ! grep -q 'once the bodies are written' "$main"; then
-            echo "lint-strings: $file is marked unported for $crate, which is ported or does not exist; remove the marker and the strings no code uses"
-            status=1
-        fi
-    done
-done
-# shellcheck disable=SC2086
-keys=$(keys_of $checked)
+# Unused strings are a ratchet (docs/spec/07-tests.md section 5.2's rule): a key
+# no Rust file outside en/ names after a dot (`EN.key`, `st.key`, `s.key`, also
+# across a line break) is wording nothing reads yet, and a key may wait for a
+# feature still being built. `tools/strings-unused.counts` holds, one line per
+# strings file, how many such keys it has; a count only falls. A file whose
+# count rises, or one with no line that has an unused key, fails; so does a
+# count that fell and was not lowered, so that it cannot rise back.
 used=$(find core app kit runtime adapters roots tools -name '*.rs' -not -path '*/target/*' -not -path "$FARADAY_STRINGS/*" -print0 \
     | xargs -0 perl -0ne 'print "$1\n" while /\.\s*([a-z0-9_]+)\b/g' | sort -u)
-unused=$(comm -23 <(printf '%s\n' "$keys") <(printf '%s\n' "$used"))
-if [ -n "$unused" ]; then
-    echo "lint-strings: strings no code uses; remove them from $FARADAY_STRINGS"
-    echo "$unused" | sed 's/^/  /'
-    status=1
-fi
+for file in "$FARADAY_STRINGS"/*.rs; do
+    name=$(basename "$file" .rs)
+    count=$(comm -23 <(grep -hoE '^    [a-z0-9_]+: "' "$file" | sed -E 's/^    ([a-z0-9_]+): "/\1/' | sort -u) <(printf '%s\n' "$used") | wc -l)
+    held=$(awk -v n="$name" '$1 == n { print $2 }' tools/strings-unused.counts)
+    held=${held:-0}
+    if [ "$count" -gt "$held" ]; then
+        echo "lint-strings: $name has $count strings no code uses, over its $held in tools/strings-unused.counts; use them or remove them"
+        status=1
+    elif [ "$count" -lt "$held" ]; then
+        echo "lint-strings: $name has $count strings no code uses, under its $held; lower its line in tools/strings-unused.counts"
+        status=1
+    fi
+done
 
 if [ "$status" -eq 0 ]; then
     echo "lint-strings: ok"

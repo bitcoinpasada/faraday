@@ -1,5 +1,4 @@
 //! Faraday's English words for the transfer area.
-//! Unported: faraday-transfer
 
 macro_rules! words_transfer {
     ([$next:ident $($rest:ident)*] $($acc:tt)*) => {

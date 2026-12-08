@@ -298,6 +298,8 @@ macro_rules! words_sweep {
     signer_load_the_seed: "Load the seed",
     /// That sheet's title. `{}`: the key's fingerprint.
     signer_seed_of: "Seed of {}",
+    /// That sheet's way in through a vault.
+    signer_open_a_vault: "Open a vault",
     /// The words or the passphrase give another key than the one asked for. `{}`: the fingerprint they give, then the one asked for.
     signer_wrong_seed: "Fingerprint {}: not {}",
     /// The Result's label over the findings.
@@ -316,6 +318,8 @@ macro_rules! words_sweep {
     kef_making: "Making the code",
     /// The title of the Krux code's picture and of its sheet.
     kef_code_title: "Krux encrypted code",
+    /// The sheet's line under the title.
+    kef_code_subtitle: "One code, base43 text",
     /// A line under the code's picture: the version and the count. `{}`: the version; the count.
     kef_code_label_version: "Version {} · {} rounds",
     /// A line under the code's picture: the id, where it is text the person chose. `{}`: the id.
@@ -324,6 +328,8 @@ macro_rules! words_sweep {
     kef_code_png_name: "krux-v{}-{}.png",
     /// The file name of the code's bytes. `{}`: the version; the id in hex.
     kef_code_file_name: "krux-v{}-{}.kef",
+    /// Said when the contents do not fit one code, and only the file is made.
+    kef_code_too_big: "Too large for one code. The file is saved.",
     /// A refusal: two blocks of the contents are equal and the mode shows it. `{}`: a version that works.
     kef_refuse_duplicate: "Two blocks are equal and this version would show it. Version {} works.",
     /// A refusal: the end of the contents cannot be told from padding. `{}`: a version that works.
@@ -340,10 +346,30 @@ macro_rules! words_sweep {
     kef_refuse_version: "That version is not one the format has.",
     /// Said under Krux code… when the seed cannot be put in a Krux code: only 12 and 24 words of the English list can.
     kef_not_offered: "12 or 24 English words",
+    /// The line under the ECB versions in Options.
+    kef_ecb_line: "ECB writes equal blocks alike, so a code with two equal blocks is refused.",
+    /// The line on the passphrase step and Options about a typed id.
+    kef_public_id_line: "A typed id or the fingerprint is printed on the code and is not secret.",
+    /// The primary action of the Krux code form: roll dice for the passphrase.
+    kef_form_dice: "Generate with dice",
+    /// The button that opens the code's options.
+    kef_form_options: "Options",
+    /// The options button's line. `{}`: version, rounds, the id.
+    kef_form_summary: "Version {} · {} rounds · {}",
+    /// The options line with the code's side. `{}`: the line, the side, the side.
+    kef_form_summary_side: "{} · {} × {}",
     /// Makes the code.
     kef_form_make: "Make the code",
     /// The code cannot start until the session has fresh randomness.
     kef_form_need_random: "Add randomness, then make the code.",
+    /// In the options line: an 8-byte random id.
+    kef_id_random8_fact: "random id",
+    /// In the options line: a 16-byte random id.
+    kef_id_random16_fact: "16-byte random id",
+    /// In the options line: a typed id.
+    kef_id_label_fact: "label id",
+    /// In the options line: the fingerprint as id.
+    kef_id_fingerprint_fact: "fingerprint id",
     /// Options: the versions.
     kef_opt_version: "Version",
     /// Options: the GCM versions' name.
@@ -370,6 +396,8 @@ macro_rules! words_sweep {
     kef_opt_size: "Size",
     /// Options, on Paper: whether the code can be copied by hand.
     kef_opt_by_hand: "By hand",
+    /// Options, on Paper: a code that fits a blank template.
+    kef_opt_by_hand_yes: "Sheet",
     /// Options, on Paper: a code too large for a blank template.
     kef_opt_by_hand_no: "No",
     /// Options, on Paper: a side in modules. `{}`: the side, twice.
@@ -378,8 +406,26 @@ macro_rules! words_sweep {
     kef_by_hand_sheet: "Sheet: Faraday Starter, Blank templates, Krux code, {} × {}",
     /// The Code card, on Paper: the line for the largest side that fits a blank template.
     kef_largest: "Largest",
+    /// The Code card, on Paper: whether the drawn copy was scanned.
+    kef_drawn_copy: "Drawn copy",
+    /// The Code card, on Paper: the drawn copy was not scanned.
+    kef_not_scanned: "Not scanned",
+    /// The Code card, on Paper: the camera on the drawn copy.
+    kef_scan_my_copy: "Scan my copy",
+    /// The scanner for the drawn Krux code: what it read is not the code.
+    kef_not_this_code: "Not this code",
+    /// The Code card, on Paper: takes the code off Paper.
+    kef_not_on_paper: "Not on Paper",
+    /// Templates item: the Krux code sheets, after the others'. `{}`: how many, the side twice.
+    kef_templates_clause: "{} from Blank templates, Krux code, {} × {}",
+    /// Templates item: the Krux code sheets alone. `{}`: how many, the side twice.
+    kef_templates_starter: "Print {} from Faraday Starter: Blank templates, Krux code, {} × {}",
+    /// Templates item's line with only Krux code sheets. `{}`: the side twice.
+    kef_templates_sub: "Krux code, {} × {}",
     /// The Code card: opens the check of the code against what it holds.
     kef_check_my_code: "Check my code",
+    /// The Code card: goes back to the first step.
+    kef_make_another: "Make another",
     /// The tool's Code card: shows the grid to copy the code from.
     kef_copy_by_hand: "Copy by hand",
     /// The tool's Code card: shows the code's picture again.
@@ -404,6 +450,8 @@ macro_rules! words_sweep {
     plan_slip39_kept: "Seed {}: old SLIP-39 group {} share {}",
     /// A form on a chip: a seed's Krux encrypted code, on a stick or on paper.
     board_kef_code: "Krux code",
+    /// The chart's name for a seed's Krux code. `{}`: the key's number.
+    glance_kef_code: "Key {} Krux code",
     /// A row in a seed chip's menu: the boxes a Krux code can go to.
     board_menu_kef: "Krux code…",
     /// The title of the menu of boxes a seed's Krux code can go to.
@@ -412,6 +460,10 @@ macro_rules! words_sweep {
     catalog_krux_code: "Krux code",
     /// Tools: the line under the Krux code tile.
     catalog_krux_code_line: "A passphrase, note or wallet as an encrypted code",
+    /// The Krux code tool's heading.
+    kef_tool_title: "Krux code",
+    /// The Krux code tool: the Back button's name when opened from Tools.
+    kef_tool_tools: "Tools",
     /// The Krux code tool's first card: what the code holds.
     kef_tool_contents: "Contents",
     /// The Krux code tool's card above the steps: reading a code.
@@ -424,6 +476,8 @@ macro_rules! words_sweep {
     kef_tool_type: "Type it",
     /// The Contents step's question, the pick pane's heading.
     kef_tool_which: "What is the code made of?",
+    /// Contents: the choice of a loaded wallet's descriptor.
+    kef_tool_wallet: "A loaded wallet",
     /// Contents: the choice of a loaded key's words.
     kef_tool_key: "This key's words",
     /// Contents and Add a key's Krux code form: the button that reads a Krux code with the camera.
@@ -448,16 +502,60 @@ macro_rules! words_sweep {
     kef_tool_words_only: "The code holds the words only, not the passphrase.",
     /// Contents: the typed text's field label.
     kef_tool_text: "Text",
+    /// Contents: goes on to the passphrase.
+    kef_tool_continue: "Continue",
+    /// Contents: no wallet is loaded.
+    kef_tool_no_wallet: "No wallet is loaded.",
     /// Contents, closed: typed text. `{}`: its length in bytes.
     kef_tool_typed_sum: "Typed text, {} bytes",
+    /// Contents, closed: a wallet's descriptor. `{}`: the wallet's name.
+    kef_tool_wallet_sum: "Descriptor of {}",
+    /// The Code card, closed: the code is made.
+    kef_tool_code_sum: "Made",
+    /// The Code card, closed: the code is made and checked.
+    kef_tool_code_checked_sum: "Checked",
+    /// The tool's Code card: back to the first step.
+    kef_tool_make_another_code: "Make another code",
+    /// The take-away: puts the code's files in the Outbox again.
+    kef_tool_make_the_file: "Make the file",
+    /// The take-away: what the picture's row is.
+    kef_tool_take_picture: "Picture of the code",
+    /// The take-away: what the file's row is.
+    kef_tool_take_file: "Krux code file",
     /// Tools: the Check a timestamp tile.
     catalog_check_timestamp: "Check a timestamp",
     /// Tools: the line under the Check a timestamp tile.
     catalog_check_timestamp_line: "A proof against a block header",
+    /// Check a timestamp: the sample proof's name.
+    sample_ots_proof_file: "sample-timestamp.ots",
+    /// Check a timestamp: the sample header's name.
+    sample_ots_header_file: "sample-block-header",
     /// Check a multisig setup: the screen's title and the Files menu's entry.
     mscheck_title: "Check a multisig setup",
     /// The Tools tile's line of Check a multisig setup.
     mscheck_line: "A setup's quorum and which key is yours",
+    /// Check a multisig setup: a file row's menu entry.
+    files_check_setup: "Check this setup",
+    /// Check a multisig setup: the first card.
+    mscheck_setup: "Setup",
+    /// Check a multisig setup: the second card.
+    mscheck_result: "Result",
+    /// Check a multisig setup: the scanner's row.
+    mscheck_scan: "Scan",
+    /// The scanner's title in Check a multisig setup.
+    mscheck_scan_title: "Scan the wallet's setup",
+    /// Check a multisig setup: the heading over the files of Files to choose from.
+    mscheck_choose_setup: "Choose a setup",
+    /// Check a multisig setup: the line when no setup waits.
+    mscheck_nothing_waits: "No multisig setup to check",
+    /// Check a multisig setup: the heading over the wallets loaded here.
+    mscheck_loaded: "A wallet loaded here",
+    /// Check a multisig setup: the name of a setup read from a code.
+    mscheck_scanned: "Scanned",
+    /// The source of a setup taken from Paste.
+    mscheck_pasted: "Pasted",
+    /// Faraday Demo's Paste on the Setup card.
+    mscheck_paste: "Paste",
     /// Check a multisig setup: the line for a wallet of one key.
     mscheck_refused_one_key: "One key: not a multisig setup",
     /// Check a multisig setup: the line for a descriptor that holds a private key.
@@ -466,6 +564,8 @@ macro_rules! words_sweep {
     mscheck_checksum_fails: "The descriptor checksum is wrong: it is given as {}, and the descriptor gives {}",
     /// Check a multisig setup: the checksum's label.
     mscheck_checksum: "Descriptor checksum",
+    /// Check a multisig setup: a checksum given and held. `{}`: the checksum.
+    mscheck_checksum_holds: "{} · holds",
     /// Check a multisig setup: a setup with no checksum. `{}`: the checksum worked out.
     mscheck_checksum_worked_out: "{} · worked out here, none given",
     /// Check a multisig setup: a cosigner's label. `{}`: its number.
@@ -492,12 +592,82 @@ macro_rules! words_sweep {
     keycheck_node_one: "1 key not checked",
     /// A wallet's node on the chart: several keys are not checked. `{}`: how many.
     keycheck_node_many: "{} keys not checked",
+    /// Over a wallet's receive addresses: one key of it is not checked.
+    keycheck_receive_one: "1 key of this wallet is not checked",
+    /// Over a wallet's receive addresses: several keys of it are not checked. `{}`: how many.
+    keycheck_receive_many: "{} keys of this wallet are not checked",
+    /// A wallet was added with one key not checked. `{}`: its name.
+    keycheck_added_one: "{} added · 1 key not checked",
+    /// A wallet was added with keys not checked. `{}`: its name, then how many.
+    keycheck_added_many: "{} added · {} keys not checked",
     /// A wallet was registered with one key not checked. `{}`: its name.
     keycheck_registered_one: "{} registered · 1 key not checked",
     /// A wallet was registered with keys not checked. `{}`: its name, then how many.
     keycheck_registered_many: "{} registered · {} keys not checked",
     /// Check a multisig setup: a cosigner under a loaded key's fingerprint that is not that key. `{}`: the fingerprint, then the path.
     mscheck_wrong_key: "The fingerprint is {}'s; the key at {} is not",
+    /// Check a multisig setup: the quorum's label.
+    mscheck_quorum: "Quorum",
+    /// Check a multisig setup: a quorum counted in seeds. `{}`: the fewest seeds, then every seed.
+    mscheck_quorum_seeds: "{} of {} seeds",
+    /// Check a multisig setup: the label over the ways a script is spent.
+    mscheck_ways: "Ways to spend",
+    /// Check a multisig setup: a script with more ways to spend than are listed.
+    mscheck_ways_too_many: "More ways to spend than are listed here",
+    /// Check a multisig setup: two keys of a way to spend. `{}`: the keys so far, then the next key.
+    mscheck_keys_and: "{} and {}",
+    /// Check a multisig setup: one way to spend, no wait.
+    mscheck_way_any_time: "{} · any time",
+    /// Check a multisig setup: one way to spend with a wait. `{}`: the keys, then the wait.
+    mscheck_way_wait: "{} · {}",
+    /// Check a multisig setup: a wait in blocks. `{}`: the blocks.
+    mscheck_wait_blocks: "{} blocks after each coin arrives",
+    /// Check a multisig setup: a wait in time units. `{}`: the seconds.
+    mscheck_wait_seconds: "{} seconds after each coin arrives",
+    /// Check a multisig setup: a wait for a block height. `{}`: the height.
+    mscheck_wait_height: "block {}",
+    /// Check a multisig setup: a wait for a time. `{}`: the Unix time.
+    mscheck_wait_time: "Unix time {}",
+    /// Check a multisig setup: a way that needs a hash's preimage.
+    mscheck_wait_preimage: "a hash's preimage",
+    /// Check a multisig setup: the first receive address's label.
+    mscheck_first_receive: "First receive address",
+    /// Check a multisig setup: the Result's button that adds the wallet.
+    mscheck_add: "Add this wallet",
+    /// Check a multisig setup: the Result's line once the wallet is loaded.
+    mscheck_loaded_as: "Loaded here as {}",
+    /// Check a multisig setup: the Result's text button.
+    mscheck_another: "Another setup",
+    /// Check a multisig setup: the Result's text button, which opens the
+    /// seed's steps under the rows.
+    mscheck_check_seed: "Check a seed against it",
+    /// Check a multisig setup: the answer for a seed that is a cosigner's
+    /// key, `{}` its number.
+    mscheck_seed_is_key: "This seed is key {} of this wallet",
+    /// Check a multisig setup: the answer for a seed that is several
+    /// cosigners' key, `{}` their numbers.
+    mscheck_seed_is_keys: "This seed is keys {} of this wallet",
+    /// Check a multisig setup: the mark on the cosigner's row that the
+    /// seed given is.
+    mscheck_this_seed: "This seed",
+    /// Check a multisig setup: leaves the screen.
+    mscheck_done: "Done",
+    /// Check a multisig setup: the Result before a setup is read.
+    mscheck_result_waits: "Not checked yet",
+    /// The scanner's tile that hands over a sample wallet setup.
+    scan_sample_setup: "Load sample setup",
+    /// The scanner's tile that hands over a sample block header.
+    scan_sample_header: "Load sample block header",
+    /// The scanner's tile that hands over a sample file hash.
+    scan_sample_hash: "Load sample file hash",
+    /// Check a timestamp's heading.
+    ots_title: "Check a timestamp",
+    /// Check a timestamp: the Back button's name when opened from Tools.
+    ots_tools: "Tools",
+    /// Check a timestamp: the scanner's title.
+    ots_scan_title: "Scan a block header",
+    /// Check a timestamp: the file hash scanner's title.
+    ots_scan_hash_title: "Scan the file's SHA-256",
     /// Check a timestamp's first card.
     ots_card_proof: "Proof",
     /// Check a timestamp's second card.
@@ -506,6 +676,10 @@ macro_rules! words_sweep {
     ots_card_header: "Block header",
     /// Check a timestamp's fourth card.
     ots_card_result: "Result",
+    /// Line in the empty part of Check a timestamp: no proof in Files.
+    ots_no_proof_waits: "No proof waits in Files",
+    /// Title over the proofs of Files to choose from in Check a timestamp.
+    ots_choose_proof: "Choose a proof",
     /// Check a timestamp: a card with no file of Files that fits.
     ots_none_in_files: "No file in Files",
     /// Check a timestamp: the typed hash field's label.
@@ -626,12 +800,22 @@ macro_rules! words_sweep {
     catalog_read_core_wallet: "Read a Bitcoin Core wallet",
     /// Tools: the line under the Read a Bitcoin Core wallet tile.
     catalog_read_core_wallet_line: "A wallet.dat, read and checked",
+    /// Read a Bitcoin Core wallet: the sample plain wallet's name.
+    sample_core_wallet_plain_file: "sample-plain-wallet.dat",
+    /// Read a Bitcoin Core wallet: the sample encrypted wallet's name.
+    sample_core_wallet_encrypted_file: "sample-encrypted-wallet.dat",
+    /// Read a Bitcoin Core wallet: the heading.
+    core_wallet_title: "Read a Bitcoin Core wallet",
+    /// Read a Bitcoin Core wallet: the Back button's name when opened from Tools.
+    core_wallet_tools: "Tools",
     /// Read a Bitcoin Core wallet: the first card.
     core_wallet_card_file: "File",
     /// Read a Bitcoin Core wallet: the second card.
     core_wallet_card_result: "Result",
     /// Read a Bitcoin Core wallet: no file to choose.
     core_wallet_none_in_files: "No wallet file in Files",
+    /// Line in `landing` (core_wallet/screen.rs): the empty part's line.
+    core_wallet_no_file_waits: "No Bitcoin Core wallet file waits in Files",
     /// Line in `landing` (core_wallet/screen.rs): the files to choose from.
     core_wallet_choose_file: "Choose a wallet file",
     /// Read a Bitcoin Core wallet: the passphrase field's label.
