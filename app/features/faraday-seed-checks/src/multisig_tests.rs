@@ -95,18 +95,43 @@ fn a_setup_with_a_private_key_or_one_key_is_refused() {
     let c = test_compute();
     let (_, fp, key) = held(ABOUT, "");
     let one = format!("wpkh([{fp}/{PATH}]{key}/0/*)");
-    assert!(check_text(c, &one).is_err());
+    assert!(check_text(c, &one, Network::Mainnet).is_err());
     let private = format!(
         "wsh(sortedmulti(1,{}))",
         "xprv".to_owned() + &"9".repeat(120)
     );
-    let line = check_text(c, &private).unwrap_err();
+    let line = check_text(c, &private, Network::Mainnet).unwrap_err();
     assert_eq!(line.as_str(), faraday_strings::EN.mscheck_private);
     let (_, zfp, zkey) = held(ZOO, "");
     let bad = format!("{}#aaaaaaaa", setup(&(fp, key), &(zfp, zkey)));
-    let line = check_text(c, &bad).unwrap_err();
+    let line = check_text(c, &bad, Network::Mainnet).unwrap_err();
     assert!(
         line.as_str()
             .starts_with("The descriptor checksum is wrong")
+    );
+}
+
+/// A WIF key of the published WIF example (the private key 0C28FCA3…, compressed): a secret.
+const WIF: &str = "KwdMAjGmerYanjeui5SHS7JkmpZvVipYvB2LJGU1ZxJwYvP98617";
+
+/// Invariant: A setup text that holds a WIF key among its keys or is a seed's words is refused as a private key, and a setup of another network than the one in use is refused with its line; the same setup on its own network is read.
+/// Regression: A descriptor carrying a WIF key, or words scanned as a setup, is read and drawn back; a testnet setup is shown as a mainnet wallet.
+/// Owner: app
+#[test]
+fn a_setup_with_a_wif_key_words_or_another_network_is_refused() {
+    let c = test_compute();
+    let (_, fp, key) = held(ABOUT, "");
+    let wif = format!("wsh(sortedmulti(1,{WIF},[{fp}/{PATH}]{key}/0/*))");
+    let line = check_text(c, &wif, Network::Mainnet).unwrap_err();
+    assert_eq!(line.as_str(), faraday_strings::EN.mscheck_private);
+    let line = check_text(c, ABOUT, Network::Mainnet).unwrap_err();
+    assert_eq!(line.as_str(), faraday_strings::EN.mscheck_private);
+    let (_, zfp, zkey) = held(ZOO, "");
+    let two = setup(&(fp, key), &(zfp, zkey));
+    assert!(check_text(c, &two, Network::Mainnet).is_ok());
+    let line = check_text(c, &two, Network::Testnet).unwrap_err();
+    assert_eq!(
+        line.as_str(),
+        faraday_strings::EN.seed_check_compare_network
     );
 }

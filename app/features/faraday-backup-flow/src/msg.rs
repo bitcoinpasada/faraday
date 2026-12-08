@@ -1,7 +1,7 @@
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor};
 use faraday_present::Pressed;
 
-use crate::Step;
+use crate::{Kind, Step};
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
@@ -33,6 +33,13 @@ pub enum Own {
     AskLater(usize),
     /// **Check it later** chosen in its dialog.
     PutOff,
+    /// Check it later's dialog closed unanswered: the figure still waits.
+    LaterCancel,
+    /// **Change the plan** under a card: the Where card opens.
+    ChangePlan,
+    /// A way in to a flow of this kind (the Secure Boot keys tile): the flow of that kind is
+    /// shown, resumed where one is in progress, and its page opens.
+    Begin(Kind),
     /// **Use another** on the stick being read.
     UseAnother,
 }
@@ -42,6 +49,8 @@ pub enum Own {
 pub enum Out {
     /// The flow ended.
     Leave(Ending),
+    /// Show the flow's page: a way in began or resumed it, or a lock carried it on screen.
+    Open,
     /// Ask for a scan.
     Scan(ScanFor),
     /// A press that would show a secret.
@@ -80,6 +89,14 @@ pub enum Press {
     VaultExisting(usize),
     /// The figure of slot `s`.
     Want(usize),
+    /// **Check it later** under the figures, for slot `s`.
+    AskLater(usize),
+    /// **Check it later** in its dialog.
+    PutOff,
+    /// **Cancel** in Check it later's dialog, or the dialog closed.
+    LaterCancel,
+    /// **Change the plan** under a card.
+    ChangePlan,
 }
 
 impl core::convert::From<Press> for Own {
@@ -94,6 +111,10 @@ impl core::convert::From<Press> for Own {
             Press::PublicAt(p) => Own::PublicAt(p),
             Press::VaultExisting(v) => Own::VaultExisting(v),
             Press::Want(s) => Own::Want(s),
+            Press::AskLater(s) => Own::AskLater(s),
+            Press::PutOff => Own::PutOff,
+            Press::LaterCancel => Own::LaterCancel,
+            Press::ChangePlan => Own::ChangePlan,
         }
     }
 }

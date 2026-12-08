@@ -126,6 +126,9 @@ fn witness_refs(vins: &[Vin]) -> Vec<Vec<&[u8]>> {
         .collect()
 }
 
+/// Invariant: For every sending case of BIP-352's published vectors, the input public keys taken and the outputs made for each group of recipients are those the BIP gives.
+/// Regression: The sender sums, tweaks or orders inputs or recipients otherwise than BIP-352, so a payment lands on an output the receiver never finds.
+/// Owner: domain
 /// Every sending case: the public key taken from each input, and the
 /// outputs the sender makes for each group of recipients.
 #[test]
@@ -241,6 +244,9 @@ fn alloc_vec(key: PublicKey) -> Vec<PublicKey> {
     vec![key]
 }
 
+/// Invariant: For every receiving case of BIP-352's published vectors, the wallet's addresses are those published and the outputs it finds, with their labels, are the ones the BIP lists.
+/// Regression: The receiver's scan misses or mislabels an output BIP-352 says pays the wallet.
+/// Owner: domain
 /// Every receiving case: the addresses the wallet publishes, and the
 /// outputs of the transaction it finds.
 #[test]
@@ -329,6 +335,9 @@ fn the_receiver_finds_the_outputs_the_vectors_publish() {
     }
 }
 
+/// Invariant: A silent payment to a labelled address is found once under that label, and a payment to the address itself under no label.
+/// Regression: The label tweak is applied on one side and not the other, so a labelled payment is missed or found under no label.
+/// Owner: domain
 /// A payment to a labelled address is found under that label, and a
 /// payment to the address itself under none. The outputs come from the
 /// sending side of the same module, so the two halves are held against
@@ -393,6 +402,9 @@ fn a_labelled_payment_is_found_under_its_label() {
     assert_eq!(found[0].label, None);
 }
 
+/// Invariant: Input keys that sum to zero partway do not stop a silent payment: the outputs are those the remaining keys make, and keys summing to zero in all make no payment.
+/// Regression: The key sum stops or errs at an intermediate zero, or a zero total is used as a key.
+/// Owner: domain
 /// A sender whose input keys sum to zero partway still pays: the sum
 /// carries on past zero, and the outputs are those the other keys make
 /// alone. Input keys that sum to zero in all make no payment.
@@ -438,6 +450,9 @@ fn a_sender_whose_keys_cancel_partway_pays_as_the_rest_do() {
     );
 }
 
+/// Invariant: A transaction with no output for this wallet finds nothing, and one whose inputs BIP-352 takes nothing from is refused, not reported as unpaid.
+/// Regression: The scan reports a transaction it cannot read as one that pays nothing, or finds an output of another wallet.
+/// Owner: domain
 /// A transaction with no output for this wallet is not paid here, and
 /// one whose inputs BIP-352 takes nothing from is refused rather than
 /// reported as unpaid.
@@ -484,6 +499,9 @@ fn a_transaction_that_does_not_pay_this_wallet_finds_nothing() {
     );
 }
 
+/// Invariant: BIP-352's published address examples read back to the scan and spend keys they carry, and an address with a wrong checksum, human-readable part or length is refused.
+/// Regression: The silent address decoder accepts a broken checksum, another network's prefix or another length.
+/// Owner: domain
 /// The address examples BIP-352 publishes read back to the two public
 /// keys they carry, and an address is refused where its checksum, its
 /// human-readable part or its length is wrong.
@@ -523,6 +541,9 @@ fn an_address_reads_back_to_the_keys_it_carries() {
     assert_eq!(text.as_str().len(), 117);
 }
 
+/// Invariant: A silent address is written as BIP-392's scan key and descriptor, BIP-321's URI and BIP-353's DNS record as those BIPs write them.
+/// Regression: One of the strings that carry a silent address is written in a form the BIP that defines it does not read.
+/// Owner: domain
 /// The strings that carry an address elsewhere: BIP-392's key
 /// expression and descriptor, BIP-321's URI and BIP-353's record.
 #[test]
@@ -601,6 +622,9 @@ fn an_address_travels_as_a_descriptor_a_uri_and_a_record() {
     );
 }
 
+/// Invariant: The silent payments scan and spend keys come from BIP-352's paths, hardened to the account and unhardened at the last step, and another account gives other keys.
+/// Regression: A scan or spend key is derived at another path or hardening, so the address is not the one other wallets make from the seed.
+/// Owner: domain
 /// The scan and spend keys come from BIP-352's paths, hardened to the
 /// account and unhardened at the last step.
 #[test]
@@ -637,6 +661,9 @@ fn the_keys_come_from_the_paths_the_bip_names() {
     assert_ne!(other.spend_public_key(), receiver.spend_public_key());
 }
 
+/// Invariant: Text whose first characters are not ASCII, such as a Chinese seed's words, is classified as no silent address without stopping the program.
+/// Regression: The silent payment check stopped (the program halted in the text classifier) when the text had non-ASCII characters in the first few positions (main 3035d5ec5)
+/// Owner: domain
 #[test]
 fn text_that_begins_with_other_scripts_is_not_an_address() {
     // A seed in Chinese, scanned or pasted, reaches routing as text. Its
@@ -680,6 +707,9 @@ fn vector_receiver(network: Network) -> Receiver {
     Receiver::new(scan, spend.public_key(&secp), network)
 }
 
+/// Invariant: A BIP-392 scan key reads back to its network and both public keys, which make the receiver's own address, in upper case as in lower.
+/// Regression: The scan key text loses its network, its spend key or its case-insensitive read, so it names another wallet.
+/// Owner: domain
 #[test]
 fn a_scan_key_reads_back_to_its_network_and_both_public_keys() {
     let c = Compute::unchecked();
@@ -700,6 +730,9 @@ fn a_scan_key_reads_back_to_its_network_and_both_public_keys() {
     }
 }
 
+/// Invariant: A scan key with a broken checksum, mixed case, an address in its place or another prefix is refused.
+/// Regression: The scan key reader takes text BIP-392 does not define as a scan key.
+/// Owner: domain
 #[test]
 fn a_scan_key_that_is_not_bip_392s_is_refused() {
     let c = Compute::unchecked();
@@ -720,6 +753,9 @@ fn a_scan_key_that_is_not_bip_392s_is_refused() {
     assert!(silent::decode_scan_key(&c, &t.replacen("spscan", "spspend", 1)).is_err());
 }
 
+/// Invariant: An `sp()` descriptor Faraday writes, with or without its checksum or as the key alone with its origin, reads back as the wallet it came from, and the wallet's record does not carry the private scan key.
+/// Regression: A descriptor read back names another fingerprint, account or key, or the record keeps the scan private key.
+/// Owner: domain
 #[test]
 fn an_sp_descriptor_faraday_writes_reads_back_as_the_wallet_it_came_from() {
     use faraday_bip::keys::Fingerprint;
@@ -759,6 +795,9 @@ fn an_sp_descriptor_faraday_writes_reads_back_as_the_wallet_it_came_from() {
     }
 }
 
+/// Invariant: An `sp()` descriptor without an origin, with an origin off BIP-352's path, a wrong checksum, two keys, a derivation or another function is refused, each for its reason.
+/// Regression: A silent descriptor's origin is guessed or a malformed one is read as a wallet.
+/// Owner: domain
 #[test]
 fn an_sp_descriptor_faraday_cannot_verify_is_refused() {
     use faraday_bip::keys::Fingerprint;
@@ -807,6 +846,9 @@ fn an_sp_descriptor_faraday_cannot_verify_is_refused() {
     );
 }
 
+/// Invariant: Keystone's `sp()`, Specter DIY's key and Coldcard's export of one silent payments account, as Sparrow's tests carry them, read as one wallet rooted at fingerprint 0f056943, account 0, on testnet.
+/// Regression: One of the three exports is read with another fingerprint, account or network than the others.
+/// Owner: domain
 #[test]
 fn keystones_specter_diys_and_coldcards_sp_keystores_are_one_wallet_rooted_at_0f056943() {
     use faraday_bip::silent_wallet::parse_descriptor;
@@ -824,6 +866,9 @@ fn keystones_specter_diys_and_coldcards_sp_keystores_are_one_wallet_rooted_at_0f
     assert!(keystone.address().starts_with("tsp1q"));
 }
 
+/// Invariant: A Coldcard export holding only its silent payments account reads as that wallet rooted at the master's fingerprint, and one whose derivation is not BIP-352's path on its network is refused.
+/// Regression: The export is rooted at the account's own fingerprint, or a moved derivation path is taken.
+/// Owner: domain
 #[test]
 fn a_coldcard_export_of_its_silent_payments_account_alone_is_that_wallet() {
     let c = Compute::unchecked();
@@ -848,6 +893,9 @@ fn a_coldcard_export_of_its_silent_payments_account_alone_is_that_wallet() {
     assert!(faraday_bip::coldcard::read(&c, &moved).is_err());
 }
 
+/// Invariant: A silent payments record reads with an account up to 2^31 - 1 and is refused with an account of 2^31 or more.
+/// Regression: A record naming an account at or past 2^31 is read and aborts the derivation.
+/// Owner: domain
 #[test]
 fn a_record_names_an_account_below_two_to_the_31() {
     use faraday_bip::keys::Fingerprint;
@@ -869,6 +917,9 @@ fn a_record_names_an_account_below_two_to_the_31() {
     assert!(SilentWallet::parse(&with_account(u32::MAX)).is_none());
 }
 
+/// Invariant: Two silent records over one address with another fingerprint or account are two wallets by id with one checksum, and one record read by its text, its descriptor or its scan key is one wallet.
+/// Regression: Two silent records over one address with a different fingerprint or account counted the same for the id; lookup took the first (main 312c6f59c)
+/// Owner: domain
 #[test]
 fn two_silent_records_over_one_wallets_points_are_two_wallets_with_one_checksum() {
     use faraday_bip::keys::Fingerprint;

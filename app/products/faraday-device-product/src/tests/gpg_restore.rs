@@ -14,14 +14,29 @@ use crate::{AppPress, Device, Press};
 
 /// The product with the GPG test vault (one key, not `cert`'s) and `cert` in Files, the vault
 /// unlocked on the small panel, its Load sheet declined and its GPG keys shown.
-fn at_the_gpg_keys(cert: Vec<u8>) -> Run {
+pub(super) fn at_the_gpg_keys(cert: Vec<u8>) -> Run {
+    at_the_gpg_keys_with("restored.asc", cert)
+}
+
+/// The same, with the Inbox's one file named `name` and holding `bytes`.
+pub(super) fn at_the_gpg_keys_with(name: &str, cert: Vec<u8>) -> Run {
+    at_the_gpg_keys_with_files(vec![(name, cert)])
+}
+
+/// The same, with the Inbox holding each of `files`, by name and bytes.
+pub(super) fn at_the_gpg_keys_with_files(files: Vec<(&str, Vec<u8>)>) -> Run {
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(480, 640, 286);
     fixtures.carrying(faraday_port::storage::Carry {
-        inbox: vec![(
-            faraday_text::Text::of("restored.asc"),
-            faraday_port::bytes::Bytes::new(cert),
-        )],
+        inbox: files
+            .into_iter()
+            .map(|(name, bytes)| {
+                (
+                    faraday_text::Text::of(name),
+                    faraday_port::bytes::Bytes::new(bytes),
+                )
+            })
+            .collect(),
         outbox: vec![(
             faraday_text::Text::of("test.kdbx"),
             faraday_port::bytes::Bytes::new(faraday_testkit::gpg_vault().unwrap_or_default()),
@@ -61,7 +76,7 @@ fn restore_begun(run: &mut Run) {
 }
 
 /// The records of the vault's GPG keys drawn now, by their place in the vault.
-fn key_rows(run: &Run) -> Vec<usize> {
+pub(super) fn key_rows(run: &Run) -> Vec<usize> {
     run.runtime
         .hits()
         .iter()

@@ -1,7 +1,7 @@
 # The application layer: reducers and effects, step flows, worker answers
 
 **Kind:** Spec
-**Open:** what this section's own **Open:** lines name, chiefly the start effects some children's `start` tell and a composite drops (A21), the mode change's Lock sheet listing a backup under way and the wallet offered through `Follow` (§7.4), and the parts of features not yet ported. The kernel, the owners and the step-flow runner are built.
+**Open:** what this section's own **Open:** lines name, chiefly the start effects some children's `start` tell and a composite drops (A21), the mode change's Lock sheet listing a backup under way and the features other than Restore that take in a wallet without `Follow` (§7.4), and the parts of features not yet ported. The kernel, the owners and the step-flow runner are built.
 
 This section gives the application kernel's full shapes (section 01, §4.1): `Feature`, the
 messages and `Public`, `Effects` with its orders, asks, changes and jobs, `Ctx` and `View`,
@@ -570,11 +570,11 @@ composite, handled before the next event (A15).
   **Open:** the device composite lifts the start effects of Home, Power, Devices, the wallets area
   and the signing area; it keeps only the state of the keys, checks, tools and files areas, the scan
   feature and the guide sheet and drops what their `start` tells. The wallets area lifts those of
-  the backup flow and Make a new wallet and drops the other children's (wallets, restore, seeds,
+  the backup flow, Make a new wallet and Restore and drops the other children's (wallets, seeds,
   public files, core import, addresses, check, silent, back up, backups list, spend from a
   backup); the signing area lifts Spend's and drops Decode's and Messages'. So a carried item
   that one of these dropped children took in again at start would lose its `Follow` and `Out::Open`;
-  Make a new wallet's and Spend's do not.
+  Make a new wallet's, Restore's and Spend's do not.
 
 A product builds its own `frame_model`: a destination's press names the app's page, owner pages
 included, which one composite shared by two apps cannot serve; the composite gives only its frame
@@ -843,6 +843,9 @@ pub mod session {
         /// a published key, on Mainnet with no demo, not kept; `None` for a reader with no keys.
         fn published_pending(&self) -> Option<KeyId>;
         fn seeded(&self) -> bool;
+        /// The system gives no randomness: the seed was still missing a minute after the
+        /// session began, as the last tick found it (F102); never once seeded.
+        fn gives_none(&self) -> bool;
         /// The random answers waiting unused, each 32 bytes: what the seals of a lock draw from.
         /// The pool holds at most `session::ANSWER_POOL` (26); a seal that needs more waits for
         /// no more than that, as the pool refills while the seals draw.
@@ -1100,7 +1103,7 @@ wallet and merged the rest. **Built:** `Msg::Ticked` and its merge in `faraday-w
 
 - Built: the mode change's Lock sheet: `Top::ModeLock` carries the mode asked (`Mode::index`), the power feature keeps it with the open sheet (public, gone when the sheet closes or a lock begins) and draws "Change to X?", the list of what the lock wipes (each key with its state, wallets, the files for the stick), and "Lock and use X" (05 §1.1). **Built:** "Lock without sealing" in place of the sealing Lock while a vault will not fit or `seal_waits`, with its lines; a Lock that stops after the sheet's Lock shows the sheet again with the mode still asked (the owner's call of 2026-11-30, matching `main`). **Open:** the Kept list; the sheet does not list a backup under way (`Facts::lost_by_move`), which a lock that changes the mode drops (05 §7.4).
 
-- Built: the device product draws the Settings page from the settings owner's own model (`faraday-settings`'s `anchor` by its page), and Back on Set the time goes to Settings (while no sheet is up). Leaving Settings by the navigation gives the settings owner `Notice::Left` (`Top::SettingsLeft`), so Set the time is given up. **Open:** the way in to Settings on the windows the navigation bar is not drawn in: the top app bar's ⋮ menu carries Settings where the bar is drawn and the window is not short (a phone), and the small panel's Home lists it. Windows 600 dp and wider, and short compact windows that are not the small panel, reach it once the frame presents the rail and sidebar with Settings as a destination and the short-window place (the frame's rail and sidebar).
+- Built: the device product draws the Settings page from the settings owner's own model (`faraday-settings`'s `anchor` by its page), and Back on Set the time goes to Settings (while no sheet is up), or, where GPG's **Sign with {key}** opened it, back to that vault page: every way out of Set the time (Back, Escape, Set, Enter, Keep this time) sends `Top::SetTimeDone`, and the app shows again the page it kept at `Top::SetTimeAndBack` (F63). Leaving Settings by the navigation gives the settings owner `Notice::Left` (`Top::SettingsLeft`), so Set the time is given up. **Open:** the way in to Settings on the windows the navigation bar is not drawn in: the top app bar's ⋮ menu carries Settings where the bar is drawn and the window is not short (a phone), and the small panel's Home lists it. Windows 600 dp and wider, and short compact windows that are not the small panel, reach it once the frame presents the rail and sidebar with Settings as a destination and the short-window place (the frame's rail and sidebar).
 
 ### 7.3 Changing: `ChangeFor<M>`
 
@@ -1360,8 +1363,10 @@ build `view.started` is `Started::Moved` (`Rebuilt` after a failed keep, section
 feature takes its entry at start and returns `Out::Open` of its page among its start's effects,
 handled as one event after every start (section 05, §7.5 step 4), as Back up is opened by
 `Out::Open(Page::Backup)` (§6.1); it then takes the item in again as if it had just been offered: it sends `Follow` (now `Same`) and then
-its change, so a wallet of several keys is shown on F254's confirm sheet once, in the new mode, and
-nothing comes into the session at start without the change. `AddWallet`, `ConfirmWallet` and
+its change. So a wallet of several keys is shown on F254's confirm sheet once, in the new mode, and
+nothing comes into the session at start without the change. Restore, which has no change at start
+(its `AddWallet` comes at Make the wallet), sends no `Follow`: it reads the carried entry again on
+the session's network and refuses one still of another network. `AddWallet`, `ConfirmWallet` and
 `Sign` never move the session: a network of another kind is refused with `Refusal::Network`
 (`Sign`: `SignRefusal::Keys(Refusal::Network { .. })` in `NotSigned`),
 whichever feature sent them.
@@ -1379,7 +1384,8 @@ person scan or open the item twice.
   update that reads the answer (a `Then` would queue behind the lock and be dropped) and puts it
   at its next `carry`. Held by an
   update test of each such feature (a `Moves` answer, then `carry`, puts its entry; a start with
-  the entry sends `Follow` and its change again) and an update test of the session's `Follow` per
+  the entry sends `Follow` and its change again; Restore's, that a start with the entry reads it
+  on the session's network, its slots open on Seeds) and an update test of the session's `Follow` per
   answer and of `Refusal::Moving`.
 
 **Open:** built: `Followed`, `Mode::offered` (read by the settings owner's mode sheet), the
@@ -1388,14 +1394,13 @@ queued lock (R27), `Started::Moved` (no Locked sheet), the products' `Root::mode
 mode the settings owner carried (MODES §4), Make a new wallet's carry row (section 05 §7.4: a
 cosigner's key on another network moves an empty session, and the flow opens again at its keys
 with the key offered again), Spend's (a PSBT of another network moves an empty session, and Spend
-opens again with the PSBT), and a backup under way refusing the move (`lost_by_move`). Not built:
-the mode change's own Lock sheet listing a backup under way it drops (with its Kept list);
-the wallet offered (section 05 §7.4): no feature on `next` takes in a wallet that can be of
-another network through `Follow` (Load the wallet from Files is not built; Restore adds the wallet it makes from
-the seeds through `AddWallet` on the session's own network and sends no `Follow`;
-the Core wallet import reads only a file of the mode's network, and its file is one a lock drops;
-the descriptor calculator adds a typed descriptor and sends no `Follow`), so each stays refused
-(A36).
+opens again with the PSBT), Restore's wallet offered (section 05 §7.4: a whole description of
+another network, scanned or from Files' Load the wallet, moves an empty session, and Restore opens
+again on its slots), and a backup under way refusing the move (`lost_by_move`). Not built:
+the mode change's own Lock sheet listing a backup under way it drops (with its Kept list); the
+other features that take in a wallet send no `Follow` (the Core wallet import reads only a file of
+the mode's network, and its file is one a lock drops; the descriptor calculator adds a typed
+descriptor), so each stays refused (A36).
 A build that began as `Moved` answers no `Moves` (the refusal naming both networks), so a move
 never repeats.
 
@@ -2140,7 +2145,10 @@ every one of them.
 - **Rule A32.** Practice makes no secret a person could take away. A feature whose press would
   make one returns `Refusal::Practice` from `refuses` when `view.mode.practice`; `route` then
   gives one `Fx::Refused` and nothing else, and `present` draws the control dimmed, or as usual
-  for an eye or a Show button (`Drawn::AsUsual`). The presses `main` refuses carry over, each in its feature:
+  for an eye or a Show button (`Drawn::AsUsual`). A step flow's onward press (the container's
+  Continue, `FlowMsg::Forward`) is no feature press, so `refuses` cannot see it: the flow refuses
+  it in `onward` and `forward` with the same `Refusal::Practice`, before any state changes (the
+  backup flow's Make). The presses `main` refuses carry over, each in its feature:
   Seed XOR parts; SLIP-39 in New key; the backup flow's Make for GPG and Secure Boot keys; the
   backup flow's Restore; every BIP-85 output; Vanity's passphrase; Lightning's show, vault and
   out; Silent payments' scan-key and descriptor outputs; Convert's source; a vault opened from

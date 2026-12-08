@@ -11,7 +11,7 @@ use faraday_text::Text;
 use faraday_ways_in::Way;
 
 use crate::account::{ACCOUNTS, coin};
-use crate::flow::{Flow, Problem, Step, step};
+use crate::flow::{Facts, Flow, Problem, Step, step};
 use crate::{Field, Own, Press, Refusal};
 
 type Pressing = FlowPress<Step, Press>;
@@ -93,6 +93,7 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
             _ => Text::of(s.seed_check_not_valid),
         },
         Problem::Path(e) => Text::of(e.words()),
+        Problem::Setup(line) => line.clone(),
     }
 }
 
@@ -146,6 +147,7 @@ fn script_name(t: ScriptType) -> &'static str {
 
 fn card_title(k: u8, s: &'static Strings) -> &'static str {
     match k {
+        step::SETUP => s.mscheck_setup,
         step::SEED => s.seed_check_card_seed,
         step::PASSPHRASE => s.seed_check_card_passphrase,
         step::ACCOUNT => s.seed_check_card_account,
@@ -156,8 +158,19 @@ fn card_title(k: u8, s: &'static Strings) -> &'static str {
 /// What a card that is answered says of its answer.
 fn summary(f: &Flow, k: u8, s: &'static Strings) -> Text {
     match k {
-        step::SEED => match f.facts.and_then(|x| x.words) {
-            Some(n) => Text::fill(s.seed_check_words_n, &[&Text::num(n as u64)]),
+        step::SETUP => f.setup.as_ref().map_or_else(Text::default, |x| {
+            let shape = faraday_kernel::session::kind_line(&x.policy, s);
+            Text::formatted(format_args!("{} · {}", s.mscheck_scanned, shape.as_str()))
+        }),
+        step::SEED => match f.facts {
+            Some(Facts { words: Some(n), .. }) => {
+                Text::fill(s.seed_check_words_n, &[&Text::num(n as u64)])
+            }
+            // A master seed with no words (a codex32 secret): the card closes on its fingerprint.
+            Some(x) => Text::fill(
+                s.seed_check_fingerprint_is,
+                &[&Text::formatted(format_args!("{}", x.fingerprint))],
+            ),
             None if f.typed => Text::fill(
                 s.seed_check_words_n,
                 &[&Text::num(f.words.split_whitespace().count() as u64)],
@@ -185,6 +198,22 @@ fn summary(f: &Flow, k: u8, s: &'static Strings) -> Text {
             .as_ref()
             .map_or_else(Text::default, |m| m.path.clone()),
     }
+}
+
+/// Check a multisig setup's Setup card: its Scan, drawn by the ways in. From Files and the wallets
+/// loaded here are a step's pick, which the fill lists and which is not built (04 §12.6.10): no
+/// flow lists the session's files or wallets itself.
+fn setup_card<'s>() -> Vec<Block<'s, Pressing>> {
+    vec![Block::Part(Organism::WaysIn(faraday_present::ways_model(
+        &faraday_present::Ways {
+            opening: faraday_ways_in::Opening::MultisigSetup,
+            to: |p| FlowPress::Own(Press::Ways(p)),
+            drawn: |w| matches!(w, Way::Scan),
+            chosen: None,
+            open: false,
+            look: Look::Tonal,
+        },
+    )))]
 }
 
 fn seed_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
@@ -460,7 +489,7 @@ impl ShowFlow for Flow {
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
-            Step::Seed => s.seed_check_continue,
+            Step::Setup | Step::Seed => s.seed_check_continue,
             Step::Passphrase if self.facts.is_some() => s.seed_check_done,
             Step::Passphrase => s.seed_check_use_passphrase,
             Step::Account => s.seed_check_use_path,
@@ -479,6 +508,7 @@ impl ShowFlow for Flow {
 
     fn choice(&self, a: &crate::Answer, show: &Show<'_>) -> ChoiceLine {
         let k = match a {
+            crate::Answer::Setup => step::SETUP,
             crate::Answer::Words => step::SEED,
             crate::Answer::Key => step::PASSPHRASE,
             crate::Answer::Account => step::ACCOUNT,
@@ -494,7 +524,8 @@ impl ShowFlow for Flow {
             return Content(Vec::new());
         }
         let f = self;
-        let mut blocks = match self.open.min(self.last()) {
+        let mut blocks = match self.open_card() {
+            step::SETUP => setup_card(),
             step::SEED => seed_card(f, view, s),
             step::PASSPHRASE => passphrase_card(f, view, s),
             step::ACCOUNT => account_card(f, view, s),

@@ -54,6 +54,9 @@ pub(crate) struct Random {
     born_ms: u64,
     /// The signing passes seeded so far: a count, never a secret.
     sign_draws: u64,
+    /// Whether the last tick found the system giving none, kept so that the screens read it and
+    /// its change is a change of the session.
+    said_none: bool,
 }
 
 /// The answers `n` bytes take: one for every 32.
@@ -210,6 +213,19 @@ impl Random {
     /// The seed is still missing a minute after the build began: the system gives none.
     pub(crate) fn gives_none(&self, now_ms: u64) -> bool {
         self.seed.is_none() && now_ms.saturating_sub(self.born_ms) >= NO_SEED_MS
+    }
+
+    /// Whether the system gives no randomness, as the last tick found it; never once seeded.
+    pub(crate) fn none_said(&self) -> bool {
+        self.said_none && self.seed.is_none()
+    }
+
+    /// A tick at `now_ms`: notes whether the system gives none, and whether that changed.
+    pub(crate) fn note_none(&mut self, now_ms: u64) -> bool {
+        let none = self.gives_none(now_ms);
+        let changed = none != self.said_none;
+        self.said_none = none;
+        changed
     }
 
     /// How many more answers the adapter is to be asked for: what the draws waiting need, and

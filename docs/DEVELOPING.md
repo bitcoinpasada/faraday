@@ -196,6 +196,14 @@ crates the tests drive hardest at `opt-level = 2`, and turns off the debug
 assertions and overflow checks of `crypto-bigint`, `crypto-primes` and `rsa`,
 whose RSA key generation is otherwise about 35 s a test.
 
+The release profile builds for size (`opt-level = "s"`), except what every
+frame passes through, which builds at `opt-level = 3`: the rasteriser
+(`tiny-skia`), `faraday-draw`, `faraday-atoms`, `faraday-runtime` and the
+stick adapter, whose loops over every byte of a frame `"s"` does not
+vectorise. The Pi's board (`build/image/boards/pi3/board.conf`, `RUST_FEATURES`)
+adds `+neon,+vfp4` to the Rust target features of its build, which the Rust
+target's default (VFPv3, no NEON) leaves out; another board names none.
+
 The Pi is 32-bit, so a `usize` that wraps there is a crash or a wrong bound
 that a 64-bit run does not show. `test-i686` needs the `i686-unknown-linux-gnu`
 target (`rust-toolchain.toml` installs it) and, on Debian or Ubuntu,

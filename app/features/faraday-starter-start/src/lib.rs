@@ -1,16 +1,17 @@
 //! A feature of the app: the Starter's start.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+pub mod hold;
 mod model;
 mod msg;
 mod page;
 mod present;
+mod reason;
 mod state;
 mod update;
 
@@ -30,7 +31,10 @@ pub const JOBS: &[JobKind] = &[];
 /// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
-pub const ANCHORS: &[Anchor] = &[Anchor {
+/// The Start page's scroll.
+pub(crate) const SCROLL: Anchor = Anchor {
     scope: "starter_start.Start",
     n: 0,
-}];
+};
+/// Each page (06 §4.2).
+pub const ANCHORS: &[Anchor] = &[SCROLL];

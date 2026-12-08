@@ -8,7 +8,8 @@ use faraday_atoms::{
     Theme, Ui,
     motion::{
         FADE_OUT_SHARE, FIRST_STEP_MS, MAX_STEP_MS, PageMotion, PageTurn, SHEET_FADE_MS,
-        STEP_FADE_MS, STEP_FADE_OUT_MS, Speed, kept_at, page_turn, turn_ease, turn_surface,
+        STEP_FADE_MS, STEP_FADE_OUT_MS, Speed, kept_at, lerp_rect, page_turn, pane_glide,
+        turn_ease, turn_surface,
     },
 };
 use faraday_crypto::Secret;
@@ -195,6 +196,10 @@ pub(crate) struct Turning {
     eased: bool,
     /// Where the kept frame shows: the page's area, or the whole frame.
     rect: Target,
+    /// The session pane's place in the frame before and in the new one, while the change is a
+    /// page's into or out of a flow (or between pages not both menu pages): the pane is drawn
+    /// moved between them (`motion::pane_glide`).
+    pane: Option<(Target, Target)>,
     pub(crate) pixels: Secret<Vec<u8>>,
 }
 
@@ -233,9 +238,10 @@ fn union(a: Target, b: Target) -> Target {
     )
 }
 
-/// The pixels of `rect` in a frame `width` pixels wide, row by row; none where `rect` is not
-/// inside the frame.
-fn crop(frame: &[u8], width: i32, rect: Target) -> Vec<u8> {
+/// The pixels of `rect` in a frame `width` pixels wide, row by row, into `pixels` (a kept
+/// buffer, emptied first); none where `rect` is not inside the frame.
+fn crop_into(mut pixels: Vec<u8>, frame: &[u8], width: i32, rect: Target) -> Vec<u8> {
+    pixels.clear();
     let stride = width.max(0) as usize * 4;
     let n = rect.w.max(0) as usize * 4;
     let fits = rect.x >= 0
@@ -243,9 +249,9 @@ fn crop(frame: &[u8], width: i32, rect: Target) -> Vec<u8> {
         && rect.right() <= width
         && rect.bottom() as usize * stride <= frame.len();
     if !fits {
-        return Vec::new();
+        return pixels;
     }
-    let mut pixels = Vec::with_capacity(n * rect.h.max(0) as usize);
+    pixels.reserve(n * rect.h.max(0) as usize);
     for row in rect.y..rect.bottom() {
         let at = row as usize * stride + rect.x as usize * 4;
         pixels.extend_from_slice(&frame[at..at + n]);
@@ -290,6 +296,9 @@ pub(crate) struct Painted<R: Root> {
     /// The theme the last frame was drawn in, and the change of theme running from it.
     theme_last: Option<Theme>,
     pub(crate) shade: Option<ThemeFade>,
+    /// The wiped, empty buffer of the last fade to end, kept for the next one so a fade does not
+    /// allocate a frame's worth of pixels each time (`docs/SPEED.md`).
+    spare: Secret<Vec<u8>>,
     /// Nothing but a region's motion asked for the frame about to be drawn.
     motion_only: bool,
     /// The last frame drew a control hovered or pressed: the rows it kept carry the tint.
@@ -376,6 +385,7 @@ impl<R: Root> Painted<R> {
             turn: None,
             theme_last: None,
             shade: None,
+            spare: Secret::new(Vec::new()),
             motion_only: false,
             last_hot: false,
             since: Since::Nothing,
@@ -581,13 +591,29 @@ impl<R: Root> Painted<R> {
     pub(crate) fn end_shade(&mut self) {
         if let Some(mut shade) = self.shade.take() {
             shade.wipe();
+            let kept = std::mem::take(shade.pixels.expose_mut());
+            self.keep_spare(kept);
         }
+    }
+
+    /// Keeps a wiped, empty buffer for the next fade, the larger of it and the one already kept.
+    fn keep_spare(&mut self, kept: Vec<u8>) {
+        if kept.capacity() > self.spare.expose().capacity() {
+            *self.spare.expose_mut() = kept;
+        }
+    }
+
+    /// The kept buffer, empty, for a fade to fill.
+    fn take_spare(&mut self) -> Vec<u8> {
+        std::mem::take(self.spare.expose_mut())
     }
 
     /// Wipes the step fade's picture and ends the fade.
     pub(crate) fn end_fade(&mut self) {
         if let Some(mut fade) = self.fade.take() {
             fade.wipe();
+            let kept = std::mem::take(fade.pixels.expose_mut());
+            self.keep_spare(kept);
         }
     }
 
@@ -639,7 +665,8 @@ impl<R: Root> Painted<R> {
                     (Some(a), Some(b)) => union(a, b).intersect(&whole),
                     _ => whole,
                 };
-                let pixels = crop(self.buffer.expose(), canvas.width(), rect);
+                let spare = self.take_spare();
+                let pixels = crop_into(spare, self.buffer.expose(), canvas.width(), rect);
                 self.fade = Some(StepFade {
                     page: out.page,
                     step: out.step.unwrap_or(out.page),
@@ -705,7 +732,17 @@ impl<R: Root> Painted<R> {
                 && out.sheets.is_empty()
                 && place(last).is_some()
                 && place(last) == place(out);
-            (page || sheets).then(|| (page, !last.secret, same_place.then(|| place(out)).flatten()))
+            let pane = (page && !last.secret && !out.secret)
+                .then(|| pane_glide(&last.anchors, &out.anchors))
+                .flatten();
+            (page || sheets).then(|| {
+                (
+                    page,
+                    !last.secret,
+                    same_place.then(|| place(out)).flatten(),
+                    pane,
+                )
+            })
         });
         let goes_on = self
             .turn
@@ -714,7 +751,7 @@ impl<R: Root> Painted<R> {
         if began.is_some() || !goes_on || !keeping || motion == PageMotion::Off {
             self.end_turn();
         }
-        if let Some((page, may_copy, place)) = began {
+        if let Some((page, may_copy, place, pane)) = began {
             let how = if page {
                 page_turn(motion, speed).map(|(turn, ms)| (turn, ms, true))
             } else if motion == PageMotion::Off {
@@ -733,6 +770,7 @@ impl<R: Root> Painted<R> {
                     ms,
                     eased,
                     rect: place.map_or(whole, |r| r.intersect(&whole)),
+                    pane,
                     pixels: Secret::new(self.buffer.expose().clone()),
                 });
             }
@@ -745,12 +783,32 @@ impl<R: Root> Painted<R> {
         }
         let t = elapsed as f32 / turning.ms as f32;
         let e = if turning.eased { turn_ease(t) } else { t };
+        // The new frame's pane, copied before the old page is laid over it: the pane glide
+        // blends the two frames' pane pixels, moved by the eased lerp of their places.
+        let new_pane = turning
+            .pane
+            .filter(|_| !out.secret)
+            .map(|places| (places, canvas.snapshot()));
         canvas.show_kept(
             turning.rect,
             turning.pixels.expose(),
             turn_surface(theme),
             kept_at(turning.turn, e),
         );
+        if let Some(((from, to), mut now)) = new_pane {
+            let surface = turn_surface(theme);
+            // Both places are the pane's alone while it moves; the page fades through around.
+            canvas.fill_rect(from, surface);
+            canvas.fill_rect(to, surface);
+            canvas.blend_shifted(
+                (turning.pixels.expose(), &now),
+                (from, to),
+                lerp_rect(from, to, turn_ease(t)),
+                turn_ease(t),
+                [surface.r, surface.g, surface.b, surface.a],
+            );
+            now.fill(0);
+        }
         out.pace = Pace::Moving;
     }
 
@@ -777,9 +835,12 @@ impl<R: Root> Painted<R> {
             && !out.secret
             && self.buffer.expose().len() == len;
         if changed && !still && keeping && self.turn.is_none() && may_copy {
+            let mut pixels = self.take_spare();
+            pixels.clear();
+            pixels.extend_from_slice(self.buffer.expose());
             self.shade = Some(ThemeFade {
                 began_ms: now_ms,
-                pixels: Secret::new(self.buffer.expose().clone()),
+                pixels: Secret::new(pixels),
             });
         }
         let Some(shade) = &self.shade else { return };

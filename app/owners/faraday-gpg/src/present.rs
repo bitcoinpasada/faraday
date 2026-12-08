@@ -609,14 +609,18 @@ fn sign_blocks<'s>(
     blocks.push(Block::Fact {
         label: Shown::plain(s.vault_signature_time),
         value: match now {
-            Some(t) => Shown::made(utc_date(rules::local_secs(
-                u64::from(t),
-                view.settings.zone_min,
-            ))),
+            Some(t) => Shown::made(rules::clock_reading(u64::from(t), view.settings.zone_min)),
             None => Shown::plain(s.set_time_not_known),
         },
         mono: false,
     });
+    blocks.push(Block::Buttons(vec![button(
+        state,
+        view,
+        s.vault_set_the_time,
+        Style::Tonal,
+        Press::SetTime,
+    )]));
     let chosen = page.chosen(inbox).len();
     let label = match chosen {
         0 => Shown::plain(s.vault_hold_to_sign),

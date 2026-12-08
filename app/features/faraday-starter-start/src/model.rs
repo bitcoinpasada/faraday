@@ -1,4 +1,8 @@
-use core::marker::PhantomData;
+use faraday_templates::menu_page::MenuPageModel;
 
-/// What `present` works out for the screen (04 §2).
-pub struct Model<'s>(PhantomData<&'s ()>);
+use crate::Press;
+
+/// What `present` works out for the screen (04 §2): the Start page as the menu page's model.
+pub struct Model<'s> {
+    pub(crate) page: MenuPageModel<'s, Press>,
+}
