@@ -24,6 +24,8 @@ mod core_wallet;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod device_own;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
 mod electrum_words;
 mod explore_wheel;
 mod held;

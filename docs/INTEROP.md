@@ -1,8 +1,8 @@
 # Interoperability with other wallets
 
 **Kind:** Spec
-**Status:** Tested on `main`; §2 lists what works there; §5 is built; of Electrum seed words, the reader and the load are built on `next`
-**Open:** of Electrum seed words (§5), **Load its Electrum wallet** is not built, and a vault keeps an Electrum key as its master seed alone (`docs/KEY-FORMS.md` §8.4); the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
+**Status:** Tested on `main`; §2 lists what works there; §5 is built; of Electrum seed words, Add a key takes them on `next`, and **Load its Electrum wallet** is not built
+**Open:** of Electrum seed words (§5), Add a key takes them, but **Load its Electrum wallet** is not built, a vault keeps an Electrum key as its master seed alone (`docs/KEY-FORMS.md` §8.4), Check's backup menu does not read their words back, a failed BIP-39 scan is not named as an Electrum seed, and Faraday Demo has no test of typing them; the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
 
 Faraday is a signer. Other wallets hand it a wallet description, a
 cosigner's key or a PSBT, and take back a signed PSBT, a finished

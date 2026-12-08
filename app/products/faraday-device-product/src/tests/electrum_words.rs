@@ -14,7 +14,8 @@ use crate::{AppPress, Press};
 const SEGWIT: &str = "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
 
 /// Electrum's `UNICODE_HORROR` extension, which `test_electrum_seed_segwit_passphrase` types.
-const HORROR: &str = "₿ 😀 😈     う けたま わる w͢͢͝h͡o͢͡ ̸͢k̵͟n̴͘ǫw̸̛s͘ ̀́w͘͢ḩ̵a҉̡͢t ̧̕h́o̵r͏̵rors̡ ̶͡͠lį̶e͟͟ ̶͝in͢ ͏t̕h̷̡͟e ͟͟d̛a͜r̕͡k̢̨ ͡h̴e͏a̷̢̡r";
+const HORROR: &str =
+    "₿ 😀 😈     う けたま わる w͢͢͝h͡o͢͡ ̸͢k̵͟n̴͘ǫw̸̛s͘ ̀́w͘͢ḩ̵a҉̡͢t ̧̕h́o̵r͏̵rors̡ ̶͡͠lį̶e͟͟ ̶͝in͢ ͏t̕h̷̡͟e ͟͟d̛a͜r̕͡k̢̨ ͡h̴e͏a̷̢̡rt́͏ ̴̷͠ò̵̶f̸ u̧͘ní̛͜c͢͏o̷͏d̸͢e̡͝?͞";
 
 /// The master fingerprint of the segwit words with no extension: the parent fingerprint of
 /// Electrum's zpub at `m/0h` in its test.
@@ -31,6 +32,16 @@ fn other_forms() -> impl Fn(&Press) -> bool {
             KeysPress::AddKey(faraday_add_key::Press::Ways(
                 faraday_ways_in::Press::OtherForms
             ))
+        )
+    })
+}
+
+/// The passphrase field's eye.
+fn eye() -> impl Fn(&Press) -> bool {
+    keys_press(|k| {
+        matches!(
+            k,
+            KeysPress::AddKey(faraday_add_key::Press::Pass(faraday_pass_field::Press::Eye))
         )
     })
 }
@@ -85,7 +96,8 @@ fn on_the_electrum_form(mut run: Run) -> Run {
     run
 }
 
-/// `words` typed on the grid and `extension`, if any, typed in both passphrase boxes; then Add.
+/// `words` typed on the grid and `extension`, if any, typed in both passphrase boxes and shown by
+/// the eye; then Add.
 fn add(run: &mut Run, words: &str, extension: &str) {
     typed(run, words);
     if !extension.is_empty() {
@@ -97,6 +109,10 @@ fn add(run: &mut Run, words: &str, extension: &str) {
             run.rest();
             typed(run, extension);
         }
+        // A passphrase typed on a hardware keyboard waits for its eye to be opened once
+        // (`docs/KEYS.md` §2): Add is refused until then.
+        run.touch_where(eye());
+        run.rest();
     }
     run.touch_where(|p| p.kind() == "faraday-add-key.Add");
     run.rest();
