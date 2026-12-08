@@ -5,21 +5,18 @@
 
 use faraday_atoms::region::Region;
 use faraday_atoms::{Pressed, Ui};
-use faraday_molecules::buttons::{ButtonsModel, draw_items};
 use faraday_tokens::dims::{COLUMN_MAX, FLOW_END_PAD, FLOW_PIN_H, GAP, MARGIN_COMPACT};
 use faraday_tokens::palette::Role;
 
-use super::{FlowModel, card_scroll, column};
+use super::{FlowModel, Forward, card_scroll, column};
 
 /// The pin bar at the foot of a page `cw` by `h`: a hairline over a container, the buttons
 /// sharing the width.
-fn pin_bar<A: Pressed>(forward: &ButtonsModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32)) {
+fn pin_bar<A: Pressed>(forward: &Forward<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32)) {
     let y = h - FLOW_PIN_H;
     ui.fill(0.0, y, cw, FLOW_PIN_H, 0.0, Role::SurfaceContainerLow);
     ui.fill(0.0, y, cw, 1.0, 0.0, Role::OutlineVariant);
-    draw_items(
-        &forward.items,
-        &forward.rule,
+    forward.draw(
         false,
         ui,
         (MARGIN_COMPACT, y + 10.0, cw - 2.0 * MARGIN_COMPACT),
