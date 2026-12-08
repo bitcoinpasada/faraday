@@ -239,7 +239,9 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         ScanFor::Cosigner => kind == Kind::AccountKey,
         // A Krux scan answers a Krux encrypted code whole.
         ScanFor::Krux => kind == Kind::Kef,
-        ScanFor::Key => kind.route() != Route::Other,
+        // A key scan takes Electrum's seed words too: Add a key opens its Electrum form with
+        // them in (`docs/KEY-FORMS.md` §8.1).
+        ScanFor::Key => kind.route() != Route::Other || kind == Kind::ElectrumSeed,
         // Sweep takes a WIF and then its PSBT (`main`'s `sweep_scanned`).
         ScanFor::Sweep => matches!(kind, Kind::Wif | Kind::Psbt),
         // Sign a message takes plain text alone (`main`'s `message_scanned`); Check a message

@@ -26,6 +26,8 @@ pub enum Refusal {
     NotInWallet,
     /// The key the press is for is not held any more, or a wallet held now uses it.
     KeyGone,
+    /// The session did not add an Electrum key's wallet: the line said after its answer.
+    ElectrumNotLoaded,
 }
 
 /// Costs a parse of each wallet record of each open vault. A wallet that came from a vault takes
@@ -219,6 +221,19 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::Press(Press::AddKey) => return Effects::none().out(Out::AddKey),
         Msg::Press(Press::NewKey) => return Effects::none().out(Out::NewKey),
         Msg::Press(Press::FromKey(fp)) => return Effects::none().out(Out::CreateFromKey(fp)),
+        Msg::Press(Press::Electrum(fp)) => {
+            // Refused before it reaches here where the key is gone or no Electrum key.
+            if let Some(add) = crate::electrum::wallet(cx, fp) {
+                return Effects::none().change(add, (), |(), done| {
+                    Msg::ElectrumAdded(done.map_err(Box::new))
+                });
+            }
+        }
+        Msg::ElectrumAdded(Ok(wallet)) => {
+            state.show_wallet(wallet);
+            return Effects::none().out(Out::Open(Page::Wallets));
+        }
+        Msg::ElectrumAdded(Err(_)) => return Effects::none().note(Refusal::ElectrumNotLoaded),
         Msg::Key(key) if state.chart().is_some() => return chart_key(state, key, cx),
         Msg::Key(Key::Char(c)) => state.rename_type(c),
         Msg::Key(Key::Backspace) => state.rename_backspace(),
@@ -368,6 +383,12 @@ impl Feature for Wallets {
                 .iter()
                 .any(|k| k.fingerprint == *fp))
             .then_some(Refusal::KeyGone),
+            Msg::Press(Press::Electrum(fp)) => view
+                .session
+                .keys()
+                .find(*fp)
+                .is_none_or(|k| k.electrum.is_none())
+                .then_some(Refusal::KeyGone),
             Msg::Press(
                 Press::Make
                 | Press::Restore
@@ -379,6 +400,7 @@ impl Feature for Wallets {
             )
             | Msg::Key(_)
             | Msg::TicksKept(_)
+            | Msg::ElectrumAdded(_)
             | Msg::PassChecked { .. }
             | Msg::Renamed => None,
         }

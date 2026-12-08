@@ -732,3 +732,18 @@ fn a_scanned_xprv_goes_to_its_form_and_hex_is_never_a_seed() {
         }
     }
 }
+
+/// Invariant: A key scan takes Electrum's seed words whole, for Add a key to open their form, where a scan that names secrets (a file's, a wallet's) names them and takes nothing.
+/// Regression: A key scan shows Electrum's words on the read card with no way over, or hands them on as BIP-39 words, so Add a key cannot take the key scanned.
+/// Owner: app
+#[test]
+fn a_key_scan_takes_electrums_words() {
+    let words = "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+    let mut s = State::new();
+    let Fed::Whole(w) = feed(&mut s, ScanFor::Key, words) else {
+        panic!("a whole code");
+    };
+    assert_eq!(w.kind(), Kind::ElectrumSeed);
+    assert!(asked(ScanFor::Key, w.kind()));
+    assert!(!asked(ScanFor::File, w.kind()));
+}

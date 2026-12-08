@@ -177,7 +177,7 @@ through a `fill_details` on Home's (wide), Tools', Check's, Wallets' and Vaults'
 
 **Open:** `stacks` is false on Tools and Check; no
 Files or In progress group, no file row buttons, no vault marks or Save (not built, §1), so no held file opens details; a key's details offer Child seeds and passwords,
-Convert a seed and Vanity address, not yet the rest of `docs/WORKSPACE.md` §7 point 1 on `main`
+Convert a seed and Vanity address (and an Electrum key's, Load its Electrum wallet), not yet the rest of `docs/WORKSPACE.md` §7 point 1 on `main`
 (Explore, Krux code, Silent payments, Lightning node key, Sign a message, the wallet makers, Add to
 vault, Scan my copy, the xpub's QR and file), a flow begun from them does not return to them, and
 Faraday Demo opens none. The tile beside the pane gives no `tile_scroll`, so a

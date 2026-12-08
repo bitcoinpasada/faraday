@@ -201,6 +201,8 @@ pub struct TestView {
     slip39: Vec<&'static str>,
     /// The codex32 strings of each set `with_codex32_key` loads a key from, after the passphrased.
     codex32: Vec<Vec<&'static str>>,
+    /// The words and extension of each Electrum key `with_electrum_key` loads, after the codex32.
+    electrum: Vec<(&'static str, &'static str)>,
     seeded: bool,
     answers: usize,
     wallets: Vec<TestWallet>,
@@ -317,6 +319,7 @@ impl TestView {
             aezeed: None,
             slip39: Vec::new(),
             codex32: Vec::new(),
+            electrum: Vec::new(),
             passphrased: Vec::new(),
             seeded: false,
             answers: 0,
@@ -391,6 +394,16 @@ impl TestView {
         self
     }
 
+    /// The key of these Electrum seed words and extension (`Keys::add_electrum`), as Add a key's
+    /// Electrum form loads it: its place is after the codex32 keys. Panics on words the keys
+    /// refuse.
+    #[must_use]
+    pub fn with_electrum_key(mut self, words: &'static str, extension: &'static str) -> Self {
+        self.electrum.push((words, extension));
+        self.rebuild_session();
+        self
+    }
+
     /// The key these codex32 strings recover (exactly the set's threshold of them), loaded with
     /// its set's facts as a set typed in on Add a key leaves it (`Keys::add_codex32`), one more
     /// string made: its place is after the seeds, the passphrased keys and the codex32 keys added
@@ -433,6 +446,10 @@ impl TestView {
             .expect("a test set");
             keys.add_codex32(test_compute(), &work, "codex32")
                 .expect("a test codex32 key");
+        }
+        for (words, extension) in &self.electrum {
+            keys.add_electrum(test_compute(), words, extension, "electrum")
+                .expect("a test Electrum key");
         }
         if let Some(words) = self.aezeed {
             let mut idx = [0u16; faraday_keys::lightning::AEZEED_WORDS];

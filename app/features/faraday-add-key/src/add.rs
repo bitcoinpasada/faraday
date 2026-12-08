@@ -121,12 +121,42 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
 /// The text a scan read: on a form of one line it is the line, as if typed; on the other forms
 /// nothing changes.
 pub(crate) fn scanned_in(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    // Electrum's seed words, which fail BIP-39's checksum, open the Electrum form with them in,
+    // as a Krux code opens its sheet (`docs/KEY-FORMS.md` §8.1); never the words form.
+    if state.clash.is_none() && electrum_words(cx, text) {
+        let begun = state.begun.clone();
+        state.reset(begun);
+        state.choose_form(Form::Electrum);
+        let fill = grid::Msg::Fill(text.clone());
+        let _ = ways::update(&mut state.ways, ways::Msg::Grid(fill), cx);
+        return Effects::none();
+    }
     if matches!(state.form(), Form::Xprv | Form::HexSeed) && state.clash.is_none() {
         state.clear_problem();
         state.line.set(text.as_str().trim());
         read_xprv(state, cx);
     }
     Effects::none()
+}
+
+/// Costs an HMAC-SHA512, and a BIP-39 parse of English words. Whether scanned `text` is
+/// Electrum's seed words and not BIP-39's: English words at one of Electrum's counts whose seed
+/// version is standard's or segwit's, and that fail BIP-39's checksum (words that pass it are
+/// BIP-39's, `docs/SCANNING.md` §4.2).
+fn electrum_words(cx: &Ctx<'_>, text: &SecretText) -> bool {
+    use faraday_bip::electrum;
+    let lower = faraday_text::Text::lowercase(text.as_str().trim());
+    let count = lower.split_whitespace().count();
+    if !electrum::WORD_COUNTS
+        .iter()
+        .any(|&n| usize::from(n) == count)
+    {
+        return false;
+    }
+    electrum::sentence(&lower).is_some_and(|s| {
+        electrum::seed_type(s.as_str()).is_ok()
+            && faraday_keys::words::parse(cx.compute, Language::English, s.as_str()).is_err()
+    })
 }
 
 /// Costs what reading an extended private key costs, on the xprv form. What the line says of

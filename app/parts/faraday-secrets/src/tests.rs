@@ -531,3 +531,27 @@ fn a_vault_refusal_of_the_secret_is_kept_with_its_reason() {
     let _ = seen(update(&mut state, Msg::Put(Err(PutRefusal::NoVault)), &cx));
     assert_eq!(state.answer(), Some(Answer::NoVaultOpen));
 }
+
+/// Invariant: An Electrum key with an extension, saved into the open vault with Save with its passphrase, is written with its words and its extension; saved with Save, it is written as its seed alone, with neither, since its words without the extension make another seed.
+/// Regression: The person's choice to keep the extension is dropped, so the key read back from the vault is a hex seed's key, its words and extension lost; or the words are written without the extension, a record that loads another key.
+/// Owner: app
+#[test]
+fn an_electrum_extension_is_saved_only_by_its_choice() {
+    use faraday_vault::records::field;
+    const SEGWIT: &str =
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+    const EXTENSION: &str = "Did you ever hear the tragedy of Darth Plagueis the Wise?";
+    let view = TestView::device().with_electrum_key(SEGWIT, EXTENSION);
+    let cx = view.ctx();
+    let key = faraday_kernel::KeyId::minted(0);
+    let fp = cx.view.session.key(key).expect("the key").fingerprint;
+    // The test view has no current vault, so the record each press would put is made as the
+    // press makes it: Save with its passphrase passes `true`, Save `false`.
+    let saved = |with: bool| crate::update::key_record(&cx, key, fp, &[], with).expect("a record");
+    let with = saved(true);
+    assert_eq!(with.text(field::KEY_ELECTRUM), Some(SEGWIT));
+    assert_eq!(with.text(field::KEY_EXTENSION), Some(EXTENSION));
+    let without = saved(false);
+    assert_eq!(without.text(field::KEY_ELECTRUM), None);
+    assert_eq!(without.text(field::KEY_EXTENSION), None);
+}

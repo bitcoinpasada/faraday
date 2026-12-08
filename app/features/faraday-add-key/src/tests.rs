@@ -736,3 +736,29 @@ fn an_xprv_shows_where_it_sits_before_it_loads() {
     let _ = press(&mut s, Press::Clear, &view);
     assert!(!texts(&view, &s).iter().any(|t| t == "Depth"));
 }
+
+/// Invariant: Electrum's seed words read by Add a key's own scan open the Electrum seed words form with the words in it, from whatever form stood; BIP-39 words scanned do not open it.
+/// Regression: Scanned Electrum words go to the words form, which refuses their BIP-39 checksum, or are dropped, so the person cannot add the key they scanned; or BIP-39 words open the Electrum form.
+/// Owner: app
+#[test]
+fn a_scan_of_electrums_words_opens_their_form_with_them_in() {
+    const SEGWIT: &str =
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+    let view = TestView::device().with_selftest_passed();
+    let mut s = State::new();
+    choose(&mut s, Form::Xprv, &view);
+    let _ = AddKey::update(&mut s, Msg::Scanned(SecretText::of(SEGWIT)), &view.ctx());
+    assert_eq!(s.form(), Form::Electrum);
+    let shown = texts(&view, &s);
+    for word in ["bitter", "silver"] {
+        assert!(shown.iter().any(|t| t == word), "{word}: {shown:?}");
+    }
+    // Words that pass BIP-39's checksum are BIP-39's, even where they are an Electrum seed too
+    // (these are a standard one by Electrum 4.5.8's `calc_seed_type`, and BIP-39 words by its
+    // `bip39_is_checksum_valid`): the form that stood stays.
+    let mut s = State::new();
+    choose(&mut s, Form::Xprv, &view);
+    let bip39 = "pear fury already drive snake deposit account sweet punch coast swim enhance";
+    let _ = AddKey::update(&mut s, Msg::Scanned(SecretText::of(bip39)), &view.ctx());
+    assert_eq!(s.form(), Form::Xprv);
+}
