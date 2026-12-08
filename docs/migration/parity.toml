@@ -12,3 +12,10 @@
 # A fix a test guards is accounted for by the test instead: its Regression line ends with
 # `(main <hash>)` (07 §3). `just lint-parity` reads this file; an entry naming a commit that is not
 # in fixes.md, or a `held` of another kind, is a failure.
+
+# Secrets: the plain-save keeper line no longer warns in a build without Faraday Demo. The
+# clippy recipe runs over faraday-stick alone (no demo features) with -D warnings, so the
+# never-read warning cannot come back without failing that run.
+[[fix]]
+commit = "d9cfc24f7"
+held = "lint: the clippy recipe's -D warnings run over faraday-stick alone, without Faraday Demo, fails on any warning, the never-read keeper warning included"
