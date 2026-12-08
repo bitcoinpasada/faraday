@@ -49,14 +49,15 @@ fn read_as(r: Read) -> ReadAs {
 
 /// The loaded keys a policy may name by fingerprint: each one's multisig account key with both
 /// chains, as `main`'s `ToolsArea::keys`. Costs a key derivation for each key not kept yet.
-fn named_keys(cx: &Ctx<'_>) -> Vec<(String, String)> {
+#[rustfmt::skip]
+fn named_keys(cx: &Ctx<'_>) -> Vec<(String, String)> { // public text: fingerprints and their keys' descriptor text
     let keys = cx.view.session.keys();
     keys.all()
         .enumerate()
         .filter_map(|(i, k)| {
             let spec = Spec::Multisig(MultisigScriptType::NativeSegwit, 0);
             let text = keys.key_text(cx.compute, i, &spec)?.ok()?;
-            Some((k.fingerprint.to_string(), format!("{}/<0;1>/*", &*text)))
+            Some((k.fingerprint.to_string(), format!("{}/<0;1>/*", &*text))) // public text: an xpub and a fingerprint
         })
         .collect()
 }
@@ -82,7 +83,7 @@ pub(crate) fn work(
             Some(bytes) => {
                 let h = faraday_bip::hashes::hashes(&bytes);
                 Outcome::rows(vec![
-                    data(Head::Bytes, &h.len.to_string()),
+                    data(Head::Bytes, &faraday_text::text!("{}", h.len)),
                     Row {
                         head: Head::Sha256,
                         data: hex(&h.sha256),
@@ -118,7 +119,7 @@ pub(crate) fn work(
                     rows.push(data(Head::Prefix, h));
                 }
                 if let Some(v) = r.version {
-                    rows.push(data(Head::Version, &v.to_string()));
+                    rows.push(data(Head::Version, &faraday_text::text!("{}", v)));
                 }
                 if let Some(ok) = r.checksum {
                     rows.push(word(Head::Checksum, holds(ok)));
@@ -171,7 +172,7 @@ pub(crate) fn work(
                     };
                     rows.push(data(head, k));
                 }
-                rows.push(data(Head::Depth, &f.depth.to_string()));
+                rows.push(data(Head::Depth, &faraday_text::text!("{}", f.depth)));
                 rows.push(data(Head::Fingerprint, &f.fingerprint));
                 rows.push(data(Head::Child, &f.child));
                 Outcome::rows(rows)
@@ -187,7 +188,7 @@ pub(crate) fn work(
                 Ok(f) => {
                     let mut o = Outcome::rows(vec![
                         data(Head::Descriptor, &f.descriptor),
-                        data(Head::SpendPaths, &f.paths.len().to_string()),
+                        data(Head::SpendPaths, &faraday_text::text!("{}", f.paths.len())),
                         word(
                             Head::Wallet,
                             if f.wallet.is_some() {

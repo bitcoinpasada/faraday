@@ -210,7 +210,7 @@ fn groups<'s, A: Pressed>(c: &Correction, to: &impl Fn(Press) -> A) -> Vec<Butto
     let mut group = 0u8;
     let mut n = 1;
     while n <= c.len() {
-        let mut label = String::new();
+        let mut label = Text::new();
         let (mut open, mut caret) = (false, false);
         for k in n..(n + 4).min(c.len() + 1) {
             let shown = c.box_at(k);

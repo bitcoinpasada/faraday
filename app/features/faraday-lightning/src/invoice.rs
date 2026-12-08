@@ -165,7 +165,10 @@ impl InvoiceFlow {
     }
 
     fn fill(&mut self, text: &str, cx: &Ctx<'_>) {
-        let taken: String = text.chars().take(FIELD_MAX).collect();
+        let mut taken = faraday_text::Text::new();
+        for c in text.chars().take(FIELD_MAX) {
+            taken.push(c);
+        }
         let _ = faraday_text_field::update(
             &mut self.field,
             faraday_text_field::Msg::Fill(SecretText::of(&taken)),
@@ -308,7 +311,7 @@ impl StepFlow for InvoiceFlow {
             // it dropped. A file gone fills nothing.
             InvoiceOwn::Filed(ticket, done) => {
                 if let (true, Ok(bytes)) = (self.asked.take(ticket), done) {
-                    let text = String::from_utf8_lossy(bytes.expose());
+                    let text = faraday_text::Text::from_utf8_lossy(bytes.expose());
                     self.fill(text.trim(), cx);
                     self.decode();
                 }

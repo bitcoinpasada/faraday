@@ -1777,10 +1777,10 @@ fn share_set_of(r: &Record) -> Option<Vec<u8>> {
     Some(
         [
             &[k, index.to_ascii_lowercase()][..],
-            &id.to_ascii_lowercase(), // not text: bytes
+            &id.to_ascii_lowercase(), // public text: bytes
             key,
         ]
-        .concat(), // not text: bytes
+        .concat(), // public text: bytes
     )
 }
 
