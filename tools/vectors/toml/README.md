@@ -2,8 +2,8 @@
 
 Test cases for TOML version 1.0.0 from toml-test, the TOML project's
 language-agnostic test suite, for the reader of the vault's contents
-(`faraday/faraday-vault/src/contents/tree.rs`, `docs/VAULT.md` §7). Run by
-the tests in `faraday/faraday-vault/src/contents/tree/toml_test.rs`.
+(`core/faraday-vault/src/contents/tree.rs`, `docs/VAULT.md` §7). Run by
+the tests in `core/faraday-vault/src/contents/tree/toml_test.rs`.
 
 Source: <https://github.com/toml-lang/toml-test>, the `main` branch as of
 2026-11-02 (commit 96fd088448ec0f4d9f061c730ed7854399c46faf). Offered

@@ -1,7 +1,6 @@
 # Spend from a backup
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `SpendBackup`
 **Key:** spend-from-backup
 **Words:** psbt, descriptor, vault, seal, share, seed

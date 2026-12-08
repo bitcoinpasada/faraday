@@ -123,18 +123,18 @@ fn name_of_file(file: &str) -> Text {
         Some(i) if i > 0 => &file[..i],
         _ => file,
     };
-    let words: Vec<String> = stem
+    let words: Vec<String> = stem // public text: a file name
         .strip_suffix("-wallet")
         .unwrap_or(stem)
         .split(['-', '_'])
         .map(|w| {
             let mut c = w.chars();
             c.next()
-                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                .map(|f| f.to_uppercase().collect::<String>() + c.as_str()) // public text: a file name
                 .unwrap_or_default()
         })
         .collect();
-    Text::of(&words.join(" "))
+    Text::of(&words.join(" ")) // public text: a file name
 }
 
 /// What the session's refusal of the wallet is shown as: a wallet of several keys waits for the

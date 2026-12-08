@@ -64,7 +64,9 @@ clip, which §2.2 does not count. faraday-ui's clip method does it now (§4.3).
 No new state on the app. Two small additions, both read-only:
 
 - `Reach` gains `cut: bool`: the control's box as asked was cut by its
-  clip (scrolled part-way out of its region, or under a reveal). Set in
+  clip (scrolled part-way out of its region, drawn past the side of a
+  region that does not pan across, or under a reveal or another surface
+  over it). Set in
   `Ui::hit`, where the uncut box is already computed for `Ui::cut`.
 - `Reach` gains `grown: Rect`: the target as grown and clipped, before it
   was cut back for a neighbour (§1), so a side the clip alone trimmed is
@@ -84,8 +86,10 @@ than one pixel short (rounding at a fractional scale).
 
 A target is counted when it is under the floor and:
 
-- its control is not cut by a clip (§2.1): a row half scrolled out is
-  pressed by scrolling it in, as a person does;
+- its control is not cut by a clip or a surface over it (§2.1): a row half
+  scrolled out is pressed by scrolling it in, as a person does; a control
+  cut at the side of a region that does not pan is skipped too, and none
+  is drawn so in the tours today;
 - its control is fully in view but its target is short only because its
   clip trims it, at a scrolled region's or the screen's edge: a person
   scrolls it off the edge. A side a neighbour also trimmed (`target`

@@ -36,6 +36,10 @@ impl Worded for Refusal {
             // A press with no spend open: no PSBT is there to act on.
             Refusal::NoSpend => Line::Fixed(show.strings().spend_no_transaction),
             Refusal::Stopped(stop) => Line::Fixed(stop.words(show.strings())),
+            // The one wording of the check (`nonce_card`): a nonce used before reads so.
+            Refusal::NonceHeld(why) => {
+                Line::Filled(faraday_present::nonce_card::not_finished_words(show.strings(), why).0)
+            }
         }
     }
 }
@@ -776,17 +780,22 @@ impl ShowFlow for Spend {
                     // rate and its share of what is sent in the error tone, the cases such a fee
                     // is for, and the hold.
                     Some(Stop::HoldFirst) if w.held.is_empty() => {
-                        blocks.push(Block::Lost(CautionModel {
-                            text: Shown::made(Text::fill(
+                        // A share that cannot be worked out (nothing is sent) is left out, and
+                        // a fee not known reads "Not known": never a blank or a zero.
+                        let fee = thousands(i.fee.to_sat());
+                        let facts = match (i.fee_rate_sat_vb, i.fee_share_pct()) {
+                            (Some(rate), Some(pct)) => Text::fill(
                                 s.step_fee_hold_facts,
-                                &[
-                                    thousands(i.fee.to_sat()).as_str(),
-                                    &i.fee_rate_sat_vb
-                                        .map(|r| format!("{r:.1}"))
-                                        .unwrap_or_default(),
-                                    &i.fee_share_pct().unwrap_or_default().to_string(),
-                                ],
-                            )),
+                                &[fee.as_str(), &format!("{rate:.1}"), &pct.to_string()],
+                            ),
+                            (Some(rate), None) => Text::fill(
+                                s.step_fee_hold_facts_unshared,
+                                &[fee.as_str(), &format!("{rate:.1}")],
+                            ),
+                            (None, _) => Text::of(s.step_fee_not_known),
+                        };
+                        blocks.push(Block::Lost(CautionModel {
+                            text: Shown::made(facts),
                             size: CautionSize::Body,
                         }));
                         blocks.push(Block::Heading(Shown::plain(s.step_fee_hold_cases)));
@@ -827,6 +836,10 @@ impl ShowFlow for Spend {
                 ));
             }
             Step::Finish => {
+                // The nonce check of what was signed, as the Nonce check page says it.
+                if let Some(k) = &w.nonce {
+                    blocks.extend(faraday_present::nonce_card::card(s, &k.check, None));
+                }
                 blocks.push(Self::fact(s.app_finish, summary(s, w, Step::Finish)));
                 blocks.push(Block::Buttons(vec![
                     self.button(

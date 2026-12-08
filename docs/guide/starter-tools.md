@@ -1,7 +1,6 @@
 # Starter: Tools
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Starter page:** `Tools`
 **Key:** starter-tools
 

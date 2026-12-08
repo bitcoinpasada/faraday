@@ -1,5 +1,5 @@
-//! The sheets this feature raises: Already on the stick, a vault's name taken, Write out, Pull
-//! and a stick file's menu. Each is a dialog the Files page lays over itself through the sheet
+//! The sheets this feature raises: Already on the stick, a vault's name taken, Write out, Pull,
+//! a stick file's menu, and its Rename popup and Details. Each is a dialog the Files page lays over itself through the sheet
 //! template, at its own anchor.
 
 use faraday_kernel::View;
@@ -9,6 +9,7 @@ use faraday_organisms::{
     ButtonModel, ButtonsModel, HoldModel, HoldTone, Icon, Offered, RowModel, Shown, Style,
 };
 use faraday_port::values::Anchor;
+use faraday_present::file_sheet::Sha;
 use faraday_present::offer;
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
@@ -44,8 +45,9 @@ fn button(
 pub(crate) fn sheet(
     state: &State,
     view: &View<'_>,
-    s: &'static Strings,
+    show: &faraday_kernel::Show<'_>,
 ) -> Option<(Anchor, DialogModel<'static, Press>)> {
+    let s: &'static Strings = show.strings();
     let m = view.facts.medium;
     let which = state.sheet?;
     let head = |icon: Icon, tone: HeadTone, title: Text| Head {
@@ -184,6 +186,13 @@ pub(crate) fn sheet(
                 vec![Block::Heading(Shown::made(line))],
                 vec![
                     button(state, view, s.file_menu_cancel, Style::Text, Press::Cancel),
+                    button(
+                        state,
+                        view,
+                        s.file_menu_rename,
+                        Style::Outlined,
+                        Press::Rename,
+                    ),
                     // Delete from the stick takes the error tone (F332 point 6).
                     control(
                         state,
@@ -193,9 +202,81 @@ pub(crate) fn sheet(
                         Press::DeleteOne,
                         true,
                     ),
+                    button(
+                        state,
+                        view,
+                        s.file_menu_details,
+                        Style::Outlined,
+                        Press::Details,
+                    ),
                 ],
                 4,
             )
+        }
+        Sheet::Rename => {
+            let r = state.rename.as_ref()?;
+            let made = crate::file_menu::checked(r);
+            let line = made.as_ref().err().map(|why| Text::of(why.words(s)));
+            let go = if matches!(made, Ok(Some(_))) {
+                Style::Filled
+            } else {
+                Style::Outlined
+            };
+            return Some((
+                crate::ANCHORS[5],
+                bare(
+                    faraday_present::file_sheet::rename(
+                        r.from.as_str(),
+                        r.stem.as_str(),
+                        line,
+                        offer::<Press, StickVisit>(
+                            state,
+                            &Msg::Press(Press::RenameField),
+                            Press::RenameField,
+                            view,
+                        ),
+                    ),
+                    vec![
+                        button(state, view, s.rename_cancel, Style::Text, Press::Cancel),
+                        button(state, view, s.rename_button, go, Press::RenameGo),
+                    ],
+                    5,
+                ),
+            ));
+        }
+        Sheet::Details => {
+            let d = state.details.as_ref()?;
+            let vault = view
+                .facts
+                .sticks
+                .listed
+                .iter()
+                .find(|st| st.id == d.stick)
+                .is_some_and(|st| st.vaults.contains(&d.name));
+            let sha = match (&d.sha, &d.why) {
+                (Some(sha), _) => Sha::Read(sha.0),
+                (None, Some(why)) => Sha::NotRead(words::failure_text(show, &why.0)),
+                (None, None) => Sha::Reading,
+            };
+            return Some((
+                crate::ANCHORS[6],
+                bare(
+                    faraday_present::file_sheet::details(
+                        d.name.as_str(),
+                        words::stick_kind(s, &d.name, vault),
+                        Some(d.size),
+                        sha,
+                    ),
+                    vec![button(
+                        state,
+                        view,
+                        s.details_close,
+                        Style::Text,
+                        Press::Cancel,
+                    )],
+                    6,
+                ),
+            ));
         }
         Sheet::Pull => {
             let listed = &view.facts.sticks.listed;
@@ -229,20 +310,29 @@ pub(crate) fn sheet(
         }
     };
     let anchor = crate::ANCHORS[n as usize];
-    Some((
-        anchor,
-        DialogModel {
-            sheet: SheetModel {
-                head: Some(title),
-                body: Content(body),
-                foot: ButtonsModel::row(foot),
-                beside: Some(Press::Cancel),
-                close: faraday_organisms::Close::Press(Press::Cancel),
-                scroll: scroll(n),
-            },
-            want: 0.0,
+    let mut dialog = bare(body, foot, n);
+    dialog.sheet.head = Some(title);
+    Some((anchor, dialog))
+}
+
+/// A sheet of the visit with no head: its blocks over its buttons; Cancel, a press beside it and
+/// its close all cancel.
+fn bare(
+    body: Vec<Block<'static, Press>>,
+    foot: Vec<ButtonModel<'static, Press>>,
+    n: u32,
+) -> DialogModel<'static, Press> {
+    DialogModel {
+        sheet: SheetModel {
+            head: None,
+            body: Content(body),
+            foot: ButtonsModel::row(foot),
+            beside: Some(Press::Cancel),
+            close: faraday_organisms::Close::Press(Press::Cancel),
+            scroll: scroll(n),
         },
-    ))
+        want: 0.0,
+    }
 }
 
 /// The Write out sheet's line for a write waiting for the lock: its files and the stick's label.

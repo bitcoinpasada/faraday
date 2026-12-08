@@ -28,7 +28,7 @@ there. The decision is F299; reading an xprv and a hex seed back is F300.
    sends `Form::Krux` to the words by hand.
 3. **Append only.** The table's order is its codes. `Action::EntryForm`,
    New key's `STARTS`, the guide's keys of Add a key's forms
-   (`faraday/faraday-core/src/guide.rs`) and the plan's saved spellings
+   (`app/features/faraday-guide-sheet`) and the plan's saved spellings
    carry a form by its place or its code; a new form goes at the end, and
    none is removed or moved. What a screen shows first is the screen's own
    list (§4), never the table's order.
@@ -46,15 +46,15 @@ crossed with how they are kept, written by hand.
 
 | List | Where | What it lists | What it becomes |
 |---|---|---|---|
-| Add a key's forms | `forms::Form`, `faraday/faraday-core/src/forms.rs` | Words, SLIP-39, codex32, Seed XOR, Krux | the registry's identifier, moved down a crate (§3.1); the typing state (`Parts`, `Codex32Form`) stays here |
-| New key's Start | `keygen::Start` and `STARTS`, `faraday/faraday-core/src/keygen/start.rs` | make words, make codex32, make SLIP-39, type each form, scan | `Make(Form)`, `Type(Form)` and `Scan`, the forms read from the table (§3.4) |
-| Check's backup menu | `check::Backup` and `check::FORMS`, `faraday/faraday-core/src/check/mod.rs` | SLIP-39, Seed XOR, SeedQR, codex32, Krux | a filter of the table's copies that Check reads back (§5) |
-| Kinds a seed scanner loads | `Kind::seed`, `faraday/faraday-core/src/scan_read.rs` | words, SeedQR, CompactSeedQR, codex32 secret | built: `Kind::form`, one map from every kind to its form, whole or a part (§3.3), and `Kind::route`, an exhaustive map from form and piece to what a scanner does |
-| The Inbox's seeds | `inbox::SeedSource` and `inbox::Secret`, `faraday/faraday-core/src/inbox.rs` | words (with a passphrase file), SLIP-39, codex32, xprv, hex seed, loaded | stay their own types, since they carry Inbox places and the read secret; each maps from a form, exhaustively |
-| Samples | `samples::SampleForm`, `faraday/faraday-core/src/samples/mod.rs` | words, SLIP-39, codex32, Seed XOR, master seed, aezeed | a form of the table, or the aezeed, which is no key form; its passphrase fact read from the table |
-| Create's Backup card | `create::BackupForm`, `faraday/faraday-core/src/create.rs` | words, codex32 | a filter of the table: the forms Create makes a new key in |
+| Add a key's forms | `forms::Form`, `app/features/faraday-add-key` | Words, SLIP-39, codex32, Seed XOR, Krux | the registry's identifier, moved down a crate (§3.1); the typing state (`Parts`, `Codex32Form`) stays here |
+| New key's Start | `keygen::Start` and `STARTS`, `app/features/faraday-keygen` | make words, make codex32, make SLIP-39, type each form, scan | `Make(Form)`, `Type(Form)` and `Scan`, the forms read from the table (§3.4) |
+| Check's backup menu | `check::Backup` and `check::FORMS`, `app/composites/faraday-checks-area` | SLIP-39, Seed XOR, SeedQR, codex32, Krux | a filter of the table's copies that Check reads back (§5) |
+| Kinds a seed scanner loads | `Kind::seed`, `app/parts/faraday-scan-part` | words, SeedQR, CompactSeedQR, codex32 secret | built: `Kind::form`, one map from every kind to its form, whole or a part (§3.3), and `Kind::route`, an exhaustive map from form and piece to what a scanner does |
+| The Inbox's seeds | `inbox::SeedSource` and `inbox::Secret`, `app/owners/faraday-session` | words (with a passphrase file), SLIP-39, codex32, xprv, hex seed, loaded | stay their own types, since they carry Inbox places and the read secret; each maps from a form, exhaustively |
+| Samples | `samples::SampleForm`, `app/features/faraday-strip` | words, SLIP-39, codex32, Seed XOR, master seed, aezeed | a form of the table, or the aezeed, which is no key form; its passphrase fact read from the table |
+| Create's Backup card | `create::BackupForm`, `app/features/faraday-create` | words, codex32 | a filter of the table: the forms Create makes a new key in |
 | The backup plan's copies | `What::Written`, `CopyOf`, `CopyForms`, `core/faraday-plan/src/copies.rs` | words, SeedQR, passphrase; a SeedQR file; codex32 strings and Codex32QRs on paper and in files; a Krux code drawn and as a file; Seed XOR parts; SLIP-39 shares | copies worked out from the table's outputs (§5), the saved spellings kept |
-| Convert's targets | `convert::Target`, `faraday/faraday-core/src/convert/mod.rs` | master seed hex, xprv, words, SeedQR, CompactSeedQR, entropy hex, word numbers, starts, Seed XOR, SLIP-39, codex32 | stays its own type (most targets are writings of the words, not forms); which targets a key offers is read from what its form makes, and each target that is a form names it |
+| Convert's targets | `convert::Target`, `app/features/faraday-convert` | master seed hex, xprv, words, SeedQR, CompactSeedQR, entropy hex, word numbers, starts, Seed XOR, SLIP-39, codex32 | stays its own type (most targets are writings of the words, not forms); which targets a key offers is read from what its form makes, and each target that is a form names it |
 | What makes a master key | `faraday_keys::Material`, `core/faraday-keys/src/identity.rs` | words, SLIP-39 shares, a seed | stays its own type (it holds the secret); one variant for each thing the table says a form makes, and a new one for an xprv |
 
 Drift found on this survey: Krux was added to each list by hand;

@@ -97,6 +97,9 @@ fn psbt() -> Vec<u8> {
     b
 }
 
+/// Invariant: On a partition Windows and a Mac wrote to, only the PSBT is listed and read, and a file Faraday writes leaves their files in place.
+/// Regression: The listing takes the systems' own housekeeping files and dot-files as the person's, or a write moves them (main 4832948a3).
+/// Owner: domain
 #[test]
 fn a_partition_windows_and_a_mac_wrote_to_lists_and_keeps_the_psbt_alone() {
     if !have_tools() {

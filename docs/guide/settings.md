@@ -1,7 +1,6 @@
 # Settings
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Settings`
 **Key:** settings
 **Words:** session, lock, practice, vault, for-the-stick

@@ -6,10 +6,10 @@ the Starter: `adapters/faraday-window/src/view.rs` creates a `Context` and a
 `faraday-draw` rendered into it. It is the "software blit" of the shell
 (`docs/MOTION.md`, `docs/STARTER.md`).
 
-**Where it ships.** The desktop app (`faraday/shells/demo`) and the
-Starter (`faraday/shells/starter`), both through `adapters/faraday-window`.
+**Where it ships.** The desktop app (`roots/faraday-demo`) and the
+Starter (`roots/faraday-starter-shell`), both through `adapters/faraday-window`.
 It is not in the stick or Pi images, which write the framebuffer
-(`faraday/shells/stick`).
+(`roots/faraday-stick`).
 
 **Why this crate.** Faraday draws every pixel itself in software
 (`tiny-skia`), so the window needs a way to present a pixel buffer and no

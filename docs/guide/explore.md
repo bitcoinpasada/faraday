@@ -1,7 +1,6 @@
 # Explore a key
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Explore`
 **Key:** explore
 **Words:** key, seed

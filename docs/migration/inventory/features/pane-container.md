@@ -58,4 +58,4 @@ None.
 ## Doubts
 
 - The tests in `faraday/faraday-core/src/screens/hub_layout/pair.rs` (`:~153-224`) were not read.
-- 1628a33c7 names a hub crate that is not in the tree today (`faraday/faraday-hub`); the rule it restored is kept as stated.
+- 1628a33c7 names a hub crate that is not in the tree today (faraday/faraday-hub); the rule it restored is kept as stated.

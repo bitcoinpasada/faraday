@@ -33,7 +33,8 @@ Keystone and BitBox publish.
   inline unit tests in `src/dice.rs` check against it.
 - `tools/vectors/xor/` (`12-words-2-parts.txt`, `18-words-2-parts.txt`, `24-words-3-parts.txt`), read by
   `core/faraday-entropy/tests/xor.rs`.
-- End to end through `faraday/faraday-core/tests/all/keygen.rs`.
+- End to end through main's `faraday-core` test `keygen.rs`, not yet brought to
+  `next`.
 
 ## `unsafe`
 

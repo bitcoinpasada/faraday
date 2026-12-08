@@ -9,10 +9,11 @@ random number generator, consumed into the core's session key.
 the shell is the only thing that talks to the OS). `getrandom` is a
 dependency of Faraday's desktop shells (`adapters/faraday-window`) alone;
 it does not appear in any `core/` crate. The
-stick shell reads `/dev/random`. The Starter's shell
-(`faraday/shells/starter`) draws each stick's own disk and partition
-GUIDs and FAT serials from it (`docs/STICK-IDENTITY.md` §4.2); they are
-not secret.
+stick shell reads `/dev/random`. On `main` the Starter's shell also drew
+each stick's own disk and partition GUIDs and FAT serials from it
+(`docs/STICK-IDENTITY.md` §4.2; they are not secret); on `next` the
+Starter's writer is `adapters/faraday-os-adapter`, which does not depend
+on it.
 
 **Why this crate.** It is the standard binding to `getrandom(2)`,
 `getentropy`, `BCryptGenRandom` and friends, with the fallbacks (older

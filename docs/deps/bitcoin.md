@@ -16,10 +16,9 @@ on the same bytes. `faraday-keys`
 (`core/faraday-keys`) and `faraday-core` reach it through those crates.
 
 **Where it ships.** It is in the signing core, so in every build that
-hosts `faraday-core`: the stick and the Pi image (`faraday/shells/stick`),
-the desktop app (`faraday/shells/demo`) and the Starter
-(`faraday/shells/starter`, through `faraday/faraday-starter`). It is not a
-build-time tool.
+hosts the signing core: the stick and the Pi image (`roots/faraday-stick`),
+the desktop app (`roots/faraday-demo`) and the Starter
+(`roots/faraday-starter-shell`). It is not a build-time tool.
 
 **Why this crate.** BIP-32, PSBT, sighash and address encoding are
 specifications where a mistake costs money: a wrong address shown, a wrong

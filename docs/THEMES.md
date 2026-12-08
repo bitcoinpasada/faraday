@@ -19,13 +19,13 @@ material-color-utilities, vendored and pinned, §10).
 
 ## 1. What changes
 
-Today (DESIGN §3, `faraday/faraday-ui/src/pal/mod.rs`) the Dark theme's
+Today (DESIGN §3, `kit/faraday-tokens/src/palette.rs`) the Dark theme's
 39 colours are the keys, each other theme is a hand-written table of
 what it draws each key as, and `Theme::color` finds a colour by its RGB
 value. Fourteen themes: Dark, Light, Cobalt, five borrowed from other
 projects, Bitcoin Orange and Bitcoin Orange Light, Lamplight, Mars and
 two high contrast themes. Each table was tuned by hand to the contrast
-tests in `faraday/faraday-ui/src/lib.rs`.
+tests in `kit/faraday-atoms`.
 
 After this spec:
 
@@ -193,7 +193,7 @@ rose on Dark.
 
 ## 6. Faraday's colours, mapped to roles
 
-Every one of the colours in `faraday/faraday-ui/src/pal/mod.rs` and
+Every one of the colours in `kit/faraday-tokens/src/palette.rs` and
 the role or roles it becomes. Where one name served
 several uses, C2 picks the role by the use, as the row says.
 
@@ -312,12 +312,12 @@ card's colour, drawn flat.
   current states guidance; owner, 2026-10-24). Material Web's tokens
   (`v0_192`) still give 0.12 for focus and pressed; Faraday follows the
   guidance. These replace `STATE_FOCUS` 0.12 and `STATE_PRESS` 0.16 in
-  `core/faraday-draw/src/tokens.rs`, and add `STATE_DRAG`.
+  `kit/faraday-tokens`, and add `STATE_DRAG`.
 - **Disabled**: content on-surface at 0.38; a container on-surface at
   0.12; an outlined control's edge on-surface at 0.12. A control not
   available now keeps its kind and shape (F108). These replace the solid
   `DIM` label, `STATE_OFF_FILL` and `STATE_OFF_FILL_HIGH_CONTRAST`; the
-  opacities are named in `core/faraday-draw/src/tokens.rs`
+  opacities are named in `kit/faraday-tokens`
   (`DISABLED_CONTENT`, `DISABLED_CONTAINER`).
 - **Elevation** is shown by surface-container tones: a thing that
   stands higher takes a higher container. No tint overlay. Shadows are
@@ -474,7 +474,7 @@ What screens rely on, tested on the shipped tables:
   drawn wide and narrow in all sixty schemes, every opaque line of text
   4.5:1 or more against the pixels round it (7:1 at High).
 
-These replace the hand-tuned tests at `faraday/faraday-ui/src/lib.rs`
+These replace the hand-tuned tests at `kit/faraday-atoms`
 (`text_and_tones_are_legible_on_the_page_and_the_card_in_every_theme`
 and its neighbours).
 
@@ -552,7 +552,7 @@ on-secondary-container too.
 
 ## 13. Stored settings and migration
 
-The settings file (`faraday/faraday-core/src/stick/settings.rs`) and the
+The settings file (`app/owners/faraday-settings`) and the
 kept set write three lines: `theme=<id>`, `mode=light` or `mode=dark`,
 `contrast=standard`, `medium` or `high`. The header stays
 `faraday-settings 1`: an older Faraday ignores the two new keys and a
@@ -592,7 +592,7 @@ black to Monochrome, black on white with a blue accent to Cobalt.
 ## 14. The Starter
 
 The Starter draws from the same tables and roles
-(`faraday/faraday-starter/src/draw.rs` uses `faraday_ui::pal` today) and
+(`app/composites/faraday-starter` uses `faraday_ui::pal` today) and
 has the same three controls as Faraday, Theme, Mode and Contrast (owner,
 2026-10-24). They are §12's rows, built from the same components, on an
 Appearance page opened from Home's Settings rows (`docs/STARTER.md`

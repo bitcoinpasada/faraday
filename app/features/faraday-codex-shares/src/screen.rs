@@ -58,7 +58,7 @@ fn count(n: usize) -> Text {
 }
 
 fn upper(i: u8) -> Text {
-    Text::uppercase(&char::from(i).to_string())
+    Text::from_char_uppercase(char::from(i))
 }
 
 /// A card's title.

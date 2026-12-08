@@ -46,7 +46,7 @@ pub(crate) fn share_name(work: &WorkSet, s: usize) -> Text {
     }
     Text::fill(
         EN.codex32_share_x,
-        &[&Text::uppercase(&char::from(i).to_string())],
+        &[&Text::from_char_uppercase(char::from(i))],
     )
 }
 
@@ -132,8 +132,8 @@ pub(crate) fn pad<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>) {
         pad_typed(out);
         return;
     }
-    let keys: Vec<(String, Press)> = (1..=m.dice_choice().faces)
-        .map(|f| (f.to_string(), Press::Face(f)))
+    let keys: Vec<(String, Press)> = (1..=m.dice_choice().faces) // public text: the die faces' labels
+        .map(|f| (f.to_string(), Press::Face(f))) // public text: a die face's number as its key's label
         .collect();
     let per = 6;
     for row in keys.chunks(per) {
@@ -229,9 +229,9 @@ pub(crate) fn sheets<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block<
             let label = match tab {
                 Tab::Dice(_) => Text::fill(
                     EN.codex32_checksum_of,
-                    &[&*Text::uppercase(&char::from(*name).to_string())],
+                    &[&*Text::from_char_uppercase(char::from(*name))],
                 ),
-                _ => Text::uppercase(&char::from(*name).to_string()),
+                _ => Text::from_char_uppercase(char::from(*name)),
             };
             ButtonModel {
                 label: Shown::made(label),
@@ -294,7 +294,7 @@ pub(crate) fn strings<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block
         })),
         None if hide => out.push(Block::Fact {
             label: Shown::plain(EN.codex32_string),
-            value: Shown::made(Text::of(&"\u{2022}".repeat(s.len()))),
+            value: Shown::made(Text::of(&"\u{2022}".repeat(s.len()))), // public text: bullets as many as the string has characters
             mono: true,
         }),
         None => out.push(Block::Fact {
@@ -348,7 +348,7 @@ fn pad_typed<'s>(out: &mut Vec<Block<'s, Press>>) {
         .map(|v| {
             let c = symbol_char(v);
             key(
-                Shown::made(Text::of(&char::from(c).to_string())),
+                Shown::made(Text::from_char(char::from(c))),
                 Look::Secondary,
                 Press::Key(Key::Char(char::from(c))),
             )
@@ -468,7 +468,7 @@ fn check_record<'s>(m: &'s Make, out: &mut Vec<Block<'s, Press>>) {
             .and_then(|s| s.first())
             .map(|s| {
                 if m.masked() {
-                    Text::of(&"\u{2022}".repeat(s.len().min(12)))
+                    Text::of(&"\u{2022}".repeat(s.len().min(12))) // public text: bullets, at most twelve
                 } else {
                     short(s.as_str())
                 }
@@ -481,7 +481,7 @@ fn check_record<'s>(m: &'s Make, out: &mut Vec<Block<'s, Press>>) {
             .sets_to_try()
             .iter()
             .map(|set| {
-                let letters: String = set
+                let letters: Text = set
                     .iter()
                     .map(|&i| char::from(i.to_ascii_uppercase()))
                     .collect();
@@ -501,7 +501,7 @@ fn short(s: &str) -> Text {
     if count <= 16 {
         return Text::of(s);
     }
-    let head: String = s.chars().take(8).collect();
-    let tail: String = s.chars().skip(count - 4).collect();
+    let head: Text = s.chars().take(8).collect();
+    let tail: Text = s.chars().skip(count - 4).collect();
     Text::fill("{} \u{2026} {}", &[&head, &tail])
 }

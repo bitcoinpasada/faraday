@@ -97,7 +97,7 @@ macro_rules! words_common {
     /// Scanner note in `secret_text`: 24 words that are an LND aezeed by its own checksum.
     secret_text_aezeed: "That is an LND aezeed. Lightning takes it",
     /// Scanner note in `secret_text`: 12 English words whose BIP-39 checksum fails that are an Electrum seed.
-    secret_text_electrum: "Those are Electrum seed words. Add a key takes them typed, as Electrum seed words",
+    secret_text_electrum: "Those are Electrum seed words. Add a key takes them, as Electrum seed words",
     // ----- app (faraday-core/src/lib.rs) -----
     /// Text in `NOT_A_KEY`.
     app_not_wallet_key: "Not a key of this wallet: check the words or the passphrase",
@@ -934,8 +934,8 @@ macro_rules! words_common {
     nonce_screen_refused: "Not finished: a signature is wrong",
     /// Line in `Screen::NonceCheck` when a key's nonce was used before on another transaction.
     nonce_screen_refused_used: "Not finished: a nonce was used before",
-    /// Why Spend has no finished transaction, nothing to save or show as a code: a signature reuses a nonce, in this transaction or held in an open vault.
-    spend_nonce_held: "Not finished: a signature reuses a nonce",
+    /// Why Spend's transaction cannot be finished while the nonce check holds it, where the check itself is not at hand (the Finish buttons say the check's own line, `nonce_screen_refused_*`).
+    spend_nonce_held: "Not finished: the nonce check holds it",
     /// Line in `Screen::NonceCheck` when a PSBT has an input, final or not, whose output cannot be read or is stated falsely.
     nonce_screen_refused_unread: "Not finished: an input's output cannot be read",
     /// Line in `Screen::NonceCheck` when a PSBT has an input, final or not, whose `witness_utxo` and previous transaction state different outputs.

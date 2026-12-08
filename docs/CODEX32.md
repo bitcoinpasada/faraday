@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Built on `main`. Codex32 in Faraday: the worksheets, symbols and fresh sets in `faraday-bip`, the error-correction decoder, the dice method, the work set, Make codex32 shares and a single key's Backup card, dice of up to twenty faces in colours the person picks with the booklet's dice sheet drawn as the booklet draws it, hand-made shares, Add a share, Check a string, scanning and the correction in the form, backups, the Starter's templates, the one-die roller on Faraday Demo and Practice's sample; decisions F93 to F96, F240 and F260. Strings of 74 and 127 characters have no Codex32QR picture, as the profile does not define one (§10.4)
-**Open:** on `next`, `faraday-codex-shares` is ported without the translation worksheets, the dice sheet's column on a wide window, the small panel's context tiles, the view's timed move and the cards as the flow container's stack; the Starter's templates and Faraday Demo's roller are not checked against `next` (section 09 in `docs/spec/`, the codex32 row). The paths this document cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` are `main`'s at d89dde5de and are not yet rewritten to `next`'s tree (08 section 4.4)
+**Open:** on `next`, `faraday-codex-shares` is ported without the translation worksheets, the dice sheet's column on a wide window, the small panel's context tiles, the view's timed move and the cards as the flow container's stack; the Starter's templates and Faraday Demo's roller are not checked against `next` (section 09 in `docs/spec/`, the codex32 row). The code it cites is at `next`'s paths; the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
 
 The owner's ask: full codex32 support for making shares, as the codex32
 booklet does it, with every step shown so that a person can follow it
@@ -276,7 +276,7 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
 
 ## 2. What is built today
 
-- **The five-dice roller** (C11), `faraday/faraday-core/src/fresh/roller/five.rs`
+- **The five-dice roller** (C11), `app/parts/faraday-dice`
   and `five_screen.rs`: `FiveRoller` rolls the booklet's dice sheet for a
   click, five dice and four reaches (One pass, One character, One share,
   To the end), as faces 1 to N of the dice chosen (six unless told, up to
@@ -345,7 +345,7 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   against python-codex32's decoder (F79,
   `tools/crosscheck/area_codex32_correct.py`) over that corpus and random
   damage up to and past the bound.
-- **§8.4's screens** (C7), `faraday/faraday-core/src/codex32_correct/`:
+- **§8.4's screens** (C7), `app/features/faraday-codex-shares`:
   `Correction`, which a codex32 form holds, fresh with the tick off each
   time the form opens. Its `offer` makes the one decode, with a string of
   the set already in as `held`; a refusal is its own line (no correction
@@ -367,10 +367,10 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   work (`faraday/faraday-core/tests/all/codex32_correct.rs`). The codex32
   form does not hold it yet: the tick, `?` on the keyboard and the
   fingerprint's line appear once the form (C5, C6) carries it.
-- **Make codex32 shares** (C5, §6, §7), the area
-  `faraday/faraday-core/src/codex32/` (`mod.rs`, the flow's state and
-  presses; `screen.rs`, its cards), opened from New key's Start card
-  (Make a new key › Codex32, `faraday/faraday-core/src/keygen/mod.rs`),
+- **Make codex32 shares** (C5, §6, §7), the feature
+  `app/features/faraday-codex-shares` (`state.rs` and `update.rs`, the
+  flow's state and presses; `present.rs`, its cards), opened from New key's Start card
+  (Make a new key › Codex32, `app/features/faraday-keygen`),
   offered on its own and in a single-key Create's slot, not in a slot of
   a wallet of several keys. Built: the Scheme card (48 or 74 characters;
   2 of 3, 3 of 5, Other with its steppers, None; the line for k of 4 or
@@ -419,8 +419,8 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   (`codex32_rest.rs`). Hand-made shares (the Entropy card's third way,
   §5.3) go on to Add a key's codex32 form, Make the rest pressed (§8.1).
 - **A single key's Backup card** (§6.9, D5, F240), a card of Make a new
-  wallet (`faraday/faraday-core/src/create.rs`; drawn in
-  `faraday/faraday-core/src/screens/create.rs`): after Kind for a
+  wallet (`app/features/faraday-create`, its state and its
+  drawing): after Kind for a
   single key of every address type, Words (BIP-39) or Shares
   (codex32); a Shares choice opens New key for the slot with Codex32 as
   its one way to make a key, on Make codex32 shares' Scheme card, with
@@ -433,7 +433,7 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   `faraday/faraday-core/tests/all/create_shares.rs`. Back up opens on
   the wallet as for Single key; codex32's standard way (§9.5) is C8's,
   and reads the set from `Faraday::create_shares_set`.
-- **Add a key › Type codex32 strings** (C6; `faraday/faraday-core/src/forms.rs`,
+- **Add a key › Type codex32 strings** (C6; `app/features/faraday-add-key`,
   `state.rs`, `screens/entry.rs` and the compact form): one string at a
   time, typed on the codex32 keyboard (`?` on it with the tick, a
   keyboard row a touch target tall) or scanned, each checked at once; a
@@ -506,20 +506,20 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
 - **Scanning** (§10.1): in the codex32 form, Scan reads a string and adds
   it as typed (`ScanPurpose::KeyPart`); Add a key's **Scan a SeedQR**
   takes a codex32 string and opens the codex32 form with it in
-  (`Faraday::seed_scan_codex32`, `faraday/faraday-core/src/scan_key.rs`);
+  (`Faraday::seed_scan_codex32`, `app/parts/faraday-scan-part`);
   Home's Scan and the intake scanner send a string to that form
-  (`intake_key_part`, `faraday/faraday-core/src/spend_backup/mod.rs`); a file
+  (`intake_key_part`, `app/features/faraday-spend-backup`); a file
   of one string is a seed part in Files (`part_of`,
   `core/faraday-intake/src/lib.rs`; `core/faraday-codec/src/classify.rs`).
   Every picture of the Codex32QR profile's vectors is read to its stated
   fingerprint (§10.3). `pasted_secret`
-  (`faraday/faraday-core/src/scan_key.rs`) refuses a pasted string where
+  (`app/parts/faraday-scan-part`) refuses a pasted string where
   secrets are not taken.
 - **Case** (§8.5): every path parses the text as given, so a mixed-case
   string is refused as BIP 93 says; the codex32 keyboard types one case.
   `Codex32::parse` refuses a threshold of 1 (BIP 93: 0 or 2 to 9).
 - **A backup's Other paper forms** (`paper_section`,
-  `faraday/faraday-core/src/screens/backup.rs`): Seed XOR only. There is
+  `app/features/faraday-backup`): Seed XOR only. There is
   no codex32 choice: a key's seed is not split into strings by hand
   (§9.1).
 - **Backups** (C8, §9; `docs/BACKUP-FLOW.md` §17.23): the plan's codex32
@@ -528,10 +528,10 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   its Codex32QR, on Paper or as a file, `docs/KEY-FORMS.md` §5, every check counting k distinct strings as the seed,
   The standard way for a key with a set, the Templates clause); the
   board's seed group and string chips
-  (`faraday/faraday-core/src/board/codex32.rs`); the checklist's item
+  (`app/features/faraday-backup`); the checklist's item
   **Codex32 strings of seed i**, Check my copy string by string, and the
   set's actions Add a share, Replace a lost share and
-  Rotate the set (`faraday/faraday-core/src/codex32_backup/`), their
+  Rotate the set (`app/features/faraday-backup`), their
   arithmetic in `faraday-keys` (`Keys::codex32_rebuilds`, `codex32_derive`,
   `codex32_new_set`); the key's set kept as its plain facts
   (`KeyInfo::codex32`, written by `Keys::add_codex32` at Lock in and by
@@ -561,8 +561,8 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   flow's round, write a type 15 record per string the plan keeps in a
   vault, once. A string the session does not hold stops both, named:
   "Share C of name is not here: type it in its Codex32 strings item
-  first" (`faraday/faraday-core/src/backup_flow/wallet.rs`,
-  `faraday/faraday-core/src/held.rs`). In the flow's round after a lock,
+  first" (`app/features/faraday-backup`,
+  `app/owners/faraday-session`). In the flow's round after a lock,
   where a power-on holds no string, **Copy the key** stops on the first
   string a vault takes that is not here, and its Make card says "Share D
   of name is not here" with **Type share D from its copy**: Add a key
@@ -576,7 +576,7 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   open vault keeps at an index the key's facts mark destroyed (or of
   another length) neither proves nor is kept. Once kept,
   the copy goes on (`Faraday::c32_round_take`,
-  `faraday/faraday-core/src/backups/mod.rs`; tested in
+  `app/features/faraday-backups-list`; tested in
   `faraday/faraday-core/tests/all/codex32_round.rs`). At every unlock the share records
   of all open vaults are gathered (`OpenVaults::gather_codex32`,
   `core/faraday-keys/src/vault/`): a key held keeps its strings; a key
@@ -589,7 +589,7 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   shares of fab6868a: the seed", or "…: the seed, with a vault's
   passphrase" counting a vault whose stick it keeps; the chart's place
   node says the same where it would read nothing
-  (`faraday/faraday-core/src/board/codex32.rs`, `place_lines`). Tested in
+  (`app/features/faraday-backup`, `place_lines`). Tested in
   `faraday/faraday-core/tests/all/codex32_kept.rs`. A set whose threshold is 0 is not kept as a file (its string is
   the seed: a seed file or a vault's key record keeps it).
 - **A key loaded from a master seed** (codex32, SLIP-39) keeps its seed
@@ -600,19 +600,19 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
 - **The work set** (C4), `core/faraday-keys/src/codex32.rs`: the
   secret `WorkSet`, held in faraday-keys, lent only as a paper form
   (§13.1); `Keys::add_codex32` loads the finished set's key.
-- **Practice** refuses a split with k of 2 or more (`faraday/faraday-core/src/demo.rs`,
+- **Practice** refuses a split with k of 2 or more (`app/features/faraday-strip`,
   `docs/DEMO.md` §4 and §6) and has the BIP 93 samples
   (`docs/MODES.md` §7); Make codex32 shares puts vector 2 in place of
   the strings entered, and Make the rest and Add a share take only a
   public set, as the form does (§12).
-- **The dice flow** for BIP-39 words (`faraday/faraday-core/src/keygen/mod.rs`,
+- **The dice flow** for BIP-39 words (`app/features/faraday-keygen`,
   `core/faraday-entropy/src/dice.rs`) shows every entry and, for
   Dice that name words, every word as it is made.
 - **Blank templates** (`docs/STARTER.md` §3.8,
-  `faraday/faraday-starter/src/template.rs`, `core/faraday-paper/src/pdf.rs`)
+  `app/features/faraday-print-templates`, `core/faraday-paper/src/pdf.rs`)
   print BIP-39 sheets and, from batch C9, the codex32 card and the
   booklet's worksheets and tables (§11;
-  `faraday/faraday-starter/src/sheets.rs`).
+  `app/features/faraday-print-templates`).
 
 ## 3. Words
 
@@ -740,7 +740,7 @@ rolls (§5.1, "Your dice"), on every shell. How the sheet is masked is
 
 Built: `faraday_entropy::booklet` (`BookletChar::with_faces`, faces 2
 to 20, and `uniform_face`), the Entropy card's rows and the pad
-(`faraday/faraday-core/src/codex32/dice_screen.rs`), tested in
+(`app/features/faraday-codex-shares`), tested in
 `faraday/faraday-core/tests/all/codex32_dice.rs` (vector 2 rolled on
 twenty-faced dice, every size reading one character, two-digit typing,
 faces past the die refused, the dice changing between characters,
@@ -785,7 +785,7 @@ person rolls are §5.1's; Demo's one die and `fresh`'s roller are §5.6.
 ### 5.6 The roller elsewhere on Faraday Demo
 
 Outside codex32, and on Faraday Demo only: New key's dice for BIP-39
-words (every dice way of `faraday/faraday-core/src/keygen/mod.rs`) and
+words (every dice way of `app/features/faraday-keygen`) and
 Create a vault's **Generate with dice** (the diceware passphrase) gain
 one die drawn the same way, with **Rolls per click**: 1 (the default)
 · 5 · 10 · To the end, or a number typed. It stands beside the pad and
@@ -818,7 +818,7 @@ arithmetic.
 
 ## 6. Make codex32 shares: the main flow
 
-**Where**: New key's Start card (`faraday/faraday-core/src/keygen/mod.rs`,
+**Where**: New key's Start card (`app/features/faraday-keygen`,
 `Start`), at its top level, not under **Other forms** (owner, §1.1 item
 17). The card's choices become:
 
@@ -1452,7 +1452,7 @@ gesture does not pan it: the shells send the core no sideways scroll.
   (7:1 in the high-contrast themes); rules at least 3:1 against the page.
 
 Tokens: the fills, outlines, the radius and the spacing are named in
-`core/faraday-draw/src/tokens.rs` and `faraday-ui`'s palettes (§13.4),
+`kit/faraday-tokens` and `faraday-ui`'s palettes (§13.4),
 one value per theme. A test checks the contrast of the characters on
 each fill in every theme, which is what a reader notices; the snapshot
 tours render each worksheet in a light, a dark and a high-contrast theme
@@ -2016,7 +2016,7 @@ Built (batch C9): the Form row, the card (`ms1` in boxes 1 to 3, the
 labelled boxes, the
 fingerprint, the alphabet with 0, 7, S and Z slashed), the dice
 worksheet as the booklet draws it (owner, 2026-10-24; two landscape
-pages, `faraday/faraday-starter/src/sheets/dice.rs`: the tree, "Die
+pages, `app/features/faraday-print-templates/src/present.rs`: the tree, "Die
 tracks", "Die pads", "Die pads (d7+)" and one track, then four tracks
 more, each the free space, diamond pads 1 to 6 and hexagon pads 7 to 20,
 in the booklet's points; its instructions are Learn's, not printed;
@@ -2029,7 +2029,7 @@ Greek, aleph, circled plus, diamond and heart come from the Symbol font.
 
 **The Codex32QR sheets** (owner, §1.1 items 34 and 35). The
 grid is on a page of its own, `codex32qr_page` in
-`faraday/faraday-starter/src/sheets.rs`, beside the other codex32
+`app/features/faraday-print-templates`, beside the other codex32
 sheets: 29 × 29 squares of 16 points (about 5.6 mm), printed at 100% so
 a filled grid is a code a camera reads; the squares every version 3 code
 shares (the finders, the timing lines, the alignment square and the dark
@@ -2145,7 +2145,7 @@ the booklet are in Learn.
 ### 13.4 Tokens
 
 The worksheet's box side, gap, group gap and number size per class are
-names in `core/faraday-draw/src/tokens.rs` (`codex32_box` and the like
+names in `kit/faraday-tokens` (`codex32_box` and the like
 for a string's boxes and the translation worksheet; `codex32_cell`,
 `codex32_cell_char`, `codex32_sheet_view`, `CODEX32_SHEET_GAP`,
 `CODEX32_SHEET_BOLD`, `CODEX32_CELL_NOTE` and `CODEX32_MARK_GAP` for

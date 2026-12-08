@@ -15,9 +15,9 @@ pub struct LogLine {
     /// The build of the lock scope.
     pub generation: u32,
     /// `Event::kind()`, `Effect::kind()` or `Message::kind()`, as text.
-    pub kind: String,
+    pub kind: String, // public text: a message's kind and public part
     /// `Message::public()` as text; `None` for port traffic and for a withheld variant.
-    pub public: Option<String>,
+    pub public: Option<String>, // public text: a message's kind and public part
 }
 
 /// Held in memory, written nowhere, dropped at every lock and end.
@@ -82,7 +82,7 @@ impl<R: Root> Runtime<R> {
         let line = LogLine {
             time_ms: self.clock.now_ms,
             generation: self.generation,
-            kind: format!("{kind:?}"),
+            kind: format!("{kind:?}"), // public text: a message's kind and public part
             public: None,
         };
         self.log.push(line);
@@ -96,8 +96,8 @@ impl<R: Root> Runtime<R> {
         let line = LogLine {
             time_ms: self.clock.now_ms,
             generation: self.generation,
-            kind: message.kind().to_string(),
-            public: message.public().map(|public| format!("{public:?}")),
+            kind: message.kind().to_string(), // public text: a message's kind and public part
+            public: message.public().map(|public| format!("{public:?}")), // public text: a message's kind and public part
         };
         self.log.push(line);
     }
