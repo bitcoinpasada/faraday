@@ -588,6 +588,9 @@ fn only_with_words(passphrase: Option<&SecretText>) -> Result<(), Refusal> {
 }
 
 impl AtLock for Store {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: self.keys.holds_secret(),

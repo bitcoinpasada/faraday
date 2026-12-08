@@ -46,6 +46,9 @@ struct Cards {
 }
 
 impl AtLock for Cards {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         // The person's ticks are lost at a lock and are no secret.
         let ticks = self.held.iter().any(|h| h.checks.ticks().contains(&true));
