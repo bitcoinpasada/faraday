@@ -248,9 +248,10 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
 /// in step (06 §4.4). The device composite's pages hold nothing a feature's screen needs yet.
 fn left_settings(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
     let fx = left_page(left, state);
-    // A page of the device left: the Secret out sheet it offered goes with it, secret and all.
+    // Any page left for another (a device page, or a vault page whose GPG key offered its
+    // revocation): the Secret out sheet it offered goes with it, secret and all.
     let fx = match left {
-        Some(Page::Device(page)) if !matches!(state.frame().nav().shown(), Page::Device(p) if p == page) => {
+        Some(page) if page != state.frame().nav().shown() => {
             fx.then(Msg::Device(faraday_device::Msg::secrets_left()))
         }
         _ => fx,
