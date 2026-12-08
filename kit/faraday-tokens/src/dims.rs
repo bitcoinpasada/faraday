@@ -1567,6 +1567,8 @@ pub const HOME_TILE_ICON: f32 = 40.0;
 pub const HOME_TILE_INSET: f32 = 18.0;
 /// The left edge of the wide Home tile's text.
 pub const HOME_TILE_TEXT_X: f32 = 74.0;
+/// The one-column Home's lead row's height: the touch floor of the compact short window.
+pub const HOME_LEAD_ROW_H: f32 = 44.0;
 /// The wide Home's lead card's height.
 pub const HOME_LEAD_H: f32 = 96.0;
 /// The wide Home's lead card's inset from its left and right edges.

@@ -453,6 +453,7 @@ fn a_date_is_kept_only_with_the_clock_checked_and_is_the_local_day() {
         offset_secs,
         set,
         last_input_ms: 0,
+        prev_key_ms: 0,
     };
     assert_eq!(chart::today(&clock(true, 0)).as_str(), "2026-01-10");
     assert_eq!(chart::today(&clock(true, -7_200)).as_str(), "2026-01-09");

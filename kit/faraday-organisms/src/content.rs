@@ -32,6 +32,7 @@ use crate::board::BoardModel;
 use crate::chart::{ChartModel, WalletCardModel};
 use crate::demo_only::DemoOnlyModel;
 use crate::dice_sheet::DiceSheetModel;
+use crate::lead::LeadModel;
 use crate::qr_grid::QrGridModel;
 use crate::string_boxes::StringBoxesModel;
 use crate::target::TargetModel;
@@ -88,6 +89,9 @@ pub enum Block<'s, A> {
         /// What a press on the row does.
         offered: Offered<A>,
     },
+    /// Home's lead on the one-column Homes: one row, the job's icon and line, a chevron, the whole
+    /// row the press (`docs/HOME.md` §2). The menu page places it.
+    Lead(LeadModel<'s, A>),
     /// List items: icon, headline, line, tags, chevron, press.
     Rows(Vec<RowModel<'s, A>>),
     /// List items each with, where it has a count, Material's determinate linear indicator under
@@ -221,6 +225,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
             value,
             offered,
         } => summary(ui, at, (label, value, offered)),
+        Block::Lead(m) => crate::lead::draw(m, ui, at),
         Block::Rows(rows) => {
             let mut cy = y;
             for r in rows {

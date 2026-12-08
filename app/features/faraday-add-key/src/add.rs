@@ -500,15 +500,19 @@ pub(crate) fn added(
                     key: Some(id),
                 }))
         }
-        // Words already loaded are taken as given by a Restore slot, Spend from a backup and
-        // Wallets, and by Add a key itself: the screen goes on as for a key just loaded. A key of
+        // Words already loaded are taken as given by a Restore slot, Spend from a backup,
+        // Wallets and Check a signer, and by Add a key itself: the screen goes on as for a key just loaded. A key of
         // any other form that is loaded already is refused with its text (`main`'s `form_key`);
         // a SLIP-39 key made here and released by its shares is not built, so it is refused too.
         Err(KeysRefusal::Duplicate(fingerprint))
             if as_given
                 && matches!(
                     begun.back,
-                    Back::Nowhere | Back::Restore | Back::SpendBackup | Back::Wallets
+                    Back::Nowhere
+                        | Back::Restore
+                        | Back::SpendBackup
+                        | Back::Wallets
+                        | Back::SignerCheck
                 ) =>
         {
             state.reset(begun);

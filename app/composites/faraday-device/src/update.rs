@@ -505,7 +505,16 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
             faraday_home::Place::Tools => Route::Up(Out::Open(Page::TOOLS)),
             faraday_home::Place::Vaults => Route::Up(Out::Vaults),
             faraday_home::Place::Settings => Route::Up(Out::Settings),
+            faraday_home::Place::Backups => Route::Up(Out::Open(Page::Wallets(
+                faraday_wallets_area::Page::Backups,
+            ))),
         },
+        // The Pi's foot: Lock asks first where something would be lost, as the bar's Lock; Power
+        // off opens the Power sheet.
+        H::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
+        H::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
+            faraday_power::Which::Power,
+        ))),
     }
 }
 
@@ -598,6 +607,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),
         W::Sample(sample) => Route::Up(Out::Sample(sample)),
         W::Go(tool) => go(tool),
+        W::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         W::Code(of, text) => code(of, text),
     }
 }
@@ -614,6 +624,11 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::Files => Route::Up(Out::Open(Page::FILES)),
         // The wallet's page opens as one the Core wallet import took.
         S::Wallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
+        // Check a signer's Load the seed or Load {fp}: Add a key opens for that key.
+        S::LoadKey { fingerprint, seed } => Route::To(Msg::Keys(faraday_keys_area::Msg::LoadFor {
+            fingerprint,
+            seed,
+        })),
     }
 }
 
@@ -636,6 +651,12 @@ fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
             faraday_wallets_area::Page::Backups,
         ))),
         S::Files => Effects::none().out(Out::Open(Page::FILES)),
+        // Make a new wallet begins on the key, as Wallets start's Make a wallet from this key.
+        S::MakeWallet(fp) => {
+            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::make_from_key(fp)))
+        }
+        // No Explore page is a destination on this build: the keys are listed on Wallets.
+        S::AllKeys => Effects::none().out(Out::Open(Page::WALLETS)),
         S::Search(_) | S::Placed(_) => Effects::none(),
     }
 }
@@ -697,6 +718,12 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
                 faraday_signing_area::Page::CheckMessage,
             )));
         }
+        // Check a signer is told it is shown: a kept flow reopens, else Files is read for it.
+        T::SignerCheck => {
+            return Route::To(Msg::Signing(faraday_signing_area::Msg::Show(
+                faraday_signing_area::Page::SignerCheck,
+            )));
+        }
         T::Check => Page::Checks(faraday_checks_area::Page::Check),
         T::NewKey => Page::Keys(faraday_keys_area::Page::KeyGen),
         T::AddKey => Page::Keys(faraday_keys_area::Page::Entry),
@@ -722,7 +749,6 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         // for each, so the guard above has dropped them; these arms only keep the match complete
         // (a test holds that every wired tool has an arm above).
         T::NonceCheck
-        | T::SignerCheck
         | T::SeedQr
         | T::NewShares
         | T::RestoreSlip39
@@ -799,7 +825,7 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         )),
         O::CheckSigner(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::SignerCheck)),
-            Msg::Signing(faraday_signing_area::Msg::decode_file(id)),
+            Msg::Signing(faraday_signing_area::Msg::signer_file(id)),
         )),
         O::CheckAddress(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::CheckAddress)),

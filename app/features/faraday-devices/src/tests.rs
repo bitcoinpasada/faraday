@@ -643,8 +643,8 @@ fn the_target_count_comes_from_the_least_dialog() {
     assert!(no_target(&state));
 }
 
-/// Invariant: A held device's New input sheet is put away by name, so a sheet over it is never the one taken away, and the lone pointer's sheet promises nothing that does not work.
-/// Regression: Front(None) took the top sheet, the idle warning or the Lock sheet, and left a stale New input entry that swallowed Back; the sheet said Enter lets the pointer in.
+/// Invariant: A held device's New input sheet is put away by name, so a sheet over it is never the one taken away; a lone pointer's sheet, with a trusted keyboard, says Enter lets it in.
+/// Regression: Front(None) took the top sheet, the idle warning or the Lock sheet, and left a stale New input entry that swallowed Back; the sheet did not say Enter lets the pointer in.
 /// Owner: app
 #[test]
 fn the_new_input_sheet_goes_by_name() {
@@ -659,7 +659,7 @@ fn the_new_input_sheet_goes_by_name() {
     let (said, _) = sheet_of(&state, 1024, 600);
     assert!(
         said.iter()
-            .all(|s| s != faraday_strings::EN.new_input_enter_also)
+            .any(|s| s == faraday_strings::EN.new_input_enter_also)
     );
     let out = run(&mut state, Msg::Gone(3)).outs;
     assert!(

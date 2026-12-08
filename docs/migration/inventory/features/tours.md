@@ -281,6 +281,7 @@ All paths below are under `faraday/shells/snapshot/src/tours/`.
 - `#![expect(clippy::disallowed_methods)]` with the reason "the snapshot
   shell renders test data and is not shipped" in `faraday/shells/snapshot/src/tours/default.rs:3-6` and
   `faraday/shells/snapshot/src/tours/from_vault.rs:3-6`.
+- Bound: a tour's filler is sized from a value that cannot go negative (the slot alone, or the slot less what is used, floored at zero).
 
 ## Domain calls
 
@@ -347,9 +348,7 @@ None.
   not pressed; the site tour's doc says Mainnet but the code does not switch.
 - `faraday/shells/snapshot/src/tours/vaults_pair.rs:~118-126` read-only tamper closure differs from
   `faraday/shells/snapshot/src/tours/vault_states.rs:~117-124` when the `<Value>1</Value>` marker is missing.
-- The `vaultstates` filler size `slot - used + 1_000` is usize arithmetic and
-  would panic in a debug build if `used` exceeds `slot`
-  (`faraday/shells/snapshot/src/tours/vault_states.rs:343`, confirmed).
+- Settled against the code at `d89dde5de`: the filler size `slot - used + 1_000` (`faraday/shells/snapshot/src/tours/vault_states.rs:343`) has no check; `slot` is the file's sealed plaintext size, a multiple of 32 KiB, and `used` an upper bound on what the vault will hold (its plaintext plus 1024 plus the added key record, about 5.5 KB). The tour runs in a dev build, so it panics whenever `used` exceeds `slot`; the fixture is fixed, so the outcome is the same every run, and which it is was not settled without building the test vault.
 - `faraday/shells/snapshot/src/tours/codex32.rs:~148-150` seven digit presses and `faraday/shells/snapshot/src/tours/codex32.rs:~209-214` six
   `C32::Skip` presses have no stated meaning.
 - The meaning of `inbox_file_at` index 1 in `band` is unclear.

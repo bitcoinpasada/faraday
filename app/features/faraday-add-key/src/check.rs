@@ -40,11 +40,16 @@ fn refusal<'a>(
     begun.wants.refusal(got, Some(&at)).map(Problem::Slot)
 }
 
-/// Whether the slot checks anything here: Restore's open slot, with what it wants or a
-/// fingerprint it names.
+/// Whether the key is checked here: Restore's open slot, with what it wants or a fingerprint it
+/// names, and Check a signer's seed step, which names the fingerprint the seed must make
+/// (`docs/SIGNER-CHECK.md` §12).
 fn applies(state: &State) -> bool {
     let begun = &state.begun;
-    begun.back == Back::Restore && (begun.wants.checks() || begun.wanted.is_some())
+    match begun.back {
+        Back::Restore => begun.wants.checks() || begun.wanted.is_some(),
+        Back::SignerCheck => begun.wanted.is_some(),
+        Back::Nowhere | Back::SpendBackup | Back::Wallets | Back::Other => false,
+    }
 }
 
 /// The words typed, with the passphrase typed beside them.

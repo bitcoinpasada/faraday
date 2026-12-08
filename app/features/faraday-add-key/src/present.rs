@@ -9,7 +9,7 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 use faraday_ways_in::Way;
 
-use crate::state::{Problem, XprvRead};
+use crate::state::{Back, Problem, XprvRead};
 use crate::{AddKey, Model, Msg, Press, Refusal, State};
 
 /// What a key added says.
@@ -215,7 +215,20 @@ impl Present for AddKey {
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
         let mut blocks = Vec::new();
-        blocks.push(Block::Heading(Shown::plain(s.entry_add_a_key)));
+        // Check a signer's seed step names the key it asks for (`docs/SIGNER-CHECK.md` §12).
+        blocks.push(Block::Heading(
+            match state
+                .begun
+                .wanted
+                .filter(|_| state.begun.back == Back::SignerCheck)
+            {
+                Some(fp) => Shown::made(Text::fill(
+                    s.signer_seed_of,
+                    &[&Text::formatted(format_args!("{fp}"))],
+                )),
+                None => Shown::plain(s.entry_add_a_key),
+            },
+        ));
         // The ways in: the forms the opener shows first, then Other forms. The Krux code form and
         // the scan of a SeedQR are not built: no way is drawn that cannot be finished.
         blocks.push(Block::Part(Organism::WaysIn(faraday_present::ways_model(

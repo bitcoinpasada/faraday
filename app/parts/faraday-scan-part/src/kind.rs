@@ -223,6 +223,10 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         // A scan that files nothing secret never takes one: it is carded with its ways.
         ScanFor::File | ScanFor::Address => !kind.secret(),
         ScanFor::Psbt => kind == Kind::Psbt,
+        // Check a signer's cards take a PSBT or a finished transaction, and nothing else.
+        ScanFor::CheckSent | ScanFor::CheckReturned => {
+            matches!(kind, Kind::Psbt | Kind::Transaction)
+        }
         ScanFor::Wallet => matches!(kind, Kind::Wallet | Kind::SplitSheets | Kind::AccountKey),
         // A key slot takes an account key or a wallet; a cosigner an account key
         // (`main`'s `scan_read::asked`).

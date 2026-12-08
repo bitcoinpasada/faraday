@@ -44,6 +44,9 @@ fn descriptor_with_repeat() -> String {
     )
 }
 
+/// Invariant: A descriptor that names one key twice, the second time under another depth and parent, is refused as a repeated key.
+/// Regression: Keys are compared by their whole extended-key text, so a key written again under another header counts twice toward the quorum.
+/// Owner: domain
 #[test]
 fn a_descriptor_with_one_key_twice_under_another_header_is_refused() {
     let c = Compute::unchecked();
@@ -53,6 +56,9 @@ fn a_descriptor_with_one_key_twice_under_another_header_is_refused() {
     );
 }
 
+/// Invariant: A BSMS descriptor record that names one key twice is refused as a repeated key.
+/// Regression: The descriptor record reader builds its wallet without the repeated-key check.
+/// Owner: domain
 #[test]
 fn a_descriptor_record_with_one_key_twice_is_refused() {
     let c = Compute::unchecked();
@@ -75,6 +81,9 @@ fn config(keys: &[(&str, String)]) -> String {
     s
 }
 
+/// Invariant: A multisig config that lists one key twice, the second time under another header, is refused as a repeated key.
+/// Regression: The config reader builds the wallet without the repeated-key check, so a 2-of-3 is held by two keys (main 3e7ce0ba9)
+/// Owner: domain
 #[test]
 fn a_multisig_config_with_one_key_twice_is_refused() {
     let c = Compute::unchecked();
@@ -89,6 +98,9 @@ fn a_multisig_config_with_one_key_twice_is_refused() {
     );
 }
 
+/// Invariant: A descriptor whose keys belong to two networks is refused.
+/// Regression: Only the first key's network is read, so a wallet mixing mainnet and test keys is added.
+/// Owner: domain
 #[test]
 fn a_descriptor_of_mainnet_and_test_keys_is_refused() {
     let c = Compute::unchecked();
@@ -119,6 +131,9 @@ fn twin_record(network: Network) -> String {
     )
 }
 
+/// Invariant: A BSMS descriptor record of mainnet keys whose first address is a test network address is refused as a wrong address.
+/// Regression: The first address is compared without its network, so a test address passes for a mainnet wallet's.
+/// Owner: domain
 #[test]
 fn a_descriptor_record_of_mainnet_keys_stating_a_test_address_is_refused() {
     let c = Compute::unchecked();
@@ -129,12 +144,18 @@ fn a_descriptor_record_of_mainnet_keys_stating_a_test_address_is_refused() {
     );
 }
 
+/// Invariant: A BSMS key record whose key carries no origin is refused.
+/// Regression: A bare extended key is taken into a key record, and its origin is guessed.
+/// Owner: domain
 #[test]
 fn a_key_record_whose_key_has_no_origin_is_refused() {
     let text = "BSMS 1.0\na54044308ceac9b7\nxpub6ErVmcYYHmavsMgxEcTZyzN5sqth1ZyRpFNJC26ij1wYGC2SBKYrgt9yariSbn7HLRoZUvhUhmPfsRTPrdhhGFscpPZzmch6UTdmRP1aZUj\nSigner 1 key\nIHEUwiVEv4zVrOFi3OjCsYBLbs0UjsdFmWgaXAq5J7QWHNmWL3vMo0W3o/9OLeAyAXP2MAdWC9ZmRKNvYAWdmlk=";
     assert_eq!(SignerRecord::parse(text), Err(bsms::Error::Key));
 }
 
+/// Invariant: A key origin written with an `m` head or with an empty path is refused.
+/// Regression: The origin reader takes a form BIP 380 does not write and guesses the path it means.
+/// Owner: domain
 #[test]
 fn an_origin_with_an_m_head_or_an_empty_path_is_refused() {
     let c = Compute::unchecked();
@@ -153,6 +174,9 @@ fn an_origin_with_an_m_head_or_an_empty_path_is_refused() {
     }
 }
 
+/// Invariant: A multisig config whose derivation is the master itself is refused.
+/// Regression: A config's `Derivation: m` is read as an empty path, so its keys are taken as master keys.
+/// Owner: domain
 #[test]
 fn a_multisig_config_with_derivation_m_is_refused() {
     let c = Compute::unchecked();
@@ -161,6 +185,9 @@ fn a_multisig_config_with_derivation_m_is_refused() {
     assert!(multisig_config::parse(&c, &text).is_err());
 }
 
+/// Invariant: A multisig config that states its policy, its format or its name twice is refused.
+/// Regression: The config reader keeps the last of two header lines, so the wallet is read with a quorum or script the file also contradicts.
+/// Owner: domain
 #[test]
 fn a_multisig_config_with_a_header_twice_is_refused() {
     let c = Compute::unchecked();
