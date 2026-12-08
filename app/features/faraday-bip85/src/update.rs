@@ -612,7 +612,9 @@ impl StepFlow for Bip85 {
                 }
                 self.only_key(cx);
             }
-            Notice::Left | Notice::Facts(_) | Notice::LockStopped => {}
+            // The page left: a question waiting goes unanswered, so it is not up on the way back.
+            Notice::Left => self.asking = None,
+            Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<Bip85>::none()
     }

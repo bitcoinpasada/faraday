@@ -102,6 +102,18 @@ fn record_it_as_a_child_seed_is_a_sheet_and_the_loaded_key_leads_on() {
     run.touch_where(own(|p| *p == P::Wallet));
     run.rest();
     assert!(in_make_a_wallet(&mut run), "Make a wallet opens Create");
+    // Begun on the loaded key: past the kind, which only a start with no key asks first.
+    assert!(
+        !run.draws_where(|p| matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                faraday_wallets_area::Press::Create(FlowPress::Own(
+                    faraday_create::Press::Kind(_) | faraday_create::Press::MoreKinds
+                ))
+            )))
+        )),
+        "begun on the loaded key"
+    );
 }
 
 /// Invariant: Save as a file on the Value card opens the Secret out sheet over the page, which Back puts away; with no vault open the way to a vault stands beside Save and opens the vault list.

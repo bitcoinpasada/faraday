@@ -906,3 +906,40 @@ fn the_only_loaded_key_is_the_key() {
         assert_eq!(flow.key, Some([1, 2, 3, 4]), "a chosen key stays");
     });
 }
+
+/// Invariant: Once child words are loaded as a key, Make a wallet asks for a wallet begun on that key and Explore for Explore set on that key, by its place in the session; with nothing loaded neither asks anything.
+/// Regression: Make a wallet opened Make a new wallet with no key chosen, or Explore opened on whatever key it stood on before.
+/// Owner: app
+#[test]
+fn the_loaded_keys_offers_ask_for_that_key() {
+    let (s, fp) = session();
+    let tv = TestView::device_on(Network::Mainnet);
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        assert!(
+            seen(flow.own(Own::Press(Press::Wallet), cx))
+                .outs
+                .is_empty(),
+            "nothing loaded"
+        );
+        assert!(
+            seen(flow.own(Own::Press(Press::Explore), cx))
+                .outs
+                .is_empty()
+        );
+        flow.loaded = Some(fp);
+        let outs = seen(flow.own(Own::Press(Press::Wallet), cx)).outs;
+        assert!(
+            matches!(outs.as_slice(), [Out::MakeWallet(f)] if *f == fp),
+            "a wallet begun on the loaded key"
+        );
+        let outs = seen(flow.own(Own::Press(Press::Explore), cx)).outs;
+        assert!(
+            matches!(
+                outs.as_slice(),
+                [Out::Explore(0), Out::Go(faraday_kernel::Tool::Explore)]
+            ),
+            "Explore set on the loaded key"
+        );
+    });
+}
