@@ -2,7 +2,7 @@
 
 use faraday_app_test::{Seen, TestView, seen, with_show};
 use faraday_kernel::{AtLock, Carried, CarryValue, FrameSheet, Gate, Notice, route};
-use faraday_organisms::content::Block;
+use faraday_organisms::content::{Block, Organism};
 use faraday_port::bytes::Bytes;
 use faraday_port::devices::{Edid, Interface, UsbDevice};
 use faraday_port::event::{Machine, Watched};
@@ -512,9 +512,15 @@ fn sheet_of(state: &State, w: u16, h: u16) -> (Vec<String>, Vec<String>) {
             .body
             .0
             .iter()
-            .filter_map(|b| match b {
-                Block::Heading(s) | Block::Headline(s) => Some(s.as_str().to_string()),
-                _ => None,
+            .flat_map(|b| match b {
+                Block::Heading(s) | Block::Headline(s) => vec![s.as_str().to_string()],
+                Block::Part(Organism::Target(t)) => [Some(&t.lines.aim), Some(&t.lines.step)]
+                    .into_iter()
+                    .chain([t.lines.tries.as_ref()])
+                    .flatten()
+                    .map(|s| s.as_str().to_string())
+                    .collect(),
+                _ => Vec::new(),
             })
             .collect();
         let foot = dialog
@@ -611,36 +617,54 @@ fn check_again_holds_the_press_while_a_reminder_is_due() {
     assert_eq!(cleared(&out), Some(Gate::app(1)));
 }
 
-/// Invariant: A target is counted from the least room the New input dialog can leave, so a blind device's chance is no better than a keyboard's on any display.
-/// Regression: The count came from half the display, three targets on a 1920 by 1080 display, where a 280-wide dialog needs more.
+/// Whether the New input sheet on show is the whole window, at the test view's display.
+fn full_screen(state: &State) -> bool {
+    let view = TestView::device();
+    let ctx = view.ctx();
+    with_show(|show| Devices::present_input(state, &ctx.view, show).full_screen)
+}
+
+/// Invariant: A target is counted from the least room the whole-window New input sheet leaves in the window as the frame lays it out, so a blind device's chance is no better than a keyboard's on any display, the Pi's panel included; a device let in by targets has the whole window, a keyboard a dialog.
+/// Regression: The count came from the least dialog, worked out from the display's pixels rather than the units it is laid out in, so on the Pi's panel (480 by 640 at 286 dpi, laid out about 359 by 479) it assumed more room than the sheet has, and the target sat below the dialog's visible body.
 /// Owner: app
 #[test]
-fn the_target_count_comes_from_the_least_dialog() {
+fn the_target_count_comes_from_the_whole_window_as_laid_out() {
     let mut state = state_on(&machine());
     state.inputs_mut().set_trust(false, false);
     admit(&mut state, 3, (false, false, true));
     let _ = run(&mut state, Msg::Used(3));
-    let step = |state: &State, w, h| {
-        let (said, _) = sheet_of(state, w, h);
-        let line = said.iter().find(|s| s.starts_with("Target 1 of")).cloned();
-        line.and_then(|l| l.rsplit(' ').next().and_then(|n| n.parse::<usize>().ok()))
+    let step = |state: &State, w, h, dpi| {
+        let view = TestView::device().with_display(w, h).with_dpi(dpi);
+        let ctx = view.ctx();
+        with_show(|show| {
+            let model = Devices::present_input(state, &ctx.view, show);
+            model.sheet.and_then(|dialog| {
+                dialog.sheet.body.0.iter().find_map(|b| match b {
+                    Block::Part(Organism::Target(t)) => {
+                        let line = t.lines.step.as_str();
+                        line.rsplit(' ')
+                            .next()
+                            .and_then(|n| n.parse::<usize>().ok())
+                    }
+                    _ => None,
+                })
+            })
+        })
     };
-    let no_target = |state: &State| {
-        let (said, _) = sheet_of(state, 1024, 600);
-        said.iter()
-            .any(|s| s == faraday_strings::EN.new_input_no_target)
-    };
-    // A dialog 232 wide inside its padding leaves 184 by 144 for the target: 7 in a row, from
-    // the first frame, so the lines do not move the target block when it answers.
-    assert_eq!(step(&state, 1024, 600), Some(7));
-    assert!(!no_target(&state));
-    let _ = run(&mut state, Msg::Room(true));
-    assert_eq!(step(&state, 1920, 1080), Some(7));
-    assert_eq!(step(&state, 1024, 600), Some(7));
-    // A room smaller than the one the count assumed draws no target.
-    let _ = run(&mut state, Msg::Room(false));
-    assert_eq!(step(&state, 1920, 1080), None);
-    assert!(no_target(&state));
+    assert!(full_screen(&state));
+    // The room the count assumes for the target (not the window): the whole window less its
+    // padding, title and actions, four touches of lines and the target itself, 1611 by 600 on a
+    // 1024 by 600 display at 96 dpi; three in a row.
+    assert_eq!(step(&state, 1024, 600, 96), Some(3));
+    // The Pi's panel laid out at 214 dpi, 359 by 479 units: 263 by 79 for the target, eight in a
+    // row (five if it were worked out from its pixels).
+    assert_eq!(step(&state, 480, 640, 286), Some(8));
+    // A keyboard is let in by its code, on a dialog.
+    let mut keyboard = state_on(&machine());
+    admit(&mut keyboard, 4, (true, false, false));
+    let _ = run(&mut keyboard, Msg::Used(4));
+    assert!(keyboard.input_up());
+    assert!(!full_screen(&keyboard));
 }
 
 /// Invariant: A held device's New input sheet is put away by name, so a sheet over it is never the one taken away; a lone pointer's sheet, with a trusted keyboard, says Enter lets it in.

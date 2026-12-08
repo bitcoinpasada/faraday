@@ -11,5 +11,5 @@
   "i": {"faraday-core-import": 1},
   "j": {"faraday-convert": 1},
   "k": {"faraday-addresses": 2, "faraday-codex-shares": 3, "faraday-decode": 1, "faraday-ots-check": 1, "faraday-present": 4, "faraday-randomness": 1, "faraday-scan": 1, "faraday-vault-list": 1},
-  "l": {"faraday-devices": 1, "faraday-files-area": 1, "faraday-settings": 1, "faraday-spend": 2}
+  "l": {"faraday-files-area": 1, "faraday-settings": 1, "faraday-spend": 2}
 }

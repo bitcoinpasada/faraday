@@ -107,6 +107,9 @@ pub struct State {
     pub(crate) menus: Menus,
     #[lock(session)]
     pub(crate) loader: crate::inbox_load::Loader,
+    /// The Found panel's load of a seed several files make together, while one runs.
+    #[lock(session)]
+    pub(crate) together: crate::together_load::TogetherLoad,
     /// Which card one column shows under its tabs: On the stick, else In Faraday (F328 point 1).
     /// A stick arriving and the boot import's list going up bring On the stick forward, the last
     /// stick going brings In Faraday; it is kept while Files is left and come back to.
@@ -127,6 +130,7 @@ impl State {
             zeroing: <faraday_zeroing::Zeroing as Feature>::start(carried, cx).0,
             menus: Menus::new(),
             loader: Default::default(),
+            together: Default::default(),
             stick_tab: sticks_in(&cx.view) > 0,
             sticks: sticks_in(&cx.view),
         }

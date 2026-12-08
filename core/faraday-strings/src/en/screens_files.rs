@@ -276,6 +276,13 @@ macro_rules! words_screens_files {
     inbox_actions_open_code: "Open",
     /// Text in `inbox_actions`.
     inbox_actions_load: "Load this key",
+    /// The Found panel's Load of a seed several files make together, said once it loaded. `{}`:
+    /// the seed's name in the panel.
+    inbox_together_loaded: "Loaded {}",
+    /// That seed did not load, and why is not known.
+    inbox_together_not_loaded: "The seed was not loaded",
+    /// That seed did not load. `{}`: why, in the session's words.
+    inbox_together_not_loaded_why: "The seed was not loaded: {}",
     /// Text in `inbox_actions`.
     inbox_actions_check: "Check the signature",
     /// Files' actions: a SQLite database's button.

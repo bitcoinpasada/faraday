@@ -61,6 +61,10 @@ pub enum Offer {
     LoadWithKeys(FileId, u16),
     /// Lock, on an open vault's file: the app's Lock, which seals every open vault.
     Lock(FileId),
+    /// Load the seed several Inbox files make only together (a words file with its passphrase
+    /// file, the parts of a split seed), by one of them: the Found panel's row, which reads each
+    /// file and asks the session for one key.
+    LoadTogether(FileId),
 }
 
 impl Offer {
@@ -89,7 +93,8 @@ impl Offer {
             | Offer::Unlock(f)
             | Offer::ViewContents(f)
             | Offer::LoadWithKeys(f, _)
-            | Offer::Lock(f) => Some(f),
+            | Offer::Lock(f)
+            | Offer::LoadTogether(f) => Some(f),
             Offer::RestoreShares => None,
         }
     }
@@ -114,7 +119,8 @@ impl Offer {
             | Offer::ViewContents(_)
             | Offer::LoadWithKeys(..)
             | Offer::AddToVault(_)
-            | Offer::Lock(_) => true,
+            | Offer::Lock(_)
+            | Offer::LoadTogether(_) => true,
             Offer::SpendFromBackup(_)
             | Offer::UseKey(_)
             | Offer::LoadKey(_)
@@ -157,6 +163,7 @@ pub(crate) fn label(offer: Offer, shares: usize) -> Text {
         Offer::LoadWithKeys(_, 1) => Text::of(EN.vault_load_wallet_keys),
         Offer::LoadWithKeys(_, n) => Text::fill(EN.vault_load_wallets, &[&n.to_string()]),
         Offer::Lock(_) => Text::of(EN.vault_lock),
+        Offer::LoadTogether(_) => Text::of(EN.inbox_actions_load),
     }
 }
 

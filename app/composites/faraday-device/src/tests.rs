@@ -1187,7 +1187,7 @@ fn a_press_with_no_sheet_open_does_nothing() {
     assert!(secret_presses(&state, &cx).is_empty());
 }
 
-/// Invariant: A file's offer the Files area sends up opens the feature that takes the file: Decode, Check a signer, a signed message's Check and a text file's Sign this message open their page and are given the file, Check an address and Read a wallet file open their page and then choose the file on it, and an offer no feature takes is not drawn by the Files area (`routed`) and routes nowhere.
+/// Invariant: A file's offer the Files area sends up opens the feature that takes the file: Decode, Check a signer, a signed message's Check and a text file's Sign this message open their page and are given the file, Check an address and Read a wallet file open their page and then choose the file on it, the Found panel's Load of a seed several files make goes back to Files, and an offer no feature takes is not drawn by the Files area (`routed`) and routes nowhere.
 /// Regression: The device dropped every offer of a file's menu, so Decode, Check a signer, Check an address and Read a wallet file did nothing for a file of the Inbox.
 /// Owner: app
 #[test]
@@ -1264,6 +1264,17 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         assert!(matches!(fx.outs.as_slice(), [Out::Open(p)] if *p == crate::Page::Wallets(page)));
         assert!(matches!(fx.thens.as_slice(), [Msg::Wallets(_)]));
     }
+    // The Found panel's Load of a seed several files make goes back to Files, on its own page.
+    let fx = seen(Device::update(
+        &mut state,
+        Msg::Offered(Offer::LoadTogether(id)),
+        &cx,
+    ));
+    assert!(fx.outs.is_empty());
+    assert!(matches!(
+        fx.thens.as_slice(),
+        [Msg::Files(faraday_files_area::Msg::LoadTogether(f))] if *f == id
+    ));
     // The area draws exactly the offers the device routes.
     for offer in [
         Offer::Sign(id),
@@ -1290,6 +1301,7 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         Offer::ViewContents(id),
         Offer::LoadWithKeys(id, 2),
         Offer::Lock(id),
+        Offer::LoadTogether(id),
     ] {
         // A vault file's lines go up to the vault owner instead (`vault_ask`), never both ways.
         let up = crate::update::vault_ask(offer).is_some();

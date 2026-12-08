@@ -1,8 +1,8 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::Laid;
 use faraday_organisms::content::{Block, Content, Organism};
-use faraday_organisms::sheet::{DialogModel, SheetModel, dialog_room_least};
-use faraday_organisms::target::TargetModel;
+use faraday_organisms::sheet::{DialogModel, SheetModel, full_screen_room_least};
+use faraday_organisms::target::{TargetLines, TargetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, HoldModel, HoldTone, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
@@ -102,7 +102,10 @@ impl Devices {
     #[must_use]
     pub fn present_devices<'s>(state: &'s State, view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
         if !state.devices_up() {
-            return Model { sheet: None };
+            return Model {
+                sheet: None,
+                full_screen: false,
+            };
         }
         let check = state.check();
         let on = |label, style, press| button(state, view, label, style, press);
@@ -167,6 +170,7 @@ impl Devices {
                 beside,
                 faraday_organisms::Close::Press(Press::Cancel),
             )),
+            full_screen: false,
         }
     }
 
@@ -176,7 +180,10 @@ impl Devices {
     pub fn present_input<'s>(state: &'s State, view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
         let inputs = state.inputs();
         let Some(d) = inputs.shown() else {
-            return Model { sheet: None };
+            return Model {
+                sheet: None,
+                full_screen: false,
+            };
         };
         let on = |label, style, press| button(state, view, label, style, press);
         let by_target = inputs.by_target(d);
@@ -200,17 +207,16 @@ impl Devices {
             Press::Ignore(d.id),
         )];
         if by_target {
-            target_lines(state, d, view, &mut blocks);
             // A pointer's sheet says Enter on a trusted keyboard lets it in, whether a target
-            // fits or not: on a small panel it is the one way in.
+            // fits or not: on a small window it is the one way in.
             if inputs.enter_lets_in() {
                 blocks.push(Block::Heading(Shown::plain(EN.new_input_enter_also)));
             }
             // A device let in by targets has Ignore and the target only, which the kit's target
-            // block draws at its place where the room holds the room its count assumed.
-            if let Some(block) = target_block(d, view) {
-                blocks.push(block);
-            }
+            // block draws, with the lines that say what to press, at its place where the whole
+            // block is on show and holds the room its count assumed; where no count holds in the
+            // window, the sheet says no target fits.
+            blocks.push(target_block(d, view).unwrap_or_else(|| no_target(d)));
         } else {
             // A pointer with a trusted pointer to press it is let in by its button; a keyboard
             // by its code (`main`'s `new_input_sheet`).
@@ -247,67 +253,58 @@ impl Devices {
                 None,
                 faraday_organisms::Close::Held,
             )),
+            full_screen: by_target,
         }
     }
 }
 
-/// The target lines of a device let in by pressing: which target of how many, tries left, or
-/// that none fits. The target itself is the kit's target block (`target_block`).
-fn target_lines<'s>(
-    state: &State,
-    d: &NewInput,
-    view: &View<'_>,
-    blocks: &mut Vec<Block<'s, Press>>,
-) {
-    let of = target_room(view);
-    let Some(of) = of.filter(|_| d.drawn() && state.room_fits()) else {
-        blocks.push(Block::Heading(Shown::plain(if d.touch {
-            EN.new_input_no_target
-        } else {
-            EN.new_input_no_target_pointer
-        })));
-        return;
-    };
-    blocks.push(Block::Heading(Shown::plain(if d.touch {
-        EN.new_input_tap_target
-    } else {
-        EN.new_input_press_target
-    })));
-    blocks.push(Block::Heading(Shown::made(Text::of(&fill(
-        EN.new_input_target_step,
-        &[
-            &faraday_text::text!("{}", d.reached + 1),
-            &faraday_text::text!("{}", of),
-        ],
-    )))));
-    if d.missed > 0 {
-        blocks.push(Block::Heading(Shown::made(Text::of(&fill(
-            EN.new_input_tries_left,
-            &[&faraday_text::text!(
-                "{}",
-                TAP_TRIES.saturating_sub(d.missed)
-            )],
-        )))));
-    }
+/// The line of a device let in by pressing when the window holds no count of targets.
+fn no_target<'s>(d: &NewInput) -> Block<'s, Press> {
+    Block::Heading(no_target_words(d))
 }
 
 /// The target block of a device let in by pressing, while the room the count assumes holds a
-/// count: always there then, so the room is reported from the first frame, and drawing a target
-/// only at the place of the one to press next.
+/// count: always there then, so whether it drew a target is reported from the first frame, with
+/// its lines (which target of how many, tries left, or that none fits) and a target only at the
+/// place of the one to press next. The block chooses its lines by what it drew, so they never say to press a target it
+/// did not draw.
 fn target_block<'s>(d: &NewInput, view: &View<'_>) -> Option<Block<'s, Press>> {
-    let of = u8::try_from(target_room(view)?).ok()?;
+    let of = target_room(view)?;
+    let of_u8 = u8::try_from(of).ok()?;
     let step = u8::try_from(d.reached).ok()?;
+    let lines = TargetLines {
+        aim: Shown::plain(if d.touch {
+            EN.new_input_tap_target
+        } else {
+            EN.new_input_press_target
+        }),
+        step: Shown::made(Text::of(&fill(
+            EN.new_input_target_step,
+            &[
+                &faraday_text::text!("{}", d.reached + 1),
+                &faraday_text::text!("{}", of),
+            ],
+        ))),
+        tries: (d.missed > 0).then(|| {
+            Shown::made(Text::of(&fill(
+                EN.new_input_tries_left,
+                &[&faraday_text::text!(
+                    "{}",
+                    TAP_TRIES.saturating_sub(d.missed)
+                )],
+            )))
+        }),
+        none: no_target_words(d),
+    };
     Some(Block::Part(Organism::Target(TargetModel {
-        spot: d.spot(),
-        press: Press::Target { id: d.id, step, of },
+        lines,
+        spot: d.spot().filter(|_| d.drawn()),
+        press: Press::Target {
+            id: d.id,
+            step,
+            of: of_u8,
+        },
         assumed: assumed_room(view),
-        room: (
-            Anchor {
-                scope: "devices.Room",
-                n: d.id,
-            },
-            |l| Press::Room(matches!(l, Laid::Room(true))),
-        ),
         aimed: (
             Anchor {
                 scope: "devices.Aimed",
@@ -318,14 +315,37 @@ fn target_block<'s>(d: &NewInput, view: &View<'_>) -> Option<Block<'s, Press>> {
     })))
 }
 
-/// The room, `(width, height)` in units, the count of targets assumes for the target's place: the
-/// least a dialog leaves, less the target's own size. Whatever draws the target compares the room
-/// it has with this and, when it is smaller, draws none and sends `Msg::Room(false)`.
+/// That no target fits, as the device's kind says it.
+fn no_target_words<'s>(d: &NewInput) -> Shown<'s> {
+    Shown::plain(if d.touch {
+        EN.new_input_no_target
+    } else {
+        EN.new_input_no_target_pointer
+    })
+}
+
+/// The touches reserved for the text the New input sheet of a device let in by targets holds
+/// above its target's room, besides its title: the name's heading, its label and value, the Enter
+/// line, what to press and the row of the step and the tries, about seven lines. Four touches
+/// hold them at the Standard and Large text sizes; where they take more, the target block is not
+/// wholly on show and says no target fits.
+const ROWS_ABOVE: u16 = 4;
+
+/// The room, `(width, height)` in units, the count of targets assumes for the target's place:
+/// the least the full-screen dialog leaves in the window as it is laid out (the kit's
+/// `full_screen_room_least`), less the rows above the target and the target's own size. Whatever
+/// draws the target compares the room it has with this and, when it is smaller or not wholly on
+/// show, draws none and sends `Msg::Aimed(false)`.
 #[must_use]
 pub fn assumed_room(view: &View<'_>) -> (f32, f32) {
-    let display = &view.facts.display;
-    let (iw, ih) = dialog_room_least(f32::from(display.width), f32::from(display.height));
-    ((iw - TOUCH).max(0.0), (ih - TOUCH).max(0.0))
+    let d = &view.facts.display;
+    let (w, h) =
+        faraday_templates::screen::laid_window((d.width, d.height, d.dpi), view.settings.scale_pct);
+    let (iw, ih) = full_screen_room_least(w, h);
+    (
+        (iw - TOUCH).max(0.0),
+        (ih - f32::from(ROWS_ABOVE) * TOUCH - TOUCH).max(0.0),
+    )
 }
 
 /// How many targets the sheet draws, from [`assumed_room`]: a blind device's chance is never
