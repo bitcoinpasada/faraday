@@ -1,7 +1,6 @@
 # Make a new vault
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `CreateVault`
 **Key:** create-vault
 **Words:** vault, vault-passphrase, unlock-cost, seal

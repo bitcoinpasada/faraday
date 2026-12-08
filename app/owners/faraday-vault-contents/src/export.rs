@@ -85,7 +85,7 @@ pub(crate) fn free_among(taken: &[&str], name: &str) -> Text {
     };
     let mut n: u32 = 2;
     loop {
-        let beside = format!("{stem}-{n}{ext}");
+        let beside = format!("{stem}-{n}{ext}"); // public text: a label, a file name and the public descriptor
         if !is_taken(&beside) {
             return Text::of(&beside);
         }

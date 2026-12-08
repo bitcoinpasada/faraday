@@ -1,7 +1,6 @@
 # Add randomness
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Randomness`
 **Key:** randomness
 

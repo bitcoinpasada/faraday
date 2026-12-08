@@ -1,7 +1,7 @@
 # Practice, and Faraday Demo for developers
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: Faraday Demo is built on next but has no build recipe yet, the Starter is not built, and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built on next: the line "Never type a seed that holds real bitcoin here." under every field that takes a seed or a secret (§2), which no field component draws yet; the mode pill's words on the wide layout, "Practice · Testnet" (the one pill built, on Home's head, reads "Practice"); an answer to codex32's and a tool's **Use a sample**, which no message carries from the strip to the feature that asked, so no page draws either button; and the Vaults page's **Use a sample**. **Load sample PSBT** is answered by the strip, which puts the sample spend in the Inbox as a file, sample-spend.psbt, as `main` did on every step but What do you have?. Practice's Learn page is not yet first in the info button's list on §4's screens: the guide sheet orders that list.
+**Open:** main's text, not yet checked against next's features: Faraday Demo is built on next by `just faraday-linux-bin`, its Windows recipe `just faraday-windows-bin` has not been run yet, it has no dev build yet, the Starter is not built, and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built on next: the line "Never type a seed that holds real bitcoin here." under every field that takes a seed or a secret (§2), which no field component draws yet; the mode pill's words on the wide layout, "Practice · Testnet" (the one pill built, on Home's head, reads "Practice"); an answer to codex32's and a tool's **Use a sample**, which no message carries from the strip to the feature that asked, so no page draws either button; and the Vaults page's **Use a sample**. **Load sample PSBT** is answered by the strip, which puts the sample spend in the Inbox as a file, sample-spend.psbt, as `main` did on every step but What do you have?. Practice's Learn page is not yet first in the info button's list on §4's screens: the guide sheet orders that list.
 
 ## 1. The decision
 
@@ -12,8 +12,8 @@
    do not publish it on its own.
 2. The code and its builds stay: `faraday/shells/demo`, `cargo build
    -p faraday-demo`, `just faraday-linux-bin` (whose default package
-   is still `faraday-demo`) and `just faraday-windows-bin build
-   out/windows out/build/run faraday-demo faraday`. `just` keeps
+   is still `faraday-demo`) and `just faraday-windows-bin` (whose
+   default package is `faraday-demo` too). `just` keeps
    building and testing the desktop shell; the Linux and Windows
    container recipes stay working, and the Starter's release builds go
    through the same recipes, so every release exercises them. The README
@@ -224,8 +224,8 @@ See `docs/MODES.md` §7.2.
 
 `docs/FLOWS.md` decision 8 shows nothing that loads a key disabled for a
 stick being in, and decision 10 shows no disabled button where a vault
-is needed. Both stand. Practice adds one exception: while
-`Session::demo()` is true, an action listed in §4 is drawn dimmed, with
+is needed. Both stand. Practice adds one exception: in
+Practice, an action listed in §4 is drawn dimmed, with
 no reason, and a press on it shows the toast. It is the only action in Faraday dimmed for
 a condition the person cannot change on the device. A Tools tile that
 leads to one of these screens is not dimmed: "Make a vault first" and

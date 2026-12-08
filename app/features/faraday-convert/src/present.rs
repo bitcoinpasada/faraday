@@ -940,7 +940,7 @@ impl Convert {
                     s.convert_your_copy,
                     &[&Text::num(n as u64)],
                 ))),
-                text: Shown::made(Text::of(&"\u{2022}".repeat(n))),
+                text: Shown::made(Text::of(&"\u{2022}".repeat(n))), // public text: bullets, as many as the typed length
                 focused: true,
                 error: None,
                 offered: Offered::No,

@@ -609,8 +609,9 @@ A key origin or wallet key path of more than 16 steps (`MAX_PATH_STEPS`, core/fa
   Finish; both match the ten `STEPS` in a different order of naming.
 - Settled against the code at `d89dde5de`: the `expect` is at `faraday/faraday-core/src/screens/spend.rs:773` (in `step_body`), and is not reachable: the dispatcher checks only the screen (`faraday/faraday-core/src/screens/mod.rs:729`), and both screens that draw steps return first when no spend is loaded (`faraday/faraday-core/src/screens/spend.rs:248`; `faraday/faraday-core/src/spend_backup/screen.rs:627-629`).
 - `faraday/faraday-core/src/slow.rs` entries say "not yet timed on a Pi 3B+".
-- 2cbe8c4ba names old crate paths (`core/osk-bip`, `core/osk-psbt`,
-  `opensigner/`) that no longer exist; the rule carries to
+- 2cbe8c4ba names the PSBT and BIP crates and the app folder by the
+  paths they had before the fork was renamed, which no longer exist; the
+  rule carries to
   `core/faraday-psbt` and `core/faraday-bip`.
 - 11da09a2a and 03edba890 are mixed commits (EFI image reading; BIP-39
   NFKD and vault records); only the PSBT parts belong here. 2c46b9078 also

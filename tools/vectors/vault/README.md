@@ -2,7 +2,7 @@
 
 File vaults in the format of `docs/VAULT.md` (KDBX 4), and the files a
 reader refuses, published for any implementation to open. Faraday's Rust
-(`faraday/faraday-vault/tests/vectors.rs`) and `tools/vault/open.py` with
+(`core/faraday-vault/tests/vectors.rs`) and `tools/vault/open.py` with
 pykeepass (`tests/open_py.rs`) read them; the cross-check's `vault` area
 has pykeepass and `keepassxc-cli` read each, where it opens and where it
 must be refused (a difference of theirs from Faraday's reading is named in
@@ -30,7 +30,7 @@ they are: `tools/vectors/kdbx/keepassxc-3.1-aeskdf.kdbx` and
 `pykeepass-twofish-argon2d-gzip.kdbx`. Not here: Salsa20 as the inner
 stream and an empty passphrase (this build writes neither, so no file of
 its own makes them), a file too long for the largest vault (about 151 MiB of
-it would be committed; `faraday/faraday-vault/src/kdbx/tests.rs`'s
+it would be committed; `core/faraday-vault/src/kdbx/tests.rs`'s
 `a_body_longer_than_the_largest_vault_is_refused_by_its_stated_length` makes
 one).
 
@@ -39,7 +39,7 @@ How they are made:
     cargo run --locked -p faraday-vault --example vectors -- tools/vectors/vault
 
 writes every file byte for byte as committed
-(`faraday/faraday-vault/examples/vectors.rs`). The item vaults put each
+(`core/faraday-vault/examples/vectors.rs`). The item vaults put each
 item into a document as `file::seal` does and seal at the cheap cost,
 because `file::seal` always writes the 64 MiB step; `vault-sealed.kdbx` is
 the one made through `file::create` and `file::seal`.

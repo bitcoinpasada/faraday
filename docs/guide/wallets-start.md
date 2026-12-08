@@ -1,7 +1,6 @@
 # Wallets: start
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `WalletsStart`
 **Key:** wallets-start
 **Words:** wallet, watch-only, quorum, multisig, fingerprint

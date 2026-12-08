@@ -124,12 +124,12 @@ fn words(v: &View<'_>, fp: Option<Fingerprint>) -> bool {
 
 /// The single-key descriptor of `key` as `script` says.
 fn descriptor(script: ScriptType, key: &str) -> Text {
-    let k = format!("{key}/<0;1>/*");
+    let k = format!("{key}/<0;1>/*"); // public text: an xpub with its origin and path
     Text::of(&match script {
-        ScriptType::Legacy => format!("pkh({k})"),
-        ScriptType::NestedSegwit => format!("sh(wpkh({k}))"),
-        ScriptType::NativeSegwit => format!("wpkh({k})"),
-        ScriptType::Taproot => format!("tr({k})"),
+        ScriptType::Legacy => format!("pkh({k})"), // public text: the descriptor of the xpub
+        ScriptType::NestedSegwit => format!("sh(wpkh({k}))"), // public text: the descriptor of the xpub
+        ScriptType::NativeSegwit => format!("wpkh({k})"), // public text: the descriptor of the xpub
+        ScriptType::Taproot => format!("tr({k})"),        // public text: the descriptor of the xpub
     })
 }
 
@@ -151,9 +151,9 @@ impl Vanity {
             return Fx::none();
         }
         let net = cx.view.session.keys().network();
-        let before = self.prefix().to_string();
+        let before = self.prefix().to_string(); // public text: the typed vanity prefix, before the edit
         let _ = faraday_text_field::update(&mut self.field, m, cx);
-        let now = self.prefix().to_string();
+        let now = self.prefix().to_string(); // public text: the typed vanity prefix, after the edit
         if now != before {
             if self.accepts(&now, net) {
                 self.error = None;
@@ -311,7 +311,7 @@ impl Vanity {
             }
         };
         let first = found.address.as_str().get(..10).unwrap_or("");
-        let name = Text::of(&format!("{} · {}", label.as_str(), first));
+        let name = Text::of(&format!("{} · {}", label.as_str(), first)); // public text: a wallet label and the first address
         let ticket = self.waiting.begin();
         Fx::none().change(
             AddWallet {

@@ -1009,6 +1009,42 @@ fn a_raise_short_of_memory_is_sent_again_until_it_succeeds() {
     assert!(raised_by(&mut state, &view, Press::Record).is_empty());
 }
 
+/// Invariant: A raise a vault could not take for want of memory is sent again at a worker's answer too (a file written, memory asked), not only at a press, and not at the answer to a raise.
+/// Regression: A count waiting for memory was sent only at the next press or storage notice, so a Lock that came after a worker's answer sealed without it.
+/// Owner: app
+#[test]
+fn a_waiting_raise_is_sent_again_at_a_workers_answer() {
+    let (view, id) = vault_view_id(0);
+    let mut state = started(&view);
+    pick(&mut state, &view, Press::Key(first_fp(&view)));
+    let sent = raised_by(&mut state, &view, Press::LabelUp).remove(0);
+    answer_raise(&mut state, &view, &sent, Some((id, Unraised::Short(64))));
+    let sent_by = |state: &mut crate::State, m: Own| -> Vec<WalletPolicy> {
+        let cx = view.ctx();
+        seen(Silent::update(state, FlowMsg::Own(m), &cx))
+            .changes
+            .into_iter()
+            .filter_map(|c| match changed(c).0 {
+                AnyChange::Vaults(VaultChange::RaiseLabels(raise)) => Some(raise.policy),
+                _ => None,
+            })
+            .collect()
+    };
+    let written = Own::Written(faraday_port::Text::of("a.txt"), false);
+    assert_eq!(sent_by(&mut state, written), vec![sent.clone()]);
+    // The answer to the raise itself sends nothing: a refusal that holds would loop.
+    let again = Own::Raised(
+        Box::new(sent.clone()),
+        Err(LabelsRefusal::NotAll(vec![NotRaised {
+            vault: id,
+            why: Unraised::Short(64),
+        }])),
+    );
+    assert!(sent_by(&mut state, again).is_empty());
+    answer_raise(&mut state, &view, &sent, None);
+    assert!(sent_by(&mut state, Own::Memory(64, None)).is_empty());
+}
+
 /// Invariant: Each record's raise refused for want of memory waits and is sent again on its own, and one record's raise taken leaves the other's waiting, so two keys' labels are both saved once memory comes.
 /// Regression: One waiting raise was kept for all records, so an answer for the second key replaced or dropped the first's (one `pending` for every record).
 /// Owner: app

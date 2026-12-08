@@ -1,7 +1,6 @@
 # Mode
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Mode`, `Samples`
 **Key:** mode
 **Words:** practice, fingerprint

@@ -133,17 +133,22 @@ fn words(find: &str) -> Vec<u32> {
 }
 
 /// Letters, digits and spaces, lower-cased: "bip85" and "bip-85" search alike.
-fn fold(s: &str) -> String {
-    s.chars()
+fn fold(s: &str) -> faraday_text::Text {
+    let mut out = faraday_text::Text::new();
+    for c in s
+        .chars()
         .filter(|c| c.is_alphanumeric() || c.is_whitespace())
         .flat_map(char::to_lowercase)
-        .collect()
+    {
+        out.push(c);
+    }
+    out
 }
 
 fn holds(text: &str, find: &str) -> bool {
     let hay = fold(text);
     find.split_whitespace()
-        .all(|word| hay.contains(&fold(word)))
+        .all(|word| hay.contains(&*fold(word)))
 }
 
 /// The one search as the frame fills it into every menu page and the bar: the words, the field's
