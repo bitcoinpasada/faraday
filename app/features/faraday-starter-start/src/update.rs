@@ -1,9 +1,10 @@
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
 use faraday_port::Text;
-use faraday_port::system::{Bus, Disk, RestartFromStick};
+use faraday_port::system::RestartFromStick;
 
-use crate::hold::{Hold, Shared, holds};
+use crate::hold::Hold;
 use crate::reason::reason_text;
+use crate::state::stick;
 use crate::{Msg, Out, Press, StarterStart, State};
 
 /// Why a press is refused before `update` sees it.
@@ -17,28 +18,6 @@ pub enum Refusal {
     VirtualMachine,
     /// A restart was asked and has not answered.
     Busy,
-}
-
-/// The Faraday stick attached by USB, if any.
-pub(crate) fn stick<'a>(view: &'a View<'_>) -> Option<&'a Disk> {
-    view.facts
-        .system
-        .disks
-        .iter()
-        .find(|d| d.bus == Bus::Usb && d.faraday.is_some())
-}
-
-/// The holds now.
-pub(crate) fn held(state: &State, view: &View<'_>) -> Vec<Hold> {
-    holds(
-        &view.facts.system.concerns,
-        &state.let_through,
-        Shared {
-            wireless_display: state.wireless_display,
-            remote_session: state.remote_session,
-        },
-        state.anyway,
-    )
 }
 
 impl Feature for StarterStart {
@@ -78,7 +57,7 @@ impl Feature for StarterStart {
             }
             Msg::Press(Press::ContinueAnyway) => {
                 let mut fx = Effects::none();
-                for h in held(state, &cx.view) {
+                for h in state.held(&cx.view) {
                     if let Some(id) = h.let_through() {
                         state.let_through.push(id.clone());
                         fx = fx.out(Out::LetThrough(id.clone()));
@@ -122,7 +101,7 @@ impl Feature for StarterStart {
         let Msg::Press(press) = msg else {
             return None;
         };
-        let holds = held(state, view);
+        let holds = state.held(view);
         match press {
             Press::Restart if state.restarting => Some(Refusal::Busy),
             Press::Restart if !holds.is_empty() => Some(Refusal::Held),

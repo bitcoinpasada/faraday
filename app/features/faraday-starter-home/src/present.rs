@@ -5,8 +5,7 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    BODY_M, ButtonModel, CautionModel, CautionSize, FlowText, Icon, Offered, Paint, Role, RowModel,
-    Shown, Style,
+    ButtonModel, CautionModel, CautionSize, Icon, Offered, Paint, Role, RowModel, Shown, Style,
 };
 use faraday_port::Text;
 use faraday_present::{Present, offer};
@@ -15,7 +14,6 @@ use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
 use crate::checks::{Card, Facts, Item as Listed, Summary, Tone};
-use crate::update::facts;
 use crate::{Item, Model, Msg, Press, Refusal, SCROLL, StarterHome, State, TILE_SCROLL, build};
 
 impl Worded for Refusal {
@@ -34,11 +32,13 @@ fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
     offer::<Press, StarterHome>(state, &Msg::Press(press.clone()), press, view)
 }
 
-fn para<'s>(text: Shown<'s>) -> Block<'s, Press> {
-    Block::Para(FlowText {
-        runs: vec![(text, false)],
-        role: BODY_M,
-    })
+/// A labelled fact on one of Home's cards.
+fn fact<'s>(label: &'static str, value: Text) -> Block<'s, Press> {
+    Block::Fact {
+        label: Shown::plain(label),
+        value: Shown::made(value),
+        mono: false,
+    }
 }
 
 fn button<'s>(label: Shown<'s>, style: Style, offered: Offered<Press>) -> ButtonModel<'s, Press> {
@@ -64,7 +64,7 @@ impl Present for StarterHome {
 
     fn present<'s>(state: &'s State, view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
         let mut sections = vec![computer(state, view)];
-        if let Some(f) = facts(state, view) {
+        if let Some(f) = state.facts(view) {
             sections.push(checklist(state, view, &f));
         }
         let cards = cards(state, view);
@@ -96,7 +96,7 @@ impl Present for StarterHome {
 /// primary button. Before the computer is read, its name alone and Make a Faraday stick.
 fn computer<'s>(state: &State, view: &View<'s>) -> Section<'s, Press> {
     let mut blocks = Vec::new();
-    let Some(f) = facts(state, view) else {
+    let Some(f) = state.facts(view) else {
         blocks.push(Block::Heading(Shown::plain(EN.starter_computer_unknown)));
         blocks.push(Block::Buttons(vec![button(
             Shown::plain(EN.starter_item_make),
@@ -151,10 +151,10 @@ fn computer<'s>(state: &State, view: &View<'s>) -> Section<'s, Press> {
     if card == Card::Rescue
         && let Some(other) = &view.facts.system.other_encryption
     {
-        blocks.push(para(Shown::made(Text::fill(
-            EN.starter_other_found,
-            &[other.as_str()],
-        ))));
+        blocks.push(Block::Caution(CautionModel {
+            text: Shown::made(Text::fill(EN.starter_other_found, &[other.as_str()])),
+            size: CautionSize::Body,
+        }));
     }
     let label = match card {
         Card::Make => EN.starter_item_make,
@@ -221,10 +221,7 @@ fn cards<'s>(state: &State, view: &View<'s>) -> Vec<Content<'s, Press>> {
     let system = &view.facts.system;
     let mut cards = vec![Content(vec![
         Block::Heading(Shown::plain(EN.starter_card_desktop)),
-        para(Shown::made(Text::fill(
-            EN.starter_card_version,
-            &[&build::label()],
-        ))),
+        fact(EN.starter_version, Text::of(&build::label())),
         Block::Buttons(vec![button(
             Shown::plain(EN.starter_row_desktop),
             Style::Outlined,
@@ -236,10 +233,8 @@ fn cards<'s>(state: &State, view: &View<'s>) -> Vec<Content<'s, Press>> {
         if build::number().is_some_and(|this| older.is_some_and(|old| this > old)) {
             cards.push(Content(vec![
                 Block::Heading(Shown::plain(EN.starter_row_update)),
-                para(Shown::made(Text::fill(
-                    EN.starter_card_update_line,
-                    &[installed.version.as_str(), &build::label()],
-                ))),
+                fact(EN.starter_installed_version, installed.version.clone()),
+                fact(EN.starter_version, Text::of(&build::label())),
                 Block::Buttons(vec![button(
                     Shown::plain(EN.starter_bar_update),
                     Style::Outlined,
@@ -251,7 +246,6 @@ fn cards<'s>(state: &State, view: &View<'s>) -> Vec<Content<'s, Press>> {
     if system.boot_entry == Some(true) {
         cards.push(Content(vec![
             Block::Heading(Shown::plain(EN.starter_card_entry)),
-            para(Shown::plain(EN.starter_remove_entry_sub)),
             Block::Buttons(vec![button(
                 Shown::plain(EN.starter_remove_entry),
                 Style::Outlined,

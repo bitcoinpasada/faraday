@@ -443,9 +443,9 @@ copy of the Starter; the destinations (§3.1d) hold the rest:
   secondary button. Install itself is the top app bar's action
   (§3.1d).
 - **The Faraday stick boot entry**, a card shown only while the entry
-  is offered (§3.1c): its line (`starter_remove_entry_sub`, the
-  removal under way, or why it failed) and **Remove the boot entry**,
-  a secondary button.
+  is offered (§3.1c): its heading and **Remove the boot entry**, a
+  secondary button; the removal under way, or why it failed, is the
+  Install page's line. Where the entry is, the guide says.
 
 Nothing else is on Home: Make a Pi card, Transfer, Blank templates and
 Guide are destinations (§3.1d), Uninstall is in the top app bar's ⋮

@@ -12,7 +12,7 @@ use faraday_templates::menu_page::{Body, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
 use crate::hold::can_continue;
-use crate::update::{held, stick};
+use crate::state::stick;
 use crate::{Model, Msg, Press, Refusal, SCROLL, StarterStart, State};
 
 impl Worded for Refusal {
@@ -53,7 +53,7 @@ impl Present for StarterStart {
 
     fn present<'s>(state: &'s State, view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
         let mut blocks = vec![Block::Heading(Shown::plain(EN.starter_restart_stick))];
-        let holds = held(state, view);
+        let holds = state.held(view);
         for h in &holds {
             blocks.push(Block::Lost(CautionModel {
                 text: Shown::made(Text::of(&h.words())),

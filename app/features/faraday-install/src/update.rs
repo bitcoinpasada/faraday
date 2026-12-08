@@ -1,10 +1,7 @@
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
-use faraday_port::Text;
 use faraday_port::system::{Install as InstallAsk, RemoveBootEntry, Uninstall};
-use faraday_strings::{EN, fill};
 
-use crate::reason::reason_text;
-use crate::state::Doing;
+use crate::state::{Doing, Said};
 use crate::{Install, Msg, Out, Press, State};
 
 /// Why a message is refused before `update` sees it.
@@ -63,7 +60,7 @@ impl Feature for Install {
                 state.doing = None;
                 match r {
                     Ok(path) => state.done = Some(path),
-                    Err(why) => state.line = Some(Text::of(&reason_text(&why))),
+                    Err(why) => state.line = Some(Said::Failed(why)),
                 }
                 Effects::none()
             }
@@ -71,16 +68,14 @@ impl Feature for Install {
                 state.doing = None;
                 state.done = None;
                 state.line = match r {
-                    Ok(u) => u
-                        .boot_entry_kept
-                        .map(|why| Text::of(&fill(EN.starter_entry_kept, &[&reason_text(&why)]))),
-                    Err(why) => Some(Text::of(&reason_text(&why))),
+                    Ok(u) => u.boot_entry_kept.map(Said::EntryKept),
+                    Err(why) => Some(Said::Failed(why)),
                 };
                 Effects::none()
             }
             Msg::EntryRemoved(r) => {
                 state.doing = None;
-                state.line = r.err().map(|why| Text::of(&reason_text(&why)));
+                state.line = r.err().map(Said::Failed);
                 Effects::none()
             }
         }

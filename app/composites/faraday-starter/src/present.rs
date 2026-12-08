@@ -4,7 +4,7 @@
 
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{BODY_M, ButtonModel, FlowText, Offered, Shown, Style};
+use faraday_organisms::{ButtonModel, Offered, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_strings::EN;
@@ -86,16 +86,13 @@ pub fn over<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Vec<(A
     Vec::new()
 }
 
-/// The Tools destination: Transfer and Blank templates, a card each with its line and its one
-/// button (§3.1d). Transfer's card shows once its feature is built.
+/// The Tools destination: Transfer and Blank templates, a card each with its heading and its one
+/// button (§3.1d); what each holds is the guide's (`docs/guide/starter-tools.md`). Transfer's
+/// card shows once its feature is built.
 fn tools<'s>(state: &State, view: &View<'s>) -> Model<'s> {
-    let card = |heading: &'static str, line: &'static str, open: &'static str, tool: Tool| {
+    let card = |heading: &'static str, open: &'static str, tool: Tool| {
         Content(vec![
             Block::Heading(Shown::plain(heading)),
-            Block::Para(FlowText {
-                runs: vec![(Shown::plain(line), false)],
-                role: BODY_M,
-            }),
             Block::Buttons(vec![ButtonModel {
                 label: Shown::plain(open),
                 style: Style::Tonal,
@@ -109,14 +106,12 @@ fn tools<'s>(state: &State, view: &View<'s>) -> Model<'s> {
     if built::TRANSFER {
         cards.push(card(
             EN.starter_row_transfer,
-            EN.starter_card_transfer_line,
             EN.starter_open_transfer,
             Tool::Transfer,
         ));
     }
     cards.push(card(
         EN.starter_row_templates,
-        EN.starter_card_templates_line,
         EN.starter_open_templates,
         Tool::Templates,
     ));

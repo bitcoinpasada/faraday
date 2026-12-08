@@ -5,17 +5,16 @@
 
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{
-    BODY_M, ButtonModel, CautionModel, CautionSize, FlowText, Offered, Shown, Style,
-};
+use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, Shown, Style};
 use faraday_port::Text;
 use faraday_port::system::InstallItem;
 use faraday_present::{Present, offer};
-use faraday_strings::EN;
+use faraday_strings::{EN, fill};
 use faraday_templates::menu_page::{Body, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
-use crate::state::Doing;
+use crate::reason::reason_text;
+use crate::state::{Doing, Said};
 use crate::{Install, Model, Msg, Press, Refusal, SCROLL, State};
 
 impl Worded for Refusal {
@@ -45,6 +44,14 @@ fn button<'s>(
         offered: gate(state, view, press),
         chosen: false,
         icon: None,
+    }
+}
+
+/// The last run's line: why it did not happen, or why the uninstall kept the boot entry.
+fn said_text(said: &Said) -> Text {
+    match said {
+        Said::Failed(why) => Text::of(&reason_text(why)),
+        Said::EntryKept(why) => Text::of(&fill(EN.starter_entry_kept, &[&reason_text(why)])),
     }
 }
 
@@ -87,9 +94,9 @@ impl Present for Install {
                 size: CautionSize::Body,
             }));
         }
-        if let Some(line) = &state.line {
+        if let Some(said) = &state.line {
             blocks.push(Block::Lost(CautionModel {
-                text: Shown::made(line.clone()),
+                text: Shown::made(said_text(said)),
                 size: CautionSize::Body,
             }));
         }
@@ -109,9 +116,9 @@ impl Present for Install {
                 }
                 if state.asking {
                     blocks.push(Block::Headline(Shown::plain(EN.starter_uninstall_ask)));
-                    blocks.push(Block::Para(FlowText {
-                        runs: vec![(Shown::plain(EN.starter_uninstall_keeps), false)],
-                        role: BODY_M,
+                    blocks.push(Block::Caution(CautionModel {
+                        text: Shown::plain(EN.starter_uninstall_keeps),
+                        size: CautionSize::Body,
                     }));
                     blocks.push(Block::Buttons(vec![
                         button(
@@ -143,10 +150,11 @@ impl Present for Install {
                 }
             }
             None => {
-                blocks.push(Block::Para(FlowText {
-                    runs: vec![(Shown::plain(EN.starter_not_installed), false)],
-                    role: BODY_M,
-                }));
+                blocks.push(Block::Fact {
+                    label: Shown::plain(EN.starter_installed_app),
+                    value: Shown::plain(EN.starter_not_installed),
+                    mono: false,
+                });
                 blocks.push(Block::Buttons(vec![button(
                     state,
                     view,

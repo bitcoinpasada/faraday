@@ -1,7 +1,7 @@
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
 use faraday_port::system::{Protection, ReadBitLocker};
 
-use crate::checks::{Card, Facts};
+use crate::checks::Card;
 use crate::{Item, Msg, Out, Press, RestartTo, StarterHome, State};
 
 /// Why a message is refused before `update` sees it.
@@ -11,21 +11,6 @@ pub enum Refusal {
     Held,
     /// Another encryption product's rescue disk or password is not yet confirmed (§6.4).
     RescueFirst,
-}
-
-/// The facts Home's lookups read: the system's, with what Home keeps.
-pub(crate) fn facts<'a>(state: &'a State, view: &'a View<'_>) -> Option<Facts<'a>> {
-    let system = &view.facts.system;
-    let computer = system.computer.as_ref()?;
-    Some(Facts {
-        computer,
-        disks: &system.disks,
-        concerns: &system.concerns,
-        let_through: &state.let_through,
-        bitlocker_on: state.bitlocker_on,
-        other_open: system.other_encryption.is_some() && !state.rescue_confirmed,
-        stick_restart_failed: state.stick_restart_failed,
-    })
 }
 
 impl Feature for StarterHome {
@@ -58,7 +43,7 @@ impl Feature for StarterHome {
                 state.stick_restart_failed = true;
                 Effects::none()
             }
-            Msg::Press(Press::Card) => match facts(state, &cx.view).map(|f| f.card()) {
+            Msg::Press(Press::Card) => match state.facts(&cx.view).map(|f| f.card()) {
                 Some(Card::Make) | None => Effects::none().out(Out::Make),
                 Some(Card::Rescue) => {
                     state.rescue_confirmed = true;
@@ -93,7 +78,7 @@ impl Feature for StarterHome {
         let Msg::Press(Press::Card) = msg else {
             return None;
         };
-        let f = facts(state, view)?;
+        let f = state.facts(view)?;
         match f.card() {
             Card::Make | Card::Rescue => None,
             Card::Firmware | Card::Stick if !f.restart_holds().is_empty() => Some(Refusal::Held),
