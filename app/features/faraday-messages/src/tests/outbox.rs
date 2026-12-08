@@ -3,7 +3,7 @@
 //! sample ways into Check a signed message.
 
 use faraday_app_test::{TestView, changed, seen};
-use faraday_kernel::session::{self, FileKind, FileView, MessageAt};
+use faraday_kernel::session::{self as kernel_session, FileKind, FileView, MessageAt};
 use faraday_kernel::shared::{Changed, Done as Reply, HeldFiles};
 use faraday_kernel::{AnyChange, Carried, CarryValue, Ctx, FileId, FlowMsg, KeyId, StepFlow};
 use faraday_port::Text;
@@ -40,7 +40,7 @@ fn with_file(waits: bool) -> Session {
 
 /// A key loaded or gone: the notice every signed file's hold follows.
 fn keys_changed(flow: &mut SignFlow, cx: &Ctx<'_>) {
-    let change = Changed::KeyCame(KeyId::minted(0));
+    let change = Changed::Session(kernel_session::Changed::KeyCame(KeyId::minted(0)));
     let _ = flow.notice(&faraday_kernel::Notice::Shared(&change), cx);
 }
 
@@ -174,7 +174,7 @@ fn a_change_address_is_signed_at_the_keys_full_path() {
         assert_eq!(flow.refuses(&SignOwn::Sign, &cx.view), None);
         let mut asked = seen(flow.own(SignOwn::Sign, cx));
         let (change, _) = changed(asked.changes.remove(0));
-        let AnyChange::Session(session::Change::SignMessage(ask)) = change else {
+        let AnyChange::Session(kernel_session::Change::SignMessage(ask)) = change else {
             panic!("the session owner is asked to sign")
         };
         let key = policy.keys().first();
@@ -215,7 +215,7 @@ fn read_file(flow: &mut CheckFlow, cx: &Ctx<'_>, bytes: Vec<u8>) {
     let mut asked = seen(flow.own(CheckOwn::File(FileId::minted(7)), cx));
     assert!(flow.reading());
     let (_, reply) = changed(asked.changes.remove(0));
-    let (msg, _) = reply(Reply::Session(session::Done::ReadFile(Ok(Bytes::new(
+    let (msg, _) = reply(Reply::Session(kernel_session::Done::ReadFile(Ok(Bytes::new(
         bytes,
     )))));
     let FlowMsg::Own(own) = msg else {
@@ -253,7 +253,7 @@ fn an_inbox_file_is_read_and_checked_under_its_name() {
         let _ = flow.own(CheckOwn::Another, cx);
         let (_, reply) = changed(asked.changes.remove(0));
         let bytes = Bytes::new(sample_text().as_bytes().to_vec());
-        let (msg, _) = reply(Reply::Session(session::Done::ReadFile(Ok(bytes))));
+        let (msg, _) = reply(Reply::Session(kernel_session::Done::ReadFile(Ok(bytes))));
         let FlowMsg::Own(own) = msg else {
             panic!("the read's answer is the flow's own message")
         };

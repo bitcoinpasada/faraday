@@ -2,7 +2,7 @@
 //! takes the file's words as the message.
 
 use faraday_app_test::{changed, seen};
-use faraday_kernel::session::{self, FileKind, FileView};
+use faraday_kernel::session::{self as kernel_session, FileKind, FileView};
 use faraday_kernel::shared::Done as Reply;
 use faraday_kernel::{Ctx, FileId, FlowMsg, StepFlow};
 use faraday_port::Text;
@@ -28,7 +28,7 @@ fn read_text(flow: &mut SignFlow, cx: &Ctx<'_>, bytes: Vec<u8>) {
     let mut asked = seen(flow.own(SignOwn::File(FileId::minted(9)), cx));
     assert!(flow.running(), "the flow waits for the read");
     let (_, reply) = changed(asked.changes.remove(0));
-    let (msg, _) = reply(Reply::Session(session::Done::ReadFile(Ok(Bytes::new(
+    let (msg, _) = reply(Reply::Session(kernel_session::Done::ReadFile(Ok(Bytes::new(
         bytes,
     )))));
     let FlowMsg::Own(own) = msg else {
@@ -60,7 +60,7 @@ fn a_text_files_words_become_the_message_to_sign() {
         let _ = flow.own(SignOwn::Another, cx);
         let (_, reply) = changed(asked.changes.remove(0));
         let bytes = Bytes::new(b"late".to_vec());
-        let (msg, _) = reply(Reply::Session(session::Done::ReadFile(Ok(bytes))));
+        let (msg, _) = reply(Reply::Session(kernel_session::Done::ReadFile(Ok(bytes))));
         let FlowMsg::Own(own) = msg else {
             panic!("the read's answer is the flow's own message")
         };
