@@ -148,6 +148,9 @@ impl State {
 /// A secret on its way out. A sheet for an Inbox file on its way to another stick holds a copy of
 /// what the Inbox already holds, and the stick it goes to must stay open (`docs/FLOWS.md`).
 impl AtLock for State {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,

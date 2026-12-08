@@ -100,7 +100,7 @@ pub struct State {
 impl State {
     pub(crate) fn new() -> State {
         State {
-            pass: PassField::new(Kind::Vault),
+            pass: PassField::new(Kind::Vault, faraday_pass_field::Where::Unlock),
             pending: Pending::default(),
             held: Held::default(),
             made_parts: MadeParts::default(),
@@ -201,6 +201,9 @@ impl Held {
 }
 
 impl AtLock for Held {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
@@ -223,6 +226,9 @@ impl AtLock for Held {
 pub struct MadeParts(pub(crate) Option<UnlockParts>);
 
 impl AtLock for MadeParts {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
