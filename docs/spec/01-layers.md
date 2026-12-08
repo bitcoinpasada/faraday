@@ -427,7 +427,8 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   `lint-layers`, which counts two kinds apart, each its own ratchet to zero: "not template-owned" (a
   screen calls the `panes` placing functions, draws a menu page's content by hand beside
   `page_span`, builds session rows or a `SessionPaneModel`, iterates the session for rows in a
-  flow's `present` (rule d), or builds a `FlowPress::Forward` button) and "missing component" (a
+  flow's `present` (rule d), builds a `FlowPress::Forward` button, or builds a destination badge or
+  the navigation's model outside the product frames (rule g)) and "missing component" (a
   page calls a `ui` drawing method other than `within`). The ceilings are in
   `tools/lint-layers-k8.json`; the lint fails when a count rises and says so when one falls, and
   the ceiling is lowered in that change. K6 alone does not hold K22, since a template still takes
@@ -441,6 +442,11 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   and six `Drawn` arms work out the window's size and call `sheet::dialog` themselves (in the
   `page.rs` of `faraday-checks-area`, `faraday-files-area`, `faraday-device` (two),
   `faraday-demo-product` and `faraday-device-product`).
+- K8's rule g holds the destination badges (04 §12.6): a `Badge::Count` or `Badge::Dot`, a `NavModel {`
+  or `Dest {` literal in an app crate other than the two products' frames (`faraday-device-product`,
+  `faraday-demo-product`, `faraday-online`) and the `badges` module of `faraday-device`, which both
+  frames call. No type holds it (the two frames build the navigation's model with its public
+  fields), so its ceiling is zero.
 - K8's rule d holds a step's pick (04 §12.6.10, V32): the flow declares what a step takes and the
   fill lists the items. It reads the `present` module of a flow crate as tokens, so a chain split
   over lines counts as one, and counts each iteration (`.all()`, `.iter()`, `.into_iter()`, a

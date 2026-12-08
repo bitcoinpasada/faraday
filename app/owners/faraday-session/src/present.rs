@@ -99,7 +99,7 @@ fn compact_rows<'s>(state: &'s State, show: &Show<'s>) -> CompactRows<'s> {
             Press::Files,
         ));
     }
-    let held = held_fingerprints(state);
+    let held = faraday_kernel::session::held_fingerprints(state);
     let waiting = state.waiting();
     rows.extend(state.wallets.views().iter().filter_map(|w| {
         wallet_need(w, waiting, &held, s).map(|line| {
@@ -154,46 +154,19 @@ fn compact_rows<'s>(state: &'s State, show: &Show<'s>) -> CompactRows<'s> {
     (rows, keys, all)
 }
 
-/// The fingerprints of the keys held for their backup (a key made here whose backup is not
-/// written).
-fn held_fingerprints(state: &State) -> Vec<faraday_bip::keys::Fingerprint> {
-    use faraday_kernel::session::{Read, WaitingItem};
-    state
-        .waiting()
-        .iter()
-        .filter_map(|item| match item {
-            WaitingItem::Held(id) => state
-                .store
-                .infos()
-                .find(|(key, _)| key == id)
-                .map(|(_, k)| k.fingerprint),
-            WaitingItem::Psbt(_) => None,
-        })
-        .collect()
-}
-
-/// What a wallet needs that the session holds: a PSBT waiting for it, else one of its keys held
-/// until its backup is written (`main`'s `wallet_card`); none for a wallet that needs nothing.
+/// What a wallet needs that the session holds, as the line its row gives it: the rule is the
+/// kernel's, which the Wallets destination's badge counts by too.
 fn wallet_need(
     w: &WalletView,
     waiting: &[faraday_kernel::session::WaitingItem],
     held: &[faraday_bip::keys::Fingerprint],
     s: &'static faraday_strings::Strings,
 ) -> Option<&'static str> {
-    use faraday_kernel::session::WaitingItem;
-    let psbt = waiting
-        .iter()
-        .any(|item| matches!(item, WaitingItem::Psbt(id) if *id == w.id));
-    if psbt {
-        Some(s.home_card_a_psbt_to_sign)
-    } else if faraday_kernel::session::seeds_of(&w.policy)
-        .iter()
-        .any(|f| held.contains(f))
-    {
-        Some(s.home_card_not_backed_up)
-    } else {
-        None
-    }
+    use faraday_kernel::session::Need;
+    faraday_kernel::session::wallet_need(w, waiting, held).map(|need| match need {
+        Need::Psbt => s.home_card_a_psbt_to_sign,
+        Need::NotBackedUp => s.home_card_not_backed_up,
+    })
 }
 
 /// Whether a wallet uses the key.
@@ -321,7 +294,7 @@ fn wallet_rows<'s>(
     use faraday_kernel::session::Read;
     let s = show.strings();
     let waiting = state.waiting();
-    let held = held_fingerprints(state);
+    let held = faraday_kernel::session::held_fingerprints(state);
     let here: Vec<_> = state.store.infos().map(|(_, k)| k.fingerprint).collect();
     let backups = (!held.is_empty()).then(|| {
         row(

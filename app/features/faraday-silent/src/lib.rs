@@ -22,7 +22,7 @@ pub use check::{RecordCheck, record_check};
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press, Toast};
 pub use payment::{Checked, Paid, Verdict};
-pub use state::{DnsField, Silent, State};
+pub use state::{DnsField, RecordFile, Silent, State};
 pub use update::{Answer, Refusal, Step};
 
 /// The kernel jobs this feature starts.

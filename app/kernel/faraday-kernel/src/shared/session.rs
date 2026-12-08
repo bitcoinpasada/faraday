@@ -155,6 +155,60 @@ pub fn seeds_of(policy: &WalletPolicy) -> Vec<Fingerprint> {
     fps
 }
 
+/// What a wallet needs now that the session holds (`docs/HOME.md` section 3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Need {
+    /// A PSBT waits for it to be signed.
+    Psbt,
+    /// One of its keys, made here, is held until its backup is written.
+    NotBackedUp,
+}
+
+/// The fingerprints of the keys held for their backup (a key made here whose backup is not
+/// written).
+#[must_use]
+pub fn held_fingerprints(read: &dyn Read) -> Vec<Fingerprint> {
+    read.waiting()
+        .iter()
+        .filter_map(|item| match item {
+            WaitingItem::Held(id) => read.key(*id).map(|k| k.fingerprint),
+            WaitingItem::Psbt(_) => None,
+        })
+        .collect()
+}
+
+/// What `w` needs now: a PSBT waiting for it, else one of its keys held until its backup is
+/// written (`main`'s `wallet_card`); none for a wallet that needs nothing. `waiting` and `held`
+/// are the session's (`Read::waiting`, `held_fingerprints`).
+#[must_use]
+pub fn wallet_need(w: &WalletView, waiting: &[WaitingItem], held: &[Fingerprint]) -> Option<Need> {
+    let psbt = waiting
+        .iter()
+        .any(|item| matches!(item, WaitingItem::Psbt(id) if *id == w.id));
+    if psbt {
+        Some(Need::Psbt)
+    } else if held.iter().any(|f| seeds_of(&w.policy).contains(f)) {
+        Some(Need::NotBackedUp)
+    } else {
+        None
+    }
+}
+
+/// How many of the session's wallets need something now: the Wallets destination's badge. Both
+/// needs rest on what waits, so nothing waiting is no wallet, with no walk over the wallets.
+#[must_use]
+pub fn wallets_needing(read: &dyn Read) -> usize {
+    let waiting = read.waiting();
+    if waiting.is_empty() {
+        return 0;
+    }
+    let held = held_fingerprints(read);
+    read.wallets()
+        .iter()
+        .filter(|w| wallet_need(w, waiting, &held).is_some())
+        .count()
+}
+
 /// `(seeds a spend needs, seeds or keys)` as `main`'s `quorum`: the script's own where it states
 /// one; where it states none (MuSig2, miniscript, a tree) every seed, never one, as the ways to
 /// spend are not worked out here.

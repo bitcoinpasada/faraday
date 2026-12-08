@@ -205,6 +205,9 @@ pub enum Out {
     /// Lock now, with no Lock sheet: the backup flow's **Lock and write**, whose card is the
     /// sheet's lists, resumes on the other side of the lock (BACKUP-FLOW §4.5).
     Lock,
+    /// A take-away's Write: the files of a flow that wait in the Outbox, by name, for the stick's
+    /// visit to write (Silent payments' record).
+    Write(Vec<faraday_text::Text>),
 }
 
 /// What a press on a child's page sends.
