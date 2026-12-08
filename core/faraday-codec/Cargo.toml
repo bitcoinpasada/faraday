@@ -25,6 +25,8 @@ adler2.workspace = true
 rqrr = { workspace = true, optional = true }
 
 [dev-dependencies]
+# The leak allocator for tests/leak.rs (07 §6.2).
+faraday-leak-scan = { path = "../../tools/faraday-leak-scan" }
 # A token that counts nothing, for the tests (docs/COMPUTE.md §3).
 faraday-crypto = { path = "../faraday-crypto", features = ["unchecked"] }
 # Tests only: the PNG decoder the shells and the disk process read

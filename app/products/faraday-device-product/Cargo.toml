@@ -33,6 +33,8 @@ faraday-public-files = { path = "../../features/faraday-public-files" }
 faraday-wallets = { path = "../../features/faraday-wallets" }
 faraday-messages = { path = "../../features/faraday-messages" }
 faraday-seed-checks = { path = "../../features/faraday-seed-checks" }
+faraday-seeds = { path = "../../features/faraday-seeds" }
+faraday-krux = { path = "../../features/faraday-krux" }
 faraday-add-key = { path = "../../features/faraday-add-key" }
 faraday-lightning = { path = "../../features/faraday-lightning" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }

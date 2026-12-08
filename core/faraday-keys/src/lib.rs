@@ -35,6 +35,10 @@
     reason = "test code has the refusal off; the secret files turn it on"
 )]
 
+#[cfg(test)]
+#[global_allocator]
+static LEAK: faraday_leak_scan::Leak = faraday_leak_scan::Leak::new();
+
 pub mod bip85;
 pub mod codex32;
 pub mod core_wallet;

@@ -501,6 +501,11 @@ pub enum Motion {
         /// The time the motion began, in milliseconds.
         began_ms: u64,
     },
+    /// A mark that runs for as long as what it marks is asked for (a stick pill's pulse).
+    Mark {
+        /// The time the ask began, in milliseconds.
+        began_ms: u64,
+    },
     /// Hold-to-confirm's fill.
     Hold {
         /// The time the hold began, in milliseconds.
@@ -839,6 +844,36 @@ impl<A: crate::Pressed> crate::Ui<'_, A> {
             self.moving = true;
         }
         done
+    }
+
+    /// How long ago the ask of the component `id` began, milliseconds (`Motion::Mark`): the
+    /// entry begins at the frame `asked` is first seen and goes when it is not, so a new ask
+    /// begins again. None while nothing is asked. Does not ask another frame: the mark's own
+    /// motion says whether it runs ([`Ui::keep_moving`]).
+    pub fn asked_for(&mut self, id: Anchor, asked: bool) -> Option<u64> {
+        let key = ComponentId(self.page, id);
+        if !asked {
+            self.motion.remove(&key);
+            return None;
+        }
+        let began_ms = match self.motion.get(&key) {
+            Some(Motion::Mark { began_ms }) => *began_ms,
+            _ => {
+                self.motion.set(
+                    key,
+                    Motion::Mark {
+                        began_ms: self.now_ms,
+                    },
+                );
+                self.now_ms
+            }
+        };
+        Some(self.now_ms.saturating_sub(began_ms))
+    }
+
+    /// Asks another frame: a motion of the component's own is running.
+    pub fn keep_moving(&mut self) {
+        self.moving = true;
     }
 
     /// How far a sheet or a menu that is open has come in, 0 to 1 (`Motion::Shown`): its entry

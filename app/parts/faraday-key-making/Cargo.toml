@@ -17,6 +17,8 @@ faraday-word-grid = { path = "../faraday-word-grid" }
 faraday-pass-field = { path = "../faraday-pass-field" }
 
 [dev-dependencies]
+# The leak allocator for tests/leak.rs (07 §6.2).
+faraday-leak-scan = { path = "../../../tools/faraday-leak-scan" }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 
 [lints]
