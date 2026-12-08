@@ -35,6 +35,7 @@ impl Worded for Refusal {
         match self {
             Refusal::NoKey => Line::Fixed(s.vanity_choose_a_key),
             Refusal::NoWords => Line::Fixed(s.vanity_this_key_was),
+            Refusal::Practice => Line::Fixed(s.practice_refused),
             Refusal::TypeAtLeast => Line::Fixed(s.vanity_type_at_least),
             Refusal::CannotStand(c) => Line::Filled(Text::fill(
                 s.vanity_cannot_stand,
