@@ -1,7 +1,7 @@
 # The test architecture and the test-header lint
 
 **Kind:** Spec
-**Open:** the product tests of §8's table, the tours' windows and `main`'s tours not yet carried (§5.1). The test support, the kinds and the header lint are built.
+**Open:** the product tests of §8's table, the tours' windows, `main`'s tours not yet carried (§5.1), and the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19). The test support, the kinds and the header lint are built.
 
 This section makes `docs/plan/ARCHITECTURE-PLAN.md` §3 exact. It names the kinds of test `next`
 has, the layer that owns each kind of rule, and where each kind of test lives and what it may
@@ -471,7 +471,9 @@ idle or ended.
   `tests/leaks/reveals.rs`; section 09 gives the crate's directory. The file matches
   `faraday_keys::Reveal` (and its `Part`) with no wildcard and names each arm's flows.
   `lint-leak-reveals`, re-pointed, fails on an arm with no flow or a flow that is no running test,
-  as on `main`. Held by the compiler and that lint.
+  as on `main`, save the reveals its own list names with why none is written yet (a reveal
+  nothing on `next` asks, or one whose route or fixture the leak crate lacks); it prints that list
+  on every run and fails once one of them has a flow. Held by the compiler and that lint.
 - The test secrets are published vectors, long and unusual, as on `main` (SECRET-LEAKS §3); a
   PIN is looked for only in its own tests.
 - A leak flow's header Invariant names the flow ("A seed typed in Add a key is not live after a

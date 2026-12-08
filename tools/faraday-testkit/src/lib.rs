@@ -270,6 +270,11 @@ pub fn vault_of_codes(n: usize) -> Result<Vec<u8>, KitError> {
     Ok(vault::vault_of_codes(n)?)
 }
 
+/// A vault under the test vault's passphrase holding one GPG key.
+pub fn vault_of_gpg() -> Result<Vec<u8>, KitError> {
+    Ok(vault::vault_of_gpg()?)
+}
+
 /// The test EFI image: a minimal PE32+ EFI application for Secure Boot signing, which does
 /// nothing if started.
 #[must_use]

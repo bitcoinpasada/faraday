@@ -40,6 +40,7 @@ faraday-vault-list = { path = "../../app/owners/faraday-vault-list" }
 faraday-vault-unlock = { path = "../../app/owners/faraday-vault-unlock" }
 faraday-convert = { path = "../../app/features/faraday-convert" }
 faraday-lightning = { path = "../../app/features/faraday-lightning" }
+faraday-gpg = { path = "../../app/owners/faraday-gpg" }
 
 [lints]
 workspace = true
