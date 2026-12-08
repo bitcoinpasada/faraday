@@ -17,10 +17,18 @@ use crate::{Model, Msg, Press, Refusal, State, StickVisit, Unprotected};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
-        Line::Fixed(match self {
-            Refusal::NoStick => EN.stick_visit_no_stick,
-            Refusal::SecretHeld => EN.stick_visit_secret_held,
-        })
+        match self {
+            Refusal::NoStick => Line::Fixed(EN.stick_visit_no_stick),
+            Refusal::SecretHeld => Line::Fixed(EN.stick_visit_secret_held),
+            Refusal::Removed { card } => Line::Filled(Text::fill(
+                EN.sticks_changed_removed_only,
+                &[if *card {
+                    EN.medium_card_or_stick
+                } else {
+                    EN.medium_stick
+                }],
+            )),
+        }
     }
 }
 
