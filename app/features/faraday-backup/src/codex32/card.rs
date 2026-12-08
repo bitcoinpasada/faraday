@@ -87,7 +87,7 @@ fn names(list: &[usize]) -> Text {
         if n > 0 {
             out.push_str(", ");
         }
-        out.push(index_char(j).to_ascii_uppercase());
+        out.push(index_char(j).to_ascii_uppercase()); // public text: a char
     }
     out
 }

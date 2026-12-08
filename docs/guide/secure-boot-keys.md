@@ -1,7 +1,6 @@
 # Secure Boot keys
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `BackupFlow`
 **Key:** secure-boot-keys
 **Words:** vault, seal, plan, place

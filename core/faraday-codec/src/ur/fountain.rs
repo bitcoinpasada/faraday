@@ -609,6 +609,9 @@ mod tests {
         (decoder, false)
     }
 
+    /// Invariant: A stream of wide mixes followed by pairs costs no one part more than the decoder's work budget.
+    /// Regression: Each new mix is reduced against every held mix, so a crafted stream makes one part scan the whole buffer many times.
+    /// Owner: domain
     #[test]
     fn wide_mixes_followed_by_pairs_cost_no_part_more_than_the_work_budget() {
         let (decoder, refused) = wide_then_pairs(512, 1500, 0);
@@ -623,6 +626,9 @@ mod tests {
         assert!(decoder.peak_work > 1500);
     }
 
+    /// Invariant: A UR part that would take more than the work budget is refused, and the decoder holds nothing after it.
+    /// Regression: A part over the budget is refused but its partial reductions are kept, so the next part starts from a torn state.
+    /// Owner: domain
     #[test]
     fn a_part_that_would_visit_more_than_the_work_budget_is_refused_and_the_decoder_starts_clean() {
         let budget = 5_000;
@@ -637,6 +643,9 @@ mod tests {
         assert!(decoder.received.is_empty() && decoder.buffer.is_empty());
     }
 
+    /// Invariant: A message of 2048 fragments that lost a quarter of its plain parts decodes within the work budget.
+    /// Regression: The work budget is set below what an honest large animated code needs.
+    /// Owner: domain
     #[test]
     fn a_message_of_2048_fragments_that_lost_a_quarter_of_its_plain_parts_decodes_within_the_work_budget()
      {
@@ -671,6 +680,9 @@ mod tests {
         out
     }
 
+    /// Invariant: A UR encoder and a QR matrix are wiped when dropped.
+    /// Regression: The encoder's buffers or a secret's code matrix are freed without wiping, so a shown secret stays in memory (main 3c3d24679).
+    /// Owner: domain
     #[test]
     fn an_encoder_and_a_qr_matrix_are_wiped_on_drop() {
         // What holds a message on its way to a code is wiped with it.
@@ -679,6 +691,9 @@ mod tests {
         wiped_on_drop::<crate::qr::QrMatrix>();
     }
 
+    /// Invariant: Fragment lengths are chosen as BCR-2020-005 chooses them.
+    /// Regression: The fragment length is the maximum given rather than the message spread evenly over the fragments it needs.
+    /// Owner: domain
     #[test]
     fn fragment_lengths_match_the_specification() {
         assert_eq!(fragment_length(12345, 1955), 1764);
@@ -689,6 +704,9 @@ mod tests {
         assert_eq!(fragment_length(10, 10), 10);
     }
 
+    /// Invariant: A message is split into zero-padded fragments as BCR-2020-005 says.
+    /// Regression: The last fragment is left short or padded with something other than zeros.
+    /// Owner: domain
     #[test]
     fn the_message_is_split_as_the_specification_says() {
         let message = make_message("Wolf", 1024);
@@ -715,6 +733,9 @@ mod tests {
         assert_eq!(rejoined, message);
     }
 
+    /// Invariant: The fragments each part mixes are those BCR-2020-005's seeded choice gives.
+    /// Regression: The mix seed is hashed in another byte order, so other wallets' parts are mixed from other fragments.
+    /// Owner: domain
     #[test]
     fn the_chosen_fragments_match_the_specification() {
         let message = make_message("Wolf", 1024);
@@ -758,6 +779,9 @@ mod tests {
         }
     }
 
+    /// Invariant: The parts an encoder emits are BCR-2020-005's for the same message.
+    /// Regression: The encoder's part sequence drifts from the specification's.
+    /// Owner: domain
     #[test]
     fn the_emitted_parts_match_the_specification() {
         let message = make_message("Wolf", 256);
@@ -796,6 +820,9 @@ mod tests {
         }
     }
 
+    /// Invariant: A part's CBOR is written as BCR-2020-005 writes it.
+    /// Regression: A field of the part's CBOR array is written in another order or form.
+    /// Owner: domain
     #[test]
     fn the_part_cbor_matches_the_specification() {
         let message = make_message("Wolf", 256);
@@ -817,6 +844,9 @@ mod tests {
         }
     }
 
+    /// Invariant: A part read back from its own CBOR is the same part, in every unsigned width, and a part that is not an array of five items of their types is refused.
+    /// Regression: The part reader accepts a CBOR array with a missing, extra, oversized or trailing item.
+    /// Owner: domain
     #[test]
     fn a_part_survives_cbor() {
         let part = Part {
@@ -858,6 +888,9 @@ mod tests {
         }
     }
 
+    /// Invariant: A part of another message is refused by a decoder assembling one.
+    /// Regression: A decoder takes a part whatever its message length, count or checksum.
+    /// Owner: domain
     #[test]
     fn a_part_of_another_message_is_refused() {
         let message = make_message("Wolf", 1000);
@@ -883,6 +916,9 @@ mod tests {
         assert_eq!(decoder.message().unwrap().as_deref(), Some(&message));
     }
 
+    /// Invariant: A stream that never resolves stops within its bound, and an honest stream read after it completes.
+    /// Regression: An unresolved stream is held forever and parts per fragment are not bounded, so a hostile code keeps the scan busy (main f838f1561).
+    /// Owner: domain
     #[test]
     fn a_stream_that_never_resolves_stops_and_an_honest_one_reads_after_it() {
         // Mixes of two fragments reduce nothing against each other, so a
@@ -925,6 +961,9 @@ mod tests {
         assert_eq!(decoder.message().unwrap().as_deref(), Some(&message));
     }
 
+    /// Invariant: A UR part with no fragments, no message length, no data or sequence zero is refused.
+    /// Regression: An empty part is taken as a fragment of length zero.
+    /// Owner: domain
     #[test]
     fn a_part_that_carries_nothing_is_refused() {
         let mut decoder = Decoder::default();
@@ -949,6 +988,9 @@ mod tests {
         assert_eq!(decoder.receive(part), Err(Fault::EmptyPart));
     }
 
+    /// Invariant: A completed message whose padding is not zero or whose checksum does not match is not returned.
+    /// Regression: The joined fragments are returned without checking the padding or the checksum.
+    /// Owner: domain
     #[test]
     fn a_message_that_does_not_check_out_is_not_returned() {
         // Padding that is not zero: the part claims one byte less than
@@ -974,6 +1016,9 @@ mod tests {
         assert_eq!(decoder.message(), Err(Fault::MessageChecksum));
     }
 
+    /// Invariant: An encoder is refused for an empty message or a zero fragment length.
+    /// Regression: An empty message or zero fragment length makes an encoder that divides by zero.
+    /// Owner: domain
     #[test]
     fn an_encoder_needs_a_message_and_a_fragment_length() {
         assert!(matches!(

@@ -1,7 +1,6 @@
 # Add a key
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Entry`
 **Key:** entry
 **Words:** seed, key, words, bip39-passphrase, seedqr, share, codex32, seed-xor

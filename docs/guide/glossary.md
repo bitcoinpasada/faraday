@@ -1,7 +1,6 @@
 # Words Faraday uses
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Key:** glossary
 
 The words Faraday uses in its own way, each with what it means in the app. A page that uses some of them lists them under Words on this page, and a press of one opens its definition here.

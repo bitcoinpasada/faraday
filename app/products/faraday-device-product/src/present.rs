@@ -212,14 +212,21 @@ fn guide_key(dest: Option<Dest_>) -> &'static str {
     }
 }
 
-/// Whether the page keeps the supporting pane's place for its own, so that Guide is the sheet
-/// there (`docs/LAYOUT.md` §6): the backup flow's board.
-fn keeps_own_pane(page: Page) -> bool {
-    use faraday_wallets_area::Page as W;
-    matches!(
-        page,
-        Page::Device(faraday_device::Page::Wallets(W::Backup | W::BackupFlow))
-    )
+/// Where the guide stands for the page on show: the step's own section where the page's flow has
+/// one, else the destination's page; and whether the page leaves the supporting pane's place
+/// free (the backup flow's board and the dice column keep it, so Guide is the sheet there,
+/// `docs/LAYOUT.md` section 6). The ? and the root's follows both read it, so they never
+/// disagree.
+pub(crate) fn guide_spot(app: &DeviceApp, shown: Page) -> (&'static str, bool) {
+    let part = match shown {
+        Page::Device(page) => app.device().guide_part(page),
+        _ => None,
+    };
+    let keeps = match shown {
+        Page::Device(page) => app.device().keeps_pane(page),
+        _ => false,
+    };
+    (part.unwrap_or_else(|| guide_key(under(shown))), !keeps)
 }
 
 /// A destination's name, as the bar and the way back say it; none for no destination.
@@ -536,8 +543,8 @@ pub(crate) fn frame_model<'s>(
             tools: faraday_device::frame::guide_tool(
                 view,
                 show,
-                guide_key(here),
-                !keeps_own_pane(shown),
+                guide_spot(app, shown).0,
+                guide_spot(app, shown).1,
                 guide_press,
             )
             .into_iter()

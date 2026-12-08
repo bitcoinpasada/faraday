@@ -5020,7 +5020,7 @@ fn a_press_on_the_search_words_puts_the_caret_where_it_landed() {
     assert!(run.texts().iter().any(|t| t == "xwzv"), "{:?}", run.texts());
 }
 
-/// Invariant: Pressing a result opens what it names: the tool's page, Settings, the guide at the word.
+/// Invariant: Pressing a result opens what it names: the tool's page, Settings, the guide at the word (the pane where the window holds one, else the sheet).
 /// Regression: A result is drawn but its press is answered by the page, which answers none.
 /// Owner: app
 #[test]
@@ -5044,7 +5044,18 @@ fn pressing_a_result_opens_what_it_names() {
         match want {
             0 => assert_ne!(run.page(), before, "the tool's page opens"),
             1 => assert_eq!(run.page().0, "settings.Settings"),
-            _ => assert_eq!(run.sheets(), 1, "the guide opens as a sheet"),
+            _ => {
+                // On this window the guide's place is the pane, so no sheet stands over the page.
+                let pane = run.runtime.hits().iter().any(|h| {
+                    matches!(
+                        &h.press,
+                        Press::App(AppPress::Device(faraday_device::Press::Guide(
+                            faraday_guide_sheet::Press::Close
+                        )))
+                    )
+                });
+                assert!(pane || run.sheets() == 1, "the guide opens");
+            }
         }
     }
 }

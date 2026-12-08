@@ -63,6 +63,9 @@ fn stick_of(files: usize, body: fn(u8) -> Vec<u8>) -> Vec<u8> {
     place.0.into_disk()
 }
 
+/// Invariant: A stick with hundreds of files of a vault's length refuses a save after reading little of it.
+/// Regression: A save reads every file of a vault's length to find its own, so a crafted stick makes a save take minutes (main b2c70ea9f).
+/// Owner: domain
 #[test]
 fn a_stick_with_hundreds_of_files_of_a_vaults_length_refuses_a_save_after_reading_little() {
     let read = Rc::new(Cell::new(0));
@@ -81,6 +84,9 @@ fn a_stick_with_hundreds_of_files_of_a_vaults_length_refuses_a_save_after_readin
     assert!(used < 400_000, "{used} bytes read");
 }
 
+/// Invariant: A stick holding a hundred other files of a vault's size still takes a save.
+/// Regression: The bound on a save's reading is set so low that an ordinary full stick refuses a save.
+/// Owner: domain
 #[test]
 fn a_stick_with_a_hundred_other_files_of_a_vaults_size_still_takes_a_save() {
     let mut place = Fat(Volume::open(stick_of(100, |i| vec![i; 4200])).unwrap());

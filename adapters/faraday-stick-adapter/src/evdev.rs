@@ -1057,6 +1057,9 @@ mod tests {
         }
     }
 
+    /// Invariant: A keyboard, a mouse, a touchpad and a touchscreen are each read as what their capabilities say they are.
+    /// Regression: The classification looks at one capability bitmap only, so a touchpad is read as a touchscreen or a mouse as nothing.
+    /// Owner: adapter
     #[test]
     fn each_device_is_read_as_what_it_is() {
         let k = keyboard_caps();
@@ -1077,6 +1080,9 @@ mod tests {
         assert!(s.touchscreen() && !s.touchpad() && !s.mouse() && !s.keyboard());
     }
 
+    /// Invariant: A device whose capabilities are a keyboard's and a mouse's is classified as both.
+    /// Regression: A device is given the first kind that fits, so a receiver that types and points only types.
+    /// Owner: adapter
     #[test]
     fn one_device_can_be_both_a_keyboard_and_a_mouse() {
         let mut keys = letters();
@@ -1091,6 +1097,9 @@ mod tests {
         assert!(caps.keyboard() && caps.mouse());
     }
 
+    /// Invariant: A keyboard and mouse on one input node both types and points.
+    /// Regression: A device of two kinds gets one parser, so its other kind's events are dropped.
+    /// Owner: adapter
     #[test]
     fn a_keyboard_and_mouse_on_one_node_types_and_points() {
         let device = Device {
@@ -1164,11 +1173,17 @@ mod tests {
         );
     }
 
+    /// Invariant: A truncated input event decodes to nothing.
+    /// Regression: A short read is decoded as a whole event from the bytes it lacks.
+    /// Owner: adapter
     #[test]
     fn a_truncated_event_decodes_to_nothing() {
         assert_eq!(decode(&[0u8; 4], EVENT_SIZE_32), None);
     }
 
+    /// Invariant: An input event carries the time the kernel stamped it, in both layouts of the event struct.
+    /// Regression: The event's time is read at one layout's offset only, so a tap on the other layout has no time and never counts as one.
+    /// Owner: adapter
     /// A tap is a touch that lifts soon after it lands, so the shell
     /// needs the kernel's timestamp off both layouts of the struct.
     #[test]
@@ -1215,6 +1230,9 @@ mod tests {
         fs::write(dev.join(&node), []).expect("node");
     }
 
+    /// Invariant: A look asked for returns at once and later finds a device plugged in meanwhile, without returning a known one again.
+    /// Regression: The look lists and opens devices on the main loop, so a slow node stalls the frame, or a known device is returned twice.
+    /// Owner: adapter
     /// A look asked for returns at once and finds a device plugged in
     /// later when it has finished; a device it already knows is not
     /// returned again.
@@ -1247,6 +1265,9 @@ mod tests {
         fs::remove_dir_all(&root).expect("clean up");
     }
 
+    /// Invariant: Input devices found while the start window is open are trusted, and one found after, or plugged back in, is held back.
+    /// Regression: A device's trust is kept by its node, so one unplugged and plugged back after start is trusted without a person's say.
+    /// Owner: adapter
     /// A keyboard and a mouse found while the start window is open are
     /// trusted, one found after is held, and one trusted at start that is
     /// unplugged and plugged back in is held.
@@ -1281,6 +1302,9 @@ mod tests {
         fs::remove_dir_all(&root).expect("clean up");
     }
 
+    /// Invariant: A keyboard plugged in after start is read, and a mouse unplugged and plugged back into the same port is a device again.
+    /// Regression: The device list is read once at start, or an ended device's node is never opened again.
+    /// Owner: adapter
     #[test]
     fn a_keyboard_plugged_in_after_start_is_read() {
         let root = std::env::temp_dir().join(format!("faraday-pi-watch-{}", std::process::id()));
@@ -1320,6 +1344,9 @@ mod tests {
         fs::remove_dir_all(&root).expect("clean up");
     }
 
+    /// Invariant: A device unplugged and plugged back on the same node between two looks is read again as a device not yet believed.
+    /// Regression: An ended reader's entry is kept by node name, so a keyboard back within two seconds is taken for the old one and never read (main 0405ffacd).
+    /// Owner: adapter
     /// A mouse unplugged and back between two looks has the same node and
     /// a new `inputN`: it is read again, as a device not yet believed. A
     /// reader that stopped with its device still there is not started again.
@@ -1356,6 +1383,9 @@ mod tests {
         fs::remove_dir_all(&root).expect("clean up");
     }
 
+    /// Invariant: A look does not open a node a live reader holds, and opens one nobody reads.
+    /// Regression: Every look opens every node, so a held node is closed and reopened behind its reader.
+    /// Owner: adapter
     /// A node a live reader holds is not opened again at a look; a node
     /// nobody reads is, and one that cannot be opened is not found yet.
     #[test]
@@ -1392,6 +1422,9 @@ mod tests {
         fs::remove_dir_all(&root).expect("clean up");
     }
 
+    /// Invariant: A wanted device beside a node that cannot be opened is still found, and a wanted device whose node cannot be opened is not found yet.
+    /// Regression: A node that fails to open ends the look, so the devices after it are missed.
+    /// Owner: adapter
     /// A node of a device nothing reads is not opened: a wanted device
     /// behind an unopenable one still appears, and a new wanted device
     /// whose node cannot be opened is not found yet.
@@ -1422,6 +1455,9 @@ mod tests {
         fs::remove_dir_all(&root).expect("clean up");
     }
 
+    /// Invariant: Only a device that is part of the machine and still read counts as trusted input.
+    /// Regression: A held-back device or one whose reader ended counts as the machine's own input.
+    /// Owner: adapter
     /// Only a device that is part of the machine counts as trusted input
     /// while it is read: a held-back one does not, and neither does one
     /// whose reader has ended (F202).
@@ -1457,6 +1493,9 @@ mod tests {
         fs::remove_dir_all(&root).expect("clean up");
     }
 
+    /// Invariant: A keyboard counts as built in only if it and every hub above it, to the root hub, are fixed.
+    /// Regression: Only the keyboard's own port is read, so a keyboard behind its own hub in an external port skips the proof that a person is at the screen (main c7fd03a21).
+    /// Owner: adapter
     /// A keyboard whose own port reads fixed but whose hub is plugged into
     /// an external port is held back; one behind a hard-wired hub, or
     /// straight on the root hub's hard-wired port, is the machine's own.
@@ -1496,6 +1535,9 @@ mod tests {
         fs::remove_dir_all(&root).expect("clean up");
     }
 
+    /// Invariant: A touchscreen is trusted for the panel's name only on the machine's own bus.
+    /// Regression: A device is trusted by its name, so a USB touchscreen or keyboard calling itself the panel is let in.
+    /// Owner: adapter
     /// A touchscreen is trusted for the name the panel's profile gives
     /// only on a bus that is part of the machine (the Pi's Goodix, on
     /// I2C): a USB one of that name is held back as any plugged-in device

@@ -1,7 +1,6 @@
 # Restore a GPG key
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `BackupFlow`
 **Key:** gpg-restore
 **Words:** fingerprint, vault, stick-visit, seal

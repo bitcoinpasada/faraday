@@ -1,13 +1,14 @@
 # KEF: Krux's encrypted code, read in full and written in two versions
 
-**Kind:** Reference
-**Status:** Built (F219, amended by F261). Reading KEF in full, all twelve versions, and writing versions 20 and 5: scanning a code, making one from a seed or in Tools, the backup checklist item, the stick files and the code on Paper, checked against Krux's own code and not on a Krux device.
+**Kind:** Spec
+**Open:** On `next` the Krux codes tool (`app/features/faraday-krux`) reads codes and seals them in Tools; not built are its Generate with dice, Check my code and saving the code to the Outbox, the Contents pick of a wallet, typed rounds and label (section 09's `faraday-krux` row lists the rest), the seed's Krux item of the backup checklist with its stick files and the code on Paper (§15.1, which waits for the backup flow's stick writes), and the Krux code forms of Add a key and of My seed makes my wallet.
 
 KEF (Krux Encryption Format) is an envelope for encrypted bytes: a label,
 a version, a PBKDF2 count and an AES payload. It is one project's
 published specification, with that project's code as its reference. This
 document says what Faraday does with it. All values were read from the
-sources in §1.
+sources in §1. What Faraday writes was checked against Krux's own code,
+not on a Krux device.
 
 ## 1. Sources
 
@@ -577,7 +578,7 @@ Behaviour a person or Krux would notice, and vectors:
   Refusals agree where Krux's do, and §8's stricter ones are listed as facts.
 - **The read tests open codes Krux's own code made** (`tools/vectors/kef/krux_codes.json`, for
   every version), since Faraday seals only two versions.
-- **A fuzz target**, fuzz/faraday/fuzz_targets/kef.rs, on the parse and on decryption with a
+- **A fuzz target**, `fuzz/faraday/fuzz_targets/kef.rs`, on the parse and on decryption with a
   fixed key and a count of 1 through an internal entry: never panics, never gives more than the
   limit, seeds from the vectors.
 - **Refusal cases:** `i` = 0, `len_id` over 252, an unknown version, a bad length, an inflation
@@ -715,13 +716,12 @@ that form, as a codex32 split that cannot be made does (§17.23).
 
 ### 15.2 The tool in Tools
 
-A tile on the Tools page (`Screen::Catalog`, `catalog.rs`), **Krux code**, under Keys and seeds,
-tags KEF, `Go::KefCode`. It is not a calculator. "Nothing here is a secret" is the module comment
-of `faraday-core/src/tools/mod.rs`, and "None of them touches a key" the Calculators' line, each
-about the six calculators on `Screen::Tools`, and both stay true and stay as they are: the Tools
-page has held tiles for secrets since BIP-85 and Convert a seed. Like Convert, it has its own folder,
-screen (`Screen::KefTool`, in `lib.rs`'s code map) and state, reached through `ToolsArea`, adding no
-field to `Faraday`. Faraday Starter has none. It keeps nothing when left, so has no sidebar row;
+A tile on the Tools page (`Tool::KruxCode` in `app/composites/faraday-tools-area/src/catalog.rs`),
+**Krux code**, under Keys and seeds, tags KEF. It is not a calculator. "None of them touches a
+key" is the Calculators' line (`tools_calculators_each`), about the calculators alone, and stays
+true and as it is: the Tools page has held tiles for secrets since BIP-85 and Convert a seed. Like
+Convert, it is a feature of its own, `app/features/faraday-krux`, shown as the keys composite's
+page `KefTool` (`app/composites/faraday-keys-area`), which the tile opens. Faraday Starter has none. It keeps nothing when left, so has no sidebar row;
 what was typed is wiped, as New key's is (`docs/FLOWS.md`).
 
 It is a step flow of three cards: **Contents**, the first step (§15.3), **Code** (the bar, the
@@ -744,13 +744,13 @@ shows the picture, and for a code that fits a blank template (side up to 37) **S
 and a secondary **Copy by hand**: pressed, the picture is replaced by the same `copy_grid` as the
 seed's item (§15.1), blocks lettered as on the Starter's Krux sheet, the mark at block A1 for each
 new code, and the button reads **Show the code**. A code over 37 reads **By hand: No** and
-**Largest: 37 × 37**, with no button. The view is `KefForm`'s (reset by **Make another**). The
+**Largest: 37 × 37**, with no button. The view is `Krux`'s (reset by **Make another**). The
 tool has no **Scan my copy**, and its picture can be printed from a stick as any.
 
 **Reading a code.** Two more ways in read a code that already exists, each reusing §8's reading
 (`kef_header`) and §7's sheet: the sheet asks the passphrase, and the key loads through §6's road.
-**Scan a Krux code** (`ScanPurpose::Kef`, `Action::ScanKef`) opens the camera for one code; one that
-is no code is said on the scanner and the camera stays on. **From Files** (`Action::KefFile`) takes
+**Scan a Krux code** (`ScanFor::Krux`) opens the camera for one code; one that
+is no code is said on the scanner and the camera stays on. **From Files** takes
 an Inbox file, one button for each text or unrecognised file; the file is read when pressed, and one
 that is no code is named in a toast. Both are on a card of their own above the tool's steps, and on **Add a key**'s Krux code form (`Form::Krux`, last of the forms), which has
 nothing else. Check's **Krux code** row (Check a backup in another form) opens Add a key on that form.
@@ -761,8 +761,8 @@ My seed makes my wallet's Seed card has the same two ways on its **Krux code** r
 weak test, raw bytes only; the same bytes under another name stay `Other`, which **From Files** still takes; a text form stays a text file, which **From Files** still takes). It is a
 sealed file, as a vault is (its seed is under the passphrase; the tool puts it in the Outbox and it
 stays there through a lock), and a lock still drops one read from a stick, which asks before it is
-copied; its button **Open** is `Action::KefFile`, the one **From Files**
-presses. The `.png` the tool writes is read as any picture of a QR code is, at a stick visit
+copied; its button **Open** (the Files offer `Offer::OpenCode`) opens it as **From Files**
+does. The `.png` the tool writes is read as any picture of a QR code is, at a stick visit
 (`qr_read`): its code goes to the camera's reading, which offers §8's card; no reader was added.
 
 ### 15.3 The first step
@@ -780,7 +780,7 @@ Shared by both. It reads, top to bottom:
   (25, 29, 33, 37) the contents can take and only those, its headline the size ("33 × 33") and its
   supporting line the Starter sheet ("Sheet: Faraday Starter, Blank templates, Krux code, 33 × 33");
   the one the options give is selected, and pressing another sets the options to the preferred ones
-  that give that side (`kef_make::sizes`: the current options where they already do, else the
+  that give that side (`faraday-krux`'s `sizes`: the current options where they already do, else the
   first of version 20, then version 5, with low error correction for version 5 and a random id
   of 8, then 16 bytes; the rounds and a typed or fingerprint id stay). Contents no sheet takes (a
   long text) read one line, **By hand**: No, **Largest** 37 × 37. Then **Version**, two option
@@ -790,30 +790,30 @@ Shared by both. It reads, top to bottom:
   field, The fingerprint), the last two with `kef_public_id_line`; and the **Size** and **By hand**
   lines as in §15.1. Nothing else. The line ends in the code's side and the Size and By hand lines
   show always, on a seed or in the tool, whether or not a copy is on Paper. They are worked out
-  when an option is pressed, by a lookup from the length §5's table comes from (`kef_make::side`),
+  when an option is pressed, by a lookup from the length §5's table comes from (`faraday-krux`'s `side`),
   with no seal.
 - The Randomness row, since the press draws the IV and the id (DESIGN §4.1, F157), then **Make the
   code**. A refusal of §4.1 stands as a line above it and names the version that works.
 - While it works, Material 3's determinate progress indicator from the rounds done, with **Cancel**.
 
-**The pieces.** Three, each with its state in its own folder (`docs/STRUCTURE-PASS.md` §7):
+**The pieces.** On `next`:
 
-- `faraday-core/src/dice_entry/` (`mod.rs`, `screen.rs`) is the shared dice entry: `DiceEntry`
-  holds the rolls, the list and the roller, and takes a `dice_entry::Press` (a face, the list, Use,
-  Close, the roller's act). It knows nothing of who opened it: the owner passes its focus, the time,
-  the randomness for the roller and how a press is wrapped as an `Action`, and takes back from Use
-  the phrase, its bits and the simulated marks. Out of `vault/dice.rs`, `vault/dice_screen.rs` and
-  `vault/area.rs` come `dice_words`, `dice_word_indices`, `dice_aim`, `STRONG_BITS` and the foot
-  panel (`docs/LAYOUT.md` §16.3). `app.vaults.state` keeps which passphrase it is for and fills
-  `CreateForm`; Create a vault looks and behaves as before.
-- `faraday-core/src/kef_form/` (`mod.rs`, `screen.rs`) is §15.3 and the code's card: `KefForm` holds
-  the passphrase, its `DiceEntry`, `kef_make::Options`, the grid's mark and where it stands (entry,
-  making, made, scanning, checking, checked), and is wiped when dropped. `BackupState` owns one while a Krux item is open,
-  `ToolsArea` one for the tool; one job runs at a time, as the worker does already.
-- `worker/kef_make.rs` stays the backend. No new file holds an `impl Faraday`
-  (`tools/lint-layout.counts`): the glue goes in `compute.rs`, as `kef_make_seed` does.
-
-Drawing reads: the picture is made once by `kef_make::made`, on the press that sees the job end.
+- `app/features/faraday-krux` is the tool's flow, §15.2 and §15.3: `Krux` (`state.rs`) holds the
+  step (`Step`: Read, Contents, Make, Code), the read, every typed secret in a passphrase field and
+  the options (`Options`, with `side` and `sizes`, in `rules.rs`), all wiped at a lock; `Made` holds
+  the code made and its picture, drawn once on the answer that ends the seal. The feature runs no
+  job of its own (its `JOBS` is empty).
+- The open, the seal and the timed run are asks to the session owner (`OpenKef`, `SealKef`,
+  `StopKef` and `KefTime` in `app/kernel/faraday-kernel/src/shared/session.rs`), which runs them as
+  jobs in `app/owners/faraday-session/src/kef.rs`, moving the secrets into the job; the envelope
+  itself is `faraday-keys`' `kef` module (`core/faraday-keys/src/kef.rs`).
+- `app/composites/faraday-keys-area` owns the flow and takes its ending, its scan and its reveal up.
+- The shared dice entry is `DiceEntry` in `app/features/faraday-randomness/src/dice.rs`: it holds
+  the rolls, the list and the roller, knows nothing of who opened it, and gives back from Use the
+  phrase, its bits and the simulated marks. Create a vault holds it
+  (`app/owners/faraday-vault-list/src/dice.rs`). The Krux flow does not open it on `next`, so
+  **Generate with dice** of §15.3 is not there yet (the Krux row's Open line in
+  `docs/spec/09-manifest.md`).
 
 ### 15.4 A code too large for one QR
 

@@ -73,7 +73,7 @@ pub enum Sim {
 pub struct Roller {
     per: PerClick,
     /// The typed number's digits.
-    typed: String,
+    typed: String, // public text: how many dice a click rolls
     /// Values still to land from this click.
     left: usize,
     stage: Stage,
