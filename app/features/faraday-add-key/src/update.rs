@@ -60,10 +60,10 @@ impl Feature for Feat {
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
             // What was typed into a screen is dropped however the screen was left (A13).
-            // Left, a Restore slot's begin goes too: Add a key opened next is its own, and a
-            // key added there fills no slot.
+            // Left, a Restore slot's begin or Check a signer's seed step goes: Add a key opened
+            // next is its own, and a key added there fills no slot and answers no signer.
             Notice::Left => {
-                let begun = if state.begun.back == Back::Restore {
+                let begun = if matches!(state.begun.back, Back::Restore | Back::SignerCheck) {
                     Begin::add_a_key()
                 } else {
                     state.begun.clone()
@@ -94,9 +94,13 @@ impl Feature for Feat {
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
-            // The check that a key is the one a slot, a wallet or a fingerprint wants is not
-            // built: such a begin is refused rather than taking any seed as given.
-            Msg::Begin(begun) if begun.wanted.is_some() && begun.back != Back::Restore => {
+            // A key is checked against the fingerprint it is wanted for only for Restore's slot
+            // and Check a signer's seed step (`check::applies`): any other such begin is refused
+            // rather than taking any seed as given.
+            Msg::Begin(begun)
+                if begun.wanted.is_some()
+                    && !matches!(begun.back, Back::Restore | Back::SignerCheck) =>
+            {
                 Some(Refusal::Unchecked)
             }
             Msg::Press(Press::Add) => blocked(state, view, false),

@@ -30,7 +30,11 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
         Page::CheckMessage => Body::CheckMessage(messages(faraday_messages::Page::CheckMessage)),
         Page::Decode => Body::Decode(decode()),
         Page::NonceCheck => Body::NonceCheck(decode()),
-        Page::SignerCheck => Body::SignerCheck(decode()),
+        Page::SignerCheck => Body::SignerCheck(faraday_decode::Decode::present_signer(
+            &state.decode,
+            view,
+            show,
+        )),
     }
 }
 

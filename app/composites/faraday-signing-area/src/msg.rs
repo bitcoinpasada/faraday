@@ -45,11 +45,17 @@ impl Msg {
         Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::File(id)))
     }
 
-    /// A held transaction or PSBT is given to Decode (the page that opens is its opener's: Decode
-    /// or Check a signer): the file is read and the flow opens on its result.
+    /// A held transaction or PSBT is given to Decode: the file is read and the flow opens on its
+    /// result.
     #[must_use]
     pub fn decode_file(id: faraday_kernel::FileId) -> Msg {
         Msg::Decode(faraday_decode::Msg::file(id))
+    }
+
+    /// Files' ⋮ **Check a signer**: Check a signer opens afresh with the file as Returned.
+    #[must_use]
+    pub fn signer_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Decode(faraday_decode::Msg::signer_file(id))
     }
 }
 
@@ -59,6 +65,7 @@ impl From<Press> for Msg {
         match press {
             Press::Spend(p) => Msg::Spend(p.into()),
             Press::Decode(p) => Msg::Decode(p.into()),
+            Press::Signer(p) => Msg::Decode(p.into()),
             Press::Messages(p) => Msg::Messages(p.into()),
         }
     }
@@ -77,6 +84,14 @@ pub enum Out {
     Files,
     /// Open this wallet (Check a signed message found its address in it).
     Wallet(WalletId),
+    /// Check a signer asks for a key by its fingerprint: its seed, checked against the
+    /// fingerprint (`seed`), or any form of it (`docs/SIGNER-CHECK.md` §12).
+    LoadKey {
+        /// The key's master fingerprint.
+        fingerprint: [u8; 4],
+        /// A key that signed: its seed is asked for, and must make the fingerprint.
+        seed: bool,
+    },
 }
 
 /// What a press on a child's page sends.
@@ -86,6 +101,8 @@ pub enum Press {
     Spend(FlowPress<faraday_spend::Step, faraday_spend::Press>),
     /// A press on the decode page.
     Decode(faraday_decode::Press),
+    /// A press on the signer check page.
+    Signer(faraday_decode::SignerOf),
     /// A press on the messages page.
     Messages(faraday_messages::Press),
 }

@@ -36,6 +36,9 @@ fn records(lines: usize) -> Vec<String> {
         .collect()
 }
 
+/// Invariant: Every BIP 129 key record the specification writes over an extended key is read, its signature holds and it is written back as it was.
+/// Regression: The signed message is built from other lines than BIP 129 names, so a genuine record fails or a changed one passes.
+/// Owner: domain
 /// The specification's nine key records: one pair made with plain
 /// public keys, and seven made with extended keys.
 #[test]
@@ -60,6 +63,9 @@ fn every_key_record_the_bip_writes_is_read_and_its_signature_holds() {
     assert_eq!(verified, 7);
 }
 
+/// Invariant: A BIP 129 key record whose description, token or key changed after it was signed does not verify.
+/// Regression: The signature is checked over part of the record, so a record with another key keeps a valid signature.
+/// Owner: domain
 /// A signature of anything but these exact four lines does not hold:
 /// the description, the token and the key are all inside it.
 #[test]
@@ -81,6 +87,9 @@ fn a_key_record_changed_after_signing_does_not_verify() {
     }
 }
 
+/// Invariant: Every BIP 129 descriptor record the specification writes over extended keys reads as its wallet, on mainnet, with its stated first receive address.
+/// Regression: A descriptor record is read with other chains or another network, so its wallet is not the one its address belongs to.
+/// Owner: domain
 /// The specification's four descriptor records: one over plain public
 /// keys, three over extended keys. Each states its wallet's own first
 /// receive address, which is the check the BIP is built around.
@@ -107,6 +116,9 @@ fn every_descriptor_record_the_bip_writes_is_its_wallet_and_its_first_address() 
     assert_eq!(read, 3);
 }
 
+/// Invariant: A BIP 129 descriptor record whose first address is not its wallet's is refused.
+/// Regression: The record's address is not derived and compared, so a record pairing one wallet with another's address is read.
+/// Owner: domain
 /// The wallet's first address is what a person compares out loud, so a
 /// record carrying any other address is refused.
 #[test]
@@ -128,6 +140,9 @@ fn a_descriptor_record_stating_another_address_is_refused() {
     );
 }
 
+/// Invariant: An encrypted BIP 129 record is refused as encrypted, not as malformed.
+/// Regression: The encrypted form is read as plain text and refused for another reason.
+/// Owner: domain
 /// The encrypted form is hex of a MAC and a ciphertext. The device
 /// cannot decrypt it, and says which thing it is rather than calling it
 /// malformed.
@@ -145,6 +160,9 @@ fn an_encrypted_record_is_refused_as_encrypted() {
     );
 }
 
+/// Invariant: A BSMS record of any version but 1.0 is refused, and only a record's own shape is taken for a record.
+/// Regression: The version line is not checked, so a record of another version is read by 1.0's rules.
+/// Owner: domain
 #[test]
 fn a_record_of_another_version_is_refused() {
     let text = records(5).into_iter().next().unwrap();
@@ -166,6 +184,9 @@ const KEYS: [&str; 3] = [
 ];
 const FINGERPRINTS: [&str; 3] = ["793cc70b", "b3118e52", "842bd2ed"];
 
+/// Invariant: A wallet arriving as a coordinator config and as a BSMS descriptor record is one wallet, with one descriptor and one checksum.
+/// Regression: The two readers write the wallet differently, so a person comparing two devices set up by different routes sees two wallets.
+/// Owner: domain
 /// The same 2-of-3 arriving as a coordinator config and as a BSMS
 /// descriptor record is one wallet: the same keys, the same descriptor
 /// and the same checksum, so a person comparing two devices that were
@@ -195,6 +216,9 @@ fn a_bsms_wallet_is_the_same_wallet_as_its_coordinator_config_twin() {
     assert_eq!(from_bsms.to_text().as_str(), record);
 }
 
+/// Invariant: A BSMS descriptor record whose paths line disagrees with its descriptor is refused, and a template with no path restrictions reads as the receive and change chains.
+/// Regression: The paths line is not compared with the descriptor, so a record stating two different wallets is read as one of them.
+/// Owner: domain
 /// A descriptor with no template that names derivation paths states
 /// two different wallets and is refused, as are paths other than the
 /// receive and change chains. A template (`/**` on every key) that says
@@ -234,6 +258,9 @@ fn a_descriptor_record_whose_paths_and_template_disagree_is_refused() {
 const ABANDON: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
+/// Invariant: The BIP 129 key record this device writes for its multisig account parses back, verifies and names the account's key.
+/// Regression: The record is signed with another key than the account node's, so the coordinator refuses it.
+/// Owner: domain
 /// The record this device writes for one of its own multisig account
 /// keys is a record the other side reads: it parses back, its signature
 /// holds against the key it names, and that key is the account's.
@@ -283,6 +310,9 @@ fn the_record_this_device_writes_parses_back_and_verifies() {
     assert!(back.holds(&read.key));
 }
 
+/// Invariant: A BIP 129 key record with a description over eighty characters, or a token that is neither `00` nor a nonce, is refused when written and when read.
+/// Regression: A limit is checked on reading alone, so this device writes a record other devices refuse.
+/// Owner: domain
 /// A description longer than the eighty characters the BIP allows, and
 /// a token that is neither `00` nor a nonce, are refused on the way in
 /// and on the way out.
@@ -330,6 +360,9 @@ fn sparrow(n: u32) -> String {
     std::fs::read_to_string(format!("{dir}/multisig-{n}.bsms")).unwrap()
 }
 
+/// Invariant: Sparrow's records with an upper-case bech32 address or a template with no path restrictions read as the wallet of the same record written the BIP's way.
+/// Regression: A bech32 address is compared as text, so Sparrow's record of a good wallet is refused.
+/// Owner: domain
 /// Two records Sparrow writes and reads: an address all in upper case,
 /// which BIP 173 has a reader take as the same address, and a template
 /// whose paths line says `No path restrictions`, read as the receive and
@@ -366,6 +399,9 @@ fn sparrows_upper_case_and_unrestricted_template_records_are_their_wallet() {
     );
 }
 
+/// Invariant: The BSMS records Sparrow's own tests refuse are refused, each for its reason.
+/// Regression: A record Sparrow refuses is read here, so two coordinators disagree on one wallet.
+/// Owner: domain
 /// What Sparrow itself refuses stays refused, each for its reason.
 #[test]
 fn the_records_sparrow_refuses_are_refused() {
@@ -387,6 +423,9 @@ fn the_records_sparrow_refuses_are_refused() {
     }
 }
 
+/// Invariant: A BSMS descriptor record whose base58 first address is written in another case is refused.
+/// Regression: The first address is compared as text folded to one case, so a base58 address of another case passes as the wallet's (main d89080ffc)
+/// Owner: domain
 /// A base58 address's case is part of it: one written in another case
 /// is not the record's address, and the record is refused.
 #[test]

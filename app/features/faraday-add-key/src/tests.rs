@@ -463,7 +463,7 @@ mod slot {
         assert_eq!(press(&mut s, Press::Add, &view), 1);
     }
 
-    /// Invariant: Restore's open slot asks the passphrase twice where a typo makes a key it would take (no check, or a seed taken while a slot has room) and once where the typo is refused (a described slot, a full wallet, a wanted fingerprint); a begin for a wanted fingerprint outside Restore is refused.
+    /// Invariant: Restore's open slot asks the passphrase twice where a typo makes a key it would take (no check, or a seed taken while a slot has room) and once where the typo is refused (a described slot, a full wallet, a wanted fingerprint); Check a signer's seed step, which names the fingerprint, asks once and is taken; a begin for a wanted fingerprint anywhere else is refused.
     /// Regression: The passphrase is asked once for every Restore check, so a typo while a slot is empty loads a key of another fingerprint, or Check a signer and Spend from a backup ask once with nothing behind it.
     /// Owner: app
     #[test]
@@ -485,13 +485,23 @@ mod slot {
         assert!(!started(&view, begun(Wants::Described(vec![]), None)).pair());
         let fp = Fingerprint([1, 2, 3, 4]);
         assert!(!started(&view, begun(Wants::Any, Some(fp))).pair());
-        let signer = Begin {
-            back: Back::SignerCheck,
+        let signer = || Begin::for_signer_check(fp.0, true);
+        assert!(!started(&view, signer()).pair(), "the seed step asks once");
+        assert!(
+            AddKey::refuses(&State::new(), &Msg::Begin(signer()), &view.ctx().view).is_none(),
+            "the seed step's begin is taken"
+        );
+        assert!(
+            started(&view, Begin::for_signer_check(fp.0, false)).pair(),
+            "Load {{fp}} takes any form of the key: twice"
+        );
+        let wallets = Begin {
+            back: Back::Wallets,
             wanted: Some(fp),
             ..Begin::add_a_key()
         };
         assert!(matches!(
-            AddKey::refuses(&State::new(), &Msg::Begin(signer), &view.ctx().view),
+            AddKey::refuses(&State::new(), &Msg::Begin(wallets), &view.ctx().view),
             Some(Refusal::Unchecked)
         ));
     }

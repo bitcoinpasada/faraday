@@ -372,6 +372,7 @@ carries out (`faraday/faraday-starter/src/api.rs:~1025-1168`), and it reads
 - On Windows the Starter waits for each elevated child (BitLocker, read version, write, firmware restart) to end in 200 ms waits on its process handle, with no overall limit (`faraday/shells/starter/src/windows/win.rs:192, 319, 577, 654`). The wait for the pipe's client to connect polls every 50 ms and ends only with a connection or the child's end (`faraday/shells/starter/src/windows/win.rs:304-309, 540-545, 632-637`).
 - The elevated copy's pipe name is predictable (prefix, process id, nanosecond clock; `faraday/shells/starter/src/windows/win.rs:334-344`). What holds it: the pipe is made first with `FILE_FLAG_FIRST_PIPE_INSTANCE`, one instance, no remote clients, a protected DACL for the account and administrators only (`faraday/shells/starter/src/windows/sys.rs:389, 410-420`), and the connected client's process id must be the child's (`faraday/shells/starter/src/windows/sys.rs:456-461`; `faraday/shells/starter/src/windows/win.rs:311, 547, 639`), else the step fails.
 - The development script `faraday/image/stick-boot.sh` writes a boot partition only after the same checks as Keep data: whole USB disk or an image file, nothing mounted or in swap, GPT with exactly two partitions (an EFI system partition at sector 2048 of 64 MiB, at least the .vfat's size, then a basic data partition at sector 133120 of at least 128 MiB inside the usable sectors), a primary GPT header and entries the Starter's reader accepts (`faraday/shells/starter/src/gpt.rs:197-290`), a FAT32 `EFI` .vfat, and the target path typed back; it reads back, compares and checks the table is unchanged (`faraday/image/stick-boot.sh:63-236`).
+- Bound: Make's image list has one row per distinct image of the built-in list, far below 65,536 rows.
 
 ## Domain calls
 
@@ -423,6 +424,6 @@ carries out (`faraday/faraday-starter/src/api.rs:~1025-1168`), and it reads
 - 4bac34f9b is a compile fix, not checked further.
 - The files changed by c87c26777 and eca68fbed are not confirmed.
 - `NameClass::Unrelated` at `faraday/shells/starter/src/finder.rs:~169` is an unreachable duplicate arm.
-- `faraday/faraday-starter/src/draw/images.rs` casts `n as u16` with no bound (`faraday/faraday-starter/src/draw/images.rs`). `faraday/faraday-starter/src/boot_file.rs` guards the same cast.
+- Settled against the code at `d89dde5de`: not reachable. `n` at `faraday/faraday-starter/src/draw/images.rs:32` is a row of the release's built-in image list for the target (one stick image and one Pi image today), and a row number not in the list is ignored (`found.rs:188`). The guarded twin is `faraday/faraday-starter/src/draw/boot_file.rs:120-121`.
 - `clear_first_order()` is called twice in `write`.
 - Lines in `faraday/faraday-starter/src/draw/*.rs` were partly given as local and partly as cumulative numbers. Check them again before use.

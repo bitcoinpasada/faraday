@@ -35,12 +35,18 @@ fn with(extra: &str) -> String {
     format!("{}{extra}\n", saved())
 }
 
+/// Invariant: A plan saved as text reads back to the same text.
+/// Regression: A line the writer makes is not read back, or reads back to another value, so a saved plan changes when it is opened again.
+/// Owner: domain
 #[test]
 fn a_saved_plan_reads_back() {
     let a = read(&saved()).expect("the plan reads");
     assert_eq!(a.to_text().as_str(), saved());
 }
 
+/// Invariant: Lines a plan once carried that answer nothing now are read past, never refused.
+/// Regression: A line an older Faraday wrote and this one retired is refused, so that wallet shows no plan.
+/// Owner: domain
 #[test]
 fn lines_read_past_are_accepted() {
     for extra in [
@@ -60,6 +66,9 @@ fn lines_read_past_are_accepted() {
     assert!(!read(&with("preset 0")).unwrap().custom);
 }
 
+/// Invariant: A line given twice in a saved plan reads as its last.
+/// Regression: The reader refuses a repeated line or keeps its first, so a plan that states a row twice reads otherwise.
+/// Owner: domain
 #[test]
 fn a_repeated_line_reads_as_the_last() {
     let a = read(&with("places 1")).expect("repeated places");
@@ -68,6 +77,9 @@ fn a_repeated_line_reads_as_the_last() {
     assert!(read(&with("part 0 0\npart 0 0")).is_some());
 }
 
+/// Invariant: A saved plan with an unknown line or a malformed value is refused whole.
+/// Regression: The reader skips a line it does not know or a value it cannot parse, so a damaged plan reads as another plan.
+/// Owner: domain
 #[test]
 fn an_unknown_or_malformed_line_is_refused() {
     for extra in [
@@ -99,6 +111,9 @@ fn an_unknown_or_malformed_line_is_refused() {
     }
 }
 
+/// Invariant: A saved plan with text after its last line, or an empty line at its end, is refused.
+/// Regression: The reader stops at the last line it knows and takes what follows as read.
+/// Owner: domain
 #[test]
 fn trailing_text_is_refused() {
     assert!(read(&format!("{}trailing", saved())).is_none());
@@ -112,6 +127,9 @@ fn without(text: &str, names: &[&str]) -> String {
         .collect()
 }
 
+/// Invariant: A saved plan reads only with at least eight of its answer lines.
+/// Regression: The count of answer lines a plan needs is lowered, so a fragment of a plan reads as a plan of defaults.
+/// Owner: domain
 #[test]
 fn a_plan_needs_eight_answer_lines() {
     let text = saved();
@@ -126,6 +144,9 @@ fn a_plan_needs_eight_answer_lines() {
     assert!(read("").is_none());
 }
 
+/// Invariant: A spot keeping a codex32 string of an index its seed's set does not list makes the plan refused.
+/// Regression: A spot's string is read without its index checked against the set, so a string that is not the set's counts toward rebuilding the seed.
+/// Owner: domain
 #[test]
 fn a_spot_keeping_a_string_the_set_does_not_have_is_refused() {
     // Seed 0's set needs two strings and has indices 29 and 24.
@@ -134,6 +155,9 @@ fn a_spot_keeping_a_string_the_set_does_not_have_is_refused() {
     assert!(read(&with(&format!("{set}\nspot place0 x0.29 x0.10"))).is_none());
 }
 
+/// Invariant: The vaults left out of keeping the plan read back as left out, and a plan leaving none out writes no line for them.
+/// Regression: The line of vaults left out is written for every plan or not read back, so an older plan's text changes or a vault left out keeps the plan again.
+/// Owner: domain
 #[test]
 fn the_vaults_left_out_of_keeping_the_plan_read_back_and_none_adds_no_line() {
     assert!(
@@ -166,6 +190,9 @@ fn many(n: usize) -> Shape {
     s
 }
 
+/// Invariant: A saved plan of more seeds than one 64-bit mask holds is refused when read.
+/// Regression: The seed count is not checked when a plan is read, so a plan of 65 seeds is read though which seeds are in hand is one 64-bit mask (main 9ac5de9df)
+/// Owner: domain
 #[test]
 fn a_plan_of_65_seeds_is_refused_when_read() {
     let s = many(65);
@@ -173,6 +200,9 @@ fn a_plan_of_65_seeds_is_refused_when_read() {
     assert!(Answers::from_text(&s, &text).is_none());
 }
 
+/// Invariant: A plan read from a vault is saved again only in a form that reads again.
+/// Regression: A passphrase seed's emptied places row is read, and the plan is then saved as one that no longer opens.
+/// Owner: domain
 /// A plan read from a vault file is written in a form that reads again.
 #[test]
 fn a_plan_read_is_saved_in_a_form_that_opens_again() {
@@ -290,6 +320,9 @@ mod written {
             .collect()
     }
 
+    /// Invariant: A plan marked where a lock wrote the text file in the picture's place reads back with its marks, and an unmarked plan's text is as before.
+    /// Regression: The mark is not written or not read back, or an unmarked plan's text changes, so an older Faraday refuses a plan it read before.
+    /// Owner: domain
     #[test]
     fn a_marked_plan_round_trips_and_an_unmarked_plans_text_is_as_before() {
         let mut a = plan(2);
@@ -305,6 +338,9 @@ mod written {
         assert_eq!(String::from(&*back.to_text()), text);
     }
 
+    /// Invariant: A text-file mark is read only on a stick's description picture or the software's or the files' description, and refused on anything else.
+    /// Regression: The reader takes the mark on any item, so a crafted plan marks a sheet or another file as written as the text file.
+    /// Owner: domain
     #[test]
     fn a_mark_anywhere_but_a_stick_picture_or_the_softwares_description_is_refused() {
         let mut a = plan(1);
@@ -335,6 +371,9 @@ mod written {
         assert!(read(&with("spot files walletqr+txt")).is_none());
     }
 
+    /// Invariant: A text-file mark in the plan of a wallet that is not a silent payments wallet is refused.
+    /// Regression: The mark is read for any wallet, so an ordinary wallet's plan carries a form it never wrote.
+    /// Owner: domain
     #[test]
     fn a_mark_in_the_plan_of_a_wallet_that_is_not_silent_is_refused() {
         let mut a = plan(1);
@@ -347,6 +386,9 @@ mod written {
         assert!(Answers::from_text(&shape(), &soft).is_none());
     }
 
+    /// Invariant: A plan saved before the text-file mark reads its sticks as the picture.
+    /// Regression: An unmarked stick reads as the text file while the backup is said.
+    /// Owner: domain
     #[test]
     fn an_older_record_reads_the_picture() {
         let a = plan(1);
@@ -356,6 +398,9 @@ mod written {
         assert_eq!(holds(&back, &said_shape(), At::Stick(0, 0)), [picture()]);
     }
 
+    /// Invariant: While a backup is said a marked stick reads as the text file and an unmarked one as the picture, and what is made follows the chosen form alone.
+    /// Regression: The mark decides what the next backup makes, or the map carries the mark itself instead of the text file.
+    /// Owner: domain
     #[test]
     fn said_reads_the_text_file_on_the_marked_stick_and_made_reads_the_picture() {
         let mut a = plan(2);
@@ -379,6 +424,9 @@ mod written {
         );
     }
 
+    /// Invariant: A text-file mark follows its item when a place or a stick before it is removed or cleared, or a file is added before it.
+    /// Regression: The mark is kept by position, so an edit before the marked stick moves the mark to another stick.
+    /// Owner: domain
     #[test]
     fn the_mark_follows_its_item_through_the_edits_that_move_it() {
         // An earlier place removed: the later stick is stick 0 of place 0.
@@ -426,6 +474,9 @@ mod written {
         );
     }
 
+    /// Invariant: A text-file mark goes with its item when the item is dropped, cleared or moved, and a picture put back is unmarked.
+    /// Regression: The mark stays at the spot after its item goes, so a new picture there reads as the text file.
+    /// Owner: domain
     #[test]
     fn the_mark_goes_with_the_item_dropped_cleared_or_moved() {
         let marked_plan = || {
@@ -461,6 +512,9 @@ mod written {
         assert!(!marked(&again, At::Stick(1, 0)));
     }
 
+    /// Invariant: A lock that makes the picture clears every text-file mark, and a lock leaves an ordinary wallet's plan unchanged.
+    /// Regression: A lock keeps an earlier lock's mark, so a stick written again as a picture reads as the text file.
+    /// Owner: domain
     #[test]
     fn a_lock_that_makes_the_picture_clears_the_mark_and_an_ordinary_plan_is_unchanged() {
         let mut a = plan(2);
@@ -479,6 +533,9 @@ mod written {
         assert_eq!(String::from(&*none.to_text()), was);
     }
 
+    /// Invariant: A plan with no stored map gets one only to carry the software's mark, and what it keeps and maps is the same.
+    /// Regression: Marking a plan with no stored map changes what it keeps, or leaves the software's description unmarked.
+    /// Owner: domain
     #[test]
     fn an_old_software_plan_without_a_map_is_marked_and_its_plan_is_the_same() {
         let mut a = Answers::defaults(&shape());
