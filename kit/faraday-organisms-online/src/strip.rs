@@ -8,8 +8,8 @@ mod fit;
 use faraday_atoms::button::{self, ButtonModel};
 use faraday_atoms::{Icon, Look, Offered, Pressed, Shape, Shown, Ui};
 use faraday_tokens::dims::{
-    BODY_S, BUTTON_PAD, DISABLED_CONTENT, GAP, GAP_SMALL, HOST_CONTROL_H, HOST_STRIP_H, ICON_GLYPH,
-    PAD, RADIUS,
+    BODY_S, BUTTON_PAD, DISABLED_CONTENT, GAP, GAP_SMALL, HOST_CONTROL_H, HOST_STICK_DOT,
+    HOST_STRIP_H, ICON_GLYPH, PAD, RADIUS,
 };
 use faraday_tokens::palette::Role;
 use faraday_tokens::{Mode, Theme};
@@ -64,9 +64,8 @@ fn look<A>(b: &ButtonModel<'_, A>) -> Look {
     }
 }
 
-/// The fold pill as it reads for `rest` sticks, or "Sticks" alone.
 /// The width a stick pill's dot takes in front of its label, and the dot.
-const DOT: f32 = 8.0;
+const DOT: f32 = HOST_STICK_DOT;
 const DOT_ROOM: f32 = DOT + GAP;
 
 /// A stick pill: tonal, with a dot before its name, green while the stick is in and the outline's
@@ -122,6 +121,7 @@ fn arrow<A: Pressed>(
     ui.theme = host;
 }
 
+/// The fold pill as it reads for `rest` sticks, or "Sticks" alone.
 fn folded<'s, A: Pressed>(f: &Fold<'s, A>, rest: usize, short: bool) -> ButtonModel<'s, A> {
     let label = if short {
         f.short.clone()
