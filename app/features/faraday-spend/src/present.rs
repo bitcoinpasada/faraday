@@ -36,6 +36,7 @@ impl Worded for Refusal {
             // A press with no spend open: no PSBT is there to act on.
             Refusal::NoSpend => Line::Fixed(show.strings().spend_no_transaction),
             Refusal::Stopped(stop) => Line::Fixed(stop.words(show.strings())),
+            Refusal::NonceHeld => Line::Fixed(show.strings().spend_nonce_held),
         }
     }
 }
@@ -827,6 +828,10 @@ impl ShowFlow for Spend {
                 ));
             }
             Step::Finish => {
+                // The nonce check of what was signed, as the Nonce check page says it.
+                if let Some(k) = &w.nonce {
+                    blocks.extend(faraday_present::nonce_card::card(s, &k.check, None));
+                }
                 blocks.push(Self::fact(s.app_finish, summary(s, w, Step::Finish)));
                 blocks.push(Block::Buttons(vec![
                     self.button(

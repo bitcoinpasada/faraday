@@ -38,6 +38,7 @@ mod held;
 mod krux_reads;
 mod lock_truth;
 mod new_vault;
+mod nonce_page;
 mod public_files;
 mod remove_keys;
 #[cfg(test)]

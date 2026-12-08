@@ -18,6 +18,8 @@ faraday-ways-in = { path = "../../parts/faraday-ways-in" }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-word-grid = { path = "../../parts/faraday-word-grid" }
 faraday-key-making = { path = "../../parts/faraday-key-making" }
+faraday-nonce-check = { path = "../../parts/faraday-nonce-check" }
+faraday-psbt = { path = "../../../core/faraday-psbt" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-vault = { path = "../../../core/faraday-vault" }
 

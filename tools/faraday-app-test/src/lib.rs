@@ -50,6 +50,7 @@ struct TestVaults {
     sources: Vec<faraday_kernel::FileId>,
     last: vaults::LastSeal,
     key_files: Vec<faraday_port::Text>,
+    nonces: vaults::Nonces,
 }
 
 impl vaults::Read for TestVaults {
@@ -95,6 +96,10 @@ impl vaults::Read for TestVaults {
 
     fn key_files_used(&self) -> &[faraday_port::Text] {
         &self.key_files
+    }
+
+    fn nonces(&self) -> vaults::Nonces {
+        self.nonces.clone()
     }
 }
 
@@ -231,6 +236,8 @@ pub struct TestView {
     vault_last: vaults::LastSeal,
     /// The files chosen as a key file since power-on, by name.
     vault_key_files: Vec<faraday_port::Text>,
+    /// The nonce history the vaults lend (`vaults::Read::nonces`).
+    vault_nonces: vaults::Nonces,
     /// What an open vault holds of the session: the vault's name, the loaded wallets (by place)
     /// and the keys (by place) it holds a record of.
     vault_holds: Vec<(String, Vec<u32>, Vec<usize>)>,
@@ -340,6 +347,7 @@ impl TestView {
             vault_sources: Vec::new(),
             vault_last: vaults::LastSeal::NONE,
             vault_key_files: Vec::new(),
+            vault_nonces: vaults::Nonces::default(),
             vault_holds: Vec::new(),
             from_vault: Vec::new(),
         }
@@ -557,6 +565,7 @@ impl TestView {
             sources: self.vault_sources.clone(),
             last: self.vault_last,
             key_files: self.vault_key_files.clone(),
+            nonces: self.vault_nonces.clone(),
         });
     }
 
@@ -573,6 +582,14 @@ impl TestView {
     pub fn with_answers(mut self, answers: usize) -> Self {
         self.answers = answers;
         self.rebuild_session();
+        self
+    }
+
+    /// The nonce history the open vaults lend (`vaults::Read::nonces`; `Nonces::of_entries`).
+    #[must_use]
+    pub fn with_nonces(mut self, nonces: vaults::Nonces) -> Self {
+        self.vault_nonces = nonces;
+        self.rebuild_vaults();
         self
     }
 

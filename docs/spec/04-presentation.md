@@ -1475,8 +1475,7 @@ which the composite routes by and every feature draws by.
   pill, the Check a backup menu's forms and Wallets start's Spend from a backup read
   `kernel::wired` (a tool not wired is not drawn, found or routed; the composite's `go` drops it,
   and a stale press of it does nothing). Home's Spend from a backup opens the Wallets page of that
-  name, not Spend. Nonce check opens Decode's landing, so `wired` says false for it; Check a
-  signer opens its own page. **Open:** `Route::Drop` of an out a press makes is not yet refused by a lint: the backup flow's
+  name, not Spend. Nonce check and Check a signer each open their own page. **Open:** `Route::Drop` of an out a press makes is not yet refused by a lint: the backup flow's
   Lock and write card is the flow container's Continue.
 
 #### 12.6.5 Back over a sheet
