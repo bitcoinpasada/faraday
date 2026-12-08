@@ -13,6 +13,8 @@ faraday-strings = { path = "../../../core/faraday-strings" }
 faraday-organisms = { path = "../../../kit/faraday-organisms" }
 faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }
+faraday-text-field = { path = "../../parts/faraday-text-field" }
+faraday-paper = { path = "../../../core/faraday-paper" }
 faraday-secrets = { path = "../../parts/faraday-secrets" }
 faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
@@ -23,6 +25,7 @@ faraday-text = { path = "../../../core/faraday-text" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
+faraday-testkit = { path = "../../../tools/faraday-testkit" }
 
 [lints]
 workspace = true

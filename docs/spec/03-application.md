@@ -1030,9 +1030,9 @@ file, as `main`'s `put_outbox_pair_beside_files`): the first suffix (none, `-2`,
 which each name is free in the Outbox and in the Inbox, or held by a file of the same bytes,
 is used for both; a refused secret refuses both, and the answer is `PlacedPair`.
 **Built:** `PutOutboxBeside` and `PutOutboxPairBeside` in `faraday-session`
-(`Files::put_outbox_beside`, `Files::put_outbox_pair_beside`). **Open:** nothing
-sends either yet; Spend's part files and signed copies are the first users of the first, and the
-code export's picture and `.kef` file of the second.
+(`Files::put_outbox_beside`, `Files::put_outbox_pair_beside`); the Krux code tool sends the second
+(the code's picture and `.kef` file, neither a secret).
+**Open:** Spend's part files and signed copies, the first users of the first, send nothing yet.
 
 **The register sheet's key ticks.** A wallet's key checks, and the person's ticks in them, are the
 wallets feature's state (`faraday-wallets`), not the session owner's: the ticks no vault holds

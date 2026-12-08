@@ -1734,13 +1734,16 @@ dependencies = [
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
+ "faraday-paper",
  "faraday-pass-field",
  "faraday-port",
  "faraday-present",
  "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
+ "faraday-text-field",
 ]
 
 [[package]]

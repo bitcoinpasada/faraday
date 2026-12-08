@@ -2,9 +2,10 @@ use faraday_codec::qr::QrMatrix;
 use faraday_kernel::View;
 use faraday_kernel::reveal::Reveal;
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{AtLock, FileId, Flow, Holds, KeyId, Public, Waiting, Wiped};
+use faraday_kernel::{AtLock, FileId, Flow, Holds, KeyId, Public, Waiting, WalletId, Wiped};
 use faraday_keys::kef::SealError;
 use faraday_pass_field::{Kind, State as Pass};
+use faraday_text_field::{Rules, State as TextField};
 
 use crate::read::Read;
 use crate::rules::Options;
@@ -19,7 +20,12 @@ pub enum Slot {
     Text,
     /// The passphrase the code is made under, typed twice.
     Make,
+    /// The passphrase typed once more to check the code made.
+    Check,
 }
+
+/// The most characters the rounds field takes: 500,000 is six, and a seventh is never valid.
+pub(crate) const ROUNDS_CHARS: usize = 7;
 
 /// The rounds of the session's timed run (`faraday-session`'s `TIMED_ROUNDS`).
 pub(crate) const TIMED_ROUNDS: u64 = 50_000;
@@ -43,9 +49,60 @@ pub(crate) fn key_offer(view: &View<'_>, id: faraday_kernel::KeyId) -> Option<([
         .then(|| (fp.0, if info.word_count == Some(12) { 16 } else { 32 }))
 }
 
+/// Which of the Options' typed fields a message or a press is for.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Field {
+    /// The rounds.
+    Rounds,
+    /// The label that is the code's id.
+    Label,
+}
+
+/// Where Check my code stands on the Code card.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Check {
+    /// Not begun.
+    Idle,
+    /// The passphrase is asked once more.
+    Asking,
+    /// The code is being opened to compare.
+    Comparing,
+    /// The code opened under the passphrase typed again and is what it was made from.
+    Checked,
+    /// The code did not open under that passphrase.
+    Failed,
+    /// The code opened and holds something other than what it was made from.
+    Other,
+}
+
+/// A loaded wallet a code can be made of: its checksummed descriptor, which is public, and the
+/// fingerprint of its one key where it has exactly one (the id a code of it can take). A silent
+/// payments wallet's descriptor is its address and is not offered.
+pub(crate) fn wallet_offer(view: &View<'_>, id: WalletId) -> Option<(String, Option<[u8; 4]>)> {
+    let w = view.session.wallet(id)?;
+    if w.policy.silent().is_some() {
+        return None;
+    }
+    let fp = match faraday_kernel::session::seeds_of(&w.policy).as_slice() {
+        [one] => Some(one.0),
+        _ => None,
+    };
+    Some((w.policy.to_descriptor_checksummed().to_string(), fp))
+}
+
+impl Check {
+    /// The passphrase is asked: for the first time, or again after a refusal.
+    pub fn asking(self) -> bool {
+        matches!(self, Check::Asking | Check::Failed | Check::Other)
+    }
+}
+
 /// What the code is made of.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Source {
+    /// A loaded wallet's checksummed descriptor, public; with the fingerprint of its one key where
+    /// it has exactly one, for the id.
+    Wallet(WalletId, Option<[u8; 4]>),
     /// The text typed.
     Typed,
     /// A loaded key's seed entropy, read inside the session's key store and never given out.
@@ -99,7 +156,10 @@ pub struct Krux {
     /// What the code is made of.
     #[lock(public)]
     pub(crate) source: Source,
-    /// The name of the key picked, carried with the pick for the closed Contents line.
+    /// The bytes of the wallet's descriptor, when a wallet is picked.
+    #[lock(public)]
+    pub(crate) wallet_len: usize,
+    /// The name of the key or wallet picked, carried with the pick for the closed Contents line.
     #[lock(public)]
     pub(crate) key_name: faraday_text::Text,
     /// The short timed run asked of the session, awaited.
@@ -111,6 +171,36 @@ pub struct Krux {
     /// An open's contents went to a part that is not built: they were dropped, not shown.
     #[lock(public)]
     pub(crate) handed: bool,
+    /// The rounds, as typed.
+    #[lock(typed)]
+    pub(crate) rounds: TextField,
+    /// The label, as typed: public once the code is made, printed on it.
+    #[lock(typed)]
+    pub(crate) label: TextField,
+    /// The passphrase typed once more for Check my code.
+    #[lock(typed)]
+    pub(crate) check_pass: Pass,
+    /// Where Check my code stands.
+    #[lock(public)]
+    pub(crate) check: Check,
+    /// The open of Check my code, awaited.
+    #[lock(session)]
+    pub(crate) compare: Waiting,
+    /// The put of the code's files in the Outbox, awaited.
+    #[lock(session)]
+    pub(crate) save: Waiting,
+    /// The copy grid stands in place of the picture.
+    #[lock(public)]
+    pub(crate) copying: bool,
+    /// The grid's block or row marked.
+    #[lock(public)]
+    pub(crate) pin: usize,
+    /// The grid is marked row by row.
+    #[lock(public)]
+    pub(crate) by_rows: bool,
+    /// The Options' field typing goes to, when it is one of them and not a passphrase field.
+    #[lock(public)]
+    pub(crate) typing: Option<Field>,
 }
 
 /// What the Make press, the draw or the seal said (`main`'s `refusal_line`, `seeds/kef.rs`).
@@ -142,11 +232,12 @@ pub enum Said {
 
 impl Made {
     /// A code made: the picture is held until a lock empties it.
-    pub(crate) fn new(qr: Option<QrMatrix>, version: u8, count: u32) -> Made {
+    pub(crate) fn new(qr: Option<QrMatrix>, version: u8, count: u32, wire: Vec<u8>) -> Made {
         Made {
             qr: Wiped::new(qr, |q| Holds::secret(q.is_some()), |q| *q = None),
             version,
             count,
+            wire,
         }
     }
 
@@ -181,6 +272,9 @@ pub struct Made {
     pub(crate) version: u8,
     #[lock(public)]
     pub(crate) count: u32,
+    /// The code's own bytes, which are public: the file's, and what Check my code opens.
+    #[lock(public)]
+    pub(crate) wire: Vec<u8>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -205,9 +299,20 @@ impl Krux {
             made: None,
             handed: false,
             source: Source::Typed,
+            wallet_len: 0,
             key_name: faraday_text::Text::of(""),
             timing: Waiting::default(),
             rate: None,
+            rounds: TextField::new(Rules::any().capped(ROUNDS_CHARS)),
+            label: TextField::new(Rules::any().capped(faraday_keys::kef::ID_MAX)),
+            check_pass: Pass::new(Kind::KefMake),
+            check: Check::Idle,
+            compare: Waiting::default(),
+            save: Waiting::default(),
+            copying: false,
+            pin: 0,
+            by_rows: false,
+            typing: None,
         }
     }
 
@@ -219,10 +324,14 @@ impl Krux {
         let mut draw = core::mem::take(&mut self.draw);
         let mut seal = core::mem::take(&mut self.seal);
         let mut timing = core::mem::take(&mut self.timing);
+        let mut compare = core::mem::take(&mut self.compare);
+        let mut save = core::mem::take(&mut self.save);
         let rate = self.rate;
         let mut reveal = core::mem::replace(&mut self.reveal, Reveal::new(0));
         reveal.forget();
         timing.forget();
+        compare.forget();
+        save.forget();
         file.forget();
         open.forget();
         draw.forget();
@@ -233,6 +342,8 @@ impl Krux {
             draw,
             seal,
             timing,
+            compare,
+            save,
             rate,
             reveal,
             ..Krux::new()
@@ -244,6 +355,7 @@ impl Krux {
             Slot::Read => &mut self.read_pass,
             Slot::Text => &mut self.text,
             Slot::Make => &mut self.make_pass,
+            Slot::Check => &mut self.check_pass,
         }
     }
 
@@ -252,6 +364,7 @@ impl Krux {
             Slot::Read => &self.read_pass,
             Slot::Text => &self.text,
             Slot::Make => &self.make_pass,
+            Slot::Check => &self.check_pass,
         }
     }
 

@@ -5,8 +5,8 @@ use faraday_kernel::AtLock;
 use faraday_port::bytes::Bytes;
 
 use crate::read::{Go, Landing, OpenFailure, Read, Stage};
-use crate::rules::Code;
-use crate::{Krux, Out, Own, Press, Refusal, Slot, Source, Step};
+use crate::rules::{Code, Problem};
+use crate::{Field, Krux, Out, Own, Press, Refusal, Slot, Source, Step};
 use faraday_app_test::{TestView, done, seen};
 use faraday_kernel::Waiting;
 use faraday_kernel::session::{Done, FileKind};
@@ -345,6 +345,12 @@ enum Drawn {
     Button(String, bool, bool),
     /// A switch row: its label, whether its press is offered, whether it is on.
     Switch(String, bool, bool),
+    /// A line said in the good tone.
+    Good(String),
+    /// The copy grid.
+    Grid,
+    /// A typed public field, by its label.
+    Field(String),
 }
 
 fn drawn(k: &Krux, v: &TestView) -> Vec<Drawn> {
@@ -373,9 +379,21 @@ fn cards(k: &Krux, v: &TestView) -> (Vec<Drawn>, Vec<(String, Press)>) {
                     value.as_str().to_string(),
                 )),
                 Block::Code(_) => out.push(Drawn::Code),
-                Block::Rows(rows) => out.extend(rows.iter().map(|r| {
-                    Drawn::Row(r.headline.as_str().to_string(), own(&r.offered).is_some())
-                })),
+                Block::Good(c) => out.push(Drawn::Good(c.text.as_str().to_string())),
+                Block::Part(_) => out.push(Drawn::Grid),
+                Block::Field(f) => out.push(Drawn::Field(
+                    f.label
+                        .as_ref()
+                        .map_or_else(String::new, |l| l.as_str().to_string()),
+                )),
+                Block::Rows(rows) => {
+                    for r in &rows {
+                        let label = r.headline.as_str().to_string();
+                        let p = own(&r.offered);
+                        out.push(Drawn::Row(label.clone(), p.is_some()));
+                        presses.extend(p.map(|p| (label, p)));
+                    }
+                }
                 Block::Switch(m) => {
                     let label = m.label.as_str().to_string();
                     let p = own(&m.offered);
@@ -1650,4 +1668,428 @@ fn a_key_typed_reaches_its_passphrase_slot_alone() {
     typed(&mut k, 'w', KeyBy::Hardware);
     assert!(!k.pass(Slot::Make).differ(), "the repeat box took the keys");
     assert_eq!(k.pass(Slot::Make).secret().as_str(), "pw");
+}
+
+/// The Make step on typed text, drawn and sealed as `answer` says: the change the seal's answer
+/// asks next (the Outbox put) and what answers it.
+fn made_with(
+    k: &mut Krux,
+    v: &TestView,
+    code: Vec<u8>,
+) -> (Change, impl FnOnce(Done) -> Own + use<>) {
+    let (_, answer) = asked(forward(k, v));
+    let drawn_bytes: Vec<u8> = (1..=24).collect();
+    let fx = give(k, v, answer(Done::Draw(Ok(Bytes::new(drawn_bytes)))));
+    let (_, sealed) = asked(fx);
+    let fx = give(k, v, sealed(Done::SealKef(Ok(code))));
+    asked(fx)
+}
+
+/// The toast `fx` holds, as it is worded.
+fn toast(v: &TestView, fx: &Seen) -> String {
+    assert_eq!(fx.notes.len(), 1, "one toast");
+    v.showing(|_, show| match fx.notes[0].words(show) {
+        faraday_kernel::Line::Fixed(t) => t.to_owned(),
+        faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
+    })
+}
+
+fn placed(name: &str, n: u32) -> faraday_kernel::session::Placed {
+    faraday_kernel::session::Placed {
+        file: faraday_kernel::FileId::minted(n),
+        name: faraday_text::Text::of(name),
+    }
+}
+
+/// Invariant: A code made is put in the Outbox beside any file of its name, its picture and its `.kef` file under one stem and neither held as a secret, and the toast names the picture's placed name; a code too large for one picture goes as its file alone and the toast names the file.
+/// Regression: The code is made and never saved, saved as a secret that the session refuses, saved without its picture, or the toast names a name the Outbox did not give.
+/// Owner: app
+#[test]
+fn the_code_made_is_put_in_the_outbox_and_a_toast_names_it() {
+    let v = view();
+    let mut k = on_make(&v);
+    let code = unhex(CODE_20);
+    let (change, saved) = made_with(&mut k, &v, code.clone());
+    let Change::PutOutboxPairBeside(put) = change else {
+        panic!("a pair put in the Outbox")
+    };
+    let (png_name, _) = put.png.as_ref().expect("the picture goes too");
+    assert!(png_name.as_str().starts_with("krux-v20-") && png_name.as_str().ends_with(".png"));
+    assert!(put.file.0.as_str().starts_with("krux-v20-") && put.file.0.as_str().ends_with(".kef"));
+    assert_eq!(put.file.1.expose().as_slice(), code.as_slice());
+    assert!(put.secret.is_none(), "an encrypted code is no secret file");
+    let fx = give(
+        &mut k,
+        &v,
+        saved(Done::PutOutboxPairBeside(Ok(
+            faraday_kernel::session::PlacedPair {
+                png: Some(placed("krux-v20-3d-2.png", 1)),
+                file: placed("krux-v20-3d-2.kef", 2),
+            },
+        ))),
+    );
+    assert_eq!(toast(&v, &fx), "krux-v20-3d-2.png is in the Outbox.");
+    // An answer after a lock toasts nothing.
+    let mut late = on_make(&v);
+    let (_, saved) = made_with(&mut late, &v, code);
+    late.at_lock();
+    let stale = give(
+        &mut late,
+        &v,
+        saved(Done::PutOutboxPairBeside(Ok(
+            faraday_kernel::session::PlacedPair {
+                png: None,
+                file: placed("krux-v20-3d.kef", 5),
+            },
+        ))),
+    );
+    assert!(stale.notes.is_empty());
+
+    // Too large for one picture: the file alone, named in the toast.
+    let mut k = on_make(&v);
+    let (change, saved) = made_with(&mut k, &v, vec![7u8; 1200]);
+    let Change::PutOutboxPairBeside(put) = change else {
+        panic!("a pair put in the Outbox")
+    };
+    assert!(put.png.is_none());
+    let fx = give(
+        &mut k,
+        &v,
+        saved(Done::PutOutboxPairBeside(Ok(
+            faraday_kernel::session::PlacedPair {
+                png: None,
+                file: placed("krux-v20-.kef", 3),
+            },
+        ))),
+    );
+    assert_eq!(toast(&v, &fx), "krux-v20-.kef is in the Outbox.");
+    assert!(drawn(&k, &v).contains(&Drawn::Lost(faraday_strings::EN.krux_too_big.to_string())));
+}
+
+/// A code made on typed text "a text" under "one", the Outbox's put answered, at the Code step.
+fn at_code(v: &TestView) -> Krux {
+    let mut k = on_make(v);
+    let (_, saved) = made_with(&mut k, v, unhex(CODE_20));
+    let _ = give(
+        &mut k,
+        v,
+        saved(Done::PutOutboxPairBeside(Ok(
+            faraday_kernel::session::PlacedPair {
+                png: None,
+                file: placed("krux-v20-3d.kef", 2),
+            },
+        ))),
+    );
+    k
+}
+
+/// Invariant: Check my code on the Code card asks the passphrase once more in one masked field, and Continue, which Enter also presses, opens the code made with it; a code that opens to what it was made from reads Checked and the field is wiped, a code that does not open or opens to something else says so and asks again, and Skip, Back, a stick and a lock wipe the field and stop the open.
+/// Regression: Checked is said for a code that opened to something else, the passphrase typed again is kept after the check, or an open still running answers into a card that was closed.
+/// Owner: app
+#[test]
+fn check_my_code_opens_the_code_made_and_compares_it() {
+    let strings = &faraday_strings::EN;
+    let v = view();
+    let mut k = at_code(&v);
+    assert_eq!(k.at, Step::Code);
+    let check = button_press(&k, &v, strings.kef_check_my_code);
+    let _ = press(&mut k, &v, check);
+    assert!(
+        drawn(&k, &v).contains(&Drawn::Pass),
+        "the passphrase is asked"
+    );
+    // Continue with nothing typed is refused.
+    assert!(matches!(
+        refused_at(&k, &v.ctx().view),
+        Some(Refusal::Check)
+    ));
+    fill(&mut k, &v, Slot::Check, "one");
+    // Enter is the container's Continue: it sends the code and every form of the passphrase.
+    let (change, answer) = asked(forward(&mut k, &v));
+    let Change::OpenKef(open) = change else {
+        panic!("an open")
+    };
+    assert_eq!(open.forms[0].expose().as_slice(), b"one");
+    // The code opens to something else: said, and the passphrase is asked again.
+    let _ = give(&mut k, &v, answer(opened(b"not the text")));
+    assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.krux_check_other.to_string())));
+    let (_, answer) = asked(forward(&mut k, &v));
+    let _ = give(&mut k, &v, answer(Done::OpenKef(Err(Failed::Failed))));
+    assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.krux_check_failed.to_string())));
+    // It opens to the text typed: Checked, and the field is gone.
+    let (_, answer) = asked(forward(&mut k, &v));
+    let _ = give(&mut k, &v, answer(opened(b"a text")));
+    let card = drawn(&k, &v);
+    assert!(card.contains(&Drawn::Good(strings.kef_checked.to_string())));
+    assert!(!card.contains(&Drawn::Pass));
+    assert!(k.check_pass.is_empty());
+}
+
+/// Invariant: Skip on Check my code closes it and stops the open it began, so its late answer is dropped; Back from the Code step, a stick arriving and a lock each wipe the passphrase typed again.
+/// Regression: A passphrase typed for Check my code stays held after the person left the check, or a late open marks the code Checked.
+/// Owner: app
+#[test]
+fn leaving_check_my_code_wipes_its_field_and_drops_its_answer() {
+    let strings = &faraday_strings::EN;
+    let v = view();
+    let begin = |k: &mut Krux| {
+        let check = button_press(k, &v, strings.kef_check_my_code);
+        let _ = press(k, &v, check);
+        fill(k, &v, Slot::Check, "one");
+    };
+    // Skip while the open runs: it is stopped, and its answer is dropped.
+    let mut k = at_code(&v);
+    begin(&mut k);
+    let (_, answer) = asked(forward(&mut k, &v));
+    let skip = button_press(&k, &v, strings.kef_cancel);
+    let fx = press(&mut k, &v, skip);
+    assert!(
+        fx.changes.len() == 1 && k.check_pass.is_empty(),
+        "the open is stopped and the field wiped"
+    );
+    let _ = give(&mut k, &v, answer(opened(b"a text")));
+    assert!(!drawn(&k, &v).contains(&Drawn::Good(strings.kef_checked.to_string())));
+    // Skip before any open.
+    let mut k = at_code(&v);
+    begin(&mut k);
+    let skip = button_press(&k, &v, strings.krux_check_skip);
+    let _ = press(&mut k, &v, skip);
+    assert!(k.check_pass.is_empty());
+    assert!(
+        drawn(&k, &v)
+            .iter()
+            .any(|d| matches!(d, Drawn::Button(l, ..) if l == strings.kef_check_my_code))
+    );
+    // Back, a stick, a lock.
+    let mut k = at_code(&v);
+    begin(&mut k);
+    assert!(matches!(
+        StepFlow::back(&mut k),
+        faraday_kernel::Back::Stepped
+    ));
+    assert!(k.check_pass.is_empty());
+    let mut k = at_code(&v);
+    begin(&mut k);
+    let stuck = view().with_stick_attached();
+    let _ = StepFlow::notice(
+        &mut k,
+        &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
+        &stuck.ctx(),
+    );
+    assert!(k.check_pass.is_empty() && k.made.is_none());
+    let mut k = at_code(&v);
+    begin(&mut k);
+    k.at_lock();
+    assert!(k.check_pass.is_empty());
+}
+
+fn wallet_view(id: &str) -> TestView {
+    let kit = faraday_testkit::kits()
+        .into_iter()
+        .find(|k| k.id == id)
+        .expect("a test wallet");
+    TestView::device()
+        .with_selftest_passed()
+        .with_loaded_wallet(kit)
+}
+
+/// Invariant: A loaded wallet is a drawn pick on Contents, whose descriptor, public, is what the code holds; with one key its fingerprint is the id the code may take, with several there is none to offer, and a wallet that is no longer the one picked is refused.
+/// Regression: The wallet is not offered, the code holds something other than its checksummed descriptor, or a multisig wallet offers the fingerprint of one key.
+/// Owner: app
+#[test]
+fn a_loaded_wallets_descriptor_is_what_a_code_holds() {
+    let strings = &faraday_strings::EN;
+    let v = wallet_view("spending");
+    let wallet = &v.ctx().view.session.wallets()[0];
+    let descriptor = wallet.policy.to_descriptor_checksummed().to_string();
+    let label = faraday_text::Text::fill(strings.krux_wallet_pick, &[&wallet.name]);
+    let mut k = Krux::new();
+    k.at = Step::Contents;
+    let pick = button_press(&k, &v, label.as_str());
+    let _ = press(&mut k, &v, pick);
+    assert!(drawn(&k, &v).contains(&Drawn::Button(label.as_str().to_string(), true, true)));
+    // The typed text's field is gone: the contents are the wallet's.
+    assert!(!drawn(&k, &v).contains(&Drawn::Pass));
+    let _ = forward(&mut k, &v);
+    assert_eq!(k.at, Step::Make);
+    for msg in [
+        PassMsg::Fill(SecretText::of("one")),
+        PassMsg::FillAgain(SecretText::of("one")),
+    ] {
+        let _ = give(&mut k, &v, Own::Pass(Slot::Make, msg));
+    }
+    // One key: its fingerprint is the id offered, and the default.
+    let id = button_press(&k, &v, strings.kef_opt_id_fingerprint);
+    let _ = press(&mut k, &v, id);
+    let (_, answer) = asked(forward(&mut k, &v));
+    let fx = give(
+        &mut k,
+        &v,
+        answer(Done::Draw(Ok(Bytes::new((1..=16).collect())))),
+    );
+    let (change, _) = asked(fx);
+    let Change::SealKef(seal) = change else {
+        panic!("a seal")
+    };
+    assert!(matches!(
+        &seal.from,
+        faraday_kernel::session::SealFrom::Plaintext(t) if t.expose().as_slice() == descriptor.as_bytes()
+    ));
+    let fp = v.ctx().view.session.wallets()[0]
+        .policy
+        .keys()
+        .iter()
+        .find_map(|key| key.fingerprint())
+        .expect("a key");
+    assert!(matches!(
+        &seal.id,
+        faraday_kernel::session::KefId::Bytes(b) if b.as_slice() == faraday_crypto::hex::encode_string(&fp.0).as_bytes()
+    ));
+    // A multisig wallet has several keys: no fingerprint is offered as the id.
+    let v = wallet_view("savings");
+    let wallet = &v.ctx().view.session.wallets()[0];
+    let label = faraday_text::Text::fill(strings.krux_wallet_pick, &[&wallet.name]);
+    let mut k = Krux::new();
+    k.at = Step::Contents;
+    let pick = button_press(&k, &v, label.as_str());
+    let _ = press(&mut k, &v, pick);
+    let _ = forward(&mut k, &v);
+    assert!(
+        !drawn(&k, &v)
+            .iter()
+            .any(|d| matches!(d, Drawn::Button(l, ..) if l == strings.kef_opt_id_fingerprint))
+    );
+    // A wallet that is not loaded is refused.
+    let gone = view();
+    let mut k = Krux::new();
+    k.at = Step::Contents;
+    let source = Source::Wallet(faraday_kernel::WalletId::minted(9), None);
+    let own = Own::from(Press::Source(source));
+    assert!(matches!(
+        StepFlow::refuses(&k, &own, &gone.ctx().view),
+        Some(Refusal::NoWallet)
+    ));
+}
+
+/// Invariant: The rounds are a field on Make that takes digits and nothing else: what it says is the count asked for, a count outside 10,000 to 500,000 or letters are refused with the count's words; A label is a field under "A label" and is the id, public, refused when empty.
+/// Regression: The rounds typed are ignored (the default is always used), letters make a count, or a label is never the code's id.
+/// Owner: app
+#[test]
+fn typed_rounds_and_a_typed_label_are_what_the_code_is_made_with() {
+    let strings = &faraday_strings::EN;
+    let v = view();
+    let mut k = on_make(&v);
+    assert!(drawn(&k, &v).contains(&Drawn::Field(strings.kef_opt_rounds.to_string())));
+    let field = |k: &mut Krux, which: Field, text: &str| {
+        let _ = give(
+            k,
+            &v,
+            Own::Field(which, faraday_text_field::Msg::Fill(SecretText::of(text))),
+        );
+    };
+    for bad in ["9999", "500001", "12a", ""] {
+        field(&mut k, Field::Rounds, bad);
+        assert!(
+            matches!(
+                refused_at(&k, &v.ctx().view),
+                Some(Refusal::Options(Problem::Count))
+            ),
+            "{bad:?} is no count"
+        );
+    }
+    field(&mut k, Field::Rounds, "20000");
+    // The label: chosen by its button, typed in its field, empty refused.
+    let label = button_press(&k, &v, strings.kef_opt_id_label);
+    let _ = press(&mut k, &v, label);
+    assert!(drawn(&k, &v).contains(&Drawn::Field(strings.kef_opt_label.to_string())));
+    assert!(matches!(
+        refused_at(&k, &v.ctx().view),
+        Some(Refusal::Options(Problem::Id))
+    ));
+    field(&mut k, Field::Label, "my backup");
+    assert!(refused_at(&k, &v.ctx().view).is_none());
+    // The label field is not there once another id is chosen, and is again, as typed, with the label.
+    let random = button_press(&k, &v, strings.kef_opt_id_random8);
+    let _ = press(&mut k, &v, random);
+    assert!(!drawn(&k, &v).contains(&Drawn::Field(strings.kef_opt_label.to_string())));
+    let label = button_press(&k, &v, strings.kef_opt_id_label);
+    let _ = press(&mut k, &v, label);
+    assert!(drawn(&k, &v).contains(&Drawn::Field(strings.kef_opt_label.to_string())));
+    let (draw, answer) = asked(forward(&mut k, &v));
+    let Change::Draw(draw) = draw else {
+        panic!("a draw")
+    };
+    // A public id draws no id bytes: the IV and the count's number only.
+    assert_eq!(draw.n, 12 + 4);
+    let fx = give(
+        &mut k,
+        &v,
+        answer(Done::Draw(Ok(Bytes::new((1..=16).collect())))),
+    );
+    let (change, _) = asked(fx);
+    let Change::SealKef(seal) = change else {
+        panic!("a seal")
+    };
+    assert!(
+        matches!(&seal.id, faraday_kernel::session::KefId::Bytes(b) if b.as_slice() == b"my backup")
+    );
+    // Krux's own change keeps the count within a few percent of the asked one.
+    assert!(seal.count.abs_diff(20_000) <= 20_000 / 10);
+}
+
+/// Invariant: The Code card says the code's size and whether a blank template takes it, offers Copy by hand for a code that fits the largest template and swaps the picture for the copy grid, which Show the code swaps back, and for a larger code says By hand: No with the largest side and offers no button.
+/// Regression: The grid is offered for a code too large for any sheet, the picture stays after Copy by hand, or the size lines are missing.
+/// Owner: app
+#[test]
+fn copy_by_hand_swaps_the_picture_for_the_grid_and_a_large_code_has_none() {
+    let strings = &faraday_strings::EN;
+    let v = view();
+    let mut k = at_code(&v);
+    let side = k.code_side().expect("a picture");
+    assert!(side <= crate::rules::BY_HAND_MAX_SIDE);
+    let n = faraday_text::Text::num(side as u64);
+    let size = faraday_text::Text::fill(strings.kef_opt_side, &[&n, &n]);
+    let line = faraday_text::Text::fill(
+        strings.krux_pair,
+        &[&faraday_text::Text::of(strings.kef_opt_size), &size],
+    );
+    let card = drawn(&k, &v);
+    assert!(card.contains(&Drawn::Heading(line.as_str().to_string())));
+    assert!(card.contains(&Drawn::Code) && !card.contains(&Drawn::Grid));
+    let copy = button_press(&k, &v, strings.kef_copy_by_hand);
+    let _ = press(&mut k, &v, copy);
+    let card = drawn(&k, &v);
+    assert!(card.contains(&Drawn::Grid) && !card.contains(&Drawn::Code));
+    let show = button_press(&k, &v, strings.kef_show_code);
+    let _ = press(&mut k, &v, show);
+    assert!(drawn(&k, &v).contains(&Drawn::Code));
+    // Back to Make and a new code starts again at the picture, the mark at its first block.
+    let copy = button_press(&k, &v, strings.kef_copy_by_hand);
+    let _ = press(&mut k, &v, copy);
+    assert!(matches!(
+        StepFlow::back(&mut k),
+        faraday_kernel::Back::Stepped
+    ));
+    assert!(!k.copying);
+
+    // A code over the largest template: no button, and the lines say so.
+    let mut k = on_make(&v);
+    let _ = made_with(&mut k, &v, vec![7u8; 300]);
+    let side = k.code_side().expect("a picture");
+    assert!(side > crate::rules::BY_HAND_MAX_SIDE);
+    let card = drawn(&k, &v);
+    assert!(
+        !card
+            .iter()
+            .any(|d| matches!(d, Drawn::Button(l, ..) if l == strings.kef_copy_by_hand))
+    );
+    let big = faraday_text::Text::num(crate::rules::BY_HAND_MAX_SIDE as u64);
+    let largest = faraday_text::Text::fill(
+        strings.krux_pair,
+        &[
+            &faraday_text::Text::of(strings.kef_largest),
+            &faraday_text::Text::fill(strings.kef_opt_side, &[&big, &big]),
+        ],
+    );
+    assert!(card.contains(&Drawn::Heading(largest.as_str().to_string())));
 }
