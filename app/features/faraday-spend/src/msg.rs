@@ -22,9 +22,15 @@ pub enum Own {
     /// The held file's bytes (or why there are none).
     #[withheld]
     Taken(FileId, Result<Bytes, KeyRefusal>),
-    /// The held file's bytes, asked for as a previous transaction of an input (`Press::Previous`).
+    /// A finished transaction to take as the previous transaction of the inputs that spend it:
+    /// its name and bytes (WALLETS 3.3).
     #[withheld]
-    TakenPrevious(FileId, Result<Bytes, KeyRefusal>),
+    Previous {
+        /// The name of the file.
+        name: Text,
+        /// The raw transaction, as bytes.
+        bytes: Bytes,
+    },
     /// A PSBT offered to open as a spend: the name of the file or scan it came from, and its
     /// bytes.
     #[withheld]
@@ -126,8 +132,6 @@ pub enum Press {
     RegisterHold,
     /// Close the register sheet.
     RegisterCancel,
-    /// Add the finished transaction of a held file as a previous transaction (WALLETS 3.3).
-    Previous(FileId),
 }
 
 impl core::convert::From<Press> for Own {

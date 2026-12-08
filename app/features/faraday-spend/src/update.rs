@@ -230,7 +230,9 @@ impl StepFlow for Spend {
 
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Refusal> {
         match m {
-            Own::Press(_) | Own::Collect { .. } if self.open.is_none() => Some(Refusal::NoSpend),
+            Own::Press(_) | Own::Collect { .. } | Own::Previous { .. } if self.open.is_none() => {
+                Some(Refusal::NoSpend)
+            }
             // A spend the nonce check holds offers neither of its files (F227).
             Own::Press(Press::TxToOutbox | Press::SignedToOutbox)
                 if self.open.as_ref().is_some_and(|o| o.work.spend.nonce_hold) =>
@@ -292,21 +294,11 @@ impl Spend {
                 FlowFx::<Spend>::none()
             }
             Own::Press(Press::RegisterHold) => self.register_hold(cx),
-            Own::Press(Press::Previous(id)) => {
-                FlowFx::<Spend>::none().change(TakeFile(id), id, |id, done| {
-                    FlowMsg::Own(Own::TakenPrevious(id, done))
-                })
-            }
-            Own::TakenPrevious(id, Ok(bytes)) => {
-                match file_name(cx, id) {
-                    Some(name) => {
-                        self.merge(&name, &bytes, cx, true);
-                    }
-                    None => return FlowFx::<Spend>::none().note(Said::NoSuchFile),
-                }
+            // Only a transaction that proves an input's output is kept; nothing of a part file.
+            Own::Previous { name, bytes } => {
+                self.merge(&name, &bytes, cx, true);
                 FlowFx::<Spend>::none()
             }
-            Own::TakenPrevious(_, Err(_)) => FlowFx::<Spend>::none().note(Said::NoSuchFile),
             Own::Press(Press::RegisterCancel) => {
                 self.register_cancel();
                 FlowFx::<Spend>::none()
