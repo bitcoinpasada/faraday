@@ -302,6 +302,8 @@ where
     /// The word on the container's Continue: Continue, or the step's own word where the
     /// specification names one (F338).
     fn onward_label(&self, at: Self::Step, view: &View<'_>, show: &Show<'_>) -> &'static str;
+    /// Whether the step's onward act is a hold (DESIGN §2 principle 7); the default is false.
+    fn onward_held(&self, at: Self::Step, view: &View<'_>, show: &Show<'_>) -> bool { false }
     /// The Continue's words where they carry a value (Vanity's "Search for {prefix}"); the
     /// step's `onward_label` stands where this says none, the default.
     fn onward_text(&self, at: Self::Step, view: &View<'_>, show: &Show<'_>) -> Option<Text> { None }
@@ -1067,7 +1069,9 @@ pub enum Block<'s, A> {
     Heading(Shown<'s>),
     Para(FlowText<'s>),                 // bold and plain runs
     Fact { label: Shown<'s>, value: Shown<'s>, mono: bool },
-    Rows { rows: Vec<RowModel<'s, A>>, empty: EmptyModel<'s, A> }, // list items: icon, headline, line, tags, chevron, press; `empty` required (K21)
+    Rows(Vec<RowModel<'s, A>>),         // a fixed set of items: icon, headline, line, tags, chevron, press
+    List { rows: Vec<RowModel<'s, A>>, empty: EmptyModel<'s, A> }, // a list that can be empty: drawn as `empty` while `rows` is; `empty` required (K21)
+    Empty(EmptyModel<'s, A>),           // the empty state of a list that is not a column of rows (tiles, a table, files in a group)
     Choose(ChoiceModel<'s, A>),         // one or several of a list, an optional label; one of two to five that fit the width drawn as a segmented button, the rest as option rows (§12.6)
     Appearance(AppearanceModel<'s, A>), // Settings' Theme chips, Mode and Contrast rows
     Zone(TimeZoneModel<'s, A>),         // the time zone as a row that opens the list, or as steppers
@@ -1334,10 +1338,10 @@ is built and finds none on a screen the walk does not reach.
 | The scroll of a page | the template that draws the page: flow, menu page, pane, screen | the page is a flow or a menu page (the plain pages become flows, FLOW-CONTAINER §8) | K8; `lint-layers` refuses `content::draw` in a page box a template did not give | no |
 | The field typing goes to, and the keys (§12.6.7) | the runtime's focus, the field atom, the root | `FieldModel::keys` | `lint-layers` refuses a match on `Key` in an app crate but the root's frame keys and the field parts | the key route and its ratchet (`lint-layers-v30.json`); not `ViewOrder::Focus` |
 | The on-screen keyboard (§12.6.7) | the screen template | the field's keyboard kind | the keyboard organism is drawn by the screen template alone (`lint-layers`) | the drawing; not when it rises |
-| Holds (§12.6.8) | the hold atom and the runtime | a press marked `#[held]` | the runtime drops a held press that no completed hold sent | the hold; not the mark |
+| Holds (§12.6.8) | the hold atom and the runtime | a press marked `#[held]`, or a flow step's `ShowFlow::onward_held` (§12.6.1) | the runtime drops a held press that no completed hold sent | the hold; not the mark |
 | Reveals: asked, cleared, shown, hidden | the kernel's reveal part (`faraday_kernel::reveal::Reveal`), drawn by `faraday_present::reveal::block` as the kit's `Block::Reveal` (and a secret that is a code by `faraday_present::reveal::code_block`: the kit's reveal holds the code, lent only while open, and draws it through the QR part) | one `Reveal` per secret shown; `Out::Reveal` with the gate its `press` mints; the answer handed to its `answer` | `lint-layers` K9 rules g (`Cleared` in a feature crate) and h (a bullet or a `RevealModel` in a feature crate), per-crate ratchets (01 §6.4) | the part, the block and its two forms, Krux codes, Lightning node key, New key's words, Convert's value and its SeedQR, BIP-85's child (the masked form, its eye in the field) and Vanity's suffix on them; not yet Back up's codex32, Create, GPG keys, TOTP, the vault's records and Explore |
 | The empty state of a list (DESIGN §4.14) | the content organism's list block | its `empty` line and ways, required | the type | no |
-| An empty state that is not a list's (Spend's Check with no wallet, "No wallet to show addresses from", or a wallet whose first addresses "could not be worked out") | missing component: no empty-state model in the kit or `faraday-present`, so the page builds the line as a `Block::Heading` | its line | review only | no |
+| An empty line a screen builds itself (Spend's Check with no wallet, "No wallet to show addresses from"; Settings' time with no reading; Devices' no target; the delete sheet's none line) | the kit's `Block::Empty` (an `EmptyModel`: a line and its ways) | its line and ways | `lint-layers` K9 rule l (`own-empty-line`: a `Block::Heading` whose string is named for nothing being there, ceilings only fall in `tools/lint-layers-k9.json`) | no |
 | The segmented choice, tags and pills (F332, what can be pressed shows it) | the content organism for the segmented choice; the kit's atoms for tags and pills | a `Choose`: the content organism draws one of two to five options that fit the width as a segmented button itself, and no feature picks segmented | the type: no block of the content organism is a segmented row (§12.3); the outlined label with no press is gone from the atoms (a word a press takes, `Ui::word_pill`, stays): `lint-layers` K9 rules d and e (01 §6.4) hold, at ceiling zero, a call of it and accent text in a status, tag, chip or badge as ratchets, and a fact is a tag | the atoms; not the segmented choice (`Block::Segmented` is still a page's, §12.3) |
 | Fingerprints and amounts (DESIGN §4.4, §4.5) | the kit's atoms: `fp_text`, `btc`, beside `grouped` and `short` | the value | `lint-layers` K9 rule f (01 §6.4) refuses a feature's own `fp_text`, `btc`, `.to_btc()` or eight-place format, ceiling zero | yes |
 | A passphrase field, a list of key forms, a way in (KEYS §2, KEY-FORMS) | the pass-field part, the forms registry, the ways-in organism | the field's place; the forms asked for | `lint-layers` K9 (01 §6.4): a passphrase held or its field built outside the part, a hand list of two or more forms, a way-in row or model filled outside the part; ceilings per crate in `tools/lint-layers-k9.json` | the parts; not the rules |
@@ -1383,7 +1387,8 @@ pub enum CardPress<S, P> { Open(S), Own(P) }
 - **Rule V25.** Every step flow says each step's way on in `StepFlow::onward`, which has no
   default, so a flow that forgets it does not compile. `Hidden` is a step of one choice; `Ready`
   and `Refused(r)` a step of several values, an act or the end card. The fill draws the button
-  through `with_forward`, worded by `onward_label`, its `Offered` from `FlowMsg::Forward`'s gate,
+  through `with_forward` (`with_forward_hold` where the step's `onward_held` says the act is a
+  hold), worded by `onward_label`, its `Offered` from `FlowMsg::Forward`'s gate,
   which asks `onward`; a card and `under` hold `CardPress` only, so no card draws a Forward, a Back
   or a Cancel. Only the runner calls `StepFlow::forward`; an own press that would move on returns
   the step it moves to through `own`. Held by the compiler (the required method and `CardPress`),
@@ -1393,9 +1398,14 @@ pub enum CardPress<S, P> { Open(S), Own(P) }
   is one the try alone finds (a session's answer), and it reaches the foot as §12.6.2 says.
 - On the small panel the button stands in the pin bar; a step of one choice there moves on by its
   option, so no step's only way on is a row of Your choices.
-- **Open:** where an act is a hold (DESIGN §2 principle 7), nothing yet tells the fill to draw the
-  container's button as a hold: `onward_label` gives words only, and V31's `#[held]` marks a
-  variant of a page's press type, not one step's `FlowPress::Forward`.
+- Built: where an act is a hold (DESIGN §2 principle 7), the step says so in
+  `ShowFlow::onward_held` (default false; the words stay `onward_label`'s) and the fill gives the
+  template `with_forward_hold`: the hold atom's control stands in the button's place, at the card's
+  end and in the small panel's pin bar alike. Its press is a hold's, so the runtime sends it only
+  when the hold completes, a tap or a key sends nothing and Tab passes over it (V31).
+- **Open:** no step flow declares `onward_held` yet: the flows whose onward act is on principle 7's
+  list are to adopt it. The hold is drawn in the primary tone alone, since `onward_held` carries no
+  tone, so an act that wants the error or warning tone (§4.13's Hold row) is not yet given one.
 
 #### 12.6.2 Where a refusal shows
 
@@ -1633,7 +1643,10 @@ A key goes, in order:
   Starter's erase) is marked `#[held]` on its variant of the page's press type, as `#[hides]`
   is (V24). The runtime sends a held press only when a hold completes and drops one that came from
   a tap or a key: no key sets off a hold, and a hold is not in the Tab order. Held by
-  `#[derive(Pressed)]` (`Pressed::held`), the runtime and a runtime test.
+  `#[derive(Pressed)]` (`Pressed::held`), the runtime and a runtime test. A step flow's onward act
+  is the container's one `FlowPress::Forward`, so a step declares it held through
+  `ShowFlow::onward_held` (§12.6.1) and the container draws it as the hold atom's control, which
+  the runtime treats as any hold (`FrameOut::holds`).
 - A hold shows no secret; its eye does.
 
 #### 12.6.9 Lists and Your choices with nothing in them

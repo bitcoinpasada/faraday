@@ -1,5 +1,6 @@
 use faraday_kernel::session::{FileKind, FileView};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{Icon, Offered, Shown};
 use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
@@ -261,14 +262,10 @@ fn in_faraday_lists<'s>(state: &State, view: &View<'s>, faraday: &mut Vec<Sectio
     if faraday.len() == before {
         faraday.push(Section {
             label: None,
-            body: Section_::Tiles(vec![Face {
-                mark: Mark::None,
-                name: Shown::plain(EN.files_area_nothing),
-                line: Shown::plain(""),
-                warn: false,
-                tags: Vec::new(),
-                offered: Offered::No,
-            }]),
+            body: Section_::Block(Content(vec![Block::Empty(EmptyModel {
+                line: Shown::plain(EN.files_area_nothing),
+                ways: Vec::new(),
+            })])),
         });
     }
 }

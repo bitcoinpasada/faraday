@@ -1,6 +1,6 @@
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
 use faraday_pass_field::Which;
 use faraday_port::values::Medium;
@@ -47,7 +47,10 @@ impl Present for VaultUnlock {
         let s = show.strings();
         let mut blocks = Vec::new();
         let Some(pick) = state.picked() else {
-            blocks.push(Block::Heading(Shown::plain(s.vault_no_locked_vault)));
+            blocks.push(Block::Empty(EmptyModel {
+                line: Shown::plain(s.vault_no_locked_vault),
+                ways: Vec::new(),
+            }));
             return Model(Content(blocks));
         };
         blocks.push(Block::Heading(Shown::plain(s.vault_unlock)));
@@ -78,10 +81,14 @@ impl Present for VaultUnlock {
                 chevron: false,
             })
             .collect();
-        if !rows.is_empty() {
-            blocks.push(Block::Heading(Shown::plain(s.vault_choose_key_file)));
-            blocks.push(Block::Rows(rows));
-        }
+        blocks.push(Block::Heading(Shown::plain(s.vault_choose_key_file)));
+        blocks.push(Block::List {
+            rows,
+            empty: EmptyModel {
+                line: Shown::plain(s.vault_no_key_file_in_files),
+                ways: Vec::new(),
+            },
+        });
         if let Some(p) = &state.problem {
             let noun = match view.facts.medium {
                 Medium::SdCard => s.medium_card_or_stick_inline,

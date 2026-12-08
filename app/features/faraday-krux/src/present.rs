@@ -1,5 +1,5 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, KeyFn, Offered, RevealForm,
     RowModel, Shown, Style, SwitchModel,
@@ -191,9 +191,13 @@ impl Krux {
             if self.handed {
                 blocks.push(lost(s.krux_handed));
             }
-            if !rows.is_empty() {
-                blocks.push(Block::Rows(rows));
-            }
+            blocks.push(Block::List {
+                rows,
+                empty: EmptyModel {
+                    line: Shown::plain(s.kef_no_file_in_files),
+                    ways: Vec::new(),
+                },
+            });
             if load {
                 blocks.push(Block::Buttons(vec![button(
                     self,
@@ -451,29 +455,29 @@ impl Krux {
         let plain = self.plain_len(view);
         let sides = sizes(o, plain);
         blocks.push(Block::Heading(Shown::plain(s.krux_sizes)));
-        if sides.is_empty() {
-            // No sheet takes these contents: the one line that says so.
-            blocks.push(Block::Heading(Shown::made(no_sheet_line(s))));
-        } else {
-            let now = side(o, plain);
-            blocks.push(Block::Rows(
-                sides
-                    .iter()
-                    .filter_map(|(side, _)| {
-                        let n = Text::num(*side as u64);
-                        u8::try_from(*side).ok().map(|side_u8| RowModel {
-                            headline: Shown::made(Text::fill(s.kef_opt_side, &[&n, &n])),
-                            supporting: Shown::made(Text::fill(s.kef_by_hand_sheet, &[&n, &n])),
-                            trailing: None,
-                            offered: Offered::Yes(FlowPress::Own(Press::Size(side_u8))),
-                            chosen: now == Some(*side),
-                            whole: false,
-                            chevron: false,
-                        })
+        // No sheet takes these contents: the list's one line says so.
+        let now = side(o, plain);
+        blocks.push(Block::List {
+            rows: sides
+                .iter()
+                .filter_map(|(side, _)| {
+                    let n = Text::num(*side as u64);
+                    u8::try_from(*side).ok().map(|side_u8| RowModel {
+                        headline: Shown::made(Text::fill(s.kef_opt_side, &[&n, &n])),
+                        supporting: Shown::made(Text::fill(s.kef_by_hand_sheet, &[&n, &n])),
+                        trailing: None,
+                        offered: Offered::Yes(FlowPress::Own(Press::Size(side_u8))),
+                        chosen: now == Some(*side),
+                        whole: false,
+                        chevron: false,
                     })
-                    .collect(),
-            ));
-        }
+                })
+                .collect(),
+            empty: EmptyModel {
+                line: Shown::made(no_sheet_line(s)),
+                ways: Vec::new(),
+            },
+        });
         if let Some(said) = self.said {
             blocks.push(lost_filled(said, s));
         }

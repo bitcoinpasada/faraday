@@ -1,6 +1,6 @@
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
 use faraday_port::Text;
 use faraday_present::{
@@ -486,20 +486,19 @@ impl CheckFlow {
     /// lists), why the last file pressed was not checked, and Scan.
     fn pick_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, CheckOf>> {
         let s = show.strings();
+        let scan = check_button(self, view, s.message_scan, Style::Tonal, CheckPress::Scan);
         let mut blocks = Vec::new();
-        if !crate::check::holds_message(view) {
-            blocks.push(Block::Heading(Shown::plain(s.check_no_signed_message)));
+        if crate::check::holds_message(view) {
+            blocks.push(Block::Buttons(vec![scan]));
+        } else {
+            blocks.push(Block::Empty(EmptyModel {
+                line: Shown::plain(s.check_no_signed_message),
+                ways: vec![scan],
+            }));
         }
         if let Some(why) = self.problem() {
             blocks.push(Block::Lost(caution::<CheckOf>(said(why.words(show)))));
         }
-        blocks.push(Block::Buttons(vec![check_button(
-            self,
-            view,
-            s.message_scan,
-            Style::Tonal,
-            CheckPress::Scan,
-        )]));
         blocks
     }
 
@@ -508,7 +507,10 @@ impl CheckFlow {
         let s = show.strings();
         let mut blocks = Vec::new();
         match self.shown() {
-            None => blocks.push(Block::Heading(Shown::plain(s.check_no_signed_message))),
+            None => blocks.push(Block::Empty(EmptyModel {
+                line: Shown::plain(s.check_no_signed_message),
+                ways: Vec::new(),
+            })),
             Some((_, Outcome::NotSigned)) => {
                 blocks.push(Block::Lost(caution::<CheckOf>(Shown::made(Text::fill(
                     s.check_not_a_signed,
