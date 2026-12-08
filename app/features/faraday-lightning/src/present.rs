@@ -1,11 +1,10 @@
 use faraday_codec::bolt11::{self, Fallback};
 use faraday_codec::bolt12;
-use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Offered, RevealForm, RowModel,
-    Shown, Style,
+    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Offered, RevealForm, Shown,
+    Style,
 };
 use faraday_present::{ChoiceLine, FlowPress, Present, ShowFlow, pass_model_keyed};
 use faraday_strings::Strings;
@@ -461,25 +460,6 @@ impl InvoiceFlow {
             ways.push(button(s.scan_paste, Style::Tonal, InvoicePress::Paste));
         }
         blocks.push(Block::Buttons(ways));
-        let files: Vec<RowModel<'s, InvoiceOf>> = view
-            .session
-            .inbox()
-            .iter()
-            .filter(|f| f.kind == FileKind::Text && !f.secret)
-            .map(|f| RowModel {
-                headline: Shown::made(f.name.duplicate()),
-                supporting: Shown::plain(""),
-                trailing: None,
-                offered: Offered::Yes(FlowPress::Own(InvoicePress::File(f.id))),
-                chosen: false,
-                whole: false,
-                chevron: true,
-            })
-            .collect();
-        if !files.is_empty() {
-            blocks.push(Block::Heading(Shown::plain(s.invoice_in_files)));
-            blocks.push(Block::Rows(files));
-        }
         if !self.field().is_empty() {
             blocks.push(Block::Buttons(vec![button(
                 s.invoice_clear,
@@ -648,56 +628,9 @@ impl LightningFlow {
         blocks
     }
 
-    /// Core Lightning's `hsm_secret` files in Files, a row each to read it, or the line saying
-    /// there are none (`main`'s `hsm_files`): a file of no other kind, of a secret's or a word
-    /// file's length.
-    fn hsm_files<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Block<'s, LightningOf> {
-        let lengths =
-            faraday_keys::hsm_secret::PLAIN_LEN..=faraday_keys::hsm_secret::MNEMONIC_MAX_LEN;
-        let rows: Vec<RowModel<'s, LightningOf>> = view
-            .session
-            .inbox()
-            .iter()
-            .filter(|f| {
-                matches!(f.kind, FileKind::Other | FileKind::Text)
-                    && view
-                        .session
-                        .file_len(f.id)
-                        .is_some_and(|n| lengths.contains(&n))
-            })
-            .map(|f| {
-                let press = LightningPress::File(f.id);
-                let own = crate::LightningOwn::from(press.clone());
-                let offered = match <LightningFlow as StepFlow>::refuses(self, &own, view) {
-                    None => Offered::Yes(FlowPress::Own(press)),
-                    Some(why) => {
-                        Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why))
-                    }
-                };
-                RowModel {
-                    headline: Shown::made(Text::fill(s.lightning_use_file, &[f.name.as_str()])),
-                    supporting: Shown::plain(""),
-                    trailing: None,
-                    offered,
-                    chosen: self.file().is_some_and(|(id, _)| id == f.id),
-                    whole: false,
-                    chevron: false,
-                }
-            })
-            .collect();
-        if rows.is_empty() {
-            Block::Heading(Shown::plain(s.lightning_no_hsm_file))
-        } else {
-            Block::Rows(rows)
-        }
-    }
-
     fn words_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, LightningOf>> {
         let aezeed = self.source() == Some(NodeSource::Aezeed);
         let mut blocks = Vec::new();
-        if !aezeed {
-            blocks.push(self.hsm_files(view, s));
-        }
         match self.file() {
             // A file that asks for nothing is read when it is chosen; one that asks, its
             // passphrase alone.
