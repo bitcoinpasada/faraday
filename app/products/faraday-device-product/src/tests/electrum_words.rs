@@ -30,8 +30,9 @@ fn other_forms() -> impl Fn(&Press) -> bool {
     keys_press(|k| {
         matches!(
             k,
-            KeysPress::AddKey(faraday_add_key::Press::Ways(w))
-                if !matches!(w, faraday_ways_in::Press::Form(_))
+            KeysPress::AddKey(faraday_add_key::Press::Ways(
+                faraday_ways_in::Press::OtherForms
+            ))
         )
     })
 }

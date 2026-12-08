@@ -117,7 +117,7 @@ pub fn electrum_copy_matches(
     extension: Option<&WordCheck>,
 ) -> Option<bool> {
     let Some(grid) = words.grid_mut() else {
-        return Some(false);
+        return keys.electrum_copy_matches(i, "", "").map(|_| false);
     };
     let Ok(idx) = grid.take_indices() else {
         return keys.electrum_copy_matches(i, "", "").map(|_| false);

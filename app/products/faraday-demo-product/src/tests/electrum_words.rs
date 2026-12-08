@@ -64,11 +64,11 @@ fn on_the_electrum_form(run: &mut Run) {
             faraday_tools_area::Press::Catalog(faraday_kernel::Tool::AddKey),
         )))
     });
-    // Other forms is the one way drawn that is no form of its own.
+    // Other forms.
     run.touch_where(&add_key(|a| {
         matches!(
             a,
-            faraday_add_key::Press::Ways(w) if !matches!(w, faraday_ways_in::Press::Form(_))
+            faraday_add_key::Press::Ways(faraday_ways_in::Press::OtherForms)
         )
     }));
     run.touch_where(&add_key(|a| {
@@ -114,6 +114,10 @@ fn said(run: &Run, line: &str) -> bool {
 }
 
 /// A Demo with Add a key on its Electrum seed words form, at a wide window.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the product test reads the text the page drew"
+)]
 fn demo_on_the_electrum_form() -> Run {
     let mut run = Run::start_at(1280, 800, 96);
     run.runtime.record_ink(true);
@@ -129,10 +133,6 @@ fn demo_on_the_electrum_form() -> Run {
 /// Regression: The Demo's Add a key lacks the Electrum row or reads the words as BIP-39's, or loads a key that is no sample, so the Demo holds a seed typed in it.
 /// Owner: app
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the product test reads the text the page drew"
-)]
 fn electrum_words_typed_in_the_demo_are_read_as_electrums_and_load_no_key() {
     let mut run = demo_on_the_electrum_form();
     let thirteen = faraday_strings::fill(faraday_strings::EN.entry_words_n, &["13"]);
@@ -159,6 +159,10 @@ fn electrum_words_typed_in_the_demo_are_read_as_electrums_and_load_no_key() {
             "Electrum's own words are an Electrum seed"
         );
     }
+    assert!(
+        said(&run, faraday_strings::EN.wallet_not_a_valid),
+        "the Demo answers Add with its own refusal"
+    );
     assert!(
         !faraday_app_test::ink_texts(run.runtime.seen().ink)
             .iter()

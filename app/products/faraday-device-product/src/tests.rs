@@ -31,9 +31,9 @@ mod decode_ways;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod device_own;
+mod electrum_offer;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
-mod electrum_offer;
 mod electrum_words;
 mod explore_wheel;
 mod files_stick;

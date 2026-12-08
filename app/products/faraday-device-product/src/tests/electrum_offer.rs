@@ -23,10 +23,6 @@ fn offer(s: &SessionPress) -> bool {
 /// Regression: The offer is drawn for every key or for none, or its press is dropped on the way to Wallets, so a person who typed Electrum's words cannot reach the wallet Electrum makes for them.
 /// Owner: app
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the product test reads the text the page drew"
-)]
 fn an_electrum_keys_details_offer_its_wallet_and_a_bip39_keys_do_not() {
     let mut run = on_the_electrum_form(Run::start_at(1280, 800, 96));
     add(&mut run, SEGWIT, "");
