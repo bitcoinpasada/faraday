@@ -22,6 +22,22 @@ macro_rules! words_krux {
     krux_too_big: "Too large for one code.",
     /// The session would not open or make a code now (moving, self-test not passed).
     krux_held: "Not now: Faraday is not ready for codes.",
+    /// The toast when the code's picture, or its file, is put in the Outbox. `{}`: the name it has.
+    krux_saved: "{} is in the Outbox.",
+    /// The toast when the Outbox would not take the code's files.
+    krux_not_saved: "The code is not in the Outbox.",
+    /// A line of the Code card: a name and its value. `{}`: the name; the value.
+    krux_pair: "{}: {}",
+    /// The line for contents no sheet takes. `{}`: the largest sheet's side, as "37 × 37".
+    krux_no_sheet: "By hand: No · Largest: {}",
+    /// Continue on the Code card while Check my code asks the passphrase.
+    krux_check: "Check",
+    /// Skip, on Check my code.
+    krux_check_skip: "Skip",
+    /// Check my code: the code did not open under that passphrase.
+    krux_check_failed: "The code did not open with that passphrase.",
+    /// Check my code: the code opened and is not what it was made from.
+    krux_check_other: "The code opened and holds something else.",
         }
     };
 }

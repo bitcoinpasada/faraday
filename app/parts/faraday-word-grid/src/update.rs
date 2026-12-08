@@ -4,9 +4,9 @@ use faraday_kernel::{Ctx, Effects, Message, Never, Public};
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
+use crate::LANGUAGES;
 use crate::state::State;
 use crate::words::{self, WordKey};
-use crate::{COUNTS, LANGUAGES};
 
 /// What a press on this part sends; its owner's `Press` holds it.
 #[derive(Public, PartialEq)]
@@ -93,13 +93,19 @@ pub fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Never>
         Msg::Key(key, numbers) => state.last = Some(key_in(state, key, numbers)),
         Msg::Fill(text) => state.fill(text.as_str()),
         Msg::Put(at, idx) => {
-            if usize::from(at) < LANGUAGES.len() {
+            if usize::from(at) < LANGUAGES.len() && (at == 0 || state.other_lists) {
                 state.put_words(at, &idx);
             }
         }
         Msg::Place(to) => state.place(to),
         Msg::Clear => state.clear_words(),
-        Msg::Reset(on_keys) => *state = State::new(on_keys),
+        // The counts and lists offered are the owner's, kept over a start again.
+        Msg::Reset(on_keys) => {
+            let (counts, other_lists) = (state.counts, state.other_lists);
+            *state = State::new(on_keys);
+            state.counts = counts;
+            state.other_lists = other_lists;
+        }
     }
     Effects::none()
 }
@@ -108,16 +114,18 @@ fn press_in(state: &mut State, press: Press) {
     state.last = None;
     match press {
         Press::Count(n) => {
-            if COUNTS.contains(&n) {
+            if state.counts.contains(&n) {
                 state.count = n;
             }
         }
         Press::Language(i) => {
-            if let Some(&lang) = LANGUAGES.get(usize::from(i)) {
+            if let Some(&lang) = LANGUAGES.get(usize::from(i))
+                && (i == 0 || state.other_lists)
+            {
                 state.choose_language(i, lang);
             }
         }
-        Press::Languages => state.languages = !state.languages,
+        Press::Languages => state.languages = state.other_lists && !state.languages,
         Press::Back => {
             if let Some(w) = state.keys.as_mut() {
                 match w.caret_key(Key::Backspace, state.keyed_at, false) {

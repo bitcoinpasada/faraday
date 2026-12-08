@@ -66,6 +66,18 @@ impl State {
         }
     }
 
+    /// A field of `rules` starting with `text` in it, the caret at its end, for an owner that
+    /// starts it filled and has no context to send a fill with. Its text counts as typed and a
+    /// lock wipes it, as any field's. A text longer than the rules take gives an empty field.
+    pub fn filled(rules: Rules, text: &str) -> State {
+        let mut state = State::new(rules);
+        if rules.most.is_none_or(|m| text.len() <= m) {
+            state.text.set(text);
+            state.relayout();
+        }
+        state
+    }
+
     /// What the last key or press did.
     pub fn last(&self) -> Last {
         self.last

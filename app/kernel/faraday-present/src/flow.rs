@@ -124,6 +124,29 @@ where
     ) -> Option<Content<'s, FlowPress<Self::Step, <Self as ShowFlow>::Press>>> {
         None
     }
+
+    /// A question the flow waits on, drawn over its card as a basic dialog where the Cancel
+    /// sheet stands (BIP-85's "Record it as a child seed?").
+    fn question(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<Question<<Self as ShowFlow>::Press>> {
+        None
+    }
+}
+
+/// A question a flow asks over its card: what the fill places as a basic dialog. Its answers
+/// stand alike, so none is the default; a press beside it sends `close`.
+pub struct Question<P> {
+    /// The question.
+    pub head: &'static str,
+    /// What each answer does.
+    pub line: Text,
+    /// Each answer's label and press, in order.
+    pub answers: Vec<(&'static str, P)>,
+    /// What a press beside the dialog sends: the question put away unanswered.
+    pub close: P,
 }
 
 /// One line of Your choices, worded: the answer, and the face it is set in.
@@ -534,6 +557,39 @@ where
                 close: faraday_organisms::Close::Press(FlowPress::CancelNot),
                 scroll: Anchor {
                     scope: "flow asking",
+                    n: 0,
+                },
+            },
+            want: 0.0,
+        }));
+    } else if let Some(q) = inner.question(view, show) {
+        let own = |p: <F as ShowFlow>::Press| FlowPress::Own(p);
+        model = model.with_asking(Box::new(DialogModel {
+            sheet: SheetModel {
+                head: None,
+                body: Content(vec![
+                    Block::Headline(Shown::plain(q.head)),
+                    Block::Para(FlowText {
+                        runs: vec![(Shown::made(q.line), false)],
+                        role: BODY_M,
+                    }),
+                ]),
+                foot: ButtonsModel::row(
+                    q.answers
+                        .into_iter()
+                        .map(|(label, press)| ButtonModel {
+                            label: Shown::plain(label),
+                            style: Style::Text,
+                            offered: Offered::Yes(own(press)),
+                            chosen: false,
+                            icon: None,
+                        })
+                        .collect(),
+                ),
+                beside: Some(own(q.close.clone())),
+                close: faraday_organisms::Close::Press(own(q.close)),
+                scroll: Anchor {
+                    scope: "flow question",
                     n: 0,
                 },
             },

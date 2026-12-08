@@ -1,7 +1,7 @@
 //! What a tile needs first, as `main`'s `tile_need` reads it (`catalog.rs`): the line the tile
 //! shows in its place, and for four tiles a refusal of the press.
 
-use faraday_kernel::session::{FileKind, WaitingItem, WalletView};
+use faraday_kernel::session::{FileKind, VaultFiles, WaitingItem, WalletView};
 use faraday_kernel::{Tool, View};
 
 /// What a tile needs before it opens.
@@ -48,12 +48,7 @@ pub(crate) fn need(tool: Tool, view: &View<'_>) -> Option<Need> {
     if (tool == Tool::KeepassExport || tool == Tool::Codes)
         && view.vaults.open().ids().next().is_none()
     {
-        let files = view
-            .session
-            .inbox()
-            .iter()
-            .chain(view.session.outbox())
-            .any(|f| f.kind == FileKind::Vault);
+        let files = *view.session.vault_files() != VaultFiles::None;
         return Some(if files {
             Need::UnlockVault
         } else {

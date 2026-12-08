@@ -82,7 +82,7 @@ impl Parts {
             Form::Slip39 => self.slip39.len(),
             Form::Codex32 => self.codex32.len(),
             Form::Xor => self.xor.parts(),
-            Form::Words | Form::Krux | Form::Xprv | Form::HexSeed => 0,
+            Form::Words | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => 0,
         }
     }
 
@@ -101,7 +101,7 @@ impl Parts {
                     || self.codex32.len() + self.codex32_vaults >= usize::from(c.threshold())
             }),
             Form::Xor => self.xor.parts() >= faraday_entropy::MIN_XOR_PARTS,
-            Form::Words | Form::Krux | Form::Xprv | Form::HexSeed => false,
+            Form::Words | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => false,
         }
     }
 
@@ -112,7 +112,7 @@ impl Parts {
             Form::Slip39 => self.slip39.first().map(slip39::Share::member_threshold),
             Form::Codex32 => self.codex32.first().map(Codex32::threshold),
             Form::Xor => Some(faraday_entropy::MIN_XOR_PARTS as u8),
-            Form::Words | Form::Krux | Form::Xprv | Form::HexSeed => None,
+            Form::Words | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => None,
         }
     }
 

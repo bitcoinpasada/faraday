@@ -26,6 +26,7 @@ mod core_miniscript;
 mod crosscheck;
 mod descriptor;
 mod diceware;
+mod electrum;
 mod json;
 mod key_reads;
 mod liana_shapes;

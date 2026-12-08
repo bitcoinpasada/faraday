@@ -1,0 +1,225 @@
+{
+ "source": "https://github.com/spesmilo/electrum/tree/1a29ea4a9c68d63ebe62b7446f2a1a37d089f325/tests",
+ "seeds": [
+  {
+   "name": "english",
+   "passphrase": "",
+   "seed_version": "100",
+   "lang": "en",
+   "words": "wild father tree among universe such mobile favorite target dynamic credit identify",
+   "bip32_seed": "aac2a6302e48577ab4b46f23dbae0774e2e62c796f797d0a1b5faeb528301e3064342dafb79069e7c4c6b8c38ae11d7a973bec0d4f70626f8cc5184a8d0b0756"
+  },
+  {
+   "name": "english_with_passphrase",
+   "passphrase": "Did you ever hear the tragedy of Darth Plagueis the Wise?",
+   "seed_version": "100",
+   "lang": "en",
+   "words": "wild father tree among universe such mobile favorite target dynamic credit identify",
+   "bip32_seed": "4aa29f2aeb0127efb55138ab9e7be83b36750358751906f86c662b21a1ea1370f949e6d1a12fa56d3d93cadda93038c76ac8118597364e46f5156fde6183c82f"
+  },
+  {
+   "name": "japanese",
+   "passphrase": "",
+   "seed_version": "01",
+   "lang": "ja",
+   "words": "なのか ひろい しなん まなぶ つぶす さがす おしゃれ かわく おいかける けさき かいとう さたん",
+   "bip32_seed": "d3eaf0e44ddae3a5769cb08a26918e8b308258bcb057bb704c6f69713245c0b35cb92c03df9c9ece5eff826091b4e74041e010b701d44d610976ce8bfb66a8ad"
+  },
+  {
+   "name": "japanese_with_passphrase",
+   "passphrase": "₿ 😀 😈     う けたま わる w͢͢͝h͡o͢͡ ̸͢k̵͟n̴͘ǫw̸̛s͘ ̀́w͘͢ḩ̵a҉̡͢t ̧̕h́o̵r͏̵rors̡ ̶͡͠lį̶e͟͟ ̶͝in͢ ͏t̕h̷̡͟e ͟͟d̛a͜r̕͡k̢̨ ͡h̴e͏a̷̢̡rt́͏ ̴̷͠ò̵̶f̸ u̧͘ní̛͜c͢͏o̷͏d̸͢e̡͝?͞",
+   "seed_version": "01",
+   "lang": "ja",
+   "words": "なのか ひろい しなん まなぶ つぶす さがす おしゃれ かわく おいかける けさき かいとう さたん",
+   "bip32_seed": "251ee6b45b38ba0849e8f40794540f7e2c6d9d604c31d68d3ac50c034f8b64e4bc037c5e1e985a2fed8aad23560e690b03b120daf2e84dceb1d7857dda042457"
+  },
+  {
+   "name": "chinese",
+   "passphrase": "",
+   "seed_version": "100",
+   "lang": "zh",
+   "words": "眼 悲 叛 改 节 跃 衡 响 疆 股 遂 冬",
+   "bip32_seed": "0b9077db7b5a50dbb6f61821e2d35e255068a5847e221138048a20e12d80b673ce306b6fe7ac174ebc6751e11b7037be6ee9f17db8040bb44f8466d519ce2abf"
+  },
+  {
+   "name": "chinese_with_passphrase",
+   "passphrase": "给我一些测试向量谷歌",
+   "seed_version": "100",
+   "lang": "zh",
+   "words": "眼 悲 叛 改 节 跃 衡 响 疆 股 遂 冬",
+   "bip32_seed": "6c03dd0615cf59963620c0af6840b52e867468cc64f20a1f4c8155705738e87b8edb0fc8a6cee4085776cb3a629ff88bb1a38f37085efdbf11ce9ec5a7fa5f71"
+  },
+  {
+   "name": "spanish",
+   "passphrase": "",
+   "seed_version": "01",
+   "lang": "es",
+   "words": "almíbar tibio superar vencer hacha peatón príncipe matar consejo polen vehículo odisea",
+   "bip32_seed": "18bffd573a960cc775bbd80ed60b7dc00bc8796a186edebe7fc7cf1f316da0fe937852a969c5c79ded8255cdf54409537a16339fbe33fb9161af793ea47faa7a"
+  },
+  {
+   "name": "spanish_with_passphrase",
+   "passphrase": "araña difícil solución término cárcel",
+   "seed_version": "01",
+   "lang": "es",
+   "words": "almíbar tibio superar vencer hacha peatón príncipe matar consejo polen vehículo odisea",
+   "bip32_seed": "363dec0e575b887cfccebee4c84fca5a3a6bed9d0e099c061fa6b85020b031f8fe3636d9af187bf432d451273c625e20f24f651ada41aae2c4ea62d87e9fa44c"
+  },
+  {
+   "name": "spanish2",
+   "passphrase": "",
+   "seed_version": "100",
+   "lang": "es",
+   "words": "equipo fiar auge langosta hacha calor trance cubrir carro pulmón oro áspero",
+   "bip32_seed": "001ebce6bfde5851f28a0d44aae5ae0c762b600daf3b33fc8fc630aee0d207646b6f98b18e17dfe3be0a5efe2753c7cdad95860adbbb62cecad4dedb88e02a64"
+  },
+  {
+   "name": "spanish3",
+   "passphrase": "¡Viva España! repiten veinte pueblos y al hablar dan fe del ánimo español... ¡Marquen arado martillo y clarín",
+   "seed_version": "100",
+   "lang": "es",
+   "words": "vidrio jabón muestra pájaro capucha eludir feliz rotar fogata pez rezar oír",
+   "bip32_seed": "c274665e5453c72f82b8444e293e048d700c59bf000cacfba597629d202dcf3aab1cf9c00ba8d3456b7943428541fed714d01d8a0a4028fc3a9bb33d981cb49f"
+  }
+ ],
+ "basic": {
+  "words": "foobar",
+  "passphrase": "none",
+  "bip32_seed": "741b72fd15effece6bfe5a26a52184f66811bd2be363190e07a42cca442b1a5bb22b3ad0eb338197287e6d314866c7fba863ac65d3f156087a5052ebc7157fce"
+ },
+ "types": [
+  {
+   "words": "cell dumb heartbeat north boom tease ship baby bright kingdom rare squeeze",
+   "type": "old"
+  },
+  {
+   "words": "cell dumb heartbeat north boom tease cell dumb heartbeat north boom tease cell dumb heartbeat north boom tease cell dumb heartbeat north boom tease ",
+   "type": "old"
+  },
+  {
+   "words": "cell dumb heartbeat north boom tease ship baby bright kingdom rare badword",
+   "type": ""
+  },
+  {
+   "words": "cElL DuMb hEaRtBeAt nOrTh bOoM TeAsE ShIp bAbY BrIgHt kInGdOm rArE SqUeEzE",
+   "type": "old"
+  },
+  {
+   "words": "   cElL  DuMb hEaRtBeAt nOrTh bOoM  TeAsE ShIp    bAbY BrIgHt kInGdOm rArE SqUeEzE   ",
+   "type": "old"
+  },
+  {
+   "words": "hurry idiot prefer sunset mention mist jaw inhale impossible kingdom rare squeeze",
+   "type": "old"
+  },
+  {
+   "words": "early given garden bond decay curtain companion random storm chair learn lust",
+   "type": "old"
+  },
+  {
+   "words": "bond decay curtain bond decay curtain bond decay curtain bond decay curtain",
+   "type": "old"
+  },
+  {
+   "words": "cram swing cover prefer miss modify ritual silly deliver chunk behind inform able",
+   "type": "standard"
+  },
+  {
+   "words": "cram swing cover prefer miss modify ritual silly deliver chunk behind inform",
+   "type": ""
+  },
+  {
+   "words": "ostrich security deer aunt climb inner alpha arm mutual marble solid task",
+   "type": "standard"
+  },
+  {
+   "words": "OSTRICH SECURITY DEER AUNT CLIMB INNER ALPHA ARM MUTUAL MARBLE SOLID TASK",
+   "type": "standard"
+  },
+  {
+   "words": "   oStRiCh sEcUrItY DeEr aUnT ClImB       InNeR AlPhA ArM MuTuAl mArBlE   SoLiD TaSk  ",
+   "type": "standard"
+  },
+  {
+   "words": "science dawn member doll dutch real can brick knife deny drive list",
+   "type": "2fa"
+  },
+  {
+   "words": "science dawn member doll dutch real ca brick knife deny drive list",
+   "type": ""
+  },
+  {
+   "words": " sCience dawn   member doll Dutch rEAl can brick knife deny drive  lisT",
+   "type": "2fa"
+  },
+  {
+   "words": "bind clever room kidney crucial sausage spy edit canvas soul liquid ribbon slam open alpha suffer gate relax voice carpet law hill woman tonight abstract",
+   "type": "2fa"
+  },
+  {
+   "words": "  bInd cLEveR    room kidney crucial sausage spy edit canvas soul liquid ribbon SLAM open alpha suffer gate relax voice carpet law hill woman tonight abstract ",
+   "type": "2fa"
+  },
+  {
+   "words": "sibling leg cable timber patient foot occur plate travel finger chef scale radio citizen promote immune must chef fluid sea sphere common acid lab",
+   "type": "2fa"
+  },
+  {
+   "words": "frost pig brisk excite novel report camera enlist axis nation novel desert",
+   "type": "segwit"
+  },
+  {
+   "words": "  fRoSt pig brisk excIte novel rePort CamEra enlist axis nation nOVeL dEsert ",
+   "type": "segwit"
+  },
+  {
+   "words": "x8",
+   "type": "standard"
+  },
+  {
+   "words": "9dk",
+   "type": "segwit"
+  },
+  {
+   "words": "abandon bike",
+   "type": "segwit"
+  },
+  {
+   "words": "6vs",
+   "type": "2fa_segwit"
+  },
+  {
+   "words": "agree install",
+   "type": "2fa_segwit"
+  }
+ ],
+ "wallets": [
+  {
+   "name": "test_electrum_seed_standard",
+   "words": "cycle rocket west magnet parrot shuffle foot correct salt library feed song",
+   "passphrase": "",
+   "type": "standard",
+   "xpub": "xpub661MyMwAqRbcFWohJWt7PHsFEJfZAvw9ZxwQoDa4SoMgsDDM1T7WK3u9E4edkC4ugRnZ8E4xDZRpk8Rnts3Nbt97dPwT52CwBdDWroaZf8U",
+   "receive": "1NNkttn1YvVGdqBW4PR6zvc3Zx3H5owKRf",
+   "change": "1KSezYMhAJMWqFbVFB2JshYg69UpmEXR4D"
+  },
+  {
+   "name": "test_electrum_seed_segwit",
+   "words": "bitter grass shiver impose acquire brush forget axis eager alone wine silver",
+   "passphrase": "",
+   "type": "segwit",
+   "xpub": "zpub6nsHdRuY92FsMKdbn9BfjBCG6X8pyhCibNP6uDvpnw2cyrVhecvHRMa3Ne8kdJZxjxgwnpbHLkcR4bfnhHy6auHPJyDTQ3kianeuVLdkCYQ",
+   "receive": "bc1q3g5tmkmlvxryhh843v4dz026avatc0zzr6h3af",
+   "change": "bc1qdy94n2q5qcp0kg7v9yzwe6wvfkhnvyzje7nx2p"
+  },
+  {
+   "name": "test_electrum_seed_segwit_passphrase",
+   "words": "bitter grass shiver impose acquire brush forget axis eager alone wine silver",
+   "passphrase": "₿ 😀 😈     う けたま わる w͢͢͝h͡o͢͡ ̸͢k̵͟n̴͘ǫw̸̛s͘ ̀́w͘͢ḩ̵a҉̡͢t ̧̕h́o̵r͏̵rors̡ ̶͡͠lį̶e͟͟ ̶͝in͢ ͏t̕h̷̡͟e ͟͟d̛a͜r̕͡k̢̨ ͡h̴e͏a̷̢̡rt́͏ ̴̷͠ò̵̶f̸ u̧͘ní̛͜c͢͏o̷͏d̸͢e̡͝?͞",
+   "type": "segwit",
+   "xpub": "zpub6nD7dvF6ArArjskKHZLmEL9ky8FqaSti1LN5maDWGwFrqwwGTp1b6ic4EHwciFNaYDmCXcQYxXSiF9BjcLCMPcaYkVN2nQD6QjYQ8vpSR3Z",
+   "receive": "bc1qx94dutas7ysn2my645cyttujrms5d9p57f6aam",
+   "change": "bc1qcywwsy87sdp8vz5rfjh3sxdv6rt95kujdqq38g"
+  }
+ ]
+}

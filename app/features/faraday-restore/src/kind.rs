@@ -2,6 +2,7 @@
 //! `create::NewKind`, the rows Restore's Kind card shares with Make a new wallet).
 
 use faraday_bip::keys::{MultisigScriptType, Network, ScriptType};
+use faraday_bip::policy::{PolicyKey, Template, WalletPolicy, Wrapper};
 use faraday_kernel::Public;
 use faraday_keys::Spec;
 use faraday_strings::Strings;
@@ -70,6 +71,73 @@ impl Kind {
                     .map(|k| (u8::try_from(i).unwrap_or(u8::MAX), *k))
             })
             .collect()
+    }
+
+    /// The kind a wallet's description is, where it is one Restore makes (`faraday-create`'s
+    /// `NewKind::of`, on Restore's own kinds). A lookup.
+    #[must_use]
+    pub fn of(policy: &WalletPolicy) -> Option<Kind> {
+        Some(match policy.template() {
+            Template::Single { script } => match script {
+                ScriptType::NativeSegwit => Kind::NativeSegwit,
+                ScriptType::Taproot => Kind::Taproot,
+                ScriptType::NestedSegwit => Kind::NestedSegwit,
+                ScriptType::Legacy => Kind::Legacy,
+            },
+            Template::Multi { wrapper, .. } => match wrapper {
+                Wrapper::Wsh => Kind::Multi,
+                Wrapper::ShWsh => Kind::MultiNested,
+                Wrapper::Sh => Kind::MultiLegacy,
+            },
+            Template::Tree if policy.tapscript_quorum().is_some() => Kind::TapMulti,
+            Template::MuSig => Kind::MuSig,
+            _ => return None,
+        })
+    }
+
+    /// The script type a key of this kind's wallet stands in, as SLIP-132 names it: a `Zpub`
+    /// fills a P2WSH multisig's slot and no other (`faraday-create`'s `named_agrees`, on
+    /// Restore's own kinds). A lookup.
+    #[must_use]
+    pub fn script(self) -> faraday_bip::slip132::Script {
+        use faraday_bip::slip132::Script;
+        match self {
+            Kind::NativeSegwit => Script::NativeSegwit,
+            Kind::NestedSegwit => Script::NestedSegwit,
+            Kind::Legacy => Script::Legacy,
+            Kind::Multi => Script::NativeMultisig,
+            Kind::MultiNested => Script::NestedMultisig,
+            Kind::MultiLegacy => Script::LegacyMultisig,
+            Kind::Taproot | Kind::TapMulti | Kind::MuSig => Script::Taproot,
+        }
+    }
+
+    /// A described wallet's quorum, `m` of `n` (`faraday-create`'s `quorum_of`). A lookup.
+    #[must_use]
+    pub fn quorum_of(policy: &WalletPolicy) -> (usize, usize) {
+        let n = policy.keys().len();
+        match policy.template() {
+            Template::Multi { threshold, .. } => (threshold, n),
+            Template::Single { .. } => (1, 1),
+            Template::MuSig => (n, n),
+            _ => policy.tapscript_quorum().unwrap_or((1, n)),
+        }
+    }
+
+    /// The account a described wallet's keys are at: the third step of its first key's path,
+    /// BIP-44's and BIP-48's account; 0 for a key with no such step (`faraday-create`'s
+    /// `account_of`). A lookup.
+    #[must_use]
+    pub fn account_of(policy: &WalletPolicy) -> u32 {
+        use faraday_bip::bitcoin::bip32::ChildNumber;
+        policy
+            .keys()
+            .first()
+            .and_then(PolicyKey::path)
+            .and_then(|p| p.into_iter().nth(2).copied())
+            .map_or(0, |c| match c {
+                ChildNumber::Hardened { index } | ChildNumber::Normal { index } => index,
+            })
     }
 
     /// Whether it has more than one key.

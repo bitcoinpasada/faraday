@@ -1746,6 +1746,7 @@ dependencies = [
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
+ "faraday-paper",
  "faraday-pass-field",
  "faraday-port",
  "faraday-present",
@@ -1753,6 +1754,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-text-field",
 ]
 
 [[package]]
@@ -2774,6 +2776,7 @@ dependencies = [
  "faraday-files",
  "faraday-kef",
  "faraday-keys",
+ "faraday-pgp",
  "faraday-psbt",
  "faraday-qr",
  "faraday-strings",

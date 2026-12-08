@@ -1,11 +1,13 @@
-use faraday_kernel::session::{KefOpened, NoRandomness, OpenFailure as OpenFailed, SealFailure};
+use faraday_kernel::session::{
+    KefOpened, NoRandomness, OpenFailure as OpenFailed, PlacedPair, SealFailure,
+};
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, Public, ScanFor, Ticket};
 use faraday_pass_field::{Msg as PassMsg, Press as PassPress};
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
-use crate::{Slot, Source, Step};
+use crate::{Field, Slot, Source, Step};
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
@@ -62,6 +64,27 @@ pub enum Own {
     Scanned(SecretText),
     /// The device check's answer to a reveal ask.
     Reveal(faraday_kernel::reveal::Answer),
+    /// A key, a pointer press, Shift or what the last frame drew, for the Rounds or Label field: the
+    /// text-field part's own message. Withheld: it carries typed characters.
+    #[withheld]
+    Field(Field, faraday_text_field::Msg),
+    /// The session's answer to the open of Check my code, with the ticket of the ask that made
+    /// it. Withheld: a typed text's contents are a secret.
+    #[withheld]
+    Compared {
+        /// The ticket of the ask that this answers.
+        ticket: Ticket,
+        /// What came of it.
+        got: Compared,
+    },
+    /// The Outbox's answer to the code's picture and file put beside any other, with the ticket of
+    /// the put that this answers.
+    Saved {
+        /// The ticket of the put.
+        ticket: Ticket,
+        /// Where the files were placed, or why not.
+        got: Result<PlacedPair, faraday_keys::Refusal>,
+    },
     /// The session's answer to the short timed run, with the ticket of the ask that made it: the
     /// milliseconds it took, none for a run that was stopped or not started.
     Timed {
@@ -88,6 +111,15 @@ pub enum Out {
     /// may be a passphrase.
     #[withheld]
     Carry(SecretText),
+}
+
+/// What Check my code's open answered.
+pub enum Compared {
+    /// A code of typed text: what it opened as, compared here with the text, or why not.
+    Text(Result<KefOpened, OpenFailed>),
+    /// A code made from a key: whether it holds that key's seed, compared inside the key store
+    /// (`CheckKef`), or why it did not open. Nothing of the seed is here.
+    Key(Result<bool, OpenFailed>),
 }
 
 /// How the seed an open gave was sealed: the seed sheet's title names the form.
@@ -158,6 +190,23 @@ pub enum Press {
     IdKey,
     /// What the code is made of: the typed text, or a loaded key's words.
     Source(Source),
+    /// The id: a label the person types.
+    IdLabel,
+    /// Check my code, on the Code card: the passphrase is asked once more.
+    Check,
+    /// Skip, on Check my code: it closes, or stops the open it began.
+    CheckSkip,
+    /// Copy by hand, or Show the code once pressed, on the Code card.
+    CopyByHand,
+    /// The copy grid's block, or row, marked.
+    Mark(usize),
+    /// The copy grid's way of marking: rows (`true`) or blocks.
+    ByRows(bool),
+    /// A press of the Rounds or Label field's box or caret.
+    Field(Field, faraday_text_field::Press),
+    /// A key typed in the Rounds or Label field, from the route the runtime sends keys through
+    /// (04 §12.6.7).
+    Typed(Field, faraday_port::event::Typed),
 }
 
 impl core::convert::From<Press> for Own {
@@ -166,6 +215,8 @@ impl core::convert::From<Press> for Own {
             Press::Pass(slot, p) => Own::Pass(slot, PassMsg::Press(p)),
             // A typed key can be a secret: it becomes the part's withheld message.
             Press::Key(slot, t) => Own::Pass(slot, PassMsg::Key(t.key, t.by.into())),
+            Press::Field(f, p) => Own::Field(f, faraday_text_field::Msg::Press(p)),
+            Press::Typed(f, t) => Own::Field(f, faraday_text_field::Msg::Key(t.key)),
             other => Own::Press(other),
         }
     }
