@@ -136,24 +136,30 @@ impl Geometry {
         let name = dir
             .file_name()
             .and_then(|n| n.to_str())
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             .unwrap_or("the framebuffer")
             .to_string();
         // `virtual_size` is the memory's size, not the screen's: efifb sets
         // its height to the memory length over the line length, often twice
         // the visible height. The visible size is a mode of `modes`.
         let size = read_numbers(&dir.join("virtual_size"))
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             .ok_or_else(|| format!("{name} does not say how many pixels it has"))?;
         let (vw, vh) = match (size.first(), size.get(1)) {
             (Some(&w), Some(&h)) => (w, h),
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             _ => return Err(format!("{name} does not say how many pixels it has")),
         };
         let (w, h) = visible_mode(dir, vw, vh)
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             .ok_or_else(|| format!("{name} does not say how many pixels it shows"))?;
         let bits = read_numbers(&dir.join("bits_per_pixel"))
             .and_then(|v| v.first().copied())
             .and_then(|b| u32::try_from(b).ok())
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             .ok_or_else(|| format!("{name} does not say how deep its pixels are"))?;
         let depth = Depth::from_bits(bits).ok_or_else(|| {
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             format!("{name} is {bits} bits per pixel, which this shell cannot write")
         })?;
         let depth = match depth {
@@ -165,6 +171,7 @@ impl Geometry {
             (Ok(width), Ok(height)) if width != 0 && height != 0 => (width, height),
             _ => {
                 return Err(format!(
+                    // not shown: the stick shell's console, log and timing report; no screen shows it
                     "{name} is {w} by {h} pixels, which is not a screen"
                 ));
             }
