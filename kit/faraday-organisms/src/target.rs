@@ -1,9 +1,10 @@
 //! A held device's target (F202, 09 §3.3): the round button a new touchscreen, or a new pointer
 //! while nothing trusted can point, presses to be let in, drawn at a place the session's
 //! randomness chose in the room the count of targets assumed, under the lines that say what to
-//! do. It reports, every frame, whether the whole block is on show and its width holds that room
-//! (`Laid::Room`) and whether it drew the target (`Laid::Fits`): a press beside counts only after a
-//! target was drawn. Its lines say to press the target only where it drew one, and that no target
+//! do. It draws the target only where the whole block is on show and its width holds that room,
+//! and reports, every frame, whether it drew it (`Laid::Fits`): a press beside counts only after a
+//! target was drawn. The target is a pointer's or a touch's press alone, with no place in the Tab
+//! order, so no key presses it. Its lines say to press the target only where it drew one, and that no target
 //! fits where it drew none, chosen in the same frame and in rows of the same height, so the answer
 //! never moves the block.
 
@@ -36,8 +37,6 @@ pub struct TargetModel<'s, A> {
     /// The room, `(width, height)` in units, the count of targets assumed for the target's
     /// place, less the target itself.
     pub assumed: (f32, f32),
-    /// Where whether the room holds the assumed room is reported, and how it becomes a press.
-    pub room: (Anchor, fn(Laid) -> A),
     /// Where whether the target was drawn is reported, and how it becomes a press.
     pub aimed: (Anchor, fn(Laid) -> A),
 }
@@ -100,9 +99,8 @@ fn draw_lines<A: Pressed>(
 
 /// Draws the block from (x, y), `w` wide: its lines, then the assumed room's height and a touch's.
 /// The room holds only where the block's width holds the assumed room and the whole block is on
-/// show (scrolled into view), and it reports that (`Laid::Room`); the target is drawn only then,
-/// and only at its spot, else the room is empty and the lines say no target fits, and it reports
-/// whether it drew it (`Laid::Fits`). Returns the height it took, which neither answer changes.
+/// show (scrolled into view); the target is drawn only then, and only at its spot, else the room
+/// is empty and the lines say no target fits, and it reports whether it drew it (`Laid::Fits`). Returns the height it took, which neither answer changes.
 pub fn draw<A: Pressed>(
     m: &TargetModel<'_, A>,
     ui: &mut Ui<'_, A>,
@@ -114,7 +112,6 @@ pub fn draw<A: Pressed>(
     let block = ui.rect(x, y, w, h);
     let on_show = !block.is_empty() && ui.seen_clip().intersect(&block) == block;
     let fits = w - TOUCH + TARGET_ROOM_SLACK >= room_w && on_show;
-    ui.laid(m.room.0, Laid::Room(fits), m.room.1);
     let top = y + lines;
     let drawn = match m.spot.filter(|_| fits) {
         Some((sx, sy)) => {
@@ -130,7 +127,8 @@ pub fn draw<A: Pressed>(
                 ICON_BUTTON / 2.0,
                 Role::Primary,
             );
-            ui.press(
+            // A pointer's or a touch's press only: a key never presses it (F202).
+            ui.press_pointer_only(
                 Shape::new(tx, ty, TOUCH, TOUCH, TOUCH / 2.0),
                 Role::OnSurface.paint(),
                 m.press.clone(),
@@ -157,10 +155,6 @@ mod tests {
     use super::*;
     use faraday_atoms::ui::testing::{P, at_rest, canvas, frame, ink_text_at};
 
-    const ROOM: Anchor = Anchor {
-        scope: "test.Room",
-        n: 0,
-    };
     const AIMED: Anchor = Anchor {
         scope: "test.Aimed",
         n: 0,
@@ -177,12 +171,11 @@ mod tests {
             spot: Some((u16::MAX / 2, u16::MAX / 2)),
             press: P(1),
             assumed,
-            room: (ROOM, |l| P(if l == Laid::Room(true) { 10 } else { 11 })),
             aimed: (AIMED, |l| P(if l == Laid::Fits(true) { 20 } else { 21 })),
         }
     }
 
-    /// Invariant: A target block narrower than the room the count of targets assumed, or not wholly on show, draws no target, reports no room and no target, and says no target fits; one that holds it and is on show draws the one target under the line saying to tap it and reports both; the block is as tall whichever it says.
+    /// Invariant: A target block narrower than the room the count of targets assumed, or not wholly on show, draws no target, reports none drawn, and says no target fits; one that holds it and is on show draws the one target under the line saying to tap it, with no place in the Tab order, and reports it drawn; the block is as tall whichever it says.
     /// Regression: The target was drawn in less room than the count assumed, so a blind device's chance of pressing it was better than a keyboard's; a sheet scrolled past its target said to tap a target it did not draw.
     /// Owner: kit
     #[test]
@@ -199,31 +192,24 @@ mod tests {
             let tap = ink_text_at(&c, "Tap the target").is_some()
                 && ink_text_at(&c, "Target 1 of 4").is_some();
             let none = ink_text_at(&c, "No target fits").is_some();
-            (out.hits, laid, (tap, none), h)
+            (out.hits, laid, (tap, none), h, out.reach)
         };
-        let (hits, laid, said, _) = case((300.0, 100.0), 0.0);
+        let (hits, laid, said, _, _) = case((300.0, 100.0), 0.0);
         assert!(hits.is_empty());
-        assert_eq!(
-            laid,
-            vec![(Laid::Room(false), P(11)), (Laid::Fits(false), P(21))]
-        );
+        assert_eq!(laid, vec![(Laid::Fits(false), P(21))]);
         assert_eq!(said, (false, true));
-        let (hits, laid, said, shown_h) = case((200.0, 100.0), 0.0);
+        let (hits, laid, said, shown_h, reach) = case((200.0, 100.0), 0.0);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].press, P(1));
-        assert_eq!(
-            laid,
-            vec![(Laid::Room(true), P(10)), (Laid::Fits(true), P(20))]
-        );
+        // A pointer or a touch presses it; Tab never reaches it, so no key does.
+        assert!(reach.is_empty(), "the target has a Tab place: {reach:?}");
+        assert_eq!(laid, vec![(Laid::Fits(true), P(20))]);
         assert_eq!(said, (true, false));
         // Past the foot of the canvas the width holds, but the block is not on show: no target,
         // and the lines say none fits, in a block as tall, so the answer moves nothing after it.
-        let (hits, laid, said, hidden_h) = case((200.0, 100.0), 400.0);
+        let (hits, laid, said, hidden_h, _) = case((200.0, 100.0), 400.0);
         assert!(hits.is_empty());
-        assert_eq!(
-            laid,
-            vec![(Laid::Room(false), P(11)), (Laid::Fits(false), P(21))]
-        );
+        assert_eq!(laid, vec![(Laid::Fits(false), P(21))]);
         assert!(!said.0);
         assert!((shown_h - hidden_h).abs() < f32::EPSILON);
     }

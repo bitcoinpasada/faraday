@@ -652,8 +652,9 @@ fn the_target_count_comes_from_the_whole_window_as_laid_out() {
         })
     };
     assert!(full_screen(&state));
-    // The whole window less its padding, title and actions, four touches of lines and the target
-    // itself: 1611 by 600 on a 1024 by 600 display at 96 dpi, three in a row.
+    // The room the count assumes for the target (not the window): the whole window less its
+    // padding, title and actions, four touches of lines and the target itself, 1611 by 600 on a
+    // 1024 by 600 display at 96 dpi; three in a row.
     assert_eq!(step(&state, 1024, 600, 96), Some(3));
     // The Pi's panel laid out at 214 dpi, 359 by 479 units: 263 by 79 for the target, eight in a
     // row (five if it were worked out from its pixels).

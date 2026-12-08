@@ -264,9 +264,9 @@ fn no_target<'s>(d: &NewInput) -> Block<'s, Press> {
 }
 
 /// The target block of a device let in by pressing, while the room the count assumes holds a
-/// count: always there then, so the room is reported from the first frame, with its lines (which
-/// target of how many, tries left, or that none fits) and a target only at the place of the one to
-/// press next. The block chooses its lines by what it drew, so they never say to press a target it
+/// count: always there then, so whether it drew a target is reported from the first frame, with
+/// its lines (which target of how many, tries left, or that none fits) and a target only at the
+/// place of the one to press next. The block chooses its lines by what it drew, so they never say to press a target it
 /// did not draw.
 fn target_block<'s>(d: &NewInput, view: &View<'_>) -> Option<Block<'s, Press>> {
     let of = target_room(view)?;
@@ -305,13 +305,6 @@ fn target_block<'s>(d: &NewInput, view: &View<'_>) -> Option<Block<'s, Press>> {
             of: of_u8,
         },
         assumed: assumed_room(view),
-        room: (
-            Anchor {
-                scope: "devices.Room",
-                n: d.id,
-            },
-            |l| Press::Room(matches!(l, Laid::Room(true))),
-        ),
         aimed: (
             Anchor {
                 scope: "devices.Aimed",
@@ -342,7 +335,7 @@ const ROWS_ABOVE: u16 = 4;
 /// the least the full-screen dialog leaves in the window as it is laid out (the kit's
 /// `full_screen_room_least`), less the rows above the target and the target's own size. Whatever
 /// draws the target compares the room it has with this and, when it is smaller or not wholly on
-/// show, draws none and sends `Msg::Room(false)`.
+/// show, draws none and sends `Msg::Aimed(false)`.
 #[must_use]
 pub fn assumed_room(view: &View<'_>) -> (f32, f32) {
     let d = &view.facts.display;

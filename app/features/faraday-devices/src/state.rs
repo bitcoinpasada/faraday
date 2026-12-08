@@ -25,11 +25,6 @@ pub struct State {
     /// The pointer whose targets the adapter's arrow aims at.
     #[lock(public)]
     aimed: Option<u32>,
-    /// The sheet's target block was wholly on show and held the room the count assumed, as it
-    /// last answered (`Msg::Room`); `true` until it answers. The block chooses its own lines in
-    /// the frame it draws, so this moves nothing on the sheet.
-    #[lock(public)]
-    room_fits: bool,
     /// The last frame drew a target of the device whose sheet shows.
     #[lock(public)]
     target_drawn: bool,
@@ -63,7 +58,6 @@ impl State {
             input_up: false,
             waiting: None,
             aimed: None,
-            room_fits: true,
             target_drawn: false,
             sheet_for: None,
             asked: Vec::new(),
@@ -131,16 +125,6 @@ impl State {
         self.aimed = id;
     }
 
-    /// The room the sheet has for its target holds the room the count assumed.
-    #[must_use]
-    pub fn room_fits(&self) -> bool {
-        self.room_fits
-    }
-
-    pub(crate) fn set_room_fits(&mut self, on: bool) {
-        self.room_fits = on;
-    }
-
     /// The last frame drew a target of the device whose sheet shows.
     #[must_use]
     pub fn target_drawn(&self) -> bool {
@@ -157,7 +141,6 @@ impl State {
     pub(crate) fn sheet_shows(&mut self, id: Option<u32>) {
         if self.sheet_for != id {
             self.sheet_for = id;
-            self.room_fits = true;
             self.target_drawn = false;
         }
     }

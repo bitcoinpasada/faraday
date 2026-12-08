@@ -546,17 +546,55 @@ fn on_the_small_panel_a_quiet_enter_lets_a_lone_pointer_in() {
     assert_eq!(run.decided(7), Some(true));
 }
 
-/// Invariant: A control the keyboard is on keeps its Enter over a lone pointer's sheet: Tab moves past the target to Ignore this device and Enter presses it.
-/// Regression: The root took every key over the sheet, so Tab moved nothing and Enter never reached the control it was on.
+/// Invariant: A control the keyboard is on keeps its Enter over a lone pointer's sheet: the first Tab passes over the target to Ignore this device and Enter presses it.
+/// Regression: The root took every key over the sheet, so Tab moved nothing and Enter never reached the control it was on; or the target took the first Tab.
 /// Owner: app
 #[test]
 fn over_a_lone_pointers_sheet_the_focused_control_keeps_its_enter() {
     let mut run = Run::start_random(480, 640, 286);
     typist_and_lone_pointer(&mut run, 7);
-    run.key(Key::Tab);
+    assert!(run.target_of(7).is_some(), "a target is drawn");
     run.key(Key::Tab);
     run.key(Key::Enter);
     assert_eq!(run.decided(7), Some(false));
+}
+
+/// Invariant: With a trusted keyboard and nothing trusted that points, Tab then Enter at once over a new pointer's or a new touchscreen's sheet lets nothing in, on the small panel and on a wide screen: no key presses the target.
+/// Regression: The target took the keyboard's focus, so Tab then Enter, as a person ends a passphrase, let a device in by keyboard alone with no quiet wait.
+/// Owner: app
+#[test]
+fn tab_then_enter_at_once_lets_no_new_pointer_or_touchscreen_in() {
+    for (w, h, dpi) in [(480, 640, 286), WIDE] {
+        for (pointer, touch) in [(true, false), (false, true)] {
+            let mut run = Run::start_random(w, h, dpi);
+            device_fact(
+                &mut run,
+                F::Trust {
+                    pointer: false,
+                    keyboard: true,
+                },
+            );
+            // Typing as the device comes, its sheet up over what was typed into.
+            run.key(Key::Char('a'));
+            device_fact(
+                &mut run,
+                F::NewInput {
+                    id: InputId(7),
+                    name: faraday_text::Text::of("Held"),
+                    keyboard: false,
+                    pointer,
+                    touch,
+                },
+            );
+            device_fact(&mut run, F::Used { id: InputId(7) });
+            run.rest();
+            let case = (w, pointer, touch);
+            assert!(run.target_of(7).is_some(), "a target is drawn: {case:?}");
+            run.key(Key::Tab);
+            run.key(Key::Enter);
+            assert_eq!(run.decided(7), None, "{case:?}");
+        }
+    }
 }
 
 /// Invariant: With no trusted keyboard a lone pointer's sheet says nothing of Enter, and Enter, however quiet, lets nothing in.

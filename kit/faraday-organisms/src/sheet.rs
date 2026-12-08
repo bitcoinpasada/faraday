@@ -123,17 +123,6 @@ pub fn scroll_sheet<A: Pressed>(
     );
 }
 
-/// The least room, `(width, height)` in units, a dialog leaves inside its padding on a display `w`
-/// by `h`: [`DIALOG_MIN`] wide on a wide panel, the panel's width less its margins on a small one,
-/// and four touches tall. A taller or wider dialog leaves more; a count that must hold in any
-/// dialog is worked out from this.
-pub fn dialog_room_least(w: f32, h: f32) -> (f32, f32) {
-    let wide = DIALOG_MIN.min(w - 2.0 * PAD) - 2.0 * DIALOG_PAD;
-    let small = w - 2.0 * GAP - 2.0 * PAD;
-    let tall = (4.0 * TOUCH).min(h - 2.0 * PAD - 2.0 * DIALOG_PAD);
-    (wide.min(small).max(0.0), tall.max(0.0))
-}
-
 /// The least room, `(width, height)` in units, the full-screen dialog ([`full_screen_dialog`])
 /// leaves for its blocks under its title on a window `w` by `h` units: the window less its padding
 /// at each side, its title row (one line of the largest sheet head) and its actions row (a touch
