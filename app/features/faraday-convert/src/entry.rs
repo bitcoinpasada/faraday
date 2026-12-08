@@ -1,0 +1,153 @@
+//! From's entry cards: an LND aezeed's words and passphrase, or a SLIP-39 set typed one share at
+//! a time (`docs/spec/09-manifest.md`, Convert). What is typed is held only until the session
+//! holds what was read from it, and goes with the card.
+
+use faraday_kernel::{Ctx, FlowFx};
+use faraday_port::event::Key;
+use faraday_text::secret::SecretText;
+
+use crate::Convert;
+use crate::make;
+use crate::state::{Entry, pass_box, share_box, words_box};
+use crate::target::Target;
+use crate::update::Step;
+use crate::value::Value;
+
+impl Convert {
+    /// Opens the entry card `entry`, the other one closed and what it held forgotten.
+    pub(crate) fn open_entry(&mut self, entry: Entry) {
+        if self.entry != Some(entry) {
+            self.close_entry();
+            self.entry = Some(entry);
+        }
+        self.other_forms = false;
+    }
+
+    /// Closes the entry card open, and what both cards hold is forgotten.
+    pub(crate) fn close_entry(&mut self) {
+        self.entry = None;
+        self.forget_typed();
+    }
+
+    /// What both cards hold is forgotten; the card open stays.
+    pub(crate) fn forget_typed(&mut self) {
+        self.words = words_box();
+        self.pass = pass_box();
+        self.pass_focus = false;
+        self.share = share_box();
+    }
+
+    /// A key or a press on the aezeed's words: Enter reads them, Escape closes the card.
+    pub(crate) fn words_msg(
+        &mut self,
+        m: faraday_text_field::Msg,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<Convert> {
+        if self.entry != Some(Entry::Aezeed) {
+            return FlowFx::<Convert>::none();
+        }
+        match m {
+            faraday_text_field::Msg::Key(Key::Enter) => return self.read(),
+            faraday_text_field::Msg::Key(Key::Escape) => self.close_entry(),
+            faraday_text_field::Msg::Press(_) => {
+                self.pass_focus = false;
+                let _ = faraday_text_field::update(&mut self.words, m, cx);
+            }
+            m => {
+                let _ = faraday_text_field::update(&mut self.words, m, cx);
+            }
+        }
+        FlowFx::<Convert>::none()
+    }
+
+    /// A key or a press on the aezeed's passphrase: Enter reads, Escape closes the card.
+    pub(crate) fn pass_msg(&mut self, m: faraday_pass_field::Msg, cx: &Ctx<'_>) -> FlowFx<Convert> {
+        if self.entry != Some(Entry::Aezeed) {
+            return FlowFx::<Convert>::none();
+        }
+        if matches!(
+            m,
+            faraday_pass_field::Msg::Press(faraday_pass_field::Press::Box(_))
+        ) {
+            self.pass_focus = true;
+        }
+        let _ = faraday_pass_field::update(&mut self.pass, m, cx);
+        match self.pass.last() {
+            faraday_pass_field::Last::Enter => return self.read(),
+            faraday_pass_field::Last::Escape => self.close_entry(),
+            _ => {}
+        }
+        FlowFx::<Convert>::none()
+    }
+
+    /// A key or a press on the share: Tab completes the word it can only be, Enter gives the
+    /// share, Escape closes the card.
+    pub(crate) fn share_msg(
+        &mut self,
+        m: faraday_text_field::Msg,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<Convert> {
+        if self.entry != Some(Entry::Set) {
+            return FlowFx::<Convert>::none();
+        }
+        match m {
+            faraday_text_field::Msg::Key(Key::Enter) => return self.use_share(),
+            faraday_text_field::Msg::Key(Key::Escape) => self.close_entry(),
+            faraday_text_field::Msg::Key(Key::Tab) => {
+                let typed = self.share.secret();
+                if let Some(word) = faraday_word_grid::slip39_completion(typed.as_str()) {
+                    let cut = typed.as_str().rfind(' ').map_or(0, |i| i + 1);
+                    let mut whole = SecretText::of(&typed.as_str()[..cut]);
+                    whole.push_str(&word);
+                    whole.push(' ');
+                    let _ = faraday_text_field::update(
+                        &mut self.share,
+                        faraday_text_field::Msg::Fill(whole),
+                        cx,
+                    );
+                }
+            }
+            m => {
+                let _ = faraday_text_field::update(&mut self.share, m, cx);
+            }
+        }
+        FlowFx::<Convert>::none()
+    }
+
+    /// The words and passphrase typed are given to the session to read; the boxes keep them
+    /// until it answers.
+    pub(crate) fn read(&mut self) -> FlowFx<Convert> {
+        if self.entry != Some(Entry::Aezeed) || self.words.is_empty() {
+            return FlowFx::<Convert>::none();
+        }
+        let words = SecretText::of(self.words.secret().as_str());
+        let passphrase = self.pass.job_copy();
+        self.read_aezeed(words, passphrase)
+    }
+
+    /// The share typed is given to the session to hold; the box keeps it until it answers.
+    pub(crate) fn use_share(&mut self) -> FlowFx<Convert> {
+        if self.entry != Some(Entry::Set) || self.share.is_empty() {
+            return FlowFx::<Convert>::none();
+        }
+        let share = SecretText::of(self.share.secret().as_str().trim());
+        self.hold_share(share)
+    }
+
+    /// Costs a parse of the words. Check my copy's scan read `bytes`: whether they are the
+    /// code made, said as the typed copy's comparison is. Taken only on Result with a code held.
+    pub(crate) fn scanned(&mut self, bytes: &[u8], cx: &Ctx<'_>) {
+        let (Step::Result, Some(Value::Code(..)), Some(target)) =
+            (self.at, self.held.as_ref(), self.target)
+        else {
+            return;
+        };
+        let keys = cx.view.session.keys();
+        let Some((i, _)) = self.source(keys) else {
+            return;
+        };
+        let compact = target == Target::CompactSeedQr;
+        self.found = Some(make::reads_as(keys, cx.compute, i, bytes, compact));
+        self.found_part = None;
+    }
+}

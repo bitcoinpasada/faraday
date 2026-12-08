@@ -43,6 +43,10 @@ pub enum Msg {
     /// The scan feature read this text: the child that asked for a scan is told, and no other.
     #[withheld]
     Scanned(SecretText),
+    /// The scan feature read this code, which is no text (a CompactSeedQR): the child that asked
+    /// is told, and no other.
+    #[withheld]
+    ScannedCode(faraday_port::bytes::Bytes),
     /// The scan ended with Type the words instead: Add a key, where it asked, opens on its words
     /// form; the other children have no more to do.
     TypeWords,

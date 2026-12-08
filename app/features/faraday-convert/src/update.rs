@@ -307,7 +307,7 @@ impl Convert {
 
     /// A typed share is given to the session to hold. A share still out is answered by the
     /// session in its own turn, and only the newest ticket counts.
-    fn hold_share(&mut self, share: SecretText) -> FlowFx<Convert> {
+    pub(crate) fn hold_share(&mut self, share: SecretText) -> FlowFx<Convert> {
         let ticket = self.sharing.begin();
         self.owed_set = true;
         FlowFx::<Convert>::none().change(HoldShare { share }, ticket, |ticket, answer| {
@@ -329,6 +329,8 @@ impl Convert {
         }
         match answer {
             Ok(()) => {
+                // The session holds the share: the box is emptied for the next, the card stays.
+                self.share = crate::state::share_box();
                 let Some(f) = cx.view.session.keys().slip39_set_facts() else {
                     return none;
                 };
@@ -471,7 +473,11 @@ impl Convert {
 
     /// The typed aezeed words and passphrase are given to the session to read and hold. A read
     /// still out is answered by the session as stopped and its ticket no longer counts.
-    fn read_aezeed(&mut self, words: SecretText, passphrase: SecretText) -> FlowFx<Convert> {
+    pub(crate) fn read_aezeed(
+        &mut self,
+        words: SecretText,
+        passphrase: SecretText,
+    ) -> FlowFx<Convert> {
         let ticket = self.reading.begin();
         self.owed = true;
         FlowFx::<Convert>::none().change(
@@ -494,6 +500,8 @@ impl Convert {
         }
         match answer {
             Ok(fp) => {
+                // The session holds the aezeed: what was typed goes with the card.
+                self.close_entry();
                 self.choose_aezeed(fp);
                 none
             }
@@ -733,12 +741,16 @@ impl Convert {
         match p {
             Press::Key(fp) => {
                 if cx.view.session.keys().position_of(fp.0).is_some() {
+                    self.close_entry();
                     let forgot = self.forget_aezeed();
                     self.choose(fp);
                     return forgot;
                 }
             }
-            Press::VaultKey(fp) => return self.load_vault_key(fp),
+            Press::VaultKey(fp) => {
+                self.close_entry();
+                return self.load_vault_key(fp);
+            }
             // The row of the aezeed or the set held, drawn once From is answered: it opens To.
             Press::Held => {
                 if self.done[Step::From.index()] {
@@ -746,11 +758,21 @@ impl Convert {
                 }
             }
             Press::Ways(w) => match w {
-                faraday_ways_in::Press::AddAKey => return none().out(Out::AddKey),
+                faraday_ways_in::Press::AddAKey => {
+                    self.close_entry();
+                    return none().out(Out::AddKey);
+                }
                 faraday_ways_in::Press::OtherForms => self.other_forms = !self.other_forms,
-                // The aezeed's entry card is not built, so the way is not drawn; nor are the rest.
-                faraday_ways_in::Press::Aezeed
-                | faraday_ways_in::Press::Form(_)
+                faraday_ways_in::Press::Aezeed => self.open_entry(crate::Entry::Aezeed),
+                // Convert's one form beyond a loaded key: a SLIP-39 set, typed one share at a time.
+                faraday_ways_in::Press::Form(code)
+                    if faraday_forms::Form::from_code(code)
+                        == Some(faraday_forms::Form::Slip39) =>
+                {
+                    self.open_entry(crate::Entry::Set);
+                }
+                // Convert's opener offers no other way.
+                faraday_ways_in::Press::Form(_)
                 | faraday_ways_in::Press::Scan
                 | faraday_ways_in::Press::SeedQr
                 | faraday_ways_in::Press::Grid(_) => {}
@@ -814,6 +836,12 @@ impl Convert {
                         None => self.eye = Eye::Shut,
                     }
                 }
+            }
+            // A code's copy is scanned back: the scan's answer is compared in the store.
+            Press::Check if self.target.is_some_and(Target::is_code) => {
+                self.found = None;
+                self.found_part = None;
+                return none().out(Out::Scan(faraday_kernel::ScanFor::Key));
             }
             Press::Check => self.toggle_check(),
             Press::Compare => self.compare(),
@@ -898,6 +926,15 @@ impl Convert {
                 self.reset(key);
                 return forgot;
             }
+            Press::Read => return self.read(),
+            Press::UseShare => return self.use_share(),
+            // Each becomes its box's own message (`Own::from`).
+            Press::Words(_)
+            | Press::Pass(_)
+            | Press::Share(_)
+            | Press::WordsKey(_)
+            | Press::PassKey(_)
+            | Press::ShareKey(_) => {}
         }
         none()
     }
@@ -1101,6 +1138,17 @@ impl StepFlow for Convert {
             Own::Share { ticket, answer } => self.share_held(ticket, answer, cx),
             Own::VaultKey { ticket, answer } => self.vault_key_loaded(ticket, answer),
             Own::Forgot => FlowFx::<Convert>::none(),
+            Own::Words(m) => self.words_msg(m, cx),
+            Own::Pass(m) => self.pass_msg(m, cx),
+            Own::ShareLine(m) => self.share_msg(m, cx),
+            Own::Scanned(text) => {
+                self.scanned(text.as_str().as_bytes(), cx);
+                FlowFx::<Convert>::none()
+            }
+            Own::ScannedCode(code) => {
+                self.scanned(code.expose(), cx);
+                FlowFx::<Convert>::none()
+            }
             // The value opens only on Result, with a value: an answer elsewhere opens nothing.
             Own::Reveal(a) => {
                 if self.reveal.answer(a).is_some() {
@@ -1122,8 +1170,9 @@ impl StepFlow for Convert {
             // The forget the flow owes is the runner's to ask (`owes`), at this notice too.
             Notice::Left | Notice::Hide | Notice::LockStopped => {}
             Notice::Facts(FactsChanged::Sticks) => {
-                // A stick attached: the copy typed goes.
+                // A stick attached: the copy typed goes, and the entry cards with what they hold.
                 if cx.view.facts.stick_in() {
+                    self.close_entry();
                     self.check = None;
                     self.found = None;
                     self.found_part = None;
@@ -1206,16 +1255,23 @@ impl StepFlow for Convert {
             | Own::Aezeed { .. }
             | Own::Share { .. }
             | Own::VaultKey { .. }
+            | Own::Scanned(_)
+            | Own::ScannedCode(_)
             | Own::Forgot => None,
+            // A typed key goes nowhere with a stick in; a press on a box or its eye is no typing.
+            Own::Words(faraday_text_field::Msg::Key(k))
+            | Own::ShareLine(faraday_text_field::Msg::Key(k))
+            | Own::Pass(faraday_pass_field::Msg::Key(k, _))
+                if typing(*k) && view.facts.stick_in() =>
+            {
+                Some(Refusal::Stick)
+            }
+            Own::ShareLine(_) if view.mode.practice => Some(Refusal::Practice),
+            Own::Words(_) | Own::Pass(_) | Own::ShareLine(_) => None,
             Own::HoldShare(_) if view.mode.practice => Some(Refusal::Practice),
             Own::HoldShare(_) => None,
-            Own::Typed(key) => {
-                let typing = matches!(
-                    key,
-                    Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab
-                );
-                (typing && self.check.is_some() && view.facts.stick_in()).then_some(Refusal::Stick)
-            }
+            Own::Typed(key) => (typing(*key) && self.check.is_some() && view.facts.stick_in())
+                .then_some(Refusal::Stick),
             Own::Press(Press::Show) => self.held.is_none().then_some(Refusal::NotOffered),
             Own::Press(_) if waiting => Some(Refusal::Waiting),
             Own::Press(p) => match p {
@@ -1235,7 +1291,26 @@ impl StepFlow for Convert {
                             .then_some(Refusal::NotOffered)
                     }
                 }
+                // The aezeed and a set are typed keys: no stick, and no set in Practice.
+                Press::Ways(faraday_ways_in::Press::Aezeed | faraday_ways_in::Press::Form(_))
+                    if view.facts.stick_in() =>
+                {
+                    Some(Refusal::Stick)
+                }
+                Press::Ways(faraday_ways_in::Press::Form(_)) if view.mode.practice => {
+                    Some(Refusal::Practice)
+                }
                 Press::Ways(_) | Press::Another | Press::Held => None,
+                Press::Read => (self.entry != Some(crate::Entry::Aezeed) || self.words.is_empty())
+                    .then_some(Refusal::NotOffered),
+                Press::UseShare => (self.entry != Some(crate::Entry::Set) || self.share.is_empty())
+                    .then_some(Refusal::NotOffered),
+                Press::Words(_)
+                | Press::Pass(_)
+                | Press::Share(_)
+                | Press::WordsKey(_)
+                | Press::PassKey(_)
+                | Press::ShareKey(_) => None,
                 // Nothing made, or nothing a practice session makes: nothing to offer.
                 Press::Save => {
                     (self.held.is_none() || !makes_secrets(view) || self.at != Step::Result)
@@ -1306,9 +1381,8 @@ impl StepFlow for Convert {
                 Press::Part(_) => self.part_of().is_none().then_some(Refusal::NotOffered),
                 Press::Show => None,
                 Press::Check => {
-                    // A code's copy is scanned back, which is not built here.
-                    let by_scan = self.target.is_some_and(Target::is_code);
-                    if !self.checkable || by_scan {
+                    // A code's copy is scanned back, a typed one typed; neither with a stick in.
+                    if !self.checkable {
                         Some(Refusal::NotOffered)
                     } else if self.check.is_none() && view.facts.stick_in() {
                         Some(Refusal::Stick)
@@ -1346,4 +1420,12 @@ impl Convert {
             && self.set.is_none()
             && self.target == Some(Target::Codex32)
     }
+}
+
+/// Whether `key` types into a box: refused with a stick in.
+fn typing(key: Key) -> bool {
+    matches!(
+        key,
+        Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab
+    )
 }
