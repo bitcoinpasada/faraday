@@ -238,7 +238,7 @@ impl Bip85 {
             Press::Index(up) => {
                 let now = i64::from(self.index().unwrap_or(0));
                 let next = (now + if up { 1 } else { -1 }).clamp(0, i64::from(MAX_INDEX));
-                self.index = Text::of(&next.to_string());
+                self.index = Text::formatted(format_args!("{}", next));
                 self.changed();
                 self.settle();
             }

@@ -153,7 +153,10 @@ pub(crate) fn mark(query: &str, address: &str) -> Option<(usize, usize)> {
     let range = |q: &str, a: &str| a.find(q).map(|i| (i, i + q.len()));
     range(query, address).or_else(|| {
         if bech32(address) {
-            range(&query.to_ascii_lowercase(), &address.to_ascii_lowercase())
+            range(
+                &faraday_text::Text::ascii_lowercase(query),
+                &faraday_text::Text::ascii_lowercase(address),
+            )
         } else {
             None
         }
@@ -174,7 +177,7 @@ pub(crate) fn address(
 ) -> Text {
     policy
         .address_at(c, net, change, index)
-        .map_or_else(|_| Text::new(), |a| Text::of(&a.to_string()))
+        .map_or_else(|_| Text::new(), |a| faraday_text::text!("{}", a))
 }
 
 /// Costs an address derivation for each index of the chunk, on both chains. Its matches and how

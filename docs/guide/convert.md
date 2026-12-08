@@ -1,7 +1,6 @@
 # Convert a seed
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Convert`
 **Key:** convert
 **Words:** seed, key, codex32, share, part, seed-xor, seedqr, fingerprint

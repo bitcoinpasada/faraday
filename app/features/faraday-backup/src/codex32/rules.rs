@@ -204,11 +204,11 @@ pub fn stick_name(what: What, fp: &str, j: usize) -> Option<Text> {
     if c.form != faraday_plan::KeyForm::Codex32 || c.medium != Medium::File {
         return None;
     }
-    let fp = fp.to_lowercase();
+    let fp = faraday_text::Text::lowercase(fp);
     let index = index_char(j);
     match c.writing {
-        Writing::Codex32String => Some(faraday_text::text!("codex32-{}-{index}.txt", fp)),
-        Writing::Codex32Qr => Some(faraday_text::text!("codex32qr-{}-{index}.png", fp)),
+        Writing::Codex32String => Some(faraday_text::text!("codex32-{}-{index}.txt", fp.as_str())),
+        Writing::Codex32Qr => Some(faraday_text::text!("codex32qr-{}-{index}.png", fp.as_str())),
         _ => None,
     }
 }

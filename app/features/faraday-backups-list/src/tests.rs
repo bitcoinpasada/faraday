@@ -633,6 +633,7 @@ fn line_of(at: At, state: &str, tone: Tone, paper: bool) -> Line {
         place: t("p"),
         holds: t("h"),
         tag: None,
+        public_too: false,
         state: t(state),
         tone,
         at: Some(at),
@@ -817,11 +818,44 @@ fn line(place: &str) -> Line {
         place: t(place),
         holds: t("Seed 1"),
         tag: Some(Tag::Secret),
+        public_too: false,
         state: t("Checked"),
         tone: Tone::Ok,
         at: Some(At::Place(0)),
         paper: true,
     }
+}
+
+/// Invariant: A place that holds something sealed and also a public file names public beside sealed on its row, and a place holding no public file reads its tag alone.
+/// Regression: The row read "Descriptor · Text file · sealed" for a place holding a vault and a public descriptor file, so a public file was called sealed (the place's worse tag, shown alone).
+/// Owner: app
+#[test]
+fn a_place_with_a_public_file_beside_a_vault_is_not_called_sealed_alone() {
+    let rows = |files: Vec<Text>| {
+        let mut r = record("aa");
+        let mut s = spot(At::Place(0), &[]);
+        s.holds = vec![t("Vault 1"), t("Descriptor")];
+        s.tag = Tag::Sealed;
+        s.files = files;
+        r.spots = vec![s];
+        let world = World::new();
+        let lines = world.lines(&Area::default(), &r, &[], None);
+        let model = Model::of(vec![entry("A", Some(lines), None)], 0, Ways::default());
+        faraday_app_test::texts_of((480, 4000), |ui| {
+            <BackupsList as faraday_present::Page>::draw(&model, ui);
+        })
+    };
+    let with = rows(vec![t("w.txt")]);
+    assert!(
+        with.iter().any(|x| x.ends_with("sealed, public")),
+        "{with:?}"
+    );
+    let without = rows(Vec::new());
+    assert!(
+        without.iter().any(|x| x.ends_with("· sealed")),
+        "{without:?}"
+    );
+    assert!(!without.iter().any(|x| x.contains("public")), "{without:?}");
 }
 
 /// What a page of `entries` with `at` shown draws on a canvas of this size: each control's press, in the order drawn.

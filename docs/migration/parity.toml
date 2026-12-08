@@ -13,6 +13,111 @@
 # `(main <hash>)` (07 §3). `just lint-parity` reads this file; an entry naming a commit that is not
 # in fixes.md, or a `held` of another kind, is a failure.
 
+# MuSig2 and FROST secret nonces, FROST shares and silent-payment keys were multiplied with the variable-time public-scalar routine.
+[[fix]]
+commit = "2cbe8c4ba"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-bip's musig.rs (secret_base_mul at main's sites), copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# A MuSig2 nonce's random input was not wiped on drop; the session seed was copied.
+[[fix]]
+commit = "7501864ae"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's musig.rs, copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# A fee bump with a total past 21,000,000 BTC was shown as a fee.
+[[fix]]
+commit = "bd4debdc0"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt and faraday-codec, copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# MuSig2 rand' drew from the session seed without a counter.
+[[fix]]
+commit = "efb5a99a9"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's musig.rs, copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# Dice rolled for a new vault's passphrase did not keep the stick from being handed out, and the rolls outlived the form.
+[[fix]]
+commit = "22eff8941"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# A path typed into Restore's or Spend's custom path box was not a typed secret.
+[[fix]]
+commit = "234004219"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# Words typed into Check my copy were not a typed secret, so the screen could be a fade's source.
+[[fix]]
+commit = "307710fb1"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# Lock did not wipe a new vault's passphrases and dice rolls.
+[[fix]]
+commit = "38e91c760"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# Seed words typed on the word keyboard were not a typed secret: no stick hold, no idle lock, no fade.
+[[fix]]
+commit = "3c9493d13"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# The idle lock did not come while a tool held a typed secret and no key or vault was loaded.
+[[fix]]
+commit = "5cc494c97"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# A stick was not held back and the idle lock did not come while some tool or form held a secret; Lock missed some areas.
+[[fix]]
+commit = "61647f490"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# A restore with vaults was refused its vault sticks because an open Restore counted as holding a secret.
+[[fix]]
+commit = "6b89cd342"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# At a lock the signing page's file text (the file's text and the lines broken from it) stayed in app state.
+[[fix]]
+commit = "838ea6938"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# A stick was handed out for writing while a codex32 string, SLIP-39 share or Seed XOR part was held, scanned ones included.
+[[fix]]
+commit = "95c4b4b33"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# A TOTP setup code carried to Unlock did not hold the stick.
+[[fix]]
+commit = "9e2d99e5b"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# A secret read on a scanner waiting under a sheet did not hold the stick.
+[[fix]]
+commit = "b538d6f1a"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# Closing At a glance's passphrase check by a press elsewhere or by a row left the typed passphrase, result and refusal in app state.
+[[fix]]
+commit = "d2fd9f471"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# A key typed into a Restore cosigner box was not a typed secret: the app could read clean and a stick be handed out while it was held.
+[[fix]]
+commit = "f03dea9f6"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# Lock did not clear the Krux code, Bitcoin Core wallet, Lightning, Vanity, Sweep, calculator typed text or the camera's kept transfer.
+[[fix]]
+commit = "fe2344bf5"
+held = "compiler: the AtLock derive, which makes every state field say what Lock does with it and refuses a secret type marked public, with faraday-runtime's test the_process_stays_not_clean_once_a_secret_was_typed"
+
+# The silent payments card encoded its address on every frame.
+[[fix]]
+commit = "af3aa3474"
+held = "compiler: present has no Compute (04 V2), so a frame draws from the model and encodes nothing"
+
+# The bytes decoded from a QR frame (possibly a SeedQR) were not wiped when dropped.
+[[fix]]
+commit = "41f645d48"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-codec, copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
 # lock: signed files of a key held for its backup
 [[fix]]
 commit = "21755fca8"
@@ -76,3 +181,48 @@ held = "device: the check tour at 240x320 and 480x640 pictures every card of the
 [[fix]]
 commit = "d9cfc24f7"
 held = "lint: the clippy recipe's -D warnings run over faraday-stick alone, without Faraday Demo, fails on any warning, the never-read keeper warning included"
+
+# What comes in: the scanner, the stick's storage and the stick shell
+[[fix]]
+commit = "41f645d48"
+held = "compiler: faraday_codec::decode hands up a code's bytes as Zeroizing<Vec<u8>> (core/faraday-codec/src/decode.rs, the read code's bytes field), so the bytes of a code read from a frame, a SeedQR's among them, are wiped when dropped wherever they go"
+
+[[fix]]
+commit = "c26bc59e4"
+held = "lint: clippy::arithmetic_side_effects is warned at the crate roots of faraday-files, faraday-sb and faraday-disk, and just clippy runs over the workspace with -D warnings, so a size added or multiplied unchecked in a disk read, a part file or a signature fails the run (the camera's half waits for faraday-v4l2, a stub on next)"
+
+[[fix]]
+commit = "87b48f203"
+held = "lint: build/image/check-kernel-config.sh (the kernel tree's drivers/tty/vt/defkeymap.c_shipped is checked with build/image/common/empty-keymap.py, so an image whose terminal keymap maps a key fails its build)"
+
+[[fix]]
+commit = "754ef4646"
+held = "lint: build/image/check-kernel-config.sh (build/image/boards/x86_64-uefi/kernel.cmdline requires random.trust_cpu=off and random.trust_bootloader=off in CONFIG_CMDLINE, so a PC kernel that credits RDRAND or the firmware's seed fails its build)"
+
+[[fix]]
+commit = "e6703030d"
+held = "lint: build/image/check-kernel-config.sh (build/image/boards/x86_64-uefi/kernel.required requires CPU_FREQ_DEFAULT_GOV_SCHEDUTIL, so a PC kernel left on the userspace governor fails its build)"
+
+[[fix]]
+commit = "d8c93f824"
+held = "device: the stick on the 2.8-inch Waveshare panel, whose overlay line (build/image/panels/any/screens/waveshare-28dpi/display.line) sets clock-frequency=22000000 for 59.93 Hz at 532 x 690; any other clock shows as motion off the 60 Hz frame grid"
+
+[[fix]]
+commit = "319a0cbeb"
+held = "device: a Pi booted on a monitor of three or more EDID blocks (F205) gives a picture; build/image/boards/pi3/linux-patches/0002 keeps the blocks read before a failed one, and vc4's own half came with the 6.18 kernel (docs/KERNEL-PATCHES.md)"
+
+[[fix]]
+commit = "f24b7a9b5"
+held = "gone: next's storage adapter asks the disk process one request at a time on its own thread (adapters/faraday-storage/src/worker.rs), and a vault's pieces are all sent inside one write (disk.rs), so no request is made while a vault is in pieces to fail or to wait"
+
+[[fix]]
+commit = "37ca3de30"
+held = "gone: next's storage adapter asks the disk process one request at a time on its own thread (adapters/faraday-storage/src/worker.rs), so a request asked while a vault is in pieces waits in that thread's queue until the transfer ends"
+
+[[fix]]
+commit = "b037c01b6"
+held = "gone: next's frame loop takes no disk lock: the sticks' work runs on the storage adapter's own thread (adapters/faraday-storage/src/worker.rs), so a busy disk never holds a frame"
+
+[[fix]]
+commit = "919b82756"
+held = "gone: next keeps the Inbox and Outbox across a lock as one carry (adapters/faraday-storage/src/keep.rs): each file through a temporary file and a rename, and a keep that fails is undone whole with the carry handed back to the app, which still holds every file, so no save that loses part of the Inbox exists"

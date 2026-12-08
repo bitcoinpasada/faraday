@@ -1023,7 +1023,8 @@ fn save_plan(
     }
     let mut made = Vec::new();
     for &v in &targets {
-        let extras: Vec<String> = plan::extras_of(
+        #[rustfmt::skip]
+        let extras: Vec<String> = plan::extras_of( // public text: places' labels
             &state.open.store,
             c,
             v,
@@ -1032,7 +1033,7 @@ fn save_plan(
             &save.answers,
         )
         .iter()
-        .map(|t| String::from(&**t))
+        .map(|t| String::from(&**t)) // public text: vault and place names
         .collect();
         let src = PlanSource {
             wallet_text: &save.wallet_text,

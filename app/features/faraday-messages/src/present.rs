@@ -48,7 +48,7 @@ impl Worded for SignRefusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         let named = |line: &str, fp: &[u8; 4]| {
-            let hex: String = fp.iter().map(|b| format!("{b:02x}")).collect();
+            let hex: String = fp.iter().map(|b| format!("{b:02x}")).collect(); // public text: a fingerprint
             Line::Filled(Text::fill(line, &[&Text::of(&hex)]))
         };
         Line::Fixed(match self {

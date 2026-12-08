@@ -1,7 +1,6 @@
 # Restore an existing wallet
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Restore`
 **Key:** restore
 **Words:** seed, descriptor, quorum, xpub, share, vault, multisig

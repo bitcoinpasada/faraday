@@ -36,7 +36,7 @@ pub struct OtsCheck {
     pub(crate) waiting: Waiting,
     /// A scan for the header was asked.
     #[lock(public)]
-    pub(crate) scanning: bool,
+    pub(crate) scanning: Option<Field>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -196,7 +196,7 @@ impl OtsCheck {
             refused: [None, None, None],
             shown: None,
             waiting: Waiting::default(),
-            scanning: false,
+            scanning: None,
         }
     }
 

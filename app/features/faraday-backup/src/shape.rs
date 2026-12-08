@@ -117,7 +117,7 @@ fn seed_alone_gives(policy: &WalletPolicy, network: Network) -> bool {
     let Some(path) = key.path() else {
         return false;
     };
-    let path = text!("{path}").replace('h', "'");
+    let path = faraday_text::Text::replaced(&text!("{path}"), "h", "'");
     let standard = match network {
         Network::Mainnet => "84'/0'/0'",
         Network::Testnet | Network::Signet | Network::Regtest => "84'/1'/0'",

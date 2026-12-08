@@ -95,6 +95,36 @@ impl State {
         (state, effects)
     }
 
+    /// The guide's state: whether it stands, and what its keys do.
+    #[must_use]
+    pub fn guide(&self) -> &faraday_guide_sheet::State {
+        &self.guide
+    }
+
+    /// The guide's section of the step the page stands at, where its flow has one for it
+    /// (`faraday_kernel::StepFlow::guide_part`).
+    #[must_use]
+    pub fn guide_part(&self, page: crate::Page) -> Option<&'static str> {
+        match page {
+            crate::Page::Wallets(p) => self.wallets.guide_part(p),
+            _ => None,
+        }
+    }
+
+    /// Whether the page on show keeps the supporting pane's place for its own, so that the guide
+    /// is the sheet there (`docs/LAYOUT.md` section 6): the backup flow's board, and the dice
+    /// column of Make codex32 shares.
+    #[must_use]
+    pub fn keeps_pane(&self, page: crate::Page) -> bool {
+        match page {
+            crate::Page::Wallets(
+                faraday_wallets_area::Page::Backup | faraday_wallets_area::Page::BackupFlow,
+            ) => true,
+            crate::Page::Keys(_) => self.keys.codex_shares().keeps_pane(),
+            _ => false,
+        }
+    }
+
     /// The device check's and the held-back inputs' state.
     #[must_use]
     pub fn devices(&self) -> &faraday_devices::State {

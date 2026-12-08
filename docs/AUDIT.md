@@ -146,7 +146,7 @@ used is written:
 - FAT16 and FAT32, read and written (`faraday-fat`) (carries)
 - CMS SignedData, Authenticode's image hash and signature, EFI signature lists and `.auth` files (`faraday-sb`)
 - The FAT32 formatter for the Starter's data partition (`faraday-fat::format`) (carries)
-- GPT and MBR tables, read and rewritten (`faraday-starter-shell::gpt`, `faraday-starter-shell::ids`) (carries)
+- GPT and MBR tables, read and rewritten (`faraday-boot::table`) (carries)
 - The PDF writer (`faraday-paper::pdf`, `faraday-starter::sheets`) (carries)
 
 **One exists but does not fit the key rules** (5)
@@ -167,7 +167,7 @@ used is written:
 - The KDBX 4 container a file vault is: header, VariantDictionary, HMAC block stream, inner header and gzip framing (`faraday-vault::kdbx`)
 - TOTP code derivation (`faraday-vault::totp`)
 - OpenPGP v4 packets for one key shape, the armour's CRC-24, and the paperkey format (`faraday-pgp`)
-- The form of a version 4 UUID (`faraday-starter-shell::ids`) (carries)
+- The form of a version 4 UUID (`faraday-boot::table`) (carries)
 <!-- crypto-manifest: end §3 -->
 
 The lists are generated from the manifest of cryptographic actions
@@ -203,6 +203,9 @@ outside review in `docs/STANDARDS.md` §7.
 | `faraday-starter` | The Starter's composite: its pages, with the online composite (`faraday-online`) for Transfer and Learn. On `main` the Starter also wrote images through `faraday-payload` and read a BitLocker recovery key for the notes sheet, holding it in a zeroizing string until the sheet was made; that code is not ported (the crypto manifest's `starter-recovery-key` action names it in its `on_main` table). |
 | `faraday-intake` | Reads every scan, paste and file first: whether it is a seed (SeedQR, words, checked through `faraday-bip`) or another secret, and what a transfer becomes. Holds what it reads in `Zeroizing` buffers until it is handed on; computes no key. |
 | `faraday-core-wallet` | A Bitcoin Core descriptor wallet's records, read from a `wallet.dat` through `faraday-sqlite` (`docs/decisions/F229.md`): descriptors, keys and encrypted keys, and the master key's record. Calls `faraday-crypto::sha256` for each descriptor's id, checked against the record's key; opens no key: the private and encrypted keys go to `faraday-keys`' `core_wallet` checks. |
+| `faraday-spend` | The spend flow: reads a MuSig2 participant's public key and an input's x-only output key through `faraday-bip`'s re-export of `secp256k1` (`XOnlyPublicKey::from_slice` in `spend.rs`, which checks the point is on the curve) to tell whether the aggregate signature `faraday-psbt` verified is on that input. Holds no private key, signs nothing and has no primitive crate of its own; the signing is `faraday-keys`'. |
+| `faraday-addresses` | The address lists and the address explorer: a wallet's receive and change addresses from its public keys, through `faraday-bip`'s re-export of `secp256k1` in a verification-only context (`list.rs`, `look.rs`; `explore/make.rs`'s Taproot address tweaks the public key). Holds no private key; the derivation is `rust-bitcoin`'s and `secp256k1`'s. |
+| `faraday-kernel` | The signed amounts (`shared/vaults/amounts.rs`): the SHA-256 of each signed transaction's unsigned form, through `faraday-bip`'s re-export of `bitcoin_hashes`, as the key its stated amounts are kept under, so the same transaction stating other amounts is refused. Not secret; computes no key. |
 
 ## 5. Crates with no cryptographic involvement
 
@@ -212,7 +215,7 @@ trait, the pipe protocol), `faraday-storage` (Inbox/Outbox, PDFs),
 `faraday-scanner` (camera frames), `faraday-strings` (the words on
 screen), `faraday-plan` (the backup plan: what each place keeps, the
 checklist, its codex32 and text forms), `faraday-boot` (the release string the Starter reads a
-stick's version by), the kit (`faraday-tokens`, `faraday-atoms`, `faraday-molecules`,
+stick's version by, and the tables the Starter writes to make a stick or a Pi card: §3's GPT and MBR tables and version 4 UUIDs over bytes the caller draws, with `faraday-crypto`'s CRC-32), the kit (`faraday-tokens`, `faraday-atoms`, `faraday-molecules`,
 `faraday-organisms`, `faraday-templates`, `faraday-draw`'s drawing beyond §4's row),
 `faraday-guide` (Learn pages), the runtime (`faraday-runtime`), every adapter but the
 window's (`faraday-camera`, `faraday-v4l2`, `faraday-mediafoundation`, `faraday-desktop-adapter`,

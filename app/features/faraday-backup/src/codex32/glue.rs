@@ -21,7 +21,7 @@ pub(crate) enum C32Onward {
     /// The old strings marked: counted, the set action goes on.
     Counted,
     /// A string typed back: checked, then the next string.
-    String,
+    Typed,
 }
 
 impl BackUp {
@@ -290,7 +290,7 @@ impl BackUp {
         };
         match st.set() {
             SetStep::Marking(_) => C32Onward::Counted,
-            SetStep::None if st.at().is_some() => C32Onward::String,
+            SetStep::None if st.at().is_some() => C32Onward::Typed,
             _ => C32Onward::Item,
         }
     }

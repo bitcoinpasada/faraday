@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 faraday-runtime = { path = "../../../runtime/faraday-runtime" }
 faraday-device = { path = "../../composites/faraday-device" }
+faraday-guide-sheet = { path = "../../features/faraday-guide-sheet" }
 faraday-devices = { path = "../../features/faraday-devices" }
 faraday-text = { path = "../../../core/faraday-text" }
 faraday-home = { path = "../../features/faraday-home" }
@@ -60,7 +61,6 @@ faraday-key-making = { path = "../../parts/faraday-key-making" }
 faraday-codex-shares = { path = "../../features/faraday-codex-shares" }
 faraday-convert = { path = "../../features/faraday-convert" }
 faraday-totp = { path = "../../owners/faraday-totp" }
-faraday-guide-sheet = { path = "../../features/faraday-guide-sheet" }
 faraday-vault-list = { path = "../../owners/faraday-vault-list" }
 faraday-vault-unlock = { path = "../../owners/faraday-vault-unlock" }
 faraday-vault-contents = { path = "../../owners/faraday-vault-contents" }

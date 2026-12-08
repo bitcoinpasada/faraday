@@ -1,7 +1,6 @@
 # The backup flow
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `BackupFlow`
 **Key:** backup-flow
 **Words:** plan, place, checklist, seal, vault, lock

@@ -1,7 +1,6 @@
 # Vanity address
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Vanity`
 **Key:** vanity
 **Words:** bip39-passphrase, fingerprint, practice

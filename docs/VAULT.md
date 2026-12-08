@@ -1,7 +1,6 @@
 # The Faraday vault
 
 **Kind:** Reference
-**Status:** Built (F190; F208; F227; F335); the app reads and seals KDBX 4 file vaults, each seal under the vault's own passphrase, growing by itself from 32 KiB to 128 MiB and at the memory step at or above its own.
 
 A vault is one file encrypted under one passphrase with Argon2id, a
 KDBX 4 database (F190), the format of KeePass, holding the person's
@@ -503,7 +502,7 @@ limits (§7, `keys.vault-contents-never-refuse`):
 Several vaults may be open at once.
 
 A backup plan puts one seed in each vault by default, each vault on its
-own stick at its own place (2026-10-10, `docs/history/NEW-WALLET.md` §5,
+own stick at its own place (2026-10-10, the NEW-WALLET history on `main` §5,
 `docs/WALLETS.md` §5): a vault per seed, so no place and no passphrase
 reaches more than one key unless the person ticks more seeds into one.
 
@@ -709,7 +708,7 @@ of that name. Writing back replaces that copy; no older copy is kept, except whe
 Once written and matched, the vault leaves For the stick and stays in
 Files as the stick now holds it, and the visit's receipt keeps the
 SHA-256 of the bytes written (owner, 2026-10-10;
-`docs/history/SIMPLIFY.md` §4.3) and the stick's label and FAT volume
+the SIMPLIFY history on `main` §4.3) and the stick's label and FAT volume
 serial. The backup flow (`docs/BACKUP-FLOW.md`, F31) does not tell
 sticks apart by the serial, which sticks written from one image can
 share; it refuses a second copy on the stick holding the first, by the
@@ -951,7 +950,7 @@ An open vault's view shows each wallet with the plan this vault keeps
 for it, as a chart drawn as Wallets' is: the wallet at the top, its keys
 under it (a key whose seed is in this vault reads "In this vault"), the
 places, vaults, files and software of the plan under them
-(`docs/history/NEW-WALLET.md` §7.2). A wallet with no plan here reads
+(the NEW-WALLET history on `main` §7.2). A wallet with no plan here reads
 "No backup plan in this vault". Each node opens its sheet; its actions
 load the wallet, and its seeds this vault keeps, first. Opening one
 writes nothing into the vault.
@@ -1381,7 +1380,7 @@ header past the HMACs, and `kdbx_xml`).
 
 ## 11. What the app remembers of a locked vault
 
-(owner, 2026-10-10; `docs/history/SIMPLIFY.md` §3.4, decision 4.) While
+(owner, 2026-10-10; the SIMPLIFY history on `main` §3.4, decision 4.) While
 a vault is open, the app keeps a summary of it: the file's name and the
 vault identifier, the vault's name, its wallets (name, shape and
 descriptor checksum and wallet id), its seeds (each key's fingerprint and its 32-byte
@@ -1403,7 +1402,7 @@ dialog, **Open this copy?**, naming the vault and that line: **Keep
 locked** closes the vault unread, and only **Open** opens it (owner,
 2026-10-29). It is never refused. The
 Backups screen lists a locked vault's wallets from it
-(`docs/history/SIMPLIFY.md` §5), and its vault line says a seed is kept
+(the SIMPLIFY history on `main` §5), and its vault line says a seed is kept
 in a locked vault only when the seed's master id, the session key's or
 the one the backup's record kept, is the summary's for that key: the
 fingerprint finds the candidate, the id says it is that seed (refuse

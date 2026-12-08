@@ -416,7 +416,7 @@ only once the scalar switch is made.
 ### 7.1 AUDIT §1: the session generator's SHA-256
 
 `docs/AUDIT.md` §1 says the session's generator is written "over
-`faraday-crypto`'s SHA-256". `faraday/faraday-core/src/fresh.rs` uses
+`faraday-crypto`'s SHA-256". `app/features/faraday-randomness` uses
 `faraday_bip::bitcoin::hashes::sha256` (bitcoin_hashes, trusted under
 rust-bitcoin), as the manifest's `fresh` already says. The row says so:
 "over bitcoin_hashes' SHA-256", and `faraday-crypto`'s row, which calls
@@ -463,7 +463,7 @@ notes and the website's reason lines say so.
 
 ### 7.6 The storage command's comment
 
-`faraday/faraday-core/src/storage_api.rs`'s comment on
+`core/faraday-port/src/storage.rs`'s comment on
 `StorageCommand::SaveBoxes` says the Inbox and Outbox "hold nothing
 secret". The Outbox keeps the secret files let out past the secret
 sheet across locks, and the Inbox keeps a words file until a lock. The
@@ -693,7 +693,7 @@ not at all).
 | wif-read | libsecp256k1, bitcoin | Core | btclib's WIF decoding and public key (built) | none | outside |
 | sign-check | libsecp256k1 (verification), bitcoin (sighash) | none | a new area (built): python-ecdsa and btclib verify every signature on a PSBT, partial or in a finalized witness, over btclib's sighashes; btclib's script engine runs the complete inputs; Core's `finalizepsbt` and `testmempoolaccept` judge them and the transaction. Core's rules, as the area found them: a partial input names one sighash type, so its PSBT sighash-type field is written when its signatures share a non-ALL type, and an input with mixed types is not asked of Core; an input that arrives final is taken as it is, so its signatures are judged by `testmempoolaccept` on the extracted transaction, not by `finalizepsbt`'s `complete`. Known: a partial signature that is not well formed is refused by Faraday's reader where Core reads it and leaves the input unfinalized; and a bug in Faraday held until it is fixed: a finalized taproot signature of 65 bytes ending in 0x00 is called valid where BIP 341 and Core call it malformed | the report of a reused r or R, written from Faraday's own rule, failing closed (signatures that verify with one nonce, differing in key or in message) | outside-and-own |
 | compile | miniscript's policy compiler | none | a new area (built): Core's `getdescriptorinfo` and `deriveaddresses` take the output; python-bip380 and btclib parse it; the policy and the parsed miniscript compared as boolean formulas over the keys and lock times. Known: a single key under `tr()` is refused by the compiler, and python-bip380's `v:multi_a` script differs from BIP 379's | the lift of a miniscript to a formula, written from the fragments' meanings, and the rules by which a policy is refused | outside-and-own |
-| sb-keys | rsa, sha2, chacha20, x509-cert and der; CMS, signature lists and `.auth` Faraday's | OpenSSL (tests) | GnuTLS's `certtool` reads every certificate and verifies its self-signature; the OVMF run (`faraday/tools/sb-ovmf-check.py`) named in `other` and run by `just crosscheck` | none | none (tests) |
+| sb-keys | rsa, sha2, chacha20, x509-cert and der; CMS, signature lists and `.auth` Faraday's | OpenSSL (tests) | GnuTLS's `certtool` reads every certificate and verifies its self-signature; the OVMF run (`tools/sb-ovmf-check.py`) named in `other` and run by `just crosscheck` | none | none (tests) |
 | sb-sign | rsa, sha2, x509-cert and der; Authenticode and CMS Faraday's | sbverify, OpenSSL (tests) | the OVMF run; pesign's `pesigcheck` (NSS) does not take the db certificate as a signer, so it judges the real signed binaries (sb-check) and not the images made here | none | none (tests) |
 | sb-check | x509-cert, der | sbverify; images signed by `sbsign` and `osslsigncode` | `pesigcheck` on two real signed binaries, each under 2 MiB, their signer and image hash named and compared with `pesign`'s; the OVMF run | none | none (tests) |
 | starter-signed | rsa, sha2; the PE checksum and certificate table Faraday's | sbverify (tests) | python3-pefile's PE checksum field and certificate-table entry, compared with the image's header for every image signed, moved or real | none | none (tests) |

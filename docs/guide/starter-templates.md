@@ -1,7 +1,6 @@
 # Blank templates
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Starter page:** `Templates`, `TemplateWords`, `TemplateCopy`, `TemplatePlaces`, `TemplateForm`, `TemplateLength`, `TemplateWorksheets`, `TemplateSize`
 **Key:** starter-templates
 

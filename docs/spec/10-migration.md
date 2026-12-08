@@ -192,7 +192,7 @@ variants of 09 §4.4 are fixed; everything else below is written by the port, fr
   accounted for in one of four ways:
   1. a test whose Regression line ends with the row's commit, as 07 §3 allows (`(main
      0d9ef7dd7)`);
-  2. a type or lint that makes the break impossible, in `docs/migration/parity.toml` as `held =
+  2. a type or lint that makes the break impossible, in docs/migration/parity.toml as `held =
      "compiler: <what>"` or `"lint: <name>"`;
   3. a shape that does not exist on `next` (a measure written while drawing, a field of
      `Faraday`), as `held = "gone: <why>"`;
@@ -201,6 +201,8 @@ variants of 09 §4.4 are fixed; everything else below is written by the port, fr
   of a feature whose crates, those of every row naming it but a drop, hold no `todo!()` that is
   not accounted for, and every `parity.toml` entry naming a commit not in `fixes.md`. Held by the
   script.
+- Until the cut-over, GitHub Actions runs `just lint-parity` on every run of the check as a report:
+  the `parity (report)` job of `.github/workflows/check.yml`, whose failure does not fail the run.
 
 ### 5.4 Fixtures
 
@@ -324,12 +326,13 @@ screens   = ["SpendBackup"]
   and names in the action's `checked.tests` the test on `next` that holds the same invariant.
 - `gen.py` writes a path in `on_main` as "on `main`" in the generated places, which resolve at the
   tag (DOC5, 08 §4.6).
+- `docs/crypto/verified.py` takes the tests of a row's actions' `on_main` tables as its check when
+  its actions name none on `next`, since MG10 holds those tests at the tag.
 - `lint-release` refuses a manifest with any `on_main` table. Held by `lint-release`.
 
 **Open:** `actions.toml` is schema 6 and MG10 is built, in `check.py check` and in `check.py
 release`, which `tools/lint-crosscheck.sh` runs for `lint-release`; 48 actions keep an `on_main`
-table until their code is ported. `docs/crypto/verified.py` fails `starter-recovery-key`, whose
-every function is on `main`.
+table until their code is ported.
 
 Reason: the manifest stays whole and checked through the migration, and what is left is one table
 per action. Turned down: dropping the actions whose code is unported until it is, which would

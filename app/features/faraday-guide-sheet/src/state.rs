@@ -92,6 +92,18 @@ impl State {
         self.sheet || self.pane || self.strip
     }
 
+    /// Whether an open guide is to follow `place`: the window's room changed, or the pane or
+    /// the strip stands at another page than the one now on show. Closed, it follows nothing.
+    #[must_use]
+    pub fn follows(&self, place: &Place) -> bool {
+        if !self.open() {
+            return false;
+        }
+        self.room != place.room
+            || ((self.pane && place.room.place_free || self.strip)
+                && self.followed.as_str() != place.key.as_str())
+    }
+
     /// The guide stands as the strip: open at the foot, the sheet not over the page.
     #[must_use]
     pub fn strip_shown(&self) -> bool {
@@ -112,6 +124,24 @@ impl State {
     #[must_use]
     pub fn pane_shown(&self) -> bool {
         self.pane && self.room.pane()
+    }
+
+    /// The contents is on show, where Find takes the typing.
+    #[must_use]
+    pub fn on_contents(&self) -> bool {
+        self.open() && self.contents
+    }
+
+    /// Find was pressed and still holds the typing's focus.
+    #[must_use]
+    pub fn find_focused(&self) -> bool {
+        self.find_focus
+    }
+
+    /// Something is typed in Find: Escape clears it before it puts the guide away.
+    #[must_use]
+    pub fn find_typed(&self) -> bool {
+        !self.find.as_str().is_empty()
     }
 
     pub(crate) fn pane_open(&self) -> bool {
@@ -331,6 +361,11 @@ impl State {
         self.strip = true;
     }
 
+    /// The page the strip stands for is `now`: the strip follows from there.
+    pub(crate) fn follow_from(&mut self, now: &str) {
+        self.followed = Text::of(now);
+    }
+
     /// The strip's press: the sheet comes over the page, the strip kept under it.
     pub(crate) fn expand(&mut self) {
         self.sheet = true;
@@ -351,6 +386,15 @@ impl State {
         self.sheet = false;
         self.strip = false;
         self.pane = true;
+        self.followed = Text::of(now);
+    }
+
+    /// The open pane becomes the strip at the foot, on the page it shows; `now` is the page's
+    /// key, which the strip follows from here.
+    pub(crate) fn move_to_strip(&mut self, now: &str) {
+        self.close_pane();
+        self.sheet = false;
+        self.strip = true;
         self.followed = Text::of(now);
     }
 
