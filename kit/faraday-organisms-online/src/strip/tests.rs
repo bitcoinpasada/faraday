@@ -100,17 +100,22 @@ fn the_strip_stands_on_the_apps_inverse_surface() {
             menu_at_fold: false,
             scroll: 0,
             pan: |_| P(2),
+            scroll_key: 0,
+            menu_open: false,
+            menu_away: None,
+            focus: true,
+            drop: false,
         };
         {
             let mut ui = Ui::new(&mut c, theme, 1.0, &mut motion, &pointer, false);
             ui.clear(page());
         }
-        let window = pixel(&c, 2, 0);
+        let window = pixel(&c, 20, 10);
         {
             let mut ui = Ui::new(&mut c, theme, 1.0, &mut motion, &pointer, false);
             draw(&m, &mut ui);
         }
-        let want = pixel(&c, 2, 478);
+        let want = pixel(&c, 20, 478);
         assert_ne!(
             want, window,
             "{theme:?}: the strip stands apart from the window"
@@ -123,13 +128,13 @@ fn the_strip_stands_on_the_apps_inverse_surface() {
         );
         let band = (0..480usize)
             .rev()
-            .take_while(|&y| pixel(&c, 2, y) == want)
+            .take_while(|&y| pixel(&c, 20, y) == want)
             .count();
         assert!(
             band > 0 && band < 240,
             "the strip is a band at the foot, not the window: {band} rows"
         );
-        assert_eq!(pixel(&c, 2, 479 - band), window);
-        assert_eq!(pixel(&c, 2, 0), window);
+        assert_eq!(pixel(&c, 20, 479 - band - 10), window);
+        assert_eq!(pixel(&c, 20, 10), window);
     }
 }

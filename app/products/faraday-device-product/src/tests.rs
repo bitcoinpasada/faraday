@@ -35,6 +35,7 @@ mod remove_keys;
 mod restore_slot;
 mod signer_check;
 mod silent;
+mod stick_pull;
 mod sweep_left;
 
 struct NoWake;

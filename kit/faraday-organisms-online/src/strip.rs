@@ -3,17 +3,19 @@
 //! sheds in the order of [`fit`], and a row still wider than the window scrolls sideways by the
 //! two arrows at its ends.
 
+mod edge;
 mod fit;
 mod mark;
+mod menu;
 
 use faraday_atoms::button::{self, ButtonModel};
+use faraday_atoms::region::{Extent, Region};
 use faraday_atoms::{Anchor, Icon, Look, Offered, Pressed, Shape, Shown, Ui};
 use faraday_tokens::dims::{
     BODY_S, BUTTON_PAD, DISABLED_CONTENT, GAP, GAP_SMALL, HOST_CONTROL_H, HOST_MARK_EDGE,
-    HOST_STICK_DOT, HOST_STRIP_H, ICON_GLYPH, PAD, RADIUS,
+    HOST_STICK_DOT, HOST_STRIP_H, ICON_GLYPH, PAD,
 };
 use faraday_tokens::palette::Role;
-use faraday_tokens::{Mode, Theme};
 
 pub use fit::{Fit, Sticks, Widths, fit};
 pub use mark::Mark;
@@ -58,6 +60,17 @@ pub struct StripModel<'s, A> {
     pub scroll: u16,
     /// The press that scrolls the row to an offset, dp.
     pub pan: fn(u16) -> A,
+    /// The row's sideways offset the arrows last asked for, and which ask it was (0: none): a
+    /// new ask moves the row there, a finger's drag moves it from where it stands.
+    pub scroll_key: u32,
+    /// Whether the menu is open. Closed, it still holds the rows it had so it can fade out.
+    pub menu_open: bool,
+    /// The press that closes the menu, taken on a press outside it while it is open.
+    pub menu_away: Option<A>,
+    /// The window has the keyboard (false while another window has it).
+    pub focus: bool,
+    /// A file is dragged over the window.
+    pub drop: bool,
 }
 
 /// A control whose menu is open is filled in the host's primary, which is the app's inverse
@@ -69,6 +82,12 @@ fn look<A>(b: &ButtonModel<'_, A>) -> Look {
         Look::from(b.style)
     }
 }
+
+/// Keys the row's sideways scroll.
+const ROW: Anchor = Anchor {
+    scope: "strip.Row",
+    n: 0,
+};
 
 /// The width a stick pill's dot takes in front of its label, and the dot.
 const DOT: f32 = HOST_STICK_DOT;
@@ -250,13 +269,7 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
         0.0,
         Role::InverseSurface,
     );
-    ui.theme = Theme {
-        mode: match app.mode {
-            Mode::Light => Mode::Dark,
-            Mode::Dark => Mode::Light,
-        },
-        ..app
-    };
+    ui.theme = app.host();
     let room = w - 2.0 * PAD;
     let width = |ui: &Ui<'_, A>, b: &ButtonModel<'_, A>| {
         ui.button_width(b.label.as_str(), look(b)) + GAP_SMALL
@@ -291,7 +304,16 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
         (PAD, room)
     };
     let max = (content - view_w).max(0.0);
-    let offset = f32::from(m.scroll).min(max);
+    // Moved by the arrows' ask, and by the wheel and a finger along the row (the runtime pans a
+    // region that declares an across extent).
+    if scrolls && m.scroll_key != 0 && ui.followed_of(ROW) != m.scroll_key {
+        ui.follow_across(ROW, f32::from(m.scroll).min(max), m.scroll_key);
+    }
+    let offset = if scrolls {
+        ui.across_of(ROW).clamp(0.0, max)
+    } else {
+        0.0
+    };
     let mut x = if scrolls {
         view_x - offset
     } else {
@@ -300,9 +322,7 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     };
     let clip = ui.rect(view_x, y - GAP_SMALL, view_w, bar + 2.0 * GAP_SMALL);
     let mark = ui.presses_mark();
-    if scrolls {
-        ui.c.push_clip(clip);
-    }
+    let open = scrolls.then(|| ui.region_open(Region::new(ROW, clip).on(Role::InverseSurface)));
     if fit.head && head_w > 0.0 {
         ui.showing(&m.head, |ui| {
             let cy = y + (bar - ui.line_as(BODY_S)) / 2.0;
@@ -349,9 +369,15 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     ui.showing(&size.label, |ui| {
         button::draw_as(size, ui, (x, y, None, bar), look(size))
     });
-    if scrolls {
-        ui.c.pop_clip();
+    if let Some(open) = open {
         ui.clip_presses_since(mark, clip);
+        ui.region_close(
+            open,
+            Extent {
+                down: 0.0,
+                across: max,
+            },
+        );
         let step = (view_w * 0.6).max(1.0);
         let to = |at: f32| (m.pan)(at.round().clamp(0.0, f32::from(u16::MAX)) as u16);
         let back = if offset > 0.0 {
@@ -373,38 +399,18 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
             app,
         );
     }
-    // The menu opens up from the bar, at the strip's end or over the fold pill, one row above
-    // the next.
+    // The menu stands up from the bar, at the strip's end or over the fold pill.
     let over = fold_x.filter(|_| m.menu_at_fold && at_fold);
-    let menu_w = m
-        .menu
-        .iter()
-        .map(|r| ui.button_icon_width(r.label.as_str(), Look::from(r.style)))
-        .fold(0.0_f32, f32::max);
-    let mx = match over {
-        Some(fx) => fx.clamp(PAD, (w - menu_w - PAD).max(PAD)),
-        None => (w - menu_w - PAD).max(PAD),
-    };
-    let rows = m.menu.len() as f32;
-    if rows > 0.0 {
-        // A menu: the host scheme's surface container with an outline-variant edge.
-        let top = y - GAP_SMALL - rows * bar - (rows - 1.0) * GAP_SMALL - GAP_SMALL;
-        let (bx, bw, bh) = (mx - GAP_SMALL, menu_w + 2.0 * GAP_SMALL, y - top);
-        ui.fill(bx, top, bw, bh, RADIUS, Role::SurfaceContainer);
-        ui.stroke(bx, top, bw, bh, RADIUS, Role::OutlineVariant);
-    }
-    let mut my = y - GAP_SMALL;
-    for r in m.menu.iter().rev() {
-        my -= bar;
-        ui.showing(&r.label, |ui| {
-            button::draw(r, ui, (mx, my, None, bar));
-        });
-        my -= GAP_SMALL;
-    }
+    let menu = menu::draw(m, ui, (w, y), over);
+    // The app's frame's edges are the app's own scheme, over what the page drew.
+    ui.theme = app;
+    edge::draw(ui, (w, h), (m.focus, m.drop), menu);
     ui.theme = app;
 }
 
 #[cfg(test)]
 mod mark_tests;
+#[cfg(test)]
+mod menu_tests;
 #[cfg(test)]
 mod tests;
