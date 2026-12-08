@@ -508,7 +508,7 @@ mod tests {
             ));
         }
         row.truncate(W);
-        let frame = row.repeat(1080); // not text: pixel bytes
+        let frame = row.repeat(1080); // public text: pixel bytes
         for mode in [ReadMode::Full, ReadMode::Reduced] {
             // A loaded machine can starve the stopping thread for seconds
             // through no fault of the search: the fastest of three stops
@@ -546,7 +546,7 @@ mod tests {
             ));
         }
         row.truncate(W);
-        let luma = row.repeat(480); // not text: pixel bytes
+        let luma = row.repeat(480); // public text: pixel bytes
         let spent = |stopped: bool| {
             let mut image =
                 rqrr::PreparedImage::prepare_from_greyscale(W, 480, |x, y| luma[y * W + x]);

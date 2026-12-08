@@ -60,8 +60,8 @@ impl Bip85 {
                     .key
                     .map(|f| fp_text(faraday_bip::keys::Fingerprint(f)))
                     .unwrap_or_default();
-                let app: String = Bip85::app_name(self.app)
-                    .to_ascii_lowercase()
+                let app: String = Bip85::app_name(self.app) // public text: the application's name
+                    .to_ascii_lowercase() // public text: the application's name
                     .chars()
                     .filter(|c| !matches!(c, ' ' | '(' | ')'))
                     .collect();
