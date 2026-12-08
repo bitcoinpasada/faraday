@@ -85,7 +85,7 @@ impl Feature for Session {
                 crate::compare::compared(state, id, answered, check)
             }
             Msg::HeldCompared(id, held) => crate::held::compared(state, id, held),
-            Msg::KefOpened(id, answered) => crate::kef::opened(state, id, answered),
+            Msg::KefOpened(id, answered) => crate::kef::opened(state, id, answered, cx),
             Msg::KefSealed(id, answered) => crate::kef::sealed(state, id, answered),
             Msg::Searched(id, answer) => crate::search::searched(state, id, answer),
             Msg::AezeedRead(id, read) => crate::aezeed::read_done(state, id, read),
@@ -478,6 +478,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         )),
         Change::Compare(compare) => crate::compare::start(state, id, compare, cx),
         Change::OpenKef(open) => crate::kef::open(state, id, open, cx),
+        Change::CheckKef(check) => crate::kef::check(state, id, check, cx),
         Change::SealKef(seal) => crate::kef::seal(state, id, seal, cx),
         Change::StopKef(stop) => crate::kef::stop(state, id, stop),
         Change::KefTime(time) => crate::kef::time(state, id, time, cx),
