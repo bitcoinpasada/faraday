@@ -1985,7 +1985,7 @@ could forget.
   forget changes, so what a flow owes cannot be a key, a vault or a file) and the kernel's update
   tests of the runner over a test flow.
 - **Built:** the runner, `FlowMsg`'s `Message`, `FlowRefusal`'s words, and the refusals above.
-  **Open:** the step's fade (the runtime's, 04 V19).
+  The step's fade is the runtime's (04 V19).
 - A step that exists only after something is made holds what it made in its own variant (below),
   so leaving the step drops it and a step before it cannot reach it.
 - The flow container's layout facts are what `StepFlow` reads out: the steps and whether their
