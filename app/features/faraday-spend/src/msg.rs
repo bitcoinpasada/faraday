@@ -74,6 +74,8 @@ pub enum Own {
     TakenBack,
     /// The vaults answered the note of what a signing stated.
     AmountsNoted,
+    /// The vaults answered the note of the nonce check's entries.
+    NoncesNoted,
     /// A key of the computer's keyboard while the register sheet's name is typed.
     #[withheld]
     Key(Key),
