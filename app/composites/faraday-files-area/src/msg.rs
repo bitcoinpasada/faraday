@@ -74,6 +74,15 @@ pub enum Msg {
     ),
     /// A key or a wallet of the import was added or not.
     Loaded(faraday_kernel::shared::session::FileKind, bool),
+    /// Load the seed several Inbox files make only together, by one of them (the Found panel's
+    /// Load, which the device composite routes back here): each file read, then one `AddKey`.
+    LoadTogether(FileId),
+    /// A file of that seed read back, under the ticket of the read. Withheld: it is a seed's.
+    #[withheld]
+    TogetherRead(Ticket, Result<Bytes, Text>),
+    /// The session's answer to that seed's `AddKey`, under its ticket: why not, in words where
+    /// the session words it.
+    TogetherAdded(Ticket, Result<(), Option<Text>>),
     /// The session answered a remove: why not, in words, when it did not.
     Removed(Result<(), Text>),
     /// The Files page was left (A13): the menus, the rename, the boot import's typed passphrase and

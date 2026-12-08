@@ -16,6 +16,7 @@ mod present;
 mod rename;
 mod sheets;
 mod state;
+mod together_load;
 #[cfg(test)]
 mod tests;
 mod update;

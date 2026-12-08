@@ -52,6 +52,15 @@ impl Worded for Refusal {
             Refusal::BeingImported => Line::Fixed(EN.boot_import_being_imported),
             Refusal::BootImport(r) => r.words(show),
             Refusal::Zeroing(r) => r.words(show),
+            Refusal::Keys(r) => r.words(show),
+            Refusal::TogetherLoaded(label) => {
+                Line::Filled(Text::fill(EN.inbox_together_loaded, &[label.as_str()]))
+            }
+            Refusal::TogetherNotLoaded(None) => Line::Fixed(EN.inbox_together_not_loaded),
+            Refusal::TogetherNotLoaded(Some(why)) => Line::Filled(Text::fill(
+                EN.inbox_together_not_loaded_why,
+                &[why.as_str()],
+            )),
         }
     }
 }

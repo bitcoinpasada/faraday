@@ -10,6 +10,7 @@ use faraday_present::Drawn;
 use crate::names::{NameRefusal, checked};
 use crate::{Body, Files, FilesPress, Msg, Offer, Out, Over, Page, Press, State, body, over};
 
+mod together_load;
 mod vault_offers;
 
 type Fx = faraday_app_test::Seen<Msg, Out>;
@@ -1099,7 +1100,7 @@ fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
     }
 }
 
-/// Invariant: The Files page lists a backup short of its parts as a line under "Not complete or sealed", a words file with its passphrase file and the parts of a split seed as one seed each, and offers a press on none of them; a press for the first file alone of one of those seeds, which does not make the seed, is refused.
+/// Invariant: The Files page lists a backup short of its parts as a line under "Not complete or sealed", with no press, and a words file with its passphrase file as one seed, whose only press is the Load of the two together; a press for the first file alone of that seed, which does not make the seed, is refused.
 /// Regression: Share sets short of their threshold, a seed kept with its passphrase and a split seed were not listed in the panel at all, or the first file of a pair was offered as the whole seed and loaded the key without its passphrase.
 /// Owner: app
 #[test]
@@ -1148,7 +1149,8 @@ fn the_inbox_panel_lists_short_sets_and_pairs_without_offering_a_part() {
             ),
         ]
     );
-    assert!(rows.iter().all(|r| r.offer.is_none()));
+    let offers: Vec<Option<Offer>> = rows.iter().map(|r| r.offer).collect();
+    assert_eq!(offers, vec![Some(Offer::LoadTogether(words)), None]);
     let mut state = Files::start(&mut Carried::empty(), &cx).0;
     let msg = Msg::Press(Press::Files(FilesPress::Found(Offer::MakeWallet(words))));
     assert!(refused(&seen(route::<Files>(&mut state, msg, &cx))));

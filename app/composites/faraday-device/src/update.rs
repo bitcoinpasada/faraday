@@ -965,6 +965,12 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             None,
             Msg::Power(faraday_power::Msg::Lock { asks_first: true }),
         )),
+        // The Found panel's Load of a seed several files make together: Files reads each file
+        // and asks the session for the key, on the page it is on.
+        O::LoadTogether(id) => Some((
+            None,
+            Msg::Files(faraday_files_area::Msg::LoadTogether(id)),
+        )),
         // Use the key and Make a wallet (a seed file) have no feature that takes their file
         // yet: their offers are not drawn.
         O::SpendFromBackup(_)
