@@ -72,6 +72,8 @@ impl Feature for VaultList {
             }
             Msg::Press(Press::Flow(p)) => flow(state, p.into()),
             Msg::Press(Press::Session(_)) => Effects::none(),
+            Msg::Press(Press::SaveKey(key, fp)) => Effects::none().out(Out::SaveKey(key, fp)),
+            Msg::Press(Press::SaveWallet(wallet)) => Effects::none().out(Out::SaveWallet(wallet)),
             Msg::Key(key) => flow(state, FlowMsg::Own(Own::Key(key))),
             Msg::Flow(m) => flow(state, m),
         }

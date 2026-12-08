@@ -6,7 +6,8 @@ use faraday_text::Text;
 /// feature has no window class, no held flag and no word of what a page keeps for its own.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Room {
-    /// The window is extra-large (1600 dp and over).
+    /// The page area holds the pane beside a flow's pair at its narrowest
+    /// (`faraday_templates::panes::holds_guide`: 1536 dp of window beside the sidebar).
     pub extra_large: bool,
     /// The small panel's layout.
     pub compact: bool,
@@ -14,6 +15,9 @@ pub struct Room {
     pub held: bool,
     /// The page on show leaves the supporting pane's place free.
     pub place_free: bool,
+    /// The window is too narrow for the pane but has the wide layout: the guide stands as the
+    /// strip at the window's foot, which opens the sheet (set only where not compact, not held).
+    pub narrow: bool,
 }
 
 impl Room {
@@ -22,6 +26,13 @@ impl Room {
     #[must_use]
     pub fn wide(&self) -> bool {
         self.extra_large && !self.compact && !self.held
+    }
+
+    /// Whether the guide stands as the strip when it is open and the sheet is not: a wide-layout
+    /// window too narrow for the pane, not held.
+    #[must_use]
+    pub fn strip(&self) -> bool {
+        self.narrow && !self.extra_large && !self.compact && !self.held
     }
 
     /// Whether the guide stands as the pane now: [`Room::wide`] and the place free.
@@ -102,4 +113,33 @@ pub enum Press {
     ClearFind,
     /// Done on the sheet, the pane's close button, and the press beside the sheet.
     Close,
+    /// The ? on the bar, which carries where the page stands (the bar is rebuilt each frame, so
+    /// the press names the window as drawn): opens the guide at the page, or puts the pane or
+    /// the strip away.
+    Open(Opens),
+    /// The strip pressed: the whole guide opens over the page.
+    Expand,
+    /// The strip's close button: puts the guide away, strip and all.
+    Dismiss,
+}
+
+/// What the ? on the bar names: the page's section key and the window's room.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct Opens {
+    /// The section key of the page on show.
+    pub key: &'static str,
+    /// The room the window gives the guide.
+    pub room: Room,
+}
+
+impl Opens {
+    /// The place the press stands for.
+    pub(crate) fn place(&self) -> Place {
+        Place {
+            key: Text::of(self.key),
+            how_screen: None,
+            release: Text::default(),
+            room: self.room,
+        }
+    }
 }

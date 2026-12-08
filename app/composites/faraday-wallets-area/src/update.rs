@@ -390,9 +390,8 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
             faraday_text_field::Msg::Key(key),
         ))),
         Page::Backup => Msg::Backup(FlowMsg::Own(faraday_backup::Own::StringKey(key))),
-        Page::Create => Msg::Create(FlowMsg::Own(faraday_create::Own::Xpub(
-            faraday_text_field::Msg::Key(key),
-        ))),
+        // The flow's own key route: the xpub field, the card's passphrase pair or its pad.
+        Page::Create => Msg::Create(FlowMsg::Own(faraday_create::Own::Key(key))),
         Page::Explore => match state.addresses.explore_tab() {
             faraday_addresses::Tab::Path => Msg::Addresses(faraday_addresses::Msg::PathField(
                 faraday_text_field::Msg::Key(key),
@@ -489,8 +488,18 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
             )
             .lift(Msg::Backup, backup_out)
         }),
+        // The words of the key made on Create's card show once their own ask is answered.
+        Asker::Create => when(built::CREATE, || {
+            route::<faraday_create::MakeWallet>(
+                &mut state.create,
+                FlowMsg::Own(faraday_create::Own::Reveal(
+                    faraday_kernel::reveal::Answer::cleared(gate),
+                )),
+                cx,
+            )
+            .lift(Msg::Create, create_out)
+        }),
         Asker::Wallets
-        | Asker::Create
         | Asker::Restore
         | Asker::Seeds
         | Asker::CoreImport
@@ -533,6 +542,17 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             )
             .lift(Msg::Seeds, seeds_out)
         }),
+        // A cosigner's key scanned for the slot that waits for one.
+        Asker::Create => when(built::CREATE, || {
+            route::<faraday_create::MakeWallet>(
+                &mut state.create,
+                FlowMsg::Own(faraday_create::Own::Offered(faraday_text::Text::of(
+                    text.as_str(),
+                ))),
+                cx,
+            )
+            .lift(Msg::Create, create_out)
+        }),
         // Restore's Scan it: a wallet's description, or a piece of one.
         Asker::Restore => when(built::RESTORE, || {
             route::<faraday_restore::Restore>(
@@ -543,7 +563,6 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             .lift(Msg::Restore, restore_out)
         }),
         Asker::Wallets
-        | Asker::Create
         | Asker::CoreImport
         | Asker::Silent
         | Asker::BackupFlow

@@ -781,3 +781,76 @@ fn a_sheet_over_the_demos_page_draws_its_controls_above_the_strip() {
         "a control of the sheet is under the strip at {top}"
     );
 }
+
+/// The press the Demo makes of one of Guide's.
+fn guide(is: impl Fn(&faraday_guide_sheet::Press) -> bool) -> impl Fn(&Press) -> bool {
+    move |p| {
+        matches!(
+            p,
+            Press::App(faraday_online::Press::Device(faraday_device::Press::Guide(g))) if is(g)
+        )
+    }
+}
+
+/// Invariant: In Faraday Demo on a window that holds the pane, the ? on the top app bar opens Guide as the pane with its close button, and the close button puts it away.
+/// Regression: Guide's pane drawn for the device app only, so the Demo's ? opens a guide nothing shows.
+/// Owner: app
+#[test]
+fn the_demos_question_mark_opens_the_pane_and_its_close_puts_it_away() {
+    let mut run = Run::start_at(1920, 1080, 160);
+    let touch_where = |run: &mut Run, is: &dyn Fn(&Press) -> bool| {
+        let hit = run
+            .runtime
+            .hits()
+            .iter()
+            .find(|h| is(&h.press))
+            .expect("the control is drawn");
+        let at = faraday_port::values::Point {
+            x: hit.rect.x + hit.rect.w / 2,
+            y: hit.rect.y + hit.rect.h / 2,
+        };
+        run.fixtures.input(&[Scripted::Touch(at)]);
+        run.settle();
+    };
+    let drawn =
+        |run: &Run, is: &dyn Fn(&Press) -> bool| run.runtime.hits().iter().any(|h| is(&h.press));
+    let opens = guide(|p| matches!(p, faraday_guide_sheet::Press::Open(_)));
+    let closes = guide(|p| matches!(p, faraday_guide_sheet::Press::Close));
+    assert!(!drawn(&run, &closes));
+    touch_where(&mut run, &opens);
+    assert!(drawn(&run, &closes), "the pane's close button");
+    touch_where(&mut run, &closes);
+    assert!(!drawn(&run, &closes), "the pane is away");
+}
+
+/// Invariant: In Faraday Demo, Restore's Custom path on Keys takes the path typed with the keyboard and Enter: the row's Clear is then drawn, and Clear puts the standard path back.
+/// Regression: Restore's field takes no keys by the route from the root in the Demo, so a custom path can be typed on the device and not in the Demo.
+/// Owner: app
+#[test]
+fn restores_custom_path_is_typed_in_the_demo() {
+    use faraday_port::event::{Input, Key};
+    let restore = |p: faraday_restore::Press| {
+        Press::App(faraday_online::Press::Device(
+            faraday_device::Press::Wallets(faraday_wallets_area::Press::Restore(
+                faraday_present::FlowPress::Own(p),
+            )),
+        ))
+    };
+    let mut run = Run::start();
+    use faraday_present::Pressed as _;
+    run.touch_where(&|p: &Press| p.kind() == "faraday-home.Restore");
+    run.touch_where(&|p: &Press| *p == restore(faraday_restore::Press::Kind(0)));
+    run.touch_where(&|p: &Press| *p == restore(faraday_restore::Press::Seeds));
+    run.touch_where(&|p: &Press| *p == restore(faraday_restore::Press::CustomPath));
+    for c in "/5".chars() {
+        run.input(Input::Key(Key::Char(c)));
+    }
+    run.input(Input::Key(Key::Enter));
+    let clear = restore(faraday_restore::Press::ClearPath);
+    assert!(
+        !run.draws_where(&|p: &Press| *p == restore(faraday_restore::Press::UseTyped)),
+        "Enter takes the path"
+    );
+    run.touch_where(&|p: &Press| *p == clear);
+    assert!(!run.draws_where(&|p: &Press| *p == clear));
+}

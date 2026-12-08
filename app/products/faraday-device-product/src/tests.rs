@@ -22,6 +22,7 @@ mod backup_board;
 #[cfg(test)]
 mod convert_codex32;
 mod core_wallet;
+mod create_card;
 mod decode_ways;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
@@ -30,7 +31,9 @@ mod device_own;
 #[cfg(test)]
 mod electrum_words;
 mod explore_wheel;
+mod files_stick;
 mod gpg_restore;
+mod guide_beside;
 mod held;
 mod krux_reads;
 mod lock_truth;
@@ -45,6 +48,7 @@ mod silent;
 mod stick_pull;
 mod stick_return;
 mod sweep_left;
+mod vaults_marks;
 mod vaults_page;
 
 struct NoWake;
@@ -2739,7 +2743,7 @@ fn files_press_visit(is: impl Fn(&faraday_stick_visit::Press) -> bool) -> impl F
     }
 }
 
-/// Invariant: A single-key wallet is made by presses alone: from Home, Make a new wallet through Kind, Backup form and Keys, each Continue shown on its card, to Check, and Check's Continue ends the creation and hands the wallet on to Back up.
+/// Invariant: A single-key wallet is made by presses alone: from Home, Make a new wallet through Kind, Backup form and Keys, each Continue shown on its card, to Check, whose Continue, It matches, marks the wallet checked and leaves Check open, and whose Continue then, Back up now, ends the creation and hands the wallet on to Back up.
 /// Regression: Keys and Check never offered Continue, so a new wallet could not be finished by touch or click.
 /// Owner: app
 #[test]
@@ -2753,13 +2757,18 @@ fn a_new_single_key_wallet_is_finished_by_presses_alone() {
     run.rest();
     // Check is open: its Back is the bar's.
     assert!(in_make_a_wallet(&mut run), "Keys' Continue opens Check");
-    // Check: Continue marks the wallet checked and Back up begins.
+    // Check: It matches marks the wallet checked and Check stays open.
+    run.scroll_to(&forward);
+    run.touch(&forward);
+    run.rest();
+    assert!(in_make_a_wallet(&mut run), "It matches leaves Check open");
+    // Back up now: Back up begins.
     run.scroll_to(&forward);
     run.touch(&forward);
     run.rest();
     assert!(
         !in_make_a_wallet(&mut run),
-        "Check's Continue ends Make a new wallet"
+        "Check's Back up now ends Make a new wallet"
     );
 }
 
@@ -2871,7 +2880,8 @@ fn back_ups_plan_at(size: (u16, u16, u16)) -> Run {
     use faraday_present::FlowPress;
     let mut run = making_a_wallet_on(with_typed_at(size, ORDINARY));
     let forward = create_flow(FlowPress::continue_hit());
-    for _ in 0..2 {
+    // Keys' Make the wallet, Check's It matches, then its Back up now.
+    for _ in 0..3 {
         run.scroll_to(&forward);
         run.touch(&forward);
         run.rest();

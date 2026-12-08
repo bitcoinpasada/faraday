@@ -1203,8 +1203,8 @@ how the two compare is Learn's. On chain a single key is what
 its address type makes: one descriptor, one xpub, which a coordinator
 sees as one key.
 
-**Its cards** are Kind · Backup · Use vaults · Keys · Check, with Back
-up wallet at Check's foot; a multisig's are Kind · Quorum · Use vaults ·
+**Its cards** are Kind · Backup · Keys · Check, with Back
+up wallet at Check's foot; a multisig's are Kind · Quorum ·
 Keys · Check. Each does codex32's part:
 
 - **Backup** chooses Shares (codex32), as above. There is no shares

@@ -88,6 +88,12 @@ fn seed_fields(r: &Record, title: &str, fl: &mut Pairs, cd: &mut Pairs) -> Resul
     if let Some(p) = r.text(field::KEY_PASSPHRASE) {
         fl.push(("passphrase", z(p), true));
     }
+    if let Some(w) = r.text(field::KEY_ELECTRUM) {
+        fl.push(("electrum", z(w), true));
+    }
+    if let Some(x) = r.text(field::KEY_EXTENSION) {
+        fl.push(("extension", z(x), true));
+    }
     let flags = r
         .field(field::KEY_FLAGS)
         .and_then(|b| b.first().copied())

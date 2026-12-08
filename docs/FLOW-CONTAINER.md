@@ -147,11 +147,14 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   step a refused Back still presses, and its reason shows at the step's foot. *Not built on next:*
   on the compact layouts Cancel is the ⋮'s first row only where the product draws a ⋮; otherwise it
   stays on the bar. Over Cancel's asking dialog, Back and Escape are its **Keep going**
-  (`FlowPress::CancelNot`): the dialog goes and the step stays (04 §12.6.5, V29).
-  A question the flow itself waits on (`ShowFlow::question`: Child keys' "Record it as a child
-  seed?") is placed by the template in the same place, as a basic dialog over the step: its answers
-  stand alike as text buttons, a press beside it sends the flow's own close, and Back and Escape
-  reach the flow's `back`, which puts the question away and keeps the step.
+  (`FlowPress::CancelNot`): the dialog goes and the step stays (04 §12.6.5, V29). The flow's
+  dialog is otherwise the one the flow declares, placed by the fill where Cancel does not ask:
+  the wallet confirmation sheet (`ShowFlow::confirm_line`, DESIGN §4, F254), whose Back and Escape are
+  its Cancel; else a question the flow itself waits on (`ShowFlow::question`: Child keys' "Record
+  it as a child seed?"), a basic dialog over the step whose answers stand alike as text buttons, a
+  press beside it sends the flow's own close, and Back and Escape reach the flow's `back`, which
+  puts the question away and keeps the step; or else a notice with its one action
+  (`ShowFlow::notice_line`), whose Back and Escape are that action.
 - **F103** (a choice that decides a step moves on by itself) stands: the flow's own
   message moves `at()`; the move is the fade.
 
@@ -302,8 +305,9 @@ folded into the ⋮ as a row where the bar has no room); only the small panel ke
 *Not built on next:* the sheet's fade in.
 
 On the wide layout Guide's ? opens its supporting pane at the right instead of the sheet whenever
-the pair at its narrowest and the pane fit (`panes::holds_guide`: 1536 dp of window). The pair then
-moves left only as far as the pane needs (not at all when it already fits centred), and returns to
+the pair at its narrowest and the pane fit (`panes::holds_guide`: 1536 dp of window). Your choices
+then stays at its place and the card ends left of the pane's room where that leaves `FLOW_CARD_MIN`
+(not at all when it already fits), else the pair moves left only as far as the pane needs, and returns to
 its own place when the pane closes (`panes::pair_by` with the guide). The pane has the pair card's
 top and foot. The pair slides between the two places as the pane comes or goes, at the Speed
 setting and Motion style of a change of page (the pane container's glide, `Motion::Glide`). To make
@@ -421,7 +425,7 @@ its crate, not on the step-flow template.
 |---|---|---|---|---|
 | Make a new vault | `NewVault` of `app/owners/faraday-vault-list`, run inside the vault list; an item that waits for the vault gives its "Then:" chip, back to the item | Size, Opens on, Unlock cost, Name and passphrases; the size row stands for the two after it until Customise | none | its summary and Create vault |
 | Make a new wallet | `faraday-create` | Kind, then Quorum or Backup form, Keys, Check; the count known once the kind is chosen (03 §9.3) | none | a multisig's Keys step is a pick, one slot at a time (the first empty slot, or the filled one its Change opens again): the held keys at the left, one standing in another slot dimmed with its slot, then the open slot's other ways in (Make a new key or New words, Scan its xpub, Type or paste an xpub, Someone else adds it later); the card keeps each slot's name, state, Change and Clear, its xpub outputs and fields, and for the open slot the Inbox's files and the open vaults' keys with Unlock, and marks the open slot |
-| Restore an existing wallet | `faraday-restore` | its steps, count not known; a typed word is never in a row | none | none |
+| Restore an existing wallet | `faraday-restore` | its steps, count not known; a typed word is never in a row; Keys' Custom path row and Its xpub typed open one text field (`faraday-text-field`) on the card, Back or Escape closing it on Keys | none | none |
 | Sign a transaction | `faraday-spend` | its steps, count not known | none | the six review facts (Wallet, Sends, To, Fee, Change, Transaction ID), plain lines with no press; the sequence line as the card head's note; the keys under Signers; the pinned foot |
 | Spend from a backup | `faraday-spend-backup` | its steps, count not known; a card's own line at the top of its body | none | none |
 | Make a new key, Make codex32 shares | `faraday-keygen`; codex32 a page of `faraday-codex-shares` | its steps, codex32's cards among them with numbers of their own in its order; the made card is the end and counts | codex32's entry while it is current | none; the dice sheet's column is the step's own |

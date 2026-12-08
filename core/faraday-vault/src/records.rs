@@ -85,6 +85,13 @@ pub mod field {
     /// Bitcoin key: the SLIP-39 set its seed is split into, its plain
     /// facts and no share ([`crate::slip39::payload`]).
     pub const KEY_SLIP39: u8 = 8;
+    /// Bitcoin key: the Electrum seed words its master seed is stretched
+    /// from, one space between (`docs/KEY-FORMS.md` §8.4); only beside a
+    /// master seed.
+    pub const KEY_ELECTRUM: u8 = 9;
+    /// Bitcoin key: its Electrum extension as typed, only beside its
+    /// Electrum words and only when the person chose to store it.
+    pub const KEY_EXTENSION: u8 = 10;
 
     /// Wallet: BIP-388 text or a descriptor.
     pub const WALLET: u8 = 1;
@@ -257,6 +264,8 @@ const KEY_RULES: &[Rule] = &[
     rule(6, false, false, Shape::Exact(crate::child::LEN)),
     rule(7, false, false, Shape::Bytes),
     rule(8, false, false, Shape::Bytes),
+    rule(9, false, false, TEXT),
+    rule(10, false, false, TEXT),
 ];
 const WALLET_RULES: &[Rule] = &[
     rule(1, true, false, TEXT),
@@ -504,6 +513,21 @@ impl Record {
             && crate::slip39::slip39_of(set).is_none()
         {
             return Err(Fault::Value(self.kind, field::KEY_SLIP39));
+        }
+        // Electrum's words stand beside the master seed they make, and
+        // its extension beside its words; a BIP-39 passphrase does not.
+        if self.kind == kind::KEY
+            && self.field(field::KEY_ELECTRUM).is_some()
+            && (self.field(field::KEY).is_some_and(|k| k.len() == 34)
+                || self.field(field::KEY_PASSPHRASE).is_some())
+        {
+            return Err(Fault::Value(self.kind, field::KEY_ELECTRUM));
+        }
+        if self.kind == kind::KEY
+            && self.field(field::KEY_EXTENSION).is_some()
+            && self.field(field::KEY_ELECTRUM).is_none()
+        {
+            return Err(Fault::Value(self.kind, field::KEY_EXTENSION));
         }
         // A child seed is words: its record holds words of its count.
         if self.kind == kind::KEY

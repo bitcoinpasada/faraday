@@ -1,10 +1,14 @@
-use faraday_kernel::session::FileKind;
+use faraday_kernel::session::{FileKind, FileView};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, FieldModel, Icon, Offered, RowModel, Shown, Style};
+use faraday_organisms::{
+    BODY_M, ButtonModel, FieldModel, FlowText, Icon, Offered, RowModel, Shown, Style,
+};
 use faraday_pass_field::Which;
 use faraday_port::values::Medium;
-use faraday_present::{ChipLine, ChoiceLine, FlowPress, Present, ShowFlow, offer, pass_model};
+use faraday_present::{
+    ChipLine, ChoiceLine, FlowPress, Present, SessionPress, ShowFlow, offer, pass_model,
+};
 use faraday_strings::Strings;
 use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, PairTile, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
@@ -16,7 +20,10 @@ use crate::flow::{Answer, CreateRefusal};
 use crate::form::{Card, CreateForm, Focus, KeyChoice, Step};
 use crate::steps::{self, P};
 use crate::{CREATE_HOLD, SCROLL, TILE_SCROLL};
-use crate::{CreatePress, Model, Msg, NewVault, Own, Press, Problem, Refusal, State, VaultList};
+use crate::{
+    CreatePress, Marks, Model, Msg, NewVault, Own, Press, Problem, Refusal, State, VaultList,
+    VaultMark,
+};
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -114,7 +121,53 @@ impl Present for VaultList {
         if state.inner().creating() {
             return Model::Create(Box::new(<NewVault as Present>::present(state, view, show)));
         }
-        Model::List(Box::new(list(state, view, show.strings())))
+        Model::List(Box::new(list(state, view, show.strings())), Vec::new())
+    }
+}
+
+impl Model<'_> {
+    /// The list with the vault marks of the pane's rows (`docs/SESSION-PANE.md` §2, Vaults'
+    /// mode), as the vault owner read them: each key's and wallet's mark, and Save under a wallet
+    /// not saved and under a key not saved that a vault can hold (it has words or seed bytes)
+    /// where the one open vault can be written. Make a new vault takes none.
+    #[must_use]
+    pub fn with_marks(
+        mut self,
+        marks: &Marks,
+        state: &State,
+        view: &View<'_>,
+        show: &Show<'_>,
+    ) -> Self {
+        let s = show.strings();
+        if let Model::List(_, rows) = &mut self {
+            let word = |m: VaultMark| {
+                Shown::plain(match m {
+                    VaultMark::InVault => s.session_mark_in_a_vault,
+                    VaultMark::Words => s.session_mark_words_in_a_vault,
+                    VaultMark::NotSaved => s.session_mark_not_saved,
+                })
+            };
+            let keys = marks.keys().map(|(id, fp, m, savable)| {
+                let save = (m == VaultMark::NotSaved && savable && marks.writable()).then(|| {
+                    (
+                        Shown::plain(s.vault_save),
+                        gate(state, view, Press::SaveKey(id, fp)),
+                    )
+                });
+                (Press::Session(SessionPress::Key(id)), (word(m), save))
+            });
+            let wallets = marks.wallets().map(|(id, m)| {
+                let save = (m == VaultMark::NotSaved && marks.writable()).then(|| {
+                    (
+                        Shown::plain(s.vault_save),
+                        gate(state, view, Press::SaveWallet(id)),
+                    )
+                });
+                (Press::Session(SessionPress::Wallet(id)), (word(m), save))
+            });
+            *rows = keys.chain(wallets).collect();
+        }
+        self
     }
 }
 
@@ -130,11 +183,10 @@ fn panes() -> Panes {
     }
 }
 
-/// The vault files in Files, the Outbox's first (`vault_files`): each is listed once, as a face
-/// that opens it.
-fn files<'s>(state: &State, view: &View<'s>) -> Vec<Face<'s, Press>> {
-    let mut seen: Vec<&str> = Vec::new();
-    let mut faces = Vec::new();
+/// The vault files in Files, the Outbox's first (`vault_files`), each listed once whatever case
+/// its name takes.
+fn vault_files<'v>(view: &View<'v>) -> Vec<&'v FileView> {
+    let mut seen: Vec<&FileView> = Vec::new();
     for file in view
         .session
         .outbox()
@@ -142,20 +194,58 @@ fn files<'s>(state: &State, view: &View<'s>) -> Vec<Face<'s, Press>> {
         .chain(view.session.inbox())
         .filter(|f| f.kind == FileKind::Vault)
     {
-        if seen.iter().any(|n| n.eq_ignore_ascii_case(&file.name)) {
-            continue;
+        if !seen.iter().any(|f| f.name.eq_ignore_ascii_case(&file.name)) {
+            seen.push(file);
         }
-        seen.push(&file.name);
-        faces.push(Face {
+    }
+    seen
+}
+
+/// The vault files as faces, for the list in one column (the phone-size window and the Pi): the
+/// name beside a vault mark, pressed to Open the file (`docs/MENU-PAGE.md` §8).
+fn faces<'s>(state: &State, view: &View<'s>) -> Vec<Face<'s, Press>> {
+    vault_files(view)
+        .into_iter()
+        .map(|file| Face {
             mark: Mark::Beside(Icon::Vault.into()),
             name: Shown::made(file.name.clone()),
             line: Shown::plain(""),
             warn: false,
             tags: Vec::new(),
             offered: gate(state, view, Press::Open(file.id)),
-        });
-    }
-    faces
+        })
+        .collect()
+}
+
+/// The vault files as cards, for the tile where the list fits: each with its name, its state and
+/// its button (`docs/MENU-PAGE.md` §8): an open vault's View contents, a locked one's Unlock, each
+/// the list's Open of the file.
+fn files<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> Vec<Content<'s, Press>> {
+    let open = view.vaults.open_sources();
+    vault_files(view)
+        .into_iter()
+        .map(|file| {
+            let (line, button) = if open.contains(&file.id) {
+                (s.vault_open_button, s.vault_view_contents)
+            } else {
+                (s.vault_locked, s.vault_unlock)
+            };
+            Content(vec![
+                Block::Heading(Shown::made(file.name.clone())),
+                Block::Para(FlowText {
+                    runs: vec![(Shown::plain(line), false)],
+                    role: BODY_M,
+                }),
+                Block::Buttons(vec![ButtonModel {
+                    label: Shown::plain(button),
+                    style: Style::Tonal,
+                    offered: gate(state, view, Press::Open(file.id)),
+                    chosen: false,
+                    icon: None,
+                }]),
+            ])
+        })
+        .collect()
 }
 
 /// The neutral row at the list's foot: Make a new vault.
@@ -170,11 +260,11 @@ fn ways<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> Vec<Face<'s,
     }]
 }
 
-/// The list's page: a face for each vault file under "Vaults" in the tile, Make a new vault at
-/// the tile's foot where the list fits (`docs/MENU-PAGE.md` §8), and the same two sections in one
-/// column where the window is not wide.
+/// The list's page: a card for each vault file under "Vaults" in the tile, Make a new vault at
+/// the tile's foot where the list fits (`docs/MENU-PAGE.md` §8), and in one column, where the
+/// window is not wide, a face for each vault file and the same foot.
 fn list<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> MenuPageModel<'s, Press> {
-    let held = files(state, view);
+    let held = faces(state, view);
     let mut sections = Vec::new();
     let listed = if held.is_empty() {
         Section {
@@ -194,14 +284,14 @@ fn list<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> MenuPageMode
         label: None,
         body: Body::Tiles(ways(state, view, s)),
     });
-    let held = files(state, view);
+    let held = files(state, view, s);
     let tile = PairTile {
         sections: if held.is_empty() {
             Vec::new()
         } else {
             vec![Section {
                 label: Some(Shown::plain(s.vault_vaults)),
-                body: Body::Tiles(held),
+                body: Body::Cards(held),
             }]
         },
         foot: Some(Section {

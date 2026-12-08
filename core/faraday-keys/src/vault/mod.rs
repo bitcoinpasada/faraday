@@ -94,7 +94,8 @@ pub mod sb_field {
 /// reads. A field not listed is public. Each entry is a record type and a
 /// field number (`docs/VAULT.md` §7):
 ///
-/// - KEY: the payload (words or seed) and the BIP-39 passphrase;
+/// - KEY: the payload (words or seed), the BIP-39 passphrase, and the
+///   Electrum words and extension;
 /// - PASSPHRASE: the passphrase;
 /// - NOTE: the text;
 /// - ENTRY: the password, the TOTP secret and the notes;
@@ -114,6 +115,8 @@ pub mod sb_field {
 pub const SECRET_FIELDS: &[(u8, u8)] = &[
     (kind::KEY, field::KEY),
     (kind::KEY, field::KEY_PASSPHRASE),
+    (kind::KEY, field::KEY_ELECTRUM),
+    (kind::KEY, field::KEY_EXTENSION),
     (kind::PASSPHRASE, field::PASSPHRASE),
     (kind::NOTE, field::NOTE),
     (kind::ENTRY, field::PASSWORD),

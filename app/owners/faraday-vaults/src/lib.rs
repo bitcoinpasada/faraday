@@ -25,6 +25,9 @@ mod model;
 mod msg;
 mod page;
 mod present;
+mod save;
+#[cfg(test)]
+mod save_tests;
 mod signed;
 #[cfg(test)]
 mod signed_tests;
