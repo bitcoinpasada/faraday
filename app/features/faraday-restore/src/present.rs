@@ -245,7 +245,7 @@ impl Restore {
                 label: Shown::plain(s.restore_account),
                 value: self.account as usize,
                 minus: step(Count::Fewer, self.account > 0),
-                plus: step(Count::More, self.account < crate::update::MOST_ACCOUNT),
+                plus: step(Count::More, self.account < crate::state::MOST_ACCOUNT),
                 tips: (s.tip_decrease, s.tip_increase),
             })];
         }

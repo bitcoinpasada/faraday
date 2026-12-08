@@ -53,6 +53,15 @@ impl Feature for Feat {
                 }
                 Effects::none()
             }
+            Msg::FormKept(code) => {
+                // A new form starts with nothing held, as its press does; the begin stays.
+                if let Some(form) = Form::from_code(code).filter(|f| *f != Form::Krux) {
+                    let begun = state.begun.clone();
+                    state.reset(begun);
+                    state.ways.choose_form(form);
+                }
+                Effects::none()
+            }
             Msg::Added(done) => added(state, done, cx),
         }
     }
@@ -123,6 +132,7 @@ impl Feature for Feat {
             | Msg::Scanned(_)
             | Msg::Begin(_)
             | Msg::Form(_)
+            | Msg::FormKept(_)
             | Msg::Added(_) => None,
         }
     }

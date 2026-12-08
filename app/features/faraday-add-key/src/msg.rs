@@ -29,18 +29,13 @@ pub enum Msg {
     /// choice of a key already held). A code that is no form, or Krux code (read, not typed),
     /// leaves the form as it was.
     Form(u8),
+    /// The form of this code chosen as its press chooses it, what Add a key was begun for kept
+    /// (a Restore slot's begin among it). A code that is no form, or Krux code, leaves the form
+    /// as it was.
+    FormKept(u8),
     /// The session's answer to the key sent.
     #[withheld]
     Added(Result<KeyId, KeysRefusal>),
-}
-
-impl Msg {
-    /// The form of `code` chosen as its press chooses it: what Add a key was begun for stays (a
-    /// Restore slot's begin among it), where `Msg::Form` begins Add a key for itself.
-    #[must_use]
-    pub fn choose_form(code: u8) -> Msg {
-        Msg::Press(Press::Ways(ways::Press::Form(code)))
-    }
 }
 
 impl From<Press> for Msg {

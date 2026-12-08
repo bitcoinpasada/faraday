@@ -8,6 +8,7 @@ use faraday_ways_in::Opening;
 
 use crate::kind::MAX_KEYS;
 use crate::msg::{Count, Then};
+use crate::state::MOST_ACCOUNT;
 use crate::{Kind, Out, Own, Restore, Slot};
 
 /// The flow's steps, in order.
@@ -411,9 +412,6 @@ impl Restore {
 
 /// How many first receive addresses Check shows.
 const FIRST_ADDRESSES: u32 = 3;
-
-/// The highest account a seed's keys are taken at: a hardened step's index.
-pub(crate) const MOST_ACCOUNT: u32 = u32::MAX >> 1;
 
 /// Costs a derivation for each address. A wallet's first receive addresses on `network`.
 fn first_addresses(

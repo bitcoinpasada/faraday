@@ -128,7 +128,7 @@ impl Feature for Keys {
                     let words = faraday_forms::Form::Words.code();
                     // A form chosen by its press keeps a Restore slot's begin.
                     let msg = if state.add_key.for_restore() {
-                        faraday_add_key::Msg::choose_form(words)
+                        faraday_add_key::Msg::FormKept(words)
                     } else {
                         faraday_add_key::Msg::Form(words)
                     };
@@ -188,7 +188,7 @@ impl Feature for Keys {
                 let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Begin(begun), cx);
                 // A form chosen by its press keeps the slot's begin (`Msg::Form` would drop it).
                 if let Some(code) = form {
-                    let choose = faraday_add_key::Msg::choose_form(code);
+                    let choose = faraday_add_key::Msg::FormKept(code);
                     let _ = route::<AddKey>(&mut state.add_key, choose, cx);
                 }
                 Effects::none().out(Out::Open(Page::Entry))

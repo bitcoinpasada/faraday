@@ -6,6 +6,9 @@ use faraday_ways_in::{SlotRefusal, Wants};
 
 use crate::{Kind, Step};
 
+/// The highest account a seed's keys are taken at: a hardened step's index.
+pub(crate) const MOST_ACCOUNT: u32 = u32::MAX >> 1;
+
 /// The steps, in order, with Quorum for a multisig alone.
 const SINGLE: [Step; 5] = [
     Step::Kind,
