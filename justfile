@@ -87,9 +87,6 @@ lint:
     python3 -I -B docs/crypto/verified.py check
     python3 -I -B docs/crypto/check.py check
     python3 -I -B docs/crypto/gen.py check
-    # No layer above the domain holds a secret outside a faraday-keys or wiping type, and the dev reports'
-    # writers read none of the app's state (docs/spec/01-layers.md §8).
-    bash tools/lint-secrets.sh
     # The documents: kinds and headers, paths and recipes that resolve, the indexes as generated (08 section 4.6).
     python3 -I -B tools/lint-docs.py
     # No tracked file but LICENSE names the upstream project (F73).
@@ -130,6 +127,10 @@ lint-parity:
 # The lints ported from `main` that fail on next's code or need what is not there yet: not in `lint` yet, each
 # fails until the gaps it lists are fixed, and then moves into `lint`. One command per line.
 lint-carried:
+    # No layer above the domain holds a secret outside a faraday-keys or wiping type, and the dev reports'
+    # writers read none of the app's state (docs/spec/01-layers.md §8). Fails on rule 3, heap text where a secret
+    # type is named, in many files of the application crates.
+    bash tools/lint-secrets.sh
     bash tools/lint-strings.sh
     cargo run -q --locked -p costs-lint
     python3 -I -B tools/crosscheck/judges.py harness

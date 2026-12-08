@@ -146,7 +146,7 @@ used is written:
 - FAT16 and FAT32, read and written (`faraday-fat`) (carries)
 - CMS SignedData, Authenticode's image hash and signature, EFI signature lists and `.auth` files (`faraday-sb`)
 - The FAT32 formatter for the Starter's data partition (`faraday-fat::format`) (carries)
-- GPT and MBR tables, read and rewritten (`faraday-starter-shell::gpt`, `faraday-starter-shell::ids`) (carries)
+- GPT and MBR tables, read and rewritten (`faraday-boot::table`; on main `faraday-starter-shell::gpt`, `faraday-starter-shell::ids`) (carries)
 - The PDF writer (`faraday-paper::pdf`, `faraday-starter::sheets`) (carries)
 
 **One exists but does not fit the key rules** (5)
@@ -167,7 +167,7 @@ used is written:
 - The KDBX 4 container a file vault is: header, VariantDictionary, HMAC block stream, inner header and gzip framing (`faraday-vault::kdbx`)
 - TOTP code derivation (`faraday-vault::totp`)
 - OpenPGP v4 packets for one key shape, the armour's CRC-24, and the paperkey format (`faraday-pgp`)
-- The form of a version 4 UUID (`faraday-starter-shell::ids`) (carries)
+- The form of a version 4 UUID (`faraday-boot::table`; on main `faraday-starter-shell::ids`) (carries)
 <!-- crypto-manifest: end §3 -->
 
 The lists are generated from the manifest of cryptographic actions

@@ -359,8 +359,8 @@ def resolves(p, f=None):
     if MAIN is None:
         if not reported_frozen:
             reported_frozen = True
-            fail(f, 1, f"main's frozen commit {FROZEN} is not in this clone; fetch it so the paths a document "
-                       "cites of main are checked (08 4.6)")
+            print(f"lint-docs: note: main's frozen commit {FROZEN} is not in this clone, so the paths and recipes "
+                  "documents cite of main are not checked here (08 4.6); a full clone checks them")
         return True
     return p in MAIN
 
@@ -437,6 +437,11 @@ def recipes():
 MAIN_RECIPES = None
 
 
+def main_commit_present():
+    """Whether main's frozen commit is in the clone (a shallow or snapshot clone lacks it: its recipes are not checked)."""
+    return subprocess.run(["git", "cat-file", "-e", FROZEN + "^{commit}"], capture_output=True).returncode == 0
+
+
 def main_recipes():
     """The recipes of main's justfile and its .just files at the frozen commit (empty when it is not in the clone)."""
     global MAIN_RECIPES
@@ -460,7 +465,8 @@ def cites_main_recipes(f):
 
 def check_just(f, n, text):
     m = JUST.match(text.strip())
-    if m and m.group(2) not in RECIPES and not (cites_main_recipes(f) and m.group(2) in main_recipes()):
+    if m and m.group(2) not in RECIPES and not (
+            cites_main_recipes(f) and (m.group(2) in main_recipes() or not main_commit_present())):
         fail(f, n, f"`just {m.group(2)}` is not a recipe of justfile or "
                    "build/build.just")
 

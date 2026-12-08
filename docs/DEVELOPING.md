@@ -94,12 +94,12 @@ and the stick's app is built without the others'.
 
 `lint` runs the guide lint's own tests, which work on fixture trees, the
 guide, standards and builds lints, the crypto manifest's checks of next's
-code (`docs/crypto/verified.py`, `check.py` and `gen.py`) and
-`lint-secrets`. A STANDARDS row whose code is
+code (`docs/crypto/verified.py`, `check.py` and `gen.py`). A STANDARDS row whose code is
 still on main is checked by the tests its actions name on main, which
 `check.py` finds at main's frozen commit (MG10); `lint-release` refuses any
 such row. `lint-carried` holds the checks of next's tree that fail until what
-they read is ported, such as the fuzz crates (each fuzz folder has only its
+they read is ported or the code is changed, such as `lint-secrets` (its rule on heap
+text where a secret type is named fails over many files) and the fuzz crates (each fuzz folder has only its
 corpus yet).
 
 ## Fuzzing

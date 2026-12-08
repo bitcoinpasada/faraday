@@ -55,24 +55,20 @@ crate = "core/faraday-sb"
 reason = "Secure Boot keys and signed images (RSA, X.509, PKCS #7), judged by openssl, sbverify, sbsign and osslsigncode in `core/faraday-sb/tests/judged.rs`, not by an F79 area."
 
 [[uncovered]]
-crate = "app/composites/faraday-starter"
-reason = "Takes the compute token; the Starter's hashes are faraday-payload's."
+crate = "app/features/faraday-add-key"
+reason = "Restore's refusal of a key that fills no slot: takes the compute token and asks faraday-keys' `identity::fingerprint` of the typed material; computes nothing cryptographic of its own."
+
+[[uncovered]]
+crate = "app/features/faraday-spend"
+reason = "Collects the signatures a PSBT carries from a file: takes the compute token and hands the bytes to faraday-psbt, whose checks are the cross-checked ones; computes nothing cryptographic of its own."
+
+[[uncovered]]
+crate = "app/parts/faraday-ways-in"
+reason = "Whether a key is the one a wallet slot wants: compares fingerprints and, for a described key, the xpub faraday-bip derives; computes nothing cryptographic of its own."
 
 [[uncovered]]
 crate = "adapters/faraday-storage"
 reason = "Takes the compute token for the disk process's answers; computes nothing cryptographic."
-
-[[uncovered]]
-crate = "roots/faraday-demo"
-reason = "Turns on faraday-crypto's `pin-pages`; computes nothing cryptographic."
-
-[[uncovered]]
-crate = "roots/faraday-starter-shell"
-reason = "CRC-32 of a GPT header and its entries (faraday-crypto's `crc32`), a checksum the GPT format defines, not a cryptographic check."
-
-[[uncovered]]
-crate = "roots/faraday-stick"
-reason = "Turns on faraday-crypto's `pin-pages` and reports a pinning failure; computes nothing cryptographic."
 
 [[uncovered]]
 crate = "adapters/faraday-window"

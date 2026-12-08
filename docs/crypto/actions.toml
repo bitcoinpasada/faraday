@@ -2706,6 +2706,9 @@ functions = [
   "core/faraday-intake/src/wallet.rs::read_wallet",
   "core/faraday-intake/src/wallet.rs::read_whole",
   "core/faraday-intake/src/wallet.rs::specter_diy_wallet",
+  "core/faraday-codec/src/pieces.rs::Key::of_policy",
+  "core/faraday-codec/src/pieces.rs::Piece::whole",
+  "core/faraday-codec/src/pieces.rs::read",
 ]
 code = [
   "core/faraday-bip/src/coldcard.rs::read",
@@ -3573,9 +3576,7 @@ tests = [
   "core/faraday-entropy/src/camera.rs::a_frame_already_taken_is_refused",
 ]
 not_crosschecked = "Faraday's own specification of the camera-noise procedure; no other implementation exists to check against. It is held by the frozen vectors and the Rust tests that read them."
-fuzz = [
-  "v4l2_luma",
-]
+fuzz_none = "Takes frames of luma from the camera and hashes them; no outside text is parsed. The frame reader's target, `v4l2_luma` of main, is not on next until the camera adapter's fuzz target is ported."
 
 [action.secrets]
 reveal = "none"
@@ -3865,7 +3866,7 @@ functions = [
   "app/owners/faraday-session/src/random.rs::Random::draw",
   "app/owners/faraday-session/src/random.rs::reseed",
   "app/owners/faraday-session/src/random.rs::Random::own_add",
-  "app/owners/faraday-session/src/random.rs::Random::take_bytes",
+  "app/owners/faraday-session/src/random.rs::Random::take",
   "app/owners/faraday-session/src/random.rs::Random::sign_seed",
 ]
 code = [
@@ -9787,6 +9788,8 @@ functions = [
   "core/faraday-payload/src/decode.rs::write_image",
   "core/faraday-payload/src/decode.rs::hash_image",
   "core/faraday-payload/src/images.rs::sha256_of",
+  "core/faraday-boot/src/table.rs::ImageTable::read",
+  "core/faraday-boot/src/table.rs::stick",
 ]
 code = [
   "core/faraday-payload/src/decode.rs::write_payload",

@@ -6,7 +6,6 @@
 
 #![no_main]
 
-use faraday_crypto::work::Compute;
 use faraday_vault::Record;
 use faraday_vault::contents::{
     read_child_facts, read_codex32_facts, read_plan, read_slip39_facts, read_xor_facts, write_child_facts,
@@ -22,7 +21,6 @@ fn fields(r: &Record) -> Vec<(u8, Vec<u8>)> {
 }
 
 fuzz_target!(|data: &[u8]| {
-    let c = Compute::unchecked();
     if let Ok(plan) = read_plan(data) {
         let text = write_plan(&plan).expect("a plan read is written");
         let back = read_plan(&text).expect("a plan written reads back");

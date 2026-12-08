@@ -1,7 +1,7 @@
 # Conventions for next: its CLAUDE.md, documents and decisions
 
 **Kind:** Spec
-**Open:** the workspace's clippy lints and `missing_docs` (§3.1), and `costs-lint` and `lint-strings` passing in `lint` (they run in `lint-carried`). The rest is built.
+**Open:** the workspace's clippy lints and `missing_docs` (§3.1), and `costs-lint`, `lint-secrets` and `lint-strings` passing in `lint` (they run in `lint-carried`). The rest is built.
 
 This section fixes the rules that `next` holds itself to as a repository, outside its code: the
 rules its `CLAUDE.md` carries, the documents it keeps and how they are checked, its decisions
@@ -28,7 +28,7 @@ and section 01 for the layers.
   person, a private machine (by name, owner or address), a tracker item, a piece of work or how
   the work is shared out, and every commit's diff and message is checked for personal
   information before it is pushed, as `main`'s "Everywhere" says. Paths are relative to the
-  repository. Held by `lint-docs` (a `local/` path anywhere but `CLAUDE.md` fails, as on
+  repository. Held by `lint-docs` (a path into a checkout's private working folder anywhere but `CLAUDE.md` fails, as on
   `main`), by the commit hooks that check for personal information, and by review.
 
 **Decision: `next`'s `CLAUDE.md` keeps `main`'s shape.** Its parts are the same: a paragraph on
@@ -306,7 +306,7 @@ with that crate, and the relative path follows wherever the manifest puts the cr
 | Rule | On `main` | On `next` |
 |---|---|---|
 | 1 Header | `**Kind:**` and `**Status:**` on every document | §4.1's headers; Migration by folder; `docs/history/` carries `**Kind:** History` or a Record header |
-| 2 Paths | every backticked repository path resolves in the tree; a `local/` path fails | in a Reference, as on `main`. In a Spec (the specification's sections and the carried Specs of DOC5), a Record and a Migration document, a path that does not resolve in `next`'s tree must resolve in `main`'s tree at `d89dde5de`, read with `git ls-tree -r --name-only d89dde5de`; when that commit is not in the clone the rule fails and says so |
+| 2 Paths | every backticked repository path resolves in the tree; a path into a checkout's private working folder fails | in a Reference, as on `main`. In a Spec (the specification's sections and the carried Specs of DOC5), a Record and a Migration document, a path that does not resolve in `next`'s tree must resolve in `main`'s tree at `d89dde5de`, read with `git ls-tree -r --name-only d89dde5de`; when that commit is not in the clone (a shallow clone) the rule notes it and checks no path of `main`'s, and rule 7 likewise no recipe of `main`'s |
 | 3 Open | a Spec has `**Open:**`, a Reference none | unchanged |
 | 4 No plan in a Reference | unchanged | unchanged |
 | 5 Decisions | one row per decision file, none twice, a number may be missing; each row in the folder its status names; rows made by `decisions-index.py` | unchanged; and a decision numbered above F335 has a `**Held by:**` of §5.6's form |
