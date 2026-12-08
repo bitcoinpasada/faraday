@@ -1651,7 +1651,6 @@ fn what_zeroing_said_is_drawn_in_the_visits_log() {
         }
         view.showing(|v, show| {
             StickVisit::present(&state, v, show)
-                .page
                 .log
                 .0
                 .iter()
@@ -1713,4 +1712,26 @@ fn what_zeroing_said_is_drawn_in_the_visits_log() {
             ),
         ]
     );
+}
+
+/// Invariant: A stick file's ⋮ opens the menu only of the file it was drawn on: once the listing has given its place to another file, that press opens nothing, and a press drawn on the new listing opens that file's menu (F328 point 9).
+/// Regression: A ⋮ pressed just as the stick was relisted opened the menu, and its Delete from the stick, of the file now in that place.
+/// Owner: app
+#[test]
+fn a_stale_files_menu_press_opens_nothing() {
+    let first = TestView::device().with_sticks(vec![stick("a", false, &[("old.txt", 3)])]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &first);
+    let drawn = Press::Menu(0, Text::of("old.txt"));
+    let relisted = TestView::device().with_sticks(vec![stick("a", false, &[("new.txt", 3)])]);
+    let _ = facts(&mut state, &relisted);
+    let _ = run(&mut state, &relisted, Msg::Press(drawn));
+    assert!(state.sheet.is_none());
+    assert!(state.menu.is_none());
+    let _ = run(
+        &mut state,
+        &relisted,
+        Msg::Press(Press::Menu(0, Text::of("new.txt"))),
+    );
+    assert!(state.sheet == Some(Sheet::File));
 }

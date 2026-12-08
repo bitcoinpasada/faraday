@@ -59,6 +59,14 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
         .get(state.shown)
         .map(|s| s.files.iter().map(|(n, _)| n).collect())
         .unwrap_or_default();
+    // A file's menu goes with its file, or with the stick it was opened on.
+    let menu = state.menu.as_ref();
+    if menu.is_some_and(|(id, name)| !crate::update::on_stick(&facts.listed, id, name)) {
+        state.menu = None;
+        if state.sheet == Some(Sheet::File) {
+            state.sheet = None;
+        }
+    }
     state.inn.retain(|n| names.contains(&n));
     state.inn_own.retain(|n| names.contains(&n));
     let mut fx = crate::same_ask::ask(state, cx).and(crate::write::pulled(state, &ids));
@@ -144,13 +152,12 @@ pub(crate) fn arrived(state: &mut State, cx: &Ctx<'_>) -> Fx {
     {
         state.visited.push(boot.id.clone());
     }
-    // What a visit ticks on its own, and the stick's tab on a small panel.
+    // What a visit ticks on its own.
     state.out = crate::ticks::default_out(state, cx);
     if let Some(stick) = cx.view.facts.sticks.listed.get(state.shown) {
         state.inn = crate::ticks::default_in(cx, stick);
         state.inn_own.clear();
     }
-    state.tab_stick = true;
     // The boot stick alone at its first look leaves the page as it is (`main`'s
     // `import_keeps_home`); the visit is still taken, so the stick's files wait in Files.
     let sticks = &cx.view.facts.sticks.listed;

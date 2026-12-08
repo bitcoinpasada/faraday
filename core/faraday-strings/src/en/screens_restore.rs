@@ -97,6 +97,10 @@ macro_rules! words_screens_restore {
     // ----- Make the wallet, Check and Done (faraday-restore) -----
     /// Restore's Account row, at the foot of Quorum or the head of Keys.
     restore_account: "Account",
+    /// Button on Restore's Custom path row: back to the kind's standard path and the account.
+    restore_path_clear: "Clear",
+    /// Button under Restore's Custom path field: the path typed is taken, as Enter takes it.
+    restore_use_path: "Use this path",
     /// A row of Your choices with the account. `{}`: the row's value, the account.
     restore_with_account: "{} · account {}",
     /// Heading on Restore's Check over the wallet's first receive addresses.

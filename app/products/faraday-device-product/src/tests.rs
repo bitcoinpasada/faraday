@@ -31,6 +31,7 @@ mod device_own;
 #[cfg(test)]
 mod electrum_words;
 mod explore_wheel;
+mod files_stick;
 mod gpg_restore;
 mod guide_beside;
 mod held;

@@ -928,6 +928,9 @@ macro_rules! words_vault {
     /// Toast when a key is saved to a vault that holds it already. `{}`:
     /// the vault.
     vault_holds_key: "{} already holds this key",
+    /// Note when Save under a row of Vaults' pane comes while a lock seals the vault: nothing
+    /// was written.
+    vault_save_sealing: "The vault is being sealed",
     /// Tick on that sheet for a seed that has a codex32 set.
     vault_copy_keep_codex32: "Keep its codex32 set",
     /// Tick on that sheet for a seed that has a BIP-85 origin.

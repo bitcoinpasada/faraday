@@ -30,6 +30,8 @@ pub enum Sheet {
     WriteOut,
     /// What needs the stick out.
     Pull,
+    /// A file's menu on the stick (F54): Delete from the stick, Cancel.
+    File,
 }
 
 /// Why a read or a write failed, as the person is told.
@@ -292,9 +294,9 @@ pub struct State {
     /// The stick shown, by index.
     #[lock(public)]
     pub(crate) shown: usize,
-    /// On a small panel the stick's tab is the one on show, not In Faraday's.
+    /// The stick's file whose menu is up, with the stick it was opened on.
     #[lock(public)]
-    pub(crate) tab_stick: bool,
+    pub(crate) menu: Option<(StickId, Text)>,
     /// Where the visit began, to go back to when the stick is pulled.
     #[lock(public)]
     pub(crate) origin: Option<Origin>,
@@ -390,7 +392,7 @@ impl State {
             visited: Vec::new(),
             looked: false,
             shown: 0,
-            tab_stick: true,
+            menu: None,
             origin: None,
             sheet: None,
             out: Vec::new(),
