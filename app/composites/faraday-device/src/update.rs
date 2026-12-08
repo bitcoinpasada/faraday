@@ -644,6 +644,7 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         // next seed's fields: both are the wallets area's (`docs/KEF.md` §6).
         K::Seed(opening) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::seed_read(*opening))),
         K::Carry(note) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::carry(note))),
+        K::Write(names) => write(names),
     }
 }
 
@@ -652,6 +653,13 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
 pub(crate) fn code(of: faraday_kernel::CodeOf, text: faraday_text::Text) -> Route<Msg, Out> {
     Route::To(Msg::Scan(faraday_scan::Msg::Show(
         faraday_scan::QrShow::public(of, text),
+    )))
+}
+
+/// A take-away's Write: the visit writes those files, which it holds ticked.
+fn write(names: Vec<faraday_text::Text>) -> Route<Msg, Out> {
+    Route::To(Msg::Files(faraday_files_area::Msg::StickVisit(
+        faraday_stick_visit::Msg::TakeWrite(names),
     )))
 }
 
@@ -672,6 +680,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         // The backup flow's Lock and write: its Lock card is the Lock sheet's lists, so no sheet
         // asks first; the lock is Power's, as every lock is (05 R6).
         W::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: false })),
+        W::Write(names) => write(names),
         // Restore's open slot: Add a key, which the keys area holds, begins for it.
         W::Slot(slot) => Route::To(Msg::Keys(faraday_keys_area::Msg::ForSlot(
             faraday_add_key::Begin {
@@ -705,9 +714,7 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
             faraday_wallets_area::Page::Restore,
         ))),
         // A take-away's Write: the visit writes that file, which it holds ticked.
-        S::Write(name) => Route::To(Msg::Files(faraday_files_area::Msg::StickVisit(
-            faraday_stick_visit::Msg::TakeWrite(vec![name]),
-        ))),
+        S::Write(name) => write(vec![name]),
         // The wallet's page opens as one the Core wallet import took.
         S::Wallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
         // Check a signer's Load the seed or Load {fp}: Add a key opens for that key.

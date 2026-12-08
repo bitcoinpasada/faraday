@@ -1355,6 +1355,23 @@ pub fn ink_in(
     (texts, icons)
 }
 
+/// How many badge dots (no label: the small badge on a destination) the ink record drew inside
+/// the box (x, y, w, h), in whole or in part.
+pub fn dots_in(
+    ink: Option<&faraday_draw::canvas::Ink>,
+    (x, y, w, h): (i32, i32, i32, i32),
+) -> usize {
+    ink.map(|k| k.0.as_slice())
+        .unwrap_or_default()
+        .iter()
+        .filter(|i| matches!(i.kind, faraday_draw::canvas::InkKind::Dot))
+        .filter(|i| {
+            let r = i.rect;
+            r.x < x + w && r.x + r.w > x && r.y < y + h && r.y + r.h > y
+        })
+        .count()
+}
+
 /// Where the ink record drew the line of text `text`: x, y, width and height in pixels.
 pub fn ink_text_rect(
     ink: Option<&faraday_draw::canvas::Ink>,

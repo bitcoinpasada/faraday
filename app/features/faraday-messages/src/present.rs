@@ -460,6 +460,7 @@ impl ShowFlow for SignFlow {
                 },
             }],
             write,
+            next: Vec::new(),
         })
     }
 
