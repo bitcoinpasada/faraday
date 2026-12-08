@@ -26,6 +26,7 @@ not yet ported are Specs, and their `**Open:**` lines say what is not built on `
 |---|---|
 | How is `next` built: its layers, port, application, presentation, runtime, roots, tests, conventions and manifest? | `docs/spec/README.md`, then the one section; the plan behind it, `docs/plan/ARCHITECTURE-PLAN.md` |
 | How does `main`'s code and each of its files become `next`'s, and what is done? | `docs/spec/10-migration.md`; `docs/migration/mapping.toml`; `python3 -I -B tools/migration.py done` |
+| What are the steps on the day `next` becomes the main branch, and what happens to the other branches? | `docs/plan/CUT-OVER.md` |
 | What runs on the device, as whom, and what can each part reach? | `docs/SECURITY-MODEL.md` |
 | Which kernel patches does each image carry, why, and at what cost? | `docs/KERNEL-PATCHES.md` |
 | Which standard does each wallet kind, key method, format and tool follow, how fully, and where did Faraday decide for itself? | `docs/STANDARDS.md` |
