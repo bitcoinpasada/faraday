@@ -88,6 +88,7 @@ impl Menus {
     }
 }
 
+/// The area's state.
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]
@@ -100,6 +101,14 @@ pub struct State {
     pub(crate) menus: Menus,
     #[lock(session)]
     pub(crate) loader: crate::inbox_load::Loader,
+    /// Which card one column shows under its tabs: On the stick, else In Faraday (F328 point 1).
+    /// A stick arriving and the boot import's list going up bring On the stick forward, the last
+    /// stick going brings In Faraday; it is kept while Files is left and come back to.
+    #[lock(public)]
+    pub(crate) stick_tab: bool,
+    /// How many sticks were in, or attached and not read, at the last look.
+    #[lock(public)]
+    pub(crate) sticks: usize,
 }
 
 impl State {
@@ -112,6 +121,32 @@ impl State {
             zeroing: <faraday_zeroing::Zeroing as Feature>::start(carried, cx).0,
             menus: Menus::new(),
             loader: Default::default(),
+            stick_tab: sticks_in(&cx.view) > 0,
+            sticks: sticks_in(&cx.view),
         }
     }
+
+    /// Whether one column shows On the stick under its tabs, else In Faraday.
+    #[must_use]
+    pub fn stick_tab(&self) -> bool {
+        self.stick_tab
+    }
+
+    /// A look at the sticks: one more than before brings On the stick forward, the last one going
+    /// brings In Faraday; with none in before and none now, the tab the person chose stays.
+    pub(crate) fn follow_sticks(&mut self, view: &faraday_kernel::View<'_>) {
+        let now = sticks_in(view);
+        if now > self.sticks {
+            self.stick_tab = true;
+        } else if now == 0 && self.sticks > 0 {
+            self.stick_tab = false;
+        }
+        self.sticks = now;
+    }
+}
+
+/// The sticks in: those listed, or one attached and not read.
+fn sticks_in(view: &faraday_kernel::View<'_>) -> usize {
+    let sticks = &view.facts.sticks;
+    sticks.listed.len().max(usize::from(sticks.attached))
 }

@@ -88,8 +88,8 @@ pub enum Motion {
         dy: i32,
     },
     /// Two fingers travelled this far on the pad, in device units, with
-    /// the button not held. The cursor turns the vertical travel into a
-    /// scroll that moves the content with the fingers, as a finger on a
+    /// the button not held. The cursor turns the travel into a
+    /// scroll, down and across, that moves the content with the fingers, as a finger on a
     /// touchscreen does, or, while a tap holds the button down, moves
     /// the pointer by both.
     Pan {
@@ -524,7 +524,7 @@ mod tests {
     }
 
     /// Invariant: the thumb buttons are back and forward on the press.
-    /// Regression: a change that breaks it, so that the thumb buttons are back and forward on the press no longer holds.
+    /// Regression: a change that breaks it, so that the thumb buttons are back and forward on the press no longer holds (main a6c59705c)
     /// Owner: adapter
     #[test]
     fn the_thumb_buttons_are_back_and_forward_on_the_press() {
@@ -555,7 +555,7 @@ mod tests {
     }
 
     /// Invariant: the thumb buttons reach the core as back and forward.
-    /// Regression: a change that breaks it, so that the thumb buttons reach the core as back and forward no longer holds.
+    /// Regression: a change that breaks it, so that the thumb buttons reach the core as back and forward no longer holds (main a6c59705c)
     /// Owner: adapter
     #[test]
     fn the_thumb_buttons_reach_the_core_as_back_and_forward() {
@@ -746,8 +746,7 @@ mod tests {
                     syn(),
                     ev(EV_ABS, ABS_Y, 930),
                     syn(),
-                    // Across the pad, which the cursor scrolls nothing
-                    // for.
+                    // Across the pad, which the cursor scrolls across.
                     ev(EV_ABS, ABS_X, 400),
                     syn(),
                 ],

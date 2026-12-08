@@ -29,9 +29,11 @@ pub use update::Refusal;
 pub struct Strip;
 
 /// The job that reads the ticked sample wallets' descriptions.
-pub(crate) const LOAD: JobKind = JobKind("strip.Load");
+pub(crate) const LOAD: JobKind = JobKind("strip.load");
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[LOAD];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[SAMPLES_SHEET];
@@ -42,5 +44,7 @@ pub(crate) const SAMPLES_SHEET: Anchor = Anchor {
     n: 0,
 };
 
+#[cfg(test)]
+mod marks_tests;
 #[cfg(test)]
 mod tests;

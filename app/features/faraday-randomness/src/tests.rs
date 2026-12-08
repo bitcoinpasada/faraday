@@ -221,7 +221,7 @@ fn the_camera_needs_a_camera_and_its_own_stream() {
     let bare = TestView::device();
     let mut state = State::new(Offers::default());
     let s = press(&mut state, &bare, Press::Source(OwnSource::Camera));
-    assert_eq!(s.notes.len(), 1);
+    assert_eq!(s.refused.len(), 1);
     assert!(s.asks.is_empty() && s.outs.is_empty() && !state.page.chosen());
 
     let view = TestView::device().with_cameras(cameras());
@@ -308,7 +308,7 @@ fn pointer_and_keys_is_offered_by_the_product_and_flushed_on_leaving() {
     let view = TestView::device();
     let mut none = State::new(Offers::default());
     let s = press(&mut none, &view, Press::Source(OwnSource::PointerKeys));
-    assert_eq!(s.notes.len(), 1);
+    assert_eq!(s.refused.len(), 1);
     assert!(!none.page.chosen());
 
     let offers = Offers {

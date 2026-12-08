@@ -179,9 +179,9 @@ fn drawn(h: &Held, state: &State) -> Vec<(String, bool)> {
             .0
             .iter()
             .filter_map(|b| match b {
-                Block::Rows(rows) => Some(
+                Block::Counted(rows) => Some(
                     rows.iter()
-                        .map(|r| (r.headline.as_str().to_owned(), r.headline.is_secret()))
+                        .map(|(r, _)| (r.headline.as_str().to_owned(), r.headline.is_secret()))
                         .collect::<Vec<_>>(),
                 ),
                 _ => None,
@@ -350,6 +350,33 @@ fn held_codes_are_gone_after_leaving_hiding_and_a_lock() {
     assert!(!state.holds_a_code());
 }
 
+/// Invariant: while the search takes the typing or holds words its way out is SearchAway, which Back presses on a compact window: it empties the search and typing leaves it, and then the page has no view for Back to close.
+/// Regression: Back on a compact window over a search left the codes page with the search still open, or the search view stayed recorded after it was put away, so Back never left the page.
+/// Owner: app
+#[test]
+fn back_over_the_search_puts_it_away_before_the_page() {
+    let h = three();
+    let mut state = State::new();
+    let _ = show(&h, &mut state, Some(59));
+    let cx = cx_at(&h, Some(59));
+    let close = |state: &State| {
+        h.view
+            .showing(|view, show| <Totp as Present>::present(state, view, show).1)
+    };
+    assert!(close(&state).is_none(), "no search is open");
+    let _ = seen(Totp::update(&mut state, Msg::Press(Press::Search), &cx));
+    let _ = seen(Totp::update(
+        &mut state,
+        Msg::Key(faraday_port::event::Key::Char('t')),
+        &cx,
+    ));
+    assert!(close(&state) == Some(Press::SearchAway));
+    let _ = seen(Totp::update(&mut state, Msg::Press(Press::SearchAway), &cx));
+    assert!(!state.place.typing && state.place.query.as_str().is_empty());
+    assert_eq!(drawn(&h, &state).len(), 3);
+    assert!(close(&state).is_none(), "Back is the page's again");
+}
+
 /// Invariant: the search keeps the rows whose title holds the query, a press on a row opens that entry in its vault whatever the search, and an edit of the vault makes the rows again.
 /// Regression: a row's press opened the entry at its place before the search.
 /// Owner: app
@@ -508,4 +535,32 @@ fn a_show_the_codes_press_asks_again_after_an_unanswered_gate() {
     assert!(!state.holds_a_code());
     let _ = seen(Totp::update(&mut state, Msg::Cleared(*second), &cx));
     assert!(state.holds_a_code());
+}
+
+/// Invariant: Each code's row draws Material's determinate bar for the time left in its period, filled by the seconds left of the period, and the bar runs down as the clock does.
+/// Regression: A row has no bar, or the bar shows the share used rather than the share left.
+/// Owner: app
+#[test]
+fn a_codes_row_draws_a_bar_for_the_time_left_in_its_period() {
+    let h = three();
+    let bars = |state: &State| -> Vec<Option<f32>> {
+        h.view.showing(|view, show| {
+            <Totp as Present>::present(state, view, show)
+                .0
+                .0
+                .iter()
+                .filter_map(|b| match b {
+                    Block::Counted(rows) => Some(rows.iter().map(|(_, d)| *d).collect::<Vec<_>>()),
+                    _ => None,
+                })
+                .flatten()
+                .collect()
+        })
+    };
+    let mut state = State::new();
+    let _ = show(&h, &mut state, Some(45));
+    assert_eq!(bars(&state), [Some(0.5); 3], "15 of 30 seconds left");
+    let mut later = State::new();
+    let _ = show(&h, &mut later, Some(59));
+    assert_eq!(bars(&later), [Some(1.0 / 30.0); 3], "1 of 30 seconds left");
 }

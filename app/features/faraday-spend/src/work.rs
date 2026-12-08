@@ -44,6 +44,9 @@ pub struct Work {
     /// choices says them: kept in step by `refresh`, so that drawing only reads.
     pub(crate) wallet_name: Option<Text>,
     pub(crate) held_here: usize,
+    /// The keys taking part that this session holds, in the inspection's order: the Sign card
+    /// names those still to sign (`main`'s `mine`).
+    pub(crate) held_keys: Vec<Fingerprint>,
     pub(crate) steps: Vec<Step>,
     pub(crate) needed: usize,
     pub(crate) complete: bool,
@@ -57,6 +60,8 @@ pub struct Work {
     /// The register sheet, while it is open.
     pub(crate) register: Option<crate::register::RegisterAsk>,
     pub(crate) reviewed: Option<Psbt>,
+    /// The spend's nonce check, made in `update` and only read while drawing.
+    pub(crate) nonce: Option<crate::nonces::Kept>,
     shown: Option<ReviewShown>,
 }
 
@@ -83,6 +88,7 @@ impl Work {
             wallet: None,
             wallet_name: None,
             held_here: 0,
+            held_keys: Vec::new(),
             steps: Vec::new(),
             needed: 1,
             complete: false,
@@ -92,6 +98,7 @@ impl Work {
             out_names: crate::outbox::OutNames::default(),
             register: None,
             reviewed: None,
+            nonce: None,
             shown: None,
         };
         w.take(fresh);
@@ -364,6 +371,17 @@ impl Work {
         self.spend.psbt == *input
     }
 
+    /// The keys this device has signed with that are not still to sign: the ones the Sign card
+    /// and the Sign step's summary name as signed.
+    pub(crate) fn signed_keys(&self) -> Vec<Fingerprint> {
+        self.spend
+            .signed_here
+            .iter()
+            .filter(|f| !self.to_sign.contains(f))
+            .copied()
+            .collect()
+    }
+
     /// Whether the key `fp` signs here: the spend is not complete and no warning stops Sign, the
     /// key is one the spend uses with inputs it can sign, none of the keys the spend uses owes its
     /// backup (`waiting`), and the key has not signed here.
@@ -379,6 +397,7 @@ impl Work {
     }
 
     #[must_use]
+    /// The number of signatures the wallet's policy needs.
     pub fn needed_for(policy: &faraday_bip::policy::WalletPolicy) -> usize {
         needed(policy)
     }

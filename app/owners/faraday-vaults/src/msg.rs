@@ -2,18 +2,26 @@ use faraday_kernel::{AnyChange, ChangeId, FileId, Message};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
+/// The messages of the vault area.
 #[derive(Message)]
 #[expect(
     clippy::large_enum_variant,
     reason = "the enum carries the domain's real types, which differ in size; a value is moved once"
 )]
 pub enum Msg {
+    /// A message for the vault list.
     List(faraday_vault_list::Msg),
+    /// A message for the unlock page.
     Unlock(faraday_vault_unlock::Msg),
+    /// A message for the vault's contents.
     Contents(faraday_vault_contents::Msg),
+    /// A message for the seal.
     Seal(faraday_vault_seal::Msg),
+    /// A message for the codes.
     Totp(faraday_totp::Msg),
+    /// A message for the GPG keys.
     Gpg(faraday_gpg::Msg),
+    /// A press on the page.
     Press(Press),
     /// A key typed: it goes to the page shown (Unlock's passphrase, a form's field, the list's).
     Key(faraday_port::event::Key),
@@ -23,10 +31,11 @@ pub enum Msg {
     /// A child asks the device check to show a secret: the composite asks with a gate of its own.
     #[withheld]
     Asked(crate::Asker, faraday_kernel::Gate),
-    /// The GPG page asks the camera for a paperkey's code: a ticket of the composite's own is
-    /// asked with, and the answer is taken only for it.
+    /// The GPG page asks the camera for a paperkey's code, or the codes screen for a setup code:
+    /// a ticket of the composite's own is asked with, and the answer is taken only for it and
+    /// goes to the child that asked.
     #[withheld]
-    ScanAsked(faraday_kernel::ScanFor),
+    ScanAsked(crate::Asker, faraday_kernel::ScanFor),
     /// What the camera read for the ask of this ticket (`Top::ScanRead`): the paperkey's code, if
     /// the ask is still out. Withheld: the text is a secret.
     #[withheld]
@@ -50,6 +59,12 @@ pub enum Msg {
     ImportNotOpened(FileId, faraday_kernel::feature::UnlockAnswer),
     /// A vault file of the list is opened.
     OpenFile(FileId, Text),
+    /// Save under a key's row of Vaults' pane: the session key, by its handle and the fingerprint
+    /// it was marked with, into the one open vault.
+    SaveKey(faraday_kernel::KeyId, faraday_bip::keys::Fingerprint),
+    /// Save under a wallet's row of Vaults' pane: the session wallet, by its handle, into the one
+    /// open vault.
+    SaveWallet(faraday_kernel::WalletId),
     /// A vault Unlock opened, to be kept.
     #[withheld]
     Opened(Box<faraday_vault_unlock::Opened>),
@@ -57,11 +72,15 @@ pub enum Msg {
     KeyFileUsed(Text),
     /// The key file Unlock used was taken out of Files.
     Removed,
+    /// The answer to a change this owner was given.
     #[withheld]
     Given(ChangeId, AnyChange),
     /// The codes screen is opened over the vaults open (the frame's `Page::Codes`).
     #[withheld]
     Codes,
+    /// **Restore from a paperkey** on the contents: the GPG page's sheet of Files' public keys,
+    /// with the name each open vault shows.
+    RestoreGpg,
     /// A row of the codes screen opened: the entry, in its vault, on its own page.
     #[withheld]
     OpenEntry(faraday_keys::vault::VaultId, usize),
@@ -116,10 +135,16 @@ pub use faraday_kernel::Top as Out;
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the vault list.
     List(faraday_vault_list::Press),
+    /// A press on the unlock page.
     Unlock(faraday_vault_unlock::Press),
+    /// A press on the vault's contents.
     Contents(faraday_vault_contents::Press),
+    /// A press on the seal.
     Seal(faraday_vault_seal::Press),
+    /// A press on the codes.
     Totp(faraday_totp::Press),
+    /// A press on the GPG keys.
     Gpg(faraday_gpg::Press),
 }

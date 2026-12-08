@@ -1,14 +1,19 @@
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{Line as Said_, Refused, Show, View, Worded};
-use faraday_organisms::FieldEdit;
-use faraday_present::Present;
+use faraday_kernel::{Line as Said_, Refused, Show, StepFlow, View, Worded};
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{
+    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Offered, RowModel, Shown, Style,
+};
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::{Strings, fill};
 use faraday_text::Text;
 
-use crate::model::{Choice, Line, Typing, Words};
-use crate::state::{Card, Head, Note, Read, Script, Tool, Word};
+use crate::state::{Card, Head, MAX_AMOUNTS, Note, Read, Script, Source, Tool, Word};
 use crate::units::{self, UNITS};
-use crate::{Calculators, Model, Press, Refusal, Said, State};
+use crate::{Calculators, Press, Refusal, Said};
+
+/// A press on a card: the calculators' own, under the flow's.
+type Of = FlowPress<Card, Press>;
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Said_ {
@@ -147,21 +152,131 @@ fn note_words(s: &Strings, n: Note, detail: &str) -> Text {
     }
 }
 
-fn choice(label: &str, press: Press, chosen: bool) -> Choice {
-    Choice {
-        label: Text::of(label),
-        press,
+/// One button of a card: its words, what it sends and whether it is the one chosen.
+fn button<'s>(label: Shown<'s>, style: Style, press: Press, chosen: bool) -> ButtonModel<'s, Of> {
+    ButtonModel {
+        label,
+        style,
+        offered: Offered::Yes(FlowPress::Own(press)),
         chosen,
+        icon: None,
     }
 }
 
-impl Present for Calculators {
-    type Model<'s> = Model<'s>;
+/// Buttons two to a row, so a small panel spends two rows on three and not a row on each.
+fn pairs<'s>(b: &mut Vec<Block<'s, Of>>, mut all: Vec<ButtonModel<'s, Of>>) {
+    while !all.is_empty() {
+        let rest = all.split_off(all.len().min(2));
+        b.push(Block::Buttons(core::mem::replace(&mut all, rest)));
+    }
+}
 
-    fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
-        let s = show.strings();
-        let tool = state.tool();
-        let (text, edit) = match state.entry() {
+fn row<'s>(label: Text, press: Press) -> RowModel<'s, Of> {
+    RowModel {
+        headline: Shown::made(label),
+        supporting: Shown::plain(""),
+        trailing: None,
+        offered: Offered::Yes(FlowPress::Own(press)),
+        chosen: false,
+        whole: false,
+        chevron: true,
+    }
+}
+
+impl Calculators {
+    /// How the field is read (Hashes), the unit it is typed in (Units) or what a policy is
+    /// wrapped in (Miniscript): one button each.
+    fn modes<'s>(&self, s: &'static Strings) -> Vec<ButtonModel<'s, Of>> {
+        let plain = |l: &'static str| Shown::plain(l);
+        match self.tool() {
+            Tool::Hashes => [
+                (Read::Auto, s.tools_read_as_automatic),
+                (Read::Text, s.tools_text),
+                (Read::Hex, s.tools_hex),
+            ]
+            .into_iter()
+            .map(|(r, l)| {
+                button(
+                    plain(l),
+                    Style::Outlined,
+                    Press::Read(r),
+                    self.read_as() == r,
+                )
+            })
+            .collect(),
+            Tool::Units => {
+                let unit = self.entry().map_or(0, |e| e.unit);
+                UNITS
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (name, _))| {
+                        let i = i as u8;
+                        button(
+                            Shown::made(Text::fill(s.tools_unit_option, &[name])),
+                            Style::Outlined,
+                            Press::Unit(i),
+                            unit == i,
+                        )
+                    })
+                    .collect()
+            }
+            Tool::Miniscript => [(Script::Segwit, "wsh"), (Script::Taproot, s.tools_taproot)]
+                .into_iter()
+                .map(|(sc, l)| {
+                    button(
+                        plain(l),
+                        Style::Outlined,
+                        Press::Script(sc),
+                        self.script() == sc,
+                    )
+                })
+                .collect(),
+            Tool::Encodings | Tool::Descriptor | Tool::ConvertKey => Vec::new(),
+        }
+    }
+
+    /// Units: one tab per amount, and Clear for the one shown where there are several.
+    fn amounts<'s>(&self, s: &'static Strings) -> Vec<ButtonModel<'s, Of>> {
+        let mut all: Vec<ButtonModel<'s, Of>> = self
+            .entries()
+            .iter()
+            .enumerate()
+            .map(|(i, e)| {
+                let (name, _) = UNITS.get(usize::from(e.unit)).copied().unwrap_or(UNITS[0]);
+                let label = if e.text().is_empty() {
+                    Text::fill(s.tools_amount_tab_empty, &[name])
+                } else {
+                    Text::fill(s.tools_amount_tab, &[e.text(), name])
+                };
+                button(
+                    Shown::made(label),
+                    Style::Outlined,
+                    Press::Amount(i as u8),
+                    i == self.shown(),
+                )
+            })
+            .collect();
+        if self.entries().len() > 1 {
+            all.push(button(
+                Shown::plain(s.tools_clear),
+                Style::Text,
+                Press::RemoveAmount(self.shown() as u8),
+                false,
+            ));
+        }
+        all
+    }
+
+    /// The field, Clear and Scan, and the held files and the keys of a key file that can go in.
+    fn input<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Of>> {
+        let tool = self.tool();
+        let mut b = Vec::new();
+        if tool == Tool::Units {
+            pairs(&mut b, self.amounts(s));
+        } else {
+            pairs(&mut b, self.modes(s));
+        }
+        let (text, edit) = match self.entry() {
             Some(e) => {
                 let r = e.field.read(0);
                 let ed = r.window_edit();
@@ -176,167 +291,182 @@ impl Present for Calculators {
             }
             None => ("", FieldEdit::default()),
         };
-        let unit = state.entry().map_or(0, |e| e.unit);
-        let modes = match tool {
-            Tool::Hashes => [
-                (Read::Auto, s.tools_read_as_automatic),
-                (Read::Text, s.tools_text),
-                (Read::Hex, s.tools_hex),
-            ]
-            .into_iter()
-            .map(|(r, l)| choice(l, Press::Read(r), state.read_as() == r))
-            .collect(),
-            Tool::Units => UNITS
-                .iter()
-                .enumerate()
-                .map(|(i, (name, _))| {
-                    let i = i as u8;
-                    choice(
-                        &fill(s.tools_unit_option, &[name]),
-                        Press::Unit(i),
-                        unit == i,
-                    )
-                })
-                .collect(),
-            Tool::Miniscript => [(Script::Segwit, "wsh"), (Script::Taproot, s.tools_taproot)]
-                .into_iter()
-                .map(|(sc, l)| choice(l, Press::Script(sc), state.script() == sc))
-                .collect(),
-            _ => Vec::new(),
-        };
-        let amounts: Vec<Choice> = if tool == Tool::Units {
-            state
-                .entries()
-                .iter()
-                .enumerate()
-                .map(|(i, e)| {
-                    let (name, _) = UNITS.get(usize::from(e.unit)).copied().unwrap_or(UNITS[0]);
-                    let label = if e.text().is_empty() {
-                        fill(s.tools_amount_tab_empty, &[name])
-                    } else {
-                        fill(s.tools_amount_tab, &[e.text(), name])
-                    };
-                    choice(&label, Press::Amount(i as u8), i == state.shown())
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let text_typed = !state.text().is_empty();
-        let cards = if tool == Tool::Units || !text_typed && state.card() == Card::Input {
-            Vec::new()
-        } else {
-            vec![
-                choice(
-                    s.tools_card_input,
-                    Press::Card(Card::Input),
-                    state.card() == Card::Input,
-                ),
-                choice(
-                    s.tools_card_result,
-                    Press::Card(Card::Result),
-                    state.card() == Card::Result,
-                ),
-            ]
-        };
-        let mut lines = Vec::new();
-        let mut note = None;
-        let mut take = None;
+        b.push(Block::Field(FieldModel {
+            keys: faraday_organisms::KeyFn::root().placed(|p| {
+                FlowPress::Own(Press::Field(faraday_text_field::Press::placed(
+                    p.to, p.double, p.drag,
+                )))
+            }),
+            edit: Some(edit),
+            label: Some(Shown::plain(field_label(s, tool))),
+            text: Shown::secret(text),
+            focused: true,
+            error: None,
+            offered: Offered::Yes(FlowPress::Own(Press::Field(
+                faraday_text_field::Press::Field,
+            ))),
+        }));
+        let mut ways = vec![button(
+            Shown::plain(s.tools_clear),
+            Style::Outlined,
+            Press::Clear,
+            false,
+        )];
+        if tool.takes_codes() {
+            ways.push(button(
+                Shown::plain(s.tools_scan),
+                Style::Outlined,
+                Press::Scan,
+                false,
+            ));
+        }
+        b.push(Block::Buttons(ways));
+        // Units' unit row goes under its amount, so the amount and its field are drawn before
+        // the unit buttons push them off a small panel.
         if tool == Tool::Units {
-            let sats = units::sats(state.text(), unit);
-            for ((name, _), v) in UNITS.iter().zip(units::spelled(sats)) {
-                lines.push(Line {
-                    label: Text::of(name),
-                    value: Text::of(&v),
-                    mono: true,
-                    warn: false,
-                });
+            pairs(&mut b, self.modes(s));
+        }
+        if tool.takes_codes() {
+            let files: Vec<RowModel<'s, Of>> = view
+                .session
+                .inbox()
+                .iter()
+                .filter(|f| {
+                    !f.secret && matches!(f.kind, FileKind::Wallet | FileKind::Key | FileKind::Text)
+                })
+                .map(|f| row(Text::fill(s.tools_from_file, &[&f.name]), Press::File(f.id)))
+                .collect();
+            if !files.is_empty() {
+                b.push(Block::Rows(files));
             }
-        } else if let Some(o) = state.outcome() {
-            for r in &o.rows {
-                let value = match (r.data.as_str(), r.word) {
-                    ("", Some(w)) => Text::of(word_name(s, w)),
-                    (d, Some(w)) => Text::of(&format!("{d} · {}", word_name(s, w))),
-                    (d, None) => Text::of(d),
-                };
-                lines.push(Line {
-                    label: Text::of(head_name(s, r.head)),
-                    value,
-                    mono: true,
-                    warn: r.warn,
-                });
-            }
-            if !o.repeats.is_empty() {
-                let all: Vec<String> = o
-                    .repeats
+        }
+        if !self.file_keys().is_empty() {
+            b.push(Block::Rows(
+                self.file_keys()
                     .iter()
-                    .map(|&(a, b)| repeated_key_line(s, a, b))
-                    .collect();
-                lines.push(Line {
-                    label: Text::of(s.tools_keys),
-                    value: Text::of(&all.join("\n")),
-                    mono: true,
-                    warn: true,
-                });
+                    .enumerate()
+                    .map(|(i, k)| row(k.duplicate(), Press::FileKey(i as u8)))
+                    .collect(),
+            ));
+        }
+        b
+    }
+
+    /// What the calculator worked out: a refusal's line, or a fact for each row; Units' every
+    /// unit; Take to Wallets where a descriptor loads.
+    fn worked_out<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Of>> {
+        let mut b = Vec::new();
+        let fact = |label: Text, value: Text, mono: bool| Block::Fact {
+            label: Shown::made(label),
+            value: Shown::made(value),
+            mono,
+        };
+        if self.tool() == Tool::Units {
+            let unit = self.entry().map_or(0, |e| e.unit);
+            let sats = units::sats(self.text(), unit);
+            for ((name, _), v) in UNITS.iter().zip(units::spelled(sats)) {
+                b.push(fact(Text::of(name), Text::of(&v), true));
             }
-            note = o.note.map(|n| note_words(s, n, o.detail.as_str()));
-            if o.take && tool == Tool::Descriptor {
-                take = Some(Press::Take(
+            return b;
+        }
+        let Some(o) = self.outcome() else {
+            return b;
+        };
+        if let Some(n) = o.note {
+            b.push(Block::Caution(CautionModel {
+                text: Shown::made(note_words(s, n, o.detail.as_str())),
+                size: CautionSize::Label,
+            }));
+        }
+        for r in &o.rows {
+            let value = match (r.data.as_str(), r.word) {
+                ("", Some(w)) => Text::of(word_name(s, w)),
+                (d, Some(w)) => Text::of(&format!("{d} · {}", word_name(s, w))),
+                (d, None) => Text::of(d),
+            };
+            b.push(fact(Text::of(head_name(s, r.head)), value, true));
+        }
+        if !o.repeats.is_empty() {
+            let all: Vec<String> = o
+                .repeats
+                .iter()
+                .map(|&(a, z)| repeated_key_line(s, a, z))
+                .collect();
+            b.push(fact(
+                Text::of(s.tools_keys),
+                Text::of(&all.join("\n")),
+                true,
+            ));
+        }
+        if o.take && self.tool() == Tool::Descriptor {
+            b.push(Block::Buttons(vec![button(
+                Shown::plain(s.tools_take_to_wallets),
+                Style::Filled,
+                Press::Take(
                     Text::of(s.tools_wallet),
                     Text::of(s.tools_typed_in_a_calculator),
-                ));
+                ),
+                false,
+            )]));
+        }
+        b
+    }
+}
+
+impl ShowFlow for Calculators {
+    type Press = Press;
+
+    /// The Input goes on with Continue; the Result ends with Done.
+    fn onward_label(&self, at: Card, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Card::Input => s.flow_continue,
+            Card::Result => s.flow_done,
+        }
+    }
+
+    /// The Input card is named for its calculator; Units' one card is the calculator.
+    fn title(&self, step: Card, show: &Show<'_>) -> Said_ {
+        let s = show.strings();
+        Said_::Fixed(match step {
+            Card::Input => tool_name(s, self.tool()),
+            Card::Result => s.tools_card_result,
+        })
+    }
+
+    fn choice(&self, a: &Source, show: &Show<'_>) -> ChoiceLine {
+        let s = show.strings();
+        ChoiceLine::plain(match a {
+            Source::Typed => Said_::Fixed(s.calculators_typed),
+            Source::Scanned => Said_::Fixed(s.calculators_scanned),
+            Source::File(name) => Said_::Filled(name.duplicate()),
+        })
+    }
+
+    fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, Of> {
+        let s = show.strings();
+        Content(match (self.tool(), self.at()) {
+            // Units is one card: what it converts stands under the field.
+            (Tool::Units, _) => {
+                let mut b = self.input(view, s);
+                b.extend(self.worked_out(s));
+                b
             }
-        }
-        Model {
-            tool,
-            card: state.card(),
-            tools: Tool::ALL
-                .iter()
-                .map(|&t| choice(tool_name(s, t), Press::Tool(t), t == tool))
-                .collect(),
-            modes,
-            amounts,
-            can_add: tool == Tool::Units && state.entries().len() < crate::state::MAX_AMOUNTS,
-            remove: (tool == Tool::Units && state.entries().len() > 1)
-                .then_some(Press::RemoveAmount(state.shown() as u8)),
-            field: Typing {
-                text,
-                edit,
-                label: field_label(s, tool),
-            },
-            scan: tool.takes_codes(),
-            files: if tool.takes_codes() {
-                view.session
-                    .inbox()
-                    .iter()
-                    .filter(|f| {
-                        !f.secret
-                            && matches!(f.kind, FileKind::Wallet | FileKind::Key | FileKind::Text)
-                    })
-                    .map(|f| (f.id, Text::fill(s.tools_from_file, &[&f.name])))
-                    .collect()
-            } else {
-                Vec::new()
-            },
-            file_keys: state
-                .file_keys()
-                .iter()
-                .enumerate()
-                .map(|(i, k)| (i as u8, k.duplicate()))
-                .collect(),
-            cards,
-            lines,
-            note,
-            take,
-            words: Words {
-                clear: s.tools_clear,
-                scan: s.tools_scan,
-                from_files: s.tools_from_files,
-                add_amount: s.tools_add_amount,
-                remove_amount: s.tools_clear,
-                take: s.tools_take_to_wallets,
-                calculators: s.tools_tools,
-            },
-        }
+            (_, Card::Input) => self.input(view, s),
+            (_, Card::Result) => self.worked_out(s),
+        })
+    }
+
+    /// Units' Add an amount stands at the pane's foot.
+    fn under<'s>(&'s self, _view: &View<'s>, show: &Show<'s>) -> Option<Content<'s, Of>> {
+        let s = show.strings();
+        (self.tool() == Tool::Units && self.entries().len() < MAX_AMOUNTS).then(|| {
+            Content(vec![Block::Buttons(vec![button(
+                Shown::plain(s.tools_add_amount),
+                Style::Outlined,
+                Press::AddAmount,
+                false,
+            )])])
+        })
     }
 }

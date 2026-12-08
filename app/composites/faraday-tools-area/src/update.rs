@@ -1,7 +1,7 @@
 use faraday_calculators::Calculators;
 use faraday_kernel::{
-    Carried, Ctx, Effects, Ending, Feature, FlowMsg, Gate, Message, Notice, Public, Route, Tool,
-    View, route,
+    Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, Tool, View,
+    route,
 };
 use faraday_lightning::Lightning;
 use faraday_ots_check::OtsCheck;
@@ -74,13 +74,13 @@ fn calculators_out(out: faraday_calculators::Out) -> Route<Msg, Out> {
             Route::To(Msg::Asked(Ask::Scan(Asker::Calculators, scan)))
         }
         faraday_calculators::Out::Sample(ask) => Route::Up(Out::Sample(ask)),
-        faraday_calculators::Out::Leave => Route::Up(Out::Leave(Ending::Left)),
+        faraday_calculators::Out::Leave(ending) => Route::Up(Out::Leave(ending)),
         faraday_calculators::Out::ShowWallets => Route::Up(Out::ShowWallets),
     }
 }
 
 /// What Lightning asks of the composite: the page to show, a scan or a reveal to remember and
-/// send up, and its ending.
+/// send up, the node key out as a file for the secrets sheet, and its ending.
 fn lightning_out(out: faraday_lightning::Out) -> Route<Msg, Out> {
     match out {
         faraday_lightning::Out::Open(faraday_lightning::Page::Lightning) => {
@@ -94,6 +94,7 @@ fn lightning_out(out: faraday_lightning::Out) -> Route<Msg, Out> {
         }
         faraday_lightning::Out::Leave(ending) => Route::Up(Out::Leave(ending)),
         faraday_lightning::Out::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(gate))),
+        faraday_lightning::Out::Secret(secret) => Route::Up(Out::Secret(secret)),
     }
 }
 
@@ -107,24 +108,18 @@ fn ots_check_out(out: faraday_ots_check::Out) -> Route<Msg, Out> {
     }
 }
 
-/// A key typed on a page goes to the feature whose field that page holds, and on the catalog to
-/// Find a tool. Lightning's field is the words' on its words card, as `main` routed it; its other
+/// A key typed on a page goes to the feature whose field that page holds. Lightning's field is the words' on its words card, as `main` routed it; its other
 /// cards have none, and the passphrase has no key route here.
 fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let msg = match (page, key) {
-        (Page::Catalog, Key::Char(c)) => Msg::Typed(c),
-        (Page::Catalog, Key::Backspace) => Msg::Erase,
-        _ => return field_key(state, page, key, cx),
-    };
-    Tools::update(state, msg, cx)
+    field_key(state, page, key, cx)
 }
 
 /// A key for the field of a feature's page.
 fn field_key(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let msg = match page {
-        Page::Tools => Msg::Calculators(faraday_calculators::Msg::Field(
+        Page::Tools => Msg::Calculators(FlowMsg::Own(faraday_calculators::Own::Field(
             faraday_text_field::Msg::Key(key),
-        )),
+        ))),
         Page::OtsCheck => Msg::OtsCheck(FlowMsg::Own(faraday_ots_check::Own::Field(
             faraday_text_field::Msg::Key(key),
         ))),
@@ -168,7 +163,7 @@ fn opened(state: &mut State, tool: Tool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         fx = fx.and(when(built::CALCULATORS, || {
             route::<Calculators>(
                 &mut state.calculators,
-                faraday_calculators::Msg::Press(faraday_calculators::Press::Tool(t)),
+                FlowMsg::Own(faraday_calculators::Own::Open(t)),
                 cx,
             )
             .lift(Msg::Calculators, calculators_out)
@@ -189,7 +184,7 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
         Asker::Calculators => when(built::CALCULATORS, || {
             route::<Calculators>(
                 &mut state.calculators,
-                faraday_calculators::Msg::Scanned(text),
+                FlowMsg::Own(faraday_calculators::Own::Scanned(text)),
                 cx,
             )
             .lift(Msg::Calculators, calculators_out)
@@ -221,19 +216,13 @@ fn cleared(state: &mut State, gate: Gate, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         route::<Lightning>(
             &mut state.lightning,
             faraday_lightning::Msg::Lightning(FlowMsg::Own(
-                faraday_lightning::LightningOwn::Cleared(gate),
+                faraday_lightning::LightningOwn::Reveal(faraday_kernel::reveal::Answer::cleared(
+                    gate,
+                )),
             )),
             cx,
         )
         .lift(Msg::Lightning, lightning_out)
-    })
-}
-
-/// What Find a tool's field tells the bar.
-fn search(state: &State) -> Effects<Msg, Out> {
-    Effects::none().out(Out::Search {
-        typed: state.find().clone(),
-        focused: state.focused(),
     })
 }
 
@@ -259,16 +248,12 @@ impl Feature for Tools {
             Msg::OtsCheck(m) => when(built::OTS_CHECK, || {
                 route::<OtsCheck>(&mut state.ots_check, m, cx).lift(Msg::OtsCheck, ots_check_out)
             }),
-            Msg::Press(Press::Focus) => {
-                state.focus();
-                search(state)
-            }
-            Msg::Press(Press::Clear) => {
-                state.clear();
-                search(state)
-            }
+            // The session answers a press on its pane's rows with nothing (04 §12.4).
+            Msg::Press(Press::Session(_)) => Effects::none(),
             // A tile that cannot open is refused before it gets here; one that can opens its
             // page or is the parent's to route.
+            // A tool that is not wired has no tile, so this press is stale: it does nothing.
+            Msg::Press(Press::Catalog(tool)) if !tool.wired() => Effects::none(),
             Msg::Press(Press::Catalog(tool)) => match own_page(tool) {
                 Some(page) => Effects::none()
                     .out(Out::Open(page))
@@ -279,14 +264,6 @@ impl Feature for Tools {
                 press @ (Press::Calculators(_) | Press::Lightning(_) | Press::OtsCheck(_)),
             ) => Self::update(state, Msg::from(press), cx),
             Msg::Key(page, key) => typed(state, page, key, cx),
-            Msg::Typed(c) => {
-                state.type_char(c);
-                search(state)
-            }
-            Msg::Erase => {
-                state.erase();
-                search(state)
-            }
             Msg::Asked(Ask::Reveal(gate)) => {
                 state.asked.ask_reveal(gate);
                 Effects::none().out(Out::Reveal(gate))
@@ -373,8 +350,6 @@ impl Feature for Tools {
             | Msg::OtsCheck(_)
             | Msg::Press(_)
             | Msg::Key(..)
-            | Msg::Typed(_)
-            | Msg::Erase
             | Msg::Asked(_)
             | Msg::Cleared(_)
             | Msg::Scanned(_)

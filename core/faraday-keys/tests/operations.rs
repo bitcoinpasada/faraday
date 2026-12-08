@@ -3,7 +3,10 @@
 //! signature that verifies for the address its published key has, BIP-352's
 //! address, and the fingerprint BIP-39 and BIP-32 publish for the
 //! "abandon" words.
-#![allow(clippy::disallowed_methods)]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples mint their own work token and keys; library code does not"
+)]
 
 use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_bip::bitcoin::bip32::DerivationPath;
@@ -301,7 +304,7 @@ fn totp_codes_are_the_ones_rfc_6238_publishes() {
 }
 
 /// Invariant: Keys added from words keep their fingerprint, word count, label and passphrase, give back the words as loaded, refuse the same key twice, tell keys with the same words, and tell the key a passphrase would make before it is added.
-/// Regression: A key added again was held twice, a passphrase compared loosely, or the same entropy on another word list was taken for the same words.
+/// Regression: A key added again was held twice, a passphrase compared loosely, or the same entropy on another word list was taken for the same words (main 259a1eb3f)
 /// Owner: domain
 #[test]
 fn keys_added_from_words_come_back_with_their_fingerprint_and_word_count() {
@@ -693,7 +696,7 @@ mod explore {
     }
 
     /// Invariant: A codex32 share of another seed with the key's set header is not kept for the key, alone or beside a right share, and is never shown with its seed.
-    /// Regression: A share with the same header but of another seed was kept and shown as the key's.
+    /// Regression: A share with the same header but of another seed was kept and shown as the key's (main 1d2273364)
     /// Owner: domain
     #[test]
     fn a_share_of_another_seed_is_not_kept_for_a_key() {
@@ -709,7 +712,7 @@ mod explore {
     }
 
     /// Invariant: Given a stranger share and the key's own share at the same index, the key's two shares are kept and shown and the stranger is not.
-    /// Regression: The first share at an index was kept whether or not it recovered the seed, dropping the right one.
+    /// Regression: The first share at an index was kept whether or not it recovered the seed, dropping the right one (main 1d2273364)
     /// Owner: domain
     #[test]
     fn the_right_shares_are_kept_beside_a_wrong_one_at_the_same_index() {
@@ -909,7 +912,7 @@ fn a_codex32_set_of_a_key_recovers_the_same_wallet() {
 }
 
 /// Invariant: A codex32 set made of a key takes none of the identifiers other sets on the device carry, whatever the randomness drew.
-/// Regression: The drawn identifier was used as it came, so two sets on the device could share one and their shares mix.
+/// Regression: The drawn identifier was used as it came, so two sets on the device could share one and their shares mix (main d3498f6d9)
 /// Owner: domain
 /// A codex32 set made for a key takes none of the identifiers other sets
 /// on the device carry, whatever the randomness drew.
@@ -1710,7 +1713,7 @@ mod aezeed_source {
 }
 
 /// Invariant: A WIF is told from other text, and a text of many megabytes is not one.
-/// Regression: A very long text was decoded whole as a WIF candidate.
+/// Regression: A very long text was decoded whole as a WIF candidate (main c2c4c296f)
 /// Owner: domain
 /// A WIF is told from other text, and a text far longer than any key is
 /// not one.
@@ -1832,7 +1835,7 @@ fn a_job_view_holds_the_masters_and_no_words() {
 }
 
 /// Invariant: A key with a passphrase gives, beside its own fingerprint, the published fingerprint of its words alone.
-/// Regression: The words' fingerprint was the key's with its passphrase.
+/// Regression: The words' fingerprint was the key's with its passphrase (main 3ccbeaee5)
 /// Owner: domain
 #[test]
 fn a_key_with_a_passphrase_gives_the_fingerprint_of_its_words_alone() {

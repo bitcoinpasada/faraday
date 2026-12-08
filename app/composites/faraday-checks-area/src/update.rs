@@ -4,6 +4,7 @@ use faraday_kernel::{
 };
 use faraday_text::secret::SecretText;
 
+use crate::rows::Backup;
 use crate::state::Menu;
 use crate::state::built;
 use crate::{Checks, Msg, Out, Page, Press, State};
@@ -72,6 +73,19 @@ impl Feature for Checks {
                     Effects::none()
                 }
             }
+            Msg::TypeWords => {
+                if built::SEED_CHECKS && core::mem::take(&mut state.seed_scan) {
+                    Self::update(
+                        state,
+                        Msg::SeedChecks(faraday_seed_checks::Msg::Own(
+                            faraday_seed_checks::Own::TypeWords,
+                        )),
+                        cx,
+                    )
+                } else {
+                    Effects::none()
+                }
+            }
             Msg::Press(press) => press_on(state, press, cx),
             Msg::Left => Self::notice(state, &Notice::Left, cx),
         }
@@ -98,7 +112,11 @@ impl Feature for Checks {
             Msg::Press(Press::Check(Tool::CheckMessage)) if copy_signed(view) => {
                 Some(Refusal::CopySigned)
             }
-            Msg::SeedChecks(_) | Msg::SeedAsked(_) | Msg::Scanned(_) | Msg::Left => None,
+            Msg::SeedChecks(_)
+            | Msg::SeedAsked(_)
+            | Msg::Scanned(_)
+            | Msg::TypeWords
+            | Msg::Left => None,
             // A press of the menu after it was put away is dropped, not refused.
             Msg::Press(_) => None,
         }
@@ -123,13 +141,15 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
         Press::Check(Tool::SeedCheck) => Effects::none().then(Msg::begin(false)),
         Press::Check(Tool::MultisigCheck) => Effects::none().then(Msg::begin(true)),
         Press::Check(tool) => Effects::none().out(Out::Go(tool)),
+        // The session answers a press on its pane's rows with nothing (04 §12.4).
+        Press::Session(_) => Effects::none(),
         Press::Backup => {
             state.set_menu(Menu::Up);
             Effects::none()
         }
         // The menu is shut: a press of it that comes late does nothing.
-        Press::Other if state.menu() == Menu::Shut => Effects::none(),
-        Press::Other => {
+        Press::Ways(_) | Press::Cancel if state.menu() == Menu::Shut => Effects::none(),
+        Press::Ways(faraday_ways_in::Press::OtherForms) => {
             state.set_menu(if state.menu() == Menu::Up {
                 Menu::Other
             } else {
@@ -137,11 +157,13 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             });
             Effects::none()
         }
-        Press::Form(_) | Press::Cancel if state.menu() == Menu::Shut => Effects::none(),
-        Press::Form(form) => {
-            state.set_menu(Menu::Shut);
-            Effects::none().out(Out::Go(form.tool()))
-        }
+        Press::Ways(way) => match Backup::pressed(&way) {
+            Some(form) => {
+                state.set_menu(Menu::Shut);
+                Effects::none().out(Out::Go(form.tool()))
+            }
+            None => Effects::none(),
+        },
         Press::Cancel => {
             state.set_menu(Menu::Shut);
             Effects::none()

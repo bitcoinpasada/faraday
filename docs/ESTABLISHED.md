@@ -1,7 +1,7 @@
 # Established implementations first
 
 **Kind:** Spec
-**Open:** the files it cites in main's `faraday-core` and `tools/` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
+**Open:** the files it cites in main's `faraday-core` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
 
 Faraday uses an established implementation wherever one exists for what
 it needs, and writes its own only where none exists or none fits its
@@ -254,26 +254,12 @@ are four. The owner's decisions of 2026-10-31 (F180) and 2026-11-05 (F213):
   Piece, Where (the crate), Note, Decision. STANDARDS' header sentence
   that names the generated sections (§1 to §7) names §10 too.
 
-`gen.py check` holds both. The rule `crypto.generated` already covers
-`docs/STANDARDS.md` and `docs/AUDIT.md`.
+`gen.py check` holds both.
 
 The website's /cryptography page (the registry's consumer
 `website.cryptography`) reads `docs/crypto/actions.toml`; its reader
 changes with schema 5 and lists §3's pieces with their notes. That
 change is made in the website's own repository with schema 5.
-
-### 2.4 The rule in `tools/impact.toml`
-
-One rule, `crypto.established`, in the crypto area: written with this
-spec as `planned`, `active` when `crypto-check` holds it.
-
-- when: `docs/crypto/actions.toml`, `supply-chain/audits.toml`,
-  `supply-chain/config.toml`, `supply-chain/imports.lock`,
-  `core/*/Cargo.toml`, `faraday/**/Cargo.toml`, `tools/lint-crypto.counts`
-- kind: held, by `crypto-check`
-- misses: whether a stated reason is true; that a crate of the graph the
-  manifest does not name is established (cargo vet holds that it is
-  vetted, not that it is established)
 
 ## 3. What Faraday writes itself
 
@@ -602,7 +588,8 @@ vault): 66 of 97 name an area, 31 none.
    tool fails the run and names it; its version goes into the stamp. In
    `just`, the tests that run an outside program and skip without it
    (mtools and dosfstools in `core/faraday-fat/tests/judged.rs`,
-   `sfdisk` and dosfstools in the Starter's `tests/all/ids.rs`, and the
+   `sfdisk` and dosfstools in the Starter's `tests/all/ids.rs`, `sgdisk`,
+   `sfdisk`, `blkid` and dosfstools in `core/faraday-boot/tests/table.rs`, and the
    ones this section adds) still skip with a note; `just crosscheck`
    runs those test files with `FARADAY_JUDGES_REQUIRED=1`, under which
    the skip is a failure. The tests that need GnuPG 2.4, paperkey 1.6,

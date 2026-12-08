@@ -137,6 +137,35 @@ impl Form {
         })
     }
 
+    /// A TOTP setup code the camera read, into a new entry's form: the code in the TOTP secret
+    /// field, and the issuer and the account its label names in the title and username fields
+    /// where nothing is typed yet.
+    pub(crate) fn fill_setup(&mut self, code: SecretText, cx: &Ctx<'_>) {
+        let names = faraday_vault::entries::otpauth_names(code.as_str());
+        for f in &mut self.fields {
+            match (&mut f.slot, f.number) {
+                (Slot::Plain(t), field::TITLE) if t.is_empty() => {
+                    if let Some((title, _)) = &names {
+                        *t = title.clone();
+                    }
+                }
+                (Slot::Plain(t), field::USERNAME) if t.is_empty() => {
+                    if let Some((_, account)) = &names {
+                        *t = account.clone();
+                    }
+                }
+                (Slot::Secret(pass), field::TOTP) => {
+                    let _ = faraday_pass_field::update(
+                        pass,
+                        PassMsg::FillFirst(SecretText::of(code.as_str())),
+                        cx,
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// Whether what is typed in it is secret: an entry's or a note's form. A name is not.
     pub(crate) fn holds_secrets(&self) -> bool {
         self.kind != kind::SLOT_LABEL

@@ -1,7 +1,7 @@
 # QR transfer and scanning
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Faraday has one scanner and one QR sender, shared by the Wallets tab
 and the QR transfer tab. The sender's codes are made by `faraday-qr`'s
@@ -316,6 +316,20 @@ rule's reach is written down):
   address's found address is pressable the same way; its key's backup
   is checked the same way.
 - **Explore's three rows** (rows 2 and 3) are pressable the same way.
+- On `next`, Explore's three rows and Vanity address's found address
+  are drawn by the address block (`Block::Address` with `Offered::Yes`),
+  and a press goes up as the feature's `Out::Code`
+  (`faraday_kernel::CodeOf` and the text as shown) to the device
+  composite, which opens the scan feature's QR sheet with
+  `QrShow::public`: the address whole under the code, the keys' code
+  alone, one plain code with no format choice; Back and Escape put the
+  sheet away (`app/composites/faraday-device/src/update.rs`, `code`).
+  The receive address rows have no page on `next` yet. Create's Check
+  draws the made wallet's descriptor row (`Block::Summary`), and a
+  press goes up as Create's `Out::Code`
+  (`CodeOf::Descriptor(wallet)` and the descriptor with its checksum);
+  the sheet is titled with the wallet's name, shows the descriptor
+  whole under the code and offers the formats a wallet reads it in.
 - **Lightning node key** (row 4): **Show as QR** and **PNG**, a row of
   their own under **Node id**, before **Made**; on a small panel under
   the id, as a GPG key's rows put them.

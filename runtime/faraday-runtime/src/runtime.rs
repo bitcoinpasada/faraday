@@ -16,6 +16,7 @@ use crate::pool::Pool;
 use crate::queue::{Part, Queue};
 use crate::root::{Addr, OwnerState, Root};
 
+/// The runtime of a product.
 pub struct Runtime<R: Root> {
     pub(crate) root: R,
     pub(crate) waker: Arc<dyn port::Waker>,
@@ -41,6 +42,8 @@ pub struct Runtime<R: Root> {
     pub(crate) readers: shared::Empty,
     /// The adapter's time, as the last `Event::Time` gave it.
     pub(crate) clock: Clock,
+    /// When the last key came, whoever took it: the next key moves it to `clock.prev_key_ms`.
+    pub(crate) last_key_ms: u64,
     /// The mode of the build the scope is in; `None` until the first build.
     pub(crate) mode: Option<Mode>,
     /// How the scope's build began (§7.5).
@@ -94,6 +97,7 @@ impl<R: Root> Built<R> {
 }
 
 impl<R: Root> Runtime<R> {
+    /// Makes a runtime for the product, with the waker and the workers.
     pub fn new(root: R, waker: Arc<dyn port::Waker>, workers: Workers) -> Self {
         #[expect(
             clippy::disallowed_methods,
@@ -130,7 +134,9 @@ impl<R: Root> Runtime<R> {
                 offset_secs: 0,
                 set: false,
                 last_input_ms: 0,
+                prev_key_ms: 0,
             },
+            last_key_ms: 0,
             mode: None,
             started: Started::Power,
             moving: false,
@@ -203,17 +209,25 @@ fn no_progress(_done: u32, _of: u32) {}
 /// Closed: the Starter's scope is not built. Ended: the process is over.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Phase {
+    /// The scope is starting.
     Starting,
+    /// The scope is running.
     Running,
+    /// The scope is locking.
     Locking,
+    /// The scope is ending.
     Ending,
+    /// The scope is closed.
     Closed,
+    /// The process is over.
     Ended,
 }
 
 /// `Inline`: the tour root and runtime tests (§5.1).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Workers {
+    /// Jobs run on threads.
     Threads,
+    /// Jobs run inline.
     Inline,
 }

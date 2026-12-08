@@ -1,19 +1,23 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::{NotSigned, Sign, SignRefusal, WaitingItem};
+use faraday_kernel::session::{
+    Follow, Followed, NotSigned, Sign, SignRefusal, TakeFile, WaitingItem,
+};
 use faraday_kernel::vaults::{NoteAmounts, SignedAmounts};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Public, StepFlow,
-    Steps, Ticket, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Losses, Notice, Onward, Public,
+    StepFlow, Steps, Ticket, View,
 };
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 
 use crate::fresh::worked_out;
 use crate::held::Held;
+use crate::kept::{Offered, PSBT};
 use crate::kind::{Kind, opens_round};
 use crate::open::Open;
 use crate::paths::PathView;
 use crate::problem::{Cause, NotOpened, Problem};
+use crate::register::Said;
 use crate::review::review_stop;
 use crate::state::Pending;
 use crate::work::Work;
@@ -29,6 +33,11 @@ pub use crate::kind::Step;
 pub enum Refusal {
     /// No spend is open.
     NoSpend,
+    /// Review's Continue stops: the reason Review gives.
+    Stopped(crate::review::Stop),
+    /// The nonce check holds the spend: nothing is finished, put out or shown as a code (F227);
+    /// why, as the check says it.
+    NonceHeld(faraday_present::nonce_card::NotFinished),
 }
 
 /// The value an answered step shows in Your choices.
@@ -41,6 +50,7 @@ impl StepFlow for Spend {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[faraday_kernel::JobKind("session.sign")];
 
     fn steps(&self) -> Steps<Step> {
         match &self.open {
@@ -105,17 +115,66 @@ impl StepFlow for Spend {
         }
     }
 
-    fn width(&self, _s: Step) -> Width {
-        Width::Column
+    /// After a move, the PSBT it carried: Spend's page shown and the PSBT taken in again as if
+    /// just offered (03 §7.4, A36). Else nothing open; an entry whose PSBT does not read opens
+    /// nothing and shows nothing.
+    fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (Spend, FlowFx<Spend>) {
+        let mut spend = Spend::new();
+        let Some(offered) = carried.take::<Offered>(PSBT) else {
+            return (spend, FlowFx::<Spend>::none());
+        };
+        let bytes = Bytes::new(offered.bytes);
+        let fx = match spend.offer(&offered.name, &bytes, cx) {
+            Some(again) => FlowFx::<Spend>::none().out(Out::Open).and(again),
+            None => FlowFx::<Spend>::none(),
+        };
+        (spend, fx)
     }
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Spend, FlowFx<Spend>) {
-        (Spend::new(), FlowFx::<Spend>::none())
+    /// Only after `Moves`: the PSBT offered, for the build in the mode moved to.
+    fn carry(&mut self, into: &mut Carried) {
+        if let Some(offered) = self.moved.take() {
+            into.put(PSBT, &offered);
+        }
+    }
+
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        let Some(o) = self.open.as_ref() else {
+            return Onward::Hidden;
+        };
+        // The register sheet's own press goes on; no Continue stands under it.
+        if o.work.register.is_some() {
+            return Onward::Hidden;
+        }
+        match self.at() {
+            // What `forward` would refuse with: Review's stop.
+            Step::Transaction => Onward::of(
+                crate::review::review_stop(&o.work.inspection, &o.work.held).map(Refusal::Stopped),
+            ),
+            // Signing and finishing press their own acts (Sign here, the files out).
+            Step::Sign | Step::Finish => Onward::Hidden,
+            Step::Wallet
+            | Step::Check
+            | Step::Txid
+            | Step::Signers
+            | Step::Collect
+            | Step::Path
+            | Step::Nonces => Onward::Ready,
+        }
     }
 
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Spend>, Refusal> {
         let at = self.at();
         let o = self.open.as_mut().ok_or(Refusal::NoSpend)?;
+        if o.work.register.is_some() {
+            return Ok(FlowFx::<Spend>::none());
+        }
+        let stop = (at == Step::Transaction)
+            .then(|| crate::review::review_stop(&o.work.inspection, &o.work.held))
+            .flatten();
+        if let Some(stop) = stop {
+            return Err(Refusal::Stopped(stop));
+        }
         o.work.continue_step(at);
         Ok(FlowFx::<Spend>::none())
     }
@@ -137,6 +196,8 @@ impl StepFlow for Spend {
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Spend> {
         let fx = self.own_message(m, cx);
+        // The nonce check is kept in step first: a spend it holds puts no file out.
+        let fx = fx.and(self.nonce_sync(cx));
         // A spend finished and reviewed puts its files in the Outbox at once.
         fx.and(self.files_out(cx))
     }
@@ -145,10 +206,19 @@ impl StepFlow for Spend {
         match n {
             // Leaving the page keeps the spend, a flow in progress, with its round.
             Notice::Left | Notice::Hide | Notice::LockStopped | Notice::Facts(_) => {}
+            // The last key went (Remove every key): the spend ends with its round, as a lock
+            // ends it, so nothing of a key the person removed is left (`main`'s `clear_spend`).
+            Notice::Shared(faraday_kernel::shared::Changed::Session(
+                faraday_kernel::session::Changed::KeyGone(_),
+            )) if cx.view.session.keys().is_empty() => {
+                self.open = None;
+                self.drop_signing();
+            }
             // A wallet or key came or went: the spend is read again against the session.
+            // So did the nonce history: the check is compared again.
             Notice::Shared(_) => {
                 self.refresh(cx);
-                return self.files_out(cx);
+                return self.nonce_sync(cx).and(self.files_out(cx));
             }
         }
         FlowFx::<Spend>::none()
@@ -161,6 +231,21 @@ impl StepFlow for Spend {
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Refusal> {
         match m {
             Own::Press(_) | Own::Collect { .. } if self.open.is_none() => Some(Refusal::NoSpend),
+            // A spend the nonce check holds offers neither of its files (F227).
+            Own::Press(Press::TxToOutbox | Press::SignedToOutbox)
+                if self.open.as_ref().is_some_and(|o| o.work.spend.nonce_hold) =>
+            {
+                use faraday_present::nonce_card::{NotFinished, why_not_finished};
+                // A lookup per row of the kept check: the hold's reason, as the check says it.
+                let why = self
+                    .open
+                    .as_ref()
+                    .and_then(|o| o.work.nonce.as_ref())
+                    .and_then(|k| why_not_finished(&k.check, false))
+                    .filter(|why| *why != NotFinished::MoreWanted)
+                    .unwrap_or(NotFinished::Wrong);
+                Some(Refusal::NonceHeld(why))
+            }
             _ => None,
         }
     }
@@ -217,8 +302,25 @@ impl Spend {
             }
             Own::Registered(done) => self.registered(done, cx),
             Own::Confirmed(done) => self.confirmed(done, cx),
-            Own::Offer { name, bytes } => {
-                self.offer(&name, &bytes, cx);
+            Own::File(id) => FlowFx::<Spend>::none().change(TakeFile(id), id, |id, done| {
+                FlowMsg::Own(Own::Taken(id, done))
+            }),
+            Own::Taken(id, Ok(bytes)) => {
+                let Some(name) = file_name(cx, id) else {
+                    return FlowFx::<Spend>::none().note(Said::NoSuchFile);
+                };
+                match self.offer(&name, &bytes, cx) {
+                    Some(fx) => fx,
+                    None => FlowFx::<Spend>::none()
+                        .note(Said::NotOpened(Self::why_not(cx, bytes.expose()))),
+                }
+            }
+            Own::Taken(_, Err(_)) => FlowFx::<Spend>::none().note(Said::NoSuchFile),
+            Own::Offer { name, bytes } => self
+                .offer(&name, &bytes, cx)
+                .unwrap_or_else(FlowFx::<Spend>::none),
+            Own::Followed(name, bytes, done) => {
+                self.followed(name, bytes, done);
                 FlowFx::<Spend>::none()
             }
             // A part file is planned only where the PSBT changed (`main`: `spend.psbt != input`).
@@ -253,7 +355,7 @@ impl Spend {
             }
             Own::Put { ticket, ok } => self.put_answered(ticket, ok, cx),
             Own::Waiting { ticket, got } => self.waiting_answered(ticket, got, cx),
-            Own::TakenBack | Own::AmountsNoted => FlowFx::<Spend>::none(),
+            Own::TakenBack | Own::AmountsNoted | Own::NoncesNoted => FlowFx::<Spend>::none(),
         }
     }
 
@@ -298,21 +400,61 @@ impl Spend {
             .wallet
             .and_then(|w| held.wallets().get(w))
             .map(|w| w.name.clone());
-        o.work.held_here = o
+        o.work.held_keys = o
             .work
             .inspection
             .participating_keys
             .iter()
-            .filter(|fp| held.holds(**fp))
-            .count();
+            .copied()
+            .filter(|fp| held.holds(*fp))
+            .collect();
+        o.work.held_here = o.work.held_keys.len();
     }
 
-    /// Opens `bytes` as a spend: a file that is no PSBT, or a silent payment's, is refused with
-    /// its words in the error of nothing (the caller says it) and no spend opens.
-    fn offer(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>) {
-        let Some((psbt, v2)) = crate::read::read_psbt_kept(cx, bytes.expose()) else {
-            return;
+    /// Opens `bytes` as a spend: none for a file that is no PSBT, or a silent payment's (the
+    /// caller says why) and no spend opens. A PSBT on a network of another kind than the mode's
+    /// also asks the session to follow it (03 §7.4): an empty session moves, and the PSBT is
+    /// carried to the next build; any other session keeps the spend open, and signing refuses it
+    /// naming both networks (`main`'s `follow_psbt` at the read).
+    fn offer(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>) -> Option<FlowFx<Spend>> {
+        let (psbt, v2) = crate::read::read_psbt_kept(cx, bytes.expose())?;
+        let other = psbt
+            .network_kind()
+            .filter(|kind| *kind != cx.view.mode.network.kind());
+        self.open_read(name, psbt, v2, cx);
+        let Some(kind) = other else {
+            return Some(FlowFx::<Spend>::none());
         };
+        let network = faraday_intake::wallet::network_of_kind(kind, cx.view.mode.network);
+        let context = (name.clone(), bytes.expose().to_vec());
+        Some(FlowFx::<Spend>::none().change(
+            Follow(network, Losses::NONE),
+            context,
+            |(name, bytes), done| FlowMsg::Own(Own::Followed(name, bytes, done)),
+        ))
+    }
+
+    /// The session's answer to following an offered PSBT's network: on `Moves` the PSBT is kept
+    /// for the carry in this update (A36); otherwise the spend stays open as offered.
+    fn followed(
+        &mut self,
+        name: Text,
+        bytes: Vec<u8>,
+        done: Result<Followed, faraday_keys::Refusal>,
+    ) {
+        if let Ok(Followed::Moves(_)) = done {
+            self.moved = Some(Offered { name, bytes });
+        }
+    }
+
+    /// Opens a PSBT read as a spend, replacing any open.
+    fn open_read(
+        &mut self,
+        name: &Text,
+        psbt: faraday_psbt::Psbt,
+        v2: Option<faraday_psbt::v2::PsbtV2>,
+        cx: &Ctx<'_>,
+    ) {
         let held = Held::of(cx);
         let mut spend = crate::spend::Spending::new_kept(psbt, v2, name.as_str());
         let fresh = worked_out(cx, &held, &mut spend, None);
@@ -544,4 +686,14 @@ fn refusal_problem(why: SignRefusal) -> (Problem, Option<Step>) {
         // The session's refusal, with no step to open (03 §7.7): `main`'s words.
         SignRefusal::OtherAmounts => (Problem::OtherAmounts, None),
     }
+}
+
+/// The name of a held file (Inbox or Outbox), or `None` once it is gone.
+fn file_name(cx: &Ctx<'_>, id: faraday_kernel::FileId) -> Option<Text> {
+    let s = cx.view.session;
+    s.inbox()
+        .iter()
+        .chain(s.outbox())
+        .find(|f| f.id == id)
+        .map(|f| f.name.clone())
 }

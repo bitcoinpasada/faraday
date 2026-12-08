@@ -2,7 +2,7 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{Gate, KeyId, Message, Public, ScanFor};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_pass_field as pass;
-use faraday_port::event::Key;
+use faraday_port::event::{Key, Typed};
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 use faraday_ways_in as ways;
@@ -10,7 +10,9 @@ use faraday_ways_in as ways;
 use crate::state::Begin;
 
 #[derive(Message)]
+/// What the feature's page sends.
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
     /// A key of the computer's keyboard. The character is a secret, so the variant is withheld
     /// from the log.
@@ -27,6 +29,10 @@ pub enum Msg {
     /// choice of a key already held). A code that is no form, or Krux code (read, not typed),
     /// leaves the form as it was.
     Form(u8),
+    /// The form of this code chosen as its press chooses it, what Add a key was begun for kept
+    /// (a Restore slot's begin among it). A code that is no form, or Krux code, leaves the form
+    /// as it was.
+    FormKept(u8),
     /// The session's answer to the key sent.
     #[withheld]
     Added(Result<KeyId, KeysRefusal>),
@@ -43,7 +49,9 @@ impl From<Press> for Msg {
 /// fingerprint).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Added {
+    /// The key's fingerprint.
     pub fingerprint: Fingerprint,
+    /// The key's place in the session, once it is loaded.
     pub key: Option<KeyId>,
 }
 
@@ -83,4 +91,11 @@ pub enum Press {
     Keep,
     /// Replace the string held with the one typed.
     Replace,
+    /// A key typed on the word grid, from the route the runtime sends keys through (04 §12.6.7).
+    Words(Typed),
+    /// A word the keyed grid offers, by its place in the strip.
+    Candidate(u8),
+    /// A press on a cell of the grid, which places the caret: the characters of the words before
+    /// it, or the place of the word of a keyed list to open again.
+    WordsAt(usize),
 }

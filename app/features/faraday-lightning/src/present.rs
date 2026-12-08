@@ -3,16 +3,19 @@ use faraday_codec::bolt12;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Offered, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Offered, RevealForm, Shown,
+    Style,
 };
-use faraday_present::{ChoiceLine, FlowPress, Present, ShowFlow};
+use faraday_present::{ChoiceLine, FlowPress, Present, ShowFlow, pass_model_keyed};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::{
     InvoiceFlow, InvoicePress, InvoiceRefusal, InvoiceStep, Lightning, LightningFlow,
-    LightningPress, LightningRefusal, LightningStep, Model, NodeSource, Page, Read, Refusal, State,
+    LightningPress, LightningRefusal, LightningStep, Model, NodeSource, Page, Read, Refusal, Said,
+    State,
 };
+use faraday_kernel::vaults::PutRefusal;
 
 type InvoiceOf = FlowPress<InvoiceStep, InvoicePress>;
 
@@ -68,11 +71,8 @@ fn fact_made<'s>(label: Text, value: Text, mono: bool) -> Block<'s, InvoiceOf> {
     }
 }
 
-fn lost<'s>(line: Text) -> Block<'s, InvoiceOf> {
-    Block::Lost(CautionModel {
-        text: Shown::made(line),
-        size: CautionSize::Body,
-    })
+fn refused<'s>(line: Text) -> Block<'s, InvoiceOf> {
+    Block::Refused(Shown::made(line))
 }
 
 fn button<'s>(
@@ -434,15 +434,16 @@ impl InvoiceFlow {
             None => Vec::new(),
             Some(Read::Invoice(i)) => invoice_rows(i, s),
             Some(Read::Offer(o)) => offer_rows(o, s),
-            Some(Read::Refused(e)) => vec![lost(refusal(*e, s))],
-            Some(Read::OfferRefused(e)) => vec![lost(offer_refusal(*e, s))],
+            Some(Read::Refused(e)) => vec![refused(refusal(*e, s))],
+            Some(Read::OfferRefused(e)) => vec![refused(offer_refusal(*e, s))],
         }
     }
 
-    fn input_card<'s>(&'s self, s: &'s Strings) -> Vec<Block<'s, InvoiceOf>> {
+    fn input_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, InvoiceOf>> {
         let r = self.field().read(0);
         let e = r.window_edit();
         let mut blocks = vec![Block::Field(FieldModel {
+            keys: faraday_organisms::KeyFn::root(),
             label: Some(Shown::plain(s.invoice_field)),
             text: Shown::made(Text::of(r.window())),
             focused: true,
@@ -454,10 +455,11 @@ impl InvoiceFlow {
                 anchor: e.anchor,
             }),
         })];
-        blocks.push(Block::Buttons(vec![
-            button(s.invoice_scan, Style::Tonal, InvoicePress::Scan),
-            button(s.invoice_decode, Style::Filled, InvoicePress::Decode),
-        ]));
+        let mut ways = vec![button(s.invoice_scan, Style::Tonal, InvoicePress::Scan)];
+        if view.facts.abilities.clipboard {
+            ways.push(button(s.scan_paste, Style::Tonal, InvoicePress::Paste));
+        }
+        blocks.push(Block::Buttons(ways));
         if !self.field().is_empty() {
             blocks.push(Block::Buttons(vec![button(
                 s.invoice_clear,
@@ -472,6 +474,13 @@ impl InvoiceFlow {
 impl ShowFlow for InvoiceFlow {
     type Press = InvoicePress;
 
+    fn onward_label(&self, at: InvoiceStep, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        match at {
+            InvoiceStep::Input => show.strings().invoice_decode,
+            InvoiceStep::Result => show.strings().flow_done,
+        }
+    }
+
     fn title(&self, step: InvoiceStep, show: &Show<'_>) -> Line {
         let s = show.strings();
         Line::Fixed(match step {
@@ -481,13 +490,13 @@ impl ShowFlow for InvoiceFlow {
     }
 
     fn choice(&self, a: &Text, _show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(Line::Filled(a.duplicate()))
+        ChoiceLine::plain(Line::Filled(a.duplicate()))
     }
 
-    fn card<'s>(&'s self, _view: &View<'s>, show: &Show<'s>) -> Content<'s, InvoiceOf> {
+    fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, InvoiceOf> {
         let s = show.strings();
         Content(match self.at() {
-            InvoiceStep::Input => self.input_card(s),
+            InvoiceStep::Input => self.input_card(view, s),
             InvoiceStep::Result => {
                 let mut blocks = self.rows(s);
                 blocks.push(Block::Buttons(vec![button(
@@ -513,6 +522,28 @@ impl Worded for LightningRefusal {
             }
             LightningRefusal::NoNode => Line::Fixed(s.lightning_this_key),
             LightningRefusal::ThisKey => Line::Fixed(s.lightning_this_key),
+            LightningRefusal::NoFile => Line::Fixed(s.lightning_no_hsm_file),
+            LightningRefusal::NoVault => Line::Fixed(s.lightning_no_vault),
+        }
+    }
+}
+
+impl Worded for Said {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match self {
+            Said::InVault => Line::Fixed(s.lightning_the_node),
+            Said::Refused(why, name) => {
+                let name = || name.clone().unwrap_or_else(|| Text::of(s.vaults_vault));
+                Line::Filled(match why {
+                    PutRefusal::Holds => Text::fill(s.vault_holds_key, &[&name()]),
+                    PutRefusal::AsksFirst => Text::fill(s.vault_holds_share, &[&name()]),
+                    PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
+                    PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
+                    PutRefusal::Short(need) => faraday_present::memory_short(s, *need, None),
+                    PutRefusal::NoVault => Text::of(s.lightning_no_vault),
+                })
+            }
         }
     }
 }
@@ -521,9 +552,11 @@ impl Refused for LightningRefusal {
     fn drawn(&self) -> faraday_kernel::Drawn {
         match self {
             LightningRefusal::Practice => faraday_kernel::Drawn::AsUsual,
-            LightningRefusal::Stick | LightningRefusal::NoNode | LightningRefusal::ThisKey => {
-                faraday_kernel::Drawn::Dimmed
-            }
+            LightningRefusal::Stick
+            | LightningRefusal::NoNode
+            | LightningRefusal::ThisKey
+            | LightningRefusal::NoFile
+            | LightningRefusal::NoVault => faraday_kernel::Drawn::Dimmed,
         }
     }
 }
@@ -549,11 +582,8 @@ fn node_button<'s>(
     }
 }
 
-fn lost_line<'s>(line: Text) -> Block<'s, LightningOf> {
-    Block::Lost(CautionModel {
-        text: Shown::made(line),
-        size: CautionSize::Body,
-    })
+fn refused_line<'s>(line: Text) -> Block<'s, LightningOf> {
+    Block::Refused(Shown::made(line))
 }
 
 impl LightningFlow {
@@ -579,27 +609,79 @@ impl LightningFlow {
                 ),
             ]));
         }
-        blocks.push(Block::Buttons(vec![node_button(
-            self,
-            view,
-            Shown::plain(s.lightning_the_words),
-            Style::Tonal,
-            LightningPress::Pick(NodeSource::CoreLightning),
-        )]));
+        blocks.push(Block::Buttons(vec![
+            node_button(
+                self,
+                view,
+                Shown::plain(s.lightning_lnd_type),
+                Style::Tonal,
+                LightningPress::Pick(NodeSource::Aezeed),
+            ),
+            node_button(
+                self,
+                view,
+                Shown::plain(s.lightning_cln_type),
+                Style::Tonal,
+                LightningPress::Pick(NodeSource::CoreLightning),
+            ),
+        ]));
         blocks
     }
 
     fn words_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, LightningOf>> {
+        let aezeed = self.source() == Some(NodeSource::Aezeed);
+        let mut blocks = Vec::new();
+        match self.file() {
+            // A file that asks for nothing is read when it is chosen; one that asks, its
+            // passphrase alone.
+            Some((_, false)) => {}
+            Some((_, true)) => blocks.push(self.pass_block(view)),
+            None => {
+                blocks.extend(self.words_blocks(s, aezeed));
+                blocks.push(self.pass_block(view));
+            }
+        }
+        if let Some(line) = self.error() {
+            blocks.push(refused_line(line.duplicate()));
+        }
+        blocks
+    }
+
+    /// The passphrase's field.
+    fn pass_block<'s>(&'s self, view: &View<'s>) -> Block<'s, LightningOf> {
+        let typing = view.facts.may_load_keys();
+        let mut pass = pass_model_keyed(
+            self.pass()
+                .read(faraday_pass_field::Which::First, typing, view),
+            |p| FlowPress::Own(LightningPress::Pass(p)),
+            faraday_organisms::KeyFn::new(|t| FlowPress::Own(LightningPress::PassKey(t))),
+        );
+        pass.focused &= self.pass_focus();
+        Block::Pass(pass)
+    }
+
+    /// The words' field and its count: LND's 24, or Core Lightning's 12 to 24.
+    fn words_blocks<'s>(&'s self, s: &'s Strings, aezeed: bool) -> Vec<Block<'s, LightningOf>> {
         let r = self.words().read(0);
         let e = r.window_edit();
-        let typed = self.words().secret().as_str().split_whitespace().count();
-        let mut blocks = vec![
+        let typed = num(self.words().secret().as_str().split_whitespace().count() as u64);
+        vec![
             Block::Field(FieldModel {
-                label: Some(Shown::plain(s.lightning_the_words)),
+                keys: faraday_organisms::KeyFn::new(|t| {
+                    FlowPress::Own(LightningPress::WordsKey(t))
+                })
+                .placed(words_placed),
+                label: Some(Shown::plain(if aezeed {
+                    s.lightning_the_24_words
+                } else {
+                    s.lightning_the_words
+                })),
                 text: Shown::made(Text::of(r.window())),
-                focused: true,
+                focused: !self.pass_focus(),
                 error: None,
-                offered: Offered::No,
+                offered: Offered::Yes(FlowPress::Own(LightningPress::Words(
+                    faraday_text_field::Press::Field,
+                ))),
                 edit: Some(FieldEdit {
                     first: r.first(),
                     caret: e.caret,
@@ -607,40 +689,20 @@ impl LightningFlow {
                 }),
             }),
             Block::Heading(Shown::made(Text::fill(
-                s.lightning_words_typed,
-                &[num(typed as u64).as_str()],
+                if aezeed {
+                    s.lightning_word_count
+                } else {
+                    s.lightning_words_typed
+                },
+                &[typed.as_str()],
             ))),
-        ];
-        let dots = "\u{2022}".repeat(self.pass().bytes());
-        blocks.push(Block::Field(FieldModel {
-            label: Some(Shown::plain(s.lightning_passphrase)),
-            text: if self.pass().is_empty() {
-                Shown::plain(s.lightning_no_passphrase)
-            } else {
-                Shown::made(Text::of(&dots))
-            },
-            focused: false,
-            error: None,
-            offered: Offered::No,
-            edit: None,
-        }));
-        if let Some(line) = self.error() {
-            blocks.push(lost_line(line.duplicate()));
-        }
-        blocks.push(Block::Buttons(vec![node_button(
-            self,
-            view,
-            Shown::plain(s.lightning_read_button),
-            Style::Filled,
-            LightningPress::Read,
-        )]));
-        blocks
+        ]
     }
 
     fn node_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, LightningOf>> {
         let mut blocks = Vec::new();
         if let Some(line) = self.error() {
-            blocks.push(lost_line(line.duplicate()));
+            blocks.push(refused_line(line.duplicate()));
         }
         if let Some(node) = self.node() {
             blocks.push(Block::Fact {
@@ -648,34 +710,48 @@ impl LightningFlow {
                 value: Shown::made(hex(node.public())),
                 mono: true,
             });
-            if self.shown()
-                && let Some(private) = crate::lightning::private_hex(node)
-            {
-                blocks.push(Block::Fact {
-                    label: Shown::plain(s.lightning_private_key),
-                    value: Shown::made(private),
-                    mono: true,
-                });
+            let show = node_button(
+                self,
+                view,
+                Shown::plain(s.lightning_show),
+                Style::Tonal,
+                LightningPress::Show,
+            );
+            blocks.push(faraday_present::reveal::block(
+                self.reveal(),
+                (),
+                vec![(Shown::plain(s.lightning_private_key), self.private())],
+                true,
+                RevealForm::Button {
+                    offered: show.offered,
+                    show: Shown::plain(s.lightning_show),
+                    hide: Shown::plain(s.lightning_hide),
+                },
+            ));
+            if self.shown() {
                 blocks.push(Block::Caution(CautionModel {
                     text: Shown::plain(s.lightning_whoever_has),
                     size: CautionSize::Body,
                 }));
-                blocks.push(Block::Buttons(vec![node_button(
-                    self,
-                    view,
-                    Shown::plain(s.lightning_hide),
-                    Style::Tonal,
-                    LightningPress::Hide,
-                )]));
-            } else {
-                blocks.push(Block::Buttons(vec![node_button(
-                    self,
-                    view,
-                    Shown::plain(s.lightning_show),
-                    Style::Tonal,
-                    LightningPress::Show,
-                )]));
             }
+            let vault =
+                crate::lightning::vault_label(view).unwrap_or_else(|| Text::of(s.vaults_vault));
+            blocks.push(Block::Buttons(vec![
+                node_button(
+                    self,
+                    view,
+                    Shown::made(Text::fill(s.lightning_save_into, &[vault.as_str()])),
+                    Style::Filled,
+                    LightningPress::Save,
+                ),
+                node_button(
+                    self,
+                    view,
+                    Shown::plain(s.lightning_out_unprotected),
+                    Style::Text,
+                    LightningPress::Out,
+                ),
+            ]));
         }
         blocks.push(Block::Buttons(vec![node_button(
             self,
@@ -691,17 +767,27 @@ impl LightningFlow {
 impl ShowFlow for LightningFlow {
     type Press = LightningPress;
 
+    fn onward_label(&self, at: LightningStep, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        match at {
+            LightningStep::Words => show.strings().lightning_read_button,
+            LightningStep::Source | LightningStep::Node => show.strings().flow_done,
+        }
+    }
+
     fn title(&self, step: LightningStep, show: &Show<'_>) -> Line {
         let s = show.strings();
         Line::Fixed(match step {
             LightningStep::Source => s.lightning_lightning_node,
+            LightningStep::Words if self.source() == Some(NodeSource::Aezeed) => {
+                s.lightning_the_24_words
+            }
             LightningStep::Words => s.lightning_the_words,
             LightningStep::Node => s.lightning_node_id,
         })
     }
 
     fn choice(&self, a: &Text, _show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(Line::Filled(a.duplicate()))
+        ChoiceLine::plain(Line::Filled(a.duplicate()))
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, LightningOf> {
@@ -712,4 +798,11 @@ impl ShowFlow for LightningFlow {
             LightningStep::Node => self.node_card(view, s),
         })
     }
+}
+
+/// The press that puts the words field's caret where a press on it landed.
+fn words_placed(p: faraday_organisms::Place) -> FlowPress<LightningStep, LightningPress> {
+    FlowPress::Own(LightningPress::Words(faraday_text_field::Press::placed(
+        p.to, p.double, p.drag,
+    )))
 }

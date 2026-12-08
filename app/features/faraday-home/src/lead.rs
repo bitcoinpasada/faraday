@@ -1,4 +1,4 @@
-//! Home's lead, the wallet cards and the size the Pi's Home is chosen by (`main`'s Home §2, §3).
+//! Home's lead and the size the Pi's Home is chosen by (`main`'s Home §2, §3).
 
 use faraday_kernel::session::{FileKind, WaitingItem};
 use faraday_kernel::{Public, View};
@@ -22,21 +22,25 @@ pub enum Going {
     Backup,
 }
 
-/// Whether the display gets the Pi's menu for Home: a compact window that is short, as `main`'s
-/// `Nav::Menu` (04 V10).
-pub fn small_panel(display: &Display) -> bool {
-    nav_of(display.width, display.height, display.dpi) == Nav::Menu
+/// Whether the display gets the phone's Home (`Nav::Bar`: compact and tall), its size divided by
+/// `by`: the search row, the lead and the first actions in one column.
+pub fn phone(display: &Display, by: f32) -> bool {
+    nav_of(display.width, display.height, display.dpi, by) == Nav::Bar
 }
 
-/// The job Home leads with: its icon, its line, the line under it, the label of the button it
-/// ends in and what a press does.
+/// Whether the display gets the Pi's menu for Home: a compact window that is short, as `main`'s
+/// `Nav::Menu` (04 V10), its size divided by `by`, the Display scale times the text size's factor.
+pub fn small_panel(display: &Display, by: f32) -> bool {
+    nav_of(display.width, display.height, display.dpi, by) == Nav::Menu
+}
+
+/// The job Home leads with: its icon, its line (the one-column Homes' lead is one row, never the
+/// line under it or a button, `docs/HOME.md` §2) and what a press does.
 #[derive(Clone, PartialEq)]
 pub(crate) struct Lead {
     pub going: Going,
     pub icon: Icon,
     pub line: Text,
-    pub under: Text,
-    pub button: &'static str,
     pub press: Press,
 }
 
@@ -47,15 +51,13 @@ pub(crate) fn pick(jobs: Vec<Lead>, shown: &[Going]) -> Option<Lead> {
     jobs.into_iter().find(|j| !shown.contains(&j.going))
 }
 
-/// Make a new wallet as a lead: the one-column Home's last job (the wide Home has no such
-/// fallback: with nothing waiting no lead stands and the first actions are the page's).
+/// Make a new wallet as a lead: the small panel's last job (the wide Home has no lead: its page
+/// pane is blank).
 pub(crate) fn make(s: &Strings) -> Lead {
     Lead {
         going: Going::Create,
         icon: Icon::Wallet,
         line: Text::of(s.home_lead_make_a_new),
-        under: Text::of(s.home_lead_single_key),
-        button: s.home_btn_make_a_wallet,
         press: Press::Make,
     }
 }
@@ -74,8 +76,6 @@ pub(crate) fn jobs(view: &View<'_>, s: &Strings) -> Vec<Lead> {
                 going: Going::Backup,
                 icon: Icon::Lock,
                 line: Text::fill(s.backup_flow_home_lead, &[key.name.as_str()]),
-                under: Text::of(s.home_card_backup_not_finished),
-                button: s.home_btn_finish,
                 press: Press::FinishBackup(*id),
             });
             break;
@@ -91,75 +91,10 @@ pub(crate) fn jobs(view: &View<'_>, s: &Strings) -> Vec<Lead> {
             going: Going::Spend,
             icon: Icon::Sign,
             line: Text::fill(s.home_job_sign, &[file.name.as_str()]),
-            under: Text::of(s.home_job_from_files),
-            button: s.home_btn_sign,
             press: Press::Sign(file.id),
         });
     }
     jobs
-}
-
-/// Whether nothing is loaded: no key held, no wallet in the session and no vault open. Files
-/// brought in and a stick attached do not count (`main`'s Home §1).
-pub(crate) fn nothing_loaded(view: &View<'_>) -> bool {
-    !view.session.keys().holds_secret()
-        && view.session.keys().is_empty()
-        && view.session.wallets().is_empty()
-        && view.vaults.current().is_none()
-}
-
-/// A wallet's card: its name and the one line that matters now.
-pub(crate) struct WalletCard {
-    pub name: Text,
-    pub line: Text,
-    /// The line says something to do now, not only the wallet's shape.
-    pub needs: bool,
-}
-
-/// The session's wallets as cards: the ones that need something now first, then the session's
-/// order.
-pub(crate) fn wallets(view: &View<'_>, s: &Strings) -> Vec<WalletCard> {
-    let session = view.session;
-    let mut cards: Vec<WalletCard> = session
-        .wallets()
-        .iter()
-        .map(|w| {
-            let psbt = session
-                .waiting()
-                .iter()
-                .any(|i| matches!(i, WaitingItem::Psbt(id) if *id == w.id));
-            let unsaved = session.waiting().iter().any(|i| match i {
-                WaitingItem::Held(k) => session.key(*k).is_some_and(|k| {
-                    w.policy
-                        .keys()
-                        .iter()
-                        .any(|p| p.fingerprint() == Some(k.fingerprint))
-                }),
-                WaitingItem::Psbt(_) => false,
-            });
-            let (line, needs) = if psbt {
-                (Text::of(s.home_card_a_psbt_to_sign), true)
-            } else if unsaved {
-                (Text::of(s.home_card_not_backed_up), true)
-            } else {
-                let keys = w.policy.keys().len();
-                match w.policy.quorum() {
-                    Some((m, n)) if n > 1 || keys > 1 => (
-                        Text::fill(s.sidebar_count, &[&m.to_string(), &n.to_string()]),
-                        false,
-                    ),
-                    _ => (Text::of(s.sidebar_single_key), false),
-                }
-            };
-            WalletCard {
-                name: Text::of(w.name.as_str()),
-                line,
-                needs,
-            }
-        })
-        .collect();
-    cards.sort_by_key(|c| !c.needs);
-    cards
 }
 
 #[cfg(test)]
@@ -171,8 +106,6 @@ mod tests {
             going,
             icon: Icon::Wallet,
             line: Text::of("x"),
-            under: Text::of(""),
-            button: "",
             press: Press::Make,
         }
     }
@@ -205,10 +138,10 @@ mod tests {
             external: false,
             preview: None,
         };
-        assert!(small_panel(&display(500, 400, 160)));
-        assert!(small_panel(&display(480, 640, 286)));
-        assert!(!small_panel(&display(1280, 800, 96)));
-        assert!(!small_panel(&display(1080, 2400, 420)));
-        assert!(!small_panel(&display(500, 400, 96)));
+        assert!(small_panel(&display(500, 400, 160), 1.0));
+        assert!(small_panel(&display(480, 640, 286), 1.0));
+        assert!(!small_panel(&display(1280, 800, 96), 1.0));
+        assert!(!small_panel(&display(1080, 2400, 420), 1.0));
+        assert!(!small_panel(&display(500, 400, 96), 1.0));
     }
 }

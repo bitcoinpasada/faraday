@@ -273,6 +273,9 @@ impl WakeRx {
 mod tests {
     use super::*;
 
+    /// Invariant: the wake ring hands back what was sent in order, each typed character as typed, and refuses a send to a full ring without waiting.
+    /// Regression: `Slot::of` or `take` stopped carrying the hidden character back, or `try_send` waited on a full ring, so a passphrase typed on the stick arrived wrong or the input thread stalled.
+    /// Owner: adapter
     #[test]
     fn keeps_order_and_the_characters_typed() {
         let (tx, rx) = channel(5, None);
@@ -295,6 +298,9 @@ mod tests {
         assert_eq!(rx.try_recv(), Err(TryRecvError::Empty));
     }
 
+    /// Invariant: a slot read from the wake ring keeps no typed character and no wake.
+    /// Regression: `Slot::take` stopped writing its slot over, so a passphrase's characters stayed in the ring after the root read them.
+    /// Owner: adapter
     #[test]
     fn a_character_read_is_not_left_in_the_ring() {
         let (tx, rx) = channel(2, None);
@@ -314,6 +320,9 @@ mod tests {
         );
     }
 
+    /// Invariant: a send to a full ring waits until a read frees a slot, and the receiver is told the ring has ended once the last sender goes.
+    /// Regression: `send` stopped waiting on `writable` or the last `WakeTx` stopped signalling `readable`, so a wake was lost or the root waited forever.
+    /// Owner: adapter
     #[test]
     fn a_full_ring_waits_for_a_read_and_ends_with_the_senders() {
         let (tx, rx) = channel(1, None);
@@ -334,10 +343,40 @@ mod tests {
         );
     }
 
+    /// Invariant: a send after the receiver has gone is refused.
+    /// Regression: `send` stopped checking `receiver_gone`, so the input thread queued wakes nobody reads or waited forever on a full ring.
+    /// Owner: adapter
     #[test]
     fn sending_to_a_gone_receiver_fails() {
         let (tx, rx) = channel(1, None);
         drop(rx);
         assert_eq!(tx.send(Wake::Frame), Err(Rejected));
+    }
+}
+
+#[cfg(test)]
+mod leak {
+    use super::{Slot, State};
+    use crate::Wake;
+    use faraday_leak_scan::Leak;
+    use faraday_port::event::Key;
+
+    /// Invariant: the wake ring wipes the typed characters still queued in it when it drops.
+    /// Regression: `State`'s `Drop` stopped writing over its slots' typed characters, so a passphrase's queued characters stayed in the ring's block.
+    /// Owner: adapter
+    #[test]
+    fn a_dropped_ring_wipes_its_queued_characters() {
+        let typed = '\u{10ABCD}';
+        assert!(Leak::wiped(&(typed as u32).to_le_bytes(), || {
+            let mut state = State {
+                slots: (0..4).map(|_| Slot::EMPTY).collect(),
+                head: 0,
+                len: 0,
+                senders: 1,
+                receiver_gone: false,
+            };
+            state.push(Wake::Key(Key::Char(typed)));
+            state
+        }));
     }
 }

@@ -3,8 +3,10 @@ use faraday_present::Pressed;
 
 use crate::Page;
 
+/// The messages of the device product.
 #[derive(Message)]
 pub enum Msg {
+    /// A message for the device app.
     Device(faraday_device::Msg),
     /// The app's own presses: Back and Forward.
     Press(AppPress),
@@ -14,11 +16,19 @@ pub enum Msg {
     Away(FrameSheet),
     /// A page is shown (06 §4.3), from a destination or a child's `Out::Open`.
     Open(Page),
-    /// Home's search field changed (from the composite's `Out::Search`): the bar shows it.
-    Find {
-        typed: faraday_text::Text,
-        focused: bool,
-    },
+    /// A flow on the shown page ended (a child's `Out::Leave`): the page it was first begun from
+    /// is shown (06 §4.3, F77 as amended).
+    Leave,
+    /// A page stood side by side: the navigation holds every page after it so until Home.
+    StoodBeside,
+    /// A key's row of the session pane was pressed: its details open on the page shown, or close
+    /// where they stand open.
+    Row(faraday_kernel::KeyId),
+    /// A stick's visit shows Files (the device's `Out::Visit`): the flow page it leaves is kept.
+    Visit,
+    /// The visit's last stick went (the device's `Out::Pulled`): the flow page kept is shown
+    /// again, while Files is still shown.
+    Pulled,
 }
 
 impl From<AppPress> for Msg {
@@ -41,7 +51,12 @@ impl Msg {
             AppPress::Lock => Msg::Device(faraday_device::Msg::Power(faraday_power::Msg::Lock {
                 asks_first: true,
             })),
-            AppPress::More | AppPress::Back | AppPress::Forward => Msg::Press(press),
+            AppPress::More
+            | AppPress::Back
+            | AppPress::Forward
+            | AppPress::Keyboard
+            | AppPress::Shift
+            | AppPress::Symbols => Msg::Press(press),
         }
     }
 }
@@ -50,7 +65,9 @@ impl Msg {
 /// `device_app::Press`).
 #[derive(Clone, PartialEq, Pressed)]
 pub enum AppPress {
+    /// A press on the device app.
     Device(faraday_device::Press),
+    /// Opens a page.
     Open(Page),
     /// The top bar's Power control and the ⋮ menu's Power off: the Power sheet.
     Power,
@@ -58,15 +75,27 @@ pub enum AppPress {
     Lock,
     /// The top bar's ⋮: the menu comes up (06 §4.5).
     More,
+    /// Goes back.
     Back,
+    /// Goes forward.
     Forward,
+    /// The wide window's keyboard button: brings the on-screen keyboard up or puts it away.
+    Keyboard,
+    /// The on-screen keyboard's Shift: the next letter is a capital.
+    Shift,
+    /// The on-screen keyboard's symbol layer.
+    Symbols,
 }
 
 /// One variant per top state's press (`Root::Press`, 06 §4.2).
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the Settings page.
     Settings(faraday_settings::Press),
+    /// A press on the session pane.
     Session(faraday_session::Press),
+    /// A press in the vault area.
     Vaults(faraday_vaults::Press),
+    /// A press on a part of the app.
     App(AppPress),
 }

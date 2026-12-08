@@ -642,7 +642,10 @@ impl Signing {
     }
 
     /// The PSBT, the MuSig2 round as it stands and the result.
-    #[allow(clippy::type_complexity)]
+    #[allow(
+        clippy::type_complexity,
+        reason = "a one-use tuple, a named type would only restate it"
+    )]
     pub fn into_parts(
         self,
     ) -> (
@@ -681,6 +684,9 @@ pub(crate) struct WordsToLoad {
 /// A key record of a master seed to load.
 pub(crate) struct SeedToLoad {
     pub(crate) seed: Zeroizing<Vec<u8>>,
+    /// The seed type and the words and extension the record keeps of the
+    /// Electrum seed it was stretched from, if any.
+    pub(crate) electrum: Option<(faraday_bip::electrum::SeedType, crate::electrum::Kept)>,
     pub(crate) label: Zeroizing<Vec<u8>>,
     pub(crate) codex32: Option<fv::codex32::SetFacts>,
     pub(crate) xor: Option<fv::xor::XorFacts>,
@@ -750,6 +756,7 @@ impl PassphraseJob {
                 xor: None,
                 slip39: None,
                 online: self.online,
+                electrum: None,
             }),
             Err(e) => refused.push(e),
         }
@@ -818,6 +825,8 @@ pub(crate) struct LoadedKey {
     pub(crate) xor: Option<fv::xor::XorFacts>,
     pub(crate) slip39: Option<fv::slip39::Slip39Facts>,
     pub(crate) online: bool,
+    /// The Electrum seed the key was stretched from, if it was.
+    pub(crate) electrum: Option<(faraday_bip::electrum::SeedType, crate::electrum::Kept)>,
 }
 
 /// The text a held byte string stands for: what was stored as text, so it
@@ -880,7 +889,7 @@ impl KeysJob {
     /// origin path of each kept wallet key under the key's fingerprint
     /// ([`KeysJob::check_at`]). A key that does not stretch is left out,
     /// with why. Everything the job held is wiped as it ends.
-    pub fn run(self, c: &Compute) -> KeysLoaded {
+    pub fn run(mut self, c: &Compute) -> KeysLoaded {
         let network = self.network;
         let mut items = Vec::new();
         let mut refused = Vec::new();
@@ -921,9 +930,10 @@ impl KeysJob {
                 xor: w.xor.clone(),
                 slip39: w.slip39.clone(),
                 online: w.online,
+                electrum: None,
             });
         }
-        for s in &self.seeds {
+        for s in core::mem::take(&mut self.seeds) {
             let master = match crate::session::seed_master(c, &s.seed, network) {
                 Ok(master) => master,
                 Err(e) => {
@@ -944,6 +954,7 @@ impl KeysJob {
                 xor: s.xor.clone(),
                 slip39: s.slip39.clone(),
                 online: s.online,
+                electrum: s.electrum,
             });
         }
         KeysLoaded {

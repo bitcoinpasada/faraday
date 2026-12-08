@@ -1,6 +1,9 @@
 //! TOTP codes (`docs/TOTP.md` §4, §8): reading a type 6 field 6 value
 //! and computing its code against the published RFC vectors.
-#![allow(clippy::disallowed_methods)]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples mint their own work token and keys; library code does not"
+)]
 
 use faraday_vault::totp::{NotTotp, from_fields, grouped, normalise, parse};
 
@@ -13,6 +16,9 @@ fn code_of(fields: &[(&str, &str)], t: u64) -> faraday_text::Text {
         .code(t)
 }
 
+/// Invariant: Every TOTP form a vault entry may hold (`otp`, KeePass 2's secret fields, older KeePassXC's seed and settings) gives RFC 6238's codes.
+/// Regression: The codes page read only the otp field, so an entry KeePass 2 or an older KeePassXC wrote showed no code (main 5836c4d64)
+/// Owner: domain
 /// RFC 6238's SHA-1 vector read through each of KeePass 2's secret
 /// fields, `otp` and older KeePassXC's pair.
 #[test]
@@ -39,6 +45,9 @@ fn every_form_an_entry_holds_gives_rfc_6238_codes() {
     assert_eq!(code_of(&[("TOTP Seed", &b32)], 59), "287082");
 }
 
+/// Invariant: KeePass 2's algorithm, length and period fields choose the HMAC, the digit count and the step that RFC 6238's SHA-256 and SHA-512 vectors use.
+/// Regression: The algorithm or period field was ignored, so a SHA-256 or 60-second entry showed SHA-1 codes on a 30-second step.
+/// Owner: domain
 /// KeePass 2's algorithm and period fields, against RFC 6238's SHA-256
 /// and SHA-512 vectors.
 #[test]
@@ -67,6 +76,9 @@ fn keepass_two_algorithm_and_period_fields() {
     assert_eq!(code_of(&f, 1), "287082");
 }
 
+/// Invariant: An entry holding several TOTP forms is read by `otp` first, then KeePass 2's fields, then the older pair, and an `otp` that does not read is not passed over for a later form.
+/// Regression: A later form was read in place of the first in order, or an unreadable otp fell through to another secret.
+/// Owner: domain
 /// An entry with several forms is read by `otp`, then KeePass 2's, then
 /// the old pair; one with none gives `None`.
 #[test]
@@ -92,6 +104,9 @@ fn the_first_form_present_decides() {
     assert!(from_fields(&[]).is_none());
 }
 
+/// Invariant: A TOTP key URI that writes a parameter twice, escaped or in another case, is unreadable.
+/// Regression: The first or last of two secrets or digit counts was taken, so the code shown was not the one the issuer meant.
+/// Owner: domain
 /// A parameter written twice, or in another spelling than lower case, is not read.
 #[test]
 fn a_parameter_written_twice_is_not_read() {
@@ -133,6 +148,9 @@ fn a_parameter_written_twice_is_not_read() {
     }
 }
 
+/// Invariant: An HOTP entry is told apart from a TOTP one, and a Steam encoder or a malformed field in any form is unreadable, never a code.
+/// Regression: A Steam or HOTP entry showed a TOTP code that never matches, or a malformed field was read with a default.
+/// Owner: domain
 /// HOTP, a Steam seed and each malformed field are told apart.
 #[test]
 fn hotp_steam_and_malformed_forms_are_not_read() {
@@ -215,6 +233,9 @@ fn uri(secret: &[u8], algorithm: &str, digits: u32) -> String {
     )
 }
 
+/// Invariant: A TOTP key URI's codes agree with RFC 6238 Appendix B for SHA-1, SHA-256 and SHA-512 at every time it lists.
+/// Regression: The time step, the truncation or the HMAC chosen for an algorithm was wrong.
+/// Owner: domain
 /// RFC 6238 Appendix B, 8 digits, 30-second period.
 #[test]
 fn rfc_6238_appendix_b_vectors() {
@@ -243,6 +264,9 @@ fn rfc_6238_appendix_b_vectors() {
     }
 }
 
+/// Invariant: At a one-second period a TOTP key URI's codes for the times 0 to 9 are RFC 4226 Appendix D's codes for the counters 0 to 9.
+/// Regression: The counter was worked out from the time with an off-by-one or another period than the URI states.
+/// Owner: domain
 /// RFC 4226 Appendix D, SHA1, 6 digits: counters 0-9 read directly from
 /// times 0-9 at a 1-second period.
 #[test]
@@ -262,6 +286,9 @@ fn rfc_4226_appendix_d_vectors() {
     }
 }
 
+/// Invariant: A TOTP secret typed in lower case with spaces gives the same codes as the full key URI that holds it.
+/// Regression: Typed spaces or lower case were kept in the Base32 secret, so a key typed by hand gave other codes.
+/// Owner: domain
 /// The key-URI example from the spec: typed as a full URI, and as the
 /// same secret typed with spaces, give the same code.
 #[test]
@@ -273,6 +300,9 @@ fn the_key_uri_example_and_its_typed_form_agree() {
     assert_eq!(a.code(1_234_567_890), b.code(1_234_567_890));
 }
 
+/// Invariant: A key URI for HOTP is refused as HOTP, and a digit count, an algorithm, a period or a secret the codes page does not read is refused as unreadable.
+/// Regression: An HOTP URI, or one with nine digits or MD5, was read as a TOTP key with defaults.
+/// Owner: domain
 /// HOTP, an unknown digit count, an unknown algorithm, an out-of-range
 /// period, and a key with digits in it are all refused.
 #[test]
@@ -296,6 +326,9 @@ fn unreadable_and_hotp_values_are_told_apart() {
     assert_eq!(parse("JBSWY3DP18PK3PXP").unwrap_err(), NotTotp::Unreadable);
 }
 
+/// Invariant: A bare Base32 key is stored as a key URI that gives the same codes, and text that is not a key, a word or a password among it, is not stored as one.
+/// Regression: A password typed into the field was stored as a TOTP secret, or the stored URI changed the key.
+/// Owner: domain
 /// `normalise` of a bare key reads back with the same code as the key
 /// typed straight into `parse`; of garbage it is `None`.
 #[test]
@@ -314,6 +347,9 @@ fn normalise_of_a_bare_key_and_of_garbage() {
     assert!(normalise("correcthorse", "Example", "").is_none());
 }
 
+/// Invariant: A TOTP code is split into groups by its digit count, as the TOTP document sets out for six, seven and eight digits.
+/// Regression: Codes of seven or eight digits were grouped as six-digit codes are.
+/// Owner: domain
 /// `grouped` matches the digit count (§4.2).
 #[test]
 fn grouped_by_digit_count() {

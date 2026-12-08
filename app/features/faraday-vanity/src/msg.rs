@@ -18,8 +18,8 @@ pub enum Own {
     /// text-field part's own message. Withheld: it carries typed characters.
     #[withheld]
     Field(faraday_text_field::Msg),
-    /// The device check cleared the gate the suffix's Show was asked under.
-    Cleared(Gate),
+    /// The device check's answer to a reveal ask.
+    Reveal(faraday_kernel::reveal::Answer),
     /// The search job's answer, with the ask's ticket.
     Searched(Ticket, Searched),
     /// The session's answer to the key the found suffix makes, with the ask's ticket.
@@ -41,6 +41,8 @@ pub enum Out {
     Reveal(Gate),
     /// Add a key: the Key card's button.
     AddKey,
+    /// Show the found address as a code on the QR sheet, as the card prints it.
+    Code(faraday_kernel::CodeOf, faraday_text::Text),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -58,8 +60,6 @@ pub enum Press {
     Dial(u8),
     /// The kind of address, by its place in `Kind::ALL`.
     Script(u8),
-    /// Start searching.
-    Start,
     /// Stop searching.
     Stop,
     /// Show or hide the passphrase suffix of a find.
@@ -68,10 +68,10 @@ pub enum Press {
     Use,
     /// Start again on the same key.
     Another,
-    /// Leave the tool.
-    Done,
     /// The Key card's Add a key.
     AddKey,
+    /// The found address's row: its code on the QR sheet.
+    Code,
     /// The Characters field's box: typing goes to it.
     Field(faraday_text_field::Press),
 }

@@ -2,21 +2,30 @@
 //! card's title, labels, options' names and values' words, taken from the same strings the card
 //! draws. A label or option added to a card is added to its list here.
 
+use faraday_kernel::Public;
 use faraday_strings::Strings;
 
 /// Settings' cards, in the order the page draws them.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Part {
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// Mode.
     Mode,
+    /// Appearance.
     Appearance,
+    /// Lock and power.
     Session,
+    /// Time.
     Time,
+    /// Display.
     Display,
+    /// What is remembered.
     Remembered,
+    /// About.
     About,
 }
 
-pub(crate) const PARTS: [Part; 7] = [
+/// Settings' cards, in the order the page draws them and its list names them.
+pub const PARTS: [Part; 7] = [
     Part::Mode,
     Part::Appearance,
     Part::Session,
@@ -135,6 +144,23 @@ fn words_in(text: &str, find: &str) -> bool {
     let hay = fold(text);
     find.split_whitespace()
         .all(|word| hay.contains(&fold(word)))
+}
+
+/// The cards the typed words found, each by its place in Settings' list and with its title; none
+/// for nothing typed. The one search lists them after the tools.
+pub fn found(find: &str, s: &Strings) -> Vec<(u8, &'static str)> {
+    if find.trim().is_empty() {
+        return Vec::new();
+    }
+    matching(find, s)
+        .into_iter()
+        .filter_map(|p| {
+            Some((
+                u8::try_from(PARTS.iter().position(|&q| q == p)?).ok()?,
+                title(p, s),
+            ))
+        })
+        .collect()
 }
 
 /// The cards whose words hold every word of `find`.

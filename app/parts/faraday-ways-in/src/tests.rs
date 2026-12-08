@@ -18,7 +18,7 @@ fn forms(ways: &[Way]) -> Vec<Form> {
         .collect()
 }
 
-/// Invariant: Add a key puts every form it takes that is not up front, then the 15, 18 and 21 word counts, under Other forms.
+/// Invariant: Add a key puts every form it takes that is not up front under Other forms, and no word count: the lengths are the word grid's.
 /// Regression: A form an opener takes is listed by neither the first ways nor Other forms, so no press reaches it.
 /// Owner: app
 #[test]
@@ -31,13 +31,11 @@ fn add_a_key_lists_every_form_once() {
             Form::Xor,
             Form::Krux,
             Form::Xprv,
-            Form::HexSeed
+            Form::HexSeed,
+            Form::Electrum
         ]
     );
-    assert_eq!(
-        &others[others.len() - 3..],
-        &[Way::Words(15), Way::Words(18), Way::Words(21)]
-    );
+    assert_eq!(others.len(), 6);
 }
 
 /// Invariant: Check's backup menu puts only the share and Krux forms under Other forms.
@@ -63,6 +61,18 @@ fn loaded_keys_are_ways_only_for_the_seed_that_makes_a_wallet() {
             .others(2)
             .iter()
             .all(|w| !matches!(w, Way::Holder(_)))
+    );
+}
+
+/// Invariant: Convert's From shows Add a key first and, under Other forms, only what it takes beyond a loaded key: a SLIP-39 set and an aezeed; no other form is a way of its own, nor is a loaded key.
+/// Regression: Convert's From lists every registry form under Other forms beside Add a key, or has no way to a SLIP-39 set.
+/// Owner: app
+#[test]
+fn convert_takes_its_forms_through_add_a_key() {
+    assert_eq!(Opening::ConvertFrom.up_front(), &[Way::AddAKey]);
+    assert_eq!(
+        Opening::ConvertFrom.others(2),
+        vec![Way::Form(Form::Slip39), Way::Aezeed]
     );
 }
 

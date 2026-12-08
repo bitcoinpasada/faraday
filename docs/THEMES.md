@@ -1,7 +1,7 @@
 # Themes on Material 3's colour system
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the three products' pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every theme is made again from the ground up on Material 3's colour
 system, as if Faraday had used it from the start (owner, 2026-10-24). A
@@ -378,10 +378,11 @@ the npm package `@material/material-color-utilities` 0.4.0.
   contrast it builds the scheme with the reference's scheme class
   (`SchemeTonalSpot`, `SchemeFidelity`, `SchemeNeutral`,
   `SchemeMonochrome`) and writes each role's colour.
-- It writes one Rust file, `faraday/faraday-ui/src/pal/` gaining
-  schemes.rs: one scheme a line, its 45 colours as hex words in role
-  order, under a header naming the generator and the reference's commit.
-  Sixty lines; the file is generated and not edited by hand.
+- It writes the body of `pub mod schemes` in
+  `kit/faraday-tokens/src/palette.rs`: one scheme a line, its 45 colours
+  as hex words in role order, under a header naming the generator and the
+  reference's commit. Sixty lines; the table is generated and not edited
+  by hand.
 - `just themes` runs it. It needs Node 22 or later and nothing else; no
   network.
 - Faraday ships the tables, not the HCT code. A custom seed colour
@@ -510,10 +511,10 @@ A change fades in over 350 ms, as a change of theme does today (MOTION
 §3.5, F108). The Text size row (`docs/TEXT-SIZE.md`) sits under them
 when it is built.
 
-As built (C3, `faraday_ui::Ui::appearance`, `theme_chips`): on the wide
-layout each row's label stands in a column `APPEARANCE_LABEL_W` wide
-with its control beside it; on a small panel the label stands over its
-control. A theme chip is drawn from that theme's own scheme in the
+As built (`faraday-molecules` `appearance`, `chips`): Settings asks for the label column on its Appearance and Display rows;
+where the panel is not compact each row's label stands in a column
+`APPEARANCE_LABEL_W` wide with its control beside it, and on a
+compact panel the label stands over its control. A theme chip is drawn from that theme's own scheme in the
 mode and contrast on screen (`Ui::theme_chip`): its fill
 primary-container, its leading slot that theme's primary as a dot or,
 on the chosen chip, the Done tick in on-primary-container, so the

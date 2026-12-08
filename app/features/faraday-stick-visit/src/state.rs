@@ -13,7 +13,9 @@ use crate::wait::WriteWait;
 /// loads at the pull); from any other page only when none is.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Origin {
+    /// The visit began from Add a key.
     AddKey,
+    /// The visit began from another page.
     Elsewhere,
 }
 
@@ -28,15 +30,22 @@ pub enum Sheet {
     WriteOut,
     /// What needs the stick out.
     Pull,
+    /// A file's menu on the stick (F54): Delete from the stick, Cancel.
+    File,
 }
 
 /// Why a read or a write failed, as the person is told.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Why {
+    /// The stick has no room left.
     NoRoom,
+    /// The stick is read-only.
     ReadOnly,
+    /// The file is larger than the stick takes.
     TooLarge,
+    /// The stick or the file went.
     Gone,
+    /// Any other failure.
     Other,
 }
 
@@ -44,8 +53,11 @@ pub enum Why {
 /// batch is dropped.
 #[derive(Public, PartialEq, Eq)]
 pub struct Ask {
+    /// The ticket of the batch that asked.
     pub ticket: u32,
+    /// The stick the file is on.
     pub stick: StickId,
+    /// The file's name.
     pub name: Text,
 }
 
@@ -53,14 +65,18 @@ pub struct Ask {
 /// since an Outbox file and an Inbox file may have one name.
 #[derive(Public, PartialEq, Eq)]
 pub struct Sent {
+    /// The ask that wrote the file.
     pub ask: Ask,
+    /// The file written.
     pub file: FileId,
 }
 
 /// A file the visit sends: where it is held and which it is.
 #[derive(Public, PartialEq, Eq)]
 pub struct Send {
+    /// The ask the file belongs to.
     pub ask: Ask,
+    /// The file's handle.
     pub id: FileId,
     /// A copy from the Inbox, which stays there when written.
     pub inbox: bool,
@@ -75,32 +91,52 @@ pub enum Then {
     /// and whether it is a vault, whose taken name the disk process asks about.
     /// `expect` is the SHA-256 a kept write named for this file: the bytes must match it.
     Write {
+        /// Whether the write goes over a file of its name.
         replace: bool,
+        /// Whether the file is a vault.
         vault: bool,
+        /// The SHA-256 the bytes must match, if one was named.
         expect: Option<[u8; 32]>,
     },
     /// Hashed for the "Lock and write" a take-away's write asks for through the lock.
     Plan,
     /// Written again after the name-taken sheet's answer: the bytes must still be those first sent.
-    Again { sent: Sha256, on_taken: Answer },
+    Again {
+        /// The SHA-256 of the bytes first sent.
+        sent: Sha256,
+        /// The answer to the name-taken sheet.
+        on_taken: Answer,
+    },
     /// Compared with the stick's file of this name and size, whose hash came.
-    Compare { sha: Sha256, size: u64 },
+    Compare {
+        /// The SHA-256 of the stick's file.
+        sha: Sha256,
+        /// The size of the stick's file.
+        size: u64,
+    },
 }
 
 /// The name-taken sheet's answer.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Answer {
+    /// Save beside the file of that name, under a free name.
     Beside,
+    /// Write over the file of that name, whose SHA-256 this is.
     Over(Sha256),
 }
 
 /// A file of the write under way: where it is held and the hash of the bytes sent.
 #[derive(Public, PartialEq, Eq)]
 pub struct Sending {
+    /// The file's name.
     pub name: Text,
+    /// The file's handle.
     pub id: FileId,
+    /// Whether the file is the Inbox's copy.
     pub inbox: bool,
+    /// The SHA-256 of the bytes sent.
     pub sha: Sha256,
+    /// The size of the bytes sent.
     pub size: u64,
 }
 
@@ -108,7 +144,9 @@ pub struct Sending {
 /// writes it under.
 #[derive(Public, PartialEq, Eq)]
 pub struct Taken {
+    /// The name the file has on the stick.
     pub name: Text,
+    /// The name Keep both writes it under.
     pub keep_as: Text,
 }
 
@@ -116,7 +154,9 @@ pub struct Taken {
 /// names only (`main`'s `Unprotected`).
 #[derive(Public, PartialEq, Eq)]
 pub struct Unprotected {
+    /// The stick the files are on.
     pub stick: StickId,
+    /// The stick's label.
     pub label: Text,
     /// The names, each once, in the order they came.
     pub names: Vec<Text>,
@@ -137,7 +177,9 @@ impl Unprotected {
 /// A vault's write the disk process refused for its name, waiting for the person's answer.
 #[derive(Public, PartialEq, Eq)]
 pub struct NameTaken {
+    /// The stick the write is for.
     pub stick: StickId,
+    /// The name the vault is written under.
     pub name: Text,
     /// The file on the stick that has the name.
     pub on_stick: Text,
@@ -148,6 +190,7 @@ pub struct NameTaken {
     /// The file the write sent, and whether it came from the Inbox: the answer sends that one
     /// again, not another file of the same name in the other box.
     pub id: FileId,
+    /// Whether the file came from the Inbox.
     pub inbox: bool,
     /// The free name Save beside writes it under.
     pub beside: Text,
@@ -166,10 +209,14 @@ pub enum Logged {
     /// A file kept in Files under another name, as Files held a different file under its own
     /// (the name it had on the stick, the name it was kept as).
     KeptAs(Text, Text),
+    /// A file was written, under the name it was written as.
     Wrote {
+        /// The file's name.
         name: Text,
+        /// The name it was written as.
         wrote_as: Text,
     },
+    /// A file that was not written, and why.
     NotWritten(Text, Why),
     /// A write given up: the name was taken and the answer was Cancel, or the stick was pulled.
     Given(Text),
@@ -196,6 +243,7 @@ pub enum Logged {
 /// One file of the last write: what became of it.
 #[derive(Public, PartialEq, Eq)]
 pub struct Receipted {
+    /// The file's name.
     pub name: Text,
     /// The SHA-256 of the bytes written.
     pub sha: Sha256,
@@ -213,6 +261,7 @@ pub struct Receipt {
     pub label: Text,
     /// When the first answer came, Unix seconds, when the clock is known.
     pub at: Option<u64>,
+    /// One row for each file of the write.
     pub files: Vec<Receipted>,
     /// The write was a take-away's: its files are not what a later visit's vault goes over.
     pub by_flow: bool,
@@ -245,9 +294,9 @@ pub struct State {
     /// The stick shown, by index.
     #[lock(public)]
     pub(crate) shown: usize,
-    /// On a small panel the stick's tab is the one on show, not In Faraday's.
+    /// The stick's file whose menu is up, with the stick it was opened on.
     #[lock(public)]
-    pub(crate) tab_stick: bool,
+    pub(crate) menu: Option<(StickId, Text)>,
     /// Where the visit began, to go back to when the stick is pulled.
     #[lock(public)]
     pub(crate) origin: Option<Origin>,
@@ -343,7 +392,7 @@ impl State {
             visited: Vec::new(),
             looked: false,
             shown: 0,
-            tab_stick: true,
+            menu: None,
             origin: None,
             sheet: None,
             out: Vec::new(),

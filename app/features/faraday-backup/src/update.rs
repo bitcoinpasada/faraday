@@ -1,14 +1,15 @@
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, ScanFor, StepFlow, Steps,
-    View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, Reach, ScanFor,
+    StepFlow, Steps, View, Width,
 };
 use faraday_plan::sets;
 use faraday_plan::xor::Xor;
 use faraday_plan::{Answers, Item};
 
 use crate::checklist::Title;
-use crate::codex32::SetAction;
+use crate::codex32::{C32Onward, SetAction};
+use crate::kef::KefOnward;
 use crate::state::Stage;
 use crate::{BackUp, Out, Own, Page};
 
@@ -19,8 +20,18 @@ pub enum Step {
     Plan,
     /// The checklist, with its items under it.
     Checklist,
-    /// The card of the item that is open.
-    Item,
+    /// The card of this item.
+    Item(Item),
+}
+
+impl Step {
+    /// The plan is the backup board and runs full width; the rest stand in the column.
+    fn width(self) -> Width {
+        match self {
+            Step::Plan => Width::Full,
+            Step::Checklist | Step::Item(_) => Width::Column,
+        }
+    }
 }
 
 /// Why a step or a message is refused.
@@ -54,28 +65,68 @@ pub enum Refusal {
     OtherKeyOrder,
     /// The plan was not written into the open vaults: nothing is changed in any of them.
     PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
+    /// Make the code, or Check my code's Check, with a stick or card in.
+    KefStick,
+    /// Make the code with the two passphrases typed differently.
+    KefPassphrasesDiffer,
+    /// Make the code with a passphrase Faraday does not write a code under (none, or not 1 to 200
+    /// printable ASCII characters).
+    KefPassphrase,
+    /// Check my code's Check with no passphrase typed.
+    KefCheckEmpty,
+}
+
+/// Where an item stands, as its row of Your choices shows it.
+#[derive(Public)]
+pub enum ItemState {
+    /// Done.
+    Done,
+    /// It waits for the first item not done.
+    After(Title),
+    /// Next to do, or reachable.
+    ToDo,
 }
 
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
-pub struct Answer {
-    /// Items done on the checklist.
-    pub done: usize,
-    /// Items on the checklist.
-    pub of: usize,
+pub enum Answer {
+    /// The checklist's row: items done of the items on it.
+    Count {
+        /// Items done on the checklist.
+        done: usize,
+        /// Items on the checklist.
+        of: usize,
+    },
+    /// An item's row.
+    Item(ItemState),
 }
 
 impl StepFlow for BackUp {
     type Step = Step;
+    const REACH: Reach<Step> = Reach::Wide(Step::width);
     type Own = Own;
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    /// The Krux code item's seal and Check my code's open, whose busy line the container draws.
+    const JOBS: &'static [faraday_kernel::JobKind] = &[
+        faraday_kernel::JobKind("session.kef_open"),
+        faraday_kernel::JobKind("session.kef_seal"),
+    ];
 
     fn steps(&self) -> Steps<Step> {
-        Steps {
-            list: vec![Step::Plan, Step::Checklist, Step::Item],
-            known: false,
+        match self.stage() {
+            Stage::Plan => Steps {
+                list: vec![Step::Plan],
+                known: false,
+            },
+            // The checklist is the first card; each item is a step of its own after it.
+            Stage::Checklist => Steps {
+                list: std::iter::once(Step::Checklist)
+                    .chain(self.rows().iter().map(|r| Step::Item(r.item)))
+                    .collect(),
+                known: true,
+            },
         }
     }
 
@@ -83,17 +134,34 @@ impl StepFlow for BackUp {
         match (self.stage(), self.open_row()) {
             (Stage::Plan, _) => Step::Plan,
             (Stage::Checklist, None) => Step::Checklist,
-            (Stage::Checklist, Some(_)) => Step::Item,
+            (Stage::Checklist, Some(n)) => match self.rows().get(n) {
+                Some(r) => Step::Item(r.item),
+                None => Step::Checklist,
+            },
         }
     }
 
     fn answer(&self, s: Step) -> Option<Answer> {
+        if self.stage() != Stage::Checklist {
+            return None;
+        }
         match s {
-            Step::Checklist if self.stage() == Stage::Checklist => Some(Answer {
+            Step::Checklist => Some(Answer::Count {
                 done: self.rows().iter().filter(|r| r.done).count(),
                 of: self.rows().len(),
             }),
-            Step::Plan | Step::Checklist | Step::Item => None,
+            Step::Item(item) => {
+                let n = self.index_of(item)?;
+                let state = if self.rows()[n].done {
+                    ItemState::Done
+                } else if !self.reachable(n) {
+                    ItemState::After(self.rows()[self.waiting()?].title.clone())
+                } else {
+                    ItemState::ToDo
+                };
+                Some(Answer::Item(state))
+            }
+            Step::Plan => None,
         }
     }
 
@@ -113,12 +181,6 @@ impl StepFlow for BackUp {
         CancelOffer::NotOffered
     }
 
-    fn width(&self, s: Step) -> Width {
-        match s {
-            Step::Plan | Step::Checklist | Step::Item => Width::Column,
-        }
-    }
-
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (BackUp, FlowFx<BackUp>) {
         (BackUp::new(), FlowFx::<BackUp>::none())
     }
@@ -128,6 +190,25 @@ impl StepFlow for BackUp {
             (Stage::Plan, _) => self.make_checklist(cx),
             (Stage::Checklist, Some(n)) => {
                 let item = self.rows().get(n).map(|r| r.item);
+                if let Some(Item::Codex32(i)) = item {
+                    match self.c32_onward(i) {
+                        C32Onward::Counted => return Ok(self.set_action(SetAction::Counted)),
+                        C32Onward::String => {
+                            self.c32_next(cx);
+                            return Ok(FlowFx::<BackUp>::none());
+                        }
+                        C32Onward::Item => {}
+                    }
+                }
+                // Make the code, and Compare, are the Krux code item's Continue (and Enter).
+                if matches!(item, Some(Item::KefCode(_)))
+                    && self.kef_onward() != Some(KefOnward::Item)
+                {
+                    if let Some(why) = self.kef_refusal(&cx.view) {
+                        return Err(why);
+                    }
+                    return Ok(self.kef_forward(cx));
+                }
                 self.next(item.ok_or(Refusal::NotListed)?)?;
                 Ok(FlowFx::<BackUp>::none())
             }
@@ -135,6 +216,26 @@ impl StepFlow for BackUp {
                 Ok(FlowFx::<BackUp>::none().out(self.finished()))
             }
             (Stage::Checklist, None) => Err(Refusal::ItemsLeft),
+        }
+    }
+
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        match (self.stage(), self.open_row()) {
+            (Stage::Plan, _) => Onward::of(self.checklist_refusal()),
+            (Stage::Checklist, Some(n)) => match self.rows().get(n).map(|r| r.item) {
+                // A string typed back and the old strings counted are settled by the item's own
+                // card, through this Continue (`forward`).
+                Some(Item::Codex32(i)) if self.c32_onward(i) != C32Onward::Item => Onward::Ready,
+                Some(Item::KefCode(_)) if self.kef().working() => Onward::Hidden,
+                Some(Item::KefCode(_)) if self.kef_onward() != Some(KefOnward::Item) => {
+                    Onward::of(self.kef_refusal(view))
+                }
+                Some(item) => Onward::of(self.next_refusal(item)),
+                None => Onward::Hidden,
+            },
+            // The rows are choices; the backup ends once every one is done.
+            (Stage::Checklist, None) if self.all_done() => Onward::Ready,
+            (Stage::Checklist, None) => Onward::Hidden,
         }
     }
 
@@ -147,16 +248,29 @@ impl StepFlow for BackUp {
     }
 
     fn open(&mut self, s: Step) -> bool {
+        if self.stage() != Stage::Checklist {
+            return false;
+        }
         match s {
-            Step::Plan => {
-                self.set_stage(Stage::Plan);
-                true
-            }
-            Step::Checklist if self.stage() == Stage::Checklist => {
+            Step::Checklist => {
                 self.set_open(None);
                 true
             }
-            Step::Checklist | Step::Item => false,
+            Step::Item(item) => match self.index_of(item).filter(|&n| self.reachable(n)) {
+                Some(n) => {
+                    self.set_open(Some(n));
+                    true
+                }
+                None => false,
+            },
+            Step::Plan => false,
+        }
+    }
+
+    fn row_refusal(&self, s: Step) -> Option<Refusal> {
+        match s {
+            Step::Item(item) => self.open_refusal(item),
+            Step::Plan | Step::Checklist => None,
         }
     }
 
@@ -173,6 +287,10 @@ impl StepFlow for BackUp {
             return fx.and(self.plan_fx(cx));
         }
         fx
+    }
+
+    fn begins(m: &Own) -> bool {
+        matches!(m, Own::Begin { .. })
     }
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<BackUp> {
@@ -210,9 +328,13 @@ impl StepFlow for BackUp {
                 FlowFx::<BackUp>::none()
             }
             Notice::Shared(Changed::Settings(_)) => FlowFx::<BackUp>::none(),
-            Notice::Left | Notice::Hide | Notice::Facts(_) | Notice::LockStopped => {
+            // A stick arriving empties the Krux code item's typed passphrases.
+            Notice::Facts(faraday_kernel::FactsChanged::Sticks) if cx.view.facts.stick_in() => {
+                self.kef_stick();
                 FlowFx::<BackUp>::none()
             }
+            Notice::Left => self.kef_left(),
+            Notice::Hide | Notice::Facts(_) | Notice::LockStopped => FlowFx::<BackUp>::none(),
         }
     }
 
@@ -229,12 +351,13 @@ impl StepFlow for BackUp {
                 .is_none()
                 .then_some(Refusal::NoWallet),
             Own::Checklist => self.checklist_refusal(),
+            Own::ChangePlan => None,
             Own::Open(item) => self.open_refusal(*item),
             Own::Next(item) => self.next_refusal(*item),
             Own::MakeParts { seed } => self.parts_refusal(*seed),
             // A press the board takes and does nothing with changes nothing; the lines the lock
             // gives come with the press (`note`), after what a press lets go.
-            Own::Board(_) | Own::PastLock(_) => None,
+            Own::Board(_) | Own::PastLock(_) | Own::Rename(_) | Own::NameField(_) => None,
             Own::SetAdd | Own::SetReplace(_) | Own::SetRotate | Own::SetMake => {
                 BackUp::c32_refusal(m, view, self.other_order())
             }
@@ -266,7 +389,8 @@ impl StepFlow for BackUp {
             | Own::Copied { .. }
             | Own::Phrased { .. }
             | Own::PlanSaved(_)
-            | Own::PartChecked { .. } => None,
+            | Own::PartChecked { .. }
+            | Own::Kef(_) => None,
         }
     }
 
@@ -290,6 +414,11 @@ impl BackUp {
                 Ok(fx) => fx,
                 Err(_) => FlowFx::<BackUp>::none(),
             },
+            Own::ChangePlan => {
+                self.set_stage(Stage::Plan);
+                self.set_open(None);
+                FlowFx::<BackUp>::none()
+            }
             Own::Open(item) => {
                 if let Some(n) = self.index_of(item).filter(|&n| self.reachable(n)) {
                     self.set_open(Some(n));
@@ -330,10 +459,43 @@ impl BackUp {
                 }
                 fx
             }
-            Own::Board(press) => match self.board_press(press, cx) {
-                Some(refusal) => FlowFx::<BackUp>::none().note(refusal),
-                None => FlowFx::<BackUp>::none(),
-            },
+            Own::Board(press) => {
+                // A press elsewhere on the board leaves the name as typed.
+                self.name_close(true);
+                match self.board_press(press, cx) {
+                    Some(refusal) => FlowFx::<BackUp>::none().note(refusal),
+                    None => FlowFx::<BackUp>::none(),
+                }
+            }
+            Own::Rename(p) => {
+                let places = self.view().map_or(0, |v| v.places.len());
+                if p < places && !self.past_lock() && crate::state::vault_open(&cx.view) {
+                    self.name_close(true);
+                    self.name_open(p, cx);
+                }
+                self.board_refresh(cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::NameField(m) => {
+                use faraday_text_field::Last;
+                let Some((_, field)) = self.naming_mut() else {
+                    return FlowFx::<BackUp>::none();
+                };
+                let _ = faraday_text_field::update(field, m, cx);
+                match field.last() {
+                    Last::Enter => {
+                        self.name_close(true);
+                        self.board_refresh(cx);
+                        return self.plan_fx(cx);
+                    }
+                    Last::Escape => {
+                        self.name_close(false);
+                        self.board_refresh(cx);
+                    }
+                    _ => {}
+                }
+                FlowFx::<BackUp>::none()
+            }
             Own::PastLock(past) => {
                 if self.begun() {
                     self.set_past_lock(past);
@@ -388,6 +550,11 @@ impl BackUp {
             Own::StringKey(key) => {
                 self.c32_key(key);
                 FlowFx::<BackUp>::none()
+            }
+            // The scan's text comes back by one message: the open Krux code item's drawn copy,
+            // or a codex32 string.
+            Own::StringScanned(text) if self.open_kef().is_some() => {
+                self.kef_own(crate::KefMsg::Scanned(text), cx)
             }
             Own::StringScanned(text) => {
                 self.c32_scanned(&text);
@@ -450,6 +617,7 @@ impl BackUp {
                 self.c32_mark_rows(r);
                 FlowFx::<BackUp>::none()
             }
+            Own::Kef(m) => self.kef_own(m, cx),
             // Only a string made here has a drawn copy to scan.
             Own::ScanCopy => {
                 if self.c32_can_scan() {

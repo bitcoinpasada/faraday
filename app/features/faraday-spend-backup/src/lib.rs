@@ -36,7 +36,9 @@ pub use state::{Asked, Lines, SpendBackup, Standing, State};
 pub use tab::{Came, From, Open, Page, Question, Route};
 pub use update::{Answer, Refusal, Step, needed};
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {

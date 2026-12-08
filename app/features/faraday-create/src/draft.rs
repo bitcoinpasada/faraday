@@ -3,11 +3,12 @@
 //! fingerprint, a cosigner's by its public text.
 
 use faraday_bip::keys::Fingerprint;
+use faraday_forms::Form;
 use faraday_kernel::{Public, WalletId};
 use faraday_text::Text;
 
 use crate::keyfile::at_kind;
-use crate::kind::{BackupForm, LEAST_KEYS, MOST_ACCOUNT, MOST_KEYS, NewKind};
+use crate::kind::{LEAST_KEYS, MOST_ACCOUNT, MOST_KEYS, NewKind};
 use crate::steps::Step;
 
 /// Where a slot's key comes from.
@@ -129,9 +130,15 @@ pub struct Made {
     pub removed: Vec<Fingerprint>,
     /// The wallet's derivation paths as Check shows them, worked out once when it is made.
     pub paths: Paths,
+    /// The wallet's first addresses (receive 0/0 and 0/1, change 1/0), worked out once when it
+    /// is made.
+    pub addresses: Vec<Text>,
     /// The first key recorded as a BIP-85 child seed, by fingerprint: what the child notice
     /// names (F166). Set once, when the wallet is made.
     pub child: Option<Fingerprint>,
+    /// The child notice stands over Check until its OK: once for each wallet made over a child
+    /// seed (F166).
+    pub notice: bool,
     /// The person said the wallet matches: it is marked checked this power-on.
     pub checked: bool,
     /// Back up was begun on it: it can no longer be taken back.
@@ -150,7 +157,7 @@ pub(crate) struct Draft {
     /// Keys.
     pub(crate) n: usize,
     /// A single key's Backup card: how its key is backed up, none until a row is pressed.
-    pub(crate) backup: Option<BackupForm>,
+    pub(crate) backup: Option<Form>,
     /// Where each key comes from.
     pub(crate) slots: Vec<Source>,
     /// The account every key is used at: 0 unless the creation was started from a wallet.
@@ -310,7 +317,7 @@ impl Draft {
     }
 
     /// The Backup card's row: how the single key is backed up.
-    pub(crate) fn choose_backup(&mut self, form: BackupForm) {
+    pub(crate) fn choose_backup(&mut self, form: Form) {
         if !self.built() && !self.kind.multi() {
             self.backup = Some(form);
         }

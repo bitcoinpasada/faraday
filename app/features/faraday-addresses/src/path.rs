@@ -18,10 +18,15 @@ pub const DEPTHS: [u32; 3] = [100, 1_000, 10_000];
 /// Why a typed path is not read.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum PathError {
+    /// A level of the path is empty.
     EmptyLevel,
+    /// The path ends before it is finished.
     Unfinished,
+    /// A level is not a number.
     NotANumber,
+    /// A level's index is too large.
     IndexTooLarge,
+    /// The path has more levels than are taken.
     TooDeep,
 }
 
@@ -35,6 +40,7 @@ pub fn path_takes(c: char, len: usize) -> bool {
     len < PATH_MAX && (c.is_ascii_digit() || matches!(c, '/' | 'h' | '\'' | 'm'))
 }
 
+/// Reads typed path text into a derivation path.
 pub fn parse_path(text: &str) -> Result<DerivationPath, PathError> {
     let mut levels = Vec::new();
     if text.is_empty() {

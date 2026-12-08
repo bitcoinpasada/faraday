@@ -124,8 +124,3 @@ where
 pub(crate) fn is_transaction(kind: FileKind) -> bool {
     matches!(kind, FileKind::Transaction | FileKind::Psbt)
 }
-
-/// An amount in bitcoin with eight decimals.
-pub(crate) fn btc(sat: u64) -> Text {
-    Text::of(&format!("{}.{:08}", sat / 100_000_000, sat % 100_000_000))
-}

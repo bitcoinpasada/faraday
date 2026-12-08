@@ -1,7 +1,7 @@
 # TOTP codes and the time
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 A vault entry holds a TOTP secret (record type 6, field 6,
 `docs/VAULT.md` §7), scanned from a setup QR, typed, or imported from

@@ -60,6 +60,10 @@ impl Feature for Online {
                     _ => fx,
                 }
             }
+            Msg::StoodBeside => {
+                state.parts().2.nav_mut().stood_beside();
+                Effects::none()
+            }
             // The first wallet a load added is shown: the Wallets page, then its card.
             Msg::ShowWallet(id) => {
                 let open = <Online as Feature>::update(
@@ -70,10 +74,6 @@ impl Feature for Online {
                 open.then(Msg::Device(faraday_device::Msg::Wallets(
                     faraday_wallets_area::Press::Wallets(faraday_wallets::Press::Open(id)).into(),
                 )))
-            }
-            Msg::Find { typed, focused } => {
-                state.set_find(typed, focused);
-                Effects::none()
             }
             Msg::Press(Press::Back) => back(state, cx),
             Msg::Press(Press::Forward) => {
@@ -208,6 +208,14 @@ fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         {
             Effects::none().then(Msg::Device(faraday_device::Msg::sheet_back()))
         }
+        // Back over the open Sweep sheet closes it and erases its key: the page stays.
+        None if state.device().sweep_open() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::sweep_close()))
+        }
+        // Back over the open Secret out sheet is its Cancel: the page stays.
+        None if state.device().secrets_open() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::secrets_cancel()))
+        }
         None => {
             let left = state.parts().2.nav_mut().back();
             left_settings(left, state)
@@ -220,7 +228,22 @@ fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// (06 §4.4).
 fn left_settings(left: Option<Page>, state: &OnlineApp) -> Effects<Msg, Out> {
     let shown = state.frame().nav().shown();
-    match left {
+    // Any page left for another while the Sweep sheet is up: a carded key's Sweep way opens it
+    // over whatever page is shown, so the sheet goes with that page, key and all (03 A13).
+    let sweep = match left {
+        Some(page) if page != shown && state.device().sweep_open() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::sweep_close()))
+        }
+        _ => Effects::none(),
+    };
+    // A page left for another: the Secret out sheet it offered goes with it, secret and all.
+    let secrets = match left {
+        Some(page) if page != shown => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::secrets_left()))
+        }
+        _ => Effects::none(),
+    };
+    let fx = match left {
         Some(Page::Settings(_)) if !matches!(shown, Page::Settings(_)) => {
             Effects::none().out(Top::SettingsLeft)
         }
@@ -235,7 +258,8 @@ fn left_settings(left: Option<Page>, state: &OnlineApp) -> Effects<Msg, Out> {
             }
         }
         _ => Effects::none(),
-    }
+    };
+    fx.and(sweep).and(secrets)
 }
 
 /// What the device composite tells the app: a page to show or a sheet to put up is the app's own
@@ -244,16 +268,21 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
     use faraday_device::Out as D;
     match out {
         D::Open(page) => Route::To(Msg::Open(Page::Device(page))),
+        // Faraday Demo keeps no page across a stick's visit: Files opens, and the pull leaves it.
+        D::Visit => Route::To(Msg::Open(Page::Device(faraday_device::Page::FILES))),
+        D::Pulled => Route::Drop,
         D::Vaults => Route::To(Msg::Open(Page::Vaults(
             faraday_kernel::vaults::Page::Vaults,
         ))),
-        D::Settings => Route::To(Msg::Open(Page::Settings(
+        D::Settings | D::SettingsAt(_) => Route::To(Msg::Open(Page::Settings(
             faraday_kernel::settings::Page::Settings,
         ))),
         D::Front(sheet) => Route::To(Msg::Front(sheet)),
         D::Away(sheet) => Route::To(Msg::Away(sheet)),
+        D::StoodBeside => Route::To(Msg::StoodBeside),
+        // Faraday Demo opens no row's details.
+        D::Row(_) => Route::Drop,
         D::Top(top) => Route::Up(top),
-        D::Search { typed, focused } => Route::To(Msg::Find { typed, focused }),
         // A published sample asked for has no path to the strip's own load: dropped.
         D::Sample(_) => Route::Drop,
         // A flow that ends leaves its page, as Back does.

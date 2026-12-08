@@ -1,14 +1,16 @@
 use faraday_kernel::vaults::{PutRefusal, Unraised};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, Shown as Said, Style};
+use faraday_organisms::{
+    ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow, Shown as Said, Style,
+};
 use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 
 use crate::check::RecordCheck;
-use crate::payment::{Checked, btc, is_transaction};
-use crate::state::fp_text;
+use crate::payment::{Checked, is_transaction};
+use crate::state::DnsField;
 use crate::{Answer, Own, Press, Refusal, Silent, Step, Toast};
 
 /// The session's own words for a wallet it refused (`main`'s `Refusal::text`), every refusal
@@ -17,7 +19,10 @@ fn refusal_words(s: &'static Strings, why: &faraday_keys::Refusal) -> Text {
     use faraday_keys::Refusal as R;
     match why {
         R::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
-        R::Duplicate(fp) => Text::fill(s.wallet_is_already_loaded, &[&fp_text(*fp)]),
+        R::Duplicate(fp) => Text::fill(
+            s.wallet_is_already_loaded,
+            &[&faraday_organisms::fp_text(fp.0)],
+        ),
         R::WrongKey { wanted, got } => Text::fill(s.wallet_these_words_give, &[got, wanted]),
         R::NotOfWallet { got, wallet } => Text::fill(s.wallet_these_words, &[got, wallet]),
         R::NotAWallet(e) => Text::fill(s.wallet_not_a_wallet, &[e]),
@@ -82,14 +87,24 @@ impl Worded for Toast {
                 }
                 PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
                 PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
-                PutRefusal::Short(_) => Text::of(s.vaults_memory_short),
+                PutRefusal::Short(need) => faraday_present::memory_short(s, *need, None),
                 PutRefusal::NoVault => Text::of(s.silent_no_vault_open),
             }),
+            Toast::Short(need, free) => {
+                Line::Filled(faraday_present::memory_short(s, *need, *free))
+            }
             Toast::InVault(fp) => {
-                let title = Text::fill(s.silent_silent_payments_scan, &[&*fp_text(*fp)]);
+                let title = Text::fill(
+                    s.silent_silent_payments_scan,
+                    &[&*faraday_organisms::fp_text(fp.0)],
+                );
                 Line::Filled(Text::fill(s.silent_is_in_the_vault, &[&*title]))
             }
             Toast::Added => Line::Fixed(s.silent_added_to_your),
+            Toast::NeedsKey(fp) => Line::Filled(Text::fill(
+                s.silent_descriptor_needs_key,
+                &[&*faraday_organisms::fp_text(fp.0)],
+            )),
             Toast::NotATransaction => Line::Fixed(s.silent_not_a_transaction),
             Toast::NotAdded(why) => Line::Filled(refusal_words(s, why)),
             Toast::NotSaved(vaults) => {
@@ -173,7 +188,7 @@ impl Silent {
             .map(|k| OptionRow {
                 name: Said::made(Text::fill(
                     s.silent_silent_payment,
-                    &[&fp_text(k.fingerprint)],
+                    &[&faraday_organisms::fp_text(k.fingerprint.0)],
                 )),
                 line: Said::made(k.label.clone()),
                 on: self.key == Some(k.fingerprint),
@@ -209,7 +224,10 @@ impl Silent {
                 mono: false,
             }),
             (None, false, Some(RecordCheck::Differs)) => {
-                let named = self.key.map(fp_text).unwrap_or_default();
+                let named = self
+                    .key
+                    .map(|k| faraday_organisms::fp_text(k.0))
+                    .unwrap_or_default();
                 let line = if view
                     .session
                     .keys()
@@ -233,7 +251,10 @@ impl Silent {
             }),
         }
         if shown.check == Some(RecordCheck::Unchecked) {
-            let named = self.key.map(fp_text).unwrap_or_default();
+            let named = self
+                .key
+                .map(|k| faraday_organisms::fp_text(k.0))
+                .unwrap_or_default();
             blocks.push(Block::Fact {
                 label: Said::plain(s.silent_key),
                 value: Said::made(Text::fill(s.silent_not_checked, &[&named])),
@@ -253,7 +274,10 @@ impl Silent {
             value: Said::plain(""),
             mono: false,
         });
-        let named = self.key.map(fp_text).unwrap_or_default();
+        let named = self
+            .key
+            .map(|k| faraday_organisms::fp_text(k.0))
+            .unwrap_or_default();
         blocks.push(Block::Buttons(vec![
             self.button(view, Said::plain("-"), Press::LabelDown),
             self.button(view, Said::plain("+"), Press::LabelUp),
@@ -268,7 +292,89 @@ impl Silent {
                 Press::AddWallet,
             ),
         ]));
+        if shown.address.is_some() {
+            self.dns_blocks(view, shown, s, &mut blocks);
+        }
         blocks
+    }
+
+    /// The address's DNS record: a name and a domain, and once both are filled and valid the name
+    /// as it reads and the record line. A part that is not a valid DNS name has its line under
+    /// its box. Drawn only beside an address, so never while the key waits for its backup.
+    fn dns_blocks<'s>(
+        &'s self,
+        view: &View<'s>,
+        shown: &'s crate::state::Shown,
+        s: &'static Strings,
+        blocks: &mut Vec<Block<'s, Pressing>>,
+    ) {
+        blocks.push(Block::Fact {
+            label: Said::plain(s.silent_dns_record),
+            value: Said::plain(""),
+            mono: false,
+        });
+        for (field, label, state, bad) in [
+            (
+                DnsField::Name,
+                s.silent_dns_name,
+                &self.name,
+                shown.dns.name_bad,
+            ),
+            (
+                DnsField::Domain,
+                s.silent_dns_domain,
+                &self.domain,
+                shown.dns.domain_bad,
+            ),
+        ] {
+            let read = state.read(view.clock.now_ms);
+            let edit = read.window_edit();
+            blocks.push(Block::Field(FieldModel {
+                keys: match field {
+                    DnsField::Name => faraday_organisms::KeyFn::new(|t| {
+                        FlowPress::Own(Press::Typing(DnsField::Name, t))
+                    }),
+                    DnsField::Domain => faraday_organisms::KeyFn::new(|t| {
+                        FlowPress::Own(Press::Typing(DnsField::Domain, t))
+                    }),
+                }
+                .placed(move |p| {
+                    let press = faraday_text_field::Press::placed(p.to, p.double, p.drag);
+                    FlowPress::Own(match field {
+                        DnsField::Name => Press::Name(press),
+                        DnsField::Domain => Press::Domain(press),
+                    })
+                }),
+                label: Some(Said::plain(label)),
+                text: Said::made(Text::of(read.window())),
+                focused: self.focus == Some(field),
+                error: bad.then(|| Said::plain(s.silent_dns_invalid)),
+                offered: Offered::Yes(FlowPress::Own(match field {
+                    DnsField::Name => Press::Name(faraday_text_field::Press::Field),
+                    DnsField::Domain => Press::Domain(faraday_text_field::Press::Field),
+                })),
+                edit: Some(FieldEdit {
+                    first: read.first(),
+                    caret: edit.caret,
+                    anchor: edit.anchor,
+                }),
+            }));
+        }
+        if let Some((name, domain, record)) = &shown.dns.record {
+            blocks.push(Block::Fact {
+                label: Said::made(Text::fill(
+                    s.silent_dns_reads_as,
+                    &[name.as_str(), domain.as_str()],
+                )),
+                value: Said::plain(""),
+                mono: false,
+            });
+            blocks.push(Block::Fact {
+                label: Said::made(record.clone()),
+                value: Said::plain(""),
+                mono: true,
+            });
+        }
     }
 
     /// The transaction last checked and what it came to, then a button for each transaction in
@@ -300,7 +406,11 @@ impl Silent {
                             blocks.push(Block::Fact {
                                 label: Said::made(Text::fill(
                                     s.silent_output_row,
-                                    &[&Text::num(u64::from(p.vout)), &btc(p.sats), &to],
+                                    &[
+                                        &Text::num(u64::from(p.vout)),
+                                        &faraday_organisms::btc(p.sats),
+                                        &to,
+                                    ],
                                 )),
                                 value: Said::plain(""),
                                 mono: true,
@@ -350,17 +460,28 @@ impl Silent {
                 value: Said::plain(s.silent_a_secret_shows),
                 mono: false,
             },
-            Block::Buttons(vec![self.button(
-                view,
-                Said::plain(s.silent_scan_key),
-                Press::ScanVault,
-            )]),
+            Block::Buttons(vec![
+                self.button(view, Said::plain(s.silent_scan_key), Press::ScanVault),
+                self.button(view, Said::plain(s.silent_scan_key_out), Press::ScanOut),
+                self.button(
+                    view,
+                    Said::plain(s.silent_descriptor_out),
+                    Press::DescriptorOut,
+                ),
+            ]),
         ]
     }
 }
 
 impl ShowFlow for Silent {
     type Press = Press;
+
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        match at {
+            Step::Check => show.strings().flow_done,
+            Step::Key | Step::Address | Step::ScanKey => show.strings().flow_continue,
+        }
+    }
 
     fn title(&self, s: Step, show: &Show<'_>) -> Line {
         let w = show.strings();
@@ -374,8 +495,11 @@ impl ShowFlow for Silent {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
-            Answer::Key(fp) => Line::Filled(Text::fill(s.silent_silent_payment, &[&fp_text(*fp)])),
+        ChoiceLine::plain(match a {
+            Answer::Key(fp) => Line::Filled(Text::fill(
+                s.silent_silent_payment,
+                &[&faraday_organisms::fp_text(fp.0)],
+            )),
         })
     }
 

@@ -7,7 +7,7 @@ tools/vectors/own-randomness/presses.py` prints the `presses` key of
 `vectors.json`, each case's `device_words` in it.
 
 The system's answers a press takes are the ones it is given here
-(`faraday/faraday-core/tests/all/own_randomness.rs`): a GPG key's two
+(`app/owners/faraday-session/src/tests/device_own.rs`): a GPG key's two
 seeds are fresh answers for "gpg primary" (the answer sent last) and
 "gpg subkey" (the one before), Seed XOR's random part is a fresh answer
 for "seed xor", and This device's words are the first 16 bytes of the

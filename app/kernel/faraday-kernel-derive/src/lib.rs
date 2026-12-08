@@ -633,6 +633,7 @@ pub fn at_lock(input: TokenStream) -> TokenStream {
     let mut wipe = String::new();
     let mut held = String::new();
     let mut arrived = String::new();
+    let mut moved = String::from("let l = ::faraday_kernel::Losses::NONE;");
     for (n, ty) in &public {
         // The function's name is what the compiler's error shows; the call names the type and
         // does not read the field.
@@ -653,6 +654,9 @@ pub fn at_lock(input: TokenStream) -> TokenStream {
         held.push_str(&format!(
             "::faraday_kernel::AtLock::held_files(&{f}, into);"
         ));
+        moved.push_str(&format!(
+            "let l = l.merge(::faraday_kernel::AtLock::lost_by_move(&{f}));"
+        ));
     }
     let code = format!(
         "{header} {{
@@ -661,6 +665,7 @@ pub fn at_lock(input: TokenStream) -> TokenStream {
             fn at_lock(&mut self) {{ {wipe} }}
             fn stick_arrived(&mut self) {{ {arrived} }}
             fn held_files(&self, into: &mut ::faraday_kernel::shared::HeldFiles) {{ {held} }}
+            fn lost_by_move(&self) -> ::faraday_kernel::Losses {{ {moved} l }}
         }}"
     );
     code.parse().unwrap_or_default()

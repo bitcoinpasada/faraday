@@ -2,11 +2,12 @@
 
 use faraday_bip::bip39::Language;
 use faraday_bip::bip85::MAX_INDEX;
+use faraday_kernel::reveal::Reveal as RevealPart;
 use faraday_kernel::session::AddChild;
 use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Gate, Notice, Public, StepFlow,
-    Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Notice, Onward, Public, StepFlow,
+    Steps, Tool, View,
 };
 use faraday_keys::Reveal;
 use faraday_keys::bip85::App as KeysApp;
@@ -21,13 +22,28 @@ use crate::{App, Bip85, Out, Own, Press};
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// Choose the parent key.
     Key,
+    /// Choose the application and its length.
     App,
+    /// Choose the child index.
     Index,
+    /// Read the derived value.
     Value,
 }
 
 pub(crate) const ORDER: [Step; 4] = [Step::Key, Step::App, Step::Index, Step::Value];
+
+impl Bip85 {
+    /// Why the open step cannot go on: no key picked, or an index BIP-85 does not take.
+    fn onward_refusal(&self) -> Option<Refusal> {
+        match self.at {
+            Step::Key if self.key.is_none() => Some(Refusal::NoKey),
+            Step::Index if self.index().is_none() => Some(Refusal::BadIndex),
+            _ => None,
+        }
+    }
+}
 
 impl Step {
     pub(crate) fn place(self) -> usize {
@@ -60,13 +76,14 @@ pub enum Refusal {
 /// What a toast says.
 #[derive(Public)]
 pub enum Toast {
+    /// There is no open vault to record the value in.
     NoVault,
     /// The vault refused the record, and the label of the vault it went to (none where it has none).
     Refused(PutRefusal, Option<Text>),
+    /// Memory is short for the record: what it needs and what this computer has free, MiB.
+    Short(u32, Option<u32>),
     /// The value is in the vault, under the title of this application, key and index.
     InVault(App, Option<[u8; 4]>, u32),
-    /// The child is a key of the session now, by its fingerprint.
-    KeyAdded([u8; 4]),
     /// The session refused the child as a key.
     NotAdded(faraday_keys::Refusal),
 }
@@ -74,21 +91,21 @@ pub enum Toast {
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
 pub enum Answer {
+    /// The parent key, by its fingerprint.
     Key([u8; 4]),
+    /// The application and the length chosen for it.
     App(App, usize),
+    /// The child index.
     Index(u32),
-}
-
-fn gate(ticket: u32) -> Gate {
-    Gate::app(ticket)
 }
 
 impl Bip85 {
     /// Any change to what the value is: it goes, and every ask in flight is stale.
     fn changed(&mut self) {
         self.child = Child::Hidden;
-        self.revealing = false;
+        self.reveal.forget();
         self.asking = None;
+        self.loaded = None;
         self.ticket = self.ticket.wrapping_add(1);
     }
 
@@ -104,7 +121,7 @@ impl Bip85 {
     }
 
     /// Costs what `faraday_keys::bip85::child` costs. The value, through the key boundary.
-    fn derive(&self, cx: &Ctx<'_>) -> Option<faraday_keys::Held<Text>> {
+    pub(crate) fn derive(&self, cx: &Ctx<'_>) -> Option<faraday_keys::Held<Text>> {
         if cx.view.mode.practice {
             return None;
         }
@@ -184,10 +201,16 @@ impl Bip85 {
     }
 
     fn press(&mut self, p: Press, cx: &Ctx<'_>) -> FlowFx<Bip85> {
+        self.by_itself = false;
         match p {
             Press::Pick(fp) => {
                 self.key = Some(fp);
                 self.changed();
+                // A key is the step's one choice: it goes straight on.
+                if self.at == Step::Key {
+                    self.done[Step::Key.place()] = true;
+                    self.at = Step::App;
+                }
             }
             Press::App(i) => {
                 if let Some(&app) = App::ALL.get(usize::from(i)) {
@@ -219,20 +242,26 @@ impl Bip85 {
                 self.changed();
                 self.settle();
             }
+            // The value shows only once the device check answered this press's own ask; the eye
+            // while it shows hides it.
             Press::Show => {
-                if self.shown() {
-                    self.child = Child::Hidden;
-                } else if self.at == Step::Value && self.derive_possible() {
-                    self.revealing = true;
-                    return FlowFx::<Bip85>::none().out(Out::Reveal(gate(self.ticket)));
+                if self.reveal.is_open(()) || (self.at == Step::Value && self.derive_possible()) {
+                    match self.reveal.press(()) {
+                        Some(gate) => return FlowFx::<Bip85>::none().out(Out::Reveal(gate)),
+                        None => self.child = Child::Hidden,
+                    }
                 }
             }
             Press::Another => {
                 let key = self.key;
                 let ticket = self.ticket.wrapping_add(1);
+                // The ask out is dropped and the count of asks goes on: a late answer opens nothing.
+                self.reveal.forget();
+                let reveal = core::mem::replace(&mut self.reveal, RevealPart::new(0));
                 *self = Bip85::new();
                 self.key = key;
                 self.ticket = ticket;
+                self.reveal = reveal;
                 self.done[0] = key.is_some();
                 self.at = if key.is_some() { Step::App } else { Step::Key };
             }
@@ -245,14 +274,72 @@ impl Bip85 {
             Press::Load => {
                 if self.at == Step::Value
                     && self.app == App::Words
+                    && self.loaded.is_none()
                     && self.derive_possible()
                     && self.child_of().is_some()
                 {
                     self.asking = Some(To::Load);
                 }
             }
+            Press::Unask => self.asking = None,
+            Press::File => {
+                if self.at == Step::Value
+                    && let Some(out) = self.secret_out(cx)
+                {
+                    return FlowFx::<Bip85>::none().out(Out::Secret(Box::new(out)));
+                }
+            }
+            // What the key just loaded is for: a wallet made with it, or its addresses.
+            Press::Wallet => {
+                if let Some(fp) = self.loaded {
+                    return FlowFx::<Bip85>::none().out(Out::MakeWallet(fp));
+                }
+            }
+            Press::Explore => {
+                let keys = cx.view.session.keys();
+                if let Some(place) = self
+                    .loaded
+                    .and_then(|fp| keys.position_of(fp))
+                    .and_then(|i| u8::try_from(i).ok())
+                {
+                    return FlowFx::<Bip85>::none()
+                        .out(Out::Explore(place))
+                        .out(Out::Go(Tool::Explore));
+                }
+            }
+            // No vault open: the vaults page, to make one or unlock one; the flow keeps its
+            // choices for the way back.
+            Press::Vault if cx.view.vaults.current().is_none() => {
+                return FlowFx::<Bip85>::none().out(Out::Go(Tool::Vaults));
+            }
+            Press::AddKey => return FlowFx::<Bip85>::none().out(Out::AddKey),
+            Press::Vault => {}
         }
         FlowFx::<Bip85>::none()
+    }
+
+    /// With no key chosen yet, the only loaded key is the key and the flow stands on App. The
+    /// scope is built before any key is loaded, so this runs again each time the keys change; a
+    /// key taken so, before the person pressed anything, is given up again when the keys change
+    /// (a second key loaded before the page opens leaves the choice to the Key card).
+    fn only_key(&mut self, cx: &Ctx<'_>) {
+        let keys = cx.view.session.keys();
+        if self.by_itself && self.at == Step::App {
+            self.key = None;
+            self.done[Step::Key.place()] = false;
+            self.at = Step::Key;
+            self.by_itself = false;
+        }
+        if self.key.is_none()
+            && self.at == Step::Key
+            && keys.len() == 1
+            && let Some(k) = keys.info(0)
+        {
+            self.key = Some(k.fingerprint.0);
+            self.done[Step::Key.place()] = true;
+            self.at = Step::App;
+            self.by_itself = true;
+        }
     }
 
     fn derive_possible(&self) -> bool {
@@ -356,6 +443,7 @@ impl StepFlow for Bip85 {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -396,19 +484,24 @@ impl StepFlow for Bip85 {
         CancelOffer::Now
     }
 
-    fn width(&self, _s: Step) -> Width {
-        Width::Column
+    fn start(_carried: &mut Carried, cx: &Ctx<'_>) -> (Bip85, FlowFx<Bip85>) {
+        let mut flow = Bip85::new();
+        flow.only_key(cx);
+        (flow, FlowFx::<Bip85>::none())
     }
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Bip85, FlowFx<Bip85>) {
-        (Bip85::new(), FlowFx::<Bip85>::none())
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        match self.at {
+            // A step of one choice moves on by itself (a WIF or xprv has no length to set).
+            Step::Key | Step::Value => Onward::Hidden,
+            Step::App if matches!(self.app, App::Wif | App::Xprv) => Onward::Hidden,
+            _ => Onward::of(self.onward_refusal()),
+        }
     }
 
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Bip85>, Refusal> {
-        match self.at {
-            Step::Key if self.key.is_none() => return Err(Refusal::NoKey),
-            Step::Index if self.index().is_none() => return Err(Refusal::BadIndex),
-            _ => {}
+        if let Some(why) = self.onward_refusal() {
+            return Err(why);
         }
         self.done[self.at.place()] = true;
         if let Some(next) = ORDER.get(self.at.place() + 1) {
@@ -418,6 +511,11 @@ impl StepFlow for Bip85 {
     }
 
     fn back(&mut self) -> Back {
+        self.by_itself = false;
+        // Back over "Record it as a child seed?" puts the question away and stays.
+        if self.asking.take().is_some() {
+            return Back::Stepped;
+        }
         match self.at.place().checked_sub(1).and_then(|i| ORDER.get(i)) {
             Some(prev) => {
                 self.at = *prev;
@@ -441,16 +539,17 @@ impl StepFlow for Bip85 {
                 self.type_key(k, cx);
                 FlowFx::<Bip85>::none()
             }
-            Own::Cleared(g) => {
-                // Only the live ask's gate shows a value; any edit since has taken a new ticket.
-                if self.revealing
-                    && g == gate(self.ticket)
-                    && self.at == Step::Value
-                    && let Some(held) = self.derive(cx)
-                {
-                    self.child = Child::Shown(held);
+            // Only the live ask's answer shows a value, on Value; any edit since dropped the ask.
+            Own::Reveal(a) => {
+                if self.reveal.answer(a).is_some() {
+                    if self.at == Step::Value
+                        && let Some(held) = self.derive(cx)
+                    {
+                        self.child = Child::Shown(held);
+                    } else {
+                        self.reveal.hide();
+                    }
                 }
-                self.revealing = false;
                 FlowFx::<Bip85>::none()
             }
             Own::Put(ticket, done) => {
@@ -463,28 +562,59 @@ impl StepFlow for Bip85 {
                         self.key,
                         self.index().unwrap_or(0),
                     )),
+                    // Short of memory, the toast waits for what this computer has free.
+                    Err(PutRefusal::Short(need)) => FlowFx::<Bip85>::none().ask(
+                        faraday_port::ask::Memory,
+                        (ticket, need),
+                        |at, free| FlowMsg::Own(Own::Memory(at, free)),
+                    ),
                     Err(why) => FlowFx::<Bip85>::none().note(put_refused(why, &cx.view)),
                 }
+            }
+            Own::Memory((ticket, need), free) => {
+                if ticket != self.ticket {
+                    return FlowFx::<Bip85>::none();
+                }
+                FlowFx::<Bip85>::none().note(Toast::Short(need, free))
             }
             Own::Loaded(ticket, done) => {
                 if ticket != self.ticket {
                     return FlowFx::<Bip85>::none();
                 }
                 match done {
-                    Ok(key) => match cx.view.session.key(key) {
-                        Some(k) => FlowFx::<Bip85>::none().note(Toast::KeyAdded(k.fingerprint.0)),
-                        None => FlowFx::<Bip85>::none(),
-                    },
+                    // The Value card says so and offers what the key is for.
+                    Ok(key) => {
+                        self.loaded = cx.view.session.key(key).map(|k| k.fingerprint.0);
+                        FlowFx::<Bip85>::none()
+                    }
                     Err(why) => FlowFx::<Bip85>::none().note(Toast::NotAdded(why)),
                 }
             }
         }
     }
 
-    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Bip85> {
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Bip85> {
         match n {
-            Notice::Hide => self.changed(),
-            Notice::Left | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            // The Devices sheet a Show brings up hides the page: the value goes, its ask stays, so
+            // the answer after I understand opens it.
+            Notice::Hide => {
+                self.child = Child::Hidden;
+                self.reveal.hide();
+                self.asking = None;
+                self.ticket = self.ticket.wrapping_add(1);
+            }
+            // A key came or went: with none chosen, the only loaded key is the key; a key the
+            // child words loaded as that is gone takes its offers with it.
+            Notice::Shared(_) => {
+                let keys = cx.view.session.keys();
+                if self.loaded.is_some_and(|fp| keys.position_of(fp).is_none()) {
+                    self.loaded = None;
+                }
+                self.only_key(cx);
+            }
+            // The page left: a question waiting goes unanswered, so it is not up on the way back.
+            Notice::Left => self.asking = None,
+            Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<Bip85>::none()
     }
@@ -500,6 +630,7 @@ impl StepFlow for Bip85 {
             Own::Press(Press::Save) if view.mode.practice => Some(Refusal::Practice),
             Own::Press(Press::Save) if view.vaults.current().is_none() => Some(Refusal::NoVault),
             Own::Press(Press::Load) if view.mode.practice => Some(Refusal::Practice),
+            Own::Press(Press::File) if view.mode.practice => Some(Refusal::Practice),
             Own::Press(Press::Load)
                 if !matches!(view.facts.selftest, faraday_kernel::SelfTest::Passed) =>
             {
@@ -508,12 +639,18 @@ impl StepFlow for Bip85 {
             Own::Press(Press::Load) if !view.facts.may_load_keys() => Some(Refusal::Stick(
                 matches!(view.facts.medium, faraday_port::values::Medium::SdCard),
             )),
-            Own::Press(_) | Own::Key(_) | Own::Cleared(_) | Own::Put(..) | Own::Loaded(..) => None,
+            Own::Press(_)
+            | Own::Key(_)
+            | Own::Reveal(_)
+            | Own::Put(..)
+            | Own::Memory(..)
+            | Own::Loaded(..) => None,
         }
     }
 
     fn cancelled(&mut self) -> Ending {
         self.child = Child::Hidden;
+        self.reveal.forget();
         Ending::Cancelled
     }
 }
@@ -522,10 +659,9 @@ impl StepFlow for Bip85 {
 pub(crate) fn put_refused(why: PutRefusal, view: &View<'_>) -> Toast {
     match why {
         PutRefusal::NoVault => Toast::NoVault,
-        PutRefusal::NoRoom
-        | PutRefusal::Unwritable
-        | PutRefusal::Holds
-        | PutRefusal::AsksFirst
-        | PutRefusal::Short(_) => Toast::Refused(why, crate::state::vault_label(view)),
+        PutRefusal::NoRoom | PutRefusal::Unwritable | PutRefusal::Holds | PutRefusal::AsksFirst => {
+            Toast::Refused(why, crate::state::vault_label(view))
+        }
+        PutRefusal::Short(need) => Toast::Short(need, None),
     }
 }

@@ -14,7 +14,9 @@ use faraday_text::Text;
 /// One line of what a lock wipes, and whether it is kept nowhere else.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wiped {
+    /// The line that says it.
     pub line: Text,
+    /// Whether nothing was held at all.
     pub nowhere: bool,
 }
 
@@ -35,6 +37,27 @@ pub fn seal_waits(view: &View<'_>) -> bool {
 #[must_use]
 pub fn keys_and_wallets(view: &View<'_>, s: &Strings) -> Vec<Wiped> {
     let kept = view.vaults.kept_in();
+    let mut lines = keys(view, s);
+    for wallet in view.session.wallets() {
+        let vault = vault_of(kept, KeptOf::Wallet(wallet.id));
+        let (state, nowhere) = match (vault, wallet_in_files(view, wallet)) {
+            (Some(k), _) => (fill(s.vaults_kept_in_vault, &[k.vault.as_str()]), false),
+            (None, true) => (String::from(s.vaults_in_files), false),
+            (None, false) => (String::from(s.vaults_nowhere_else), true),
+        };
+        lines.push(Wiped {
+            line: Text::of(&format!("{} \u{b7} {state}", wallet.name.as_str())),
+            nowhere,
+        });
+    }
+    lines
+}
+
+/// Each session key by its name and where else it is, as `keys_and_wallets` words it: the list
+/// Remove every key reads, which keeps the wallets.
+#[must_use]
+pub fn keys(view: &View<'_>, s: &Strings) -> Vec<Wiped> {
+    let kept = view.vaults.kept_in();
     let mut lines = Vec::new();
     for key in view.session.keys().all() {
         let fp: String = key
@@ -50,7 +73,7 @@ pub fn keys_and_wallets(view: &View<'_>, s: &Strings) -> Vec<Wiped> {
         } else {
             key.label.clone()
         };
-        let vault = kept.iter().find(|k| k.of == KeptOf::Key(key.id));
+        let vault = vault_of(kept, KeptOf::Key(key.id));
         let (state, nowhere) = match vault {
             Some(k) => (fill(s.vaults_kept_in_vault, &[k.vault.as_str()]), false),
             None => (String::from(s.vaults_nowhere_else), true),
@@ -60,28 +83,51 @@ pub fn keys_and_wallets(view: &View<'_>, s: &Strings) -> Vec<Wiped> {
             nowhere,
         });
     }
-    let in_files = |name: &str| {
-        view.session
+    lines
+}
+
+fn vault_of(
+    kept: &[faraday_kernel::vaults::KeptIn],
+    of: KeptOf,
+) -> Option<&faraday_kernel::vaults::KeptIn> {
+    kept.iter().find(|k| k.of == of)
+}
+
+/// Whether a wallet loaded from a file has that file in the Files held.
+fn wallet_in_files(view: &View<'_>, wallet: &faraday_kernel::session::WalletView) -> bool {
+    match &wallet.source {
+        faraday_kernel::session::WalletSource::Named(file) => view
+            .session
             .inbox()
             .iter()
             .chain(view.session.outbox())
-            .any(|f| f.name.as_str() == name)
-    };
-    for wallet in view.session.wallets() {
-        let vault = kept.iter().find(|k| k.of == KeptOf::Wallet(wallet.id));
-        let (state, nowhere) = match (vault, &wallet.source) {
-            (Some(k), _) => (fill(s.vaults_kept_in_vault, &[k.vault.as_str()]), false),
-            (None, faraday_kernel::session::WalletSource::Named(file))
-                if in_files(file.as_str()) =>
-            {
-                (String::from(s.vaults_in_files), false)
-            }
-            (None, _) => (String::from(s.vaults_nowhere_else), true),
-        };
-        lines.push(Wiped {
-            line: Text::of(&format!("{} \u{b7} {state}", wallet.name.as_str())),
-            nowhere,
-        });
+            .any(|f| f.name.as_str() == file.as_str()),
+        _ => false,
     }
-    lines
+}
+
+/// Whether the session holds a key that is in no open vault, with or without a vault open:
+/// Remove every key asks first then (`main`'s `keys_kept_nowhere`; a copy checked is not built).
+#[must_use]
+pub fn key_kept_nowhere(view: &View<'_>) -> bool {
+    let kept = view.vaults.kept_in();
+    view.session
+        .keys()
+        .all()
+        .any(|key| vault_of(kept, KeptOf::Key(key.id)).is_none())
+}
+
+/// Whether the session holds a key or a wallet that is kept nowhere else: in no open vault and,
+/// for a wallet, in no file held (`main`'s `unsaved_now`, `idle.rs:228`). The same reads
+/// `keys_and_wallets` words, so that the Lock sheet asks first exactly where it lists a line in
+/// the error tone.
+#[must_use]
+pub fn kept_nowhere(view: &View<'_>) -> bool {
+    let kept = view.vaults.kept_in();
+    key_kept_nowhere(view)
+        || view
+            .session
+            .wallets()
+            .iter()
+            .any(|w| vault_of(kept, KeptOf::Wallet(w.id)).is_none() && !wallet_in_files(view, w))
 }

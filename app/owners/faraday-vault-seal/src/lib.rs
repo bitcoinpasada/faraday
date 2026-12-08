@@ -45,6 +45,9 @@ pub struct VaultSeal;
 /// The seal job: the one job that runs to its end at a lock (05 §7.2).
 pub const SEAL: JobKind = JobKind("vault-seal.seal");
 
+/// The kinds of jobs the feature runs.
 pub const JOBS: &[JobKind] = &[SEAL];
+/// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[SEALED, amounts::WAITING];
+/// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[];

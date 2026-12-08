@@ -67,6 +67,7 @@ impl AtLock for Cards {
 }
 
 #[derive(AtLock)]
+/// The feature's own state.
 pub struct State {
     #[lock(session)]
     cards: Cards,

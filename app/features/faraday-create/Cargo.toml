@@ -16,6 +16,7 @@ faraday-key-making = { path = "../../parts/faraday-key-making" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }
 faraday-text-field = { path = "../../parts/faraday-text-field" }
 faraday-bip = { path = "../../../core/faraday-bip" }
+faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-intake = { path = "../../../core/faraday-intake" }
@@ -26,6 +27,7 @@ faraday-secrets = { path = "../../parts/faraday-secrets" }
 faraday-vault = { path = "../../../core/faraday-vault" }
 
 [dev-dependencies]
+faraday-present = { path = "../../kernel/faraday-present", features = ["test-support"] }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
 

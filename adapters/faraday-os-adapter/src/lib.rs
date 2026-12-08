@@ -11,6 +11,7 @@ pub struct System {
 }
 
 impl System {
+    /// Makes the adapter; it wakes the runtime through the waker.
     #[must_use]
     pub fn new(_waker: Arc<dyn Waker>) -> Self {
         todo!()

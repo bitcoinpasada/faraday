@@ -18,23 +18,32 @@ faraday-power = { path = "../../features/faraday-power" }
 faraday-devices = { path = "../../features/faraday-devices" }
 faraday-scan = { path = "../../features/faraday-scan" }
 faraday-secrets = { path = "../../parts/faraday-secrets" }
+faraday-text-field = { path = "../../parts/faraday-text-field" }
 faraday-guide-sheet = { path = "../../features/faraday-guide-sheet" }
+faraday-guide = { path = "../../../core/faraday-guide" }
 faraday-keys-area = { path = "../faraday-keys-area" }
 faraday-wallets-area = { path = "../faraday-wallets-area" }
 faraday-signing-area = { path = "../faraday-signing-area" }
 faraday-checks-area = { path = "../faraday-checks-area" }
 faraday-tools-area = { path = "../faraday-tools-area" }
 faraday-files-area = { path = "../faraday-files-area" }
+faraday-add-key = { path = "../../features/faraday-add-key" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-vault = { path = "../../../core/faraday-vault" }
-faraday-add-key = { path = "../../features/faraday-add-key" }
+faraday-codec = { path = "../../../core/faraday-codec" }
+faraday-convert = { path = "../../features/faraday-convert" }
 faraday-decode = { path = "../../features/faraday-decode" }
 faraday-forms = { path = "../../../core/faraday-forms" }
+faraday-qr = { path = "../../../core/faraday-qr" }
+faraday-seed-checks = { path = "../../features/faraday-seed-checks" }
+faraday-seeds = { path = "../../features/faraday-seeds" }
 faraday-keygen = { path = "../../features/faraday-keygen" }
 faraday-key-making = { path = "../../parts/faraday-key-making" }
+faraday-spend = { path = "../../features/faraday-spend" }
+faraday-testkit = { path = "../../../tools/faraday-testkit" }
 
 [lints]
 workspace = true

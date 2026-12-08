@@ -1,5 +1,5 @@
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Public, StepFlow, Steps, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, StepFlow, Steps, View,
 };
 
 use crate::{MakeStick, Out, Own};
@@ -22,6 +22,7 @@ impl StepFlow for MakeStick {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<Step> {
         todo!()
@@ -51,12 +52,12 @@ impl StepFlow for MakeStick {
         todo!()
     }
 
-    fn width(&self, _s: Step) -> Width {
+    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (MakeStick, FlowFx<MakeStick>) {
         todo!()
     }
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (MakeStick, FlowFx<MakeStick>) {
-        todo!()
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        Onward::Hidden
     }
 
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<MakeStick>, Refusal> {

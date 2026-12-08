@@ -226,7 +226,7 @@ fn a_file_of_a_kind_faraday_does_not_read_is_not_ticked() {
         import.files[at].state = Staged::NotRead;
     }
     let s = press(&mut state, &view, Press::Tick(id));
-    assert!(s.notes.len() == 1, "a tick on it is refused with a note");
+    assert!(s.refused.len() == 1, "a tick on it is refused");
     let import = state.import.as_ref().expect("an import");
     assert!(import.skip.is_empty());
     // Import with only that file ticked has nothing to read.

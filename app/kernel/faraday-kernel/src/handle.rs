@@ -14,6 +14,7 @@ impl KeyId {
     }
 }
 
+/// A wallet, by id minted by the session.
 #[derive(Public, Copy, PartialEq, Eq, Hash)]
 pub struct WalletId(u32);
 
@@ -24,6 +25,7 @@ impl WalletId {
     }
 }
 
+/// A file, by id minted by the session.
 #[derive(Public, Copy, PartialEq, Eq, Hash)]
 pub struct FileId(u32);
 
@@ -35,6 +37,7 @@ impl FileId {
     }
 }
 
+/// A pending job, by number minted by the kernel.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Ticket(u32);
 
@@ -95,18 +98,32 @@ impl crate::lock::AtLock for Waiting {
 /// `Out::Scan` that opened it, as the camera's holder (06 §6.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum ScanFor {
+    /// A PSBT to sign.
     Psbt,
+    /// Check a signer's Sent card: a PSBT or a finished transaction.
+    CheckSent,
+    /// Check a signer's Returned card: a PSBT or a finished transaction.
+    CheckReturned,
+    /// The scan was opened for a key.
     Key,
+    /// Add a key's own Scan: what a key scan takes, and Electrum's seed words, which open its
+    /// Electrum form (`docs/KEY-FORMS.md` §8.1).
+    AddKey,
+    /// The scan was opened for a wallet.
     Wallet,
+    /// The scan was opened for an address.
     Address,
     /// Sign a message's scan: plain text alone.
     Message,
     /// Check a message's scan: a signed message, or plain text.
     CheckMessage,
+    /// A piece of text.
     Text,
     /// A Krux encrypted code (`docs/KEF.md`): the scan answers its bytes whole.
     Krux,
+    /// The scan was opened for a file.
     File,
+    /// Anything the scanner can read.
     Any,
     /// A private key to sweep (Sweep's sheet).
     Sweep,
@@ -119,6 +136,21 @@ pub enum ScanFor {
     /// Restore a GPG key's Scan the paperkey: every code goes to the restore to check, no Paste,
     /// and none is read while a stick is in.
     Paperkey,
+}
+
+/// A public value a page offers as a code on the QR sheet (`docs/QR.md` §7.1): what the code
+/// holds, which the sheet's title names. The text itself travels beside it.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum CodeOf {
+    /// An address, exactly as the page prints it.
+    Address,
+    /// A public key, as hex.
+    PublicKey,
+    /// An extended public key, as printed.
+    ExtendedKey,
+    /// A wallet's descriptor with its checksum: the sheet is titled with the wallet's name, shows
+    /// the text whole under the code and offers the formats a wallet reads it in.
+    Descriptor(WalletId),
 }
 
 /// A feature's ask to show a secret; the device composite routes it to devices, and back
@@ -161,60 +193,115 @@ impl Gate {
 /// each of which `faraday-tools-area` gives a name, a line and a group.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Tool {
+    /// Sign a PSBT.
     Sign,
+    /// The tool that creates a wallet from keys.
     CreateWallet,
+    /// The tool that adds a key to the session.
     AddKey,
+    /// The tool that generates a new key.
     NewKey,
+    /// The check page, which lists the checks of keys, wallets and backups.
     Check,
+    /// Read or make a SeedQR.
     SeedQr,
+    /// Split a key into new shares.
     NewShares,
+    /// Restore a SLIP-39 set.
     RestoreSlip39,
+    /// Sweep a key's funds.
     Sweep,
+    /// Read a codex32 share.
     Codex32,
+    /// Combine a Seed XOR set.
     SeedXor,
+    /// The tool that makes a set of codex32 shares from a key.
     MakeCodex32,
+    /// The tool that splits a key into a Seed XOR set.
     MakeSeedXor,
+    /// Explore a key or an address.
     Explore,
+    /// The tool that checks a seed against its words and checksum.
     SeedCheck,
+    /// Derive a child with BIP 85.
     Bip85,
+    /// Convert between forms.
     Convert,
+    /// The tool that makes a Krux encrypted code of a key.
     KruxCode,
+    /// Search for a vanity address.
     Vanity,
+    /// Make a silent payment key.
     Silent,
+    /// Work with a Lightning node key.
     LightningNode,
+    /// Make a single-key wallet.
     SingleKey,
+    /// Make a multisig wallet.
     Multisig,
+    /// Make a taproot multisig wallet.
     TaprootMultisig,
+    /// Make a MuSig2 wallet.
     Musig2,
+    /// The tool that restores a wallet from a backup.
     RestoreWallet,
+    /// The tool that backs up a wallet.
     BackUpWallet,
+    /// The tool that reads a wallet exported by Bitcoin Core.
     ReadCoreWallet,
+    /// Check a multisig wallet.
     MultisigCheck,
+    /// Spend from a backup.
     SpendBackup,
+    /// The tool that checks the nonce a signer uses.
     NonceCheck,
+    /// The tool that checks a signing device.
     SignerCheck,
+    /// Decode a transaction or a code.
     Decode,
+    /// Read an invoice.
     Invoice,
+    /// The tool that checks an address against a key or wallet.
     CheckAddress,
+    /// The tool that signs a message with a key.
     SignMessage,
+    /// Check a signed message.
     CheckMessage,
+    /// The tool that checks an OpenTimestamps proof.
     CheckTimestamp,
+    /// Open the vaults.
     Vaults,
+    /// Make or read codes.
     Codes,
+    /// Make a Diceware passphrase.
     Diceware,
+    /// The tool that makes a GPG key from a key.
     GpgKey,
+    /// Work on Secure Boot.
     SecureBoot,
+    /// Export to KeePass.
     KeepassExport,
+    /// Compute hashes.
     Hashes,
+    /// Encode and decode.
     Encodings,
+    /// Read or build a descriptor.
     Descriptor,
+    /// Convert an extended public key.
     ConvertXpub,
+    /// Convert units.
     Units,
+    /// Work with miniscript.
     Miniscript,
+    /// Pick BIP 39 words.
     Bip39Words,
+    /// Pick from the large EFF list.
     EffLarge,
+    /// Pick from the first short EFF list.
     EffShort1,
+    /// Pick from the second short EFF list.
     EffShort2,
+    /// Scan a code.
     Scan,
 }
 

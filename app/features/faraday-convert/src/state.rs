@@ -7,6 +7,7 @@ use crate::target::Target;
 use crate::update::Step;
 use crate::value::{Eye, Typed, Value};
 use crate::vault_key::VaultKeyRow;
+use faraday_kernel::reveal::Reveal;
 
 /// Why a press gave no value: the line in its place.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -15,6 +16,35 @@ pub enum Failed {
     NotSameWallet,
     /// Any other reason.
     NotGiven,
+}
+
+/// The entry card open on From: a source typed here rather than loaded as a key.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Entry {
+    /// An LND aezeed's 24 words and its passphrase.
+    Aezeed,
+    /// A SLIP-39 set, one share at a time.
+    Set,
+}
+
+/// The longest aezeed words typed, in characters: 24 words of at most 8 letters, spaced, with room.
+const WORDS_MAX: usize = 250;
+/// The longest SLIP-39 share typed: 33 words of at most 8 letters, spaced, with room.
+const SHARE_MAX: usize = 400;
+
+/// An empty box for the aezeed's words.
+pub(crate) fn words_box() -> faraday_text_field::State {
+    faraday_text_field::State::new(faraday_text_field::Rules::latin().capped(WORDS_MAX))
+}
+
+/// An empty box for one share.
+pub(crate) fn share_box() -> faraday_text_field::State {
+    faraday_text_field::State::new(faraday_text_field::Rules::latin().capped(SHARE_MAX))
+}
+
+/// An empty box for the aezeed's passphrase.
+pub(crate) fn pass_box() -> faraday_pass_field::State {
+    faraday_pass_field::State::new(faraday_pass_field::Kind::Lightning)
 }
 
 /// The flow's own state: public facts, and the value with what shows and checks it.
@@ -46,9 +76,6 @@ pub struct Convert {
     pub(crate) checkable: bool,
     #[lock(public)]
     pub(crate) failed: Option<Failed>,
-    /// A press on Show waits on the device check.
-    #[lock(public)]
-    pub(crate) revealing: bool,
     /// The Paths fact: each path the loaded wallets use from the key, worked out on the press.
     #[lock(public)]
     pub(crate) paths: Vec<(Text, Text)>,
@@ -70,6 +97,10 @@ pub struct Convert {
     /// The value made.
     #[lock(typed)]
     pub(crate) held: Option<Value>,
+    /// The value's reveal: open only once the device check answered its own ask.
+    #[lock(shown)]
+    pub(crate) reveal: Reveal<()>,
+    /// What the open value shows, made at the answer; read only while the reveal is open.
     #[lock(shown)]
     pub(crate) eye: Eye,
     /// Check my copy, while open.
@@ -109,6 +140,21 @@ pub struct Convert {
     /// The session's answer to the vault key asked to load.
     #[lock(session)]
     pub(crate) loading: Waiting,
+    /// The entry card open on From, if any.
+    #[lock(public)]
+    pub(crate) entry: Option<Entry>,
+    /// The aezeed's words, as typed: kept until the session holds the aezeed read from them.
+    #[lock(typed)]
+    pub(crate) words: faraday_text_field::State,
+    /// The aezeed's passphrase; empty is none.
+    #[lock(typed)]
+    pub(crate) pass: faraday_pass_field::State,
+    /// Typing goes to the passphrase, not the words: the last box pressed.
+    #[lock(public)]
+    pub(crate) pass_focus: bool,
+    /// The share being typed: kept until the session holds it.
+    #[lock(typed)]
+    pub(crate) share: faraday_text_field::State,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -128,7 +174,7 @@ impl Convert {
             part: 0,
             checkable: false,
             failed: None,
-            revealing: false,
+            reveal: Reveal::new(0),
             paths: Vec::new(),
             parts: 2,
             slip_t: 1,
@@ -150,6 +196,11 @@ impl Convert {
             tries: 0,
             vault_keys: Vec::new(),
             loading: Waiting::default(),
+            entry: None,
+            words: words_box(),
+            pass: pass_box(),
+            pass_focus: false,
+            share: share_box(),
         }
     }
 
@@ -161,7 +212,7 @@ impl Convert {
     /// The text the open eye shows: none with the eye shut, or for a code.
     pub fn shown(&self) -> Option<&str> {
         match &self.eye {
-            Eye::Open(t) if !t.is_empty() => Some(t.as_str()),
+            Eye::Open(t) if !t.is_empty() && self.reveal.is_open(()) => Some(t.as_str()),
             Eye::Open(_) | Eye::Shut => None,
         }
     }
@@ -169,7 +220,9 @@ impl Convert {
     /// The code and its word count, while the eye is open on one.
     pub fn code(&self) -> Option<(&faraday_codec::qr::QrMatrix, usize)> {
         match (&self.eye, &self.held) {
-            (Eye::Open(_), Some(Value::Code(m, words))) => Some((m, *words)),
+            (Eye::Open(_), Some(Value::Code(m, words))) if self.reveal.is_open(()) => {
+                Some((m, *words))
+            }
             _ => None,
         }
     }
@@ -177,6 +230,11 @@ impl Convert {
     /// What Check my copy has typed, while it is open.
     pub fn typed(&self) -> Option<&str> {
         self.check.as_ref().map(|c| c.text.as_str())
+    }
+
+    /// What the last comparison of a copy with the value found: `Some(true)` where it matched.
+    pub fn found(&self) -> Option<bool> {
+        self.found
     }
 
     /// Whether a value is held, masked or not.

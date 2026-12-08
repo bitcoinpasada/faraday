@@ -1,7 +1,10 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::Laid;
+use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::sheet::{DialogModel, SheetModel, dialog_room_least};
+use faraday_organisms::target::TargetModel;
 use faraday_organisms::{ButtonModel, ButtonsModel, HoldModel, HoldTone, Shown, Style};
+use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_strings::{EN, fill};
 use faraday_text::Text;
@@ -30,6 +33,12 @@ fn named(name: &Text) -> &str {
     }
 }
 
+/// The devices named in `template`, each by [`named`], joined by commas.
+fn listed(template: &str, names: &[Text]) -> Text {
+    let named: Vec<&str> = names.iter().map(named).collect();
+    Text::fill(template, &[Text::joined(&named, ", ").as_str()])
+}
+
 impl Worded for Said {
     fn words(&self, _show: &Show<'_>) -> Line {
         let one =
@@ -45,21 +54,8 @@ impl Worded for Said {
             Said::WrongTaps(n) => one(EN.inputs_wrong_taps, n),
             Said::Ignoring { alone: true } => Line::Fixed(EN.inputs_new_devices_ignored),
             Said::Ignoring { alone: false } => Line::Fixed(EN.inputs_new_keyboards_ignored),
-            Said::Plugged(names) => {
-                let named: Vec<&str> = names.iter().map(named).collect();
-                Line::Filled(Text::fill(
-                    EN.inputs_plugged_in_at_start,
-                    &[Text::joined(&named, ", ").as_str()],
-                ))
-            }
             Said::Still => Line::Fixed(EN.devices_still),
-            Said::KeyboardsHeld(names) => {
-                let named: Vec<&str> = names.iter().map(named).collect();
-                Line::Filled(Text::fill(
-                    EN.inputs_keyboard_attached,
-                    &[Text::joined(&named, ", ").as_str()],
-                ))
-            }
+            Said::KeyboardsHeld(names) => Line::Filled(listed(EN.inputs_keyboard_attached, names)),
         }
     }
 }
@@ -85,6 +81,7 @@ fn dialog<'s>(
     foot: Vec<ButtonModel<'s, Press>>,
     scroll: faraday_port::values::Anchor,
     beside: Option<Press>,
+    close: faraday_organisms::Close<Press>,
 ) -> DialogModel<'s, Press> {
     DialogModel {
         sheet: SheetModel {
@@ -92,6 +89,7 @@ fn dialog<'s>(
             body: Content(blocks),
             foot: ButtonsModel::row(foot),
             beside,
+            close,
             scroll,
         },
         want: 0.0,
@@ -162,7 +160,13 @@ impl Devices {
         }
         let beside = waiting.then_some(Press::Cancel);
         Model {
-            sheet: Some(dialog(blocks, foot, scroll(0), beside)),
+            sheet: Some(dialog(
+                blocks,
+                foot,
+                scroll(0),
+                beside,
+                faraday_organisms::Close::Press(Press::Cancel),
+            )),
         }
     }
 
@@ -197,7 +201,16 @@ impl Devices {
         )];
         if by_target {
             target_lines(state, d, view, &mut blocks);
-            // A device let in by targets has Ignore and the target only.
+            // A pointer's sheet says Enter on a trusted keyboard lets it in, whether a target
+            // fits or not: on a small panel it is the one way in.
+            if inputs.enter_lets_in() {
+                blocks.push(Block::Heading(Shown::plain(EN.new_input_enter_also)));
+            }
+            // A device let in by targets has Ignore and the target only, which the kit's target
+            // block draws at its place where the room holds the room its count assumed.
+            if let Some(block) = target_block(d, view) {
+                blocks.push(block);
+            }
         } else {
             // A pointer with a trusted pointer to press it is let in by its button; a keyboard
             // by its code (`main`'s `new_input_sheet`).
@@ -227,13 +240,19 @@ impl Devices {
             }
         }
         Model {
-            sheet: Some(dialog(blocks, foot, scroll(1), None)),
+            sheet: Some(dialog(
+                blocks,
+                foot,
+                scroll(1),
+                None,
+                faraday_organisms::Close::Held,
+            )),
         }
     }
 }
 
 /// The target lines of a device let in by pressing: which target of how many, tries left, or
-/// that none fits. The target itself is the root's to draw at its place (`spots`).
+/// that none fits. The target itself is the kit's target block (`target_block`).
 fn target_lines<'s>(
     state: &State,
     d: &NewInput,
@@ -264,6 +283,33 @@ fn target_lines<'s>(
             &[&TAP_TRIES.saturating_sub(d.missed).to_string()],
         )))));
     }
+}
+
+/// The target block of a device let in by pressing, while the room the count assumes holds a
+/// count: always there then, so the room is reported from the first frame, and drawing a target
+/// only at the place of the one to press next.
+fn target_block<'s>(d: &NewInput, view: &View<'_>) -> Option<Block<'s, Press>> {
+    let of = u8::try_from(target_room(view)?).ok()?;
+    let step = u8::try_from(d.reached).ok()?;
+    Some(Block::Part(Organism::Target(TargetModel {
+        spot: d.spot(),
+        press: Press::Target { id: d.id, step, of },
+        assumed: assumed_room(view),
+        room: (
+            Anchor {
+                scope: "devices.Room",
+                n: d.id,
+            },
+            |l| Press::Room(matches!(l, Laid::Room(true))),
+        ),
+        aimed: (
+            Anchor {
+                scope: "devices.Aimed",
+                n: d.id,
+            },
+            |l| Press::Aimed(matches!(l, Laid::Fits(true))),
+        ),
+    })))
 }
 
 /// The room, `(width, height)` in units, the count of targets assumes for the target's place: the
@@ -303,6 +349,16 @@ impl Devices {
             Line::Filled(text) => Some(text),
             Line::Fixed(fixed) => Some(Text::of(fixed)),
         }
+    }
+
+    /// The words of the list of what was plugged in at a power-on, while it stays: its × or
+    /// Back or Escape closes it, and it goes `BOOT_LIST_MS` after it was told. It shows over the
+    /// New input sheet too.
+    #[must_use]
+    pub fn boot_list(state: &State, _show: &Show<'_>) -> Option<Text> {
+        state
+            .boot()
+            .map(|names| listed(EN.inputs_plugged_in_at_start, names))
     }
 }
 

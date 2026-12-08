@@ -3,10 +3,11 @@
 
 use faraday_app_test::{TestView, changed, seen, test_compute, with_show};
 use faraday_bip::keys::{Fingerprint, Network};
+use faraday_kernel::reveal::Answer as Cleared;
 use faraday_kernel::session::{self, FileView, KeyView, WaitingItem, WalletView};
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::vaults::{self, Change as VaultChange};
-use faraday_kernel::{AtLock, Ctx, Edits, KeyId, Line, StepFlow, WalletId, Worded};
+use faraday_kernel::{AtLock, Ctx, Edits, Gate, KeyId, Line, Onward, StepFlow, WalletId, Worded};
 use faraday_keys::Keys;
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_organisms::Offered;
@@ -17,7 +18,6 @@ use faraday_strings::EN;
 use faraday_vault::Record;
 use faraday_vault::records::{self, field, kind};
 
-use crate::state::Child;
 use crate::{App, Bip85, Out, Own, Press, Refusal, Step, Toast};
 
 /// BIP-85's published test vectors (`tools/vectors/bip85/vectors.json`): name, application, length, value.
@@ -106,6 +106,15 @@ fn session() -> (Session, [u8; 4]) {
         .add_xprv(test_compute(), master, "vectors")
         .expect("the published master loads");
     (Session { keys }, fp.0)
+}
+
+/// BIP-85's published child extended private key, a key of its own.
+fn xprv_case() -> &'static str {
+    CASES
+        .iter()
+        .find(|c| c.0 == "xprv")
+        .map(|c| c.3)
+        .expect("the xprv vector")
 }
 
 /// The same, the key noted as made on an online computer.
@@ -218,23 +227,66 @@ fn with_cx<R>(s: &Session, tv: &TestView, f: impl FnOnce(&Ctx<'_>) -> R) -> R {
     f(&cx)
 }
 
-/// What the eye shows for the flow as it stands: asks the device check, answers it, reads.
+/// The value as the Value card draws it, and what its eye sends where the eye is offered.
+fn drawn_value(flow: &Bip85, cx: &Ctx<'_>) -> (String, Option<Press>) {
+    use faraday_organisms::RevealForm;
+    use faraday_present::FlowPress;
+    with_show(|show| {
+        ShowFlow::card(flow, &cx.view, show)
+            .0
+            .into_iter()
+            .find_map(|b| match b {
+                Block::Reveal(m) => Some((
+                    m.rows()
+                        .next()
+                        .map(|(_, v)| v.to_owned())
+                        .unwrap_or_default(),
+                    match m.form() {
+                        RevealForm::Masked {
+                            offered: Offered::Yes(FlowPress::Own(p)),
+                            ..
+                        } => Some(p.clone()),
+                        _ => None,
+                    },
+                )),
+                _ => None,
+            })
+    })
+    .unwrap_or_else(|| panic!("the Value card draws the value"))
+}
+
+/// The drawn eye pressed: the gate it asks the device check under, if it asks.
+fn eye_asked(flow: &mut Bip85, cx: &Ctx<'_>) -> Option<Gate> {
+    let press = drawn_value(flow, cx).1?;
+    seen(flow.own(Own::Press(press), cx))
+        .outs
+        .iter()
+        .find_map(|o| match o {
+            Out::Reveal(g) => Some(*g),
+            _ => None,
+        })
+}
+
+fn answer(flow: &mut Bip85, gate: Gate, cx: &Ctx<'_>) {
+    let _ = flow.own(Own::Reveal(Cleared::cleared(gate)), cx);
+}
+
+/// The value drawn, unless the mask stands in its place.
+fn drawn_open(flow: &Bip85, cx: &Ctx<'_>) -> Option<String> {
+    let (v, _) = drawn_value(flow, cx);
+    (v != "\u{2022}".repeat(8)).then_some(v)
+}
+
+/// What the eye shows for the flow as it stands: presses the drawn eye, answers its ask, reads
+/// what the card draws.
 fn eye(flow: &mut Bip85, cx: &Ctx<'_>) -> Option<String> {
-    let fx = seen(flow.own(Own::Press(Press::Show), cx));
-    let gate = fx.outs.iter().find_map(|o| match o {
-        Out::Reveal(g) => Some(*g),
-        _ => None,
-    })?;
-    let _ = flow.own(Own::Cleared(gate), cx);
-    match &flow.child {
-        Child::Shown(v) => Some(v.as_str().to_owned()),
-        Child::Hidden => None,
-    }
+    let gate = eye_asked(flow, cx)?;
+    answer(flow, gate, cx);
+    drawn_open(flow, cx)
 }
 
 fn to_value(flow: &mut Bip85, fp: [u8; 4], app: u8, length: usize, cx: &Ctx<'_>) {
     let _ = flow.own(Own::Press(Press::Pick(fp)), cx);
-    assert!(flow.forward(cx).is_ok());
     let _ = flow.own(Own::Press(Press::App(app)), cx);
     if flow.app.has_length() {
         let up = length > flow.length;
@@ -349,8 +401,38 @@ fn a_shown_child_goes_and_a_late_answer_shows_nothing() {
             panic!("the eye asks the device check");
         };
         let _ = flow.own(Own::Press(Press::Index(true)), cx);
-        let _ = flow.own(Own::Cleared(gate), cx);
+        let _ = flow.own(Own::Reveal(Cleared::cleared(gate)), cx);
         assert!(!flow.shown());
+        assert_eq!(drawn_open(&flow, cx), None);
+    });
+}
+
+/// Invariant: The child is drawn masked in its field (eight bullets, never the value nor its length) until the device check answers the drawn eye's own latest ask: an unasked answer, an earlier ask's or another gate's shows nothing; the Devices sheet's hide between the ask and the answer keeps the ask, so one press and its answer show the child; the eye open hides it asking nothing.
+/// Regression: The eye shows the child without the device check, a stray or stale answer shows it, or the Devices sheet's hide dropped the ask so the eye had to be pressed twice.
+/// Owner: app
+#[test]
+fn the_child_shows_only_for_the_answer_to_the_eyes_own_ask() {
+    let (s, fp) = session();
+    let tv = TestView::device_on(Network::Mainnet);
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 0, 24, cx);
+        assert_eq!(drawn_open(&flow, cx), None);
+        answer(&mut flow, Gate::app(8), cx);
+        assert_eq!(drawn_open(&flow, cx), None);
+        let first = eye_asked(&mut flow, cx).unwrap_or_else(|| panic!("the eye asks"));
+        let second = eye_asked(&mut flow, cx).unwrap_or_else(|| panic!("the eye asks again"));
+        assert_ne!(first, second);
+        answer(&mut flow, first, cx);
+        answer(&mut flow, Gate::app(second.get() + 1), cx);
+        assert_eq!(drawn_open(&flow, cx), None);
+        let _ = flow.notice(&faraday_kernel::Notice::Hide, cx);
+        flow.hide();
+        answer(&mut flow, second, cx);
+        let child = drawn_open(&flow, cx).unwrap_or_default();
+        assert_eq!(child.split_whitespace().count(), 24, "{child}");
+        assert_eq!(eye_asked(&mut flow, cx), None);
+        assert_eq!(drawn_open(&flow, cx), None);
     });
 }
 
@@ -419,7 +501,10 @@ fn an_invalid_index_does_not_open_the_value_card_and_enter_continues() {
             let _ = flow.own(Own::Key(Key::Char(c)), cx);
         }
         assert!(flow.index().is_none());
-        assert_eq!(drawn(&flow, cx, EN.bip85_continue), Some(Drawn::Off));
+        assert!(matches!(
+            flow.onward(&cx.view),
+            Onward::Refused(Refusal::BadIndex)
+        ));
         let _ = flow.open(Step::Value);
         assert_eq!(flow.at, Step::Index, "the Value row opens nothing");
         let _ = flow.own(Own::Key(Key::Enter), cx);
@@ -432,7 +517,7 @@ fn an_invalid_index_does_not_open_the_value_card_and_enter_continues() {
     });
 }
 
-/// Invariant: Next on the Key card is drawn off until a key is picked and refused by the flow; a refused Save is drawn refused with no vault open and live, naming the vault, with one open.
+/// Invariant: The Key step draws no Continue (picking a key goes on) and a Continue with no key is refused by the flow; a refused Save is drawn refused with no vault open and live, naming the vault, with one open.
 /// Regression: Next went on with no key, or Save was offered with no vault open, or its label read "Save into {}" with the placeholder unfilled.
 /// Owner: app
 #[test]
@@ -441,7 +526,8 @@ fn the_key_is_needed_and_save_names_the_open_vault() {
     let tv = TestView::device_on(Network::Mainnet);
     with_cx(&s, &tv, |cx| {
         let mut flow = Bip85::new();
-        assert_eq!(drawn(&flow, cx, EN.bip85_continue), Some(Drawn::Off));
+        // The Key step is one choice: picking a key goes on by itself, so it draws no Continue.
+        assert!(matches!(flow.onward(&cx.view), Onward::Hidden));
         assert!(matches!(flow.forward(cx), Err(Refusal::NoKey)));
         to_value(&mut flow, fp, 0, 12, cx);
         assert_eq!(drawn(&flow, cx, EN.bip85_save), Some(Drawn::Refused));
@@ -556,7 +642,11 @@ fn a_save_the_vault_refuses_says_why_in_the_vaults_words() {
                 .as_str()
         );
         assert_eq!(said(PutRefusal::Unwritable), EN.vaults_cannot_write);
-        assert_eq!(said(PutRefusal::Short(1 << 20)), EN.vaults_memory_short);
+        assert_eq!(
+            said(PutRefusal::Short(300)),
+            faraday_port::Text::fill(EN.vault_error_memory, &[&faraday_port::Text::num(300)])
+                .as_str()
+        );
         assert_eq!(said(PutRefusal::NoVault), EN.bip85_no_vault_is_open);
         let fx = seen(flow.own(Own::Put(ticket, Err(PutRefusal::NoRoom)), cx));
         assert_eq!(fx.notes.len(), 1, "the live ask's refusal is toasted");
@@ -669,5 +759,202 @@ fn the_sessions_answer_to_load_is_toasted_once_for_the_live_ticket() {
             cx,
         ));
         assert_eq!(now.notes.len(), 1);
+    });
+}
+
+/// Invariant: A Save the vault refuses for want of memory names both figures: it asks what this computer has free, then toasts what the record needs and what is free, in MiB; an answer to an older ask toasts nothing.
+/// Regression: The toast said only "Memory is short", with neither the need nor the free figure, so the person could not tell how much to free.
+/// Owner: app
+#[test]
+fn a_save_refused_for_memory_names_the_need_and_the_free_figure() {
+    use faraday_kernel::vaults::PutRefusal;
+    let (s, fp) = session();
+    let tv = with_vault();
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        to_value(&mut flow, fp, 3, 64, cx);
+        let ticket = flow.ticket;
+        let mut fx = seen(flow.own(Own::Put(ticket, Err(PutRefusal::Short(300))), cx));
+        assert!(fx.notes.is_empty(), "the toast waits for the free figure");
+        assert_eq!(fx.asks.len(), 1, "what is free is asked");
+        let ask = fx.asks.remove(0);
+        let msg = faraday_app_test::answer(ask, faraday_port::Answer::Memory(Some(2048)));
+        let faraday_kernel::FlowMsg::Own(own) = msg else {
+            panic!("the answer is the flow's own message");
+        };
+        let fx = seen(flow.own(own, cx));
+        assert_eq!(
+            fx.notes.len(),
+            1,
+            "the refusal is toasted once the figure is in"
+        );
+        let drawn = with_show(|show| match fx.notes[0].words(show) {
+            Line::Fixed(t) => t.to_owned(),
+            Line::Filled(t) => t.as_str().to_owned(),
+        });
+        let need = faraday_port::Text::fill(EN.vaults_mib, &[&faraday_port::Text::num(300)]);
+        let free = faraday_port::Text::fill(EN.vaults_gib, &[&faraday_port::Text::num(2)]);
+        assert_eq!(
+            drawn,
+            faraday_port::Text::fill(EN.vaults_needs_this_computer, &[&need, &free]).as_str()
+        );
+        let late = seen(flow.own(Own::Memory((ticket.wrapping_sub(1), 300), Some(2048)), cx));
+        assert!(
+            late.notes.is_empty(),
+            "an older ask's answer toasts nothing"
+        );
+    });
+}
+
+/// What Save as a file offered the Secret out sheet, or none.
+fn filed(flow: &mut Bip85, cx: &Ctx<'_>) -> Option<faraday_kernel::SecretOut> {
+    let mut fx = seen(flow.own(Own::Press(Press::File), cx));
+    match fx.outs.pop() {
+        Some(Out::Secret(out)) if fx.outs.is_empty() => Some(*out),
+        _ => None,
+    }
+}
+
+/// Invariant: Save as a file offers the value to the Secret out sheet under `main`'s names: child words as a words file named by their own fingerprint and holding the words alone (nothing of the key they come from, F166), a password as a file named by nothing of the key or the index and holding itself alone (F172), any other value named by the key, the application and the index with its path; the sheet offers no vault for it (the card's Save does), and Practice refuses it.
+/// Regression: A child seed's file named its parent or held its path, so the file told whose child it was; a password file named its key; or the sheet put child words into the vault as a plain note, past "Record it as a child seed?".
+/// Owner: app
+#[test]
+fn save_as_a_file_offers_the_value_under_mains_names() {
+    let (s, fp) = session();
+    let tv = TestView::device_on(Network::Mainnet);
+    with_cx(&s, &tv, |cx| {
+        let parent = faraday_keys::fp_text(Fingerprint(fp));
+        let parent = parent.as_str().to_ascii_lowercase();
+        for (name, app, length, value) in CASES {
+            let mut flow = Bip85::new();
+            to_value(&mut flow, fp, *app, *length, cx);
+            let out = filed(&mut flow, cx).unwrap_or_else(|| panic!("{name}: offered"));
+            let file = core::str::from_utf8(&out.bytes.expose()[..]).expect("text");
+            assert!(matches!(out.keep, faraday_kernel::Keep::None), "{name}");
+            match app {
+                0 => {
+                    let own =
+                        faraday_keys::identity::fingerprint_of_words(test_compute(), value, "")
+                            .expect("words");
+                    let own = faraday_keys::fp_text(own).as_str().to_ascii_lowercase();
+                    assert_eq!(out.name.as_str(), format!("{own}-words.txt"), "{name}");
+                    assert_eq!(file, format!("{value}\n"), "{name}");
+                }
+                4 | 5 => {
+                    assert_eq!(out.name.as_str(), "password.txt", "{name}");
+                    assert_eq!(file, format!("{value}\n"), "{name}");
+                }
+                _ => {
+                    assert!(out.name.as_str().starts_with(&format!("bip85-{parent}-")));
+                    assert!(out.name.as_str().ends_with("-0.txt"), "{name}");
+                    assert_eq!(
+                        file,
+                        format!("{}\n{value}\n", flow.path().as_str()),
+                        "{name}"
+                    );
+                }
+            }
+        }
+    });
+    let practice = TestView::demo();
+    with_cx(&s, &practice, |cx| {
+        let mut flow = Bip85::new();
+        flow.key = Some(fp);
+        flow.at = Step::Value;
+        assert!(matches!(
+            flow.refuses(&Own::Press(Press::File), &cx.view),
+            Some(Refusal::Practice)
+        ));
+        assert!(filed(&mut flow, cx).is_none());
+    });
+}
+
+/// Invariant: With no key chosen, the only loaded key is the key and the flow stands on Application, both when the flow starts and when a key comes in after (the scope is built before any key is loaded); with two keys it stands on the Key card, a key taken by itself is given up when a second comes in before any press, and a key chosen is never changed by a key coming in.
+/// Regression: The flow opened on the Key card with one key loaded, because its start ran when the scope was built and no key was loaded then; or, picking the first key loaded, it opened on that key with two loaded.
+/// Owner: app
+#[test]
+fn the_only_loaded_key_is_the_key() {
+    use faraday_kernel::shared::Changed;
+    let tv = TestView::device_on(Network::Mainnet);
+    let any = Changed::Settings(faraday_kernel::settings::Changed::Choices);
+    let none = Session {
+        keys: Keys::on(Network::Mainnet),
+    };
+    let (one, fp) = session();
+    let mut flow = with_cx(&none, &tv, |cx| {
+        let (flow, _) = <Bip85 as StepFlow>::start(&mut faraday_kernel::Carried::empty(), cx);
+        assert_eq!((flow.key, flow.at), (None, Step::Key));
+        flow
+    });
+    with_cx(&one, &tv, |cx| {
+        let _ = flow.notice(&faraday_kernel::Notice::Shared(&any), cx);
+        assert_eq!((flow.key, flow.at), (Some(fp), Step::App));
+        let (started, _) = <Bip85 as StepFlow>::start(&mut faraday_kernel::Carried::empty(), cx);
+        assert_eq!((started.key, started.at), (Some(fp), Step::App));
+    });
+    let (mut two, _) = session();
+    two.keys
+        .add_xprv(test_compute(), CASES[4].3, "other")
+        .expect("the vector's child xprv loads");
+    with_cx(&two, &tv, |cx| {
+        let mut fresh = Bip85::new();
+        let _ = fresh.notice(&faraday_kernel::Notice::Shared(&any), cx);
+        assert_eq!((fresh.key, fresh.at), (None, Step::Key));
+        // The key taken by itself is given up when a second comes in before any press.
+        let _ = flow.notice(&faraday_kernel::Notice::Shared(&any), cx);
+        assert_eq!(
+            (flow.key, flow.at),
+            (None, Step::Key),
+            "two keys: the Key card"
+        );
+    });
+    with_cx(&one, &tv, |cx| {
+        let mut flow = Bip85::new();
+        flow.key = Some([1, 2, 3, 4]);
+        let _ = flow.notice(&faraday_kernel::Notice::Shared(&any), cx);
+        assert_eq!(flow.key, Some([1, 2, 3, 4]), "a chosen key stays");
+    });
+}
+
+/// Invariant: Once child words are loaded as a key, Make a wallet asks for a wallet begun on that key and Explore for Explore set on that key, by its place in the session (the second of two here); with nothing loaded neither asks anything.
+/// Regression: Make a wallet opened Make a new wallet with no key chosen, or Explore opened on whatever key it stood on before.
+/// Owner: app
+#[test]
+fn the_loaded_keys_offers_ask_for_that_key() {
+    // Two keys: the loaded one is the second, so a place taken for the first fails.
+    let (mut s, _) = session();
+    let fp = s
+        .keys
+        .add_xprv(test_compute(), xprv_case(), "child")
+        .expect("the published child xprv loads")
+        .0;
+    let tv = TestView::device_on(Network::Mainnet);
+    with_cx(&s, &tv, |cx| {
+        let mut flow = Bip85::new();
+        assert!(
+            seen(flow.own(Own::Press(Press::Wallet), cx))
+                .outs
+                .is_empty(),
+            "nothing loaded"
+        );
+        assert!(
+            seen(flow.own(Own::Press(Press::Explore), cx))
+                .outs
+                .is_empty()
+        );
+        flow.loaded = Some(fp);
+        let outs = seen(flow.own(Own::Press(Press::Wallet), cx)).outs;
+        assert!(
+            matches!(outs.as_slice(), [Out::MakeWallet(f)] if *f == fp),
+            "a wallet begun on the loaded key"
+        );
+        let outs = seen(flow.own(Own::Press(Press::Explore), cx)).outs;
+        assert!(
+            matches!(
+                outs.as_slice(),
+                [Out::Explore(1), Out::Go(faraday_kernel::Tool::Explore)]
+            ),
+            "Explore set on the loaded key"
+        );
     });
 }

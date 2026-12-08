@@ -1,7 +1,7 @@
 # Home at each layout
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Home is the first page after the self-test and after every lock, and
 the page a person comes back to between jobs. It answers what is loaded,
@@ -12,10 +12,12 @@ whether or not anything is loaded.
 Home is drawn by layout, not by one model:
 
 - **The wide layout** (1280 by 800 and up, the expanded rail):
-  `faraday-core`'s `screens/home.rs`. The sidebar carries the places, so
-  the page holds the search bar, the first actions and the card of
-  what is going on (the lead its first item), wallets and keys, in the column of Tools'
-  catalogue (the menu page container, `docs/MENU-PAGE.md`, `docs/LAYOUT.md` §4).
+  The sidebar carries the places and the top app bar the search and the
+  three first actions, so the page pane is blank: no lead, no wallet cards and
+  no first-run tiles (owner's call after testing the stick). What is going
+  on, the wallets and the keys are the session pane's (`docs/SESSION-PANE.md`);
+  a typed search's results stand in the tile beside it (the one search,
+  `docs/MENU-PAGE.md` §3 and §4).
 - **The Pi's menu** (the Pi's 480 by 640 panel, no navigation component)
   and **the one-column windows with navigation** (the rail's and the
   phone-size window's bar): `compact/mod.rs`. On the Pi's menu and the
@@ -35,13 +37,12 @@ actions.
 
 **The wide layout:**
 
-1. **The search bar** (§5), centred, first and still while the page under
-   it scrolls; a search typed takes the page.
-2. **The lead** (§2) is not a part of its own: it is the first item of
-   §3's card (F315).
-3. **The three first actions** (§5), always.
-4. **What is going on, wallets and keys** (§3): one tinted box of list rows: flows in progress and files waiting, the wallets that need something and the keys no wallet uses, then Backups while something is not backed up, and All keys.
-5. **Scan**, the extended FAB at the sidebar's foot, its left edge on the shield's (F312), not on
+1. **The search bar** (§5), in the top app bar, the one search every menu
+   page has; a search typed puts its results in the tile.
+2. **The three first actions** (§5), always, beside it in the top bar.
+3. The page pane holds nothing. **What is going on, wallets and keys** (§3), with the lead as
+   its first item (§2, F315), is the session pane beside it: one tinted box of list rows: flows in progress and files waiting, the wallets that need something and the keys no wallet uses, then Backups while something is not backed up, and All keys.
+4. **Scan**, the extended FAB at the sidebar's foot, its left edge on the shield's (F312), not on
    the page.
 
 **The Pi's menu, the rail's windows and the phone-size window** (the
@@ -232,6 +233,11 @@ loaded, under the search bar, as three like buttons with their full heading
 and no small line, always stacked: **Make a new wallet**, **Restore an
 existing wallet** and **Spend from a backup**. The Pi's menu has none.
 
+The search is one search for every menu page (Home, Tools, Check, Wallets start and
+Settings): the words typed are held once and stay when the page changes. Its results list
+the tools whose names match, then Settings' cards that match, then the glossary words
+(`docs/MENU-PAGE.md` §4).
+
 The search bar shows the search icon and the word "Search", on every
 layout but the Pi's menu. It stands in the top app bar, 48 dp tall, on every window with a rail from 600 dp wide, with the three first actions as pills beside it from about 1020 dp and as one **Start** button (a down chevron after its label) that opens a menu of the three under it, a popup at every window size, below that (on a rail window of the compact class the field and the button stand in the page's row), and stays where it is while the page under it scrolls. On the phone-size
 window it is directly under the box of what is loaded and, where the
@@ -343,12 +349,13 @@ beside Power off.
 +-------------+----------------------------------------------------------+
 ```
 
-A job waiting (an import, say) stands as its card under the top row; the plain Import card has no pill and is pressed whole. Typing in the
-search bar leaves the bar where it is and takes the page: the card
-and everything under it are not drawn, the results show and scroll
-under the bar.
+The page pane is blank here. A job waiting (an import, say) stands as a row of the session pane beside it, not on the page. Typing in the
+search bar leaves the bar where it is and puts the results in the tile beside the session pane, which stays.
 
 ### 7.3 The wide layout, 1280 by 800, keys and wallets loaded
+
+The rows in the diagram below are the session pane's content: the page pane
+itself is blank (§1).
 
 ```
 +-------------+----------------------------------------------------------+
@@ -445,8 +452,8 @@ the bar), and the canonical Feed layout (the wide Home's grid).
 ## 11. Tests
 
 What a person would notice: with nothing loaded the three first actions
-show as headings only, each pressed as a whole, and a job waiting leads;
-with a wallet loaded the three first actions still stand and each opens
+stand in the top bar and the page pane is blank; on the Pi's panel a job
+waiting leads; with a wallet loaded the three first actions still stand and each opens
 its flow; a wallet with a PSBT to sign, a spend under way or a backup waiting is a
 row that opens its card, with no Sign, and one with nothing to do has no
 row; Wallets carries a badge with how many need something, and the box has no All wallets row; Backups is a row only while one is not backed up; All keys opens Explore; a vault open is

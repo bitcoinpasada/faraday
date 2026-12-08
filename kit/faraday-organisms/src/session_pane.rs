@@ -9,46 +9,88 @@
 //! pane in a menu page's mode (one list in the pane's width), the Waiting band, the scan in the
 //! pane's place and the pick's rows, which a flow's first step draws through [`draw_pick`].
 //!
-//! Not built: the small panel's tinted box of rows (the menu page's compact form).
+//! The compact mode is the small panel's and the phone's box of what is loaded: one tinted,
+//! outlined container of one-line rows (what needs the person, the keys no wallet uses with their
+//! own Make a wallet, All keys), as many key rows as the room holds ([`draw_compact`]). The
+//! session owner fills it ([`SessionPaneModel::compact`]); the menu page template places it. Home's
+//! lead is not in it: the lead is Home's, drawn under the box.
 
 use faraday_atoms::button::Look;
 use faraday_atoms::hits::Shape;
 use faraday_atoms::region::Region;
-use faraday_atoms::{Anchor, Glyph, Icon, Pressed, Shown, Ui};
+use faraday_atoms::{Anchor, Glyph, Icon, Offered, Pressed, Shown, Ui};
 use faraday_molecules::buttons::{self, ButtonsModel};
 use faraday_tokens::dims::{
     BODY_L, BODY_M, BUTTON_H, DISABLED_CONTENT, ELEVATION_SHEET, GAP, GAP_SMALL, GRID,
-    HOME_BOX_MIN_ROWS, HOME_CARD_GAP, HOME_CARD_HEAD, ICON_GLYPH, ICON_GLYPH_BUTTON, ICON_SMALL,
-    LABEL_L, LIST_1, LIST_2, LIST_PAD, LIST_PAD_V, MARGIN_WIDE, MENU_PAGE_W, NAV_ICON, PAD,
-    PICK_RADIO_DOT_INSET, ROW_CHEVRON_ROOM, SCAN_PANE_ASPECT, SCAN_PANE_MIN_H, SCAN_PANE_RADIUS,
-    SESSION_BAND_SHARE, SESSION_COL_MIN, SHAPE_M, SHAPE_S, SPACER, TITLE_M, TITLE_S,
+    HOME_BOX_KEYS, HOME_BOX_MIN_ROWS, HOME_CARD_GAP, HOME_CARD_HEAD, ICON_GLYPH, ICON_GLYPH_BUTTON,
+    ICON_SMALL, LABEL_L, LIST_1, LIST_2, LIST_PAD, LIST_PAD_V, MARGIN_WIDE, MENU_PAGE_W, NAV_ICON,
+    PAD, PICK_RADIO_DOT_INSET, ROW_CHEVRON_ROOM, SCAN_PANE_ASPECT, SCAN_PANE_MIN_H,
+    SCAN_PANE_RADIUS, SESSION_BAND_SHARE, SESSION_COL_MIN, SHAPE_M, SHAPE_S, SPACER, TITLE_M,
+    TITLE_S,
 };
 use faraday_tokens::palette::{Paint, Role};
 
 use crate::content::{self, Content};
 use crate::viewfinder::{self, ViewfinderModel};
 
+/// Which rows a pane shows beside a page (`docs/SESSION-PANE.md`): the page declares it with its
+/// panes and the frame's fill keeps the rows of that mode ([`SessionPaneModel::in_mode`]). Home's
+/// card, the stacked card and the pane over a page's one column show every row, whatever the
+/// mode; the organism draws every mode alike.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    /// Home's: Keys, Wallets and the whole Waiting band.
+    Home,
+    /// A page's own (Tools, Check, Settings): Keys, Wallets, and the band without the jobs only
+    /// Home shows.
+    Page,
+    /// Wallets': the wallets are the page's tile, so Keys and the band, no Wallets group.
+    Wallets,
+    /// Vaults': Keys, Wallets, and the band without the jobs only Home shows.
+    Vaults,
+}
+
+/// What a group holds: the pane's modes keep or leave a group by it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    /// The keys the session holds.
+    Keys,
+    /// The wallets the session holds.
+    Wallets,
+    /// What waits: the band at the foot.
+    Waiting,
+}
+
 /// One row of the pane: its icon, its headline, the line under it, the small text at its end
 /// (a vault's mark; `accent` draws it as an action), what a press does, and either a chevron or
 /// one button under the lines. `open` is what a press on a row with a button opens (its
-/// details); the button stays its own press.
+/// details); the button is its own press, from the gate's `Offered`.
+#[derive(Clone)]
 pub struct SessionRow<'s, A> {
+    /// The row's icon.
     pub icon: Glyph,
+    /// The head line.
     pub head: Shown<'s>,
     /// The line under the headline; empty for none.
     pub sub: Shown<'s>,
     /// The small text at the row's end; empty for none.
     pub trailing: Shown<'s>,
+    /// Whether accent.
     pub accent: bool,
+    /// What a press sends.
     pub press: A,
-    /// The button under the row's lines at the text's start: its label and whether it can be
-    /// pressed (a vault's Save).
-    pub button: Option<(Shown<'s>, bool)>,
+    /// The button under the row's lines at the text's start: its label and what the one gate
+    /// offers of its press (a vault's Save, a wallet's Add a key).
+    pub button: Option<(Shown<'s>, Offered<A>)>,
     /// The second line takes as many lines as it needs.
     pub wrap: bool,
     /// The row whose details stand open in the page's second pane.
     pub selected: bool,
+    /// What a press to open sends.
     pub open: Option<A>,
+    /// A job only Home's card shows (a backup not finished, the files to write or brought in): a
+    /// page's own mode leaves it out of its band.
+    pub home: bool,
 }
 
 impl<A> SessionRow<'_, A> {
@@ -59,56 +101,107 @@ impl<A> SessionRow<'_, A> {
     }
 }
 
+/// What a page's owner marks a row of its mode with (`SessionPaneModel::marking`): the text at
+/// the row's end, and the button under its lines where it has one.
+pub type RowMark<'s, A> = (Shown<'s>, Option<(Shown<'s>, Offered<A>)>);
+
 /// A group of rows under a small label. The band is the pane's last group, drawn across the
 /// foot of the card outside the part that scrolls.
+#[derive(Clone)]
 pub struct Group<'s, A> {
+    /// What the group holds.
+    pub kind: Kind,
+    /// The text shown.
     pub label: Shown<'s>,
+    /// The rows of the group.
     pub rows: Vec<SessionRow<'s, A>>,
+    /// Whether band.
     pub band: bool,
 }
 
 /// What the scan in the pane's place holds: a title, then the camera's picture with its ways
 /// under it, or the card of what was read with its ways.
 pub struct ScanModel<'s, A> {
+    /// The scan's title.
     pub title: Shown<'s>,
+    /// The body text.
     pub body: ScanBody<'s, A>,
 }
 
 /// The two states of a scan in the pane.
 pub enum ScanBody<'s, A> {
+    /// The camera is showing its picture.
     Camera(Box<CameraModel<'s, A>>),
+    /// A card of what was read is showing.
     Read(Box<ReadModel<'s, A>>),
 }
 
 /// The camera's picture and the buttons under it (Paste, Cancel).
 pub struct CameraModel<'s, A> {
+    /// The camera's viewfinder.
     pub finder: ViewfinderModel<'s, A>,
+    /// The buttons that use what the camera sees (Paste).
     pub ways: ButtonsModel<'s, A>,
 }
 
 /// What was read: its card, then the ways to use it and the buttons that leave the scan.
 pub struct ReadModel<'s, A> {
+    /// The card of what was read.
     pub card: Content<'s, A>,
+    /// The buttons that use what was read.
     pub ways: ButtonsModel<'s, A>,
+    /// The buttons that leave the scan (Cancel).
     pub leaves: ButtonsModel<'s, A>,
 }
 
 /// The pane's model: its heading, the groups the session holds and, while nothing is held, the
-/// line that says so.
+/// line that says so. Its fields are private: only the session owner builds one
+/// ([`SessionPaneModel::empty`], [`SessionPaneModel::holding`]; `lint-layers` K8 holds who
+/// calls them), and the frame fills a page with it ([`SessionPaneModel::map`]); a page never
+/// builds one or reads one.
+///
+/// ```compile_fail,E0451
+/// use faraday_organisms::session_pane::SessionPaneModel;
+/// // A literal needs the private fields: no page can write one.
+/// let _ = SessionPaneModel::<()> { groups: Vec::new() };
+/// ```
+///
+/// ```compile_fail,E0616
+/// use faraday_organisms::session_pane::SessionPaneModel;
+/// // A field is not readable or writable from outside this crate.
+/// fn f(m: &mut SessionPaneModel<'static, ()>) {
+///     m.groups.clear();
+/// }
+/// ```
 pub struct SessionPaneModel<'s, A> {
     /// The card's heading.
-    pub heading: Shown<'s>,
+    heading: Shown<'s>,
     /// The line shown while the session holds nothing.
-    pub none: Shown<'s>,
+    none: Shown<'s>,
     /// The search stands in the top bar: the card starts where a page's content does, with no
     /// gap over it.
-    pub in_bar: bool,
-    pub groups: Vec<Group<'s, A>>,
+    in_bar: bool,
+    groups: Vec<Group<'s, A>>,
+    /// The groups beside a page in its mode, where it is not Home's ([`SessionPaneModel::in_mode`]);
+    /// none: `groups`.
+    page: Option<Vec<Group<'s, A>>>,
     /// A scan stands in the pane's place.
-    pub scan: Option<ScanModel<'s, A>>,
+    scan: Option<ScanModel<'s, A>>,
+    /// The rows of the compact mode, on a compact window ([`SessionPaneModel::compact`]).
+    compact: Option<Compact<'s, A>>,
     /// The scroll of the groups, and of the band at the foot.
-    pub scroll: Anchor,
-    pub band_scroll: Anchor,
+    scroll: Anchor,
+    band_scroll: Anchor,
+    /// The compact box's own scroll, where it holds the room under the fixed part.
+    box_scroll: Anchor,
+}
+
+/// The rows of the compact box: what needs the person first, then the keys no wallet uses (shown
+/// as many as the room holds), then the All keys row.
+struct Compact<'s, A> {
+    rows: Vec<SessionRow<'s, A>>,
+    keys: Vec<SessionRow<'s, A>>,
+    all: Option<SessionRow<'s, A>>,
 }
 
 impl<'s, A> SessionPaneModel<'s, A> {
@@ -119,7 +212,9 @@ impl<'s, A> SessionPaneModel<'s, A> {
             none,
             in_bar,
             groups: Vec::new(),
+            page: None,
             scan: None,
+            compact: None,
             scroll: Anchor {
                 scope: "session-pane",
                 n: 0,
@@ -128,7 +223,32 @@ impl<'s, A> SessionPaneModel<'s, A> {
                 scope: "session-pane",
                 n: 1,
             },
+            box_scroll: Anchor {
+                scope: "session-pane",
+                n: 2,
+            },
         }
+    }
+
+    /// The same pane with the rows of its compact mode: `rows` (what needs the person), `keys`
+    /// (the keys no wallet uses, shown as many as the room holds) and the All keys row. Only the
+    /// session owner calls it, on a compact window (`docs/SESSION-PANE.md` §3). Rows are one line
+    /// each and one press each; none is the lead.
+    pub fn compact(
+        mut self,
+        rows: Vec<SessionRow<'s, A>>,
+        keys: Vec<SessionRow<'s, A>>,
+        all: Option<SessionRow<'s, A>>,
+    ) -> Self {
+        self.compact = Some(Compact { rows, keys, all });
+        self
+    }
+
+    /// Whether the compact box has a row to show: where it has none the box is not drawn.
+    pub fn has_compact(&self) -> bool {
+        self.compact
+            .as_ref()
+            .is_some_and(|c| !c.rows.is_empty() || !c.keys.is_empty() || c.all.is_some())
     }
 
     /// The same pane holding `groups`.
@@ -137,8 +257,160 @@ impl<'s, A> SessionPaneModel<'s, A> {
         self
     }
 
+    /// The same pane with the groups it shows beside a page in `mode` worked out once: the frame's
+    /// fill keeps them, and Home's card, the stacked card and the one column keep every group.
+    /// Wallets' mode has no Wallets group; every mode but Home's leaves Home's jobs out of the
+    /// band; a group left with no rows goes.
+    pub fn in_mode(mut self, mode: Mode) -> Self
+    where
+        A: Clone,
+    {
+        if mode == Mode::Home {
+            self.page = None;
+            return self;
+        }
+        let page = self
+            .groups
+            .iter()
+            .filter(|g| !(mode == Mode::Wallets && g.kind == Kind::Wallets))
+            .map(|g| Group {
+                rows: g.rows.iter().filter(|r| !r.home).cloned().collect(),
+                ..g.clone()
+            })
+            .filter(|g| !g.rows.is_empty())
+            .collect();
+        self.page = Some(page);
+        self
+    }
+
+    /// The same pane with the row whose press is `open` marked as the one whose details stand
+    /// open in the page's second pane (`SessionRow::selected`).
+    pub fn selecting(mut self, open: &A) -> Self
+    where
+        A: PartialEq,
+    {
+        let mark = |groups: &mut Vec<Group<'s, A>>| {
+            for r in groups.iter_mut().flat_map(|g| g.rows.iter_mut()) {
+                r.selected = r.press == *open || r.open.as_ref() == Some(open);
+            }
+        };
+        mark(&mut self.groups);
+        if let Some(page) = self.page.as_mut() {
+            mark(page);
+        }
+        self
+    }
+
+    /// The same pane with the marks a page's owner gives its rows, by each row's press
+    /// (`docs/SESSION-PANE.md` §2, Vaults' mode): the text at the row's end (`trailing`), and
+    /// where a button is given it, the button under the row's lines, the row's own press moving
+    /// to its chevron (`open`). A row `mark` gives nothing keeps what it has; the compact box's
+    /// rows are not marked.
+    pub fn marking(mut self, mark: impl Fn(&A) -> Option<RowMark<'s, A>>) -> Self
+    where
+        A: Clone,
+    {
+        let put = |groups: &mut Vec<Group<'s, A>>| {
+            for r in groups.iter_mut().flat_map(|g| g.rows.iter_mut()) {
+                let Some((trailing, button)) = mark(&r.press) else {
+                    continue;
+                };
+                r.trailing = trailing;
+                if let Some(button) = button {
+                    r.button = Some(button);
+                    r.open = Some(r.press.clone());
+                }
+            }
+        };
+        put(&mut self.groups);
+        if let Some(page) = self.page.as_mut() {
+            put(page);
+        }
+        self
+    }
+
+    /// The groups beside a page: its mode's, or every group.
+    fn page_groups(&self) -> &[Group<'s, A>] {
+        self.page.as_deref().unwrap_or(&self.groups)
+    }
+
+    /// Every row of the card's groups, in order: what a test of a fill reads.
+    pub fn rows(&self) -> impl Iterator<Item = &SessionRow<'s, A>> {
+        self.groups.iter().flat_map(|g| g.rows.iter())
+    }
+
+    /// Whether a scan stands in the pane's place.
+    pub fn has_scan(&self) -> bool {
+        self.scan.is_some()
+    }
+
+    /// The same pane with each press (a row's, and the one its details open) taken to `B`: the
+    /// frame fills a page with the session owner's pane in the page's own press. The pane the
+    /// session owner builds holds no scan (a scan is a page's own); a scan is dropped here.
+    pub fn map<B>(self, lift: fn(A) -> B) -> SessionPaneModel<'s, B> {
+        debug_assert!(self.scan.is_none(), "a pane that is mapped holds no scan");
+        SessionPaneModel {
+            heading: self.heading,
+            none: self.none,
+            in_bar: self.in_bar,
+            groups: self
+                .groups
+                .into_iter()
+                .map(|g| group_map(g, lift))
+                .collect(),
+            page: self
+                .page
+                .map(|page| page.into_iter().map(|g| group_map(g, lift)).collect()),
+            scan: None,
+            compact: self.compact.map(|c| Compact {
+                rows: c.rows.into_iter().map(|r| row_map(r, lift)).collect(),
+                keys: c.keys.into_iter().map(|r| row_map(r, lift)).collect(),
+                all: c.all.map(|r| row_map(r, lift)),
+            }),
+            scroll: self.scroll,
+            band_scroll: self.band_scroll,
+            box_scroll: self.box_scroll,
+        }
+    }
+
     fn gap(&self) -> f32 {
         if self.in_bar { 0.0 } else { HOME_CARD_GAP }
+    }
+}
+
+/// A group with each press taken to `B` ([`SessionPaneModel::map`]).
+fn group_map<'s, A, B>(g: Group<'s, A>, lift: fn(A) -> B) -> Group<'s, B> {
+    Group {
+        kind: g.kind,
+        label: g.label,
+        rows: g.rows.into_iter().map(|r| row_map(r, lift)).collect(),
+        band: g.band,
+    }
+}
+
+/// A row with each press taken to `B`.
+fn row_map<'s, A, B>(r: SessionRow<'s, A>, lift: fn(A) -> B) -> SessionRow<'s, B> {
+    SessionRow {
+        icon: r.icon,
+        head: r.head,
+        sub: r.sub,
+        trailing: r.trailing,
+        accent: r.accent,
+        press: lift(r.press),
+        button: r.button.map(|(label, offered)| {
+            (
+                label,
+                match offered {
+                    Offered::Yes(a) => Offered::Yes(lift(a)),
+                    Offered::Refused(a, d) => Offered::Refused(lift(a), d),
+                    Offered::No => Offered::No,
+                },
+            )
+        }),
+        wrap: r.wrap,
+        selected: r.selected,
+        open: r.open.map(lift),
+        home: r.home,
     }
 }
 
@@ -212,7 +484,7 @@ pub fn list_rows<'a, 's: 'a, A: Pressed + 'a>(
                 Role::SecondaryContainer,
             );
         }
-        // A row with a button is not a press, but for what opens its details: the button is,
+        // A row with a button is not a press, but for what opens it (`open`): the button is,
         // drawn after it and so on top.
         let pressed = if r.button.is_none() {
             Some(r.press.clone())
@@ -316,21 +588,17 @@ fn draw_row<A: Pressed>(
             }
         });
     }
-    if let Some((label, enabled)) = &r.button {
-        let look = if *enabled {
-            Look::Tonal
-        } else {
-            Look::TonalOff
-        };
-        ui.button(
-            text_x,
-            top + content + GRID,
-            None,
-            BUTTON_H,
-            label.as_str(),
-            look,
-            r.press.clone(),
-        );
+    if let Some((label, offered)) = &r.button {
+        ui.offered(offered, |ui, press, dimmed| {
+            let look = if dimmed { Look::TonalOff } else { Look::Tonal };
+            ui.button_offered(
+                (text_x, top + content + GRID, None, BUTTON_H),
+                label.as_str(),
+                None,
+                look,
+                press,
+            );
+        });
     }
 }
 
@@ -347,6 +615,81 @@ fn card_surface<A: Pressed>(ui: &mut Ui<'_, A>, (x, y, w, h): (f32, f32, f32, f3
     if ui.theme.is_high_contrast() {
         ui.stroke(x, y, w, h, SHAPE_M, Role::Outline);
     }
+}
+
+// ---- the compact mode ----
+
+/// How many of `keys` key rows (two lines each) the box shows: up to `cap`, and only as many as
+/// `avail` holds besides the other rows' `rest_h`.
+fn keys_fitting(avail: f32, rest_h: f32, keys: usize, cap: usize) -> usize {
+    let room = ((avail - rest_h) / LIST_2).floor().max(0.0) as usize;
+    keys.min(cap).min(room)
+}
+
+/// The surface of the compact box: a tinted, outlined, rounded container.
+fn loaded_surface<A: Pressed>(ui: &mut Ui<'_, A>, (x, y, w, h): (f32, f32, f32, f32)) {
+    ui.fill(x, y, w, h, SHAPE_M, Role::SurfaceContainerLow);
+    ui.stroke(x, y, w, h, SHAPE_M, Role::OutlineVariant);
+}
+
+/// The height the compact box takes at `(w, window)`, as [`draw_compact`] draws it: none where it
+/// has no row.
+pub fn compact_height<A: Pressed>(
+    m: &SessionPaneModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    w: f32,
+    window: Option<f32>,
+) -> f32 {
+    if !m.has_compact() {
+        return 0.0;
+    }
+    ui.measured(|ui| draw_compact(m, ui, (0.0, 0.0, w), window))
+}
+
+/// The compact box from `(x, y)`, `w` wide: its heading, then the rows (what needs the person)
+/// and as many key rows as the room holds, then All keys, scrolling within itself where it holds
+/// fewer than two rows' worth. `window` is the page's height where the box takes the room under
+/// the fixed part (the page then scrolls the rest); without one the page scrolls as a whole and
+/// the box shows up to the most keys. Returns the height it takes, none where it has no row.
+pub fn draw_compact<A: Pressed>(
+    m: &SessionPaneModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+    window: Option<f32>,
+) -> f32 {
+    let Some(c) = m.compact.as_ref().filter(|_| m.has_compact()) else {
+        return 0.0;
+    };
+    section_label(ui, x, y, &m.heading);
+    let head = ui.line_as(TITLE_S) + GRID;
+    let by = y + head;
+    let rest_h = rows_h(ui, w, c.rows.iter().chain(c.all.iter()));
+    // Without a window height the page scrolls as a whole: up to the most keys. With one, the
+    // box's room runs to a margin above the foot.
+    let avail = window.map_or(f32::INFINITY, |h| (h - by - MARGIN_WIDE).floor());
+    let n = keys_fitting(avail, rest_h, c.keys.len(), HOME_BOX_KEYS);
+    let all_h = rest_h + n as f32 * LIST_2;
+    let rows: Vec<&SessionRow<'_, A>> = c
+        .rows
+        .iter()
+        .chain(c.keys.iter().take(n))
+        .chain(c.all.iter())
+        .collect();
+    if all_h <= avail || avail < HOME_BOX_MIN_ROWS * LIST_2 {
+        let h = rows_h(ui, w, rows.iter().copied());
+        loaded_surface(ui, (x, by, w, h));
+        list_rows(ui, (x, by), w, rows.iter().copied());
+        return head + h;
+    }
+    // Scrolls within itself: the surface stays, the rows move.
+    loaded_surface(ui, (x, by, w, avail));
+    let clip = ui.rect(x, by, w, avail);
+    let mark = ui.presses_mark();
+    let open = ui.region_open(Region::new(m.box_scroll, clip).moves());
+    list_rows(ui, (x, by), w, rows.iter().copied());
+    ui.clip_presses_since(mark, clip);
+    ui.region_close(open, (all_h - avail).max(0.0));
+    head + avail
 }
 
 // ---- columns ----
@@ -629,7 +972,7 @@ pub fn draw_stacked<A: Pressed>(
 /// The groups in the pane's width as one list: each group's small heading then its rows, whole.
 fn page_groups_h<A: Pressed>(m: &SessionPaneModel<'_, A>, ui: &Ui<'_, A>, w: f32) -> f32 {
     let label_h = ui.line_as(TITLE_S) + GRID;
-    split(&m.groups)
+    split(m.page_groups())
         .0
         .iter()
         .map(|g| label_h + rows_h(ui, w - 2.0 * PAD, &g.rows))
@@ -643,9 +986,9 @@ pub fn page_content_h<A: Pressed>(m: &SessionPaneModel<'_, A>, ui: &mut Ui<'_, A
         return ui.measured(|ui| scan_content(scan, ui, (0.0, 0.0, w), f32::INFINITY));
     }
     let head = PAD + ui.line_as(TITLE_M) + GRID;
-    let (_, band) = split(&m.groups);
+    let (_, band) = split(m.page_groups());
     let band_h = band.map_or(0.0, |g| band_layout(ui, w, g).need);
-    let none_h = if m.groups.is_empty() {
+    let none_h = if m.page_groups().is_empty() {
         ui.line_as(BODY_L)
     } else {
         0.0
@@ -682,7 +1025,7 @@ pub fn draw_page<A: Pressed>(
         );
     });
     let top = y + PAD + head_h;
-    let (rest, band) = split(&m.groups);
+    let (rest, band) = split(m.page_groups());
     let band = band.map(|g| (g, band_layout(ui, w, g)));
     let shown = band
         .as_ref()
@@ -696,7 +1039,7 @@ pub fn draw_page<A: Pressed>(
     let total = page_groups_h(m, ui, w);
     let mark = ui.presses_mark();
     let open = ui.region_open(Region::new(m.scroll, clip));
-    if m.groups.is_empty() {
+    if m.page_groups().is_empty() {
         ui.text_as(
             x + PAD + LIST_PAD,
             top,
@@ -786,9 +1129,15 @@ pub fn scan_block<A: Pressed>(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PickKind {
     /// Something loaded the flow takes: a radio, ticked when `chosen`.
-    Pick { chosen: bool },
+    Pick {
+        /// The index chosen, if any.
+        chosen: bool,
+    },
     /// Something loaded a step that takes several uses: a checkbox.
-    Tick { ticked: bool },
+    Tick {
+        /// Whether ticked.
+        ticked: bool,
+    },
     /// A way to get what the flow takes (Add a key): no radio.
     WayIn,
     /// An item whose press leads on from it rather than chooses it: a chevron at the end.
@@ -798,20 +1147,27 @@ pub enum PickKind {
 /// One row of a pick: a Material single-choice list row, the chosen one in the secondary
 /// container. A dimmed row stays, keeps its reason as its line and takes no press.
 pub struct PickRow<'s, A> {
+    /// The row's icon.
     pub icon: Icon,
+    /// The head line.
     pub head: Shown<'s>,
     /// The second line; the reason when the row is dimmed.
     pub line: Shown<'s>,
+    /// Whether the row is a radio, a checkbox, a way in or an opener.
     pub kind: PickKind,
+    /// Whether dimmed.
     pub dimmed: bool,
     /// The second line is drawn in the error role.
     pub error: bool,
+    /// What a press sends.
     pub press: A,
 }
 
 /// A group of pick rows under its heading.
 pub struct PickGroup<'s, A> {
+    /// The head line.
     pub head: Shown<'s>,
+    /// The rows of the group.
     pub rows: Vec<PickRow<'s, A>>,
 }
 
@@ -957,6 +1313,7 @@ mod tests {
             wrap: false,
             selected: false,
             open: None,
+            home: false,
         }
     }
 
@@ -966,6 +1323,7 @@ mod tests {
         band: bool,
     ) -> Group<'static, P> {
         Group {
+            kind: if band { Kind::Waiting } else { Kind::Keys },
             label: Shown::plain(label),
             rows,
             band,
@@ -979,6 +1337,47 @@ mod tests {
             false,
         )
         .holding(groups)
+    }
+
+    /// Invariant: The pane beside a page shows that page's mode: Home's card keeps every group, a page drops Home's jobs, and Wallets also drops the wallets it already lists.
+    /// Regression: The backup job shown beside every page, or Wallets listing its wallets twice.
+    /// Owner: kit
+    #[test]
+    fn a_page_mode_keeps_only_its_groups() {
+        let keys = group("Keys", vec![row("key", 1)], false);
+        let wallets = Group {
+            kind: Kind::Wallets,
+            ..group("Wallets", vec![row("wallet", 2)], false)
+        };
+        let job = SessionRow {
+            home: true,
+            ..row("backup", 3)
+        };
+        let waiting = group("Waiting", vec![job, row("signing", 4)], true);
+        let held = || pane(vec![keys.clone(), wallets.clone(), waiting.clone()]);
+        let shape = |m: &SessionPaneModel<'static, P>| {
+            m.page_groups()
+                .iter()
+                .map(|g| (g.kind, g.rows.len()))
+                .collect::<Vec<_>>()
+        };
+        let home = held().in_mode(Mode::Home);
+        assert_eq!(
+            shape(&home),
+            [(Kind::Keys, 1), (Kind::Wallets, 1), (Kind::Waiting, 2)]
+        );
+        assert_eq!(
+            shape(&held().in_mode(Mode::Page)),
+            [(Kind::Keys, 1), (Kind::Wallets, 1), (Kind::Waiting, 1)]
+        );
+        assert_eq!(
+            shape(&held().in_mode(Mode::Wallets)),
+            [(Kind::Keys, 1), (Kind::Waiting, 1)]
+        );
+        assert_eq!(
+            home.groups.len(),
+            held().in_mode(Mode::Wallets).groups.len()
+        );
     }
 
     /// Invariant: With nothing held the card is centred in the room, at most the menu page's width, and the height it reports is the height it drew (a page stacks under it by it).
@@ -1030,23 +1429,96 @@ mod tests {
         assert_eq!(out.hits.len(), 4);
     }
 
-    /// Invariant: A key's vault mark is drawn at its row's end, and a row with Save takes two presses, its button and what opens its details, never the row's own.
-    /// Regression: Save pressed as the row (loading the key's page) or the mark lost.
+    /// Invariant: A row with a button draws the button under the row's lines with its own press, and the rest of the row keeps the row's open press; a row with a button and no open press has the button as its only press.
+    /// Regression: The button's press replaced by the row's (Add a key opening the wallet), the row's open press lost, or a phone's row keeping a press beside its button.
     /// Owner: kit
     #[test]
-    fn a_marked_row_with_save_takes_the_button_and_its_details() {
-        let mut c = canvas(160);
-        let out = frame(&mut c, &at_rest(None), |ui| {
-            let mut r = row("Savings", 1);
-            r.trailing = Shown::plain("Not saved");
-            r.button = Some((Shown::plain("Save"), true));
-            r.open = Some(P(9));
-            let m = pane(vec![group("Keys", vec![r], false)]);
-            draw(&m, ui, (0.0, 0.0, 700.0));
-        });
-        let mut pressed: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
-        pressed.sort_unstable();
-        assert_eq!(pressed, vec![1, 9]);
+    fn a_row_with_a_button_takes_the_button_and_its_open_press() {
+        let hits = |open: Option<u8>| {
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                let mut r = row("Savings", 1);
+                r.trailing = Shown::plain("Not saved");
+                r.button = Some((Shown::plain("Save"), Offered::Yes(P(7))));
+                r.open = open.map(P);
+                let m = pane(vec![group("Keys", vec![r], false)]);
+                draw(&m, ui, (0.0, 0.0, 700.0));
+            });
+            let mut pressed: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
+            pressed.sort_unstable();
+            pressed
+        };
+        assert_eq!(hits(Some(9)), vec![7, 9]);
+        assert_eq!(hits(None), vec![7]);
+    }
+
+    /// Invariant: A page's owner marks the pane's rows by their presses, beside a page as on the card: a row given a button draws it with its own press and keeps the row's press on the rest of it; a row given only a mark keeps its one press; a row given nothing is left as it was.
+    /// Regression: Vaults' Save drawn under the wrong row, the row's own press lost under the button, or the marks given to the card but not to the rows beside the page.
+    /// Owner: kit
+    #[test]
+    fn marked_rows_take_their_button_and_keep_their_press() {
+        let hits = |mode: Option<crate::session_pane::Mode>| {
+            let mut c = canvas(240);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                let m = pane(vec![group(
+                    "Keys",
+                    vec![row("Savings", 1), row("Spending", 2), row("Cold", 3)],
+                    false,
+                )]);
+                let m = match mode {
+                    Some(mode) => m.in_mode(mode),
+                    None => m,
+                };
+                let m = m.marking(|p| match p.0 {
+                    1 => Some((
+                        Shown::plain("Not saved"),
+                        Some((Shown::plain("Save"), Offered::Yes(P(7)))),
+                    )),
+                    2 => Some((Shown::plain("In a vault"), None)),
+                    _ => None,
+                });
+                let marked: Vec<&str> = m.page_groups()[0]
+                    .rows
+                    .iter()
+                    .map(|r| r.trailing.as_str())
+                    .collect();
+                assert_eq!(marked, vec!["Not saved", "In a vault", ""]);
+                draw(&m, ui, (0.0, 0.0, 700.0));
+            });
+            let mut pressed: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
+            pressed.sort_unstable();
+            pressed
+        };
+        assert_eq!(hits(None), vec![1, 2, 3, 7]);
+        assert_eq!(
+            hits(Some(crate::session_pane::Mode::Vaults)),
+            vec![1, 2, 3, 7]
+        );
+    }
+
+    /// Invariant: A button the gate refuses is drawn from its `Offered`, and a press on it still sends the button's press so the refusal is answered; a button not offered takes none.
+    /// Regression: A refused button that takes no press (the person sees no answer), or one drawn enabled by a flag of the organism's own.
+    /// Owner: kit
+    #[test]
+    fn a_refused_button_still_answers_its_press() {
+        let hits = |offered: Offered<P>| {
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                let mut r = row("Savings", 1);
+                r.button = Some((Shown::plain("Add a key"), offered));
+                r.open = Some(P(9));
+                let m = pane(vec![group("Wallets", vec![r], false)]);
+                draw(&m, ui, (0.0, 0.0, 700.0));
+            });
+            let mut pressed: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
+            pressed.sort_unstable();
+            pressed
+        };
+        assert_eq!(
+            hits(Offered::Refused(P(7), faraday_atoms::Drawn::Dimmed)),
+            vec![7, 9]
+        );
+        assert_eq!(hits(Offered::No), vec![9]);
     }
 
     /// Invariant: The pane in a page's mode needs the height it draws groups in, and a dimmed pick row takes no press while the others do.
@@ -1101,5 +1573,54 @@ mod tests {
             );
         });
         assert!(many > few);
+    }
+
+    fn key_presses(window: f32) -> usize {
+        let m = SessionPaneModel::<P>::empty(
+            Shown::plain("Loaded"),
+            Shown::plain("Nothing loaded"),
+            false,
+        )
+        .compact(Vec::new(), (10..20).map(|n| row("Key", n)).collect(), None);
+        let mut c = canvas(160);
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            draw_compact(&m, ui, (0.0, 0.0, 400.0), Some(window));
+        });
+        out.hits.iter().filter(|h| h.press.0 >= 10).count()
+    }
+
+    /// Invariant: The box of what is loaded shows more key rows in a tall window than in a short one, and never every key it was given.
+    /// Regression: The Pi's box of what is loaded running past the foot of the panel, or showing every key.
+    /// Owner: kit
+    #[test]
+    fn the_box_shows_only_the_key_rows_the_room_holds() {
+        let (tall, short) = (key_presses(1600.0), key_presses(150.0));
+        assert!(tall > short, "{tall} {short}");
+        assert!(tall < 10);
+    }
+
+    /// Invariant: The compact box reports the height it draws (the page places what stands under it by it), and has none where it holds no row.
+    /// Regression: The lead or the search row drawn over the box, or an empty box drawn as a bare heading.
+    /// Owner: kit
+    #[test]
+    fn the_compact_box_reports_the_height_it_draws_and_none_when_empty() {
+        let held = SessionPaneModel::<P>::empty(Shown::plain("Loaded"), Shown::plain(""), false)
+            .compact(
+                vec![row("Backups", 1)],
+                vec![row("Key", 2)],
+                Some(row("All", 3)),
+            );
+        let none = SessionPaneModel::<P>::empty(Shown::plain("Loaded"), Shown::plain(""), false)
+            .compact(Vec::new(), Vec::new(), None);
+        let mut c = canvas(160);
+        let (mut said, mut drawn, mut empty) = (0.0, 0.0, 1.0);
+        frame(&mut c, &at_rest(None), |ui| {
+            said = compact_height(&held, ui, 400.0, None);
+            drawn = draw_compact(&held, ui, (0.0, 0.0, 400.0), None);
+            empty = draw_compact(&none, ui, (0.0, 0.0, 400.0), None);
+        });
+        assert_eq!(said, drawn);
+        assert!(drawn > 0.0);
+        assert_eq!(empty, 0.0);
     }
 }

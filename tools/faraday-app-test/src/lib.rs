@@ -46,7 +46,11 @@ struct TestVaults {
     answers: usize,
     kept: Vec<vaults::KeptIn>,
     unsealed: Vec<faraday_port::Text>,
+    names: Vec<faraday_port::Text>,
+    sources: Vec<faraday_kernel::FileId>,
+    last: vaults::LastSeal,
     key_files: Vec<faraday_port::Text>,
+    nonces: vaults::Nonces,
 }
 
 impl vaults::Read for TestVaults {
@@ -78,8 +82,24 @@ impl vaults::Read for TestVaults {
         &self.unsealed
     }
 
+    fn open_names(&self) -> &[faraday_port::Text] {
+        &self.names
+    }
+
+    fn open_sources(&self) -> &[faraday_kernel::FileId] {
+        &self.sources
+    }
+
+    fn last_seal(&self) -> vaults::LastSeal {
+        self.last
+    }
+
     fn key_files_used(&self) -> &[faraday_port::Text] {
         &self.key_files
+    }
+
+    fn nonces(&self) -> vaults::Nonces {
+        self.nonces.clone()
     }
 }
 
@@ -184,6 +204,10 @@ pub struct TestView {
     aezeed: Option<&'static str>,
     /// The SLIP-39 shares `with_slip39_set` has the session hold as Convert's source.
     slip39: Vec<&'static str>,
+    /// The codex32 strings of each set `with_codex32_key` loads a key from, after the passphrased.
+    codex32: Vec<Vec<&'static str>>,
+    /// The words and extension of each Electrum key `with_electrum_key` loads, after the codex32.
+    electrum: Vec<(&'static str, &'static str)>,
     seeded: bool,
     answers: usize,
     wallets: Vec<TestWallet>,
@@ -209,8 +233,13 @@ pub struct TestView {
     vault_answers: usize,
     /// The open vaults holding changes a seal would write, by name.
     vault_unsealed: Vec<faraday_port::Text>,
+    vault_names: Vec<faraday_port::Text>,
+    vault_sources: Vec<faraday_kernel::FileId>,
+    vault_last: vaults::LastSeal,
     /// The files chosen as a key file since power-on, by name.
     vault_key_files: Vec<faraday_port::Text>,
+    /// The nonce history the vaults lend (`vaults::Read::nonces`).
+    vault_nonces: vaults::Nonces,
     /// What an open vault holds of the session: the vault's name, the loaded wallets (by place)
     /// and the keys (by place) it holds a record of.
     vault_holds: Vec<(String, Vec<u32>, Vec<usize>)>,
@@ -291,10 +320,13 @@ impl TestView {
                 offset_secs: 0,
                 set: false,
                 last_input_ms: 0,
+                prev_key_ms: 0,
             },
             seeds: Vec::new(),
             aezeed: None,
             slip39: Vec::new(),
+            codex32: Vec::new(),
+            electrum: Vec::new(),
             passphrased: Vec::new(),
             seeded: false,
             answers: 0,
@@ -314,7 +346,11 @@ impl TestView {
             vault_blocks: Vec::new(),
             vault_answers: 0,
             vault_unsealed: Vec::new(),
+            vault_names: Vec::new(),
+            vault_sources: Vec::new(),
+            vault_last: vaults::LastSeal::NONE,
             vault_key_files: Vec::new(),
+            vault_nonces: vaults::Nonces::default(),
             vault_holds: Vec::new(),
             from_vault: Vec::new(),
         }
@@ -366,6 +402,27 @@ impl TestView {
         self
     }
 
+    /// The key of these Electrum seed words and extension (`Keys::add_electrum`), as Add a key's
+    /// Electrum form loads it: its place is after the codex32 keys. Panics on words the keys
+    /// refuse.
+    #[must_use]
+    pub fn with_electrum_key(mut self, words: &'static str, extension: &'static str) -> Self {
+        self.electrum.push((words, extension));
+        self.rebuild_session();
+        self
+    }
+
+    /// The key these codex32 strings recover (exactly the set's threshold of them), loaded with
+    /// its set's facts as a set typed in on Add a key leaves it (`Keys::add_codex32`), one more
+    /// string made: its place is after the seeds, the passphrased keys and the codex32 keys added
+    /// before it. Panics on strings the keys refuse.
+    #[must_use]
+    pub fn with_codex32_key(mut self, strings: &[&'static str]) -> Self {
+        self.codex32.push(strings.to_vec());
+        self.rebuild_session();
+        self
+    }
+
     /// The session from what the builders added: the seeds' keys, the held keys, the Outbox
     /// files, whatever the order they were called in.
     #[expect(
@@ -382,6 +439,25 @@ impl TestView {
         for (i, pass) in &self.passphrased {
             keys.add_with_passphrase(test_compute(), *i, pass, "passphrased")
                 .expect("a test passphrase key");
+        }
+        for set in &self.codex32 {
+            let typed: Vec<faraday_bip::codex32::Codex32> = set
+                .iter()
+                .map(|s| faraday_bip::codex32::Codex32::parse(s).expect("a test string"))
+                .collect();
+            let more = u8::try_from(typed.len() + 1).expect("a test set's size");
+            let work = faraday_keys::WorkSet::given(
+                test_compute(),
+                &typed,
+                faraday_keys::Making::Rest(more),
+            )
+            .expect("a test set");
+            keys.add_codex32(test_compute(), &work, "codex32")
+                .expect("a test codex32 key");
+        }
+        for (words, extension) in &self.electrum {
+            keys.add_electrum(test_compute(), words, extension, "electrum")
+                .expect("a test Electrum key");
         }
         if let Some(words) = self.aezeed {
             let mut idx = [0u16; faraday_keys::lightning::AEZEED_WORDS];
@@ -502,7 +578,11 @@ impl TestView {
             answers: self.vault_answers,
             kept,
             unsealed: self.vault_unsealed.clone(),
+            names: self.vault_names.clone(),
+            sources: self.vault_sources.clone(),
+            last: self.vault_last,
             key_files: self.vault_key_files.clone(),
+            nonces: self.vault_nonces.clone(),
         });
     }
 
@@ -519,6 +599,50 @@ impl TestView {
     pub fn with_answers(mut self, answers: usize) -> Self {
         self.answers = answers;
         self.rebuild_session();
+        self
+    }
+
+    /// The nonce history the open vaults lend (`vaults::Read::nonces`; `Nonces::of_entries`).
+    #[must_use]
+    pub fn with_nonces(mut self, nonces: vaults::Nonces) -> Self {
+        self.vault_nonces = nonces;
+        self.rebuild_vaults();
+        self
+    }
+
+    /// The open vaults, by the name each shows (`vaults::Read::open_names`).
+    #[must_use]
+    pub fn with_open_vaults(mut self, names: &[&str]) -> Self {
+        self.vault_names = names.iter().map(|n| faraday_port::Text::of(n)).collect();
+        self.vault_sources = (100..)
+            .map(faraday_kernel::FileId::minted)
+            .take(names.len())
+            .collect();
+        self.rebuild_vaults();
+        self
+    }
+
+    /// An open vault named `name`, unlocked from its file in the Outbox (`with_outbox_vault`
+    /// first): the only copy there is.
+    #[must_use]
+    pub fn with_open_vault_from_outbox(mut self, name: &str) -> Self {
+        let at = self
+            .outbox
+            .iter()
+            .position(|n| n == name)
+            .expect("the vault's file is in the Outbox");
+        self.vault_names.push(faraday_port::Text::of(name));
+        self.vault_sources
+            .push(faraday_kernel::FileId::minted(at as u32));
+        self.rebuild_vaults();
+        self
+    }
+
+    /// What the lock before this build did to the vaults (`vaults::Read::last_seal`).
+    #[must_use]
+    pub fn with_last_seal(mut self, last: vaults::LastSeal) -> Self {
+        self.vault_last = last;
+        self.rebuild_vaults();
         self
     }
 
@@ -653,6 +777,14 @@ impl TestView {
         self
     }
 
+    /// What the top states name that a move would lose and a plain lock carries, as the runtime
+    /// merges it into `Facts::lost_by_move`.
+    #[must_use]
+    pub fn with_lost_by_move(mut self, losses: faraday_kernel::Losses) -> Self {
+        self.facts.lost_by_move = losses;
+        self
+    }
+
     /// Files the top states hold for something under way (a file in a backup), as the runtime
     /// collects them into `Facts::held_files`.
     #[must_use]
@@ -738,6 +870,13 @@ impl TestView {
     #[must_use]
     pub fn with_sticks(mut self, sticks: Vec<port::storage::StickInfo>) -> Self {
         self.facts.sticks.attached = !sticks.is_empty();
+        self.facts.sticks.listed = sticks;
+        self
+    }
+
+    /// The disk process lists sticks the kernel no longer shows attached.
+    #[must_use]
+    pub fn with_sticks_listed(mut self, sticks: Vec<port::storage::StickInfo>) -> Self {
         self.facts.sticks.listed = sticks;
         self
     }
@@ -836,6 +975,7 @@ impl TestView {
                     offset_secs: self.clock.offset_secs,
                     set: self.clock.set,
                     last_input_ms: self.clock.last_input_ms,
+                    prev_key_ms: self.clock.prev_key_ms,
                 },
                 running: &self.running,
                 started: self.started,
@@ -847,11 +987,11 @@ impl TestView {
 
 impl TestView {
     /// Runs `f` with the view and the `Show` a frame would give `present`: the English wording and
-    /// a memo of its own, no note up.
+    /// a memo of its own, no note up and no refusal kept.
     pub fn showing<R>(&self, f: impl FnOnce(&View<'_>, &Show<'_>) -> R) -> R {
         let memo = Memo::new();
         let ctx = self.ctx();
-        let show = Show::new(&faraday_strings::EN, &memo, None);
+        let show = Show::new(&faraday_strings::EN, &memo, None, None);
         f(&ctx.view, &show)
     }
 
@@ -929,10 +1069,10 @@ pub fn forget_counts() {
 }
 
 /// Runs `f` with a `Show` made as the runtime makes one: the English strings, an empty memo and
-/// no note on show, for a test of what `present` draws.
+/// no note on show nor refusal kept, for a test of what `present` draws.
 pub fn with_show<R>(f: impl FnOnce(&Show<'_>) -> R) -> R {
     let memo = Memo::new();
-    let show = Show::new(&faraday_strings::EN, &memo, None);
+    let show = Show::new(&faraday_strings::EN, &memo, None, None);
     f(&show)
 }
 
@@ -956,34 +1096,83 @@ pub fn hits_of<A: Pressed>(
     ui.finish().hits
 }
 
+/// The lines of text `draw` puts on a canvas of `width` by `height` pixels at 160 dpi, in the
+/// order drawn: what a test of an owner's `present` reads of what its model shows.
+pub fn texts_of<A: Pressed>(
+    (width, height): (u16, u16),
+    draw: impl FnOnce(&mut Ui<'_, A>),
+) -> Vec<String> {
+    let mut c = canvas_sized(160, (width, height));
+    let mut store = MotionStore::new();
+    let pointer = Pointer {
+        at: None,
+        down: false,
+        focused: None,
+        hovered: None,
+        pressed: None,
+    };
+    let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+    draw(&mut ui);
+    let _ = ui.finish();
+    c.ink()
+        .iter()
+        .filter_map(|i| match &i.kind {
+            faraday_draw::canvas::InkKind::Text { text, .. } => Some(text.as_str().to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
 pub use faraday_atoms::{Hit, hit_at};
 pub use faraday_testkit::test_seeds;
 
 /// The kind of one effect, for the order an update returned them in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
+    /// An order to an adapter.
     Order,
+    /// A request to an adapter.
     Ask,
+    /// A change for a shared owner.
     Change,
+    /// The answer to a change.
     Done,
+    /// A job the update started.
     Job,
+    /// A stop of a job.
     Stop,
+    /// A message to the same feature.
     Then,
+    /// A message to the parent.
     Out,
+    /// A note the update posted.
     Note,
+    /// A press the update refused, with the reason it gave.
+    Refused,
+    /// A withdrawal of notes.
     DropNotes,
+    /// An order to the view.
     View,
 }
 
 /// What an update returned, by kind, in order.
 pub struct Seen<M, O> {
+    /// The orders to the view the update returned.
     pub orders: Vec<port::Order>,
+    /// The requests.
     pub asks: Vec<AskFor<M>>,
+    /// The changes for shared owners the update returned.
     pub changes: Vec<ChangeFor<M>>,
+    /// The jobs the update started.
     pub jobs: Vec<Job<M>>,
+    /// The messages to the same feature.
     pub thens: Vec<M>,
+    /// The messages to the parent.
     pub outs: Vec<O>,
+    /// The notes the update posted.
     pub notes: Vec<Note>,
+    /// A refused message's reason, the kernel's `route` its only giver (A9).
+    pub refused: Vec<Note>,
     /// An owner's answers to a change it was given.
     pub dones: Vec<(shared::ChangeId, shared::Done)>,
     /// The jobs asked to stop.
@@ -1004,6 +1193,7 @@ pub fn left<F: faraday_kernel::StepFlow>(flow: &mut F, cx: &Ctx<'_>) -> faraday_
     fx
 }
 
+/// Sorts the effects an update returned by kind.
 #[must_use]
 pub fn seen<M: Message, O: Message>(fx: Effects<M, O>) -> Seen<M, O> {
     let mut seen = Seen {
@@ -1014,6 +1204,7 @@ pub fn seen<M: Message, O: Message>(fx: Effects<M, O>) -> Seen<M, O> {
         thens: Vec::new(),
         outs: Vec::new(),
         notes: Vec::new(),
+        refused: Vec::new(),
         dones: Vec::new(),
         stops: Vec::new(),
         views: Vec::new(),
@@ -1056,6 +1247,10 @@ pub fn seen<M: Message, O: Message>(fx: Effects<M, O>) -> Seen<M, O> {
             Fx::Note(n) => {
                 seen.order.push(Kind::Note);
                 seen.notes.push(n);
+            }
+            Fx::Refused(n) => {
+                seen.order.push(Kind::Refused);
+                seen.refused.push(n);
             }
             Fx::DropNotes(_) => seen.order.push(Kind::DropNotes),
             Fx::View(v) => {
@@ -1107,6 +1302,123 @@ pub fn answer<M: Message>(ask: AskFor<M>, a: port::Answer) -> M {
 pub fn done<M: Message>(change: ChangeFor<M>, d: shared::Done) -> M {
     let (_change, reply) = change.into_parts();
     reply(d).0
+}
+
+/// The line of text a frame's ink record draws highest on the screen (the first of them where
+/// several stand level): the top app bar's title, where a product test reads what the bar names.
+#[must_use]
+pub fn ink_topmost_text(ink: Option<&faraday_draw::canvas::Ink>) -> Option<String> {
+    ink?.0
+        .iter()
+        .filter_map(|i| match &i.kind {
+            faraday_draw::canvas::InkKind::Text { text, .. } => Some((i.rect.y, text.as_str())),
+            _ => None,
+        })
+        .min_by_key(|(y, _)| *y)
+        .map(|(_, text)| text.to_string())
+}
+
+/// The box, in pixels, of the first line of text `text` in a frame's ink record: where a product
+/// test reads that a line was drawn.
+#[must_use]
+pub fn ink_text_at(
+    ink: Option<&faraday_draw::canvas::Ink>,
+    text: &str,
+) -> Option<faraday_draw::geom::Rect> {
+    ink?.0.iter().find_map(|i| match &i.kind {
+        faraday_draw::canvas::InkKind::Text { text: t, .. } if t.as_str() == text => Some(i.rect),
+        _ => None,
+    })
+}
+
+/// What the ink record drew wholly inside the box (x, y, w, h): its lines of text and the number
+/// of icon glyphs.
+pub fn ink_in(
+    ink: Option<&faraday_draw::canvas::Ink>,
+    (x, y, w, h): (i32, i32, i32, i32),
+) -> (Vec<String>, usize) {
+    let mut texts = Vec::new();
+    let mut icons = 0;
+    for i in ink.map(|k| k.0.as_slice()).unwrap_or_default() {
+        let r = i.rect;
+        if r.x < x || r.y < y || r.x + r.w > x + w || r.y + r.h > y + h {
+            continue;
+        }
+        match &i.kind {
+            faraday_draw::canvas::InkKind::Text { text, .. } => {
+                texts.push(text.as_str().to_string())
+            }
+            faraday_draw::canvas::InkKind::Icon(_) => icons += 1,
+            _ => {}
+        }
+    }
+    (texts, icons)
+}
+
+/// Where the ink record drew the line of text `text`: x, y, width and height in pixels.
+pub fn ink_text_rect(
+    ink: Option<&faraday_draw::canvas::Ink>,
+    text: &str,
+) -> Option<(i32, i32, i32, i32)> {
+    ink?.0.iter().find_map(|i| match &i.kind {
+        faraday_draw::canvas::InkKind::Text { text: t, .. } if t.as_str() == text => {
+            Some((i.rect.x, i.rect.y, i.rect.w, i.rect.h))
+        }
+        _ => None,
+    })
+}
+
+pub use faraday_draw::canvas::Ink;
+
+/// The lines of text a frame's ink record notes as cut off at the left or right side of their clip.
+#[must_use]
+pub fn ink_cut_texts(ink: Option<&faraday_draw::canvas::Ink>) -> Vec<String> {
+    ink.map(|ink| {
+        ink.0
+            .iter()
+            .filter_map(|i| match &i.kind {
+                faraday_draw::canvas::InkKind::Text {
+                    text, cut: true, ..
+                } => Some(text.as_str().to_string()),
+                _ => None,
+            })
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+/// Pairs of lines of text in a frame's ink record whose boxes cross by more than a pixel each
+/// way. A line that `under` (the frame before a sheet came up) drew at the same place is skipped:
+/// a sheet stands over the page by design.
+#[must_use]
+pub fn ink_overlapping_texts(
+    ink: Option<&faraday_draw::canvas::Ink>,
+    under: Option<&faraday_draw::canvas::Ink>,
+) -> Vec<(String, String)> {
+    let Some(ink) = ink else {
+        return Vec::new();
+    };
+    let lines: Vec<_> = ink
+        .0
+        .iter()
+        .filter(|i| matches!(i.kind, faraday_draw::canvas::InkKind::Text { .. }))
+        .filter(|i| under.is_none_or(|u| !u.0.contains(i)))
+        .collect();
+    let name = |i: &faraday_draw::canvas::Inked| match &i.kind {
+        faraday_draw::canvas::InkKind::Text { text, .. } => text.as_str().to_string(),
+        _ => String::new(),
+    };
+    let mut crossed = Vec::new();
+    for (n, a) in lines.iter().enumerate() {
+        for b in &lines[n + 1..] {
+            let w = (a.rect.x + a.rect.w).min(b.rect.x + b.rect.w) - a.rect.x.max(b.rect.x);
+            let h = (a.rect.y + a.rect.h).min(b.rect.y + b.rect.h) - a.rect.y.max(b.rect.y);
+            if w > 1 && h > 1 {
+                crossed.push((name(a), name(b)));
+            }
+        }
+    }
+    crossed
 }
 
 /// The lines of text a frame's ink record holds, in drawing order: what a product test reads of

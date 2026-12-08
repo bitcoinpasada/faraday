@@ -40,6 +40,13 @@ features = [
 # path's one need `unsafe` (clipboard.rs, system32.rs, `windows` alone). `deny`, not `forbid`, so
 # that module alone can allow it.
 unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+# The workspace's: a function over the complexity threshold carries an expect,
+# an allow or expect says why.
+cognitive_complexity = "warn"
+allow_attributes_without_reason = "deny"
 
 [package.metadata.faraday]
 layer = "adapter"

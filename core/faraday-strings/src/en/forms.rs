@@ -20,6 +20,18 @@ macro_rules! words_forms {
     forms_extended_private_key: "Extended private key (xprv)",
     /// Text in `name`.
     forms_master_seed_in_hex: "Master seed in hex",
+    /// Text in `name`.
+    forms_electrum_seed_words: "Electrum seed words",
+    /// Electrum's words have a seed version that is not standard's or segwit's.
+    forms_electrum_not_a_seed: "These words are not an Electrum seed",
+    /// Electrum's words are a pre-2.0 seed.
+    forms_electrum_old: "These words are an Electrum seed from before Electrum 2.0: Faraday does not read it",
+    /// Electrum's words are a two-factor seed.
+    forms_electrum_two_factor: "These words are an Electrum two-factor (2FA) seed: Faraday does not read it",
+    /// Offer in a key's details: an Electrum key's own wallet (`docs/INTEROP.md` §5).
+    forms_electrum_load_wallet: "Load its Electrum wallet",
+    /// Line when the session did not take an Electrum key's wallet.
+    forms_electrum_wallet_not_loaded: "Its Electrum wallet was not loaded",
     /// The empty field of an extended private key.
     forms_xprv_hint: "xprv… or tprv…",
     /// The empty field of a master seed in hex.
@@ -48,6 +60,16 @@ macro_rules! words_forms {
     forms_xprv_wrong_network: "The key is {}: this session reads {}",
     /// A valid key below depth 0. `{}`: depth, parent fingerprint, child number.
     forms_xprv_not_master: "Not a master key: depth {}, parent {}, child {}",
+    /// A typed extended private key's fact: its depth.
+    forms_xprv_depth: "Depth",
+    /// A typed extended private key's fact: its parent's fingerprint.
+    forms_xprv_parent: "Parent fingerprint",
+    /// A typed extended private key's fact: its child number.
+    forms_xprv_child: "Child number",
+    /// A typed extended private key's fact: the fingerprint of the key it loads as.
+    forms_xprv_fingerprint: "Fingerprint",
+    /// Under a typed extended private key below depth 0, which does not load.
+    forms_xprv_below_master: "Not a master key",
     /// The origin before an extended private key is not a fingerprint.
     forms_xprv_origin_unreadable: "The origin before the key is not [ and eight hex digits and ]",
     /// The origin before an extended private key has a path.

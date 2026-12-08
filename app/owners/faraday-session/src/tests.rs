@@ -12,7 +12,7 @@ use faraday_keys::Refusal;
 use faraday_port::bytes::{Entropy, EntropyBytes, EntropySource};
 use faraday_text::secret::SecretText;
 
-use crate::random::{NO_SEED_MS, POOL, Random};
+use crate::random::{Mix, NO_SEED_MS, POOL, Random};
 use crate::{Msg, Session, State};
 
 /// BIP 39's first test vector.
@@ -37,6 +37,9 @@ fn give(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> seen_type::S
         cx,
     ))
 }
+
+mod device_own;
+mod node;
 
 mod seen_type {
     pub(super) type Seen = faraday_app_test::Seen<crate::Msg, crate::Out>;
@@ -364,8 +367,8 @@ fn a_draw_is_the_answer_hashed_with_its_purpose_and_the_persons_own() {
     assert!(random.arrived(&[1; 32]));
     assert!(!random.arrived(&[2; 32]));
     assert!(!random.arrived(&[3; 32]));
-    let plain = random.take_bytes("a", 32).map(|b| b.expose().clone());
-    let other = random.take_bytes("b", 32).map(|b| b.expose().clone());
+    let plain = random.take(Mix::Fresh("a"), 32).map(|b| b.expose().clone());
+    let other = random.take(Mix::Fresh("b"), 32).map(|b| b.expose().clone());
     let mut expected = b"faraday fresh".to_vec();
     expected.extend_from_slice(b"a");
     expected.extend_from_slice(&[3; 32]);
@@ -376,7 +379,7 @@ fn a_draw_is_the_answer_hashed_with_its_purpose_and_the_persons_own() {
     let _ = own.own_add(faraday_kernel::session::OwnSource::Dice, 1, &[5; 32]);
     assert!(own.arrived(&[1; 32]));
     assert!(!own.arrived(&[3; 32]));
-    let mixed = own.take_bytes("a", 32).map(|b| b.expose().clone());
+    let mixed = own.take(Mix::Fresh("a"), 32).map(|b| b.expose().clone());
     assert_ne!(mixed, plain);
 }
 
@@ -388,7 +391,7 @@ fn a_draw_gives_up_after_its_minute() {
     let mut random = Random::default();
     random.begin(0);
     assert!(random.arrived(&[1; 32]));
-    random.wait(id(1), "a test", 32, 1_000);
+    random.wait(id(1), Mix::Fresh("a test"), 32, 1_000);
     assert!(random.expired(1_000 + NO_SEED_MS - 1).is_empty());
     assert_eq!(random.expired(1_000 + NO_SEED_MS), vec![id(1)]);
     assert!(!random.is_waiting());
@@ -611,6 +614,7 @@ fn a_codex32_set_locked_in_adds_its_key_and_is_refused_as_any_key_is() {
         handouts: &[],
         public: &[],
         nodes: &[],
+        signer: None,
     }));
     let demo = TestView::demo().with_selftest_passed().with_samples(set);
     let mut state = started(&demo);
@@ -666,6 +670,7 @@ fn practice_takes_only_the_published_samples() {
         handouts: &[],
         public: public.leak(),
         nodes: &[],
+        signer: None,
     }));
     let view = TestView::demo().with_selftest_passed().with_samples(set);
     let cx = view.ctx();
@@ -790,6 +795,7 @@ fn codex32_strings_of_another_set_or_clashing_load_no_key() {
 // ---- the wallets ----
 
 use faraday_bip::bitcoin::bip32::DerivationPath;
+use faraday_bip::keys::Network;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{AddRefusal, AddWallet, Confirm, FileKind, WalletSource};
 use faraday_kernel::{FileBox, WalletId};
@@ -875,6 +881,289 @@ fn a_wallet_comes_in_once_and_is_told() {
     assert!(first.is_some() && first == again);
     assert_eq!(state.wallets().len(), 1);
     assert!(first.is_some_and(|id| state.wallet(id).is_some()));
+}
+
+/// The lines the session pane draws, in a page's mode, from what `present` gives.
+fn pane_texts(state: &State, view: &TestView) -> Vec<String> {
+    view.showing(|v, show| {
+        let pane = <Session as faraday_present::Present>::present(state, v, show).into_pane();
+        faraday_app_test::texts_of((1366, 768), |ui| {
+            faraday_organisms::session_pane::draw_page(&pane, ui, (0.0, 0.0, 400.0, 700.0));
+        })
+    })
+}
+
+/// Invariant: A wallet's row in the session pane says "Not backed up" while a key of it is held for its backup, and gives its shape otherwise.
+/// Regression: The wallet's row keeps an empty line, or its shape, while a key of it waits for its backup, so the stick is pulled with a wallet whose seed is written nowhere.
+/// Owner: app
+#[test]
+fn a_wallets_row_says_not_backed_up_while_its_key_is_held() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let key = add_words(&mut state, &cx, 1);
+    let policy = own_wallet(&state);
+    assert!(wallet_answer(add_wallet(&mut state, &cx, 2, policy)).is_ok());
+    let s = &faraday_strings::EN;
+    let texts = pane_texts(&state, &view);
+    assert!(texts.iter().any(|t| t == s.sidebar_single_key), "{texts:?}");
+    assert!(
+        !texts.iter().any(|t| t == s.home_card_not_backed_up),
+        "{texts:?}"
+    );
+    give(&mut state, &cx, 3, Change::Hold(session::Hold(key)));
+    let texts = pane_texts(&state, &view);
+    assert!(
+        texts.iter().any(|t| t == s.home_card_not_backed_up),
+        "{texts:?}"
+    );
+    assert!(
+        !texts.iter().any(|t| t == s.sidebar_single_key),
+        "{texts:?}"
+    );
+}
+
+/// The hits the session pane draws in a page's mode, from what `present` gives, with each
+/// press as the root would read it.
+fn pane_hits(state: &State, view: &TestView) -> Vec<faraday_app_test::Hit<crate::Press>> {
+    view.showing(|v, show| {
+        let pane = <Session as faraday_present::Present>::present(state, v, show).into_pane();
+        faraday_app_test::hits_of((1366, 768), |ui| {
+            faraday_organisms::session_pane::draw_page(&pane, ui, (0.0, 0.0, 400.0, 700.0));
+        })
+    })
+}
+
+/// What a press at the middle of the hit that sends `press` takes: the press itself where the
+/// button is drawn, and none where it is not.
+fn pressing(
+    hits: &[faraday_app_test::Hit<crate::Press>],
+    press: &crate::Press,
+) -> Option<crate::Press> {
+    let h = hits.iter().find(|h| h.press == *press)?;
+    faraday_app_test::hit_at(hits, h.rect.x + h.rect.w / 2, h.rect.y + h.rect.h / 2)
+        .map(|h| h.press.clone())
+}
+
+const TWO_OF_THREE_POLICY: &str = include_str!("../../../../tools/vectors/psbt/wallet-2of3.policy");
+
+/// A session on regtest, wide, holding the 2 of 3 wallet with none of its keys here.
+fn short_session(view: &TestView) -> (State, WalletId) {
+    let cx = view.ctx();
+    let mut state = started(view);
+    add_words(&mut state, &cx, 1);
+    let multi = match WalletPolicy::parse(faraday_app_test::test_compute(), TWO_OF_THREE_POLICY) {
+        Ok(policy) => policy,
+        Err(_) => panic!("the 2 of 3 does not read"),
+    };
+    let _ = give(
+        &mut state,
+        &cx,
+        2,
+        Change::AddKept(session::AddKept {
+            policy: multi,
+            name: None,
+            source: WalletSource::Made,
+        }),
+    );
+    match state.wallets.views().last().map(|w| w.id) {
+        Some(id) => (state, id),
+        None => panic!("the 2 of 3 was refused"),
+    }
+}
+
+/// Invariant: A wallet with too few of its keys here carries Add a key on its row, pressed on its own, with a press on the rest of the row opening the wallet on a wide window and none on a phone's.
+/// Regression: Add a key missing from a wallet that cannot sign, or sending the wallet's press (so Add a key opens the wallet), or a phone's row keeping a press beside its button.
+/// Owner: app
+#[test]
+fn a_wallet_short_of_keys_carries_add_a_key() {
+    let wide = TestView::device_on(Network::Regtest)
+        .with_selftest_passed()
+        .with_display(1366, 768);
+    let (state, short) = short_session(&wide);
+    let hits = pane_hits(&state, &wide);
+    assert_eq!(
+        hits.iter()
+            .filter(|h| h.press == crate::Press::AddKey)
+            .count(),
+        1
+    );
+    assert!(pressing(&hits, &crate::Press::AddKey) == Some(crate::Press::AddKey));
+    assert!(hits.iter().any(|h| h.press == crate::Press::Wallet(short)));
+    let phone = TestView::device_on(Network::Regtest)
+        .with_selftest_passed()
+        .with_display(360, 740)
+        .with_dpi(160);
+    let on_phone = pane_hits(&state, &phone);
+    assert_eq!(
+        on_phone
+            .iter()
+            .filter(|h| h.press == crate::Press::AddKey)
+            .count(),
+        1
+    );
+    assert!(
+        !on_phone
+            .iter()
+            .any(|h| h.press == crate::Press::Wallet(short)),
+        "the button is the row's only press on a phone"
+    );
+}
+
+/// Invariant: A wallet with enough of its keys here, and a silent payments wallet, carry no Add a key.
+/// Regression: Add a key drawn on a wallet that can sign, or on a silent payments wallet whose keys are never added so.
+/// Owner: app
+#[test]
+fn a_wallet_that_can_sign_and_a_silent_wallet_carry_none() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_display(1366, 768);
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let own = own_wallet(&state);
+    assert!(wallet_answer(add_wallet(&mut state, &cx, 2, own)).is_ok());
+    assert!(wallet_answer(add_wallet(&mut state, &cx, 3, silent_wallet(0))).is_ok());
+    assert_eq!(state.wallets.views().len(), 2);
+    let hits = pane_hits(&state, &view);
+    assert!(!hits.iter().any(|h| h.press == crate::Press::AddKey));
+}
+
+/// Invariant: Add a key on a wallet's row is drawn from the one gate: with a stick in the way it is still drawn and still sends its press, so the frame can answer it.
+/// Regression: The button dropped while keys cannot be loaded, or sending nothing, so a press on it is silent.
+/// Owner: app
+#[test]
+fn add_a_key_stays_pressable_while_keys_cannot_be_loaded() {
+    let view = TestView::device_on(Network::Regtest)
+        .with_selftest_passed()
+        .with_display(1366, 768);
+    let (state, _) = short_session(&view);
+    let offer = |view: &TestView| {
+        view.showing(|v, show| {
+            let pane = <Session as faraday_present::Present>::present(&state, v, show).into_pane();
+            pane.rows()
+                .find_map(|r| r.button.as_ref().map(|(_, offered)| offered.clone()))
+        })
+    };
+    assert!(offer(&view) == Some(faraday_organisms::Offered::Yes(crate::Press::AddKey)));
+    let blocked = view.with_stick_attached();
+    assert!(
+        offer(&blocked)
+            == Some(faraday_organisms::Offered::Refused(
+                crate::Press::AddKey,
+                faraday_organisms::Drawn::Dimmed
+            ))
+    );
+    let hits = pane_hits(&state, &blocked);
+    assert!(pressing(&hits, &crate::Press::AddKey) == Some(crate::Press::AddKey));
+}
+
+/// Invariant: A wallet whose script states no quorum is short of keys by seeds, each counted once: a seed used in two of its keys does not make it enough.
+/// Regression: A seed used twice counted twice against the seeds the script needs, so a wallet with one of its two seeds here shows no Add a key.
+/// Owner: app
+#[test]
+fn a_miniscript_wallet_counts_each_seed_once() {
+    let view = TestView::device_on(Network::Regtest)
+        .with_selftest_passed()
+        .with_display(1366, 768);
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let key = |state: &State, i: usize, account: u8| {
+        let path: DerivationPath = format!("m/48'/1'/{account}'/2'")
+            .parse()
+            .unwrap_or_default();
+        let x = match state
+            .store
+            .keys()
+            .xpub_at(faraday_app_test::test_compute(), i, &path)
+        {
+            Some(x) => x.to_string(),
+            None => panic!("no key"),
+        };
+        let fp = match state.store.keys().info(i) {
+            Some(k) => String::from_utf8_lossy(&k.fingerprint.to_hex()).into_owned(),
+            None => panic!("no key"),
+        };
+        format!("[{fp}/48h/1h/{account}h/2h]{x}")
+    };
+    let second = give(
+        &mut state,
+        &cx,
+        2,
+        Change::AddKey(AddKey {
+            key: KeyInput::Words(SecretText::of(
+                "legal winner thank year wave sausage worth useful legal winner thank yellow",
+            )),
+            passphrase: None,
+        }),
+    );
+    drop(second);
+    assert_eq!(state.store.infos().count(), 2);
+    let (a, b, a2) = (key(&state, 0, 0), key(&state, 1, 0), key(&state, 0, 1));
+    let policy = match WalletPolicy::parse(
+        faraday_app_test::test_compute(),
+        &format!(
+            "wsh(or_d(multi(2,@0/**,@1/**),and_v(v:pkh(@2/**),older(100))))\n{a}\n{b}\n{a2}\n"
+        ),
+    ) {
+        Ok(policy) => policy,
+        Err(_) => panic!("the policy does not read"),
+    };
+    assert!(policy.quorum().is_none());
+    let kept = |state: &mut State, policy: WalletPolicy| {
+        let _ = give(
+            state,
+            &cx,
+            3,
+            Change::AddKept(session::AddKept {
+                policy,
+                name: None,
+                source: WalletSource::Made,
+            }),
+        );
+        assert_eq!(state.wallets.views().len(), 1);
+    };
+    // Only the first seed is here.
+    let mut only_a = started(&view);
+    add_words(&mut only_a, &cx, 1);
+    kept(&mut only_a, policy.clone());
+    let adds = |state: &State| {
+        pane_hits(state, &view)
+            .iter()
+            .filter(|h| h.press == crate::Press::AddKey)
+            .count()
+    };
+    assert_eq!(adds(&only_a), 1);
+    kept(&mut state, policy);
+    assert_eq!(adds(&state), 0);
+}
+
+/// Invariant: A key held for its backup puts Backups last in the Wallets group, and its press is the one that opens the backups list; with no key held there is none.
+/// Regression: No Backups row while a key waits for its backup (the stick is pulled with a seed written nowhere), or one that stands before the wallets.
+/// Owner: app
+#[test]
+fn a_key_held_for_its_backup_puts_backups_last_in_wallets() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_display(1366, 768);
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let key = add_words(&mut state, &cx, 1);
+    let own = own_wallet(&state);
+    assert!(wallet_answer(add_wallet(&mut state, &cx, 2, own)).is_ok());
+    let hits = pane_hits(&state, &view);
+    assert!(!hits.iter().any(|h| h.press == crate::Press::Backups));
+    give(&mut state, &cx, 3, Change::Hold(session::Hold(key)));
+    let hits = pane_hits(&state, &view);
+    assert!(pressing(&hits, &crate::Press::Backups) == Some(crate::Press::Backups));
+    let at = |p: &crate::Press| hits.iter().position(|h| h.press == *p);
+    let wallet = state
+        .wallets
+        .views()
+        .first()
+        .map(|w| crate::Press::Wallet(w.id));
+    assert!(wallet.is_some_and(|w| at(&w) < at(&crate::Press::Backups)));
 }
 
 /// Invariant: A wallet with a key under a loaded fingerprint that is not what that key gives at its path is refused, and so is one whose key is the key held for its backup under another fingerprint.
@@ -1216,6 +1505,45 @@ fn vault_bytes() -> faraday_port::bytes::Bytes {
         )
         .to_vec(),
     )
+}
+
+/// Invariant: The session's read of its vault files follows the Inbox and the Outbox as they change: one vault file by its name, several, none once they are removed, and none after a lock.
+/// Regression: The way to a vault read a stale count and offered to unlock a vault file that was gone, or to make one beside one waiting.
+/// Owner: app
+#[test]
+fn the_vault_files_read_follows_the_files() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut carried = Carried::empty();
+    carried.put_file(FileBox::Outbox, Text::of("vault.kdbx"), vault_bytes());
+    let mut state = Session::start(&mut carried, &cx).0;
+    assert_eq!(
+        *state.vault_files(),
+        session::VaultFiles::One(Text::of("vault.kdbx"))
+    );
+    let _ = give(
+        &mut state,
+        &cx,
+        1,
+        Change::PutInbox(session::PutInbox {
+            name: Text::of("other.kdbx"),
+            bytes: vault_bytes(),
+        }),
+    );
+    assert_eq!(*state.vault_files(), session::VaultFiles::Several);
+    let outbox = state.outbox()[0].id;
+    let _ = give(
+        &mut state,
+        &cx,
+        2,
+        Change::RemoveFile(session::RemoveFile(outbox)),
+    );
+    assert_eq!(
+        *state.vault_files(),
+        session::VaultFiles::One(Text::of("other.kdbx"))
+    );
+    state.at_lock();
+    assert_eq!(*state.vault_files(), session::VaultFiles::None);
 }
 
 /// Invariant: A file put in the Outbox under a name already there replaces it; renaming onto another file's name, in letters of either case, is refused; a write marks the file written only for the bytes it holds.
@@ -2072,7 +2400,12 @@ fn follow(
     n: u32,
     network: faraday_bip::keys::Network,
 ) -> seen_type::Seen {
-    give(state, cx, n, Change::Follow(session::Follow(network)))
+    give(
+        state,
+        cx,
+        n,
+        Change::Follow(session::Follow(network, faraday_kernel::Losses::NONE)),
+    )
 }
 
 fn follow_answer(fx: &seen_type::Seen) -> Result<session::Followed, Refusal> {
@@ -2315,6 +2648,71 @@ fn a_session_holding_anything_the_restart_loses_is_not_moved() {
             false,
             Network::Testnet
         ),
+        Ok(session::Followed::Moves(Network::Testnet))
+    );
+}
+
+/// Invariant: A loss the asker of `Follow` names as its own, which it carries across the move, does not stop an empty session's move; another part's loss still does.
+/// Regression: Every part's `asks_first` refused the move, so Make a new wallet, which asks first once a kind is chosen, could never be moved by the cosigner's key it was given, or a part's own claim let another part's loss through.
+/// Owner: app
+#[test]
+fn a_loss_the_asker_carries_does_not_stop_its_move() {
+    use faraday_bip::keys::Network;
+    use faraday_kernel::{Holds, Loss, Losses};
+    const OWN: Loss = Loss::new("create.keys", |s| s.flow_loss_key_nowhere);
+    const OTHER: Loss = Loss::new("vaults.unsealed", |s| s.flow_loss_key_nowhere);
+    let asked = |asks_first: Losses, carries: Losses| {
+        let view = TestView::device().with_selftest_passed().with_holds(Holds {
+            asks_first,
+            ..Holds::NONE
+        });
+        let cx = view.ctx();
+        let mut state = started(&view);
+        follow_answer(&give(
+            &mut state,
+            &cx,
+            1,
+            Change::Follow(session::Follow(Network::Testnet, carries)),
+        ))
+    };
+    let moves = Ok(session::Followed::Moves(Network::Testnet));
+    let refused = Err(Refusal::Network {
+        offered: Network::Testnet,
+        loaded: Network::Mainnet,
+    });
+    assert_eq!(asked(Losses::one(OWN), Losses::one(OWN)), moves);
+    assert_eq!(asked(Losses::one(OWN), Losses::NONE), refused);
+    assert_eq!(
+        asked(Losses::one(OWN).merge(Losses::one(OTHER)), Losses::one(OWN)),
+        refused
+    );
+}
+
+/// Invariant: A session whose app holds a backup under way, which a lock changing the mode would lose and a plain lock carries, is not moved by a network of another kind: the offer is refused naming both networks; the same session with no backup under way moves.
+/// Regression: The empty test counted only the session's own holds and the Lock sheet's losses, so a move to another network dropped a GPG, Secure Boot or wallet backup under way with no sheet.
+/// Owner: app
+#[test]
+fn a_backup_under_way_stops_a_move() {
+    use faraday_bip::keys::Network;
+    use faraday_kernel::{Loss, Losses};
+    const BACKUP: Loss = Loss::new("backup.key", |s| s.flow_loss_backup_key);
+    let asked = |lost: Losses| {
+        let view = TestView::device()
+            .with_selftest_passed()
+            .with_lost_by_move(lost);
+        let cx = view.ctx();
+        let mut state = started(&view);
+        follow_answer(&follow(&mut state, &cx, 1, Network::Testnet))
+    };
+    assert_eq!(
+        asked(Losses::one(BACKUP)),
+        Err(Refusal::Network {
+            offered: Network::Testnet,
+            loaded: Network::Mainnet,
+        })
+    );
+    assert_eq!(
+        asked(Losses::NONE),
         Ok(session::Followed::Moves(Network::Testnet))
     );
 }
@@ -5330,8 +5728,8 @@ mod kef {
     use faraday_app_test::{work, work_stopped};
     use faraday_kernel::FactsChanged;
     use faraday_kernel::session::{
-        KefId, KefJob, KefRefusal, KefTime, OpenFailure, OpenKef, SealFailure, SealFrom, SealKef,
-        StopKef,
+        CheckKef, KefId, KefJob, KefRefusal, KefTime, OpenFailure, OpenKef, SealFailure, SealFrom,
+        SealKef, StopKef,
     };
     use faraday_keys::kef::{Envelope, SealError};
     use faraday_port::bytes::Bytes;
@@ -5458,6 +5856,84 @@ mod kef {
         let fx = give(&mut state, &cx, 3, open_of(&krux, &[PASS]));
         let got = opened(run(&mut state, &cx, fx)).expect("it opens");
         assert_eq!(got.plaintext.expose().as_slice(), &[0u8; 16]);
+    }
+
+    fn checked(fx: seen_type::Seen) -> Result<bool, OpenFailure> {
+        match fx.dones.into_iter().next() {
+            Some((_, Done::Session(session::Done::CheckKef(done)))) => done,
+            _ => panic!("the check was not answered"),
+        }
+    }
+
+    fn check_of(code: &[u8], forms: &[&str], key: KeyId) -> Change {
+        let Change::OpenKef(OpenKef { envelope, forms }) = open_of(code, forms) else {
+            unreachable!()
+        };
+        Change::CheckKef(CheckKef {
+            envelope,
+            forms,
+            key,
+        })
+    }
+
+    /// Invariant: Check my code on a code made from a loaded key answers yes only when the code opens to that key's own seed: a code of another 12-word seed reads no, a wrong passphrase a failure, a key not loaded a refusal with no job, and a stop answers the check itself as stopped.
+    /// Regression: The check compared only the length of what opened, so the code of another 12-word seed read Checked; or a stopped check was answered as a plain open and its wait never ended.
+    /// Owner: app
+    #[test]
+    fn a_code_is_checked_against_its_own_keys_seed_inside_the_key_store() {
+        const OTHER: &str =
+            "legal winner thank year wave sausage worth useful legal winner thank yellow";
+        let view = view();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let ours = add_words(&mut state, &cx, 1);
+        let fx = give(
+            &mut state,
+            &cx,
+            2,
+            Change::AddKey(AddKey {
+                key: KeyInput::Words(SecretText::of(OTHER)),
+                passphrase: None,
+            }),
+        );
+        let theirs = match fx.dones.into_iter().next() {
+            Some((_, Done::Session(session::Done::AddKey(Ok(key))))) => key,
+            _ => panic!("the key was refused"),
+        };
+        let fx = give(
+            &mut state,
+            &cx,
+            3,
+            seal_of(SealFrom::Key(theirs), KefId::WordsFingerprint, PASS),
+        );
+        let made = sealed(run(&mut state, &cx, fx)).expect("a code");
+        let fx = give(&mut state, &cx, 4, check_of(&made, &[PASS], theirs));
+        assert_eq!(checked(run(&mut state, &cx, fx)), Ok(true));
+        let fx = give(&mut state, &cx, 5, check_of(&made, &[PASS], ours));
+        assert_eq!(checked(run(&mut state, &cx, fx)), Ok(false));
+        let fx = give(&mut state, &cx, 6, check_of(&made, &["wrong"], theirs));
+        assert_eq!(checked(run(&mut state, &cx, fx)), Err(OpenFailure::Failed));
+        let fx = give(
+            &mut state,
+            &cx,
+            7,
+            check_of(&made, &[PASS], KeyId::minted(99)),
+        );
+        assert!(fx.jobs.is_empty());
+        assert_eq!(checked(fx), Err(OpenFailure::Refused(KefRefusal::NoKey)));
+        let mut fx = give(&mut state, &cx, 8, check_of(&made, &[PASS], theirs));
+        let (_, late) = work(fx.jobs.remove(0));
+        let fx = give(&mut state, &cx, 9, Change::StopKef(StopKef(KefJob::Open)));
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [(i, Done::Session(session::Done::CheckKef(Err(OpenFailure::Stopped)))), _]
+                if *i == id(8)
+        ));
+        assert!(
+            seen(Session::update(&mut state, late, &cx))
+                .dones
+                .is_empty()
+        );
     }
 
     /// Invariant: A loaded key sealed as a code gives its seed entropy under the id of its words' fingerprint, and a key that is not loaded or a plaintext asked for a fingerprint id is refused with no job, while a passphrase the kef does not write is answered as the kef says, after its job.
@@ -6608,6 +7084,7 @@ mod search {
             handouts: &[],
             public: public.leak(),
             nodes: &[],
+            signer: None,
         }));
         let view = TestView::demo().with_selftest_passed().with_samples(set);
         let cx = view.ctx();
@@ -6782,6 +7259,7 @@ mod add_found {
             handouts: &[],
             public: public.leak(),
             nodes: &[],
+            signer: None,
         }));
         let demo = TestView::demo().with_selftest_passed().with_samples(set);
         let dcx = demo.ctx();
@@ -7916,5 +8394,70 @@ mod set_records {
         );
         assert_eq!(record(&mut state, &cx, 6, fp, rotated(5, 6)), Ok(()));
         assert_eq!(state.keys().all().next().unwrap().slip39, Some(facts(6)));
+    }
+}
+
+/// A PSBT of the test vectors, read from its base64 and put in the Inbox: its handle.
+fn psbt_in_inbox(state: &mut State, name: &str, text: &str) -> faraday_kernel::FileId {
+    let c = faraday_app_test::test_compute();
+    let Ok(psbt) = faraday_psbt::Psbt::parse_base64(c, text.trim()) else {
+        panic!("the fixture does not read");
+    };
+    let bytes = faraday_port::bytes::Bytes::new(psbt.to_bytes());
+    state.files.put_inbox(c, &Text::of(name), bytes).file
+}
+
+/// Invariant: Each PSBT the session holds is one row of Waiting, fewest signatures first, with Sign pressed on its own; a file waiting for the stick is a row of Home's band and not of a page's.
+/// Regression: Two PSBTs drawn as one count, in the order they came, or without Sign, or an Outbox file left out of Waiting.
+/// Owner: app
+#[test]
+fn each_waiting_psbt_is_a_row_with_sign_fewest_signatures_first() {
+    use faraday_kernel::session::Read;
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_display(1366, 768);
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let signed = psbt_in_inbox(
+        &mut state,
+        "signed.psbt",
+        include_str!("../../../../tools/vectors/psbt/signer-core-signed.psbt"),
+    );
+    let bare = psbt_in_inbox(
+        &mut state,
+        "bare.psbt",
+        include_str!("../../../../tools/vectors/psbt/demo-regtest.psbt"),
+    );
+    assert!(state.files.signatures_of(signed) > state.files.signatures_of(bare));
+    let out = give(
+        &mut state,
+        &cx,
+        1,
+        put_change("note.txt", "for the stick", false),
+    );
+    assert!(matches!(only_done(out), session::Done::PutOutbox(Ok(_))));
+    assert_eq!(state.outbox().len(), 1);
+    let (signs, home_rows) = view.showing(|v, show| {
+        let pane = <Session as faraday_present::Present>::present(&state, v, show);
+        let pane = pane.into_pane();
+        let signs: Vec<_> = pane
+            .rows()
+            .filter_map(|r| r.button.as_ref().map(|(_, o)| o.clone()))
+            .collect();
+        let home = pane.rows().filter(|r| r.home).count();
+        (signs, home)
+    });
+    assert!(
+        signs
+            == [
+                faraday_organisms::Offered::Yes(crate::Press::Sign(bare)),
+                faraday_organisms::Offered::Yes(crate::Press::Sign(signed)),
+            ]
+    );
+    assert_eq!(home_rows, 1, "the Outbox file is Home's alone");
+    let hits = pane_hits(&state, &view);
+    for id in [bare, signed] {
+        let press = crate::Press::Sign(id);
+        assert!(pressing(&hits, &press) == Some(press));
     }
 }

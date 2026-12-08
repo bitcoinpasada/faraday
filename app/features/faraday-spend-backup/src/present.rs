@@ -1,7 +1,9 @@
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
+use faraday_organisms::{
+    ButtonModel, CautionModel, CautionSize, Offered, ProgressLineModel, RowModel, Shown, Style,
+};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -72,17 +74,6 @@ fn back_up_first<'s>(s: &'s Strings) -> Block<'s, Pressed> {
     })
 }
 
-/// A button that moves on: the flow's Forward.
-fn forward<'s>(label: &'static str, style: Style) -> ButtonModel<'s, Pressed> {
-    ButtonModel {
-        label: Shown::plain(label),
-        style,
-        offered: Offered::Yes(FlowPress::Forward),
-        chosen: false,
-        icon: None,
-    }
-}
-
 fn line<'s>(text: Text) -> Block<'s, Pressed> {
     Block::Heading(Shown::made(text))
 }
@@ -126,6 +117,17 @@ fn kind_name(s: &Strings, kind: Kind) -> &'static str {
 impl ShowFlow for SpendBackup {
     type Press = Press;
 
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Map => s.spend_backup_start,
+            Step::Check if self.from_card() => s.spend_backup_it_is_loaded,
+            Step::Check => s.spend_backup_yes_my_money,
+            Step::Write => s.spend_backup_have_psbt_button,
+            Step::Holding | Step::Bring | Step::Away => s.app_done,
+        }
+    }
+
     fn title(&self, s: Step, show: &Show<'_>) -> Line {
         let t = show.strings();
         Line::Fixed(match s {
@@ -143,7 +145,7 @@ impl ShowFlow for SpendBackup {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Stops => Line::Fixed(s.spend_backup_six_stops),
             Answer::Wallet => Line::Fixed(s.spend_backup_wallet_open),
             Answer::Things(1) => Line::Fixed(s.spend_backup_things_one),
@@ -309,10 +311,6 @@ impl SpendBackup {
             });
         }
         blocks.push(say(s.spend_backup_the_words_are));
-        blocks.push(Block::Buttons(vec![forward(
-            s.spend_backup_start,
-            Style::Filled,
-        )]));
         blocks
     }
 
@@ -436,7 +434,7 @@ impl SpendBackup {
             for fp in strays(self, view) {
                 blocks.push(line(Text::fill(
                     s.spend_backup_seed_not_wallets,
-                    &[&fp_text(fp), w.name.as_str()],
+                    &[&faraday_organisms::fp_text(fp.0), w.name.as_str()],
                 )));
                 blocks.push(Block::Buttons(vec![button(
                     self,
@@ -551,7 +549,7 @@ impl SpendBackup {
                     let Some(key) = session.keys().find(*fp) else {
                         continue;
                     };
-                    let t = fp_text(*fp);
+                    let t = faraday_organisms::fp_text(fp.0);
                     let label = key.label.trim();
                     rows.push(if label.is_empty() || label.eq_ignore_ascii_case(&t) {
                         Text::fill(s.spend_backup_seed_row, &[&t])
@@ -620,10 +618,6 @@ impl SpendBackup {
                     mono: true,
                 });
             }
-            blocks.push(Block::Buttons(vec![forward(
-                s.spend_backup_it_is_loaded,
-                Style::Filled,
-            )]));
             return blocks;
         }
         // Nothing of a wallet whose key waits on the published-words caution.
@@ -681,19 +675,22 @@ impl SpendBackup {
                 return blocks;
             }
             let way = g.way(g.at());
-            blocks.push(line(Text::fill(
-                s.spend_backup_trying_progress,
-                &[
-                    kind_name(s, way.kind),
-                    if way.passphrase {
-                        s.spend_backup_with_a_passphrase
-                    } else {
-                        s.spend_backup_no_passphrase
-                    },
-                    &Text::num(g.at() as u64 + 1),
-                    &Text::num(g.total() as u64),
-                ],
-            )));
+            blocks.push(Block::Progress(ProgressLineModel {
+                done: (g.at() + 1) as f32 / g.total().max(1) as f32,
+                line: Shown::made(Text::fill(
+                    s.spend_backup_trying_progress,
+                    &[
+                        kind_name(s, way.kind),
+                        if way.passphrase {
+                            s.spend_backup_with_a_passphrase
+                        } else {
+                            s.spend_backup_no_passphrase
+                        },
+                        &Text::num(g.at() as u64 + 1),
+                        &Text::num(g.total() as u64),
+                    ],
+                )),
+            }));
         }
         blocks.push(Block::Buttons(vec![button(
             self,
@@ -740,8 +737,6 @@ impl SpendBackup {
                 Press::NoMoney,
             ));
         }
-        // A wallet with a key held for its backup keeps the Yes beside the warning, as `main` did.
-        left.push(forward(s.spend_backup_yes_my_money, Style::Filled));
         blocks.push(Block::Buttons(left));
         blocks
     }
@@ -750,13 +745,7 @@ impl SpendBackup {
         if self.from_card() {
             return self.bring_card(view, s);
         }
-        vec![
-            say(s.spend_backup_in_sparrow_s),
-            Block::Buttons(vec![forward(
-                s.spend_backup_have_psbt_button,
-                Style::Filled,
-            )]),
-        ]
+        vec![say(s.spend_backup_in_sparrow_s)]
     }
 
     /// The stick's button, gated by the flow's own refusal, and beside it Lock where Faraday asks to
@@ -863,7 +852,6 @@ impl SpendBackup {
             .map(|f| line(Text::of(f.name.as_str())))
             .collect();
         blocks.push(Block::Buttons(vec![
-            forward(s.app_done, Style::Filled),
             button(
                 self,
                 view,
@@ -888,13 +876,4 @@ impl SpendBackup {
         ]));
         blocks
     }
-}
-
-/// A fingerprint as its eight hexadecimal digits, upper case.
-fn fp_text(fp: faraday_bip::keys::Fingerprint) -> Text {
-    let mut t = String::new();
-    for b in fp.0 {
-        t.push_str(&format!("{b:02X}"));
-    }
-    Text::of(&t)
 }

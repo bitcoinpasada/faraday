@@ -1,5 +1,5 @@
 use faraday_crypto::Zeroizing;
-use faraday_kernel::{AtLock, FileId, Holds, Public, View};
+use faraday_kernel::{AtLock, FileId, Flow, Holds, Public};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -7,10 +7,15 @@ use faraday_vault::file::Error;
 
 use crate::form::Create;
 
-/// What the list and Create hold. The form holds typed passphrases and the dice rolls, so a lock
-/// wipes it; so it does a made file waiting for the Outbox, and the key file drawn for it.
+/// What the list holds: Make a new vault, run by the step-flow runner. The list itself is worked
+/// out from the session's files.
+pub type State = Flow<NewVault>;
+
+/// Make a new vault, a step flow (FLOW-CONTAINER §8). The form holds typed passphrases and the
+/// dice rolls, so a lock wipes it; so it does a made file waiting for the Outbox, and the key file
+/// drawn for it.
 #[derive(AtLock)]
-pub struct State {
+pub struct NewVault {
     #[lock(kept)]
     pub(crate) create: Create,
     #[lock(kept)]
@@ -38,11 +43,15 @@ pub struct State {
     /// Why the last make failed, for the form's line.
     #[lock(public)]
     pub(crate) failed: Option<Error>,
+    /// The item that waits for the vault, opened from its page: its public title, where it has
+    /// one. The card's chip says "Then:" and goes back to it.
+    #[lock(public)]
+    pub(crate) then: Option<Option<Text>>,
 }
 
-impl State {
-    pub(crate) fn new() -> State {
-        State {
+impl NewVault {
+    pub(crate) fn new() -> NewVault {
+        NewVault {
             create: Create::none(),
             waiting: Waiting::default(),
             pending: Pending::default(),
@@ -52,6 +61,7 @@ impl State {
             reading: None,
             ticket: 0,
             failed: None,
+            then: None,
         }
     }
 
@@ -176,9 +186,4 @@ impl AtLock for Waiting {
     fn at_lock(&mut self) {
         self.clear();
     }
-}
-
-/// A stick is in the way of a passphrase and of a vault (`may_load_keys`).
-pub(crate) fn stick(view: &View<'_>) -> bool {
-    view.facts.sticks.attached || !view.facts.sticks.listed.is_empty()
 }

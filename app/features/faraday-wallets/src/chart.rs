@@ -25,7 +25,12 @@ pub enum Field {
     VaultName(usize),
     /// A passphrase to compare with the key with this master fingerprint; a match marks `things`
     /// (the passphrase's line of the chart) checked.
-    Passphrase { key: [u8; 4], things: Vec<Thing> },
+    Passphrase {
+        /// The master fingerprint of the key to compare with.
+        key: [u8; 4],
+        /// The chart's things this passphrase's line marks on a match.
+        things: Vec<Thing>,
+    },
 }
 
 /// A chart's field open on a wallet.
@@ -105,7 +110,12 @@ pub(crate) fn checkable(things: &[Thing]) -> Vec<Thing> {
 pub enum NoteChange {
     /// Things of the map checked here on a date; a set's parts and shares are never among them
     /// (F276).
-    Check { things: Vec<Thing>, date: Text },
+    Check {
+        /// The chart's things checked.
+        things: Vec<Thing>,
+        /// The date of the check.
+        date: Text,
+    },
     /// The holder's name of a key; empty takes it away.
     Holder([u8; 4], Text),
     /// The plan's vault's name; empty takes it away.

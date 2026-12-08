@@ -15,7 +15,7 @@ use faraday_word_grid as grid;
 
 use crate::parts::Added as PartAdded;
 use crate::present::Said;
-use crate::state::{Back, Clash, Problem, State};
+use crate::state::{Back, Clash, Problem, State, XprvRead};
 use crate::update::blocked;
 use crate::{Added, Msg, Out, Press};
 
@@ -32,19 +32,21 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
                 let begun = state.begun.clone();
                 let form = state.form();
                 state.reset(begun);
-                state.ways.choose_form(form);
+                state.choose_form(form);
             }
             Effects::none()
         }
         Press::Pass(press) => {
             let _ = pass::update(&mut state.pass, pass::Msg::Press(press), cx);
             state.on_passphrase = true;
+            state.grid_pressed = false;
             Effects::none()
         }
         Press::Add => add_words(state, cx),
         Press::Clear => {
             let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Clear), cx);
             state.line.clear();
+            state.xprv = None;
             // A string held for its answer goes with what was typed: Clear ends the clash.
             state.clash = None;
             state.problem = None;
@@ -60,6 +62,7 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
         Press::Recover => recover(state, cx),
         Press::Field => {
             state.on_passphrase = false;
+            state.grid_pressed = true;
             let _ = pass::update(
                 &mut state.pass,
                 pass::Msg::Press(pass::Press::Box(pass::Which::First)),
@@ -69,6 +72,7 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
         }
         Press::Passphrase => {
             state.on_passphrase = !(state.on_passphrase && !state.pass.on_again());
+            state.grid_pressed = !state.on_passphrase;
             let _ = pass::update(
                 &mut state.pass,
                 pass::Msg::Press(pass::Press::Box(pass::Which::First)),
@@ -76,7 +80,26 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
             );
             Effects::none()
         }
-        Press::Scan => Effects::none().out(Out::Scan(faraday_kernel::ScanFor::Key)),
+        Press::Words(typed) => {
+            // The grid has the keys now, not the passphrase.
+            state.on_passphrase = false;
+            key_in(state, typed.key, cx)
+        }
+        Press::Candidate(n) => {
+            if matches!(state.form(), Form::Words | Form::Electrum) {
+                let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Pick(n)), cx);
+            }
+            Effects::none()
+        }
+        Press::WordsAt(to) => {
+            if matches!(state.form(), Form::Words | Form::Electrum) {
+                state.on_passphrase = false;
+                state.grid_pressed = true;
+                let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Place(to)), cx);
+            }
+            Effects::none()
+        }
+        Press::Scan => Effects::none().out(Out::Scan(faraday_kernel::ScanFor::AddKey)),
         Press::Keep => {
             state.clash = None;
             Effects::none()
@@ -97,12 +120,54 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
 
 /// The text a scan read: on a form of one line it is the line, as if typed; on the other forms
 /// nothing changes.
-pub(crate) fn scanned_in(state: &mut State, text: &SecretText) -> Effects<Msg, Out> {
+pub(crate) fn scanned_in(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    // Electrum's seed words, which fail BIP-39's checksum, open the Electrum form with them in,
+    // as a Krux code opens its sheet (`docs/KEY-FORMS.md` §8.1); never the words form.
+    if state.clash.is_none() && electrum_words(cx, text) {
+        let begun = state.begun.clone();
+        state.reset(begun);
+        state.choose_form(Form::Electrum);
+        let fill = grid::Msg::Fill(text.clone());
+        let _ = ways::update(&mut state.ways, ways::Msg::Grid(fill), cx);
+        return Effects::none();
+    }
     if matches!(state.form(), Form::Xprv | Form::HexSeed) && state.clash.is_none() {
         state.clear_problem();
         state.line.set(text.as_str().trim());
+        read_xprv(state, cx);
     }
     Effects::none()
+}
+
+/// Costs an HMAC-SHA512, and a BIP-39 parse of English words. Whether scanned `text` is
+/// Electrum's seed words and not BIP-39's: English words at one of Electrum's counts whose seed
+/// version is standard's or segwit's, and that fail BIP-39's checksum (words that pass it are
+/// BIP-39's, `docs/SCANNING.md` §4.2).
+fn electrum_words(cx: &Ctx<'_>, text: &SecretText) -> bool {
+    use faraday_bip::electrum;
+    let lower = faraday_text::Text::lowercase(text.as_str().trim());
+    let count = lower.split_whitespace().count();
+    if !electrum::WORD_COUNTS
+        .iter()
+        .any(|&n| usize::from(n) == count)
+    {
+        return false;
+    }
+    electrum::sentence(&lower).is_some_and(|s| {
+        electrum::seed_type(s.as_str()).is_ok()
+            && faraday_keys::words::parse(cx.compute, Language::English, s.as_str()).is_err()
+    })
+}
+
+/// Costs what reading an extended private key costs, on the xprv form. What the line says of
+/// itself, read as it changes so it shows before the key loads (`docs/KEY-FORMS.md` §6.1).
+fn read_xprv(state: &mut State, cx: &Ctx<'_>) {
+    state.xprv = None;
+    if state.form() == Form::Xprv && !state.line.is_empty() {
+        let network = cx.view.session.keys().network();
+        state.xprv =
+            faraday_keys::xprv::facts(cx.compute, state.line.trim(), network).map(XprvRead);
+    }
 }
 
 /// One key of the computer's keyboard.
@@ -120,7 +185,7 @@ pub(crate) fn key_in(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
         return pass_key(state, key, cx);
     }
     match state.form() {
-        Form::Words => words_key(state, key, cx),
+        Form::Words | Form::Electrum => words_key(state, key, cx),
         Form::Xprv | Form::HexSeed => line_key(state, key, cx),
         Form::Slip39 | Form::Codex32 | Form::Xor => part_key(state, key, cx),
         Form::Krux => Effects::none(),
@@ -153,7 +218,7 @@ fn pass_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         // Tab of a field that is not a pair leaves it.
         pass::Last::Ignored if key == Key::Tab => state.on_passphrase = false,
-        pass::Last::Nothing | pass::Last::Typed | pass::Last::Ignored => {}
+        pass::Last::Nothing | pass::Last::Typed | pass::Last::Moved | pass::Last::Ignored => {}
     }
     Effects::none()
 }
@@ -186,8 +251,9 @@ fn line_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.line.pop();
         }
         Key::Enter => return recover(state, cx),
-        _ => {}
+        _ => return Effects::none(),
     }
+    read_xprv(state, cx);
     Effects::none()
 }
 
@@ -197,7 +263,9 @@ fn tab_word(state: &State) -> Option<faraday_text::Text> {
     match state.form() {
         Form::Xor => grid::completion(Language::English, &state.line),
         Form::Slip39 => grid::slip39_completion(&state.line),
-        Form::Words | Form::Codex32 | Form::Krux | Form::Xprv | Form::HexSeed => None,
+        Form::Words | Form::Codex32 | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => {
+            None
+        }
     }
 }
 
@@ -277,7 +345,7 @@ fn add_part(state: &mut State, cx: &Ctx<'_>) -> bool {
                 Err(e) => Err(e),
             }
         }
-        Form::Words | Form::Krux | Form::Xprv | Form::HexSeed => Ok(false),
+        Form::Words | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => Ok(false),
     };
     match result {
         Ok(done) => {
@@ -293,7 +361,7 @@ fn add_part(state: &mut State, cx: &Ctx<'_>) -> bool {
 }
 
 /// The words of `idx`, as the list's own words, separated by spaces.
-fn joined(lang: Language, idx: &[u16]) -> SecretText {
+pub(crate) fn joined(lang: Language, idx: &[u16]) -> SecretText {
     let mut words = SecretText::new();
     for (k, i) in idx.iter().enumerate() {
         if k > 0 {
@@ -305,7 +373,7 @@ fn joined(lang: Language, idx: &[u16]) -> SecretText {
 }
 
 /// Sends the key to the session: one change, whose answer is `Msg::Added`.
-fn send(
+pub(crate) fn send(
     state: &mut State,
     key: KeyInput,
     passphrase: Option<SecretText>,
@@ -320,6 +388,9 @@ fn send(
 /// Add key on the words form: the words typed must be on the list and make a mnemonic, then the
 /// session takes them with the passphrase.
 fn add_words(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if state.form() == Form::Electrum {
+        return crate::electrum::add(state, cx);
+    }
     if state.adding {
         return Effects::none();
     }
@@ -359,7 +430,7 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none();
     }
     let form = state.form();
-    if form == Form::Words {
+    if matches!(form, Form::Words | Form::Electrum) {
         return add_words(state, cx);
     }
     if let Some(refusal) = blocked(state, &cx.view, true) {
@@ -370,8 +441,7 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none();
     }
     match form {
-        Form::Words => Effects::none(),
-        Form::Krux => Effects::none(),
+        Form::Words | Form::Electrum | Form::Krux => Effects::none(),
         Form::Slip39 => {
             // SLIP-39's words are its own list's: the session parses each as a share.
             let shares: Vec<SecretText> = state
@@ -460,15 +530,19 @@ pub(crate) fn added(
                     key: Some(id),
                 }))
         }
-        // Words already loaded are taken as given by a Restore slot, Spend from a backup and
-        // Wallets, and by Add a key itself: the screen goes on as for a key just loaded. A key of
+        // Words already loaded are taken as given by a Restore slot, Spend from a backup,
+        // Wallets and Check a signer, and by Add a key itself: the screen goes on as for a key just loaded. A key of
         // any other form that is loaded already is refused with its text (`main`'s `form_key`);
         // a SLIP-39 key made here and released by its shares is not built, so it is refused too.
         Err(KeysRefusal::Duplicate(fingerprint))
             if as_given
                 && matches!(
                     begun.back,
-                    Back::Nowhere | Back::Restore | Back::SpendBackup | Back::Wallets
+                    Back::Nowhere
+                        | Back::Restore
+                        | Back::SpendBackup
+                        | Back::Wallets
+                        | Back::SignerCheck
                 ) =>
         {
             state.reset(begun);

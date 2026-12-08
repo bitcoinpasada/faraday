@@ -270,7 +270,7 @@ fn practice_refuses_making_keys() {
     };
     let mut state = state;
     let fx = step(&mut state, msg, &view.ctx());
-    assert_eq!(fx.notes.len(), 1);
+    assert_eq!(fx.refused.len(), 1);
     assert!(fx.changes.is_empty() && fx.outs.is_empty());
 }
 
@@ -342,7 +342,7 @@ fn a_late_answer_makes_no_keys() {
         &cx,
     );
     assert!(second.changes.is_empty() && second.outs.is_empty());
-    assert_eq!(second.notes.len(), 1);
+    assert_eq!(second.refused.len(), 1);
     let other = step(&mut state, Msg::Drew(99, Ok(bytes(&[1; 64]))), &cx);
     assert!(other.jobs.is_empty() && other.outs.is_empty());
     let on = step(
@@ -900,7 +900,7 @@ fn back_during_a_signing_forgets_it_and_a_check_is_refused() {
     let mut asked = give_files(&mut state, &cx, fx, ASC);
     let (_, reply) = next(&mut asked);
     let refused = step(&mut state, Press::Check(image()).into(), &cx);
-    assert_eq!(refused.notes.len(), 1);
+    assert_eq!(refused.refused.len(), 1);
     assert!(refused.changes.is_empty() && refused.outs.is_empty());
     assert_eq!(state.page(), Page::Sign(image()));
     let back = press(&mut state, Press::Back, &cx);

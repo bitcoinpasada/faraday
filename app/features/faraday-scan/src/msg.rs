@@ -5,16 +5,21 @@ use faraday_present::Pressed;
 use faraday_scan_part::{Gone, Kind};
 
 use crate::QrShow;
+use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
+    /// A press on one of the sheet's controls.
     Press(Press),
     /// A parent asks for a thing to be shown as a QR code. Withheld: it may be a secret.
     #[withheld]
     Show(QrShow),
     /// The pace chosen on the Qr sheet is kept in the settings.
     Saved,
+    /// The Outbox's answer to the code's picture put there under this name: taken or not.
+    Written(Text, bool),
     /// A parent asks for a scan of this kind: the camera comes on.
     Ask(ScanFor),
     /// The text the camera's decoder read: it goes to the parent, and the camera goes off.
@@ -27,7 +32,9 @@ pub enum Msg {
     /// that comes when no scan is open, is dropped. Withheld: it may be a seed.
     #[withheld]
     Code {
+        /// The stream the code was read in.
         stream: AskId,
+        /// The code's bytes.
         code: Bytes,
     },
     /// The clipboard's answer to Paste, of the ticket that asked: the text, or why there is none.
@@ -37,9 +44,13 @@ pub enum Msg {
     /// the whole frame, and how fine the modules were in tenths of a pixel.
     #[withheld]
     Pass {
+        /// The stream the pass was of.
         stream: AskId,
+        /// Whether a code was read.
         read: bool,
+        /// Whether the pass looked at the whole frame.
         whole: bool,
+        /// The module size in tenths of a pixel.
         module_tenths: u16,
     },
 }
@@ -65,6 +76,12 @@ pub enum Out {
     /// A way over taken from the read card, with the code it carries.
     #[withheld]
     Way(Gone),
+    /// Type the words instead, from a scan of a seed: the scan has ended as Cancel ends it and
+    /// the area that asked chooses its way of typing the words.
+    TypeWords,
+    /// Cancel or Done: the scan ended with no answer, and the area that asked hears it (a
+    /// sheet's own scanner stops waiting).
+    Closed,
 }
 
 /// What a press on this feature's page sends.
@@ -78,6 +95,9 @@ pub enum Press {
     Again,
     /// Cancel or Done: the scan ends and the camera goes off.
     Cancel,
+    /// Type the words instead, on a scan of a seed: the scan ends as Cancel ends it and the area
+    /// that asked goes on to its own way of typing them.
+    WordsInstead,
     /// A QR view's format, as the nth of the formats offered.
     QrFormat(usize),
     /// A QR view's part size, as the nth of the sizes.
@@ -86,6 +106,11 @@ pub enum Press {
     QrSpeed(usize),
     /// The QR view is put away.
     QrDone,
+    /// The code on show is kept as a labelled picture in the Outbox.
+    QrPng,
     /// Paste: the clipboard's text is read as a code (where the shell has a clipboard).
     Paste,
+    /// Practice's Load sample PSBT on a Check a signer scanner: the scan ends with the sample as
+    /// what it read; `true` is the pair signed elsewhere (`docs/MODES.md` §5.3).
+    Sample(bool),
 }

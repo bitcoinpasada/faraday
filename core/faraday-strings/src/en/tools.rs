@@ -8,10 +8,6 @@ macro_rules! words_tools {
     // ----- tools (faraday-core/src/tools/screen.rs) -----
     /// Text in `GUIDE`.
     tools_calculators_each: "Calculators: each takes what you type, works one thing out and keeps nothing. None of them touches a key; an extended private key is refused.",
-    /// Title in `header`.
-    tools_tools: "Tools",
-    /// Title of the input card of a tool drawn as a flow (`tools/flow.rs`).
-    tools_card_input: "Input",
     /// Button at the foot of Units' left pane: adds an amount (a tab).
     tools_add_amount: "Add an amount",
     /// A Units tab: the amount typed, then its unit. `{}`: `amount`, `unit`.
@@ -48,8 +44,6 @@ macro_rules! words_tools {
     tools_scan: "Scan",
     /// The pick's way in that types into the field.
     tools_way_type: "Type it",
-    /// The same tools' button with no file in Files to read.
-    tools_from_files: "From Files",
     /// The same tools' button, one file of Files.
     tools_from_file: "From Files · {}",
     /// Title of the scanner those tools open.

@@ -23,7 +23,7 @@ use crate::text::{self, Font, TextAlign, TextMetrics};
 
 #[path = "blend.rs"]
 mod blend;
-pub use blend::BlendBand;
+pub use blend::{BlendBand, Kept};
 mod list;
 pub use list::Band;
 use list::{List, Mode};
@@ -34,8 +34,11 @@ pub(crate) use surface::Surface;
 /// The pixels of a canvas: its width and height and the premultiplied RGBA rows, which the
 /// runtime puts in the port's frame.
 pub struct Pixels<'a> {
+    /// The width in pixels.
     pub width: u16,
+    /// The height in pixels.
     pub height: u16,
+    /// The premultiplied RGBA bytes, row by row.
     pub rgba: &'a [u8],
 }
 
@@ -48,6 +51,8 @@ pub struct Canvas {
     pixmap: Pixmap,
     /// The visible rows.
     rows: u32,
+    /// The rows the canvas was made with: what [`Canvas::set_rows`] cuts from and restores.
+    all: u32,
     scale: Scale,
     clips: Vec<Rect>,
     /// Glyph bitmaps filled from the outlines, kept between frames.
@@ -152,10 +157,20 @@ impl Canvas {
     /// Allocates a framebuffer for `display`. Panics on a zero-sized
     /// display; the shell must refuse those before reaching the core.
     pub fn new(display: &Display) -> Self {
+        Canvas::at_pct(display, 100)
+    }
+
+    /// A framebuffer for `display` drawn at the person's Display scale, `pct` percent (F101).
+    /// Panics on a zero-sized display, as [`Canvas::new`] does.
+    pub fn at_pct(display: &Display, pct: u16) -> Self {
         Canvas::part(
             display.width,
             display.height,
-            Scale::for_class(display.dpi, crate::geom::size_class_of(display)),
+            Scale::for_class(
+                crate::geom::laid_dpi(display),
+                crate::geom::size_class_of(display),
+            )
+            .at_pct(pct),
         )
     }
 
@@ -169,6 +184,7 @@ impl Canvas {
         Canvas {
             pixmap,
             rows: u32::from(height),
+            all: u32::from(height),
             scale,
             clips: Vec::new(),
             glyphs: GlyphCache::new(),
@@ -248,6 +264,20 @@ impl Canvas {
     /// Height in pixels.
     pub fn height(&self) -> i32 {
         self.rows as i32
+    }
+
+    /// Makes `rows` of the canvas the visible ones, for a part of it drawn above a foot another
+    /// part draws; returns the rows there were, to put back. The pixels stay where they are, so
+    /// a shorter canvas is the top of the whole one.
+    pub fn set_rows(&mut self, rows: i32) -> i32 {
+        let was = self.rows as i32;
+        self.rows = rows.clamp(0, self.all as i32) as u32;
+        was
+    }
+
+    /// The rows the canvas was made with.
+    pub fn all_rows(&self) -> i32 {
+        self.all as i32
     }
 
     /// The whole canvas as a rectangle.
@@ -1833,8 +1863,10 @@ mod tests {
     use crate::Color;
     use faraday_port::values::Orientation;
 
+    /// A small canvas at 160 dpi: a part of a page, not a display, so the 360 dp floor of a
+    /// display's layout (F342) is not applied to it.
     fn canvas() -> Canvas {
-        Canvas::new(&Display {
+        let display = Display {
             width: 64,
             height: 32,
             dpi: 160,
@@ -1842,7 +1874,12 @@ mod tests {
             rotation_offered: None,
             external: false,
             preview: None,
-        })
+        };
+        Canvas::part(
+            64,
+            32,
+            Scale::for_class(160, crate::geom::size_class_of(&display)),
+        )
     }
 
     /// Invariant: A rounded card on a tall canvas is its whole outline, filled or stroked, whether or not a clip cuts it.
@@ -1990,7 +2027,7 @@ mod tests {
     }
 
     /// Invariant: After the glyphs are forgotten the cache holds none.
-    /// Regression: Forgetting the glyphs leaves drawn text in the cache.
+    /// Regression: Forgetting the glyphs leaves drawn text in the cache (main 77545b296)
     /// Owner: kit
     ///
     /// What was drawn is not kept in the glyph cache once it is dropped.
@@ -2287,7 +2324,7 @@ mod tests {
     }
 
     /// Invariant: A fade starts on the old frame and ends on the new frame exactly as drawn.
-    /// Regression: The last step of a fade differs from the frame it was fading to.
+    /// Regression: The last step of a fade differs from the frame it was fading to (main 6a6c3caf6)
     /// Owner: kit
     #[test]
     fn a_fade_starts_on_the_old_frame_and_ends_on_the_new_one_as_drawn() {

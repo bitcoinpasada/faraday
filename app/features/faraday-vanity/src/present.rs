@@ -4,7 +4,8 @@ use faraday_bip::vanity::{self, Kind};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow, Shown as Said, Style,
+    AddressModel, ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow, RevealForm,
+    Shown as Said, Style,
 };
 use faraday_port::Text;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
@@ -201,6 +202,11 @@ impl Vanity {
         let read = self.field.read(view.clock.now_ms);
         let edit = read.window_edit();
         let mut blocks = vec![Block::Field(FieldModel {
+            keys: faraday_organisms::KeyFn::root().placed(|p| {
+                FlowPress::Own(Press::Field(faraday_text_field::Press::placed(
+                    p.to, p.double, p.drag,
+                )))
+            }),
             label: Some(Said::plain(s.vanity_characters)),
             text: Said::made(Text::of(read.window())),
             focused: true,
@@ -233,14 +239,6 @@ impl Vanity {
                 false,
             ));
         }
-        blocks.push(Block::Buttons(vec![self.button(
-            view,
-            Said::made(Text::fill(
-                s.vanity_search_prefix,
-                &[&Text::of(self.prefix())],
-            )),
-            Press::Start,
-        )]));
         blocks
     }
 
@@ -256,10 +254,13 @@ impl Vanity {
                     false,
                 ));
             } else {
-                blocks.push(fact(
-                    Said::plain(""),
-                    Said::made(Text::of(f.address.as_str())),
-                    true,
+                // Whole, in groups of four, its row opening its code (`docs/QR.md` §7.1).
+                blocks.push(Block::Address(
+                    AddressModel {
+                        label: Said::plain(""),
+                        address: Said::made(Text::of(f.address.as_str())),
+                    },
+                    self.offered(view, Press::Code),
                 ));
             }
             match self.dial {
@@ -275,23 +276,17 @@ impl Vanity {
                     false,
                 )),
                 Dial::Passphrase => {
-                    let masked = "•".repeat(f.suffix.as_str().len());
-                    let value = if self.shown {
-                        Said::secret(f.suffix.as_str())
-                    } else {
-                        Said::made(Text::of(&masked))
-                    };
-                    blocks.push(fact(Said::plain(s.vanity_added_to_passphrase), value, true));
-                    let eye = if self.shown {
-                        s.vanity_hide
-                    } else {
-                        s.vanity_show
-                    };
-                    blocks.push(Block::Buttons(vec![self.button(
-                        view,
-                        Said::plain(eye),
-                        Press::Show,
-                    )]));
+                    blocks.push(faraday_present::reveal::block(
+                        &self.reveal,
+                        (),
+                        vec![(Said::plain(s.vanity_added_to_passphrase), self.suffix())],
+                        true,
+                        RevealForm::Button {
+                            offered: self.offered(view, Press::Show),
+                            show: Said::plain(s.vanity_show),
+                            hide: Said::plain(s.vanity_hide),
+                        },
+                    ));
                     blocks.push(fact(
                         Said::plain(s.vanity_these_characters),
                         Said::plain(""),
@@ -314,7 +309,6 @@ impl Vanity {
                 )),
             }
             buttons.push(self.button(view, Said::plain(s.vanity_another), Press::Another));
-            buttons.push(self.button(view, Said::plain(s.vanity_done), Press::Done));
             blocks.push(Block::Buttons(buttons));
             if let Some(why) = &self.failed {
                 blocks.push(fact(
@@ -376,14 +370,6 @@ impl Vanity {
                     false,
                 ));
             }
-            blocks.push(Block::Buttons(vec![self.button(
-                view,
-                Said::made(Text::fill(
-                    s.vanity_search_prefix,
-                    &[&Text::of(self.prefix())],
-                )),
-                Press::Start,
-            )]));
         }
         blocks
     }
@@ -391,6 +377,24 @@ impl Vanity {
 
 impl ShowFlow for Vanity {
     type Press = Press;
+
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Prefix => s.vanity_search,
+            Step::Search => s.vanity_done,
+            Step::Key | Step::Dial | Step::Script => s.flow_continue,
+        }
+    }
+
+    fn onward_text(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> Option<Text> {
+        (at == Step::Prefix).then(|| {
+            Text::fill(
+                show.strings().vanity_search_prefix,
+                &[&Text::of(self.prefix())],
+            )
+        })
+    }
 
     fn title(&self, st: Step, show: &Show<'_>) -> Line {
         let s = show.strings();
@@ -405,7 +409,7 @@ impl ShowFlow for Vanity {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Key(fp) => Line::Filled(Text::of(&fp.to_string())),
             Answer::Dial(d) => Line::Fixed(dial_name(s, *d).0),
             Answer::Script(i) => Line::Filled(script_name(

@@ -453,6 +453,7 @@ fn a_date_is_kept_only_with_the_clock_checked_and_is_the_local_day() {
         offset_secs,
         set,
         last_input_ms: 0,
+        prev_key_ms: 0,
     };
     assert_eq!(chart::today(&clock(true, 0)).as_str(), "2026-01-10");
     assert_eq!(chart::today(&clock(true, -7_200)).as_str(), "2026-01-09");
@@ -848,7 +849,7 @@ fn pressing_the_name_again_keeps_what_is_typed() {
     assert_eq!(state.renaming(), Some((other, "Joint")));
 }
 
-/// Invariant: The Wallets pages list the wallets held and offer a way in only where the child it opens is built: an unbuilt one is drawn dimmed and takes no press; a press on a built one asks the parent for its flow.
+/// Invariant: The Wallets pages list the wallets held and offer a way in only where the child it opens is built: an unbuilt one is not drawn; a press on a built one asks the parent for its flow.
 /// Regression: A way in was drawn and pressed and opened a page nothing could draw, or a held wallet was left off the page.
 /// Owner: app
 #[test]
@@ -861,6 +862,8 @@ fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
         create: false,
         restore: true,
         spend_backup: false,
+        add_key: false,
+        new_key: false,
     };
     faraday_app_test::with_show(|show| {
         let model = crate::page(
@@ -871,13 +874,12 @@ fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
             show,
         );
         // No wallet held: the ways alone.
-        assert_eq!(model.page.sections.len(), 1);
-        let Body::Tiles(ways) = &model.page.sections[0].body else {
+        assert_eq!(model.page.sections().len(), 1);
+        let Body::Tiles(ways) = &model.page.sections()[0].body else {
             panic!("the ways are tiles");
         };
-        assert!(matches!(ways[0].offered, Offered::No));
-        assert!(matches!(ways[1].offered, Offered::Yes(Press::Restore)));
-        assert!(matches!(ways[2].offered, Offered::No));
+        assert_eq!(ways.len(), 1);
+        assert!(matches!(ways[0].offered, Offered::Yes(Press::Restore)));
     });
     let (held, state, _, _) = pass_check();
     let mut cx = view.ctx();
@@ -885,13 +887,15 @@ fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
     faraday_app_test::with_show(|show| {
         let model = <Wallets as faraday_present::Present>::present(&state, &cx.view, show);
         // A wallet held: its section first, then the ways.
-        assert_eq!(model.page.sections.len(), 2);
-        assert!(model.page.sections[0].label.is_some());
+        assert_eq!(model.page.sections().len(), 2);
+        assert!(model.page.sections()[0].label.is_some());
     });
     for (press, want) in [
         (Press::Make, 0),
         (Press::Restore, 1),
         (Press::SpendBackup, 2),
+        (Press::AddKey, 3),
+        (Press::NewKey, 4),
     ] {
         let mut state = State::new();
         let outs = seen(Wallets::update(&mut state, Msg::Press(press), &view.ctx())).outs;
@@ -899,10 +903,149 @@ fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
             [Out::CreateWallet] => 0,
             [Out::RestoreWallet] => 1,
             [Out::SpendBackup] => 2,
+            [Out::AddKey] => 3,
+            [Out::NewKey] => 4,
             _ => 9,
         };
         assert_eq!(got, want);
     }
+}
+
+/// Invariant: On the small panel, Wallets start lists the keys no held wallet uses under Keys with no wallet, each offering Make a wallet from this key, whose press asks the parent for Create on that key; a wider window, which has the session pane, draws no such list, and a key not held is refused.
+/// Regression: The small panel, which has no session pane, gives no way to make a wallet from a key just added; or the list is drawn twice beside the pane; or a press for a key since forgotten opens Create.
+/// Owner: app
+#[test]
+fn the_small_panel_lists_keys_with_no_wallet_and_each_makes_one() {
+    use faraday_templates::menu_page::Body;
+    let built = crate::Ways {
+        create: true,
+        ..crate::Ways::default()
+    };
+    let small = demo_with(&[0]).with_display(500, 400).with_dpi(160);
+    let fp = seed_fp(&small, 0);
+    let state = State::new();
+    faraday_app_test::with_show(|show| {
+        let model = crate::page(
+            &state,
+            crate::Page::WalletsStart,
+            built,
+            &small.ctx().view,
+            show,
+        );
+        let listed = model
+            .page
+            .sections()
+            .iter()
+            .find(|sec| {
+                sec.label.as_ref().map(|l| l.as_str().to_owned())
+                    == Some(show.strings().inbox_loose_keys.to_owned())
+            })
+            .expect("the keys with no wallet");
+        let Body::Tiles(faces) = &listed.body else {
+            panic!("the keys are tiles");
+        };
+        assert_eq!(faces.len(), 1);
+        assert!(matches!(
+            &faces[0].offered,
+            faraday_organisms::Offered::Yes(Press::FromKey(f)) if *f == fp
+        ));
+    });
+    let wide = demo_with(&[0]).with_display(1280, 800).with_dpi(160);
+    faraday_app_test::with_show(|show| {
+        let model = crate::page(
+            &state,
+            crate::Page::WalletsStart,
+            built,
+            &wide.ctx().view,
+            show,
+        );
+        assert!(model.page.sections().iter().all(|sec| {
+            sec.label.as_ref().map(|l| l.as_str().to_owned())
+                != Some(show.strings().inbox_loose_keys.to_owned())
+        }));
+    });
+    let mut state = State::new();
+    let outs = seen(Wallets::update(
+        &mut state,
+        Msg::Press(Press::FromKey(fp)),
+        &small.ctx(),
+    ))
+    .outs;
+    assert!(matches!(outs.as_slice(), [Out::CreateFromKey(f)] if *f == fp));
+    let other = seed_fp(&demo_with(&[1]), 0);
+    assert!(matches!(
+        <Wallets as faraday_kernel::Feature>::refuses(
+            &state,
+            &Msg::Press(Press::FromKey(other)),
+            &small.ctx().view
+        ),
+        Some(crate::Refusal::KeyGone)
+    ));
+}
+
+/// Invariant: Wallets start offers the five ways in, Add a key and Make a new key among them, and its pair's tile is headed Wallets and lists the wallets held alone, with the four neutral ways in (no Make a new key) at its foot.
+/// Regression: The keys' ways in left off Wallets start, or the tile's ways listed among the wallets where they scroll away with them.
+/// Owner: app
+#[test]
+fn wallets_start_offers_five_ways_and_its_tile_keeps_four_at_its_foot() {
+    use faraday_templates::menu_page::Body;
+    let view = demo_with(&[]);
+    let built = crate::Ways {
+        create: true,
+        restore: true,
+        spend_backup: true,
+        add_key: true,
+        new_key: true,
+    };
+    let presses = |body: &Body<'_, Press>| -> Vec<Press> {
+        let Body::Tiles(faces) = body else {
+            panic!("tiles");
+        };
+        faces
+            .iter()
+            .filter_map(|f| match &f.offered {
+                faraday_organisms::Offered::Yes(p) => Some(p.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    let (held, state, id, _) = pass_check();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    faraday_app_test::with_show(|show| {
+        let model = crate::page(&state, crate::Page::WalletsStart, built, &cx.view, show);
+        let ways = model.page.sections().last().expect("the ways");
+        assert!(
+            presses(&ways.body)
+                == vec![
+                    Press::Make,
+                    Press::Restore,
+                    Press::SpendBackup,
+                    Press::AddKey,
+                    Press::NewKey
+                ]
+        );
+        let tile = model.page.tile().expect("the pair's tile");
+        assert_eq!(tile.sections.len(), 1);
+        assert_eq!(
+            tile.sections[0]
+                .label
+                .as_ref()
+                .map(|l| l.as_str().to_owned()),
+            Some(show.strings().start_wallets.to_owned())
+        );
+        assert!(presses(&tile.sections[0].body) == vec![Press::Open(id)]);
+        let foot = tile.foot.as_ref().expect("the ways at the tile's foot");
+        assert!(
+            presses(&foot.body)
+                == vec![
+                    Press::Make,
+                    Press::Restore,
+                    Press::SpendBackup,
+                    Press::AddKey
+                ]
+        );
+    });
 }
 
 /// Invariant: A wallet's row on Wallets start is offered and opens its card: the press shows that wallet on the Wallets page, which draws its card (its name and, for each key not checked, a node a person can tick; a press that does nothing yet (Rename, Scan a key, Name its holder) is drawn dimmed.
@@ -925,7 +1068,7 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
             &cx.view,
             show,
         );
-        let Body::Tiles(rows) = &start.page.sections[0].body else {
+        let Body::Tiles(rows) = &start.page.sections()[0].body else {
             panic!("the wallets are tiles");
         };
         assert!(matches!(
@@ -940,6 +1083,7 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
     ))
     .outs;
     assert!(matches!(outs.as_slice(), [Out::Open(crate::Page::Wallets)]));
+    let mut pressed = None;
     faraday_app_test::with_show(|show| {
         let page = crate::page(
             &state,
@@ -948,7 +1092,7 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
             &cx.view,
             show,
         );
-        let Body::Block(content) = &page.page.sections[0].body else {
+        let Body::Block(content) = &page.page.sections()[0].body else {
             panic!("the card is a block");
         };
         let [
@@ -973,12 +1117,14 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
                 ..
             }
         ));
-        // Keys of savings not loaded here: each unchecked key can be ticked.
+        // Keys of savings not loaded here: each unchecked key draws a tick box, not a chevron, and
+        // a press anywhere on the drawn node is the key's tick, the box its sign.
         for (i, node) in chart.rows[1].iter().enumerate() {
+            assert!(node.press.is_none(), "key {i} chooses, it does not open");
             assert!(
                 matches!(
-                    node.press,
-                    Some(Offered::Yes(Press::Tick { wallet, key })) if wallet == id && usize::from(key) == i
+                    node.tick,
+                    Some((false, Offered::Yes(Press::Tick { wallet, key }))) if wallet == id && usize::from(key) == i
                 ),
                 "key {i} can be ticked"
             );
@@ -989,7 +1135,45 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
                     .any(|l| matches!(l.press, Some(Offered::No)))
             );
         }
+        let hits = faraday_app_test::hits_of((640, 480), |ui| {
+            faraday_organisms::chart::draw(chart, ui, (0.0, 0.0, 480.0));
+        });
+        // The wallet's own node holds its Public files button; the keys' nodes follow it.
+        assert_eq!(hits.len(), 4);
+        assert!(matches!(&hits[0].press, Press::PublicFiles(w) if *w == id));
+        for (i, h) in hits[1..].iter().enumerate() {
+            assert!(
+                matches!(&h.press, Press::Tick { wallet, key } if *wallet == id && usize::from(*key) == i),
+                "the node {i} ticks key {i}"
+            );
+            assert!(h.rect.w > h.rect.h, "the whole node is the target");
+        }
+        pressed = Some(hits[2].press.clone());
         assert_eq!(chart.rows[1].len(), 3);
+    });
+    // Pressing the drawn node ticks the key, and the box is drawn checked after.
+    let Some(press) = pressed else {
+        panic!("a drawn hit");
+    };
+    assert_eq!(ticks_of(&state, id), [false; 3]);
+    let _ = Wallets::update(&mut state, Msg::Press(press), &cx);
+    assert_eq!(ticks_of(&state, id), [false, true, false]);
+    faraday_app_test::with_show(|show| {
+        let page = crate::page(
+            &state,
+            crate::Page::Wallets,
+            crate::Ways::default(),
+            &cx.view,
+            show,
+        );
+        let Body::Block(content) = &page.page.sections()[0].body else {
+            panic!("the card is a block");
+        };
+        let [_, Block::Part(Organism::Chart(chart))] = content.0.as_slice() else {
+            panic!("a card, then its chart");
+        };
+        assert!(matches!(chart.rows[1][1].tick, Some((true, _))));
+        assert!(matches!(chart.rows[1][0].tick, Some((false, _))));
     });
 }
 
@@ -1041,7 +1225,7 @@ fn a_loaded_key_with_its_backup_done_reads_yours_on_the_chart() {
             &cx.view,
             show,
         );
-        let Body::Block(content) = &page.page.sections[0].body else {
+        let Body::Block(content) = &page.page.sections()[0].body else {
             panic!("the card is a block");
         };
         let [_, Block::Part(Organism::Chart(chart))] = content.0.as_slice() else {
@@ -1073,7 +1257,7 @@ fn a_loaded_key_held_for_its_backup_reads_that_it_signs_after_it() {
             &cx.view,
             show,
         );
-        let Body::Block(content) = &page.page.sections[0].body else {
+        let Body::Block(content) = &page.page.sections()[0].body else {
             panic!("the card is a block");
         };
         let [_, Block::Part(Organism::Chart(chart))] = content.0.as_slice() else {
@@ -1085,6 +1269,50 @@ fn a_loaded_key_held_for_its_backup_reads_that_it_signs_after_it() {
             s.mscheck_yours_waiting
         );
     });
+}
+
+/// Invariant: While a key of a wallet of several keys is not checked, the wallet's node on its chart says how many in the caution tone, and once every key is checked or yours it says nothing of them.
+/// Regression: The node is drawn with its checksum alone, so a wallet with keys nobody compared reads the same on the chart as one whose keys are all checked.
+/// Owner: app
+#[test]
+fn a_wallets_node_counts_its_keys_not_checked() {
+    use faraday_organisms::content::{Block, Organism};
+    use faraday_templates::menu_page::Body;
+    let (held, mut state, id) = savings_held();
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let node = |state: &State| {
+        faraday_app_test::with_show(|show| {
+            let page = crate::page(
+                state,
+                crate::Page::Wallets,
+                crate::Ways::default(),
+                &cx.view,
+                show,
+            );
+            let Body::Block(content) = &page.page.sections()[0].body else {
+                panic!("the card is a block");
+            };
+            let [_, Block::Part(Organism::Chart(chart))] = content.0.as_slice() else {
+                panic!("a card, then its chart");
+            };
+            chart.rows[0][0]
+                .lines
+                .iter()
+                .skip(1)
+                .map(|l| (l.text.as_str().to_owned(), l.color))
+                .collect::<Vec<_>>()
+        })
+    };
+    let warning = faraday_organisms::Role::Warning.paint();
+    let many = Text::fill(faraday_strings::EN.keycheck_node_many, &["2"]);
+    assert_eq!(node(&state), [(many.as_str().to_owned(), warning)]);
+    assert!(state.tick(id, 1));
+    let one = faraday_strings::EN.keycheck_node_one;
+    assert_eq!(node(&state), [(one.to_owned(), warning)]);
+    assert!(state.tick(id, 2));
+    assert_eq!(node(&state), []);
 }
 
 /// Invariant: A wallet that states no quorum (miniscript, MuSig2, a tree) needs every seed in it: with one of two seeds loaded it is neither "single key" nor able to spend.
@@ -1522,4 +1750,136 @@ fn a_merged_sheet_is_handed_to_the_vaults() {
         &[true; 3],
     );
     assert!(matches!(refused, Some(Refusal::Gone)));
+}
+
+/// Electrum's wallets for its seed words (`tools/vectors/electrum/wallets-generated.json`,
+/// written by Electrum 4.5.8 itself): the words, the extension, the key's origin (its root
+/// fingerprint and the path Electrum derives the account at), and the first receive and change
+/// addresses. The first two are Electrum's own published `test_electrum_seed_standard` and
+/// `test_electrum_seed_segwit` cases, which that run reproduced.
+/// One case: the words, the extension, the root fingerprint, the account's path, and the first
+/// receive and change addresses.
+type ElectrumCase = (
+    &'static str,
+    &'static str,
+    [u8; 4],
+    &'static str,
+    &'static str,
+    &'static str,
+);
+
+const ELECTRUM_WALLETS: [ElectrumCase; 4] = [
+    (
+        "cycle rocket west magnet parrot shuffle foot correct salt library feed song",
+        "",
+        [0x48, 0xad, 0xc7, 0xa0],
+        "m",
+        "1NNkttn1YvVGdqBW4PR6zvc3Zx3H5owKRf",
+        "1KSezYMhAJMWqFbVFB2JshYg69UpmEXR4D",
+    ),
+    (
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver",
+        "",
+        [0xb2, 0xe3, 0x5a, 0x7d],
+        "m/0h",
+        "bc1q3g5tmkmlvxryhh843v4dz026avatc0zzr6h3af",
+        "bc1qdy94n2q5qcp0kg7v9yzwe6wvfkhnvyzje7nx2p",
+    ),
+    (
+        "cycle rocket west magnet parrot shuffle foot correct salt library feed song",
+        "Did you ever hear the tragedy of Darth Plagueis the Wise?",
+        [0x3d, 0x25, 0x43, 0xb5],
+        "m",
+        "1CG2LPrgcKNHeSQHtvfiUVBmz5BP5xgDuN",
+        "1HaWRBu9rrHqt43FhPh3VsVNp4EKriN4sc",
+    ),
+    (
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver",
+        "Did you ever hear the tragedy of Darth Plagueis the Wise?",
+        [0xf0, 0x7b, 0x25, 0xc7],
+        "m/0h",
+        "bc1qsjgprk2zju9pmm2shw086rzuwlvmp6j8nq78cq",
+        "bc1qv9gpxvlsc09sgd709w8uweapr3t4sf6nxrmvu7",
+    ),
+];
+
+/// A session holding the one key `add` loads, on mainnet.
+fn held_one(add: impl FnOnce(&mut faraday_keys::Keys) -> Fingerprint) -> (Held, Fingerprint) {
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet);
+    let fp = add(&mut keys);
+    let held = Held {
+        keys,
+        wallets: Vec::new(),
+        waiting: Vec::new(),
+        name: Text::of("Key"),
+    };
+    (held, fp)
+}
+
+/// Invariant: Load its Electrum wallet on a key loaded from Electrum's standard or segwit seed words, with or without an extension, asks the session for the wallet whose first receive and change addresses are those Electrum itself gives for the words; the session's answer opens the wallet's card. A key of BIP-39 words is refused it.
+/// Regression: The wallet loaded is at another path or script than Electrum's for the seed type (BIP-44 or BIP-84 accounts, `m/0'` for a standard seed), or drops the key's origin, so its addresses are not the Electrum wallet's and its coins are not seen.
+/// Owner: app
+#[test]
+fn an_electrum_keys_wallet_is_the_one_electrum_makes() {
+    let c = test_compute();
+    let file = include_str!("../../../../tools/vectors/electrum/wallets-generated.json");
+    for (words, extension, root, derivation, receive, change_at) in ELECTRUM_WALLETS {
+        assert!(
+            file.contains(receive) && file.contains(change_at),
+            "{receive}"
+        );
+        let (held, fp) = held_one(|k| k.add_electrum(c, words, extension, "").expect("a key"));
+        let view = TestView::demo();
+        let mut cx = view.ctx();
+        cx.view.session = &held;
+        let mut state = State::new();
+        let press = Msg::Press(Press::Electrum(fp));
+        assert!(Wallets::refuses(&state, &press, &cx.view).is_none());
+        let mut fx = seen(Wallets::update(&mut state, press, &cx));
+        let asked = fx.changes.pop().expect("the wallet asked for");
+        let (request, reply) = faraday_app_test::changed(asked);
+        let faraday_kernel::shared::AnyChange::Session(session::Change::AddWallet(add)) = request
+        else {
+            panic!("an AddWallet");
+        };
+        let net = faraday_bip::keys::Network::Mainnet;
+        let first = |change: bool| {
+            add.policy
+                .address_at(c, net, change, 0)
+                .expect("an address")
+                .to_string()
+        };
+        // The key carries Electrum's origin: its root fingerprint and the path to the account.
+        let [key] = add.policy.keys() else {
+            panic!("a single-key wallet");
+        };
+        assert_eq!(
+            key.fingerprint(),
+            Some(Fingerprint(root)),
+            "{words} / {extension:?}"
+        );
+        let path: DerivationPath = derivation.parse().expect("a path");
+        assert_eq!(key.path(), Some(&path), "{words} / {extension:?}");
+        assert_eq!(first(false), receive, "{words} / {extension:?}");
+        assert_eq!(first(true), change_at, "{words} / {extension:?}");
+        let (answer, _) = reply(faraday_kernel::shared::Done::Session(
+            session::Done::AddWallet(Ok(WalletId::minted(1))),
+        ));
+        let outs = seen(Wallets::update(&mut state, answer, &cx)).outs;
+        assert!(matches!(outs.as_slice(), [Out::Open(crate::Page::Wallets)]));
+    }
+    // A key of BIP-39 words has no Electrum wallet.
+    let seed = test_seeds()[0];
+    let (held, fp) = held_one(|k| {
+        k.add_words_with(c, seed.words, "", seed.name, None)
+            .expect("a key")
+    });
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let press = Msg::Press(Press::Electrum(fp));
+    assert!(matches!(
+        Wallets::refuses(&State::new(), &press, &cx.view),
+        Some(Refusal::KeyGone)
+    ));
 }

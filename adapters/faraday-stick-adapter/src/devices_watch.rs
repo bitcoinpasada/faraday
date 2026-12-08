@@ -103,6 +103,7 @@ impl DevicesWatch {
                 self.usb_unread = false;
             }
             None => {
+                // not shown: the stick shell's console, log and timing report; no screen shows it
                 self.failed = Some("the USB devices could not be read");
                 self.usb_told = None;
                 if !std::mem::replace(&mut self.usb_unread, true) {
@@ -120,6 +121,7 @@ impl DevicesWatch {
 impl DevicesWatch {
     fn look_at_screen(&mut self, facts: &mut Vec<DevicesFact>) {
         let failed = match orient::drm_edid_read(&self.drm_root) {
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             None => Some("the screen could not be read"),
             // Unchanged and whole, and not owed after a failed look: a short EDID is a failed
             // read though it is the one read at start.
@@ -136,6 +138,7 @@ impl DevicesWatch {
                     self.screen_unread = false;
                     None
                 }
+                // not shown: the stick shell's console, log and timing report; no screen shows it
                 None => Some("the screen's EDID is shorter than a block"),
             },
         };

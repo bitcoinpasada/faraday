@@ -1,7 +1,7 @@
 # Scanning: what each scanner takes, and the way over
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every scanner in Faraday reads every kind of code, and each scanner
 takes only some kinds itself. This document says what each scanner
@@ -29,7 +29,7 @@ function for what it reads (`Faraday::scanned` in
 | Purpose | Opened from (button) | Title | Ways in under the picture |
 |---|---|---|---|
 | `Files` | Home's **Scan** (floating, every panel); Files' **Scan a QR code**; Tools' **Scan a QR code**, **Check an address**, Decode a Lightning invoice's **Scan**, and **Sign a transaction** and **Decode a transaction** with nothing to sign or decode in Files; Restore's **Scan it** and **Scan descriptor**; Create's **Scan its xpub** on a key slot; Restore's seeds card's **Scan** (a cosigner's box); Spend's **Scan a copy** at Finish; the Spend tab's **Scan it** and **Scan the PSBT** | "Scan a QR code", from every one of them | Paste (desktop only), Cancel |
-| `Seed` | Add a key's **Scan a SeedQR**; New key's Start, **Scan a SeedQR**; a Restore slot's **Scan a SeedQR**; Tools' **Scan a SeedQR** | "Scan a SeedQR" | Paste (desktop), Cancel |
+| `Seed` | Add a key's **Scan a SeedQR**; New key's Start, **Scan a SeedQR**; a Restore slot's **Scan a SeedQR**; Tools' **Scan a SeedQR** | "Scan a SeedQR" | Type the words instead, Paste (desktop), Cancel |
 | `KeyPart` | Add a key's **Scan a QR code** on the codex32, SLIP-39 and Seed XOR forms | "Scan a QR code" | Paste (desktop), Cancel |
 | `WalletKey(w)` | a wallet's **Scan a key for {wallet}** and **Scan a key**; Spend's Signers **Scan a key**; the Spend tab's signers **Scan a key**; Add a key opened for a wallet | "Scan a key for {wallet}", over a line per missing key ("Key 2 · 1A2B3C4D · Place 2") | Type the words instead, Paste (desktop), Cancel |
 | `Intake` | the Spend tab's **Scan the QR codes you have**, **Scan more**, **Scan the description** | "Scan what you have", over the question's hint | Type the words instead, Paste (desktop), **Done** |
@@ -87,7 +87,8 @@ of key forms (`docs/KEY-FORMS.md` §3.3), not listed by each scanner.
 | A seed's words | 12 to 24 English BIP-39 words, checksum holding (`faraday_intake::seed_in_code`) | yes |
 | SeedQR | 48 or 96 digits | yes |
 | CompactSeedQR | 16 or 32 bytes that no text kind takes, valid UTF-8 or not, as SeedSigner and Krux read them (`faraday_codec::classify::is_compact_seedqr`, the one rule the classifier and the seed readers share); 16 or 32 bytes of text that is an address, a descriptor, another kind above or an `otpauth://` or `title:` entry stay text | yes |
-| Words that fail their checksum | 12 to 24 words of a BIP-39 list, checksum failing: a mistyped seed, an Electrum seed | yes |
+| Words that fail their checksum | 12 to 24 words of a BIP-39 list, checksum failing, that are no kind below: a mistyped seed | yes |
+| Electrum seed words | 12 words of the English list whose BIP-39 checksum fails and that are a standard or segwit Electrum seed by its seed version (`faraday_bip::electrum::seed_type`) | yes |
 | LND aezeed | 24 words of the English list whose BIP-39 checksum fails and whose own version byte and CRC-32C hold | yes |
 | Krux encrypted code (§2) | not filed. On a scanner for anything (the `Files` purpose) the read card shows its header and offers **Open**, which asks its passphrase on its own sheet, and **Not encrypted**, which treats it as the unknown code it may be. The seed it holds goes where a SeedQR read by that scanner goes: Restore's slots and Create's key slot take it, a wallet's Scan a key matches it to a missing key, What do you have? takes it into the intake, and Home's Scan and Add a key's Scan a SeedQR take it to the seed sheet. The `Kef` scanner (**Scan a Krux code**) takes only a Krux code: the camera closes and the sheet asks the passphrase, and anything else is named on the scanner ("That is not a Krux code"), which stays on |
 | Seed XOR part | a valid BIP-39 mnemonic; nothing tells it from a whole seed | yes |
@@ -151,7 +152,8 @@ destination's action.
 | codex32 share | Add a key's codex32 form with the string in. **Add this share** |
 | SLIP-39 share | Add a key's SLIP-39 form with the share in. **Add this share** |
 | Seed XOR part | the seed sheet, which offers **It is a Seed XOR part** (§6) |
-| Words that fail their checksum | an LND aezeed (its own checksum holds): Lightning, the aezeed typed. **Use in Lightning**. An Electrum seed: named (`docs/INTEROP.md` §5, Electrum seed words). Anything else: named |
+| Words that fail their checksum | an LND aezeed (its own checksum holds): Lightning, the aezeed typed. **Use in Lightning**. Anything else: named |
+| Electrum seed words | Add a key's own Scan: Add a key's Electrum seed words form with the words in (`docs/KEY-FORMS.md` §8.1). Every other scanner: named ("Those are Electrum seed words. Add a key takes them typed, as Electrum seed words") |
 | WIF private key | the Sweep sheet (`docs/INTEROP.md` §5, Sweeping a private key, F171). **Sweep a private key** |
 | Extended private key (xprv, tprv) | Add a key's xprv form with the key in, which loads it when it is a master key (depth 0) and refuses any other by name as the typed form does (its depth, parent fingerprint and child number; no guessed origin). Home's Scan takes it there at once; with a stick in it says to remove the stick, as for a seed, and on the Seed check the card has no way to load it; the other scanners show the read card, whose way is **Add this key**. A scanned code of hex digits is kept as text on every scanner (Home's, Files', the read card's **Keep in Files**) and never read as a key, since it may as well be a txid or a file hash; a hex seed is taken only typed or from a file in Add a key |
 | `ur:crypto-seed`, private `hdkey`, Nostr secret key, silent payments spend key | named |

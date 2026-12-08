@@ -1,7 +1,7 @@
 # The Wallets tab
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The Wallets tab does every piece of cryptography and
 every format with `core/`'s library crates (`faraday-psbt`, `faraday-bip`), and
@@ -105,8 +105,8 @@ the banner is the file's name alone.
 | **A key with no wallet** (from a vault, or added on its own) | Listed under **Keys without a wallet**. With no wallet loaded the card offers **Make a wallet from this key** (Restore's Seeds card with the key in its slot: single key, native SegWit, account 0), **Start a multisig wallet with this key** (the same on a 2-of-2 multisig) and **Load or restore a wallet**; with wallets loaded the key's row carries **Make a wallet from this key**. |
 | **A wallet description arriving** (scan, file, Files; any form in §3.2) | The Wallets tab derives each vault key's account key at the descriptor's paths and compares, attaches every match, and marks the rest watch-only. "This wallet uses 73c5da0a from Main" says which matched. **Save the wallet to a vault** is offered. |
 | **Pieces of a description** (split sheets, key lines, a partial config, SeedSigner exports one at a time) | The card exists from the first piece, with the quorum unknown or stated, and lists fingerprints in hand and still missing. It completes when the last piece arrives. Overlapping pieces deduplicate; pieces that give one fingerprint two xpubs or two derivations, or that carry two names, are refused, and a vault's piece is taken only where the wallet it names holds every key of the pieces in hand and of its own. |
-| **Seed words alone** (one list or several, perhaps a line like "2 of 3", no description) | Restore (`docs/history/NEW-WALLET.md` §12): **Kind** (one key: native SegWit ticked; several: Multisig · native SegWit; More kinds for the rest), **Quorum** for a multisig (M of N on two sliders, 2 of 3 to start; tap, drag or the arrow keys), **Description** › **I do not have it** (**I have the seed** for a single key), then **Keys**: a slot per key. The first empty slot takes its seed through **Type the words** (Add a key, which returns here, with its BIP-39 passphrase), **Scan a SeedQR**, a seed from an open vault or a key already loaded, each of the last three asking on a sheet whether it has a passphrase (typed twice; `docs/FLOWS.md` decision 52); on a multisig a slot can take **Its xpub** instead (Scan, a key file in Files, or typed: `xpub`, `zpub`, `Zpub`, `tpub`, with or without origin). With no description the seeds do not say the account or a path other than the standard one, so the Keys card also asks for them (the **Account** stepper and **Custom path**; a path that gives no wallet says why in place of Make). **Make the wallet** builds the descriptor Create a wallet writes (`create.rs`) over the seeds' keys at the kind's standard path and account, loads it with the seeds in their slots, and opens Check: the descriptor, the first addresses and, for a wallet made from the seeds alone, a line "Made from the seed alone: {kind}, account {n}, {path}" with **It matches my record** and **I have nothing to compare**. A backup plan that keeps only the words does not read as rebuilding such a wallet unless it is Native SegWit at account 0 of the wallet's network, and the blank seed sheet of a wallet prints its path beside its shape. Done offers **Back up this wallet**, **Spend from this wallet** and **Wallets**. The Spend tab's words route keeps the older piece (`seeds.rs`), with the kind and path chosen after the seeds. |
-| **A description first, then its seeds** | Restore's Kind offers **I have the wallet description: Scan it** and **From Files**. A description read there, or on Description, fills Kind, Quorum and the cosigners' keys and opens Seeds, a slot per key of the description. Each seed entered (with the slot's passphrase, if any) is matched to its keys: a match reads "Key 2 of the wallet"; any other seed, or the right words with the wrong passphrase, reads "Not a key of this wallet: check the words or the passphrase" and is not loaded. A key whose seed is elsewhere is marked **Not here**. A description whose keys include one used twice (the same public key and chain code under another origin or depth) still loads; Kind carries a warning line for each, "Key 2 is the same as key 1". |
+| **Seed words alone** (one list or several, perhaps a line like "2 of 3", no description) | Restore (`docs/history/NEW-WALLET.md` §12): **Kind** (one key: native SegWit ticked; several: Multisig · native SegWit; More kinds for the rest), **Quorum** for a multisig (M of N on two sliders, 2 of 3 to start; tap, drag or the arrow keys), **Description** › **I do not have it** (**I have the seed** for a single key), then **Keys**: a slot per key. The first empty slot takes its seed through **Type the words** (Add a key, which returns here, with its BIP-39 passphrase), **Scan a SeedQR**, a seed from an open vault or a key already loaded, each of the last three asking on a sheet whether it has a passphrase (typed twice; `docs/FLOWS.md` decision 52); on a multisig a slot can take **Its xpub** instead (Scan, a key file in Files, or typed, in a SLIP-132 spelling of the kind's script (`xpub`, `tpub`, `Zpub` for a P2WSH multisig), with its origin at the kind's path and account; a key with none is refused, as nothing says whose it is). With no description the seeds do not say the account or a path other than the standard one, so the Keys card also asks for them (the **Account** stepper and **Custom path**; a path that gives no wallet says why in place of Make). **Make the wallet** builds the descriptor Create a wallet writes (`create.rs`) over the seeds' keys at the kind's standard path and account, loads it with the seeds in their slots, and opens Check: the descriptor, the first addresses and, for a wallet made from the seeds alone, a line "Made from the seed alone: {kind}, account {n}, {path}" with **It matches my record** and **I have nothing to compare**. A backup plan that keeps only the words does not read as rebuilding such a wallet unless it is Native SegWit at account 0 of the wallet's network, and the blank seed sheet of a wallet prints its path beside its shape. Done offers **Back up this wallet**, **Spend from this wallet** and **Wallets**. The Spend tab's words route keeps the older piece (`seeds.rs`), with the kind and path chosen after the seeds. |
+| **A description first, then its seeds** | Restore's Kind offers **I have the wallet description: Scan it** and **From Files**. A description read there, or on Description, fills Kind, Quorum and the cosigners' keys and opens Seeds, a slot per key of the description. Each seed entered (with the slot's passphrase, if any) is matched to its keys: a match reads "Key 2 of the wallet"; any other seed, or the right words with the wrong passphrase, reads "Not a key of this wallet: check the words or the passphrase" and is not loaded. A key whose seed is elsewhere is marked **Not here**. A description whose keys include one used twice (the same public key and chain code under another origin or depth) is refused with the policy's reason (BIP-388 asks a policy's keys to be distinct). |
 | **A transaction arriving first** | The Wallets tab reads its key origins and finds the wallet it belongs to among loaded wallets, then among vault keys. "This transaction spends from Savings; you can sign with 73c5da0a." With no wallet known, it can still sign from the PSBT's own key origins, but change cannot be verified, and the review says so and offers **Load the wallet**. |
 
 **Adding a key to a slot.** A wallet short of keys has one **Scan a key**
@@ -226,10 +226,13 @@ non-cryptographic and live in `faraday-core`:
   would be.
 - **Signed-amount memory**: the amounts each input stated are remembered
   against the unsigned transaction's hash. The same transaction stated
-  differently is refused with no override. The memory is kept in
-  `/run/faraday`, outside the app process, so it survives a lock; with
-  a vault open it is also sealed into that vault (on by default, a setting),
-  so it survives power-off. Decided 2026-10-04. What a vault remembers
+  differently is refused with no override, and so is a transaction
+  remembered that now states no amount for some input (a coordinator that
+  strips an amount on the second round gets no signature). The memory is
+  the vault owner's (`docs/spec/03-application.md` §7.7), carried across
+  a lock in the carry's `kept` (`docs/spec/02-port.md` §4.2); with a
+  vault open it is also sealed into that vault (on by default, a
+  setting), so it survives power-off. Decided 2026-10-04. What a vault remembers
   is read at its unlock and counts while the vault is open, for whichever
   wallet signs the transaction; it is not sealed into another vault or
   kept across a lock (the vault keeps it).
@@ -576,7 +579,10 @@ tested on its own; nothing is marked done that was not.
 `docs/BACKUP-FLOW.md` §17.21): a backup starts from The standard way
 only, on the board; Paper only, Paper and vault, and Paper, vault and
 watch-only software are offered nowhere, and vaults and the software
-are added on the board.* The flow opened on three presets, one tap
+are added on the board. Narrowed in turn by F279 (`docs/BACKUP-FLOW.md`
+§17.25): the read-only board offers three ready plans as buttons,
+**Paper only**, **Paper and a vault** and **Two vaults**; Paper, vault
+and watch-only software is still offered nowhere.* The flow opened on three presets, one tap
 each: **Paper only**, **Paper and vault**, **Paper, vault and watch-only
 software**. Each filled every card below; every answer stays changeable.
 The cards are shown one at a time by the flow container, each answer a
@@ -863,8 +869,10 @@ its parts are counted there. An old Seed XOR part still kept (Make new
 parts, F285) has a sheet with **I destroyed it** and no check. A Seed XOR part's sheet has **Check my copy**:
 the words typed back are compared by their master fingerprint with the
 part's recorded one, with no part kept here, so a part counts as
-**Checked** after Back up is gone. A SLIP-39 share has no fingerprint of
-its own kept, so its sheet has no check. A node's **Mark checked** dates
+**Checked** after Back up is gone. A SLIP-39 share's sheet has **Check my
+copy** the same way, compared by the share's own fingerprint kept with its
+set (`docs/BACKUP-FLOW.md` §17.26); a share whose set keeps none has no
+check. A node's **Mark checked** dates
 what a node holds except Seed XOR parts, SLIP-39 shares and codex32
 strings: a copy is dated only by a check that matched. The wallet card's
 line under its shape says the same in one line ("Backup:
@@ -980,8 +988,8 @@ rule of its flow.
   in the sidebar) and last **Add a key**, "Keys first, wallets later"
   (decision 50).
 - **Make a new wallet** (decisions 17, 20 and 37; F53, F55, F98, F240; `docs/CODEX32.md` §6.9, §14 D5).
-  A single key's cards are Kind · Backup · Use vaults · Keys · Check; a
-  multisig's Kind · Quorum · Use vaults · Keys · Check, **Back up
+  A single key's cards are Kind · Backup · Keys · Check; a
+  multisig's Kind · Quorum · Keys · Check, **Back up
   wallet** at Check's foot for both. The flow opens on Kind, open, no row
   ticked (owner, 2026-11-09). Kind asks only who signs: **Single key**
   ("One key signs") and **Multisig** ("3 keys, any 2 sign", the
@@ -990,8 +998,9 @@ rule of its flow.
   are behind **More kinds**. A kind pressed closes Kind and opens the
   next card, the one pressed again too. Next waits until a row is
   chosen; a Tools tile that opens Create with a kind chosen ticks it.
-  Use vaults' **Yes** opens How many, **No** opens Keys; closed before
-  it is answered it reads "Not answered".
+  It asks nothing else about vaults: Keys' switch **Use a vault I already
+  have on a stick** brings one in before any key exists, and Back up's
+  plan sets up the rest (F175, `docs/BACKUP-FLOW.md` §10.2).
 - **A single key's Backup card** (F240; `docs/CODEX32.md` §6.9, §14 D5).
   A single key of any address type has a **Backup** card after Kind with
   **Words (BIP-39)** ("12 to 24 words on paper") and **Shares
@@ -1169,15 +1178,17 @@ rule of its flow.
   slot its key, loaded from an open vault where it is kept there; a
   cosigner's key held only as an xpub stays at the wallet's own account
   and script type, and otherwise its slot is Someone else reading
-  "Needs Key n's xpub at account n". Use vaults is asked as for any new
-  wallet; the name proposed is "{wallet} · account n" ("{kind} · account
+  "Needs Key n's xpub at account n". Vaults are asked nothing about, as
+  for any new wallet (`docs/BACKUP-FLOW.md` §10.2); the name proposed is "{wallet} · account n" ("{kind} · account
   n" once the kind changed). The wallet it came from is not changed.
 - **The backup starts with a plan, then a checklist of only what it
   needs** (owner, 2026-10-09, proposal A; `docs/WALLETS.md` §5). The
   plan opens on The standard way, on the board, with **Add watch-only
   software** and **Customize backup** (F53, `docs/BACKUP-FLOW.md`
   §17.21; the three presets Paper only, Paper and vault, and Paper,
-  vault and watch-only software are withdrawn). Before F53 the presets
+  vault and watch-only software are withdrawn; F279, §17.25, puts
+Paper only, Paper and a vault and Two vaults back as ready plans on the
+read-only board). Before F53 the presets
   filled the plan's questions, each a multi-choice
   list (DESIGN §4.2): where the seeds go, the places (how many, share or
   whole sheet, which keep the vault's stick, their names with a vault
@@ -1631,11 +1642,12 @@ with its backup finished.
   words by hand, and a grid already drawn stays on the map marked "drawn in
   part", counted as a secret at its place for "One place found" and not as
   a copy that rebuilds, until **I destroyed this copy** takes it off.
-- **Vaults come before the keys.** Make a new wallet and Restore ask after
-  Kind whether vaults are part of the backup and set each up (stick checked,
-  vault unlocked or made); the plan comes after the keys with those vaults
-  as its vaults, and a plan that wants one not set up takes one guided
-  round inside the flow (`docs/BACKUP-FLOW.md` §4.8). When every secret of
+- **Vaults come after the keys.** Make a new wallet and Restore ask nothing
+  about vaults (`docs/BACKUP-FLOW.md` §10.2): Make a new wallet's Keys card
+  has the one switch **Use a vault I already have on a stick**, before any
+  key exists, and the plan that follows the keys sets up the vaults it
+  wants, a plan that wants one not set up taking one guided round inside
+  the flow (`docs/BACKUP-FLOW.md` §4.8). When every secret of
   the wallet sits at one place the check lines say so in `WARN`; they
   inform and never block.
 

@@ -8,7 +8,7 @@ use faraday_port::storage::{StickId, StickInfo};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::{By, Kind, Last, Msg, Press, Refused, State, Where, Which, differ, ready, update};
+use crate::{By, Kind, Last, Msg, Press, Read, Refused, State, Where, Which, differ, ready, update};
 
 const PHRASE: &str = "correct horse battery staple";
 
@@ -24,6 +24,22 @@ fn key(state: &mut State, key: Key) -> Last {
     let view = TestView::device();
     let _ = seen(update(state, Msg::Key(key, By::Screen), &view.ctx()));
     state.last()
+}
+
+/// The read view in Practice (the demo) or on the device, neither with a stick in.
+trait ReadIn {
+    fn read_in(&self, which: Which, typing: bool, practice: bool) -> Read<'_>;
+}
+
+impl ReadIn for State {
+    fn read_in(&self, which: Which, typing: bool, practice: bool) -> Read<'_> {
+        let view = if practice {
+            TestView::demo()
+        } else {
+            TestView::device()
+        };
+        self.read(which, typing, &view.ctx().view)
+    }
 }
 
 fn with_stick() -> TestView {
@@ -204,7 +220,7 @@ fn a_lock_empties_both_texts_and_hide_only_closes_the_eye() {
     let held = s.holds();
     assert!(!held.kept && !held.typed && !held.session && held.asks_first.is_empty());
     assert!(s.secret().is_empty() && !s.holds_any() && !s.shown() && !s.waits() && !s.on_again());
-    assert!(s.read(Which::Again, true, false).revealed().is_none());
+    assert!(s.read_in(Which::Again, true, false).revealed().is_none());
 }
 
 /// Invariant: A clear when the screen is done, the entry given up or a stick arrives empties both texts and closes the eye; a take moves the passphrase out and leaves the field empty.
@@ -293,26 +309,26 @@ fn a_fill_is_withheld_from_the_log() {
 #[test]
 fn the_chip_is_offered_only_in_practice_and_over_nothing_typed() {
     let pair = State::pair(Kind::Vault, Where::AddKey);
-    assert!(pair.read(Which::First, true, true).chip());
-    assert!(pair.read(Which::Again, true, true).chip());
-    assert!(!pair.read(Which::First, true, false).chip());
+    assert!(pair.read_in(Which::First, true, true).chip());
+    assert!(pair.read_in(Which::Again, true, true).chip());
+    assert!(!pair.read_in(Which::First, true, false).chip());
     assert!(
         !State::pair(Kind::Kdbx, Where::AddKey)
-            .read(Which::First, true, true)
+            .read_in(Which::First, true, true)
             .chip()
     );
 
     let mut typed = State::pair(Kind::Vault, Where::AddKey);
     type_in(&mut typed, "ab", By::Screen);
-    assert!(!typed.read(Which::First, true, true).chip());
-    assert!(!typed.read(Which::Again, true, true).chip());
+    assert!(!typed.read_in(Which::First, true, true).chip());
+    assert!(!typed.read_in(Which::Again, true, true).chip());
     let mut again_typed = State::pair(Kind::Vault, Where::AddKey);
     let _ = key(&mut again_typed, Key::Tab);
     type_in(&mut again_typed, "ab", By::Screen);
-    assert!(!again_typed.read(Which::First, true, true).chip());
+    assert!(!again_typed.read_in(Which::First, true, true).chip());
     assert!(
         State::new(Kind::Vault, Where::AddKey)
-            .read(Which::First, true, true)
+            .read_in(Which::First, true, true)
             .chip()
     );
 }
@@ -326,14 +342,176 @@ fn the_read_view_gives_the_text_only_while_the_eye_is_open() {
     let cx = view.ctx();
     let mut s = State::pair(Kind::Vault, Where::AddKey);
     type_in(&mut s, "é1", By::Screen);
-    let first = s.read(Which::First, true, false);
+    let first = s.read_in(Which::First, true, false);
     assert_eq!(first.count(), 2);
     assert!(first.revealed().is_none() && first.focused());
-    assert!(!s.read(Which::Again, true, false).focused());
+    assert!(!s.read_in(Which::Again, true, false).focused());
     let _ = seen(update(&mut s, Msg::Press(Press::Eye), &cx));
-    assert_eq!(s.read(Which::First, true, false).revealed(), Some("é1"));
-    assert_eq!(s.read(Which::Again, true, false).revealed(), Some(""));
+    assert_eq!(s.read_in(Which::First, true, false).revealed(), Some("é1"));
+    assert_eq!(s.read_in(Which::Again, true, false).revealed(), Some(""));
     let _ = seen(update(&mut s, Msg::Press(Press::Box(Which::Again)), &cx));
-    assert!(s.read(Which::Again, true, false).focused());
-    assert!(!s.read(Which::Again, false, false).focused());
+    assert!(s.read_in(Which::Again, true, false).focused());
+    assert!(!s.read_in(Which::Again, false, false).focused());
+}
+
+fn press(state: &mut State, press: Press) {
+    let view = TestView::device();
+    let _ = seen(update(state, Msg::Press(press), &view.ctx()));
+}
+
+/// Invariant: A double press on a passphrase selects all of it and the next character replaces it; a double press where all is selected puts the caret where it landed; select all does what the double press does.
+/// Regression: A double press on a passphrase only placed the caret, so a passphrase typed wrong had to be taken out a character at a time.
+/// Owner: app
+#[test]
+fn a_double_press_or_select_all_selects_the_passphrase_and_a_character_replaces_it() {
+    use Which::First;
+    let mut s = State::new(Kind::Vault, Where::AddKey);
+    type_in(&mut s, "abcd", By::Screen);
+    press(&mut s, Press::Box(First));
+    press(&mut s, Press::At(First, 1));
+    press(&mut s, Press::Box(First));
+    press(&mut s, Press::All(First, 1));
+    type_in(&mut s, "x", By::Screen);
+    assert_eq!(s.secret().as_str(), "x");
+    type_in(&mut s, "yz", By::Screen);
+    press(&mut s, Press::All(First, 1));
+    press(&mut s, Press::All(First, 1));
+    type_in(&mut s, "q", By::Screen);
+    assert_eq!(s.secret().as_str(), "xqyz");
+    assert_eq!(key(&mut s, Key::SelectAll), Last::Moved);
+    type_in(&mut s, "w", By::Screen);
+    assert_eq!(s.secret().as_str(), "w");
+}
+
+/// Invariant: A character typed at the caret in the middle of a passphrase at its kind's most is refused and the text kept; one typed over a selection at the most is taken in its place.
+/// Regression: A character typed in the middle was measured against nothing, so a BIP-39 passphrase grew past what the standard takes, or one replacing a selection at the most was refused.
+/// Owner: app
+#[test]
+fn a_character_in_the_middle_past_the_most_is_refused_and_one_over_a_selection_is_taken() {
+    let most = faraday_bip::bip39::MAX_PASSPHRASE_BYTES;
+    let mut s = State::new(Kind::Bip39, Where::AddKey);
+    type_in(&mut s, &"a".repeat(most), By::Screen);
+    assert_eq!(key(&mut s, Key::Home), Last::Moved);
+    assert_eq!(key(&mut s, Key::Char('b')), Last::Refused(Refused::TooLong));
+    assert_eq!(s.secret().as_str(), "a".repeat(most));
+    press(&mut s, Press::At(Which::First, 3));
+    press(&mut s, Press::Drag(Which::First, 4));
+    assert_eq!(key(&mut s, Key::Char('b')), Last::Typed);
+    assert_eq!(s.secret().as_str(), format!("aaab{}", "a".repeat(most - 4)));
+}
+
+/// Invariant: Typing moved to the other field of a pair (Tab, a press on its box, a place press on it), a take and a fill put the caret at the end of the field typing goes to, and a clear and a lock leave no caret for the field to draw.
+/// Regression: The caret placed in the passphrase stayed where it was when typing went to the repeat and back, so a character went into the middle of the other field.
+/// Owner: app
+#[test]
+fn typing_moved_to_the_other_field_a_take_a_fill_and_a_lock_put_the_caret_at_the_end() {
+    use Which::{Again, First};
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut s = State::pair(Kind::Vault, Where::AddKey);
+    type_in(&mut s, "abc", By::Screen);
+    let _ = key(&mut s, Key::Home);
+    let _ = key(&mut s, Key::Tab);
+    type_in(&mut s, "ab", By::Screen);
+    let _ = key(&mut s, Key::Home);
+    let _ = key(&mut s, Key::Tab);
+    type_in(&mut s, "d", By::Screen);
+    assert_eq!(s.secret().as_str(), "abcd");
+    press(&mut s, Press::At(First, 0));
+    press(&mut s, Press::At(Again, 0));
+    press(&mut s, Press::Box(First));
+    type_in(&mut s, "e", By::Screen);
+    assert_eq!(s.secret().as_str(), "abcde");
+    press(&mut s, Press::Box(Again));
+    let _ = key(&mut s, Key::Home);
+    let _ = s.take();
+    type_in(&mut s, "c", By::Screen);
+    let _ = seen(update(&mut s, Msg::Press(Press::Eye), &cx));
+    assert_eq!(s.read_in(Again, true, false).revealed(), Some("abc"));
+    let _ = key(&mut s, Key::Home);
+    let _ = seen(update(&mut s, Msg::FillAgain(SecretText::of("xyz")), &cx));
+    type_in(&mut s, "w", By::Screen);
+    assert_eq!(s.read_in(Again, true, false).revealed(), Some("xyzw"));
+    let _ = key(&mut s, Key::Home);
+    let _ = seen(update(&mut s, Msg::Clear, &cx));
+    assert_eq!(
+        s.read_in(First, true, false).edit(),
+        faraday_text_field::Edit::default()
+    );
+    type_in(&mut s, "ab", By::Screen);
+    let _ = key(&mut s, Key::Home);
+    s.at_lock();
+    assert_eq!(
+        s.read_in(First, true, false).edit(),
+        faraday_text_field::Edit::default()
+    );
+}
+
+/// Invariant: With a stick in the way the caret's keys and select all move nothing and a press on the field places nothing.
+/// Regression: The caret of a field drawn off moved under a stick, so the first character typed once the stick was out went somewhere the person had not put it.
+/// Owner: app
+#[test]
+fn a_stick_in_the_way_moves_no_caret() {
+    let stick = with_stick();
+    let cx = stick.ctx();
+    let mut s = State::new(Kind::Vault, Where::AddKey);
+    type_in(&mut s, "abc", By::Screen);
+    let _ = key(&mut s, Key::Home);
+    for k in [Key::End, Key::Right, Key::Left, Key::Home, Key::SelectAll] {
+        let _ = seen(update(&mut s, Msg::Key(k, By::Screen), &cx));
+        assert_eq!(s.last(), Last::Ignored, "{k:?}");
+    }
+    for p in [
+        Press::At(Which::First, 2),
+        Press::All(Which::First, 2),
+        Press::Drag(Which::First, 3),
+    ] {
+        let _ = seen(update(&mut s, Msg::Press(p), &cx));
+    }
+    type_in(&mut s, "d", By::Screen);
+    assert_eq!(s.secret().as_str(), "dabc");
+}
+
+/// Invariant: A hardware character typed over a selection of the same length makes the step wait for the eye.
+/// Regression: The wait counted bytes, so a hardware character replacing one selected character left the step going on with a passphrase the person had not seen.
+/// Owner: app
+#[test]
+fn a_hardware_character_over_a_selection_waits_for_the_eye() {
+    let mut s = State::new(Kind::Bip39, Where::AddKey).waiting_for_eye();
+    type_in(&mut s, "ab", By::Screen);
+    press(&mut s, Press::At(Which::First, 0));
+    press(&mut s, Press::Drag(Which::First, 1));
+    assert!(!s.waits());
+    type_in(&mut s, "x", By::Hardware);
+    assert_eq!(s.secret().as_str(), "xb");
+    assert!(s.waits());
+}
+
+/// Invariant: Left, Right, Home and End move the caret and let a selection go to its end; Delete takes the character after the caret and Backspace the one before, and neither does anything at its end of the text.
+/// Regression: Delete did nothing in a passphrase and Backspace always took the last character, wherever the person had put the caret.
+/// Owner: app
+#[test]
+fn the_caret_keys_move_and_delete_and_backspace_take_at_the_caret() {
+    let mut s = State::new(Kind::Vault, Where::AddKey);
+    type_in(&mut s, "abcd", By::Screen);
+    assert_eq!(key(&mut s, Key::Delete), Last::Ignored);
+    assert_eq!(key(&mut s, Key::Left), Last::Moved);
+    assert_eq!(key(&mut s, Key::Backspace), Last::Typed);
+    assert_eq!(s.secret().as_str(), "abd");
+    assert_eq!(key(&mut s, Key::Home), Last::Moved);
+    assert_eq!(key(&mut s, Key::Backspace), Last::Ignored);
+    assert_eq!(key(&mut s, Key::Delete), Last::Typed);
+    assert_eq!(s.secret().as_str(), "bd");
+    assert_eq!(key(&mut s, Key::SelectAll), Last::Moved);
+    assert_eq!(key(&mut s, Key::Left), Last::Moved);
+    type_in(&mut s, "x", By::Screen);
+    assert_eq!(s.secret().as_str(), "xbd");
+    let _ = key(&mut s, Key::SelectAll);
+    let _ = key(&mut s, Key::Right);
+    let _ = key(&mut s, Key::Left);
+    type_in(&mut s, "y", By::Screen);
+    assert_eq!(s.secret().as_str(), "xbyd");
+    let _ = key(&mut s, Key::End);
+    type_in(&mut s, "z", By::Screen);
+    assert_eq!(s.secret().as_str(), "xbydz");
 }

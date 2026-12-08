@@ -3,11 +3,16 @@ use faraday_present::Pressed;
 
 use crate::Page;
 
+/// A message the area's update takes.
 #[derive(Message)]
 pub enum Msg {
+    /// A message from the device page.
     Device(faraday_device::Msg),
+    /// A message from the strip page.
     Strip(faraday_strip::Msg),
+    /// A message from the transfer page.
     Transfer(faraday_transfer::Msg),
+    /// A press on a drawn hit.
     Press(Press),
     /// A frame sheet comes up or the top one goes (06 §4.4), from a child's `Out::Front`.
     Front(Option<FrameSheet>),
@@ -15,13 +20,24 @@ pub enum Msg {
     Away(FrameSheet),
     /// A page is shown (06 §4.3), from a destination or a child's `Out::Open`.
     Open(Page),
-    /// Home's search field changed (from the device composite's `Out::Search`): the bar shows it.
-    Find {
-        typed: faraday_text::Text,
-        focused: bool,
-    },
     /// The wallet a load added first is shown on the Wallets page.
     ShowWallet(WalletId),
+    /// A page stood side by side: the navigation holds every page after it so until Home.
+    StoodBeside,
+}
+
+impl Msg {
+    /// The window gained or lost the keyboard: the focus border follows.
+    #[must_use]
+    pub fn window_focus(on: bool) -> Msg {
+        Msg::Strip(faraday_strip::Msg::Focus(on))
+    }
+
+    /// A file is dragged over the window, or no longer is: the drop edge follows.
+    #[must_use]
+    pub fn file_dragged(on: bool) -> Msg {
+        Msg::Strip(faraday_strip::Msg::Dragged(on))
+    }
 }
 
 impl From<Press> for Msg {
@@ -58,9 +74,13 @@ pub use faraday_kernel::Top as Out;
 /// (06 §4.2). `Open` is a destination, `Back` the top bar's.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the device page.
     Device(faraday_device::Press),
+    /// A press on the strip page.
     Strip(faraday_strip::Press),
+    /// A press on the transfer page.
     Transfer(faraday_transfer::Press),
+    /// Opens a page.
     Open(Page),
     /// The top bar's Power control and the ⋮ menu's Power off: the Power sheet.
     Power,
@@ -68,6 +88,8 @@ pub enum Press {
     Lock,
     /// The top bar's ⋮: the menu comes up (06 §4.5).
     More,
+    /// Steps back in the page history.
     Back,
+    /// Steps forward in the page history.
     Forward,
 }

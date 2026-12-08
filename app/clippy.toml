@@ -145,6 +145,9 @@ disallowed-methods = [
     { path = "faraday_templates::flow::FlowModel::with_take", reason = "V12: a flow's model is filled once, by the presentation kernel's blanket impl (docs/spec/04-presentation.md section 5)" },
     { path = "faraday_templates::flow::FlowModel::with_chip", reason = "V12: a flow's model is filled once, by the presentation kernel's blanket impl (docs/spec/04-presentation.md section 5)" },
     { path = "faraday_templates::flow::FlowModel::with_note", reason = "V12: a flow's model is filled once, by the presentation kernel's blanket impl (docs/spec/04-presentation.md section 5)" },
+    { path = "faraday_molecules::status::BusyModel::new", reason = "V27: a job's busy line is made only by the step-flow fill and the product frame (docs/spec/04-presentation.md section 12.6.3)" },
+    { path = "faraday_present::help::busy", reason = "V27: a job's busy line is made only by the step-flow fill and the product frame (docs/spec/04-presentation.md section 12.6.3)" },
+    { path = "faraday_present::help::foot", reason = "V27: a job's busy line is made only by the step-flow fill and the product frame (docs/spec/04-presentation.md section 12.6.3)" },
 ]
 
 disallowed-types = [

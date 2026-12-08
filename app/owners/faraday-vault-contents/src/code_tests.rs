@@ -182,13 +182,15 @@ fn totp_work() -> usize {
 }
 
 /// Presses the eye of `which` and answers its gate as the device check does.
-fn eye(r: &Rig, state: &mut State, which: Secret, at: Option<u64>) {
+fn eye(r: &Rig, state: &mut State, which: Secret, at: Option<u64>) -> Vec<Out> {
     let cx = cx_at(r, at);
+    let mut outs = Vec::new();
     for out in press(r, state, Press::Eye(which), at) {
         if let Out::Reveal(gate) = out {
-            let _ = seen(VaultContents::update(state, Msg::Cleared(gate), &cx));
+            outs.extend(seen(VaultContents::update(state, Msg::Cleared(gate), &cx)).outs);
         }
     }
+    outs
 }
 
 /// Invariant: an entry's page shows the RFC 6238 code of its secret at the checked clock, made once for each period (one HMAC counted), and with no checked clock it works out none and leads to Set the time.
@@ -204,9 +206,9 @@ fn an_entry_shows_its_code_once_for_each_period_and_none_without_a_checked_clock
     // The clock's second moves on inside the period: the same code, the seconds left follow it,
     // no more work.
     let mut state = on_page(&r, r.code, Some(31));
-    assert!(page(&r, &state).0.contains(&"29 seconds".to_owned()));
+    assert!(page(&r, &state).0.contains(&"29 s".to_owned()));
     tick(&r, &mut state, Some(32));
-    assert!(page(&r, &state).0.contains(&"28 seconds".to_owned()));
+    assert!(page(&r, &state).0.contains(&"28 s".to_owned()));
     assert_eq!(code_drawn(&r, &state).as_deref(), Some("287082"));
     assert_eq!(totp_work(), 2);
     // The period turned: the code of RFC 4226's table for SHA-1 at 1111111109.
@@ -243,20 +245,19 @@ fn hotp_and_unreadable_entries_show_a_badge_never_a_code() {
     assert_eq!(totp_work(), 0);
 }
 
-/// Invariant: a held code and a QR code of the secret are gone when the page is hidden (and stay off at the clock's second until a press), when the item is left, when the page is left, when something is put over the item and at a lock.
-/// Regression: a code or a QR code of a TOTP secret stayed in the page's state after its page was left or the device locked.
+/// Invariant: a held code is gone when the page is hidden (and stays off at the clock's second until a press), when the item is left, when the page is left, when something is put over the item and at a lock.
+/// Regression: a code of a TOTP secret stayed in the page's state after its page was left or the device locked.
 /// Owner: app
 #[test]
-fn a_held_code_and_qr_are_wiped_when_hidden_left_or_locked() {
+fn a_held_code_is_wiped_when_hidden_left_or_locked() {
     let r = rig();
     let at = Some(59);
     let mut state = on_page(&r, r.code, at);
-    eye(&r, &mut state, Secret::TotpQr, at);
-    assert!(state.holds_a_secret() && page(&r, &state).1);
-    // The idle warning: both go; the clock's second does not bring the code back; a press does.
+    assert!(state.holds_a_secret());
+    // The idle warning: it goes; the clock's second does not bring the code back; a press does.
     let cx = cx_at(&r, at);
     let _ = seen(VaultContents::notice(&mut state, &Notice::Hide, &cx));
-    assert!(!state.holds_a_secret() && !state.holds().typed && !page(&r, &state).1);
+    assert!(!state.holds_a_secret() && !state.holds().typed);
     tick(&r, &mut state, at);
     assert!(!state.holds_a_secret());
     let _ = press(&r, &mut state, Press::Search, at);
@@ -281,29 +282,29 @@ fn a_held_code_and_qr_are_wiped_when_hidden_left_or_locked() {
     assert!(!state.holds_a_secret());
     // A lock.
     let mut state = on_page(&r, r.code, at);
-    eye(&r, &mut state, Secret::TotpQr, at);
     assert!(state.holds_a_secret());
     state.at_lock();
     assert!(!state.holds_a_secret() && !state.holds().typed);
 }
 
-/// Invariant: Show as QR waits for the device check like an eye, shows a code only for a secret that reads as TOTP, and pressed again hides it.
-/// Regression: a QR code of a TOTP secret came up without the device check, or for an HOTP entry that has no secret to show.
+/// Invariant: Show as QR waits for the device check like an eye, then hands the entry's TOTP secret up to the code sheet (titled with the entry, never drawn in the page) for a secret that reads as TOTP only, and the page keeps no copy of it.
+/// Regression: The secret's QR code was drawn in the page itself, without the sheet's Secret mark, or came up without the device check or for an HOTP entry that has no secret to show.
 /// Owner: app
 #[test]
-fn show_as_qr_waits_for_the_device_check_and_is_hidden_by_a_second_press() {
+fn show_as_qr_waits_for_the_device_check_and_hands_the_secret_to_the_code_sheet() {
     let r = rig();
     let at = Some(59);
     let mut state = on_page(&r, r.code, at);
     let outs = press(&r, &mut state, Press::Eye(Secret::TotpQr), at);
     assert!(matches!(outs.as_slice(), [Out::Reveal(_)]));
-    assert!(!page(&r, &state).1);
-    eye(&r, &mut state, Secret::TotpQr, at);
-    assert!(page(&r, &state).1);
-    eye(&r, &mut state, Secret::TotpQr, at);
-    assert!(!page(&r, &state).1);
+    let outs = eye(&r, &mut state, Secret::TotpQr, at);
+    let [Out::Code(title, text)] = outs.as_slice() else {
+        panic!("the cleared press hands one secret up: {}", outs.len())
+    };
+    assert_eq!(title.as_str(), "Code · TOTP secret");
+    assert_eq!(text.as_str(), SHA1);
+    assert!(!page(&r, &state).1, "no code is drawn in the page");
     // An HOTP entry: pressed anyway, nothing is made.
     let mut state = on_page(&r, r.hotp, at);
-    eye(&r, &mut state, Secret::TotpQr, at);
-    assert!(!state.holds_a_secret() && !page(&r, &state).1);
+    assert!(eye(&r, &mut state, Secret::TotpQr, at).is_empty());
 }

@@ -3,23 +3,20 @@
 //! `create_xpub_take`, `create_scan_arrived`, `create_slot_cosigner`).
 
 use faraday_bip::policy::WalletPolicy;
+use faraday_kernel::reveal::Answer;
 use faraday_kernel::session::{Follow, Followed, Hold};
-use faraday_kernel::{Ctx, FlowFx, FlowMsg, Gate, KeyId, ScanFor};
+use faraday_kernel::{Ctx, FlowFx, FlowMsg, KeyId, Losses, ScanFor, StepFlow};
 use faraday_key_making::{COUNTS, Msg as MakingMsg, Press as MakingPress};
 use faraday_text::Text;
 use faraday_text_field::Last;
 
 use crate::draft::Source;
+use crate::kept::Offered;
 use crate::keyfile::{CosignerRefusal, key_for_slot, key_of_wallet, network_of_text, typed_key};
-use crate::msg::{Out, Own};
+use crate::msg::{Out, Own, Press};
 use crate::refusal::Refusal;
-use crate::state::{MakeWallet, OnCard};
+use crate::state::{KEYS_KEPT_NOWHERE, MakeWallet, OnCard};
 use crate::steps::Step;
-
-/// The gate the words' Show is asked under: the device check answers it before they show.
-pub(crate) fn reveal() -> Gate {
-    Gate::app(1)
-}
 
 impl MakeWallet {
     /// Whether a message of the making is one the card takes: the quiz is not on this card (the
@@ -59,8 +56,8 @@ impl MakeWallet {
         self.card = Some(OnCard::new(slot));
     }
 
-    /// The card put away, its words and passphrase wiped. Not while the session's answer to its
-    /// key is awaited.
+    /// The card put away, its words and passphrase wiped and the words' ask dropped. Not while
+    /// the session's answer to its key is awaited.
     pub(crate) fn close_card(&mut self) {
         if self.card.as_ref().is_some_and(|c| c.adding) {
             return;
@@ -68,6 +65,7 @@ impl MakeWallet {
         if let Some(old) = self.card.as_mut() {
             faraday_kernel::AtLock::at_lock(&mut old.making);
         }
+        self.reveal.forget();
         self.card = None;
     }
 
@@ -79,15 +77,17 @@ impl MakeWallet {
         if card.adding || !MakeWallet::card_takes(&msg) {
             return FlowFx::<MakeWallet>::none();
         }
-        // The words show only once the device check has cleared the press.
-        if let MakingMsg::Press(MakingPress::Show) = &msg
-            && !card.making.shown()
-        {
+        // The words show only once the device check has answered this press's own ask; Show
+        // while they show hides them. The making's own Show is never pressed here: the reveal
+        // part alone says whether the words show.
+        if let MakingMsg::Press(MakingPress::Show) = &msg {
             if !card.making.made() {
                 return FlowFx::<MakeWallet>::none();
             }
-            card.revealing = true;
-            return FlowFx::<MakeWallet>::none().out(Out::Reveal(reveal()));
+            return match self.reveal.press(()) {
+                Some(gate) => FlowFx::<MakeWallet>::none().out(Out::Reveal(gate)),
+                None => FlowFx::<MakeWallet>::none(),
+            };
         }
         // A count other than the five the making offers is no press the card draws.
         if let MakingMsg::Press(MakingPress::Words(n)) = &msg
@@ -99,15 +99,55 @@ impl MakeWallet {
             .lift(|m| FlowMsg::Own(Own::Making(m)), |never| match never {})
     }
 
-    /// The device check answered: the words show, when it was asked for them.
-    pub(crate) fn cleared(&mut self, gate: Gate) -> FlowFx<MakeWallet> {
-        if let Some(card) = self.card.as_mut() {
-            if card.revealing && gate == reveal() && self.at == Step::Keys {
-                card.making.show(true);
-            }
-            card.revealing = false;
+    /// The device check answered the words' ask: they show while the card holds them made, on
+    /// Keys; an answer anywhere else opens nothing.
+    pub(crate) fn revealed(&mut self, a: Answer) -> FlowFx<MakeWallet> {
+        if self.reveal.answer(a).is_some()
+            && !(self.at == Step::Keys && self.card.as_ref().is_some_and(|c| c.making.made()))
+        {
+            self.reveal.hide();
         }
         FlowFx::<MakeWallet>::none()
+    }
+
+    /// The word at `place` of the card's key, lent to the drawing only while the words show.
+    pub(crate) fn word(&self, place: usize) -> Option<&'static str> {
+        let card = self.card.as_ref()?;
+        if self.reveal.is_open(()) {
+            card.making.word(place)
+        } else {
+            None
+        }
+    }
+
+    /// A key typed on the Keys card: into the open xpub field; else, on the key being made, into
+    /// its passphrase pair once the words are made, or before that the entry it names (the pad's
+    /// own keys, as New key takes them).
+    pub(crate) fn typed(
+        &mut self,
+        key: faraday_port::event::Key,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<MakeWallet> {
+        if self.at != Step::Keys {
+            return FlowFx::<MakeWallet>::none();
+        }
+        if self.draft.xpub_slot.is_some() {
+            return self.xpub_msg(faraday_text_field::Msg::Key(key), cx);
+        }
+        let press = self
+            .card
+            .as_ref()
+            .filter(|c| !c.making.made())
+            .and_then(|c| faraday_key_making::press_of_key(&c.making, key));
+        match press {
+            Some(p)
+                if StepFlow::refuses(self, &Own::from(Press::Making(p.clone())), &cx.view)
+                    .is_none() =>
+            {
+                self.making_msg(MakingMsg::Press(p), cx)
+            }
+            _ => FlowFx::<MakeWallet>::none(),
+        }
     }
 
     /// Lock in: adds the key the words make, with the passphrase typed where the key asks one.
@@ -159,6 +199,7 @@ impl MakeWallet {
             && usize::from(slot) < self.draft.slots.len()
         {
             self.draft.set_slot(slot, Source::Here(fp));
+            self.flight.card_key = Some(fp);
             // A single key is the wallet's only key: the wallet is made at once.
             if !self.draft.kind.multi() {
                 fx = fx.then(FlowMsg::Forward);
@@ -262,7 +303,14 @@ impl MakeWallet {
         net: faraday_bip::keys::Network,
     ) -> FlowFx<MakeWallet> {
         self.flight.following = true;
-        FlowFx::<MakeWallet>::none().change(Follow(net), (slot, key), |(slot, key), done| {
+        // The draft crosses a move whole where no key is being made on a card and no wallet was
+        // made: its keys kept nowhere are then this flow's to carry, not a loss.
+        let carries = Losses::when(
+            self.card.is_none() && !self.draft.built(),
+            KEYS_KEPT_NOWHERE,
+        );
+        let follow = Follow(net, carries);
+        FlowFx::<MakeWallet>::none().change(follow, (slot, key), |(slot, key), done| {
             FlowMsg::Own(Own::Followed(slot, key, done))
         })
     }
@@ -282,11 +330,26 @@ impl MakeWallet {
                     self.failed = None;
                 }
             }
-            // The scope restarts in the network's mode: nothing more is asked here.
-            Ok(Followed::Moves(_)) => {}
+            // The scope restarts in the network's mode: the draft and the key are kept for the
+            // carry, in this update (A36), and nothing more is asked here.
+            Ok(Followed::Moves(_)) => {
+                self.moved = Some(Offered::of(&self.draft, self.at, slot, key));
+            }
             Err(why) => self.failed = Some(Refusal::Keys(why)),
         }
         FlowFx::<MakeWallet>::none()
+    }
+
+    /// The cosigner a move carried, taken in again as if just offered: its network is followed
+    /// (now `Same`), then its slot filled.
+    pub(crate) fn again(&mut self, slot: u8, key: &Text, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
+        match self.cosigner_for(key, cx) {
+            Ok((key, net)) => self.follow(slot, key, net),
+            Err(why) => {
+                self.failed = Some(Refusal::Cosigner(why));
+                FlowFx::<MakeWallet>::none()
+            }
+        }
     }
 
     /// Scan its xpub: asks for a scan of a key.

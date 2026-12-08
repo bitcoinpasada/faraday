@@ -1,7 +1,7 @@
 //! The part's messages: a code read, a pass of the scanner, the card's eye and ways over, Scan
 //! again.
 
-use faraday_kernel::{Ctx, Effects, Facts, Message, Never, Public, ScanFor};
+use faraday_kernel::{Ctx, Effects, Message, Never, Public, ScanFor};
 use faraday_port::bytes::Bytes;
 
 use crate::state::{Note, State};
@@ -18,8 +18,10 @@ pub enum Press {
     Again,
 }
 
+/// The messages of the scan part.
 #[derive(Message)]
 pub enum Msg {
+    /// A press on the part.
     Press(Press),
     /// A scan begins afresh: the parts, the card and the line of the one before are wiped.
     Begin,
@@ -29,21 +31,28 @@ pub enum Msg {
     /// a seed.
     #[withheld]
     Code {
+        /// The bytes of the code scanned.
         code: Bytes,
+        /// What the scan was asked for.
         ask: ScanFor,
     },
     /// The clipboard's text, which Paste asked for, for a scan asked for `ask`. Withheld: it may
     /// be a seed.
     #[withheld]
     Paste {
+        /// The text pasted.
         text: Bytes,
+        /// What the scan was asked for.
         ask: ScanFor,
     },
     /// What one scan pass saw of a code: it read, it looked at the whole frame, and how fine the
     /// modules were in tenths of a pixel.
     Pass {
+        /// Whether anything was read.
         read: bool,
+        /// Whether the whole of the code was read.
         whole: bool,
+        /// The module size read, in tenths of a pixel.
         module_tenths: u16,
     },
 }
@@ -54,11 +63,7 @@ impl From<Press> for Msg {
     }
 }
 
-/// Whether a stick is in or listed: the camera and a key load wait for it to be out.
-fn stick_in(facts: &Facts) -> bool {
-    facts.sticks.attached || !facts.sticks.listed.is_empty()
-}
-
+/// Handles one message and gives the effects.
 pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     match msg {
         Msg::Begin => state.begin(),
@@ -97,7 +102,7 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
         }
         Msg::Press(Press::Again) => {
             // It turns the camera on, which a stick in forbids.
-            if !stick_in(cx.view.facts) && state.card.take().is_some() {
+            if !cx.view.facts.stick_in() && state.card.take().is_some() {
                 state.note = None;
                 state.again = true;
             }

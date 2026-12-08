@@ -27,13 +27,22 @@ pub enum CosignerRefusal {
     /// The key has no origin, `[fingerprint/path]`: its path would be a guess.
     OriginMissing,
     /// The key's origin is at a path other than the kind's: the path it names.
-    OtherPath { path: Text },
+    OtherPath {
+        /// The path the key's origin names.
+        path: Text,
+    },
     /// The key's version names another script than the kind's: the path it names.
-    OtherScript { path: Text },
+    OtherScript {
+        /// The path the key's version names.
+        path: Text,
+    },
     /// The key's path has the coin type of another network than its xpub's.
     OtherCoin,
     /// A descriptor that holds several keys, or none, does not choose one: how many it holds.
-    NotOneKey { holds: usize },
+    NotOneKey {
+        /// How many keys the descriptor holds.
+        holds: usize,
+    },
     /// Two slots hold the same key, whatever their origins.
     SameKeyTwice,
 }

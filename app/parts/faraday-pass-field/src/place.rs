@@ -15,6 +15,8 @@ pub enum Where {
     KefRead,
     /// The Krux code form's passphrase being made and the one again.
     KefMake,
+    /// The Krux code form's check of a made code: the passphrase typed again.
+    KefCheck,
     /// The Krux code form's text to seal.
     KefText,
     /// Make a new wallet's key slot: the passphrase and the one again.

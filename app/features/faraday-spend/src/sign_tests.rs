@@ -72,9 +72,18 @@ fn signings(fx: FlowFx<Spend>) -> Vec<faraday_kernel::session::Sign> {
 }
 
 fn lost(s: &Spend, tv: &TestView) -> Vec<String> {
+    of_kind(s, tv, "lost")
+}
+
+/// The refusal lines the card draws, in the error role under what they refuse.
+fn refusals(s: &Spend, tv: &TestView) -> Vec<String> {
+    of_kind(s, tv, "refused")
+}
+
+fn of_kind(s: &Spend, tv: &TestView, kind: &str) -> Vec<String> {
     drawn_lines(s, tv)
         .into_iter()
-        .filter(|(k, _)| *k == "lost")
+        .filter(|(k, _)| *k == kind)
         .map(|(_, t)| t)
         .collect()
 }
@@ -100,8 +109,10 @@ fn nothing_is_signed_while_review_is_owed() {
 #[test]
 fn sign_goes_on_after_a_collect_that_added_only_signatures() {
     let (unsigned_bytes, cosigned) = spend().expect("the Savings spend");
+    // The cosigner's copy is signed by test key 2: the key held here is another of Savings', which
+    // still signs after it.
     let tv = TestView::demo()
-        .with_key(test_seeds()[1])
+        .with_key(test_seeds()[0])
         .with_loaded_wallet(kits()[0].clone());
     let mut s = reviewed(&tv, unsigned_bytes);
     let before = s.open().expect("opened").work.spend.psbt.clone();
@@ -158,7 +169,7 @@ fn a_danger_is_signed_only_once_held_and_the_session_is_told_which() {
     let mut s = reviewed(&tv, bytes);
     let fx = press(&mut s, &tv, Press::SignHere);
     assert!(signings(fx).is_empty());
-    assert!(lost(&s, &tv).contains(&EN.step_review_hold_first.to_string()));
+    assert!(refusals(&s, &tv).contains(&EN.step_review_hold_first.to_string()));
     assert!(StepFlow::open(&mut s, Step::Transaction));
     let _ = press(&mut s, &tv, Press::Hold);
     assert!(StepFlow::open(&mut s, Step::Sign));
@@ -171,6 +182,48 @@ fn a_danger_is_signed_only_once_held_and_the_session_is_told_which() {
             .all(|k| matches!(k, WarningKind::HighFee { .. } | WarningKind::AbsurdFeeRate))
     );
     assert!(!sent[0].accepted.is_empty());
+}
+
+/// Invariant: Review over a fee a hold accepts draws the fee, its rate and its share of what is sent, the cases such a fee is for, and Hold to pay this fee; once held, none of them is drawn.
+/// Regression: Review drew only "Hold to pay this fee first." as the hold's label, with no figure to hold the fee against and no word of when such a fee is meant, or the hold stayed up after it was held.
+/// Owner: app
+#[test]
+fn the_fee_hold_says_the_fee_and_its_cases_and_goes_once_held() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[1].clone());
+    let bytes = tweaked(&unsigned(&kits()[1]).expect("a spend"), |p| {
+        p.unsigned_tx.output[1].value = faraday_bip::bitcoin::Amount::from_sat(1_000_000);
+    });
+    let mut s = at_review(&tv, bytes);
+    let facts = {
+        let i = &s.open().expect("opened").work.inspection;
+        Text::fill(
+            EN.step_fee_hold_facts,
+            &[
+                faraday_organisms::thousands(i.fee.to_sat()).as_str(),
+                &i.fee_rate_sat_vb
+                    .map(|r| format!("{r:.1}"))
+                    .unwrap_or_default(),
+                &i.fee_share_pct().expect("a share").to_string(),
+            ],
+        )
+    };
+    let lines = drawn_lines(&s, &tv);
+    let at = |kind: &str, text: &str| lines.iter().position(|(k, t)| *k == kind && t == text);
+    let facts_at = at("lost", facts.as_str()).expect("the fee's facts");
+    let cases_at = at("plain", EN.step_fee_hold_cases).expect("the cases");
+    let hold_at = at("hold", EN.step_fee_hold).expect("the hold");
+    assert!(facts_at < cases_at && cases_at < hold_at);
+    let _ = press(&mut s, &tv, Press::Hold);
+    let held = drawn_lines(&s, &tv);
+    assert!(!held.iter().any(|(k, _)| *k == "hold"));
+    assert!(
+        !held
+            .iter()
+            .any(|(_, t)| t == facts.as_str() || t == EN.step_fee_hold_cases)
+    );
+    assert!(!held.iter().any(|(_, t)| t == EN.step_review_hold_first));
 }
 
 /// What the card says after the session refused with `why`, the round given back or not.
@@ -212,7 +265,7 @@ fn refused(
         &cx,
     );
     let held = s.open().is_some_and(|o| o.round_held());
-    (lost(&s, &tv), held, fp.to_string())
+    (refusals(&s, &tv), held, fp.to_string())
 }
 
 /// Invariant: Each way the session refuses to sign is said in `main`'s words: the keys whose backup is owed, no key signing, no randomness, the keys' own refusal and the signing's own.
@@ -243,7 +296,7 @@ fn a_refusal_ends_a_round_that_is_spent() {
     assert!(!held);
 }
 
-/// Invariant: A signed answer moves the spend on from Sign and shows the key that signed as signed here.
+/// Invariant: A signed answer moves the spend on from Sign, and the Sign card names the key that signed as signed with it.
 /// Regression: The signing is applied but the spend still reads "not signed", or the keys of the answer are not the ones shown.
 /// Owner: app
 #[test]
@@ -286,10 +339,8 @@ fn a_signed_answer_shows_its_keys_as_signed_here() {
     // A key has signed: Back does not reach Review again, and the key does not sign twice.
     assert!(StepFlow::back_stop(&s).is_some());
     assert!(StepFlow::open(&mut s, Step::Sign));
-    let said = Text::fill(EN.step_summary_signed_keys, &[&fp.to_string()]);
-    assert!(
-        drawn_lines(&s, &tv).contains(&("fact", format!("{}: {}", EN.app_sign, said.as_str())))
-    );
+    let said = Text::fill(EN.step_signed_keys, &[&fp.to_string()]);
+    assert!(drawn_lines(&s, &tv).contains(&("good", said.as_str().to_string())));
 }
 
 /// How many files a press or answer asked the Outbox to take.
@@ -557,18 +608,15 @@ pub(crate) fn offered_flow(tv: &TestView, bytes: Vec<u8>) -> State {
 /// Presses the Continue the open step's card draws, through the flow's root.
 pub(crate) fn tap_continue(flow: &mut State, tv: &TestView) {
     let drawn = tv.showing(|view, show| {
-        ShowFlow::card(flow.inner(), view, show)
-            .0
-            .into_iter()
-            .any(|block| match block {
-                Block::Buttons(list) => list
-                    .into_iter()
-                    .any(|b| matches!(b.offered, Offered::Yes(FlowPress::Forward))),
-                _ => false,
-            })
+        faraday_present::onward_button(flow.inner(), view, show)
+            .is_some_and(|b| matches!(b.offered, Offered::Yes(_)))
     });
     assert!(drawn, "Continue is drawn");
-    let _ = route::<Spend>(flow, FlowPress::<Step, Press>::Forward.into(), &tv.ctx());
+    let _ = route::<Spend>(
+        flow,
+        FlowPress::<Step, Press>::continue_hit().into(),
+        &tv.ctx(),
+    );
 }
 
 /// The flow state of `bytes` offered and taken through every step before Sign by pressing each
@@ -654,4 +702,253 @@ fn review_is_reopened_by_a_key_that_joins_after_it() {
     assert!(o.work.reviewed.is_none());
     assert!(!o.work.done[Step::Transaction.index()]);
     assert!(o.work.review_owed().is_some());
+}
+
+/// The labels of the buttons the card draws.
+fn button_labels(s: &Spend, tv: &TestView) -> Vec<String> {
+    tv.showing(|view, show| {
+        let mut out = Vec::new();
+        for block in ShowFlow::card(s, view, show).0 {
+            if let Block::Buttons(list) = block {
+                out.extend(list.into_iter().map(|b| b.label.as_str().to_string()));
+            }
+        }
+        out
+    })
+}
+
+/// Invariant: The Sign card names the session's keys that sign this spend on its button ("Sign with" and their fingerprints); with none of them, it says no key in this session signs it and draws no Sign button.
+/// Regression: The button read "Sign here" whatever the keys, so a person with the wrong seed loaded pressed it and learned only from a refusal that nothing here signs.
+/// Owner: app
+#[test]
+fn the_sign_card_names_the_keys_that_sign_here_or_says_none_does() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[1])
+        .with_loaded_wallet(kits()[0].clone());
+    let fp = tv.ctx().view.session.keys().key_refs(tv.ctx().compute)[0].fingerprint;
+    let (unsigned_bytes, _) = spend().expect("the Savings spend");
+    let s = reviewed(&tv, unsigned_bytes.clone());
+    let with = Text::fill(EN.step_sign_with_keys, &[&fp.to_string()]);
+    assert!(button_labels(&s, &tv).contains(&with.as_str().to_string()));
+    let none = TestView::demo().with_loaded_wallet(kits()[0].clone());
+    let s = reviewed(&none, unsigned_bytes);
+    assert!(
+        drawn_lines(&s, &none).contains(&("plain", EN.step_no_signing_key.to_string())),
+        "no key here: the card says so"
+    );
+    assert!(
+        !button_labels(&s, &none)
+            .iter()
+            .any(|l| l.starts_with("Sign")),
+        "and draws no Sign button"
+    );
+}
+
+/// Invariant: A key that signed here but is still to sign (the file does not carry its signature on every open input) is offered "Sign with" again, and the card does not name it under "Signed with".
+/// Regression: The card built "Signed with" from every key ever signed here, hid the Sign button, and showed a key as signed that the file does not carry on every open input.
+/// Owner: app
+#[test]
+fn a_key_still_to_sign_after_signing_here_is_offered_sign_again() {
+    let (unsigned_bytes, _) = spend().expect("the Savings spend");
+    let tv = TestView::demo()
+        .with_key(test_seeds()[1])
+        .with_loaded_wallet(kits()[0].clone());
+    let cx = tv.ctx();
+    let fp = cx.view.session.keys().key_refs(cx.compute)[0].fingerprint;
+    let mut s = reviewed(&tv, unsigned_bytes.clone());
+    assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
+    let ticket = s.pending.as_ref().expect("a signing out").ticket;
+    // The answer says the key signed, but the file it brings back carries none of its signatures.
+    let _ = s.own(
+        Own::Signed {
+            ticket,
+            done: Ok(Signed {
+                psbt: Bytes::new(unsigned_bytes),
+                round: None,
+                signing: SignResult {
+                    signed_inputs: vec![InputSignature {
+                        index: 0,
+                        fingerprint: fp,
+                        kind: SigKind::Ecdsa,
+                        sig_bytes: Vec::new(),
+                        verified: true,
+                        deterministic_ok: true,
+                        musig: None,
+                    }],
+                    nonces_shared: 0,
+                    nonces_written: Vec::new(),
+                    complete: false,
+                },
+            }),
+        },
+        &cx,
+    );
+    assert!(StepFlow::open(&mut s, Step::Sign));
+    let signed = Text::fill(EN.step_signed_keys, &[&fp.to_string()]);
+    assert!(
+        !drawn_lines(&s, &tv).contains(&("good", signed.as_str().to_string())),
+        "a key still to sign is not named as signed"
+    );
+    let with = Text::fill(EN.step_sign_with_keys, &[&fp.to_string()]);
+    assert!(button_labels(&s, &tv).contains(&with.as_str().to_string()));
+    assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
+}
+
+/// Invariant: A transaction opened from a file shows its sequence line at the card's head: with no stick in, the key is to be loaded (step 2 of 4); with a stick in and no key to sign with, the stick is to be pulled (step 1 of 4).
+/// Regression: The sequence line left out of the card, or the same step shown whatever the stick does.
+/// Owner: app
+#[test]
+fn the_card_head_shows_the_signing_sequence() {
+    let line = |tv: &TestView| {
+        let flow = offered_flow(tv, unsigned(&kits()[0]).expect("a spend"));
+        tv.showing(|view, show| {
+            let model = faraday_present::fill(&flow, view, show);
+            faraday_app_test::texts_of((1000, 700), |ui| {
+                <Spend as faraday_present::Page>::draw(&model, ui)
+            })
+        })
+        .into_iter()
+        .find(|t| t.starts_with("Step ") && t.contains(" of 4 · "))
+    };
+    assert_eq!(
+        line(&TestView::device()).as_deref(),
+        Some("Step 2 of 4 · Load the key")
+    );
+    let pulled = line(&TestView::device().with_stick_attached()).expect("a line");
+    assert!(pulled.starts_with("Step 1 of 4 · Pull the "), "{pulled}");
+}
+
+/// What a worded line says.
+fn said(line: &faraday_kernel::Line) -> String {
+    match line {
+        faraday_kernel::Line::Fixed(t) => (*t).to_string(),
+        faraday_kernel::Line::Filled(t) => t.to_string(),
+    }
+}
+
+/// Invariant: Under the step that holds the keys (Signers, else Sign once reached) Your choices lists each key taking part by its fingerprint, "Signs here" on the key held here that is to sign and "Signed" on one that has; no other step lists keys.
+/// Regression: The keys listed under no step, or marked "Signs here" after the key signed, or listed under every row.
+/// Owner: app
+#[test]
+fn the_keys_stand_under_their_step_marked_where_they_sign_or_signed() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[0].clone());
+    let mut s = reviewed(&tv, registrable(&kits()[0]).expect("a spend"));
+    let home = if s.open().expect("open").work.steps.contains(&Step::Signers) {
+        Step::Signers
+    } else {
+        Step::Sign
+    };
+    let marks = |s: &Spend, step: Step| -> Vec<(String, Option<String>)> {
+        tv.showing(|view, show| {
+            ShowFlow::rows_under(s, step, view, show)
+                .into_iter()
+                .map(|k| (said(&k.fingerprint), k.mark.as_ref().map(said)))
+                .collect()
+        })
+    };
+    let before = marks(&s, home);
+    assert!(!before.is_empty(), "the keys are listed");
+    let here: Vec<&String> = before
+        .iter()
+        .filter(|(_, m)| m.as_deref() == Some(EN.step_signs_here))
+        .map(|(f, _)| f)
+        .collect();
+    assert_eq!(here.len(), 1, "{before:?}");
+    assert!(marks(&s, Step::Wallet).is_empty());
+    let w = &mut s.open.as_mut().expect("open").work;
+    let fp = w.held_keys[0];
+    w.to_sign.retain(|k| *k != fp);
+    w.spend.signed_here.push(fp);
+    let after = marks(&s, home);
+    assert!(
+        after
+            .iter()
+            .any(|(f, m)| *f == faraday_organisms::fp_text(fp.0).to_string()
+                && m.as_deref() == Some(EN.step_choice_signed)),
+        "{after:?}"
+    );
+    assert!(
+        !after
+            .iter()
+            .any(|(_, m)| m.as_deref() == Some(EN.step_signs_here))
+    );
+}
+
+/// Invariant: From the Transaction step on the pane carries the review's six facts (Wallet, Sends, To, Fee, Change, Transaction ID) under Your choices' rows, plain lines with no press, and at Sign the signatures box after them; with no transaction open it carries none.
+/// Regression: The review facts left out of the pane, or the signatures box standing before them, or the facts drawn where no transaction is open.
+/// Owner: app
+#[test]
+fn the_review_facts_stand_under_the_rows_and_the_signatures_box_after_them() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[0].clone());
+    let drawn = |flow: &State| {
+        tv.showing(|view, show| {
+            let model = faraday_present::fill(flow, view, show);
+            faraday_app_test::texts_of((1000, 1400), |ui| {
+                <Spend as faraday_present::Page>::draw(&model, ui)
+            })
+        })
+    };
+    let at = |texts: &[String], label: &str| texts.iter().rposition(|t| t == label);
+    let nothing = <Spend as Feature>::start(&mut Carried::empty(), &tv.ctx()).0;
+    let texts = drawn(&nothing);
+    assert!(at(&texts, EN.spend_panel_sends).is_none(), "{texts:?}");
+    assert!(at(&texts, EN.spend_panel_txid).is_none(), "{texts:?}");
+    let flow = continued_to_sign(&tv, registrable(&kits()[0]).expect("a spend"));
+    let texts = drawn(&flow);
+    let labels = [
+        EN.spend_panel_wallet,
+        EN.spend_panel_sends,
+        EN.spend_panel_to_label,
+        EN.spend_panel_fee,
+        EN.spend_panel_change,
+        EN.spend_panel_txid,
+        EN.spend_panel_signatures,
+    ];
+    let places: Vec<Option<usize>> = labels.iter().map(|l| at(&texts, l)).collect();
+    assert!(
+        places.iter().all(Option::is_some),
+        "{places:?} in {texts:?}"
+    );
+    let places: Vec<usize> = places.into_iter().flatten().collect();
+    assert!(places.windows(2).all(|w| w[0] < w[1]), "{places:?}");
+}
+
+/// Invariant: The last key leaving the session (Remove every key) ends the open spend with its MuSig2 round, as a lock does; a key gone while another stays keeps both.
+/// Regression: Remove every key kept the spend and its round's secret nonces until a lock, after the person was told every key was removed.
+/// Owner: app
+#[test]
+fn the_last_key_gone_ends_the_spend_with_its_round() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[1].clone());
+    let mut s = reviewed(&tv, unsigned(&kits()[1]).expect("a spend"));
+    let round = |s: &Spend| {
+        MusigSession::new(
+            s.open()
+                .map(|o| o.work.spend.psbt.unsigned_tx().compute_txid())
+                .expect("a spend"),
+            &[1; 32],
+        )
+    };
+    let r = round(&s);
+    let o = s.open.as_mut().expect("a spend");
+    let psbt = o.work.spend.psbt.clone();
+    assert!(o.keep_round(&psbt, Some(r)));
+    let gone = faraday_kernel::shared::Changed::Session(faraday_kernel::session::Changed::KeyGone(
+        faraday_kernel::KeyId::minted(1),
+    ));
+
+    // A key went and one stays: the spend and its round stay.
+    let _ = StepFlow::notice(&mut s, &faraday_kernel::Notice::Shared(&gone), &tv.ctx());
+    assert!(s.open().is_some_and(|o| o.round_held()));
+
+    // The last key went: nothing of the spend is left.
+    let empty = TestView::demo().with_loaded_wallet(kits()[1].clone());
+    let _ = StepFlow::notice(&mut s, &faraday_kernel::Notice::Shared(&gone), &empty.ctx());
+    assert!(s.open().is_none());
+    assert!(s.pending.is_none());
 }

@@ -30,6 +30,9 @@ const YPUB: &str = "ypub6Ww3ibxVfGzLrAH1PNcjyAWenMTbbAosGNB6VvmSEgytSER9azLDWCxo
 const ZPUB_MULTI: &str = "Zpub74Jru6aftwwHxCUCWEvP6DgrfFsdA4U6ZRtQ5i8qJpMcC39yZGv3egBhQfV3MS9pZtH5z8iV5qWkJsK6ESs6mSzt4qvGhzJxPeeVS2e1zUG";
 const YPUB_MULTI: &str = "Ypub6jUbbRukkGPp4DgJDD4HL2NKkSZ1UPk111mg59XtJRQZHvJ6XqvJzrntik9U4jCFQkgrBqevdKLPMdYZXU9KAGhKpMhW5XujwqiQ7Csmm4Z";
 
+/// Invariant: Each SLIP-132 public version decodes to the account key and the script it names, and that key encodes back to the same text.
+/// Regression: A version's bytes are mapped to another script, so a key is read for a script it was not made for.
+/// Owner: domain
 #[test]
 fn every_version_decodes_to_the_account_key_it_names() {
     let c = Compute::unchecked();
@@ -83,6 +86,9 @@ fn every_version_decodes_to_the_account_key_it_names() {
     ));
 }
 
+/// Invariant: The test network's SLIP-132 versions decode to the same tpub, each naming its own script.
+/// Regression: A test network version is decoded as a mainnet key or as another script.
+/// Owner: domain
 #[test]
 fn the_test_network_versions_decode_to_tpub() {
     let c = Compute::unchecked();
@@ -112,6 +118,9 @@ fn the_test_network_versions_decode_to_tpub() {
     );
 }
 
+/// Invariant: A key whose SLIP-132 version names another script than its path's purpose or the descriptor around it is refused and named, never converted.
+/// Regression: The version is converted to an xpub without checking it against the path or the script, so a key is used for a script it was not made for (main 1590a5825)
+/// Owner: domain
 #[test]
 fn a_version_that_disagrees_with_its_path_or_script_is_a_mismatch() {
     assert!(matches!(
@@ -165,6 +174,9 @@ fn a_version_that_disagrees_with_its_path_or_script_is_a_mismatch() {
     }
 }
 
+/// Invariant: Casa's descriptor of `Ypub` keys reads as the nested multisig it states, its keys written as xpubs.
+/// Regression: A descriptor of SLIP-132 keys is refused, or converted to another script than the one it states.
+/// Owner: domain
 /// Casa's descriptor of `Ypub`s (BlueWallet's test strings) is read as
 /// the nested multisig it states, with a checksum made for the new text.
 #[test]

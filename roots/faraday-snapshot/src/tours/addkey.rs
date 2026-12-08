@@ -1,7 +1,12 @@
-//! The `addkey` tour: a scripted walk, one picture at each named step.
+//! The `addkey` tour: Add a key from the Wallets start page, its ways in.
 
+use super::nav::{Go, go};
 use crate::runner::Tour;
 
-pub fn run(_t: &mut Tour) -> Result<(), String> {
-    todo!()
+pub fn run(t: &mut Tour) -> Result<(), String> {
+    t.step("home")?;
+    go(t, Go::Wallets)?;
+    t.step("wallets")?;
+    t.press("faraday-wallets.AddKey")?;
+    t.step("ways")
 }

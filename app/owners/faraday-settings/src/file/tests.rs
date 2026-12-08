@@ -1,5 +1,5 @@
 use faraday_kernel::settings::{
-    Appearance, Choice, Contrast, MotionSpeed, MotionStyle, Settings, ThemeId,
+    Appearance, Choice, Contrast, MotionSpeed, MotionStyle, Settings, TextSize, ThemeId,
 };
 use faraday_port::values::Orientation;
 
@@ -68,6 +68,22 @@ fn a_damaged_line_leaves_its_setting_and_no_other() {
         ..Settings::default()
     };
     assert!(same(&s, &want));
+}
+
+/// Invariant: A stick's `text=large` or `text=larger` gives that text size before the passphrase, and an empty or unknown word leaves Standard.
+/// Regression: The text line is written but not read, so a stick's Larger is lost and the passphrase is typed at Standard; or an unknown word picks a size.
+/// Owner: app
+#[test]
+fn a_sticks_text_line_gives_its_size_and_any_other_word_leaves_standard() {
+    for (line, want) in [
+        ("text=large\n", TextSize::Large),
+        ("text=larger\n", TextSize::Larger),
+        ("text=\n", TextSize::Standard),
+        ("text=huge\n", TextSize::Standard),
+        ("text=Larger\n", TextSize::Standard),
+    ] {
+        assert!(from_stick(&file(line)).appearance.text == want, "{line}");
+    }
 }
 
 /// Invariant: A file written on a computer that ends its lines with a carriage return reads as the same file.

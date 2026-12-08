@@ -1,6 +1,5 @@
 //! A step-flow feature of the app: Back up: the checklist, its codex32 item and its board.
 //! Section 09 §4.4: the `StepFlow` type in place of the unit struct, and its `Step`.
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -8,9 +7,12 @@
 
 pub mod board;
 #[cfg(test)]
+mod board_layout_tests;
+#[cfg(test)]
 mod board_tests;
 mod checklist;
 mod codex32;
+mod kef;
 mod model;
 mod msg;
 mod plan;
@@ -21,6 +23,10 @@ mod state;
 mod tests;
 #[cfg(test)]
 mod tests_codex32;
+#[cfg(test)]
+mod tests_kef;
+#[cfg(test)]
+mod tests_names;
 #[cfg(test)]
 mod tests_plan;
 mod update;
@@ -34,18 +40,21 @@ pub use codex32::rules::{
     stick_name_is, stick_names,
 };
 pub use model::Model;
-pub use msg::{From, Msg, Out, Own, Press};
+pub use msg::{From, KefMsg, Msg, Out, Own, Press};
 pub use plan::recorded_plan;
 pub use state::{BackUp, State};
-pub use update::{Answer, Refusal, Step};
+pub use update::{Answer, ItemState, Refusal, Step};
 
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// Back up.
     Backup,
 }
 
+/// The jobs this feature runs.
 pub const JOBS: &[JobKind] = &[];
+/// The values this feature carries across a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {

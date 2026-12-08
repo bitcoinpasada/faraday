@@ -21,7 +21,7 @@ use faraday_port::event::{Event, Start, Time};
 use faraday_port::{Answer, Ask, AskId, Effect, Order, Request};
 
 use crate::facts::Kept;
-use crate::root::{Addr, NoRefusal, Nothing, Root, Stream, Tops};
+use crate::root::{Addr, Nothing, Root, Stream, Tops};
 use crate::runtime::{Phase, Runtime, Workers};
 
 /// What a test root draws as its frame (none: nothing).
@@ -32,7 +32,21 @@ thread_local! {
     static DRAW: core::cell::Cell<Option<Draw>> = const { core::cell::Cell::new(None) };
     /// The probe's vaults answer a Close as stopped (a vault that could not be sealed).
     static STOP_CLOSE: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// The probes refuse `Fan`, the message every press of the test root sends, as `Busy`.
+    static REFUSE_FAN: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
+
+/// The probes' refusal of a press while the test says so.
+#[derive(Public, Copy, PartialEq, Eq)]
+struct Busy;
+
+impl faraday_kernel::Worded for Busy {
+    fn words(&self, _show: &Show<'_>) -> faraday_kernel::Line {
+        faraday_kernel::Line::Fixed("busy")
+    }
+}
+
+impl faraday_kernel::Refused for Busy {}
 
 fn log(line: String) {
     LOG.with(|log| log.borrow_mut().push(line));
@@ -54,7 +68,12 @@ enum Msg {
     /// An ask for entropy, as the session makes to keep its pool full.
     AskEntropy,
     Entropy(bool),
+    /// An ask for the camera, as the randomness feature makes, and whether it started.
+    AskCamera,
+    Camera(bool),
     Typed(bool),
+    /// An update that moves the focus to the place the test draws as `HOLD`.
+    FocusHold,
     Look,
     Loop,
     Job,
@@ -208,6 +227,13 @@ impl<P: Place> AtLock for ProbeState<P> {
             into.add(P::NAME);
         }
     }
+
+    fn lost_by_move(&self) -> faraday_kernel::Losses {
+        faraday_kernel::Losses::when(
+            self.typed,
+            faraday_kernel::Loss::new(P::NAME, |s| s.flow_loss_backup_key),
+        )
+    }
 }
 
 impl<P> Borrow<shared::Settings> for ProbeState<P> {
@@ -273,7 +299,7 @@ impl<P: Place> Feature for Probe<P> {
     type State = ProbeState<P>;
     type Msg = Msg;
     type Out = Top;
-    type Refusal = NoRefusal;
+    type Refusal = Busy;
 
     fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (ProbeState<P>, Effects<Msg, Top>) {
         log(format!("{}:start", P::NAME));
@@ -393,6 +419,15 @@ impl<P: Place> Feature for Probe<P> {
                 log(format!("{name}:Entropy({ok})"));
                 Effects::none()
             }
+            Msg::AskCamera => Effects::none().ask(
+                faraday_port::camera::On { camera: None },
+                0_u32,
+                |_, answer| Msg::Camera(answer.is_ok()),
+            ),
+            Msg::Camera(ok) => {
+                log(format!("{name}:Camera({ok})"));
+                Effects::none()
+            }
             Msg::Mem(context, mib) => {
                 log(format!("{name}:Mem({context}, {mib:?})"));
                 Effects::none()
@@ -401,6 +436,7 @@ impl<P: Place> Feature for Probe<P> {
                 state.typed = typed;
                 Effects::none()
             }
+            Msg::FocusHold => Effects::none().view(faraday_kernel::ViewOrder::Focus(HOLD)),
             Msg::Look => {
                 log(format!(
                     "{name}:Look session seeded={}, display width={}",
@@ -482,8 +518,8 @@ impl<P: Place> Feature for Probe<P> {
         Effects::none()
     }
 
-    fn refuses(_state: &ProbeState<P>, _msg: &Msg, _view: &View<'_>) -> Option<NoRefusal> {
-        None
+    fn refuses(_state: &ProbeState<P>, msg: &Msg, _view: &View<'_>) -> Option<Busy> {
+        (matches!(msg, Msg::Fan) && REFUSE_FAN.get()).then_some(Busy)
     }
 
     fn carry(state: &mut ProbeState<P>, into: &mut Carried) {
@@ -576,7 +612,11 @@ macro_rules! test_root {
                 .then_some(Addr::App(Msg::Look))
             }
 
-            fn fact(&self, _tops: &Tops<'_, Self>, _fact: Stream) -> Option<Addr<Self>> {
+            fn fact(&self, tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
+                // Where a held device pressed, as the root places it.
+                if let Stream::Devices(port::event::DevicesFact::Tapped { at, .. }) = fact {
+                    PRESSED.with(|p| p.borrow_mut().push(tops.pressed_at(at).cloned()));
+                }
                 None
             }
 
@@ -622,6 +662,9 @@ macro_rules! test_root {
 thread_local! {
     /// How many inputs reached `Root::input` on this thread.
     static TAKES_TAB: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+
+    /// What `Tops::pressed_at` gave the test root for each held device's press.
+    static PRESSED: RefCell<Vec<Option<Press>>> = const { RefCell::new(Vec::new()) };
 
     /// How many inputs reached `Root::input` on this thread.
     static ROOT_INPUTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -934,6 +977,28 @@ fn the_files_held_are_collected_from_every_top_state_and_fall_when_let_go() {
     assert!(!runtime.facts.facts.held_files.holds("app"));
 }
 
+/// Invariant: What the top states name that a move would lose and a plain lock carries is told to the features as it is now: a loss rises when a state names it and falls when it is let go.
+/// Regression: The runtime never read `lost_by_move`, so an empty session moved to another network and dropped a backup under way with no sheet.
+/// Owner: runtime
+#[test]
+fn what_a_move_would_lose_is_collected_from_every_top_state() {
+    let mut runtime = started(Device::new());
+    let named = |runtime: &Runtime<Device>, name: &str| {
+        runtime
+            .facts
+            .facts
+            .lost_by_move
+            .iter()
+            .any(|l| l.name() == name)
+    };
+    assert!(!named(&runtime, "app"));
+    let _ = send(&mut runtime, Addr::App(Msg::Typed(true)));
+    assert!(named(&runtime, "app"));
+    assert!(!named(&runtime, "vaults"));
+    let _ = send(&mut runtime, Addr::App(Msg::Typed(false)));
+    assert!(!named(&runtime, "app"));
+}
+
 /// Invariant: A second `Start` in a process is dropped and builds nothing.
 /// Regression: Building the model again at a second `Start` drops what the person has open.
 /// Owner: runtime
@@ -1170,6 +1235,69 @@ fn a_lock_that_stops_gives_back_answers_and_runs_no_job_it_dropped() {
     runtime.settle_with(|runtime| runtime.lock_next());
     assert!(runtime.held.is_empty());
     assert!(!take_log().iter().any(|l| l.contains("Mem(3")));
+}
+
+/// Invariant: A camera `Started` that answers while the scope locks is the running stream once the lock stops, and the lock that goes on orders `CameraOff` for it, as does an end it answers during.
+/// Regression: The held answer was dropped with no `CameraOff`, or given back unregistered, so the camera ran on past the lock with no part holding its stream.
+/// Owner: runtime
+#[test]
+fn a_camera_started_while_a_lock_goes_is_turned_off_or_kept_running() {
+    let lock = Lock {
+        seal: true,
+        idle: false,
+    };
+    let on = |id: AskId| Answer::Camera(Ok(port::camera::Started { stream: id }));
+    let camera_asked = |effects: &[Effect]| {
+        effects
+            .iter()
+            .find_map(|effect| match effect {
+                Effect::Ask(id, Ask::Camera(_)) => Some(*id),
+                _ => None,
+            })
+            .expect("the camera is asked")
+    };
+    let camera_off = |effects: &[Effect]| {
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Order(Order::CameraOff)))
+    };
+
+    // The lock stops: the stream is given back to the part and is the running one.
+    let mut runtime = started(Device::new());
+    let id = camera_asked(&send(&mut runtime, Addr::App(Msg::AskCamera)));
+    take_log();
+    runtime.phase = Phase::Locking;
+    runtime.scope.lock = Some((lock, crate::lock::Step::Seal));
+    runtime.event(Event::Answer(id, on(id)));
+    assert_eq!(runtime.scope.stream, None);
+    runtime.settle_with(|runtime| runtime.lock_stopped());
+    assert!(take_log().iter().any(|l| l == "app:Camera(true)"));
+    assert_eq!(runtime.scope.stream, Some(id));
+
+    // The lock goes on: the held answer is dropped and the camera is turned off.
+    let mut runtime = device_that_ends_its_process();
+    let id = camera_asked(&send(&mut runtime, Addr::App(Msg::AskCamera)));
+    take_log();
+    runtime.phase = Phase::Locking;
+    runtime.scope.lock = Some((lock, crate::lock::Step::Seal));
+    runtime.event(Event::Answer(id, on(id)));
+    let effects = runtime.settle_with(|runtime| runtime.lock_next());
+    assert!(
+        camera_off(&effects),
+        "the lock turns off the stream it dropped"
+    );
+    assert!(!take_log().iter().any(|l| l.contains("Camera(")));
+
+    // An end: the answer is not delivered and the camera is turned off.
+    let mut runtime = device_that_ends_its_process();
+    let id = camera_asked(&send(&mut runtime, Addr::App(Msg::AskCamera)));
+    take_log();
+    runtime.phase = Phase::Ending;
+    let effects = runtime.event(Event::Answer(id, on(id)));
+    assert!(
+        camera_off(&effects),
+        "an end turns off a stream it will not deliver"
+    );
 }
 
 /// Invariant: A Close the vault owner answers as stopped ends the lock where it stands: the scope runs on, nothing is carried, wiped or kept, every part is told, and the next Lock runs the whole order.
@@ -1602,7 +1730,7 @@ fn a_failed_keep_ends_the_process_unless_an_only_copy_is_held() {
     let (id, _carry) = keep_asked(effects).expect("the keep is asked");
     lost.event(Event::Answer(id, Answer::Memory(None)));
     assert_eq!(lost.started, faraday_kernel::Started::Rebuilt);
-    assert!(lost.notes.up().is_some());
+    assert!(lost.notes.up(lost.clock.now_ms).is_some());
     assert!(!take_log().contains(&"app:carried 7".to_string()));
 }
 
@@ -1723,6 +1851,25 @@ fn draw_button_then_sheet(view: &View<'_>, ui: &mut Ui<'_, Press>) {
     }
 }
 
+/// Two controls on the page, and from the fifth second a menu over them, its two items the same
+/// presses.
+fn draw_buttons_then_menu(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_two_buttons(view, ui);
+    if view.clock.now_ms >= 5_000 {
+        ui.clear_hits();
+        ui.layer += 1;
+        ui.hit(10.0, 300.0, 100.0, 48.0, Press(true));
+        ui.hit(10.0, 348.0, 100.0, 48.0, Press(false));
+        ui.menu_close(faraday_atoms::Close::Press(Press(false)));
+    }
+}
+
+/// A button, then a hold under it.
+fn draw_button_and_hold(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_hold(view, ui);
+    ui.hit(10.0, 400.0, 100.0, 60.0, Press(true));
+}
+
 fn draw_hold(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.set_page(PAGE);
     let model = faraday_atoms::hold::HoldModel {
@@ -1756,8 +1903,11 @@ fn drawing(draw: Draw) -> Runtime<Device> {
     let Event::Start(mut start) = start_event() else {
         panic!("a start");
     };
-    start.display.width = 320;
+    start.display.width = 360;
     start.display.height = 480;
+    // One pixel to the unit, so the sizes these tests draw and measure are the same in both: 160
+    // dpi, and no side under 360 units (F342).
+    start.display.dpi = 160;
     runtime.event(Event::Start(start));
     take_log();
     runtime
@@ -1799,6 +1949,7 @@ fn a_scrolled_region_shows_its_bar_after_a_scroll_and_it_fades() {
     assert_eq!(runtime.frame.pace(), Pace::Rest);
     runtime.event(Event::Input(port::event::Input::Scroll {
         at: port::values::Point { x: 50, y: 50 },
+        dx: 0,
         dy: 40,
     }));
     let shown = pixels(&mut runtime);
@@ -1814,6 +1965,39 @@ fn a_scrolled_region_shows_its_bar_after_a_scroll_and_it_fades() {
         gone,
         "the page at rest does not change"
     );
+}
+
+/// A control drawn smaller than a touch, so its target grows past it.
+fn draw_small_press(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    ui.press(
+        faraday_atoms::Shape::new(100.0, 100.0, 10.0, 10.0, 0.0),
+        faraday_tokens::palette::Role::OnSurface.paint(),
+        Press(false),
+    );
+}
+
+/// Invariant: A held device's press is placed on a control only where the control is drawn: a press on the control gives its press, one in the target grown round it gives none.
+/// Regression: The root placed a held press by the grown target, so a blind device pressing near a target was let in as if it had pressed it.
+/// Owner: runtime
+#[test]
+fn a_held_press_is_placed_on_the_control_as_drawn_never_its_grown_target() {
+    let mut runtime = drawing(draw_small_press);
+    at(&mut runtime, 1_000);
+    let hit = &runtime.hits()[0];
+    let (rect, target) = (hit.rect, hit.target);
+    assert!(target.w > rect.w, "the target grows past the control");
+    let tapped = |x, y| {
+        Event::Devices(port::event::DevicesFact::Tapped {
+            id: port::devices::InputId(1),
+            at: port::values::Point { x, y },
+        })
+    };
+    PRESSED.with(|p| p.borrow_mut().clear());
+    runtime.event(tapped(rect.x + rect.w / 2, rect.y + rect.h / 2));
+    runtime.event(tapped(target.x + 1, target.y + 1));
+    let pressed = PRESSED.with(|p| p.borrow_mut().split_off(0));
+    assert_eq!(pressed, vec![Some(Press(false)), None]);
 }
 
 /// Invariant: A hold sends its press once when it is held to its end, sends nothing when the contact lifts before, and sends nothing more when it lifts after.
@@ -1840,10 +2024,40 @@ fn a_hold_sends_its_press_once_when_held_to_its_end_and_never_when_let_go_early(
     at(&mut runtime, 20_050);
     assert_eq!(presses(), 0, "not yet");
     at(&mut runtime, 30_000);
+    at(&mut runtime, 30_020);
     assert_eq!(presses(), 1, "held to its end");
     at(&mut runtime, 40_000);
     touch(&mut runtime, on, Up);
     assert_eq!(presses(), 0, "once for the contact");
+}
+
+/// Invariant: A hold held to its end is drawn full in a frame of its own before its press is sent, so the person sees it complete; the press goes with the next frame, once.
+/// Regression: The press was sent in the same event as the first full frame, so the next frame drew what the press did and the hold's completion was never on screen.
+/// Owner: runtime
+#[test]
+fn a_hold_is_drawn_complete_before_its_press_is_sent() {
+    use port::event::TouchPhase::Down;
+    let mut runtime = drawing(draw_hold);
+    at(&mut runtime, 1_000);
+    let rect = runtime.hits()[0].rect;
+    let on = port::values::Point {
+        x: rect.x + rect.w / 2,
+        y: rect.y + rect.h / 2,
+    };
+    take_log();
+    touch(&mut runtime, on, Down);
+    at(&mut runtime, 1_050);
+    at(&mut runtime, 30_000);
+    let full = runtime.frame.out.as_ref().map(|out| out.held.len());
+    assert_eq!(full, Some(1), "the frame handed out draws the hold full");
+    assert_eq!(presses(), 0, "its press waits for the next frame");
+    assert_eq!(
+        runtime.frame.pace(),
+        port::values::Pace::Moving,
+        "the next frame is asked for"
+    );
+    at(&mut runtime, 30_020);
+    assert_eq!(presses(), 1, "then it is sent");
 }
 
 fn key(runtime: &mut Runtime<Device>, key: port::event::Key, down: bool) {
@@ -1886,33 +2100,32 @@ fn a_failed_self_test_gives_the_root_no_key() {
     assert!(inputs(None) > 0);
 }
 
-/// Invariant: Enter or Space held down on a focused hold fills it over the hold's time and sends its press once at the end; a key let go early sends nothing, and a repeat of the key does not begin the fill again.
-/// Regression: A hold has no keyboard way; or a key repeat restarts the fill so it never completes; or the press is sent again at the key's lift.
+/// Invariant: No key sets off a hold (04 V31): Tab passes over it, and Enter or Space held down on a hold that has the focus sends nothing, however long it is held.
+/// Regression: Enter or Space fills a hold as a held pointer does, so a key held down (or one stuck) signs, deletes or erases with no hand on the hold.
 /// Owner: runtime
 #[test]
-fn a_hold_held_by_key_sends_once_at_its_end_and_none_when_let_go_early() {
+fn no_key_sets_off_a_hold_and_tab_passes_over_it() {
     use port::event::Key;
-    let mut runtime = drawing(draw_hold);
+    let mut runtime = drawing(draw_button_and_hold);
     at(&mut runtime, 1_000);
+    key(&mut runtime, Key::Tab, true);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(true)));
+    key(&mut runtime, Key::Tab, true);
+    assert_eq!(
+        runtime.frame.pointer.focused,
+        Some(Press(true)),
+        "Tab passes over the hold"
+    );
+
     runtime.frame.pointer.focused = Some(Press(false));
     take_log();
     key(&mut runtime, Key::Enter, true);
-    at(&mut runtime, 1_050);
-    key(&mut runtime, Key::Enter, false);
-    at(&mut runtime, 20_000);
-    assert_eq!(presses(), 0, "let go early");
-
-    key(&mut runtime, Key::Char(' '), true);
-    at(&mut runtime, 20_050);
-    key(&mut runtime, Key::Char(' '), true);
-    at(&mut runtime, 20_500);
-    key(&mut runtime, Key::Char(' '), true);
-    assert_eq!(presses(), 0, "not yet");
     at(&mut runtime, 30_000);
-    assert_eq!(presses(), 1, "held to its end");
-    at(&mut runtime, 40_000);
+    key(&mut runtime, Key::Enter, false);
+    key(&mut runtime, Key::Char(' '), true);
+    at(&mut runtime, 60_000);
     key(&mut runtime, Key::Char(' '), false);
-    assert_eq!(presses(), 0, "once for the key");
+    assert_eq!(presses(), 0, "a key held on the hold sends nothing");
 }
 
 /// Invariant: A control the person had focused is not pressed by Enter once a sheet is over it: the focus is dropped and the key goes to the root, which is how the idle warning takes it.
@@ -1961,6 +2174,62 @@ fn tab_moves_the_focus_only_where_the_root_takes_nothing() {
     assert_eq!(runtime.frame.pointer.focused, Some(Press(false)));
 }
 
+/// Two controls on the page, and from the fifth second the place named `HOLD` drawn.
+fn draw_buttons_then_place(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_two_buttons(view, ui);
+    if view.clock.now_ms >= 5_000 {
+        ui.anchor(HOLD);
+    }
+}
+
+/// Invariant: An update that asks to focus a place moves the focus ring to a control drawn in it once the frame draws the place, and an order for a place not yet drawn waits for the frame that draws it.
+/// Regression: `ViewOrder::Focus` is kept and never carried out, so a page that moves the focus after an update leaves the ring where it was.
+/// Owner: runtime
+#[test]
+fn an_update_moves_the_focus_to_the_place_it_names_once_it_is_drawn() {
+    let mut runtime = drawing(draw_buttons_then_place);
+    at(&mut runtime, 1_000);
+    send(&mut runtime, Addr::App(Msg::FocusHold));
+    at(&mut runtime, 2_000);
+    assert_eq!(
+        runtime.frame.pointer.focused, None,
+        "the place is not drawn"
+    );
+    at(&mut runtime, 6_000);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(true)));
+}
+
+/// Invariant: Over an open menu Up and Down move the keyboard between its items, round at the ends, and reach neither the root nor the page's scroll; with no menu up they move no focus.
+/// Regression: Up and Down scroll the region under an open menu, as they do on a page, so the keyboard cannot walk a menu's rows.
+/// Owner: runtime
+#[test]
+fn up_and_down_move_between_an_open_menus_items() {
+    use port::event::Key;
+    let mut runtime = drawing(draw_buttons_then_menu);
+    at(&mut runtime, 1_000);
+    key(&mut runtime, Key::Down, true);
+    assert_eq!(
+        runtime.frame.pointer.focused, None,
+        "no menu: Down moves no focus"
+    );
+
+    at(&mut runtime, 6_000);
+    let before = ROOT_INPUTS.with(std::cell::Cell::get);
+    key(&mut runtime, Key::Down, true);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(true)));
+    key(&mut runtime, Key::Down, true);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(false)));
+    key(&mut runtime, Key::Down, true);
+    assert_eq!(
+        runtime.frame.pointer.focused,
+        Some(Press(true)),
+        "round at the end"
+    );
+    key(&mut runtime, Key::Up, true);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(false)));
+    assert_eq!(ROOT_INPUTS.with(std::cell::Cell::get), before);
+}
+
 /// The region's offset and stretch the store holds, units.
 fn region_state(runtime: &Runtime<Device>) -> (f32, f32) {
     match runtime
@@ -1977,6 +2246,7 @@ fn region_state(runtime: &Runtime<Device>) -> (f32, f32) {
 fn scroll(runtime: &mut Runtime<Device>, dy: i16) {
     runtime.event(Event::Input(port::event::Input::Scroll {
         at: port::values::Point { x: 50, y: 50 },
+        dx: 0,
         dy,
     }));
 }
@@ -2085,6 +2355,30 @@ fn with_reduce_motion_on_a_sheet_is_fully_open_on_its_first_frame() {
     assert_eq!(first(false), "0");
 }
 
+/// Invariant: A display narrower than 360 units across at its own density is laid out at 360 units across its shorter side, to a whole dpi; a wider one at its own density, times the Display scale.
+/// Regression: The Pi's 480 × 640 panel at its 286 dpi is laid out at 268 × 358 units, where the keyboard leaves no room for the field it types into.
+/// Owner: runtime
+#[test]
+fn a_panel_under_360_units_across_is_laid_out_at_360() {
+    let Event::Start(start) = start_event() else {
+        panic!("a start");
+    };
+    let display = |width, height, dpi| port::values::Display {
+        width,
+        height,
+        dpi,
+        ..start.display
+    };
+    let pi = crate::frame::units(&display(480, 640, 286), 100);
+    let across = 480.0 / pi;
+    assert!((358.0..=360.0).contains(&across), "{across}");
+    assert!(640.0 / pi < 480.0, "and stays short");
+    let laptop = crate::frame::units(&display(2560, 1600, 320), 100);
+    assert!((laptop - 2.0).abs() < 0.001);
+    let scaled = crate::frame::units(&display(480, 640, 286), 200);
+    assert!((scaled - 2.0 * pi).abs() < 0.001);
+}
+
 /// Invariant: Page Down moves a scrolled list by a page less a notch, and End to its end.
 /// Regression: The keys reach no region, so a keyboard cannot scroll a long list.
 /// Owner: runtime
@@ -2128,6 +2422,7 @@ fn draw_typed_in_region(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
             focused: true,
             error: None,
             offered: faraday_atoms::Offered::Yes(Press(false)),
+            keys: faraday_atoms::KeyFn::root(),
         };
         faraday_atoms::field::draw(&model, ui, (10.0, 10.0, 150.0));
         400.0_f32
@@ -2158,6 +2453,198 @@ fn end_in_a_focused_typed_line_leaves_the_region_where_it_is() {
         region_state(&runtime).0 > 0.0,
         "and the page scrolls without one"
     );
+}
+
+/// Invariant: The caret of the focused field blinks, on 530 ms and off 530 ms from the last key or press: a tick asks a frame only when its half changes, a key brings it back on, and under Reduce motion it stays on and no tick asks a frame for it.
+/// Regression: The caret never blinked (the frame drew it on always), or a blinking caret asked a frame at every tick and kept the panel drawing.
+/// Owner: runtime
+#[test]
+fn the_caret_blinks_from_the_last_key_and_asks_a_frame_only_as_it_turns() {
+    use port::event::Key;
+    // The wall second stays the first one, so only the caret can ask the frame.
+    let tick = |runtime: &mut Runtime<Device>, now_ms: u64| {
+        runtime.event(Event::Time(Time {
+            now_ms,
+            unix_secs: 1,
+        }));
+        runtime.frame().is_some()
+    };
+    let mut runtime = drawing(draw_typed_in_region);
+    at(&mut runtime, 1_000);
+    key(&mut runtime, Key::Right, true);
+    at(&mut runtime, 1_000);
+    let _ = runtime.frame();
+    assert!(
+        runtime.frame.last().is_some_and(|out| out.caret),
+        "a caret is drawn"
+    );
+    assert!(!tick(&mut runtime, 1_200), "still in its on half: no frame");
+    assert!(tick(&mut runtime, 1_540), "the caret turns off: a frame");
+    assert!(!tick(&mut runtime, 1_600), "off until 2 060");
+    assert!(tick(&mut runtime, 2_070), "and on again");
+    key(&mut runtime, Key::Right, true);
+    assert!(!tick(&mut runtime, 2_400), "a key starts it on again");
+    assert!(
+        tick(&mut runtime, 2_610),
+        "and it turns off a half after the key"
+    );
+
+    let mut runtime = drawing(draw_typed_in_region);
+    runtime
+        .tops
+        .settings
+        .as_mut()
+        .expect("settings")
+        .settings
+        .appearance
+        .motion = Some(settings::MotionStyle::Off);
+    at(&mut runtime, 1_000);
+    let _ = runtime.frame();
+    for now_ms in (1_050..4_000).step_by(50) {
+        assert!(
+            !tick(&mut runtime, now_ms),
+            "steady under Reduce motion: no frame at {now_ms}"
+        );
+    }
+}
+
+/// A routed field drawn focused, of one line or of several (`lines`).
+fn draw_routed(ui: &mut Ui<'_, Press>, lines: bool) {
+    ui.set_page(PAGE);
+    let keys = faraday_atoms::KeyFn::new(|_| Press(true));
+    ui.press_box(10.0, 10.0, 150.0, 40.0, Press(false));
+    ui.fields.push(faraday_atoms::field::FieldAt {
+        action: Press(false),
+        first: 0,
+        edges: Vec::new(),
+        band: lines.then_some((10, 50)),
+        keys: keys.clone(),
+    });
+    ui.typing_here(Press(false), keys);
+}
+
+fn draw_one_line(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_routed(ui, false);
+}
+
+fn draw_lines(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_routed(ui, true);
+}
+
+/// A field of "abcde" whose owner keeps the caret (`placed`), or one that keeps none.
+fn draw_field(ui: &mut Ui<'_, Press>, placed: bool) {
+    ui.set_page(PAGE);
+    let keys = faraday_atoms::KeyFn::root();
+    let m = faraday_atoms::field::FieldModel {
+        keys: if placed {
+            keys.placed(|_| Press(false))
+        } else {
+            keys
+        },
+        label: None,
+        text: faraday_atoms::Shown::plain("abcde"),
+        focused: true,
+        error: None,
+        offered: faraday_atoms::Offered::Yes(Press(false)),
+        edit: Some(faraday_atoms::field::FieldEdit::default()),
+    };
+    faraday_atoms::field::draw(&m, ui, (10.0, 10.0, 200.0));
+}
+
+fn draw_placed_field(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_field(ui, true);
+}
+
+fn draw_plain_field(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_field(ui, false);
+}
+
+/// Invariant: A press on a field whose owner keeps the caret sends the field's own press and then the press that puts the caret where it landed; a field whose owner keeps none gets its own press alone.
+/// Regression: The runtime sends a field only its own press, so the caret stays where it was and the next character goes in at the end, not where the person pressed (TEXT-CURSOR).
+/// Owner: runtime
+#[test]
+fn a_press_on_a_field_that_keeps_its_caret_places_it() {
+    use port::event::TouchPhase;
+    let on = port::values::Point { x: 40, y: 38 };
+    for (draw, sent) in [(draw_placed_field as Draw, 2), (draw_plain_field, 1)] {
+        let mut runtime = drawing(draw);
+        at(&mut runtime, 1_000);
+        let _ = presses();
+        touch(&mut runtime, on, TouchPhase::Down);
+        touch(&mut runtime, on, TouchPhase::Up);
+        at(&mut runtime, 1_050);
+        assert_eq!(presses(), sent);
+    }
+}
+
+thread_local! {
+    /// The last place a field's place route was handed.
+    static PLACED: std::cell::Cell<Option<faraday_atoms::Place>> = const { std::cell::Cell::new(None) };
+}
+
+fn noted(place: faraday_atoms::Place) -> Press {
+    PLACED.set(Some(place));
+    Press(false)
+}
+
+/// A field of "abcde" whose place route notes the place it is handed.
+fn draw_noted_field(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    let m = faraday_atoms::field::FieldModel {
+        keys: faraday_atoms::KeyFn::root().placed(noted),
+        label: None,
+        text: faraday_atoms::Shown::plain("abcde"),
+        focused: true,
+        error: None,
+        offered: faraday_atoms::Offered::Yes(Press(false)),
+        edit: Some(faraday_atoms::field::FieldEdit::default()),
+    };
+    faraday_atoms::field::draw(&m, ui, (10.0, 10.0, 200.0));
+}
+
+/// Invariant: A second press on a field that placed its caret, soon after the first, is handed to the field as a double press; a third press, or a second one late, is a single press again.
+/// Regression: Every press on a field is a single press, so a double press cannot select the field, or a third press keeps toggling the selection.
+/// Owner: runtime
+#[test]
+fn a_second_press_soon_after_on_a_field_is_a_double_press() {
+    use port::event::TouchPhase;
+    let on = port::values::Point { x: 40, y: 38 };
+    let mut runtime = drawing(draw_noted_field);
+    let mut press_at = |ms| {
+        at(&mut runtime, ms);
+        touch(&mut runtime, on, TouchPhase::Down);
+        touch(&mut runtime, on, TouchPhase::Up);
+        PLACED.take().map(|p| p.double)
+    };
+    assert_eq!(press_at(1_000), Some(false));
+    assert_eq!(press_at(1_200), Some(true));
+    assert_eq!(press_at(1_400), Some(false), "a third press starts again");
+    assert_eq!(press_at(3_000), Some(false), "late: a single press");
+}
+
+/// Invariant: Up and Down go to the focused field only where it holds several lines; a one-line field leaves them to the page or the menu, and takes a character.
+/// Regression: The route sent Up and Down to any routed field, so a page with a one-line passphrase or path focused could not be moved by them.
+/// Owner: runtime
+#[test]
+fn up_and_down_reach_only_a_field_of_several_lines() {
+    use port::event::Key;
+    let mut runtime = drawing(draw_one_line);
+    at(&mut runtime, 1_000);
+    assert!(runtime.field_takes(Key::Char('a')), "the line takes typing");
+    for k in [Key::Up, Key::Down] {
+        assert!(
+            !runtime.field_takes(k),
+            "{k:?} goes on past a one-line field"
+        );
+    }
+    let mut runtime = drawing(draw_lines);
+    at(&mut runtime, 1_000);
+    for k in [Key::Up, Key::Down] {
+        assert!(
+            runtime.field_takes(k),
+            "{k:?} reaches a field of several lines"
+        );
+    }
 }
 
 /// Invariant: A wheel notch glides to its target over some frames and ends where a jump would have; with Reduce motion on it is the jump.
@@ -2211,6 +2698,15 @@ fn the_frost_under_a_sheet_is_made_once_and_gone_when_the_sheet_closes() {
     assert!(seen.kept[0].pixels.iter().any(|&b| b != 0));
     DRAW.set(Some(|_, ui| ui.set_page(PAGE)));
     at(&mut runtime, 3_000);
+    // The frost goes with its sheet; the frame the sheet blends out from is kept for the blend.
+    let kept = runtime.seen().kept;
+    assert_eq!(kept.len(), 1);
+    assert_eq!(
+        kept[0].id,
+        faraday_atoms::ComponentId(PAGE, PAGE),
+        "the sheet's blend alone"
+    );
+    at(&mut runtime, 3_000 + faraday_atoms::motion::SHEET_FADE_MS);
     assert!(runtime.seen().kept.is_empty());
 }
 
@@ -2446,6 +2942,145 @@ fn no_frost_is_kept_of_a_fade_from_a_secret_card() {
     assert_eq!(runtime.frame.frosts.len(), 0);
 }
 
+// A change of page or of the sheets over it (04 §8.3, V19, `docs/MOTION.md`).
+
+thread_local! {
+    /// The page the test draws: `PAGE` or, when set, `REGION`.
+    static TURNED: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// The pages (`PAGE` bit 0, `REGION` bit 1) that show a secret.
+    static TURN_SECRET: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+    /// A sheet is drawn over the page.
+    static TURN_SHEET: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Two pages that differ in what they draw, either of which may show a secret or have a sheet
+/// over it.
+fn draw_turn(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    let turned = TURNED.get();
+    ui.set_page(if turned { REGION } else { PAGE });
+    let x = if turned { 160.0 } else { 20.0 };
+    ui.shadow(x, 20.0, 120.0, 200.0, 8.0, 4);
+    if TURN_SECRET.get() & (1 << u32::from(turned)) != 0 {
+        ui.showing(&faraday_atoms::Shown::secret("abandon"), |_| {});
+    }
+    if TURN_SHEET.get() {
+        ui.backdrop(SHEET);
+        ui.add_sheet(SHEET);
+        ui.layer += 1;
+        ui.shadow(40.0, 300.0, 200.0, 100.0, 8.0, 4);
+    }
+}
+
+/// A runtime on `PAGE`, drawn at 1 000 ms, with the pages in `secret` showing a secret, under
+/// `motion`.
+fn on_a_page(secret: u32, motion: Option<settings::MotionStyle>) -> Runtime<Device> {
+    TURNED.set(false);
+    TURN_SHEET.set(false);
+    TURN_SECRET.set(secret);
+    let mut runtime = drawing(draw_turn);
+    runtime
+        .tops
+        .settings
+        .as_mut()
+        .expect("settings")
+        .settings
+        .appearance
+        .motion = motion;
+    at(&mut runtime, 1_000);
+    runtime
+}
+
+/// Invariant: A change of page under Smooth motion turns from a copy of the page before over the Speed setting's time (Relaxed, 600 ms, by default): the frame part way is neither page, the screen asks frames until the end, and at the end the new page is drawn whole and no copy is kept; under Off the new page is drawn at once and nothing is kept.
+/// Regression: The turn's copy is never shown, or is kept after the turn; or a person who turned motion off still sees the old page.
+/// Owner: runtime
+#[test]
+fn a_change_of_page_turns_from_a_kept_frame_unless_motion_is_off() {
+    let mut runtime = on_a_page(0, None);
+    let old = pixels(&mut runtime);
+    TURNED.set(true);
+    at(&mut runtime, 2_000);
+    assert_eq!(pixels(&mut runtime), old, "the old page at the change");
+    assert_eq!(kept_secret(&runtime), (0, 1));
+    at(&mut runtime, 2_300);
+    let mid = pixels(&mut runtime);
+    assert_eq!(runtime.frame.pace(), port::values::Pace::Moving);
+    at(&mut runtime, 2_600);
+    let new = pixels(&mut runtime);
+    assert_ne!(mid, old);
+    assert_ne!(mid, new);
+    assert_ne!(new, old);
+    assert_eq!(kept_secret(&runtime), (0, 0), "no copy past the turn");
+    assert_eq!(runtime.frame.pace(), port::values::Pace::Rest);
+
+    let mut runtime = on_a_page(0, Some(settings::MotionStyle::Off));
+    TURNED.set(true);
+    at(&mut runtime, 2_000);
+    let at_once = pixels(&mut runtime);
+    assert_eq!(at_once, new, "the new page at once");
+    assert_eq!(kept_secret(&runtime), (0, 0));
+}
+
+/// Invariant: No copy is kept of a page that showed a secret: a change of page from it shows the new page at once; a change to a page that shows one turns from the page before, which showed none, and the frames of the turn count as showing one.
+/// Regression: The turn copies the frame of a secret page and keeps it on the heap for the length of the turn.
+/// Owner: runtime
+#[test]
+fn no_copy_of_a_page_that_showed_a_secret_is_kept_for_a_turn() {
+    let mut runtime = on_a_page(1, None);
+    TURNED.set(true);
+    at(&mut runtime, 2_000);
+    assert_eq!(kept_secret(&runtime), (0, 0), "from a secret page");
+    assert_eq!(runtime.frame.pace(), port::values::Pace::Rest, "at once");
+
+    let mut runtime = on_a_page(2, None);
+    TURNED.set(true);
+    at(&mut runtime, 2_000);
+    assert_eq!(kept_secret(&runtime), (0, 1), "to a secret page");
+    assert!(runtime.frame.last().is_some_and(|out| out.secret));
+    send(
+        &mut runtime,
+        Addr::App(Msg::Lock(Lock {
+            seal: false,
+            idle: true,
+        })),
+    );
+    assert_eq!(kept_secret(&runtime), (0, 0), "a lock wipes the copy");
+}
+
+/// Invariant: A sheet blends in over 200 ms, linear, whatever the Speed: the frame part way is neither the page alone nor the page under the sheet; a sheet over a page that shows a secret closes at once, with no copy kept.
+/// Regression: A sheet opens at once though motion is on, or takes the page's Speed; or the frame under a secret is copied to blend the sheet out.
+/// Owner: runtime
+#[test]
+fn a_sheet_blends_in_and_out_and_a_secret_one_closes_at_once() {
+    let mut runtime = on_a_page(0, None);
+    let page = pixels(&mut runtime);
+    TURN_SHEET.set(true);
+    at(&mut runtime, 2_000);
+    at(&mut runtime, 2_100);
+    let mid = pixels(&mut runtime);
+    at(&mut runtime, 2_000 + faraday_atoms::motion::SHEET_FADE_MS);
+    let sheet = pixels(&mut runtime);
+    assert_ne!(mid, page);
+    assert_ne!(mid, sheet);
+    assert_eq!(
+        runtime.frame.pace(),
+        port::values::Pace::Rest,
+        "over at 200 ms"
+    );
+
+    let mut runtime = on_a_page(1, None);
+    TURN_SHEET.set(true);
+    at(&mut runtime, 2_000);
+    at(&mut runtime, 3_000);
+    TURN_SHEET.set(false);
+    at(&mut runtime, 4_000);
+    assert_eq!(kept_secret(&runtime), (0, 0), "no copy of the secret page");
+    assert_eq!(
+        runtime.frame.pace(),
+        port::values::Pace::Rest,
+        "closed at once"
+    );
+}
+
 // Moved frames (04 K16): a scroll that only moves a region puts back the rows it kept and paints
 // the strip the move uncovered.
 
@@ -2484,6 +3119,7 @@ fn draw_rows_at_power(view: &View<'_>, ui: &mut Ui<'_, Press>) {
 fn wheel(runtime: &mut Runtime<Device>, dy: i16) {
     runtime.event(Event::Input(port::event::Input::Wheel {
         at: port::values::Point { x: 50, y: 50 },
+        dx: 0,
         dy,
     }));
 }
@@ -2702,6 +3338,44 @@ impl faraday_kernel::Worded for Named {
     }
 }
 
+/// Invariant: A note stays up for `TOAST_SHOW_MS` and then goes with a frame drawn at its end and through its fade, whether or not another waits; a note waiting comes up as it did.
+/// Regression: The last note stayed up forever because only a waiting note ever replaced it, and the fade's frames were never wanted so it vanished or froze.
+/// Owner: runtime
+#[test]
+fn a_note_goes_when_its_time_is_over_and_a_frame_is_wanted_at_its_end() {
+    use crate::frame::{MOTION_SHORT4, TOAST_SHOW_MS};
+    // `timed` wants a frame exactly when `Notes::tick` says so.
+    fn wants(runtime: &mut Runtime<Device>, now_ms: u64) -> bool {
+        runtime.notes.tick(now_ms)
+    }
+    let mut runtime = started(Device::new());
+    at(&mut runtime, 1_000);
+    send(&mut runtime, Addr::App(Msg::Say));
+    assert!(runtime.notes.up(1_000).is_some());
+    // Early on it stands and wants no frame; in its last stretch it wants each one.
+    assert!(!wants(
+        &mut runtime,
+        1_000 + TOAST_SHOW_MS - MOTION_SHORT4 - 1
+    ));
+    assert!(runtime.notes.up(1_000 + TOAST_SHOW_MS - 1).is_some());
+    assert!(wants(&mut runtime, 1_000 + TOAST_SHOW_MS - 1));
+    let left = runtime
+        .notes
+        .up(1_000 + TOAST_SHOW_MS - 1)
+        .map(|up| up.left_ms);
+    assert_eq!(left, Some(1));
+    // Past its time it is gone, and a frame is wanted to draw it gone.
+    assert!(wants(&mut runtime, 1_000 + TOAST_SHOW_MS));
+    assert!(runtime.notes.up(1_000 + TOAST_SHOW_MS).is_none());
+    // A second note waiting comes up when the first ends.
+    send(&mut runtime, Addr::App(Msg::Say));
+    send(&mut runtime, Addr::App(Msg::Say));
+    let first = runtime.notes.up(runtime.clock.now_ms).map(|up| up.id);
+    assert!(wants(&mut runtime, 1_000 + 2 * TOAST_SHOW_MS));
+    let second = runtime.notes.up(runtime.clock.now_ms).map(|up| up.id);
+    assert!(second.is_some() && second != first);
+}
+
 /// Invariant: Dropping the notes of a key withdraws the notes that name it, the one on show and the ones waiting, and no other: the note on show goes and the next waiting comes up at once, a note that names no key keeps its turn, and a dropped note never comes up later.
 /// Regression: A drop that emptied the whole queue lost notes about other things unseen, or one that left a dropped note waiting showed a key that was gone once the time had passed.
 /// Owner: runtime
@@ -2714,24 +3388,443 @@ fn a_note_about_a_removed_key_is_withdrawn_and_the_others_wait_their_turn() {
     send(&mut runtime, Addr::App(Msg::SayKey(1)));
     send(&mut runtime, Addr::App(Msg::Unsay(1)));
     // The one that names no key is on show now, at once.
-    let up = runtime.notes.up().expect("the next note comes up at once");
+    let up = runtime
+        .notes
+        .up(runtime.clock.now_ms)
+        .expect("the next note comes up at once");
     assert!(up.note.names_key().is_none());
     // Once its time passes nothing else comes up: the second note of key 1 was withdrawn too.
     at(&mut runtime, 5_000);
     at(&mut runtime, 10_000);
     let shown_again = runtime
         .notes
-        .up()
+        .up(runtime.clock.now_ms)
         .is_some_and(|up| up.note.names_key().is_some());
     assert!(!shown_again);
     // A note about another key is not touched, and a note queued after the drop is shown.
     send(&mut runtime, Addr::App(Msg::SayKey(2)));
     send(&mut runtime, Addr::App(Msg::Unsay(1)));
     send(&mut runtime, Addr::App(Msg::SayKey(1)));
-    at(&mut runtime, 20_000);
     let up = runtime
         .notes
-        .up()
+        .up(runtime.clock.now_ms)
         .expect("key 2's note comes up in its turn");
     assert_eq!(up.note.names_key(), Some(Fingerprint([2, 0, 0, 0])));
+}
+
+/// A region as tall as its view and wider than it: 400 units of content across a 200 wide view.
+fn draw_wide_region(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    let view = faraday_draw::geom::Rect::new(0, 0, 200, 200);
+    ui.region(faraday_atoms::region::Region::new(REGION, view), |_| {
+        faraday_atoms::region::Extent {
+            down: 0.0,
+            across: 400.0,
+        }
+    });
+}
+
+/// How far the region is panned across, units.
+fn across_state(runtime: &Runtime<Device>) -> f32 {
+    runtime
+        .motion
+        .across_of(&faraday_atoms::ComponentId(PAGE, REGION))
+}
+
+fn wheel_dx(runtime: &mut Runtime<Device>, dx: i16, dy: i16) {
+    runtime.event(Event::Input(port::event::Input::Wheel {
+        at: port::values::Point { x: 50, y: 50 },
+        dx,
+        dy,
+    }));
+}
+
+/// Invariant: A wheel or a trackpad with a sideways part pans a region whose content is wider than its view, at once and within its content, shows its bar along the foot until it fades, and moves a region that fits not at all.
+/// Regression: The sideways part of the input is dropped by the runtime, so a sheet wider than the view keeps its right part out of reach for good; or a page that fits is moved or redrawn by it.
+/// Owner: runtime
+#[test]
+fn a_sideways_wheel_pans_a_wide_region_and_a_region_that_fits_ignores_it() {
+    let mut runtime = drawing(draw_wide_region);
+    at(&mut runtime, 1_000);
+    let before = pixels(&mut runtime);
+    wheel_dx(&mut runtime, 48, 0);
+    assert!(across_state(&runtime) > 0.0, "a notch across pans it");
+    let shown = pixels(&mut runtime);
+    assert_ne!(before, shown, "the pan draws, with its bar along the foot");
+    at(&mut runtime, 11_000);
+    assert_ne!(shown, pixels(&mut runtime), "the bar along the foot fades");
+    for _ in 0..20 {
+        wheel_dx(&mut runtime, 48, 0);
+    }
+    assert!(
+        (across_state(&runtime) - 400.0).abs() < 1.0,
+        "it stops at the end of its content: {}",
+        across_state(&runtime)
+    );
+    wheel_dx(&mut runtime, -48, 0);
+    assert!(across_state(&runtime) < 400.0, "and comes back");
+    runtime.event(Event::Input(port::event::Input::Scroll {
+        at: port::values::Point { x: 50, y: 50 },
+        dx: -2000,
+        dy: 0,
+    }));
+    assert_eq!(across_state(&runtime), 0.0, "a trackpad too, to the start");
+
+    let mut runtime = drawing(draw_region);
+    at(&mut runtime, 1_000);
+    let before = pixels(&mut runtime);
+    wheel_dx(&mut runtime, 96, 0);
+    runtime.event(Event::Input(port::event::Input::Scroll {
+        at: port::values::Point { x: 50, y: 50 },
+        dx: 90,
+        dy: 0,
+    }));
+    assert_eq!(across_state(&runtime), 0.0);
+    assert!(
+        pixels(&mut runtime).is_empty(),
+        "nothing moved, so no frame was asked for"
+    );
+    assert!(!before.is_empty());
+}
+
+/// Invariant: Right and Left pan the region that is wider than its view by a notch with no typed line to take them, and a finger dragged sideways on it pans it with the finger.
+/// Regression: Only a wheel pans across, so a keyboard or a touch screen cannot reach the part of a wide sheet that is out of view.
+/// Owner: runtime
+#[test]
+fn the_arrow_keys_and_a_dragging_finger_pan_a_wide_region() {
+    use port::event::{Key, TouchPhase};
+    let mut runtime = drawing(draw_wide_region);
+    at(&mut runtime, 1_000);
+    runtime.event(Event::Input(port::event::Input::Key(Key::Right)));
+    let one = across_state(&runtime);
+    assert!(one > 0.0, "Right pans");
+    runtime.event(Event::Input(port::event::Input::Key(Key::Left)));
+    assert_eq!(across_state(&runtime), 0.0, "Left brings it back");
+    let start = port::values::Point { x: 150, y: 100 };
+    touch(&mut runtime, start, TouchPhase::Down);
+    touch(
+        &mut runtime,
+        port::values::Point { x: 100, y: 100 },
+        TouchPhase::Move,
+    );
+    touch(
+        &mut runtime,
+        port::values::Point { x: 60, y: 100 },
+        TouchPhase::Move,
+    );
+    touch(
+        &mut runtime,
+        port::values::Point { x: 60, y: 100 },
+        TouchPhase::Up,
+    );
+    assert!(
+        across_state(&runtime) > 40.0,
+        "dragging left pans right: {}",
+        across_state(&runtime)
+    );
+}
+
+/// The reason the runtime keeps for the last refused press, as `present` reads it: the words and
+/// the layer.
+fn refused(runtime: &Runtime<Device>) -> Option<(String, u8)> {
+    let memo = faraday_kernel::Memo::new();
+    let show = crate::facts::show_of(&memo, None, runtime.notes.refused());
+    show.refused().map(|(note, layer, _)| {
+        let words = match note.words(&show) {
+            faraday_kernel::Line::Fixed(text) => text.to_string(),
+            faraday_kernel::Line::Filled(text) => text.as_str().to_string(),
+        };
+        (words, layer)
+    })
+}
+
+/// A touch down and up at the middle of the `n`th hit of the last frame.
+fn tap(runtime: &mut Runtime<Device>, n: usize, now_ms: u64) {
+    use port::event::TouchPhase::{Down, Up};
+    let rect = runtime.hits()[n].rect;
+    let on = port::values::Point {
+        x: rect.x + rect.w / 2,
+        y: rect.y + rect.h / 2,
+    };
+    touch(runtime, on, Down);
+    touch(runtime, on, Up);
+    at(runtime, now_ms);
+}
+
+/// Invariant: A refused press's reason is kept, with the layer pressed, until the next press: 0 on the page, 1 on a sheet over it; it is never put in the note queue, and a note sent while it is kept still goes to the queue.
+/// Regression: A refusal sent as a note reached no screen (the frames show no snackbar) or was gone in seconds on the Pi; one kept after the next press stood under a control that was no longer refused.
+/// Owner: runtime
+#[test]
+fn a_refused_press_is_kept_with_its_layer_until_the_next_press_and_never_queued() {
+    let mut runtime = drawing(draw_button_then_sheet);
+    at(&mut runtime, 1_000);
+    REFUSE_FAN.set(true);
+    tap(&mut runtime, 1, 1_100);
+    REFUSE_FAN.set(false);
+    assert_eq!(refused(&runtime), Some(("busy".to_string(), 0)));
+    assert!(
+        runtime.notes.up(runtime.clock.now_ms).is_none(),
+        "a refusal is not a note"
+    );
+    // A note meanwhile goes to the queue; the refusal stays where it is.
+    send(&mut runtime, Addr::App(Msg::Say));
+    assert!(runtime.notes.up(runtime.clock.now_ms).is_some());
+    assert_eq!(refused(&runtime), Some(("busy".to_string(), 0)));
+    // The next press, not refused, takes it away.
+    tap(&mut runtime, 1, 1_200);
+    assert_eq!(refused(&runtime), None);
+    // On the sheet over the page, it is kept with the sheet's layer.
+    at(&mut runtime, 5_000);
+    REFUSE_FAN.set(true);
+    tap(&mut runtime, 0, 5_100);
+    REFUSE_FAN.set(false);
+    assert_eq!(refused(&runtime), Some(("busy".to_string(), 1)));
+    take_log();
+}
+
+/// Invariant: A refused press's reason goes with Back, with Escape and with a lock.
+/// Regression: A reason kept past Back stood on the page it was not pressed on; one kept past a lock outlived the scope.
+/// Owner: runtime
+#[test]
+fn a_refused_press_goes_with_back_escape_and_a_lock() {
+    use port::event::{Input, Key};
+    let refuse = |runtime: &mut Runtime<Device>| {
+        REFUSE_FAN.set(true);
+        tap(runtime, 1, 1_100);
+        REFUSE_FAN.set(false);
+        assert!(refused(runtime).is_some());
+    };
+    let mut runtime = drawing(draw_two_buttons);
+    at(&mut runtime, 1_000);
+    refuse(&mut runtime);
+    runtime.event(Event::Input(Input::Back));
+    assert_eq!(refused(&runtime), None, "Back");
+    refuse(&mut runtime);
+    key(&mut runtime, Key::Escape, true);
+    assert_eq!(refused(&runtime), None, "Escape");
+    refuse(&mut runtime);
+    send(
+        &mut runtime,
+        Addr::App(Msg::Lock(Lock {
+            seal: true,
+            idle: false,
+        })),
+    );
+    assert_eq!(refused(&runtime), None, "a lock");
+    take_log();
+}
+
+thread_local! {
+    /// The way out the sheet of `draw_closing_sheet` records: none (no sheet), a press, or held.
+    static CLOSE: std::cell::Cell<Option<faraday_atoms::Close<bool>>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// A control on the page, and over it the sheet `CLOSE` asks for, recording its way out.
+fn draw_closing_sheet(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_two_buttons(view, ui);
+    if let Some(close) = CLOSE.get() {
+        ui.clear_hits();
+        ui.backdrop(SHEET);
+        ui.add_sheet(SHEET);
+        ui.layer += 1;
+        ui.hit(10.0, 400.0, 100.0, 60.0, Press(false));
+        ui.close(close.lifted(Press));
+    }
+}
+
+/// Invariant: Back, Escape and the mouse's back button over an open sheet send the sheet's close press and reach no root: the sheet goes and the page under it stays; a held sheet takes them and sends nothing; with no sheet up they are the root's back.
+/// Regression: Back over a sheet leaves the page behind it (each product's own back missed a sheet), or a held sheet such as a wipe in progress is closed by Back.
+/// Owner: runtime
+#[test]
+fn back_and_escape_close_the_top_sheet_first_and_a_held_one_takes_them() {
+    use port::event::{Input, Key};
+    let mut runtime = drawing(draw_closing_sheet);
+    let roots = || ROOT_INPUTS.with(std::cell::Cell::get);
+    for (n, input) in [Input::Back, Input::Key(Key::Escape)]
+        .into_iter()
+        .enumerate()
+    {
+        let now = 1_000 * (n as u64 + 1);
+        CLOSE.set(Some(faraday_atoms::Close::Press(false)));
+        at(&mut runtime, now);
+        take_log();
+        let before = roots();
+        runtime.event(Event::Input(input));
+        assert_eq!(presses(), 1, "{input:?} over a sheet presses its close");
+        assert_eq!(
+            roots(),
+            before,
+            "{input:?} over a sheet is not the root's back"
+        );
+
+        CLOSE.set(Some(faraday_atoms::Close::Held));
+        at(&mut runtime, now + 300);
+        take_log();
+        runtime.event(Event::Input(input));
+        assert_eq!(presses(), 0, "{input:?} over a held sheet sends nothing");
+        assert_eq!(
+            roots(),
+            before,
+            "{input:?} over a held sheet is not the root's back"
+        );
+
+        CLOSE.set(None);
+        at(&mut runtime, now + 600);
+        runtime.event(Event::Input(input));
+        assert_eq!(presses(), 0);
+        assert_eq!(
+            roots(),
+            before + 1,
+            "{input:?} with no sheet is the root's back"
+        );
+    }
+    take_log();
+}
+
+thread_local! {
+    /// Whether `draw_way_back` draws the page's way back.
+    static WAY_BACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A control on the page, recorded as the page's way back while `WAY_BACK` says so.
+fn draw_way_back(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_two_buttons(view, ui);
+    if WAY_BACK.get() {
+        ui.back(Press(true));
+    }
+}
+
+/// Invariant: With no sheet up, Back, Escape and the mouse's back button press the way back the page drew in its top app bar, and reach no root; a page with no way back drawn leaves them to the root's back.
+/// Regression: Escape on a page below a destination goes to the navigation's back while the bar's chevron goes elsewhere (a vault item's way back, a flow's step before), so the two ways back disagree.
+/// Owner: runtime
+#[test]
+fn back_and_escape_press_the_pages_way_back_where_one_is_drawn() {
+    use port::event::{Input, Key};
+    let mut runtime = drawing(draw_way_back);
+    let roots = || ROOT_INPUTS.with(std::cell::Cell::get);
+    for (n, input) in [Input::Back, Input::Key(Key::Escape)]
+        .into_iter()
+        .enumerate()
+    {
+        let now = 1_000 * (n as u64 + 1);
+        WAY_BACK.set(true);
+        at(&mut runtime, now);
+        take_log();
+        let before = roots();
+        runtime.event(Event::Input(input));
+        assert_eq!(presses(), 1, "{input:?} presses the way back");
+        assert_eq!(
+            roots(),
+            before,
+            "{input:?} with a way back is not the root's"
+        );
+
+        WAY_BACK.set(false);
+        at(&mut runtime, now + 300);
+        take_log();
+        runtime.event(Event::Input(input));
+        assert_eq!(presses(), 0);
+        assert_eq!(
+            roots(),
+            before + 1,
+            "{input:?} with none is the root's back"
+        );
+    }
+    WAY_BACK.set(false);
+    take_log();
+}
+
+/// The page and its step at first; from the fifth second the flow is on another step; from the
+/// ninth, another page with a sheet over it; from the thirteenth, the same page with no sheet.
+fn draw_changing(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    const STEPS: [faraday_atoms::Anchor; 2] = [
+        faraday_atoms::Anchor {
+            scope: "test.step",
+            n: 1,
+        },
+        faraday_atoms::Anchor {
+            scope: "test.step",
+            n: 2,
+        },
+    ];
+    const OTHER: faraday_atoms::Anchor = faraday_atoms::Anchor {
+        scope: "test.other",
+        n: 0,
+    };
+    let now = view.clock.now_ms;
+    if now < 9_000 {
+        draw_two_buttons(view, ui);
+        ui.set_step(STEPS[usize::from(now >= 5_000)]);
+        return;
+    }
+    ui.set_page(OTHER);
+    ui.hit(10.0, 10.0, 100.0, 60.0, Press(true));
+    ui.hit(10.0, 200.0, 100.0, 60.0, Press(false));
+    if now < 13_000 {
+        ui.clear_hits();
+        ui.backdrop(SHEET);
+        ui.add_sheet(SHEET);
+        ui.layer += 1;
+        ui.hit(10.0, 400.0, 100.0, 60.0, Press(false));
+    }
+}
+
+/// Invariant: A refused press's reason goes, with no press, once its layer shows something else: the flow on another step, another page, or the sheet it was pressed on closed.
+/// Regression: A press refused while a step's job ran stayed at the foot after the job's answer moved the flow on, and on the page the flow returned to.
+/// Owner: runtime
+#[test]
+fn a_refused_press_goes_when_its_layer_shows_something_else() {
+    let mut runtime = drawing(draw_changing);
+    let refuse = |runtime: &mut Runtime<Device>, n: usize, now_ms: u64| {
+        REFUSE_FAN.set(true);
+        tap(runtime, n, now_ms);
+        REFUSE_FAN.set(false);
+    };
+    at(&mut runtime, 1_000);
+    refuse(&mut runtime, 1, 1_100);
+    at(&mut runtime, 2_000);
+    assert!(refused(&runtime).is_some(), "the same step still shows");
+    at(&mut runtime, 5_000);
+    assert_eq!(refused(&runtime), None, "the flow on another step");
+    refuse(&mut runtime, 1, 5_100);
+    assert!(refused(&runtime).is_some());
+    at(&mut runtime, 9_000);
+    assert_eq!(refused(&runtime), None, "another page");
+    refuse(&mut runtime, 0, 9_100);
+    assert_eq!(refused(&runtime), Some(("busy".to_string(), 1)));
+    at(&mut runtime, 13_000);
+    assert_eq!(refused(&runtime), None, "the sheet closed");
+    take_log();
+}
+
+/// Invariant: A drag that goes down on a field whose owner keeps the caret places the caret where it began and then hands the field the places it is dragged to, as a drag; a drag on a field that keeps none sends nothing and pans.
+/// Regression: A drag on a field pans the page and selects nothing, or one on a plain field is handed to it as a selection.
+/// Owner: runtime
+#[test]
+fn a_drag_on_a_field_that_keeps_its_caret_selects() {
+    use port::event::TouchPhase;
+    let (from, to) = (
+        port::values::Point { x: 40, y: 38 },
+        port::values::Point { x: 90, y: 38 },
+    );
+    let mut runtime = drawing(draw_noted_field);
+    at(&mut runtime, 1_000);
+    let _ = PLACED.take();
+    let _ = presses();
+    touch(&mut runtime, from, TouchPhase::Down);
+    touch(&mut runtime, to, TouchPhase::Move);
+    assert!(PLACED.take().is_some_and(|p| p.drag), "a drag place");
+    touch(&mut runtime, to, TouchPhase::Up);
+    at(&mut runtime, 1_050);
+    assert!(presses() >= 3, "the field's press, the place, the drag");
+
+    let mut runtime = drawing(draw_plain_field);
+    at(&mut runtime, 1_000);
+    let _ = presses();
+    touch(&mut runtime, from, TouchPhase::Down);
+    touch(&mut runtime, to, TouchPhase::Move);
+    touch(&mut runtime, to, TouchPhase::Up);
+    at(&mut runtime, 1_050);
+    assert_eq!(presses(), 0);
 }

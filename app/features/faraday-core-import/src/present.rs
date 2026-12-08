@@ -2,20 +2,26 @@ use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, ChoiceModel, Offered, OptionRow, Paint, Role, RowModel,
-    Shown as Said, Style,
+    ButtonModel, CautionModel, CautionSize, ChoiceModel, HoldModel, HoldTone, Offered, OptionRow,
+    Paint, Role, RowModel, Shown as Said, Style,
 };
 use faraday_pass_field::Which;
 use faraday_port::Text;
+use faraday_port::values::Anchor;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model};
 use faraday_strings::Strings;
 
 use crate::pairs::{Kind, active_pairs};
 use crate::result::{descriptors, facts, failed_line, failed_lines, kept_lines, verdict_line};
-use crate::state::stick;
 use crate::{Answer, CoreImport, Press, Refusal, Step, Toast, Verdict, WhyNotWhole};
 
 type Pressing = FlowPress<Step, Press>;
+
+/// The hold on the sheet that shows a wallet of several keys.
+const CONFIRM_HOLD: Anchor = Anchor {
+    scope: "core_import.Hold",
+    n: 0,
+};
 
 /// The session's own words for a wallet it refused (`main`'s `Refusal::text`), every refusal
 /// named: the ones about files are worded by the domain.
@@ -151,8 +157,7 @@ impl CoreImport {
         }
         blocks.push(Block::Heading(Said::plain(s.core_wallet_passphrase)));
         blocks.push(Block::Pass(pass_model(
-            self.pass
-                .read(Which::First, !stick(view), view.mode.practice),
+            self.pass.read(Which::First, !view.facts.stick_in(), view),
             |p| FlowPress::Own(Press::Pass(p)),
         )));
         if self.gone {
@@ -167,14 +172,51 @@ impl CoreImport {
                 size: CautionSize::Body,
             }));
         }
-        let offered = match self.blocked(view) {
-            None => Offered::Yes(FlowPress::Forward),
-            Some(why) => Offered::Refused(FlowPress::Forward, faraday_present::refused(&why)),
-        };
+        blocks
+    }
+
+    /// The sheet that shows the keys of a wallet of several keys, with its hold and Cancel.
+    fn sheet_blocks<'s>(
+        &'s self,
+        confirm: &faraday_kernel::session::Confirm,
+        view: &View<'_>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
+        let mut blocks = vec![Block::Heading(Said::plain(s.wallet_confirm_head))];
+        let rows = confirm
+            .policy
+            .keys()
+            .iter()
+            .enumerate()
+            .map(|(i, k)| {
+                let number = Text::fill(s.mscheck_key, &[Text::num(i as u64 + 1).as_str()]);
+                let headline = match k.fingerprint() {
+                    Some(fp) => Text::of(&format!("{} · {fp}", number.as_str())),
+                    None => number,
+                };
+                RowModel {
+                    headline: Said::made(headline),
+                    supporting: Said::made(Text::of(&k.xpub().to_string())),
+                    trailing: None,
+                    offered: Offered::No,
+                    chosen: false,
+                    whole: true,
+                    chevron: false,
+                }
+            })
+            .collect();
+        blocks.push(Block::Rows(rows));
+        blocks.push(Block::Heading(Said::plain(s.wallet_confirm_compare)));
+        blocks.push(Block::Hold(HoldModel {
+            label: Said::plain(s.wallet_confirm_hold),
+            tone: HoldTone::Primary,
+            id: CONFIRM_HOLD,
+            offered: self.offered(view, Press::Confirm),
+        }));
         blocks.push(Block::Buttons(vec![ButtonModel {
-            label: Said::plain(s.core_wallet_read),
-            style: Style::Filled,
-            offered,
+            label: Said::plain(s.wallet_confirm_cancel),
+            style: Style::Outlined,
+            offered: self.offered(view, Press::Decline),
             chosen: false,
             icon: None,
         }]));
@@ -236,6 +278,9 @@ impl CoreImport {
                     .collect(),
             ));
         }
+        if let Some(sheet) = self.confirm.as_ref() {
+            blocks.extend(self.sheet_blocks(&sheet.0, view, s));
+        }
         for (text, notes) in descriptors(s, w) {
             blocks.push(Block::Fact {
                 label: Said::plain(s.core_wallet_descriptor),
@@ -270,6 +315,13 @@ impl CoreImport {
 impl ShowFlow for CoreImport {
     type Press = Press;
 
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        match at {
+            Step::File => show.strings().core_wallet_read,
+            Step::Result => show.strings().app_done,
+        }
+    }
+
     fn title(&self, s: Step, show: &Show<'_>) -> Line {
         let w = show.strings();
         Line::Fixed(match s {
@@ -280,7 +332,7 @@ impl ShowFlow for CoreImport {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::File(name) => Line::Filled(name.clone()),
             Answer::Verdict(v) => Line::Fixed(verdict_line(s, *v)),
         })
@@ -293,22 +345,13 @@ impl ShowFlow for CoreImport {
             Step::Result => {
                 let mut blocks = self.result_card(view, s);
                 if self.wallet().is_some() {
-                    blocks.push(Block::Buttons(vec![
-                        ButtonModel {
-                            label: Said::plain(s.core_import_another),
-                            style: Style::Tonal,
-                            offered: self.offered(view, Press::Another),
-                            chosen: false,
-                            icon: None,
-                        },
-                        ButtonModel {
-                            label: Said::plain(s.app_done),
-                            style: Style::Filled,
-                            offered: Offered::Yes(FlowPress::Forward),
-                            chosen: false,
-                            icon: None,
-                        },
-                    ]));
+                    blocks.push(Block::Buttons(vec![ButtonModel {
+                        label: Said::plain(s.core_import_another),
+                        style: Style::Tonal,
+                        offered: self.offered(view, Press::Another),
+                        chosen: false,
+                        icon: None,
+                    }]));
                 }
                 blocks
             }

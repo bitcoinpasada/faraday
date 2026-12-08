@@ -27,9 +27,13 @@ pub struct Seen {
 
 /// The camera's picture: its size, its luma and, where the camera gives one, its NV12 chroma.
 pub struct Picture<'s> {
+    /// The picture's width in pixels.
     pub width: u16,
+    /// The picture's height in pixels.
     pub height: u16,
+    /// The luma plane, one byte per pixel.
     pub luma: &'s [u8],
+    /// The chroma, if any.
     pub chroma: Option<&'s [u8]>,
 }
 
@@ -167,9 +171,11 @@ fn over<A: Pressed>(
         0.0,
         VIEWFINDER_BAND.with_alpha(VIEWFINDER_BAND_ALPHA),
     );
-    let line = ui.fit_as(BODY_S, m.state.as_str(), w - 2.0 * pad);
-    let lw = ui.measure_as(BODY_S, &line);
-    ui.text_as(x + (w - lw) / 2.0, band_y + pad, BODY_S, VIEWFINDER, &line);
+    // A one-line slot: fitted down toward Standard before it is cut (`docs/TEXT-SIZE.md` §3).
+    let room = w - 2.0 * pad;
+    let lw = ui.text_fit_width(BODY_S, m.state.as_str(), room);
+    let at = (x + (w - lw) / 2.0, band_y + pad, line_h, room);
+    ui.text_fit_as(at, BODY_S, VIEWFINDER, m.state.as_str());
     if let Some(share) = m.parts {
         let (bx, by, bw) = (x + pad, band_y + pad + line_h + pad, w - 2.0 * pad);
         ui.progress((bx, by, bw), Some(share), None);

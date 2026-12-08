@@ -1,6 +1,5 @@
 //! A feature of the app: the device check and held-back inputs.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -24,8 +23,8 @@ use faraday_port::values::Anchor;
 
 pub use check::DeviceCheck;
 pub use inputs::{
-    BESIDE_LIMIT, CODE_LEN, CODE_TRIES, Counts, Hit, Inputs, KEPT_OUT_LIMIT, TAP_TRIES,
-    TARGETS_MAX, WRONG_LETTERS_LIMIT, target_count,
+    BESIDE_LIMIT, CODE_LEN, CODE_TRIES, Counts, ENTER_QUIET_MS, Hit, Inputs, KEPT_OUT_LIMIT,
+    TAP_TRIES, TARGETS_MAX, WRONG_LETTERS_LIMIT, target_count,
 };
 pub use model::Model;
 pub use msg::{Msg, Out, Press, Said};
@@ -37,10 +36,15 @@ pub use update::Refusal;
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Devices;
 
+/// The feature runs no job.
 pub const JOBS: &[JobKind] = &[];
+/// How long the list of what was plugged in at start stays, from when it was told (`main`'s
+/// `BOOT_NOTICE_MS`).
+pub const BOOT_LIST_MS: u64 = 10_000;
 /// The door's counts: devices kept out, presses beside a target, wrong letters, kept across a
 /// lock (any mode).
 pub const COUNTS: CarryName = CarryName::new("devices.input-counts", false, true);
+/// The counts a lock carries to the next process.
 pub const CARRY: &[CarryName] = &[COUNTS];
 
 /// Where a sheet's scroll stands, keyed beside the sheet's own anchor.

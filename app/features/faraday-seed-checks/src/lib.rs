@@ -28,7 +28,7 @@ pub use copy_check::{
 pub use flow::{Answer, Flow, Step};
 pub use made::Made;
 pub use model::Model;
-pub use msg::{Msg, Out, Own, Press};
+pub use msg::{Field, Msg, Out, Own, Press};
 pub use present::Said;
 pub use update::Refusal;
 
@@ -42,11 +42,15 @@ pub type State = faraday_kernel::Flow<SeedChecks>;
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The seed check page.
     SeedCheck,
+    /// The multisig setup check page.
     MultisigCheck,
 }
 
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

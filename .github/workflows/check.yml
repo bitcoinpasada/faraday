@@ -1,10 +1,10 @@
 # The check, `just`, on GitHub's Linux runners: every push to next, every pull
 # request against it, and by hand. It runs what the justfile's default runs
-# (check, clippy, fmt, deny, vet, test, lint) and nothing else: no image, no app for
-# publishing, no release, no signature. It reads only: no secrets, the
-# checkout's token not kept, GitHub's own actions pinned by commit. Its cache
-# holds the downloaded crates, the installed tools and compiled dependencies,
-# never Faraday's own crates, written only by a push to next.
+# (check, clippy, fmt, deny, vet, test, test-doc, test-i686, lint-all) and
+# nothing else, as parallel jobs: no image, no app for publishing, no release, no signature. It
+# reads only: no secrets, the checkout's token not kept, GitHub's own actions
+# pinned by commit. Its cache holds the downloaded crates, the installed tools
+# and compiled dependencies, never Faraday's own crates, written only by a push to next.
 #
 # The parts of main's check that next has no code for yet (the sharded tests,
 # the lints, the gate and warm jobs) come with that code.
@@ -34,8 +34,82 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
-  check:
-    name: check
+  static:
+    name: static
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history is read by the lints that look at commits and trailers.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          deps: static
+      - run: just check
+      - run: just clippy
+      - run: just fmt
+      - run: just deny
+      - run: just vet
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/next'
+        uses: ./.github/actions/save-deps
+
+  test:
+    name: test ${{ matrix.part }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["count:1/3", "count:2/3", "count:3/3"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history is read by the lints that look at commits and trailers.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          deps: test
+      - run: just test ${{ matrix.part }}
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/next'
+        uses: ./.github/actions/save-deps
+
+  test-doc:
+    name: test-doc
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          deps: test-doc
+      - run: just test-doc
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/next'
+        uses: ./.github/actions/save-deps
+
+  test-i686:
+    name: test-i686
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history is read by the lints that look at commits and trailers.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          deps: test-i686
+      - run: just test-i686
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/next'
+        uses: ./.github/actions/save-deps
+
+  lint:
+    name: lint
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     steps:
@@ -58,9 +132,9 @@ jobs:
           fi
       - uses: ./.github/actions/setup
         with:
-          deps: check
-      - name: just
-        run: just
+          deps: lint
+      # Every lint to its end, each failure listed in one run (07 TS21).
+      - run: just lint-all
       - name: No pair of the registry left unmet (08 IMP1)
         run: python3 -I -B tools/impact.py check --quiet
       - if: github.event_name == 'push' && github.ref == 'refs/heads/next'

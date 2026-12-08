@@ -4,13 +4,11 @@ use faraday_present::Pressed;
 
 use crate::Going;
 
+/// What the feature is told.
 #[derive(Message)]
 pub enum Msg {
+    /// The press of a drawn hit on the page.
     Press(Press),
-    /// A key typed on a menu page goes to the search field.
-    Typed(char),
-    /// Backspace in the search field.
-    Erase,
     /// A flow's line stands above the lead now.
     FlowShown(Going),
     /// A flow's line no longer stands above the lead.
@@ -32,8 +30,6 @@ pub enum Out {
     RestoreWallet,
     /// Begin Spend from a backup.
     SpendBackup,
-    /// Open the guide at the glossary word in this place of `faraday_guide::glossary`.
-    GuideWord(u32),
     /// Open the guide.
     Guide,
     /// Sign the PSBT held in Files.
@@ -42,25 +38,24 @@ pub enum Out {
     FinishBackup(KeyId),
     /// Show one of the places the Pi's Home lists.
     Place(Place),
-    /// The words typed in the search and whether the typing goes to it: the bar shows them.
-    Search {
-        typed: faraday_text::Text,
-        focused: bool,
-    },
+    /// Lock, from the Pi's foot: the lock asks first where something would be lost.
+    Lock,
+    /// Power off, from the Pi's foot: the Power sheet opens.
+    PowerOff,
 }
 
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// The search field is pressed: the typing goes to it.
-    Focus,
-    /// The search field's x.
-    Clear,
+    /// A row of the session pane, which the frame filled in: the session answers none, and so
+    /// does the page.
+    Session(faraday_present::SessionPress),
+    /// The Make action.
     Make,
+    /// The Restore action.
     Restore,
+    /// The Spend a backup action.
     SpendBackup,
-    /// A guide word found by the search, by its place in the glossary.
-    Word(u32),
     /// The lead: sign a PSBT held in Files.
     Sign(FileId),
     /// The lead: finish a backup.
@@ -69,15 +64,27 @@ pub enum Press {
     Place(Place),
     /// The Guide row of the Pi's Home.
     Guide,
+    /// The Lock button at the Pi's foot.
+    Lock,
+    /// The Power off button at the Pi's foot.
+    PowerOff,
 }
 
 /// The places the Pi's Home lists, in the panel's order.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Place {
+    /// The Wallets place.
     Wallets,
+    /// The Check place.
     Check,
+    /// The Backups place, while a wallet is known.
+    Backups,
+    /// The Files place.
     Files,
+    /// The Vaults place.
     Vaults,
+    /// The Tools place.
     Tools,
+    /// The Settings place.
     Settings,
 }

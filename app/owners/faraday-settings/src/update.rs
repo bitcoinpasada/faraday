@@ -2,6 +2,7 @@ use faraday_kernel::settings::{self, Change, Set};
 use faraday_kernel::shared::{self, Changed};
 use faraday_kernel::{AnyChange, ChangeId, FactsChanged, Owner};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_port::Order;
 use faraday_port::storage::{Read, StickId};
 
 use crate::clock::{self, Key, Typed};
@@ -85,7 +86,7 @@ impl Feature for Settings {
             }
             None => State::new(Default::default(), Look::Waiting, None, in_use),
         };
-        let fx = look(&mut state, cx);
+        let fx = look(&mut state, cx).and(turn(&state, &cx.view));
         (state, fx)
     }
 
@@ -116,12 +117,21 @@ impl Feature for Settings {
                 // A failed read, like a file ignored whole, leaves what the settings are.
                 state.on_stick_known();
                 if file::body(state.settings()) != before {
-                    Effects::none().out(Out::Shared(Changed::Settings(settings::Changed::Choices)))
+                    Effects::none()
+                        .out(Out::Shared(Changed::Settings(settings::Changed::Choices)))
+                        .and(turn(state, &cx.view))
                 } else {
                     Effects::none()
                 }
             }
-            Msg::Given(id, change) => given(state, id, change),
+            Msg::Given(id, change) => given(state, id, change, &cx.view),
+            Msg::Found(part) => {
+                state.set_found(Some(part));
+                if faraday_present::compact_window(&cx.view) {
+                    state.set_open(Some(part));
+                }
+                Effects::none()
+            }
         }
     }
 
@@ -129,11 +139,16 @@ impl Feature for Settings {
         state.refresh(cx.view.mode.index());
         match notice {
             Notice::Facts(FactsChanged::Sticks) => look(state, cx),
+            // The shell offers Rotation (or sends its display) after the settings were kept: the
+            // kept choice turns the screen then, before the passphrase.
+            Notice::Facts(FactsChanged::Display) => turn(state, &cx.view),
             // The page left by the bar or a menu: Set the time is given up (what was typed goes
             // with it, the form opens afresh), and a pick left on the mode sheet is given up; one
             // the Lock sheet is asking about waits for its answer.
             Notice::Left => {
                 state.show(settings::Page::Settings);
+                state.set_open(None);
+                state.set_found(None);
                 if !state.pending() {
                     state.ask_mode(None);
                 }
@@ -164,13 +179,14 @@ impl Feature for Settings {
 }
 
 /// One choice given by another feature: applied with the offered-value checks, answered once.
-fn given(state: &mut State, id: ChangeId, change: AnyChange) -> Effects<Msg, Out> {
+fn given(state: &mut State, id: ChangeId, change: AnyChange, view: &View<'_>) -> Effects<Msg, Out> {
     match change {
         AnyChange::Settings(Change::Set(Set(choice))) => {
             let changed = file::choose(state.settings_mut(), choice);
             let fx = Effects::none().done(id, shared::Done::Settings(settings::Done::Set(())));
             if changed {
                 fx.out(Out::Shared(Changed::Settings(settings::Changed::Choices)))
+                    .and(turn(state, view))
             } else {
                 fx
             }
@@ -182,7 +198,10 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange) -> Effects<Msg, Out
 
 /// A press: the mode sheet's, a choice of Settings, or a step of Set the time.
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    state.set_found(None);
     match press {
+        // The session answers a press on its pane's rows with nothing (04 §12.4).
+        Press::Session(_) => Effects::none(),
         Press::Mode(m) => {
             state.ask_mode(Some(m));
             Effects::none()
@@ -208,10 +227,18 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         },
         Press::Choose(choice) => {
             if file::choose(state.settings_mut(), choice) {
-                changed(settings::Changed::Choices)
+                changed(settings::Changed::Choices).and(turn(state, &cx.view))
             } else {
                 Effects::none()
             }
+        }
+        Press::OpenCard(part) => {
+            state.set_open(Some(part));
+            Effects::none()
+        }
+        Press::CloseCard => {
+            state.set_open(None);
+            Effects::none()
         }
         Press::OpenSetTime => {
             let date = state.today(&cx.view);
@@ -256,16 +283,21 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
         }
         Press::SelfTest => Effects::none().out(Out::SelfTest),
-        Press::Find => {
-            state.focus_find(true);
-            Effects::none()
-        }
-        Press::FindClear => {
-            state.clear_find();
-            Effects::none()
-        }
         // The power feature's: the product routes these presses there.
-        Press::Lock | Press::PowerAsk => Effects::none(),
+        Press::Lock | Press::PowerAsk | Press::RemoveEvery => Effects::none(),
+    }
+}
+
+/// The order that turns the shell's screen to the kept Rotation, where the shell offers it and the
+/// screen is not turned so already: after a press on a segment, and once the display is offered
+/// with a choice kept (`docs/ORIENTATION.md` §7, §8). The shell answers with its turned display,
+/// which matches, so nothing is sent twice.
+fn turn(state: &State, view: &View<'_>) -> Effects<Msg, Out> {
+    let display = &view.facts.display;
+    if display.rotation_offered.is_some() && display.orientation != state.settings().rotation {
+        Effects::none().order(Order::Turn(state.settings().rotation))
+    } else {
+        Effects::none()
     }
 }
 
@@ -306,15 +338,7 @@ fn set(state: &mut State, view: &View<'_>) -> Effects<Msg, Out> {
 /// A key typed on Set the time.
 fn key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if state.page() == settings::Page::Settings {
-        // The search takes what is typed while it is focused.
-        if state.finding() {
-            match key {
-                Key::Char(c) => state.type_find(c),
-                Key::Erase => state.erase_find(),
-                Key::Escape => state.focus_find(false),
-                _ => {}
-            }
-        }
+        // Settings' page takes no key: the one search is the frame's.
         return Effects::none();
     }
     match state.form_mut().key(key) {
@@ -810,6 +834,25 @@ mod tests {
             let _ = route::<Settings>(&mut state, Msg::Press(Press::ZoneStep(15)), &view.ctx());
         }
         assert_eq!(state.settings().zone_min, Some(840));
+    }
+
+    /// Invariant: A card opened from the compact list stays open until it is closed or the page is left, so Settings opened again shows the list.
+    /// Regression: The open card kept after the page was left, so Settings opens on a card with the list out of sight.
+    /// Owner: app
+    #[test]
+    fn an_open_card_closes_by_its_close_or_when_the_page_is_left() {
+        let view = TestView::device();
+        let mut state = started();
+        assert!(state.open().is_none());
+        let open = Msg::Press(Press::OpenCard(crate::Part::Time));
+        let _ = route::<Settings>(&mut state, open, &view.ctx());
+        assert!(state.open() == Some(crate::Part::Time));
+        let _ = route::<Settings>(&mut state, Msg::Press(Press::CloseCard), &view.ctx());
+        assert!(state.open().is_none());
+        let open = Msg::Press(Press::OpenCard(crate::Part::About));
+        let _ = route::<Settings>(&mut state, open, &view.ctx());
+        let _ = Settings::notice(&mut state, &Notice::Left, &view.ctx());
+        assert!(state.open().is_none());
     }
 
     /// Invariant: The Mode card asks the Lock sheet at once for a mode that is offered and not in use; the one in use is refused.

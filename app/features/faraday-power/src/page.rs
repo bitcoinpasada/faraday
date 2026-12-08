@@ -1,10 +1,9 @@
 use faraday_organisms::Ui;
-use faraday_organisms::content::{self, Block, Content};
+use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet;
-use faraday_templates::menu_page::page_span;
-use faraday_templates::screen::page_room;
+use faraday_templates::menu_page;
 
-use crate::{FailedModel, Model, Power, Press};
+use crate::{FAILED_SCROLL, FailedModel, Model, Power, Press};
 
 impl faraday_present::Page for Power {
     type Press = Press;
@@ -20,10 +19,8 @@ impl faraday_present::Page for Power {
 
 impl Power {
     /// The failed self-test's page: its title, the check and the one button, in the page's
-    /// width.
+    /// width, scrolling when it is taller than the room.
     pub fn draw_failed(model: &FailedModel<'_>, ui: &mut Ui<'_, Press>) {
-        let (cw, _) = page_room(ui);
-        let (x, width) = page_span(ui.compact, 0.0, cw);
         let page = Content(vec![
             Block::Heading(model.title.clone()),
             Block::Fact {
@@ -39,6 +36,6 @@ impl Power {
                 icon: None,
             }]),
         ]);
-        content::draw(&page, ui, (x, 0.0, width));
+        menu_page::draw_content(&page, ui, FAILED_SCROLL);
     }
 }

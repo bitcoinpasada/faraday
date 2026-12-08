@@ -324,7 +324,7 @@ fn the_record_file_goes_to_the_outbox_and_the_person_is_told() {
         panic!("a write to the Outbox");
     };
     assert!(put.secret.is_none());
-    let fp = crate::state::fp_text(first_fp(&view));
+    let fp = faraday_organisms::fp_text(first_fp(&view).0);
     assert_eq!(&*put.name, &*format!("silent-{}.txt", &*fp));
     let text = String::from_utf8(put.bytes.expose().clone()).expect("text");
     assert_eq!(SilentWallet::parse(&text), Some(record_on_device()));
@@ -419,7 +419,7 @@ fn the_scan_key_goes_into_the_vault_under_its_title() {
     };
     assert_eq!(put.record.kind, kind::NOTE);
     let note = put.record.text(field::NOTE).expect("a note");
-    let fp = crate::state::fp_text(first_fp(&view));
+    let fp = faraday_organisms::fp_text(first_fp(&view).0);
     let (title, key) = note.split_once('\n').expect("two lines");
     assert_eq!(title, format!("Silent payments scan key \u{b7} {}", &*fp));
     assert!(key.starts_with("spscan1q"));
@@ -1077,7 +1077,10 @@ fn a_scan_key_save_the_vault_refuses_says_why_in_the_vaults_words() {
             .as_str()
     );
     assert_eq!(said(PutRefusal::Unwritable), EN.vaults_cannot_write);
-    assert_eq!(said(PutRefusal::Short(1 << 20)), EN.vaults_memory_short);
+    assert_eq!(
+        said(PutRefusal::Short(300)),
+        faraday_port::Text::fill(EN.vault_error_memory, &[&faraday_port::Text::num(300)]).as_str()
+    );
     assert_eq!(said(PutRefusal::NoVault), EN.silent_no_vault_open);
     let fp = first_fp(&view);
     let fx = seen(Silent::update(
@@ -1091,4 +1094,41 @@ fn a_scan_key_save_the_vault_refuses_says_why_in_the_vaults_words() {
         faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
     });
     assert_eq!(drawn, EN.vaults_slot_too_small);
+}
+
+/// Invariant: A scan key the vault refuses for want of memory names both figures: Silent asks what this computer has free, then toasts what the record needs and what is free, in MiB.
+/// Regression: The toast said only "Memory is short", with neither the need nor the free figure, so the person could not tell how much to free.
+/// Owner: app
+#[test]
+fn a_put_refused_for_memory_names_the_need_and_the_free_figure() {
+    use faraday_kernel::vaults::PutRefusal;
+    use faraday_strings::EN;
+    let view = vault_view(0);
+    let mut state = started(&view);
+    let cx = view.ctx();
+    let fp = first_fp(&view);
+    let mut fx = seen(Silent::update(
+        &mut state,
+        FlowMsg::Own(Own::Put(fp, Err(PutRefusal::Short(300)))),
+        &cx,
+    ));
+    assert!(fx.notes.is_empty(), "the toast waits for the free figure");
+    assert_eq!(fx.asks.len(), 1, "what is free is asked");
+    let ask = fx.asks.remove(0);
+    let msg = faraday_app_test::answer(ask, faraday_port::Answer::Memory(Some(200)));
+    let fx = seen(Silent::update(&mut state, msg, &cx));
+    assert_eq!(
+        fx.notes.len(),
+        1,
+        "the refusal is toasted once the figure is in"
+    );
+    let drawn = faraday_app_test::with_show(|show| match fx.notes[0].words(show) {
+        faraday_kernel::Line::Fixed(t) => t.to_owned(),
+        faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
+    });
+    let mib = |n: u64| faraday_port::Text::fill(EN.vaults_mib, &[&faraday_port::Text::num(n)]);
+    assert_eq!(
+        drawn,
+        faraday_port::Text::fill(EN.vaults_needs_this_computer, &[&mib(300), &mib(200)]).as_str()
+    );
 }

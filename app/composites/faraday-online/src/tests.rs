@@ -11,6 +11,7 @@ static TAKEN: PracticeSamples = PracticeSamples {
     handouts: &[],
     public: &[],
     nodes: &[],
+    signer: None,
 };
 
 fn started(view: &TestView) -> OnlineApp {
@@ -83,4 +84,77 @@ fn a_sample_is_refused_on_mainnet() {
         Some(crate::Refusal::Strip(faraday_strip::Refusal::NotPractice))
     ));
     assert!(refused(faraday_strip::Press::Menu(faraday_strip::Menu::Samples)).is_some());
+}
+
+/// Invariant: While a job no step flow starts runs (the samples loading after the sheet closed), Faraday Demo's frame carries its line along the window's foot; a step flow's own job gives the frame no line, since the flow's fill draws it, and no job gives none.
+/// Regression: The frame's busy line stays empty, so the samples load with nothing on screen once their sheet closes; or the frame doubles the line a flow already draws.
+/// Owner: app
+#[test]
+fn the_frame_carries_the_line_of_a_job_no_flow_starts() {
+    use faraday_kernel::JobKind;
+    let line = |view: TestView| {
+        let app = started(&view);
+        view.showing(|v, show| {
+            crate::frame_model(&app, None, false, v, show, |p| p)
+                .busy
+                .map(|b| b.line().as_str().to_string())
+        })
+    };
+    let loading = TestView::demo().with_running(JobKind("strip.load"));
+    assert_eq!(
+        line(loading).as_deref(),
+        Some(faraday_strings::EN.working_samples)
+    );
+    let signing = TestView::demo().with_running(JobKind("session.sign"));
+    assert_eq!(line(signing), None);
+    assert_eq!(line(TestView::demo()), None);
+}
+
+/// A private key of the network Faraday Demo is on (testnet).
+const WIF: &str = "cMahea7zqjxrtgAbB7LSGbcQUr1uX1ojuat9jZodMN87JcbXMTcA";
+
+/// Sends `msg` and everything it sends itself in `cx`, as the runtime does.
+fn send_at(state: &mut OnlineApp, msg: Msg, cx: &faraday_kernel::Ctx<'_>) {
+    let mut waiting = vec![msg];
+    while let Some(msg) = waiting.pop() {
+        waiting.extend(seen(route::<Online>(state, msg, cx)).thens);
+    }
+}
+
+/// The Sweep sheet up over Home on a private key, as a carded key's Sweep way opens it.
+fn swept_over_home(cx: &faraday_kernel::Ctx<'_>) -> OnlineApp {
+    let mut state = <Online as Feature>::start(&mut Carried::empty(), cx).0;
+    let home = Page::Device(faraday_device::Page::Home);
+    send_at(&mut state, Press::Open(home).into(), cx);
+    let code = faraday_port::bytes::Bytes::new(WIF.as_bytes().to_vec());
+    let sweep = faraday_device::Msg::Wallets(faraday_wallets_area::Msg::sweep_card(code));
+    send_at(&mut state, Msg::Device(sweep), cx);
+    assert!(state.device().sweep_open(), "the Sweep sheet is up");
+    assert!(faraday_kernel::AtLock::holds(state.device()).typed);
+    state
+}
+
+fn sweep_gone(state: &OnlineApp) -> bool {
+    !state.device().sweep_open() && !faraday_kernel::AtLock::holds(state.device()).typed
+}
+
+/// Invariant: In Faraday Demo, Back over the Sweep sheet a carded key opened closes it and erases the key, the page staying; leaving the page under it for another erases it too.
+/// Regression: Back left the page under the sheet and the sheet stayed up with the key; a page left told only its own area, so the wallets area kept the key.
+/// Owner: app
+#[test]
+fn the_demos_carded_sweep_sheet_ends_with_back_or_the_page() {
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    // Practice refuses a private key on the Sweep sheet; the Demo's Testnet mode takes one.
+    cx.view.mode.practice = false;
+    let home = Page::Device(faraday_device::Page::Home);
+    let mut state = swept_over_home(&cx);
+    send_at(&mut state, Press::Back.into(), &cx);
+    assert!(sweep_gone(&state));
+    assert_eq!(state.frame().nav().shown(), home, "the page stays");
+    let mut state = swept_over_home(&cx);
+    let wallets = Page::Device(faraday_device::Page::WALLETS);
+    send_at(&mut state, Press::Open(wallets).into(), &cx);
+    assert_eq!(state.frame().nav().shown(), wallets);
+    assert!(sweep_gone(&state));
 }

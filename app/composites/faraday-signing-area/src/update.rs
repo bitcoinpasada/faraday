@@ -1,6 +1,4 @@
-use faraday_kernel::{
-    Carried, Ctx, Effects, Ending, Feature, FlowMsg, Notice, Public, Route, View, route,
-};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, FlowMsg, Notice, Public, Route, View, route};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
@@ -11,7 +9,9 @@ use crate::{Msg, Out, Page, Signing, State};
 /// refuse by `route` on each flow, so the feature has none.
 #[derive(Public)]
 pub enum Refusal {
+    /// A refusal from the spend page.
     Spend(<faraday_spend::Spend as Feature>::Refusal),
+    /// A refusal from the decode page.
     Decode(<faraday_decode::Decode as Feature>::Refusal),
 }
 
@@ -20,6 +20,8 @@ pub enum Refusal {
 fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
     use faraday_spend::Out as S;
     match out {
+        // A build after a move shows the spend that carried its PSBT (03 §7.4).
+        S::Open => Route::Up(Out::Open(Page::Spend)),
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::Scan(scan) => Route::Up(Out::Scan(scan)),
     }
@@ -29,13 +31,12 @@ fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
 fn decode_out(out: faraday_decode::Out) -> Route<Msg, Out> {
     use faraday_decode::Out as D;
     match out {
-        D::Open(page) => Route::Up(Out::Open(match page {
-            faraday_decode::Page::Decode => Page::Decode,
-            faraday_decode::Page::NonceCheck => Page::NonceCheck,
-            faraday_decode::Page::SignerCheck => Page::SignerCheck,
-        })),
         D::Scan(scan) => Route::To(Msg::DecodeAsked(scan)),
-        D::Leave => Route::Up(Out::Leave(Ending::Left)),
+        D::Files => Route::Up(Out::Files),
+        D::LoadWallet => Route::Up(Out::LoadWallet),
+        D::Leave(ending) => Route::Up(Out::Leave(ending)),
+        D::LoadKey { fingerprint, seed } => Route::Up(Out::LoadKey { fingerprint, seed }),
+        D::DecodeFile(id) => Route::To(Msg::DecodeOpen(id)),
     }
 }
 
@@ -57,8 +58,13 @@ fn messages_out(out: faraday_messages::Out) -> Route<Msg, Out> {
 fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match who {
         Asker::Decode => {
-            Signing::update(state, Msg::Decode(faraday_decode::Msg::Scanned(text)), cx)
+            Signing::update(state, Msg::Decode(faraday_decode::Msg::scanned(text)), cx)
         }
+        Asker::Signer => Signing::update(
+            state,
+            Msg::Decode(faraday_decode::Msg::signer_scanned(text)),
+            cx,
+        ),
         Asker::Message => Signing::update(
             state,
             Msg::Messages(faraday_messages::Msg::Sign(FlowMsg::Own(
@@ -86,9 +92,7 @@ fn typed(
 ) -> Effects<Msg, Out> {
     let msg = match page {
         Page::Spend => Msg::Spend(FlowMsg::Own(faraday_spend::Own::Key(key))),
-        Page::Decode => Msg::Decode(faraday_decode::Msg::Field(faraday_text_field::Msg::Key(
-            key,
-        ))),
+        Page::Decode => Msg::Decode(faraday_decode::Msg::key(key)),
         Page::Message => Msg::Messages(faraday_messages::Msg::Sign(FlowMsg::Own(
             faraday_messages::SignOwn::Field(faraday_text_field::Msg::Key(key)),
         ))),
@@ -104,7 +108,13 @@ impl Feature for Signing {
     type Refusal = Refusal;
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        (State::start(carried, cx), Effects::none())
+        let (state, spend_fx) = State::start(carried, cx);
+        (state, spend_fx.lift(Msg::Spend, spend_out))
+    }
+
+    /// Only Spend carries: the PSBT offered, across a move.
+    fn carry(state: &mut State, into: &mut Carried) {
+        <faraday_spend::Spend as Feature>::carry(&mut state.spend, into);
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -117,7 +127,12 @@ impl Feature for Signing {
             Msg::Messages(m) => route::<faraday_messages::Messages>(&mut state.messages, m, cx)
                 .lift(Msg::Messages, messages_out),
             Msg::DecodeAsked(scan) => {
-                state.scan = Some(Asker::Decode);
+                state.scan = Some(match scan {
+                    faraday_kernel::ScanFor::CheckSent | faraday_kernel::ScanFor::CheckReturned => {
+                        Asker::Signer
+                    }
+                    _ => Asker::Decode,
+                });
                 Effects::none().out(Out::Scan(scan))
             }
             // A message's scan is remembered by the page that asked: Sign's or Check's.
@@ -133,7 +148,26 @@ impl Feature for Signing {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
+            // A binary code: Decode's and Check a signer's scans take one (a PSBT); a message's
+            // scan takes text, so its ask is done with and the code dropped.
+            Msg::ScannedCode(code) => match state.scan.take() {
+                Some(Asker::Decode) => Self::update(
+                    state,
+                    Msg::Decode(faraday_decode::Msg::scanned_code(code)),
+                    cx,
+                ),
+                Some(Asker::Signer) => Self::update(
+                    state,
+                    Msg::Decode(faraday_decode::Msg::signer_scanned_code(code)),
+                    cx,
+                ),
+                Some(Asker::Message | Asker::CheckMessage) | None => Effects::none(),
+            },
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+            // The Nonce check's Decode it: Decode opens on the file.
+            Msg::DecodeOpen(id) => {
+                Self::update(state, Msg::decode_file(id), cx).out(Out::Open(Page::Decode))
+            }
             // Sign a message begins afresh where it is opened; the others stand as left.
             Msg::Show(page) => match page {
                 Page::Message => Self::update(
@@ -158,9 +192,17 @@ impl Feature for Signing {
                     )),
                     cx,
                 ),
-                Page::Spend | Page::Decode | Page::NonceCheck | Page::SignerCheck => {
-                    Effects::none()
+                // Check a signer opens as it was kept, else on the default pair Files holds.
+                Page::SignerCheck => {
+                    Self::update(state, Msg::Decode(faraday_decode::Msg::signer_open()), cx)
+                        .out(Out::Open(Page::SignerCheck))
                 }
+                // The Nonce check shows a file kept as it was, else the files to check.
+                Page::NonceCheck => {
+                    Self::update(state, Msg::Decode(faraday_decode::Msg::nonce_open()), cx)
+                        .out(Out::Open(Page::NonceCheck))
+                }
+                Page::Spend | Page::Decode => Effects::none(),
             },
             Msg::Key(page, key) => typed(state, page, key, cx),
             Msg::Left => Self::notice(state, &Notice::Left, cx),
@@ -197,8 +239,10 @@ impl Feature for Signing {
             }
             Msg::Press(_)
             | Msg::DecodeAsked(_)
+            | Msg::DecodeOpen(_)
             | Msg::Asked(_)
             | Msg::Scanned(_)
+            | Msg::ScannedCode(_)
             | Msg::Show(_)
             | Msg::Key(..)
             | Msg::Left => None,

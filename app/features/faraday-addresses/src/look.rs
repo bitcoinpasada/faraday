@@ -8,11 +8,11 @@ use faraday_bip::keys::{Fingerprint, Network, ScriptType};
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::WalletView;
-use faraday_kernel::{Job, JobKind, Public, Ticket, WalletId};
+use faraday_kernel::{FlowMsg, Job, JobKind, Public, Ticket, WalletId};
 use faraday_text::Text;
 
-use crate::Msg;
 use crate::accounts::Account;
+use crate::check::{CheckMsg, CheckOwn};
 use crate::path::DEPTHS;
 
 /// The job that looks through one chunk of indices.
@@ -60,9 +60,13 @@ struct UnderWay {
 /// The script of a place's addresses.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Script {
+    /// A legacy (P2PKH) address.
     Legacy,
+    /// A nested SegWit (P2SH-P2WPKH) address.
     Nested,
+    /// A native SegWit address.
     Native,
+    /// A Taproot address.
     Taproot,
 }
 
@@ -90,12 +94,15 @@ impl Script {
 /// Where the address is: the wallet, the chain and the index, and each key's path to it.
 #[derive(Public)]
 pub struct Found {
+    /// The place in the list of places looked through.
     pub place: usize,
     /// The wallet's name, or the key's, when `account`.
     pub name: Text,
     /// Whether the place is a loaded key's standard account, no wallet made from it.
     pub account: bool,
+    /// Whether the address is on the change chain.
     pub change: bool,
+    /// The address's index on its chain.
     pub index: u32,
     /// The script the place's addresses are of.
     pub script: Script,
@@ -108,7 +115,9 @@ pub struct Found {
 /// What a look's chunk found: the indices it went through to `next`, or the place of a find.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Stepped {
+    /// The index the next chunk starts at.
     pub next: u32,
+    /// The place, chain and index of a find, when the chunk made one.
     pub found: Option<(usize, bool, u32)>,
 }
 
@@ -245,7 +254,7 @@ impl Look {
 
     /// A look to the depth at `i` starts where the last one ended, when nothing is under way, the
     /// depth is past what was looked at, nothing is found and the wallets are the same.
-    pub(crate) fn begin(&mut self, i: u8, ticket: Ticket) -> Option<Job<Msg>> {
+    pub(crate) fn begin(&mut self, i: u8, ticket: Ticket) -> Option<Job<CheckMsg>> {
         let depth = *DEPTHS.get(usize::from(i))?;
         if self.under_way.is_some() || depth <= self.looked || self.found.is_some() || self.ended {
             return None;
@@ -265,7 +274,7 @@ impl Look {
     }
 
     /// A chunk's answer: a find ends the look; otherwise the next chunk, or the depth is done.
-    pub(crate) fn stepped(&mut self, step: Stepped, ticket: Ticket) -> Option<Job<Msg>> {
+    pub(crate) fn stepped(&mut self, step: Stepped, ticket: Ticket) -> Option<Job<CheckMsg>> {
         let u = self.under_way?;
         if let Some((place, change, index)) = step.found {
             self.found_at(place, change, index);
@@ -283,7 +292,7 @@ impl Look {
         self.chunk(ticket)
     }
 
-    fn chunk(&self, ticket: Ticket) -> Option<Job<Msg>> {
+    fn chunk(&self, ticket: Ticket) -> Option<Job<CheckMsg>> {
         let u = self.under_way?;
         let input = Chunk {
             ticket,
@@ -298,7 +307,7 @@ impl Look {
 
 /// Costs an address derivation for each index of the chunk, on both chains of every wallet: the
 /// first place that holds the target, or how far the chunk went.
-fn run(chunk: Chunk, c: &Compute) -> Msg {
+fn run(chunk: Chunk, c: &Compute) -> CheckMsg {
     let secp = Secp256k1::verification_only();
     let mut next = chunk.start;
     for i in chunk.start..chunk.end {
@@ -306,19 +315,22 @@ fn run(chunk: Chunk, c: &Compute) -> Msg {
             for change in [false, true] {
                 let at = policy.script_at_with(c, &secp, change, i).ok();
                 if at.as_ref().map(|s| s.as_bytes()) == Some(chunk.target.as_slice()) {
-                    return Msg::Looked(
+                    return FlowMsg::Own(CheckOwn::Looked(
                         chunk.ticket,
                         Stepped {
                             next: i,
                             found: Some((w, change, i)),
                         },
-                    );
+                    ));
                 }
             }
         }
         next = i + 1;
     }
-    Msg::Looked(chunk.ticket, Stepped { next, found: None })
+    FlowMsg::Own(CheckOwn::Looked(
+        chunk.ticket,
+        Stepped { next, found: None },
+    ))
 }
 
 impl Look {

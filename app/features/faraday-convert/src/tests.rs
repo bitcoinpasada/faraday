@@ -3,16 +3,19 @@
 
 use faraday_app_test::{TestView, done, seen};
 use faraday_bip::keys::{Fingerprint, Network};
+use faraday_kernel::reveal::Answer as Cleared;
 use faraday_kernel::session::{Done, NoRandomness};
-use faraday_kernel::{AtLock, Back, Done as Answer, FlowMsg, Gate, Line, Notice, StepFlow};
-use faraday_organisms::Offered;
-use faraday_organisms::content::Block;
+use faraday_kernel::{
+    AtLock, Back, Done as Answer, FlowMsg, Gate, Line, Notice, Onward, StepFlow, Worded,
+};
+use faraday_organisms::content::{Block, Organism};
+use faraday_organisms::{Offered, RevealForm};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::{FlowPress, ShowFlow};
 use faraday_testkit::TestSeed;
 
-use crate::target::{ROWS, Slip, slip_fits};
+use crate::target::{Slip, slip_fits};
 use crate::value::{Eye, copy_is};
 use crate::{Convert, Out, Own, Press, Refusal, Step, Target};
 
@@ -56,9 +59,20 @@ fn press(c: &mut Convert, v: &TestView, p: Press) -> Seen {
 }
 
 fn row(t: Target) -> u8 {
-    ROWS.iter()
-        .position(|r| r.target() == Some(t))
-        .expect("a row") as u8
+    t.place()
+}
+
+/// Continue pressed, as the container's Continue does.
+fn forward(c: &mut Convert, v: &TestView) -> Seen {
+    seen(StepFlow::forward(c, &v.ctx()).expect("Continue is accepted"))
+}
+
+/// What the drawn Continue is refused with, if it is drawn refused.
+fn forward_refused(c: &Convert, v: &TestView) -> Option<Refusal> {
+    match StepFlow::onward(c, &v.ctx().view) {
+        Onward::Refused(why) => Some(why),
+        _ => None,
+    }
 }
 
 fn refused(c: &Convert, v: &TestView, p: Press) -> Option<Refusal> {
@@ -72,14 +86,18 @@ fn own_of(msg: FlowMsg<Step, Own>) -> Own {
     }
 }
 
-/// Show pressed and the device check's answer given, as the product does.
+/// Show pressed where the card draws it and the device check's answer given, as the product does.
 fn opened(c: &mut Convert, v: &TestView) {
+    assert!(
+        drawn(c, v).contains(&(Press::Show, true)),
+        "the card draws Show"
+    );
     let fx = press(c, v, Press::Show);
     let gate = match fx.outs.as_slice() {
         [Out::Reveal(g)] => *g,
         _ => panic!("one reveal asked"),
     };
-    let _ = StepFlow::own(c, Own::Cleared(gate), &v.ctx());
+    let _ = StepFlow::own(c, Own::Reveal(Cleared::cleared(gate)), &v.ctx());
 }
 
 /// A flow on key `i`, the target made.
@@ -110,8 +128,11 @@ fn a_row_applies_only_to_the_keys_main_allows() {
         assert!(!c.holds_value());
     }
     assert!(refused(&c, &v, Press::To(row(Target::Words))).is_none());
-    // A row that is only a line is no press.
-    assert_eq!(refused(&c, &v, Press::To(10)), Some(Refusal::NotOffered));
+    // A place that is no target is no press.
+    assert_eq!(
+        refused(&c, &v, Press::To(u8::MAX)),
+        Some(Refusal::NotOffered)
+    );
 }
 
 /// Invariant: The SeedQR and CompactSeedQR made of a key are read back through the scanner's decoder as that key's own digits, and a code of another key, or a compact one read as standard, is not the same wallet.
@@ -184,7 +205,7 @@ fn save_offers_what_was_made_to_the_secret_sheet_under_its_file_name() {
 fn saving_a_seed_xor_set_offers_a_file_for_each_part_with_its_facts() {
     let v = view(&[TWELVE]);
     let mut c = made(&v, 0, Target::SeedXor);
-    let mut s = press(&mut c, &v, Press::Make);
+    let mut s = forward(&mut c, &v);
     let change = s.changes.remove(0);
     let reply = own_of(done(
         change,
@@ -214,7 +235,7 @@ fn a_late_or_stale_randomness_answer_makes_nothing() {
     let mut c = made(&v, 0, Target::SeedXor);
     assert_eq!(c.at, Step::Settings);
     let ask = |c: &mut Convert| {
-        let mut s = press(c, &v, Press::Make);
+        let mut s = forward(c, &v);
         assert_eq!(s.changes.len(), 1);
         s.changes.remove(0)
     };
@@ -317,6 +338,31 @@ fn compare_closes_on_a_match_and_wipes_on_a_difference() {
     assert_eq!(refused(&c, &stuck, Press::Check), Some(Refusal::Stick));
     let _ = press(&mut c, &v, Press::Check);
     assert!(StepFlow::refuses(&c, &Own::Typed(Key::Char('a')), &stuck.ctx().view).is_some());
+}
+
+/// Invariant: Checking a copy is refused while a stick is listed, as while storage is attached, and taken once neither is.
+/// Regression: The stick rule reads only `attached`, so a stick the disk process still lists lets a copy of the words be typed.
+/// Owner: app
+#[test]
+fn a_listed_stick_refuses_the_check_as_an_attached_one_does() {
+    let stick = faraday_port::storage::StickInfo {
+        id: faraday_port::storage::StickId(faraday_text::Text::of("stick")),
+        label: faraday_text::Text::of("stick"),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: Default::default(),
+    };
+    let listed = view(&[TWELVE]).with_sticks_listed(vec![stick]);
+    let attached = view(&[TWELVE]).with_stick_attached();
+    let out = view(&[TWELVE]);
+    for v in [&listed, &attached] {
+        let c = made(v, 0, Target::Words);
+        assert_eq!(refused(&c, v, Press::Check), Some(Refusal::Stick));
+    }
+    let c = made(&out, 0, Target::Words);
+    assert_eq!(refused(&c, &out, Press::Check), None);
 }
 
 /// Invariant: The settings stay within Seed XOR 2 to 4 parts, and a SLIP-39 press the draw cannot pay for is not taken; each is pressed only where its Settings card draws it.
@@ -460,6 +506,26 @@ fn drawn(c: &Convert, v: &TestView) -> Vec<(Press, bool)> {
                         }
                     }
                 }
+                Block::Stepper(m) => {
+                    for offered in [m.minus, m.plus] {
+                        match offered {
+                            Offered::Yes(FlowPress::Own(p)) => out.push((p, true)),
+                            Offered::Refused(FlowPress::Own(p), _) => out.push((p, false)),
+                            _ => {}
+                        }
+                    }
+                }
+                Block::Reveal(m) => match m.form() {
+                    RevealForm::Button { offered, .. } | RevealForm::Masked { offered, .. } => {
+                        match offered {
+                            Offered::Yes(FlowPress::Own(p)) => out.push((p.clone(), true)),
+                            Offered::Refused(FlowPress::Own(p), _) => {
+                                out.push((p.clone(), false));
+                            }
+                            _ => {}
+                        }
+                    }
+                },
                 _ => {}
             }
         }
@@ -474,9 +540,10 @@ fn facts(c: &Convert, v: &TestView) -> Vec<String> {
         c.card(&cx.view, show)
             .0
             .into_iter()
-            .filter_map(|b| match b {
-                Block::Fact { value, .. } => Some(value.as_str().to_string()),
-                _ => None,
+            .flat_map(|b| match b {
+                Block::Fact { value, .. } => vec![value.as_str().to_string()],
+                Block::Reveal(m) => m.rows().map(|(_, v)| v.to_string()).collect(),
+                _ => Vec::new(),
             })
             .collect()
     })
@@ -505,51 +572,263 @@ fn the_from_and_to_cards_draw_only_what_the_key_allows() {
     );
     assert!(
         rows.iter()
-            .all(|(p, _)| matches!(p, Press::To(i) if ROWS[usize::from(*i)].target().is_some()))
+            .all(|(p, _)| matches!(p, Press::To(i) if Target::at(*i).is_some()))
     );
 }
 
-/// Invariant: A codex32 split is not offered: Settings draws no threshold or count, and a replayed press on either is refused.
-/// Regression: The threshold and count are offered with no stepper drawn for them, so a press the card does not show is taken.
+/// The presses the From card's ways in draw: the ways shown first, Other forms where it holds
+/// a way, and its rows once it is open.
+fn ways_drawn(c: &Convert, v: &TestView) -> Vec<Press> {
+    let cx = v.ctx();
+    faraday_app_test::with_show(|show| {
+        let mut out = Vec::new();
+        for block in c.card(&cx.view, show).0 {
+            if let Block::Part(Organism::WaysIn(m)) = block {
+                let mut ways: Vec<_> = m.first.into_iter().map(|w| w.press).collect();
+                if !m.others.is_empty() {
+                    if m.other_open {
+                        ways.extend(m.others.into_iter().map(|w| w.press));
+                    } else {
+                        ways.push(m.open_others);
+                    }
+                }
+                out.extend(ways.into_iter().filter_map(|p| match p {
+                    FlowPress::Own(p) => Some(p),
+                    _ => None,
+                }));
+            }
+        }
+        out
+    })
+}
+
+/// Invariant: Convert's From card draws its ways in through the ways-in organism: Add a key, then under Other forms the SLIP-39 set and the aezeed, and nothing Convert does not take as a source (no scan, no other typed form).
+/// Regression: The From card lists only what the session holds, so no key can be added from it; or it draws every registry form under Other forms, though Convert takes a form only as a loaded key; or it has no way to a SLIP-39 set or an aezeed.
 /// Owner: app
 #[test]
-fn the_codex32_split_steppers_are_not_offered() {
-    let v = view(&[TWELVE]);
-    let mut c = Convert::new(None);
-    // A key made of words has no 16 or 32 byte seed, so the card is put at Settings as the press
-    // on the row of a key loaded from codex32 leaves it.
-    (c.target, c.settings, c.at) = (Some(Target::Codex32), true, Step::Settings);
-    let presses = drawn(&c, &v);
-    assert!(presses.iter().any(|(p, _)| *p == Press::Make));
+fn the_from_card_offers_add_a_key_then_a_set_and_an_aezeed() {
+    let add = Press::Ways(faraday_ways_in::Press::AddAKey);
+    let other = Press::Ways(faraday_ways_in::Press::OtherForms);
+    let set = Press::Ways(faraday_ways_in::Press::Form(
+        faraday_forms::Form::Slip39.code(),
+    ));
+    let aezeed = Press::Ways(faraday_ways_in::Press::Aezeed);
+    for v in [view(&[]), view(&[TWELVE])] {
+        let mut c = Convert::new(None);
+        assert!(ways_drawn(&c, &v) == vec![add.clone(), other.clone()]);
+        let _ = press(&mut c, &v, other.clone());
+        assert!(ways_drawn(&c, &v) == vec![add.clone(), set.clone(), aezeed.clone()]);
+    }
+}
+
+/// Invariant: A press on the From card's drawn Add a key asks the parent for Add a key and changes nothing in the flow, on the device and in Demo.
+/// Regression: The drawn Add a key sends nothing out, so its press does nothing, or it is refused by the flow's gate.
+/// Owner: app
+#[test]
+fn the_drawn_add_a_key_asks_for_add_a_key() {
+    for v in [view(&[TWELVE]), TestView::demo()] {
+        let mut c = Convert::new(None);
+        let drawn = ways_drawn(&c, &v);
+        let add = Press::Ways(faraday_ways_in::Press::AddAKey);
+        assert!(drawn.first() == Some(&add), "Add a key is drawn first");
+        assert!(refused(&c, &v, add.clone()).is_none());
+        let fx = press(&mut c, &v, add);
+        assert!(matches!(fx.outs.as_slice(), [Out::AddKey]));
+        assert!(StepFlow::at(&c) == Step::From && c.key.is_none());
+    }
+}
+
+/// BIP-93's second vector: two shares of the set `name`, threshold 2, a 16-byte seed.
+const NAME_A: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
+const NAME_C: &str = "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn";
+/// BIP-93's third vector: three shares of the set `cash`, threshold 3, a 16-byte seed.
+const CASH: [&str; 3] = [
+    "ms13casha320zyxwvutsrqpnmlkjhgfedca2a8d0zehn8a0t",
+    "ms13cashcacdefghjklmnpqrstuvwxyz023949xq35my48dr",
+    "ms13cashd0wsedstcdcts64cd7wvy4m90lm28w4ffupqs7rm",
+];
+
+/// A view whose only key is the one BIP-93's second vector recovers, its set `name` held.
+fn codex32_view() -> TestView {
+    TestView::device()
+        .with_selftest_passed()
+        .with_codex32_key(&[NAME_A, NAME_C])
+}
+
+/// Convert on the codex32 key's codex32 row: its Settings card open.
+fn at_codex32_settings(v: &TestView) -> Convert {
+    let c = made(v, 0, Target::Codex32);
+    assert!(c.at == Step::Settings && c.codex32_settings());
+    c
+}
+
+/// Presses `p` where the card draws it; whether it was drawn live (else drawn refused).
+fn step(c: &mut Convert, v: &TestView, p: Press) -> bool {
+    let live = drawn(c, v)
+        .iter()
+        .find(|(d, _)| *d == p)
+        .map(|(_, live)| *live)
+        .expect("the card draws the press");
+    let _ = press(c, v, p);
+    live
+}
+
+/// Invariant: Settings of a codex32 split draws shares needed and shares made on steppers that keep to BIP-93: needed 0 (the secret alone) or 2 to 9, made from needed to 31 and one string while needed is 0; a step past them is drawn refused, says why and changes nothing; on another target the presses are refused as not offered.
+/// Regression: The threshold and count are not drawn and every press on them is refused, so the split is never made, or a step leaves a shape BIP-93 does not take.
+/// Owner: app
+#[test]
+fn the_codex32_steppers_keep_to_bip93_and_say_why() {
+    let v = codex32_view();
+    let mut c = at_codex32_settings(&v);
+    assert_eq!((c.k, c.n), (0, 1));
+    let words = |r: Refusal| {
+        faraday_app_test::with_show(|show| match r.words(show) {
+            Line::Fixed(t) => t.to_string(),
+            Line::Filled(t) => t.as_str().to_string(),
+        })
+    };
+    // The secret alone: needed cannot go down, made cannot move.
+    for (p, why) in [
+        (Press::K(-1), Refusal::Needed),
+        (Press::N(1), Refusal::Alone),
+        (Press::N(-1), Refusal::Alone),
+    ] {
+        assert!(!step(&mut c, &v, p.clone()));
+        assert_eq!(refused(&c, &v, p), Some(why));
+        assert_eq!((c.k, c.n), (0, 1));
+    }
+    assert_eq!(
+        words(Refusal::Needed),
+        faraday_strings::EN.convert_codex32_k_bounds
+    );
+    // Up from the secret alone is 2 of 2; made never falls under needed.
+    assert!(step(&mut c, &v, Press::K(1)));
+    assert_eq!((c.k, c.n), (2, 2));
+    assert!(!step(&mut c, &v, Press::N(-1)));
+    assert_eq!(refused(&c, &v, Press::N(-1)), Some(Refusal::Made));
+    for _ in 0..29 {
+        assert!(step(&mut c, &v, Press::N(1)));
+    }
+    assert_eq!(c.n, 31);
+    assert!(!step(&mut c, &v, Press::N(1)));
+    assert_eq!(refused(&c, &v, Press::N(1)), Some(Refusal::Made));
+    for _ in 0..7 {
+        assert!(step(&mut c, &v, Press::K(1)));
+    }
+    assert_eq!((c.k, c.n), (9, 31));
+    assert!(!step(&mut c, &v, Press::K(1)));
+    assert_eq!(refused(&c, &v, Press::K(1)), Some(Refusal::Needed));
+    assert_eq!((c.k, c.n), (9, 31));
+    // Down again: 2, then the secret alone, whose one string is made.
+    for _ in 0..7 {
+        assert!(step(&mut c, &v, Press::K(-1)));
+    }
+    assert!(step(&mut c, &v, Press::K(-1)));
+    assert_eq!((c.k, c.n), (0, 1));
+    // Not this card: Seed XOR's Settings refuses both as not offered and draws neither.
+    let w = view(&[TWELVE]);
+    let x = made(&w, 0, Target::SeedXor);
     assert!(
-        presses
+        drawn(&x, &w)
             .iter()
             .all(|(p, _)| !matches!(p, Press::K(_) | Press::N(_)))
     );
     for p in [Press::K(1), Press::N(1)] {
-        assert_eq!(refused(&c, &v, p), Some(Refusal::NotOffered));
+        assert_eq!(refused(&x, &w, p), Some(Refusal::NotOffered));
     }
 }
 
-/// Invariant: The value is on no card until Show is pressed and the device check has answered that press; the answer of another gate, or one that comes after Back, shows nothing, and Hide takes no check.
-/// Regression: Show opens the value at once, or a stale answer after Back shows a value the card no longer holds.
+/// The codex32 strings of the set held, each as the eye shows it with its number taken off.
+fn set_strings(c: &Convert) -> Vec<String> {
+    let held = c.held.as_ref().expect("a value held");
+    (0..held.count())
+        .map(|i| {
+            let shown = held
+                .display(&[], i, &crate::value::WORDS)
+                .expect("a string of the set");
+            let at = shown.as_str().find("ms1").expect("a codex32 string");
+            shown.as_str()[at..].to_string()
+        })
+        .collect()
+}
+
+/// Invariant: A codex32 split made on Settings by its steppers and Make carries the shares needed and made chosen, and never the identifier of another set on the device: a draw that lands on a held key's set's identifier makes another.
+/// Regression: `finish` passes the split an empty list of identifiers taken, so a draw that lands on another held set's identifier makes a second set of that header, whose shares combine with the first's into another seed with no error.
+/// Owner: app
+#[test]
+fn a_split_made_on_settings_never_takes_a_held_sets_identifier() {
+    // The source is the `cash` key; the `name` key is another key on the device.
+    let v = TestView::device()
+        .with_selftest_passed()
+        .with_codex32_key(&CASH)
+        .with_codex32_key(&[NAME_A, NAME_C]);
+    let mut c = made(&v, 0, Target::Codex32);
+    assert!(c.at == Step::Settings && c.codex32_settings());
+    assert!(step(&mut c, &v, Press::K(1)));
+    assert!(step(&mut c, &v, Press::N(1)));
+    assert_eq!((c.k, c.n), (2, 3));
+    let mut ask = forward(&mut c, &v);
+    assert_eq!(ask.changes.len(), 1);
+    // The identifier is drawn from the four bytes after the random share's symbols, five bits
+    // each: these draw `name`, the other key's set's identifier.
+    let need = faraday_bip::codex32::symbols_for(16);
+    let mut bytes = vec![7u8; faraday_keys::codex32_random_len(2)];
+    bytes[need..need + 4].copy_from_slice(&[19, 29, 27, 25]);
+    let answer = own_of(done(
+        ask.changes.remove(0),
+        Answer::Session(Done::Draw(Ok(Bytes::new(bytes)))),
+    ));
+    let _ = StepFlow::own(&mut c, answer, &v.ctx());
+    assert_eq!(c.at, Step::Result);
+    let shares = set_strings(&c);
+    assert_eq!(shares.len(), 3);
+    for share in &shares {
+        let parsed = faraday_bip::codex32::Codex32::parse(share).expect("a share");
+        assert_eq!(parsed.threshold(), 2);
+        assert_ne!(parsed.identifier(), *b"name");
+        assert_ne!(parsed.identifier(), *b"cash");
+    }
+}
+
+/// Invariant: The value is drawn masked (eight bullets, never the value nor its length) until Show is pressed and the device check has answered that press's own latest ask; an unasked answer, another gate's, an earlier ask's or one that comes after Back shows nothing, and Hide takes no check.
+/// Regression: Show opens the value at once, a stray or stale answer shows it, or a stale answer after Back shows a value the card no longer holds.
 /// Owner: app
 #[test]
 fn the_value_shows_only_after_the_device_check_clears_show() {
     let v = view(&[TWELVE]);
     let mut c = made(&v, 0, Target::Words);
-    assert!(!facts(&c, &v).iter().any(|f| f.contains("approve")));
+    let mask = "\u{2022}".repeat(8);
+    let masked = |c: &Convert| facts(c, &v).contains(&mask);
+    assert!(masked(&c) && !facts(&c, &v).iter().any(|f| f.contains("approve")));
+    let _ = StepFlow::own(
+        &mut c,
+        Own::Reveal(Cleared::cleared(Gate::app(8))),
+        &v.ctx(),
+    );
+    assert!(masked(&c) && c.shown().is_none());
     let fx = press(&mut c, &v, Press::Show);
     let gate = match fx.outs.as_slice() {
         [Out::Reveal(g)] => *g,
         _ => panic!("one reveal asked"),
     };
     assert!(c.shown().is_none());
-    let _ = StepFlow::own(&mut c, Own::Cleared(Gate::app(9)), &v.ctx());
+    let _ = StepFlow::own(
+        &mut c,
+        Own::Reveal(Cleared::cleared(Gate::app(9))),
+        &v.ctx(),
+    );
     assert!(c.shown().is_none());
-    let _ = press(&mut c, &v, Press::Show);
-    let _ = StepFlow::own(&mut c, Own::Cleared(gate), &v.ctx());
-    assert!(facts(&c, &v).iter().any(|f| f.contains("approve")));
+    // Show again while the first ask waits (the Devices sheet's Cancel): a fresh ask replaces it.
+    let fx = press(&mut c, &v, Press::Show);
+    let again = match fx.outs.as_slice() {
+        [Out::Reveal(g)] => *g,
+        _ => panic!("one reveal asked"),
+    };
+    assert_ne!(again, gate);
+    let _ = StepFlow::own(&mut c, Own::Reveal(Cleared::cleared(gate)), &v.ctx());
+    assert!(masked(&c) && c.shown().is_none());
+    let _ = StepFlow::own(&mut c, Own::Reveal(Cleared::cleared(again)), &v.ctx());
+    assert!(!masked(&c) && facts(&c, &v).iter().any(|f| f.contains("approve")));
     // Hide asks nothing.
     let fx = press(&mut c, &v, Press::Show);
     assert!(fx.outs.is_empty() && c.shown().is_none());
@@ -564,8 +843,61 @@ fn the_value_shows_only_after_the_device_check_clears_show() {
     assert!(!c.holds_value());
     let _ = press(&mut c, &v, Press::To(row(Target::Words)));
     assert!(c.holds_value() && c.at == Step::Result);
-    let _ = StepFlow::own(&mut c, Own::Cleared(waiting), &v.ctx());
+    let _ = StepFlow::own(&mut c, Own::Reveal(Cleared::cleared(waiting)), &v.ctx());
     assert!(c.shown().is_none());
+    // Asked, then the page left and the value made again: the late answer opens nothing.
+    let fx = press(&mut c, &v, Press::Show);
+    let waiting = match fx.outs.as_slice() {
+        [Out::Reveal(g)] => *g,
+        _ => panic!("one reveal asked"),
+    };
+    StepFlow::left(&mut c);
+    AtLock::hide(&mut c);
+    let _ = press(&mut c, &v, Press::Key(fp(&v, 0)));
+    let _ = press(&mut c, &v, Press::To(row(Target::Words)));
+    assert!(c.holds_value() && c.at == Step::Result);
+    let _ = StepFlow::own(&mut c, Own::Reveal(Cleared::cleared(waiting)), &v.ctx());
+    assert!(masked(&c) && c.shown().is_none());
+}
+
+/// The card's code blocks: each code it draws, and whether it stands in the reveal's block.
+fn codes(c: &Convert, v: &TestView) -> Vec<bool> {
+    let cx = v.ctx();
+    faraday_app_test::with_show(|show| {
+        c.card(&cx.view, show)
+            .0
+            .into_iter()
+            .filter_map(|b| match b {
+                Block::Code(_) => Some(false),
+                Block::Reveal(m) => m.code().map(|_| true),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// Invariant: A SeedQR made is drawn by the reveal's own block and only while it shows: shut, the reveal holds its masked row and no code; open after the device check, the code stands in the reveal above its Hide and nowhere else; Hide and a lock take it away.
+/// Regression: The page places the open code itself beside the reveal, so it stands apart from its Hide or without its gate, or the code stays drawn after Hide or a lock.
+/// Owner: app
+#[test]
+fn the_seedqr_is_drawn_by_the_reveal_only_while_it_shows() {
+    let v = view(&[TWELVE]);
+    let mut c = made(&v, 0, Target::SeedQr);
+    assert!(c.holds_value());
+    let mask = "\u{2022}".repeat(8);
+    assert!(codes(&c, &v).is_empty() && facts(&c, &v).contains(&mask));
+    opened(&mut c, &v);
+    assert_eq!(codes(&c, &v), [true]);
+    assert!(!facts(&c, &v).contains(&mask));
+    // Hide asks nothing and takes the code away.
+    let fx = press(&mut c, &v, Press::Show);
+    assert!(fx.outs.is_empty());
+    assert!(codes(&c, &v).is_empty() && facts(&c, &v).contains(&mask));
+    opened(&mut c, &v);
+    assert_eq!(codes(&c, &v), [true]);
+    AtLock::hide(&mut c);
+    AtLock::at_lock(&mut c);
+    assert!(codes(&c, &v).is_empty() && !c.holds_value());
 }
 
 /// Invariant: Leaving the page (`Notice::Left`) drops every converted form: the value, the open eye, the copy typed to check and the card stand on From again.
@@ -598,7 +930,7 @@ fn the_choice_names_the_extended_key_by_the_networks_form() {
             .with_key(seed(TWELVE));
         let c = made(&v, 0, Target::Xprv);
         faraday_app_test::with_show(|show| {
-            match c.choice(&crate::Answer::Target(Target::Xprv), show).0 {
+            match c.choice(&crate::Answer::Target(Target::Xprv), show).line {
                 Line::Fixed(t) => t,
                 Line::Filled(_) => panic!("a fixed name"),
             }
@@ -732,7 +1064,8 @@ mod aezeed {
         assert_eq!((c.key, c.aezeed), (Some(key), false));
 
         let mut c = holding(&v, fp);
-        let mut fx = press(&mut c, &v, Press::Done);
+        c.at = Step::Result;
+        let mut fx = forward(&mut c, &v);
         assert!(matches!(fx.outs.as_slice(), [Out::Leave(_)]));
         assert!(forgets(&mut fx));
 
@@ -772,10 +1105,7 @@ mod aezeed {
         let shown = xprv.and_then(|v| v.display(&[], 0, &crate::value::WORDS));
         assert!(shown.is_some_and(|t| t.as_str().starts_with("tprv")));
         let info = keys.source_info(at).expect("held");
-        let offered = |t: Target| {
-            ROWS.iter()
-                .any(|r| r.target() == Some(t) && r.applies(info))
-        };
+        let offered = |t: Target| t.applies(info);
         assert!(offered(Target::SeedHex) && offered(Target::Xprv));
         assert!(!offered(Target::Words) && !offered(Target::SeedQr));
     }
@@ -794,6 +1124,204 @@ mod aezeed {
         let mut loaded = Convert::new(None);
         let _ = press(&mut loaded, &v, Press::Key(fp(&v, 0)));
         assert!(refused(&loaded, &v, Press::To(row(Target::SeedHex))).is_none());
+    }
+
+    /// The targets the To card draws as presses, in order.
+    fn to_targets(c: &Convert, v: &TestView) -> Vec<Target> {
+        drawn(c, v)
+            .into_iter()
+            .filter_map(|(p, _)| match p {
+                Press::To(place) => Target::at(place),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Invariant: The targets a source is offered follow from what its form makes (`docs/KEY-FORMS.md` §3.4): words every target, a master seed the hex seed, xprv, codex32 and SLIP-39, a master key the xprv only; the To card draws them, less those the key's standard is not defined on.
+    /// Regression: Convert decides its targets by hand again, so a key read from an xprv is offered the seed hex or codex32 it has no seed for, or a seed is offered a writing of words it has none of.
+    /// Owner: app
+    #[test]
+    fn the_targets_offered_follow_what_the_source_makes() {
+        use Target::{
+            Codex32, CompactSeedQr, HexEntropy, SeedHex, SeedQr, SeedXor, SlipOne, SlipSet, Starts,
+            WordNumbers, Words, Xprv,
+        };
+        use faraday_keys::Makes;
+        let all: Vec<Target> = Target::in_order().collect();
+        assert_eq!(crate::offered(Makes::Words).collect::<Vec<_>>(), all);
+        let seed = vec![SlipOne, SlipSet, Codex32, SeedHex, Xprv];
+        assert_eq!(crate::offered(Makes::MasterSeed).collect::<Vec<_>>(), seed);
+        assert_eq!(
+            crate::offered(Makes::Slip39Shares).collect::<Vec<_>>(),
+            seed
+        );
+        assert_eq!(
+            crate::offered(Makes::MasterKey).collect::<Vec<_>>(),
+            vec![Xprv]
+        );
+
+        // Twelve English words: every writing of the words, the seed hex and the xprv; SLIP-39
+        // and codex32 need a seed kept beside the key.
+        let v = holding_view();
+        let mut c = Convert::new(None);
+        let _ = press(&mut c, &v, Press::Key(fp(&v, 0)));
+        assert_eq!(
+            to_targets(&c, &v),
+            vec![
+                Words,
+                SeedQr,
+                CompactSeedQr,
+                HexEntropy,
+                WordNumbers,
+                Starts,
+                SeedXor,
+                SeedHex,
+                Xprv
+            ]
+        );
+        // The aezeed's 16-byte master seed: the seed targets.
+        let c = on_aezeed(&v);
+        assert_eq!(to_targets(&c, &v), seed);
+        // A key loaded from an xprv holds a master key and nothing else: the xprv only.
+        let mut xprv = v
+            .ctx()
+            .view
+            .session
+            .keys()
+            .all()
+            .next()
+            .expect("a key")
+            .clone();
+        xprv.word_count = None;
+        xprv.seed_len = None;
+        let offered: Vec<Target> = crate::rows(&xprv)
+            .filter_map(|w| match w {
+                crate::What::Target(t) => Some(t),
+                crate::What::Not(_) => None,
+            })
+            .collect();
+        assert_eq!(offered, vec![Xprv]);
+    }
+
+    /// What `form`'s reader reads `parts` back as: the master key's fingerprint, or `None` where
+    /// the reader refuses them.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test reads what Convert wrote with each form's own reader, as another device would"
+    )]
+    fn read_back(
+        c: &faraday_crypto::work::Compute,
+        form: faraday_forms::Form,
+        parts: &[&str],
+        network: Network,
+    ) -> Option<Fingerprint> {
+        use faraday_bip::bip39::{Language, Mnemonic};
+        use faraday_forms::Form;
+        use faraday_keys::{Material, fingerprint};
+        let seed = |bytes: &[u8]| fingerprint(c, Material::Seed(bytes), "", network);
+        match form {
+            Form::Words => {
+                let m = Mnemonic::parse(c, Language::English, parts.first()?).ok()?;
+                fingerprint(c, Material::Words(&m), "", network)
+            }
+            Form::Xor => {
+                let mut xor = faraday_entropy::SeedXor::new();
+                for p in parts {
+                    let m = Mnemonic::parse(c, Language::English, p).ok()?;
+                    xor.push(m.entropy().expose().as_bytes()).ok()?;
+                }
+                let entropy = xor.entropy().ok()?;
+                let m = Mnemonic::from_entropy(Language::English, entropy.as_bytes()).ok()?;
+                fingerprint(c, Material::Words(&m), "", network)
+            }
+            Form::Slip39 => {
+                // A set is read from its group's threshold of shares, as a person gathers them.
+                let mut shares: Vec<faraday_bip::slip39::Share> = Vec::new();
+                for p in parts {
+                    let share = faraday_bip::slip39::Share::parse(p).ok()?;
+                    let mates = shares
+                        .iter()
+                        .filter(|s| s.group_index() == share.group_index())
+                        .count();
+                    if mates < usize::from(share.member_threshold()) {
+                        shares.push(share);
+                    }
+                }
+                fingerprint(c, Material::Slip39(&shares), "", network)
+            }
+            Form::Codex32 => {
+                let strings = parts
+                    .iter()
+                    .map(|p| faraday_bip::codex32::Codex32::parse(p))
+                    .collect::<Result<Vec<_>, _>>()
+                    .ok()?;
+                let secret = match strings.as_slice() {
+                    [one] if one.is_secret() => one.to_seed().ok()?,
+                    _ => faraday_bip::codex32::Codex32::recover(&strings)
+                        .ok()?
+                        .to_seed()
+                        .ok()?,
+                };
+                seed(secret.expose().bytes())
+            }
+            Form::HexSeed => seed(&faraday_keys::xprv::parse_hex_seed(parts.first()?).ok()?),
+            Form::Xprv => fingerprint(c, Material::Xprv(parts.first()?), "", network),
+            Form::Krux => None,
+            Form::Electrum => fingerprint(c, Material::Electrum(parts.first()?), "", network),
+        }
+    }
+
+    /// Invariant: Each target that is a form (`Target::form`) writes what that form's own reader reads back as the same key: the words, Seed XOR parts, SLIP-39 shares, codex32 strings, hex seed and xprv each give the source's own fingerprint.
+    /// Regression: A target names the wrong form, or writes a form its reader refuses or reads as another key, so the copy written down does not restore the wallet.
+    /// Owner: app
+    #[test]
+    fn a_target_that_is_a_form_is_read_back_by_that_forms_reader() {
+        let c = test_compute();
+        let shape = Shape {
+            parts: 2,
+            k: 0,
+            n: 1,
+            slip_t: 1,
+            slip: &[(2, 3)],
+            taken: &[],
+        };
+        let v = view(&[TWELVE]);
+        let ctx = v.ctx();
+        let words = ctx.view.session.keys();
+        let aezeed = held_keys();
+        let sources = [(words, 0), (&aezeed, Keys::AEZEED_SOURCE)];
+        let mut read = Vec::new();
+        for (keys, at) in sources {
+            let info = keys.source_info(at).expect("a source");
+            for t in Target::in_order().filter(|t| t.applies(info)) {
+                let Some(form) = t.form() else { continue };
+                let random = vec![0x5a; crate::make::need(keys, at, t, &shape)];
+                let Ok(made) = convert(keys, c, at, t, &shape, &random) else {
+                    panic!("target {} is made", t.place());
+                };
+                let parts: Vec<String> = match &made {
+                    crate::value::Value::Text(t) => vec![t.as_str().to_string()],
+                    crate::value::Value::Set(set) => {
+                        set.iter().map(|p| p.as_str().to_string()).collect()
+                    }
+                    crate::value::Value::Code(..) => Vec::new(),
+                };
+                let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+                assert_eq!(
+                    read_back(c, form, &parts, keys.network()),
+                    Some(info.fingerprint),
+                    "target {}",
+                    t.place()
+                );
+                read.push(t);
+            }
+        }
+        use Target::{SeedXor, SlipOne, SlipSet};
+        let mut forms: Vec<_> = read.iter().filter_map(|t| t.form()).collect();
+        forms.sort_by_key(|f| f.code());
+        forms.dedup();
+        assert_eq!(forms.len(), 6, "every form a target writes is read back");
+        assert!(read.contains(&SlipOne) && read.contains(&SlipSet) && read.contains(&SeedXor));
     }
 
     /// A view whose session holds the aezeed, beside one loaded key.
@@ -1065,7 +1593,7 @@ mod slip39_set {
                     .members
                     .contains(&at.1)
             );
-            let _ = press(&mut c, &v, Press::Make);
+            let _ = forward(&mut c, &v);
             assert_eq!((c.holds_value(), c.at), (true, Step::Result));
             let line = shown(&c, 0).expect("the share");
             let share = Share::parse(line.as_str()).expect("a share");
@@ -1102,17 +1630,17 @@ mod slip39_set {
         let _ = answered(&mut c, &v, ask, Ok(()));
         let _ = press(&mut c, &v, Press::SetAct(SetAct::Rotate));
         assert_eq!(c.at, Step::Settings);
-        assert_eq!(refused(&c, &v, Press::Make), Some(Refusal::NotOffered));
+        assert_eq!(forward_refused(&c, &v), Some(Refusal::NotOffered));
         for g in &facts.groups {
             for &m in &g.members {
                 let _ = press(&mut c, &v, Press::Destroy(g.index, m));
             }
         }
-        assert_eq!(refused(&c, &v, Press::Make), Some(Refusal::NotOffered));
+        assert_eq!(forward_refused(&c, &v), Some(Refusal::NotOffered));
         let _ = press(&mut c, &v, Press::DestroyOthers);
-        assert_eq!(refused(&c, &v, Press::Make), None);
+        assert_eq!(forward_refused(&c, &v), None);
 
-        let mut ask = press(&mut c, &v, Press::Make);
+        let mut ask = forward(&mut c, &v);
         assert_eq!(ask.changes.len(), 1);
         let ask = ask.changes.remove(0);
         let (any, _) = faraday_app_test::changed(ask);
@@ -1124,7 +1652,7 @@ mod slip39_set {
             faraday_keys::slip39_random_len(16, 1, &crate::target::groups(&[(2, 3)]))
         );
         // Answer by the ticket the flow gave, as the runtime does.
-        let mut again = press(&mut c, &v, Press::Make);
+        let mut again = forward(&mut c, &v);
         let ask = again.changes.remove(0);
         let reply = done(
             ask,
@@ -1164,7 +1692,8 @@ mod slip39_set {
         assert!(forgets(&mut press(&mut c, &v, Press::Key(fp(&v, 0)))));
         assert_eq!((c.set.is_none(), c.key.is_some()), (true, true));
         let mut c = on_set(&v);
-        assert!(forgets(&mut press(&mut c, &v, Press::Done)));
+        c.at = Step::Result;
+        assert!(forgets(&mut forward(&mut c, &v)));
         let mut c = Convert::new(None);
         assert!(press(&mut c, &v, Press::Another).changes.is_empty());
 
@@ -1181,7 +1710,7 @@ mod slip39_set {
         // The keys change under the flow with an action made.
         let mut c = on_set(&v);
         let _ = press(&mut c, &v, Press::SetAct(SetAct::Add));
-        let _ = press(&mut c, &v, Press::Make);
+        let _ = forward(&mut c, &v);
         let none = base();
         let gone = Notice::Shared(&faraday_kernel::shared::Changed::Session(
             faraday_kernel::session::Changed::KeyGone(faraday_kernel::KeyId::minted(0)),
@@ -1553,5 +2082,310 @@ mod taken_ids {
         let bytes: [u8; 4] = first.as_bytes().try_into().expect("four characters");
         let again = split(&[bytes]).expect("a set");
         assert_ne!(first.to_ascii_lowercase(), again.to_ascii_lowercase());
+    }
+
+    /// Invariant: The identifiers taken are those the device's sets carry: a key loaded from a codex32 set gives its set's, once, and a key of words none.
+    /// Regression: `taken::ids` misses the set of a key loaded from codex32, so a split draws an identifier already held.
+    /// Owner: app
+    #[test]
+    fn the_taken_identifiers_are_the_held_sets_lower_case_and_once() {
+        let words = view(&[TWELVE]);
+        assert!(crate::taken::ids(&words.ctx().view).is_empty());
+        let v = TestView::device()
+            .with_selftest_passed()
+            .with_key(seed(TWELVE))
+            .with_codex32_key(&[NAME_A, NAME_C]);
+        assert_eq!(crate::taken::ids(&v.ctx().view), vec![*b"name"]);
+    }
+}
+
+/// Invariant: Save's SeedQR picture is the code labelled as main labelled it: "Seed" and the key's fingerprint over the word count and what the seed gives.
+/// Regression: Save offered the bare code, so a printed SeedQR says nothing of whose seed it is or that it spends.
+/// Owner: app
+#[test]
+fn the_saved_seedqr_names_its_seed_and_what_it_gives() {
+    let v = view(&[TWELVE]);
+    let mut c = made(&v, 0, Target::SeedQr);
+    let out = saved(&mut c, &v).expect("an offer");
+    let ctx = v.ctx();
+    let (grid, _) = ctx
+        .view
+        .session
+        .keys()
+        .seedqr_written(ctx.compute, 0, false, faraday_keys::Reveal::PaperForm)
+        .expect("code");
+    let f = fp(&v, 0).0;
+    let title = format!("Seed {:02x}{:02x}{:02x}{:02x}", f[0], f[1], f[2], f[3]);
+    let picture = faraday_organisms::labelled_png(
+        ctx.compute,
+        &grid,
+        &title,
+        &["12 words \u{b7} secret: spends"],
+    );
+    assert!(out.bytes.expose()[..] == picture.expose()[..]);
+}
+
+mod entry_cards {
+    use super::*;
+    use crate::Entry;
+    use faraday_kernel::session::{AezeedRefusal, Change, ShareRefusal};
+    use faraday_kernel::{AnyChange, ChangeFor, FactsChanged};
+    use faraday_port::event::{KeyBy, Typed};
+    use faraday_text::secret::SecretText;
+
+    // LND's aezeed of the aezeed module: a published node.
+    const LND: &str = "above judge emerge veteran reform crunch system all snap please \
+        shoulder vault hurt city quarter cover enlist swear success suggest drink wagon enrich body";
+    // SLIP-39's published vector 4, one share of its 2-of-3 set.
+    const SHARE: &str = "shadow pistol academic always adequate wildlife fancy gross oasis cylinder \
+        mustang wrist rescue view short owner flip making coding armed";
+
+    type Ask = ChangeFor<FlowMsg<Step, Own>>;
+
+    fn hw(key: Key) -> Typed {
+        Typed {
+            key,
+            by: KeyBy::Hardware,
+        }
+    }
+
+    /// `text` typed key by key through the route `to` names, as the runtime sends a field's keys.
+    fn type_in(c: &mut Convert, v: &TestView, to: fn(Typed) -> Press, text: &str) -> Seen {
+        let mut last = None;
+        for ch in text.chars() {
+            last = Some(press(c, v, to(hw(Key::Char(ch)))));
+        }
+        last.expect("something typed")
+    }
+
+    /// The one change a press asked of the session.
+    fn asked(mut fx: Seen) -> Ask {
+        assert_eq!(fx.changes.len(), 1, "one change asked");
+        fx.changes.remove(0)
+    }
+
+    fn aezeed_answered(
+        c: &mut Convert,
+        v: &TestView,
+        ask: Ask,
+        answer: Result<Fingerprint, AezeedRefusal>,
+    ) {
+        let msg = done(ask, Answer::Session(Done::ReadAezeed(answer)));
+        let _ = StepFlow::own(c, own_of(msg), &v.ctx());
+    }
+
+    /// Invariant: The aezeed way opens its card; the words and passphrase typed in its boxes are read on Read it or Enter; a refused read keeps them to be put right, and the read that holds the aezeed forgets them, closes the card and opens To.
+    /// Regression: The aezeed could not be typed from Convert's From, or a refusal wiped the 24 words typed, or the words stayed in the flow after the session held the aezeed.
+    /// Owner: app
+    #[test]
+    fn the_aezeed_card_reads_what_is_typed_and_forgets_it_once_held() {
+        let v = view(&[TWELVE]);
+        let mut c = Convert::new(None);
+        let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::OtherForms));
+        let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::Aezeed));
+        assert!(c.entry == Some(Entry::Aezeed));
+        assert!(
+            drawn(&c, &v).contains(&(Press::Read, false)),
+            "nothing typed"
+        );
+        let _ = type_in(&mut c, &v, Press::WordsKey, LND);
+        let _ = press(
+            &mut c,
+            &v,
+            Press::Pass(faraday_pass_field::Press::Box(
+                faraday_pass_field::Which::First,
+            )),
+        );
+        let _ = type_in(&mut c, &v, Press::PassKey, "pw");
+        // Enter in the passphrase reads.
+        let ask = asked(press(&mut c, &v, Press::PassKey(hw(Key::Enter))));
+        let (any, _) = faraday_app_test::changed(ask);
+        let AnyChange::Session(Change::ReadAezeed(read)) = any else {
+            panic!("the flow asks the session to read the aezeed");
+        };
+        assert_eq!((read.words.as_str(), read.passphrase.as_str()), (LND, "pw"));
+        // Read it, drawn, asks again; this answer refuses the words.
+        assert!(drawn(&c, &v).contains(&(Press::Read, true)));
+        let ask = asked(press(&mut c, &v, Press::Read));
+        aezeed_answered(&mut c, &v, ask, Err(AezeedRefusal::NotInList(3)));
+        assert_eq!(c.words.secret().as_str(), LND, "a refusal keeps the words");
+        assert!(c.entry == Some(Entry::Aezeed) && c.at == Step::From);
+        // The answer that holds it forgets what was typed.
+        let ask = asked(press(&mut c, &v, Press::Read));
+        let fp = Fingerprint([1, 2, 3, 4]);
+        aezeed_answered(&mut c, &v, ask, Ok(fp));
+        assert!(c.entry.is_none() && c.words.is_empty() && c.pass.is_empty());
+        assert_eq!((c.key, c.aezeed, c.at), (Some(fp), true, Step::To));
+    }
+
+    /// Invariant: The SLIP-39 set's way opens its card; Tab completes the word typed to the one SLIP-39 word it can be, Enter gives the share to the session, and a held share empties the box for the next with the card still open. Practice refuses the way.
+    /// Regression: A set could not be typed from Convert's From, Tab did nothing, or the share stayed in the box after the session held it.
+    /// Owner: app
+    #[test]
+    fn the_set_card_completes_a_word_and_gives_the_share() {
+        let v = TestView::device_on(Network::Testnet)
+            .with_selftest_passed()
+            .with_slip39_set(&[SHARE]);
+        let way = Press::Ways(faraday_ways_in::Press::Form(
+            faraday_forms::Form::Slip39.code(),
+        ));
+        assert_eq!(
+            refused(&Convert::new(None), &TestView::demo(), way.clone()),
+            Some(Refusal::Practice)
+        );
+        let mut c = Convert::new(None);
+        let _ = press(&mut c, &v, way);
+        assert!(c.entry == Some(Entry::Set));
+        let _ = type_in(&mut c, &v, Press::ShareKey, &SHARE[..SHARE.len() - 1]);
+        let _ = press(&mut c, &v, Press::ShareKey(hw(Key::Tab)));
+        assert_eq!(c.share.secret().as_str(), format!("{SHARE} "));
+        let ask = asked(press(&mut c, &v, Press::ShareKey(hw(Key::Enter))));
+        let (any, _) = faraday_app_test::changed(ask);
+        let AnyChange::Session(Change::HoldShare(hold)) = any else {
+            panic!("the flow asks the session to hold the share");
+        };
+        assert_eq!(hold.share.as_str(), SHARE);
+        // Use this share, drawn, gives it again; this answer holds it.
+        assert!(drawn(&c, &v).contains(&(Press::UseShare, true)));
+        let ask = asked(press(&mut c, &v, Press::UseShare));
+        let msg = done(
+            ask,
+            Answer::Session(Done::HoldShare(Ok::<(), ShareRefusal>(()))),
+        );
+        let _ = StepFlow::own(&mut c, own_of(msg), &v.ctx());
+        assert!(c.set.is_some() && c.share.is_empty());
+        assert!(
+            c.entry == Some(Entry::Set),
+            "the card stays for the next share"
+        );
+    }
+
+    /// Invariant: With a stick in, the aezeed way and the keys typed in an entry card are refused; a stick arriving or Escape closes the card open and forgets what it holds, and a lock empties its boxes.
+    /// Regression: A stick arriving left typed aezeed words in the flow, or a key was typed into a card with a stick in.
+    /// Owner: app
+    #[test]
+    fn a_stick_closes_the_entry_cards_and_forgets_what_they_hold() {
+        let v = view(&[TWELVE]);
+        let stick = view(&[TWELVE]).with_stick_attached();
+        let mut c = Convert::new(None);
+        let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::Aezeed));
+        let _ = type_in(&mut c, &v, Press::WordsKey, "above");
+        assert_eq!(
+            refused(&c, &stick, Press::WordsKey(hw(Key::Char('j')))),
+            Some(Refusal::Stick)
+        );
+        assert_eq!(
+            refused(&c, &stick, Press::Ways(faraday_ways_in::Press::Aezeed)),
+            Some(Refusal::Stick)
+        );
+        let _ = StepFlow::notice(&mut c, &Notice::Facts(FactsChanged::Sticks), &stick.ctx());
+        assert!(c.entry.is_none() && c.words.is_empty());
+        // Escape closes the card and forgets the words; a lock empties both boxes.
+        let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::Aezeed));
+        let _ = type_in(&mut c, &v, Press::WordsKey, "above");
+        let _ = press(&mut c, &v, Press::WordsKey(hw(Key::Escape)));
+        assert!(c.entry.is_none() && c.words.is_empty());
+        let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::Aezeed));
+        let _ = type_in(&mut c, &v, Press::WordsKey, "above");
+        let _ = type_in(&mut c, &v, Press::PassKey, "pw");
+        AtLock::at_lock(&mut c);
+        assert!(c.words.is_empty() && c.pass.is_empty());
+    }
+
+    /// Invariant: Leaving From for To closes the entry card open and forgets what was typed in it, by the held aezeed's row, by Continue and by Your choices' To row, from the aezeed's card and from the set's: From shown again holds both boxes empty.
+    /// Regression: The held row, Continue or Your choices' To row moved to To with typed aezeed words or a typed share still in the flow, after the From card that needed them was done.
+    /// Owner: app
+    #[test]
+    fn leaving_from_forgets_what_the_entry_cards_hold() {
+        // The session holds the aezeed (LND's sample is held on the test network), so its row is
+        // drawn once From is answered.
+        let v = TestView::device_on(Network::Testnet)
+            .with_selftest_passed()
+            .with_key(seed(TWELVE))
+            .with_aezeed(LND);
+        let fp = v
+            .ctx()
+            .view
+            .session
+            .keys()
+            .source_info(faraday_keys::Keys::AEZEED_SOURCE)
+            .map(|k| k.fingerprint)
+            .expect("the aezeed is held");
+        type Card = (Press, fn(Typed) -> Press, &'static str);
+        let cards: [Card; 2] = [
+            (
+                Press::Ways(faraday_ways_in::Press::Aezeed),
+                Press::WordsKey,
+                "above judge",
+            ),
+            (
+                Press::Ways(faraday_ways_in::Press::Form(
+                    faraday_forms::Form::Slip39.code(),
+                )),
+                Press::ShareKey,
+                "shadow pistol",
+            ),
+        ];
+        // The three ways off From: the held row, Continue, and the To row of Your choices.
+        for way_out in 0..3 {
+            for (way, to, text) in &cards {
+                // A flow that holds the aezeed, back on From.
+                let mut c = Convert::new(None);
+                let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::Aezeed));
+                let _ = type_in(&mut c, &v, Press::WordsKey, LND);
+                let ask = asked(press(&mut c, &v, Press::Read));
+                aezeed_answered(&mut c, &v, ask, Ok(fp));
+                assert!(matches!(StepFlow::back(&mut c), Back::Stepped));
+                assert_eq!(c.at, Step::From);
+                let _ = press(&mut c, &v, way.clone());
+                let _ = type_in(&mut c, &v, *to, text);
+                assert!(!(c.words.is_empty() && c.share.is_empty()), "typed");
+                match way_out {
+                    0 => {
+                        assert!(drawn(&c, &v).contains(&(Press::Held, true)));
+                        let _ = press(&mut c, &v, Press::Held);
+                    }
+                    1 => {
+                        let _ = forward(&mut c, &v);
+                    }
+                    _ => assert!(StepFlow::open(&mut c, Step::To), "Your choices' To row"),
+                }
+                assert_eq!(c.at, Step::To);
+                assert!(matches!(StepFlow::back(&mut c), Back::Stepped));
+                assert!(c.entry.is_none() && c.words.is_empty() && c.share.is_empty());
+            }
+        }
+    }
+
+    /// Invariant: Check my copy on a SeedQR or CompactSeedQR asks the camera, and the code scanned back is said to match only when it holds the key's own words; a scan answered off Result says nothing.
+    /// Regression: Check my copy was refused on a code, so a printed SeedQR could not be checked; or any code scanned was said to match.
+    /// Owner: app
+    #[test]
+    fn check_my_copy_scans_a_code_back_and_says_whether_it_is_the_one_made() {
+        let v = view(&[ABOUT, TWELVE]);
+        let mut idle = Convert::new(None);
+        let _ = StepFlow::own(&mut idle, Own::Scanned(SecretText::of(SEEDQR)), &v.ctx());
+        assert!(idle.found.is_none());
+
+        let mut c = made(&v, 0, Target::SeedQr);
+        assert_eq!(refused(&c, &v, Press::Check), None);
+        let fx = press(&mut c, &v, Press::Check);
+        assert!(matches!(
+            fx.outs.as_slice(),
+            [Out::Scan(faraday_kernel::ScanFor::Key)]
+        ));
+        let _ = StepFlow::own(&mut c, Own::Scanned(SecretText::of(SEEDQR)), &v.ctx());
+        assert_eq!(c.found, Some(true));
+        let other = SEEDQR.replace("0003", "0004");
+        let _ = StepFlow::own(&mut c, Own::Scanned(SecretText::of(&other)), &v.ctx());
+        assert_eq!(c.found, Some(false));
+
+        let mut c = made(&v, 0, Target::CompactSeedQr);
+        let _ = press(&mut c, &v, Press::Check);
+        // ABOUT's entropy is sixteen zero bytes: its CompactSeedQR's payload.
+        let _ = StepFlow::own(&mut c, Own::ScannedCode(Bytes::new(vec![0; 16])), &v.ctx());
+        assert_eq!(c.found, Some(true));
+        let _ = StepFlow::own(&mut c, Own::ScannedCode(Bytes::new(vec![1; 16])), &v.ctx());
+        assert_eq!(c.found, Some(false));
     }
 }

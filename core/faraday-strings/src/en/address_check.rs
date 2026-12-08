@@ -13,6 +13,12 @@ macro_rules! words_address_check {
     address_check_choose_file: "Choose a file with addresses",
     /// Cancel of the files menu, `files_menu`.
     address_check_cancel: "Cancel",
+    /// Title of Check an address's second card: what the check found.
+    address_check_result: "Result",
+    /// Your choices: the address checked was typed or pasted.
+    address_check_typed: "Typed",
+    /// Your choices: the address checked is a scan's.
+    address_check_scanned: "Scanned",
         }
     };
 }

@@ -2,7 +2,7 @@
 
 use core::borrow::Borrow;
 
-use faraday_atoms::{Pressed, Ui};
+use faraday_atoms::{Hit, Pressed, Ui};
 use faraday_kernel::{
     AtLock, Carried, Ctx, Effects, Facts, Feature, Gate, Holds, Mode, Never, Notice, Public,
     Refused, Show, Top, View, Worded, session, shared, vaults,
@@ -15,8 +15,11 @@ use crate::runtime::Built;
 
 /// What a product is made of, as the runtime sees it. Its value carries the product's Options.
 pub trait Root: Sized + 'static {
+    /// The settings owner.
     type Settings: shared::Owner<Out = Top, State: Borrow<faraday_kernel::shared::Settings>>;
+    /// The session owner.
     type Session: shared::Owner<Out = Top, State: session::Read>;
+    /// The vault owner.
     type Vaults: shared::Owner<Out = Top, State: vaults::Read>;
     /// The frame and the product's composite (06 §4).
     type App: Feature<Out = Top>;
@@ -24,6 +27,7 @@ pub trait Root: Sized + 'static {
     type Outside: Feature<Out = Top>;
     /// One variant per top state's press (kit atoms, 04 §2.1).
     type Press: Pressed;
+    /// The product's options.
     type Options: Public;
     /// Whether the root has a part outside the lock scope (the Starter, §7.9): true when
     /// `Outside` is a feature of its own, false for `Nothing` (§1).
@@ -72,6 +76,12 @@ pub trait Root: Sized + 'static {
     fn set_time_asked(&self) -> Vec<Addr<Self>> {
         Vec::new()
     }
+    /// A search found one of Settings' cards (`Top::SettingsFound`), by its place in Settings'
+    /// list: the messages that show the settings page and give the owner the found card, in
+    /// order. Default none: the ask is dropped.
+    fn settings_found(&self, _at: u8) -> Vec<Addr<Self>> {
+        Vec::new()
+    }
     /// The vault owner asks the camera for a code (`Top::ScanAsked`): the message that opens the
     /// app's scan for the ticket's asker. Default `None`: no scan opens and nothing comes back.
     fn scan_asked(
@@ -88,6 +98,20 @@ pub trait Root: Sized + 'static {
         _ticket: faraday_kernel::Ticket,
         _text: faraday_kernel::feature::ScanText,
     ) -> Option<Addr<Self>> {
+        None
+    }
+    /// The vault owner shows a secret as a code on the code sheet (`Top::SecretCode`): the message
+    /// that opens the sheet in the app. Default `None`: nothing opens, and the text is wiped.
+    fn secret_code(
+        &self,
+        _title: faraday_kernel::feature::CodeTitle,
+        _text: faraday_kernel::feature::ScanText,
+    ) -> Option<Addr<Self>> {
+        None
+    }
+    /// The vault owner offers a secret it made (`Top::SecretOffered`): the message that gives it
+    /// to the app's Secret out sheet. Default `None`: the secret is dropped, and wiped.
+    fn secret_offered(&self, _secret: Box<faraday_kernel::SecretOut>) -> Option<Addr<Self>> {
         None
     }
     /// The Files area's import asks the vault owner to unlock a vault it brought
@@ -131,6 +155,7 @@ pub struct Tops<'a, R: Root> {
     vaults: Option<&'a OwnerState<R::Vaults>>,
     app: Option<&'a <R::App as Feature>::State>,
     outside: &'a <R::Outside as Feature>::State,
+    hits: &'a [Hit<R::Press>],
 }
 
 impl<'a, R: Root> Tops<'a, R> {
@@ -143,25 +168,50 @@ impl<'a, R: Root> Tops<'a, R> {
             vaults: built.vaults.as_ref(),
             app: built.app.as_ref(),
             outside: built.outside.as_ref()?,
+            hits: &[],
         })
     }
 
+    /// The runtime's: the same, with the hits the last frame drew, for a stream fact.
+    pub(crate) fn with_hits(self, hits: &'a [Hit<R::Press>]) -> Tops<'a, R> {
+        Tops { hits, ..self }
+    }
+
+    /// The press drawn at pixel `at` by the last frame (05 §1): of its top layer, the last drawn
+    /// first, the one whose control as drawn holds `at`, never a target grown round a control.
+    /// `None` beside every control, and outside a stream fact (`Root::fact`), which alone is lent
+    /// the hits. What a held device pressed is resolved here: a press the root cannot place on a
+    /// control is a press beside it.
+    pub fn pressed_at(&self, at: port::values::Point) -> Option<&'a R::Press> {
+        let hits = self.hits;
+        let top = hits.iter().map(|h| h.layer).max()?;
+        hits.iter()
+            .rev()
+            .find(|h| h.layer == top && h.rect.contains(at.x, at.y))
+            .map(|h| &h.press)
+    }
+
+    /// The settings owner's state.
     pub fn settings(&self) -> &'a OwnerState<R::Settings> {
         self.settings
     }
 
+    /// The session owner's state, if the product has one.
     pub fn session(&self) -> Option<&'a OwnerState<R::Session>> {
         self.session
     }
 
+    /// The vault owner's state, if the product has one.
     pub fn vaults(&self) -> Option<&'a OwnerState<R::Vaults>> {
         self.vaults
     }
 
+    /// The app's state, if the product has one.
     pub fn app(&self) -> Option<&'a <R::App as Feature>::State> {
         self.app
     }
 
+    /// The state outside the app.
     pub fn outside(&self) -> &'a <R::Outside as Feature>::State {
         self.outside
     }
@@ -169,10 +219,15 @@ impl<'a, R: Root> Tops<'a, R> {
 
 /// A message addressed to one top state. The variant names the part it is for.
 pub enum Addr<R: Root> {
+    /// A message for the settings owner.
     Settings(<R::Settings as Feature>::Msg),
+    /// A message for the session owner.
     Session(<R::Session as Feature>::Msg),
+    /// A message for the vault owner.
     Vaults(<R::Vaults as Feature>::Msg),
+    /// A message for the app.
     App(<R::App as Feature>::Msg),
+    /// A message for the part outside the app.
     Outside(<R::Outside as Feature>::Msg),
 }
 
@@ -191,9 +246,13 @@ impl<R: Root> Addr<R> {
 
 /// A port fact that goes to one feature, not into `Facts` (§2.2).
 pub enum Stream {
+    /// A fact from the devices port.
     Devices(DevicesFact),
+    /// A fact from the camera port.
     Camera(CameraFact),
+    /// A fact from the host port.
     Host(HostFact),
+    /// A fact from the system port.
     System(SystemFact),
 }
 

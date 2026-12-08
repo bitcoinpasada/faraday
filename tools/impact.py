@@ -438,6 +438,12 @@ def raised_keys(lines):
         t = {}
         for l in lines:
             if l.startswith(prefix):
+                pairs = re.findall(r'"([\w-]+)": (\d+)', l)
+                if pairs:  # a JSON ceiling file: {"a": 4, ...} or "a": {"crate": 1, ...}
+                    outer = re.match(r'.\s*"([\w-]+)": \{', l)
+                    for k, n in pairs:
+                        t[f"{outer.group(1)} {k}" if outer else f"ceiling {k}"] = int(n)
+                    continue
                 nums = re.findall(r"\d+", l)
                 if nums:
                     key = l[1:].rsplit(nums[-1], 1)[0].strip()

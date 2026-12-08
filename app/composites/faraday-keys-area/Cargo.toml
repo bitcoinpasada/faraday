@@ -19,6 +19,7 @@ faraday-randomness = { path = "../../features/faraday-randomness" }
 faraday-codex-shares = { path = "../../features/faraday-codex-shares" }
 faraday-add-key = { path = "../../features/faraday-add-key" }
 faraday-krux = { path = "../../features/faraday-krux" }
+faraday-seeds = { path = "../../features/faraday-seeds" }
 faraday-bip85 = { path = "../../features/faraday-bip85" }
 faraday-convert = { path = "../../features/faraday-convert" }
 faraday-vanity = { path = "../../features/faraday-vanity" }
@@ -30,6 +31,7 @@ faraday-key-making = { path = "../../parts/faraday-key-making" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
+faraday-ways-in = { path = "../../parts/faraday-ways-in" }
 
 [lints]
 workspace = true

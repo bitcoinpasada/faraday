@@ -1,7 +1,7 @@
 # The layers and their dependency rules
 
 **Kind:** Spec
-**Open:** Not built.
+**Open:** none of this section is unbuilt; its ceilings fall as callers move onto the containers.
 
 This section fixes the layers of `next` named in `docs/plan/ARCHITECTURE-PLAN.md` §2: the
 domain, the port, the application, presentation in its two stages, the UI kit by atomic level,
@@ -24,11 +24,11 @@ on nothing else.
 | Port | The one contract between app and shells: events in, effects out, the frame out | Domain | Kit, application, runtime, adapters, roots |
 | UI kit, tokens to templates | Faraday's look, by atomic level; no app types (`Ui<A>` is generic over the action) | Lower kit levels, port value types, domain | Application, runtime, adapters, roots |
 | Application kernel | The shared shapes every feature uses: `Ctx`, `Effects`, `Message`, `Public`, `AtLock`, the step-flow machine, the handles | Port, domain | Kit, features, runtime, adapters, roots |
-| Presentation kernel (`role = "present"`) | `Present`, `Page`, `ShowFlow`, the step-flow fill and the helpers every `present` shares (section 04 §2) | Kernel, port, domain, the passphrase part (for `pass_model`, through its read view, A3), the kit's templates and organisms | Features, other parts, runtime, adapters, roots |
+| Presentation kernel (`role = "present"`) | `Present`, `Page`, `ShowFlow`, the step-flow fill and the helpers every `present` shares (section 04 §2) | Kernel, port, domain, the passphrase part (for `pass_model`, through its read view, A3), the ways-in part (for `ways_model`, through its read view), the word grid part (for `word_grid`, through its read view), the key-making part (for `making`, the ways and entry pads New key and Create share, through its state's accessors), the nonce check part (for `nonce_card`, the one wording of a check, through `NonceCheck`'s public findings), the kit's templates and organisms | Features, other parts, runtime, adapters, roots |
 | Application parts | State machines a feature embeds and owns (a text field, the passphrase field, the scanner sheet's state) | Kernel, port, domain | Features, kit, runtime, adapters, roots |
 | Application features | One feature each: `State`, `Msg`, `update`; and its presentation, `present` and its pages (§5) | Kernel, presentation kernel, parts, port, domain; its `model`, `present` and `page` also the kit's templates and organisms | Another feature (but a composite's children, §4.3), the kit below organisms, runtime, adapters, roots |
 | Product crates (`role = "product"`) | One per product: the runtime's `Root` for that product, its app composite's frame and the assertion of L1 (§7.2) | Runtime, composites, features, parts, the kernels, the kit's templates and organisms, port, domain | Adapters, roots |
-| Runtime | The model's owner: queue, effect dispatch, worker pool, memo, note queue, motion store, lock and restart, the frame's hit targets | Kernel, port, kit atoms (the `Ui` and its frame), domain | Any feature or composite, the presentation kernel, product crates, adapters, roots |
+| Runtime | The model's owner: queue, effect dispatch, worker pool, memo, note queue, motion store, lock and restart, the frame's hit targets | Kernel, port, kit atoms (the `Ui` and its frame) and tokens, domain | Any feature or composite, the presentation kernel, product crates, adapters, roots |
 | Adapters | The shells' I/O: the stick's framebuffer, input and disk client, the desktop window, sticks as folders, the camera, the scanner, the disk and grant processes, the Starter's operating-system side | Other adapters (no cycle; not a separate process, S2), port, domain, kit tokens | Kit above tokens, application, runtime, roots |
 | Composition roots | One binary per product (the device app, Faraday Demo, the Starter) and the tour root | Every layer above | Another root, a tool (but as a dev-dependency, §7.3, and the tour root, `ships = false`, through a normal edge, T1) |
 | Tools and test support | Bakers, lints, cross-check servers, cost measures, test allocators, fixture writers | Any library crate | A root; nothing that ships depends on a tool (§7.3) |
@@ -197,7 +197,9 @@ pub enum Fx<M, O> {
     Then(M),               // to this same feature, before the next event
     Out(O),                // to the parent
     Note(Note),            // a short typed line the frame shows
+    Refused(Note),         // a refused press's reason, at the foot of its layer (section 04 §12.6.2)
     View(ViewOrder),       // to the runtime's motion store; not answered (section 04 §8.2)
+    DropNotes(Fingerprint), // the notes that name this key go (section 03 §4.1)
 }
 
 /// A worker job: it owns its inputs (a secret moved in, never copied)
@@ -334,13 +336,14 @@ pub trait Present: Feature {
 pub trait Page: Present {
     /// What a press on this page sends.
     type Press: Pressed;
-    fn draw(model: &Self::Model<'_>, ui: &mut Ui<'_, Self::Press>);
 }
+// a page draws nothing: its `Model` is a template's model, and the screen template draws it
+// with one template call for every page (04 §2)
 ```
 
-- **Rule V1.** `present` does all the working out of what a screen shows; `draw` reads the model
-  and paints. `draw` is given no state, no `Ctx`, no `View` and no `Show`, so it can read nothing
-  else. Held
+- **Rule V1.** `present` does all the working out of what a screen shows; a page gives the model
+  and the template's `draw` reads it and paints (04 §2). That `draw` is given no state, no `Ctx`,
+  no `View` and no `Show`, so it can read nothing else. Held
   by the compiler (the signature) and by `lint-layers`' module rule (the table above), which
   checks each module's `use` paths and path expressions.
 - **Rule V2.** `present` is given no `Compute` (`View` has none) and so cannot do costly work.
@@ -358,7 +361,7 @@ pub trait Page: Present {
   hit targets in the `FrameOut` it returns to the runtime (section 04 §7.1), and a page cannot
   reach state.
 - **Rule V4.** Every user-facing string a model carries comes from the wording crate. Held by
-  `lint-strings` (as on `main`).
+  `lint-strings` (as on `main`); a string no code reads yet is a ratchet, `tools/strings-unused.counts`: a count only falls (07 §5.2's rule).
 
 **Decision: the stages are modules, not crates.** Reason: a feature's stages share its `Msg` and
 model types, and the signature already keeps `draw` from state; three crates per feature would
@@ -376,7 +379,7 @@ per feature.
 | molecules | rows, list items, chip sets, the passphrase field's drawing, the appearance rows | `faraday-ui` |
 | organisms | the session pane, sheets and dialogs, menus, the snackbar, ways-in, the navigation rail and bar, the scanner's viewfinder, the on-screen keyboard's panel | `faraday-ui`, `faraday-core`'s `screens/session_pane/`, `ways_in` |
 | templates | the pane container, the step-flow layout, the menu page | `faraday-core`'s `screens/hub_layout/`, the flow container, the menu page container |
-| pages | one per screen: each feature's `page` module (§5) | `faraday-core`'s screens |
+| pages | one per screen: each feature's `present`, which gives a template's model, and its `page` module's `Press` (§5); a page draws nothing | `faraday-core`'s screens |
 
 ### 6.2 The rules
 
@@ -424,32 +427,62 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   `lint-layers`, which counts two kinds apart, each its own ratchet to zero: "not template-owned" (a
   screen calls the `panes` placing functions, draws a menu page's content by hand beside
   `page_span`, builds session rows or a `SessionPaneModel`, iterates the session for rows in a
-  flow's `present`, or builds a `FlowPress::Forward` button) and "missing component" (a page calls a
-  `ui` drawing method other than `within`). The ceilings are in `tools/lint-layers-k8.json`; the
-  lint fails when a count rises and says so when one falls, and the ceiling is lowered in that
-  change. K6 alone does not hold K22, since a template still takes a page's closures and options
-  (04 §12.4, **Open**).
+  flow's `present` (rule d), or builds a `FlowPress::Forward` button) and "missing component" (a
+  page calls a `ui` drawing method other than `within`). The ceilings are in
+  `tools/lint-layers-k8.json`; the lint fails when a count rises and says so when one falls, and
+  the ceiling is lowered in that change. K6 alone does not hold K22, since a template still takes
+  a page's closures and options (04 §12.4, **Open**). A further "missing component" rule counts a
+  `Page` impl that defines `draw` and an arm of a body or sheet enum's `Drawn` impl that does more
+  than lift a model into its press and make the template call (04 §2), its ceiling in
+  `tools/lint-layers-k8.json`.
+
+  **Open:** that rule is not built. Today 37 `Page` impls define `draw` (36 in features and owners
+  and the presentation kernel's impl for step flows, `app/kernel/faraday-present/src/flow.rs:280`),
+  and six `Drawn` arms work out the window's size and call `sheet::dialog` themselves (in the
+  `page.rs` of `faraday-checks-area`, `faraday-files-area`, `faraday-device` (two),
+  `faraday-demo-product` and `faraday-device-product`).
+- K8's rule d holds a step's pick (04 §12.6.10, V32): the flow declares what a step takes and the
+  fill lists the items. It reads the `present` module of a flow crate as tokens, so a chain split
+  over lines counts as one, and counts each iteration (`.all()`, `.iter()`, `.into_iter()`, a
+  `for … in`) of the session's keys (`keys()`, `key_ids()`), wallets (`wallets()`) or held files
+  (`inbox()`), read from `view.session` directly or through a local name bound to `view.session`
+  or to what one of those reads returns. Its ceiling is the true count, lowered as flows move onto the fill. No rule is added: the types hold the pick's model and rows (built by the fill alone, 04 V32); the gap they leave, a flow's card building `Block::Rows` of the session's items, is rule d's.
 - **Rule K9.** The component rules, each a ratchet per crate in `tools/lint-layers-k9.json`: a
   crate's count above its ceiling fails, and one below it fails until the ceiling is lowered in
-  that change. Four are a "missing component" and one a "not template-owned", read in the app
+  that change. Nine are a "missing component" and one a "not template-owned", read in the app
   layer (d and e also in the kit): (a) a passphrase held in a `SecretText` or text box field (named with
   "pass" anywhere in it, case-insensitive, or ending in `phrase`, or `pp` or `again`, under `Option`, `Box`, an array,
   a tuple struct, a type alias or a renamed import; or any `SecretText` field or tuple variant whose
   doc comment says it holds a passphrase, or in a struct or enum, or a struct-like variant of one, named for one), a `PassModel` or `PassView` built under any
   name (a rename, a type alias or a re-export), or a printable-ASCII key filter beside a
-  passphrase, outside `faraday-pass-field` and the one `pass_model` of `faraday-present` that maps
+  passphrase, outside `faraday-pass-field` and the `pass_model`, `pass_model_keyed` and `pass_field_model` of `faraday-present` that map
   its read view to the kit's model (function parameters, the variants of the top-level `msg.rs`'s
   enums and the kernel's `shared/` message copies stay outside; no struct, variant or tuple struct
   is excepted by its name, and a worker job that carries a passphrase counts like any other, in the
   ratchet, which only falls); (b) a hand list of two or
   more key forms, under any enum or row type, in an array, slice or `vec!` (nested calls, tuples,
   rows, aliases and `Form::*` included), outside `faraday-forms` and the ways-in part; (c) a way in
-  built in an app crate outside the ways-in part ("not template-owned"): a form or Other forms
-  press, Type the words, Type, and the Scan beside them, however the enum is imported, and a
-  `WaysInModel` or `WayModel` filled; (d) accent text (`Role::Primary`) within two lines of, or
+  built in an app crate outside the ways-in part and the `ways_model` of `faraday-present` that maps
+  its read view to the kit's model ("not template-owned"): a form or Other forms press, Type the
+  words, Type, and the Scan beside them, however the enum is imported, and a `WaysInModel` or
+  `WayModel` filled; (d) accent text (`Role::Primary`) within two lines of, or
   inside the literal of, a status, tag, chip or badge name; (e) a call of the outlined `pill` or
-  `pill_in` or of the pill atom's `draw`, a label that takes no press (a fact is a tag). A `match`
-  arm or pattern handling a press is not a way in. Test code is not read.
+  `pill_in` or of the pill atom's `draw`, a label that takes no press (a fact is a tag); (f) in an app crate, a `fn` named `fp_text` or `btc`, a `.to_btc()` call or the format `"{}.{:08}"`: a fingerprint and an amount are the kit's `fp_text` and `btc`, ceiling zero; (g) in a feature
+  crate, the identifier `Cleared`, the device check's answer matched by hand rather than by the
+  kernel's reveal part, and `Answer::cleared` (under any name of `reveal::Answer`), an answer made
+  by hand, ceiling zero in every crate (`faraday-devices`, the check that answers, and
+  `faraday-vaults`, which routes its own gates, stay outside); (h) in a feature crate, a bullet
+  (`•` or `\u{2022}`) in a string or character literal, the name `MASK` (ceiling zero in every
+  crate; the kit's mask is not re-exported to features), or a `RevealModel` built under any name:
+  a secret is masked by `faraday_present::reveal::block` and the kit's `Block::Reveal` (Codex32
+  shares', Seeds' and Convert's Check my copy's input masks keep their ceilings); (i) in an app
+  crate outside `faraday-present`, the wallet confirmation sheet's hold (`.wallet_confirm_hold`):
+  the sheet is `faraday-present`'s `confirm`, which a flow declares and the fill places (Core
+  import's own sheet keeps its ceiling); (j) in an app crate outside `faraday-present`, an open
+  vault's key records read (`.vault_keys()`): the rows are `faraday-present`'s `vault_keys`
+  (Convert's own list keeps its ceiling), whose list is crate-private, so a screen reads one row by
+  fingerprint (`row_of`) and the list only through `blocks`. A `match`
+  arm or pattern handling a press is not a way in. Test code and doc comments are not read.
 
 ### 6.5 Kit models
 

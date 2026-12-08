@@ -85,14 +85,6 @@ fn own(p: Press) -> P {
     FlowPress::Own(p)
 }
 
-/// A control's offer where its refusal is the flow's: drawn refused with the reason, else live.
-fn forward(refusal: Option<Refusal>) -> Offered<P> {
-    match refusal {
-        None => Offered::Yes(FlowPress::Forward),
-        Some(r) => Offered::Refused(FlowPress::Forward, refused(&r)),
-    }
-}
-
 /// A Where press: live, or refused where it would leave the made key in no vault it was made in.
 fn edit_offer(press: Press, key_lost: bool) -> Offered<P> {
     if key_lost {
@@ -298,13 +290,6 @@ impl BackupFlow {
                 )]));
             }
         }
-        let refusal = (sticks < min).then_some(Refusal::AtLeast(min));
-        blocks.push(Block::Buttons(vec![button(
-            Shown::plain(s.backup_flow_continue_make),
-            Style::Filled,
-            forward(refusal),
-            false,
-        )]));
         blocks
     }
 
@@ -312,12 +297,7 @@ impl BackupFlow {
     fn sticks_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
         // A session that still holds what was made or typed brings in no stick: only the lock.
         if !view.facts.clean {
-            return vec![Block::Buttons(vec![button(
-                Shown::plain(s.backup_flow_lock_then_sticks),
-                Style::Filled,
-                forward(Some(Refusal::Waiting)),
-                false,
-            )])];
+            return Vec::new();
         }
         let rows = self
             .slots
@@ -355,21 +335,12 @@ impl BackupFlow {
         if self.step != Step::Sticks {
             return vec![Block::Rows(rows)];
         }
-        let refusal = (!self.sticks_ready()).then_some(Refusal::Waiting);
-        vec![
-            Block::Rows(rows),
-            Block::Buttons(vec![button(
-                Shown::plain(s.backup_flow_continue_make),
-                Style::Filled,
-                forward(refusal),
-                false,
-            )]),
-        ]
+        vec![Block::Rows(rows)]
     }
 
     /// The vaults the key goes in, with Continue refused until the vault feature moves the flow.
     fn vaults_card<'s>(&self, s: &Strings) -> Vec<Block<'s, P>> {
-        let mut blocks: Vec<Block<'s, P>> = self
+        let blocks: Vec<Block<'s, P>> = self
             .plan
             .used_vaults()
             .into_iter()
@@ -387,12 +358,6 @@ impl BackupFlow {
                 mono: false,
             })
             .collect();
-        blocks.push(Block::Buttons(vec![button(
-            Shown::plain(s.backup_flow_continue_make),
-            Style::Filled,
-            forward(Some(Refusal::Waiting)),
-            false,
-        )]));
         blocks
     }
 
@@ -402,23 +367,11 @@ impl BackupFlow {
             Some(sub) => sub.name.clone(),
             None => Text::of(s.backup_flow_not_made),
         };
-        vec![
-            Block::Fact {
-                label: Shown::plain(kind_name(s, self.kind)),
-                value: Shown::made(value),
-                mono: false,
-            },
-            Block::Buttons(vec![button(
-                Shown::plain(if self.kind.is_wallet() {
-                    s.backup_flow_make_the_keys
-                } else {
-                    s.backup_flow_make_the_key
-                }),
-                Style::Filled,
-                forward(Some(Refusal::Waiting)),
-                false,
-            )]),
-        ]
+        vec![Block::Fact {
+            label: Shown::plain(kind_name(s, self.kind)),
+            value: Shown::made(value),
+            mono: false,
+        }]
     }
 
     fn lock_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
@@ -463,12 +416,6 @@ impl BackupFlow {
                 });
             }
         }
-        blocks.push(Block::Buttons(vec![button(
-            Shown::plain(s.backup_flow_lock_and_write),
-            Style::Filled,
-            forward(Some(Refusal::Waiting)),
-            false,
-        )]));
         blocks
     }
 
@@ -491,15 +438,7 @@ impl BackupFlow {
                 chevron: false,
             })
             .collect();
-        vec![
-            Block::Rows(rows),
-            Block::Buttons(vec![button(
-                Shown::plain(s.backup_flow_continue_make),
-                Style::Filled,
-                forward(Some(Refusal::Waiting)),
-                false,
-            )]),
-        ]
+        vec![Block::Rows(rows)]
     }
 
     fn done_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
@@ -529,18 +468,29 @@ impl BackupFlow {
         vec![
             Block::Heading(Shown::plain(s.backup_flow_done)),
             Block::Rows(rows),
-            Block::Buttons(vec![button(
-                Shown::plain(s.backup_flow_done_button),
-                Style::Filled,
-                Offered::Yes(FlowPress::Forward),
-                false,
-            )]),
         ]
     }
 }
 
 impl ShowFlow for BackupFlow {
     type Press = Press;
+
+    fn cancel_question(&self, show: &Show<'_>) -> &'static str {
+        show.strings().flow_cancel_backup
+    }
+
+    fn onward_label(&self, at: Step, view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Where | Step::Vaults | Step::Write => s.backup_flow_continue_make,
+            Step::Sticks if !view.facts.clean => s.backup_flow_lock_then_sticks,
+            Step::Sticks => s.backup_flow_continue_make,
+            Step::Make if self.kind.is_wallet() => s.backup_flow_make_the_keys,
+            Step::Make => s.backup_flow_make_the_key,
+            Step::Lock => s.backup_flow_lock_and_write,
+            Step::Done => s.backup_flow_done_button,
+        }
+    }
 
     fn title(&self, s: Step, show: &Show<'_>) -> Line {
         let w = show.strings();
@@ -560,7 +510,7 @@ impl ShowFlow for BackupFlow {
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
         let n = |n: usize| Text::num(n as u64);
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Where { places, vaults } => Line::Filled(Text::fill(
                 s.backup_flow_places_vaults,
                 &[&n(*places), &n(*vaults)],

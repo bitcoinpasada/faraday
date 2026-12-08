@@ -81,7 +81,6 @@ pub struct Region {
     fade: Option<Role>,
     own_bar: bool,
     shown_bar: bool,
-    pan: f32,
     moves: bool,
 }
 
@@ -98,7 +97,6 @@ impl Region {
             fade: None,
             own_bar: false,
             shown_bar: false,
-            pan: 0.0,
             moves: false,
         }
     }
@@ -143,11 +141,6 @@ impl Region {
             moves: true,
             ..self
         }
-    }
-
-    /// The region's content also pans sideways, `x` units now.
-    pub fn panned(self, x: f32) -> Self {
-        Region { pan: x, ..self }
     }
 }
 
@@ -206,6 +199,25 @@ impl<A: Pressed> Ui<'_, A> {
         self.region_motion(id).0
     }
 
+    /// How far the region `id` of the page drawn is panned across, units: 0 where no entry is
+    /// there or the region does not pan across.
+    pub fn across_of(&self, id: Anchor) -> f32 {
+        self.motion.across_of(&ComponentId(self.page, id))
+    }
+
+    /// What the region `id` followed when it last put itself across (0: nothing yet).
+    pub fn followed_of(&self, id: Anchor) -> u32 {
+        self.motion.followed_of(&ComponentId(self.page, id))
+    }
+
+    /// The region `id` puts itself across at `offset` units, having followed `followed` (not 0),
+    /// so a view that keeps one thing in sight brings it in when it changes and lets a person
+    /// pan away from it after.
+    pub fn follow_across(&mut self, id: Anchor, offset: f32, followed: u32) {
+        self.motion
+            .set_across(ComponentId(self.page, id), offset, followed);
+    }
+
     /// Draws a scrolled region: the content `content` draws is clipped to the region's view, and
     /// the region is reported once it is drawn. The content returns how far it goes past the
     /// view, units.
@@ -227,6 +239,7 @@ impl<A: Pressed> Ui<'_, A> {
         let (offset, _, _) = self.region_motion(region.id);
         let px = self.px(offset);
         self.oy_px = oy_px - px;
+        self.open.push((region.id, px));
         let mut clip = region.view;
         let mut moved = None;
         if let Some((d, at)) = self.moves_by(&region, px) {
@@ -298,11 +311,16 @@ impl<A: Pressed> Ui<'_, A> {
         } = open;
         let reach = reach.into();
         self.oy_px = oy_px;
+        self.open.pop();
         self.seen = seen;
         self.c.pop_clip();
         let (view, ground) = (region.view, region.ground);
         self.region_rows(&region, offset, moved);
-        let max = reach.down.max(0.0);
+        // A keyboard standing over the view's foot: the content scrolls up past it.
+        let under = self
+            .keyboard_top
+            .map_or(0, |top| (view.bottom() - top).max(0));
+        let max = reach.down.max(0.0) + under as f32 / self.f;
         let across = reach.across.max(0.0);
         self.regions.push(Scrolled {
             id: region.id,
@@ -332,8 +350,18 @@ impl<A: Pressed> Ui<'_, A> {
         if !region.own_bar && max > 0.0 && alpha > 0 {
             self.scroll_bar(view, max, offset, alpha);
         }
-        if region.shown_bar && across > 0.0 {
-            self.scroll_bar_across(view, across, region.pan, 255);
+        // Along the foot, when the content is wider than the view: shown as the vertical one is,
+        // from the last pan across (the region's across entry).
+        if across > 0.0 {
+            let alpha = if region.shown_bar {
+                255
+            } else {
+                self.bar_alpha_across_of(region.id)
+            };
+            if alpha > 0 {
+                let offset = self.across_of(region.id);
+                self.scroll_bar_across(view, across, offset, alpha);
+            }
         }
         self.stretch = 0;
     }
@@ -508,7 +536,9 @@ impl<A: Pressed> Ui<'_, A> {
         for hit in self.hits.iter_mut() {
             if hit.rect.intersect(&view) == hit.rect {
                 let (d, g) = (hit.rect, hit.target);
-                hit.rect = Rect::new(d.x, d.y - by, d.w, d.h).intersect(&view);
+                let moved = Rect::new(d.x, d.y - by, d.w, d.h).intersect(&view);
+                hit.cut |= moved != Rect::new(d.x, d.y - by, d.w, d.h);
+                hit.rect = moved;
                 hit.target = Rect::new(g.x, g.y - by, g.w, g.h).intersect(&view);
             }
         }

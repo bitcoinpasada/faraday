@@ -99,23 +99,11 @@ pub(crate) fn key_input(k: &SampleKey) -> Option<KeyInput> {
             let seed = faraday_keys::codex32_seed(&parts).ok()?;
             Some(KeyInput::Seed(Bytes::new(seed.to_vec())))
         }
-        SampleForm::Seed => Some(KeyInput::Seed(Bytes::new(unhex(part(0))?))),
-        SampleForm::Aezeed | SampleForm::Form(Form::Krux | Form::Xprv | Form::HexSeed) => None,
+        // Read by the hex seed form's own reader, as Add a key reads one typed.
+        SampleForm::Form(Form::HexSeed) => {
+            let seed = faraday_keys::xprv::parse_hex_seed(part(0)).ok()?;
+            Some(KeyInput::Seed(Bytes::new(seed.to_vec())))
+        }
+        SampleForm::Aezeed | SampleForm::Form(Form::Krux | Form::Xprv | Form::Electrum) => None,
     }
-}
-
-/// The bytes of a hex text; `None` for text that is not hex.
-fn unhex(s: &str) -> Option<Vec<u8>> {
-    let digit = |b: u8| {
-        char::from(b)
-            .to_digit(16)
-            .and_then(|d| u8::try_from(d).ok())
-    };
-    s.as_bytes()
-        .chunks(2)
-        .map(|pair| match *pair {
-            [hi, lo] => Some(digit(hi)? << 4 | digit(lo)?),
-            _ => None,
-        })
-        .collect()
 }

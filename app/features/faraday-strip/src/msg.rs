@@ -6,11 +6,17 @@ use faraday_present::Pressed;
 use crate::state::{Menu, Pick};
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
+    /// A press on one of the page's controls.
     Press(Press),
     /// The ticked sample wallets' descriptions, read by the load's job: the sample's place and
     /// the wallet, `None` where it did not read.
     Read(Vec<(usize, Option<WalletPolicy>)>),
+    /// The window gained or lost the keyboard (the desktop shell's focus).
+    Focus(bool),
+    /// A file is dragged over the window, or no longer is.
+    Dragged(bool),
     /// The session's answer to a wallet sent: the wallet's handle where it was added.
     WalletAdded(Option<WalletId>),
     /// The session's answer to a key sent: the key's handle where it was added.

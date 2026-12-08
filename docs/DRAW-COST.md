@@ -1,7 +1,7 @@
 # Cheaper drawing: what is left
 
 **Kind:** Spec
-**Open:** all of it: no change below is built, and every figure is a forecast reasoned from the code and from the measurements of `docs/FRAMES.md` §1 and §7, to be timed as `docs/SPEED.md` §7 says before a change is made. On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the three products' pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** all of it: no change below is built, and every figure is a forecast reasoned from the code and from the measurements of `docs/FRAMES.md` §1 and §7, to be timed as `docs/SPEED.md` §7 says before a change is made. On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 `docs/SPEED.md` holds what keeps costly work out of drawing and
 `docs/FRAMES.md` how a frame reaches the panel at its refresh rate. This

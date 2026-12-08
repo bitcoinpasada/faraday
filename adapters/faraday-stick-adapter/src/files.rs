@@ -46,11 +46,15 @@ impl Files {
         let temp = self.dir.join(temp);
         let path = self.dir.join(name);
         let mut file =
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             File::create(&temp).map_err(|e| format!("cannot create {}: {e}", temp.display()))?;
         file.write_all(bytes)
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             .map_err(|e| format!("cannot write {}: {e}", temp.display()))?;
         file.sync_all()
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             .map_err(|e| format!("cannot flush {}: {e}", temp.display()))?;
+        // not shown: the stick shell's console, log and timing report; no screen shows it
         fs::rename(&temp, &path).map_err(|e| format!("cannot rename {}: {e}", path.display()))?;
         Ok(path)
     }
@@ -66,10 +70,13 @@ impl Files {
             .create(true)
             .append(true)
             .open(&path)
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
         file.write_all(text.as_bytes())
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
         file.sync_all()
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             .map_err(|e| format!("cannot flush {}: {e}", path.display()))?;
         Ok(path)
     }
@@ -79,6 +86,7 @@ impl Files {
     /// the directory `--files` named is written to.
     fn mounted(&self) -> Result<(), String> {
         if self.on_device {
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             Err(String::from("the exchange partition is not mounted"))
         } else {
             Ok(())

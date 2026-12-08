@@ -1,7 +1,7 @@
 # The composition roots: the device app, Faraday Demo and the Starter
 
 **Kind:** Spec
-**Open:** Not built.
+**Open:** the Starter's root and product, and what this section's own **Open:** lines name. The device's and Faraday Demo's roots are built.
 
 This section fixes the three products and the tour root: for each, the root binary, the product
 crate that holds its model, the features and composites it holds (every inventory feature is
@@ -67,7 +67,7 @@ window's close to an `Addr`, and its frame (`Root::frame`, present then draw ove
 | `App` | the device app: the frame over the device composite | the online app: the frame over the online composite | the online app, inside the scope |
 | `Outside` | `Nothing` | `Nothing` | the Starter's composite, with its own frame |
 | `Press` | §4.2 | §4.2 | §4.2 |
-| `Options` | none (`()`) | `--text`, `--transfer` | `--uninstall`, `--image` |
+| `Options` | none (`NoOptions`, 09 §4.6) | `--text`, `--transfer` | `--uninstall`, `--image` |
 
 The product value carries its `Options`; the root binary builds it from the command line and
 gives it to `Runtime::new`. `Root::mode` gives the mode a scope starts in (S9).
@@ -154,8 +154,7 @@ sheet is over the page. The window's class is the drawing runtime's, so the comp
 guide from Home with a room that is not extra-large and the root's follow gives it the real one.
 Built: `faraday-guide-sheet` (the state, the messages, the tabs, the contents and Find, the pane's
 rules, the sheet and pane models) and the device composite's `Msg::Guide` and Guide sheet; the
-pane drawn by `GuideSheet::draw_pane`. Not built: the pane's place and the page's room beside it
-(the pane container) and the root's keys and follows. The heights of the How blocks are kept in the
+pane and the strip drawn through the screen template (`GuideSheet::draw_pane`, `draw_strip`), the ? on the bar (`Press::Open`, which names the window's room and the destination's page of the guide) and the page's room beside the pane. Not built: the root's follows on a change of page, step or window (nothing sends `Msg::Follow`) and its keys. The heights of the How blocks are kept in the
 motion store (04 V15), so a block out of view is not measured on the next frame at the same width
 and text size. Renders stay open until the tours exist.
 
@@ -363,7 +362,7 @@ writing its own, three copies of the same rules.
   left, through its composites (A13).
 - **Reaching another feature.** A feature never opens another's page: it sends what it wants
   (`home::Out::CreateWallet`, a variant without fields; `Out::Go(Tool)`) and the composite that holds both routes it (A6).
-- Built: Home's lead (the first job whose flow is not shown above it; Make a new wallet last on the small panel), the wallet cards, the small panel's places (the Pi's Home, chosen by the physical size of `view.facts.display`, with no bottom bar) and the wide Home's first actions beside the search (`app/features/faraday-home`); its presses reach Wallets, Check, Files, Tools, the Guide, Vaults and Settings through `Out::Place` and `Out::Guide`. Not built: the head with the mode pill and the Scan button of the Pi's Home, a lead drawn as a card with its own button, and the jobs of a spend under way, an import put off, a stick's receipt, a locked vault file and a stick waiting.
+- Built: Home's lead (the first job whose flow is not shown above it; Make a new wallet last on the small panel), the small panel's places (the Pi's Home, chosen by the physical size of `view.facts.display`, with no bottom bar) and the wide Home's first actions beside the search, which are the top bar's alone (`app/features/faraday-home`; the wide Home's page pane is blank: its jobs and wallets are the session pane's); its presses reach Wallets, Check, Files, Tools, the Guide, Vaults and Settings through `Out::Place` and `Out::Guide`. The search is one for the five menu pages (Home, Tools, Check, Wallets start and Settings): its words are held by the device composite (`faraday-device`, `find.rs`), typed in the bar's field by the key route (and by the root's fallback before the field is pressed) and shown in the page's row on the small panel; its results (the tools whose names match, Settings' cards, the glossary words) are the menu page template's `Results`, and a press on one opens it (the tool's page, Settings, the guide at the word). Built: the Pi's head (the mark, the name with its word and, off mainnet, the mode pill, which opens Settings at its Mode card), Lock and Power off at its foot, the places two to a line, the phone's stacked first actions and the lead as one row. Not built: the head with the mode pill's own sheet, the Scan button of the Pi's Home (it has no press in the device app), and the jobs of a spend under way, an import put off, a stick's receipt, a locked vault file and a stick waiting.
 - **An owner's page.** A press that begins an owner's page (Unlock this file, a Settings section)
   is the app's: its `Nav` shows the owner's page and, where the page begins with something given
   (the file to unlock), the app sends the owner a change (03 §7.3). Presses on an owner's page are
@@ -375,9 +374,15 @@ writing its own, three copies of the same rules.
   the flow (inventory `features/screen-frame.md`).
 - **Back.** Back goes first to the top layer's close, whatever sheet, dialog, menu or view it is
   (a frame sheet, a feature's sheet, a flow's Cancel dialog: section 04 §12.6.5, V29), then to the
-  shown page's feature (a step flow's `FlowMsg::Back`); a flow that ends with `Ending::Left` returns to the
-  page it was first begun from, kept by `Nav` (F77 as amended); otherwise `Nav` goes back one
-  page. In the Starter, Back over `Page::Demo` goes to the Demo's own frame (`Addr::App`); at the
+  shown page's feature (a step flow's `FlowMsg::Back`); a flow that ends (its first step's Back,
+  its Cancel, a Done that goes back: the feature's `Out::Leave`) returns to the page it was first
+  begun from, kept by `Nav` (`Nav::leave`, F77 as amended). A flow's page opened again while it is
+  still behind keeps the page it was first begun from; the pages opened between them and the
+  flow's own page leave the way back. The first step's Back is named after the page it returns
+  to (`TopBarModel::leave`). Otherwise `Nav` goes back one page. Home opened, by any way,
+  empties the way back and Forward (F77); a flow then in progress keeps the page it was first
+  begun from, so one begun from Home and resumed from another page ends on Home, and one begun
+  from a page Home took off the way back ends on the page behind it. In the Starter, Back over `Page::Demo` goes to the Demo's own frame (`Addr::App`); at the
   Demo's Home it is the power feature's Quit, which asks first where the Lock sheet would
   (`asks_first`) and then sends `Top::End(End::Quit)`, which closes the scope (§2.1). Back while a
   stick is written is refused by make-stick.
@@ -410,7 +415,7 @@ The frame sheets are those of the features held directly by the device composite
 guide) and of the Starter's own. Their feature says it shows or puts away a sheet by
 `Out::Front(Some(sheet))` and `Out::Front(None)`; the frame keeps the stack, never reads it from
 the feature (A7). The stack's order, top first: the Lock sheet (and LockAsk), then IdleWarn, then
-NewInput, Devices, Power and Guide, then a feature's own sheet, then the ⋮ menu (§4.5). The idle
+NewInput, Devices, Power (whose place the power feature's Remove every key sheet takes too) and Guide, then a feature's own sheet, then the ⋮ menu (§4.5). The idle
 warning covers every sheet but a lock's own; the sheets under it come back when it is put away.
 
 ### 4.5 The ⋮ menu
@@ -464,7 +469,7 @@ comes up by itself while it is open (the Lock sheet, IdleWarn, NewInput, Devices
 
 Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::Menu` lowest in the stack, a press putting the menu away first, Back only putting it away, a page change putting it away and a menu hidden under another sheet not coming back; the ⋮ with Settings on the navigation bar's windows (`screen::bar_window`: compact and not short) and Lock (while something is held) and Power off on the small panel off Home; no power button on the small panel's bar.
 
-**Open:** the ⋮'s Cancel, Add randomness and the bar's tools that did not fit, whose features are not built; the rail and the sidebar are not presented (the frame model's `side` is `Side::None`), so windows 600 dp and wider, and short compact windows that are not the small panel, reach Settings only once the frame's rail and sidebar are built.
+**Open:** the ⋮'s Cancel, Add randomness and the bar's tools that did not fit, whose features are not built.
 
 ## 5. Each product
 
@@ -531,6 +536,14 @@ Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::
   for make-stick, as if dropped) are `Options`; `--downloads`, `--size`, `--timings`, `--no-camera` configure
   the adapters. Its Demo's sticks folder is a fixed one in the home directory, not a flag; the root's
   `Options` holds its path as a string.
+- **The elevated copy (S6's one exception):** on Windows the Starter's binary also runs as its own
+  elevated copy, which writes a stick, reads a stick's version, hashes a boot file and works the
+  BitLocker steps for the window's process (`docs/STARTER.md` §2, §4 and §6.2: `--write`,
+  `--read-version`, `--boot-file-sha256`, `--bitlocker`, `--record-bitlocker`). The root reads
+  these verbs first and hands them to the os adapter's elevated entry, which answers over the pipe
+  and gives the process's exit status, before it builds any other adapter, the product value or
+  the runtime: nothing else in the binary is initialised in that process. The window's process
+  asks for it through 02 §4.10's `SystemAsk`s. **Open:** not built.
 
 The Starter's Demo, in order (answering section 02's question):
 
@@ -612,15 +625,23 @@ order"). Each has one place:
 | Practice | each feature's `refuses` (A32); the key boundary (A33) | update tests; `faraday-keys` |
 | The idle warning takes the next input | the IdleWarn sheet, in front of every sheet but a lock's own, takes every key and press and puts itself away | the frame's stack (§4.4); an update test of power |
 | A stick in the way of a key load | the press of a key-loading feature is taken, and its `update` opens the Pull sheet while `facts.sticks.attached` is set; the session refuses `AddKey` while a stick is attached | update tests; the session's update test |
-| The device check | a press that would show a secret is the feature's `Out::Reveal(r)`; the device composite routes it to devices, which answers `Cleared(r)` back to the feature, at once or after the Devices sheet | the device composite's routing test; update tests of devices |
+| The device check | a press that would show a secret is the feature's `Out::Reveal(r)`; the device composite routes it to devices, which answers `Cleared(r)` back; the composite that asked hands the feature `reveal::Answer::cleared(r)`, which only the feature's reveal part reads (04 §12.6.6), at once or after the Devices sheet | the device composite's routing test; update tests of devices |
 
-Built: the stick adapter acts on `Order::WatchDevices`: while it is on it looks every 700 ms at `/sys/bus/usb/devices` and at the connected connector's EDID under `/sys/class/drm` (the sources `main` read), tells the USB list at the first look after each `WatchDevices(true)` and then when it changes, and the screen when its EDID differs from the one last seen, which after each `WatchDevices(true)` is the one read at start; every `WatchDevices(true)` is a check told nothing, so its first look tells the list again (`main`'s `start_again`). A look that fails (a directory or connector that cannot be listed or whose status cannot be read, a device's identity, an interface's class, subclass or protocol, a connected screen's EDID, an EDID shorter than a block) tells `DevicesFact::Unread(Watched::Usb)` or `Unread(Watched::Screen)` for its source, once per run of failed looks, and is made again at the next look; the first good look after it tells the list or the screen (whatever it is, the one last told included), which ends the run. A `WatchDevices(true)` forgets the run, so a check built again is told `Unread` again. The device check holds an `Unread` as an item, "could not be checked", on the Devices sheet, so a press that would show a secret asks the sheet; the good look of that source clears it, from the sheet too, and Continue anyway lets it through as it does a device the sheet sees (a failure after that is held again). The Faraday Demo and the fixture adapters watch nothing and send no `Unread`.
+Built: the stick adapter acts on `Order::WatchDevices`: while it is on it looks every 700 ms at `/sys/bus/usb/devices` and at the connected connector's EDID under `/sys/class/drm` (the sources `main` read), tells the USB list at the first look after each `WatchDevices(true)` and then when it changes, and the screen when its EDID differs from the one last seen, which after each `WatchDevices(true)` is the one read at start; every `WatchDevices(true)` is a check told nothing, so its first look tells the list again (`main`'s `start_again`). A look that fails (a directory or connector that cannot be listed or whose status cannot be read, a device's identity, an interface's class, subclass or protocol, a connected screen's EDID, an EDID shorter than a block) tells `DevicesFact::Unread(Watched::Usb)` or `Unread(Watched::Screen)` for its source, once per run of failed looks, and is made again at the next look; the first good look after it tells the list or the screen (whatever it is, the one last told included), which ends the run. A `WatchDevices(true)` forgets the run, so a check built again is told `Unread` again. The device check holds an `Unread` as an item, "could not be checked", on the Devices sheet, so a press that would show a secret asks the sheet; the good look of that source clears it, from the sheet too, and Continue anyway lets it through as it does a device the sheet sees (a failure after that is held again). The fixture adapters keep the watch in the same form: `WatchDevices(true)` tells the USB list the script last gave, and while it is on a scripted USB list, screen or failed look (`Scripted::Usb`, `Screen`, `Unread`) is told as it comes, so a journey plugs a capture device in through them. Faraday Demo watches nothing: its device check orders no watch, as it holds back no input, so an eye there clears at once.
 
-Built: the device check in `faraday-devices` (the Devices and NewInput sheets, the held-back inputs' code and targets as state, the door's counts carried across a lock), the keyboards held named by a notice the frame shows until a key is typed or its × is pressed (in the state and the frame's model), and the device composite's routes for its sheets, its hide of every secret on show when something that can capture the screen arrives, and its power off. The composite and the product forward every notice to devices, which drops what waited under the Devices sheet when it goes; a frame sheet the feature puts away goes by name. A vault owner's press that would show a secret (an eye, Show as QR, the codes screen's Show) is the owner's `Out::Reveal`, which the vault composite asks with a gate of its own, in the vault owner's own space of gates (`Gate::of_vaults`, the high bit; `Gate` has no public field, a feature inside the app makes its gates with `Gate::app`, which clears the high bit, and the root gives only a gate of that space to the vault owner), since the contents page and the codes screen each count their own and sends up as `Top::Reveal`; the root gives it to devices (`Root::reveal_asked`), `Top::Cleared` comes back (`Root::cleared`) and the composite answers the one child that asked, once. A gate it does not hold, or the answer after a lock built the state again, shows nothing; a root that gives no `reveal_asked` message (Faraday Demo and the Starter today) is answered by nothing, so no secret of a vault shows there.
+Built: the device check in `faraday-devices` (the Devices and NewInput sheets, the held-back inputs' code and targets as state, the door's counts carried across a lock), the keyboards held named by a notice the frame shows until a key is typed or its × is pressed (in the state and the frame's model), and the device composite's routes for its sheets, its hide of every secret on show when something that can capture the screen arrives, and its power off. The composite and the product forward every notice to devices, which drops what waited under the Devices sheet when it goes; a frame sheet the feature puts away goes by name. A vault owner's press that would show a secret (an eye, Show as QR, the codes screen's Show) is the owner's `Out::Reveal`, which the vault composite asks with a gate of its own, in the vault owner's own space of gates (`Gate::of_vaults`, the high bit; `Gate` has no public field, a feature inside the app makes its gates with `Gate::app`, which clears the high bit, and the root gives only a gate of that space to the vault owner), since the contents page and the codes screen each count their own and sends up as `Top::Reveal`; the root gives it to devices (`Root::reveal_asked`), `Top::Cleared` comes back (`Root::cleared`) and the composite answers the one child that asked, once. A gate it does not hold, or the answer after a lock built the state again, shows nothing; a root that gives no `reveal_asked` message (the Starter today) is answered by nothing, so no secret of a vault shows there.
 
-The target's room (F202): the count of targets assumes the room `faraday_devices::assumed_room` gives, the least a dialog leaves (the kit's `dialog_room_least`) less the target's size. Whatever draws the target compares the room it has with it; where the room is smaller it draws no target and sends `Msg::Room(false)`, and the sheet says no target fits. Until a root sends `Msg::Room(true)` the sheet says so too.
+The target's room (F202): the count of targets assumes the room `faraday_devices::assumed_room` gives, the least a dialog leaves (the kit's `dialog_room_least`) less the target's size. Whatever draws the target compares the room it has with it; where the room is smaller it draws no target and sends `Msg::Room(false)`, and the sheet says no target fits. Before the first answer the sheet shows the target's lines (so an answer that agrees does not move the target block and the page settles in the frame after it), and no press beside counts until `Msg::Aimed(true)`.
 
-**Open:** the Faraday Demo and the fixture adapters send no `Usb`, `Screen` or `Unread`, so no capture device is seen there; the device app's root passes every device fact to devices, and a held device's first press brings up its sheet; no root resolves where a held device's press landed into `Msg::Hit`, sends `Msg::Aimed` or `Msg::Room`, so no pointer or touchscreen can be let in by targets and no target is drawn at its place; main's quiet Enter, which lets a lone pointer in from a trusted keyboard once the line was drawn and the keyboard was quiet, is not ported and the sheet does not mention it; the device app draws no notes yet (04 §10), so the list of what was plugged in at start and the device check's other notes are not shown.
+The target is the kit's `target` organism (`faraday_organisms::target`, `Organism::Target`), which the sheet's body ends with for a device let in by targets wherever the assumed room holds a count, whatever the room fits: the assumed room's height and a touch's tall, it reports every frame `Laid::Room` (its width less a touch holds the assumed width; the width alone, so the sheet's lines that follow the answer do not move the block into another answer) and `Laid::Fits` (it drew the target, which it does only with the whole block on show), which reach devices as `Msg::Room` and `Msg::Aimed`; with room and a place for the target to press next it draws it there, an `ICON_BUTTON` round button in a `TOUCH` square whose press is `Press::Target { id, step, of }`. The device app's root places a held device's press (`DevicesFact::Tapped`) on the frame's drawn controls (`Tops::pressed_at`, by the control as drawn, never its grown target): over any top sheet but the New input sheet it is `Msg::Tapped` (the device is marked used, nothing counts); on that sheet its own target is `Msg::Hit` on it, its own Ignore this device is that press, and anything else, another device's control, Use this pointer, the list of what was plugged in at start, or no control, is `Msg::Hit` beside. Nothing a held device presses is passed on as the press it landed on. A `Hit` from a device not yet used only marks it used. A trusted press of `Press::Target` lets in the device whose sheet shows and whose target it is at once (F202).
+
+The quiet Enter (F202): while a lone pointer's sheet shows (a pointer, not a touchscreen, let in by targets) and a trusted keyboard exists, the sheet says after its target lines, whether or not a target fits, that Enter on the keyboard also lets the pointer in, and Enter does, as **Use this pointer** does, once that line has shown and the keyboard been quiet for `faraday_devices::ENTER_QUIET_MS` (1000 ms). The wait starts with the update after which the line is first drawn for that device with the New input sheet on top; it ends while another sheet covers it (the idle warning, a Lock sheet) or the line is not drawn, and starts afresh when the sheet is on top again. The device app tells devices each time the New input sheet becomes or stops being the top sheet (`Msg::OnTop`). Every key the runtime receives starts the wait again, whoever takes it: Tab, Back-tab, a scroll or pan key, Escape and the key that puts the idle warning away included. The runtime keeps the time of the key before the one being handled (`Clock::prev_key_ms`), and Enter lets in only when both the wait's start and that key are `ENTER_QUIET_MS` before it. While the New input sheet is the top one the device app's root sends every key that reaches it, but Tab and Back-tab (the frame's, which move the focus), to devices as `Msg::SheetKey { enter }`; an Enter that comes too early does nothing. A control the keyboard is on keeps its Enter and Escape is the held sheet's, both taken by the frame before the root.
+
+Faraday Demo sends no `Usb`, `Screen` or `Unread`, so no capture device is seen there: Demo holds test data on an online computer, and the owner (2026-12-05) keeps it so, with no watch in the desktop adapter.
+
+**Open:** the stick adapter tells no held device's facts and acts on neither `AimInput` nor `DecideInput` (it fails closed: a device not part of the machine and not plugged in at start sends nothing), so on the device no pointer or touchscreen is let in yet; Faraday Demo's adapter sends no held device.
+
+**Built:** the device app and Faraday Demo draw the note a feature sends (04 §10): the product fills the frame's note with `faraday_present::note_on`, the screen template draws it timed, and it goes at the end of its time. The list of what was plugged in at start is a notice that stays (04 §12.4): `faraday-devices` keeps it from `BootUsb` only at a power-on (`Started::Power`; the adapter tells it again at every reset, and after a lock or a move it shows nothing), drops it at its ×, at Back or Escape before any sheet under it, or once `BOOT_LIST_MS` (10 s) has passed since it was told, and the device composite's `notices` returns it lowest, over the page and any sheet, the New input sheet included. "Remove the stick to keep working" (`faraday_stick_visit::in_the_way`) is a notice that stays in the warning tone, with no ×, while a stick is in, the session is not clean and no sheet is up: it shows once the Lock sheet the stick brought up is cancelled and goes when the stick is pulled, or at the lock where the lock starts a new process (the device); in Demo, and after a scope rebuilt because a keep failed, it stays after the lock while the stick is in, as the stick visit refuses the stick for the same reason; Demo shows it through the same composite, the strip along its foot not counting as a sheet, and is never sent `BootUsb`.
 
 Built: the device frame presents the navigation by the window's size (`faraday_templates::screen::nav_of`, `main`'s `Nav::of`): the rail on a medium or expanded window and on a low one that is not compact and short, with Settings under its divider; the sidebar on a large window that is not low, Settings its last tab; the bar on a compact window that is not short or low; on a compact short window Home is the Pi's menu of places (Settings among them, `faraday_home::small_panel`). Every one of them opens Settings by `AppPress::Open`.
 
@@ -630,7 +651,7 @@ Built: the device frame presents the navigation by the window's size (`faraday_t
 
 The tour root builds any of the three product crates' models over the tour root's fixture
 adapters, which answer storage, randomness, camera, host and system asks from fixtures and send
-scripted `Input`. It reads the runtime's frame (R4) and writes a picture at each named step.
+scripted `Input` and, while the device check watches, scripted device facts. It reads the runtime's frame (R4) and writes a picture at each named step.
 
 - The fixture adapters are a library crate (`layer = "tool"`), which the leak crate and each
   product's journey tests use too (section 07, §6.2). This answers section 07's question.
@@ -648,7 +669,8 @@ scripted `Input`. It reads the runtime's frame (R4) and writes a picture at each
 - **Rule S6.** A root makes no event. It parses its command line, builds its adapters and its
   product value, and runs the loop of section 02, §1; every event the model sees came from an
   adapter's `poll`, and the command line reaches the model only as the product value's `Options`.
-  Held by `lint-layers`' module rule (a root crate builds no `port::Event` value).
+  Held by `lint-layers`' module rule (a root crate builds no `port::Event` value). The
+  Starter's elevated copy (§5.3) is the one exception: it runs no loop and builds no model.
 - **Rule S7.** The Starter depends on no crate of Faraday Demo's product or root; it holds the
   online app, a library, as its lock scope. Held by `lint-layers` (S3, and its edge rule refusing
   an edge from the Starter's crates to any crate of Faraday Demo's product).

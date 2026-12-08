@@ -36,17 +36,28 @@ const RECIPIENT: &str = "tb1qcr8te4kr609gcawutmrza0j4xv80jy8zmfp6l0";
 pub(crate) const NUMS: &str = "50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0";
 
 pub(crate) fn master(n: usize) -> Result<MasterKey, Text> {
+    master_on(n, NET)
+}
+
+/// Test seed `n`'s master key on `network`: the same key, its extended keys written for that
+/// network.
+pub(crate) fn master_on(n: usize, network: Network) -> Result<MasterKey, Text> {
     let c = compute();
     let words = Text::of(test_seeds()[n].words);
     let m = Mnemonic::parse(&c, Language::English, &words).map_err(|e| text!("{e:?}"))?;
     let seed = m.to_seed(&c, b"").map_err(|e| text!("{e:?}"))?;
-    Ok(MasterKey::from_seed(&c, &seed, NET))
+    Ok(MasterKey::from_seed(&c, &seed, network))
 }
 
 /// `[fingerprint/path]xpub` for test seed `n` at `path`.
 pub(crate) fn key(n: usize, path: &str) -> Result<Text, Text> {
+    key_on(n, path, NET)
+}
+
+/// `[fingerprint/path]xpub` for test seed `n` at `path`, the extended key written for `network`.
+pub(crate) fn key_on(n: usize, path: &str, network: Network) -> Result<Text, Text> {
     let c = compute();
-    let m = master(n)?;
+    let m = master_on(n, network)?;
     let p: DerivationPath = path.parse().map_err(|e| text!("{e}"))?;
     let shown = Text::replaced(path.trim_start_matches("m/"), "'", "h");
     let shown = shown.as_str();
@@ -55,6 +66,47 @@ pub(crate) fn key(n: usize, path: &str) -> Result<Text, Text> {
         m.fingerprint(),
         m.derive(&c, &p).to_xpub(&c)
     ))
+}
+
+/// The unsigned spend of the mainnet single-sig wallet over `words` whose first receive address
+/// is `address`: the native SegWit account of BIP-84 that makes it, looked for among the first
+/// `ACCOUNTS`, as a PSBT. `None` where no account makes it.
+pub(crate) fn unsigned_for_address(words: &str, address: &str) -> Result<Option<Psbt>, Text> {
+    /// How many accounts are tried.
+    const ACCOUNTS: u32 = 4096;
+    let c = compute();
+    let mnemonic =
+        Mnemonic::parse(&c, Language::English, &Text::of(words)).map_err(|e| text!("{e:?}"))?;
+    let seed = mnemonic.to_seed(&c, b"").map_err(|e| text!("{e:?}"))?;
+    let master = MasterKey::from_seed(&c, &seed, Network::Mainnet);
+    for account in 0..ACCOUNTS {
+        let path = format!("m/84'/0'/{account}'");
+        let p: DerivationPath = path.parse().map_err(|e| text!("{e}"))?;
+        let shown = Text::replaced(path.trim_start_matches("m/"), "'", "h");
+        let key = text!(
+            "[{}/{}]{}",
+            master.fingerprint(),
+            shown.as_str(),
+            master.derive(&c, &p).to_xpub(&c)
+        );
+        let descriptor = format!("wpkh({}/<0;1>/*)", key.as_str());
+        let policy = WalletPolicy::parse_any(&c, &descriptor).map_err(|e| text!("{e:?}"))?;
+        let first = definite(&policy, false, 0)?;
+        let here = first
+            .address(faraday_bip::bitcoin::Network::Bitcoin)
+            .map_err(|e| text!("{e}"))?;
+        if here.to_string() == address {
+            let kit = TestWallet {
+                id: "single",
+                name: "Single",
+                descriptor,
+                cosigner: None,
+                fee: 1_410,
+            };
+            return unsigned_psbt(&kit).map(Some);
+        }
+    }
+    Ok(None)
 }
 
 /// The wallet at one address, as a coordinator fills a PSBT from it. A
@@ -206,19 +258,53 @@ pub(crate) fn unsigned_psbt(kit: &TestWallet) -> Result<Psbt, Text> {
 
 /// The wallet's spend signed by test seed `n` alone.
 pub(crate) fn cosigned(kit: &TestWallet, n: usize) -> Result<Psbt, Text> {
+    cosigned_on(kit, n, NET)
+}
+
+/// [`cosigned`] for a wallet made on `network` ([`crate::kits_on`]).
+pub(crate) fn cosigned_on(kit: &TestWallet, n: usize, network: Network) -> Result<Psbt, Text> {
+    cosigned_edited(kit, n, network, |_| {})
+}
+
+/// [`cosigned_on`] with `edit` applied to the unsigned spend before the cosigner signs it.
+pub(crate) fn cosigned_edited(
+    kit: &TestWallet,
+    n: usize,
+    network: Network,
+    edit: impl FnOnce(&mut faraday_bip::bitcoin::Psbt),
+) -> Result<Psbt, Text> {
     let c = compute();
     let policy =
         WalletPolicy::parse_any(&c, &kit.descriptor).map_err(|e| text!("{}: {e:?}", kit.id))?;
-    let master = master(n)?;
-    let refs = faraday_keys::psbt::key_refs(&c, &[&master]);
+    let master = master_on(n, network)?;
+    // The multisig accounts the test wallets use (BIP-45, and BIP-48 script types 1 to 3): the
+    // device works out the keys of a registered wallet's own paths (`KeyRef::extra`), and a script
+    // of several keys is signed only for a registered wallet whose script it is.
+    let coin = network.coin_type();
+    let mut extra = Vec::new();
+    for path in [
+        format!("m/45'/{coin}'/0'"),
+        format!("m/48'/{coin}'/0'/1'"),
+        format!("m/48'/{coin}'/0'/2'"),
+        format!("m/48'/{coin}'/0'/3'"),
+    ] {
+        let path: DerivationPath = path.parse().map_err(|e| text!("{e}"))?;
+        let xpub = master.derive(&c, &path).to_xpub(&c);
+        extra.push((path, xpub));
+    }
+    let refs: Vec<_> = faraday_keys::psbt::key_refs(&c, &[&master])
+        .into_iter()
+        .map(|r| r.with_extra(extra.clone()))
+        .collect();
     let policies = [policy];
     let context = faraday_psbt::Context {
-        network: NET,
+        network,
         keys: &refs,
         wallets: &policies,
         musig_session: None,
     };
     let mut signed = unsigned_psbt(kit)?;
+    edit(signed.inner_mut());
     let done = faraday_keys::psbt::sign(
         &c,
         &mut signed,

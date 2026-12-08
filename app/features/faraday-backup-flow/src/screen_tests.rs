@@ -49,6 +49,8 @@ fn offers(f: &BackupFlow, view: &View<'_>) -> Vec<Offered<P>> {
                 _ => {}
             }
         }
+        // The container's Continue stands last, as it does on the screen.
+        all.extend(faraday_present::onward_button(f, view, show).map(|b| b.offered));
     });
     all
 }
@@ -124,13 +126,13 @@ fn continue_on_where_is_refused_below_the_fewest_places() {
     let offered = offers(&f, &cx.view);
     assert!(matches!(
         offered.last(),
-        Some(Offered::Refused(FlowPress::Forward, _))
+        Some(Offered::Refused(FlowPress::Forward(_), _))
     ));
     assert!(matches!(f.forward(&cx), Err(Refusal::AtLeast(2))));
     let g = flow(Step::Where, 2);
     assert!(matches!(
         offers(&g, &cx.view).last(),
-        Some(Offered::Yes(FlowPress::Forward))
+        Some(Offered::Yes(FlowPress::Forward(_)))
     ));
 }
 
@@ -146,13 +148,13 @@ fn a_waiting_figure_is_pressed_and_a_checked_one_is_not() {
     let o = offers(&f, &cx.view);
     assert!(matches!(o[0], Offered::No));
     assert!(matches!(o[1], Offered::Yes(FlowPress::Own(Press::Want(1)))));
-    assert!(matches!(o[2], Offered::Refused(FlowPress::Forward, _)));
+    assert!(matches!(o[2], Offered::Refused(FlowPress::Forward(_), _)));
     let _ = f.own(Own::from(Press::Want(1)), &cx);
     assert_eq!(f.live.want, Some(1));
     f.slots[1].bound = Some(bound());
     assert!(matches!(
         offers(&f, &cx.view).last(),
-        Some(Offered::Yes(FlowPress::Forward))
+        Some(Offered::Yes(FlowPress::Forward(_)))
     ));
 }
 
@@ -167,7 +169,7 @@ fn the_lock_card_draws_its_press_refused() {
     let o = offers(&f, &cx.view);
     assert!(matches!(
         o.as_slice(),
-        [Offered::Refused(FlowPress::Forward, _)]
+        [Offered::Refused(FlowPress::Forward(_), _)]
     ));
     assert!(matches!(f.forward(&cx), Err(Refusal::Waiting)));
 }
@@ -208,7 +210,7 @@ fn the_sticks_card_in_a_session_not_clean_offers_only_the_lock() {
     let o = offers(&f, &cx.view);
     assert!(matches!(
         o.as_slice(),
-        [Offered::Refused(FlowPress::Forward, _)]
+        [Offered::Refused(FlowPress::Forward(_), _)]
     ));
     assert!(f.forward(&cx).is_err());
     assert_eq!(f.step, Step::Sticks);
@@ -261,7 +263,7 @@ fn the_cards_that_wait_for_another_feature_draw_continue_refused() {
         let mut f = flow(step, 2);
         assert!(matches!(
             offers(&f, &cx.view).last(),
-            Some(Offered::Refused(FlowPress::Forward, _))
+            Some(Offered::Refused(FlowPress::Forward(_), _))
         ));
         assert!(matches!(f.forward(&cx), Err(Refusal::Waiting)));
     }

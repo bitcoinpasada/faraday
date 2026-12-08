@@ -9,7 +9,7 @@ use faraday_kernel::{Ctx, WalletId};
 use faraday_text::Text;
 
 use crate::draft::{Draft, FromWallet, Source};
-use crate::kind::{BackupForm, MOST_ACCOUNT, NewKind, account_of, bip87_of, quorum_of};
+use crate::kind::{MOST_ACCOUNT, NewKind, account_of, bip87_of, quorum_of};
 use crate::state::MakeWallet;
 use crate::steps::Step;
 
@@ -84,7 +84,7 @@ impl MakeWallet {
         self.draft = Draft {
             kind,
             unchosen: false,
-            backup: Some(BackupForm::Words),
+            backup: Some(faraday_forms::Form::Words),
             m: if kind.all_sign() { n } else { m.clamp(1, n) },
             n,
             slots,
@@ -97,6 +97,28 @@ impl MakeWallet {
         self.draft.refresh_from();
         // Kind, Quorum and the backup form are answered: Keys is the first card that needs
         // something.
+        self.at = Step::Keys;
+    }
+
+    /// Make a wallet from this key (`main`'s `KeyWallet`): a single key's native SegWit wallet with
+    /// the held key `fp` in its slot, at the lowest account that kind does not use over that key,
+    /// opened on Keys, the first card that needs something. Back to Kind and another kind keeps
+    /// the key in the first slot.
+    pub(crate) fn begin_from_key(&mut self, fp: Fingerprint, cx: &Ctx<'_>) {
+        let kind = NewKind::NativeSegwit;
+        let account = free_account(kind, &[fp], cx.view.session.wallets());
+        faraday_kernel::AtLock::at_lock(self);
+        self.draft = Draft {
+            kind,
+            unchosen: false,
+            backup: Some(faraday_forms::Form::Words),
+            m: 1,
+            n: 1,
+            slots: vec![Source::Here(fp)],
+            account,
+            ..Draft::new()
+        };
+        self.draft.refresh_from();
         self.at = Step::Keys;
     }
 

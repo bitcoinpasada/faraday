@@ -48,6 +48,7 @@ pub struct Window {
 pub const FILE: &str = "start-window";
 
 /// The first line of [`FILE`].
+// not shown: the stick shell's console, log and timing report; no screen shows it
 const HEADER: &str = "faraday start window 1";
 
 impl Window {
@@ -218,7 +219,7 @@ mod tests {
     }
 
     /// Invariant: a ps2 keyboard appearing late is trusted only on a laptop.
-    /// Regression: a change that breaks it, so that a ps2 keyboard appearing late is trusted only on a laptop no longer holds.
+    /// Regression: a change that breaks it, so that a ps2 keyboard appearing late is trusted only on a laptop no longer holds (main 72ec79ea9)
     /// Owner: adapter
     /// A PS/2 keyboard that appears after the window closed on a desktop is
     /// held; one found in the window, or on a laptop at any time, is not.

@@ -22,7 +22,7 @@ use faraday_port::values::Anchor;
 
 pub use invoice::{FIELD_MAX, InvoiceFlow, InvoiceOwn, InvoiceRefusal, InvoiceStep, Read};
 pub use lightning::{
-    LightningFlow, LightningOwn, LightningRefusal, LightningStep, NodeSource, SHOW_GATE,
+    LightningFlow, LightningOwn, LightningRefusal, LightningStep, NodeSource, Said,
 };
 pub use model::Model;
 pub use msg::{InvoicePress, LightningPress, Msg, Out, Press};
@@ -35,11 +35,15 @@ pub struct Lightning;
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The Lightning keys flow.
     Lightning,
+    /// The invoice and offer reading flow.
     Invoice,
 }
 
+/// The kernel jobs this feature starts: none.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock: none.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

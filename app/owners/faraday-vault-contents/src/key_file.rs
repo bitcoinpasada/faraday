@@ -44,7 +44,12 @@ pub enum KeyEdit {
     /// The next seal writes a key file of these 32 bytes, drawn for it, and its document leaves.
     Make(Zeroizing<[u8; 32]>),
     /// The next seal writes the key of this file of Files, the bytes of which are these.
-    Choose { key: Bytes, file: FileId },
+    Choose {
+        /// The bytes of the key file.
+        key: Bytes,
+        /// The file in Files they came from.
+        file: FileId,
+    },
     /// The next seal writes none.
     Remove,
     /// The key file made is taken back: its document could not be kept.

@@ -130,7 +130,7 @@ impl Explore {
             tab: Tab::Path,
             change: false,
             from: 0,
-            query: Field::new(Rules::any().capped(QUERY_MAX)),
+            query: Field::new(Rules::any().capped(QUERY_MAX).multiline()),
             depth: 0,
             search: None,
             note: None,

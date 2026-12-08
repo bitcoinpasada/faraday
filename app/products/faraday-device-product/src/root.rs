@@ -20,6 +20,7 @@ pub struct NoOptions;
 /// The modes the product offers (S9), the list every `Mode` of `MODES` carries.
 const OFFERED: Modes = Modes::new(&[1, 2, 3, 4]);
 
+/// The modes the product runs in.
 pub const MODES: &[Mode] = &[
     Mode {
         network: Network::Mainnet,
@@ -61,20 +62,44 @@ impl Root for Device {
     type Options = NoOptions;
     const OUTSIDE: bool = false;
 
-    fn mode(&self, _carried: &mut Carried, _facts: &Facts) -> Mode {
-        // The mode a lock carries is not built: a build starts on Mainnet (06 §5.1).
-        MODES[0]
+    /// The mode a lock carried (`docs/MODES.md` §4): a lock that changes the mode, or an empty
+    /// session's move, comes back in the mode asked for; a power-on, or a mode the device does not
+    /// offer, is Mainnet (06 §5.1).
+    fn mode(&self, carried: &mut Carried, _facts: &Facts) -> Mode {
+        faraday_settings::carried_mode(carried, MODES, MODES[0])
     }
 
     fn press(press: Press) -> Addr<Self> {
         match press {
-            // Settings' Lock and Power off buttons are the power feature's (06 §4.3).
+            // Settings' Lock, Remove every key and Power off buttons are the power feature's
+            // (06 §4.3).
             Press::Settings(faraday_settings::Press::Lock) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::Lock { asks_first: true }),
+            )),
+            Press::Settings(faraday_settings::Press::RemoveEvery) => Addr::App(Msg::Device(
+                faraday_device::Msg::Power(faraday_power::Msg::RemoveKeys),
             )),
             Press::Settings(faraday_settings::Press::PowerAsk) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::Show(faraday_power::Which::Power)),
             )),
+            // The one search's field and results, drawn on Settings' page, are the frame's.
+            Press::Settings(faraday_settings::Press::Session(
+                faraday_present::SessionPress::Search(p),
+            )) => Addr::App(Msg::Device(faraday_device::Msg::Find(p))),
+            // A wallet's row opens the wallet's page from Settings too; a key's opens no details
+            // there (SESSION-PANE §2).
+            Press::Settings(faraday_settings::Press::Session(
+                p @ faraday_present::SessionPress::Wallet(_),
+            )) => Addr::App(Msg::Device(faraday_device::Msg::Session(p))),
+            // The session pane and the one search beside Vaults' list are the frame's: the
+            // search's field and results go to it, every row to the device (a key's opens its
+            // details, a wallet's its page).
+            Press::Vaults(faraday_vaults::Press::List(faraday_vaults::ListPress::Session(
+                faraday_present::SessionPress::Search(p),
+            ))) => Addr::App(Msg::Device(faraday_device::Msg::Find(p))),
+            Press::Vaults(faraday_vaults::Press::List(faraday_vaults::ListPress::Session(p))) => {
+                Addr::App(Msg::Device(faraday_device::Msg::Session(p)))
+            }
             Press::Settings(p) => Addr::Settings(p.into()),
             Press::Session(p) => Addr::Session(p.into()),
             Press::Vaults(p) => Addr::Vaults(p.into()),
@@ -84,20 +109,48 @@ impl Root for Device {
 
     fn input(&self, tops: &Tops<'_, Self>, input: &Input) -> Option<Addr<Self>> {
         let app = tops.app()?;
-        let home_shown = app.frame().sheets().is_empty()
-            && app.frame().nav().shown() == Page::Device(faraday_device::Page::Home);
         let vaults_shown =
             app.frame().sheets().is_empty() && matches!(app.frame().nav().shown(), Page::Vaults(_));
         let device_page = match app.frame().nav().shown() {
             Page::Device(page) if app.frame().sheets().is_empty() => Some(page),
             _ => None,
         };
-        let home = |m| Addr::App(Msg::Device(faraday_device::Msg::Home(m)));
+        let search_shown = app.frame().sheets().is_empty()
+            && match app.frame().nav().shown() {
+                Page::Device(page) => page.has_search(),
+                Page::Settings(_) => tops.settings().page() == faraday_settings::Page::Settings,
+                Page::Vaults(_) => tops.vaults().is_some_and(faraday_vaults::on_list),
+                _ => false,
+            };
+        let search = |key| {
+            Addr::App(Msg::Device(faraday_device::Msg::Find(
+                faraday_present::SearchPress::Key(faraday_port::values::Typed {
+                    key,
+                    by: faraday_port::event::KeyBy::Hardware,
+                }),
+            )))
+        };
         // The idle warning takes the next key and puts itself away, and the key does nothing
         // else (06 gates table; `main`'s `put_away_idle_warning`).
         if warning_takes(app.frame().sheets().first(), input) {
             return Some(Addr::App(Msg::Device(faraday_device::Msg::Power(
                 faraday_power::Msg::Press(faraday_power::Press::Away),
+            ))));
+        }
+        // Over the New input sheet every key that reaches the root stays on it and goes to the
+        // device check, which lets a quiet Enter in (F202): the frame took a focused control's
+        // Enter, Escape (the sheet is held), a scroll and a pan first. Tab and Back-tab stay the
+        // frame's, which moves the focus only where the root takes nothing. The quiet is judged
+        // from the runtime's time of the key before (`Clock::prev_key_ms`), so every key restarts
+        // the wait, these included.
+        if app.frame().sheets().first() == Some(&FrameSheet::NewInput)
+            && let Input::Key(k) = input
+            && !matches!(k, Key::Tab | Key::BackTab)
+        {
+            return Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(
+                faraday_devices::Msg::SheetKey {
+                    enter: *k == Key::Enter,
+                },
             ))));
         }
         // Typing on Set the time goes to its fields (06 §4.3), and Back to Settings: while no
@@ -130,15 +183,19 @@ impl Root for Device {
             Input::Forward => Some(Addr::App(AppPress::Forward.into())),
             // Typing on a vault page goes to the vault owner (Unlock's passphrase, a form's
             // field); Escape stays Back.
-            Input::Key(Key::Char(c)) if vaults_shown => {
+            // On the list of vault files the typing goes to the one search instead.
+            Input::Key(Key::Char(c)) if vaults_shown && !search_shown => {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(Key::Char(*c))))
             }
-            Input::Key(k @ (Key::Backspace | Key::Enter)) if vaults_shown => {
+            Input::Key(k @ (Key::Backspace | Key::Enter))
+                if vaults_shown && !(search_shown && *k == Key::Backspace) =>
+            {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(*k)))
             }
-            // Typing on Home goes to the bar's search (06 §4.3).
-            Input::Key(Key::Char(c)) if home_shown => Some(home(faraday_home::Msg::Typed(*c))),
-            Input::Key(Key::Backspace) if home_shown => Some(home(faraday_home::Msg::Erase)),
+            // Typing on a menu page goes to the one search (06 §4.3) before the field was
+            // pressed; once it is focused the field's own route takes the keys.
+            Input::Key(Key::Char(c)) if search_shown => Some(search(Key::Char(*c))),
+            Input::Key(Key::Backspace) if search_shown => Some(search(Key::Backspace)),
             // Typing on a page of the device app goes to the feature whose field it holds.
             // Tab and Shift-Tab stay with the focus ring; Enter goes only where the feature
             // uses it (Vanity's Start, Child keys' and New key's Next).
@@ -150,29 +207,25 @@ impl Root for Device {
     }
 
     /// The device check's facts go to the device check (06 §6.1). The camera, host and system
-    /// facts have no feature in this app yet.
-    fn fact(&self, _tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
+    /// facts have no feature in this app yet. A held device's press is placed here (F202).
+    fn fact(&self, tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
         use faraday_port::event::DevicesFact as F;
         let fact = match fact {
             Stream::Devices(fact) => fact,
             Stream::Camera(_) | Stream::Host(_) | Stream::System(_) => return None,
         };
-        // Every device fact goes to the device check. A held-back device's first press only brings
-        // up its sheet (`Msg::Tapped`); where later presses landed (`Msg::Hit`) needs the frame's
-        // targets, which a fact does not carry (06 §7, Open).
+        let devices = |msg| Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(msg))));
         match fact {
+            F::Tapped { id, at } => devices(held_press(tops, id.0, at)),
             F::Usb(_)
             | F::Screen(_)
             | F::Unread(_)
             | F::BootUsb(_)
             | F::NewInput { .. }
             | F::Typed { .. }
-            | F::Tapped { .. }
             | F::Used { .. }
             | F::Gone { .. }
-            | F::Trust { .. } => Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(
-                fact.into(),
-            )))),
+            | F::Trust { .. } => devices(fact.into()),
         }
     }
 
@@ -222,6 +275,26 @@ impl Root for Device {
         ))))
     }
 
+    /// A secret the vault owner shows as a code: the device's code sheet opens with it, marked
+    /// Secret.
+    fn secret_code(
+        &self,
+        title: faraday_kernel::feature::CodeTitle,
+        text: ScanText,
+    ) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::SecretCode(
+            title, text,
+        ))))
+    }
+
+    /// A secret the vault owner made (a GPG key's revocation certificate): the device's Secret out
+    /// sheet takes it.
+    fn secret_offered(&self, secret: Box<faraday_kernel::SecretOut>) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::secrets_offer(
+            *secret,
+        ))))
+    }
+
     /// What the camera read for the vault owner's ask.
     fn scan_read(&self, ticket: Ticket, text: ScanText) -> Option<Addr<Self>> {
         Some(Addr::Vaults(faraday_vaults::Msg::Scanned(ticket, text)))
@@ -259,6 +332,17 @@ impl Root for Device {
         ]
     }
 
+    /// A card a search found: the frame shows Settings, whose owner then opens or focuses it.
+    fn settings_found(&self, at: u8) -> Vec<Addr<Self>> {
+        let Some(&part) = faraday_settings::CARDS.get(usize::from(at)) else {
+            return Vec::new();
+        };
+        vec![
+            Addr::App(Msg::Open(Page::Settings(faraday_settings::Page::Settings))),
+            Addr::Settings(faraday_settings::Msg::Found(part)),
+        ]
+    }
+
     /// The device has no window.
     fn close_asked(&self) -> Option<Addr<Self>> {
         None
@@ -274,10 +358,27 @@ impl Root for Device {
         let Some(app) = tops.app() else {
             return;
         };
-        let Some(screen) = crate::present::screen(app, tops.settings(), tops.vaults(), view, show)
+        let Some(mut screen) =
+            crate::present::screen(app, tops.settings(), tops.vaults(), view, show)
         else {
             return;
         };
+        // The page declares its session pane; the frame fills it with the session owner's.
+        // The open row's details stand in the tile's place, the row marked in the pane.
+        if let Some(session) = tops.session() {
+            let mut pane = <faraday_session::Session as faraday_present::Present>::present(
+                session, view, show,
+            )
+            .into_pane();
+            if let Some(key) = app.open_row() {
+                let open = faraday_present::SessionPress::Key(key);
+                if let Some(details) = faraday_session::details(session, &open, show) {
+                    pane = pane.selecting(&open);
+                    screen.body.fill_details(details);
+                }
+            }
+            screen.body.fill_session(pane);
+        }
         faraday_present::draw(&screen, ui);
     }
 }
@@ -287,6 +388,44 @@ impl Root for Device {
 fn warning_takes(top: Option<&FrameSheet>, input: &Input) -> bool {
     top == Some(&FrameSheet::IdleWarn)
         && matches!(input, Input::Key(_) | Input::Back | Input::Forward)
+}
+
+/// What a held device's press at `at` tells the device check (F202). Over any top sheet but its
+/// New input sheet it only marks the device used (`Tapped`): it could not aim at what it did not
+/// bring up. On that sheet it is placed on the controls the last frame drew, as drawn: its own
+/// target is a hit on it, its own Ignore ignores it, and anything else (another device's control,
+/// Use this pointer, the list of what was plugged in at start, no control at all) is a press
+/// beside. Nothing a held device presses is passed on as the press it landed on.
+fn held_press(
+    tops: &Tops<'_, Device>,
+    id: u32,
+    at: faraday_port::values::Point,
+) -> faraday_devices::Msg {
+    use faraday_devices::{Hit, Msg as D, Press as P};
+    let on_its_sheet = tops
+        .app()
+        .is_some_and(|app| app.frame().sheets().first() == Some(&FrameSheet::NewInput));
+    if !on_its_sheet {
+        return D::Tapped { id };
+    }
+    let pressed = match tops.pressed_at(at) {
+        Some(Press::App(AppPress::Device(faraday_device::Press::Devices(p)))) => Some(p),
+        _ => None,
+    };
+    match pressed {
+        Some(P::Target { id: t, step, of }) if *t == id => D::Hit {
+            id,
+            hit: Hit::Target {
+                step: *step,
+                of: *of,
+            },
+        },
+        Some(P::Ignore(t)) if *t == id => D::Press(P::Ignore(id)),
+        _ => D::Hit {
+            id,
+            hit: Hit::Beside,
+        },
+    }
 }
 
 /// Whether a key typed on this page of the device app goes to its feature rather than the focus

@@ -63,6 +63,16 @@ impl<'s> Shown<'s> {
         }
     }
 
+    /// A copy the frame may keep past the model's borrow, for a record the screen template
+    /// reads after the page (`crate::FlowWay`). A secret is never copied: it keeps nothing.
+    pub fn kept(&self) -> Shown<'static> {
+        match &self.0 {
+            Kind::Secret(_) => Shown::made(Text::of("")),
+            Kind::Plain(s) => Shown::made(Text::of(s)),
+            Kind::Made(t) => Shown::made(t.clone()),
+        }
+    }
+
     /// Whether it is a secret on show: drawing it sets the frame's `secret` flag (04 §11).
     pub fn is_secret(&self) -> bool {
         matches!(self.0, Kind::Secret(_))
@@ -94,6 +104,11 @@ pub fn short(s: &str) -> Text {
     out.push_str(" … ");
     out.push_str(&s[tail_start..]);
     out
+}
+
+/// A key fingerprint: eight lower-case hex digits, never split (DESIGN §4.4).
+pub fn fp_text(fp: [u8; 4]) -> Text {
+    faraday_text::text!("{:02x}{:02x}{:02x}{:02x}", fp[0], fp[1], fp[2], fp[3])
 }
 
 /// An amount in BTC with eight decimals.
@@ -147,5 +162,15 @@ mod tests {
         assert_eq!(made.as_str(), "Step 2 of 3");
         assert!(!drawn(made));
         assert!(drawn(Shown::secret("abandon")));
+    }
+
+    /// Invariant: A fingerprint is eight lower-case hex digits and an amount is BTC with eight places, whichever screen shows it.
+    /// Regression: A screen keeps its own copy and shows a fingerprint in upper case or an amount as "0.0006".
+    /// Owner: kit
+    #[test]
+    fn a_fingerprint_and_an_amount_have_one_spelling() {
+        assert_eq!(fp_text([0x73, 0xc5, 0xda, 0x0a]).as_str(), "73c5da0a");
+        assert_eq!(btc(60_000).as_str(), "0.00060000");
+        assert_eq!(btc(2_100_000_000_000_000).as_str(), "21000000.00000000");
     }
 }

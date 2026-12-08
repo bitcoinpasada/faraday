@@ -7,12 +7,29 @@ publish = false
 
 [dependencies]
 faraday-kernel = { path = "../faraday-kernel" }
+faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-port = { path = "../../../core/faraday-port" }
 faraday-strings = { path = "../../../core/faraday-strings" }
 faraday-organisms = { path = "../../../kit/faraday-organisms" }
 faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-text = { path = "../../../core/faraday-text" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }
+faraday-ways-in = { path = "../../parts/faraday-ways-in" }
+faraday-forms = { path = "../../../core/faraday-forms" }
+faraday-word-grid = { path = "../../parts/faraday-word-grid" }
+faraday-key-making = { path = "../../parts/faraday-key-making" }
+faraday-nonce-check = { path = "../../parts/faraday-nonce-check" }
+faraday-psbt = { path = "../../../core/faraday-psbt" }
+faraday-keys = { path = "../../../core/faraday-keys" }
+faraday-vault = { path = "../../../core/faraday-vault" }
+faraday-codec = { path = "../../../core/faraday-codec" }
+faraday-crypto = { path = "../../../core/faraday-crypto" }
+faraday-paper = { path = "../../../core/faraday-paper" }
+
+[features]
+# What only a test of a flow reads (the container's Continue); a dev-dependency turns it on, never a
+# normal one.
+test-support = []
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }

@@ -42,6 +42,9 @@ pub(crate) struct Scope {
     pub(crate) close: Option<shared::ChangeId>,
     /// The camera stream running, by the id of the ask answered `Started` (§5.5).
     pub(crate) stream: Option<port::AskId>,
+    /// A camera `Started` that answered while the scope locked, held with the other answers: the
+    /// running stream once the lock stops, turned off once it goes on (§5.5, R17).
+    pub(crate) held_stream: Option<port::AskId>,
     /// The `Keep` ask waiting for its answer (§7.2 step 8).
     pub(crate) keep: Option<port::AskId>,
     /// The `Forget` ask waiting for its answer (§7.7 step 4).
@@ -57,6 +60,7 @@ impl Scope {
             closing: false,
             close: None,
             stream: None,
+            held_stream: None,
             keep: None,
             forget: None,
         }
@@ -213,6 +217,10 @@ impl<R: Root> Runtime<R> {
         for addr in core::mem::take(&mut self.held) {
             self.queue.push(Item::Owed(addr));
         }
+        // A stream started while the lock went runs on with the part it is given back to (R17).
+        if let Some(stream) = self.scope.held_stream.take() {
+            self.scope.stream = Some(stream);
+        }
         self.frame.want();
     }
 
@@ -247,7 +255,18 @@ impl<R: Root> Runtime<R> {
         // V19: no kept image of a frame outlives a hide.
         self.frame.drop_kept();
         self.frame.hold_ready = None;
+        self.frame.hold_full = false;
         self.frame.want();
+    }
+
+    /// What the scope set aside while it locked is dropped (and wipes as it drops), and the stream
+    /// of a camera `Started` among it is turned off, as the scope that asked for it goes (R17).
+    fn drop_held(&mut self) {
+        self.held.clear();
+        self.stopped.clear();
+        if self.scope.held_stream.take().is_some() {
+            self.order(port::Order::CameraOff);
+        }
     }
 
     /// Whether every job of the scope has returned; what came is handed to `job_answered`, which
@@ -269,9 +288,9 @@ impl<R: Root> Runtime<R> {
         if !self.jobs_done(false) {
             return;
         }
-        // The lock goes on: what it set aside is dropped.
-        self.held.clear();
-        self.stopped.clear();
+        // The lock goes on: what it set aside is dropped, and a stream started while it went is
+        // turned off with it (R17).
+        self.drop_held();
         // Step 5.
         let mut carried = Carried::empty();
         if lock.idle {
@@ -309,8 +328,7 @@ impl<R: Root> Runtime<R> {
         self.scope.end = Some((end, Step::Hide));
         self.hide_scope(true);
         drop(self.pool.stop_all(false, true));
-        self.held.clear();
-        self.stopped.clear();
+        self.drop_held();
         self.queue.push(Item::Wind);
     }
 

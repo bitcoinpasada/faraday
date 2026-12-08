@@ -7,8 +7,7 @@ use faraday_bip::keys::Network;
 use faraday_kernel::session::{self, AddRefusal, FileKind};
 use faraday_kernel::shared::{AnyChange, Done};
 use faraday_kernel::{
-    AtLock, Carried, Ctx, Feature, FileId, FlowMsg, FlowRefusal, Line, Notice, StepFlow, WalletId,
-    Worded,
+    AtLock, Carried, Ctx, Feature, FileId, FlowMsg, FlowRefusal, Notice, StepFlow, WalletId,
 };
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
@@ -17,7 +16,7 @@ use faraday_port::event::Key;
 use faraday_present::{FlowPress, ShowFlow};
 use faraday_strings::EN;
 
-use crate::{CoreImport, Msg, Out, Own, Press, Refusal, State, Step, Toast, Verdict, WhyNotWhole};
+use crate::{CoreImport, Msg, Out, Own, Press, Refusal, State, Step, Verdict, WhyNotWhole};
 
 const PLAIN: &[u8] = include_bytes!("../../../../tools/vectors/core-wallet/plain.dat");
 const ENCRYPTED: &[u8] = include_bytes!("../../../../tools/vectors/core-wallet/encrypted.dat");
@@ -214,10 +213,10 @@ fn read_is_refused_while_a_stick_is_in_the_way() {
     let view = view().with_stick_attached();
     let cx = ctx(&view);
     let mut state = chosen(&cx);
-    let refused = <CoreImport as Feature>::refuses(&state, &FlowMsg::Forward, &cx.view);
+    let refused = StepFlow::onward(state.inner(), &cx.view);
     assert!(
-        refused.is_none(),
-        "the flow's own refusal comes from forward"
+        matches!(refused, faraday_kernel::Onward::Refused(Refusal::Stick(_))),
+        "the container's Continue is drawn refused with the stick's words"
     );
     let fx = send(&mut state, &cx, FlowMsg::Forward);
     assert!(fx.changes.is_empty());
@@ -407,18 +406,12 @@ fn take_adds_the_pair_as_a_wallet_and_opens_it() {
     assert!(matches!(fx.outs.as_slice(), [Out::Took(got)] if *got == id));
 }
 
-/// Invariant: A wallet of several keys, which comes in only through the sheet that shows its keys, is refused with the session's words and opens nothing.
-/// Regression: An unconfirmed wallet was taken as added, or its refusal was dropped unsaid.
-/// Owner: app
-#[test]
-fn a_wallet_waiting_for_its_confirmation_is_refused_in_words() {
-    let view = view();
-    let cx = ctx(&view);
-    let mut state = chosen(&cx);
-    read(&mut state, &cx, MULTISIG);
-    let mut fx = press(&mut state, &cx, Press::Take(0));
-    let change = fx.changes.pop().expect("a wallet added");
-    let (any, reply) = changed(change);
+/// The multisig file read and its first pair taken: the state with the session's answer that the wallet waits for its sheet, and the message of the confirmation asked for.
+fn waiting_for_the_sheet(cx: &Ctx<'_>) -> State {
+    let mut state = chosen(cx);
+    read(&mut state, cx, MULTISIG);
+    let mut fx = press(&mut state, cx, Press::Take(0));
+    let (any, reply) = changed(fx.changes.pop().expect("a wallet added"));
     let AnyChange::Session(session::Change::AddWallet(add)) = any else {
         panic!("a wallet added");
     };
@@ -427,13 +420,85 @@ fn a_wallet_waiting_for_its_confirmation_is_refused_in_words() {
         name: add.name,
         source: add.source,
     };
-    let why = AddRefusal::Unconfirmed(confirm);
-    // The session's refusal is shown as the wallet waiting for its confirmation, in its words.
-    let shown = crate::update::not_added(&why);
-    assert_eq!(shown, faraday_keys::Refusal::Unconfirmed);
-    let said = view.showing(|_, show| Toast::NotAdded(Box::new(shown)).words(show));
-    assert!(matches!(said, Line::Filled(t) if t.as_str() == EN.wallet_confirm_unconfirmed));
-    let done = Done::Session(session::Done::AddWallet(Err(why)));
+    let done = Done::Session(session::Done::AddWallet(Err(AddRefusal::Unconfirmed(
+        confirm,
+    ))));
+    let fx = send(&mut state, cx, reply(done).0);
+    assert!(fx.outs.is_empty() && fx.notes.is_empty());
+    state
+}
+
+/// The labels the sheet draws, the hold's included.
+fn sheet_drawn(state: &State, view: &TestView) -> Vec<String> {
+    view.showing(|v, show| {
+        let mut out = Vec::new();
+        for block in ShowFlow::card(state.inner(), v, show).0 {
+            match block {
+                Block::Rows(rows) => {
+                    out.extend(rows.iter().map(|r| r.headline.as_str().to_owned()))
+                }
+                Block::Hold(h) => out.push(h.label.as_str().to_owned()),
+                _ => {}
+            }
+        }
+        out
+    })
+}
+
+/// Invariant: A wallet of several keys the session holds back is shown on a sheet with each of its keys and a hold, and the hold adds it and opens its page; the wallet is added by nothing else.
+/// Regression: The wallet of several keys was refused in words and Take of a Core wallet's multisig never added it.
+/// Owner: app
+#[test]
+fn a_wallet_of_several_keys_waits_on_its_sheet_for_the_hold() {
+    let view = view();
+    let cx = ctx(&view);
+    let mut state = waiting_for_the_sheet(&cx);
+    let shown = sheet_drawn(&state, &view);
+    assert!(shown.iter().any(|l| l.starts_with("Key 1 · ")), "{shown:?}");
+    assert!(shown.iter().any(|l| l.starts_with("Key 2 · ")), "{shown:?}");
+    assert!(shown.iter().any(|l| l == EN.wallet_confirm_hold));
+    let mut fx = press(&mut state, &cx, Press::Confirm);
+    let (any, reply) = changed(fx.changes.pop().expect("the wallet confirmed"));
+    assert!(matches!(
+        any,
+        AnyChange::Session(session::Change::ConfirmWallet(_))
+    ));
+    let id = WalletId::minted(9);
+    let fx = send(
+        &mut state,
+        &cx,
+        reply(Done::Session(session::Done::ConfirmWallet(Ok(id)))).0,
+    );
+    assert!(matches!(fx.outs.as_slice(), [Out::Took(got)] if *got == id));
+}
+
+/// Invariant: Cancel on the sheet, Back from the Result and a lock each put the waiting wallet away unadded, and the session's refusal of the confirmation is said.
+/// Regression: A wallet put away stayed on the sheet, or a confirmation the session refused came in silently.
+/// Owner: app
+#[test]
+fn a_wallet_on_the_sheet_is_put_away_by_cancel_back_and_a_lock() {
+    let view = view();
+    let cx = ctx(&view);
+    let mut state = waiting_for_the_sheet(&cx);
+    let _ = press(&mut state, &cx, Press::Decline);
+    assert!(
+        !sheet_drawn(&state, &view)
+            .iter()
+            .any(|l| l == EN.wallet_confirm_hold)
+    );
+    let mut state = waiting_for_the_sheet(&cx);
+    let _ = send(&mut state, &cx, FlowMsg::Back);
+    assert!(state.inner().confirm.is_none());
+    let mut state = waiting_for_the_sheet(&cx);
+    state.at_lock();
+    assert!(state.inner().confirm.is_none());
+    // A refused confirmation says why and opens nothing.
+    let mut state = waiting_for_the_sheet(&cx);
+    let mut fx = press(&mut state, &cx, Press::Confirm);
+    let (_, reply) = changed(fx.changes.pop().expect("the wallet confirmed"));
+    let done = Done::Session(session::Done::ConfirmWallet(Err(
+        faraday_keys::Refusal::NoSuchFile,
+    )));
     let fx = send(&mut state, &cx, reply(done).0);
     assert!(fx.outs.is_empty());
     assert_eq!(fx.notes.len(), 1);

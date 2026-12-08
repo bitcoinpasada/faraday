@@ -3,6 +3,7 @@
 //! not `Public`, so each is read once into this.
 
 use faraday_kernel::Public;
+use faraday_kernel::vaults::PutRefusal;
 use faraday_keys::gpg::{CodeRefused, LineError, LineRefused};
 use faraday_keys::vault::VaultId;
 use faraday_pgp::Refusal;
@@ -44,7 +45,12 @@ pub enum Fault {
     /// A character a line does not take.
     Chars,
     /// The number before the colon is another line's: the line asked for, the line typed.
-    Number { line: u32, typed: u32 },
+    Number {
+        /// The line that was asked for.
+        line: u32,
+        /// The line that was typed.
+        typed: u32,
+    },
     /// A line's CRC does not match.
     Crc(u32),
     /// A code that is neither of paperkey's forms.
@@ -55,6 +61,10 @@ pub enum Fault {
     After(u32),
     /// An open vault holds the key already.
     InVault(VaultId),
+    /// No vault is open to keep the key in.
+    NoVault,
+    /// The vault owner did not keep the key in this vault, and why.
+    NotKept(PutRefusal, VaultId),
 }
 
 impl Fault {

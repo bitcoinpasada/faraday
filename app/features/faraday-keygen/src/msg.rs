@@ -24,8 +24,8 @@ pub enum Own {
     Added(Result<KeyId, faraday_keys::Refusal>),
     /// The session's answer to the hold put on the key added (made here, so held until backed up).
     Held,
-    /// The device check's answer to a press that would show the words.
-    Cleared(Gate),
+    /// The device check's answer to a reveal ask.
+    Reveal(faraday_kernel::reveal::Answer),
 }
 
 /// What the flow tells its parent.
@@ -52,7 +52,7 @@ impl core::convert::From<Ending> for Out {
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// A choice on the Start card, by its place in `STARTS`: it moves on.
+    /// A choice on the Start card, by its press number (`Start::index`): it moves on.
     Start(u8),
     /// Other forms opened or closed on the Start card.
     Others,

@@ -5,7 +5,7 @@ use crate::common::{compute, parse, tools_vector};
 use faraday_intake::wallet::{first_address, read_wallet};
 
 /// Invariant: Each kind of multisig descriptor Bitcoin Core was asked about (wsh, sh(wsh) and sh, each multi and sortedmulti; tr with multi_a and sortedmulti_a; a wsh miniscript) reads as a wallet whose first receive address is the one Core derives.
-/// Regression: A multisig kind is read with its keys in another order or wrapped in another script, so a person is shown an address that is not the wallet's.
+/// Regression: A multisig kind is read with its keys in another order or wrapped in another script, so a person is shown an address that is not the wallet's, or a taproot sortedmulti_a wallet's receive line alone is refused as a template it does not support (main fc42643ae)
 /// Owner: domain
 #[test]
 fn the_first_address_of_every_kind_is_the_one_bitcoin_core_derives() {

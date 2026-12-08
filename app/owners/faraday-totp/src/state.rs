@@ -135,6 +135,7 @@ impl AtLock for Place {
     }
 }
 
+/// What the feature holds.
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]

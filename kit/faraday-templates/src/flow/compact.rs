@@ -35,7 +35,7 @@ pub(crate) fn page<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h)
     ui.anchor(m.step);
     ui.set_step(m.step);
     let open = ui.region_open(Region::new(card_scroll(m.step), clip));
-    let used = column(m, ui, (x, GAP, w), (pin.is_some(), true));
+    let used = column(m, ui, (x, GAP, w), (pin.is_some(), true, true));
     ui.region_close(open, GAP + used + FLOW_END_PAD - view_h);
     if let Some(forward) = pin {
         pin_bar(forward, ui, (cw, h));

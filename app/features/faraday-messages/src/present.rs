@@ -141,20 +141,6 @@ fn sign_button<'s>(
     }
 }
 
-/// Continue: the flow's Forward, refused as the flow refuses it.
-fn forward<'s>(label: &'static str, why: Option<SignRefusal>) -> ButtonModel<'s, SignOf> {
-    ButtonModel {
-        label: Shown::plain(label),
-        style: Style::Filled,
-        offered: match why {
-            None => Offered::Yes(FlowPress::Forward),
-            Some(why) => Offered::Refused(FlowPress::Forward, faraday_present::refused(&why)),
-        },
-        chosen: false,
-        icon: None,
-    }
-}
-
 impl SignFlow {
     /// The Address card: a row for each wallet, dimmed with its reason where it cannot sign, and
     /// the receive index.
@@ -227,8 +213,6 @@ impl SignFlow {
                 ),
             ]));
         }
-        let none = self.chosen().is_none().then_some(SignRefusal::NoneChosen);
-        blocks.push(Block::Buttons(vec![forward(s.message_continue, none)]));
         blocks
     }
 
@@ -237,6 +221,7 @@ impl SignFlow {
         let s = show.strings();
         let field = self.message();
         let mut blocks = vec![Block::Field(faraday_organisms::FieldModel {
+            keys: faraday_organisms::KeyFn::root(),
             label: Some(Shown::plain(s.app_message)),
             text: Shown::made(Text::of(&field.read(0).shown())),
             focused: true,
@@ -250,20 +235,14 @@ impl SignFlow {
                 &[&Text::num(field.chars() as u64)],
             ))));
         }
-        blocks.push(Block::Buttons(vec![
-            sign_button(
-                self,
-                view,
-                s.message_scan,
-                Style::Tonal,
-                SignPress::Scan,
-                false,
-            ),
-            forward(
-                s.message_continue,
-                field.is_empty().then_some(SignRefusal::NotWritten),
-            ),
-        ]));
+        blocks.push(Block::Buttons(vec![sign_button(
+            self,
+            view,
+            s.message_scan,
+            Style::Tonal,
+            SignPress::Scan,
+            false,
+        )]));
         blocks
     }
 
@@ -291,7 +270,7 @@ impl SignFlow {
         let s = show.strings();
         let mut blocks = Vec::new();
         if let Some(why) = self.problem() {
-            blocks.push(Block::Lost(caution::<SignOf>(said(why.words(show)))));
+            blocks.push(Block::Refused(said(why.words(show))));
         }
         if !self.shown().is_empty() {
             blocks.push(Block::Fact {
@@ -332,6 +311,10 @@ impl SignFlow {
 impl ShowFlow for SignFlow {
     type Press = SignPress;
 
+    fn onward_label(&self, _at: SignStep, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        show.strings().message_continue
+    }
+
     fn title(&self, step: SignStep, show: &Show<'_>) -> Line {
         let s = show.strings();
         Line::Fixed(match step {
@@ -344,7 +327,7 @@ impl ShowFlow for SignFlow {
 
     fn choice(&self, a: &SignAnswer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             SignAnswer::Wallet(name) => Line::Filled(name.duplicate()),
             SignAnswer::Written(first) => {
                 Line::Filled(Text::formatted(format_args!("\"{}\"", first.as_str())))
@@ -491,6 +474,10 @@ impl CheckFlow {
 impl ShowFlow for CheckFlow {
     type Press = CheckPress;
 
+    fn onward_label(&self, _at: CheckStep, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        show.strings().flow_done
+    }
+
     fn title(&self, step: CheckStep, show: &Show<'_>) -> Line {
         let s = show.strings();
         Line::Fixed(match step {
@@ -500,7 +487,7 @@ impl ShowFlow for CheckFlow {
     }
 
     fn choice(&self, a: &Source, show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Source::Named(name) => Line::Filled(name.duplicate()),
             Source::Scanned => Line::Fixed(show.strings().decode_scanned_source),
         })

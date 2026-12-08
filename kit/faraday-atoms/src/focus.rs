@@ -120,6 +120,39 @@ impl<A: Pressed> Ui<'_, A> {
     }
 }
 
+/// The field typing goes to (04 §12.6.7), the one rule for the real keyboard's route, a tapped
+/// key's field and the on-screen keyboard's keys and kind: the field the focus ring is on
+/// (`ring`) while its press is among the Tab-reachable `hits` (`reach`), else the field drawn
+/// focused (`drawn`); none where the field so found has no route of its own. `fields` are the
+/// top layer's typed fields with their routes, so a covered field is never found. The screen
+/// template calls it through `Ui::typing_field` for this frame, the runtime on the last frame's
+/// `FrameOut`; nothing else decides it.
+pub fn typing_field<'a, A: PartialEq + 'static>(
+    fields: impl Iterator<Item = (&'a A, Option<&'a crate::field::KeyFn<A>>)> + Clone,
+    (hits, reach): (&[crate::hits::Hit<A>], &[usize]),
+    ring: impl Fn(&A) -> bool,
+    drawn: Option<&A>,
+) -> Option<(&'a A, &'a crate::field::KeyFn<A>)> {
+    let reachable = |p: &A| {
+        reach
+            .iter()
+            .any(|&i| hits.get(i).is_some_and(|hit| hit.press == *p))
+    };
+    let routed = |(p, keys): (&'a A, Option<&'a crate::field::KeyFn<A>>)| {
+        keys.filter(|k| k.routed()).map(|k| (p, k))
+    };
+    match fields.clone().find(|(p, _)| ring(p) && reachable(p)) {
+        Some(field) => routed(field),
+        None => {
+            let drawn = drawn?;
+            fields
+                .into_iter()
+                .find(|(p, _)| *p == drawn)
+                .and_then(routed)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,5 +169,52 @@ mod tests {
         assert_eq!(step(&order, Some(&3), true), Some(2));
         assert_eq!(step(&order, None, true), Some(2));
         assert_eq!(step::<u8>(&[], None, false), None);
+    }
+
+    /// Invariant: Typing goes to the field the focus ring is on while it can be reached, else to the field drawn focused; a ring on a field with no route takes it nowhere.
+    /// Regression: The on-screen keyboard and the real keyboard went to different fields when the ring's field was scrolled out of reach.
+    /// Owner: kit
+    #[test]
+    fn typing_goes_to_the_ring_s_field_while_it_can_be_reached() {
+        use crate::KeyFn;
+        use crate::hits::Hit;
+        use crate::ui::testing::P;
+        let keys = KeyFn::new(|_| P(9));
+        let (first, again, plain) = (P(1), P(2), P(3));
+        let fields = [(&first, Some(&keys)), (&again, Some(&keys)), (&plain, None)];
+        let hit = |press| Hit {
+            rect: Rect::default(),
+            target: Rect::default(),
+            press,
+            layer: 0,
+            beside: false,
+            cut: false,
+        };
+        let hits = [hit(first), hit(again), hit(plain)];
+        let pick = |reach: &[usize], ring: Option<P>| {
+            typing_field(
+                fields.iter().copied(),
+                (&hits, reach),
+                |p| ring == Some(*p),
+                Some(&first),
+            )
+            .map(|(p, _)| *p)
+        };
+        assert_eq!(
+            pick(&[0, 1, 2], Some(again)),
+            Some(again),
+            "the ring's field"
+        );
+        assert_eq!(
+            pick(&[0, 2], Some(again)),
+            Some(first),
+            "out of reach: drawn focus"
+        );
+        assert_eq!(pick(&[0, 1, 2], None), Some(first), "no ring: drawn focus");
+        assert_eq!(
+            pick(&[0, 1, 2], Some(plain)),
+            None,
+            "a ring on a line with no route"
+        );
     }
 }

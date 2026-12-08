@@ -5,13 +5,17 @@ use faraday_text::secret::SecretText;
 
 use crate::Page;
 
+/// A message the area's update takes.
 #[derive(Message)]
 pub enum Msg {
+    /// A message from the spend page.
     Spend(faraday_spend::Msg),
     /// Withheld: Decode's own message carries the typed text, the clipboard's and a scan's.
     #[withheld]
     Decode(faraday_decode::Msg),
+    /// A message from the messages page.
     Messages(faraday_messages::Msg),
+    /// A press on a drawn hit.
     Press(Press),
     /// Decode asked for a scan: the answer comes back to it.
     DecodeAsked(ScanFor),
@@ -20,6 +24,10 @@ pub enum Msg {
     /// The camera's answer to the scan in flight.
     #[withheld]
     Scanned(SecretText),
+    /// The camera's answer to the scan in flight, a whole code that is no UTF-8 (a binary PSBT,
+    /// or a UR or BBQr PSBT assembled to its bytes): only Decode's scan takes one.
+    #[withheld]
+    ScannedCode(faraday_port::bytes::Bytes),
     /// A page of the area is opened: the opener sends this beside `Out::Open`'s page. Sign a
     /// message begins afresh on it; Check a signed message stands as it was left.
     Show(Page),
@@ -28,19 +36,28 @@ pub enum Msg {
     Key(Page, Key),
     /// A page of the area was left (A13): its flows drop what they held.
     Left,
+    /// Decode opens on this file (the Nonce check's **Decode it**).
+    DecodeOpen(faraday_kernel::FileId),
 }
 
 impl Msg {
-    /// A held transaction or PSBT is given to Decode (its Decode page, or Check a signer's with
-    /// `signer_check`): the file is read and the page opens on it.
+    /// A held PSBT is given to Spend: the file is read and the flow opens on it.
     #[must_use]
-    pub fn decode_file(id: faraday_kernel::FileId, signer_check: bool) -> Msg {
-        let page = if signer_check {
-            faraday_decode::Page::SignerCheck
-        } else {
-            faraday_decode::Page::Decode
-        };
-        Msg::Decode(faraday_decode::Msg::File(id, page))
+    pub fn spend_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::File(id)))
+    }
+
+    /// A held transaction or PSBT is given to Decode: the file is read and the flow opens on its
+    /// result.
+    #[must_use]
+    pub fn decode_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Decode(faraday_decode::Msg::file(id))
+    }
+
+    /// Files' ⋮ **Check a signer**: Check a signer opens afresh with the file as Returned.
+    #[must_use]
+    pub fn signer_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Decode(faraday_decode::Msg::signer_file(id))
     }
 }
 
@@ -50,6 +67,8 @@ impl From<Press> for Msg {
         match press {
             Press::Spend(p) => Msg::Spend(p.into()),
             Press::Decode(p) => Msg::Decode(p.into()),
+            Press::Signer(p) => Msg::Decode(p.into()),
+            Press::Nonce(p) => Msg::Decode(p.into()),
             Press::Messages(p) => Msg::Messages(p.into()),
         }
     }
@@ -58,17 +77,40 @@ impl From<Press> for Msg {
 /// What the composite tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// Opens a page.
     Open(Page),
+    /// Leaves the area with the given ending.
     Leave(Ending),
+    /// Asks for a scan for the given purpose.
     Scan(ScanFor),
+    /// Opens Files, where a file is brought in (Decode's Open Files).
+    Files,
+    /// Load a wallet: Decode's Load a wallet, from a transaction taken apart while none is
+    /// loaded (`docs/WALLETS.md`).
+    LoadWallet,
     /// Open this wallet (Check a signed message found its address in it).
     Wallet(WalletId),
+    /// Check a signer asks for a key by its fingerprint: its seed, checked against the
+    /// fingerprint (`seed`), or any form of it (`docs/SIGNER-CHECK.md` §12).
+    LoadKey {
+        /// The key's master fingerprint.
+        fingerprint: [u8; 4],
+        /// A key that signed: its seed is asked for, and must make the fingerprint.
+        seed: bool,
+    },
 }
 
 /// What a press on a child's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the spend page.
     Spend(FlowPress<faraday_spend::Step, faraday_spend::Press>),
+    /// A press on the decode page.
     Decode(faraday_decode::Press),
+    /// A press on the signer check page.
+    Signer(faraday_decode::SignerOf),
+    /// A press on the Nonce check page.
+    Nonce(faraday_decode::NonceOf),
+    /// A press on the messages page.
     Messages(faraday_messages::Press),
 }

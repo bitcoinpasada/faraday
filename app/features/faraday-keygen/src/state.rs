@@ -1,6 +1,7 @@
+use faraday_kernel::reveal::Reveal;
 use faraday_kernel::{AtLock, Flow, KeyId, Public};
 
-use crate::start::{STARTS, Start};
+use crate::start::Start;
 use crate::steps::Step;
 use crate::why::Why;
 
@@ -36,9 +37,9 @@ pub struct KeyGen {
     /// The session refused the key; the card says why.
     #[lock(public)]
     pub(crate) failed: Option<Why>,
-    /// The device check was asked whether the words may show, and has not answered.
-    #[lock(public)]
-    pub(crate) revealing: bool,
+    /// The words' reveal: on screen only once the device check answered its own ask.
+    #[lock(shown)]
+    pub(crate) reveal: Reveal<()>,
     /// The ways of adding a key already held are offered: New key opened on its own offers only
     /// the ways of making one.
     #[lock(public)]
@@ -68,7 +69,7 @@ impl KeyGen {
             adding: false,
             key: None,
             failed: None,
-            revealing: false,
+            reveal: Reveal::new(0),
             held_offered: false,
         }
     }
@@ -82,16 +83,20 @@ impl KeyGen {
     /// cards are `codex-shares`', which the parent opens on `Out::Codex32`); SLIP-39 making is
     /// open work, and the ways of adding a key already held only where `held_offered`.
     pub fn starts(&self) -> Vec<Start> {
-        STARTS
-            .iter()
-            .copied()
-            .filter(|s| match s {
-                Start::Make(f) => {
-                    matches!(f, faraday_forms::Form::Words | faraday_forms::Form::Codex32)
-                }
-                Start::Type(_) | Start::Scan => self.held_offered,
-            })
-            .collect()
+        use faraday_forms::Form;
+        let mut starts = Vec::with_capacity(2 * Form::ALL.len() + 1);
+        starts.extend(
+            Form::ALL
+                .into_iter()
+                .filter(|f| matches!(f, Form::Words | Form::Codex32))
+                .map(Start::Make),
+        );
+        if self.held_offered {
+            starts.push(Start::Scan);
+            starts.extend(Form::ALL.into_iter().map(Start::Type));
+        }
+        starts.sort_by_key(|s| s.rank());
+        starts
     }
 
     /// The Start card's choice.
@@ -122,5 +127,19 @@ impl KeyGen {
     /// The key is added.
     pub fn locked(&self) -> bool {
         self.making.locked()
+    }
+
+    /// Whether the words are on screen: made, and the device check answered this flow's own ask.
+    pub fn words_shown(&self) -> bool {
+        self.making.made() && self.reveal.is_open(())
+    }
+
+    /// The word at `place`, lent to the drawing only while the words show.
+    pub(crate) fn word(&self, place: usize) -> Option<&'static str> {
+        if self.words_shown() {
+            self.making.word(place)
+        } else {
+            None
+        }
     }
 }

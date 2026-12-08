@@ -72,12 +72,12 @@ fn gated<'s>(
     other_order: bool,
 ) -> ButtonModel<'s, Press2> {
     let offered = match BackUp::c32_refusal(&Own::from(press.clone()), view, other_order) {
-        None => Offered::Yes(FlowPress::Own(press)),
-        Some(r) => Offered::Refused(FlowPress::Own(press), refused(&r)),
+        None => Offered::Yes(FlowPress::Own(press.clone())),
+        Some(r) => Offered::Refused(FlowPress::Own(press.clone()), refused(&r)),
     };
     ButtonModel {
         offered,
-        ..button(label, style, Press::Checklist)
+        ..button(label, style, press)
     }
 }
 
@@ -158,6 +158,7 @@ impl BackUp {
                     ],
                 ))));
                 blocks.push(Block::Field(FieldModel {
+                    keys: faraday_organisms::KeyFn::root(),
                     edit: None,
                     label: Some(Shown::plain(EN.c32_type_from_paper)),
                     text: Shown::secret(st.typed()),
@@ -214,11 +215,6 @@ impl BackUp {
                         ),
                     ]));
                 }
-                blocks.push(Block::Buttons(vec![button(
-                    EN.item_action_continue,
-                    Style::Filled,
-                    Press::SetCounted,
-                )]));
             }
             SetStep::Destroying { held, out } => {
                 let all: Vec<usize> = held.iter().map(|&(j, _)| j).collect();
@@ -284,6 +280,7 @@ impl BackUp {
                     ]));
                 }
                 blocks.push(Block::Field(FieldModel {
+                    keys: faraday_organisms::KeyFn::root(),
                     edit: None,
                     label: Some(Shown::plain(EN.c32_new_identifier)),
                     text: Shown::secret(st.typed()),
@@ -399,6 +396,7 @@ impl BackUp {
                 let typed = st.map_or("", |s| s.typed());
                 blocks.push(Block::Heading(Shown::made(name(j))));
                 blocks.push(Block::Field(FieldModel {
+                    keys: faraday_organisms::KeyFn::root(),
                     edit: None,
                     label: Some(Shown::plain(EN.c32_type_from_paper)),
                     text: Shown::secret(typed),
@@ -463,6 +461,7 @@ impl BackUp {
                             })));
                         }
                         _ => blocks.push(Block::Field(FieldModel {
+                            keys: faraday_organisms::KeyFn::root(),
                             edit: None,
                             label: Some(Shown::plain(EN.codex32_string)),
                             text: Shown::secret(shown),
@@ -489,7 +488,6 @@ impl BackUp {
                     blocks.push(Block::Buttons(buttons));
                 }
                 blocks.push(Block::Buttons(vec![
-                    button(EN.item_action_continue, Style::Filled, Press::StringNext),
                     button(EN.codex32_skip, Style::Outlined, Press::StringSkip),
                     button(EN.c32_all_strings, Style::Outlined, Press::StringList),
                 ]));

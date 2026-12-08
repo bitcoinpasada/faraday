@@ -45,9 +45,16 @@
 // clippy.toml has the refusal; this crate holds public
 // data besides keys, so only its secret files turn the refusal on, each with
 // its own `#![cfg_attr(not(test), warn(clippy::disallowed_methods))]`.
-#![allow(clippy::disallowed_methods)]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "only the secret files turn the refusal on, each with its own warn"
+)]
 
 extern crate alloc;
+
+#[cfg(test)]
+#[global_allocator]
+static LEAK: faraday_leak_scan::Leak = faraday_leak_scan::Leak::new();
 
 pub mod account;
 pub mod address;
@@ -63,6 +70,7 @@ pub mod compile;
 pub mod core_import;
 pub mod descriptor;
 pub mod diceware;
+pub mod electrum;
 pub mod hangul;
 pub mod hashes;
 pub mod json;

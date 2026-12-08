@@ -52,6 +52,7 @@ fn dialog<'s>(
             body: Content(blocks),
             foot: ButtonsModel::row(foot),
             beside: Some(Press::Files(FilesPress::Close)),
+            close: faraday_organisms::Close::Press(Press::Files(FilesPress::Close)),
             scroll: SCROLL,
         },
         want: 0.0,
@@ -77,6 +78,7 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
                 &[file.name.as_str()],
             ))),
             Block::Field(FieldModel {
+                keys: faraday_organisms::KeyFn::root(),
                 edit: None,
                 label: None,
                 text: Shown::made(Text::of(r.stem.as_str())),

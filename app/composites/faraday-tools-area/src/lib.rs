@@ -1,6 +1,5 @@
 //! The tools composite of the device app: the Tools catalog, calculators, Lightning, invoices and the OTS check.
 //! Section 09 §4.6: the composite's shape (03 §6, 06 §4.2).
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -35,14 +34,21 @@ pub struct Tools;
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// Opens a tool of the catalog.
     Catalog,
+    /// The tools page.
     Tools,
+    /// The lightning page.
     Lightning,
+    /// The invoice page.
     Invoice,
+    /// The ots check page.
     OtsCheck,
 }
 
+/// The jobs the area starts: none.
 pub const JOBS: &[JobKind] = &[];
+/// What the area keeps across a lock: nothing.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2): the catalog's scroll and the right-hand pane's own.
 pub const ANCHORS: &[Anchor] = &[SCROLL, TILE_SCROLL];

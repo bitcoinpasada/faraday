@@ -1,7 +1,7 @@
 # Modes, Practice and samples
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The owner's decisions are F81. This says how they are built. Where it
 and `docs/DEMO.md` differ, this holds.
@@ -107,7 +107,7 @@ and `docs/DEMO.md` differ, this holds.
   `Sheet::Mode`. Label: the mode's name ("Testnet", "Signet",
   "Regtest"), and for Practice its name and its network, "Practice · Testnet"
   (owner, 2026-10-22: a person sees that Practice runs on testnet), on the
-  wide layout; on the small panel's bar (a compact window, the Pi's 268
+  wide layout; on the small panel's bar (a compact window, the Pi's 359
   dp) "Practice" alone, as every other mode's pill reads its name, so
   the bar keeps Cancel, the eye and the ? (owner, 2026-10-26;
   DESIGN §4.1); the same caution pill for each. Places:
@@ -180,6 +180,11 @@ run directory it keeps the Inbox and Outbox in; at start it reads it,
 takes it only if it names one of `STICK_MODES` exactly, removes it, and
 starts the session on that network. No file, or anything else in it:
 Mainnet. Settings' file (`faraday-settings.txt`) still holds no network.
+That is `main`'s shell. On next there is no `mode` file: the mode crosses
+a lock as the settings owner's carry entry (`settings.mode`,
+`docs/spec/05-runtime.md` §7.4), which the storage adapter keeps as a file
+in its RAM directory, and the root's `Root::mode` reads it
+(`docs/spec/05-runtime.md` §7.5; the device's reading is not built).
 
 ## 5. The samples
 

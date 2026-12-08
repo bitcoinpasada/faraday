@@ -1,11 +1,13 @@
 use faraday_kernel::session::Draw;
-use faraday_kernel::{Carried, Ctx, Effects, Feature, FrameSheet, Gate, Notice, Public, View};
+use faraday_kernel::{
+    Carried, Ctx, Effects, FactsChanged, Feature, FrameSheet, Gate, Notice, Public, Started, View,
+};
 use faraday_port::Order;
 use faraday_port::devices::InputId;
 
 use crate::check::DeviceCheck;
 use crate::inputs::{Admitted, DRAW_LEN, DRAW_WHAT, Hit, Inputs, Tried};
-use crate::{COUNTS, Devices, Msg, Out, Press, Said, State};
+use crate::{BOOT_LIST_MS, COUNTS, Devices, Msg, Out, Press, Said, State};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -60,6 +62,8 @@ fn input_sheet(state: &mut State) -> Fx {
         ),
         None => (false, None),
     };
+    let id = state.inputs().shown().map(|d| d.id);
+    state.sheet_shows(id);
     let mut fx = Effects::none();
     if shown && !state.input_up() {
         state.set_input_up(true);
@@ -67,7 +71,7 @@ fn input_sheet(state: &mut State) -> Fx {
     } else if !shown && state.input_up() {
         state.set_input_up(false);
         state.set_target_drawn(false);
-        state.set_room_fits(false);
+        state.set_room_fits(true);
         fx = fx.out(Out::Away(FrameSheet::NewInput));
     }
     if aims != state.aimed() {
@@ -203,6 +207,31 @@ fn press(state: &mut State, press: Press) -> Fx {
             state.inputs_mut().notice_close();
             Effects::none()
         }
+        Press::CloseBootList => {
+            state.set_boot(None);
+            Effects::none()
+        }
+        // Only a trusted device's press reaches here (a held one's is the root's `Msg::Hit`):
+        // it lets the device whose target it pressed in at once (F202).
+        Press::Target { id, .. } => {
+            let inputs = state.inputs();
+            if inputs
+                .shown()
+                .is_some_and(|d| d.id == id && inputs.by_target(d))
+            {
+                believe(state, id)
+            } else {
+                Effects::none()
+            }
+        }
+        Press::Room(fits) => {
+            state.set_room_fits(fits);
+            Effects::none()
+        }
+        Press::Aimed(drawn) => {
+            state.set_target_drawn(drawn);
+            Effects::none()
+        }
     }
 }
 
@@ -276,114 +305,23 @@ impl Feature for Devices {
         state_with(state, held, fx)
     }
 
-    fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Fx {
-        match msg {
-            Msg::Press(p) => press(state, p),
-            Msg::Reveal(gate) => reveal(state, gate),
-            Msg::Usb(devices) => {
-                let a = state.check_mut().usb(&devices);
-                arrived(state, a).and(emptied(state))
-            }
-            Msg::Screen(edid) => {
-                let a = state.check_mut().screen_changed(edid.as_ref());
-                arrived(state, a).and(emptied(state))
-            }
-            Msg::Unread(source) => {
-                let a = state.check_mut().unread(source);
-                arrived(state, a)
-            }
-            Msg::BootUsb(names) => {
-                if names.is_empty() {
-                    return Effects::none();
-                }
-                Effects::none().note(Said::Plugged(names))
-            }
-            Msg::NewInput {
-                id,
-                name,
-                keyboard,
-                pointer,
-                touch,
-            } => {
-                let kinds = (keyboard, pointer, touch);
-                let shown = name.clone();
-                match state.inputs_mut().admit(id, name, kinds) {
-                    Admitted::Known => Effects::none(),
-                    Admitted::Ignored => decided(state).note(Said::Ignoring {
-                        alone: state.inputs().alone(),
-                    }),
-                    Admitted::Held => {
-                        let fx = draw(state, id);
-                        // A notice only: the sheet comes when the device is used.
-                        if keyboard {
-                            fx
-                        } else {
-                            fx.note(Said::NewDeviceHeld(shown))
-                        }
-                    }
-                }
-            }
-            Msg::Typed { id, ch } => {
-                // A key typed on a keyboard takes the notice away; the keyboards stay held.
-                if state.inputs().is_held(id) {
-                    state.inputs_mut().notice_close();
-                }
-                let fx = used(state, id).and(draw(state, id));
-                let t = state.inputs_mut().typed(id, ch);
-                fx.and(tried(state, t, false, id))
-            }
-            Msg::Tapped { id } => {
-                // A device's first touch or press only brings up its sheet: it could not aim at
-                // what was not drawn. Where later ones landed is the root's (`Msg::Hit`).
-                used(state, id).and(draw(state, id))
-            }
-            Msg::Hit { id, hit } => {
-                if !state.inputs().is_used(id) || state.inputs().shown().is_none_or(|d| d.id != id)
-                {
-                    return Effects::none();
-                }
-                if hit == Hit::Beside && !state.target_drawn() {
-                    return Effects::none();
-                }
-                let t = state.inputs_mut().tapped(id, hit);
-                tried(state, t, true, id)
-            }
-            Msg::Room(fits) => {
-                state.set_room_fits(fits);
-                Effects::none()
-            }
-            Msg::Aimed(drawn) => {
-                state.set_target_drawn(drawn);
-                Effects::none()
-            }
-            Msg::Used(id) => used(state, id).and(draw(state, id)),
-            Msg::Gone(id) => {
-                state.inputs_mut().gone(id);
-                state.ask(id, false);
-                input_sheet(state)
-            }
-            Msg::Trust { pointer, keyboard } => {
-                let (_, changed) = state.inputs_mut().set_trust(pointer, keyboard);
-                if changed {
-                    decided(state).and(input_sheet(state))
-                } else {
-                    Effects::none()
-                }
-            }
-            Msg::Drawn { id, bytes } => {
-                state.ask(id, false);
-                // A device that has gone takes no answer; no randomness leaves it waiting for the
-                // next time it acts.
-                if let Ok(bytes) = bytes {
-                    state.inputs_mut().coded(id, bytes.expose());
-                }
-                Effects::none()
-            }
-        }
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
+        let fx = step(state, msg, cx);
+        // The frame after this update draws what it left: the Enter line's wait starts with it.
+        state.enter_drawn(cx.view.clock.now_ms);
+        fx
     }
 
-    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Fx {
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match notice {
+            Notice::Facts(FactsChanged::Time)
+                if state
+                    .boot_since()
+                    .is_some_and(|since| cx.view.clock.now_ms >= since + BOOT_LIST_MS) =>
+            {
+                state.set_boot(None);
+                Effects::none()
+            }
             // The Devices sheet is not on show any more (Back, a lock's sheet over it): what
             // waited for the check is dropped, and Continue anyway asks again. The New input
             // sheet stays until its device is decided (F202), so this does not touch it.
@@ -418,4 +356,133 @@ impl Feature for Devices {
 fn state_with(mut state: State, _held: bool, fx: Fx) -> (State, Fx) {
     let more = devices_sheet(&mut state);
     (state, fx.and(more))
+}
+
+/// What a message does; `update` then starts or ends the Enter line's wait.
+fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
+    match msg {
+        Msg::Press(p) => press(state, p),
+        Msg::Reveal(gate) => reveal(state, gate),
+        Msg::Usb(devices) => {
+            let a = state.check_mut().usb(&devices);
+            arrived(state, a).and(emptied(state))
+        }
+        Msg::Screen(edid) => {
+            let a = state.check_mut().screen_changed(edid.as_ref());
+            arrived(state, a).and(emptied(state))
+        }
+        Msg::Unread(source) => {
+            let a = state.check_mut().unread(source);
+            arrived(state, a)
+        }
+        // Shown once per power-on: the adapter tells it again at every reset, and a lock or
+        // a move shows nothing.
+        Msg::BootUsb(names) => {
+            if !names.is_empty() && state.boot().is_none() && cx.view.started == Started::Power {
+                state.set_boot(Some((names, cx.view.clock.now_ms)));
+            }
+            Effects::none()
+        }
+        Msg::NewInput {
+            id,
+            name,
+            keyboard,
+            pointer,
+            touch,
+        } => {
+            let kinds = (keyboard, pointer, touch);
+            let shown = name.clone();
+            match state.inputs_mut().admit(id, name, kinds) {
+                Admitted::Known => Effects::none(),
+                Admitted::Ignored => decided(state).note(Said::Ignoring {
+                    alone: state.inputs().alone(),
+                }),
+                Admitted::Held => {
+                    let fx = draw(state, id);
+                    // A notice only: the sheet comes when the device is used.
+                    if keyboard {
+                        fx
+                    } else {
+                        fx.note(Said::NewDeviceHeld(shown))
+                    }
+                }
+            }
+        }
+        Msg::Typed { id, ch } => {
+            // A key typed on a keyboard takes the notice away; the keyboards stay held.
+            if state.inputs().is_held(id) {
+                state.inputs_mut().notice_close();
+            }
+            let fx = used(state, id).and(draw(state, id));
+            let t = state.inputs_mut().typed(id, ch);
+            fx.and(tried(state, t, false, id))
+        }
+        Msg::Tapped { id } => {
+            // A device's first touch or press only brings up its sheet: it could not aim at
+            // what was not drawn. Where later ones landed is the root's (`Msg::Hit`).
+            used(state, id).and(draw(state, id))
+        }
+        Msg::Hit { id, hit } => {
+            // A device not yet used is only marked used, as its first press is: it could not
+            // aim at a sheet it had not brought up, so nothing counts.
+            if !state.inputs().is_used(id) {
+                return used(state, id).and(draw(state, id));
+            }
+            // A used device whose sheet does not show pressed at what it could not see.
+            if state.inputs().shown().is_none_or(|d| d.id != id) {
+                return Effects::none();
+            }
+            if hit == Hit::Beside && !state.target_drawn() {
+                return Effects::none();
+            }
+            let t = state.inputs_mut().tapped(id, hit);
+            tried(state, t, true, id)
+        }
+        Msg::Room(fits) => {
+            state.set_room_fits(fits);
+            Effects::none()
+        }
+        Msg::Aimed(drawn) => {
+            state.set_target_drawn(drawn);
+            Effects::none()
+        }
+        // Enter from a trusted keyboard lets in the pointer whose Enter line shows, as Use this
+        // pointer does, once the line has shown and the keyboard been quiet for
+        // `ENTER_QUIET_MS` since the line came on top and since the key before (any key the
+        // runtime received); an earlier Enter does nothing, and every key starts the wait again.
+        Msg::SheetKey { enter } => {
+            match state.enter_key(cx.view.clock.now_ms, cx.view.clock.prev_key_ms) {
+                Some((id, true)) if enter => believe(state, id),
+                _ => Effects::none(),
+            }
+        }
+        // `update` starts or ends the Enter line's wait after this, by what it was told.
+        Msg::OnTop(on) => {
+            state.set_on_top(on);
+            Effects::none()
+        }
+        Msg::Used(id) => used(state, id).and(draw(state, id)),
+        Msg::Gone(id) => {
+            state.inputs_mut().gone(id);
+            state.ask(id, false);
+            input_sheet(state)
+        }
+        Msg::Trust { pointer, keyboard } => {
+            let (_, changed) = state.inputs_mut().set_trust(pointer, keyboard);
+            if changed {
+                decided(state).and(input_sheet(state))
+            } else {
+                Effects::none()
+            }
+        }
+        Msg::Drawn { id, bytes } => {
+            state.ask(id, false);
+            // A device that has gone takes no answer; no randomness leaves it waiting for the
+            // next time it acts.
+            if let Ok(bytes) = bytes {
+                state.inputs_mut().coded(id, bytes.expose());
+            }
+            Effects::none()
+        }
+    }
 }

@@ -33,11 +33,20 @@ pub enum Tone {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Places {
     /// Between each of the word's characters, the first at `first` of the text.
-    Chars { first: usize },
+    Chars {
+        /// The index in the text of the word's first character.
+        first: usize,
+    },
     /// At the word's start and its end, the start at `first` of the text.
-    Ends { first: usize },
+    Ends {
+        /// The index in the text of the word's first character.
+        first: usize,
+    },
     /// At the word's end alone, at `index` of the text.
-    End { index: usize },
+    End {
+        /// The index in the text of the word's end.
+        index: usize,
+    },
 }
 
 /// One cell of the grid.
@@ -73,8 +82,11 @@ pub struct Listed<'s> {
 pub enum WordGridModel<'s, A> {
     /// Numbered cells, as many as `boxes`; the cell the typing goes to is `current`.
     Cells {
+        /// How the cells are arranged.
         layout: Layout,
+        /// How many numbered cells are drawn.
         boxes: usize,
+        /// The words typed so far, one per cell.
         cells: Vec<WordCell<'s>>,
         /// The cell typing goes to; its edge is the focused one.
         current: usize,
@@ -88,6 +100,8 @@ pub enum WordGridModel<'s, A> {
         candidates: Shown<'s>,
         /// The candidates line says nothing starts with what is typed.
         none_match: bool,
+        /// How a key typed in the grid becomes a press (04 §12.6.7).
+        keys: faraday_atoms::KeyFn<A>,
     },
     /// What the keys typed can be: a pill each, or `line` where there is none.
     Pills {
@@ -95,6 +109,7 @@ pub enum WordGridModel<'s, A> {
         line: Shown<'s>,
         /// The line over the pills that says to press one; empty for none.
         hint: Shown<'s>,
+        /// The pills, one per word the keys typed can become.
         words: Vec<Pill<'s, A>>,
     },
     /// The seed's words in columns, four to the row, two on a small panel.
@@ -138,6 +153,7 @@ fn edges<A: Pressed>(
         first,
         edges,
         band: Some(band),
+        keys: faraday_atoms::KeyFn::root(),
     });
 }
 
@@ -169,6 +185,7 @@ fn cells<A: Pressed>(
         never,
         candidates,
         none_match,
+        keys,
     } = m
     else {
         return 0.0;
@@ -181,6 +198,7 @@ fn cells<A: Pressed>(
     let cellw = (w - (cols - 1) as f32 * gap) / cols as f32;
     let pitch = TOUCH;
     let press = ui.offered(offered, |_, press, _| press);
+    let before = ui.fields.len();
     for k in 0..*boxes {
         let cx = x + (k % cols) as f32 * (cellw + gap);
         let cy = y + (k / cols) as f32 * pitch;
@@ -211,6 +229,12 @@ fn cells<A: Pressed>(
                 press.as_ref(),
             );
         }
+    }
+    for f in &mut ui.fields[before..] {
+        f.keys = keys.clone();
+    }
+    if let (Some(a), true) = (&press, cells.iter().any(|c| c.caret.is_some())) {
+        ui.typing_here(a.clone(), keys.clone());
     }
     let rows_h = boxes.div_ceil(cols) as f32 * pitch;
     let mut cy = y + rows_h;
@@ -409,6 +433,7 @@ mod tests {
             never: Shown::plain(""),
             candidates: Shown::plain(""),
             none_match: false,
+            keys: faraday_atoms::KeyFn::root(),
         }
     }
 

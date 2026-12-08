@@ -1,14 +1,21 @@
 use faraday_kernel::session::AddRefusal;
-use faraday_kernel::{FileId, Message, SampleAsk, ScanFor, Ticket, WalletId};
+use faraday_kernel::{Ending, FileId, FlowMsg, Message, SampleAsk, ScanFor, Ticket, WalletId};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
-use crate::state::{Read, Script, Tool};
+use crate::state::{Card, Read, Script, Tool};
 
+/// What the flow's `update` takes: the runner's messages and the calculators' own.
+pub type Msg = FlowMsg<Card, Own>;
+
+/// The calculators' own messages: a press, a typed key, an answer.
 #[derive(Message)]
-pub enum Msg {
+pub enum Own {
+    /// A calculator is opened, from its tile: it starts empty.
+    Open(Tool),
+    /// A press on a drawn control of a card.
     Press(Press),
     /// A key, a pointer press or what the last frame drew, for the field: the text-field part's
     /// own message. Withheld: it carries typed characters, which may be a mistyped secret.
@@ -25,30 +32,34 @@ pub enum Msg {
     Added(Ticket, Result<WalletId, Box<AddRefusal>>),
 }
 
-impl From<Press> for Msg {
-    fn from(press: Press) -> Msg {
-        Msg::Press(press)
+impl From<Press> for Own {
+    fn from(press: Press) -> Own {
+        Own::Press(press)
     }
 }
 
-/// What the feature tells its parent.
+/// What the flow tells its parent.
 #[derive(Message)]
 pub enum Out {
     /// Ask for a scan.
     Scan(ScanFor),
     /// Load a published sample.
     Sample(SampleAsk),
-    /// Escape, or a calculator taken to Wallets: the page is left.
-    Leave,
+    /// The flow ended: Back from its first card, Escape, a Cancel or Done.
+    Leave(Ending),
     /// A descriptor was taken to Wallets: show them.
     ShowWallets,
 }
 
-/// What a press on this feature's page sends.
+impl From<Ending> for Out {
+    fn from(ending: Ending) -> Out {
+        Out::Leave(ending)
+    }
+}
+
+/// What a press on one of the calculators' own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// A calculator is chosen.
-    Tool(Tool),
     /// The field's box: typing goes to it.
     Field(faraday_text_field::Press),
     /// The field's Clear.
@@ -65,8 +76,6 @@ pub enum Press {
     Amount(u8),
     /// Units: amount `n` goes.
     RemoveAmount(u8),
-    /// The Input card or the Result card.
-    Card(crate::state::Card),
     /// Scan the text.
     Scan,
     /// A held file is read into the field.

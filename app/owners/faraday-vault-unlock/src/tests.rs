@@ -848,3 +848,42 @@ fn a_lock_that_stops_during_the_imports_unlock_tells_the_import() {
     ));
     assert!(told_ended(&fx));
 }
+
+/// Invariant: a vault just made, picked while the import's unlock job runs, ends that try and tells the import.
+/// Regression: the made vault's pick forgot the try was the import's, so the import stayed on "Unlocking" and a lock that stopped later told it nothing.
+/// Owner: app
+#[test]
+fn a_made_vault_picked_over_the_imports_unlock_job_tells_the_import() {
+    let view = ready_view();
+    let mut state = import_try(&view);
+    state.stage = Stage::Job;
+    state.running = Some((1, FileId::minted(1)));
+    let fx = seen(VaultUnlock::update(
+        &mut state,
+        Msg::Open(Open {
+            file: FileId::minted(2),
+            name: Text::of("new.kdbx"),
+            made: true,
+            parts: None,
+        }),
+        &view.ctx(),
+    ));
+    assert!(told_ended(&fx));
+}
+
+/// Invariant: a lock that stops while a job runs with no press under way ends the wait, so Unlock can be pressed again.
+/// Regression: the stop ended only a press under way; the stopped job's answer never came, and Unlock stayed busy until the page was left.
+/// Owner: app
+#[test]
+fn a_lock_that_stops_with_a_job_and_no_press_ends_the_wait() {
+    let view = ready_view();
+    let mut state = picked(true);
+    state.running = Some((1, FileId::minted(1)));
+    assert!(state.stage == Stage::Idle && state.busy());
+    let _ = seen(VaultUnlock::notice(
+        &mut state,
+        &Notice::LockStopped,
+        &view.ctx(),
+    ));
+    assert!(!state.busy());
+}

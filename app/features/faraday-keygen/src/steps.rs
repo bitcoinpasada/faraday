@@ -39,18 +39,26 @@ pub const MADE: [Step; 7] = [
 /// fingerprint.
 #[derive(Public)]
 pub enum Answer {
-    /// The Start card's choice, by its place in `STARTS`.
+    /// The Start card's choice, by its press number (`Start::index`).
     Start(u8),
     /// The words the key has.
     Length(u8),
     /// The option, by its place in `WAYS`.
     Source(u8),
     /// The entries in and the entries needed.
-    Entered { have: usize, need: usize },
+    Entered {
+        /// How many entries are in.
+        have: usize,
+        /// How many entries are needed.
+        need: usize,
+    },
     /// The key is added; its fingerprint is the session's, drawn from its view.
     Key,
     /// The words were written down.
     Words,
     /// The quiz was passed, or skipped.
-    Quiz { skipped: bool },
+    Quiz {
+        /// Whether the quiz was skipped.
+        skipped: bool,
+    },
 }

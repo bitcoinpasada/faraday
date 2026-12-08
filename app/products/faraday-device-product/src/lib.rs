@@ -33,8 +33,12 @@ pub struct App;
 /// Its pages (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The device's pages.
     Device(faraday_device::Page),
+    /// The vault area's pages.
     Vaults(faraday_vaults::Page),
+    /// The Settings pages.
     Settings(faraday_settings::Page),
+    /// The page that tells the self-test failed.
     SelfTestFailed,
 }

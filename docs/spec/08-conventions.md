@@ -1,7 +1,7 @@
 # Conventions for next: its CLAUDE.md, documents and decisions
 
 **Kind:** Spec
-**Open:** Not built.
+**Open:** the workspace's clippy lints and `missing_docs` (§3.1), and `costs-lint`, `lint-docs`, `lint-secrets` and `lint-strings` passing in `lint` (they run in `lint-carried`). The rest is built.
 
 This section fixes the rules that `next` holds itself to as a repository, outside its code: the
 rules its `CLAUDE.md` carries, the documents it keeps and how they are checked, its decisions
@@ -381,12 +381,14 @@ its row says "Amended by".
 
 | New decision | What it says | `main`'s records |
 |---|---|---|
-| Features exchange only messages | A feature is a crate; it reaches another only through messages its parent composite or the root routes; a composite reads nothing in a child's state (section 01 A4 to A8) | Amends F74's last point (phase 7's area structs, glue on `Faraday`, "areas exchanging only messages is not taken"). `STRUCTURE-PASS` §7.3, which also said it, is left behind (§4.4) |
-| The vault area splits into use cases | The vault features are separate crates under one vault composite; every decrypted vault byte stays in `faraday-keys` behind its reveals, so the audit of a vault reads `faraday-keys` and `faraday-vault` (section 01 §4.3) | Replaces F170 (every point is about `faraday-core/src/vault/` staying one module and its lint counts) |
-| The structure is held by the layers | `Faraday`'s field count, the list of files allowed an `impl Faraday` and `lint-layout`'s code map go with that struct; the structure is held by `lint-layers`, the crate boundaries and the signatures; the cognitive-complexity marker's reason by clippy (§3.1) | Replaces F272 (the glue's place, every point). Amends F74 (its code map, `impl Faraday` and size points; its `lint-secrets`, `cargo vet`, "a ratchet only falls" and "`CLAUDE.md` names each rule and its lint" stand), F196 (points 2 and 4), F248 (point 3's naming of F74's structural rules) and F253 (point 2's naming of `lint-layout` as the reason check) |
+| Features exchange only messages (F343) | A feature is a crate; it reaches another only through messages its parent composite or the root routes; a composite reads nothing in a child's state (section 01 A4 to A8) | Amends F74's last point (phase 7's area structs, glue on `Faraday`, "areas exchanging only messages is not taken"). `STRUCTURE-PASS` §7.3, which also said it, is left behind (§4.4) |
+| The vault area splits into use cases (F344) | The vault features are separate crates under one vault composite; every decrypted vault byte stays in `faraday-keys` behind its reveals, so the audit of a vault reads `faraday-keys` and `faraday-vault` (section 01 §4.3) | Replaces F170 (every point is about `faraday-core/src/vault/` staying one module and its lint counts) |
+| The structure is held by the layers (F345) | `Faraday`'s field count, the list of files allowed an `impl Faraday` and `lint-layout`'s code map go with that struct; the structure is held by `lint-layers`, the crate boundaries and the signatures; the cognitive-complexity marker's reason by clippy (§3.1) | Replaces F272 (the glue's place, every point). Amends F74 (its code map, `impl Faraday` and size points; its `lint-secrets`, `cargo vet`, "a ratchet only falls" and "`CLAUDE.md` names each rule and its lint" stand), F196 (points 2 and 4), F248 (point 3's naming of F74's structural rules) and F253 (point 2's naming of `lint-layout` as the reason check) |
 
 Each of the three is written with a `**Why.**` naming the plan's §2 and section 01, and its
 `**Decision**` stating the points above in the record's form. Their numbers follow DEC1.
+
+**Open:** none; the three records are written (F343, F344 and F345), F170 and F272 are in history as Replaced, and F74, F196, F248 and F253 carry their amendment lines.
 
 ### 5.5 A new decision's form
 
@@ -447,7 +449,7 @@ alone, which checks the code's shape and not a pair of files.
 | `docs.no-silent-delete` | carried, its `when` widened to `docs/spec/*.md` |
 | `keys.new-reveal` | re-pointed: a new reveal in `faraday-keys` is in `docs/KEYS.md` and `docs/AUDIT.md` and names its leak test, at the path section 07 gives |
 | `keys.forms-registry` | carried |
-| `structure.ratchet-raised` | narrowed: its `when` keeps the counts that remain (`lint-tokens.counts`, `lint-crypto.counts`, the touch-target counts, which section 07 §5.2 keeps) and drops `lint-layout.counts` and `lint-components.counts` |
+| `structure.ratchet-raised` | narrowed: its `when` keeps the counts that remain (`lint-tokens.counts`, `lint-crypto.counts`, the touch-target counts, which section 07 §5.2 keeps) and adds the `lint-layers` ceilings (`lint-layers-k8.json`, `-k9.json`), and drops `lint-layout.counts` and `lint-components.counts` |
 | `design.new-component` | re-pointed: a new component file in a kit crate is in `docs/DESIGN.md` §4, under its level |
 | `design.new-screen` | re-pointed: a new feature's `page` module is in `docs/DESIGN.md` §5 |
 | `design.flow-row` | re-pointed: a new step-flow machine (the trait section 03 names) has its row in `docs/FLOW-CONTAINER.md` |

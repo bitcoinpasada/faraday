@@ -5,7 +5,6 @@
 //! is one the session holds, one made here on the Keys card (the making is the part
 //! `faraday-key-making`) or a cosigner's account key whose origin is given; a bare xpub is
 //! refused. The model, the rules and the refusals are here; the screens are `present`'s.
-
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -14,6 +13,7 @@
 mod cards;
 mod draft;
 mod from;
+mod kept;
 mod keyfile;
 mod kind;
 mod make;
@@ -26,6 +26,7 @@ mod steps;
 #[cfg(test)]
 mod tests;
 mod update;
+mod vault_keys;
 mod ways;
 
 use faraday_kernel::{CarryName, JobKind};
@@ -35,19 +36,20 @@ pub use draft::{Made, Paths, SharesSet, Source};
 pub use faraday_secrets::{read_key, read_keys};
 pub use keyfile::{CosignerRefusal, XPUB_MOST, at_kind, key_for_slot, key_of_wallet, typed_key};
 pub use kind::{
-    BackupForm, LEAST_KEYS, MOST_ACCOUNT, MOST_KEYS, NewKind, OLD_SHARES_CODE, account_of,
-    bip87_of, from_kept_code, quorum_of,
+    LEAST_KEYS, MOST_ACCOUNT, MOST_KEYS, NewKind, OLD_SHARES_CODE, account_of, backup_form,
+    backup_forms, bip87_of, from_kept_code, quorum_of,
 };
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
 pub use refusal::Refusal;
 pub use state::{MakeWallet, State};
 pub use steps::{Answer, Step};
-pub use update::show_gate;
 pub use ways::{Offer, SlotWay};
 
+/// The feature runs no job.
 pub const JOBS: &[JobKind] = &[];
-pub const CARRY: &[CarryName] = &[];
+/// What the feature carries across a lock: the cosigner offered, across a move only.
+pub const CARRY: &[CarryName] = &[kept::COSIGNER];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {
     scope: "create.Create",

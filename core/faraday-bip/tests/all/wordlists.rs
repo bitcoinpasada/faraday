@@ -73,3 +73,19 @@ fn japanese_separates_words_with_an_ideographic_space() {
         }
     }
 }
+
+/// Invariant: Electrum's pre-2.0 list holds the words of the published file it names, each followed by a line end, as its SHA-256 says.
+/// Regression: A word of the old list is edited, and a pre-2.0 seed reads as a 2.0 seed or as no Electrum seed, with nothing to show the list changed.
+/// Owner: domain
+#[test]
+fn electrums_old_list_is_the_published_file() {
+    let mut rebuilt = String::new();
+    for w in wordlists::electrum_old::WORDS {
+        rebuilt.push_str(w);
+        rebuilt.push('\n');
+    }
+    assert_eq!(
+        crate::common::hex(&faraday_crypto::sha256(rebuilt.as_bytes())),
+        wordlists::electrum_old::SHA256
+    );
+}

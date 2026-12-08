@@ -39,7 +39,7 @@ impl Feature for Feat {
         match msg {
             Msg::Press(press) => press_in(state, press, cx),
             Msg::Key(key) => key_in(state, key, cx),
-            Msg::Scanned(text) => scanned_in(state, &text),
+            Msg::Scanned(text) => scanned_in(state, &text, cx),
             Msg::Begin(begun) => {
                 state.reset(begun);
                 Effects::none()
@@ -48,6 +48,15 @@ impl Feature for Feat {
                 // The Krux form is not drawn on this page (its codes are read, not typed).
                 if let Some(form) = Form::from_code(code).filter(|f| *f != Form::Krux) {
                     state.reset(Begin::add_a_key());
+                    state.choose_form(form);
+                }
+                Effects::none()
+            }
+            Msg::FormKept(code) => {
+                // A new form starts with nothing held, as its press does; the begin stays.
+                if let Some(form) = Form::from_code(code).filter(|f| *f != Form::Krux) {
+                    let begun = state.begun.clone();
+                    state.reset(begun);
                     state.ways.choose_form(form);
                 }
                 Effects::none()
@@ -59,8 +68,14 @@ impl Feature for Feat {
     fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
             // What was typed into a screen is dropped however the screen was left (A13).
+            // Left, a Restore slot's begin or Check a signer's seed step goes: Add a key opened
+            // next is its own, and a key added there fills no slot and answers no signer.
             Notice::Left => {
-                let begun = state.begun.clone();
+                let begun = if matches!(state.begun.back, Back::Restore | Back::SignerCheck) {
+                    Begin::add_a_key()
+                } else {
+                    state.begun.clone()
+                };
                 state.reset(begun);
             }
             // The eye of the passphrase closes; what was typed stays.
@@ -84,9 +99,13 @@ impl Feature for Feat {
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
-            // The check that a key is the one a slot, a wallet or a fingerprint wants is not
-            // built: such a begin is refused rather than taking any seed as given.
-            Msg::Begin(begun) if begun.wanted.is_some() && begun.back != Back::Restore => {
+            // A key is checked against the fingerprint it is wanted for only for Restore's slot
+            // and Check a signer's seed step (`check::applies`): any other such begin is refused
+            // rather than taking any seed as given.
+            Msg::Begin(begun)
+                if begun.wanted.is_some()
+                    && !matches!(begun.back, Back::Restore | Back::SignerCheck) =>
+            {
                 Some(Refusal::Unchecked)
             }
             Msg::Press(Press::Add) => blocked(state, view, false),
@@ -100,12 +119,16 @@ impl Feature for Feat {
                 | Press::Passphrase
                 | Press::Scan
                 | Press::Keep
-                | Press::Replace,
+                | Press::Replace
+                | Press::Words(_)
+                | Press::Candidate(_)
+                | Press::WordsAt(_),
             )
             | Msg::Key(_)
             | Msg::Scanned(_)
             | Msg::Begin(_)
             | Msg::Form(_)
+            | Msg::FormKept(_)
             | Msg::Added(_) => None,
         }
     }

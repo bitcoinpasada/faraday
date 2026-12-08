@@ -118,7 +118,9 @@ pub enum Came {
 /// The screen the tab was opened from, for Back: Home or Wallets, else none.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum From {
+    /// The tab was opened from the Home page.
     Home,
+    /// The tab was opened from the Wallets page.
     Wallets,
 }
 

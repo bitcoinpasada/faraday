@@ -145,7 +145,7 @@ fn seedqr() -> Vec<u8> {
     digits.into_bytes()
 }
 
-/// Invariant: A visit from Add a key goes whether or not a key or secret is held, a visit from any other page goes only with nothing held, and a visit with no stick in goes nowhere; each refusal is one note.
+/// Invariant: A visit from Add a key goes whether or not a key or secret is held, a visit from any other page goes only with nothing held, and a visit with no stick in goes nowhere; each refusal is one refused press, its reason given once.
 /// Regression: The visit opened over a held key, so the stick pane stood over a session that must lock first.
 /// Owner: app
 #[test]
@@ -161,7 +161,7 @@ fn a_visit_from_any_page_but_add_a_key_goes_only_with_nothing_held() {
     let from_add = run(&mut state, &view, Msg::Visit(Origin::AddKey));
     assert!(showed(&from_add) && from_add.notes.is_empty());
     let elsewhere = run(&mut state, &view, Msg::Visit(Origin::Elsewhere));
-    assert!(!showed(&elsewhere) && elsewhere.notes.len() == 1);
+    assert!(!showed(&elsewhere) && elsewhere.refused.len() == 1 && elsewhere.notes.is_empty());
     let free = TestView::device().with_sticks(vec![stick("a", false, &[])]);
     assert!(showed(&run(
         &mut state,
@@ -170,7 +170,7 @@ fn a_visit_from_any_page_but_add_a_key_goes_only_with_nothing_held() {
     )));
     let none = TestView::device();
     let nothing = run(&mut state, &none, Msg::Visit(Origin::AddKey));
-    assert!(!showed(&nothing) && nothing.notes.len() == 1);
+    assert!(!showed(&nothing) && nothing.refused.len() == 1 && nothing.notes.is_empty());
 }
 
 /// Invariant: A stick arriving while the camera is on is not taken: the visit shows and Lock is offered only once the camera is off.
@@ -246,6 +246,73 @@ fn a_stick_pulled_lets_what_waited_carry_on() {
     let out = facts(&mut state, &TestView::device());
     assert!(out.outs.iter().any(|o| matches!(o, Out::Pulled)));
     assert!(state.sheet.is_none());
+}
+
+/// Invariant: A write kept for a lock is given up when the stick it named is pulled, and the last stick going is told to the parent, which says "Stick removed" once it knows what the pull loaded; with another stick still in, the one named going gives it up and the one staying does not.
+/// Regression: A "Lock and write" kept for a pulled stick went on to the next stick, or to a lock the person pressed minutes later.
+/// Owner: app
+#[test]
+fn a_write_kept_for_a_lock_is_given_up_when_its_stick_is_pulled() {
+    let wait = || WriteWait {
+        stick: Some(Text::of("id:a")),
+        label: Text::default(),
+        spend: false,
+        names: vec![Text::of("x.txt")],
+        hashes: vec![[1; 32]],
+    };
+    let both = TestView::device().with_sticks(vec![stick("a", false, &[]), stick("b", false, &[])]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &both);
+    state.lock_to_write = Some(wait());
+    // The other stick goes: the wait stays.
+    let only_a = TestView::device().with_sticks(vec![stick("a", false, &[])]);
+    let _ = facts(&mut state, &only_a);
+    assert!(state.lock_to_write.is_some(), "the named stick is still in");
+    // The named stick goes with another in: given up.
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &both);
+    state.lock_to_write = Some(wait());
+    let only_b = TestView::device().with_sticks(vec![stick("b", false, &[])]);
+    let _ = facts(&mut state, &only_b);
+    assert!(state.lock_to_write.is_none());
+    // The last one goes: given up, and the person is told.
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &only_a);
+    state.lock_to_write = Some(wait());
+    let out = facts(&mut state, &TestView::device());
+    assert!(state.lock_to_write.is_none());
+    assert!(out.outs.iter().any(|o| matches!(o, Out::Pulled)));
+    assert!(
+        out.notes.is_empty(),
+        "the parent says it, with the keys the pull loaded"
+    );
+    let mut carried = Carried::empty();
+    StickVisit::carry(&mut state, &mut carried);
+    assert!(carried.take::<WriteWait>(crate::WRITE_WAITING).is_none());
+}
+
+/// Invariant: Leaving the Files page with the Write out sheet up closes it and gives its kept write up, so a lock pressed elsewhere writes nothing.
+/// Regression: The Write out sheet and its kept write outlived the page, and a later lock wrote the files to a stick.
+/// Owner: app
+#[test]
+fn leaving_the_page_gives_the_kept_write_up() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("s", false, &[])])
+        .with_outbox_named("a.txt")
+        .with_unclean();
+    let mut state = State::new(None);
+    state.out = vec![Text::of("a.txt")];
+    let sent = run(&mut state, &view, Msg::TakeWrite(vec![Text::of("a.txt")]));
+    for change in sent.changes {
+        let msg = answered(change, b"alpha");
+        let _ = run(&mut state, &view, msg);
+    }
+    assert!(state.lock_to_write.is_some());
+    let _ = StickVisit::notice(&mut state, &Notice::Left, &view.ctx());
+    assert!(state.sheet.is_none() && state.lock_to_write.is_none());
+    let mut carried = Carried::empty();
+    StickVisit::carry(&mut state, &mut carried);
+    assert!(carried.take::<WriteWait>(crate::WRITE_WAITING).is_none());
 }
 
 /// Invariant: A picture holding a SeedQR comes in only on the person's own tick: another is dropped, left listed, and said so; an answer of another batch is dropped whatever it holds.
@@ -1584,7 +1651,6 @@ fn what_zeroing_said_is_drawn_in_the_visits_log() {
         }
         view.showing(|v, show| {
             StickVisit::present(&state, v, show)
-                .page
                 .log
                 .0
                 .iter()
@@ -1646,4 +1712,26 @@ fn what_zeroing_said_is_drawn_in_the_visits_log() {
             ),
         ]
     );
+}
+
+/// Invariant: A stick file's ⋮ opens the menu only of the file it was drawn on: once the listing has given its place to another file, that press opens nothing, and a press drawn on the new listing opens that file's menu (F328 point 9).
+/// Regression: A ⋮ pressed just as the stick was relisted opened the menu, and its Delete from the stick, of the file now in that place.
+/// Owner: app
+#[test]
+fn a_stale_files_menu_press_opens_nothing() {
+    let first = TestView::device().with_sticks(vec![stick("a", false, &[("old.txt", 3)])]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &first);
+    let drawn = Press::Menu(0, Text::of("old.txt"));
+    let relisted = TestView::device().with_sticks(vec![stick("a", false, &[("new.txt", 3)])]);
+    let _ = facts(&mut state, &relisted);
+    let _ = run(&mut state, &relisted, Msg::Press(drawn));
+    assert!(state.sheet.is_none());
+    assert!(state.menu.is_none());
+    let _ = run(
+        &mut state,
+        &relisted,
+        Msg::Press(Press::Menu(0, Text::of("new.txt"))),
+    );
+    assert!(state.sheet == Some(Sheet::File));
 }

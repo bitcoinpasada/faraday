@@ -1,14 +1,15 @@
-use faraday_kernel::vaults::GpgRefusal;
-use faraday_kernel::{FileId, Gate, Message, Public, ScanFor, Ticket};
-use faraday_keys::gpg::Restored;
+use faraday_kernel::vaults::{GpgRefusal, PutRefusal};
+use faraday_kernel::{FileId, Gate, Message, Public, ScanFor, SecretOut, Ticket};
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
-use faraday_port::event::Key;
+use faraday_port::event::{Key, Typed};
 use faraday_present::Pressed;
 
+/// The messages of the GPG page.
 #[derive(Message)]
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
     /// A GPG key of an open vault is shown: its page, by vault and place in it.
     #[withheld]
@@ -30,6 +31,16 @@ pub enum Msg {
     /// The chosen public key's file was read, for the ticket that asked.
     #[withheld]
     Chosen(Ticket, Vec<(VaultId, Text)>, Result<Bytes, ()>),
+    /// **Restore from a paperkey**: the sheet of Files' public keys to restore from, with the
+    /// name each open vault shows (`docs/GPG-PAPERKEY.md` §4.1).
+    Sheet(Vec<(VaultId, Text)>),
+    /// A file of Files was read for the sheet's list, for the ticket that asked. Withheld as
+    /// `Listed` is.
+    #[withheld]
+    Peeked(Ticket, FileId, Result<Bytes, ()>),
+    /// The vault owner answered the save of the key restored, for the ticket that asked: the
+    /// lines are wiped once it is kept, and stay when it is not.
+    Kept(Ticket, Result<(), PutRefusal>),
     /// The vault owner answered an edit of the key's record.
     Edited(Which, Result<(), GpgRefusal>),
     /// The renewed key's public file was offered to the Outbox; whether it went in.
@@ -62,13 +73,13 @@ pub enum Out {
     Reveal(Gate),
     /// "Set the time": the settings owner's page.
     SetTime,
-    /// The key restored from the paperkey, to be kept where the plan says. Withheld: it holds
-    /// the key's seeds.
-    #[withheld]
-    Restored(Box<Restored>),
     /// The camera is asked for a paperkey's code; the answer is `Msg::Code`, taken only while
     /// this ask is out.
     Scan(ScanFor),
+    /// A revocation certificate, made or kept, offered to the Secret out sheet: moved, never
+    /// copied. Withheld: whoever has it can revoke the key.
+    #[withheld]
+    Secret(Box<SecretOut>),
     /// The key's page is put away: its parent shows the item's page again.
     Back,
 }
@@ -82,6 +93,9 @@ pub enum Which {
     Revoke,
     /// The revocation certificate kept with the key.
     Keep,
+    /// The revocation certificate kept with the key, made for Export the kept revocation: it is
+    /// exported once kept.
+    KeepAndExport,
 }
 
 /// What a press on this feature's page sends.
@@ -111,6 +125,10 @@ pub enum Press {
     Again(u32),
     /// Restore the key from the lines checked.
     Restore,
+    /// The public key listed at this place on the sheet: the restore begins from it.
+    Pick(u32),
+    /// Cancel on the sheet of public keys.
+    PickCancel,
     /// The camera reads the paperkey's code.
     Scan,
     /// The new term, in years (0: never), for Renew.
@@ -121,4 +139,17 @@ pub enum Press {
     MarkRevoked,
     /// Keep the revocation certificate the key lacks.
     KeepRevocation,
+    /// Export the kept revocation certificate: offered to the Secret out sheet.
+    ExportRevocation,
+    /// Make a revocation: opens the reason and description on the key's page.
+    MakeRevocation,
+    /// The reason chosen for the revocation, as GnuPG's menu numbers it (0 to 3).
+    Reason(u8),
+    /// Make the revocation with the reason and description given: offered to the Secret out
+    /// sheet, and the one kept stays as it was.
+    MakeTheRevocation,
+    /// Put the revocation's form away.
+    RevocationCancel,
+    /// A key typed in the revocation's description, by the field's own route.
+    Key(Typed),
 }

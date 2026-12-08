@@ -37,11 +37,6 @@ pub(crate) struct Wallets {
     confirmed: Vec<Text>,
 }
 
-/// A fingerprint as eight hex digits (`main`'s `fp_text`).
-pub(crate) fn fp_text(fp: Fingerprint) -> Text {
-    Text::from_utf8_lossy(&fp.to_hex())
-}
-
 /// What an `add` did to the wallets held.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Came {
@@ -234,8 +229,8 @@ impl Wallets {
                 .filter(|_| new)
                 .and_then(|w| other_key_gives(c, keys, w).map(|k| (k, w)))
                 .map(|(k, w)| Refusal::SilentOtherKey {
-                    key: fp_text(k),
-                    record: fp_text(w.fingerprint),
+                    key: faraday_organisms::fp_text(k.0),
+                    record: faraday_organisms::fp_text(w.fingerprint.0),
                 });
             let forged = silent.or_else(|| forged_key(c, store, &self.views[i].policy, true));
             if forged.is_some() {
@@ -406,12 +401,12 @@ fn forged_key(
                         && keys.xpub_at(c, j, path).is_some_and(|x| same(x, key))
                 })
             {
-                return Some(Refusal::NotBackedUp(fp_text(fp)));
+                return Some(Refusal::NotBackedUp(faraday_organisms::fp_text(fp.0)));
             }
             continue;
         };
         if !keys.xpub_at(c, i, path).is_some_and(|x| same(x, key)) {
-            return Some(Refusal::NotYourKey(fp_text(fp)));
+            return Some(Refusal::NotYourKey(faraday_organisms::fp_text(fp.0)));
         }
     }
     None
@@ -455,10 +450,10 @@ fn silent_refusal(
     }
     Some(match other {
         Some(k) => Refusal::SilentOtherKey {
-            key: fp_text(k),
-            record: fp_text(w.fingerprint),
+            key: faraday_organisms::fp_text(k.0),
+            record: faraday_organisms::fp_text(w.fingerprint.0),
         },
-        None => Refusal::SilentDiffers(fp_text(w.fingerprint)),
+        None => Refusal::SilentDiffers(faraday_organisms::fp_text(w.fingerprint.0)),
     })
 }
 

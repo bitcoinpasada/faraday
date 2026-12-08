@@ -1041,7 +1041,9 @@ impl Keys {
 /// The keyboard to draw: its kind, its layers, whether the panel is compact, the words of its Done
 /// key, the keys that can be pressed and what each press sends. It holds no typed text.
 pub struct KeyboardModel<'s, A> {
+    /// Which keyboard is drawn.
     pub kind: KeyboardKind,
+    /// The keyboard's Shift, symbol layer and Done key state.
     pub keys: Keys,
     /// The panel is a small one: a row of keys is [`KEY_ROW_COMPACT`] tall.
     pub compact: bool,
@@ -1051,8 +1053,26 @@ pub struct KeyboardModel<'s, A> {
     pub enabled: KeyMask,
     /// The PIN pad's scramble seed; none for the natural order.
     pub scramble: Option<u32>,
-    /// What a key's press sends.
-    pub act: fn(OskPress) -> A,
+    /// What the keys that are not typing (Shift, the symbol layer, Show, Hide) send; `None` for
+    /// a keyboard the screen template raises for the focused field, whose layers are not kept
+    /// yet: those keys are drawn and press nothing.
+    pub act: Option<fn(OskPress) -> A>,
+}
+
+/// The keyboard of a focused routed field: the kind its route declares, else the model's own.
+pub fn kind_for(own: KeyboardKind, typing: Option<faraday_atoms::KeyKind>) -> KeyboardKind {
+    use faraday_atoms::KeyKind;
+    match typing {
+        None => own,
+        Some(KeyKind::Text) => KeyboardKind::Passphrase,
+        Some(KeyKind::Words) => KeyboardKind::Bip39,
+        Some(KeyKind::Kana) => KeyboardKind::Kana,
+        Some(KeyKind::Jamo) => KeyboardKind::Jamo,
+        Some(KeyKind::Pinyin) => KeyboardKind::Pinyin,
+        Some(KeyKind::Zhuyin) => KeyboardKind::Zhuyin,
+        Some(KeyKind::Hex) => KeyboardKind::Hex,
+        Some(KeyKind::Path) => KeyboardKind::Path,
+    }
 }
 
 /// The keyboard's height, design units, on a `compact` panel or not.
@@ -1075,48 +1095,56 @@ fn row(kind: KeyboardKind, compact: bool) -> f32 {
 }
 
 /// Draws the keyboard across the panel from `x`, `w` wide, from `y` down; on a wide layout
-/// (not `compact`) its keys no wider than [`KEYS_MAX_W`], centred. Returns its height.
+/// (not `compact`) its keys no wider than [`KEYS_MAX_W`], centred, as `kind` (the model's own,
+/// or the focused field's: [`kind_for`]). Returns its height.
 pub fn draw<A: Pressed>(
     m: &KeyboardModel<'_, A>,
     ui: &mut Ui<'_, A>,
-    (x, y, w): (f32, f32, f32),
+    at: (f32, f32, f32),
+    (kind, typing): (KeyboardKind, Option<&faraday_atoms::KeyFn<A>>),
 ) -> f32 {
     // The keys keep their size whatever the text size: they are set by what must fit on the
-    // panel (`docs/TEXT-SIZE.md` §3).
-    ui.fixed_text(|ui| keys_drawn(m, ui, (x, y, w)));
-    height(m.kind, m.compact)
+    // panel (`docs/TEXT-SIZE.md` §3). Where a field is focused its route gives the typing keys
+    // their press (04 §12.6.7); no page builds one.
+    ui.fixed_text(|ui| keys_drawn(m, ui, at, (kind, typing)));
+    height(kind, m.compact || ui.compact)
 }
 
 fn keys_drawn<A: Pressed>(
     m: &KeyboardModel<'_, A>,
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
+    (kind, typing): (KeyboardKind, Option<&faraday_atoms::KeyFn<A>>),
 ) {
-    let (kind, keys) = (m.kind, m.keys);
+    let compact = m.compact || ui.compact;
+    let keys = m.keys;
     let n_rows = rows(kind) as f32;
     ui.fill(
         x,
         y,
         w,
-        n_rows * row(kind, m.compact) + 8.0,
+        n_rows * row(kind, compact) + 8.0,
         0.0,
         Role::SurfaceContainer,
     );
     ui.fill(x, y, w, 1.0, 0.0, Role::OutlineVariant);
-    let kw = if m.compact { w } else { w.min(KEYS_MAX_W) };
+    let kw = if compact { w } else { w.min(KEYS_MAX_W) };
     let kx = x + (w - kw) / 2.0;
     let area = Rect::new(
         (kx + 4.0) as i32,
         (y + 6.0) as i32,
         (kw - 4.0) as i32,
-        (n_rows * row(kind, m.compact)) as i32,
+        (n_rows * row(kind, compact)) as i32,
     );
     let ctx = KeyLayout::new(Scale::new(160));
     let mods = Modifiers {
         shift: keys.shift,
         symbols: keys.symbols,
     };
-    for cap in self::keys(kind, area, &ctx, m.enabled, m.scramble, mods) {
+    // A routed field's own live keys (a words field's, by what its letters can become) dim the
+    // rest; Backspace, Shift, Space and the symbol layer are never dimmed (`live`).
+    let enabled = typing.and_then(|r| r.live_keys()).unwrap_or(m.enabled);
+    for cap in self::keys(kind, area, &ctx, enabled, m.scramble, mods) {
         let r = cap.rect;
         let (kx, ky, kw, kh) = (r.x as f32, r.y as f32, r.w as f32 - 3.0, r.h as f32 - 3.0);
         // The label is the key, never anything typed.
@@ -1150,7 +1178,28 @@ fn keys_drawn<A: Pressed>(
         };
         let look = look.when(cap.enabled);
         let shape = (kx, ky, Some(kw), kh, tokens::RADIUS_SMALL);
-        ui.key_in(shape, &label, look, (m.act)(press));
+        let typed = |key| {
+            typing.and_then(|route| {
+                route.press(faraday_atoms::Typed {
+                    key,
+                    by: faraday_atoms::KeyBy::Screen,
+                })
+            })
+        };
+        use faraday_atoms::Key;
+        // Each key its own action: on a field's keyboard the typing keys are the field's route,
+        // Shift and the symbol layer the product's, and Show and Hide press nothing; a keyboard
+        // with no field (a keypad) sends every key through its model.
+        let action = match (press, typing.is_some()) {
+            (OskPress::Char(c), true) => typed(Key::Char(c)),
+            (OskPress::Back, true) => typed(Key::Backspace),
+            (OskPress::Done, true) => typed(Key::Enter),
+            (OskPress::Show | OskPress::Hide, true) => None,
+            _ => m.act.map(|act| act(press)),
+        };
+        // A dimmed key presses nothing.
+        let action = if cap.enabled { action } else { None };
+        ui.key_in(shape, &label, look, action);
         let mid = |dx: f32| (kx + kw / 2.0 - dx, ky + kh / 2.0 - dx);
         let (ix, iy) = mid(9.0);
         match cap.input {
@@ -1739,9 +1788,9 @@ mod tests {
                 done: Shown::plain("Done"),
                 enabled: ALL_KEYS,
                 scramble: None,
-                act: |_| P(1),
+                act: Some(|_| P(1)),
             };
-            said = draw(&m, ui, (0.0, 0.0, 300.0));
+            said = draw(&m, ui, (0.0, 0.0, 300.0), (m.kind, None));
         });
         assert_eq!(said, height(KeyboardKind::Pin, true));
         assert!(out.hits.len() >= 12);

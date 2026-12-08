@@ -1,12 +1,17 @@
 use faraday_organisms::Ui;
-use faraday_templates::menu_page;
+use faraday_templates::{flow, menu_page};
 
-use crate::{Model, Press, SCROLL, VaultList};
+use crate::{Model, Press, VaultList};
 
 impl faraday_present::Page for VaultList {
     type Press = Press;
 
+    /// The list on the menu page container; Make a new vault on the step-flow template, its
+    /// presses lifted into the list's.
     fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
-        menu_page::draw_content(&model.0, ui, SCROLL);
+        match model {
+            Model::List(page, _) => menu_page::draw(page, ui),
+            Model::Create(m) => ui.within(Press::Flow, |ui| flow::draw(m, ui)),
+        }
     }
 }

@@ -463,7 +463,7 @@ mod slot {
         assert_eq!(press(&mut s, Press::Add, &view), 1);
     }
 
-    /// Invariant: Restore's open slot asks the passphrase twice where a typo makes a key it would take (no check, or a seed taken while a slot has room) and once where the typo is refused (a described slot, a full wallet, a wanted fingerprint); a begin for a wanted fingerprint outside Restore is refused.
+    /// Invariant: Restore's open slot asks the passphrase twice where a typo makes a key it would take (no check, or a seed taken while a slot has room) and once where the typo is refused (a described slot, a full wallet, a wanted fingerprint); Check a signer's seed step, which names the fingerprint, asks once and is taken; a begin for a wanted fingerprint anywhere else is refused.
     /// Regression: The passphrase is asked once for every Restore check, so a typo while a slot is empty loads a key of another fingerprint, or Check a signer and Spend from a backup ask once with nothing behind it.
     /// Owner: app
     #[test]
@@ -485,13 +485,23 @@ mod slot {
         assert!(!started(&view, begun(Wants::Described(vec![]), None)).pair());
         let fp = Fingerprint([1, 2, 3, 4]);
         assert!(!started(&view, begun(Wants::Any, Some(fp))).pair());
-        let signer = Begin {
-            back: Back::SignerCheck,
+        let signer = || Begin::for_signer_check(fp.0, true);
+        assert!(!started(&view, signer()).pair(), "the seed step asks once");
+        assert!(
+            AddKey::refuses(&State::new(), &Msg::Begin(signer()), &view.ctx().view).is_none(),
+            "the seed step's begin is taken"
+        );
+        assert!(
+            started(&view, Begin::for_signer_check(fp.0, false)).pair(),
+            "Load {{fp}} takes any form of the key: twice"
+        );
+        let wallets = Begin {
+            back: Back::Wallets,
             wanted: Some(fp),
             ..Begin::add_a_key()
         };
         assert!(matches!(
-            AddKey::refuses(&State::new(), &Msg::Begin(signer), &view.ctx().view),
+            AddKey::refuses(&State::new(), &Msg::Begin(wallets), &view.ctx().view),
             Some(Refusal::Unchecked)
         ));
     }
@@ -624,4 +634,138 @@ mod slot {
         assert_eq!(typed(slot_with("p")), 1);
         assert_eq!(typed(slot_with("")), 0);
     }
+}
+
+/// The presses Add a key draws for `state` on a wide panel.
+fn drawn(view: &TestView, state: &State) -> Vec<Press> {
+    view.showing(|v, s| {
+        let model = <AddKey as faraday_present::Present>::present(state, v, s);
+        faraday_app_test::hits_of((480, 4000), |ui| {
+            <AddKey as faraday_present::Page>::draw(&model, ui)
+        })
+        .into_iter()
+        .map(|h| h.press)
+        .collect()
+    })
+}
+
+/// Invariant: Add a key draws its ways in through the shared ways-in organism: the forms its opener shows first, then Other forms, which opens in place on the rest of the registry's forms, each by its form's code; the Krux code form, whose screen is not built, is never drawn.
+/// Regression: Add a key keeps a hand list of its ways, so a form the registry gains is missing from it, Other forms opens as nowhere else, or a way that cannot be finished is drawn.
+/// Owner: app
+#[test]
+fn add_a_key_draws_the_registrys_forms_through_the_ways_in_organism() {
+    let view = TestView::device();
+    let mut s = State::new();
+    let form = |f: Form| Press::Ways(faraday_ways_in::Press::Form(f.code()));
+    let opener = faraday_ways_in::Opening::AddAKey.opener();
+    let first: Vec<Form> = opener.up_front_forms().collect();
+    let others: Vec<Form> = opener
+        .other_forms()
+        .into_iter()
+        .filter(|f| *f != Form::Krux)
+        .collect();
+    assert!(!others.is_empty());
+    let shut = drawn(&view, &s);
+    for f in &first {
+        assert!(shut.contains(&form(*f)), "{f:?} is drawn first");
+    }
+    for f in &others {
+        assert!(!shut.contains(&form(*f)), "{f:?} waits under Other forms");
+    }
+    let other = Press::Ways(faraday_ways_in::Press::OtherForms);
+    assert!(shut.contains(&other));
+    let _ = press(&mut s, other.clone(), &view);
+    let open = drawn(&view, &s);
+    for f in first.iter().chain(&others) {
+        assert!(
+            open.contains(&form(*f)),
+            "{f:?} is drawn once Other forms is open"
+        );
+    }
+    assert!(!open.contains(&other));
+    assert!(!shut.contains(&form(Form::Krux)) && !open.contains(&form(Form::Krux)));
+}
+
+/// The lines of text Add a key draws for `state` on a wide panel.
+fn texts(view: &TestView, state: &State) -> Vec<String> {
+    view.showing(|v, s| {
+        let model = <AddKey as faraday_present::Present>::present(state, v, s);
+        faraday_app_test::texts_of((480, 4000), |ui| {
+            <AddKey as faraday_present::Page>::draw(&model, ui)
+        })
+    })
+}
+
+/// Invariant: An extended private key typed or scanned on its form shows what it says of itself before anything loads: BIP 32's vector 1 master key its depth 0, parent 00000000, child 0 and fingerprint 3442193e; its m/0H depth 1, parent 3442193e, child 0' and that it is not a master key; nothing is sent until Add key.
+/// Regression: The xprv form loads a key with no way to see where it sits, so a key below the master is only named once it is refused, or the facts shown are not the key's.
+/// Owner: app
+#[test]
+fn an_xprv_shows_where_it_sits_before_it_loads() {
+    const MASTER: &str = "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi";
+    const CHILD: &str = "xprv9uHRZZhk6KAJC1avXpDAp4MDc3sQKNxDiPvvkX8Br5ngLNv1TxvUxt4cV1rGL5hj6KCesnDYUhd7oWgT11eZG7XnxHrnYeSvkzY7d2bhkJ7";
+    let view = TestView::device().with_selftest_passed();
+    let after = |texts: &[String], label: &str| -> String {
+        let at = texts
+            .iter()
+            .position(|t| t == label)
+            .unwrap_or_else(|| panic!("{label} is drawn: {texts:?}"));
+        texts[at + 1].clone()
+    };
+    let mut s = State::new();
+    choose(&mut s, Form::Xprv, &view);
+    assert!(!texts(&view, &s).iter().any(|t| t == "Depth"));
+    type_text(&mut s, MASTER);
+    let shown = texts(&view, &s);
+    assert_eq!(after(&shown, "Depth"), "0");
+    assert_eq!(after(&shown, "Parent fingerprint"), "00000000");
+    assert_eq!(after(&shown, "Child number"), "0");
+    assert_eq!(after(&shown, "Fingerprint"), "3442193e");
+    assert!(!shown.iter().any(|t| t == "Not a master key"));
+    assert!(!s.adding());
+    // Scanned in, the key below the master says where it sits and that it does not load.
+    let mut s = State::new();
+    choose(&mut s, Form::Xprv, &view);
+    let _ = AddKey::update(&mut s, Msg::Scanned(SecretText::of(CHILD)), &view.ctx());
+    let shown = texts(&view, &s);
+    assert_eq!(after(&shown, "Depth"), "1");
+    assert_eq!(after(&shown, "Parent fingerprint"), "3442193e");
+    assert_eq!(after(&shown, "Child number"), "0'");
+    assert!(shown.iter().any(|t| t == "Not a master key"));
+    assert!(!shown.iter().any(|t| t == "Fingerprint"));
+    // Clear takes the facts with the line.
+    let _ = press(&mut s, Press::Clear, &view);
+    assert!(!texts(&view, &s).iter().any(|t| t == "Depth"));
+}
+
+/// Invariant: Add a key's Scan asks for its own scan, and Electrum's seed words read by it open the Electrum seed words form with the words in it, from whatever form stood; BIP-39 words scanned do not open it.
+/// Regression: Scanned Electrum words go to the words form, which refuses their BIP-39 checksum, or are dropped, so the person cannot add the key they scanned; or BIP-39 words open the Electrum form.
+/// Owner: app
+#[test]
+fn a_scan_of_electrums_words_opens_their_form_with_them_in() {
+    const SEGWIT: &str =
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+    let view = TestView::device().with_selftest_passed();
+    let mut s = State::new();
+    choose(&mut s, Form::Xprv, &view);
+    // Add a key's Scan asks for its own scan, the one that takes Electrum's words; every other
+    // key scan names them.
+    let scan = seen(AddKey::update(&mut s, Msg::Press(Press::Scan), &view.ctx()));
+    assert!(matches!(
+        scan.outs.as_slice(),
+        [crate::Out::Scan(faraday_kernel::ScanFor::AddKey)]
+    ));
+    let _ = AddKey::update(&mut s, Msg::Scanned(SecretText::of(SEGWIT)), &view.ctx());
+    assert_eq!(s.form(), Form::Electrum);
+    let shown = texts(&view, &s);
+    for word in ["bitter", "silver"] {
+        assert!(shown.iter().any(|t| t == word), "{word}: {shown:?}");
+    }
+    // Words that pass BIP-39's checksum are BIP-39's, even where they are an Electrum seed too
+    // (these are a standard one by Electrum 4.5.8's `calc_seed_type`, and BIP-39 words by its
+    // `bip39_is_checksum_valid`): the form that stood stays.
+    let mut s = State::new();
+    choose(&mut s, Form::Xprv, &view);
+    let bip39 = "pear fury already drive snake deposit account sweet punch coast swim enhance";
+    let _ = AddKey::update(&mut s, Msg::Scanned(SecretText::of(bip39)), &view.ctx());
+    assert_eq!(s.form(), Form::Xprv);
 }

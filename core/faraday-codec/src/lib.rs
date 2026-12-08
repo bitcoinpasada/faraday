@@ -18,6 +18,9 @@
 //!   multi-part, over an in-house fountain codec.
 //! - [`kef`]: Krux's encrypted code as bytes and as text, and whether a
 //!   payload is one; `classify` does not ask it.
+//! - [`pieces`]: the pieces of one wallet's description (shares of a
+//!   multisig config, key lines, a BSMS signer record, a Coldcard key
+//!   export, the whole description) read and put back together.
 //! - [`vault_file`]: the signature and the lengths that make a file a vault,
 //!   whatever its name.
 //! - [`decode`] (feature `decode`, on by default): QR detection and
@@ -51,6 +54,7 @@ pub mod decode;
 pub mod encodings;
 pub mod kef;
 pub mod otpauth;
+pub mod pieces;
 pub mod png;
 pub mod qr;
 pub mod seedqr;

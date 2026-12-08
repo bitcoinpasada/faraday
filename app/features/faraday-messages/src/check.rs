@@ -2,8 +2,8 @@
 //! `screens/check_message.rs`).
 
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Message, Notice, Public, StepFlow,
-    Steps, View, WalletId, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Message, Notice, Onward, Public,
+    StepFlow, Steps, View, WalletId,
 };
 use faraday_port::Text;
 use faraday_psbt::bitcoin::Address;
@@ -15,7 +15,9 @@ use crate::sign::Format;
 /// The card the flow is on: the pick has no message yet, the result shows the check.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum CheckStep {
+    /// The check flow's first step: where the signed message comes from.
     Pick,
+    /// The check flow's second step: the verdict on the message.
     Result,
 }
 
@@ -25,25 +27,35 @@ const LOOKED: u32 = 100;
 /// Why a signature does not hold: `faraday_psbt::message::Error`, as a public value.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Why {
+    /// The message's format is not one the check reads.
     UnsupportedFormat,
+    /// The signature's variant is not one the check reads.
     UnsupportedVariant,
+    /// The address is not of a kind the check reads.
     UnsupportedAddress,
+    /// The signature is malformed.
     Malformed,
+    /// The signature does not match the message and address.
     Invalid,
 }
 
 /// The verdict of `faraday_psbt::message::verify`.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Verdict {
+    /// The signature holds, in this format.
     Valid(Format),
+    /// The signature does not hold, for this reason.
     Refused(Why),
 }
 
 /// Where the signing address was found among the wallets: the wallet, the chain and the index.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Found {
+    /// The wallet the address belongs to.
     pub wallet: WalletId,
+    /// Whether the address is on the change chain.
     pub change: bool,
+    /// The address's index on its chain.
     pub index: u32,
 }
 
@@ -51,11 +63,15 @@ pub struct Found {
 /// and its signature are not secret.
 #[derive(Public, PartialEq, Eq)]
 pub struct Report {
+    /// The address that signed.
     pub address: Text,
+    /// The message as signed.
     pub message: Text,
     /// The message with its hidden and direction characters marked, as it is drawn.
     pub shown: Text,
+    /// What the check made of the signature.
     pub verdict: Verdict,
+    /// Where the address was found among the wallets, if it was.
     pub found: Option<Found>,
 }
 
@@ -63,7 +79,9 @@ pub struct Report {
 /// (the text does not parse, its address does not parse or is for another network).
 #[derive(Public, PartialEq, Eq)]
 pub enum Outcome {
+    /// The text is not a signed message for the network loaded.
     NotSigned,
+    /// The text is a signed message, with the check's report.
     Checked(Box<Report>),
 }
 
@@ -133,7 +151,9 @@ faraday_kernel::plain_at_lock!(Source);
 /// What a message on show came under: a name, or a scan, which `present` words.
 #[derive(Public, PartialEq, Eq)]
 pub enum Source {
+    /// The message came in under this name.
     Named(Text),
+    /// The message came from a scan.
     Scanned,
 }
 
@@ -152,7 +172,12 @@ pub enum CheckOwn {
     /// A signed message came in (a file of Files, a paste, a scan, the Practice sample, or the
     /// one Sign a message just made): checked at once. The text is withheld from the log.
     #[withheld]
-    Brought { name: Text, text: Text },
+    Brought {
+        /// The name the message came under.
+        name: Text,
+        /// The signed message's text.
+        text: Text,
+    },
     /// A signed message a scan read: named as a scan is (a scan has no file name), checked at
     /// once. Withheld from the log.
     #[withheld]
@@ -201,6 +226,7 @@ impl StepFlow for CheckFlow {
     type Out = Out;
     type Refusal = CheckRefusal;
     type Answer = Source;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn steps(&self) -> Steps<CheckStep> {
         Steps {
@@ -235,16 +261,23 @@ impl StepFlow for CheckFlow {
         CancelOffer::Now
     }
 
-    fn width(&self, _s: CheckStep) -> Width {
-        Width::Column
-    }
-
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (CheckFlow, FlowFx<CheckFlow>) {
         (CheckFlow::new(), FlowFx::<CheckFlow>::none())
     }
 
+    fn onward(&self, _view: &View<'_>) -> Onward<CheckRefusal> {
+        match self.at {
+            // Bringing a message is a choice: a file or a scan moves on by itself.
+            CheckStep::Pick => Onward::Hidden,
+            CheckStep::Result => Onward::Ready,
+        }
+    }
+
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<CheckFlow>, CheckRefusal> {
-        Ok(FlowFx::<CheckFlow>::none())
+        match self.at {
+            CheckStep::Pick => Ok(FlowFx::<CheckFlow>::none()),
+            CheckStep::Result => Ok(FlowFx::<CheckFlow>::none().out(Out::Leave(Ending::Finished))),
+        }
     }
 
     fn back(&mut self) -> Back {

@@ -11,7 +11,9 @@ use crate::dice::Pad;
 use faraday_dice::Sim;
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
+    /// A press on one of the page's controls.
     Press(Press),
     /// A press that carries what the person rolled, flipped or drew: a die's face, a coin, a
     /// card's rank or suit, a pad face of the dice entry. Withheld from the log (spec rule V6);
@@ -24,7 +26,9 @@ pub enum Msg {
     /// A camera frame's luma, of a stream the holder is told of (06 §6.2).
     #[withheld]
     Frame {
+        /// The camera stream the frame belongs to.
         stream: AskId,
+        /// The frame's brightness values.
         luma: Bytes,
     },
     /// The camera's answer to being turned on.
@@ -57,9 +61,13 @@ pub enum Out {
     /// rolls this computer made (`main`'s `dice_entry::Used`).
     #[withheld]
     Used {
+        /// The host's tag for the entry.
         tag: usize,
+        /// The words the rolls made.
         phrase: SecretText,
+        /// The bits of randomness the words hold.
         bits: f32,
+        /// Which rolls this computer made.
         sim: Sim,
     },
 }

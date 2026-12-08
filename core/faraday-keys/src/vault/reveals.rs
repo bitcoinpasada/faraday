@@ -607,7 +607,8 @@ impl OpenVaults {
         keys.adopt_loaded(c, job.run(c))
     }
 
-    /// Costs a parse of each key record's words in `set`. The part of
+    /// Costs a parse of each key record's words in `set`, and an
+    /// HMAC-SHA512 for each that keeps Electrum's words. The part of
     /// [`OpenVaults::load_from_vault`] that stretches the keys, as a job
     /// for the worker: the words, seeds and kept passphrases of the key
     /// records of open vault `id` whose places `set` names, with `chosen`
@@ -663,6 +664,7 @@ impl OpenVaults {
             } else if let Some(seed) = seed_of(r) {
                 job.seeds.push(SeedToLoad {
                     seed,
+                    electrum: crate::electrum::kept_of(r),
                     label,
                     codex32,
                     xor: xor_of_record(r),
@@ -723,9 +725,10 @@ impl OpenVaults {
         Some(job)
     }
 
-    /// Costs a parse of the record's words, and what `add_mnemonic` or
-    /// `add_seed` costs. Loads key record `at` of open vault `id` into
-    /// `keys`. `None` where the record is no key record, or holds neither
+    /// Costs a parse of the record's words, what `add_mnemonic` or
+    /// `add_seed` costs, and an HMAC-SHA512 for a record that keeps
+    /// Electrum's words. Loads key record `at` of open vault `id` into
+    /// `keys`, an Electrum seed's with its words, extension and seed type. `None` where the record is no key record, or holds neither
     /// words nor a seed.
     pub fn load_key_record(
         &self,
@@ -764,6 +767,9 @@ impl OpenVaults {
             keys.take_child_of(*fp, child_of_of(r));
             keys.set_xor(keys.len() - 1, xor_of_record(r));
             keys.set_slip39(keys.len() - 1, slip39_of_record(r));
+            if let Some((seed_type, kept)) = crate::electrum::kept_of(r) {
+                keys.set_electrum(keys.len() - 1, seed_type, kept);
+            }
             if faraday_vault::records::is_made_online(r) {
                 keys.note_made_online(*fp);
             }

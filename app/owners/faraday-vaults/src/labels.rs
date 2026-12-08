@@ -62,7 +62,7 @@ pub(crate) fn raise(
                 Err(NotSet::Full) => why = Some(Unraised::NoRoom),
                 Err(NotSet::Unwritable) => why = Some(Unraised::Unwritable),
                 Err(NotSet::Short(len)) => {
-                    let mib = faraday_vault_contents::short_need_mib(store, id, len);
+                    let mib = faraday_kernel::vaults::short_need_mib(store, id, len);
                     why = Some(Unraised::Short(mib));
                 }
             }

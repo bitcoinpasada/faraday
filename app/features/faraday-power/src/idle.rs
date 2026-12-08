@@ -41,10 +41,14 @@ pub(crate) fn idle_ms(state: &State, view: &View<'_>) -> u64 {
 }
 
 /// The idle time the power-off comes after, where the device will power off by itself: offline,
-/// nothing lockable and no file waiting (`main`'s `idle_off_at`, `stick/settings.rs:414`). Open:
-/// the `flow_screen` guard is not read.
+/// nothing lockable, no file waiting and no step flow on screen (`main`'s `idle_off_at`,
+/// `stick/settings.rs:414`, its `flow_screen` read as `Facts::flow_shown`).
 pub(crate) fn power_off_ms(view: &View<'_>, files_wait: bool) -> Option<u64> {
-    (view.settings.idle_off_min > 0 && !view.mode.online && !view.facts.holds.any() && !files_wait)
+    (view.settings.idle_off_min > 0
+        && !view.mode.online
+        && !view.facts.holds.any()
+        && !files_wait
+        && !view.facts.flow_shown)
         .then(|| u64::from(view.settings.idle_off_min) * MINUTE)
 }
 
@@ -104,12 +108,14 @@ pub(crate) fn tick(state: &mut State, cx: &Ctx<'_>) -> Fx {
         return give_up(state, true).and(lock(state, true, true));
     }
     // Powered off after the idle time with nothing to lose (`state.rs:2655`): offline, nothing
-    // lockable and the Outbox empty. A file waiting keeps the Locked sheet up and the device on.
+    // lockable, no step flow on screen and the Outbox empty. A file waiting keeps the Locked sheet
+    // up and the device on.
     let off = view.settings.idle_off_min;
     if off > 0
         && idle >= u64::from(off) * MINUTE
         && !view.mode.online
         && !lockable
+        && !view.facts.flow_shown
         && !state.ending()
     {
         if view.session.outbox().is_empty() {

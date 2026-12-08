@@ -16,8 +16,10 @@ pub struct Reading {
     pub(crate) name: Text,
 }
 
+/// A message to the boot import: a press, a typed key, an answer.
 #[derive(Message)]
 pub enum Msg {
+    /// A press on a drawn control of the list tile or a sheet.
     Press(Press),
     /// A key of the computer's keyboard, for the vault's passphrase. The character is a secret,
     /// so the variant is withheld from the log.
@@ -52,6 +54,7 @@ impl From<Press> for Msg {
 pub struct Found {
     /// The name it is brought in under.
     pub name: Text,
+    /// The file's contents.
     pub bytes: Bytes,
     /// The file of the stick it came from; a picture's codes name their picture.
     pub from: Text,
@@ -70,7 +73,12 @@ pub struct Found {
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Short {
     /// It needs this many MiB and this many are free.
-    Needs { need: u32, free: u32 },
+    Needs {
+        /// MiB the file needs.
+        need: u32,
+        /// MiB free.
+        free: u32,
+    },
     /// It is over 4 MiB and the computer does not say what it has free.
     Unknown,
 }
@@ -78,7 +86,9 @@ pub enum Short {
 /// What Import read, handed on whole: the Inbox's loader takes the files, the wallets and keys
 /// in them, and the vaults go into Files, locked.
 pub struct Brought {
+    /// The label of the stick.
     pub label: Text,
+    /// The stick the files came from.
     pub stick: StickId,
     /// The plain files, with the words of the seeds the pictures held.
     pub files: Vec<Found>,
@@ -107,6 +117,7 @@ pub struct Brought {
 pub struct Unlock {
     /// The vault file's name.
     pub vault: Text,
+    /// The passphrase text, moved out of the field.
     pub passphrase: faraday_kernel::feature::UnlockText,
 }
 

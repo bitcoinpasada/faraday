@@ -4,9 +4,10 @@
 
 use faraday_app_test::{TestView, done, seen};
 use faraday_forms::Form;
+use faraday_kernel::reveal::Answer as Cleared;
 use faraday_kernel::session::Done;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Done as Answer, Ending, FlowMsg, KeyId, Notice, StepFlow,
+    AtLock, Back, CancelOffer, Done as Answer, Ending, FlowMsg, Gate, KeyId, Notice, StepFlow,
 };
 use faraday_key_making::{LockRefusal, Msg as MakingMsg, Press as Making, Way};
 use faraday_keys::Refusal as KeyRefusal;
@@ -14,7 +15,7 @@ use faraday_pass_field::{By, Msg as PassMsg};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 
-use crate::{Answer as Choice, KeyGen, Out, Own, Press, Refusal, STARTS, Start, Step};
+use crate::{Answer as Choice, KeyGen, Out, Own, Press, Refusal, Start, Step};
 
 fn view() -> TestView {
     TestView::device().with_selftest_passed()
@@ -45,17 +46,22 @@ fn flows_own(msg: FlowMsg<Step, Own>) -> Own {
 /// A flow on Length, its words chosen, with coins as its source and 128 tails entered.
 fn entered(asks_passphrase: bool) -> KeyGen {
     let mut kg = KeyGen::new(asks_passphrase);
-    let _ = press(&mut kg, Press::Start(place(Start::Make(Form::Words))));
-    let _ = making(&mut kg, Making::Words(12));
-    let _ = making(&mut kg, Making::Way(Way::Coins.index()));
+    enter(&mut kg);
+    kg
+}
+
+/// A flow on Start walked to the Key card: words chosen, coins as the source, 128 tails entered.
+fn enter(kg: &mut KeyGen) {
+    let _ = press(kg, Press::Start(place(Start::Make(Form::Words))));
+    let _ = making(kg, Making::Words(12));
+    let _ = making(kg, Making::Way(Way::Coins.index()));
     let v = view();
     assert_eq!(kg.at, Step::Enter);
     for _ in 0..128 {
-        let _ = making(&mut kg, Making::Flip(false));
+        let _ = making(kg, Making::Flip(false));
     }
-    let _ = StepFlow::forward(&mut kg, &v.ctx());
+    let _ = StepFlow::forward(kg, &v.ctx());
     assert_eq!(kg.at, Step::Key);
-    kg
 }
 
 fn locked(kg: &mut KeyGen) {
@@ -77,7 +83,10 @@ fn start_offers_only_what_is_made_here_and_moves_on_with_a_choice() {
         StepFlow::forward(&mut kg, &v.ctx()),
         Err(Refusal::NoStart)
     ));
-    assert_eq!(kg.starts(), vec![STARTS[0], STARTS[1]]);
+    let starts = kg.starts();
+    assert_eq!(starts.len(), 2);
+    assert_eq!(starts[0], Start::Make(Form::Words));
+    assert_eq!(starts[1], Start::Make(Form::Codex32));
     let codex32 = Own::from(Press::Start(place(Start::Make(Form::Codex32))));
     assert!(StepFlow::refuses(&kg, &codex32, &v.ctx().view).is_none());
     let fx = seen(StepFlow::own(&mut kg, codex32, &v.ctx()));
@@ -91,6 +100,32 @@ fn start_offers_only_what_is_made_here_and_moves_on_with_a_choice() {
         StepFlow::answer(&kg, Step::Start),
         Some(Choice::Start(0))
     ));
+}
+
+/// Invariant: Where the ways of adding a key already held are offered, the Start card offers typing every form in the key-form registry, the xprv and the hex seed included, and Scan, and a typed form asks the parent for Add a key in that form.
+/// Regression: A form added to the registry, or the xprv or the hex seed, is left off the Start card because its choices are a hand list.
+/// Owner: app
+#[test]
+fn every_form_in_the_registry_is_offered_to_type() {
+    let v = view();
+    let mut kg = KeyGen::new(false);
+    kg.held_offered = true;
+    let starts = kg.starts();
+    assert!(starts.contains(&Start::Scan));
+    for form in Form::ALL {
+        assert!(starts.contains(&Start::Type(form)), "{form:?} is offered");
+    }
+    assert_eq!(starts.first(), Some(&Start::Make(Form::Words)));
+    for form in [Form::Xprv, Form::HexSeed] {
+        let own = Own::from(Press::Start(place(Start::Type(form))));
+        assert!(StepFlow::refuses(&kg, &own, &v.ctx().view).is_none());
+        let fx = seen(StepFlow::own(&mut kg, own, &v.ctx()));
+        assert!(
+            fx.outs
+                .iter()
+                .any(|o| matches!(o, Out::AddKey(c) if *c == form.code()))
+        );
+    }
 }
 
 /// Invariant: Messages the cards never draw are refused if a replay carries them: a Start choice the flow does not offer (SLIP-39 making, a typed form, Scan), a word count not on offer, and an entry on a step that takes none.
@@ -305,30 +340,111 @@ fn after_lock_in_the_flow_walks_on_to_the_quiz_and_not_back() {
     assert_eq!(StepFlow::back(&mut kg), Back::Stepped);
 }
 
-/// Invariant: Show on the words asks the device check first and shows them only when it answers for that gate, on the Key and Words steps; an answer unasked shows nothing; a press the check dropped without an answer (the Devices sheet's Cancel) asks again.
-/// Regression: The words show at the press, before the device check cleared it, or Show stays dead after a check that was cancelled.
+/// The words' block as the card draws it: each row's value as drawn and the press its Show (or
+/// Hide) sends, offered.
+fn drawn_words(kg: &KeyGen) -> (Vec<String>, Own) {
+    use faraday_organisms::content::Block;
+    use faraday_organisms::{Offered, RevealForm};
+    use faraday_present::{FlowPress, ShowFlow};
+    view()
+        .showing(|view, show| {
+            ShowFlow::card(kg, view, show)
+                .0
+                .into_iter()
+                .find_map(|b| match b {
+                    Block::Reveal(m) => match m.form() {
+                        RevealForm::Button {
+                            offered: Offered::Yes(FlowPress::Own(p)),
+                            ..
+                        } => Some((
+                            m.rows().map(|(_, v)| v.to_owned()).collect(),
+                            Own::from(p.clone()),
+                        )),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+        })
+        .unwrap_or_else(|| panic!("the card draws the words with an offered Show"))
+}
+
+/// Whether every word drawn is the mask, never a word nor its length.
+fn masked(kg: &KeyGen) -> bool {
+    let (rows, _) = drawn_words(kg);
+    rows.len() == 12 && rows.iter().all(|r| *r == "\u{2022}".repeat(8))
+}
+
+/// The drawn Show pressed: the gate it asks the device check under.
+fn show_asked(kg: &mut KeyGen) -> Gate {
+    let (_, show) = drawn_words(kg);
+    match seen(StepFlow::own(kg, show, &view().ctx())).outs.as_slice() {
+        [Out::Reveal(g)] => *g,
+        _ => panic!("Show asks the device check"),
+    }
+}
+
+fn answer(kg: &mut KeyGen, gate: Gate) {
+    let _ = StepFlow::own(kg, Own::Reveal(Cleared::cleared(gate)), &view().ctx());
+}
+
+/// Invariant: The words are drawn masked (eight bullets each, never a word) until the device check answers the drawn Show's own latest ask; an unasked answer, an earlier ask's or another gate's shows nothing; Show while they show hides them asking nothing; an ask answered after Back left the Key step, after Left or after a lock shows nothing; the Devices sheet's hide keeps the ask; shown words are masked again after a hide.
+/// Regression: The words show at the press before the device check cleared it, a late or stray answer shows them, Show stays dead after a cancelled check, or they stay on screen after a lock or a step change.
 /// Owner: app
 #[test]
 fn the_words_show_only_after_the_device_check_clears_the_press() {
     let mut kg = entered(false);
-    let asked = making(&mut kg, Making::Show);
-    let gate = match asked.outs.as_slice() {
-        [Out::Reveal(g)] => *g,
-        _ => panic!("one reveal asked"),
-    };
-    assert!(!kg.making().shown());
-    // The check was cancelled without an answer: the next press asks again.
-    let again = making(&mut kg, Making::Show);
-    assert!(matches!(again.outs.as_slice(), [Out::Reveal(g)] if *g == gate));
-    // Nothing asked: a stray answer shows nothing.
-    let mut fresh = entered(false);
-    let _ = StepFlow::own(&mut fresh, Own::Cleared(gate), &view().ctx());
-    assert!(!fresh.making().shown());
-    let _ = StepFlow::own(&mut kg, Own::Cleared(gate), &view().ctx());
-    assert!(kg.making().shown());
-    // Hiding is at once.
-    let hid = making(&mut kg, Making::Show);
-    assert!(hid.outs.is_empty() && !kg.making().shown());
+    assert!(masked(&kg));
+    answer(&mut kg, Gate::app(8));
+    assert!(masked(&kg));
+    // The check was cancelled without an answer: the next press asks again, under a fresh gate.
+    let first = show_asked(&mut kg);
+    let second = show_asked(&mut kg);
+    assert_ne!(first, second);
+    answer(&mut kg, first);
+    answer(&mut kg, Gate::app(second.get() + 1));
+    assert!(masked(&kg));
+    // The Devices sheet's hide keeps the ask; its answer shows the words made.
+    AtLock::hide(&mut kg);
+    answer(&mut kg, second);
+    let (rows, hide) = drawn_words(&kg);
+    let words: Vec<String> = (0..12)
+        .map(|i| kg.making().word(i).unwrap_or_default().to_owned())
+        .collect();
+    assert!(!words[0].is_empty());
+    assert_eq!(rows, words);
+    // Hiding is at once and asks nothing.
+    assert!(
+        seen(StepFlow::own(&mut kg, hide, &view().ctx()))
+            .outs
+            .is_empty()
+    );
+    assert!(masked(&kg));
+    // Shown, then a hide (a step change, the idle warning): masked.
+    let gate = show_asked(&mut kg);
+    answer(&mut kg, gate);
+    assert!(!masked(&kg));
+    AtLock::hide(&mut kg);
+    assert!(masked(&kg));
+    // Asked, then Back off the Key step: the answer on Entries opens nothing, on return either.
+    let gate = show_asked(&mut kg);
+    assert_eq!(StepFlow::back(&mut kg), Back::Stepped);
+    AtLock::hide(&mut kg);
+    answer(&mut kg, gate);
+    let _ = StepFlow::forward(&mut kg, &view().ctx());
+    assert_eq!(kg.at, Step::Key);
+    assert!(masked(&kg));
+    // Asked, then the page left and walked to Key again: the late answer opens nothing.
+    let gate = show_asked(&mut kg);
+    StepFlow::left(&mut kg);
+    AtLock::hide(&mut kg);
+    enter(&mut kg);
+    answer(&mut kg, gate);
+    assert!(masked(&kg));
+    // Asked, then a lock: the answer opens nothing, and the flow holds nothing.
+    let gate = show_asked(&mut kg);
+    AtLock::at_lock(&mut kg);
+    answer(&mut kg, gate);
+    assert_eq!(AtLock::holds(&kg), faraday_kernel::Holds::NONE);
 }
 
 /// Invariant: A lock wipes the flow: the entries, the words, the typed passphrase and the quiz are gone and the flow holds nothing; before it the flow reports what it holds, and a Cancel with entries asks first.
@@ -791,40 +907,34 @@ fn typed_entries_make_the_words_tapped_entries_make() {
     });
 }
 
-/// What the card's buttons offer as the flow's Next: the label of each button that sends Forward and whether it is live.
+/// What the container's Continue offers on the step: its label and whether it is live; none where
+/// the step has no Continue.
 fn next_buttons(kg: &KeyGen) -> Vec<(String, bool)> {
     use faraday_organisms::Offered;
-    use faraday_organisms::content::Block;
-    use faraday_present::{FlowPress, ShowFlow};
     view().showing(|view, show| {
-        let mut out = Vec::new();
-        for block in kg.card(view, show).0 {
-            if let Block::Buttons(buttons) = block {
-                for b in buttons {
-                    match b.offered {
-                        Offered::Yes(FlowPress::Forward) => {
-                            out.push((b.label.as_str().to_owned(), true))
-                        }
-                        Offered::Refused(FlowPress::Forward, _) => {
-                            out.push((b.label.as_str().to_owned(), false))
-                        }
-                        _ => {}
-                    }
-                }
-            }
-        }
-        out
+        faraday_present::onward_button(kg, view, show)
+            .map(|b| {
+                (
+                    b.label.as_str().to_owned(),
+                    matches!(b.offered, Offered::Yes(_)),
+                )
+            })
+            .into_iter()
+            .collect()
     })
 }
 
-/// Invariant: Entries draws Make the words as Next, refused until the entries are in; Words draws I wrote them down; Quiz draws Done only once every word is answered or the quiz skipped, as `main`'s cards did.
+/// Invariant: Entries draws no foot button until the last entry is in, then Make the words; Words draws I wrote them down; Quiz draws Continue to answer the word (refused until one is picked) and Done only once every word is answered or the quiz skipped.
 /// Regression: A card drew no Next, so a touch screen could not move on from Entries, Words or Quiz, or Done was offered with the quiz still open.
 /// Owner: app
 #[test]
 fn each_step_draws_the_next_main_drew() {
     let v = view();
     let kg = at_the_dice(Way::DiceHashed);
-    assert_eq!(next_buttons(&kg), [("Make the words".to_owned(), false)]);
+    assert!(
+        next_buttons(&kg).is_empty(),
+        "no foot button before the last entry"
+    );
     let mut kg = entered(false);
     assert_eq!(kg.at, Step::Key);
     locked(&mut kg);
@@ -837,9 +947,11 @@ fn each_step_draws_the_next_main_drew() {
     );
     let _ = StepFlow::own(&mut kg, flows_own(msg), &v.ctx());
     assert_eq!(kg.at, Step::Quiz);
-    assert!(next_buttons(&kg).is_empty());
+    // The container's one button answers the word asked: refused until a word is picked.
+    let answer = [("Continue".to_owned(), false)];
+    assert_eq!(next_buttons(&kg), answer);
     let _ = making(&mut kg, Making::Skip);
-    assert!(next_buttons(&kg).is_empty());
+    assert_eq!(next_buttons(&kg), answer);
     let _ = making(&mut kg, Making::Skip);
     assert_eq!(next_buttons(&kg), [("Done".to_owned(), true)]);
 }

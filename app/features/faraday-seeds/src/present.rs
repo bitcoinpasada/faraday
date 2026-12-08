@@ -53,6 +53,7 @@ fn dialog<'s>(
     blocks: Vec<Block<'s, Press>>,
     foot: Vec<ButtonModel<'s, Press>>,
     beside: Option<Press>,
+    close: faraday_organisms::Close<Press>,
 ) -> DialogModel<'s, Press> {
     DialogModel {
         sheet: SheetModel {
@@ -60,6 +61,7 @@ fn dialog<'s>(
             body: Content(blocks),
             foot: ButtonsModel::row(foot),
             beside,
+            close,
             scroll: SCROLL,
         },
         want: 0.0,
@@ -71,6 +73,29 @@ fn lost<'s>(text: Text) -> Block<'s, Press> {
         text: Shown::made(text),
         size: CautionSize::Body,
     })
+}
+
+/// The line for the id of the Krux code a seed came out of (`docs/KEF.md` §7.3): an id of 8 hex
+/// characters is compared with the key's fingerprint, a difference only noted, since an id may
+/// be anything; another id is shown as it is, as text or else as hex.
+fn code_id_line(id: &[u8], plain: Option<faraday_bip::keys::Fingerprint>) -> Text {
+    let Some(text) = faraday_codec::kef::id_text(id) else {
+        let hex = Text::fill("0x{}", &[&faraday_crypto::hex::encode_string(id)]);
+        return Text::fill(EN.kef_id_line, &[&hex]);
+    };
+    let fingerprint = text.len() == 8 && text.bytes().all(|b| b.is_ascii_hexdigit());
+    match plain {
+        Some(fp) if fingerprint => {
+            let same = text.as_bytes().eq_ignore_ascii_case(&fp.to_hex());
+            let line = if same {
+                EN.kef_id_matches
+            } else {
+                EN.kef_id_differs
+            };
+            Text::fill(line, &[text])
+        }
+        Some(_) | None => Text::fill(EN.kef_id_line, &[text]),
+    }
 }
 
 /// The seed passphrase sheet: the key the words make with no passphrase, and the choice: use it
@@ -105,16 +130,19 @@ fn read<'s>(
             mono: true,
         });
     }
+    if let Some(id) = s.code_id() {
+        blocks.push(Block::Heading(Shown::made(code_id_line(id, s.plain()))));
+    }
     let typing = view.facts.may_load_keys() && !s.busy();
     if s.adding() {
         blocks.push(Block::Heading(Shown::plain(EN.seed_read_passphrase_label)));
         blocks.push(Block::Pass(pass_model(
-            s.pass().read(Which::First, typing, view.mode.practice),
+            s.pass().read(Which::First, typing, view),
             Press::Pass,
         )));
         blocks.push(Block::Heading(Shown::plain(EN.seed_read_passphrase)));
         blocks.push(Block::Pass(pass_model(
-            s.pass().read(Which::Again, typing, view.mode.practice),
+            s.pass().read(Which::Again, typing, view),
             Press::Pass,
         )));
         if let Some(fp) = s.with() {
@@ -152,7 +180,12 @@ fn read<'s>(
         ));
         foot.push(on(EN.seed_read_use_without, Style::Filled, Press::Plain));
     }
-    dialog(blocks, foot, Some(Press::Cancel))
+    dialog(
+        blocks,
+        foot,
+        Some(Press::Cancel),
+        faraday_organisms::Close::Press(Press::Cancel),
+    )
 }
 
 /// The Sweep sheet: with no key read, the field; with one, the key's addresses; Scan until a PSBT is read; with a PSBT, its review and the hold; once signed, what was signed and Show as QR.
@@ -171,6 +204,7 @@ fn sweep<'s>(
     match s.name() {
         None => {
             blocks.push(Block::Field(faraday_organisms::FieldModel {
+                keys: faraday_organisms::KeyFn::root(),
                 edit: None,
                 label: Some(Shown::plain(EN.sweep_field)),
                 text: Shown::made(Text::repeated("•", s.typed_count())),
@@ -230,7 +264,7 @@ fn sweep<'s>(
                 (None, Some(r)) => {
                     blocks.push(Block::Heading(Shown::made(Text::fill(
                         EN.sweep_from,
-                        &[&r.from.0.to_string(), &crate::sweep::btc(r.from.1)],
+                        &[&r.from.0.to_string(), &faraday_organisms::btc(r.from.1)],
                     ))));
                     for (address, amount) in &r.inputs {
                         blocks.push(Block::Fact {
@@ -327,7 +361,12 @@ fn sweep<'s>(
     if let Some(p) = s.problem() {
         blocks.push(lost(line_text(p.words(show))));
     }
-    dialog(blocks, foot, None)
+    dialog(
+        blocks,
+        foot,
+        None,
+        faraday_organisms::Close::Press(Press::SweepDone),
+    )
 }
 
 impl Present for Seeds {

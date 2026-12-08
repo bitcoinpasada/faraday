@@ -1,15 +1,17 @@
-use faraday_kernel::{AnyChange, ChangeId, KeyId, Message, WalletId};
+use faraday_kernel::{AnyChange, ChangeId, Message};
 use faraday_port::Failure;
 use faraday_port::bytes::Entropy;
-use faraday_present::Pressed;
 
+/// The messages of the session owner.
 #[derive(Message)]
 #[expect(
     clippy::large_enum_variant,
     reason = "the enum carries the domain's real types, which differ in size; a value is moved once"
 )]
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
+    /// The answer to a change this owner was given.
     #[withheld]
     Given(ChangeId, AnyChange),
     /// The adapter's answer to the entropy the session asked for itself.
@@ -69,6 +71,9 @@ pub enum Msg {
     /// An aezeed read's job ended: the change it answers and the read, whole.
     #[withheld]
     AezeedRead(ChangeId, faraday_keys::lightning::AezeedRead),
+    /// A Lightning node read's job ended: the change it answers and the read, whole.
+    #[withheld]
+    NodeRead(ChangeId, crate::node::Found),
     /// A vault key's load job ended: the change it answers, the fingerprint chosen and the keys,
     /// whole.
     #[withheld]
@@ -87,14 +92,6 @@ impl From<Press> for Msg {
 
 pub use faraday_kernel::Top as Out;
 
-/// What a press on the session pane sends. The session answers none of them: the frame routes
-/// each to the feature that opens what it names (the key's, the wallet's, Files).
-#[derive(Clone, PartialEq, Pressed)]
-pub enum Press {
-    /// A key's row: open the key.
-    Key(KeyId),
-    /// A wallet's row: open the wallet.
-    Wallet(WalletId),
-    /// The Files row of the Waiting band.
-    Files,
-}
+/// What a press on the session pane sends: the presentation kernel's, which a page carries in
+/// its own press.
+pub use faraday_present::SessionPress as Press;

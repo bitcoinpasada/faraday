@@ -13,10 +13,14 @@ faraday-strings = { path = "../../../core/faraday-strings" }
 faraday-organisms = { path = "../../../kit/faraday-organisms" }
 faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-bip = { path = "../../../core/faraday-bip" }
+faraday-intake = { path = "../../../core/faraday-intake" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
+faraday-nonce-check = { path = "../../parts/faraday-nonce-check" }
 
 [dev-dependencies]
+faraday-kernel = { path = "../../kernel/faraday-kernel", features = ["testkit"] }
+faraday-present = { path = "../../kernel/faraday-present", features = ["test-support"] }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
 serde_json.workspace = true

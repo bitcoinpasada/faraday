@@ -6,10 +6,11 @@
 //! and clears the presses under it (the cost is one reduce-and-blur of the whole canvas a frame
 //! while a sheet is up).
 
-use faraday_atoms::button::{self, ButtonModel};
+use faraday_atoms::button::{self, ButtonModel, Style};
 use faraday_atoms::region::Region;
-use faraday_atoms::{Anchor, Glyph, Pressed, Shown, Ui};
+use faraday_atoms::{Anchor, Close, Glyph, Offered, Pressed, Shown, Ui};
 use faraday_molecules::buttons::{self, ButtonsModel};
+use faraday_molecules::status;
 use faraday_tokens::dims::{
     BODY_M, BODY_S, BUTTON_H, DIALOG_MAX, DIALOG_MIN, DIALOG_PAD, GAP, GAP_SMALL, ICON, ICON_GAP,
     ICON_GLYPH_SMALL, LABEL_L, PAD, SHAPE_XL, SIDE_SHEET_PAD, TOUCH,
@@ -46,20 +47,28 @@ impl HeadTone {
 
 /// A sheet's title: its icon and its words.
 pub struct Head<'s> {
+    /// The glyph drawn at the head's start.
     pub icon: Glyph,
+    /// The palette paint the icon is drawn in.
     pub tone: Paint,
+    /// The title words beside the icon.
     pub title: Shown<'s>,
 }
 
 /// A sheet on a small panel (04 §12.3): its head, what it holds, its buttons at its foot, the
 /// press beside it that closes it, and the scroll of what is above the foot.
 pub struct SheetModel<'s, A> {
+    /// The head line.
     pub head: Option<Head<'s>>,
+    /// The body text.
     pub body: Content<'s, A>,
     /// Kept at the sheet's foot, outside what scrolls.
     pub foot: ButtonsModel<'s, A>,
     /// The press taken on the page beside the sheet.
     pub beside: Option<A>,
+    /// What Back and Escape do while it is the top layer: the press of its way out, or held
+    /// (04 §12.6.5, V29).
+    pub close: Close<A>,
     /// Keys the scroll of what is above the foot.
     pub scroll: Anchor,
 }
@@ -67,7 +76,9 @@ pub struct SheetModel<'s, A> {
 /// A dialog (Material's basic dialog, `docs/DESIGN.md` §4.11): a sheet whose actions are at its
 /// end on a wide panel, `want` wide where that is between [`DIALOG_MIN`] and [`DIALOG_MAX`].
 pub struct DialogModel<'s, A> {
+    /// The sheet's anchor.
     pub sheet: SheetModel<'s, A>,
+    /// The dialog's wanted width, clamped between the dialog minimum and maximum.
     pub want: f32,
 }
 
@@ -76,11 +87,15 @@ pub struct DialogModel<'s, A> {
 /// no scrim, so what lies beside it stays as it is and takes presses. Drawn at rest: `Ui` has no
 /// frame time to slide it in by.
 pub struct SideSheetModel<'s, A> {
+    /// The head line.
     pub head: Head<'s>,
     /// At the header's end, as a text button.
     pub close: ButtonModel<'s, A>,
+    /// The body text.
     pub body: Content<'s, A>,
+    /// Buttons kept at the side sheet's foot, outside what scrolls.
     pub foot: ButtonsModel<'s, A>,
+    /// The anchor that keys the scroll of what is above the foot.
     pub scroll: Anchor,
 }
 
@@ -162,6 +177,7 @@ fn framed<A: Pressed>(
     let held = Held {
         foot: &m.foot,
         beside: m.beside.as_ref(),
+        close: &m.close,
         scroll: m.scroll,
     };
     framed_by(&body, &held, ui, place, frame, how);
@@ -170,11 +186,55 @@ fn framed<A: Pressed>(
 /// What draws a sheet's body from (x, y, w): its height.
 pub(crate) type Body<'a, A> = dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32 + 'a;
 
-/// What a sheet keeps outside its body: the buttons at its foot, the press beside it and the
-/// scroll's key.
+/// The foot with its ending drawn outlined: the button whose press is the sheet's own close
+/// (Cancel, Close, Keep going) is Material's outlined button whatever style the sheet gave it,
+/// so no sheet can get it wrong (`docs/DESIGN.md` §5, "Ending a sheet"). A button that is filled,
+/// tonal or an error stays as the sheet drew it, and a held sheet has no ending. `None` where
+/// nothing changes.
+fn ending_outlined<'s, A: Pressed>(
+    foot: &ButtonsModel<'s, A>,
+    close: &Close<A>,
+) -> Option<ButtonsModel<'s, A>> {
+    let Close::Press(own) = close else {
+        return None;
+    };
+    let ends = |b: &ButtonModel<'s, A>| {
+        matches!(b.style, Style::Text | Style::Outlined)
+            && match &b.offered {
+                Offered::Yes(p) | Offered::Refused(p, _) => p == own,
+                Offered::No => false,
+            }
+    };
+    if foot
+        .items
+        .iter()
+        .all(|b| !ends(b) || b.style == Style::Outlined)
+    {
+        return None;
+    }
+    Some(ButtonsModel {
+        items: foot
+            .items
+            .iter()
+            .map(|b| ButtonModel {
+                label: b.label.clone(),
+                style: if ends(b) { Style::Outlined } else { b.style },
+                offered: b.offered.clone(),
+                chosen: b.chosen,
+                icon: b.icon,
+            })
+            .collect(),
+        end: foot.end,
+        rule: foot.rule.clone(),
+    })
+}
+
+/// What a sheet keeps outside its body: the buttons at its foot, the press beside it, its close
+/// and the scroll's key.
 pub(crate) struct Held<'a, 's, A> {
     pub foot: &'a ButtonsModel<'s, A>,
     pub beside: Option<&'a A>,
+    pub close: &'a Close<A>,
     pub scroll: Anchor,
 }
 
@@ -191,13 +251,39 @@ pub(crate) fn framed_by<A: Pressed>(
     let (ix, iw) = (sx + pad, sw - 2.0 * pad);
     // Measured first, drawing nothing: the body's height and the buttons'.
     let ch = ui.measured(|ui| body(ui, (ix, 0.0, iw)));
-    let has_foot = !held.foot.items.is_empty();
-    let bh = buttons::height_as(held.foot, end, ui, iw);
-    // The buttons' row, a pad above it and one below, is outside what scrolls: a control of the
-    // body cut at the scroll's edge is a pad from the buttons, and leaves each button its whole
-    // touch target. What scrolls is the body with a pad above it, and below it where there are
-    // no buttons; unscrolled, the sheet is laid out as if the row were simply under the body.
-    let foot = if has_foot { bh + 2.0 * pad } else { 0.0 };
+    // A refused press on this sheet: its reason stands in the foot, above the buttons (04
+    // §12.6.2, V26).
+    let refused = ui.take_refusal(ui.layer);
+    let rh = refused
+        .as_ref()
+        .map_or(0.0, |r| status::refused_height(r, ui, iw));
+    let outlined = ending_outlined(held.foot, held.close);
+    let held = &Held {
+        foot: outlined.as_ref().unwrap_or(held.foot),
+        ..*held
+    };
+    let has_buttons = !held.foot.items.is_empty();
+    let has_foot = has_buttons || refused.is_some();
+    let bh = if has_buttons {
+        buttons::height_as(held.foot, end, ui, iw)
+    } else {
+        0.0
+    };
+    let between = if has_buttons && refused.is_some() {
+        GAP
+    } else {
+        0.0
+    };
+    // The foot (the refusal's line and the buttons' row), a pad above it and one below, is
+    // outside what scrolls: a control of the body cut at the scroll's edge is a pad from the
+    // buttons, and leaves each button its whole touch target. What scrolls is the body with a
+    // pad above it, and below it where there is no foot; unscrolled, the sheet is laid out as if
+    // the foot were simply under the body.
+    let foot = if has_foot {
+        rh + between + bh + 2.0 * pad
+    } else {
+        0.0
+    };
     let content = ch + if has_foot { pad } else { 2.0 * pad };
     let sh = (content + foot).min(h - 2.0 * margin);
     let sy = ((h - sh) / 2.0).max(margin);
@@ -238,8 +324,16 @@ pub(crate) fn framed_by<A: Pressed>(
                 Role::OutlineVariant,
             );
         }
-        buttons::draw_as(held.foot, end, ui, (ix, sy + view + pad, iw));
+        let mut fy = sy + view + pad;
+        if let Some(r) = &refused {
+            fy += status::draw_refused(r, ui, (ix, fy, iw)) + between;
+        }
+        if has_buttons {
+            buttons::draw_as(held.foot, end, ui, (ix, fy, iw));
+        }
     }
+    // Drawn last of what is under it: Back and Escape are its close (04 §12.6.5, V29).
+    ui.close(held.close.clone());
 }
 
 /// Draws the side sheet docked against `right`, from `top` down `h`, `w` wide. Its header holds
@@ -271,6 +365,12 @@ pub fn side_sheet<A: Pressed>(
     );
     let body_top = top + pad + th.max(touch - pad / 2.0);
     side_body(m, ui, (sx, body_top, w, top + h - body_top));
+    // Its Close is what Back and Escape do while it is up (04 §12.6.5, V29); a Close not offered
+    // holds them.
+    ui.close(match &m.close.offered {
+        Offered::Yes(press) | Offered::Refused(press, _) => Close::Press(press.clone()),
+        Offered::No => Close::Held,
+    });
 }
 
 /// A side sheet's body in the box (x, y, w, h): what the content draws, scrolled where it is
@@ -363,6 +463,7 @@ pub fn kv_sheet<'s, A: Pressed>(
     sub: Option<Shown<'s>>,
     rows: Vec<(Shown<'s>, Shown<'s>)>,
     foot: ButtonsModel<'s, A>,
+    close: Close<A>,
     scroll: Anchor,
 ) -> DialogModel<'s, A> {
     use crate::content::Block;
@@ -386,6 +487,7 @@ pub fn kv_sheet<'s, A: Pressed>(
             body: Content(blocks),
             foot,
             beside: None,
+            close,
             scroll,
         },
         want: DIALOG_MAX,
@@ -434,6 +536,7 @@ mod tests {
                 body: Content(blocks),
                 foot: ButtonsModel::row(vec![button("Cancel", Style::Text, 1)]),
                 beside: None,
+                close: Close::Press(P(1)),
                 scroll: SCROLL,
             },
             want: 360.0,
@@ -441,7 +544,7 @@ mod tests {
     }
 
     /// Invariant: A dialog's action takes a press anywhere in its whole touch target, at any length of the dialog's body and however far the body is scrolled.
-    /// Regression: A control of the body cut at the edge of what scrolls takes part of the action's target.
+    /// Regression: A control of the body cut at the edge of what scrolls takes part of the action's target (main 046a47e7f)
     /// Owner: kit
     #[test]
     fn a_dialogs_action_keeps_its_whole_touch_target_however_its_body_is_scrolled() {
@@ -486,5 +589,81 @@ mod tests {
             }
         }
         assert!(short.is_empty(), "{short:#?}");
+    }
+
+    /// Invariant: A sheet's Cancel, Close or Keep going, the button whose press is the sheet's own close, is drawn outlined whatever style the sheet gave it, and a sheet held until it is answered has no ending to outline.
+    /// Regression: Each sheet named its ending's style, and twenty-one drew it as a text button.
+    /// Owner: kit
+    #[test]
+    fn a_sheets_ending_is_drawn_outlined_whatever_the_sheet_passes() {
+        use faraday_atoms::ui::testing::{at_rest, frame};
+        let drawn = |style: Style, close: Close<P>| {
+            let mut m = dialog_of(0);
+            m.sheet.foot = ButtonsModel::row(vec![button("Cancel", style, 1)]);
+            m.sheet.close = close;
+            let mut c = canvas(160);
+            frame(&mut c, &at_rest(None), |ui| {
+                dialog(&m, ui, (0.0, 360.0, 480.0));
+            });
+            c.pixels().rgba.to_vec()
+        };
+        let outlined = drawn(Style::Outlined, Close::Press(P(1)));
+        assert_eq!(drawn(Style::Text, Close::Press(P(1))), outlined);
+        assert_ne!(
+            drawn(Style::Text, Close::Held),
+            outlined,
+            "text where nothing ends it"
+        );
+        assert_ne!(
+            drawn(Style::Text, Close::Press(P(9))),
+            outlined,
+            "not the close's press"
+        );
+        assert_ne!(
+            drawn(Style::Filled, Close::Press(P(1))),
+            outlined,
+            "a filled action stays"
+        );
+    }
+
+    /// Invariant: A refused press's reason kept for the sheet's layer stands in the sheet's foot, above its buttons and under its body, and leaves the buttons their whole place; one kept for another layer is not drawn.
+    /// Regression: A refusal on a sheet reached no screen, or its line overlapped Cancel.
+    /// Owner: kit
+    #[test]
+    fn a_refused_press_on_a_sheet_stands_above_its_buttons() {
+        use faraday_atoms::ui::testing::{at_rest, frame, ink_text_at};
+        let drawn = |layer: u8| {
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                ui.compact = true;
+                ui.layer = 1;
+                ui.set_refusal(Some(faraday_atoms::ui::Refusal {
+                    layer,
+                    on: faraday_atoms::Anchor {
+                        scope: "sheet",
+                        n: 0,
+                    },
+                    line: Shown::plain("Not now"),
+                }));
+                dialog(&dialog_of(2), ui, (0.0, 360.0, 480.0));
+            });
+            (ink_text_at(&c, "Not now"), out)
+        };
+        let (at, out) = drawn(1);
+        let (_, y, _, h) = at.expect("the reason is drawn");
+        let rect = |p: u8| {
+            out.hits
+                .iter()
+                .find(|hit| hit.press == P(p))
+                .expect("drawn")
+                .rect
+        };
+        let (cancel, body) = (rect(1), rect(2));
+        assert!(y + h <= cancel.y, "above Cancel: {y} {h} {cancel:?}");
+        assert!(y >= body.y + body.h, "under the body: {y} {body:?}");
+        assert!(
+            drawn(0).0.is_none(),
+            "the page's refusal is not the sheet's"
+        );
     }
 }

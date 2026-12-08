@@ -32,6 +32,11 @@ pub const WRONG_LETTERS_LIMIT: usize = KEPT_OUT_LIMIT * CODE_LEN * CODE_TRIES;
 /// The most targets in a row a sheet draws; a screen needing more shows none.
 pub const TARGETS_MAX: usize = 16;
 
+/// How long a trusted keyboard is quiet, in milliseconds, with the Enter line of a pointer's sheet
+/// drawn, before its Enter lets the pointer in (F202): an Enter typed as the sheet came up, or in
+/// the middle of typing, does nothing.
+pub const ENTER_QUIET_MS: u64 = 1000;
+
 /// The code's letters: no two that look alike.
 const LETTERS: &[u8] = b"acdefhjkmnprtvwxy";
 
@@ -90,6 +95,12 @@ impl NewInput {
     /// The code it must type, while it is shown.
     pub(crate) fn code(&self) -> Option<&str> {
         self.code.as_ref().map(SecretText::as_str)
+    }
+
+    /// Where the target showing goes: the place of the one it is to press next, `None` before
+    /// the randomness arrived or once every place was pressed.
+    pub(crate) fn spot(&self) -> Option<(u16, u16)> {
+        self.spots.as_ref()?.get(self.reached).copied()
     }
 
     /// Whether it has a code and targets.
@@ -181,7 +192,12 @@ pub enum Hit {
     /// Not a target: a wrong try.
     Beside,
     /// The target drawn as number `step` of `of`.
-    Target { step: u8, of: u8 },
+    Target {
+        /// The number of the target.
+        step: u8,
+        /// How many targets there are.
+        of: u8,
+    },
 }
 
 /// How a device announced is taken.
@@ -215,8 +231,11 @@ pub(crate) enum Tried {
 /// kept out, presses beside a target, wrong letters.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Counts {
+    /// Devices kept out.
     pub kept_out: u8,
+    /// Presses beside a target.
     pub beside: u8,
+    /// Wrong letters typed.
     pub wrong: u8,
 }
 
@@ -301,6 +320,15 @@ impl Inputs {
     /// touchscreen with no keys of its own, or a pointer with none while no input is trusted.
     pub(crate) fn by_target(&self, d: &NewInput) -> bool {
         !d.keyboard && (d.touch || (d.pointer && self.alone))
+    }
+
+    /// Whether Enter on a trusted keyboard could let in the device whose sheet shows: a pointer,
+    /// not a touchscreen, let in by targets, while a trusted keyboard exists.
+    pub(crate) fn enter_lets_in(&self) -> bool {
+        self.typist
+            && self
+                .shown()
+                .is_some_and(|d| d.pointer && !d.touch && self.by_target(d))
     }
 
     /// The door is closed: too many devices kept out, or too many presses beside a target,

@@ -8,7 +8,9 @@ use faraday_keys::Keys;
 /// One key of a wallet and whether a loaded key has its fingerprint.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Slot {
+    /// The key's fingerprint, if it has one.
     pub fingerprint: Option<Fingerprint>,
+    /// Whether a loaded key has this fingerprint.
     pub held: bool,
 }
 

@@ -23,7 +23,7 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 use faraday_vault::Cost;
 use faraday_vault::file::{Error, LANES, STEPS_KIB};
-use faraday_vault::kdbx::{Error as Kdbx, Unsupported};
+use faraday_vault::kdbx::Error as Kdbx;
 use faraday_vault::records::{field, kind};
 
 use crate::said::Said;
@@ -115,51 +115,8 @@ impl Why {
             Why::Changed => Text::of(s.vault_save_changed),
             Why::Wrong => Text::of(s.check_made_failed),
             Why::Failed(Error::Full { .. }) => Text::of(s.vaults_entry_too_large_kdbx),
-            Why::Failed(e) => error_words(e, s),
+            Why::Failed(e) => faraday_present::vault_error(e, s),
         }
-    }
-}
-
-/// What the vault crate's refusal says, in a few words.
-fn error_words(e: &Error, s: &'static Strings) -> Text {
-    match e {
-        Error::Kdbx(k) => kdbx_words(k, s),
-        Error::Xml(_) => Text::of(s.vault_error_contents),
-        Error::Unwritable(_) => Text::of(s.vault_error_unwritable),
-        Error::ReadOnly => Text::of(s.vault_error_read_only),
-        Error::Full { .. } => Text::of(s.vault_error_full),
-        Error::Memory(mib) => Text::fill(s.vault_error_memory, &[&Text::num(u64::from(*mib))]),
-    }
-}
-
-fn kdbx_words(k: &Kdbx, s: &'static Strings) -> Text {
-    match k {
-        Kdbx::NotKdbx => Text::of(s.vault_error_not_kdbx),
-        Kdbx::Older { .. } => Text::of(s.vault_error_older),
-        Kdbx::Newer { major, minor } => Text::fill(
-            s.vault_error_newer,
-            &[&Text::formatted(format_args!("{major}.{minor}"))],
-        ),
-        Kdbx::UnknownField(n) => {
-            Text::fill(s.vault_error_unknown_field, &[&Text::num(u64::from(*n))])
-        }
-        Kdbx::Unsupported(u) => Text::of(match u {
-            Unsupported::Twofish => s.vault_error_twofish,
-            Unsupported::OtherCipher => s.vault_error_other_cipher,
-            Unsupported::AesKdf => s.vault_error_aes_kdf,
-            Unsupported::OtherKdf => s.vault_error_other_kdf,
-            Unsupported::Compression => s.vault_error_compression,
-            Unsupported::Salsa20 => s.vault_error_salsa20,
-            Unsupported::OtherInnerStream => s.vault_error_other_inner,
-        }),
-        Kdbx::Cost => Text::of(s.vault_error_cost),
-        Kdbx::Memory(mib) => Text::fill(s.vault_error_memory, &[&Text::num(u64::from(*mib))]),
-        Kdbx::Passphrase => Text::of(s.vault_error_wrong),
-        Kdbx::EmptyPassphrase => Text::of(s.vault_error_empty_passphrase),
-        Kdbx::Damaged => Text::of(s.vault_error_damaged),
-        Kdbx::TooLarge => Text::of(s.vault_error_too_large),
-        Kdbx::Full(_) => Text::of(s.vault_error_full),
-        Kdbx::ReadBack => Text::of(s.vault_error_read_back),
     }
 }
 

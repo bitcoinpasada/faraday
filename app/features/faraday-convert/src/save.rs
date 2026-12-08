@@ -4,8 +4,6 @@
 
 use faraday_bip::bip39::Language;
 use faraday_bip::keys::Fingerprint;
-use faraday_codec::png;
-use faraday_codec::qr::QUIET_ZONE;
 use faraday_kernel::session::{RecordSet, SetMade};
 use faraday_kernel::{Ctx, Keep, SecretOut};
 use faraday_port::bytes::Bytes;
@@ -158,7 +156,7 @@ impl Convert {
             k.language,
             k.has_passphrase && target.keeps_passphrase_apart(),
         );
-        let fp = fp_lower(key);
+        let fp = file_fp(key);
         let mut also = Vec::new();
         let mut recorded = None;
         let (name, bytes, keep) = match held {
@@ -191,12 +189,18 @@ impl Convert {
                 Bytes::new(text.as_str().as_bytes().to_vec()),
                 Keep::Note,
             ),
-            Value::Code(grid, _) => {
-                let modules = grid.size() + 2 * QUIET_ZONE;
-                let scale = (640 / modules.max(1)).max(1);
+            Value::Code(grid, words) => {
+                // The picture says whose seed it is and what it gives, as a code kept on paper
+                // must: "Seed <fingerprint>", then the words and that they spend.
+                let title = Text::fill(EN.secrets_seed, &[&*fp]);
+                let lines = [Text::fill(
+                    EN.secrets_words_secret,
+                    &[&Text::num(*words as u64)],
+                )];
+                let lines: Vec<&str> = lines.iter().map(Text::as_str).collect();
                 (
                     text!("{}-{}.png", file_of(target), &*fp),
-                    Bytes::new(png::qr_png(grid, scale)),
+                    faraday_organisms::labelled_png(cx.compute, grid, &title, &lines),
                     Keep::None,
                 )
             }
@@ -292,7 +296,7 @@ impl Convert {
 }
 
 /// A fingerprint as eight lower-case hex digits.
-fn fp_lower(fp: Fingerprint) -> Text {
+fn file_fp(fp: Fingerprint) -> Text {
     Text::of(&format!(
         "{:02x}{:02x}{:02x}{:02x}",
         fp.0[0], fp.0[1], fp.0[2], fp.0[3]

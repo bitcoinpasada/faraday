@@ -23,54 +23,13 @@ impl Feature for App {
     }
 
     fn update(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
-        match msg {
-            Msg::Device(m) => {
-                let (device, _) = state.parts();
-                route::<faraday_device::Device>(device, m, cx).lift(Msg::Device, out)
-            }
-            Msg::Away(sheet) => {
-                take_out(state.parts().1, sheet);
-                unhide(state.parts().1);
-                Effects::none()
-            }
-            Msg::Front(sheet) => {
-                cover(state.parts().1, sheet);
-                if sheet.is_none() {
-                    unhide(state.parts().1);
-                }
-                hide_under(sheet)
-            }
-            Msg::Open(page) => {
-                take_out(state.parts().1, FrameSheet::Menu);
-                let left = state.parts().1.nav_mut().open(page);
-                let fx = left_settings(left, state);
-                match page {
-                    // The vault owner opens its codes screen itself, behind the device check.
-                    Page::Vaults(page @ faraday_vaults::Page::Codes) => {
-                        fx.out(Top::VaultsShown(page))
-                    }
-                    _ => fx,
-                }
-            }
-            Msg::Find { typed, focused } => {
-                state.set_find(typed, focused);
-                Effects::none()
-            }
-            Msg::Press(AppPress::Back) => back(state, cx),
-            Msg::Press(AppPress::Forward) => {
-                let left = state.parts().1.nav_mut().forward();
-                left_settings(left, state)
-            }
-            Msg::Press(AppPress::More) => {
-                cover(state.parts().1, Some(FrameSheet::Menu));
-                hide_under(Some(FrameSheet::Menu))
-            }
-            // Any other press puts the menu away first, then does what it says (S17).
-            Msg::Press(press) => {
-                take_out(state.parts().1, FrameSheet::Menu);
-                Self::update(state, Msg::of_press(press), cx)
-            }
+        let shown = state.frame().nav().shown();
+        let effects = step(state, msg, cx);
+        if state.frame().nav().shown() != shown {
+            state.put_keyboard_away();
+            state.forget_after_visit();
         }
+        effects.and(tell_on_top(state, cx))
     }
 
     /// Every notice goes to the device composite, which tells its children.
@@ -94,6 +53,107 @@ impl Feature for App {
                 other => Self::refuses(state, &other, view),
             },
             _ => None,
+        }
+    }
+}
+
+/// The device check times the New input sheet's quiet Enter only while that sheet is the top one
+/// (F202, 06 §7): it is told each time that changes, so the idle warning, a LockAsk or a Lock
+/// over the sheet ends the wait, which starts afresh when the sheet is on top again.
+fn tell_on_top(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
+    let on = state.frame().sheets().first() == Some(&FrameSheet::NewInput);
+    if on == state.device().devices().on_top() {
+        return Effects::none();
+    }
+    let told = faraday_device::Msg::Devices(faraday_devices::Msg::OnTop(on));
+    route::<faraday_device::Device>(state.parts().0, told, cx).lift(Msg::Device, out)
+}
+
+/// What a message does to the app, before the keyboard button's state follows the page shown.
+fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
+    match msg {
+        Msg::Device(m) => {
+            let (device, _) = state.parts();
+            route::<faraday_device::Device>(device, m, cx).lift(Msg::Device, out)
+        }
+        Msg::Away(sheet) => {
+            take_out(state.parts().1, sheet);
+            unhide(state.parts().1);
+            Effects::none()
+        }
+        Msg::Front(sheet) => {
+            cover(state.parts().1, sheet);
+            if sheet.is_none() {
+                unhide(state.parts().1);
+            }
+            hide_under(sheet)
+        }
+        Msg::Open(page) => {
+            take_out(state.parts().1, FrameSheet::Menu);
+            let left = state.parts().1.nav_mut().open(page);
+            let fx = left_settings(left, state);
+            match page {
+                // The vault owner opens its codes screen itself, behind the device check.
+                Page::Vaults(page @ faraday_vaults::Page::Codes) => fx.out(Top::VaultsShown(page)),
+                _ => fx,
+            }
+        }
+        Msg::Leave => {
+            let left = state.parts().1.nav_mut().leave();
+            left_settings(left, state)
+        }
+        Msg::StoodBeside => {
+            state.parts().1.nav_mut().stood_beside();
+            Effects::none()
+        }
+        Msg::Row(key) => {
+            state.press_row(key);
+            Effects::none()
+        }
+        Msg::Visit => {
+            let shown = state.frame().nav().shown();
+            state.visit_from(shown);
+            step(
+                state,
+                Msg::Open(Page::Device(faraday_device::Page::FILES)),
+                cx,
+            )
+        }
+        // Files still shown: the flow the stick came in during is shown again; with none kept,
+        // the person stays on Files (FLOWS, "Pulling the stick").
+        Msg::Pulled => match state.take_after_visit() {
+            Some(page)
+                if state.frame().nav().shown() == Page::Device(faraday_device::Page::FILES) =>
+            {
+                step(state, Msg::Open(page), cx)
+            }
+            _ => Effects::none(),
+        },
+        Msg::Press(AppPress::Back) => back(state, cx),
+        Msg::Press(AppPress::Forward) => {
+            let left = state.parts().1.nav_mut().forward();
+            left_settings(left, state)
+        }
+        Msg::Press(AppPress::Shift) => {
+            state.toggle_shift();
+            Effects::none()
+        }
+        Msg::Press(AppPress::Keyboard) => {
+            state.toggle_keyboard();
+            Effects::none()
+        }
+        Msg::Press(AppPress::Symbols) => {
+            state.toggle_symbols();
+            Effects::none()
+        }
+        Msg::Press(AppPress::More) => {
+            cover(state.parts().1, Some(FrameSheet::Menu));
+            hide_under(Some(FrameSheet::Menu))
+        }
+        // Any other press puts the menu away first, then does what it says (S17).
+        Msg::Press(press) => {
+            take_out(state.parts().1, FrameSheet::Menu);
+            <App as Feature>::update(state, Msg::of_press(press), cx)
         }
     }
 }
@@ -149,8 +209,13 @@ fn take_out(frame: &mut Frame<Page>, sheet: FrameSheet) {
     }
 }
 
-/// Back goes first to the top sheet of the frame's stack, then one page back (06 §4.3).
+/// Back goes first to the top sheet of the frame's stack, then to an open row's details, then one
+/// page back (06 §4.3).
 fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
+    // With no sheet up, Back over an open row's details closes them: the page stays.
+    if state.frame().sheets().is_empty() && !state.device().sweep_open() && state.close_row() {
+        return Effects::none();
+    }
     match state.frame().sheets().first() {
         // The power feature's own sheets: Away puts the sheet away in its state and tells the
         // frame.
@@ -187,6 +252,10 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         None if state.device().secrets_open() => {
             Effects::none().then(Msg::Device(faraday_device::Msg::secrets_cancel()))
         }
+        // Back over the open Sweep sheet closes it and erases its key: the page stays.
+        None if state.device().sweep_open() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::sweep_close()))
+        }
         None => {
             let left = state.parts().1.nav_mut().back();
             left_settings(left, state)
@@ -199,10 +268,23 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
 /// in step (06 §4.4). The device composite's pages hold nothing a feature's screen needs yet.
 fn left_settings(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
     let fx = left_page(left, state);
-    // A page of the device left: the Secret out sheet it offered goes with it, secret and all.
-    match left {
-        Some(Page::Device(page)) if !matches!(state.frame().nav().shown(), Page::Device(p) if p == page) => {
+    // Any page left for another (a device page, or a vault page whose GPG key offered its
+    // revocation): the Secret out sheet it offered goes with it, secret and all.
+    let fx = match left {
+        Some(page) if page != state.frame().nav().shown() => {
             fx.then(Msg::Device(faraday_device::Msg::secrets_left()))
+        }
+        _ => fx,
+    };
+    sweep_left(fx, left, state)
+}
+
+/// Any page left for another while the Sweep sheet is up: a carded key's Sweep way opens it over
+/// whatever page is shown, so the sheet goes with that page, key and all (03 A13).
+fn sweep_left(fx: Effects<Msg, Top>, left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
+    match left {
+        Some(page) if page != state.frame().nav().shown() && state.device().sweep_open() => {
+            fx.then(Msg::Device(faraday_device::Msg::sweep_close()))
         }
         _ => fx,
     }
@@ -234,16 +316,20 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
     use faraday_device::Out;
     match out {
         Out::Open(page) => Route::To(Msg::Open(Page::Device(page))),
+        Out::Visit => Route::To(Msg::Visit),
+        Out::Pulled => Route::To(Msg::Pulled),
         Out::Vaults => Route::To(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
         Out::Settings => Route::To(Msg::Open(Page::Settings(faraday_settings::Page::Settings))),
+        Out::SettingsAt(at) => Route::Up(Top::SettingsFound(at)),
         Out::Front(sheet) => Route::To(Msg::Front(sheet)),
         Out::Away(sheet) => Route::To(Msg::Away(sheet)),
+        Out::StoodBeside => Route::To(Msg::StoodBeside),
+        Out::Row(key) => Route::To(Msg::Row(key)),
         Out::Top(top) => Route::Up(top),
-        Out::Search { typed, focused } => Route::To(Msg::Find { typed, focused }),
         // The device app has no Practice and no strip: a sample asked for is dropped (09 §2.1).
         Out::Sample(_) => Route::Drop,
-        // A flow that ends leaves its page, as Back does.
-        Out::Leave(_) => Route::To(Msg::Press(AppPress::Back)),
+        // A flow that ends lands on the page it was first begun from.
+        Out::Leave(_) => Route::To(Msg::Leave),
         // The camera's holder is not routed here yet (06 §6.2: the app's frames have no path to a
         // feature), so a hold is dropped: a scan ask waits for text that does not come, and a
         // page left or a lock ends it.

@@ -5,8 +5,8 @@ use faraday_kernel::session::{
     AddFound, AddRefusal, AddWallet, Hold, Search, SearchDial, Searched, StopSearch, WalletSource,
 };
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Gate, KeyId, Notice,
-    Public, StepFlow, Steps, View, Width,
+    Back, CancelOffer, Carried, CodeOf, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice,
+    Onward, Public, StepFlow, Steps, View,
 };
 use faraday_keys::{Refusal as KeysRefusal, Spec};
 use faraday_port::Text;
@@ -85,19 +85,20 @@ pub enum Refusal {
 /// What a step shows in Your choices.
 #[derive(Public)]
 pub enum Answer {
+    /// The key the search is for.
     Key(Fingerprint),
+    /// The dial setting chosen.
     Dial(Dial),
+    /// The script type chosen.
     Script(u8),
+    /// The prefix searched for.
     Prefix(Text),
+    /// The address found.
     Address(Text),
+    /// The backup step's answer.
     BackUp,
     /// This search's tries so far.
     Tried(u64),
-}
-
-/// The gate the suffix's Show is asked under.
-pub(crate) fn reveal() -> Gate {
-    Gate::app(1)
 }
 
 type Fx = FlowFx<Vanity>;
@@ -130,11 +131,13 @@ fn descriptor(script: ScriptType, key: &str) -> Text {
 }
 
 impl Vanity {
-    /// The prefix back to the kind's fixed characters.
+    /// The prefix back to the kind's fixed characters, which the caret stays after.
     pub(crate) fn reset_prefix(&mut self, cx: &Ctx<'_>) {
         let fixed = self.fixed(cx.view.session.keys().network());
         let _ =
             faraday_text_field::update(&mut self.field, FieldMsg::Fill(SecretText::of(fixed)), cx);
+        let floor = FieldMsg::Floor(fixed.chars().count());
+        let _ = faraday_text_field::update(&mut self.field, floor, cx);
     }
 
     /// What the field took: kept where an address of the kind can begin with it, and put back as it
@@ -366,8 +369,10 @@ impl Vanity {
     fn again(&mut self) {
         let key = self.key;
         let waiting = std::mem::take(&mut self.waiting);
+        let reveal = self.fresh_reveal();
         *self = Vanity::new();
         self.waiting = waiting;
+        self.reveal = reveal;
         self.waiting.begin();
         self.key = key;
         self.at = if key.is_some() { Step::Dial } else { Step::Key };
@@ -380,6 +385,7 @@ impl StepFlow for Vanity {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[faraday_kernel::JobKind("session.search")];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -430,10 +436,6 @@ impl StepFlow for Vanity {
         CancelOffer::Now
     }
 
-    fn width(&self, _s: Step) -> Width {
-        Width::Column
-    }
-
     fn start(_carried: &mut Carried, cx: &Ctx<'_>) -> (Vanity, Fx) {
         let mut v = Vanity::new();
         v.reset_prefix(cx);
@@ -467,6 +469,17 @@ impl StepFlow for Vanity {
             }
             Step::Prefix => self.start_search(cx),
             Step::Search => Ok(Fx::none().out(Out::Leave(Ending::Finished))),
+        }
+    }
+
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        match self.at {
+            // One choice each: a key, a dial or a kind of address moves on by itself.
+            Step::Key | Step::Dial | Step::Script => Onward::Hidden,
+            Step::Prefix => Onward::of(self.start_refusal(view)),
+            // Done once something is found; while it runs the step has Stop.
+            Step::Search if self.found.is_some() => Onward::Ready,
+            Step::Search => Onward::Hidden,
         }
     }
 
@@ -530,26 +543,23 @@ impl StepFlow for Vanity {
                         }
                         Fx::none()
                     }
-                    Press::Start => match self.start_search(cx) {
-                        Ok(fx) => fx,
-                        Err(r) => {
-                            self.error = Some(r);
-                            Fx::none()
-                        }
-                    },
                     Press::Stop => {
+                        self.reveal.hide();
                         if self.found.is_none() {
                             self.at = Step::Prefix;
                         }
                         self.stop()
                     }
+                    // The suffix shows only once the device check answered this press's own ask;
+                    // Show while it shows hides it.
                     Press::Show => {
-                        if self.shown {
-                            self.shown = false;
-                            Fx::none()
-                        } else if self.found.is_some() && self.dial == Dial::Passphrase {
-                            self.revealing = true;
-                            Fx::none().out(Out::Reveal(reveal()))
+                        if self.reveal.is_open(())
+                            || (self.found.is_some() && self.dial == Dial::Passphrase)
+                        {
+                            match self.reveal.press(()) {
+                                Some(gate) => Fx::none().out(Out::Reveal(gate)),
+                                None => Fx::none(),
+                            }
                         } else {
                             Fx::none()
                         }
@@ -561,16 +571,23 @@ impl StepFlow for Vanity {
                         self.reset_prefix(cx);
                         stopped
                     }
-                    Press::Done => Fx::none().out(Out::Leave(Ending::Finished)),
                     Press::AddKey => Fx::none().out(Out::AddKey),
+                    // The address as the card prints it; none while the key's backup is not done,
+                    // as the card then hides it.
+                    Press::Code => match &self.found {
+                        Some(f) if !crate::state::held(&cx.view, self.key) => {
+                            Fx::none().out(Out::Code(CodeOf::Address, Text::of(f.address.as_str())))
+                        }
+                        _ => Fx::none(),
+                    },
                     Press::Field(p) => self.typed(FieldMsg::Press(p), cx),
                 }
             }
             Own::Field(m) => self.typed(m, cx),
-            Own::Cleared(gate) => {
-                if self.revealing && gate == reveal() && self.found.is_some() {
-                    self.shown = true;
-                    self.revealing = false;
+            // The suffix opens only with a find: an answer without one opens nothing.
+            Own::Reveal(a) => {
+                if self.reveal.answer(a).is_some() && self.found.is_none() {
+                    self.reveal.hide();
                 }
                 Fx::none()
             }
@@ -657,8 +674,10 @@ impl StepFlow for Vanity {
     /// key go, the waiting stays.
     fn left(&mut self) {
         let waiting = std::mem::take(&mut self.waiting);
+        let reveal = self.fresh_reveal();
         *self = Vanity::new();
         self.waiting = waiting;
+        self.reveal = reveal;
         self.waiting.begin();
     }
 
@@ -668,7 +687,6 @@ impl StepFlow for Vanity {
                 == Some(&Dial::Passphrase)
                 && !words(view, self.key))
             .then_some(Refusal::NoWords),
-            Own::Press(Press::Start) => self.start_refusal(view),
             Own::Press(Press::Use) => {
                 if self.found.is_none() {
                     Some(Refusal::NoFind)
@@ -678,10 +696,10 @@ impl StepFlow for Vanity {
                     None
                 }
             }
-            Own::Press(Press::Show) if self.found.is_none() => Some(Refusal::NoFind),
+            Own::Press(Press::Show | Press::Code) if self.found.is_none() => Some(Refusal::NoFind),
             Own::Press(_)
             | Own::Field(_)
-            | Own::Cleared(_)
+            | Own::Reveal(_)
             | Own::Searched(..)
             | Own::KeyAdded(..)
             | Own::Stopped

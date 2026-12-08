@@ -6,7 +6,7 @@ use faraday_kernel::{
     AtLock, Carried, Ctx, Ending, Feature, FlowMsg, Gate, Notice, Route, ScanFor,
 };
 use faraday_key_making::{Press as Making, Way};
-use faraday_keygen::{Own, Press as KeyPress, STARTS, Step};
+use faraday_keygen::{Own, Press as KeyPress, Start, Step};
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
@@ -43,7 +43,9 @@ fn a_message_reaches_new_key_and_a_lock_wipes_it() {
     let own = |own| Msg::KeyGen(FlowMsg::Own(own));
     let _ = Keys::update(
         &mut state,
-        own(Own::Press(KeyPress::Start(STARTS[0].index()))),
+        own(Own::Press(KeyPress::Start(
+            Start::Make(Form::Words).index(),
+        ))),
         &cx,
     );
     assert_eq!(state.keygen.inner().at_step(), Step::Length);
@@ -121,7 +123,7 @@ fn a_message_reaches_the_codex32_worksheet_and_a_lock_wipes_it() {
     assert!(!state.codex_shares.open());
     // The choice on New key's Start card, as the person presses it, and what it sends on.
     let mut waiting = vec![Msg::KeyGen(FlowMsg::Own(Own::Press(KeyPress::Start(
-        STARTS[1].index(),
+        Start::Make(Form::Codex32).index(),
     ))))];
     while let Some(msg) = waiting.pop() {
         waiting.extend(seen(Keys::update(&mut state, msg, &cx)).thens);
@@ -353,7 +355,9 @@ fn new_key_made(state: &mut State, cx: &Ctx<'_>) {
     let making = |p| own(Own::Press(KeyPress::Making(p)));
     let _ = settle(
         state,
-        own(Own::Press(KeyPress::Start(STARTS[0].index()))),
+        own(Own::Press(KeyPress::Start(
+            Start::Make(Form::Words).index(),
+        ))),
         cx,
     );
     let _ = settle(state, making(Making::Words(12)), cx);
@@ -379,10 +383,10 @@ fn show_asked(state: &mut State, cx: &Ctx<'_>) -> Gate {
 /// the ask is the message its press will send (`Out::Scan`, lifted by the area), not a press.
 fn add_key_scanning(state: &mut State, cx: &Ctx<'_>) {
     open_xprv(state, cx);
-    let ask = Msg::Asked(Ask::Scan(Asker::AddKey, ScanFor::Key));
+    let ask = Msg::Asked(Ask::Scan(Asker::AddKey, ScanFor::AddKey));
     assert!(matches!(
         settle(state, ask, cx).as_slice(),
-        [Out::Scan(ScanFor::Key)]
+        [Out::Scan(ScanFor::AddKey)]
     ));
 }
 
@@ -405,23 +409,23 @@ fn the_device_checks_answer_shows_the_words_of_the_child_that_asked() {
     let mut state = Keys::start(&mut Carried::empty(), &cx).0;
     new_key_made(&mut state, &cx);
     let gate = show_asked(&mut state, &cx);
-    assert!(!state.keygen.inner().making().shown());
+    assert!(!state.keygen.inner().words_shown());
     // An answer for another gate is not this ask's.
     let _ = settle(&mut state, Msg::Cleared(Gate::app(2)), &cx);
-    assert!(!state.keygen.inner().making().shown());
+    assert!(!state.keygen.inner().words_shown());
     let _ = settle(&mut state, Msg::Cleared(gate), &cx);
-    assert!(state.keygen.inner().making().shown());
+    assert!(state.keygen.inner().words_shown());
     // Answered once: the mark is gone.
     assert!(state.asked.cleared(gate).is_none());
     // Hide them, ask again, and leave the page: the ask is dropped.
     let show = || Msg::KeyGen(FlowMsg::Own(Own::Press(KeyPress::Making(Making::Show))));
     let _ = settle(&mut state, show(), &cx);
-    assert!(!state.keygen.inner().making().shown());
+    assert!(!state.keygen.inner().words_shown());
     let again = show_asked(&mut state, &cx);
     // The page is left as the product leaves it (`Msg::Left`): the late answer shows nothing.
     let _ = settle(&mut state, Msg::Left, &cx);
     let _ = settle(&mut state, Msg::Cleared(again), &cx);
-    assert!(!state.keygen.inner().making().shown());
+    assert!(!state.keygen.inner().words_shown());
 }
 
 /// Invariant: A lock between the device check's ask and its answer drops the answer.
@@ -436,7 +440,82 @@ fn a_lock_between_the_ask_and_the_answer_drops_it() {
     let gate = show_asked(&mut state, &cx);
     state.at_lock();
     let _ = settle(&mut state, Msg::Cleared(gate), &cx);
-    assert!(!state.keygen.inner().making().shown());
+    assert!(!state.keygen.inner().words_shown());
+}
+
+/// Vanity on its Passphrase dial, the search asked through the keys area and answered with a find.
+fn vanity_found(state: &mut State, cx: &Ctx<'_>) {
+    use faraday_kernel::session::{self, SearchFound, Searched};
+    use faraday_vanity::{FieldMsg, Own as VOwn, Press as VPress};
+    let own = |m| Msg::Vanity(FlowMsg::Own(m));
+    let _ = settle(state, own(VOwn::Press(VPress::Dial(0))), cx);
+    let _ = settle(state, own(VOwn::Press(VPress::Script(2))), cx);
+    let _ = settle(state, own(VOwn::Field(FieldMsg::Key(Key::Char('q')))), cx);
+    let enter = own(VOwn::Field(FieldMsg::Key(Key::Enter)));
+    let mut fx = seen(Keys::update(state, enter, cx));
+    assert_eq!(fx.changes.len(), 1, "the search is asked");
+    let (_, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let found = faraday_kernel::shared::Done::Session(session::Done::Search(Searched::Found(
+        SearchFound {
+            counter: 6,
+            account: 0,
+            address: faraday_port::Text::of("bc1qqfound"),
+            suffix: SecretText::of("ZZ"),
+        },
+    )));
+    let (m, _) = reply(found);
+    let _ = settle(state, m, cx);
+    assert!(state.vanity.inner().suffix_held());
+}
+
+/// Vanity's Show pressed, and the gate the device check is asked under.
+fn vanity_show_asked(state: &mut State, cx: &Ctx<'_>) -> Gate {
+    let show = Msg::Vanity(FlowMsg::Own(faraday_vanity::Own::Press(
+        faraday_vanity::Press::Show,
+    )));
+    match settle(state, show, cx).as_slice() {
+        [Out::Reveal(gate)] => *gate,
+        _ => panic!("one reveal asked"),
+    }
+}
+
+/// Invariant: The device check's answer to a Show on Vanity's find shows the suffix, only for the gate that was asked, and leaving the page between the ask and the answer drops it.
+/// Regression: The keys area lifted Vanity's reveal and dropped the answer, so the suffix never showed; or kept the ask after the page was left so a late answer was taken.
+/// Owner: app
+#[test]
+fn the_device_checks_answer_shows_the_suffix_of_the_vanity_find_that_asked() {
+    let view = TestView::device().with_key(faraday_testkit::test_seeds()[0]);
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    vanity_found(&mut state, &cx);
+    let gate = vanity_show_asked(&mut state, &cx);
+    assert!(!state.vanity.inner().suffix_shown());
+    // An answer for another gate is not this ask's.
+    let _ = settle(&mut state, Msg::Cleared(Gate::app(gate.get() + 1)), &cx);
+    assert!(!state.vanity.inner().suffix_shown());
+    let _ = settle(&mut state, Msg::Cleared(gate), &cx);
+    assert!(state.vanity.inner().suffix_shown());
+    // Hide it, ask again, and leave the page: the late answer shows nothing.
+    let hide = Msg::Vanity(FlowMsg::Own(faraday_vanity::Own::Press(
+        faraday_vanity::Press::Show,
+    )));
+    assert!(settle(&mut state, hide, &cx).is_empty());
+    assert!(!state.vanity.inner().suffix_shown());
+    let again = vanity_show_asked(&mut state, &cx);
+    let _ = settle(&mut state, Msg::Left, &cx);
+    // Back on the page with a new find on the same key: the late answer is not its ask.
+    let fp = cx
+        .view
+        .session
+        .keys()
+        .info(0)
+        .map(|i| i.fingerprint)
+        .expect("a key");
+    let pick = faraday_vanity::Own::Press(faraday_vanity::Press::Key(fp));
+    let _ = settle(&mut state, Msg::Vanity(FlowMsg::Own(pick)), &cx);
+    vanity_found(&mut state, &cx);
+    let _ = settle(&mut state, Msg::Cleared(again), &cx);
+    assert!(!state.vanity.inner().suffix_shown());
 }
 
 /// Invariant: A scan's text reaches the child that asked for the scan and no other, and a lock or leaving the page between the ask and the text drops it.
@@ -497,16 +576,16 @@ fn the_newest_ask_wins_and_a_cancel_ends_it() {
     );
     assert!(matches!(other.as_slice(), [Out::Reveal(_)]));
     let _ = settle(&mut state, Msg::Cleared(first), &cx);
-    assert!(!state.keygen.inner().making().shown());
+    assert!(!state.keygen.inner().words_shown());
     // Show again, then the sheet is put away without an answer: nothing is open, and the next
     // Show is answered.
     let second = show_asked(&mut state, &cx);
     let _ = settle(&mut state, Msg::Dropped, &cx);
     let _ = settle(&mut state, Msg::Cleared(second), &cx);
-    assert!(!state.keygen.inner().making().shown());
+    assert!(!state.keygen.inner().words_shown());
     let third = show_asked(&mut state, &cx);
     let _ = settle(&mut state, Msg::Cleared(third), &cx);
-    assert!(state.keygen.inner().making().shown());
+    assert!(state.keygen.inner().words_shown());
 }
 
 const CONVERT_WORDS: &str =
@@ -525,10 +604,7 @@ fn convert_made(view: &TestView, state: &mut State) -> Gate {
         .expect("a key");
     let own = |p| Msg::Convert(FlowMsg::Own(faraday_convert::Own::Press(p)));
     let _ = settle(state, own(faraday_convert::Press::Key(fp)), &cx);
-    let words = faraday_convert::ROWS
-        .iter()
-        .position(|r| r.target() == Some(faraday_convert::Target::Words))
-        .expect("a row") as u8;
+    let words = faraday_convert::Target::Words.place();
     let _ = settle(state, own(faraday_convert::Press::To(words)), &cx);
     match settle(state, own(faraday_convert::Press::Show), &cx).as_slice() {
         [Out::Reveal(gate)] => *gate,
@@ -604,6 +680,54 @@ fn opening_convert_on_a_key_stands_on_to_with_the_key_chosen() {
     let outs = settle(&mut state, Msg::OpenConvert(fp), &cx);
     assert!(matches!(outs.as_slice(), [Out::Open(Page::Convert)]));
     assert!(faraday_kernel::StepFlow::at(state.convert.inner()) == faraday_convert::Step::To);
+}
+
+/// Invariant: Convert's Add a key opens the keys area's Add a key page.
+/// Regression: The keys area drops Convert's ask for Add a key, so its drawn button does nothing.
+/// Owner: app
+#[test]
+fn convert_s_add_a_key_opens_add_a_key() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let add = faraday_convert::Press::Ways(faraday_ways_in::Press::AddAKey);
+    let outs = settle(
+        &mut state,
+        Msg::Convert(FlowMsg::Own(faraday_convert::Own::Press(add))),
+        &cx,
+    );
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Entry)]));
+}
+
+/// Invariant: A key's details open Child seeds and passwords, Convert a seed and Vanity address with that key picked, each on its own page, and a tool the area does not hold opens nothing.
+/// Regression: An offer of a key's details opens its tool on the key card with no key picked, or opens the wrong page.
+/// Owner: app
+#[test]
+fn a_keys_details_open_its_tools_with_the_key_picked() {
+    use faraday_kernel::Tool;
+    let view = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "Test key",
+        words: CONVERT_WORDS,
+    });
+    let cx = view.ctx();
+    let fp = cx
+        .view
+        .session
+        .keys()
+        .first()
+        .map(|k| k.fingerprint)
+        .expect("a key");
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let outs = settle(&mut state, Msg::OpenOn(Tool::Bip85, fp.0), &cx);
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Bip85)]));
+    assert_eq!(state.bip85.inner().key(), Some(fp.0));
+    let outs = settle(&mut state, Msg::OpenOn(Tool::Convert, fp.0), &cx);
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Convert)]));
+    assert!(faraday_kernel::StepFlow::at(state.convert.inner()) == faraday_convert::Step::To);
+    let outs = settle(&mut state, Msg::OpenOn(Tool::Vanity, fp.0), &cx);
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Vanity)]));
+    assert!(state.vanity.inner().at_step() == faraday_vanity::Step::Dial);
+    assert!(settle(&mut state, Msg::OpenOn(Tool::Explore, fp.0), &cx).is_empty());
 }
 
 /// Invariant: A message for Child keys reaches it and changes what it holds, a value derived under the device check's answer is held, and a lock wipes it.
@@ -701,6 +825,57 @@ fn a_message_reaches_krux_and_a_lock_wipes_it() {
     assert!(state.krux.inner().read().is_none());
 }
 
+/// Invariant: The device check's answer reaches Krux codes through the keys area and opens the eye over the note an open gave, the answer to Krux's own ask alone.
+/// Regression: The keys area handed Krux the gate in a form its reveal part does not take, so the note stayed masked after the check passed.
+/// Owner: app
+#[test]
+fn the_device_checks_answer_opens_the_krux_notes_eye() {
+    use faraday_kernel::session::{Done, KefOpened};
+    use faraday_krux::{Own as KOwn, Press as KPress, Slot};
+    use faraday_port::bytes::Bytes;
+    use faraday_port::event::{KeyBy, Typed};
+    const CODE: &str = "S*VS6+0.7RT-$XFK16VWY16TJ4A*9V9DD/C/$KUZDRI+LMQZ4YT8BSP5W92TT";
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let krux = |own| Msg::Krux(FlowMsg::Own(own));
+    let _ = settle(&mut state, krux(KOwn::Press(KPress::Scan)), &cx);
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(CODE)), &cx);
+    let typed = Typed {
+        key: Key::Char('p'),
+        by: KeyBy::Hardware,
+    };
+    let _ = settle(
+        &mut state,
+        krux(KOwn::Press(KPress::Key(Slot::Read, typed))),
+        &cx,
+    );
+    let mut open = seen(Keys::update(
+        &mut state,
+        krux(KOwn::Press(KPress::Open)),
+        &cx,
+    ));
+    assert_eq!(open.changes.len(), 1, "Open asks the session");
+    let opened = faraday_app_test::done(
+        open.changes.remove(0),
+        faraday_kernel::Done::Session(Done::OpenKef(Ok(KefOpened {
+            plaintext: Bytes::new(b"buy milk".to_vec()),
+            retried: false,
+        }))),
+    );
+    let _ = settle(&mut state, opened, &cx);
+    assert!(!state.krux.inner().contents_shown());
+    let asked = settle(&mut state, krux(KOwn::Press(KPress::Eye)), &cx);
+    let gate = match asked.as_slice() {
+        [Out::Reveal(g)] => *g,
+        other => panic!("the eye asks the device check: {}", other.len()),
+    };
+    let _ = settle(&mut state, Msg::Cleared(Gate::app(gate.get() + 1)), &cx);
+    assert!(!state.krux.inner().contents_shown());
+    let _ = settle(&mut state, Msg::Cleared(gate), &cx);
+    assert!(state.krux.inner().contents_shown());
+}
+
 /// Invariant: A key's words typed on Add a key are gone when the person leaves a page of the keys area.
 /// Regression: The area's `Msg::Left` told only the worksheet, so Add a key kept the typed words after a page was left and the next page's person read them.
 /// Owner: app
@@ -742,10 +917,9 @@ fn a_key_typed_on_a_keys_page_reaches_its_field() {
     assert!(state.add_key.typed());
 
     let own = |p| Msg::Bip85(FlowMsg::Own(BipOwn::Press(p)));
+    // Picking the key goes on by itself (one choice); one Forward then reaches the index.
     let _ = Keys::update(&mut state, own(BipPress::Pick(fp.unwrap_or_default())), &cx);
-    for _ in 0..2 {
-        let _ = Keys::update(&mut state, Msg::Bip85(FlowMsg::Forward), &cx);
-    }
+    let _ = Keys::update(&mut state, Msg::Bip85(FlowMsg::Forward), &cx);
     typed(&mut state, Page::Bip85, '7');
     assert_eq!(state.bip85.inner().index(), Some(7));
 
@@ -755,4 +929,75 @@ fn a_key_typed_on_a_keys_page_reaches_its_field() {
     let fixed = state.vanity.inner().prefix_text().to_owned();
     typed(&mut state, Page::Vanity, 'x');
     assert_eq!(state.vanity.inner().prefix_text(), format!("{fixed}x"));
+}
+
+/// Add a key begun for Restore's open slot, as the device composite begins it.
+fn for_a_slot() -> Msg {
+    Msg::ForSlot(
+        faraday_add_key::Begin {
+            opening: faraday_ways_in::Opening::RestoreSlot,
+            wanted: None,
+            wants: faraday_ways_in::Wants::Seeds {
+                taken: vec![],
+                room: true,
+            },
+            wallet: None,
+            back: faraday_add_key::Back::Restore,
+            on_keys: false,
+        },
+        None,
+    )
+}
+
+/// The words typed and Enter pressed on Add a key, and the session's answer that the seed is
+/// loaded already: what goes up.
+fn added_again(
+    state: &mut State,
+    cx: &Ctx<'_>,
+    loaded: faraday_bip::keys::Fingerprint,
+) -> Vec<Out> {
+    for c in ABANDON.chars() {
+        let _ = Keys::update(
+            state,
+            Msg::AddKey(faraday_add_key::Msg::Key(Key::Char(c))),
+            cx,
+        );
+    }
+    let _ = Keys::update(
+        state,
+        Msg::AddKey(faraday_add_key::Msg::Key(Key::Enter)),
+        cx,
+    );
+    let fx = Keys::update(
+        state,
+        Msg::AddKey(faraday_add_key::Msg::Added(Err(
+            faraday_keys::Refusal::Duplicate(loaded),
+        ))),
+        cx,
+    );
+    seen(fx).outs
+}
+
+/// Invariant: Add a key begun for Restore's slot opens its page and sends the key it adds back up for the slot; once its page is left, a key added on it ends the page as Add a key's own and goes to no slot.
+/// Regression: Add a key keeps a slot's begin after it was left, so a key added later for itself is taken into Restore's slot.
+/// Owner: app
+#[test]
+fn add_a_key_for_a_slot_sends_its_key_back_until_it_is_left() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let loaded = faraday_bip::keys::Fingerprint([1, 2, 3, 4]);
+    let opened = seen(Keys::update(&mut state, for_a_slot(), &cx));
+    assert!(matches!(opened.outs.as_slice(), [Out::Open(Page::Entry)]));
+    let outs = added_again(&mut state, &cx, loaded);
+    assert!(
+        matches!(outs.as_slice(), [Out::Took(a)] if a.fingerprint == loaded),
+        "the key goes back to the slot"
+    );
+    let _ = Keys::update(&mut state, Msg::Left, &cx);
+    let outs = added_again(&mut state, &cx, loaded);
+    assert!(
+        matches!(outs.as_slice(), [Out::Leave(Ending::Finished)]),
+        "after Left the key is Add a key's own"
+    );
 }

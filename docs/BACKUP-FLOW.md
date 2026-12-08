@@ -1,7 +1,7 @@
 # The backup flow
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F31; the plan by place F35,
 the backup board F37).
@@ -1835,25 +1835,24 @@ and §17.14 item 2's colours. Built in F2c.
    place. A row is as tall as its tallest box. **+ place** is a row of
    its own after the last place; the software place is last. In the
    narrow column the parts of a place stack instead.
-2. **One hue per kind of box**, pale fills and strong edges, colour
-   carried by edges and header bands, never by colour alone:
+2. **One family of roles per kind of box**, colour carried by edges and
+   header bands, never by colour alone (owner, 2026-12-07: a place is
+   neutral, as `docs/THEMES.md` §6 has it; green is for what is done):
 
    | Box | Fill | Edge | Header | Glyph |
    |---|---|---|---|---|
-   | Place | a pale green | green, with a thick left stripe | a green band, the name in dark green | ⌂ |
-   | Stick | a cool slate grey | slate | "Stick n" in slate | ▭ |
+   | Place | `surface-container-low` | `outline`, with a thick left stripe | a `surface-container-high` band, the name in `on-surface` | ⌂ |
+   | Stick | `surface-container-highest` | `outline` | "Stick n" in `on-surface-variant` | ▭ |
    | **+ stick** | the stick's fill | the stick's edge, dashed | "+ stick" | |
-   | Vault | a pale accent tint | the accent, 2 dp | a solid accent band, "Vault n · sealed" on it | ▣ |
-   | Paper | a warm cream | brown | "Paper" in brown | ✎ |
-   | Chip | the surface, a faint shadow | a stronger neutral | | |
+   | Files | `secondary-container` | `secondary` | "Files · not sealed" | ▯ |
+   | Vault | `surface-container-lowest` | `primary`, 2 dp | a solid `primary` band, "Vault n · sealed" in `on-primary` | ▣ |
+   | Paper | `surface-container-lowest` | `tertiary` | "Paper" in `tertiary` | ✎ |
+   | Chip | `surface`, a faint shadow | `outline` | | |
 
    Every box's edge is at least 3:1 against the fill around it and all
-   text at least 4.5:1 on its fill, in every theme. The light theme's
-   values are the mockup's (place #EDF6EF / band #DCEEE1 / edge #5E9A73
-   / text #1E5B35; stick #E3E8ED / #7D8B98 / #36424D; vault #D3EAF3 /
-   #0B7A9E, band #0B7A9E with white; paper #FBF5E6 / #977A36 / #6A501A);
-   each other theme has its own, by the same rules, named colours in
-   the palette and DESIGN §4.17.
+   text at least 4.5:1 on its fill, in every theme, mode and contrast
+   level: the roles are the scheme's, with no colour values of the
+   board's own (DESIGN §4.17).
 
 ### 17.16 + stick, and a vault kept at no place (owner, 2026-10-16)
 
@@ -2974,8 +2973,57 @@ share is the same bytes as before; an older Faraday reads one with them
 as a plan it cannot read. A kept share records public facts and a place,
 never a word.
 
-**Open:** a SLIP-39 share has no fingerprint of its own kept, so a share's
-copy is not checked here.
+**A SLIP-39 share's fingerprint** (owner, 2026-12-02: "Keep a
+fingerprint (a hash) of each share"). A share carries no master
+fingerprint of its own, so its copy is checked against a fingerprint
+kept with its set's public facts, as a Seed XOR part's is. A share's
+fingerprint is the first four bytes of BIP-340's tagged hash,
+SHA-256(SHA-256(tag) ‖ SHA-256(tag) ‖ data), with the tag
+`Faraday/SLIP-39 share` and as data the share's words as their indices
+in SLIP-39's word list (0 to 1023), each two bytes big-endian, every word
+in order, the three checksum words included: the share as it is written,
+never the master secret. Its own tag keeps it apart from every other hash
+Faraday works out (a codex32 string keeps none: it is checked by its own
+checksum and the set's header, §17.23). It is public, as a part's master
+fingerprint is: four bytes of a hash of a share of at least 128 bits. It
+is shown as eight lower-case hex digits, never as words. Its
+specification is Faraday's own (F177), its hash SHA-256.
+
+The fingerprints are worked out where every share is in hand, when a
+whole set is recorded on its key (Convert's Save, and its Rotate the set
+saved: `docs/SEED-CONVERSION.md` §1 rule 7, F293), one for each share
+made, and are kept with the set's facts: on the key (its `faraday.slip39`,
+`docs/VAULT.md` §7, which gains each group's fingerprints in member order
+when this is built) and on the plan's `slip39` line, which gains a field
+after the groups, each group's fingerprints in member order joined by
+`,`, the groups joined by `;` (`slip39 0 4021 1 1 2/3:0,1,2
+1a2b3c4d,5e6f7a8b,9c0d1e2f`); a `slip39old` line keeps its old set's the
+same way. Whether two sets are the same set (F293) does not compare them;
+a plan whose set is the key's takes the key's fingerprints when Back up
+opens, so a plan saved before them gains them. A line without the field
+reads as it always did, and a set without fingerprints (recorded before
+this) has no check: its shares read "Not checked" and have no Check my
+copy. An older Faraday reads a line with the field as a plan it cannot
+read. A share's copy keeps its own spelling (`slip0.1.2`,
+`docs/KEY-FORMS.md` §5); no fingerprint is a copy.
+
+A share's copy is checked by typing its words back, with **Check my
+copy** on the share's chart sheet or on Back up's SLIP-39 section, and
+needs no share kept here. The words hold when they parse as the core
+reads a share, checksum included; the share's header must be the set's
+(identifier, iteration exponent, group threshold, group count and the
+group's member threshold) and its group and member the chip's ("Group 1
+share 2 · checksum holds", "Not a share of this set", or "This is group 2
+share 1"); then its fingerprint is worked out and compared with the kept
+one, and the chip reads "Checked" where they match, or "These words are
+not the share made: look at each word again". The typed words are held
+as any typed secret is and dropped when the check closes; nothing of them
+is kept. The checklist has a shares item for a set with fingerprints, one
+per set, done when every share placed has been checked, as the parts item
+is. A kept old share has no check (above).
+
+**Open:** a SLIP-39 share's fingerprint, its kept field and its Check my
+copy are not built.
 
 ## 19. The quick paper backup (owner, 2026-11-17)
 

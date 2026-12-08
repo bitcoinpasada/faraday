@@ -1,11 +1,7 @@
-use faraday_bip::keys::Fingerprint;
-use faraday_entropy::Source;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
-use faraday_key_making::{
-    CHOICES, COUNTS, LockRefusal, Note, Press as Making, QuizState, WAYS, Way,
-};
+use faraday_key_making::{CHOICES, COUNTS, LockRefusal, Press as Making, QuizState};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, Shown, Style};
+use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, RevealForm, Shown, Style};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -14,14 +10,6 @@ use crate::start::Start;
 use crate::{Answer, KeyGen, Own, Press, Refusal, Step, Why};
 
 type Pressing = FlowPress<Step, Press>;
-
-fn fp_text(fp: Fingerprint) -> Text {
-    let mut out = Text::new();
-    for byte in fp.0 {
-        out.push_str(&format!("{byte:02x}"));
-    }
-    out
-}
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -56,7 +44,10 @@ impl Why {
     pub(crate) fn words(&self, s: &'static Strings) -> Text {
         match self {
             Why::Stick => Text::fill(s.stick_keys_keys_load, &[s.medium_stick_inline]),
-            Why::Duplicate(fp) => Text::fill(s.wallet_is_already_loaded, &[&fp_text(*fp)]),
+            Why::Duplicate(fp) => Text::fill(
+                s.wallet_is_already_loaded,
+                &[&faraday_organisms::fp_text(fp.0)],
+            ),
             Why::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
             Why::NotAllowed(t) => Text::fill(s.wallet_is_not_a_key, &[t]),
             Why::Network(a, b) => Text::fill(
@@ -85,32 +76,6 @@ impl Why {
     }
 }
 
-fn way_name(s: &'static Strings, way: Way) -> Text {
-    match way {
-        Way::DiceWords => Text::of(s.keygen_words_chosen),
-        Way::DiceFlips => Text::fill(s.keygen_flip_mode, &[s.create_source_dice]),
-        Way::Coins => Text::of(s.create_source_coins),
-        Way::DiceHashed => Text::of(s.dice_procedure_hashed),
-        Way::DiceSixAsZero => Text::of(s.dice_procedure_six_as_zero),
-        Way::Hex => Text::of(s.create_source_hex),
-        Way::Cards => Text::of(s.create_source_cards),
-        Way::Device => Text::of(s.create_source_device),
-    }
-}
-
-fn note_line(s: &'static Strings, note: Note) -> Text {
-    match note {
-        Note::DieHasSix => Text::of(s.keygen_a_die_has_six),
-        Note::NoMoreNeeded => Text::of(s.keygen_no_more_are),
-        Note::CardAlreadyDrawn => Text::of(s.keygen_card_already_drawn),
-        Note::EntryCount { have, need } => Text::fill(
-            s.keygen_entry_count,
-            &[&Text::num(have as u64), &Text::num(need as u64)],
-        ),
-        Note::NoRandomness => Text::of(s.keygen_not_yet),
-    }
-}
-
 impl KeyGen {
     /// A press as the card offers it: refused where the one gate refuses it.
     fn offered(&self, view: &View<'_>, press: Press) -> Offered<Pressing> {
@@ -134,21 +99,6 @@ impl KeyGen {
             chosen: false,
             icon: None,
         }
-    }
-
-    /// The step's forward control: Next as the flow container sends it, refused as the flow's
-    /// own Forward would refuse it.
-    fn next<'s>(&self, label: &'static str, refusal: Option<Refusal>) -> Block<'s, Pressing> {
-        Block::Buttons(vec![ButtonModel {
-            label: Shown::plain(label),
-            style: Style::Filled,
-            offered: match refusal {
-                None => Offered::Yes(FlowPress::Forward),
-                Some(why) => Offered::Refused(FlowPress::Forward, faraday_present::refused(&why)),
-            },
-            chosen: false,
-            icon: None,
-        }])
     }
 
     fn rows<'s>(&self, rows: Vec<OptionRow<'s, Pressing>>) -> Block<'s, Pressing> {
@@ -194,169 +144,53 @@ impl KeyGen {
         vec![self.rows(rows)]
     }
 
+    /// The ways, as the key-making part draws them (Make a new wallet's card draws the same).
     fn source_card<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let rows = WAYS
-            .iter()
-            .map(|&way| OptionRow {
-                name: Shown::made(way_name(s, way)),
-                line: Shown::plain(""),
-                on: way == self.making.way(),
-                press: FlowPress::Own(Press::Making(Making::Way(way.index()))),
-                tip: None,
-            })
-            .collect();
-        vec![self.rows(rows)]
+        vec![faraday_present::making::ways(&self.making, s, |p| {
+            FlowPress::Own(Press::Making(p))
+        })]
     }
 
+    /// The pad of the way chosen, as the key-making part draws it.
     fn enter_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let making = &self.making;
-        let (have, need) = making.progress();
-        let mut blocks = vec![Block::Fact {
-            label: Shown::plain(s.keygen_entries),
-            value: Shown::made(Text::fill(
-                s.keygen_entry_count,
-                &[&Text::num(have as u64), &Text::num(need as u64)],
-            )),
-            mono: true,
-        }];
-        let own = Press::Making;
-        let keys = |labels: &[(&'static str, Making)]| {
-            Block::Buttons(
-                labels
-                    .iter()
-                    .map(|(label, press)| {
-                        self.button(view, Shown::plain(*label), Style::Tonal, own(press.clone()))
-                    })
-                    .collect(),
-            )
-        };
-        let faces = ["1", "2", "3", "4", "5", "6"];
-        match making.source() {
-            Source::Dice if making.way() == Way::DiceFlips => {
-                let list: Vec<_> = faces
-                    .iter()
-                    .zip(1u8..)
-                    .map(|(l, n)| (*l, Making::DieFlip(n)))
-                    .collect();
-                blocks.push(keys(&list));
-            }
-            Source::Dice => {
-                let list: Vec<_> = faces
-                    .iter()
-                    .zip(1u8..)
-                    .map(|(l, n)| (*l, Making::Roll(n)))
-                    .collect();
-                blocks.push(keys(&list));
-            }
-            Source::Coins => blocks.push(keys(&[
-                ("1", Making::Flip(true)),
-                ("0", Making::Flip(false)),
-            ])),
-            Source::Hex => {
-                let digits = [
-                    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f",
-                ];
-                let list: Vec<_> = digits
-                    .iter()
-                    .map(|d| (*d, Making::Hex(d.chars().next().unwrap_or('0'))))
-                    .collect();
-                blocks.push(keys(&list));
-            }
-            Source::Cards => {
-                let ranks = [
-                    "A", "2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K",
-                ];
-                let list: Vec<_> = ranks
-                    .iter()
-                    .zip(0u8..)
-                    .map(|(l, n)| (*l, Making::Rank(n)))
-                    .collect();
-                blocks.push(keys(&list));
-                let suits = ["S", "H", "D", "C"];
-                let list: Vec<_> = suits
-                    .iter()
-                    .zip(0u8..)
-                    .map(|(l, n)| (*l, Making::Suit(n)))
-                    .collect();
-                blocks.push(keys(&list));
-            }
-            Source::Device => blocks.push(Block::Buttons(vec![self.button(
-                view,
-                Shown::plain(s.keygen_generator),
-                Style::Filled,
-                own(Making::Draw),
-            )])),
-            Source::SeedXor | Source::Camera | Source::Mix => {}
-        }
-        if let Some(note) = making.note() {
-            blocks.push(Block::Heading(Shown::made(note_line(s, note))));
-        }
-        blocks.push(Block::Buttons(vec![
-            self.button(
-                view,
-                Shown::plain(s.keygen_undo),
-                Style::Text,
-                own(Making::Undo),
-            ),
-            self.button(
-                view,
-                Shown::plain(s.keygen_clear),
-                Style::Text,
-                own(Making::Clear),
-            ),
-        ]));
-        let short =
-            (!making.made() && !making.ready()).then_some(Refusal::EntriesShort { have, need });
-        blocks.push(self.next(s.keygen_make_the_words, short));
-        blocks
+        faraday_present::making::pad(&self.making, s, &|p| self.offered(view, Press::Making(p)))
     }
 
-    /// The words, hidden until shown; the eye is the Show button.
-    fn words_blocks<'s>(&'s self) -> Vec<Block<'s, Pressing>> {
-        let shown = self.making.shown();
-        (0..self.making.words())
-            .map(|i| Block::Fact {
-                label: Shown::made(Text::of(&(i + 1).to_string())),
-                value: match (shown, self.making.word(i)) {
-                    (true, Some(w)) => Shown::secret(w),
-                    _ => Shown::plain("\u{2022}\u{2022}\u{2022}\u{2022}"),
-                },
-                mono: true,
-            })
-            .collect()
-    }
-
-    fn show_button<'s>(&self, view: &View<'_>, s: &'static Strings) -> Block<'s, Pressing> {
-        let label = if self.making.shown() {
-            s.keygen_hide_words
-        } else {
-            s.keygen_show_words
-        };
-        Block::Buttons(vec![self.button(
-            view,
-            Shown::plain(label),
-            Style::Tonal,
-            Press::Making(Making::Show),
-        )])
+    /// The words through the reveal part: one row per word, masked until the device check
+    /// answered Show's own ask, then the Show (or Hide) button.
+    fn words_block<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Block<'s, Pressing> {
+        let rows = (0..self.making.words())
+            .map(|i| (Shown::made(Text::of(&(i + 1).to_string())), self.word(i)))
+            .collect();
+        faraday_present::reveal::block(
+            &self.reveal,
+            (),
+            rows,
+            true,
+            RevealForm::Button {
+                offered: self.offered(view, Press::Making(Making::Show)),
+                show: Shown::plain(s.keygen_show_words),
+                hide: Shown::plain(s.keygen_hide_words),
+            },
+        )
     }
 
     fn key_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let mut blocks = Vec::new();
         if self.making.made() {
-            blocks.extend(self.words_blocks());
-            blocks.push(self.show_button(view, s));
+            blocks.push(self.words_block(view, s));
         }
         if let Some(key) = self.key
             && let Some(k) = view.session.key(key)
         {
             blocks.push(Block::Fact {
                 label: Shown::plain(s.keygen_fingerprint),
-                value: Shown::made(fp_text(k.fingerprint)),
+                value: Shown::made(faraday_organisms::fp_text(k.fingerprint.0)),
                 mono: true,
             });
         }
         if let Some(why) = self.failed.as_ref() {
-            blocks.push(Block::Heading(Shown::made(why.words(s))));
+            blocks.push(Block::Refused(Shown::made(why.words(s))));
         }
         if !self.making.locked() {
             blocks.push(Block::Buttons(vec![self.button(
@@ -370,12 +204,12 @@ impl KeyGen {
     }
 
     fn words_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let mut blocks = self.words_blocks();
+        let mut blocks = vec![self.words_block(view, s)];
         if let Some(note) = self.making.note() {
-            blocks.push(Block::Heading(Shown::made(note_line(s, note))));
+            blocks.push(Block::Refused(Shown::made(
+                faraday_present::making::note_line(s, note),
+            )));
         }
-        blocks.push(self.show_button(view, s));
-        blocks.push(self.next(s.keygen_i_wrote_them, None));
         blocks
     }
 
@@ -388,7 +222,6 @@ impl KeyGen {
         let (done, all) = q.progress();
         if making.skipped() {
             blocks.push(Block::Heading(Shown::plain(s.keygen_quiz_skipped)));
-            blocks.push(self.next(s.keygen_done, None));
             return blocks;
         }
         if q.state() == QuizState::Passed {
@@ -396,7 +229,6 @@ impl KeyGen {
                 s.keygen_entry_count,
                 &[&Text::num(done as u64), &Text::num(all as u64)],
             ))));
-            blocks.push(self.next(s.keygen_done, None));
             return blocks;
         }
         blocks.push(Block::Heading(Shown::made(Text::fill(
@@ -425,13 +257,6 @@ impl KeyGen {
                 Style::Filled,
                 Press::Making(Making::Retry),
             )]));
-        } else {
-            blocks.push(Block::Buttons(vec![self.button(
-                view,
-                Shown::plain(s.keygen_continue),
-                Style::Filled,
-                Press::Making(Making::Answer),
-            )]));
         }
         if making.skip_asked() {
             blocks.push(Block::Heading(Shown::plain(s.keygen_quiz_skip_warning)));
@@ -449,6 +274,23 @@ impl KeyGen {
 impl ShowFlow for KeyGen {
     type Press = Press;
 
+    fn cancel_question(&self, show: &Show<'_>) -> &'static str {
+        show.strings().flow_cancel_key_title
+    }
+
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            // Continue where the words showed as they came in, else Make the words.
+            Step::Enter if self.making.made() => s.keygen_continue,
+            Step::Enter => s.keygen_make_the_words,
+            Step::Words => s.keygen_i_wrote_them,
+            Step::Quiz if self.making.backed_up() => s.keygen_done,
+            Step::Quiz => s.keygen_continue,
+            _ => s.keygen_continue,
+        }
+    }
+
     fn title(&self, s: Step, show: &Show<'_>) -> Line {
         let w = show.strings();
         Line::Fixed(match s {
@@ -464,7 +306,7 @@ impl ShowFlow for KeyGen {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
+        ChoiceLine::plain(match a {
             Answer::Start(i) => Line::Fixed(match Start::at(*i) {
                 Some(Start::Make(f) | Start::Type(f)) => f.name(),
                 Some(Start::Scan) => s.keygen_scan_a_seedqr,
@@ -473,9 +315,10 @@ impl ShowFlow for KeyGen {
             Answer::Length(n) => {
                 Line::Filled(Text::fill(s.keygen_words_n, &[&Text::num(u64::from(*n))]))
             }
-            Answer::Source(i) => Way::at(*i).map_or(Line::Fixed(s.keygen_not_chosen), |way| {
-                Line::Filled(way_name(s, way))
-            }),
+            Answer::Source(i) => faraday_key_making::Way::at(*i)
+                .map_or(Line::Fixed(s.keygen_not_chosen), |way| {
+                    Line::Filled(faraday_present::making::way_name(s, way))
+                }),
             Answer::Entered { have, need } => Line::Filled(Text::fill(
                 s.keygen_entry_count,
                 &[&Text::num(*have as u64), &Text::num(*need as u64)],

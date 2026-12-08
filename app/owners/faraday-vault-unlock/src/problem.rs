@@ -19,16 +19,29 @@ pub enum Problem {
     /// The key file chosen is refused: why, and its name.
     KeyFile(KeyFileError, faraday_text::Text),
     /// This computer has not the memory free: what it needs and what it has, MiB.
-    Memory { need: u32, free: u32 },
+    Memory {
+        /// The memory the vault needs, in MiB.
+        need: u32,
+        /// The memory the computer has free, in MiB.
+        free: u32,
+    },
     /// This computer does not say what it has free, and the vault is over Light: its memory, MiB.
-    MemoryUnknown { memory: u32 },
+    MemoryUnknown {
+        /// The computer's memory, in MiB.
+        memory: u32,
+    },
     /// The same vault is open already: its name and the file it was opened from.
     AlreadyOpen {
+        /// The name of the vault that is open.
         label: faraday_text::Text,
+        /// The file it was opened from.
         file: faraday_text::Text,
     },
     /// The passphrase, or the key file with it, is wrong: whether a key file was tried.
-    Wrong { key_file: bool },
+    Wrong {
+        /// Whether a key file was given.
+        key_file: bool,
+    },
     /// The open stopped: the vault crate's reason, and what the computer had free, MiB.
     Stopped(Error, Option<u32>),
 }
@@ -48,7 +61,10 @@ impl Problem {
                 need: *need,
                 free: *free,
             },
-            Problem::MemoryUnknown { memory } => UnlockWhy::MemoryUnknown { memory: *memory },
+            Problem::MemoryUnknown { memory } => UnlockWhy::MemoryUnknown {
+                memory: *memory,
+                light: crate::need::LIGHT_MIB,
+            },
             Problem::AlreadyOpen { label, file } => UnlockWhy::AlreadyOpen {
                 label: label.clone(),
                 file: file.clone(),

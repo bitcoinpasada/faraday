@@ -8,20 +8,35 @@ use faraday_text::Text;
 /// What a title says, without its words: the words are `present`'s.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Kind {
+    /// Print the blank templates.
     Templates,
+    /// Copy a seed by hand.
     Copy,
+    /// Make codex32 strings.
     Codex32,
+    /// Split a seed into Seed XOR parts.
     Parts,
+    /// Write a passphrase on paper.
     Passphrase,
+    /// The step of making a vault to hold the backup.
     Vault,
+    /// Write the seed files.
     SeedFiles,
+    /// Make a Krux code.
     KefCode,
+    /// Keep the shares.
     Shares,
+    /// Back up the wallet.
     Wallet,
+    /// Write the public files.
     PublicFiles,
+    /// The step of showing the wallet's descriptor to write down.
     ShowDescriptor,
+    /// Put the copies in envelopes.
     Envelopes,
+    /// Write the sticks.
     Sticks,
+    /// Write the sticks and cards.
     SticksCards,
 }
 
@@ -80,6 +95,8 @@ pub(crate) struct Marks {
     pub(crate) strings: Vec<(usize, usize)>,
     /// Those of them skipped past, not checked.
     pub(crate) skipped: Vec<(usize, usize)>,
+    /// The seeds whose Krux code was checked (and its drawn copy scanned, where it is on Paper).
+    pub(crate) kef: Vec<usize>,
 }
 
 /// Whether item `item` is done, by what the person did and the plan's parts: `parts[i]` is how
@@ -102,12 +119,8 @@ pub(crate) fn done(item: Item, marks: &Marks, parts: &[usize], paper: &[Vec<usiz
             let paper = paper.get(i).map_or(&[][..], Vec::as_slice);
             !paper.is_empty() && paper.iter().all(|&j| marks.strings.contains(&(i, j)))
         }
-        Item::Vault(_)
-        | Item::SeedFiles
-        | Item::KefCode(_)
-        | Item::Sheets
-        | Item::PublicFiles
-        | Item::Sticks => false,
+        Item::KefCode(i) => marks.kef.contains(&i),
+        Item::Vault(_) | Item::SeedFiles | Item::Sheets | Item::PublicFiles | Item::Sticks => false,
     }
 }
 

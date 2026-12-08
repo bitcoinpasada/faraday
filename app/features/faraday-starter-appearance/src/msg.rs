@@ -4,7 +4,9 @@ use faraday_present::Pressed;
 use crate::Page;
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
+    /// A press on one of the page's controls.
     Press(Press),
 }
 

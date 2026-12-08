@@ -4,7 +4,6 @@
 //! and the answer is `Msg::Edited` (`edit.rs`).
 
 use faraday_kernel::{Ctx, Effects, Gate};
-use faraday_keys::vault::OpenVaults;
 use faraday_keys::vault::VaultId;
 use faraday_port::ask::Memory as AskMemory;
 use faraday_port::event::Key;
@@ -231,27 +230,6 @@ pub(crate) fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, O
     }
 }
 
-/// What memory is short for: a copy of a document of `len` bytes, or the whole seal where that
-/// needs more, MiB (`main`'s `short_text`, `need_mib`: the seal's Argon2id is freed before it
-/// builds, so a seal needs the larger of the two).
-pub fn short_need_mib(store: &OpenVaults, id: VaultId, len: usize) -> u32 {
-    const MIB: u64 = 1024 * 1024;
-    const TIMES: u64 = 16;
-    const ATTACHMENT_TIMES: u64 = 3;
-    const APP_MIB: u32 = 100;
-    let mib = |bytes: u64| u32::try_from(bytes.div_ceil(MIB)).unwrap_or(u32::MAX);
-    let copy = mib(TIMES.saturating_mul(len as u64));
-    let seal = match (store.next_cost(id), store.held(id)) {
-        (Some(cost), Some((document, attachments))) => (cost.memory_kib / 1024)
-            .max(mib(TIMES.saturating_mul(document as u64).saturating_add(
-                ATTACHMENT_TIMES.saturating_mul(attachments as u64),
-            )))
-            .saturating_add(APP_MIB),
-        _ => 0,
-    };
-    seal.max(copy)
-}
-
 /// What came of an edit the vault composite made (or refused).
 pub(crate) fn edited(
     state: &mut State,
@@ -273,7 +251,11 @@ pub(crate) fn edited(
                 f.memory = None;
                 if let Refused::Short(len) = why {
                     f.memory = Some(Memory {
-                        need: short_need_mib(cx.view.vaults.open(), id, len),
+                        need: faraday_kernel::vaults::short_need_mib(
+                            cx.view.vaults.open(),
+                            id,
+                            len,
+                        ),
                         free: None,
                     });
                     return Effects::none().ask(AskMemory, false, |_, free| Msg::Memory(free));

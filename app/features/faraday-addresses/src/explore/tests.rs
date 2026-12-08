@@ -5,7 +5,7 @@ use faraday_app_test::{Seen, TestView, answer, changed, seen, work};
 use faraday_bip::keys::Network;
 use faraday_kernel::session;
 use faraday_kernel::shared::Done;
-use faraday_kernel::{AtLock, Feature, Notice};
+use faraday_kernel::{AtLock, CodeOf, Feature, Notice};
 use faraday_port::ask::Answer;
 use faraday_testkit::{TestSeed, kits};
 use faraday_text::secret::SecretText;
@@ -77,14 +77,24 @@ fn shown(view: &TestView, state: &State) -> Vec<(String, String)> {
         let m = Addresses::present_explore(state, v, s);
         m.items
             .iter()
-            .filter_map(|i| match i {
-                crate::explore::present::Item::Fact { label, value, .. } => {
-                    Some(((*label).to_owned(), value.as_str().replace(' ', "")))
+            .flat_map(|i| match i {
+                crate::explore::present::Item::Fact { label, value, .. }
+                | crate::explore::present::Item::Address { label, value, .. } => {
+                    vec![((*label).to_owned(), value.as_str().replace(' ', ""))]
                 }
+                crate::explore::present::Item::Table { lines, .. } => lines
+                    .iter()
+                    .map(|l| {
+                        (
+                            l.index.as_str().to_owned(),
+                            l.address.as_str().replace(' ', ""),
+                        )
+                    })
+                    .collect(),
                 crate::explore::present::Item::Secret { label, value } => {
-                    Some((label.as_str().to_owned(), value.as_str().to_owned()))
+                    vec![(label.as_str().to_owned(), value.as_str().to_owned())]
                 }
-                _ => None,
+                _ => Vec::new(),
             })
             .collect()
     })
@@ -131,6 +141,43 @@ fn a_path_gives_the_published_addresses() {
     typed(&mut state, &view, "/");
     assert!(!has(&shown(&view, &state), FIRST));
     assert!(drawn(&view, &state).contains(&Press::Explore(X::Preset(0))));
+}
+
+/// Invariant: Explore draws the address, the public key and the extended key at the path each as a row that opens its code, and a row's press asks for that value as the page reads it now; a path that reads nothing offers no code and asks for none.
+/// Regression: A value is drawn as a fact that offers no code, or the press shows the code of the reading before an index step.
+/// Owner: app
+#[test]
+fn each_value_at_the_path_opens_its_code() {
+    let view = view();
+    let mut state = opened(&view);
+    let presses = drawn(&view, &state);
+    for of in [CodeOf::Address, CodeOf::PublicKey, CodeOf::ExtendedKey] {
+        assert!(presses.contains(&Press::Explore(X::Code(of))), "{of:?}");
+    }
+    let code = |state: &mut State| {
+        press(state, &view, X::Code(CodeOf::Address))
+            .outs
+            .into_iter()
+            .map(|o| match o {
+                Out::Code(CodeOf::Address, text) => text.as_str().to_owned(),
+                _ => String::new(),
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(code(&mut state), [FIRST]);
+    let _ = press(&mut state, &view, X::Index(1));
+    assert_eq!(code(&mut state), [SECOND]);
+    let xpub = press(&mut state, &view, X::Code(CodeOf::ExtendedKey)).outs;
+    assert!(
+        matches!(xpub.as_slice(), [Out::Code(CodeOf::ExtendedKey, t)] if t.as_str().starts_with("xpub"))
+    );
+    typed(&mut state, &view, "/");
+    assert!(code(&mut state).is_empty());
+    assert!(
+        !drawn(&view, &state)
+            .iter()
+            .any(|p| matches!(p, Press::Explore(X::Code(_))))
+    );
 }
 
 /// Invariant: The Addresses page lists ten addresses of the path's account from the first index on the chosen chain, and stepping and the change chain move the list; a multisig path has no account and no list.
@@ -494,4 +541,90 @@ fn the_made_wallet_is_opened_from_explore() {
     assert!(matches!(fx.outs.as_slice(), [Out::OpenWallet(w)] if *w == of_account));
     let fx = press(&mut state, &view, X::OpenMade);
     assert!(matches!(fx.outs.as_slice(), [Out::OpenWallet(w)] if *w == made_id));
+}
+
+/// The line and share of each progress bar Explore's page declares.
+fn bars(view: &TestView, state: &State) -> Vec<(String, f32)> {
+    view.showing(|v, s| {
+        Addresses::present_explore(state, v, s)
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                crate::explore::present::Item::Progress(t, done) => {
+                    Some((t.as_str().to_owned(), *done))
+                }
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// Invariant: A search draws how far it has looked as a line "Searched N of M" with Material's determinate bar filled by N of M, from its first chunk to its end, and a page with no search draws none.
+/// Regression: The bar is missing, or its fill is not the share of the depth the line counts.
+/// Owner: app
+#[test]
+fn a_search_draws_a_bar_filled_by_how_far_it_has_looked() {
+    let view = view();
+    let mut state = opened(&view);
+    assert!(bars(&view, &state).is_empty());
+    let mut fx = search_for(&mut state, &view, "zzzz");
+    let first = work(fx.jobs.pop().unwrap()).1;
+    let fx = deliver(&mut state, &view, first);
+    let counted = |state: &State| {
+        let all = bars(&view, state);
+        let [(line, done)] = all.as_slice() else {
+            panic!("one bar: {all:?}")
+        };
+        let words: Vec<&str> = line.split(' ').collect();
+        let n: f32 = words[1].parse().expect("N");
+        let of: f32 = words[3].parse().expect("M");
+        assert!(n > 0.0, "{line}");
+        assert!((done - n / of).abs() < 1e-6, "{line}: {done}");
+        *done
+    };
+    let early = counted(&state);
+    run_all(&mut state, &view, fx);
+    let end = counted(&state);
+    assert!(end >= early && (end - 1.0).abs() < 1e-6, "{early} {end}");
+}
+
+/// Invariant: On the addresses page every address of the list is drawn with its index, and each address has a drawn Private key (WIF) button whose press opens that key and a second press closes it.
+/// Regression: The list drawn as a table with no visible control for the key, so it opened only from a press on the row.
+/// Owner: app
+#[test]
+fn an_addresses_key_button_opens_and_closes_its_key() {
+    let view = view();
+    let mut state = opened(&view);
+    let _ = press(&mut state, &view, X::Page(Tab::Addresses));
+    let texts: Vec<String> = view.showing(|v, s| {
+        let m = Addresses::present_explore(&state, v, s);
+        faraday_app_test::texts_of((480, 4000), |ui| Addresses::draw_explore(&m, ui))
+    });
+    let drawn = texts.join("").replace(' ', "");
+    assert!(drawn.contains(FIRST) && drawn.contains(SECOND), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "Private key (WIF)"), "{texts:?}");
+    let row = drawn_row_press(&view, &state, 0);
+    let _ = deliver(&mut state, &view, Msg::Press(row.clone()));
+    assert!(
+        shown(&view, &state)
+            .iter()
+            .any(|(l, _)| l.ends_with("Private key (WIF)")),
+        "{:?}",
+        shown(&view, &state)
+    );
+    let _ = deliver(&mut state, &view, Msg::Press(row));
+    assert!(
+        !shown(&view, &state)
+            .iter()
+            .any(|(l, _)| l.ends_with("Private key (WIF)"))
+    );
+}
+
+/// The press of the `n`th row of the addresses table the page draws.
+fn drawn_row_press(view: &TestView, state: &State, n: u32) -> Press {
+    drawn(view, state)
+        .into_iter()
+        .filter(|p| matches!(p, Press::Explore(X::Eye(Eye::Row(..)))))
+        .nth(n as usize)
+        .expect("a row press")
 }

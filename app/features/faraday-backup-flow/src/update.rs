@@ -1,6 +1,6 @@
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Notice, Public, StepFlow, Steps,
-    View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Losses, Notice, Onward, Public,
+    StepFlow, Steps, View,
 };
 
 use crate::edit::{self, Gated};
@@ -28,9 +28,19 @@ pub enum Refusal {
 #[derive(Public)]
 pub enum Answer {
     /// The places and the vaults the plan has.
-    Where { places: usize, vaults: usize },
+    Where {
+        /// How many places the plan has.
+        places: usize,
+        /// How many vaults the plan has.
+        vaults: usize,
+    },
     /// The sticks read and the sticks asked for.
-    Sticks { bound: usize, of: usize },
+    Sticks {
+        /// How many sticks were read.
+        bound: usize,
+        /// How many sticks are asked for.
+        of: usize,
+    },
     /// The vaults the key goes in.
     Vaults(usize),
     /// The key is made.
@@ -38,7 +48,12 @@ pub enum Answer {
     /// The lock is done.
     Locked,
     /// The sticks written and the sticks asked for.
-    Written { written: usize, of: usize },
+    Written {
+        /// How many sticks were written.
+        written: usize,
+        /// How many sticks are asked for.
+        of: usize,
+    },
 }
 
 /// What a dropped vault tells the session: its salt, where the plan knew one.
@@ -69,10 +84,18 @@ impl StepFlow for BackupFlow {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
     fn held_in(&self, into: &mut faraday_kernel::shared::HeldFiles) {
         self.held_files_of(into);
         self.beside.iter().for_each(|f| f.held_files_of(into));
+    }
+
+    /// A key made and not all written, here or beside, or a hold carried for one: a plain lock
+    /// carries it, a lock that changes the mode does not (`HOLDS`, `KEPT`), so a move refuses.
+    fn lost_by_move_in(&self) -> Losses {
+        let waits = self.waiting() || self.beside.iter().any(BackupFlow::waiting);
+        Losses::when(waits || !self.holds.is_empty(), KEY_NOT_WRITTEN)
     }
 
     fn steps(&self) -> Steps<Step> {
@@ -132,10 +155,6 @@ impl StepFlow for BackupFlow {
         }
     }
 
-    fn width(&self, _s: Step) -> Width {
-        Width::Column
-    }
-
     /// The flows a lock carried, the one that was on screen shown and the others beside it; none
     /// carried (or none that reads) is a flow at Where as a GPG key's. A flow that did not read
     /// is dropped, and one notice says so.
@@ -151,6 +170,29 @@ impl StepFlow for BackupFlow {
             flow.take_holds(holds);
         }
         (flow, fx)
+    }
+
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        match self.shown() {
+            Step::Where => {
+                // The check `forward` makes (a wallet may keep nothing on a stick).
+                Onward::of(
+                    (!edit::can_continue(&self.plan, self.kind))
+                        .then_some(Refusal::AtLeast(self.kind.min_places())),
+                )
+            }
+            // An earlier card of the flow, looked at again, has none: the step's own moves on.
+            // A session still holding what was made or typed brings in no stick.
+            Step::Sticks if !view.facts.clean => Onward::Refused(Refusal::Waiting),
+            Step::Sticks if self.step != Step::Sticks => Onward::Hidden,
+            Step::Sticks => Onward::of((!self.sticks_ready()).then_some(Refusal::Waiting)),
+            // Not wired to the session yet: drawn refused.
+            Step::Vaults | Step::Make | Step::Lock | Step::Write => {
+                Onward::Refused(Refusal::Waiting)
+            }
+            Step::Done if self.all_written() => Onward::Ready,
+            Step::Done => Onward::Hidden,
+        }
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<BackupFlow>, Refusal> {

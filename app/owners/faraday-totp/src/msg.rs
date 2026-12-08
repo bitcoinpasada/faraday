@@ -4,8 +4,10 @@ use faraday_port::event::Key;
 use faraday_present::Pressed;
 use faraday_text::Text;
 
+/// The messages of the codes page.
 #[derive(Message)]
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
     /// A key typed in the search box.
     #[withheld]
@@ -38,6 +40,9 @@ pub enum Out {
     /// Showing the codes would show secrets: the device check answers `Cleared`; no code is made
     /// before it.
     Reveal(Gate),
+    /// "Scan a setup code": the camera asks for a TOTP setup code (`ScanFor::Entries`); what it
+    /// reads goes to the entry form of the vault last shown (the vault owner's).
+    Scan,
     /// "Add an entry": the entry form of the vault last shown (Inside a vault's, which saves it).
     Add,
 }
@@ -51,10 +56,15 @@ pub enum Press {
     Search,
     /// The search box emptied.
     SearchClear,
+    /// The search view put away, by Back or Escape over it on a compact window (04 §12.6.5): the
+    /// box is emptied and typing leaves it.
+    SearchAway,
     /// Set the time, the top row's button.
     SetTime,
     /// Add an entry.
     Add,
+    /// Scan a setup code.
+    Scan,
     /// Show the codes: asks the device check, as often as it is pressed while no answer holds.
     Show,
     /// Leave the codes screen.

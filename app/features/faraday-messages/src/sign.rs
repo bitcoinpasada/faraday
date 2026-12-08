@@ -9,8 +9,8 @@
 
 use faraday_kernel::session::{MessageAt, MessageRefusal, SignMessage, WaitingItem, WalletView};
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Public,
-    ScanFor, StepFlow, Steps, View, WalletId, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Onward,
+    Public, ScanFor, StepFlow, Steps, View, WalletId,
 };
 use faraday_port::Text;
 use faraday_psbt::message::{Error, Format as Standard, Signed, verify};
@@ -24,7 +24,9 @@ use crate::check::Why;
 /// BIP-322 or BIP-137.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Format {
+    /// BIP 322, the signature that works for every address type.
     Bip322,
+    /// BIP 137, the older signature for single-key addresses.
     Bip137,
 }
 
@@ -40,9 +42,13 @@ impl Format {
 /// The four cards, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum SignStep {
+    /// The sign flow's step for choosing the address.
     Address,
+    /// The sign flow's step for the message text.
     Text,
+    /// The sign flow's step for the signature format.
     Format,
+    /// The sign flow's last step: the signature.
     Signature,
 }
 
@@ -207,7 +213,9 @@ pub enum SignOwn {
     /// Begin: the wallet already chosen (from a wallet's card) or the first offered, and the
     /// wallets of one key alone where opened from its details.
     Begin {
+        /// The wallet already chosen, if any.
         wallet: Option<WalletId>,
+        /// The fingerprint of the one key whose wallets are offered, if any.
         of_key: Option<[u8; 4]>,
     },
     /// A wallet picked: moves on to the message.
@@ -237,8 +245,11 @@ pub enum SignOwn {
 /// The value an answered step shows.
 #[derive(Public, PartialEq, Eq)]
 pub enum SignAnswer {
+    /// The wallet chosen.
     Wallet(Text),
+    /// The message written.
     Written(Text),
+    /// The format chosen.
     Format(Format),
 }
 
@@ -563,12 +574,18 @@ impl StepFlow for SignFlow {
     type Out = Out;
     type Refusal = SignRefusal;
     type Answer = SignAnswer;
+    const JOBS: &'static [faraday_kernel::JobKind] =
+        &[faraday_kernel::JobKind("session.sign_message")];
 
     fn steps(&self) -> Steps<SignStep> {
         Steps {
             list: ORDER.to_vec(),
             known: true,
         }
+    }
+
+    fn begins(m: &SignOwn) -> bool {
+        matches!(m, SignOwn::Begin { .. })
     }
 
     fn at(&self) -> SignStep {
@@ -607,12 +624,19 @@ impl StepFlow for SignFlow {
         CancelOffer::Now
     }
 
-    fn width(&self, _s: SignStep) -> Width {
-        Width::Column
-    }
-
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (SignFlow, FlowFx<SignFlow>) {
         (SignFlow::new(), FlowFx::<SignFlow>::none())
+    }
+
+    fn onward(&self, _view: &View<'_>) -> Onward<SignRefusal> {
+        match self.at {
+            SignStep::Address => {
+                Onward::of(self.wallet.is_none().then_some(SignRefusal::NoneChosen))
+            }
+            SignStep::Text => Onward::of(self.field.is_empty().then_some(SignRefusal::NotWritten)),
+            // A single choice moves on by itself; the signature is the end.
+            SignStep::Format | SignStep::Signature => Onward::Hidden,
+        }
     }
 
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<SignFlow>, SignRefusal> {

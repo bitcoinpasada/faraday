@@ -52,6 +52,7 @@ pub struct State {
 }
 
 impl State {
+    /// A fresh state with the given sources offered.
     pub fn new(offers: Offers) -> State {
         State {
             offers,

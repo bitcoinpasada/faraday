@@ -1,7 +1,7 @@
 # Sticks and vaults, laid out together
 
 **Kind:** Spec
-**Open:** the Starter's, Make a stick's and the print templates' crates still hold `todo!()` on next and the three products are not built; the text is main's, not yet checked against next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the Starter's, Make a stick's and the print templates' crates still hold `todo!()` on next, so the Starter is not built; the text is main's, not yet checked against next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Back up (and, with no wallet flow, its vaults) puts the vaults and the sticks on one card. Make a new wallet and Restore ask nothing about vaults, and have one row, Keys', for a vault already on a stick (`docs/BACKUP-FLOW.md` §10.2, §11); what follows describes the card that Back up opens:
 the person says how many of each, lays the vaults onto the sticks as on

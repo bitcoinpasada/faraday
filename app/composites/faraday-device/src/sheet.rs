@@ -82,6 +82,7 @@ fn dialog<'s>(
             body: Content(blocks),
             foot: ButtonsModel::row(foot),
             beside: Some(press(faraday_secrets::Press::Cancel)),
+            close: faraday_organisms::Close::Press(press(faraday_secrets::Press::Cancel)),
             scroll: SCROLL,
         },
         want: 0.0,
@@ -139,6 +140,17 @@ fn plain_sheet<'s>(plain: &'s Plain, vault: bool, view: &View<'s>) -> DialogMode
     dialog(blocks, vec![other])
 }
 
+/// Whether the key a secret would be saved as has a passphrase or an extension the vault could
+/// keep with it: a public fact of the key, never the text.
+fn keeps_a_passphrase(keep: &Keep, view: &View<'_>) -> bool {
+    let Keep::Key { fp, .. } = keep else {
+        return false;
+    };
+    let keys = view.session.keys();
+    keys.position(*fp)
+        .is_some_and(|i| keys.find(*fp).is_some_and(|k| k.has_passphrase) || keys.has_extension(i))
+}
+
 /// The secret waiting: what it is and who can use it, where it can go (the open vault, or
 /// unprotected past a hold), and the forms the file can take.
 fn out_sheet<'s>(
@@ -172,6 +184,15 @@ fn out_sheet<'s>(
                 Style::Filled,
                 faraday_secrets::Press::Vault,
             ));
+            // A key with a passphrase, or an Electrum key with an extension, may keep it in the
+            // vault too, by the person's choice (`docs/KEY-FORMS.md` §8.4).
+            if keeps_a_passphrase(&out.keep, view) {
+                foot.push(button(
+                    Shown::plain(EN.vault_save_passphrase_button),
+                    Style::Tonal,
+                    faraday_secrets::Press::VaultWithPassphrase,
+                ));
+            }
         }
     }
     if out.forms.len() > 1 {

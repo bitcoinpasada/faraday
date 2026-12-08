@@ -5,15 +5,20 @@ use faraday_app_test::{TestView, changed, seen, test_compute, work};
 use faraday_bip::keys::Network;
 use faraday_kernel::session::{self, FileKind};
 use faraday_kernel::shared::{AnyChange, Changed, Done};
-use faraday_kernel::{AtLock, Feature, FileId, Job, Notice};
+use faraday_kernel::{AtLock, Carried, Feature, FileId, FlowMsg, Job, Notice};
+use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
+use faraday_present::{FlowPress, ShowFlow};
 use faraday_testkit::{TestWallet, kits};
 use faraday_text::secret::SecretText;
 use faraday_text_field::Msg as FieldMsg;
 
 use crate::accounts::same_account;
-use crate::{Addresses, FILE_MAX, LOOK, Msg, Outcome, Press, Secret, State, Why};
+use crate::{
+    Check, CheckMsg as Msg, CheckOwn, CheckPress as Press, CheckState as State, FILE_MAX, LOOK,
+    Outcome, Secret, Why,
+};
 
 const WORDS: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -38,20 +43,25 @@ fn address(view: &TestView, change: bool, index: u32) -> String {
         .to_string()
 }
 
+/// A new Check an address, on its Address card.
+fn new(view: &TestView) -> State {
+    <Check as Feature>::start(&mut Carried::empty(), &view.ctx()).0
+}
+
 fn pasted(
     state: &mut State,
     view: &TestView,
     text: &str,
 ) -> faraday_app_test::Seen<Msg, crate::Out> {
-    seen(Addresses::update(
+    deliver(
         state,
-        Msg::Pasted(SecretText::of(text)),
-        &view.ctx(),
-    ))
+        view,
+        FlowMsg::Own(CheckOwn::Pasted(SecretText::of(text))),
+    )
 }
 
 fn press(state: &mut State, view: &TestView, p: Press) -> faraday_app_test::Seen<Msg, crate::Out> {
-    seen(Addresses::update(state, p.into(), &view.ctx()))
+    deliver(state, view, FlowMsg::Own(CheckOwn::Press(p)))
 }
 
 fn run(job: Job<Msg>) -> Msg {
@@ -59,7 +69,7 @@ fn run(job: Job<Msg>) -> Msg {
 }
 
 fn deliver(state: &mut State, view: &TestView, m: Msg) -> faraday_app_test::Seen<Msg, crate::Out> {
-    seen(Addresses::update(state, m, &view.ctx()))
+    seen(<Check as Feature>::update(state, m, &view.ctx()))
 }
 
 /// Invariant: An address of a loaded wallet's first hundred receive or change addresses is found, naming the wallet, the chain and the index; one beyond them is a miss that offers the longer looks.
@@ -68,17 +78,17 @@ fn deliver(state: &mut State, view: &TestView, m: Msg) -> faraday_app_test::Seen
 #[test]
 fn a_wallets_first_hundred_addresses_are_found() {
     let view = view();
-    let mut state = State::new();
+    let mut state = new(&view);
     for (change, index) in [(false, 3), (true, 5), (false, 100)] {
         let _ = pasted(&mut state, &view, &address(&view, change, index));
-        let found = state.look().and_then(|l| l.found());
+        let found = state.inner().look().and_then(|l| l.found());
         assert!(
             found.is_some_and(|f| f.place == 0 && f.change == change && f.index == index),
             "{change} {index}"
         );
     }
     let _ = pasted(&mut state, &view, &address(&view, false, 150));
-    let look = state.look().unwrap();
+    let look = state.inner().look().unwrap();
     assert!(look.found().is_none());
     assert_eq!(
         look.offered().map(|(_, d)| d).collect::<Vec<_>>(),
@@ -92,7 +102,7 @@ fn a_wallets_first_hundred_addresses_are_found() {
 #[test]
 fn the_look_further_finds_an_address_past_the_first_hundred() {
     let view = view();
-    let mut state = State::new();
+    let mut state = new(&view);
     let _ = pasted(&mut state, &view, &address(&view, true, 150));
     let mut fx = press(&mut state, &view, Press::LookTo(1));
     let mut chunks = 0;
@@ -102,9 +112,9 @@ fn the_look_further_finds_an_address_past_the_first_hundred() {
         let m = run(job);
         fx = deliver(&mut state, &view, m);
     }
-    let found = state.look().and_then(|l| l.found());
+    let found = state.inner().look().and_then(|l| l.found());
     assert!(found.is_some_and(|f| f.change && f.index == 150));
-    assert!(!state.look().unwrap().running());
+    assert!(!state.inner().look().unwrap().running());
 }
 
 /// Invariant: Stop keeps the indices already looked at, and a chunk answered after a Stop or for an earlier look moves nothing and asks for nothing.
@@ -113,7 +123,7 @@ fn the_look_further_finds_an_address_past_the_first_hundred() {
 #[test]
 fn a_late_chunk_is_dropped_and_stop_keeps_what_was_looked() {
     let view = view();
-    let mut state = State::new();
+    let mut state = new(&view);
     let _ = pasted(&mut state, &view, &address(&view, false, 5_000));
     let mut fx = press(&mut state, &view, Press::LookTo(1));
     let first = run(fx.jobs.pop().unwrap());
@@ -121,12 +131,12 @@ fn a_late_chunk_is_dropped_and_stop_keeps_what_was_looked() {
     let second = run(fx.jobs.pop().unwrap());
     let stopped = press(&mut state, &view, Press::Stop);
     assert_eq!(stopped.stops, [LOOK]);
-    assert_eq!(state.look().unwrap().looked(), 164);
+    assert_eq!(state.inner().look().unwrap().looked(), 164);
     let again = press(&mut state, &view, Press::LookTo(1));
     assert_eq!(again.jobs.len(), 1);
     let late = deliver(&mut state, &view, second);
     assert!(late.jobs.is_empty());
-    assert_eq!(state.look().unwrap().progress(), Some((164, 1_000)));
+    assert_eq!(state.inner().look().unwrap().progress(), Some((164, 1_000)));
 }
 
 /// Invariant: Loading or dropping a wallet ends a look begun in the others, and its answer after that is dropped.
@@ -135,19 +145,19 @@ fn a_late_chunk_is_dropped_and_stop_keeps_what_was_looked() {
 #[test]
 fn a_wallet_change_ends_the_look() {
     let view = view();
-    let mut state = State::new();
+    let mut state = new(&view);
     let _ = pasted(&mut state, &view, &address(&view, false, 5_000));
     let mut fx = press(&mut state, &view, Press::LookTo(1));
     let job = fx.jobs.pop().unwrap();
     let none = TestView::device_on(Network::Testnet).with_selftest_passed();
     let gone = faraday_kernel::WalletId::minted(0);
-    let said = seen(Addresses::notice(
+    let said = seen(<Check as Feature>::notice(
         &mut state,
         &Notice::Shared(&Changed::Session(session::Changed::WalletGone(gone))),
         &none.ctx(),
     ));
     assert_eq!(said.stops, [LOOK]);
-    assert!(state.look().unwrap().ended());
+    assert!(state.inner().look().unwrap().ended());
     let late = deliver(&mut state, &none, run(job));
     assert!(late.jobs.is_empty());
 }
@@ -158,15 +168,19 @@ fn a_wallet_change_ends_the_look() {
 #[test]
 fn leaving_drops_the_page_and_stops_the_look() {
     let view = view();
-    let mut state = State::new();
+    let mut state = new(&view);
     let _ = pasted(&mut state, &view, &address(&view, false, 5_000));
     let mut fx = press(&mut state, &view, Press::LookTo(1));
     let job = fx.jobs.pop().unwrap();
-    let left = seen(Addresses::notice(&mut state, &Notice::Left, &view.ctx()));
+    let left = seen(<Check as Feature>::notice(
+        &mut state,
+        &Notice::Left,
+        &view.ctx(),
+    ));
     assert_eq!(left.stops, [LOOK]);
-    assert!(state.look().is_none() && state.field().is_empty());
+    assert!(state.inner().look().is_none() && state.inner().field().is_empty());
     let late = deliver(&mut state, &view, run(job));
-    assert!(late.jobs.is_empty() && state.look().is_none());
+    assert!(late.jobs.is_empty() && state.inner().look().is_none());
 }
 
 /// Invariant: With no wallet loaded nothing is searched and the page says to load one, rather than saying the address was not found.
@@ -176,9 +190,9 @@ fn leaving_drops_the_page_and_stops_the_look() {
 fn nothing_is_searched_without_a_wallet() {
     let bare = TestView::device_on(Network::Testnet).with_selftest_passed();
     let a = address(&view(), false, 0);
-    let mut state = State::new();
+    let mut state = new(&bare);
     let _ = pasted(&mut state, &bare, &a);
-    assert!(state.look().is_none() && state.load_first());
+    assert!(state.inner().look().is_none() && state.inner().load_first());
 }
 
 /// Invariant: Text that holds a secret is refused naming it, and the field is emptied so nothing of it stays.
@@ -187,12 +201,12 @@ fn nothing_is_searched_without_a_wallet() {
 #[test]
 fn a_secret_is_refused_and_the_field_emptied() {
     let view = view();
-    let mut state = State::new();
+    let mut state = new(&view);
     let _ = pasted(&mut state, &view, &address(&view, false, 0));
     assert!(state.holds().typed);
     let _ = pasted(&mut state, &view, WORDS);
-    assert_eq!(state.refusal(), Some(Why::Secret(Secret::Words)));
-    assert!(state.field().is_empty() && state.look().is_none());
+    assert_eq!(state.inner().refusal(), Some(Why::Secret(Secret::Words)));
+    assert!(state.inner().field().is_empty() && state.inner().look().is_none());
     assert!(!state.holds().typed);
 }
 
@@ -202,18 +216,21 @@ fn a_secret_is_refused_and_the_field_emptied() {
 #[test]
 fn a_key_in_a_payment_link_is_refused() {
     let view = view();
-    let mut state = State::new();
+    let mut state = new(&view);
     for link in [
         "bitcoin:5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ?amount=1",
         "bitcoin:5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ?label=a&amount=1",
     ] {
         let _ = pasted(&mut state, &view, link);
         assert_eq!(
-            state.refusal(),
+            state.inner().refusal(),
             Some(Why::Secret(Secret::PrivateKey)),
             "{link}"
         );
-        assert!(state.field().is_empty() && !state.holds().typed, "{link}");
+        assert!(
+            state.inner().field().is_empty() && !state.holds().typed,
+            "{link}"
+        );
     }
 }
 
@@ -223,34 +240,39 @@ fn a_key_in_a_payment_link_is_refused() {
 #[test]
 fn a_lock_wipes_the_typed_text() {
     let view = view();
-    let mut state = State::new();
+    let mut state = new(&view);
     let _ = pasted(&mut state, &view, &address(&view, false, 0));
     assert!(state.holds().typed);
     state.at_lock();
-    assert!(state.field().is_empty());
+    assert!(state.inner().field().is_empty());
     assert!(!state.holds().typed && !state.holds().session && !state.holds().kept);
 }
 
-/// Invariant: White space is no character of the field, typing forgets the result, and Enter checks the text.
+/// Invariant: White space is no character of the field, Enter checks the text, and typing on the Address card after Back forgets the result.
 /// Regression: A space typed into the field was taken, or an edited address kept the old result.
 /// Owner: app
 #[test]
 fn the_field_takes_no_white_space_and_enter_checks() {
     let view = view();
-    let mut state = State::new();
+    let mut state = new(&view);
     let a = address(&view, false, 2);
     let key = |state: &mut State, k: Key| {
-        let _ = deliver(state, &view, Msg::Field(FieldMsg::Key(k)));
+        let _ = deliver(
+            state,
+            &view,
+            FlowMsg::Own(CheckOwn::Field(FieldMsg::Key(k))),
+        );
     };
     for c in a.chars() {
         key(&mut state, Key::Char(c));
         key(&mut state, Key::Char(' '));
     }
-    assert_eq!(state.field().secret().as_str(), a);
+    assert_eq!(state.inner().field().secret().as_str(), a);
     key(&mut state, Key::Enter);
-    assert!(state.look().and_then(|l| l.found()).is_some());
+    assert!(state.inner().look().and_then(|l| l.found()).is_some());
+    let _ = deliver(&mut state, &view, FlowMsg::Back);
     key(&mut state, Key::Backspace);
-    assert!(state.look().is_none());
+    assert!(state.inner().look().is_none());
 }
 
 fn with_files(view: TestView) -> (TestView, FileId, FileId) {
@@ -287,7 +309,7 @@ fn a_file_is_read_for_its_addresses() {
     let (view, a, w) = with_files(view());
     let one = address(&view, false, 1);
     let two = address(&view, true, 2);
-    let mut state = State::new();
+    let mut state = new(&view);
     for bytes in [
         vec![],
         vec![b' '; 3],
@@ -295,23 +317,24 @@ fn a_file_is_read_for_its_addresses() {
         vec![b'a'; FILE_MAX + 1],
     ] {
         taking(&mut state, &view, a, bytes);
-        assert_eq!(state.refusal(), Some(Why::NotText));
+        assert_eq!(state.inner().refusal(), Some(Why::NotText));
     }
     taking(&mut state, &view, a, b"nothing here".to_vec());
-    assert_eq!(state.refusal(), Some(Why::NoneInFile));
+    assert_eq!(state.inner().refusal(), Some(Why::NoneInFile));
     let _ = press(&mut state, &view, Press::File(w));
-    assert_eq!(state.refusal(), Some(Why::Descriptor));
+    assert_eq!(state.inner().refusal(), Some(Why::Descriptor));
     taking(&mut state, &view, a, one.clone().into_bytes());
     assert!(
         state
+            .inner()
             .look()
             .and_then(|l| l.found())
             .is_some_and(|f| f.index == 1)
     );
     taking(&mut state, &view, a, format!("{one}\n{two}\n").into_bytes());
-    let list = state.list().unwrap();
+    let list = state.inner().list().unwrap();
     assert_eq!(list.rows.len(), 2);
-    assert!(state.look().is_none() && state.field().is_empty());
+    assert!(state.inner().look().is_none() && state.inner().field().is_empty());
     assert!(list.rows.iter().all(|r| matches!(
         &r.outcome,
         Outcome::Checked(l) if l.found().is_some()
@@ -332,14 +355,14 @@ fn a_file_answer_of_an_earlier_ask_is_dropped() {
         .iter()
         .map(|f| f.id)
         .collect();
-    let mut state = State::new();
+    let mut state = new(&view);
     let mut first = press(&mut state, &view, Press::File(a));
     let _ = press(&mut state, &view, Press::File(ids[1]));
     let (_, reply) = changed(first.changes.pop().unwrap());
     let text = address(&view, false, 1).into_bytes();
     let (late, _) = reply(Done::Session(session::Done::TakeFile(Ok(Bytes::new(text)))));
     let _ = deliver(&mut state, &view, late);
-    assert!(state.look().is_none() && state.refusal().is_none());
+    assert!(state.inner().look().is_none() && state.inner().refusal().is_none());
 }
 
 /// Invariant: With a key loaded and no wallet, an address of the key's standard account (BIP-84 account 0, the published first receive address of the abandon-about words) is found and named as the key's account, not as a wallet; an address of no account is a miss.
@@ -354,34 +377,42 @@ fn a_loaded_keys_standard_account_is_found() {
     let view = TestView::device_on(Network::Mainnet)
         .with_selftest_passed()
         .with_key(seed);
-    let mut state = State::new();
+    let mut state = new(&view);
     let _ = pasted(
         &mut state,
         &view,
         "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
     );
-    let found = state.look().and_then(|l| l.found());
+    let found = state.inner().look().and_then(|l| l.found());
     assert!(found.is_some_and(|f| f.account && !f.change && f.index == 0));
-    assert!(!state.load_first());
+    assert!(!state.inner().load_first());
     // An address of no account is a miss, not an error.
     let _ = pasted(&mut state, &view, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
-    assert!(state.look().is_some_and(|l| l.found().is_none()));
+    assert!(state.inner().look().is_some_and(|l| l.found().is_none()));
 }
 
-/// What the page draws for `state`: each control's press, in the order drawn, and what the card says.
+/// What the flow draws for `state`: each of its own controls' press, in the order drawn, and what
+/// the Result card's answer says.
 fn drawn(view: &TestView, state: &State) -> (Vec<Press>, Option<(bool, String)>) {
     view.showing(|v, s| {
-        let model = <Addresses as faraday_present::Present>::present(state, v, s);
+        let model = <Check as faraday_present::Present>::present(state, v, s);
         let presses = faraday_app_test::hits_of((480, 4000), |ui| {
-            <Addresses as faraday_present::Page>::draw(&model, ui)
+            <Check as faraday_present::Page>::draw(&model, ui)
         })
         .into_iter()
-        .map(|h| h.press)
+        .filter_map(|h| match h.press {
+            FlowPress::Own(p) => Some(p),
+            _ => None,
+        })
         .collect();
-        let card = model
-            .card
-            .as_ref()
-            .map(|c| (c.found, c.head.as_str().to_owned()));
+        let card = ShowFlow::card(state.inner(), v, s)
+            .0
+            .iter()
+            .find_map(|b| match b {
+                Block::Good(c) => Some((true, c.text.as_str().to_owned())),
+                Block::Caution(c) => Some((false, c.text.as_str().to_owned())),
+                _ => None,
+            });
         (presses, card)
     })
 }
@@ -392,7 +423,7 @@ fn drawn(view: &TestView, state: &State) -> (Vec<Press>, Option<(bool, String)>)
 #[test]
 fn the_looks_drawn_are_the_ones_that_can_be_pressed_and_a_find_ends_them() {
     let view = view();
-    let mut state = State::new();
+    let mut state = new(&view);
     let _ = pasted(&mut state, &view, &address(&view, true, 150));
     let (presses, card) = drawn(&view, &state);
     assert_eq!(card, Some((false, "Not found".to_owned())));
@@ -427,7 +458,7 @@ fn a_key_account_is_worded_as_the_keys_and_waiting_files_are_drawn() {
     let view = TestView::device_on(Network::Mainnet)
         .with_selftest_passed()
         .with_key(seed);
-    let mut state = State::new();
+    let mut state = new(&view);
     let _ = pasted(
         &mut state,
         &view,
@@ -436,12 +467,12 @@ fn a_key_account_is_worded_as_the_keys_and_waiting_files_are_drawn() {
     let (_, card) = drawn(&view, &state);
     assert!(card.is_some_and(|(found, head)| found && head.starts_with("Found in key ")));
     let (view, text, _) = with_files(view);
-    let (presses, _) = drawn(&view, &State::new());
+    let (presses, _) = drawn(&view, &new(&view));
     assert!(presses.contains(&Press::File(text)));
 }
 
 fn row_look(state: &State, i: usize) -> &crate::look::Look {
-    match &state.list().unwrap().rows[i].outcome {
+    match &state.inner().list().unwrap().rows[i].outcome {
         Outcome::Checked(look) => look,
         Outcome::Unread(_) => panic!("row {i} is not a check"),
     }
@@ -455,7 +486,7 @@ fn a_rows_look_is_its_own_after_back() {
     let (view, a, _) = with_files(view());
     let first = address(&view, false, 5_000);
     let second = address(&view, true, 6_000);
-    let mut state = State::new();
+    let mut state = new(&view);
     taking(
         &mut state,
         &view,
@@ -465,13 +496,13 @@ fn a_rows_look_is_its_own_after_back() {
     let _ = press(&mut state, &view, Press::Row(0));
     let mut fx = press(&mut state, &view, Press::LookTo(1));
     let _ = run(fx.jobs.pop().unwrap());
-    let back = press(&mut state, &view, Press::Back);
+    let back = press(&mut state, &view, Press::List);
     assert_eq!(back.stops, [LOOK]);
     assert!(!row_look(&state, 0).running());
     let _ = press(&mut state, &view, Press::Row(1));
     let mut fx = press(&mut state, &view, Press::LookTo(1));
     let late = run(fx.jobs.pop().unwrap());
-    let _ = press(&mut state, &view, Press::Back);
+    let _ = press(&mut state, &view, Press::List);
     let _ = press(&mut state, &view, Press::Row(0));
     let before = row_look(&state, 0).looked();
     let after = deliver(&mut state, &view, late);
@@ -507,7 +538,7 @@ fn abandon() -> TestView {
 #[test]
 fn a_makes_answer_is_worded_in_its_own_check_and_a_new_make_clears_the_refusal() {
     let view = abandon();
-    let mut state = State::new();
+    let mut state = new(&view);
     let _ = pasted(&mut state, &view, ABANDON_FIRST);
     let mut fx = press(&mut state, &view, Press::Way(crate::Way::Make));
     let (_, reply) = changed(fx.changes.pop().unwrap());
@@ -515,17 +546,17 @@ fn a_makes_answer_is_worded_in_its_own_check_and_a_new_make_clears_the_refusal()
     let _ = pasted(&mut state, &view, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
     let (late, _) = reply(refused());
     let _ = deliver(&mut state, &view, late);
-    assert_eq!(state.refusal(), None);
+    assert_eq!(state.inner().refusal(), None);
     // A refusal, then a Make that is pressed again: the refusal is gone with the press.
     let _ = pasted(&mut state, &view, ABANDON_FIRST);
     let mut fx = press(&mut state, &view, Press::Way(crate::Way::Make));
     let (_, reply) = changed(fx.changes.pop().unwrap());
     let (msg, _) = reply(refused());
     let _ = deliver(&mut state, &view, msg);
-    assert_eq!(state.refusal(), Some(Why::NotMade));
+    assert_eq!(state.inner().refusal(), Some(Why::NotMade));
     let fx = press(&mut state, &view, Press::Way(crate::Way::Make));
     assert_eq!(fx.changes.len(), 1);
-    assert_eq!(state.refusal(), None);
+    assert_eq!(state.inner().refusal(), None);
 }
 
 /// Invariant: Make from a find is refused, as Explore's is, when the key of the account is no longer loaded: nothing is sent to the session and the page says to load a key.
@@ -534,13 +565,13 @@ fn a_makes_answer_is_worded_in_its_own_check_and_a_new_make_clears_the_refusal()
 #[test]
 fn a_make_of_a_key_that_left_is_refused_before_the_session() {
     let with_key = abandon();
-    let mut state = State::new();
+    let mut state = new(&with_key);
     let _ = pasted(&mut state, &with_key, ABANDON_FIRST);
     let without = TestView::device_on(Network::Mainnet).with_selftest_passed();
     let fx = press(&mut state, &without, Press::Way(crate::Way::Make));
     assert!(fx.changes.is_empty());
     assert!(matches!(
-        state.make_why(),
+        state.inner().make_why(),
         Some(crate::explore::state::MakeWhy::NotLoaded)
     ));
 }
@@ -553,7 +584,7 @@ fn a_file_rows_find_offers_no_way_over() {
     let (view, a, _) = with_files(view());
     let first = address(&view, false, 5);
     let second = address(&view, true, 6);
-    let mut state = State::new();
+    let mut state = new(&view);
     taking(
         &mut state,
         &view,
@@ -576,7 +607,7 @@ fn a_file_rows_find_offers_no_way_over() {
 fn a_find_opens_its_wallet_or_makes_one_of_its_account() {
     let view = view();
     let id = view.ctx().view.session.wallets()[0].id;
-    let mut state = State::new();
+    let mut state = new(&view);
     let _ = pasted(&mut state, &view, &address(&view, false, 3));
     let (presses, _) = drawn(&view, &state);
     assert!(presses.contains(&Press::Way(crate::Way::Open)));
@@ -593,7 +624,7 @@ fn a_find_opens_its_wallet_or_makes_one_of_its_account() {
             name: "abandon",
             words: WORDS,
         });
-    let mut state = State::new();
+    let mut state = new(&view);
     let _ = pasted(
         &mut state,
         &view,
@@ -606,16 +637,16 @@ fn a_find_opens_its_wallet_or_makes_one_of_its_account() {
     assert_eq!(fx.changes.len(), 1);
     let (change, reply) = changed(fx.changes.pop().unwrap());
     // The change is the wallet of the account found, made here.
-    let found = state.look().unwrap().found().unwrap().place;
+    let found = state.inner().look().unwrap().found().unwrap().place;
     assert!(matches!(
         &change,
         AnyChange::Session(session::Change::AddWallet(add))
             if add.source == session::WalletSource::Made
-                && same_account(&add.policy, state.look().unwrap().policy_at(found).unwrap())
+                && same_account(&add.policy, state.inner().look().unwrap().policy_at(found).unwrap())
     ));
     let (msg, _) = reply(refused());
     let _ = deliver(&mut state, &view, msg);
-    assert_eq!(state.refusal(), Some(Why::NotMade));
+    assert_eq!(state.inner().refusal(), Some(Why::NotMade));
     // A leave comes between the ask and its answer: the answer belongs to no ask.
     let _ = pasted(
         &mut state,
@@ -624,8 +655,90 @@ fn a_find_opens_its_wallet_or_makes_one_of_its_account() {
     );
     let mut fx = press(&mut state, &view, Press::Way(crate::Way::Make));
     let (_, reply) = changed(fx.changes.pop().unwrap());
-    let _ = seen(Addresses::notice(&mut state, &Notice::Left, &view.ctx()));
+    let _ = seen(<Check as Feature>::notice(
+        &mut state,
+        &Notice::Left,
+        &view.ctx(),
+    ));
     let (late, _) = reply(refused());
     let _ = deliver(&mut state, &view, late);
-    assert_eq!(state.refusal(), None);
+    assert_eq!(state.inner().refusal(), None);
+}
+
+/// Invariant: A checked address opens the Result card, and Your choices names where its text came from (typed, scanned) and never the text; Back returns to the Address with the text kept, Continue there opens the same answer without checking again, and Done on the Result ends the flow.
+/// Regression: Your choices showed the text checked, which may be a mistyped secret, or Back from the Result emptied the field and lost the answer.
+/// Owner: app
+#[test]
+fn the_result_names_its_source_and_back_keeps_the_text() {
+    use faraday_kernel::{Ending, StepFlow};
+
+    use crate::{CheckStep, Source};
+
+    let view = view();
+    let a = address(&view, false, 3);
+    let mut state = new(&view);
+    let _ = pasted(&mut state, &view, &a);
+    assert!(state.inner().step() == CheckStep::Result);
+    assert!(StepFlow::answer(state.inner(), CheckStep::Address) == Some(Source::Typed));
+    let _ = deliver(&mut state, &view, FlowMsg::Back);
+    assert!(state.inner().step() == CheckStep::Address);
+    assert_eq!(state.inner().field().secret().as_str(), a);
+    let again = deliver(&mut state, &view, FlowMsg::Forward);
+    assert!(again.jobs.is_empty() && state.inner().step() == CheckStep::Result);
+    assert!(state.inner().look().and_then(|l| l.found()).is_some());
+    let done = deliver(&mut state, &view, FlowMsg::Forward);
+    assert!(matches!(
+        done.outs.as_slice(),
+        [crate::Out::Leave(Ending::Finished)]
+    ));
+    let _ = deliver(
+        &mut state,
+        &view,
+        FlowMsg::Own(CheckOwn::Scanned(SecretText::of(&a))),
+    );
+    assert!(StepFlow::answer(state.inner(), CheckStep::Address) == Some(Source::Scanned));
+}
+
+/// Invariant: On the Result card no key changes the text checked or its answer; Escape there goes back from a row's answer to the file's list, and otherwise leaves the flow, as Escape on the Address card does.
+/// Regression: Keys sent to Check an address while its Result was on show typed into the hidden field and dropped the answer under the card.
+/// Owner: app
+#[test]
+fn keys_on_the_result_change_nothing_and_escape_goes_back_or_leaves() {
+    use faraday_kernel::Ending;
+
+    use crate::CheckStep;
+
+    let key = |state: &mut State, view: &TestView, k: Key| {
+        deliver(state, view, FlowMsg::Own(CheckOwn::Field(FieldMsg::Key(k))))
+    };
+    let view = view();
+    let a = address(&view, false, 3);
+    let mut state = new(&view);
+    let _ = pasted(&mut state, &view, &a);
+    let _ = key(&mut state, &view, Key::Char('x'));
+    let _ = key(&mut state, &view, Key::Backspace);
+    assert_eq!(state.inner().field().secret().as_str(), a);
+    assert!(state.inner().look().and_then(|l| l.found()).is_some());
+    let left = key(&mut state, &view, Key::Escape);
+    assert!(matches!(
+        left.outs.as_slice(),
+        [crate::Out::Leave(Ending::Left)]
+    ));
+    assert!(state.inner().field().is_empty() && state.inner().step() == CheckStep::Address);
+
+    let (view, file, _) = with_files(view);
+    let first = address(&view, false, 5);
+    let second = address(&view, true, 6);
+    let mut state = new(&view);
+    taking(
+        &mut state,
+        &view,
+        file,
+        format!("{first}\n{second}\n").into_bytes(),
+    );
+    let _ = press(&mut state, &view, Press::Row(0));
+    let back = key(&mut state, &view, Key::Escape);
+    assert!(back.outs.is_empty());
+    assert!(state.inner().list().is_some_and(|l| l.shown.is_none()));
+    assert!(state.inner().step() == CheckStep::Result);
 }

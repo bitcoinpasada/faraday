@@ -1,7 +1,7 @@
 # Your own randomness, and the kernel's at boot
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Two things. (a) A person may add randomness of their own, camera noise,
 dice rolls, coin flips or cards on every shell and pointer moves and
@@ -43,7 +43,8 @@ configuration, and the boot measurement of it (QEMU, a PC and the Pi).
   that needs the seed waits for it (§3.5).
 - **New key** (`faraday/faraday-core/src/keygen/mod.rs`, `core/faraday-entropy`)
   already offers dice, coins, cards, hex, this device (`DeviceRandom`,
-  one answer of its own, not the pool) and a mix of two to five of dice,
+  one answer from the session's pool, as it is or as `device_own`
+  makes it, §2.3, never hashed as `fresh` hashes) and a mix of two to five of dice,
   coins, cards, camera noise and this device (`Mixed`: SHA-256 over the
   sources' commitments; §2.3). Camera noise is never a key's only
   source (F158, §2.1). A key from dice alone takes nothing from the
@@ -168,8 +169,12 @@ bytes in a `Zeroizing`, and the counts for the status line.
 - **The pool.** `fresh(what)` with `acc` present returns SHA-256
   ("faraday fresh" ‖ what ‖ bytes ‖ `acc`); without, exactly what it
   returns today.
-- **New key's This device**: `DeviceRandom` takes SHA-256("faraday
-  device own" ‖ bytes ‖ `acc`) when `acc` exists.
+- **New key's This device**: the session (`faraday_session::random`,
+  `Mix::Device`) takes SHA-256("faraday device own" ‖ bytes ‖ `acc`)
+  when `acc` exists, and the pooled answer as it is when it does not; never `fresh`'s hash. Its press asks
+  the session's `DrawDevice` change, answered as a draw is, and the
+  session makes the bytes (`app/owners/faraday-session/src/random.rs`,
+  `Mix::Device`).
 - **Never substituted.** `acc` alone makes nothing: no seed, no pool
   entry, no key. Before the system's first answer `acc` waits.
 - **New key's mix** (`Mixed`, not `acc`): SHA-256 over its sources'
@@ -518,7 +523,7 @@ Built from the code at fa72a199: every caller of `Faraday::fresh`,
 
 | # | Screen and press | What it draws | What it makes | Code |
 |---|---|---|---|---|
-| 1 | New key, This device (alone or in a mix): **Make the words** | an answer of its own, `device_own` with `acc` | the key's entropy | `keygen/area.rs` (`device`, `entropy`) |
+| 1 | New key, This device (alone or in a mix): **Make the words** | a pooled answer as it is, `device_own` with `acc` | the key's entropy | `faraday-key-making` `update.rs` (`Press::Draw`, `DrawDevice`); `faraday-session` `random.rs` (`Mix::Device`) |
 | 2 | New key, SLIP-39 shares: **Next** on the Enter step, which deals the shares | `fresh_bytes("slip39 split")` | the split's random shares | `keygen/mod.rs` (`keygen_act`) |
 | 3 | New key, codex32: **Suggest** beside the identifier | `fresh("codex32 identifier")` | the set's identifier | `keygen/mod.rs` (`keygen_codex32`) |
 | 4 | Faraday Demo in Practice only: the dice roller on New key's dice pad, on Create a vault's Generate with dice, and on the Krux code form's Generate with dice | `fresh("faraday dice roller")` | simulated dice values, marked as this computer's | `keygen/mod.rs` (`keygen_roller_tick`, `keygen_tick`), `vault/dice.rs` (`tick`), `dice_entry/mod.rs` (`DiceEntry::tick`), `kef_form/mod.rs` (`with_dice`) |
@@ -608,7 +613,7 @@ before the press:
   not fit on one line beside the supporting text, the supporting text
   wraps to a second line; the button keeps its 48 dp target and is never
   cut.
-- **Compact and short** (the Pi's 268 × 358 panel). The step keeps the
+- **Compact and short** (the Pi's 359 × 479 panel). The step keeps the
   supporting text alone, one line in Label M above the press, shortened
   at a count's comma with an ellipsis where it would be cut, never in a
   number. **Add randomness** moves into the bar's overflow menu (the ⋮

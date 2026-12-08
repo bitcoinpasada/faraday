@@ -44,6 +44,12 @@ impl Wrapped<'_> {
     pub fn line_count(&self) -> usize {
         self.lines.len()
     }
+
+    /// The text of line `i`, as it is drawn.
+    pub fn line(&self, i: usize) -> &str {
+        let (start, end) = self.lines[i];
+        &self.s[start..end]
+    }
 }
 
 /// The lines of a [`Wrapped`]: broken for it, or kept by the caller.
@@ -71,8 +77,11 @@ pub struct WrapBasis(faraday_draw::text::Font, faraday_draw::Scale, i32);
 
 /// One line of text in a type role and a colour.
 pub struct LineModel<'s> {
+    /// The text drawn on the line.
     pub text: Shown<'s>,
+    /// The type role.
     pub role: TypeRole,
+    /// The colour.
     pub color: Paint,
 }
 

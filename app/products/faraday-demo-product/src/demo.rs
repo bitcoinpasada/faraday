@@ -1,5 +1,5 @@
 use faraday_bip::keys::Network;
-use faraday_kernel::feature::ScanText;
+use faraday_kernel::feature::{ScanText, UnlockAnswer, UnlockName, UnlockText};
 use faraday_kernel::settings::TextSize;
 use faraday_kernel::{
     Carried, Facts, FrameSheet, Gate, Mode, Modes, Public, ScanFor, Show, Ticket, View,
@@ -17,10 +17,6 @@ use faraday_online::{Msg, Page};
 
 /// The product value: `impl faraday_runtime::Root`; `App = faraday_online::Online`.
 pub struct Demo {
-    #[expect(
-        dead_code,
-        reason = "the settings owner has no way to take the starting text size yet"
-    )]
     options: DemoOptions,
 }
 
@@ -35,7 +31,9 @@ impl Demo {
 /// `--text` (the starting text size) and `--transfer` (Transfer shown first).
 #[derive(Public)]
 pub struct DemoOptions {
+    /// The starting text size.
     pub text: Option<TextSize>,
+    /// Whether Transfer is shown first.
     pub transfer: bool,
 }
 
@@ -43,6 +41,7 @@ pub struct DemoOptions {
 /// The modes the product offers (S9), the list every `Mode` of `MODES` carries.
 const OFFERED: Modes = Modes::new(&[0, 2, 3, 4]);
 
+/// The modes the product runs in.
 pub const MODES: &[Mode] = &[
     Mode {
         network: Network::Testnet,
@@ -85,8 +84,12 @@ impl Root for Demo {
     const OUTSIDE: bool = false;
 
     /// The mode a lock carried; Practice (which takes the published samples) where none was
-    /// asked, and where Mainnet was, since the Demo never offers it.
+    /// asked, and where Mainnet was, since the Demo never offers it. The first build starts at
+    /// `--text`'s size, where it was given (`docs/TEXT-SIZE.md` §6).
     fn mode(&self, carried: &mut Carried, _facts: &Facts) -> Mode {
+        if let Some(text) = self.options.text {
+            faraday_settings::start_text(carried, text);
+        }
         let practice = Mode {
             samples: Some(practice_samples()),
             ..MODES[0]
@@ -101,13 +104,24 @@ impl Root for Demo {
 
     fn press(press: Press) -> Addr<Self> {
         match press {
-            // Settings' Lock and Power off buttons are the power feature's.
+            // Settings' Lock, Remove every key and Power off buttons are the power feature's.
             Press::Settings(faraday_settings::Press::Lock) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::Lock { asks_first: true }),
+            )),
+            Press::Settings(faraday_settings::Press::RemoveEvery) => Addr::App(Msg::Device(
+                faraday_device::Msg::Power(faraday_power::Msg::RemoveKeys),
             )),
             Press::Settings(faraday_settings::Press::PowerAsk) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::Show(faraday_power::Which::Power)),
             )),
+            // The one search's field and results, drawn on Settings' page, are the frame's.
+            Press::Settings(faraday_settings::Press::Session(
+                faraday_present::SessionPress::Search(p),
+            )) => Addr::App(Msg::Device(faraday_device::Msg::Find(p))),
+            // The same for Vaults' list: its search is the frame's.
+            Press::Vaults(faraday_vaults::Press::List(faraday_vaults::ListPress::Session(
+                faraday_present::SessionPress::Search(p),
+            ))) => Addr::App(Msg::Device(faraday_device::Msg::Find(p))),
             Press::Settings(p) => Addr::Settings(p.into()),
             Press::Session(p) => Addr::Session(p.into()),
             Press::Vaults(p) => Addr::Vaults(p.into()),
@@ -119,13 +133,26 @@ impl Root for Demo {
         let app = tops.app()?;
         let no_sheet = app.frame().sheets().is_empty();
         let shown = app.frame().nav().shown();
-        let home_shown = no_sheet && shown == Page::Device(faraday_device::Page::Home);
+        let search_shown = no_sheet
+            && match shown {
+                Page::Device(page) => page.has_search(),
+                Page::Settings(_) => tops.settings().page() == faraday_settings::Page::Settings,
+                Page::Vaults(_) => tops.vaults().is_some_and(faraday_vaults::on_list),
+                _ => false,
+            };
         let vaults_shown = no_sheet && matches!(shown, Page::Vaults(_));
         let device_page = match shown {
             Page::Device(page) if no_sheet => Some(page),
             _ => None,
         };
-        let home = |m| Addr::App(Msg::Device(faraday_device::Msg::Home(m)));
+        let search = |key| {
+            Addr::App(Msg::Device(faraday_device::Msg::Find(
+                faraday_present::SearchPress::Key(faraday_port::values::Typed {
+                    key,
+                    by: faraday_port::event::KeyBy::Hardware,
+                }),
+            )))
+        };
         // The idle warning takes the next key and puts itself away, and the key does nothing
         // else.
         if warning_takes(app.frame().sheets().first(), input) {
@@ -138,6 +165,8 @@ impl Root for Demo {
             && matches!(shown, Page::Settings(_))
             && tops.settings().page() == faraday_settings::Page::SetTime;
         match input {
+            // The window gained or lost the keyboard: the focus border follows.
+            Input::Focus(on) => Some(Addr::App(Msg::window_focus(*on))),
             Input::Key(Key::Char(c)) if set_time => {
                 Some(Addr::Settings(faraday_settings::Msg::Typed(*c)))
             }
@@ -161,15 +190,18 @@ impl Root for Demo {
             }
             Input::Forward => Some(Addr::App(faraday_online::Press::Forward.into())),
             // Typing on a vault page goes to the vault owner; Escape stays Back.
-            Input::Key(Key::Char(c)) if vaults_shown => {
+            Input::Key(Key::Char(c)) if vaults_shown && !search_shown => {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(Key::Char(*c))))
             }
-            Input::Key(k @ (Key::Backspace | Key::Enter)) if vaults_shown => {
+            Input::Key(k @ (Key::Backspace | Key::Enter))
+                if vaults_shown && !(search_shown && *k == Key::Backspace) =>
+            {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(*k)))
             }
-            // Typing on Home goes to the bar's search.
-            Input::Key(Key::Char(c)) if home_shown => Some(home(faraday_home::Msg::Typed(*c))),
-            Input::Key(Key::Backspace) if home_shown => Some(home(faraday_home::Msg::Erase)),
+            // Typing on a menu page goes to the one search before the field was pressed; once it
+            // is focused the field's own route takes the keys.
+            Input::Key(Key::Char(c)) if search_shown => Some(search(Key::Char(*c))),
+            Input::Key(Key::Backspace) if search_shown => Some(search(Key::Backspace)),
             // Typing on a page of the device app goes to the feature whose field it holds. Tab
             // and Shift-Tab stay with the focus ring.
             Input::Key(k) if device_page.is_some_and(|page| device_takes(page, k)) => {
@@ -186,6 +218,10 @@ impl Root for Demo {
             Stream::Devices(fact) => Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(
                 fact.into(),
             )))),
+            // A file dragged over the window edges the app's frame.
+            Stream::Host(faraday_port::event::HostFact::Hovered(on)) => {
+                Some(Addr::App(Msg::file_dragged(on)))
+            }
             Stream::Camera(_) | Stream::Host(_) | Stream::System(_) => None,
         }
     }
@@ -238,9 +274,51 @@ impl Root for Demo {
         ))))
     }
 
+    /// A secret the vault owner shows as a code: the device's code sheet opens with it, marked
+    /// Secret.
+    fn secret_code(
+        &self,
+        title: faraday_kernel::feature::CodeTitle,
+        text: ScanText,
+    ) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::SecretCode(
+            title, text,
+        ))))
+    }
+
+    /// A secret the vault owner made (a GPG key's revocation certificate): the device's Secret out
+    /// sheet takes it.
+    fn secret_offered(&self, secret: Box<faraday_kernel::SecretOut>) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::secrets_offer(
+            *secret,
+        ))))
+    }
+
     /// What the camera read for the vault owner's ask.
     fn scan_read(&self, ticket: Ticket, text: ScanText) -> Option<Addr<Self>> {
         Some(Addr::Vaults(faraday_vaults::Msg::Scanned(ticket, text)))
+    }
+
+    /// The Files area's import asks the vault owner to unlock a vault it brought in: the owner
+    /// takes it with the ticket, the file and the passphrase.
+    fn unlock_asked(
+        &self,
+        ticket: Ticket,
+        file: faraday_kernel::FileId,
+        name: UnlockName,
+        passphrase: UnlockText,
+    ) -> Option<Addr<Self>> {
+        Some(Addr::Vaults(faraday_vaults::Msg::UnlockAsked(
+            ticket, file, name, passphrase,
+        )))
+    }
+
+    /// How the vault owner's unlock ended: the Files area, inside the online app's device
+    /// composite, takes it with the ticket.
+    fn unlock_answered(&self, ticket: Ticket, answer: UnlockAnswer) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::UnlockAnswered(
+            ticket, answer,
+        ))))
     }
 
     /// Set the time is the settings owner's page: the frame shows Settings, which the owner then
@@ -278,16 +356,34 @@ impl Root for Demo {
         else {
             return;
         };
+        // The page declares its session pane; the frame fills it with the session owner's.
+        if let Some(session) = tops.session() {
+            let pane = <faraday_session::Session as faraday_present::Present>::present(
+                session, view, show,
+            )
+            .into_pane();
+            screen.body.fill_session(pane);
+        }
         // The strip rests along the foot, drawn after the page; with its Samples sheet open it
         // stays a sheet of the screen.
         let at = screen.over.iter().position(
             |(_, o)| matches!(o, Over::Online(faraday_online::Over::Strip(m)) if !m.sheet_open()),
         );
         let strip = at.map(|at| screen.over.remove(at));
-        faraday_present::draw(&screen, ui);
-        // Over a sheet the strip would take the presses the sheet shields.
-        if let (Some((_, strip)), true) = (strip, screen.over.is_empty()) {
-            strip.draw(ui);
+        // The page is drawn in the window less the strip, which stands along the foot.
+        faraday_online::above_strip(ui, |ui| {
+            faraday_present::draw(&screen, ui);
+        });
+        // Over a sheet the strip is still drawn, but takes none of the presses the sheet shields.
+        if let Some((_, strip)) = strip {
+            if screen.over.is_empty() {
+                strip.draw(ui);
+            } else {
+                let mark = ui.presses_mark();
+                strip.draw(ui);
+                let none = ui.rect(0.0, 0.0, 0.0, 0.0);
+                ui.clip_presses_since(mark, none);
+            }
         }
     }
 }
@@ -340,5 +436,40 @@ mod tests {
                 faraday_settings::Press::ModeCancel
             )))
         ));
+    }
+
+    /// Invariant: Faraday Demo's import unlock ask goes to the vault owner with its ticket, file, name and passphrase, and the owner's answer goes to the device composite's Files area inside the online app with the ticket.
+    /// Regression: The hooks stay at their default, so the import's passphrase is dropped and the import waits on "Unlocking" for ever.
+    /// Owner: app
+    #[test]
+    fn the_import_unlock_ask_and_its_answer_keep_their_ticket() {
+        let root = Demo {
+            options: DemoOptions {
+                text: None,
+                transfer: false,
+            },
+        };
+        let ticket = faraday_kernel::Waiting::default().begin();
+        let file = faraday_kernel::FileId::minted(3);
+        let Some(Addr::Vaults(faraday_vaults::Msg::UnlockAsked(t, f, name, pass))) = root
+            .unlock_asked(
+                ticket,
+                file,
+                UnlockName::of("a.kdbx"),
+                UnlockText::of("abc"),
+            )
+        else {
+            panic!("the ask goes to the vault owner")
+        };
+        assert_eq!((t, f), (ticket, file));
+        assert_eq!((name.as_str(), pass.as_str()), ("a.kdbx", "abc"));
+        let Some(Addr::App(faraday_online::Msg::Device(faraday_device::Msg::UnlockAnswered(
+            t,
+            UnlockAnswer::Wrong,
+        )))) = root.unlock_answered(ticket, UnlockAnswer::Wrong)
+        else {
+            panic!("the answer goes to the device composite's Files area")
+        };
+        assert_eq!(t, ticket);
     }
 }

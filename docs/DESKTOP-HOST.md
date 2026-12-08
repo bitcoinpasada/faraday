@@ -1,7 +1,7 @@
 # Faraday Demo as a simulator: the host
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** built: the host scheme (`Theme::host`, the strip's and menus' colours), the strip's menus (280 dp, 48 dp rows, in over medium 1 and out over short 3, at once under Reduce motion, scrolling inside the room above the strip under the wheel and a finger, Escape and a press outside closing them), the strip's row panning under the wheel and a finger beside its two arrows, the focus border round the app's frame in This window (2 dp, over short 4, from the window's `Input::Focus` and the pointer on the strip or a menu) and the accent edge of a file dragged over the window (over the whole app frame above the strip). Not built: Samples' sheet in the host's look, place and fade (it is still the app's own sheet, standing as every sheet does), the border's primary again after a key with the pointer elsewhere and its dimming when the pointer leaves the window (the runtime tells the host neither), a preview's frame, the host's space round it and the border and sheet place that go with it, the drop edge beside the navigation only (it edges the whole frame above the strip) and a drop that Transfer takes (Transfer is not opened by anything in this build); the marks on a stick pill are built (`Mark` in the strip's component; the boot stick's flash from `Facts::asks_stick_out`), but no feature yet says which stick the Pull sheet or the backup flow asks for, so a pill is never marked to pulse, and the Demo section's Use a sample flash is not built. Main's text, not yet checked against next's features: Faraday Demo is built on next but has no build recipe yet, the Starter is not built, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The owner asked (2026-10-25) that Faraday Demo read as a simulator of
 the device, so it is always clear what is the app and what is Faraday
@@ -101,10 +101,10 @@ The strip holds two kinds of control. Those always there come first:
    `HOST_FLASH_MS` (1.6 s) for as long as the step waits, starting
    marked, and holds steady under Reduce motion and with fades off; the
    host asks for a frame only while it flashes. The core says when
-   (`Faraday::asks_stick_out`, folded into the boot pill's `asked`): a
-   stick is in the way and the step on screen shows its "Remove the
-   stick" line (Unlock, Create a vault, Bring in a vault from Home, a
-   spend's vault route, the backup flow's Vaults and Make steps); the
+   (`Facts::asks_stick_out`, which the strip reads into the boot pill's flash): a
+   stick is in the way while the session holds what a lock would lose, which is
+   when the frame shows its "Remove the stick to keep working" warning (a
+   step's own "Remove the stick" line is not told apart from it); the
    flash ends as the stick is out, and the pill's press pulls it. The
    same flash marks the **Use a sample** button of the strip's Demo
    section on the empty Vaults page (`Faraday::vaults_offer_pulses`:
@@ -131,7 +131,7 @@ menu): the sticks fold into **Sticks · N** after the boot stick and as
 many as fit; **Size** loses its size's name, which its menu shows
 checked; the aids that do not fit go into **More**, the step's main
 press (Next, Roll) keeping its place; the sticks stand as **Sticks · N**
-alone; Samples joins More; narrowest (the Pi panel's 268 dp as a
+alone; Samples joins More; narrowest (the Pi panel's 359 dp as a
 window), the section's head (the mode's name: "Practice", or
 "Testnet" where Paste words is the one aid) and the die go, the
 sticks' pill reads **Sticks** and More reads the mode's name. The controls never shrink below
@@ -486,7 +486,7 @@ checked:
 | Choice | Size (dp) | Class (`docs/LAYOUT.md` §2) |
 |---|---|---|
 | This window (the default) | the window's own | by the window |
-| Pi panel | 268 × 358 | compact, short |
+| Pi panel | 359 × 479 | compact, short |
 | Narrow window | 400 × 800 | compact |
 | Half screen | 760 × 1000 | medium |
 | 7-inch panel | 964 × 565 | expanded, low |

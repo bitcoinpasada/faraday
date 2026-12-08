@@ -2,7 +2,7 @@
 //! string).
 
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{Line, Show, Worded};
+use faraday_kernel::{Line, Show, View, Worded};
 use faraday_port::Failure;
 use faraday_port::values::Medium;
 use faraday_strings::Strings;
@@ -250,4 +250,16 @@ pub(crate) fn sticks(s: &Strings, m: Medium) -> &'static str {
     } else {
         s.medium_sticks_inline
     }
+}
+
+/// "Remove the stick to keep working": a stick is in while the session holds what a lock would
+/// lose, so keys and secrets wait for it to go (06 §4.4). It goes when the stick is pulled, or at
+/// a lock that starts a new process (the device); where the scope survives the lock (Demo, a failed
+/// keep) it stays while the stick is in, as the stick visit refuses the stick then too. The frame shows it as a warning that stays, never over a sheet; `None` otherwise.
+#[must_use]
+pub fn in_the_way(view: &View<'_>, show: &Show<'_>) -> Option<Text> {
+    let s = show.strings();
+    view.facts
+        .asks_stick_out()
+        .then(|| Text::fill(s.notices_remove_medium, &[noun(s, view.facts.medium)]))
 }

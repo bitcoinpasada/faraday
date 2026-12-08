@@ -8,5 +8,6 @@ impl faraday_present::Page for Totp {
 
     fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
         menu_page::draw_content(&model.0, ui, SCROLL);
+        menu_page::search_view(ui, model.1.clone());
     }
 }

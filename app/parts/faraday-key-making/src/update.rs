@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use faraday_kernel::session::{Draw, NoRandomness};
+use faraday_kernel::session::{Draw, DrawDevice, NoRandomness};
 use faraday_kernel::{Ctx, Effects, Message, Never};
 use faraday_port::bytes::Bytes;
 
@@ -78,6 +78,7 @@ impl fmt::Debug for Press {
     }
 }
 
+/// The messages of the key-making part.
 #[derive(Message)]
 pub enum Msg {
     /// A press on the part. The entries it carries are secrets: withheld from the log.
@@ -88,7 +89,7 @@ pub enum Msg {
     Typed(char),
     /// The passphrase pair's own messages.
     Pass(faraday_pass_field::Msg),
-    /// This device's generator answered the press that asked (`session::Draw`): 32 bytes, or why
+    /// This device's generator answered the press that asked (`session::DrawDevice`): 32 bytes, or why
     /// there are none. Never taken unasked.
     #[withheld]
     Drawn(Result<Bytes, NoRandomness>),
@@ -103,20 +104,16 @@ impl From<Press> for Msg {
     }
 }
 
+/// Handles one message and gives the effects.
 pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     match msg {
         Msg::Press(Press::Draw) => {
             // The generator is asked for by this press and never otherwise (`main`'s
             // `keygen_device`); one ask is open at a time.
             if state.asks_device() {
-                return Effects::none().change(
-                    Draw {
-                        what: "new key",
-                        n: 32,
-                    },
-                    false,
-                    |_, drew| Msg::Drawn(drew),
-                );
+                // One pooled answer as it is, or mixed with the person's own as "faraday device
+                // own" (OWN-RANDOMNESS §2.3).
+                return Effects::none().change(DrawDevice, false, |_, drew| Msg::Drawn(drew));
             }
         }
         Msg::Press(press) => press_on(state, press),
@@ -207,4 +204,37 @@ pub fn quiz_seed() -> Effects<Msg, Never> {
         false,
         |_, drew| Msg::QuizSeed(drew),
     )
+}
+
+/// The press a key typed on the entry pad stands for, on the way chosen: a die's face (as a flip
+/// where the dice are read as flips, with h and t for a coin's sides), a coin's 1 or h and 0 or
+/// t, a hex digit, a card's rank or suit, Backspace for Undo. Any other key stands for none.
+#[must_use]
+pub fn press_of_key(state: &State, key: faraday_port::event::Key) -> Option<Press> {
+    use faraday_entropy::{RANKS, Source};
+    use faraday_port::event::Key;
+    let flips = state.way() == crate::way::Way::DiceFlips;
+    Some(match (state.source(), key) {
+        (_, Key::Backspace) => Press::Undo,
+        // The dice read as flips take the pad's own press, a die's face as a flip.
+        (Source::Dice, Key::Char(c)) if c.is_ascii_digit() && flips => {
+            Press::DieFlip(c as u8 - b'0')
+        }
+        (Source::Dice, Key::Char(c)) if c.is_ascii_digit() => Press::Roll(c as u8 - b'0'),
+        (Source::Dice, Key::Char('h' | 'H')) if flips => Press::Flip(true),
+        (Source::Dice, Key::Char('t' | 'T')) if flips => Press::Flip(false),
+        (Source::Coins, Key::Char('1' | 'h' | 'H')) => Press::Flip(true),
+        (Source::Coins, Key::Char('0' | 't' | 'T')) => Press::Flip(false),
+        (Source::Hex, Key::Char(c)) if c.is_ascii_hexdigit() => Press::Hex(c),
+        (Source::Cards, Key::Char(c)) => {
+            let c = c.to_ascii_uppercase();
+            if let Some(rank) = RANKS.iter().position(|r| *r == c) {
+                Press::Rank(u8::try_from(rank).ok()?)
+            } else {
+                let suit = ['S', 'H', 'D', 'C'].iter().position(|s| *s == c)?;
+                Press::Suit(u8::try_from(suit).ok()?)
+            }
+        }
+        _ => return None,
+    })
 }

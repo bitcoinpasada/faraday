@@ -10,6 +10,7 @@ pub mod dice_sheet;
 pub mod guide;
 pub mod how;
 pub mod keyboard;
+pub mod lead;
 pub mod menu;
 pub mod nav;
 pub mod qr_grid;
@@ -18,32 +19,40 @@ pub mod session_pane;
 pub mod sheet;
 pub mod snackbar;
 pub mod string_boxes;
+pub mod table;
+pub mod target;
 pub mod tooltip;
 pub mod viewfinder;
 pub mod ways_in;
 pub mod worksheet;
 
 pub use faraday_atoms::{
-    Drawn, Icon, Laid, Offered, Placement, PlainRef, Pressed, Shown, Style, Ui,
+    Close, Drawn, Icon, Laid, Offered, Placement, PlainRef, Pressed, Shown, Style, Ui, btc,
+    fp_text, grouped, short, thousands,
 };
 
+pub use crate::table::{TableColumn, TableModel, TableRow};
 pub use faraday_atoms::button::{ButtonModel, Look};
-pub use faraday_atoms::field::{FieldEdit, FieldModel};
+pub use faraday_atoms::field::{FieldEdit, FieldModel, KeyFn, KeyKind, Place};
 pub use faraday_atoms::hold::{HoldModel, HoldTone};
 pub use faraday_atoms::kind_probe;
 pub use faraday_atoms::mark::NameSuffix;
+pub use faraday_atoms::stepper::StepperModel;
+pub use faraday_atoms::switch::SwitchModel;
+pub use faraday_draw::picture::labelled_png;
 pub use faraday_molecules::address::AddressModel;
-pub use faraday_molecules::appearance::{AppearanceModel, Segments, TextSizeModel};
+pub use faraday_molecules::appearance::{AppearanceModel, SegmentedRowModel, Segments};
 pub use faraday_molecules::buttons::ButtonsModel;
 pub use faraday_molecules::caution::{CautionModel, Size as CautionSize};
 pub use faraday_molecules::chips::{ChipsModel, ThemeChip};
 pub use faraday_molecules::flow_text::FlowText;
-pub use faraday_molecules::options::{ChoiceModel, OptionRow};
+pub use faraday_molecules::masked::{Form as RevealForm, RevealModel};
+pub use faraday_molecules::options::{ChoiceModel, OptionRow, OptionTip};
 pub use faraday_molecules::pads::{Face, PadModel};
 pub use faraday_molecules::pass::{PassModel, PassView};
 pub use faraday_molecules::qr::QrModel;
 pub use faraday_molecules::row::RowModel;
-pub use faraday_molecules::status::BusyModel;
+pub use faraday_molecules::status::{BusyModel, ProgressLineModel};
 pub use faraday_molecules::time_zone::{TimeZoneKind, TimeZoneModel};
 pub use faraday_molecules::words::Layout;
 pub use faraday_molecules::words::Pill;

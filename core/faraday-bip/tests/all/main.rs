@@ -1,5 +1,8 @@
 //! The integration tests of faraday-bip, one module per subject.
-#![allow(clippy::disallowed_methods)]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples mint their own work token and keys; library code does not"
+)]
 
 mod accounts;
 mod aez;
@@ -23,6 +26,7 @@ mod core_miniscript;
 mod crosscheck;
 mod descriptor;
 mod diceware;
+mod electrum;
 mod json;
 mod key_reads;
 mod liana_shapes;

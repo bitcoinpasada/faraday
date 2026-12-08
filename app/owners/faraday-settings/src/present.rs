@@ -4,16 +4,16 @@ use faraday_kernel::settings::{
 use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::Offered;
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::nav::{Raise, SearchBarModel};
+use faraday_organisms::nav::BackLink;
 use faraday_organisms::{
-    AppearanceModel, ButtonModel, ChipsModel, ChoiceModel, FieldModel, OptionRow, Segments, Shown,
-    Style, TextSizeModel, ThemeChip, TimeZoneKind, TimeZoneModel,
+    AppearanceModel, ButtonModel, ChipsModel, ChoiceModel, FieldModel, OptionRow,
+    SegmentedRowModel, Segments, Shown, Style, ThemeChip, TimeZoneKind, TimeZoneModel,
 };
-use faraday_present::{Present, offer};
+use faraday_present::{Present, offer, way_back as way_back_to};
 use faraday_strings::{Strings, fill};
 use faraday_templates::Theme;
-use faraday_templates::menu_page::{Body, MenuPageModel, Section};
-use faraday_templates::screen::BarSearch;
+use faraday_templates::menu_page::{Body, CardList, MenuPageModel, Section};
+use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 use faraday_text::Text;
 
 use crate::clock::{self, Focus, Source};
@@ -62,11 +62,12 @@ fn row<'s>(
     items: Vec<(Shown<'s>, Press)>,
     chosen: Option<usize>,
     dim: bool,
+    beside: bool,
 ) -> Block<'s, Press> {
-    Block::Segmented(TextSizeModel {
-        label: Shown::plain(label),
-        sizes: Segments { items, chosen },
-        label_w: None,
+    Block::Segmented(SegmentedRowModel {
+        label: Some(Shown::plain(label)),
+        segments: Segments { items, chosen },
+        label_beside: beside,
         dim,
     })
 }
@@ -94,45 +95,60 @@ fn settings_page<'s>(
     show: &Show<'s>,
 ) -> MenuPageModel<'s, Press> {
     let s = show.strings();
-    let find = state.find();
-    let parts: Vec<Part> = if find.as_str().trim().is_empty() {
-        rows::PARTS.to_vec()
-    } else {
-        rows::matching(find.as_str(), s)
-    };
-    let cards: Vec<Content<'s, Press>> = parts
-        .into_iter()
-        .map(|p| card(state, view, show, p))
+    let cards: Vec<Content<'s, Press>> = rows::PARTS
+        .iter()
+        .map(|&p| card(state, view, show, p))
         .collect();
-    let search = BarSearch {
-        field: SearchBarModel {
-            typed: Shown::plain(find),
-            hint: Shown::plain(s.home_search_hint),
-            focused: state.finding(),
-            here: Press::Find,
-            clear: (Press::FindClear, Shown::plain(s.vault_search_clear)),
-            raise: Some(Raise::Level),
-        },
-        ways: None,
+    // On a compact window the cards are a list, one opened alone (`docs/MENU-PAGE.md` §7).
+    let list = CardList {
+        items: rows::PARTS
+            .iter()
+            .map(|&p| {
+                let name = Shown::plain(rows::title(p, s));
+                (name, gate(state, view, Press::OpenCard(p)))
+            })
+            .collect(),
+        open: state
+            .open()
+            .and_then(|o| rows::PARTS.iter().position(|&p| p == o)),
+        close: Press::CloseCard,
+        scroll: crate::CARD_SCROLL,
     };
-    MenuPageModel {
-        scroll: crate::SCROLL,
-        row: Some(search),
-        most_columns: 2,
-        fixed_columns: None,
-        bar_still: false,
-        panes: None,
-        sections: vec![Section {
+    MenuPageModel::new(
+        crate::SCROLL,
+        2,
+        vec![Section {
             label: None,
             body: Body::Cards(cards),
         }],
-        above: None,
-        results: None,
-        details: None,
-        on_placed: None,
-        glide: None,
-        own: None,
+        // Settings' cards stand in the tile, This session beside it (`docs/HUB-LAYOUT.md` §1).
+        Panes {
+            left: Left::Session(Mode::Page),
+            tile: Tile::Fill,
+            stacks: false,
+            narrow: Narrow::OneColumn,
+            tile_scroll: crate::TILE_SCROLL,
+        },
+    )
+    .with_search(None)
+    .with_card_list(list)
+    .with_found(
+        state
+            .found()
+            .and_then(|(found, n)| Some((rows::PARTS.iter().position(|&p| p == found)?, n))),
+    )
+}
+
+/// The top app bar's title while a card is open on a compact window: the card's name, where the
+/// bar otherwise names the page (`docs/MENU-PAGE.md` §7). `compact` is the window's, as the menu
+/// page template asks it.
+pub fn bar_title<'s>(state: &State, show: &Show<'_>, compact: bool) -> Option<Shown<'s>> {
+    if state.page() != crate::Page::Settings || !compact {
+        return None;
     }
+    state
+        .open()
+        .map(|part| Shown::plain(rows::title(part, show.strings())))
 }
 
 fn card<'s>(state: &State, view: &View<'s>, show: &Show<'s>, p: Part) -> Content<'s, Press> {
@@ -140,7 +156,7 @@ fn card<'s>(state: &State, view: &View<'s>, show: &Show<'s>, p: Part) -> Content
     let mut blocks = vec![Block::Heading(Shown::plain(rows::title(p, s)))];
     match p {
         Part::Mode => mode(view, s, &mut blocks, state),
-        Part::Appearance => appearance(view.settings, s, &mut blocks),
+        Part::Appearance => appearance(view.settings, view.facts.display.external, s, &mut blocks),
         Part::Session => session(state, view, s, &mut blocks),
         Part::Time => time(state, view, s, &mut blocks),
         Part::Display => display(view, s, &mut blocks),
@@ -177,7 +193,7 @@ fn mode<'s>(view: &View<'s>, s: &Strings, blocks: &mut Vec<Block<'s, Press>>, st
         .map(|&m| (Shown::plain(mode_name(s, m)), Press::ModeAsk(m)))
         .collect();
     let on = all.iter().position(|&m| m == in_use);
-    blocks.push(row(s.mode_sheet_title, items, on, false));
+    blocks.push(row(s.mode_sheet_title, items, on, false, false));
     // A pick the Lock sheet is asking about, with its way out.
     if let Some(m) = state.mode_asked() {
         blocks.push(Block::Buttons(vec![ButtonModel {
@@ -209,8 +225,11 @@ fn theme_names(s: &Strings) -> [&'static str; 10] {
     ]
 }
 
-fn appearance<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) {
+/// The Appearance card. `external` is whether the picture goes to an external screen, where the
+/// motion style in force when none was chosen is Off (F222): the row shows the style in force.
+fn appearance<'s>(c: &Choices, external: bool, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) {
     let a = c.appearance;
+    let motion = a.motion_in_force(external);
     let pick = |a: Appearance| Press::Choose(Choice::Appearance(a));
     let current = file::scheme(&a);
     let names = theme_names(s);
@@ -261,7 +280,7 @@ fn appearance<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) 
                 Contrast::High => 2,
             }),
         },
-        label_w: None,
+        label_beside: true,
     }));
     let sizes = [
         (s.settings_text_standard, TextSize::Standard),
@@ -276,6 +295,7 @@ fn appearance<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) 
             .collect(),
         sizes.iter().position(|&(_, t)| t == a.text),
         false,
+        true,
     ));
     let styles = [
         (
@@ -308,11 +328,12 @@ fn appearance<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) 
                 )
             })
             .collect(),
-        styles.iter().position(|&(_, _, m)| Some(m) == a.motion),
+        styles.iter().position(|&(_, _, m)| m == motion),
         false,
+        true,
     ));
     // What the chosen style does, as a fact.
-    if let Some(&(_, line, _)) = styles.iter().find(|&&(_, _, m)| Some(m) == a.motion) {
+    if let Some(&(_, line, _)) = styles.iter().find(|&&(_, _, m)| m == motion) {
         blocks.push(Block::Heading(Shown::plain(line)));
     }
     let speeds = [
@@ -328,7 +349,8 @@ fn appearance<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) 
             .map(|&(n, speed)| (Shown::plain(n), pick(Appearance { speed, ..a })))
             .collect(),
         speeds.iter().position(|&(_, v)| v == a.speed),
-        a.motion == Some(MotionStyle::Off),
+        motion == MotionStyle::Off,
+        true,
     ));
 }
 
@@ -364,6 +386,14 @@ fn session<'s>(state: &State, view: &View<'s>, s: &Strings, blocks: &mut Vec<Blo
             Style::Tonal,
             Press::Lock,
         ));
+        // In the error tone at its first press (F332 point 6): it can lose keys.
+        buttons.push(button(
+            state,
+            view,
+            s.settings_remove_every,
+            Style::Error,
+            Press::RemoveEvery,
+        ));
     }
     let leave = if online {
         s.settings_quit
@@ -384,6 +414,7 @@ fn session<'s>(state: &State, view: &View<'s>, s: &Strings, blocks: &mut Vec<Blo
             .collect(),
         IDLE_LOCK_CHOICES.iter().position(|&m| m == c.idle_lock_min),
         false,
+        false,
     ));
     // The power-off timer only where the device can power off.
     if !online {
@@ -394,6 +425,7 @@ fn session<'s>(state: &State, view: &View<'s>, s: &Strings, blocks: &mut Vec<Blo
                 .map(|&m| (minutes(s, m), Press::Choose(Choice::IdleOff(m))))
                 .collect(),
             IDLE_OFF_CHOICES.iter().position(|&m| m == c.idle_off_min),
+            false,
             false,
         ));
     }
@@ -462,6 +494,7 @@ fn display<'s>(view: &View<'s>, s: &Strings, blocks: &mut Vec<Block<'s, Press>>)
             .collect(),
         SCALES.iter().position(|&pct| pct == c.scale_pct),
         false,
+        true,
     ));
     // Rotation only where the shell can turn its frame.
     if view.facts.display.rotation_offered.is_some() {
@@ -480,6 +513,7 @@ fn display<'s>(view: &View<'s>, s: &Strings, blocks: &mut Vec<Block<'s, Press>>)
             ],
             Some(usize::from(c.rotation == Orientation::Portrait)),
             false,
+            true,
         ));
     }
 }
@@ -499,6 +533,7 @@ fn remembered<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) 
         ],
         Some(usize::from(!c.seal_amounts)),
         false,
+        false,
     ));
     blocks.push(row(
         s.settings_signatures_made,
@@ -513,6 +548,7 @@ fn remembered<'s>(c: &Choices, s: &Strings, blocks: &mut Vec<Block<'s, Press>>) 
             ),
         ],
         Some(usize::from(!c.nonce_history)),
+        false,
         false,
     ));
 }
@@ -566,12 +602,31 @@ fn both(t: u64) -> String {
     )
 }
 
+/// The page's way back in the top app bar (DESIGN §4.1): the zone list's lands on Set the time's
+/// fields, Set the time's on Settings; Settings is a destination's top page and has none.
+pub fn way_back<'s>(state: &State, show: &Show<'_>) -> Option<BackLink<'s, Press>> {
+    let s = show.strings();
+    match state.page() {
+        crate::Page::Settings => None,
+        crate::Page::SetTime if state.form().zones() => Some(way_back_to(
+            Shown::plain(s.set_time_set_the_time),
+            Press::ZoneList(false),
+            show,
+        )),
+        crate::Page::SetTime => Some(way_back_to(
+            Shown::plain(s.compact_settings),
+            Press::SetTimeBack,
+            show,
+        )),
+    }
+}
+
 fn set_time_page<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Content<'s, Press> {
     let s = show.strings();
     let form = state.form();
     let zone = view.settings.zone_min;
     if form.zones() {
-        return zone_list(state, view, s, zone);
+        return zone_list(s, zone);
     }
     let mut blocks = vec![
         Block::Headline(Shown::plain(s.set_time_set_the_time)),
@@ -603,6 +658,7 @@ fn set_time_page<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Cont
         (s.set_time_time, form.time(), Focus::Time),
     ] {
         blocks.push(Block::Field(FieldModel {
+            keys: faraday_organisms::KeyFn::root(),
             edit: None,
             label: Some(Shown::plain(label)),
             text: Shown::plain(text),
@@ -637,25 +693,13 @@ fn set_time_page<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Cont
             Press::Keep,
         ));
     }
-    buttons.push(button(
-        state,
-        view,
-        s.set_time_back,
-        Style::Text,
-        Press::SetTimeBack,
-    ));
     blocks.push(Block::Buttons(buttons));
     Content(blocks)
 }
 
 /// The list of zones in place of the fields: one row for each offset in the table, then the
-/// steppers for an offset it lacks, and Back to the fields.
-fn zone_list<'s>(
-    state: &State,
-    view: &View<'s>,
-    s: &Strings,
-    zone: Option<i16>,
-) -> Content<'s, Press> {
+/// steppers for an offset it lacks; the bar's way back returns to the fields.
+fn zone_list<'s>(s: &Strings, zone: Option<i16>) -> Content<'s, Press> {
     let rows = faraday_strings::zones::ZONES
         .iter()
         .map(|&(min, clue)| OptionRow {
@@ -681,12 +725,5 @@ fn zone_list<'s>(
                 plus: Offered::Yes(Press::ZoneStep(15)),
             },
         }),
-        Block::Buttons(vec![button(
-            state,
-            view,
-            s.set_time_back,
-            Style::Text,
-            Press::ZoneList(false),
-        )]),
     ])
 }

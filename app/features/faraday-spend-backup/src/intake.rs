@@ -13,7 +13,9 @@ use crate::tab::Route;
 /// The form of a key part the intake scanner read.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PartForm {
+    /// A SLIP-39 share.
     Slip39,
+    /// A Codex32 share.
     Codex32,
 }
 
@@ -105,7 +107,10 @@ pub enum FileTaken {
     UseWallet,
     /// A split sheet: the sheets merge; with no wallet ready, the wallet is rebuilt when they
     /// are whole.
-    Sheet { rebuild: bool },
+    Sheet {
+        /// Whether the wallet is rebuilt when the sheets are whole.
+        rebuild: bool,
+    },
     /// A public key: it shows the wallet and cannot sign.
     PublicKey,
     /// A transaction to sign, kept for later.
@@ -137,14 +142,18 @@ pub fn may_rebuild(ready: bool, whole: bool) -> bool {
 /// describes (files that describe one wallet in several forms count once) and whether it came in
 /// on What do you have?.
 pub struct WalletFile<K> {
+    /// The file's place in Files.
     pub index: usize,
+    /// The form that says which wallet the file describes.
     pub same: K,
+    /// Whether the file came in on What do you have?.
     pub came: bool,
 }
 
 /// What the tab opens by itself.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AutoOpen {
+    /// Nothing is opened.
     Nothing,
     /// The one wallet file.
     Use(usize),
@@ -224,9 +233,13 @@ pub enum PsbtArrival {
 /// The spend under way, as the rule reads it.
 #[derive(Clone, Copy)]
 pub struct UnderWay {
+    /// Whether the spend is finished.
     pub finished: bool,
+    /// Whether a step card of the spend is open.
     pub step_open: bool,
+    /// Whether a signature was made here.
     pub signed_here: bool,
+    /// Whether parts have been collected.
     pub collected: bool,
 }
 

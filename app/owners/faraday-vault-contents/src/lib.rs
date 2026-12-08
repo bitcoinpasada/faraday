@@ -38,11 +38,11 @@ use faraday_port::values::Anchor;
 pub use code_row::Codes;
 pub use copy::{Cannot, Locked};
 pub use edit::{Done as EditDone, Edit, Refused as EditRefused, apply};
-pub use editing::short_need_mib;
 pub use export::{EXPORT, EXPORT_CHECK, ExportMade};
 pub use key_file::{KeyApplied, KeyEdit, KeyRefused, apply_key_file};
 pub use model::Model;
 pub use msg::{Msg, Out, Press, Secret};
+pub use present::{shown_vault_name, way_back};
 pub use said::{KeyWhy, Said, Why};
 pub use sheets::{
     COPY_SHEET, DELETE_HOLD, KEY_HOLD, KEY_SHEET, LOAD_SHEET, PASS_SHEET, SAVE_ALSO_SHEET,
@@ -56,13 +56,16 @@ pub struct VaultContents;
 
 /// The job that works a load's keys out over the open vault.
 pub const LOAD: JobKind = JobKind("vault-contents.load");
+/// The kinds of jobs the feature runs.
 pub const JOBS: &[JobKind] = &[LOAD, EXPORT, EXPORT_CHECK];
+/// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Where the contents page's scroll stands, beside the page's own anchor.
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "vaults.Contents",
     n: 1,
 };
+/// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[
     LOAD_SHEET,
     PASS_SHEET,

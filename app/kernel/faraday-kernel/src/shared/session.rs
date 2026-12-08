@@ -9,6 +9,7 @@ use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::{Bytes, Entropy, EntropyBytes};
 use faraday_port::storage::Sha256;
 use faraday_psbt::MusigSession;
+use faraday_strings::Strings;
 use faraday_text::{Text, secret::SecretText};
 
 use super::change;
@@ -20,6 +21,7 @@ use crate::message::Public;
 /// needs more waits for no more than this many (the pool refills as the seals draw).
 pub const ANSWER_POOL: usize = 26;
 
+/// What the session shows to a screen, read-only: keys, wallets, files and what waits.
 pub trait Read {
     /// Reveals are `faraday-keys`' (K-1).
     fn keys(&self) -> &Keys;
@@ -32,10 +34,13 @@ pub trait Read {
     }
     /// Public data only.
     fn wallets(&self) -> &[WalletView];
+    /// The wallet with this handle, if the session holds it.
     fn wallet(&self, id: WalletId) -> Option<&WalletView>;
     /// PSBTs to sign, keys held for backup.
     fn waiting(&self) -> &[WaitingItem];
+    /// The files in the Inbox, in the order they arrived.
     fn inbox(&self) -> &[FileView];
+    /// The files in the Outbox, in the order they were put there.
     fn outbox(&self) -> &[FileView];
     /// The length of the bytes of file `id`, which the session holds and the view does not show
     /// (what Show as QR is offered by); `None` for a file that is not held. A reader that holds
@@ -48,12 +53,26 @@ pub trait Read {
     fn found(&self) -> &Found {
         &NOTHING_FOUND
     }
+    /// The vault files the Inbox and the Outbox hold, as the way to a vault reads them (`main`'s
+    /// `vault_way`): worked out by the session owner when files change and never while drawing.
+    /// A reader that holds no files has none.
+    fn vault_files(&self) -> &VaultFiles {
+        &NO_VAULT_FILES
+    }
+    /// `name`, or the first of `stem-2.ext`, `stem-3.ext`, ... that no file waiting in the
+    /// Outbox is called in letters of either case (`main`'s `outbox_free_name`): the name a file
+    /// takes to go beside one waiting rather than over it. A reader that holds no files has every
+    /// name free.
+    fn outbox_free_name(&self, name: &str) -> Text {
+        Text::of(name)
+    }
     /// The key the Published words caution waits on (`Keys::published_pending`), by its handle:
     /// a key whose words are published, on Mainnet with no demo, that was not kept. A reader that
     /// holds no keys has none.
     fn published_pending(&self) -> Option<KeyId> {
         None
     }
+    /// Whether the session has been seeded with its random answers.
     fn seeded(&self) -> bool;
     /// How many of the system's random answers wait unused (each is 32 bytes): what the seals of
     /// a lock draw from (`main`'s `seal_answers_ready`).
@@ -71,21 +90,148 @@ pub trait Read {
 
 /// What the session shows of a key: public data only.
 pub struct KeyView<'a> {
+    /// The key's master fingerprint.
     pub fingerprint: Fingerprint,
+    /// The key's name.
     pub name: &'a Text,
+    /// Whether the key is held.
     pub held: bool,
+    /// Whether the key is a sample key.
     pub sample: bool,
+    /// Whether the key was made on an online computer.
     pub made_online: bool,
+}
+
+/// The marks of a session key's vault key record: its backup is pending while the key is held, and
+/// it was written on an online computer when the key was made online or the app runs online
+/// (`main`'s `written_online`). Every way a session key is saved into a vault marks it so.
+#[must_use]
+pub fn key_record_flags(held: bool, made_online: bool, mode: crate::Mode) -> Option<u8> {
+    use faraday_vault::records::{BACKUP_PENDING, MADE_ONLINE};
+    let pending = held.then_some(BACKUP_PENDING);
+    match (pending, made_online || mode.online) {
+        (p, true) => Some(p.unwrap_or(0) | MADE_ONLINE),
+        (p, false) => p,
+    }
 }
 
 /// Public data only: `main`'s `Wallet` holds no secret.
 pub struct WalletView {
+    /// The wallet's handle.
     pub id: WalletId,
+    /// The wallet's name.
     pub name: Text,
+    /// The wallet's policy: its script type and keys.
     pub policy: WalletPolicy,
+    /// Where the wallet came from.
     pub source: WalletSource,
+    /// Whether the wallet has been checked against its backup.
     pub checked: bool,
+    /// The network the wallet is on.
     pub network: Network,
+}
+
+/// The seeds a wallet is made of, each once: the fingerprints of its keys, or of the one key a
+/// silent payments wallet's two halves come from.
+#[must_use]
+pub fn seeds_of(policy: &WalletPolicy) -> Vec<Fingerprint> {
+    let mut fps: Vec<Fingerprint> = Vec::new();
+    let all = policy
+        .keys()
+        .iter()
+        .filter_map(|k| k.fingerprint())
+        .chain(policy.silent().map(|r| r.fingerprint));
+    for f in all {
+        if !fps.contains(&f) {
+            fps.push(f);
+        }
+    }
+    fps
+}
+
+/// `(seeds a spend needs, seeds or keys)` as `main`'s `quorum`: the script's own where it states
+/// one; where it states none (MuSig2, miniscript, a tree) every seed, never one, as the ways to
+/// spend are not worked out here.
+#[must_use]
+pub fn quorum(policy: &WalletPolicy) -> (usize, usize) {
+    if let Some(stated) = policy.quorum() {
+        return stated;
+    }
+    let n = seeds_of(policy).len().max(1);
+    (n, n)
+}
+
+/// A wallet's shape, as its card and its row in the session pane list it: "2 of 3" or "single key" (a wallet of one seed and
+/// one key).
+#[must_use]
+pub fn shape(policy: &WalletPolicy, s: &Strings) -> Text {
+    let (m, n) = quorum(policy);
+    if n > 1 || policy.keys().len() > 1 {
+        Text::fill(s.sidebar_count, &[&m.to_string(), &n.to_string()])
+    } else {
+        Text::of(s.sidebar_single_key)
+    }
+}
+
+/// A wallet's shape in a few words, its script with it: "2 of 3 · native SegWit multisig",
+/// "Single key · Taproot" (`main`'s `Session::shape`).
+#[must_use]
+pub fn kind_line(policy: &WalletPolicy, s: &Strings) -> Text {
+    use faraday_bip::keys::ScriptType;
+    use faraday_bip::policy::{Template, Wrapper};
+    let script = |t: ScriptType| match t {
+        ScriptType::Legacy => s.wallet_legacy,
+        ScriptType::NestedSegwit => s.wallet_nested_segwit,
+        ScriptType::NativeSegwit => s.wallet_native_segwit,
+        ScriptType::Taproot => s.wallet_taproot,
+    };
+    let n = |k: usize| Text::num(k as u64);
+    let keys = policy.keys().len();
+    if policy.silent().is_some() {
+        return Text::of(s.wallet_1_key_silent);
+    }
+    if let Some((m, k)) = policy.tapscript_quorum() {
+        return Text::fill(s.wallet_of_taproot_multisig, &[&n(m), &n(k)]);
+    }
+    match policy.template() {
+        Template::Single { script: t } => Text::fill(s.wallet_single_key, &[script(t)]),
+        Template::Multi { wrapper, .. } => {
+            let (m, k) = quorum(policy);
+            let template = match wrapper {
+                Wrapper::Sh => s.wallet_of_legacy_multisig,
+                Wrapper::ShWsh => s.wallet_of_nested_segwit,
+                Wrapper::Wsh => s.wallet_of_native_segwit,
+            };
+            Text::fill(template, &[&n(m), &n(k)])
+        }
+        Template::Miniscript { .. } => Text::fill(s.wallet_keys_miniscript, &[&n(keys)]),
+        Template::Tree => Text::fill(s.wallet_keys_taproot, &[&n(keys)]),
+        Template::MuSig => Text::fill(s.wallet_of_musig2, &[&n(keys), &n(keys)]),
+        Template::Silent => Text::of(s.wallet_1_key_silent),
+    }
+}
+
+/// A wallet's descriptor as its summary row says it (`docs/DESIGN.md` §4.5): its shape, its keys'
+/// fingerprints, and " · #" and the checksum where the wallet did not come from a record.
+#[must_use]
+pub fn descriptor_summary(w: &WalletView, s: &Strings) -> Text {
+    let fps: Vec<String> = w
+        .policy
+        .keys()
+        .iter()
+        .filter_map(|k| k.fingerprint())
+        .map(|fp| faraday_keys::identity::fp_text(fp).as_str().to_owned())
+        .collect();
+    let mut line = kind_line(&w.policy, s).as_str().to_owned();
+    if !fps.is_empty() {
+        line.push_str(" · ");
+        line.push_str(&fps.join(", "));
+    }
+    if !matches!(w.source, WalletSource::Vault(_)) {
+        line.push_str(" · #");
+        line.push_str(w.policy.checksum());
+    }
+    Text::of(&line)
 }
 
 /// Where a wallet came from, as `present` words it: `main`'s `source` text and `Origin` in one.
@@ -106,9 +252,13 @@ pub enum WalletSource {
 /// A file held: its name, kind and whether it holds a secret; never its bytes or any text read
 /// from them.
 pub struct FileView {
+    /// The file's handle.
     pub id: FileId,
+    /// The file's name.
     pub name: Text,
+    /// The kind of file it was read as.
     pub kind: FileKind,
+    /// Whether the file holds a secret.
     pub secret: bool,
 }
 
@@ -133,8 +283,23 @@ static NOTHING_FOUND: Found = Found {
     waiting: Vec::new(),
 };
 
+/// The vault files the Inbox and the Outbox hold, by what the way to a vault needs of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum VaultFiles {
+    /// No vault file: the way is to make one.
+    #[default]
+    None,
+    /// One vault file, by its name: the way is to unlock it.
+    One(Text),
+    /// Several: the way is to unlock one.
+    Several,
+}
+
+static NO_VAULT_FILES: VaultFiles = VaultFiles::None;
+
 /// A wallet the Inbox describes, or one the session holds.
 pub struct FoundWallet {
+    /// The wallet's name.
     pub name: Text,
     /// The descriptor as the same wallet reads from any file: one wallet however many files say it.
     pub descriptor: Text,
@@ -168,9 +333,11 @@ pub struct FoundSeed {
 pub struct FoundXpub {
     /// The key expression, `[fingerprint/path]xpub`.
     pub key: Text,
+    /// The key's master fingerprint.
     pub fingerprint: Fingerprint,
     /// Its path from the master, as text.
     pub path: Text,
+    /// The files it comes from.
     pub files: Vec<FileId>,
 }
 
@@ -203,28 +370,51 @@ impl Found {
 /// What a held file is, as the file classification reads it: `main`'s `wallet::FileKind`.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum FileKind {
+    /// A partially signed transaction.
     Psbt,
+    /// A wallet descriptor or export file.
     Wallet,
+    /// A wallet file that holds a secret.
     SecretWallet,
+    /// A key file that holds a secret.
     KeyWithSecret,
+    /// A signed transaction.
     Transaction,
+    /// A sheet of paper, read as text.
     Sheet,
+    /// A message to sign or one that was signed.
     Message,
+    /// A key file.
     Key,
+    /// A file of words.
     Words,
+    /// A share of a split key.
     Share,
+    /// A vault file.
     Vault,
+    /// A file of vault entries.
     Entries,
+    /// A bootable EFI image.
     EfiImage,
+    /// A KeePass database.
     Kdbx,
+    /// A KeePass database of another kind.
     KdbxOther,
+    /// A PDF document.
     Pdf,
+    /// A part of a seed that is split over several files.
     SeedPart,
+    /// A line that holds a key.
     KeyLine,
+    /// A plain text file.
     Text,
+    /// A GPG file.
     Gpg,
+    /// A Core wallet file.
     CoreWallet,
+    /// A Krux encrypted code.
     KruxCode,
+    /// A file of another kind.
     Other,
 }
 
@@ -236,14 +426,23 @@ pub enum WaitingItem {
     Held(KeyId),
 }
 
+/// What the session reports changed.
 pub enum Changed {
+    /// A key came into the session.
     KeyCame(KeyId),
+    /// A key left the session.
     KeyGone(KeyId),
+    /// A wallet came into the session.
     WalletCame(WalletId),
+    /// A wallet left the session.
     WalletGone(WalletId),
+    /// A file came into the Inbox or Outbox.
     FileCame(FileId),
+    /// A file left the Inbox or Outbox.
     FileGone(FileId),
+    /// A held key was released.
     HeldReleased(KeyId),
+    /// The network changed.
     Network(Network),
 }
 
@@ -251,26 +450,39 @@ pub enum Changed {
 /// wallet the person is shown. The session checks it again at `ConfirmWallet`.
 #[derive(Public)]
 pub struct Confirm {
+    /// The policy of the wallet shown.
     pub policy: WalletPolicy,
+    /// The name chosen for it, if any.
     pub name: Option<Text>,
+    /// Where it came from.
     pub source: WalletSource,
 }
 
+/// Why a wallet was not added.
 #[derive(Public)]
 #[expect(
     clippy::large_enum_variant,
     reason = "the kernel's enums carry the domain's real types, which differ in size; a value is moved once"
 )]
 pub enum AddRefusal {
+    /// The wallet needs the person's confirmation first.
     Unconfirmed(Confirm),
+    /// The wallet was refused.
     Refused(Refusal),
 }
 
 /// A key as it comes in: each variant a wiping type, moved in.
 pub enum KeyInput {
+    /// A key given as recovery words.
     Words(SecretText),
+    /// A key given as seed bytes.
     Seed(Bytes),
+    /// A key given as an extended private key.
     Xprv(SecretText),
+    /// A key given as Electrum's seed words, English words one space between; its extension is
+    /// the passphrase that goes with it (`docs/KEY-FORMS.md` §8).
+    Electrum(SecretText),
+    /// A key given as shares of a split secret.
     Shares(Vec<SecretText>),
     /// The key of a codex32 set made here, taken from its finished work set: a wiping type,
     /// moved in.
@@ -292,15 +504,20 @@ pub enum NoRandomness {
 /// signed here), the public nonces written for this device's keys (`nonces_written`, what a
 /// version 2 file's older nonce is replaced by), `nonces_shared` and `complete`.
 pub struct Signed {
+    /// The PSBT with the signatures added.
     pub psbt: Bytes,
+    /// The state of a multisignature round that goes on, if any.
     pub round: Option<MusigSession>,
+    /// What was signed and what was left.
     pub signing: faraday_psbt::SignResult,
 }
 
 /// `Sign`'s refusal: why, and the round moved in, moved back whole (`main` put the round back
 /// from every answer and took it only once no refusal was left).
 pub struct NotSigned {
+    /// Why nothing was signed.
     pub why: SignRefusal,
+    /// The state of the multisignature round, if any.
     pub round: Option<MusigSession>,
 }
 
@@ -325,8 +542,11 @@ pub enum SignRefusal {
 
 /// `SignMessage`: where it signs, the message and the format.
 pub struct SignMessage {
+    /// Where the signing key is.
     pub at: MessageAt,
+    /// The message to sign.
     pub text: Text,
+    /// The format the message is signed in.
     pub format: faraday_psbt::message::Format,
 }
 
@@ -335,14 +555,23 @@ pub struct SignMessage {
 pub enum MessageAt {
     /// Receive address `index` of a single-key wallet (`main`'s `Session::sign_message`). The
     /// receive chain only, held by this type: a wallet's change address is signed as `Key`.
-    Wallet { wallet: WalletId, index: u32 },
+    Wallet {
+        /// The wallet whose address signs.
+        wallet: WalletId,
+        /// The index of the receive address.
+        index: u32,
+    },
     /// A loaded key's address at its full path, found by Check an address (`main`'s
     /// `Session::sign_message_at`): a single-key wallet's change address, or an address of a
     /// key's standard account outside any wallet. `address` is the address found.
     Key {
+        /// The fingerprint of the key.
         fingerprint: Fingerprint,
+        /// The derivation path of the address.
         path: faraday_bip::bitcoin::bip32::DerivationPath,
+        /// The script type of the address.
         script: faraday_bip::keys::ScriptType,
+        /// The address found.
         address: Text,
     },
 }
@@ -375,8 +604,11 @@ pub enum MessageRefusal {
     Format(faraday_psbt::message::Error),
 }
 
+/// Takes a key into the session.
 pub struct AddKey {
+    /// The key to add.
     pub key: KeyInput,
+    /// The passphrase to apply to it, if any.
     pub passphrase: Option<SecretText>,
 }
 
@@ -385,8 +617,11 @@ pub struct AddKey {
 /// is moved in and wipes as it drops; the new key is answered by its handle. Refused as `AddKey`
 /// is (a stick attached, Practice, a key already held) and for a key not loaded or with no words.
 pub struct AddFound {
+    /// The loaded key the new one is made from.
     pub key: KeyId,
+    /// The suffix added to its words.
     pub suffix: SecretText,
+    /// The name of the new key.
     pub label: Text,
 }
 
@@ -398,9 +633,13 @@ pub struct AddFound {
 /// Refused as `AddKey` is (a stick attached, a key already held, not a sample in Practice, a
 /// moving session) and as `Words` for a key not loaded or a length or index BIP-85 does not take.
 pub struct AddChild {
+    /// The key it is made from, by master fingerprint.
     pub parent: Fingerprint,
+    /// The number of words of the new key.
     pub words: u8,
+    /// The index the new key is made at.
     pub index: u32,
+    /// Whether the child is recorded with the session.
     pub record: bool,
 }
 
@@ -413,30 +652,42 @@ pub struct KeepCheck(pub faraday_keys::TakenCheck);
 /// for the flow to hold again. A session that is moving (the lock that follows wipes all) and a
 /// change that faults drop the check, wiped, and give `None`.
 pub struct NotKept {
+    /// Why the key was not kept.
     pub why: Refusal,
+    /// The check taken of the key, if any.
     pub check: Option<faraday_keys::TakenCheck>,
 }
 
+/// Takes a key out of the session.
 pub struct RemoveKey(pub KeyId);
 
 /// Keep the published key for testing: the caution does not come again for it this session.
 pub struct KeepPublished(pub KeyId);
 
+/// Takes every key out of the session.
 pub struct RemoveAll;
 
+/// Adds a wallet to the session.
 pub struct AddWallet {
+    /// The policy of the wallet.
     pub policy: WalletPolicy,
+    /// The name to give it, if any.
     pub name: Option<Text>,
+    /// Where it came from.
     pub source: WalletSource,
 }
 
+/// Confirms a wallet the person was shown.
 pub struct ConfirmWallet(pub Confirm);
 
 /// The named way a wallet comes in with no sheet (F254, `main`'s `add_kept`): the person's own
 /// records, a vault's wallets and the public samples. The session's other refusals stand.
 pub struct AddKept {
+    /// The policy of the wallet.
     pub policy: WalletPolicy,
+    /// The name of the wallet, if any.
     pub name: Option<Text>,
+    /// Where it came from.
     pub source: WalletSource,
 }
 
@@ -449,17 +700,24 @@ pub struct AddLoaded(pub faraday_keys::job::KeysLoaded);
 /// What `AddLoaded` added: the handles of the keys that joined, in the order they came, and why
 /// each key of the load was left out.
 pub struct Loaded {
+    /// The keys the wallet loaded.
     pub keys: Vec<KeyId>,
+    /// The refusals of the keys that were not loaded.
     pub refused: Vec<Refusal>,
 }
 
+/// Takes a wallet out of the session.
 pub struct RemoveWallet(pub WalletId);
 
+/// Takes a wallet out of the session.
 pub struct RenameWallet {
+    /// The wallet to rename.
     pub wallet: WalletId,
+    /// Its new name.
     pub name: Text,
 }
 
+/// Marks a wallet as checked.
 pub struct MarkChecked(pub WalletId);
 
 /// Whether the passphrase makes the fingerprint `key` from the words of the loaded key with that
@@ -467,7 +725,9 @@ pub struct MarkChecked(pub WalletId);
 /// answers `true` for a match; false for a key not loaded or with no words. The passphrase is
 /// moved in and wiped when the job ends.
 pub struct CheckPassphrase {
+    /// The master fingerprint of the key.
     pub key: [u8; 4],
+    /// The passphrase to check.
     pub passphrase: SecretText,
 }
 
@@ -479,7 +739,9 @@ pub enum CompareSeed {
     /// passphrase moved in, worked out again in the job (a PBKDF2, twice with a passphrase) and
     /// wiped as it ends.
     Words {
+        /// The words of the key.
         words: SecretText,
+        /// The passphrase of the key, if any.
         passphrase: Option<SecretText>,
     },
     /// The same for a key made of a master seed with no words (a SLIP-39 or codex32 backup, a
@@ -495,7 +757,9 @@ pub enum CompareSeed {
 /// for the flow to hold again (`None` for another seed, and for an answer that drops it: a moving
 /// session, a newer compare, a stop, a lock or a fault).
 pub struct Comparison {
+    /// The result of the comparison.
     pub result: Result<Compared, Refusal>,
+    /// The check taken of the key, if any.
     pub check: Option<faraday_keys::TakenCheck>,
 }
 
@@ -512,6 +776,7 @@ impl Comparison {
 /// What a key, an address or a wallet the person gives is held against: the seed and the account
 /// picked of it (public values, as the Result shows them). `main`'s `Job::SeedCompare`.
 pub struct Compare {
+    /// The seed to compare with.
     pub seed: CompareSeed,
     /// The seed's fingerprint, the passphrase applied.
     pub fingerprint: Fingerprint,
@@ -570,16 +835,33 @@ pub enum KefRefusal {
 /// The forms are moved in and wipe as the job ends; a newer open, a [`StopKef`], a stick arriving
 /// or a lock stops the job and answers [`OpenFailure::Stopped`].
 pub struct OpenKef {
+    /// The envelope to open.
     pub envelope: faraday_keys::kef::Envelope,
     /// The passphrase forms to try, the typed form first (`faraday_keys::kef::reading_passphrases`,
     /// or the hex bytes).
     pub forms: Vec<Bytes>,
 }
 
+/// Opens a Krux code made from a loaded key and says whether it holds that key's seed
+/// (`docs/KEF.md` §15.2, Check my code): the open is [`OpenKef`]'s, under the same job and its
+/// stops, and what opened is compared inside `faraday-keys` with the key's entropy
+/// (`faraday_keys::kef::seed_matches`, `Reveal::KefCode`). The answer is a yes or a no: nothing
+/// that opened, and nothing of the key, reaches the part that asked.
+pub struct CheckKef {
+    /// The envelope to open.
+    pub envelope: faraday_keys::kef::Envelope,
+    /// The passphrase forms to try, the typed form first.
+    pub forms: Vec<Bytes>,
+    /// The loaded key the code was made from.
+    pub key: KeyId,
+}
+
 /// What an open gave: the contents, which wipe, and whether the check passed only after putting
 /// NULs back (`docs/KEF.md` §4.2).
 pub struct KefOpened {
+    /// The opened plaintext.
     pub plaintext: Bytes,
+    /// Whether the passphrase had to be retried.
     pub retried: bool,
 }
 
@@ -620,11 +902,17 @@ pub enum KefId {
 /// empty plaintext, an IV of the wrong length (all `SealError`, before any work), no key, a key
 /// with no entropy to give, a session moving, a self-test not passed or a stick in the way.
 pub struct SealKef {
+    /// The passphrase to seal with.
     pub passphrase: SecretText,
+    /// What to seal.
     pub from: SealFrom,
+    /// The version of the format.
     pub version: u8,
+    /// The identifier of the envelope.
     pub id: KefId,
+    /// The iteration count.
     pub count: u32,
+    /// The initialisation vector.
     pub iv: Vec<u8>,
 }
 
@@ -642,8 +930,11 @@ pub enum SealFailure {
 /// Which of the session's Krux jobs a [`StopKef`] stops.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KefJob {
+    /// Opening an envelope.
     Open,
+    /// Sealing an envelope.
     Seal,
+    /// Timing the work.
     Timing,
 }
 
@@ -672,9 +963,13 @@ pub enum SearchDial {
 /// The prefix is as the feature checked it; a prefix no address can begin with ends as
 /// [`Searched::Exhausted`], as `main`'s did.
 pub struct Search {
+    /// The key to search with.
     pub key: KeyId,
+    /// How hard to search.
     pub dial: SearchDial,
+    /// The kind of address to find.
     pub kind: faraday_bip::vanity::Kind,
+    /// The prefix to look for.
     pub prefix: Text,
     /// The first counter to try: 0, or just past the last find.
     pub from: u64,
@@ -691,6 +986,7 @@ pub struct SearchFound {
     pub counter: u64,
     /// The account the address was made at; 0 on the passphrase dial.
     pub account: u32,
+    /// The address found.
     pub address: Text,
     /// The characters appended to the key's passphrase; empty on the account dial.
     pub suffix: SecretText,
@@ -698,6 +994,7 @@ pub struct SearchFound {
 
 /// What a [`Search`] answers.
 pub enum Searched {
+    /// A match was found.
     Found(SearchFound),
     /// Every counter was tried with no find (or the prefix cannot begin an address).
     Exhausted,
@@ -724,8 +1021,11 @@ pub enum PassphraseThen {
 /// named by its fingerprint, as `CheckPassphrase` names it; the key made is labelled "<the loaded
 /// key's label> · passphrase" by the session.
 pub struct WithPassphrase {
+    /// The master fingerprint of the key.
     pub key: [u8; 4],
+    /// The passphrase to apply.
     pub passphrase: SecretText,
+    /// What to do with the passphrased key.
     pub then: PassphraseThen,
 }
 
@@ -733,11 +1033,15 @@ pub struct WithPassphrase {
 /// a key already held).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct PassphrasedKey {
+    /// The master fingerprint of the passphrased key.
     pub fingerprint: Fingerprint,
+    /// Its handle, if it was kept.
     pub key: Option<KeyId>,
 }
 
-pub struct Follow(pub Network);
+/// Follows another network. The losses are the asker's own, which it carries across a move (03
+/// §7.4, A36): they do not stop the move, as another part's would.
+pub struct Follow(pub Network, pub crate::lock::Losses);
 
 /// `Follow`'s answer (03 §7.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -748,17 +1052,48 @@ pub enum Followed {
     Moves(Network),
 }
 
+/// Signs a PSBT with the keys held.
 pub struct Sign {
+    /// The PSBT to sign.
     pub psbt: Bytes,
+    /// The state of a multisignature round, if any.
     pub round: Option<MusigSession>,
     /// The holdable dangers the person held past on Review (F136).
     pub accepted: Vec<faraday_psbt::WarningKind>,
 }
 
+/// Draws random bytes from the session's answers.
 pub struct Draw {
     /// What the bytes are for.
     pub what: &'static str,
+    /// The number of bytes to draw.
     pub n: usize,
+}
+
+/// New key's This device: 32 bytes, one answer from the session's pool, as it is, or with the
+/// person's own randomness SHA-256("faraday device own" ‖ answer ‖ acc) (`docs/OWN-RANDOMNESS.md`
+/// §2.3); never hashed as a `Draw` is. Answered as a `Draw` is.
+pub struct DrawDevice;
+
+impl From<DrawDevice> for crate::shared::AnyChange {
+    fn from(change: DrawDevice) -> crate::shared::AnyChange {
+        crate::shared::AnyChange::Session(Change::DrawDevice(change))
+    }
+}
+
+impl crate::shared::Change for DrawDevice {
+    type Done = Result<Bytes, NoRandomness>;
+
+    fn take(done: crate::shared::Done) -> Result<Self::Done, crate::shared::Done> {
+        match done {
+            crate::shared::Done::Session(Done::Draw(done)) => Ok(done),
+            other => Err(other),
+        }
+    }
+
+    fn fault() -> Self::Done {
+        Err(NoRandomness::System)
+    }
 }
 
 /// The adapter's entropy.
@@ -799,10 +1134,15 @@ impl crate::AtLock for OwnSource {
 /// how strong it is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OwnCounts {
+    /// The camera frames collected.
     pub camera_frames: u32,
+    /// The dice rolls collected.
     pub dice_rolls: u32,
+    /// The coin flips collected.
     pub coin_flips: u32,
+    /// The cards drawn.
     pub cards: u32,
+    /// The pointer keys collected.
     pub pointer_keys: u32,
     /// Batches taken in all.
     pub times: u32,
@@ -821,8 +1161,11 @@ impl OwnCounts {
 /// commitment, which goes into the person's accumulator. A batch of nothing adds no randomness
 /// and is neither counted nor mixed.
 pub struct AddOwn {
+    /// Where the randomness came from.
     pub source: OwnSource,
+    /// How many units of it were added.
     pub n: u32,
+    /// The commitment to what was added.
     pub commitment: EntropyBytes,
 }
 
@@ -866,8 +1209,11 @@ impl Consent {
 /// it holds may read as a secret, and it is kept in `FileView::secret`. A file that reads as a
 /// secret without it is refused.
 pub struct PutOutbox {
+    /// The name of the file.
     pub name: Text,
+    /// The bytes of the file.
     pub bytes: Bytes,
+    /// Whether the file may hold a secret.
     pub secret: Consent,
 }
 
@@ -877,8 +1223,11 @@ pub struct PutOutbox {
 /// the file's own earlier pass, which should be replaced, `PutOutbox` is the call. `secret` is
 /// as in [`PutOutbox`].
 pub struct PutOutboxBeside {
+    /// The name of the file.
     pub name: Text,
+    /// The bytes of the file.
     pub bytes: Bytes,
+    /// Whether the file may hold a secret.
     pub secret: Consent,
 }
 
@@ -888,22 +1237,29 @@ pub struct PutOutboxBeside {
 /// the same bytes (`main`'s `put_outbox_pair_beside_files`). Both files are put or neither is.
 /// `secret` is as in [`PutOutbox`], for both.
 pub struct PutOutboxPairBeside {
+    /// The picture file, if one is placed.
     pub png: Option<(Text, Bytes)>,
+    /// The file and its name.
     pub file: (Text, Bytes),
+    /// Whether the files may hold a secret.
     pub secret: Consent,
 }
 
 /// Where a pair put beside placed its files.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlacedPair {
+    /// The picture's placement, if any.
     pub png: Option<Placed>,
+    /// The file's placement.
     pub file: Placed,
 }
 
 /// Where a put beside placed its file: the handle and the name it has.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Placed {
+    /// The handle of the file placed.
     pub file: FileId,
+    /// The name it was placed under.
     pub name: Text,
 }
 
@@ -914,15 +1270,20 @@ pub struct Placed {
 /// the Inbox has is kept under the first free `stem-2.ext`, and the answer says so (`main`'s fix
 /// of a differing same-named file).
 pub struct PutInbox {
+    /// The name of the file.
     pub name: Text,
+    /// The bytes of the file.
     pub bytes: Bytes,
 }
 
 /// Where an arrival went: its handle, the name it has and what the Inbox did with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Arrived {
+    /// The handle of the file.
     pub file: FileId,
+    /// The name it was given.
     pub name: Text,
+    /// How the file arrived.
     pub how: Arrival,
 }
 
@@ -937,6 +1298,7 @@ pub enum Arrival {
     Renamed,
 }
 
+/// Takes a file out of the Inbox or Outbox.
 pub struct TakeFile(pub FileId);
 
 /// A read of a held file's bytes, Inbox or Outbox, by its handle: the file stays and nothing
@@ -962,8 +1324,11 @@ pub enum HeldDigest {
 /// The hash a proof names for the file it stands for (`HeldIsDigest`).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum HeldHash {
+    /// SHA-256.
     Sha256,
+    /// SHA-1.
     Sha1,
+    /// RIPEMD-160.
     Ripemd160,
 }
 
@@ -975,26 +1340,37 @@ pub enum HeldHash {
 /// neither. A file over 3 MiB is hashed as the session's job and answered when it ends; the
 /// answer carries the change's id, so the asker drops one that comes late.
 pub struct HeldIsDigest {
+    /// The file held.
     pub file: FileId,
+    /// The hash the digest is of.
     pub kind: HeldHash,
+    /// The digest bytes.
     pub digest: Vec<u8>,
 }
 
+/// Takes a file out of the session.
 pub struct RemoveFile(pub FileId);
 
+/// Takes a file out of the session.
 pub struct RenameFile {
+    /// The file to rename.
     pub file: FileId,
+    /// Its new name.
     pub name: Text,
 }
 
+/// Marks a file as written out.
 pub struct MarkWritten {
+    /// The file written out.
     pub file: FileId,
+    /// The SHA-256 of what was written.
     pub sha: Sha256,
 }
 
 /// A key and its copy written.
 pub struct Hold(pub KeyId);
 
+/// Releases a held key.
 pub struct Release(pub KeyId);
 
 /// Read an LND aezeed as Convert's source: the 24 words as typed (separated by spaces) and the
@@ -1004,7 +1380,9 @@ pub struct Release(pub KeyId);
 /// [`StopAezeed`], a moving session and a lock answer the one out [`AezeedRefusal::Stopped`] and
 /// its late result is dropped.
 pub struct ReadAezeed {
+    /// The words of the aezeed.
     pub words: SecretText,
+    /// The passphrase the aezeed is encrypted with.
     pub passphrase: SecretText,
 }
 
@@ -1035,6 +1413,7 @@ pub enum AezeedRefusal {
 /// thresholds, the members typed, whether it recovers) are read from the keys' view. A share
 /// refused leaves what was held as it was. An aezeed held as the source is dropped.
 pub struct HoldShare {
+    /// The share to hold.
     pub share: SecretText,
 }
 
@@ -1059,8 +1438,11 @@ pub enum ShareRefusal {
 /// key already held); the answer is the key's fingerprint. A moving session and a lock answer the
 /// one out [`VaultKeyRefusal::Stopped`] and its late result is dropped.
 pub struct LoadVaultKey {
+    /// The vault the key is in.
     pub vault: faraday_keys::vault::VaultId,
+    /// The record's position in the vault.
     pub record: usize,
+    /// The fingerprint of the key.
     pub fingerprint: Fingerprint,
 }
 
@@ -1086,7 +1468,9 @@ pub enum VaultKeyRefusal {
 /// refused, except a rotated set, which replaces the recorded set it rotated
 /// (`docs/decisions/F293.md`).
 pub struct RecordSet {
+    /// The master fingerprint of the key the set is recorded for.
     pub key: Fingerprint,
+    /// The set that was made.
     pub made: SetMade,
 }
 
@@ -1099,7 +1483,9 @@ pub enum SetMade {
     /// A SLIP-39 set Rotate made of the set typed in (`old`): it replaces the facts of the held
     /// key whose recorded set is that set. The key named in [`RecordSet`] is not used.
     Slip39Rotated {
+        /// The facts of the set that was typed in.
         old: Box<faraday_keys::slip39_set::SetFacts>,
+        /// The facts of the set that Rotate made.
         new: faraday_vault::slip39::Slip39Facts,
     },
 }
@@ -1121,110 +1507,218 @@ pub enum RecordRefusal {
     SameIdentifier,
 }
 
+/// What the session is asked to change.
 pub enum Change {
+    /// Takes a key in.
     AddKey(AddKey),
+    /// Takes in a key found in the Inbox.
     AddFound(AddFound),
+    /// Takes in a key made from another.
     AddChild(AddChild),
+    /// Keeps a checked key.
     KeepCheck(KeepCheck),
+    /// Takes a key out.
     RemoveKey(RemoveKey),
+    /// Takes every key out.
     RemoveAll(RemoveAll),
+    /// Adds a wallet to the session.
     AddWallet(AddWallet),
+    /// Confirms a wallet the session was shown.
     ConfirmWallet(ConfirmWallet),
+    /// Adds a kept wallet.
     AddKept(AddKept),
+    /// Adds a wallet the Inbox described.
     AddLoaded(AddLoaded),
+    /// Takes a wallet out.
     RemoveWallet(RemoveWallet),
+    /// Gives a wallet a new name.
     RenameWallet(RenameWallet),
+    /// Marks a wallet checked.
     MarkChecked(MarkChecked),
+    /// Checks a passphrase against a key.
     CheckPassphrase(CheckPassphrase),
+    /// Compares a seed.
     Compare(Compare),
+    /// Applies a passphrase to a key.
     WithPassphrase(WithPassphrase),
+    /// Opens an envelope.
     OpenKef(OpenKef),
+    /// Opens an envelope made from a key and compares it with the key's seed.
+    CheckKef(CheckKef),
+    /// Seals an envelope.
     SealKef(SealKef),
+    /// Stops the envelope work.
     StopKef(StopKef),
+    /// Times the envelope work.
     KefTime(KefTime),
+    /// Searches for an address.
     Search(Search),
+    /// Stops the address search running.
     StopSearch(StopSearch),
+    /// Follows a network.
     Follow(Follow),
+    /// Signs a PSBT.
     Sign(Sign),
+    /// Signs a message with a key or a wallet's address.
     SignMessage(SignMessage),
+    /// Draws random bytes.
     Draw(Draw),
+    /// Draws This device's bytes for New key.
+    DrawDevice(DrawDevice),
+    /// Seeds the session's answers.
     Seed(Seed),
+    /// Adds the person's own randomness.
     AddOwn(AddOwn),
+    /// Puts a file in the Outbox.
     PutOutbox(PutOutbox),
+    /// Puts a file in the Outbox beside another.
     PutOutboxBeside(PutOutboxBeside),
+    /// Puts a pair of files in the Outbox beside another.
     PutOutboxPairBeside(PutOutboxPairBeside),
+    /// Puts a file in the Inbox.
     PutInbox(PutInbox),
+    /// Takes a file's bytes and removes it.
     TakeFile(TakeFile),
+    /// Reads a file's bytes.
     ReadFile(ReadFile),
+    /// Checks whether a held file is a digest.
     HeldIsDigest(HeldIsDigest),
+    /// Takes a file out of the session.
     RemoveFile(RemoveFile),
+    /// Gives a file a new name.
     RenameFile(RenameFile),
+    /// Marks a file as written.
     MarkWritten(MarkWritten),
+    /// Holds a key.
     Hold(Hold),
+    /// Releases a key.
     Release(Release),
+    /// Decrypts an aezeed from its words and passphrase.
     ReadAezeed(ReadAezeed),
+    /// Stops reading the aezeed.
     StopAezeed(StopAezeed),
+    /// Forgets the aezeed read.
     ForgetAezeed(ForgetAezeed),
+    /// Holds one share of a split key.
     HoldShare(HoldShare),
+    /// Forgets the set of shares.
     ForgetSet(ForgetSet),
+    /// Keeps a published key.
     KeepPublished(KeepPublished),
+    /// Loads a key from a vault.
     LoadVaultKey(LoadVaultKey),
+    /// Records the set that was made.
     RecordSet(RecordSet),
+    /// Reads a Lightning node from an aezeed or an `hsm_secret` file.
+    ReadNode(ReadNode),
 }
 
+/// The answers to the session's changes.
 #[expect(
     clippy::large_enum_variant,
     reason = "the kernel's enums carry the domain's real types, which differ in size; a value is moved once"
 )]
 pub enum Done {
+    /// A key was added or refused.
     AddKey(Result<KeyId, Refusal>),
+    /// A found key was added or refused.
     AddFound(Result<KeyId, Refusal>),
+    /// A child key was added or refused.
     AddChild(Result<KeyId, Refusal>),
+    /// A key was kept or not.
     KeepCheck(Result<KeyId, NotKept>),
+    /// A key was removed or refused.
     RemoveKey(Result<(), Refusal>),
+    /// Every key was removed or refused.
     RemoveAll(Result<(), Refusal>),
+    /// A wallet was added or refused.
     AddWallet(Result<WalletId, AddRefusal>),
+    /// A wallet was confirmed or refused.
     ConfirmWallet(Result<WalletId, Refusal>),
+    /// A kept wallet was added or refused.
     AddKept(Result<WalletId, Refusal>),
+    /// A loaded wallet was added or refused.
     AddLoaded(Result<Loaded, Refusal>),
+    /// A wallet was removed or refused.
     RemoveWallet(Result<(), Refusal>),
+    /// A wallet was renamed or refused.
     RenameWallet(Result<(), Refusal>),
+    /// A wallet was marked checked or refused.
     MarkChecked(Result<(), Refusal>),
+    /// Whether the passphrase matches the key.
     CheckPassphrase(bool),
+    /// The outcome of the comparison.
     Compare(Comparison),
+    /// The passphrased key, or why not.
     WithPassphrase(Result<PassphrasedKey, Refusal>),
+    /// The envelope was opened or failed.
     OpenKef(Result<KefOpened, OpenFailure>),
+    /// Whether the envelope opened to the key's seed, or why it did not open.
+    CheckKef(Result<bool, OpenFailure>),
+    /// The sealed bytes, or why not.
     SealKef(Result<Vec<u8>, SealFailure>),
+    /// The envelope work stopped.
     StopKef(()),
+    /// The time the work took, if known.
     KefTime(Option<u64>),
+    /// The outcome of the search.
     Search(Searched),
+    /// The search stopped.
     StopSearch(()),
+    /// The network was followed or refused.
     Follow(Result<Followed, Refusal>),
+    /// What was signed, or why not.
     Sign(Result<Signed, NotSigned>),
+    /// The signed message, or why not.
     SignMessage(Result<faraday_psbt::message::Signed, MessageRefusal>),
+    /// The random bytes, or why there are none.
     Draw(Result<Bytes, NoRandomness>),
+    /// The session was seeded.
     Seed(()),
+    /// The randomness was added.
     AddOwn(()),
+    /// The file was put in the Outbox or refused.
     PutOutbox(Result<FileId, Refusal>),
+    /// The file was placed or refused.
     PutOutboxBeside(Result<Placed, Refusal>),
+    /// The pair was placed or refused.
     PutOutboxPairBeside(Result<PlacedPair, Refusal>),
+    /// The file arrived or was refused.
     PutInbox(Result<Arrived, Refusal>),
+    /// The file's bytes, or why not.
     TakeFile(Result<Bytes, Refusal>),
+    /// The file's bytes, or why not.
     ReadFile(Result<Bytes, Refusal>),
+    /// What the held file's digest says.
     HeldIsDigest(HeldDigest),
+    /// The file was removed or refused.
     RemoveFile(Result<(), Refusal>),
+    /// The file was renamed or refused.
     RenameFile(Result<(), Refusal>),
+    /// The file was marked written or refused.
     MarkWritten(Result<(), Refusal>),
+    /// The key was held.
     Hold(()),
+    /// The key was released.
     Release(()),
+    /// The fingerprint of the aezeed's key, or why not.
     ReadAezeed(Result<Fingerprint, AezeedRefusal>),
+    /// The aezeed read stopped.
     StopAezeed(()),
+    /// The aezeed was forgotten.
     ForgetAezeed(()),
+    /// The share was held or refused.
     HoldShare(Result<(), ShareRefusal>),
+    /// The set was forgotten.
     ForgetSet(()),
+    /// The published key was kept.
     KeepPublished(()),
+    /// The fingerprint of the vault's key, or why not.
     LoadVaultKey(Result<Fingerprint, VaultKeyRefusal>),
+    /// The set was recorded or refused.
     RecordSet(Result<(), RecordRefusal>),
+    /// The node read, or why none was.
+    ReadNode(Result<faraday_keys::lightning::Node, NodeRefusal>),
 }
 
 change!(Session, AddKey => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
@@ -1245,6 +1739,7 @@ change!(Session, CheckPassphrase => bool, false);
 change!(Session, Compare => Comparison, Comparison::of(Err(Refusal::NoSuchFile)));
 change!(Session, WithPassphrase => Result<PassphrasedKey, Refusal>, Err(Refusal::NoSuchFile));
 change!(Session, OpenKef => Result<KefOpened, OpenFailure>, Err(OpenFailure::Stopped));
+change!(Session, CheckKef => Result<bool, OpenFailure>, Err(OpenFailure::Stopped));
 change!(Session, SealKef => Result<Vec<u8>, SealFailure>, Err(SealFailure::Stopped));
 change!(Session, StopKef => (), ());
 change!(Session, KefTime => Option<u64>, None);
@@ -1278,3 +1773,58 @@ change!(Session, HoldShare => Result<(), ShareRefusal>, Err(ShareRefusal::Moving
 change!(Session, ForgetSet => (), ());
 change!(Session, LoadVaultKey => Result<Fingerprint, VaultKeyRefusal>, Err(VaultKeyRefusal::Stopped));
 change!(Session, RecordSet => Result<(), RecordRefusal>, Err(RecordRefusal::Moving));
+change!(Session, ReadNode => Result<faraday_keys::lightning::Node, NodeRefusal>, Err(NodeRefusal::Stopped));
+
+/// Read a Lightning node key from an LND aezeed or a Core Lightning `hsm_secret` file in Files,
+/// for Lightning node key (`main`'s `lightning_read`). The owner builds the stretch job (A35):
+/// the words and the passphrase are moved into it and wiped as it ends, and a file's bytes are
+/// copied into it from the session's own files, never through the feature. The answer is the
+/// node itself, which holds its private key and wipes as it drops; nothing is held by the
+/// session. A newer read, a moving session and a lock answer the read out
+/// [`NodeRefusal::Stopped`] and its late result is dropped.
+pub struct ReadNode {
+    /// Where the node comes from.
+    pub from: NodeFrom,
+}
+
+/// What a [`ReadNode`] reads.
+pub enum NodeFrom {
+    /// LND's aezeed: the 24 words as typed and its passphrase (empty is LND's default).
+    Aezeed {
+        /// The words, as typed.
+        words: SecretText,
+        /// The passphrase.
+        passphrase: SecretText,
+    },
+    /// A Core Lightning `hsm_secret` file the session holds, and the passphrase it is opened
+    /// with. `None`: read it only if it asks for no passphrase, else answer [`NodeRefusal::Asks`].
+    File {
+        /// The file.
+        file: FileId,
+        /// The passphrase, once the file asked for one.
+        passphrase: Option<SecretText>,
+    },
+}
+
+/// Why a [`ReadNode`] gave no node.
+pub enum NodeRefusal {
+    /// The aezeed's words are not 24 (their number is told).
+    Count(usize),
+    /// The aezeed's word at this place (from 1) is not on the list.
+    NotInList(usize),
+    /// The file asks for a passphrase and none was given.
+    Asks,
+    /// The file is no longer held.
+    Gone,
+    /// A moving session takes no read.
+    Moving,
+    /// Stopped by a newer read or a lock.
+    Stopped,
+    /// Refused before any work, worded: a stick in the way of keys, a self-test not yet passed.
+    Refused(Text),
+    /// The aezeed's own refusal, worded: not an aezeed or a wrong passphrase, a published sample
+    /// node, a node the demo does not take.
+    Aezeed(Text),
+    /// The file's own refusal, or the demo's.
+    File(faraday_keys::hsm_node::NodeRefusal),
+}

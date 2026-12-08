@@ -91,6 +91,7 @@ pub(crate) fn dialog<'s>(m: &'s Make) -> Option<DialogModel<'s, Press>> {
                 button(EN.codex32_done_button, Style::Filled, Press::CellClose),
             ]),
             beside: Some(Press::CellClose),
+            close: faraday_organisms::Close::Press(Press::CellClose),
             scroll: CELL,
         },
         want: 0.0,

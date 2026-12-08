@@ -10,6 +10,7 @@ use crate::shared::HeldFiles;
 
 pub use faraday_kernel_derive::AtLock;
 
+/// What a state does at a lock.
 pub trait AtLock {
     /// What this state holds now; read by the runtime for the clean marker (`Order::Clean`),
     /// handing a stick out, the idle lock and the Lock sheet.
@@ -30,8 +31,15 @@ pub trait AtLock {
     /// Only reads and keeps no copy of a name past the call; apart from `at_lock`, which it
     /// leaves as it is. Holds no file by default.
     fn held_files(&self, _into: &mut HeldFiles) {}
+    /// What a lock that changes the mode would lose that a plain lock carries (a backup under
+    /// way, whose entries cross no mode change): a move refuses for it (03 §7.4). The Lock sheet
+    /// of a plain lock does not name it. None by default.
+    fn lost_by_move(&self) -> Losses {
+        Losses::NONE
+    }
 }
 
+/// What a state holds that a lock would lose.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Holds {
     /// A key store or an open vault holds material.
@@ -96,6 +104,7 @@ pub struct Loss {
 }
 
 impl Loss {
+    /// A loss named `name`, whose words on the lock screen come from `words`.
     #[must_use]
     pub const fn new(name: &'static str, words: fn(&Strings) -> &'static str) -> Loss {
         Loss {
@@ -156,6 +165,7 @@ pub struct Losses {
 }
 
 impl Losses {
+    /// The set with no loss.
     pub const NONE: Losses = Losses {
         all: [None; MOST_LOSSES],
     };
@@ -195,11 +205,20 @@ impl Losses {
         out
     }
 
+    /// Whether no loss is held.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.all[0].is_none()
     }
 
+    /// Whether a loss is held that `carried` does not name: one its asker does not carry across
+    /// a move (03 §7.4).
+    #[must_use]
+    pub fn beyond(&self, carried: &Losses) -> bool {
+        self.iter().any(|loss| !carried.iter().any(|c| c == loss))
+    }
+
+    /// Iterates the losses in the order they were added.
     pub fn iter(&self) -> impl Iterator<Item = Loss> + '_ {
         self.all.iter().flatten().copied()
     }
@@ -267,17 +286,22 @@ impl PartialEq for CarryName {
 
 /// A carried value: Public, so no secret crosses a lock in an entry.
 pub trait CarryValue: Public + Sized {
+    /// The value as bytes.
     fn encode(&self) -> Bytes;
+    /// The value from bytes, or none if they are not its.
     fn decode(bytes: &[u8]) -> Option<Self>;
 }
 
 /// Where a held file lives.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FileBox {
+    /// The folder of files the person brought in.
     Inbox,
+    /// The folder of files the app made for the person to take out.
     Outbox,
 }
 
+/// What goes through a lock, and the files in it.
 impl Carried {
     /// What the first build of a process starts from: nothing carried (05 §7.5).
     pub fn empty() -> Carried {
@@ -321,6 +345,7 @@ impl Carried {
         }
     }
 
+    /// Takes the files of one box out of the carry.
     pub fn take_files(&mut self, from: FileBox) -> Files {
         match from {
             FileBox::Inbox => core::mem::take(&mut self.inbox),
@@ -541,6 +566,10 @@ impl<T: AtLock> AtLock for Option<T> {
             v.held_files(into);
         }
     }
+
+    fn lost_by_move(&self) -> Losses {
+        self.as_ref().map_or(Losses::NONE, AtLock::lost_by_move)
+    }
 }
 
 /// What the items hold together; a lock wipes each and empties the list (its room stays).
@@ -565,6 +594,11 @@ impl<T: AtLock> AtLock for Vec<T> {
     fn held_files(&self, into: &mut HeldFiles) {
         self.iter().for_each(|v| v.held_files(into));
     }
+
+    fn lost_by_move(&self) -> Losses {
+        self.iter()
+            .fold(Losses::NONE, |l, v| l.merge(v.lost_by_move()))
+    }
 }
 
 /// What the items hold together; a lock wipes each.
@@ -587,6 +621,11 @@ impl<T: AtLock, const N: usize> AtLock for [T; N] {
 
     fn held_files(&self, into: &mut HeldFiles) {
         self.iter().for_each(|v| v.held_files(into));
+    }
+
+    fn lost_by_move(&self) -> Losses {
+        self.iter()
+            .fold(Losses::NONE, |l, v| l.merge(v.lost_by_move()))
     }
 }
 
@@ -612,6 +651,10 @@ macro_rules! at_lock_tuples {
 
                 fn held_files(&self, into: &mut HeldFiles) {
                     $(self.$i.held_files(into);)+
+                }
+
+                fn lost_by_move(&self) -> Losses {
+                    Losses::NONE$(.merge(self.$i.lost_by_move()))+
                 }
             }
         )*

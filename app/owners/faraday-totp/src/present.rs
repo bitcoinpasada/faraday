@@ -67,7 +67,7 @@ fn line(r: &Row, s: &Strings) -> Text {
     };
     let left = match &r.code {
         Code::Code { left, .. } => Some(Text::fill(
-            s.gpg_seconds,
+            s.codes_seconds,
             &[Text::formatted(format_args!("{left}")).as_str()],
         )),
         _ => None,
@@ -83,6 +83,14 @@ fn line(r: &Row, s: &Strings) -> Text {
     .filter(|p| !p.is_empty())
     .collect();
     Text::joined(&parts, " · ")
+}
+
+/// The share of its period a code has left, 0 to 1: the bar under its row.
+fn share_left(r: &Row) -> Option<f32> {
+    match &r.code {
+        Code::Code { left, period, .. } => Some((*left as f32 / (*period).max(1) as f32).min(1.0)),
+        _ => None,
+    }
 }
 
 fn row<'s>(
@@ -141,21 +149,19 @@ impl Present for Totp {
             },
             mono: false,
         });
-        blocks.push(Block::Buttons(vec![
-            button(
-                state,
-                view,
-                s.codes_set_the_time,
-                Style::Tonal,
-                Press::SetTime,
-            ),
-            button(state, view, s.codes_add_an_entry, Style::Tonal, Press::Add),
-        ]));
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            s.codes_set_the_time,
+            Style::Tonal,
+            Press::SetTime,
+        )]));
         let p = &state.place;
         let shown = state.visible();
         // The search box is there only with rows or a query.
         if !state.held.rows.is_empty() || !p.query.is_empty() {
             blocks.push(Block::Field(FieldModel {
+                keys: faraday_organisms::KeyFn::root(),
                 edit: None,
                 label: Some(Shown::plain(s.codes_search)),
                 text: Shown::plain(&p.query),
@@ -192,17 +198,25 @@ impl Present for Totp {
             let rows = shown
                 .iter()
                 .enumerate()
-                .filter_map(|(at, i)| Some(row(state, view, s, state.held.rows.get(*i)?, at)))
+                .filter_map(|(at, i)| {
+                    let r = state.held.rows.get(*i)?;
+                    Some((row(state, view, s, r, at), share_left(r)))
+                })
                 .collect();
-            blocks.push(Block::Rows(rows));
+            blocks.push(Block::Counted(rows));
         }
-        blocks.push(Block::Buttons(vec![button(
-            state,
-            view,
-            s.vault_back,
-            Style::Text,
-            Press::Back,
-        )]));
-        Model(Content(blocks))
+        // Under the list: Add an entry, once the device check has answered. Scan a setup code is
+        // left out until a product draws the scan sheet.
+        if p.cleared {
+            blocks.push(Block::Buttons(vec![button(
+                state,
+                view,
+                s.codes_add_an_entry,
+                Style::Tonal,
+                Press::Add,
+            )]));
+        }
+        let open = state.place.typing || !state.place.query.as_str().is_empty();
+        Model(Content(blocks), open.then_some(Press::SearchAway))
     }
 }

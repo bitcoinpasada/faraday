@@ -8,8 +8,12 @@ publish = false
 [dependencies]
 faraday-molecules = { path = "../faraday-molecules" }
 faraday-atoms = { path = "../faraday-atoms" }
+faraday-draw = { path = "../faraday-draw" }
 faraday-tokens = { path = "../faraday-tokens" }
 faraday-strings = { path = "../../core/faraday-strings" }
+
+[dev-dependencies]
+faraday-atoms = { path = "../faraday-atoms", features = ["testing"] }
 
 [lints]
 workspace = true

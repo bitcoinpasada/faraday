@@ -1,5 +1,6 @@
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::vanity::{self, Kind};
+use faraday_kernel::reveal::Reveal;
 use faraday_kernel::{AtLock, Flow, Holds, JobKind, Waiting};
 use faraday_port::Text;
 use faraday_text::secret::SecretText;
@@ -55,10 +56,8 @@ pub struct Vanity {
     pub(crate) found: Option<Found>,
     /// The find's key waits for its backup, as the session said at the find and at each time notice.
     pub(crate) held: bool,
-    /// The passphrase suffix is on screen.
-    pub(crate) shown: bool,
-    /// The device check was asked whether the suffix may show.
-    pub(crate) revealing: bool,
+    /// The passphrase suffix's reveal: on screen only once the device check answered its own ask.
+    pub(crate) reveal: Reveal<()>,
     pub(crate) error: Option<Why>,
     /// The session's answer to a key or wallet added is awaited.
     pub(crate) waiting: Waiting,
@@ -81,17 +80,21 @@ impl AtLock for Vanity {
         }
     }
 
+    /// The suffix comes off the screen; its ask stays, so the answer after the Devices sheet's
+    /// I understand opens it.
     fn hide(&mut self) {
-        self.shown = false;
-        self.revealing = false;
+        self.reveal.hide();
     }
 
     fn at_lock(&mut self) {
-        // The find's suffix wipes as it drops; the ticket count goes on.
+        // The find's suffix wipes as it drops; the ticket count and the reveal's count of asks go
+        // on, its ask dropped.
         let mut waiting = std::mem::take(&mut self.waiting);
         waiting.at_lock();
+        let reveal = self.fresh_reveal();
         *self = Vanity::new();
         self.waiting = waiting;
+        self.reveal = reveal;
     }
 }
 
@@ -109,8 +112,7 @@ impl Vanity {
             tried: 0,
             found: None,
             held: false,
-            shown: false,
-            revealing: false,
+            reveal: Reveal::new(0),
             error: None,
             waiting: Waiting::default(),
             using: false,
@@ -159,7 +161,7 @@ impl Vanity {
         self.held = false;
         self.running = true;
         self.tried = 0;
-        self.shown = false;
+        self.reveal.forget();
     }
 }
 
@@ -186,7 +188,22 @@ impl Vanity {
 
     /// Whether the suffix is on screen.
     pub fn suffix_shown(&self) -> bool {
-        self.shown
+        self.found.is_some() && self.reveal.is_open(())
+    }
+
+    /// The suffix, lent to the drawing only while it shows.
+    pub(crate) fn suffix(&self) -> Option<&str> {
+        match &self.found {
+            Some(f) if self.suffix_shown() => Some(f.suffix.as_str()),
+            _ => None,
+        }
+    }
+
+    /// The reveal taken out for a fresh state: its ask dropped and its count of asks kept, so a
+    /// late answer to an ask made before is never taken for a later one's.
+    pub(crate) fn fresh_reveal(&mut self) -> Reveal<()> {
+        self.reveal.forget();
+        core::mem::replace(&mut self.reveal, Reveal::new(0))
     }
 
     /// Whether a search is under way.

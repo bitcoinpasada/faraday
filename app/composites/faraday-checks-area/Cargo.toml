@@ -13,6 +13,8 @@ faraday-strings = { path = "../../../core/faraday-strings" }
 faraday-organisms = { path = "../../../kit/faraday-organisms" }
 faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-seed-checks = { path = "../../features/faraday-seed-checks" }
+faraday-ways-in = { path = "../../parts/faraday-ways-in" }
+faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-text = { path = "../../../core/faraday-text" }
 
 [dev-dependencies]

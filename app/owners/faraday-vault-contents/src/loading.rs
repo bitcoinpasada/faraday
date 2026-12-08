@@ -46,8 +46,7 @@ pub(crate) fn offer(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Effects<Msg
 
 /// The pass field takes typing: no stick is in the way.
 pub(crate) fn takes_typing(view: &faraday_kernel::View<'_>) -> bool {
-    let sticks = &view.facts.sticks;
-    !(sticks.attached || !sticks.listed.is_empty())
+    !view.facts.stick_in()
 }
 
 /// A press of the sheet or of a record's own Load.

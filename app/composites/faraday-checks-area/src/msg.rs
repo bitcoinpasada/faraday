@@ -2,19 +2,23 @@ use faraday_kernel::{Ending, Message, ScanFor, Tool};
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
-use crate::{Backup, Page};
+use crate::Page;
 
 #[derive(Message)]
+/// A message the checks composite takes.
 pub enum Msg {
     /// Withheld: the seed checks' own message carries typed keys, words and a passphrase.
     #[withheld]
     SeedChecks(faraday_seed_checks::Msg),
+    /// A press on a page of the area.
     Press(Press),
     /// The seed checks asked for a scan: the answer comes back to them.
     SeedAsked(ScanFor),
     /// The camera's answer to the scan in flight.
     #[withheld]
     Scanned(SecretText),
+    /// The scan the seed checks asked ended with Type the words instead: they choose that way.
+    TypeWords,
     /// A page of the area was left (A13): the seed checks drop what they held.
     Left,
 }
@@ -38,9 +42,11 @@ impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
         match press {
             Press::SeedChecks(p) => Msg::SeedChecks(p.into()),
-            Press::Check(_) | Press::Backup | Press::Form(_) | Press::Other | Press::Cancel => {
-                Msg::Press(press)
-            }
+            Press::Check(_)
+            | Press::Session(_)
+            | Press::Backup
+            | Press::Ways(_)
+            | Press::Cancel => Msg::Press(press),
         }
     }
 }
@@ -48,9 +54,13 @@ impl From<Press> for Msg {
 /// What the composite tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// Open a page of the area.
     Open(Page),
+    /// The composite was left with this ending.
     Leave(Ending),
+    /// Ask for a scan for this purpose.
     Scan(ScanFor),
+    /// Go to this tool.
     Go(Tool),
 }
 
@@ -59,13 +69,16 @@ pub enum Out {
 pub enum Press {
     /// A row that opens a tool.
     Check(Tool),
+    /// A row of the session pane, which the frame filled in: the session answers none, and so
+    /// does the page.
+    Session(faraday_present::SessionPress),
     /// The Check a backup row: opens the menu of forms.
     Backup,
-    /// A form in the backup menu.
-    Form(Backup),
-    /// The menu's Other forms: opens or closes its rows.
-    Other,
+    /// A way of the backup menu: a form, which opens its tool, or Other forms, which opens or
+    /// closes its rows.
+    Ways(faraday_ways_in::Press),
     /// The menu's Cancel, and a press beside it.
     Cancel,
+    /// A press on the seed checks' page.
     SeedChecks(faraday_present::PressOf<faraday_seed_checks::SeedChecks>),
 }

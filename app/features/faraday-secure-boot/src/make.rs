@@ -16,9 +16,13 @@ use crate::facts::{Failure, guid_text};
 /// enrolment files for the Outbox (public). Never `Clone` and never printed: the record holds
 /// the private keys, and wipes when it drops.
 pub struct Built {
+    /// The record every vault of the plan takes.
     pub record: MadeKey,
+    /// The owner GUID, as the subject.
     pub subject: Vec<u8>,
+    /// The owner as typed, or the GUID when none was.
     pub name: Text,
+    /// The enrolment files for the Outbox, each with its name.
     pub outbox: Vec<(Text, Vec<u8>)>,
 }
 

@@ -14,9 +14,10 @@ pub(crate) mod built {
     pub(crate) const BIP85: bool = true;
     pub(crate) const CONVERT: bool = true;
     pub(crate) const VANITY: bool = true;
-    pub(crate) const SECURE_BOOT: bool = false;
+    pub(crate) const SECURE_BOOT: bool = faraday_kernel::wired::SECURE_BOOT;
 }
 
+/// The area's state.
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]
@@ -53,6 +54,12 @@ impl State {
     #[must_use]
     pub fn add_key(&self) -> &faraday_add_key::State {
         &self.add_key
+    }
+
+    /// Convert a seed's state.
+    #[must_use]
+    pub fn convert(&self) -> &faraday_convert::State {
+        &self.convert
     }
 
     /// The codex32 worksheet's state.

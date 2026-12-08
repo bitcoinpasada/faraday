@@ -1,4 +1,4 @@
-//! A shared owner (feature): the list and Create a vault.
+//! A shared owner (feature): the list and Make a new vault, a step flow.
 //! Section 09 §4.4 and §4.5: the feature's shape, `impl shared::Owner` where it is a top state,
 //! its `Press`; the vaults and the settings re-export the kernel's `Page`.
 
@@ -9,7 +9,9 @@
 
 mod cost;
 mod dice;
+mod flow;
 mod form;
+mod marks;
 mod model;
 mod msg;
 mod name;
@@ -27,12 +29,14 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use cost::{CUSTOM, LIGHT_MIB, PRESETS, SIZES, need_mib};
+pub use flow::{Answer, CreateRefusal};
 pub use form::{Card, CreateForm, Focus, KeyChoice, Step};
+pub use marks::{Marks, VaultMark};
 pub use model::Model;
-pub use msg::{Made, Msg, Out, Press};
+pub use msg::{CreatePress, Made, Msg, Out, Own, Press};
 pub use name::{LABEL_MAX, NAME_MAX, free_vault_name, vault_stem};
 pub use problem::Problem;
-pub use state::State;
+pub use state::{NewVault, State};
 pub use strength::Strength;
 pub use update::Refusal;
 
@@ -45,16 +49,24 @@ pub struct VaultList;
 /// The Argon2id run that makes a vault, on the heavy lane.
 pub const MAKE: JobKind = JobKind("vault-make");
 
+/// The kinds of jobs the feature runs.
 pub const JOBS: &[JobKind] = &[MAKE];
+/// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Where the page's scroll stands.
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "vaults.Vaults",
     n: 1,
 };
+/// Where the tile's scroll stands beside the session pane on the wide layout.
+pub(crate) const TILE_SCROLL: Anchor = Anchor {
+    scope: "vaults.Vaults",
+    n: 3,
+};
 /// The hold that makes a vault with a key file drawn for it.
 pub const CREATE_HOLD: Anchor = Anchor {
     scope: "vaults.CreateHold",
     n: 2,
 };
+/// The anchors the feature declares: the create hold; the page's scroll is keyed beside the page.
 pub const ANCHORS: &[Anchor] = &[CREATE_HOLD];

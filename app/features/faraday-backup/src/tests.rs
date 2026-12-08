@@ -28,6 +28,12 @@ pub(crate) struct Held {
 }
 
 impl Held {
+    /// The first key, loaded under the handle `KeyId::minted(0)`.
+    pub(crate) fn with_first_key(mut self) -> Held {
+        self.held_key = self.keys.all().next().map(|k| k.fingerprint);
+        self
+    }
+
     pub(crate) fn of(keys: Keys, wallets: Vec<WalletView>) -> Held {
         Held {
             keys,
@@ -51,6 +57,11 @@ impl session::Read for Held {
             sample: false,
             made_online: false,
         })
+    }
+    fn key_ids(&self) -> Vec<faraday_kernel::KeyId> {
+        self.held_key
+            .map(|_| vec![faraday_kernel::KeyId::minted(0)])
+            .unwrap_or_default()
     }
     fn wallets(&self) -> &[WalletView] {
         &self.wallets
@@ -226,7 +237,7 @@ fn an_item_waiting_on_an_undone_one_takes_no_press_and_says_what_it_waits_for() 
     );
     let _ = flow.own(Own::Next(Item::Templates), &cx);
     assert_eq!(flow.open_row(), Some(1));
-    assert_eq!(flow.at(), Step::Item);
+    assert_eq!(flow.at(), Step::Item(items(&flow)[1]));
 }
 
 /// Invariant: Past an item the person goes on only once it is done, except the blank templates and the envelopes, which their own press does.
@@ -733,4 +744,265 @@ fn a_press_to_go_on_from_an_item_that_now_waits_is_refused() {
     );
     let _ = flow.own(Own::Next(Item::Envelopes), &cx);
     assert!(!flow.marks().envelopes);
+}
+
+/// Invariant: Where the pair stands the wallet backed up is Your choices' first row and no chip is drawn over the card; where it does not (the small panel), with more than one wallet loaded, the chip names it; neither takes a press (the list of wallets is not built).
+/// Regression: The wallet shown by both the chip and the row at once, the chip or the row left unfilled, or a press that leaves the flow.
+/// Owner: app
+#[test]
+fn the_wallet_is_the_lead_row_on_the_pair_and_the_chip_elsewhere() {
+    use faraday_present::Page;
+    let view = TestView::device();
+    let mut held = held("Spending", true, 0);
+    let mut other = self::held("Spending", false, 0).wallets.remove(0);
+    other.id = WalletId::minted(1);
+    other.name = Text::of("Second");
+    held.wallets.push(other);
+    let cx = on(&view, &held);
+    // The checklist: the plan is full width and keeps Your choices in the sheet, not a pane.
+    let state = checklist_run(&cx);
+    let drawn = |compact: bool, size: (u16, u16)| {
+        faraday_app_test::with_show(|show| {
+            let model = faraday_present::fill(&state, &cx.view, show);
+            faraday_app_test::texts_of(size, |ui| {
+                ui.compact = compact;
+                <BackUp as Page>::draw(&model, ui);
+            })
+        })
+    };
+    let named = |t: &Vec<String>| t.iter().filter(|s| s.as_str() == "Spending").count();
+    let pair = drawn(false, (1300, 700));
+    assert!(pair.iter().any(|t| t == EN.app_wallet));
+    assert_eq!(named(&pair), 1, "the lead's answer alone names the wallet");
+    let small = drawn(true, (480, 800));
+    assert!(!small.iter().any(|t| t == EN.app_wallet));
+    assert_eq!(named(&small), 1, "the chip alone names the wallet");
+}
+
+/// Invariant: Back up's map stands under Your choices' rows once the checklist is the open card, and the plan card, which is the map itself, has none under the rows.
+/// Regression: The map drawn twice on the plan card, or left out of the pane where the checklist stands.
+/// Owner: app
+#[test]
+fn the_map_stands_under_the_rows_from_the_checklist_on() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let under =
+        |flow: &BackUp| with_show(|show| ShowFlow::under(flow, &cx.view, show).map(|c| c.0.len()));
+    assert_eq!(under(&begun(&cx)), None, "the plan card is the map");
+    assert_eq!(under(&checklist(&cx)), Some(1));
+}
+
+pub(crate) type Pressing = faraday_present::FlowPress<Step, Press>;
+pub(crate) type Run = <BackUp as faraday_kernel::Feature>::State;
+pub(crate) type Seen = faraday_app_test::Seen<<BackUp as faraday_kernel::Feature>::Msg, Out>;
+
+/// What the page draws at the pair's size or the small panel's: its lines and its controls' presses.
+pub(crate) fn drawn(state: &Run, cx: &Ctx<'_>, compact: bool) -> (Vec<String>, Vec<Pressing>) {
+    use faraday_present::Page;
+    let size = if compact { (480, 1600) } else { (1300, 2000) };
+    with_show(|show| {
+        let model = faraday_present::fill(state, &cx.view, show);
+        let texts = faraday_app_test::texts_of(size, |ui| {
+            ui.compact = compact;
+            <BackUp as Page>::draw(&model, ui);
+        });
+        let hits = faraday_app_test::hits_of(size, |ui| {
+            ui.compact = compact;
+            <BackUp as Page>::draw(&model, ui);
+        })
+        .into_iter()
+        .map(|h| h.press)
+        .collect();
+        (texts, hits)
+    })
+}
+
+/// A press of a control the page draws, through the runner's routing (a refused one gives its words).
+pub(crate) fn press_drawn(state: &mut Run, cx: &Ctx<'_>, compact: bool, p: Pressing) -> Seen {
+    assert!(
+        drawn(state, cx, compact).1.contains(&p),
+        "the page draws no such control"
+    );
+    press_bar(state, cx, p)
+}
+
+/// A press of one of the bar's controls (Back, Your choices), which the page's own draw leaves out.
+pub(crate) fn press_bar(state: &mut Run, cx: &Ctx<'_>, p: Pressing) -> Seen {
+    seen(faraday_kernel::route::<BackUp>(
+        state,
+        faraday_kernel::FlowMsg::from(p),
+        cx,
+    ))
+}
+
+/// A backup begun and its plan made into the checklist, by the drawn Continue.
+fn checklist_run(cx: &Ctx<'_>) -> Run {
+    use faraday_kernel::{Feature, FlowMsg};
+    let (mut state, _) = <BackUp as Feature>::start(&mut Carried::empty(), cx);
+    let begin = FlowMsg::Own(Own::Begin {
+        wallet: WalletId::minted(0),
+        from: From::Wallet,
+    });
+    let _ = <BackUp as Feature>::update(&mut state, begin, cx);
+    let _ = press_drawn(&mut state, cx, false, Pressing::continue_hit());
+    assert_eq!(state.inner().at(), Step::Checklist);
+    state
+}
+
+fn after_text(state: &Run, first: usize) -> String {
+    Text::fill(
+        EN.backup_after,
+        &[crate::present::title_text(&state.inner().rows()[first].title).as_str()],
+    )
+    .as_str()
+    .to_owned()
+}
+
+fn your_choices_rows(view: TestView) {
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let mut state = checklist_run(&cx);
+    let first = Step::Item(items(state.inner())[0]);
+    let second = Step::Item(items(state.inner())[1]);
+    let (texts, _) = drawn(&state, &cx, false);
+    let after = after_text(&state, 0);
+    assert!(
+        texts.iter().any(|t| t == EN.backup_to_do),
+        "the first item is To do"
+    );
+    assert!(texts.contains(&after), "the second waits on the first");
+    assert!(!texts.iter().any(|t| t == EN.backup_done));
+    // The first item done by its own card's Continue: its row reads Done, the next is To do.
+    let _ = press_drawn(&mut state, &cx, false, Pressing::Open(first));
+    assert_eq!(state.inner().at(), first);
+    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    assert_eq!(state.inner().at(), second);
+    let _ = press_bar(&mut state, &cx, Pressing::Back);
+    let (texts, _) = drawn(&state, &cx, false);
+    assert!(
+        texts.iter().any(|t| t == EN.backup_done),
+        "the first item is Done"
+    );
+    assert!(
+        texts.iter().any(|t| t == EN.backup_to_do),
+        "the second item is To do"
+    );
+}
+
+/// Invariant: With the checklist made, Your choices lists one row for each item under the checklist's own, each with its state: To do for the next, After the one it waits on for a later one, and Done for a done item.
+/// Regression: Your choices listing only the plan, the checklist and one Item step, so the items were not rows with a state of their own.
+/// Owner: app
+#[test]
+fn your_choices_lists_each_item_with_its_state_on_the_device() {
+    your_choices_rows(TestView::device());
+}
+
+/// Invariant: With the checklist made in Faraday Demo, Your choices lists each item with its state, as on the device.
+/// Regression: The items' rows drawn for the device and not for Demo.
+/// Owner: app
+#[test]
+fn your_choices_lists_each_item_with_its_state_in_demo() {
+    your_choices_rows(TestView::demo());
+}
+
+/// Invariant: An item that waits on an earlier one is refused before any press, and pressing its row leaves the checklist open and says After the item it waits on.
+/// Regression: Your choices' row of a waiting item opening its card, or drawn as pressable and doing nothing without a word.
+/// Owner: app
+#[test]
+fn a_waiting_items_row_in_your_choices_is_refused_before_a_press() {
+    use faraday_kernel::{Feature, FlowMsg};
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let mut state = checklist_run(&cx);
+    let second = Step::Item(items(state.inner())[1]);
+    assert!(
+        <BackUp as Feature>::refuses(&state, &FlowMsg::Open(second), &cx.view).is_some(),
+        "refused before any press"
+    );
+    let fx = press_drawn(&mut state, &cx, false, Pressing::Open(second));
+    assert_eq!(fx.refused.len(), 1);
+    let words = with_show(|show| fx.refused[0].words(show));
+    let after = after_text(&state, 0);
+    assert!(matches!(&words, faraday_kernel::Line::Filled(t) if t.as_str() == after));
+    assert_eq!(state.inner().at(), Step::Checklist);
+}
+
+/// Invariant: Pressing an item's row in Your choices opens its card, the bar's way back from any item is named after the checklist and not the item before, Back opens the checklist and Back from the checklist leaves the flow.
+/// Regression: The bar naming the previous item for item k, Back from an item leaving the flow, or a row that does not open its card.
+/// Owner: app
+#[test]
+fn an_items_row_opens_its_card_and_back_goes_to_the_checklist_then_leaves() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let mut state = checklist_run(&cx);
+    let list = items(state.inner());
+    let _ = press_drawn(&mut state, &cx, false, Pressing::Open(Step::Item(list[0])));
+    assert_eq!(state.inner().at(), Step::Item(list[0]));
+    let (texts, _) = drawn(&state, &cx, false);
+    let title = with_show(
+        |show| match ShowFlow::title(state.inner(), state.inner().at(), show) {
+            faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
+            faraday_kernel::Line::Fixed(t) => t.to_owned(),
+        },
+    );
+    assert!(texts.contains(&title), "the card's title is the item's");
+    // On to the second item: the way back is still named after the checklist.
+    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    let at = state.inner().at();
+    assert_eq!(at, Step::Item(list[1]));
+    let steps = state.inner().steps().list;
+    assert_eq!(
+        ShowFlow::before(state.inner(), at, &steps),
+        Some(Step::Checklist)
+    );
+    let _ = press_bar(&mut state, &cx, Pressing::Back);
+    assert_eq!(state.inner().at(), Step::Checklist);
+    let out = press_bar(&mut state, &cx, Pressing::Back).outs;
+    assert!(matches!(out.as_slice(), [Out::Leave(Ending::Left)]));
+}
+
+/// Invariant: Change the plan under the checklist opens the plan card, and Make the checklist there returns to the checklist with the items as Your choices' rows.
+/// Regression: The plan's way back lost when it left Your choices, or the items missing after the plan is made again.
+/// Owner: app
+#[test]
+fn change_the_plan_returns_to_the_questions_and_make_the_checklist_comes_back() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let mut state = checklist_run(&cx);
+    let (texts, _) = drawn(&state, &cx, false);
+    assert!(texts.iter().any(|t| t == EN.backup_change_the_plan));
+    let _ = press_drawn(&mut state, &cx, false, Pressing::Own(Press::ChangePlan));
+    assert_eq!(state.inner().at(), Step::Plan);
+    let (_, hits) = drawn(&state, &cx, false);
+    assert!(
+        !hits
+            .iter()
+            .any(|p| matches!(p, Pressing::Open(Step::Item(_))))
+    );
+    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    assert_eq!(state.inner().at(), Step::Checklist);
+    let first = Step::Item(items(state.inner())[0]);
+    assert!(drawn(&state, &cx, false).1.contains(&Pressing::Open(first)));
+}
+
+/// Invariant: On the small panel the sheet of Your choices lists the items, and a row pressed opens its item and shuts the sheet.
+/// Regression: The sheet listing the three steps, or staying open over the item's card.
+/// Owner: app
+#[test]
+fn the_small_panels_sheet_lists_the_items_and_a_row_opens_one_and_shuts_it() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let mut state = checklist_run(&cx);
+    let first = Step::Item(items(state.inner())[0]);
+    assert!(!drawn(&state, &cx, true).1.contains(&Pressing::Open(first)));
+    let _ = press_bar(&mut state, &cx, Pressing::ChoicesOpen);
+    assert!(drawn(&state, &cx, true).1.contains(&Pressing::Open(first)));
+    let _ = press_drawn(&mut state, &cx, true, Pressing::Open(first));
+    assert_eq!(state.inner().at(), first);
+    assert!(!state.choices_open());
 }

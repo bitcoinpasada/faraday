@@ -137,6 +137,17 @@ impl<R: Root> Runtime<R> {
                         self.frame.want();
                     }
                 }
+                // Kept with the layer pressed, the top layer of the last frame drawn (only it takes
+                // presses), never queued (04 §12.6.2).
+                Fx::Refused(note) => {
+                    if let Some(out) = self.frame.out.as_ref() {
+                        let layer = out.hits.iter().map(|hit| hit.layer).max().unwrap_or(0);
+                        if let Some(on) = crate::frame::shown_on(out, layer) {
+                            self.notes.refuse(note, layer, on);
+                            self.frame.want();
+                        }
+                    }
+                }
                 Fx::DropNotes(key) => {
                     if self
                         .notes
@@ -145,7 +156,13 @@ impl<R: Root> Runtime<R> {
                         self.frame.want();
                     }
                 }
-                Fx::View(order) => self.frame.orders.push(order),
+                Fx::View(order) => {
+                    let focus = matches!(order, faraday_kernel::ViewOrder::Focus(_));
+                    self.frame.orders.push(order);
+                    if focus {
+                        self.frame.want();
+                    }
+                }
             }
         }
     }
@@ -278,11 +295,20 @@ impl<R: Root> Runtime<R> {
             && part == Part::Session
             && matches!(answer, port::Answer::Entropy(_));
         let held = !self.delivers(part) && !refill;
+        let started = matches!(answer, port::Answer::Camera(Ok(_)));
         if held && self.phase != Phase::Locking {
+            // A stream started for a scope that ends is turned off: no part will hold it (R17).
+            if started {
+                self.order(port::Order::CameraOff);
+            }
             return;
         }
-        if matches!(answer, port::Answer::Camera(Ok(_))) && !held {
-            self.scope.stream = Some(id);
+        if started {
+            if held {
+                self.scope.held_stream = Some(id);
+            } else {
+                self.scope.stream = Some(id);
+            }
         }
         let (addr, fault) = reply(answer);
         if fault == Fault::WrongKind {
@@ -337,8 +363,10 @@ impl<R: Root> Runtime<R> {
     pub(crate) fn top(&mut self, from: Part, top: Top) {
         match top {
             Top::Hide => {
-                // V19: a hide cuts a step fade short, and its kept picture is emptied.
+                // V19: a hide cuts a step fade or a change of page short, and its kept picture
+                // is emptied.
                 self.frame.end_fade();
+                self.frame.end_turn();
                 self.frame.want();
                 self.notify(Pending::Hide);
             }
@@ -395,6 +423,11 @@ impl<R: Root> Runtime<R> {
                     self.queue.push(Item::Msg(addr));
                 }
             }
+            Top::SettingsFound(at) => {
+                for addr in self.root.settings_found(at) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::Cleared(gate) => {
                 if let Some(addr) = self.root.cleared(gate) {
                     self.queue.push(Item::Msg(addr));
@@ -407,6 +440,16 @@ impl<R: Root> Runtime<R> {
             }
             Top::ScanRead(ticket, text) => {
                 if let Some(addr) = self.root.scan_read(ticket, text) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
+            Top::SecretCode(title, text) => {
+                if let Some(addr) = self.root.secret_code(title, text) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
+            Top::SecretOffered(secret) => {
+                if let Some(addr) = self.root.secret_offered(secret) {
                     self.queue.push(Item::Msg(addr));
                 }
             }

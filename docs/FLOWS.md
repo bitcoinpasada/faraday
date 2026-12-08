@@ -1,7 +1,7 @@
 # Flows
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every flow, where it starts, and where it leaves the person.
 
@@ -1973,8 +1973,10 @@ A repair is all or nothing across inputs: a file repairing one input
 while another stays false is refused, blaming no file, and a single file
 repairing every false input is the way out.
 
-The check is made once, when it opens, against the keys and wallets
-loaded then; Decode's way back makes it again when they have changed.
+The check is made when the file opens and again whenever the keys,
+wallets or network loaded change, a key already found to have used its
+nonce before staying found; a change of the history alone compares it
+again.
 
 ### Nonce history
 

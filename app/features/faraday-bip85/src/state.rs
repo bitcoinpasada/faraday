@@ -1,3 +1,4 @@
+use faraday_kernel::reveal::Reveal;
 use faraday_kernel::{AtLock, Flow, Holds, Public, View};
 use faraday_keys::Held;
 use faraday_port::Text;
@@ -8,15 +9,22 @@ use crate::Step;
 /// Which BIP-85 application is derived, in the order the card lists them.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum App {
+    /// Child words, a BIP-39 mnemonic.
     Words,
+    /// A child private key in wallet import format.
     Wif,
+    /// A child extended private key.
     Xprv,
+    /// Child bytes shown as hexadecimal.
     Hex,
+    /// A child password in base 64.
     Base64,
+    /// A child password in base 85.
     Base85,
 }
 
 impl App {
+    /// Every application, in the order the card lists them.
     pub const ALL: [App; 6] = [
         App::Words,
         App::Wif,
@@ -38,6 +46,7 @@ impl App {
         }
     }
 
+    /// Whether the application takes a length (all but Wif and Xprv).
     pub fn has_length(self) -> bool {
         !matches!(self, App::Wif | App::Xprv)
     }
@@ -96,15 +105,22 @@ pub struct Bip85 {
     /// The derived value, while its eye is open.
     #[lock(shown)]
     pub(crate) child: Child,
-    /// Taken anew at every edit; the device check's answer and the vault's carry it.
+    /// Taken anew at every edit; the vault's and the session's answers carry it.
     #[lock(public)]
     pub(crate) ticket: u32,
-    /// The device check was asked, under this ticket.
-    #[lock(public)]
-    pub(crate) revealing: bool,
+    /// The value's reveal: open only once the device check answered its own ask.
+    #[lock(shown)]
+    pub(crate) reveal: Reveal<()>,
     /// Child words wait at "Record it as a child seed?", to go where this says.
     #[lock(public)]
     pub(crate) asking: Option<To>,
+    /// The child words were loaded as this key: the Value card ends on what the key is for.
+    #[lock(public)]
+    pub(crate) loaded: Option<[u8; 4]>,
+    /// The key was taken as the only one loaded, and the person has pressed nothing since: a key
+    /// coming or going before they do stands the flow again as the keys now stand.
+    #[lock(public)]
+    pub(crate) by_itself: bool,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -121,8 +137,10 @@ impl Bip85 {
             index: Text::of("0"),
             child: Child::Hidden,
             ticket: 0,
-            revealing: false,
+            reveal: Reveal::new(0),
             asking: None,
+            loaded: None,
+            by_itself: false,
         }
     }
 
@@ -141,13 +159,26 @@ impl Bip85 {
 
     /// The value is on show.
     pub fn shown(&self) -> bool {
-        matches!(self.child, Child::Shown(_))
+        matches!(self.child, Child::Shown(_)) && self.reveal.is_open(())
+    }
+
+    /// The value, lent to the drawing only while it shows.
+    pub(crate) fn child(&self) -> Option<&str> {
+        match &self.child {
+            Child::Shown(v) if self.reveal.is_open(()) => Some(v.as_str()),
+            Child::Shown(_) | Child::Hidden => None,
+        }
     }
 }
 
-/// The open vault's label, where it has one: the name a refusal of Save says it is about.
+/// The name the open vault shows: its label, else the file it was opened from (as `main`'s Save
+/// into named it); its label alone where the vault read has no name. What Save's button and its
+/// refusals name.
 pub(crate) fn vault_label(view: &View<'_>) -> Option<Text> {
     let id = view.vaults.current()?;
+    if let Some(name) = view.vaults.name_of(id).filter(|n| !n.is_empty()) {
+        return Some(name.clone());
+    }
     view.vaults
         .open()
         .records(id)

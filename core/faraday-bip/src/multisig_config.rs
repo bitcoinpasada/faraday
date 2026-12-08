@@ -281,6 +281,9 @@ Derivation: m/48'/1'/0'/2'
         Text::replaced(CONFIG, "Policy:", &text!("Format: {format}\nPolicy:"))
     }
 
+    /// Invariant: A multisig config's P2WSH, P2SH-P2WSH and P2SH formats wrap the same keys and quorum in their own scripts.
+    /// Regression: A format name is mapped to another script, so the wallet's addresses are not the coordinator's.
+    /// Owner: domain
     #[test]
     fn the_three_script_forms_wrap_the_same_keys() {
         let c = Compute::unchecked();
@@ -300,6 +303,9 @@ Derivation: m/48'/1'/0'/2'
         }
     }
 
+    /// Invariant: A multisig config with no format line reads as P2SH.
+    /// Regression: A config with no format is read as P2WSH, so a legacy wallet's addresses are not its own.
+    /// Owner: domain
     #[test]
     fn a_config_without_a_format_reads_as_p2sh() {
         // F263.
@@ -314,6 +320,9 @@ Derivation: m/48'/1'/0'/2'
         assert_eq!(policy.quorum(), Some((2, 2)));
     }
 
+    /// Invariant: A multisig config whose quorum its keys cannot meet, or whose format names no multisig script, is refused.
+    /// Regression: The quorum is not compared with the keys listed, or an unknown format falls back to a script.
+    /// Owner: domain
     #[test]
     fn a_config_with_a_quorum_it_cannot_meet_or_a_format_no_script_matches_is_refused() {
         let c = Compute::unchecked();
@@ -353,6 +362,9 @@ Derivation: m/48'/1'/0'/2'
         text
     }
 
+    /// Invariant: A multisig config of more cosigners than a multisig script takes is refused, however long the file.
+    /// Regression: The cosigner count is not bounded, so a long file is read key by key at a cost that stalls the device.
+    /// Owner: domain
     /// A config of the most cosigners a multisig takes is read; one more
     /// is refused at that key, and so is a file of thousands.
     #[test]
@@ -371,6 +383,9 @@ Derivation: m/48'/1'/0'/2'
         assert_eq!(slip132_mismatch(&long), None);
     }
 
+    /// Invariant: A multisig config's key spelled in the SLIP-132 version of the config's own script reads as the same wallet, and one of another script is refused and named.
+    /// Regression: A config's SLIP-132 key is converted without checking its version against the format, so a key made for another script is taken (main b0010427e)
+    /// Owner: domain
     /// The same key spelled `Vpub` (SLIP-132's P2WSH multisig prefix for a
     /// test network) reads as the same wallet with the same checksum. A
     /// version naming another script, `vpub` (single-key native SegWit)
@@ -436,6 +451,9 @@ Derivation: m/48'/1'/0'/2'
         );
     }
 
+    /// Invariant: Only text that starts with a multisig config's own headers or a comment is taken for a config.
+    /// Regression: Any text holding a key is taken for a config, so a descriptor file is read by the config reader.
+    /// Owner: domain
     #[test]
     fn only_the_four_headers_start_one_of_these_files() {
         assert!(looks_like_config(CONFIG));

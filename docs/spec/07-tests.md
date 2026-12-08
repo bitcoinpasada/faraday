@@ -1,7 +1,7 @@
 # The test architecture and the test-header lint
 
 **Kind:** Spec
-**Open:** Not built.
+**Open:** the product tests of §8's table, the tours not yet written (§5.1), and the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19). The test support, the kinds and the header lint are built.
 
 This section makes `docs/plan/ARCHITECTURE-PLAN.md` §3 exact. It names the kinds of test `next`
 has, the layer that owns each kind of rule, and where each kind of test lives and what it may
@@ -57,6 +57,7 @@ Each kind belongs to one layer of section 01, and the Owner of its header is tha
 | `domain` | vector test | the domain crate's `tests/` or unit tests | the crate's functions, on published vectors, frozen outputs of an outside implementation, and the refusals of its parsers | any other layer |
 | `kit` | kit test | the kit crate's unit tests | one component's `Ui<A>` call and the hit targets and actions it records (§2.3) | an app type; a size, colour or position compared with a design value |
 | `app` | update test | the module it tests: `update`'s tests in a feature, part, composite, owner or product crate (`role = "product"`, section 01 §1); the runner's in the kernel | `route`, `start`, `notice` and `refuses`, with a test `Ctx` (§2.2); `present` for a rule it holds (§2.2) | drawing, the runtime, an adapter, a shell |
+| `app` | product test | the product crate's tests (`role = "product"`) | `Runtime<R>` over the product's root and the fixture adapters: it presses only hits the last frame drew, chosen by `Pressed::kind()`, and reads the page, sheets and effects that come back | a message sent where a person would press; `StepFlow::forward`; a geometry assertion |
 | `runtime` | runtime test | the runtime crate's tests | `Runtime<R>` over a test root of test features, events in, effects and frames out | an adapter; a product's features |
 | `adapter` | adapter test | the adapter crate's tests | `Adapters::carry` and `poll` over a stand-in for its I/O (§2.4) | the application, the runtime |
 | `root` | journey; the tours' run | the root crate's tests | the root's model over scripted adapters through the port (§2.5, §5) | a feature's internals; a geometry assertion |
@@ -115,8 +116,7 @@ pub fn test_compute() -> &'static Compute;
 pub fn work_stopped<M: Message>(job: Job<M>) -> (JobKind, M);
 /// What an update returned, by kind, in order, no kind left out; `order`
 /// gives each effect's kind in the order returned, across the kinds.
-pub struct Seen<M, O> { /* orders, asks, changes, jobs, thens, outs, notes,
-                           dones, stops, views, order: Vec<Kind> */ }
+pub struct Seen<M, O> { /* orders, asks, changes, jobs, thens, outs, notes, refused (`Fx::Refused`), dones, stops, views, order: Vec<Kind> */ }
 pub fn seen<M: Message, O: Message>(fx: Effects<M, O>) -> Seen<M, O>;
 /// Answers an ask or a change as an adapter or an owner would.
 pub fn answer<M: Message>(ask: AskFor<M>, a: port::Answer) -> M;
@@ -335,7 +335,9 @@ section 03 §3.1, such as `"create.Forward"`), never by a screen position.
 
 Built: the tour table names a window for a tour that needs one (`tours::WINDOWS`), the `settings` tour (Home, ⋮, More menu, Settings) at a 540 by 1200 window at 210 dpi (411 by 914 dp), and the ratchet runs it there alone.
 
-**Open:** the tour table names no window for any tour but `settings`; the other tours are not written.
+Built: the tours of Home (`default`, `home-search`), Power, Settings, Tools (`open-tools`), Check (`check`, `check-address`), a step flow (`flow`, Make a new wallet), Restore, Add a key, Make a new key and the Vaults page (`vaultway`), each by the navigation the window has (`tours/nav.rs`: the rail or sidebar's seven destinations, the small panel's five with Check as Home's second place); `just tour SIZE [TOUR]` and `just tours` render them (09 §9) and `just lint-touch-targets`, in `lint`, walks every tour at the four sizes against the counts file. A tour whose feature is not ported answers "not built" (`runner::NOT_BUILT`) and the walk and the test name it and go on; any other stop is a failure.
+
+**Open:** the other tours of the table, each written with the feature it walks and a body that answers "not built" until then; the table names no window for any tour but `settings`; the tours of Faraday Demo and the Starter cannot run, since neither product's model can be built over the fixtures yet (the runner says so).
 
 ### 5.2 The touch-target ratchet carries
 
@@ -344,8 +346,8 @@ This answers section 08's question.
 **Decision: `lint-touch-targets` carries, as a lint over the tours, not a test.** The tour root
 walks every tour at the four sizes of `docs/M3-CHECKS.md` §2.3 on `main` with no pictures, reads
 each frame's hit targets from the runtime's output, and counts the press targets under the
-Material 3 floor (48 dp, and 44 dp on the compact and short layout, scaled by the display's
-density) by the rules of M3-CHECKS §2.2: a target cut by its own clip is not counted, a side a
+Material 3 floor (48 dp, and 44 dp on the compact and short layout, at the density the display is laid out at, F342)
+by the rules of M3-CHECKS §2.2: a target whose control a clip or a surface over it cut short (the hit's `cut`) is not counted, a side a
 neighbour trimmed is. The exceptions of M3-CHECKS §3 are named by message kind. The counts per
 size, screen and message kind are held to `tools/touch-targets.counts`, which only falls; a raise
 is a commit that says why, and the impact rule `structure.ratchet-raised` keeps these counts.
@@ -353,12 +355,11 @@ Reason: Material's minimum target is an accessibility rule a reviewer cannot mea
 picture, and the hit targets are already the runtime's ordinary output, so the check needs no
 hook. It is a lint because it compares with Material's floor, not a layer's rule, and TS13 keeps
 geometry out of tests. Turned down: dropping it for review of the pictures, which cannot see a
-target 4 dp short; and a test, which TS13 forbids. `next`'s counts file starts empty: every
-target is at the floor unless a commit says why it cannot be.
+target 4 dp short; and a test, which TS13 forbids. `next`'s counts file started empty; it holds, since the tours of the pages that exist were written, the targets of those pages found under the floor, each a count to fall as its page is fixed, and a tour written later names no new line without a commit that says why.
 
 ### 5.3 The screens check carries
 
-The screens check of `docs/SECRET-LEAKS.md` §5 on `main` carries into the tour root, unchanged in
+The screens check of `docs/SECRET-LEAKS.md` §5 carries into the tour root, unchanged in
 what it checks. At the frame after a lock, a hide, leaving a page and leaving a sheet, the frame's
 text is read against every text form of the planted test secrets, and every kept image whose
 frame showed one and that is still kept after the event is a hit. A hit fails the run (TS16).
@@ -428,7 +429,10 @@ only, as on `main`, SECRET-LEAKS §2) needs a global allocator, and so does read
 drop frees. So `faraday-leak-scan` keeps its allocator; it reads a freed block only inside
 `Leak::drop_checked`, which drops one value and reports a form in a block that drop freed, and
 otherwise scans live blocks on request (`Leak::live`). Held by `drop_checked`'s shape: it takes
-the one value it drops, so it checks that value's blocks and no other. Reason:
+the one value it drops, so it checks that value's blocks and no other. A secret type's test calls
+`Leak::wiped`, which watches the planted form alone while it runs (so a second call in one test
+checks its own form), builds the value on an armed thread, boxes it, fails unless a live block
+holds that form, and drops it through `drop_checked`. Reason:
 with the freed check reachable only around one drop, no flow can scan freed memory by mistake,
 and the live scan, the in-scope rule, keeps `main`'s mechanism. Turned down: a live scan without an
 allocator of its own, which has no list of a thread's blocks to read: the system allocator
@@ -437,11 +441,15 @@ gives none, and tests running side by side in one process would read each other'
 ### 6.2 Where they sit
 
 The leak allocator is a global allocator, and a test binary has one. So every leak test is in a
-test binary of its own, never in a binary of update tests.
+test binary of its own, never in a binary of update tests, with one exception: a secret type
+private to its crate, which no test outside the crate can build, is tested in a `#[cfg(test)]`
+`leak` module beside it, and the crate's unit-test binary then has the allocator. That costs the
+crate's other unit tests nothing they can see: the allocator lists only the blocks of a thread a
+test armed, and reads freed memory only inside `drop_checked`.
 
 | What | Owner | Where |
 |---|---|---|
-| A Faraday secret type wipes on drop | `domain` | the type's crate: `tests/leak.rs`, one binary, the allocator as a dev-dependency |
+| A Faraday secret type wipes on drop | the type's crate's layer | the type's crate: `tests/leak.rs`, one binary, the allocator as a dev-dependency; a private type, a `leak` module beside it |
 | The stick adapter's frame copies wipe at `Exit` (P13) | `adapter` | the stick adapter's `tests/leak.rs` |
 | A flow's secret is not live after its screen is left, nor after a lock | `app` | the leak crate (below) |
 | A reveal of `faraday_keys::Reveal` has a flow that ends clean | `app` | the leak crate's `tests/leaks/reveals.rs` |
@@ -471,7 +479,9 @@ idle or ended.
   `tests/leaks/reveals.rs`; section 09 gives the crate's directory. The file matches
   `faraday_keys::Reveal` (and its `Part`) with no wildcard and names each arm's flows.
   `lint-leak-reveals`, re-pointed, fails on an arm with no flow or a flow that is no running test,
-  as on `main`. Held by the compiler and that lint.
+  as on `main`, save the reveals its own list names with why none is written yet (a reveal
+  nothing on `next` asks, or one whose route or fixture the leak crate lacks); it prints that list
+  on every run and fails once one of them has a flow. Held by the compiler and that lint.
 - The test secrets are published vectors, long and unusual, as on `main` (SECRET-LEAKS §3); a
   PIN is looked for only in its own tests.
 - A leak flow's header Invariant names the flow ("A seed typed in Add a key is not live after a
@@ -485,7 +495,7 @@ marked fields stays live (a model a memo kept, a part's buffer). Two invariants,
 
 ### 7.1 The cross-checks
 
-The cross-check (`docs/CROSSCHECK.md` §10 on `main`) carries with the domain. It is owned by the
+The cross-check (`docs/CROSSCHECK.md` §10) carries with the domain. It is owned by the
 domain: a test-only command (a tool crate) answers requests with the domain's results, and a
 script compares each with an outside implementation. It is not a Rust test and carries no header.
 It runs before a release and on no schedule, a change to an area runs that area, and no stamp is
@@ -534,7 +544,7 @@ This answers section 03's question, and places the tests sections 01, 02 and 08 
 
 | Rule | Test | Owner | One invariant per |
 |---|---|---|---|
-| A9, A10 | a refused press gives one note and no other effect | `app` | refusal of each feature (with A32's, below) |
+| A9, A10 | a refused press gives one `Fx::Refused` and no other effect | `app` | refusal of each feature (with A32's, below) |
 | A12 | after `at_lock`, `holds()` is all false | `app` | feature that holds a secret |
 | A13 | `Notice::Left` drops every typed secret and shown value | `app` | feature with a typed secret |
 | A22 | a change given to an owner is answered once, also when refused | `app` | refusal of each owner's change (`faraday_keys::Refusal` and the owner's own variants, one test each) |
@@ -553,6 +563,16 @@ This answers section 03's question, and places the tests sections 01, 02 and 08 
 | P13, P19, P23, P28, P29 | §2.4 | `adapter` | rule |
 | P17, P27 | `Start` once and first; a stick written only when asked | `root` | journey |
 | F301 | a vault whose passphrase was just set ends locked and is unlocked once with it | `app` | the vault composite's create feature |
+| V25, V28 | every flow walked to its end, and every page's controls pressed, by drawn presses alone, at 480x640 and 1366x768; nothing on screen does nothing | `app`, product test | flow, and page |
+| V29 | a sheet goes at Back while the page stays | `app`, product test | sheet kind |
+| V31 | a held press that no completed hold sent is dropped | `runtime` | one |
+| K11 | Back lands where the person was | `app`, product test | way a page is left |
+| K20 | typing on the Pi's panel by the drawn keys reaches the focused field | `app`, product test | field kind |
+
+An update test holds a rule at one state. It never walks a flow to reach a step a person reaches
+by pressing, and never calls `StepFlow::forward`: a walk by presses is a product test.
+**Open:** the product tests of the V25, V28, V29, K11 and K20 rows are not all written; the device
+product's tests press drawn hits, and the walk of every flow at both sizes is not built.
 
 A refusal is one invariant; a press refused for two reasons is two tests. A32's test of a press is
 also that press's A10 test: one test, not two.

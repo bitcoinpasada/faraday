@@ -14,7 +14,9 @@ pub enum Menu {
 /// A row of the Samples sheet: a wallet's or a key's place in its list.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Pick {
+    /// The wallet at this place in the list.
     Wallet(u8),
+    /// The key at this place in the list.
     Key(u8),
 }
 
@@ -49,6 +51,19 @@ pub struct State {
     /// How far the strip's row is scrolled sideways, dp.
     #[lock(public)]
     scroll: u16,
+    /// How many times the arrows have asked the row to move: a new ask moves it, a finger's
+    /// drag between asks does not.
+    #[lock(public)]
+    scrolled: u32,
+    /// The last menu that was open: its rows stay drawn while it fades out.
+    #[lock(public)]
+    kept: Option<Menu>,
+    /// The window has the keyboard; it opens with it.
+    #[lock(public)]
+    focused: bool,
+    /// A file is dragged over the window.
+    #[lock(public)]
+    dragged: bool,
     #[lock(public)]
     wallets: Vec<Row>,
     #[lock(public)]
@@ -65,6 +80,10 @@ impl State {
             menu: None,
             preview: None,
             scroll: 0,
+            scrolled: 0,
+            kept: None,
+            focused: true,
+            dragged: false,
             wallets: Vec::new(),
             keys: Vec::new(),
             tally: None,
@@ -89,11 +108,47 @@ impl State {
         self.scroll
     }
 
+    /// Which ask of the arrows `scroll` is: 0 before any.
+    #[must_use]
+    pub fn scrolled(&self) -> u32 {
+        self.scrolled
+    }
+
+    /// The window has the keyboard.
+    #[must_use]
+    pub fn focused(&self) -> bool {
+        self.focused
+    }
+
+    /// A file is dragged over the window.
+    #[must_use]
+    pub fn dragged(&self) -> bool {
+        self.dragged
+    }
+
+    pub(crate) fn set_focused(&mut self, focused: bool) {
+        self.focused = focused;
+    }
+
+    pub(crate) fn set_dragged(&mut self, dragged: bool) {
+        self.dragged = dragged;
+    }
+
+    /// The menu to draw: the open one, else the last one while it fades out.
+    #[must_use]
+    pub fn menu_drawn(&self) -> Option<Menu> {
+        self.menu.or(self.kept)
+    }
+
     pub(crate) fn set_scroll(&mut self, scroll: u16) {
         self.scroll = scroll;
+        self.scrolled = self.scrolled.wrapping_add(1).max(1);
     }
 
     pub(crate) fn set_menu(&mut self, menu: Option<Menu>) {
+        if menu.is_some() {
+            self.kept = menu;
+        }
         self.menu = menu;
     }
 

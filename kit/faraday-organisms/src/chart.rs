@@ -9,7 +9,8 @@ use faraday_atoms::{Offered, Pressed, Shape, Shown, Ui};
 use faraday_tokens::dims::{
     BODY_S, BUTTON_H, CHART_BAND, CHART_BUTTON, CHART_DASHES, CHART_LANE, CHART_NODE_GAP,
     CHART_NODE_MAX, CHART_NODE_MIN, CHART_NODE_PAD, CHART_STROKE, CHART_STROKE_BOLD, FIELD_H,
-    FIELD_PAD, GAP, GAP_SMALL, LABEL_L, LABEL_M, PAD, RADIUS, ROW_CHEVRON_ROOM, TITLE_M, TOUCH,
+    FIELD_PAD, GAP, GAP_SMALL, ICON_GLYPH_BUTTON, LABEL_L, LABEL_M, PAD, RADIUS, ROW_CHEVRON_ROOM,
+    TITLE_M, TOUCH,
 };
 use faraday_tokens::palette::{KEY_LINES, Paint, Role};
 use faraday_tokens::type_roles::TypeRole;
@@ -26,8 +27,11 @@ fn taken<A: Clone>(o: &Option<Offered<A>>) -> Option<A> {
 pub struct LineModel<'s, A> {
     /// At the line's right: "To check".
     pub mark: Option<(Shown<'s>, Paint)>,
+    /// The line's text.
     pub text: Shown<'s>,
+    /// The type role.
     pub role: TypeRole,
+    /// The colour.
     pub color: Paint,
     /// What a press on the line does; none for a line that only says.
     pub press: Option<Offered<A>>,
@@ -72,15 +76,32 @@ impl<'s, A> LineModel<'s, A> {
 /// A node as drawn: its title, the tag at its right, the lines under it, a button at its foot,
 /// and what a press on it does.
 pub struct NodeModel<'s, A> {
+    /// The node's title, at its top left.
     pub title: Shown<'s>,
+    /// The tag, if any.
     pub tag: Option<(Shown<'s>, Paint)>,
+    /// The lines of text under the title.
     pub lines: Vec<LineModel<'s, A>>,
+    /// The button, if any.
     pub button: Option<(Shown<'s>, Look, Offered<A>)>,
-    /// What a press on the node opens; a node that opens something ends in a chevron.
+    /// What a press on the node opens; a node that opens something ends in a chevron. A node has
+    /// a `press` or a `tick`, never both.
     pub press: Option<Offered<A>>,
+    /// A tick box at the title's start, the sign of the node's choice: whether it is ticked, and
+    /// what a press on the node sends. A choice, so it has no chevron.
+    pub tick: Option<(bool, Offered<A>)>,
 }
 
 impl<A: Pressed> NodeModel<'_, A> {
+    /// The room the tick box takes at the title's start.
+    fn tick_room(&self) -> f32 {
+        if self.tick.is_some() {
+            ICON_GLYPH_BUTTON + GAP
+        } else {
+            0.0
+        }
+    }
+
     /// The room the chevron takes from the title's line.
     fn chevron_room(&self) -> f32 {
         if self.press.is_some() {
@@ -96,7 +117,10 @@ impl<A: Pressed> NodeModel<'_, A> {
             .tag
             .as_ref()
             .map_or(0.0, |(t, _)| ui.measure_as(BODY_S, t.as_str()) + GAP);
-        let title = ui.measure_as(LABEL_L, self.title.as_str()) + tag + self.chevron_room();
+        let title = ui.measure_as(LABEL_L, self.title.as_str())
+            + tag
+            + self.chevron_room()
+            + self.tick_room();
         let lines = self
             .lines
             .iter()
@@ -111,7 +135,7 @@ impl<A: Pressed> NodeModel<'_, A> {
     /// Whether its tag goes under its title, the two not fitting side by side at width `w`.
     fn tag_under(&self, ui: &Ui<'_, A>, w: f32) -> bool {
         self.tag.as_ref().is_some_and(|(t, _)| {
-            let inner = w - 2.0 * CHART_NODE_PAD - self.chevron_room();
+            let inner = w - 2.0 * CHART_NODE_PAD - self.chevron_room() - self.tick_room();
             ui.measure_as(LABEL_L, self.title.as_str()) + GAP + ui.measure_as(BODY_S, t.as_str())
                 > inner
         })
@@ -162,17 +186,32 @@ impl<A: Pressed> NodeModel<'_, A> {
         if let Some(a) = taken(&self.press) {
             ui.press(Shape::new(x, y, w, h, RADIUS), Role::OnSurface.paint(), a);
         }
+        // A tick's press is the whole node's, the box its sign.
+        if let Some((on, offered)) = &self.tick {
+            let lh = ui.line_as(LABEL_L);
+            let (bx, by) = (x + pad, cy + (lh - ICON_GLYPH_BUTTON) / 2.0);
+            ui.offered(offered, |ui, press, dimmed| {
+                if let Some(a) = press {
+                    ui.press(Shape::new(x, y, w, h, RADIUS), Role::OnSurface.paint(), a);
+                }
+                ui.checkbox(bx, by, *on, !dimmed);
+            });
+        }
         ui.showing(&self.title, |ui| {
-            let title = ui.fit_as(
-                LABEL_L,
-                self.title.as_str(),
-                inner - tag_w - self.chevron_room(),
-            );
+            let lh = ui.line_as(LABEL_L);
             if self.press.is_some() {
-                let lh = ui.line_as(LABEL_L);
                 ui.row_chevron(x + w - pad, cy, lh, Role::OnSurfaceVariant);
             }
-            ui.text_as(x + pad, cy, LABEL_L, Role::OnSurface, &title);
+            // A one-line slot: fitted down toward Standard before it is cut (`docs/TEXT-SIZE.md`
+            // §3).
+            let room = inner - tag_w - self.chevron_room() - self.tick_room();
+            let title = self.title.as_str();
+            ui.text_fit_as(
+                (x + pad + self.tick_room(), cy, lh, room),
+                LABEL_L,
+                Role::OnSurface,
+                title,
+            );
         });
         cy += ui.line_as(LABEL_L);
         if let Some((t, c)) = self.tag.as_ref().filter(|_| under) {
@@ -243,9 +282,11 @@ impl Direction {
 /// How a source's lines are drawn.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LineLook {
+    /// The colour the lines are drawn in.
     pub paint: Paint,
     /// On, off, on, off lengths; no off length is a solid line.
     pub dash: [f32; 4],
+    /// The lines' width.
     pub stroke: f32,
 }
 
@@ -279,24 +320,33 @@ impl LineLook {
 /// A source of lines: a node, by row and place in it, the nodes its lines go to, and how they
 /// look.
 pub struct Source {
+    /// Where it starts.
     pub from: (usize, usize),
+    /// Where it ends.
     pub to: Vec<(usize, usize)>,
+    /// How it looks.
     pub look: LineLook,
 }
 
 /// The model: the chart's three rows of nodes (0 the wallet, 1 its keys, 2 its backup) and the
 /// lines between them.
 pub struct ChartModel<'s, A> {
+    /// Which of the wallet and its backup comes first.
     pub direction: Direction,
+    /// The nodes of each row.
     pub rows: [Vec<NodeModel<'s, A>>; 3],
+    /// The sources of lines between the rows.
     pub sources: Vec<Source>,
 }
 
 /// Where a node is drawn.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Placed {
+    /// The horizontal position.
     pub x: f32,
+    /// The vertical position.
     pub y: f32,
+    /// The width.
     pub w: f32,
     /// Its line's tallest node's.
     pub h: f32,
@@ -314,8 +364,11 @@ type Edge = (usize, (usize, usize), (usize, usize));
 /// tall the chart is.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
+    /// The placed nodes of each row.
     pub nodes: [Vec<Placed>; 3],
+    /// Each line's source and the points it passes through.
     pub paths: Vec<(usize, Vec<(f32, f32)>)>,
+    /// The chart's total height.
     pub height: f32,
 }
 
@@ -598,26 +651,40 @@ pub fn draw<A: Pressed>(
 pub enum CardName<'s, A> {
     /// The name, and Rename beside it.
     Shown {
+        /// The wallet's name.
         name: Shown<'s>,
+        /// The label of the Rename button.
         rename_label: Shown<'s>,
+        /// Whether Rename is offered, and what a press sends.
         rename: Offered<A>,
     },
     /// The new name being typed, in a field that takes the keyboard.
-    Typing { typed: Shown<'s>, press: A },
+    Typing {
+        /// The new name as typed so far.
+        typed: Shown<'s>,
+        /// What a press sends.
+        press: A,
+    },
 }
 
 /// A line of the card under its name: it says, or opens something and ends in a chevron.
 pub struct CardLine<'s, A> {
+    /// The line's text.
     pub text: Shown<'s>,
+    /// The colour of the line's text.
     pub tone: Paint,
+    /// What a press sends.
     pub press: Option<Offered<A>>,
 }
 
 /// A status tag's tone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
+    /// The good tone.
     Ok,
+    /// The warning tone.
     Warning,
+    /// The error tone.
     Error,
 }
 
@@ -634,26 +701,40 @@ impl Tone {
 /// What the signatures box ends in.
 pub enum Signing<'s, A> {
     /// Enough keys are here: a status tag.
-    Can { tag: Shown<'s>, status: Tone },
+    Can {
+        /// The words of the status tag.
+        tag: Shown<'s>,
+        /// The tone the tag is drawn in.
+        status: Tone,
+    },
     /// Short: the button that scans a key.
     Short {
+        /// The text shown.
         label: Shown<'s>,
+        /// Whether the press is offered, and how it shows.
         offered: Offered<A>,
     },
 }
 
 /// The signatures the keys here can make: pips for the quorum, the count line, then `Signing`.
 pub struct Signatures<'s, A> {
+    /// How many keys the wallet needs to sign.
     pub needed: usize,
+    /// How many of those keys are here.
     pub here: usize,
+    /// The line of text.
     pub line: Shown<'s>,
+    /// What the box ends in: a status tag or a button.
     pub signing: Signing<'s, A>,
 }
 
 /// The model: a wallet's card.
 pub struct WalletCardModel<'s, A> {
+    /// The wallet's name line, with Rename or the field that renames.
     pub name: CardName<'s, A>,
+    /// The lines under the name.
     pub lines: Vec<CardLine<'s, A>>,
+    /// The signatures, if any.
     pub signatures: Option<Signatures<'s, A>>,
 }
 
@@ -798,6 +879,7 @@ mod tests {
             lines: vec![LineModel::body(Shown::plain("1a2b3c4d"), Role::OnSurface)],
             button: None,
             press: press.map(|n| Offered::Yes(P(n))),
+            tick: None,
         }
     }
 
@@ -895,6 +977,44 @@ mod tests {
         assert_eq!(n(&m), 1);
         m.rows[1][0].press = None;
         assert_eq!(n(&m), 0);
+    }
+
+    /// Invariant: a node that chooses draws a tick box of its own, a hit that sends the tick's press and is the whole node, and no chevron; a node that opens still ends in a chevron.
+    /// Regression: a key's tick drawn as a door (a chevron, the whole node a press), so a choice looked like it opens a page.
+    /// Owner: kit
+    #[test]
+    fn a_tick_is_a_box_and_a_press_is_a_chevron() {
+        let drawn = |m: &ChartModel<'_, P>| {
+            let mut c = canvas(160);
+            c.record_ink(true);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                draw(m, ui, (0.0, 0.0, 480.0));
+            });
+            let chevrons = c
+                .ink()
+                .iter()
+                .filter(|i| {
+                    matches!(
+                        i.kind,
+                        faraday_draw::canvas::InkKind::Icon(faraday_atoms::Icon::ChevronRight)
+                    )
+                })
+                .count();
+            (out.hits, chevrons)
+        };
+        let mut m = chart(1);
+        let (hits, chevrons) = drawn(&m);
+        assert_eq!((hits.len(), chevrons), (1, 1));
+        m.rows[1][0].press = None;
+        m.rows[1][0].tick = Some((false, Offered::Yes(P(9))));
+        let (hits, chevrons) = drawn(&m);
+        assert_eq!(chevrons, 0);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].press.0, 9);
+        assert!(
+            hits[0].rect.w > hits[0].rect.h,
+            "the whole node is the target"
+        );
     }
 
     fn card(typing: bool, short: bool) -> WalletCardModel<'static, P> {

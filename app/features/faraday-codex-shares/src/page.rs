@@ -1,16 +1,21 @@
-use faraday_organisms::{Ui, content};
-use faraday_templates::menu_page::page_span;
-use faraday_templates::screen::page_room;
+use faraday_organisms::Ui;
+use faraday_port::values::Anchor;
+use faraday_templates::menu_page;
 
 use crate::{CodexShares, Model, Press};
+
+/// Where the sheet's body stands in its scroll: a body taller than the window (the small panel,
+/// where the worksheet is below the strings) scrolls by the wheel, a finger and Tab.
+const SCROLL: Anchor = Anchor {
+    scope: "codex_shares.Body",
+    n: 0,
+};
 
 impl faraday_present::Page for CodexShares {
     type Press = Press;
 
     fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
-        let (cw, _) = page_room(ui);
-        let (x, width) = page_span(ui.compact, 0.0, cw);
-        content::draw(&model.blocks, ui, (x, 0.0, width));
+        menu_page::draw_content(&model.blocks, ui, SCROLL);
         if let Some(cell) = &model.cell {
             // Nothing under the dialog is within reach; a press beside it closes it.
             ui.clear_hits();

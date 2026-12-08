@@ -69,6 +69,7 @@ fn count_line<'s>(count: Count, s: &'s Strings) -> Option<CardLine<'s, Press>> {
 /// A wallet's card.
 fn card<'s>(
     state: &'s State,
+    view: &View<'s>,
     w: &WalletView,
     loaded: &[Fingerprint],
     s: &'s Strings,
@@ -91,6 +92,14 @@ fn card<'s>(
         press: None,
     }];
     lines.extend(count_line(state.count(w.id), s));
+    // A silent payments wallet's own page: its address, labels, scan key and descriptor.
+    if w.policy.silent().is_some() {
+        lines.push(CardLine {
+            text: Shown::plain(s.silent_silent_payments),
+            tone: Role::OnSurface.paint(),
+            press: Some(gate(state, view, Press::Silent(w.id))),
+        });
+    }
     let (ready, here, need) = ready_of(&w.policy, loaded);
     let (here_n, need_n) = (here.min(need), need);
     let signing = if ready == Ready::Spend {
@@ -121,7 +130,8 @@ fn card<'s>(
 }
 
 /// A wallet's chart: the wallet, then its keys. Each key of several is ticked as compared with its
-/// own device, and its holder named, by a press on its own lines.
+/// own device by a press on its node, the box its sign, and its holder named by a press on its own
+/// line.
 fn chart<'s>(
     state: &'s State,
     view: &View<'s>,
@@ -129,15 +139,33 @@ fn chart<'s>(
     held: &[Fingerprint],
     s: &'s Strings,
 ) -> ChartModel<'s, Press> {
+    let mut lines = vec![LineModel::body(
+        Shown::made(Text::of(&format!("#{}", w.policy.checksum()))),
+        Role::OnSurfaceVariant,
+    )];
+    // While a key is not checked, the wallet's node says how many, in the caution tone.
+    match state.count(w.id) {
+        Count::Unchecked(1) => lines.push(LineModel::label(
+            Shown::plain(s.keycheck_node_one),
+            Role::Warning,
+        )),
+        Count::Unchecked(n) => lines.push(LineModel::label(
+            Shown::made(Text::fill(s.keycheck_node_many, &[&n.to_string()])),
+            Role::Warning,
+        )),
+        Count::NoLine | Count::All => {}
+    }
     let wallet = NodeModel {
         title: Shown::made(w.name.clone()),
         tag: None,
-        lines: vec![LineModel::body(
-            Shown::made(Text::of(&format!("#{}", w.policy.checksum()))),
-            Role::OnSurfaceVariant,
-        )],
-        button: None,
+        lines,
+        button: Some((
+            Shown::plain(s.glance_sheet_public_files),
+            faraday_organisms::Look::Tonal,
+            gate(state, view, Press::PublicFiles(w.id)),
+        )),
         press: None,
+        tick: None,
     };
     let rows = state.rows(w.id);
     let keys: Vec<NodeModel<'s, Press>> = w
@@ -149,18 +177,21 @@ fn chart<'s>(
             let fp = key.fingerprint();
             let fp_text = fp.map_or_else(String::new, |f| f.to_string());
             let mut lines = Vec::new();
-            let mut press = None;
+            let mut tick = None;
             if let Some(row) = rows.get(i) {
                 let (text, tone) = mark_line(&row.mark, row.waits(held), s);
                 lines.push(LineModel::label(text, tone));
                 if matches!(row.mark, Mark::Checked | Mark::Unchecked) {
-                    press = Some(gate(
-                        state,
-                        view,
-                        Press::Tick {
-                            wallet: w.id,
-                            key: i as u8,
-                        },
+                    tick = Some((
+                        row.mark == Mark::Checked,
+                        gate(
+                            state,
+                            view,
+                            Press::Tick {
+                                wallet: w.id,
+                                key: i as u8,
+                            },
+                        ),
                     ));
                 }
             }
@@ -179,7 +210,8 @@ fn chart<'s>(
                 tag: None,
                 lines,
                 button: None,
-                press,
+                press: None,
+                tick,
             }
         })
         .collect();
@@ -216,7 +248,7 @@ pub(crate) fn content<'s>(
         .map(|k| k.fingerprint)
         .collect();
     Content(vec![
-        Block::Part(Organism::WalletCard(card(state, w, &loaded, s))),
+        Block::Part(Organism::WalletCard(card(state, view, w, &loaded, s))),
         Block::Part(Organism::Chart(chart(state, view, w, &held, s))),
     ])
 }

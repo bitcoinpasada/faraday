@@ -96,8 +96,9 @@ pub enum Press {
     /// **Check the boxes**: the entry back, as typed, for editing.
     CheckBoxes,
     /// A press on the re-entry's group of four boxes, the one from 0 in
-    /// the string: the caret goes to its box nearest the press
-    /// (`docs/TEXT-CURSOR.md`).
+    /// the string: the caret goes to the group's first box that is typed
+    /// again, and stays where it is when the group has none. A press
+    /// carries no position within the group (`docs/TEXT-CURSOR.md`).
     Group(u8),
 }
 
@@ -500,6 +501,19 @@ impl Correction {
                 s.step = Step::FromChecksum;
             }
             (Step::FromChecksum, Press::Take) => return self.take(Mark::Repaired),
+            (Step::Retype, Press::Group(g)) => {
+                let lo = usize::from(g) * 4 + 1;
+                let first = s
+                    .proposal
+                    .edits()
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, e)| (lo..lo + 4).contains(&e.position()))
+                    .min_by_key(|(_, e)| e.position());
+                if let Some((i, _)) = first {
+                    s.retyped.at = i;
+                }
+            }
             _ => {}
         }
         Outcome::Stay
@@ -662,4 +676,20 @@ impl KeyMarks {
 /// is: `?` only while [`Correction::takes_unreadable`].
 pub fn typable(c: &Correction, ch: char) -> bool {
     ch == char::from(UNREADABLE) && c.takes_unreadable()
+}
+
+#[cfg(test)]
+mod leak {
+    use super::{MAX_EDITS, Retyped};
+    use faraday_leak_scan::Leak;
+
+    /// Invariant: the boxes a correction has typed again wipe their characters when they drop.
+    /// Regression: `Retyped`'s `Drop` stopped clearing its characters, so a share's corrected characters stayed in their block.
+    /// Owner: app
+    #[test]
+    fn dropped_retyped_boxes_wipe_their_characters() {
+        let chars: [u8; MAX_EDITS] =
+            core::array::from_fn(|i| b"qpzry9x8gf2tvdw0s3jn54khce6mua7l"[i % 32]);
+        assert!(Leak::wiped(&chars, || Retyped { chars, at: 3 }));
+    }
 }

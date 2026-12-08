@@ -8,7 +8,9 @@
 
 mod card;
 mod chart;
+mod electrum;
 mod keycheck;
+mod loose;
 mod model;
 mod msg;
 mod page;
@@ -29,12 +31,19 @@ pub use state::State;
 pub use update::Refusal;
 
 /// Which of the ways in this feature opens have their child built: a way in whose child is not
-/// built is drawn dimmed and takes no press (a page that is not built has nothing to show).
+/// built is not drawn.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct Ways {
+    /// Whether Create a wallet is built.
     pub create: bool,
+    /// Whether Restore a wallet is built.
     pub restore: bool,
+    /// Whether Spend from a backup is built.
     pub spend_backup: bool,
+    /// Whether Add a key is built.
+    pub add_key: bool,
+    /// Whether Make a new key is built.
+    pub new_key: bool,
 }
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
@@ -43,7 +52,9 @@ pub struct Wallets;
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The Wallets start page, listing the ways in.
     WalletsStart,
+    /// The list of the wallets held.
     Wallets,
 }
 
@@ -53,7 +64,15 @@ pub(crate) const SCROLL: Anchor = Anchor {
     n: 2,
 };
 
+/// Where the tile's scroll stands beside the session pane on the wide layout.
+pub(crate) const TILE_SCROLL: Anchor = Anchor {
+    scope: "wallets.WalletsStart",
+    n: 3,
+};
+
+/// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[

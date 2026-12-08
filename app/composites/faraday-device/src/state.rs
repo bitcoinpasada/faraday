@@ -45,16 +45,24 @@ pub struct State {
     /// The reveal and the scan an area asked, waiting for their answers.
     #[lock(kept)]
     pub(crate) waiting: crate::asked::Waiting,
+    /// The words typed in the one search, which every menu page shows the results of, with their
+    /// caret: not secret, and lost with the scope at a lock.
+    #[lock(session)]
+    pub(crate) find: crate::find::Find,
+    /// The typing goes to the one search's field.
+    #[lock(public)]
+    pub(crate) find_focused: bool,
 }
 
 impl State {
-    /// Every child started from what the last build carried, and what Home, Power, Devices
-    /// and the wallets area tell at start. The other children's starts tell nothing yet.
+    /// Every child started from what the last build carried, and what Home, Power, Devices,
+    /// the wallets area and the signing area tell at start. The other children's starts tell nothing yet.
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         let (home, home_fx) = <faraday_home::Home as Feature>::start(carried, cx);
         let (power, power_fx) = <faraday_power::Power as Feature>::start(carried, cx);
         let (devices, devices_fx) = <faraday_devices::Devices as Feature>::start(carried, cx);
         let (wallets, wallets_fx) = <faraday_wallets_area::Wallets as Feature>::start(carried, cx);
+        let (signing, signing_fx) = <faraday_signing_area::Signing as Feature>::start(carried, cx);
         let state = State {
             home,
             power,
@@ -63,19 +71,22 @@ impl State {
             guide: <faraday_guide_sheet::GuideSheet as Feature>::start(carried, cx).0,
             keys: <faraday_keys_area::Keys as Feature>::start(carried, cx).0,
             wallets,
-            signing: <faraday_signing_area::Signing as Feature>::start(carried, cx).0,
+            signing,
             checks: <faraday_checks_area::Checks as Feature>::start(carried, cx).0,
             tools: <faraday_tools_area::Tools as Feature>::start(carried, cx).0,
             files: <faraday_files_area::Files as Feature>::start(carried, cx).0,
             secrets: faraday_secrets::State::new(),
             recording: crate::recording::Recording::Nothing,
             waiting: crate::asked::Waiting::default(),
+            find: crate::find::Find::new(),
+            find_focused: false,
         };
         let effects = home_fx
             .lift(Msg::Home, crate::update::home_out)
             .and(power_fx.lift(Msg::Power, crate::update::power_out))
             .and(devices_fx.lift(Msg::Devices, crate::update::devices_out))
-            .and(wallets_fx.lift(Msg::Wallets, crate::update::wallets_out));
+            .and(wallets_fx.lift(Msg::Wallets, crate::update::wallets_out))
+            .and(signing_fx.lift(Msg::Signing, crate::update::signing_out));
         (state, effects)
     }
 
@@ -101,6 +112,13 @@ impl State {
     #[must_use]
     pub fn secrets_open(&self) -> bool {
         self.secrets.out().is_some() || self.secrets.plain().is_some()
+    }
+
+    /// Whether the wallets area's Sweep sheet is up: a carded key's Sweep way opens it over any
+    /// page.
+    #[must_use]
+    pub fn sweep_open(&self) -> bool {
+        self.wallets.sweep_open()
     }
 
     /// The power feature's state.

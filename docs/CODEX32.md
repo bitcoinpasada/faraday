@@ -1,8 +1,8 @@
 # Codex32: making, checking and repairing shares
 
 **Kind:** Spec
-**Status:** Built. Codex32 in Faraday: the worksheets, symbols and fresh sets in `faraday-bip`, the error-correction decoder, the dice method, the work set, Make codex32 shares and a single key's Backup card, dice of up to twenty faces in colours the person picks with the booklet's dice sheet drawn as the booklet draws it, hand-made shares, Add a share, Check a string, scanning and the correction in the form, backups, the Starter's templates, the one-die roller on Faraday Demo and Practice's sample; decisions F93 to F96, F240 and F260. Strings of 74 and 127 characters have no Codex32QR picture, as the profile does not define one (§10.4)
-**Open:** the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
+**Status:** Built on `main`. Codex32 in Faraday: the worksheets, symbols and fresh sets in `faraday-bip`, the error-correction decoder, the dice method, the work set, Make codex32 shares and a single key's Backup card, dice of up to twenty faces in colours the person picks with the booklet's dice sheet drawn as the booklet draws it, hand-made shares, Add a share, Check a string, scanning and the correction in the form, backups, the Starter's templates, the one-die roller on Faraday Demo and Practice's sample; decisions F93 to F96, F240 and F260. Strings of 74 and 127 characters have no Codex32QR picture, as the profile does not define one (§10.4)
+**Open:** on `next`, `faraday-codex-shares` is ported without the translation worksheets, the dice sheet's column on a wide window, the small panel's context tiles, the view's timed move and the cards as the flow container's stack; the Starter's templates and Faraday Demo's roller are not checked against `next` (section 09 in `docs/spec/`, the codex32 row). The paths this document cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` are `main`'s at d89dde5de and are not yet rewritten to `next`'s tree (08 section 4.4)
 
 The owner's ask: full codex32 support for making shares, as the codex32
 booklet does it, with every step shown so that a person can follow it
@@ -1203,8 +1203,8 @@ how the two compare is Learn's. On chain a single key is what
 its address type makes: one descriptor, one xpub, which a coordinator
 sees as one key.
 
-**Its cards** are Kind · Backup · Use vaults · Keys · Check, with Back
-up wallet at Check's foot; a multisig's are Kind · Quorum · Use vaults ·
+**Its cards** are Kind · Backup · Keys · Check, with Back
+up wallet at Check's foot; a multisig's are Kind · Quorum ·
 Keys · Check. Each does codex32's part:
 
 - **Backup** chooses Shares (codex32), as above. There is no shares

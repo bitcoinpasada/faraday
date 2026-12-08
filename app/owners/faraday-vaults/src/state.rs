@@ -16,6 +16,7 @@ use crate::summaries::Summaries;
 /// A vault open now: its handle in the store, what names it and the file it came from.
 #[derive(Clone, Debug)]
 pub struct OpenVault {
+    /// The vault's handle in the store.
     pub id: VaultId,
     /// The vault's identifier: the root group's UUID in hex.
     pub vault_id: [u8; 32],
@@ -91,6 +92,10 @@ pub struct Open {
     answers: usize,
     /// Each open vault holding changes a seal would write, by the name it shows, as read.
     unsealed: Vec<Text>,
+    /// Each open vault by the name it shows, as read with `unsealed`.
+    names: Vec<Text>,
+    /// The file each open vault was opened from, in the order of `names`.
+    sources: Vec<faraday_kernel::FileId>,
     /// What the vaults and the session were when [`Open::kept_in`] was read.
     kept_read: Option<(Vec<(VaultId, u64)>, Edits)>,
     /// Which open vault holds each session wallet and key, as read.
@@ -253,7 +258,15 @@ impl Open {
     /// Each open vault holding changes a seal would write, by the name it shows: read at the end
     /// of every update and notice, so that a power off right after a save or a note reads them.
     /// It costs a look-up of each open vault's label record, and works nothing else out.
+    /// The name open vault `vault` shows, as `refresh_unsealed` last read it.
+    pub(crate) fn name_of(&self, vault: VaultId) -> Option<&Text> {
+        let i = self.each.iter().position(|o| o.id == vault)?;
+        self.names.get(i)
+    }
+
     pub(crate) fn refresh_unsealed(&mut self) {
+        self.names = self.each.iter().map(|o| self.vault_label(o)).collect();
+        self.sources = self.each.iter().map(|o| o.source).collect();
         self.unsealed = self
             .each
             .iter()
@@ -624,6 +637,8 @@ impl AtLock for Open {
         self.blocked.clear();
         self.answers = 0;
         self.unsealed.clear();
+        self.names.clear();
+        self.sources.clear();
         self.kept_read = None;
         self.kept_in.clear();
         self.keys_done.clear();
@@ -643,6 +658,10 @@ impl AtLock for Open {
 pub struct State {
     #[lock(kept)]
     pub(crate) list: faraday_vault_list::State,
+    /// What the one open vault holds of the session's keys and wallets, for Vaults' pane: read in
+    /// update, never while drawing.
+    #[lock(kept)]
+    pub(crate) marks: faraday_vault_list::Marks,
     #[lock(kept)]
     pub(crate) unlock: faraday_vault_unlock::State,
     #[lock(kept)]
@@ -666,6 +685,9 @@ pub struct State {
     /// answered, the page is left or a lock.
     #[lock(session)]
     pub(crate) scan: faraday_kernel::Waiting,
+    /// The child that asked for it: the answer goes to it alone.
+    #[lock(public)]
+    pub(crate) scan_by: Option<Asker>,
     /// The unlock the Files area's import has out: its ticket and the file asked for, until it is
     /// answered, replaced by a second ask or a lock.
     #[lock(public)]
@@ -686,6 +708,7 @@ impl State {
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {
         State {
             list: <faraday_vault_list::VaultList as Feature>::start(carried, cx).0,
+            marks: faraday_vault_list::Marks::default(),
             unlock: <faraday_vault_unlock::VaultUnlock as Feature>::start(carried, cx).0,
             contents: <faraday_vault_contents::VaultContents as Feature>::start(carried, cx).0,
             seal: <faraday_vault_seal::VaultSeal as Feature>::start(carried, cx).0,
@@ -699,6 +722,7 @@ impl State {
             import_ask: None,
             import_live: faraday_kernel::Waiting::default(),
             scan: faraday_kernel::Waiting::default(),
+            scan_by: None,
             nonces: Nonces::default(),
             amounts: crate::signed::start(carried, cx.view.settings.seal_amounts),
         }
@@ -748,6 +772,18 @@ impl vaults::Read for Reader<'_> {
         &self.open.unsealed
     }
 
+    fn open_names(&self) -> &[Text] {
+        &self.open.names
+    }
+
+    fn name_of(&self, vault: VaultId) -> Option<&Text> {
+        self.open.name_of(vault)
+    }
+
+    fn open_sources(&self) -> &[faraday_kernel::FileId] {
+        &self.open.sources
+    }
+
     fn key_file_pending(&self, file: faraday_kernel::FileId) -> bool {
         self.open.key_file_pending(file)
     }
@@ -764,6 +800,38 @@ impl vaults::Read for Reader<'_> {
 impl vaults::Read for State {
     fn open(&self) -> &OpenVaults {
         &self.open.store
+    }
+
+    fn last_seal(&self) -> vaults::LastSeal {
+        let last = self.seal.last();
+        vaults::LastSeal {
+            lost: last.0.iter().any(|o| {
+                matches!(
+                    o.how,
+                    faraday_vault_seal::How::Lost(
+                        faraday_vault_seal::Why::Full(_)
+                            | faraday_vault_seal::Why::CannotWrite
+                            | faraday_vault_seal::Why::Memory(_)
+                            | faraday_vault_seal::Why::Failed
+                    )
+                )
+            }),
+            no_seed: last.0.iter().any(|o| {
+                matches!(
+                    o.how,
+                    faraday_vault_seal::How::Lost(faraday_vault_seal::Why::NoSeed)
+                )
+            }),
+            step_dropped: last.0.iter().any(|o| {
+                matches!(
+                    o.how,
+                    faraday_vault_seal::How::Sealed {
+                        step_dropped: true,
+                        ..
+                    }
+                )
+            }),
+        }
     }
 
     fn current(&self) -> Option<VaultId> {
@@ -792,6 +860,18 @@ impl vaults::Read for State {
 
     fn unsealed(&self) -> &[Text] {
         &self.open.unsealed
+    }
+
+    fn open_names(&self) -> &[Text] {
+        &self.open.names
+    }
+
+    fn name_of(&self, vault: VaultId) -> Option<&Text> {
+        self.open.name_of(vault)
+    }
+
+    fn open_sources(&self) -> &[faraday_kernel::FileId] {
+        &self.open.sources
     }
 
     fn key_file_pending(&self, file: faraday_kernel::FileId) -> bool {
@@ -826,8 +906,11 @@ impl vaults::Read for State {
 /// The child of the vault composite that asked the device check to show a secret.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Asker {
+    /// The vault's contents.
     Contents,
+    /// The codes.
     Totp,
+    /// The GPG keys.
     Gpg,
 }
 

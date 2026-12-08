@@ -1,12 +1,15 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_organisms::Shown;
+use faraday_organisms::nav::BackLink;
 use faraday_port::values::Anchor;
-use faraday_present::Present;
+use faraday_present::{Present, way_back as way_back_to};
 
-use crate::{Model, Refusal, SheetModel, State, Vaults};
+use crate::{Model, Press, Refusal, SheetModel, State, Vaults};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
+        // The owner refuses nothing of its own: each refusal is its pages' (`Refusal` is empty).
+        match *self {}
     }
 }
 
@@ -24,12 +27,23 @@ impl Present for Vaults {
                 show,
             ));
         }
+        // Make a new vault stands over the page it was begun from: an item's page that waits
+        // for the vault included (VAULT §7.2).
+        if state.list.inner().creating() {
+            return Model::List(faraday_vault_list::VaultList::present(
+                &state.list,
+                view,
+                show,
+            ));
+        }
         // The codes screen is over the contents page under it.
         if state.totp.is_up() {
             return Model::Codes(faraday_totp::Totp::present(&state.totp, view, show));
         }
-        // A GPG key of an open vault is shown in place of its item's page.
-        if state.contents.is_up() && state.gpg.shown().is_some() {
+        // A GPG key of an open vault is shown in place of its item's page, and a restore of one
+        // in place of the contents; the sheet a restore begins from is over the contents
+        // (`sheets`).
+        if state.contents.is_up() && state.gpg.is_up() {
             return Model::Gpg(faraday_gpg::Gpg::present(&state.gpg, view, show));
         }
         // The open vault's contents, once Unlock has kept it or View contents opened it.
@@ -40,24 +54,89 @@ impl Present for Vaults {
                 show,
             ));
         }
-        Model::List(faraday_vault_list::VaultList::present(
-            &state.list,
-            view,
-            show,
-        ))
+        // The list, its pane's rows marked with what the one open vault holds.
+        Model::List(
+            faraday_vault_list::VaultList::present(&state.list, view, show).with_marks(
+                &state.marks,
+                &state.list,
+                view,
+                show,
+            ),
+        )
     }
 }
 
+/// Whether the list of vault files is the page `state` shows (not Unlock, Make a new vault, the
+/// codes screen, a GPG key or a vault's contents): the one search has its place there.
+#[must_use]
+pub fn on_list(state: &State) -> bool {
+    state.unlock.picked().is_none()
+        && !state.list.inner().creating()
+        && !state.totp.is_up()
+        && !state.contents.is_up()
+}
+
+/// The way back of the vault page shown, for the top app bar (DESIGN §4.1), in the order
+/// `present` picks the page: Unlock's and a vault's land on the list of vaults, an item's on its
+/// vault, and the codes screen's and a GPG key's on the vault they were opened from, each named
+/// after where it lands. The list is the destination's top page and has none.
+pub fn way_back<'s>(
+    state: &State,
+    view: &View<'s>,
+    show: &Show<'_>,
+) -> Option<BackLink<'s, Press>> {
+    let vaults = || Shown::plain(show.strings().compact_vaults);
+    let to_vault = || {
+        faraday_vault_contents::shown_vault_name(&state.contents, view)
+            .map_or_else(vaults, Shown::made)
+    };
+    if state.unlock.picked().is_some() {
+        return Some(way_back_to(
+            vaults(),
+            Press::Unlock(faraday_vault_unlock::Press::Back),
+            show,
+        ));
+    }
+    // Make a new vault is a step flow: its bar's way back is the flow's own.
+    if state.list.inner().creating() {
+        return None;
+    }
+    if state.totp.is_up() {
+        return Some(way_back_to(
+            to_vault(),
+            Press::Totp(faraday_totp::Press::Back),
+            show,
+        ));
+    }
+    if state.contents.is_up() && state.gpg.is_up() {
+        return Some(way_back_to(
+            to_vault(),
+            Press::Gpg(faraday_gpg::Press::Back),
+            show,
+        ));
+    }
+    if state.contents.is_up() {
+        return faraday_vault_contents::way_back(&state.contents, view, show)
+            .map(|back| back.map(Press::Contents));
+    }
+    None
+}
+
 /// The vault area's sheets on show, each with its anchor, the lowest first (06 §4.2): the
-/// contents' Load sheet and sheet of seeds kept with no passphrase. Lock's and the memory dialog
-/// come with theirs.
+/// contents' Load sheet and sheet of seeds kept with no passphrase, and over them the GPG page's
+/// **Restore a GPG key**, opened from the contents. Lock's and the memory dialog come with theirs.
 pub fn sheets<'s>(
     state: &'s State,
     view: &View<'s>,
     show: &Show<'s>,
 ) -> Vec<(Anchor, SheetModel<'s>)> {
-    faraday_vault_contents::sheet(&state.contents, view, show)
-        .map(|(anchor, dialog)| (anchor, SheetModel(dialog)))
-        .into_iter()
-        .collect()
+    let contents = faraday_vault_contents::sheet(&state.contents, view, show)
+        .map(|(anchor, dialog)| (anchor, SheetModel::Contents(dialog)));
+    let gpg = state
+        .contents
+        .is_up()
+        .then(|| faraday_gpg::sheet(&state.gpg, view, show))
+        .flatten()
+        .map(|(anchor, dialog)| (anchor, SheetModel::Gpg(dialog)));
+    contents.into_iter().chain(gpg).collect()
 }

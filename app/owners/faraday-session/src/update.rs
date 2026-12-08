@@ -14,7 +14,7 @@ use faraday_port::bytes::Entropy;
 use faraday_text::secret::SecretText;
 
 use crate::files::Files;
-use crate::random::{POOL, TAKE_MAX, answers};
+use crate::random::{Mix, POOL, TAKE_MAX, answers};
 use crate::store::stick_in_the_way;
 use crate::{Msg, Out, Session, State};
 
@@ -85,10 +85,11 @@ impl Feature for Session {
                 crate::compare::compared(state, id, answered, check)
             }
             Msg::HeldCompared(id, held) => crate::held::compared(state, id, held),
-            Msg::KefOpened(id, answered) => crate::kef::opened(state, id, answered),
+            Msg::KefOpened(id, answered) => crate::kef::opened(state, id, answered, cx),
             Msg::KefSealed(id, answered) => crate::kef::sealed(state, id, answered),
             Msg::Searched(id, answer) => crate::search::searched(state, id, answer),
             Msg::AezeedRead(id, read) => crate::aezeed::read_done(state, id, read),
+            Msg::NodeRead(id, found) => crate::node::read_done(state, id, found),
             Msg::VaultKeyLoaded(id, chosen, loaded) => {
                 crate::vault_key::loaded(state, id, chosen, loaded, cx)
             }
@@ -124,6 +125,7 @@ impl Feature for Session {
                 .and(crate::held::stopped(state))
                 .and(crate::search::stopped(state))
                 .and(crate::aezeed::stopped(state))
+                .and(crate::node::stopped(state))
                 .and(crate::vault_key::stopped(state))
                 .and(crate::kef::stopped(state)),
             _ => Effects::none(),
@@ -143,6 +145,7 @@ impl Feature for Session {
             | Msg::KefTimed(..)
             | Msg::Searched(..)
             | Msg::AezeedRead(..)
+            | Msg::NodeRead(..)
             | Msg::VaultKeyLoaded(..)
             | Msg::Passphrased(..)
             | Msg::Signed(..)
@@ -182,6 +185,10 @@ fn self_test_passed(cx: &Ctx<'_>) -> bool {
 }
 
 /// One change given to the session, answered once on every path (A22).
+#[expect(
+    clippy::cognitive_complexity,
+    reason = "one match over every change a session is given, each arm one short answer"
+)]
 fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let AnyChange::Session(change) = change else {
         // Another owner's change is not this owner's to answer.
@@ -344,7 +351,8 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             }
             answer(id, session::Done::AddOwn(()))
         }
-        Change::Draw(draw) => draw_for(state, id, draw, cx),
+        Change::Draw(draw) => draw_for(state, id, Mix::Fresh(draw.what), draw.n, cx),
+        Change::DrawDevice(_) => draw_for(state, id, Mix::Device, 32, cx),
         Change::Hold(hold) => {
             state.store.hold(hold.0);
             state.changed();
@@ -473,6 +481,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         )),
         Change::Compare(compare) => crate::compare::start(state, id, compare, cx),
         Change::OpenKef(open) => crate::kef::open(state, id, open, cx),
+        Change::CheckKef(check) => crate::kef::check(state, id, check, cx),
         Change::SealKef(seal) => crate::kef::seal(state, id, seal, cx),
         Change::StopKef(stop) => crate::kef::stop(state, id, stop),
         Change::KefTime(time) => crate::kef::time(state, id, time, cx),
@@ -483,6 +492,8 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::ReadAezeed(read) => crate::aezeed::read(state, id, read, cx),
         Change::StopAezeed(stop) => crate::aezeed::stop(state, id, stop),
         Change::ForgetAezeed(forget) => crate::aezeed::forget(state, id, forget),
+        Change::ReadNode(_) if state.moving() => crate::node::moving(state, id),
+        Change::ReadNode(read) => crate::node::read(state, id, read, cx),
         Change::HoldShare(_) if state.moving() => crate::slip39_set::moving(id),
         Change::HoldShare(hold) => crate::slip39_set::hold(state, id, hold, cx),
         Change::ForgetSet(forget) => crate::slip39_set::forget(state, id, forget),
@@ -504,7 +515,12 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 state,
                 &cx.view.mode,
                 cx.view.started,
-                !cx.view.facts.holds.asks_first.is_empty(),
+                cx.view
+                    .facts
+                    .holds
+                    .asks_first
+                    .merge(cx.view.facts.lost_by_move)
+                    .beyond(&follow.1),
                 follow.0,
             );
             let mode = match followed {
@@ -660,16 +676,17 @@ pub(crate) fn forged(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     fx
 }
 
-/// A draw of `what`: `n` bytes, one pooled answer for every 32, from the pool once the seed is in
+/// A draw: `n` bytes made as `mix` says, one pooled answer for every 32, from the pool once the seed is in
 /// (the seed comes first), else kept until the system's answers are. More than the pool's most
 /// is refused, and so is any draw once the seed is a minute late with the system giving none.
 fn draw_for(
     state: &mut State,
     id: ChangeId,
-    draw: session::Draw,
+    mix: Mix<'static>,
+    n: usize,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    if draw.n > TAKE_MAX {
+    if n > TAKE_MAX {
         return answer(id, session::Done::Draw(Err(NoRandomness::TooLong)));
     }
     let now = cx.view.clock.now_ms;
@@ -677,11 +694,11 @@ fn draw_for(
         return answer(id, session::Done::Draw(Err(NoRandomness::System)));
     }
     if !state.random.is_waiting()
-        && let Some(bytes) = state.random.take_bytes(draw.what, draw.n)
+        && let Some(bytes) = state.random.take(mix, n)
     {
-        return answer(id, session::Done::Draw(Ok(bytes))).and(ask_more(state, answers(draw.n)));
+        return answer(id, session::Done::Draw(Ok(bytes))).and(ask_more(state, answers(n)));
     }
-    state.random.wait(id, draw.what, draw.n, now);
+    state.random.wait(id, mix, n, now);
     ask_more(state, 0)
 }
 

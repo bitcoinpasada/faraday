@@ -1,5 +1,8 @@
 //! Helpers shared by the integration tests.
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "shared helpers: each test binary or example uses some"
+)]
 
 pub mod builder;
 pub mod pair;

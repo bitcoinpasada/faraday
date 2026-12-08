@@ -35,11 +35,13 @@ pub enum IdChoice {
 /// The options of one code, at the defaults of `docs/KEF.md` §10 (`main`'s `Options`).
 #[derive(Public, PartialEq, Eq)]
 pub struct Options {
+    /// The version of the code.
     pub version: u8,
     /// Low error correction, offered for version 5.
     pub low: bool,
     /// The count asked for; a public id adds Krux's random change.
     pub count: u32,
+    /// How the id is chosen.
     pub id: IdChoice,
 }
 
@@ -57,8 +59,11 @@ impl Default for Options {
 /// What is wrong in the options (`main`'s `Options::problem`).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Problem {
+    /// The count is wrong.
     Count,
+    /// The id is wrong.
     Id,
+    /// The version is wrong.
     Version,
 }
 
@@ -125,8 +130,8 @@ pub fn side(options: &Options, plaintext_len: usize) -> Option<usize> {
         .map(|v| 17 + 4 * usize::from(v))
 }
 
-/// The sides of the Krux code sheets the Starter prints (`docs/KEF.md` §15.5), in modules.
-pub const SHEET_SIDES: [usize; 4] = [25, 29, 33, 37];
+/// The sheet sides and the largest a code is copied by hand to, as both makers of a code read them.
+pub use faraday_present::kef_code::{BY_HAND_MAX_SIDE, SHEET_SIDES};
 
 /// For each sheet side the contents of `plaintext_len` bytes can take, the preferred options
 /// giving exactly that side (`worker/kef_make.rs:155-194`): `base` itself where it already
@@ -225,8 +230,11 @@ pub fn is_note_text(bytes: &[u8]) -> bool {
 /// (`seeds/kef.rs:224-255`). The wire bytes are kept to read the envelope again.
 #[derive(Public, PartialEq, Eq)]
 pub struct Code {
+    /// The version in the header.
     pub version: u8,
+    /// The id in the header.
     pub id: Vec<u8>,
+    /// The count in the header.
     pub count: u32,
     /// The envelope as it came: the code's own bytes, which are public.
     pub wire: Vec<u8>,

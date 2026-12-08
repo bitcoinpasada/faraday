@@ -1,7 +1,7 @@
 # Compute: costly work takes a token
 
 **Kind:** Spec
-**Open:** The token's two hooks are built (`faraday-crypto`) and the root thread's token is minted in `Runtime::new`; the pool's lane threads that mint the other one (spec 05 §5.1), the costs lint's list of the two mint sites and the named costs of §5 are not built.
+**Open:** `costs-lint` (which lists the runtime's two mint sites, `Runtime::new` and the pool's lane threads) runs in `lint-carried` and does not pass on next yet; the desktop adapter, the scanner adapter and the disk process mint tokens of their own that no rule of this document licenses.
 
 Every costly function in `core/` and in the application crates takes a `&Compute`, a token. The
 runtime mints it in two places, and nothing else mints one in a shipped crate (R10). Drawing gets a

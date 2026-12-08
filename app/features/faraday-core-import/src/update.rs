@@ -1,10 +1,12 @@
 use faraday_bip::keys::Network;
 use faraday_core_wallet::{Passphrase, read_file};
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{AddRefusal, AddWallet, FileKind, TakeFile, WalletSource};
+use faraday_kernel::session::{
+    AddRefusal, AddWallet, ConfirmWallet, FileKind, TakeFile, WalletSource,
+};
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Job, JobKind, Notice, Public,
-    StepFlow, Steps, Ticket, View, Width,
+    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Job, JobKind, Notice, Onward,
+    Public, StepFlow, Steps, Ticket, View,
 };
 use faraday_pass_field as pass;
 use faraday_port::Text;
@@ -14,7 +16,7 @@ use faraday_text::secret::SecretText;
 
 use crate::pairs::active_pairs;
 use crate::result::Faulted;
-use crate::state::{Done, stick};
+use crate::state::{Done, Sheet};
 use crate::{CoreImport, Out, Own, Press};
 
 /// The job that reads the file.
@@ -82,7 +84,9 @@ pub enum Verdict {
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
 pub enum Answer {
+    /// The file chosen, by its name.
     File(Text),
+    /// The verdict of the check on the file.
     Verdict(Verdict),
 }
 
@@ -169,7 +173,7 @@ impl CoreImport {
         if self.running() {
             return Some(Refusal::Busy);
         }
-        if (self.chosen.is_some() || self.pass.holds_any()) && stick(view) {
+        if (self.chosen.is_some() || self.pass.holds_any()) && view.facts.stick_in() {
             return Some(Refusal::Stick(
                 view.facts.medium == faraday_port::values::Medium::SdCard,
             ));
@@ -212,7 +216,7 @@ impl CoreImport {
             return FlowFx::<CoreImport>::none();
         };
         // A stick that came while the bytes were on their way: nothing is read, the field is empty.
-        if stick(&cx.view) {
+        if cx.view.facts.stick_in() {
             return FlowFx::<CoreImport>::none();
         }
         let passphrase = (!self.pass.is_empty()).then(|| self.pass.take());
@@ -288,6 +292,7 @@ impl CoreImport {
                 )));
             }
         };
+        self.confirm = None;
         let ticket = self.adding.begin();
         FlowFx::<CoreImport>::none().change(
             AddWallet {
@@ -306,7 +311,7 @@ impl CoreImport {
     }
 
     /// The wallet was added or refused. A wallet of several keys comes in only through the sheet
-    /// that shows its keys, which is not built: it is refused here with the session's words.
+    /// that shows its keys: it waits there for its hold.
     fn added(
         &mut self,
         ticket: Ticket,
@@ -317,9 +322,39 @@ impl CoreImport {
         }
         match done.map_err(|boxed| *boxed) {
             Ok(id) => FlowFx::<CoreImport>::none().out(Out::Took(id)),
+            Err(AddRefusal::Unconfirmed(confirm)) => {
+                self.confirm = Some(Sheet(confirm));
+                FlowFx::<CoreImport>::none()
+            }
             Err(why) => {
                 FlowFx::<CoreImport>::none().note(Toast::NotAdded(Box::new(not_added(&why))))
             }
+        }
+    }
+
+    /// The sheet's hold: the session checks the wallet again and adds it.
+    fn confirm_sheet(&mut self) -> FlowFx<CoreImport> {
+        let Some(Sheet(confirm)) = self.confirm.take() else {
+            return FlowFx::<CoreImport>::none();
+        };
+        let ticket = self.adding.begin();
+        FlowFx::<CoreImport>::none().change(ConfirmWallet(confirm), ticket, |ticket, done| {
+            FlowMsg::Own(Own::Confirmed { ticket, done })
+        })
+    }
+
+    /// The session answered the confirmation.
+    fn confirmed(
+        &mut self,
+        ticket: Ticket,
+        done: Result<faraday_kernel::WalletId, faraday_keys::Refusal>,
+    ) -> FlowFx<CoreImport> {
+        if !self.adding.take(ticket) {
+            return FlowFx::<CoreImport>::none();
+        }
+        match done {
+            Ok(id) => FlowFx::<CoreImport>::none().out(Out::Took(id)),
+            Err(why) => FlowFx::<CoreImport>::none().note(Toast::NotAdded(Box::new(why))),
         }
     }
 
@@ -334,6 +369,7 @@ impl CoreImport {
                 *self.chosen = Some(id);
                 self.done = None;
                 self.gone = false;
+                self.confirm = None;
                 FlowFx::<CoreImport>::none()
             }
             Press::Pass(p) => {
@@ -341,6 +377,11 @@ impl CoreImport {
                 FlowFx::<CoreImport>::none()
             }
             Press::Take(i) => self.take(i, cx),
+            Press::Confirm => self.confirm_sheet(),
+            Press::Decline => {
+                self.confirm = None;
+                FlowFx::<CoreImport>::none()
+            }
             Press::Another => {
                 self.tidy();
                 FlowFx::<CoreImport>::none()
@@ -361,9 +402,11 @@ impl CoreImport {
                 Ok(fx) => fx,
                 Err(why) => FlowFx::<CoreImport>::none().note(Toast::Refused(why)),
             },
-            pass::Last::Nothing | pass::Last::Typed | pass::Last::Escape | pass::Last::Ignored => {
-                FlowFx::<CoreImport>::none()
-            }
+            pass::Last::Nothing
+            | pass::Last::Typed
+            | pass::Last::Moved
+            | pass::Last::Escape
+            | pass::Last::Ignored => FlowFx::<CoreImport>::none(),
         }
     }
 }
@@ -374,6 +417,7 @@ impl StepFlow for CoreImport {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[faraday_kernel::JobKind("core_import.read")];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -409,12 +453,16 @@ impl StepFlow for CoreImport {
         CancelOffer::Now
     }
 
-    fn width(&self, _s: Step) -> Width {
-        Width::Column
-    }
-
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (CoreImport, FlowFx<CoreImport>) {
         (CoreImport::new(), FlowFx::<CoreImport>::none())
+    }
+
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        match self.at {
+            Step::File => Onward::of(self.blocked(view)),
+            Step::Result if self.wallet().is_some() => Onward::Ready,
+            Step::Result => Onward::Hidden,
+        }
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<CoreImport>, Refusal> {
@@ -429,6 +477,7 @@ impl StepFlow for CoreImport {
             Step::File => Back::Leave,
             Step::Result => {
                 self.at = Step::File;
+                self.confirm = None;
                 Back::Stepped
             }
         }
@@ -455,6 +504,7 @@ impl StepFlow for CoreImport {
             Own::Taken { ticket, got } => self.taken(ticket, got, cx),
             Own::Read { ticket, done } => self.read_done(ticket, done),
             Own::Added { ticket, done } => self.added(ticket, done),
+            Own::Confirmed { ticket, done } => self.confirmed(ticket, done),
         }
     }
 
@@ -493,7 +543,9 @@ impl StepFlow for CoreImport {
                     .any(|f| f.id == *id && f.kind == FileKind::CoreWallet);
                 (!wallet_file).then_some(Refusal::NoneInFiles)
             }
-            Press::Another => self.running().then_some(Refusal::Busy),
+            Press::Another | Press::Confirm | Press::Decline => {
+                self.running().then_some(Refusal::Busy)
+            }
             Press::Take(_) => {
                 if self.running() {
                     Some(Refusal::Busy)

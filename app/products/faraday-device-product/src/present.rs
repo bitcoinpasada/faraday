@@ -1,13 +1,16 @@
 use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::menu::MenuLine;
-use faraday_organisms::nav::WaysModel;
+use faraday_organisms::nav::{BackLink, WaysModel};
 use faraday_organisms::nav::{
-    Badge, Dest, More, NavModel, RailModel, Raise, SearchBarModel, SidebarModel, TopBarModel,
+    Badge, Dest, More, NavModel, RailModel, Raise, SidebarModel, TopBarModel,
 };
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Shown, Style};
 use faraday_port::values::Anchor;
-use faraday_present::{Present, ScreenModel, offer};
-use faraday_templates::screen::{BarSearch, FrameModel, Nav, Notice, SIDEBAR_W, Side, nav_of};
+use faraday_present::{Present, ScreenModel, SearchPress, offer};
+use faraday_templates::menu_page::FindModel;
+use faraday_templates::screen::{
+    FrameModel, Keyboard, Nav, Notice, SIDEBAR_W, Side, Stays, nav_of,
+};
 
 use crate::{App, AppPress, Body, DeviceApp, Msg, Over, Page, Press, Refusal};
 
@@ -38,16 +41,15 @@ pub(crate) fn screen<'s>(
     } else {
         app.frame().nav().shown()
     };
-    let (body, page) = match shown {
-        Page::Device(page) => (
-            Body::Device(Box::new(faraday_device::body(
-                app.device(),
-                page,
-                view,
-                show,
-            ))),
-            faraday_device::anchor(page),
-        ),
+    let (mut body, page) = match shown {
+        Page::Device(page) => {
+            let mut body = faraday_device::body(app.device(), page, view, show);
+            // A page stood side by side since Home: Tools and Check stand so too.
+            if app.frame().nav().apart() {
+                body.stand_apart();
+            }
+            (Body::Device(Box::new(body)), faraday_device::anchor(page))
+        }
         // The settings owner holds which of its two pages is shown (Settings or Set the time):
         // it is the one place that knows, so the page is drawn from it and the nav's
         // `Page::Settings(_)` only says that Settings is the destination.
@@ -86,7 +88,9 @@ pub(crate) fn screen<'s>(
             frame: FrameModel::alone(Shown::plain(show.strings().nav_badge_many)),
             body,
             over: Vec::new(),
-            note: None,
+            note: faraday_present::note_on(show),
+            refused: faraday_present::refused_line(show),
+            guide: None,
         });
     }
     let mut over: Vec<(Anchor, Over<'s>)> = faraday_device::over(app.device(), view, show)
@@ -107,13 +111,71 @@ pub(crate) fn screen<'s>(
             .into_iter()
             .map(|(anchor, sheet)| (anchor, Over::Frame(sheet))),
     );
+    // The menu pages have the one search (Vaults' list too); Set the time, a vault's other pages
+    // and the flows have none.
+    let menu = match shown {
+        Page::Device(page) => page.has_search(),
+        Page::Settings(_) => settings.page() == faraday_settings::Page::Settings,
+        Page::Vaults(_) => matches!(&body, Body::Vaults(m) if m.is_list()),
+        _ => false,
+    };
+    let find = menu.then(|| {
+        faraday_device::find_model(
+            app.device(),
+            show,
+            faraday_settings::found_cards(app.device().find().as_str(), show.strings()),
+        )
+    });
+    if let Some(find) = &find {
+        body.fill_find(find);
+    }
+    // Settings' and the vaults' pages below their top page give their own way back: the owner
+    // knows which of its pages is shown, and the nav does not.
+    let owned = match shown {
+        Page::Settings(_) => {
+            faraday_settings::way_back(settings, show).map(|b| b.map(Press::Settings))
+        }
+        Page::Vaults(_) => vaults
+            .and_then(|vaults| faraday_vaults::way_back(vaults, view, show))
+            .map(|b| b.map(Press::Vaults)),
+        _ => None,
+    };
+    // Settings' open card names the bar on a compact window, where it stands alone.
+    let owner_title = match shown {
+        Page::Settings(_) => {
+            faraday_settings::bar_title(settings, show, faraday_present::compact_window(view))
+        }
+        _ => None,
+    };
     Some(ScreenModel {
         page,
-        frame: frame_model(app, view, show),
+        frame: frame_model(
+            app,
+            find.as_ref(),
+            owned,
+            owner_title,
+            !over.is_empty(),
+            view,
+            show,
+        ),
         body,
         over,
-        note: None,
+        note: faraday_present::note_on(show),
+        refused: faraday_present::refused_line(show),
+        // Guide beside the page, as the pane or the strip: the screen template places it.
+        guide: faraday_device::frame::guide_beside(app.device(), view, show)
+            .map(|g| (g.kind(), g.drawn(guide_press))),
     })
+}
+
+/// The template's kind of notice for the composite's.
+fn stays_of(stays: faraday_device::Stays) -> Stays<Press> {
+    let lift = |p| Press::App(AppPress::Device(p));
+    match stays {
+        faraday_device::Stays::Closed(p) => Stays::Closed(lift(p)),
+        faraday_device::Stays::Escaped(p) => Stays::Escaped(lift(p)),
+        faraday_device::Stays::Warns => Stays::Warns,
+    }
 }
 
 /// The page a destination opens.
@@ -127,6 +189,50 @@ fn dest_page(dest: Dest_) -> Page {
         Dest_::Vaults => Page::Vaults(faraday_vaults::Page::Vaults),
         Dest_::Tools => Page::Device(D::TOOLS),
         Dest_::Settings => Page::Settings(faraday_settings::Page::Settings),
+    }
+}
+
+/// What a press of the device composite's is in the app's.
+fn guide_press(press: faraday_device::Press) -> Press {
+    Press::App(AppPress::Device(press))
+}
+
+/// The guide's place of a destination: its page, or none where it has none written (the
+/// contents then).
+fn guide_key(dest: Option<Dest_>) -> &'static str {
+    match dest {
+        Some(Dest_::Home) => "home",
+        Some(Dest_::Check) => "check",
+        Some(Dest_::Wallets) => "wallets",
+        Some(Dest_::Files) => "files",
+        Some(Dest_::Vaults) => "vaults",
+        Some(Dest_::Tools) => "tools",
+        Some(Dest_::Settings) => "settings",
+        None => "",
+    }
+}
+
+/// Whether the page keeps the supporting pane's place for its own, so that Guide is the sheet
+/// there (`docs/LAYOUT.md` §6): the backup flow's board.
+fn keeps_own_pane(page: Page) -> bool {
+    use faraday_wallets_area::Page as W;
+    matches!(
+        page,
+        Page::Device(faraday_device::Page::Wallets(W::Backup | W::BackupFlow))
+    )
+}
+
+/// A destination's name, as the bar and the way back say it; none for no destination.
+fn dest_name(dest: Option<Dest_>, s: &'static faraday_strings::Strings) -> &'static str {
+    match dest {
+        Some(Dest_::Home) => s.compact_home,
+        Some(Dest_::Check) => s.compact_check,
+        Some(Dest_::Wallets) => s.compact_wallets,
+        Some(Dest_::Files) => s.compact_files,
+        Some(Dest_::Vaults) => s.compact_vaults,
+        Some(Dest_::Tools) => s.compact_tools,
+        Some(Dest_::Settings) => s.compact_settings,
+        None => "",
     }
 }
 
@@ -174,19 +280,25 @@ fn ways<'s>(
             view,
         )
     };
-    let button = |icon: Icon, label: &'static str, p: H| ButtonModel {
+    // The bar's pills are text only (F323).
+    let button = |label: &'static str, p: H| ButtonModel {
         label: Shown::plain(label),
         style: Style::Tonal,
         offered: offered(p),
         chosen: false,
-        icon: Some(icon),
+        icon: None,
     };
     WaysModel {
-        pills: vec![
-            button(Icon::Flag, s.home_ways_new_short, H::Make),
-            button(Icon::Wallet, s.home_ways_restore_short, H::Restore),
-            button(Icon::Sign, s.home_ways_spend_short, H::SpendBackup),
-        ],
+        pills: [
+            Some(button(s.home_ways_new_short, H::Make)),
+            Some(button(s.home_ways_restore_short, H::Restore)),
+            // A way whose page is not wired is not drawn (`faraday_kernel::wired`).
+            faraday_kernel::wired::SPEND_BACKUP
+                .then(|| button(s.home_ways_spend_short, H::SpendBackup)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
         start: ButtonModel {
             label: Shown::plain(s.home_ways_start),
             style: Style::Filled,
@@ -217,7 +329,12 @@ fn more<'s>(
     };
     let display = &view.facts.display;
     let mut last = Vec::new();
-    if faraday_templates::screen::bar_window(display.width, display.height, display.dpi) {
+    if faraday_templates::screen::bar_window(
+        display.width,
+        display.height,
+        display.dpi,
+        faraday_present::window_by(view),
+    ) {
         last.push(row(
             s.compact_settings,
             AppPress::Open(dest_page(Dest_::Settings)),
@@ -249,13 +366,42 @@ fn more<'s>(
 
 /// The navigation, the top app bar and, on the wide layout, the bar's search (06 §4.4). Home's
 /// model holds the page's search row only, so the bar's is built here from the same state.
-fn frame_model<'s>(app: &'s DeviceApp, view: &View<'s>, show: &Show<'s>) -> FrameModel<'s, Press> {
+/// The on-screen keyboard's Shift and symbol layer, as presses of the app.
+fn osk_keys(app: &DeviceApp) -> faraday_organisms::keyboard::Keys {
+    let (shift, symbols) = app.osk_layers();
+    faraday_organisms::keyboard::Keys {
+        shift,
+        symbols,
+        ..Default::default()
+    }
+}
+
+/// The press of a keyboard key that is not typing: Shift and the symbol layer each their own.
+/// The keyboard sends this only for those two (Show and Hide press nothing on a field's
+/// keyboard, and the typing keys are the field's route), so any other is Shift's.
+fn osk_press(press: faraday_organisms::keyboard::OskPress) -> Press {
+    use faraday_organisms::keyboard::OskPress;
+    Press::App(match press {
+        OskPress::Symbols => AppPress::Symbols,
+        _ => AppPress::Shift,
+    })
+}
+
+pub(crate) fn frame_model<'s>(
+    app: &'s DeviceApp,
+    find: Option<&FindModel<'s, SearchPress>>,
+    owned: Option<BackLink<'s, Press>>,
+    owner_title: Option<Shown<'s>>,
+    sheet_up: bool,
+    view: &View<'s>,
+    show: &Show<'s>,
+) -> FrameModel<'s, Press> {
     let s = show.strings();
     let shown = app.frame().nav().shown();
     let here = under(shown);
     // The navigation the window gets (04 V10): the Pi's menu, the bar, the rail or the sidebar.
     let d = &view.facts.display;
-    let nav = nav_of(d.width, d.height, d.dpi);
+    let nav = nav_of(d.width, d.height, d.dpi, faraday_present::window_by(view));
     // The small panel (compact and short, 04 V10) is the one the Pi's menu serves.
     let small = nav == Nav::Menu;
     // Every destination, in the rail's order (main's `rail`): Settings last, under a divider.
@@ -327,44 +473,59 @@ fn frame_model<'s>(app: &'s DeviceApp, view: &View<'s>, show: &Show<'s>) -> Fram
         Nav::Menu if shown == Page::Device(faraday_device::Page::Home) => (Vec::new(), Side::None),
         Nav::Menu | Nav::Bar => (all.iter().copied().map(dest_of).collect(), Side::None),
     };
-    let title = match here {
-        Some(Dest_::Home) => s.compact_home,
-        Some(Dest_::Check) => s.compact_check,
-        Some(Dest_::Wallets) => s.compact_wallets,
-        Some(Dest_::Files) => s.compact_files,
-        Some(Dest_::Vaults) => s.compact_vaults,
-        Some(Dest_::Tools) => s.compact_tools,
-        Some(Dest_::Settings) => s.compact_settings,
-        None => "",
+    let title = owner_title.unwrap_or_else(|| Shown::plain(dest_name(here, s)));
+    // The way back (DESIGN §4.1, F77): the owner's where it gives one; else, on a page below its
+    // destination's top page (on the Pi's menu, every page but Home), Back to the page behind,
+    // named after its destination, as its bar named it.
+    let top = here.is_some_and(|dest| dest_page(dest) == shown);
+    let home = shown == Page::Device(faraday_device::Page::Home);
+    let named = |to: Page| {
+        let press = Press::App(AppPress::Back);
+        match dest_name(under(to), s) {
+            // A key's or a signing page has no destination to name: Back alone.
+            "" => BackLink {
+                name: Shown::plain(s.tip_back),
+                phrase: Shown::plain(s.tip_back),
+                tip: Shown::plain(s.tip_back),
+                press,
+            },
+            name => faraday_present::way_back(Shown::plain(name), press, show),
+        }
     };
-    let search = (shown == Page::Device(faraday_device::Page::Home)).then(|| BarSearch {
-        field: SearchBarModel {
-            typed: Shown::plain(app.find()),
-            hint: Shown::plain(s.home_search_hint),
-            focused: app.find_focused(),
-            here: Press::App(AppPress::Device(faraday_device::Press::Home(
-                faraday_home::Press::Focus,
-            ))),
-            clear: (
-                Press::App(AppPress::Device(faraday_device::Press::Home(
-                    faraday_home::Press::Clear,
-                ))),
-                Shown::plain(s.vault_search_clear),
-            ),
-            raise: Some(Raise::Level),
-        },
-        ways: Some(ways(app, view, s)),
+    let back = owned.or_else(|| {
+        if home || (top && !small) {
+            return None;
+        }
+        Some(named(app.frame().nav().behind()?))
     });
+    // A flow opened again from another page leaves to the page it was first begun from: its
+    // first step's Back is named after that page, not the page behind (06 §4.3).
+    let nav = app.frame().nav();
+    let leave = nav
+        .leave_to()
+        .filter(|to| Some(*to) != nav.behind())
+        .map(named);
+    // The one search is in the bar of every menu page, Home's first actions beside it.
+    let search = find.map(|find| {
+        find.bar_search(
+            |p| Press::App(AppPress::Device(faraday_device::Press::Find(p))),
+            Some(ways(app, view, s)),
+        )
+    });
+    // A job no step flow starts says so along the window's foot (04 §12.6.3).
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "V27: the product frame's busy line"
+    )]
+    let busy = faraday_present::foot(view.running, show);
     FrameModel {
         nav: NavModel {
             dests,
             many: many(),
         },
         top: TopBarModel {
-            // The Back link's words are the page behind's name, which the memo will hold once a
-            // page other than Home can be shown.
-            back: None,
-            title: Shown::plain(title),
+            back,
+            title,
             pill_w: 0.0,
             item_name: false,
             in_sheet: false,
@@ -372,24 +533,51 @@ fn frame_model<'s>(app: &'s DeviceApp, view: &View<'s>, show: &Show<'s>) -> Fram
             right: f32::MAX,
             // The small panel's bar has no power button: Lock and Power off are the ⋮'s rows.
             power: (!small).then(|| (Press::App(AppPress::Power), Shown::plain(s.tip_power))),
-            tools: Vec::new(),
+            tools: faraday_device::frame::guide_tool(
+                view,
+                show,
+                guide_key(here),
+                !keeps_own_pane(shown),
+                guide_press,
+            )
+            .into_iter()
+            .collect(),
             more: more(app, view, s, small),
+            cancel: None,
+            choices: None,
+            leave,
         },
-        busy: None,
+        busy,
         search,
         side,
-        keyboard: None,
+        keyboard: Some(Keyboard {
+            up: app.keyboard_up(),
+            button: Some((Press::App(AppPress::Keyboard), Shown::plain(s.tip_keyboard))),
+            ..Keyboard::for_fields(Shown::plain(s.app_done), osk_keys(app), osk_press)
+        }),
         pills: None,
         tip: None,
-        // The keyboards held back, named until a key is typed on a keyboard or the × is pressed.
-        notices: faraday_device::notices(app.device(), show)
+        // What was plugged in at start, the keyboards held back, a stick in the way.
+        notices: faraday_device::notices(app.device(), view, show, sheet_up)
             .into_iter()
-            .map(|(text, press)| Notice {
+            .map(|(text, stays)| Notice {
                 text: Shown::made(text),
-                close: Press::App(AppPress::Device(press)),
+                stays: stays_of(stays),
             })
             .collect(),
         keyboard_button: None,
+        // The Pi's Home's head stands in the top app bar's place; its mode pill opens Settings at
+        // the Mode card until the mode sheet takes it over.
+        head: (small && home).then(|| {
+            faraday_present::help::head(
+                view,
+                show,
+                NameSuffix::Offline,
+                Press::App(AppPress::Device(faraday_device::Press::Find(
+                    SearchPress::Setting(faraday_present::help::MODE_CARD),
+                ))),
+            )
+        }),
         held: None,
     }
 }
@@ -429,7 +617,7 @@ mod tests {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|view, show| {
-            let model = frame_model(&app, view, show);
+            let model = frame_model(&app, None, None, None, false, view, show);
             let opens = |d: &Dest<'_, Press>| {
                 matches!(
                     d.offered,
@@ -441,7 +629,13 @@ mod tests {
                 Side::Sidebar(s) => ("sidebar", s.tabs.iter().any(opens)),
                 Side::None if model.nav.dests.iter().any(opens) => ("bar", true),
                 // The Pi's Home lists Settings as a place of its own.
-                Side::None => ("menu", faraday_home::small_panel(&view.facts.display)),
+                Side::None => (
+                    "menu",
+                    faraday_home::small_panel(
+                        &view.facts.display,
+                        faraday_present::window_by(view),
+                    ),
+                ),
             }
         })
     }

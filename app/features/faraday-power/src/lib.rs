@@ -28,7 +28,9 @@ pub use update::Refusal;
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Power;
 
+/// The kernel jobs this feature starts: none.
 pub const JOBS: &[JobKind] = &[];
+/// The entries this feature carries over a lock: the lock state.
 pub const CARRY: &[CarryName] = &[LOCKED];
 /// The Power sheet's Hold to restart and Hold to leave.
 pub(crate) const HOLD_RESTART: Anchor = Anchor {
@@ -39,6 +41,11 @@ pub(crate) const HOLD_LEAVE: Anchor = Anchor {
     scope: "power.HoldLeave",
     n: 6,
 };
+/// The Remove every key sheet's Hold to remove every key.
+pub(crate) const HOLD_REMOVE: Anchor = Anchor {
+    scope: "power.HoldRemoveKeys",
+    n: 7,
+};
 /// Where a sheet's scroll stands, keyed in the motion store beside the sheet's own anchor.
 pub(crate) fn scroll(which: Which) -> Anchor {
     Anchor {
@@ -48,9 +55,16 @@ pub(crate) fn scroll(which: Which) -> Anchor {
             Which::Locked => 2,
             Which::Power => 3,
             Which::IdleWarn => 4,
+            Which::RemoveKeys => 6,
         },
     }
 }
+
+/// Where the failed self-test's page's scroll stands.
+pub(crate) const FAILED_SCROLL: Anchor = Anchor {
+    scope: "power.Scroll",
+    n: 5,
+};
 
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[
@@ -73,5 +87,9 @@ pub const ANCHORS: &[Anchor] = &[
     Anchor {
         scope: "power.IdleWarn",
         n: 4,
+    },
+    Anchor {
+        scope: "power.RemoveKeys",
+        n: 5,
     },
 ];

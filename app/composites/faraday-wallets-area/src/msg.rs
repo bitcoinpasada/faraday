@@ -5,24 +5,40 @@ use faraday_text::secret::SecretText;
 use crate::{Ask, Page};
 
 #[derive(Message)]
+/// A message the wallets composite takes.
 pub enum Msg {
+    /// A message for the Wallets feature.
     Wallets(faraday_wallets::Msg),
+    /// A message for the Create feature.
     Create(faraday_create::Msg),
+    /// A message for the Restore feature.
     Restore(faraday_restore::Msg),
+    /// A message for the seeds feature.
     Seeds(faraday_seeds::Msg),
+    /// A message for the public files feature.
     PublicFiles(faraday_public_files::Msg),
+    /// A message for the core import feature.
     CoreImport(faraday_core_import::Msg),
+    /// A message for Explore, the addresses feature.
     Addresses(faraday_addresses::Msg),
+    /// A message for the Check an address flow.
+    Check(faraday_addresses::CheckMsg),
+    /// A message for the silent payments feature.
     Silent(faraday_silent::Msg),
+    /// A message for the backup feature.
     Backup(faraday_backup::Msg),
+    /// A message for the backup flow feature.
     BackupFlow(faraday_backup_flow::Msg),
+    /// A message for the backups list feature.
     BackupsList(faraday_backups_list::Msg),
+    /// A message for the spend backup feature.
     SpendBackup(faraday_spend_backup::Msg),
     /// A change to the notes a wallet's plan keeps, from the chart, to be written by the vault
     /// owner.
     Notes(faraday_kernel::WalletId, faraday_wallets::NoteChange),
     /// The vault owner's answer to it.
     Noted(Result<(), faraday_kernel::vaults::PlanRefusal>),
+    /// A press on a child's page.
     Press(Press),
     /// A key typed on a page of the area: the page's feature takes it for its field.
     #[withheld]
@@ -34,6 +50,13 @@ pub enum Msg {
     /// The scan feature read this text: the child that asked for a scan is told, and no other.
     #[withheld]
     Scanned(SecretText),
+    /// The scan feature read a whole code that is no UTF-8 (a binary PSBT), as its bytes: the
+    /// child that asked for a scan is told, and no other.
+    #[withheld]
+    ScannedCode(faraday_port::bytes::Bytes),
+    /// The scan ended with Cancel or Done, or by a way over from its read card: the child that
+    /// asked stops waiting for its code.
+    ScanClosed,
     /// A page of the area is opened: the opener sends this beside `Out::Open`'s page, for the
     /// page that works its reading out on opening. Explore is the one that does.
     Show(Page),
@@ -41,19 +64,75 @@ pub enum Msg {
     Left,
     /// The Devices sheet was put away without an answer: no reveal waits.
     Dropped,
+    /// Make a new wallet begins from this wallet, and its page opens (Restore's Another wallet
+    /// from these seeds).
+    CreateFrom(faraday_kernel::WalletId),
+    /// Add a key, opened for Restore's open slot, has its seed: Restore takes it and its page
+    /// opens again.
+    SlotTook(faraday_restore::Fingerprint),
 }
 
 impl Msg {
+    /// A seed was read elsewhere (a Krux code a keys page opened): the seed sheet asks how it
+    /// loads.
+    #[must_use]
+    pub fn seed_read(opening: faraday_seeds::Opening) -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Open(opening))
+    }
+
+    /// A passphrase an opened Krux code held, carried to the next seed's passphrase fields.
+    #[must_use]
+    pub fn carry(passphrase: SecretText) -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Carry(passphrase))
+    }
+
+    /// A private key taken from a read card by its Sweep way: the Sweep sheet opens on it, over
+    /// whatever page is shown.
+    #[must_use]
+    pub fn sweep_card(code: faraday_port::bytes::Bytes) -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Code(faraday_seeds::Scanned::Home, code))
+    }
+
+    /// The Sweep sheet closes, its key erased: Back over it, or the page under it left. It is
+    /// the sheet's Done, which closes it at any stage.
+    #[must_use]
+    pub fn sweep_close() -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Press(faraday_seeds::Press::SweepDone))
+    }
+
     /// A text file of the Inbox is chosen on Check an address, to be read for its addresses.
     #[must_use]
     pub fn check_address_file(id: faraday_kernel::FileId) -> Msg {
-        Msg::Addresses(faraday_addresses::Press::File(id).into())
+        Msg::Check(faraday_kernel::FlowMsg::Own(
+            faraday_addresses::CheckPress::File(id).into(),
+        ))
     }
 
     /// A wallet is opened: its page shows (Check a signed message found its address in it).
     #[must_use]
     pub fn open_wallet(id: faraday_kernel::WalletId) -> Msg {
         Msg::Wallets(faraday_wallets::Press::Open(id).into())
+    }
+
+    /// Explore is set on the loaded key at this place (BIP-85's Explore on the key it loaded).
+    #[must_use]
+    pub fn explore_key(place: u8) -> Msg {
+        Msg::Addresses(faraday_addresses::Msg::Press(
+            faraday_addresses::Press::Explore(faraday_addresses::ExplorePress::Key(place)),
+        ))
+    }
+
+    /// Make a new wallet from the key `fp`, a held one no wallet uses: the press of Wallets
+    /// start's Make a wallet from this key, asked from the session pane's compact box.
+    #[must_use]
+    pub fn make_from_key(fp: [u8; 4]) -> Msg {
+        Msg::Wallets(faraday_wallets::Press::from_key(fp).into())
+    }
+
+    /// Load the Electrum wallet of the key whose fingerprint is `fp` (`docs/INTEROP.md` §5).
+    #[must_use]
+    pub fn electrum_wallet(fp: [u8; 4]) -> Msg {
+        Msg::Wallets(faraday_wallets::Press::electrum(fp).into())
     }
 
     /// A Bitcoin Core wallet file of the Inbox is chosen on Read a wallet file.
@@ -74,9 +153,10 @@ impl From<Press> for Msg {
             Press::Create(p) => Msg::Create(p.into()),
             Press::Restore(p) => Msg::Restore(p.into()),
             Press::Seeds(p) => Msg::Seeds(p.into()),
-            Press::PublicFiles(p) => match p {},
+            Press::PublicFiles(p) => Msg::PublicFiles(p.into()),
             Press::CoreImport(p) => Msg::CoreImport(p.into()),
             Press::Addresses(p) => Msg::Addresses(p.into()),
+            Press::Check(p) => Msg::Check(p.into()),
             Press::Silent(p) => Msg::Silent(p.into()),
             Press::Backup(p) => Msg::Backup(p.into()),
             Press::BackupFlow(p) => Msg::BackupFlow(p.into()),
@@ -89,28 +169,76 @@ impl From<Press> for Msg {
 /// What the composite tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// Show one of its pages.
     Open(Page),
+    /// The composite was left with this ending.
     Leave(Ending),
+    /// Ask for a scan for this purpose.
     Scan(ScanFor),
+    /// Ask for the device check that gates a reveal.
     Reveal(Gate),
+    /// Load a published sample.
     Sample(SampleAsk),
     /// A tool another area holds (Sign a message on a found address): the parent opens it.
     Go(Tool),
+    /// A public value to show as a code on the QR sheet: what it is, and its text.
+    Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// Restore's open slot asks Add a key, which the keys area holds, for its seed.
+    Slot(faraday_restore::Slot),
+    /// A secret for the Secret out sheet: a silent payments wallet's scan key or `sp()` descriptor.
+    Secret(Box<faraday_kernel::SecretOut>),
 }
 
 /// What a press on a child's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press in the Wallets feature.
     Wallets(faraday_wallets::Press),
+    /// A press in the Create feature.
     Create(FlowPress<faraday_create::Step, faraday_create::Press>),
+    /// A press in the Restore feature.
     Restore(FlowPress<faraday_restore::Step, faraday_restore::Press>),
+    /// A press in the seeds feature.
     Seeds(faraday_seeds::Press),
+    /// A press in the public files feature.
     PublicFiles(faraday_public_files::Press),
+    /// A press in the core import feature.
     CoreImport(FlowPress<faraday_core_import::Step, faraday_core_import::Press>),
+    /// A press in Explore, the addresses feature.
     Addresses(faraday_addresses::Press),
+    /// A press in the Check an address flow.
+    Check(FlowPress<faraday_addresses::CheckStep, faraday_addresses::CheckPress>),
+    /// A press in the silent payments feature.
     Silent(FlowPress<faraday_silent::Step, faraday_silent::Press>),
+    /// A press in the backup feature.
     Backup(FlowPress<faraday_backup::Step, faraday_backup::Press>),
+    /// A press in the backup flow feature.
     BackupFlow(FlowPress<faraday_backup_flow::Step, faraday_backup_flow::Press>),
+    /// A press in the backups list feature.
     BackupsList(faraday_backups_list::Press),
+    /// A press in the spend backup feature.
     SpendBackup(FlowPress<faraday_spend_backup::Step, faraday_spend_backup::Press>),
+}
+
+impl Press {
+    /// The press of the one search the Wallets page carries in its own, which the frame fills in.
+    #[must_use]
+    pub fn search(&self) -> Option<&faraday_present::SearchPress> {
+        match self {
+            Press::Wallets(faraday_wallets::Press::Session(
+                faraday_present::SessionPress::Search(p),
+            )) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// A press on a row of the session pane the Wallets page carries in its own: the frame's,
+    /// as the search is.
+    #[must_use]
+    pub fn session(&self) -> Option<&faraday_present::SessionPress> {
+        match self {
+            Press::Wallets(faraday_wallets::Press::Session(p)) => Some(p),
+            _ => None,
+        }
+    }
 }

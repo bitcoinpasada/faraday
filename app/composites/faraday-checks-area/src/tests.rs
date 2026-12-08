@@ -1,9 +1,11 @@
 //! What the Check page draws and what a press on a tile or in the backup menu does.
 
 use faraday_app_test::{TestView, hits_of, seen, with_show};
+use faraday_forms::Form;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{AtLock, Carried, Ctx, Feature, ScanFor, Tool};
 use faraday_text::secret::SecretText;
+use faraday_ways_in as ways;
 
 use crate::{Backup, Body, Checks, Msg, Out, Over, Page, Press, Refusal, State, body, over};
 
@@ -25,6 +27,22 @@ fn drawn(state: &State, cx: &Ctx<'_>) -> Vec<Press> {
 }
 
 /// Every press the backup menu draws; empty while it is shut.
+/// The backup menu's forms shown first, and those under Other forms, in `main`'s order.
+const UP_FRONT: [Backup; 2] = [Backup::SeedQr, Backup::Codex32];
+const OTHER: [Backup; 3] = [Backup::Slip39, Backup::Xor, Backup::Krux];
+const OTHER_FORMS: Press = Press::Ways(ways::Press::OtherForms);
+
+/// The press of a form of the backup menu.
+fn way(form: Backup) -> Press {
+    Press::Ways(match form {
+        Backup::SeedQr => ways::Press::SeedQr,
+        Backup::Codex32 => ways::Press::Form(Form::Codex32.code()),
+        Backup::Slip39 => ways::Press::Form(Form::Slip39.code()),
+        Backup::Xor => ways::Press::Form(Form::Xor.code()),
+        Backup::Krux => ways::Press::Form(Form::Krux.code()),
+    })
+}
+
 fn menu_drawn(state: &State, cx: &Ctx<'_>) -> Vec<Press> {
     with_show(|show| {
         let sheets = over(state, &cx.view, show);
@@ -57,6 +75,8 @@ fn only_the_rows_of_built_tools_are_drawn_and_each_opens_its_tool() {
     let presses = drawn(&state, &cx);
     for tool in [
         Tool::Decode,
+        Tool::SignerCheck,
+        Tool::NonceCheck,
         Tool::NewKey,
         Tool::CheckMessage,
         Tool::Bip85,
@@ -88,9 +108,6 @@ fn only_the_rows_of_built_tools_are_drawn_and_each_opens_its_tool() {
         }
         assert!(matches!(outs.as_slice(), [Out::Open(p)] if *p == page));
     }
-    for tool in [Tool::SignerCheck, Tool::NonceCheck] {
-        assert!(!presses.contains(&Press::Check(tool)));
-    }
 }
 
 /// Invariant: Check a signed message with no message file and no sample is refused with the line that says to copy one, and opens once a message file is held.
@@ -111,7 +128,7 @@ fn check_a_signed_message_needs_a_message_to_check() {
     assert!(Checks::refuses(&state, &msg, &cx.view).is_none());
 }
 
-/// Invariant: Check a backup opens a menu of SeedQR and codex32 first and SLIP-39, Seed XOR and Krux under Other forms, and nothing else; a form closes the menu and opens its tool.
+/// Invariant: Check a backup opens a menu of the forms whose tool is wired: SeedQR and codex32 first and SLIP-39, Seed XOR and Krux under Other forms, and nothing else; a form closes the menu and opens its tool.
 /// Regression: The menu offered Words, an xprv or a hex seed, or a form's press left the menu open.
 /// Owner: app
 #[test]
@@ -122,20 +139,25 @@ fn the_backup_menu_offers_only_the_forms_main_lists() {
     assert!(menu_drawn(&state, &cx).is_empty());
     assert!(send(&mut state, &cx, Press::Backup).is_empty());
     let shown = menu_drawn(&state, &cx);
-    for form in Backup::UP_FRONT {
-        assert!(shown.contains(&Press::Form(form)));
+    for form in UP_FRONT {
+        assert_eq!(shown.contains(&way(form)), form.tool().wired());
     }
-    for form in Backup::OTHER {
-        assert!(!shown.contains(&Press::Form(form)));
+    for form in OTHER {
+        assert!(!shown.contains(&way(form)));
     }
-    assert!(shown.contains(&Press::Other));
-    assert!(send(&mut state, &cx, Press::Other).is_empty());
+    for other in [Form::Words, Form::Xprv, Form::HexSeed] {
+        assert!(!shown.contains(&Press::Ways(ways::Press::Form(other.code()))));
+    }
+    assert!(!shown.contains(&Press::Ways(ways::Press::Scan)));
+    assert!(shown.contains(&OTHER_FORMS));
+    assert!(send(&mut state, &cx, OTHER_FORMS).is_empty());
     let shown = menu_drawn(&state, &cx);
-    for form in Backup::OTHER {
-        assert!(shown.contains(&Press::Form(form)));
+    for form in OTHER {
+        assert_eq!(shown.contains(&way(form)), form.tool().wired());
     }
-    let outs = send(&mut state, &cx, Press::Form(Backup::Xor));
-    assert!(matches!(outs.as_slice(), [Out::Go(Tool::SeedXor)]));
+    assert!(shown.contains(&way(Backup::Krux)));
+    let outs = send(&mut state, &cx, way(Backup::Krux));
+    assert!(matches!(outs.as_slice(), [Out::Go(Tool::KruxCode)]));
     assert!(menu_drawn(&state, &cx).is_empty());
 }
 
@@ -148,13 +170,13 @@ fn a_late_press_of_a_shut_menu_does_nothing() {
     let cx = view.ctx();
     let mut state = started(&cx);
     let _ = send(&mut state, &cx, Press::Backup);
-    let _ = send(&mut state, &cx, Press::Other);
-    let _ = send(&mut state, &cx, Press::Other);
-    assert!(!menu_drawn(&state, &cx).contains(&Press::Form(Backup::Slip39)));
+    let _ = send(&mut state, &cx, OTHER_FORMS);
+    let _ = send(&mut state, &cx, OTHER_FORMS);
+    assert!(!menu_drawn(&state, &cx).contains(&way(Backup::Slip39)));
     let _ = send(&mut state, &cx, Press::Cancel);
     assert!(menu_drawn(&state, &cx).is_empty());
-    assert!(send(&mut state, &cx, Press::Form(Backup::SeedQr)).is_empty());
-    assert!(send(&mut state, &cx, Press::Other).is_empty());
+    assert!(send(&mut state, &cx, way(Backup::SeedQr)).is_empty());
+    assert!(send(&mut state, &cx, OTHER_FORMS).is_empty());
     assert!(menu_drawn(&state, &cx).is_empty());
 }
 
@@ -196,7 +218,7 @@ fn asked(view: &TestView) -> State {
     let fx = seen(Checks::update(
         &mut state,
         seed(faraday_seed_checks::Msg::Own(
-            faraday_seed_checks::Own::Press(faraday_seed_checks::Press::Scan),
+            faraday_seed_checks::Own::Press(faraday_seed_checks::Press::Ways(ways::Press::Scan)),
         )),
         &cx,
     ));

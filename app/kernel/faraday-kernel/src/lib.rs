@@ -18,8 +18,10 @@ pub mod handle;
 pub mod lock;
 pub mod message;
 pub mod nav;
+pub mod reveal;
 pub mod secret;
 pub mod shared;
+pub mod wired;
 pub mod words;
 
 /// What the derives name; `lint-secrets` refuses this path anywhere but in derive output (A14).
@@ -30,7 +32,8 @@ pub mod __private {
 
 pub use cx::{
     Clock, Ctx, Derived, Downloads, Edits, Facts, FactsChanged, Handout, Memo, Mode, Modes, NoteUp,
-    PracticeSamples, Running, SelfTest, Show, Slot, Started, Sticks, SystemFacts, View,
+    PracticeSamples, Running, SelfTest, Show, SignerSamples, Slot, Started, Sticks, SystemFacts,
+    View,
 };
 pub use effects::{
     AskFor, ChangeFor, ChangeReply, Effects, Fault, Fx, Job, JobKind, JobParts, Note, Reply, Route,
@@ -38,10 +41,12 @@ pub use effects::{
 };
 pub use feature::{End, Feature, Lock, Notice, Top, route};
 pub use flow::{
-    Back, CancelOffer, Ending, Flow, FlowFx, FlowMsg, FlowRefusal, Forget, Owed, StepFlow, Steps,
-    Width,
+    Back, CancelOffer, Ending, Flow, FlowFx, FlowMsg, FlowRefusal, Forget, Onward, Owed, Reach,
+    StepFlow, Steps, Width,
 };
-pub use handle::{FileId, Gate, KeyId, SampleAsk, ScanFor, Ticket, Tool, Waiting, WalletId};
+pub use handle::{
+    CodeOf, FileId, Gate, KeyId, SampleAsk, ScanFor, Ticket, Tool, Waiting, WalletId,
+};
 pub use lock::{
     AtLock, Carried, CarryName, CarryValue, FileBox, Holds, Loss, Losses, MOVED, Moved, Underway,
     Wiped,

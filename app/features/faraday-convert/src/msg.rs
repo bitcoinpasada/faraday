@@ -16,6 +16,7 @@ pub type Msg = FlowMsg<Step, Own>;
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
 pub enum Own {
+    /// A press on a drawn control of a step's card.
     Press(Press),
     /// A key typed into Check my copy. Withheld: it is typed text.
     #[withheld]
@@ -23,23 +24,29 @@ pub enum Own {
     /// The session's answer to the randomness asked: its ticket, the bytes or why none.
     #[withheld]
     Drew {
+        /// The ticket of the draw asked.
         ticket: Ticket,
+        /// The bytes drawn, or why there are none.
         answer: Result<Bytes, NoRandomness>,
     },
-    /// The device check's answer to a press that would show the value.
-    Cleared(Gate),
+    /// The device check's answer to a reveal ask.
+    Reveal(faraday_kernel::reveal::Answer),
     /// The aezeed's 24 words as typed and its passphrase, to be read as the source: moved on to
     /// the session, which holds the result. Withheld: it is typed text.
     #[withheld]
     ReadAezeed {
+        /// The aezeed's 24 words as typed.
         words: SecretText,
+        /// The aezeed's passphrase as typed.
         passphrase: SecretText,
     },
     /// The session's answer to the aezeed read: its ticket, the fingerprint of the seed or why
     /// none is held.
     #[withheld]
     Aezeed {
+        /// The ticket of the read asked.
         ticket: Ticket,
+        /// The fingerprint of the seed read, or why none is held.
         answer: Result<Fingerprint, AezeedRefusal>,
     },
     /// One typed share of a SLIP-39 set, to be held as the source: moved on to the session.
@@ -49,18 +56,37 @@ pub enum Own {
     /// The session's answer to the share given: its ticket, and why none is held.
     #[withheld]
     Share {
+        /// The ticket of the share given.
         ticket: Ticket,
+        /// Whether the share was held, or why not.
         answer: Result<(), ShareRefusal>,
     },
     /// The session's answer to the vault key asked to load: its ticket, the key's fingerprint or
     /// why none is loaded.
     #[withheld]
     VaultKey {
+        /// The ticket of the vault key asked.
         ticket: Ticket,
+        /// The fingerprint of the key loaded, or why none is loaded.
         answer: Result<Fingerprint, VaultKeyRefusal>,
     },
     /// The session dropped the source held.
     Forgot,
+    /// A key or a press on the aezeed's words. Withheld: it carries typed characters.
+    #[withheld]
+    Words(faraday_text_field::Msg),
+    /// A key or a press on the aezeed's passphrase. Withheld.
+    #[withheld]
+    Pass(faraday_pass_field::Msg),
+    /// A key or a press on the SLIP-39 share being typed. Withheld.
+    #[withheld]
+    ShareLine(faraday_text_field::Msg),
+    /// Check my copy's scan read this text: a SeedQR's digits. Withheld: it is the secret's copy.
+    #[withheld]
+    Scanned(SecretText),
+    /// Check my copy's scan read this code, which is no text: a CompactSeedQR's bytes. Withheld.
+    #[withheld]
+    ScannedCode(Bytes),
 }
 
 /// What the flow tells its parent.
@@ -70,6 +96,8 @@ pub enum Out {
     Leave(Ending),
     /// Ask for a scan.
     Scan(ScanFor),
+    /// Open Add a key: a key loaded there is a source.
+    AddKey,
     /// A press that would show a secret.
     Reveal(Gate),
     /// What was made, offered to the Secret out sheet: moved, never copied. Withheld: it is the
@@ -91,9 +119,9 @@ pub enum Press {
     Key(Fingerprint),
     /// Load the key of an open vault, by its fingerprint, and choose it.
     VaultKey(Fingerprint),
-    /// Open or close From's Other forms.
-    OtherForms,
-    /// A row of `ROWS`, by its place.
+    /// A press on From's ways in: Add a key, Other forms, a SLIP-39 set and the aezeed.
+    Ways(faraday_ways_in::Press),
+    /// A target under To, by its place (`Target::at`).
     To(u8),
     /// More (1) or fewer (-1) Seed XOR parts.
     Parts(i8),
@@ -103,15 +131,17 @@ pub enum Press {
     N(i8),
     /// A change to the SLIP-39 shape.
     Slip(Slip),
-    /// Make the result from the settings.
-    Make,
+    /// A From row that is the whole answer (the aezeed or the SLIP-39 set held): opens To.
+    Held,
     /// The next or previous share of a result of several.
     Part(i8),
     /// Show or hide the value.
     Show,
     /// Open or close Check my copy.
     Check,
+    /// Compare the typed copy with the result.
     Compare,
+    /// Clear the typed copy.
     CheckClear,
     /// The action on the set held.
     SetAct(SetAct),
@@ -131,11 +161,36 @@ pub enum Press {
     Save,
     /// Start again on the same key.
     Another,
-    Done,
+    /// The aezeed's words' box: typing goes to it.
+    Words(faraday_text_field::Press),
+    /// The aezeed's passphrase's box or eye.
+    Pass(faraday_pass_field::Press),
+    /// The share's box: typing goes to it.
+    Share(faraday_text_field::Press),
+    /// A key typed in the aezeed's words' box, from the route the runtime sends keys through
+    /// (04 §12.6.7).
+    WordsKey(faraday_port::event::Typed),
+    /// A key typed in the aezeed's passphrase's box, by the same route.
+    PassKey(faraday_port::event::Typed),
+    /// A key typed in the share's box, by the same route.
+    ShareKey(faraday_port::event::Typed),
+    /// Read the aezeed typed.
+    Read,
+    /// Give the share typed to the set.
+    UseShare,
 }
 
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
-        Own::Press(press)
+        match press {
+            Press::Words(p) => Own::Words(faraday_text_field::Msg::Press(p)),
+            Press::Pass(p) => Own::Pass(faraday_pass_field::Msg::Press(p)),
+            Press::Share(p) => Own::ShareLine(faraday_text_field::Msg::Press(p)),
+            // A typed key can be a secret: it becomes the part's withheld message.
+            Press::WordsKey(t) => Own::Words(faraday_text_field::Msg::Key(t.key)),
+            Press::PassKey(t) => Own::Pass(faraday_pass_field::Msg::Key(t.key, t.by.into())),
+            Press::ShareKey(t) => Own::ShareLine(faraday_text_field::Msg::Key(t.key)),
+            press => Own::Press(press),
+        }
     }
 }

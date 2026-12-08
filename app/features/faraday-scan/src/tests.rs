@@ -43,7 +43,7 @@ fn send(state: &mut State, view: &TestView, msg: Msg) -> Vec<Out> {
 fn read_text(outs: &[Out]) -> Option<&str> {
     outs.iter().find_map(|o| match o {
         Out::Read(t) => Some(t.as_str()),
-        Out::Camera(_) | Out::Code(..) | Out::Way(_) => None,
+        Out::Camera(_) | Out::Code(..) | Out::Way(_) | Out::TypeWords | Out::Closed => None,
     })
 }
 
@@ -232,8 +232,8 @@ fn a_whole_code_that_is_no_utf_8_goes_up_as_its_bytes() {
     assert!(!s.open());
 }
 
-/// Invariant: A way over taken from the read card goes up with the code and ends the scan, and nothing of the code stays in the scan's state; Scan again turns the camera on afresh and forgets the stream; Cancel ends the scan with the camera off; while a stick is in, Scan again is refused and says why.
-/// Regression: A press on the card does nothing, the code stays held after a way, or Scan again keeps the first scan's stream.
+/// Invariant: A way over taken from the read card goes up with the code and ends the scan, and nothing of the code stays in the scan's state; Scan again turns the camera on afresh and forgets the stream; Cancel ends the scan with the camera off and tells the asker the scan closed; while a stick is in, Scan again is refused and says why.
+/// Regression: A press on the card does nothing, the code stays held after a way, Scan again keeps the first scan's stream, or Cancel leaves the asker's sheet waiting for a code.
 /// Owner: app
 #[test]
 fn the_cards_presses_take_a_way_scan_again_or_end_the_scan() {
@@ -269,7 +269,7 @@ fn the_cards_presses_take_a_way_scan_again_or_end_the_scan() {
     // Cancel.
     let mut s = carded(&view, ScanFor::Psbt, "a note, not a PSBT");
     let outs = send(&mut s, &view, Msg::Press(Press::Cancel));
-    assert!(matches!(outs.as_slice(), [Out::Camera(false)]));
+    assert!(matches!(outs.as_slice(), [Out::Camera(false), Out::Closed]));
     assert!(!s.open() && s.read().card().is_none());
     // A stick in the way of Scan again.
     let stuck = TestView::device()
@@ -323,7 +323,7 @@ fn long_text() -> faraday_text::Text {
 
 fn shown(title: &str, text: faraday_text::Text, secret: bool) -> crate::QrShow {
     crate::QrShow {
-        title: faraday_text::Text::of(title),
+        title: crate::Title::Made(faraday_text::Text::of(title)),
         source: faraday_qr::send::Source::Text(text),
         secret,
         caution: None,
@@ -434,6 +434,98 @@ fn paste_is_drawn_only_where_main_drew_it() {
     let mut s = started(&device);
     let _ = send(&mut s, &device, Msg::Ask(ScanFor::Any));
     assert!(!foot_presses(&s, &device).contains(&Press::Paste));
+}
+
+/// Invariant: A scan of a seed draws Type the words instead and a scan for anything else draws none; pressing it ends the scan, puts the camera off and tells the asker.
+/// Regression: A scan of a seed had no way to the typed words, so a person whose camera could not read the code had only Paste or Cancel.
+/// Owner: app
+#[test]
+fn a_scan_of_a_seed_offers_typing_the_words_instead() {
+    let view = TestView::device().with_selftest_passed();
+    for (ask, drawn) in [
+        (ScanFor::Key, true),
+        (ScanFor::Psbt, false),
+        (ScanFor::Wallet, false),
+    ] {
+        let mut s = started(&view);
+        let _ = send(&mut s, &view, Msg::Ask(ask));
+        assert_eq!(
+            foot_presses(&s, &view).contains(&Press::WordsInstead),
+            drawn,
+            "{ask:?}"
+        );
+    }
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::Key));
+    let outs = send(&mut s, &view, Msg::Press(Press::WordsInstead));
+    assert!(
+        matches!(outs.as_slice(), [Out::Camera(false), Out::TypeWords]),
+        "{}",
+        outs.len()
+    );
+    assert!(foot_presses(&s, &view).is_empty(), "the scan is over");
+}
+
+/// Invariant: Check a signer's scanners offer Load sample PSBT and Load sample PSBT, signed elsewhere only where the product gives Practice's sample pairs, and the press ends the scan with that side's sample as what it read (a base64 PSBT as text, a binary one as a PSBT's code); no other scan offers them (`docs/MODES.md` §5.3).
+/// Regression: The device, which carries no samples, offered a sample button that did nothing, the Returned scanner handed over the Sent sample, or a binary sample (Practice's own pair) went nowhere.
+/// Owner: app
+#[test]
+fn check_a_signers_scanners_offer_practices_sample_pairs() {
+    static SIGNER: faraday_kernel::SignerSamples = faraday_kernel::SignerSamples {
+        sent: b"psbt\xff\x01",
+        returned: b"returned",
+        elsewhere_sent: b"elsewhere-sent",
+        elsewhere_returned: b"elsewhere-returned",
+    };
+    static SET: faraday_kernel::PracticeSamples = faraday_kernel::PracticeSamples {
+        handouts: &[],
+        public: &[],
+        nodes: &[],
+        signer: Some(&SIGNER),
+    };
+    let practice = TestView::demo().with_selftest_passed().with_samples(&SET);
+    let device = TestView::device().with_selftest_passed();
+    for (view, ask, drawn) in [
+        (&practice, ScanFor::CheckSent, true),
+        (&practice, ScanFor::CheckReturned, true),
+        (&practice, ScanFor::Psbt, false),
+        (&device, ScanFor::CheckSent, false),
+    ] {
+        let mut s = started(view);
+        let _ = send(&mut s, view, Msg::Ask(ask));
+        let foot = foot_presses(&s, view);
+        for elsewhere in [false, true] {
+            assert_eq!(
+                foot.contains(&Press::Sample(elsewhere)),
+                drawn,
+                "{ask:?} {elsewhere}"
+            );
+        }
+    }
+    for (ask, elsewhere, want) in [
+        (ScanFor::CheckSent, true, "elsewhere-sent"),
+        (ScanFor::CheckReturned, true, "elsewhere-returned"),
+        (ScanFor::CheckReturned, false, "returned"),
+    ] {
+        let mut s = started(&practice);
+        let _ = send(&mut s, &practice, Msg::Ask(ask));
+        let outs = send(&mut s, &practice, Msg::Press(Press::Sample(elsewhere)));
+        assert_eq!(read_text(&outs), Some(want), "{ask:?} {elsewhere}");
+        assert!(foot_presses(&s, &practice).is_empty(), "the scan is over");
+    }
+    let mut s = started(&practice);
+    let _ = send(&mut s, &practice, Msg::Ask(ScanFor::CheckSent));
+    let outs = send(&mut s, &practice, Msg::Press(Press::Sample(false)));
+    assert!(
+        outs.iter()
+            .any(|o| matches!(o, Out::Code(faraday_scan_part::Kind::Psbt, b)
+            if b.expose() == b"psbt\xff\x01")),
+        "a binary sample goes up as a PSBT's code"
+    );
+    let mut s = started(&device);
+    let _ = send(&mut s, &device, Msg::Ask(ScanFor::CheckSent));
+    let outs = send(&mut s, &device, Msg::Press(Press::Sample(true)));
+    assert!(read_text(&outs).is_none(), "no sample on the device");
 }
 
 /// Invariant: Pasting nothing says "Nothing to paste" once, as a note that goes with its time, and the scan's own line does not keep it.
@@ -577,6 +669,24 @@ fn sweeps_scan_hands_up_a_wif_and_not_a_seed() {
     assert!(!card);
     let (outs, card) = read_for(ScanFor::Sweep, WORDS);
     assert!(outs.is_empty() && !card);
+}
+
+/// Invariant: Electrum's seed words read by Add a key's own Scan go up to it as text and the camera goes off; read by any other key scan (Check my copy's, New key's, Make a wallet's, Wallets' Scan a key) they go up nowhere and the read card names them as Electrum seed words.
+/// Regression: Every key scan hands Electrum's words up, so Check my copy refuses them as a mistyped BIP-39 seed and New key, Make a wallet and Wallets drop them with nothing said; or Add a key's Scan cards them with no way over.
+/// Owner: app
+#[test]
+fn only_add_a_keys_scan_hands_up_electrums_words() {
+    const ELECTRUM: &str =
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+    let (outs, card) = read_for(ScanFor::AddKey, ELECTRUM);
+    assert_eq!(read_text(&outs), Some(ELECTRUM));
+    assert!(!card);
+    let view = TestView::device().with_selftest_passed();
+    let s = carded(&view, ScanFor::Key, ELECTRUM);
+    assert_eq!(
+        s.read().card().map(faraday_scan_part::Card::kind),
+        Some(faraday_scan_part::Kind::ElectrumSeed)
+    );
 }
 
 /// Invariant: A key slot's scan hands up an account key and a cosigner's scan hands up an account key alone; a wallet description read for a cosigner is carded.
@@ -761,4 +871,252 @@ fn the_paperkey_scan_hands_up_every_code_and_reads_none_with_a_stick_in() {
             faraday_scan_part::Why::StickIn
         ))
     );
+}
+
+/// The Qr sheet's foot presses on show, or none while no Qr sheet is.
+fn qr_foot(s: &State, view: &TestView) -> Vec<Press> {
+    view.showing(|v, show| match <Scan as Present>::present(s, v, show) {
+        Model::Qr(q) => q
+            .png
+            .iter()
+            .chain([&q.done])
+            .filter_map(|f| match &f.offered {
+                faraday_organisms::Offered::Yes(p) => Some(p.clone()),
+                _ => None,
+            })
+            .collect(),
+        Model::Closed | Model::Scan(_) => Vec::new(),
+    })
+}
+
+/// Invariant: A wallet's descriptor shown as one static code offers PNG: its press puts `{stem}-descriptor.png` in the Outbox as public, a PNG labelled with the wallet's shape, its keys, the checksum and that it is public, and the Outbox's answer is told; codes in turn, a secret and a value with no picture's words offer no PNG, and a press with none on offer writes nothing.
+/// Regression: PNG is offered on a secret or on codes in turn (where `main` offered it only for one code of public content), the picture goes out under a hold or a wrong name, or a press writes a file the sheet did not offer.
+/// Owner: app
+#[test]
+fn a_wallets_one_code_is_kept_as_a_labelled_png() {
+    use faraday_kernel::session::{self, Change};
+    use faraday_kernel::shared::{AnyChange, Done};
+    let kit = faraday_testkit::kits()
+        .into_iter()
+        .find(|k| k.id == "spending")
+        .expect("the test wallet");
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_loaded_wallet(kit);
+    let cx = view.ctx();
+    let w = &cx.view.session.wallets()[0];
+    let text = w.policy.to_descriptor_checksummed();
+    let mut s = started(&view);
+    let show = crate::QrShow::public(faraday_kernel::CodeOf::Descriptor(w.id), text.clone());
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(show), &cx);
+    assert_eq!(s.qr().map(crate::QrView::count), Some(1));
+    assert!(qr_foot(&s, &view) == vec![Press::QrPng, Press::QrDone]);
+    // The picture's words: the shape with its network off Mainnet, the key, the checksum, public.
+    let p = crate::words::descriptor_picture(w, &faraday_strings::EN);
+    assert_eq!(p.name.as_str(), "spending-descriptor.png");
+    assert_eq!(p.title.as_str(), "Spending · wallet descriptor");
+    let lines: Vec<&str> = p.lines.iter().map(|l| l.as_str()).collect();
+    assert_eq!(lines[0], "Single key · native SegWit");
+    assert_eq!(
+        lines[1],
+        format!(
+            "Key {}",
+            faraday_organisms::fp_text(w.policy.keys()[0].fingerprint().expect("its key's").0)
+                .as_str()
+        )
+    );
+    assert_eq!(
+        lines[2],
+        format!("Descriptor checksum {}", w.policy.checksum())
+    );
+    assert_eq!(lines[3], "Public: watch only, spends nothing");
+    let mut fx = seen(<Scan as Feature>::update(
+        &mut s,
+        Msg::Press(Press::QrPng),
+        &cx,
+    ));
+    assert_eq!(fx.changes.len(), 1);
+    let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let AnyChange::Session(Change::PutOutbox(put)) = any else {
+        panic!("a write to the Outbox");
+    };
+    assert_eq!(put.name.as_str(), "spending-descriptor.png");
+    assert!(put.secret.is_none());
+    assert!(put.bytes.expose().starts_with(b"\x89PNG"));
+    let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(
+        faraday_kernel::FileId::minted(0),
+    ))));
+    let fx = seen(<Scan as Feature>::update(&mut s, msg, &cx));
+    assert_eq!(fx.notes.len(), 1);
+    // Codes in turn offer no PNG, and the press writes nothing.
+    let long = crate::QrShow::public(faraday_kernel::CodeOf::Descriptor(w.id), long_text());
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(long), &cx);
+    assert!(s.qr().is_some_and(|q| q.count() > 1));
+    assert!(qr_foot(&s, &view) == vec![Press::QrDone]);
+    let fx = seen(<Scan as Feature>::update(
+        &mut s,
+        Msg::Press(Press::QrPng),
+        &cx,
+    ));
+    assert!(fx.changes.is_empty());
+    // A secret, and a code whose opener gave no picture's words, offer none.
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", text.clone(), true)), &cx);
+    assert!(qr_foot(&s, &view) == vec![Press::QrDone]);
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Spending", text, false)), &cx);
+    assert!(qr_foot(&s, &view) == vec![Press::QrDone]);
+    // Off Mainnet the shape names the network.
+    let kit = faraday_testkit::kits()
+        .into_iter()
+        .find(|k| k.id == "spending")
+        .expect("the test wallet");
+    let view = TestView::device_on(faraday_bip::keys::Network::Testnet).with_loaded_wallet(kit);
+    let cx = view.ctx();
+    let p = crate::words::descriptor_picture(&cx.view.session.wallets()[0], &faraday_strings::EN);
+    assert_eq!(p.lines[0].as_str(), "Single key · native SegWit · testnet");
+}
+
+/// One choice row as the tests read it: its words with their presses, and the chosen index.
+type QrRow = (Vec<(&'static str, Press)>, Option<usize>);
+
+/// The Qr sheet's choice rows on show, each as its words, presses and chosen index.
+fn qr_rows(s: &State, view: &TestView) -> Vec<QrRow> {
+    view.showing(|v, show| match <Scan as Present>::present(s, v, show) {
+        Model::Qr(q) => q.rows.iter().map(|r| (r.items.clone(), r.chosen)).collect(),
+        Model::Closed | Model::Scan(_) => Vec::new(),
+    })
+}
+
+/// The presses the page draws for the Qr sheet on show, on a wide panel.
+fn qr_hits(s: &State, view: &TestView) -> Vec<Press> {
+    view.showing(|v, show| {
+        let model = <Scan as Present>::present(s, v, show);
+        faraday_app_test::hits_of((480, 4000), |ui| {
+            <Scan as faraday_present::Page>::draw(&model, ui)
+        })
+        .into_iter()
+        .map(|h| h.press)
+        .collect()
+    })
+}
+
+/// Invariant: The Qr sheet of a long text offers its format, part size and speed as three rows with the one in use chosen, each option a hit the page draws, and pressing a drawn hit makes that option the chosen one; a secret's view offers no format row.
+/// Regression: The page stops drawing a choice row (or draws it with no hit), the model's chosen index is not the choice in use, or a drawn option's press leaves the choice unchanged.
+/// Owner: app
+#[test]
+fn the_qr_sheets_choices_are_segmented_rows_with_the_one_in_use_chosen() {
+    let view = TestView::device().with_selftest_passed().with_now(10_000);
+    let mut s = started(&view);
+    let cx = view.ctx();
+    let _ = <Scan as Feature>::update(
+        &mut s,
+        Msg::Show(shown("Descriptor", long_text(), false)),
+        &cx,
+    );
+    let rows = qr_rows(&s, &view);
+    assert_eq!(rows.len(), 3, "format, part size and speed");
+    let words = |r: &(Vec<(&'static str, Press)>, Option<usize>)| -> Vec<&'static str> {
+        r.0.iter().map(|(l, _)| *l).collect()
+    };
+    assert_eq!(
+        words(&rows[0]),
+        [
+            faraday_strings::EN.qr_ur,
+            faraday_strings::EN.qr_bbqr,
+            faraday_strings::EN.qr_parts
+        ]
+    );
+    assert_eq!(rows[0].1, Some(0));
+    assert_eq!(rows[1].1, Some(s.qr().expect("on show").part_now()));
+    assert_eq!(rows[2].1, Some(s.qr().expect("on show").speed_now()));
+    let hits = qr_hits(&s, &view);
+    for row in &rows {
+        for (_, press) in &row.0 {
+            assert!(hits.contains(press), "the page draws every offered option");
+        }
+    }
+    let drawn = |want: Press| {
+        hits.iter()
+            .find(|h| **h == want)
+            .cloned()
+            .expect("the page draws it")
+    };
+    let _ = send(&mut s, &view, Msg::Press(drawn(Press::QrFormat(1))));
+    let _ = send(&mut s, &view, Msg::Press(drawn(Press::QrPart(2))));
+    let _ = send(&mut s, &view, Msg::Press(drawn(Press::QrSpeed(2))));
+    let after = qr_rows(&s, &view);
+    assert_eq!(after[0].1, Some(1), "BBQr is chosen");
+    assert_eq!(after[1].1, Some(2), "the large part size is chosen");
+    assert_eq!(after[2].1, Some(2), "the fastest speed is chosen");
+    assert!(
+        s.qr()
+            .is_some_and(|q| q.format_now() == faraday_qr::send::Format::Bbqr)
+    );
+    let _ = <Scan as Feature>::update(&mut s, Msg::Show(shown("Key", long_text(), true)), &cx);
+    assert_eq!(qr_rows(&s, &view).len(), 2, "no format row for a secret");
+}
+
+/// Invariant: A secret shown as a code (an entry's TOTP secret) is one plain code of its text, marked Secret, with no format or part size to choose, no picture and no text printed under it; a text too long for one code makes no code, and the sheet says it cannot.
+/// Regression: The secret's code was drawn in the page without the sheet's Secret mark, or came as animated UR frames that an authenticator cannot read, or offered formats and a picture that leave the secret on a stick.
+/// Owner: app
+#[test]
+fn a_secret_code_is_one_plain_marked_code_and_a_long_one_makes_none() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut s = started(&view);
+    let show = |text: faraday_text::Text| {
+        Msg::Show(crate::QrShow::secret(
+            faraday_text::Text::of("Mail · TOTP secret"),
+            text,
+        ))
+    };
+    let _ = <Scan as Feature>::update(&mut s, show(faraday_text::Text::of(OTPAUTH)), &cx);
+    let Some(q) = s.qr() else {
+        panic!("the code is up")
+    };
+    assert!(q.secret() && q.count() == 1 && q.whole().is_none());
+    assert!(q.formats().is_empty() && !q.offers_png(&cx.view));
+    assert_eq!(q.made(), faraday_qr::send::Made::KeyOne);
+    // Too long for one code at the version a scanner reads: none, and no animation instead.
+    let mut s = started(&view);
+    let _ = <Scan as Feature>::update(&mut s, show(long_text()), &cx);
+    assert!(s.qr().is_none());
+}
+
+/// Electrum's `test_electrum_seed_segwit` words: English words whose BIP-39 checksum fails.
+const ELECTRUM_SEGWIT: &str =
+    "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+
+/// Invariant: Home's Scan names English words whose BIP-39 checksum fails and that are a standard or segwit Electrum seed as Electrum's words, pointing to their form, and hands nothing up; words that are no seed of either kind keep the checksum line.
+/// Regression: An Electrum seed scanned is called mistyped BIP-39 words, so the person never learns that Add a key takes it as Electrum seed words.
+/// Owner: app
+#[test]
+fn home_scan_names_electrums_words_and_points_to_their_form() {
+    let line = |text: &str| {
+        let view = TestView::device().with_selftest_passed();
+        let mut s = started(&view);
+        let _ = send(&mut s, &view, Msg::Ask(ScanFor::Any));
+        let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+        let outs = send(
+            &mut s,
+            &view,
+            Msg::Code {
+                stream: stream(1),
+                code: code(text),
+            },
+        );
+        assert!(outs.is_empty() && s.read().card().is_none(), "{text}");
+        view.showing(|v, show| match <Scan as Present>::present(&s, v, show) {
+            Model::Scan(sheet) => sheet.state.as_str().to_owned(),
+            Model::Closed | Model::Qr(_) => String::new(),
+        })
+    };
+    let en = &faraday_strings::EN;
+    assert_eq!(line(ELECTRUM_SEGWIT), en.secret_text_electrum);
+    assert_eq!(
+        line(&ELECTRUM_SEGWIT.to_uppercase()),
+        en.secret_text_electrum
+    );
+    // The same words with one changed are no Electrum seed either.
+    let changed = ELECTRUM_SEGWIT.replace("silver", "zoo");
+    assert_eq!(line(&changed), en.secret_text_not_a_seed);
 }

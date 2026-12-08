@@ -3,7 +3,7 @@
 
 use faraday_bip::bitcoin::bip32::DerivationPath;
 use faraday_bip::keys::ScriptType;
-use faraday_kernel::{Show, View};
+use faraday_kernel::{CodeOf, Show, View};
 use faraday_keys::{Reveal, Revealed};
 use faraday_organisms::FieldEdit;
 use faraday_strings::Strings;
@@ -11,8 +11,8 @@ use faraday_text::Text;
 use faraday_text_field::State as Field;
 
 use super::shown::address_path;
-use super::state::{AccountOf, ListOf, MakeWhy, ReadOf, preset, script_of};
-use super::update::account_of;
+use super::state::{AccountOf, ListOf, MakeWhy, preset, script_of};
+use super::update::{account_of, read_of};
 use super::{ExplorePress, PRESETS, Tab};
 use crate::path::{DEPTHS, PAGE, PathError, account_of as account_of_path, implied_script};
 use crate::{Addresses, Script, State, Why};
@@ -54,19 +54,48 @@ pub enum Item<'s> {
         value: Lent<'s>,
     },
     Field {
+        /// Whether it is an address field: grouped, wrapping.
+        grouped: bool,
         label: &'static str,
         typed: &'s str,
         edit: FieldEdit,
         error: Option<Text>,
         press: ExplorePress,
     },
+    /// A public value drawn whole by the address block, its row opening its code.
+    Address {
+        label: &'static str,
+        value: Text,
+        of: CodeOf,
+    },
+    /// The addresses of a chain as a table: an index and an address on each row, a press on the
+    /// row opening or closing that address's private key.
+    Table {
+        /// The headings of the index and address columns.
+        heads: (&'static str, &'static str),
+        lines: Vec<TableLine>,
+    },
     Buttons(Vec<Btn>),
     Good(Text),
     Lost(Text),
+    /// A line of work with its count: the words and the share done, 0 to 1.
+    Progress(Text, f32),
+}
+
+/// One row of the addresses table.
+pub struct TableLine {
+    pub index: Text,
+    pub address: Text,
+    pub press: ExplorePress,
+    /// Whether that address's private key is open.
+    pub open: bool,
+    /// The private key control's label.
+    pub label: &'static str,
 }
 
 /// What Explore's page draws.
 pub struct ExploreModel<'s> {
+    /// The items of the page, in order.
     pub items: Vec<Item<'s>>,
 }
 
@@ -177,17 +206,7 @@ fn reading_facts(
     view: &View<'_>,
     coin: u32,
 ) {
-    let e = state.explore();
-    let keys = view.session.keys();
-    let key = e.key_of(keys);
-    let of = ReadOf {
-        key,
-        path: Text::of(&e.path_text(coin)),
-        script: e.script(),
-        network: keys.network(),
-        loaded: key.is_some_and(|fp| keys.position(fp).is_some()),
-    };
-    let Some(Some(r)) = e.reading().get(&of) else {
+    let Some(Some(r)) = state.explore().reading().get(&read_of(state, view, coin)) else {
         return;
     };
     items.push(Item::Fact {
@@ -195,21 +214,17 @@ fn reading_facts(
         value: Text::of(script_name(s, r.script)),
         mono: false,
     });
-    items.push(Item::Fact {
-        label: s.explore_address,
-        value: grouped(r.address.as_str()),
-        mono: true,
-    });
-    items.push(Item::Fact {
-        label: s.explore_public_key,
-        value: r.public_key.clone(),
-        mono: true,
-    });
-    items.push(Item::Fact {
-        label: s.explore_extended_key,
-        value: r.xpub.clone(),
-        mono: true,
-    });
+    for (label, value, of) in [
+        (s.explore_address, &r.address, CodeOf::Address),
+        (s.explore_public_key, &r.public_key, CodeOf::PublicKey),
+        (s.explore_extended_key, &r.xpub, CodeOf::ExtendedKey),
+    ] {
+        items.push(Item::Address {
+            label,
+            value: value.clone(),
+            of,
+        });
+    }
 }
 
 fn account_line(s: &Strings, of: &AccountOf) -> Text {
@@ -250,6 +265,7 @@ fn path_page<'s>(
     let first = preset(0, coin);
     let path = e.path(coin);
     items.push(Item::Field {
+        grouped: false,
         label: s.explore_path,
         typed: if e.edited() { typed } else { "" },
         edit,
@@ -474,36 +490,31 @@ fn addresses_page<'s>(
         return;
     };
     let account: Option<DerivationPath> = of.account.as_str().parse().ok();
-    for (index, address) in rows {
-        items.push(Item::Fact {
-            label: if e.change() {
-                s.explore_change
-            } else {
-                s.explore_receive
-            },
-            value: Text::fill(
-                "{}  {}",
-                &[
-                    num(u64::from(*index)).as_str(),
-                    grouped(address.as_str()).as_str(),
-                ],
-            ),
-            mono: true,
-        });
+    items.push(Item::Table {
+        heads: (s.explore_index, s.explore_address),
+        lines: rows
+            .iter()
+            .map(|(index, address)| TableLine {
+                index: num(u64::from(*index)),
+                address: grouped(address.as_str()),
+                press: ExplorePress::Eye(super::Eye::Row(e.change(), *index)),
+                open: account
+                    .as_ref()
+                    .map(|a| address_path(a, e.change(), *index))
+                    .is_some_and(|p| e.shown().wif(&p).is_some()),
+                label: s.explore_wif,
+            })
+            .collect(),
+    });
+    for (index, _) in rows {
         let at = account
             .as_ref()
             .map(|a| address_path(a, e.change(), *index));
-        let open = at.as_ref().is_some_and(|p| e.shown().wif(p).is_some());
-        items.push(Item::Buttons(vec![btn(
-            s.explore_wif,
-            ExplorePress::Eye(super::Eye::Row(e.change(), *index)),
-            open,
-        )]));
         if let Some(p) = &at
             && let Some(w) = e.shown().wif(p)
         {
             items.push(Item::Secret {
-                label: Text::of(s.explore_wif),
+                label: Text::of(&format!("{} · {}", index, s.explore_wif)),
                 value: Lent::Held(w),
             });
         }
@@ -525,8 +536,9 @@ fn find_page<'s>(
         false,
     )]));
     items.push(Item::Heading(s.explore_find));
-    let (typed, edit) = window(e.query_field());
+    let (typed, edit) = crate::drawn::whole(&e.query_field().read(0));
     items.push(Item::Field {
+        grouped: true,
         label: s.explore_find,
         typed,
         edit,
@@ -562,13 +574,17 @@ fn find_page<'s>(
     let Some(search) = search else {
         return;
     };
-    items.push(Item::Para(Text::fill(
-        s.explore_searched,
-        &[
-            num(u64::from(search.next)).as_str(),
-            Text::num(u64::from(search.depth.max(search.next))).as_str(),
-        ],
-    )));
+    let total = search.depth.max(search.next);
+    items.push(Item::Progress(
+        Text::fill(
+            s.explore_searched,
+            &[
+                num(u64::from(search.next)).as_str(),
+                Text::num(u64::from(total)).as_str(),
+            ],
+        ),
+        search.next as f32 / total.max(1) as f32,
+    ));
     if search.matched == 0 && !running {
         items.push(Item::Para(Text::fill(
             s.explore_not_in_the_first,

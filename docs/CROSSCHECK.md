@@ -1,7 +1,7 @@
 # A second implementation of each cryptographic step
 
 **Kind:** Spec
-**Open:** the cross-check's tools (`tools/crosscheck`, `tools/reference`) are not ported to next and resolve at main's frozen commit (DOC5).
+**Open:** `just crosscheck` is not a recipe yet (`tools/crosscheck/crosscheck.just` is not imported by the `justfile`), and the judges' harness lint (`judges.py harness`) is still in `lint-carried` and does not pass on next.
 
 ## 1. The idea
 

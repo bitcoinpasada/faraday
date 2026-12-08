@@ -34,7 +34,7 @@ changed = []
 main = ".config/nextest.toml"
 fate = "copy"
 next = [".config/nextest.toml"]
-changed = []
+changed = ["the wall-clock group's stick tests are in `faraday-stick-adapter`, where the stick shell's files went; its three `faraday-core` tests are left out, since no crate on next holds them yet, and join the group with the code they test"]
 
 [[module]]
 main = ".github"
@@ -668,7 +668,7 @@ changed = ["`Cargo.toml`: `main`'s with `[package.metadata.faraday] layer = \"to
 main = "tools/fontbake"
 fate = "copy"
 next = ["tools/fontbake"]
-changed = []
+changed = ["`Cargo.toml`: `layer = \"tool\"`; the keycaps come from `faraday-organisms`, where the keyboard is on next, and `faraday-draw` is no longer an edge (the baker links none of it); `src/main.rs`: the keyboard from `faraday_organisms::keyboard`, and the outlines written to `kit/faraday-draw/assets/` and `kit/faraday-draw/src/fonts_generated.rs`, whose `include_bytes!` paths are one folder up; `README.md`: the same paths"]
 
 [[module]]
 main = "tools/op-cost"
@@ -728,7 +728,7 @@ changed = []
 main = "tools/fonts"
 fate = "copy"
 next = ["tools/fonts"]
-changed = []
+changed = ["`README.md`: the baked outlines' paths are `kit/faraday-draw/`'s"]
 
 [[module]]
 main = "faraday/tools/alloc-count"
@@ -752,9 +752,12 @@ changed = []
 
 [[module]]
 main = "faraday/tools/core-check.py"
-fate = "copy"
-next = ["tools/core-check.py"]
-changed = []
+fate = "rewrite"
+next = ["tools/crosscheck/area_regtest.py"]
+contract = "10 §9.2"
+changed = [
+    "becomes the cross-check area `regtest` (10 §9.2): each of its steps judged through the domain function the feature calls, served by the cross-check server, with Core on regtest offline (`core_node.py`); no step drives the application, since the `interop` example it ran is dropped (TS20)",
+]
 
 [[module]]
 main = "faraday/tools/disk-test.py"
@@ -904,7 +907,7 @@ changed = ["rules 1, 2 and 5 as 08 4.6 says: the headers of 4.1 (a Record has St
 main = "tools/lint-fuzz-parsers.py"
 fate = "copy"
 next = ["tools/lint-fuzz-parsers.py"]
-changed = ["the folders are `fuzz` and `fuzz/faraday`; a folder with no `Cargo.toml` is skipped (next has the corpora before the crates)"]
+changed = ["the folders are `fuzz` and `fuzz/faraday`; a folder with no `Cargo.toml` is a failure that names it (next has the corpora before the crates, so the lint is in `lint-carried`)"]
 
 [[module]]
 main = "tools/lint-guide.allow"
@@ -934,7 +937,7 @@ changed = ["the paths: `faraday-keys/src/session.rs` at `core/`, the leak flows 
 main = "tools/lint-secrets.sh"
 fate = "copy"
 next = ["tools/lint-secrets.sh"]
-changed = ["the header names next's crates; `src_files` and `type_files` read `core/`, `app/`, `kit/` and `runtime/` (and the disk, storage, scanner and grant adapters for rule 3), leave out `tests.rs`, `*_tests.rs`, `tests_*.rs` and the derive crate; `UNHELD` is empty (no allowed file); `NAMELESS` loses `faraday-keys/src/parts.rs` (it names a secret type now) and `PATH_FILES` and `REPORT_FILES` are at their next paths, a report file that is not written yet is skipped; rule 1 passes the runtime's own `crate::log::` module"]
+changed = ["the header names next's crates; `src_files` and `type_files` read `core/`, `app/`, `kit/` and `runtime/` (and the disk, storage, scanner and grant adapters for rule 3), leave out `tests.rs`, `*_tests.rs`, `tests_*.rs` and the derive crate; `UNHELD` is empty (no allowed file); `NAMELESS` loses `faraday-keys/src/parts.rs` (it names a secret type now) and `PATH_FILES` and `REPORT_FILES` are at their next paths, a report file that is not there is a failure that names it, as on main, and the rules read the ones that are; rule 1 passes the runtime's own `crate::log::` module"]
 
 [[module]]
 main = "tools/lint-standards.py"
@@ -1314,18 +1317,27 @@ main = "docs/WORKERS.md"
 fate = "rewrite"
 next = ["docs/WORKERS.md"]
 contract = "08 §4.4"
+changed = [
+    "written for `next`: the runtime's two lanes and its `Job` API (05 §5) in place of `main`'s pool, the busy line and the refusals read from `View::running`, a stop by kind (A27) and at a lock (R16); the list of jobs names next's job kinds, and `main`'s timings stay at its frozen commit",
+]
 
 [[module]]
 main = "docs/AT-LOCK.md"
 fate = "rewrite"
 next = ["docs/AT-LOCK.md"]
 contract = "08 §4.4"
+changed = [
+    "written for `next`: the kernel's `AtLock` trait and its derive with five marks (A11), the hand-written list in `lint-layers`, and the lock order of 05 §7.2 in place of `main`'s one model",
+]
 
 [[module]]
 main = "docs/SECRET-LEAKS.md"
 fate = "rewrite"
 next = ["docs/SECRET-LEAKS.md"]
 contract = "08 §4.4"
+changed = [
+    "written for `next`: the leak crate under `tools/faraday-leaks`, a scan of live memory only with `drop_checked` for a type's own wipe (F336), the screens check in `faraday-snapshot`, and `lint-leak-reveals` with its list of gaps; section numbers kept, since other documents cite them",
+]
 
 [[module]]
 main = "docs/SPEED.md"
@@ -1385,7 +1397,10 @@ changed = []
 main = "docs/deps"
 fate = "copy"
 next = ["docs/deps"]
-changed = []
+changed = [
+  "`ttf-parser.md`: the baker's paths on next, and on next the baker, not `winit`, brings the crate into the lock",
+  "`keepass.md`: `just vet` vets the program's workspace (main named the CI check)",
+]
 
 [[module]]
 main = "docs/guide"
@@ -2121,7 +2136,7 @@ feature = ["codex-backup"]
 [[module]]
 main = "faraday/faraday-core/src/copy_check.rs"
 fate = "port"
-next = ["app/features/faraday-seed-checks/src/state.rs", "app/features/faraday-seed-checks/src/update.rs"]
+next = ["app/features/faraday-seed-checks/src/copy_check.rs", "app/features/faraday-seed-checks/src/update.rs"]
 feature = ["seed-checks", "secrets"]
 
 [[module]]
@@ -2605,7 +2620,7 @@ feature = ["tools"]
 [[module]]
 main = "faraday/faraday-core/src/multisig_check/mod.rs"
 fate = "port"
-next = ["app/features/faraday-seed-checks/src/state.rs", "app/features/faraday-seed-checks/src/update.rs"]
+next = ["app/features/faraday-seed-checks/src/multisig_check/mod.rs", "app/features/faraday-seed-checks/src/multisig_check/judge.rs", "app/features/faraday-seed-checks/src/update.rs"]
 feature = ["tools"]
 
 [[module]]
@@ -3172,7 +3187,7 @@ changed = []
 [[module]]
 main = "core/faraday-draw/src/fonts/generated.rs"
 fate = "port"
-next = ["kit/faraday-draw/src/fonts.rs"]
+next = ["kit/faraday-draw/src/fonts_generated.rs"]
 feature = ["draw-base"]
 changed = ["baked by tools/fontbake, now writing this path"]
 
@@ -3385,7 +3400,7 @@ changed = []
 main = "faraday/shells/stick/src/bootreport.rs"
 fate = "copy"
 next = ["adapters/faraday-stick-adapter/src/bootreport.rs"]
-changed = []
+changed = ["its tests carry an Invariant, Regression and Owner header (D3)"]
 
 [[module]]
 main = "faraday/shells/stick/src/clock.rs"
@@ -3427,13 +3442,13 @@ changed = []
 main = "faraday/shells/stick/src/radios.rs"
 fate = "copy"
 next = ["adapters/faraday-stick-adapter/src/radios.rs"]
-changed = []
+changed = ["its tests carry an Invariant, Regression and Owner header (D3)"]
 
 [[module]]
 main = "faraday/shells/stick/src/system.rs"
 fate = "copy"
 next = ["adapters/faraday-stick-adapter/src/system.rs"]
-changed = []
+changed = ["its tests carry an Invariant, Regression and Owner header (D3); the sampler's names main acf516aa5"]
 
 [[module]]
 main = "faraday/shells/stick/src/writer.rs"
@@ -3491,9 +3506,8 @@ feature = ["stick-shell"]
 
 [[module]]
 main = "faraday/shells/stick/src/costly.rs"
-fate = "port"
-next = ["adapters/faraday-stick-adapter/src/costly.rs"]
-feature = ["dev-diagnostics"]
+fate = "drop"
+why = "it times the core's costly work through `faraday_core::work` (counts, vault work) and the stick's file calls through `Sticks`; on next the app's work runs on the runtime's pool behind the port (05 §1) and a stick is the storage adapter's (02 §8), so the stick adapter sees neither. The timings keep their work rows (`timings.rs`, `Timings::work`) for whichever side times that work once it reports it"
 
 [[module]]
 main = "faraday/shells/stick/src/timings.rs"
@@ -3503,9 +3517,8 @@ feature = ["dev-diagnostics"]
 
 [[module]]
 main = "faraday/shells/stick/src/diskwork.rs"
-fate = "port"
-next = ["adapters/faraday-stick-adapter/src/diskwork.rs"]
-feature = ["stick-shell"]
+fate = "drop"
+why = "the stick shell's disk thread, which listed the sticks and wrote the dev reports through `DiskProcess` off the loop; on next the sticks are listed and written by the storage adapter's own thread, answering the app's asks (02 §8, P27), a pass's waits are the runtime's queue (05 §1), and the adapter's own dev reports go through `files.rs`, so the adapter keeps no disk thread"
 
 [[module]]
 main = "faraday/shells/stick/src/start_window.rs"
@@ -3529,7 +3542,7 @@ contract = "05 §1, 06 §2: the core's worker and the main loop's wake-ups are t
 [[module]]
 main = "faraday/shells/stick/src/edid_screens.rs"
 fate = "drop"
-why = "TS4 (10 §10): it drives `Faraday::new` to read what density and layout an EDID gives (TS4); the EDID reading is the stick adapter's `orient`/`panel` code, tested over the kept `tests/edid` fixtures in the adapter's own tests (07 §4), and the layout it reaches is the frame's (04)"
+why = "TS4 (10 §10): it drives `Faraday::new` to read what density and layout an EDID gives (TS4); the EDID reading is the stick adapter's `orient`/`panel` code, tested over the kept `tests/edid` fixtures in the adapter's own tests (`src/edid_density.rs`, 07 §4), and the layout it reaches is the frame's (04)"
 
 [[module]]
 main = "faraday/shells/stick/src/scroll_tests.rs"
@@ -3550,7 +3563,7 @@ why = "TS4 (10 §10): it runs the shell binary with a stub app against the image
 main = "faraday/shells/stick/tests/edid"
 fate = "copy"
 next = ["adapters/faraday-stick-adapter/tests/edid"]
-changed = []
+changed = ["`README.md`: its first paragraph names the adapter's `src/edid_density.rs`, which reads the EDIDs on next, in place of main's dropped `edid_screens.rs`"]
 
 
 # ----------------------------------------------------------------------
@@ -4049,7 +4062,7 @@ contract = "10 §6, 09 §8: the manifests of the data library and the stick writ
 [[module]]
 main = "faraday/tools/testkit/src/main.rs"
 fate = "rewrite"
-next = ["tools/faraday-testkit/src/lib.rs", "tools/testkit-sticks/src/lib.rs"]
+next = ["tools/faraday-testkit/src/lib.rs", "tools/testkit-sticks/src/lib.rs", "tools/testkit-sticks/src/main.rs"]
 feature = ["test-kit"]
 contract = "10 §6: the data half is `faraday-testkit`'s library over the domain crates, the writer of the sticks is `faraday-testkit-sticks`; the half that drives `Faraday` is dropped"
 
@@ -4106,7 +4119,7 @@ feature = ["secure-boot"]
 [[module]]
 main = "faraday/faraday-core/src/seed_check"
 fate = "port"
-next = ["app/features/faraday-seed-checks/src/state.rs", "app/features/faraday-seed-checks/src/update.rs", "app/features/faraday-seed-checks/src/present.rs", "app/features/faraday-seed-checks/src/model.rs"]
+next = ["app/features/faraday-seed-checks/src/lib.rs", "app/features/faraday-seed-checks/src/flow.rs", "app/features/faraday-seed-checks/src/account.rs", "app/features/faraday-seed-checks/src/path.rs", "app/features/faraday-seed-checks/src/made.rs", "app/features/faraday-seed-checks/src/update.rs", "app/features/faraday-seed-checks/src/present.rs", "app/features/faraday-seed-checks/src/model.rs"]
 feature = ["seed-checks"]
 
 [[module]]

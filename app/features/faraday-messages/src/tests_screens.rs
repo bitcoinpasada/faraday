@@ -70,10 +70,10 @@ fn a_format_the_script_cannot_carry_is_refused_when_pressed() {
             FlowMsg::Own(SignOwn::Message(Text::of("Hello"))),
             cx,
         ));
-        let _ = press(&mut state, cx, Press::Sign(FlowPress::Forward));
+        let _ = press(&mut state, cx, Press::Sign(FlowPress::continue_hit()));
         let out = press(&mut state, cx, sign(SignPress::Format(Format::Bip322)));
         assert_eq!(state.sign.inner().format(), Format::Bip137);
-        assert_eq!(out.notes.len(), 1);
+        assert_eq!(out.refused.len(), 1);
         assert_eq!(
             <SignFlow as faraday_kernel::StepFlow>::at(state.sign.inner()),
             SignStep::Format
@@ -95,7 +95,7 @@ fn the_signature_card_asks_the_session_to_sign() {
             FlowMsg::Own(SignOwn::Message(Text::of("Hello"))),
             cx,
         ));
-        let _ = press(&mut state, cx, Press::Sign(FlowPress::Forward));
+        let _ = press(&mut state, cx, Press::Sign(FlowPress::continue_hit()));
         let _ = press(&mut state, cx, sign(SignPress::Format(Format::Bip322)));
         let asked = press(&mut state, cx, sign(SignPress::Sign));
         assert_eq!(asked.changes.len(), 1);
@@ -104,7 +104,7 @@ fn the_signature_card_asks_the_session_to_sign() {
         ));
         let again = press(&mut state, cx, sign(SignPress::Sign));
         assert!(again.changes.is_empty());
-        assert_eq!(again.notes.len(), 1);
+        assert_eq!(again.refused.len(), 1);
     });
 }
 

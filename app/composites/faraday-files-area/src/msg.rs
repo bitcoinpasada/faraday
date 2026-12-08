@@ -6,10 +6,14 @@ use faraday_text::Text;
 
 use crate::Offer;
 
+/// A message the area's update takes.
 #[derive(Message)]
 pub enum Msg {
+    /// A message from the boot import page.
     BootImport(faraday_boot_import::Msg),
+    /// A message from the stick visit page.
     StickVisit(faraday_stick_visit::Msg),
+    /// A message from the zeroing page.
     Zeroing(faraday_zeroing::Msg),
     /// A file zeroing deleted from a stick: the boot import's list and the visit's chosen files
     /// drop it, one after the other.
@@ -19,6 +23,8 @@ pub enum Msg {
     Press(Press),
     /// A press on the Files page itself.
     File(FilesPress),
+    /// The boot import's list went up: On the stick, where it stands, comes forward (F328 point 1).
+    ImportListed,
     /// A key of the computer's keyboard while a new name is typed.
     #[withheld]
     Key(Key),
@@ -50,6 +56,8 @@ pub enum Msg {
     UnlockAnswered(Ticket, faraday_kernel::feature::UnlockAnswer),
     /// Keys may load: the seeds of these files, by the names Import read them as.
     AfterPull(Vec<Text>),
+    /// The visit's last stick went: "Stick removed" is said, with the keys the pull loaded.
+    VisitPulled,
     /// The session's answer to a file of the import put in the Inbox: the name asked, its kind.
     Put(
         Text,
@@ -96,7 +104,9 @@ impl From<Press> for Msg {
 /// What the composite tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// Asks for a scan for the given purpose.
     Scan(ScanFor),
+    /// Asks for a reveal behind the given gate.
     Reveal(Gate),
     /// A file's menu opens another feature's page for the file: the parent routes it to the
     /// feature that answers.
@@ -120,9 +130,13 @@ pub enum Out {
 /// What a press on a child's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the files page.
     Files(FilesPress),
+    /// A press on the boot import page.
     BootImport(faraday_boot_import::Press),
+    /// A press on the stick visit page.
     StickVisit(faraday_stick_visit::Press),
+    /// A press on the zeroing page.
     Zeroing(faraday_zeroing::Press),
 }
 
@@ -152,4 +166,6 @@ pub enum FilesPress {
     /// A row of the Inbox panel (Load the wallet, Make a wallet): the same, for what the files
     /// give together.
     Found(Offer),
+    /// One column's tab: On the stick, else In Faraday.
+    Tab(bool),
 }

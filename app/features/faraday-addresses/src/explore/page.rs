@@ -1,13 +1,15 @@
 //! Explore's pages: the items of the model drawn from kit blocks. A control is drawn only where its
 //! press does something.
 
-use faraday_organisms::content::{self, Block, Content};
+use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered, Shown, Style, Ui,
+    AddressModel, BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered,
+    ProgressLineModel, Shown, Style, TableColumn, TableModel, TableRow, Ui,
 };
-use faraday_templates::menu_page::page_span;
-use faraday_templates::screen::page_room;
+use faraday_templates::menu_page::draw_content;
 
+use super::ExplorePress;
+use super::SCROLL;
 use super::present::{Btn, ExploreModel, Item};
 use crate::{Addresses, Press};
 
@@ -32,8 +34,6 @@ fn buttons(list: &[Btn]) -> Block<'_, Press> {
 impl Addresses {
     /// Draws Explore's page.
     pub fn draw_explore(m: &ExploreModel<'_>, ui: &mut Ui<'_, Press>) {
-        let (cw, _) = page_room(ui);
-        let (x, w) = page_span(ui.compact, 0.0, cw);
         let mut blocks: Vec<Block<'_, Press>> = Vec::new();
         for item in &m.items {
             match item {
@@ -53,18 +53,79 @@ impl Addresses {
                     mono: true,
                 }),
                 Item::Field {
+                    grouped,
                     label,
                     typed,
                     edit,
                     error,
                     press,
-                } => blocks.push(Block::Field(FieldModel {
-                    edit: Some(*edit),
-                    label: Some(Shown::plain(*label)),
-                    text: Shown::secret(typed),
-                    focused: true,
-                    error: error.as_ref().map(Shown::plain),
-                    offered: Offered::Yes(Press::Explore(press.clone())),
+                } => {
+                    let model = FieldModel {
+                        keys: faraday_organisms::KeyFn::root().placed(match press {
+                            ExplorePress::QueryBox(_) => |p: faraday_organisms::Place| {
+                                Press::Explore(ExplorePress::QueryBox(
+                                    faraday_text_field::Press::placed(p.to, p.double, p.drag),
+                                ))
+                            },
+                            _ => |p: faraday_organisms::Place| {
+                                Press::Explore(ExplorePress::PathBox(
+                                    faraday_text_field::Press::placed(p.to, p.double, p.drag),
+                                ))
+                            },
+                        }),
+                        edit: Some(*edit),
+                        label: Some(Shown::plain(*label)),
+                        text: Shown::secret(typed),
+                        focused: true,
+                        error: error.as_ref().map(Shown::plain),
+                        offered: Offered::Yes(Press::Explore(press.clone())),
+                    };
+                    blocks.push(if *grouped {
+                        Block::AddressField(model)
+                    } else {
+                        Block::Field(model)
+                    });
+                }
+                Item::Address { label, value, of } => blocks.push(Block::Address(
+                    AddressModel {
+                        label: Shown::plain(*label),
+                        address: Shown::plain(value),
+                    },
+                    Offered::Yes(Press::Explore(ExplorePress::Code(*of))),
+                )),
+                Item::Table { heads, lines } => blocks.push(Block::Table(TableModel {
+                    columns: vec![
+                        TableColumn {
+                            heading: Shown::plain(heads.0),
+                            end: true,
+                            mono: true,
+                            muted: false,
+                        },
+                        TableColumn {
+                            heading: Shown::plain(heads.1),
+                            end: false,
+                            mono: true,
+                            muted: false,
+                        },
+                    ],
+                    rows: lines
+                        .iter()
+                        .map(|l| TableRow {
+                            cells: vec![Shown::plain(&l.index), Shown::plain(&l.address)],
+                            offered: Offered::No,
+                            action: Some(ButtonModel {
+                                label: Shown::plain(l.label),
+                                style: if l.open {
+                                    Style::Filled
+                                } else {
+                                    Style::Outlined
+                                },
+                                offered: Offered::Yes(Press::Explore(l.press.clone())),
+                                chosen: l.open,
+                                icon: None,
+                            }),
+                        })
+                        .collect(),
                 })),
                 Item::Buttons(list) => {
                     if !list.is_empty() {
@@ -75,12 +136,16 @@ impl Addresses {
                     text: Shown::plain(t),
                     size: CautionSize::Label,
                 })),
+                Item::Progress(t, done) => blocks.push(Block::Progress(ProgressLineModel {
+                    line: Shown::plain(t),
+                    done: *done,
+                })),
                 Item::Lost(t) => blocks.push(Block::Lost(CautionModel {
                     text: Shown::plain(t),
                     size: CautionSize::Label,
                 })),
             }
         }
-        content::draw(&Content(blocks), ui, (x, 0.0, w));
+        draw_content(&Content(blocks), ui, SCROLL);
     }
 }

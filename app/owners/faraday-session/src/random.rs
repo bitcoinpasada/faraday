@@ -20,9 +20,20 @@ pub(crate) const TAKE_MAX: usize = POOL * 32;
 /// the answers are in or the wait is over.
 struct Waiting {
     id: ChangeId,
-    what: &'static str,
+    mix: Mix<'static>,
     n: usize,
     since_ms: u64,
+}
+
+/// How a draw's pooled answers are made into its bytes (`docs/OWN-RANDOMNESS.md` §2.3).
+#[derive(Clone, Copy)]
+pub(crate) enum Mix<'a> {
+    /// Each answer as `fresh` makes it: SHA-256("faraday fresh" ‖ what ‖ answer), `acc` after it
+    /// when the person added any.
+    Fresh(&'a str),
+    /// New key's This device: the answer as it is, or SHA-256("faraday device own" ‖ answer ‖
+    /// `acc`) when the person added any.
+    Device,
 }
 
 #[derive(Default)]
@@ -140,10 +151,10 @@ impl Random {
         Some(faraday_crypto::Zeroizing::new(*drawn.expose()))
     }
 
-    /// `n` bytes for `what`, one pooled answer for every 32 (the last cut to length), each hashed
-    /// with `what` and with the person's accumulator when they added any. Nothing is taken, and
-    /// `None` given, while the seed is not in or fewer answers wait than it needs.
-    pub(crate) fn take_bytes(&mut self, what: &str, n: usize) -> Option<Bytes> {
+    /// `n` bytes made from pooled answers as `mix` says, one answer for every 32 (the last cut to
+    /// length). Nothing is taken, and `None` given, while the seed is not in or fewer answers wait
+    /// than it needs.
+    pub(crate) fn take(&mut self, mix: Mix<'_>, n: usize) -> Option<Bytes> {
         self.seed.as_ref()?;
         let answers = answers(n);
         if n > TAKE_MAX || self.pool.len() < answers {
@@ -152,14 +163,21 @@ impl Random {
         let mut out = Secret::new(Vec::with_capacity(answers * 32));
         for _ in 0..answers {
             let answer = self.pool.pop()?;
-            let mixed = match self.own.as_ref() {
-                Some(acc) => hash(&[
+            let acc = self.own.as_ref();
+            let mixed = match (mix, acc) {
+                (Mix::Fresh(what), Some(acc)) => hash(&[
                     b"faraday fresh",
                     what.as_bytes(),
                     answer.expose(),
                     acc.expose(),
                 ]),
-                None => hash(&[b"faraday fresh", what.as_bytes(), answer.expose()]),
+                (Mix::Fresh(what), None) => {
+                    hash(&[b"faraday fresh", what.as_bytes(), answer.expose()])
+                }
+                (Mix::Device, Some(acc)) => {
+                    hash(&[b"faraday device own", answer.expose(), acc.expose()])
+                }
+                (Mix::Device, None) => answer,
             };
             out.expose_mut().extend_from_slice(mixed.expose());
         }
@@ -167,10 +185,10 @@ impl Random {
         Some(out)
     }
 
-    pub(crate) fn wait(&mut self, id: ChangeId, what: &'static str, n: usize, now_ms: u64) {
+    pub(crate) fn wait(&mut self, id: ChangeId, mix: Mix<'static>, n: usize, now_ms: u64) {
         self.waiting.push(Waiting {
             id,
-            what,
+            mix,
             n,
             since_ms: now_ms,
         });
@@ -179,8 +197,8 @@ impl Random {
     /// The first draw waiting that can be served now, with its bytes.
     pub(crate) fn serve(&mut self) -> Option<(ChangeId, Bytes, usize)> {
         let first = self.waiting.first()?;
-        let (what, n) = (first.what, first.n);
-        let bytes = self.take_bytes(what, n)?;
+        let (mix, n) = (first.mix, first.n);
+        let bytes = self.take(mix, n)?;
         Some((self.waiting.remove(0).id, bytes, answers(n)))
     }
 

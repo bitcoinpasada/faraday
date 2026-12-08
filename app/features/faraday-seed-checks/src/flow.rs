@@ -30,9 +30,13 @@ pub mod step {
 /// numbers, which the flow keeps its open card in.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// The card for the seed words.
     Seed,
+    /// The card for the passphrase.
     Passphrase,
+    /// The card for the account.
     Account,
+    /// The card for the result.
     Result,
 }
 

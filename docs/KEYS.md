@@ -1,7 +1,7 @@
 # The key boundary: faraday-keys
 
 **Kind:** Spec
-**Open:** the files it cites in main's `faraday-core` and `tools/` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
+**Open:** the files it cites in main's `faraday-core` and `tools/` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature. Of an Electrum key (`docs/KEY-FORMS.md` §8), loaded by Add a key, not built are Check's backup menu reading its words back through `electrum_copy_matches`, and a test of typing it in Faraday Demo.
 **Decisions:** F70, F125
 
 F70 decided that one crate, `faraday-keys`, owns every secret in memory,
@@ -53,8 +53,9 @@ boundary is.
   changes, which also sees a stick the listing does not show;
   `docs/SECURITY-MODEL.md`).
 - **Leaving.** Key material leaves only through `reveal(id, Reveal::…)`.
-  It returns a guard that borrows the store and wipes its copy on drop.
-  The list of reasons is closed, fifteen `Reveal` variants
+  It returns a guard that borrows the store and wipes its copy on drop,
+  but for `VaultLent`, below, which makes no copy.
+  The list of reasons is closed, sixteen `Reveal` variants
   (`core/faraday-keys/src/session.rs`; owner, 2026-10-21;
   the three before the last, owner, 2026-10-26, F125; the last, F219):
   the words shown; the typed passphrase shown; SeedQR; a copy-by-hand
@@ -67,7 +68,12 @@ boundary is.
   Explore, each behind its eye, a key's master seed (`SeedShown`), an
   extended private key (`ExtendedPrivateKey`) and an address's private
   key (`AddressKey`); and a seed's entropy sealed as a Krux encrypted code
-  (`KefCode`). A new reason is a new variant, seen in review.
+  (`KefCode`); and a secret field of an open vault's record lent for
+  drawing while its eye is open (`VaultLent`): only `OpenVaults::lend`
+  takes it, and it lends the store's own text for the borrow's life,
+  with no copy made or kept (a key's words are not lent; its leak test
+  is in `core/faraday-keys/tests/vault.rs`). A new reason is a new
+  variant, seen in review.
   A reason gives only its own text: `Reveal::part` names the stored
   text a reason lends, and Explore's three lend none, so `reveal` and
   a vault record's reveal give them nothing. `words_of` serves the
@@ -84,7 +90,8 @@ boundary is.
   (`faraday-pass-field`, `State`), for every place the code names in
   `Where`: Add a key's passphrase and its repeat (`AddKey`), the seed read
   sheet's (`SeedRead`), the Krux read's (`KefRead`), the Krux code form's
-  passphrase and its text to seal (`KefMake`, `KefText`), Make a new
+  passphrase, its check and its text to seal (`KefMake`, `KefCheck`,
+  `KefText`), Make a new
   wallet's key slot (`MakeSlot`), New key's Key card (`NewKey`), the seed
   check's (`SeedCheck`), a passphrase on paper typed back for Check my copy
   (`CopyCheck`), the Inbox's possible wallet (`WalletChart`), Lightning's
@@ -97,33 +104,33 @@ boundary is.
   allows (a BIP-39 passphrase is printable ASCII and at most 256 bytes,
   F155; a Krux code's passphrase being read takes any character that is not a
   control character, as the code may be made elsewhere; Lightning's aezeed and `hsm_secret` passphrases have no most, their
-  standards set none) and says why it refused a key. While a stick is attached it takes
-  no key, and a stick's arrival empties every one: the runtime calls `AtLock::stick_arrived` on each top state once, and no owner sends its own clear. A field whose screen or
+  standards set none; Electrum's extension, a kind of its own (`Electrum`), takes any character that is not a
+  control character with no most, and is put through Electrum's normalisation once, whole, where it leaves the field for
+  the stretch, so case and accents do not change the key: `docs/KEY-FORMS.md` §8.2) and says why it refused a key. While a stick is attached or listed (`Facts::stick_in`) it takes
+  no key and the field says so, and a stick's arrival empties every one: the runtime calls `AtLock::stick_arrived` on each top state once, and no owner sends its own clear. A field whose screen or
   sheet is left is emptied after that event, however it was left (a
   field of a flow in progress, Make a new wallet's slot and New key's Key
   card, keeps what is typed until the flow is finished, let go or locked),
-  and a lock drops it with its area. The fields are listed in one enum,
-  `pass_field::Where`, with no wildcard arm, so a new one is not built
-  until it is listed. A passphrase leaves its field in one of two ways:
+  and a lock drops it with its area. What a field takes is its `Kind`,
+  one enum with no wildcard arm (a vault's, a KeePass export's, a Bitcoin
+  Core wallet's and a vault entry's secret fields among them). A passphrase leaves its field in one of two ways:
   moved out (`take`) where the screen ends with it, or one copy for a job
   (`job_copy`) where the screen keeps its field for a Back or an error,
-  which wipes with the job. Drawing reads it. One eye (`typing.pass_eye`)
-  shows or masks every one, closes at a lock, at the idle warning and when
+  which wipes with the job. Drawing reads it. Each field's eye
+  shows or masks it (a pair's two together), closes at a lock, at the idle warning and when
   its screen is left, and a passphrase being made and typed on a hardware
-  keyboard waits for it to be opened once. `tools/lint-components.py`
-  (rule `pass-field-outside`) counts, outside `pass_field/` in
-  faraday-core, a `SecretText` or `TextBox` field named for a passphrase
-  (and a prompt's `text: TextBox`, which holds one for a key or an export)
-  and the printable-ASCII key filter where it or the line after it names a
-  passphrase; its counts only fall as the remaining fields (a vault's
-  prompts) move onto the field.
+  keyboard waits for it to be opened once. `lint-layers` rule K9 a
+  (`docs/spec/01-layers.md` §6.4) refuses, outside the part and
+  `faraday-present`'s `pass_model`, a passphrase held in a `SecretText`
+  or text box field of its own, built as a `PassModel` or `PassView`, or
+  filtered to printable ASCII; its count only falls.
 - **A stretch job** (`core/faraday-keys/src/job.rs`, WORKERS §6) is
   where a vault passphrase goes on to be stretched on the worker. An
   Open's passphrase is moved into a `StretchJob` (a `SecretText`, taken
-  out of the typed box, so no copy is made); Create's passphrases are
-  copied in once, because the form keeps them for a Back or an error,
-  and the first is kept beside the job for a flow that unlocks the vault
-  it made. The answer, `Stretched`, holds the slot key and the records of
+  out of the typed box, so no copy is made); Create's passphrase is
+  moved out of the vault list's state into the job when the draw comes
+  back, and nothing of it is kept for an unlock: a vault just made ends
+  locked and is unlocked once with the passphrase typed again (F301). The answer, `Stretched`, holds the slot key and the records of
   a vault opened, or the bytes of a vault made. It leaves job.rs only
   into `OpenVaults::adopt`, on the main thread. Everything wipes as it
   drops: at the job's end on the worker, or where a stale or locked
@@ -176,10 +183,10 @@ boundary is.
   vault's key, and a failed make gives none; `OpenVaults::key_file_document`
   hands it out once (a second call gives none until another key is made)
   and not while the vault seals, and `OpenVaults::unmake_key_file` takes a
-  made key back where its document was not kept. The parts of a vault
-  just made, which Create a vault and a copy or backup flow unlock at once, wait in
-  `OpenVaults` (`hold_made_parts`) as an opaque `UnlockParts`, taken once
-  by the unlock (`take_made_parts`) and wiped by `clear_made_parts` or
+  made key back where its document was not kept. The key file's key of a
+  vault just made (its `UnlockParts`, never its passphrase) waits in
+  `OpenVaults` (`hold_made_parts`), taken once by the unlock that F301
+  asks for (`take_made_parts`) and wiped by `clear_made_parts` or
   `OpenVaults::clear` at a lock; the screens keep none. A
   key file chosen (`set_key_file`) or opened with has no way out.
 - **A signing job** (`job::SignJob`, WORKERS §6) shares the keys, it does
@@ -577,8 +584,11 @@ now opaque: its secret is in a private field, it is neither `Clone` nor
     a vault opened, sealed, created or its slot key derived, a KEF code
     opened or sealed, a PSBT signed, a WIF read into a key, BIP-352's
     receiver, an aezeed decoded;
-  - (d) `Held::release` and `into_record`, which no site outside
-    faraday-keys uses now;
+  - (d) `Held::release` and `into_record`, which outside faraday-keys
+    only a key file's document (`Held::release`, for the vault contents'
+    key file) and the GPG restore (`into_record`, the restored key leaving
+    its guard once for the vault owner's Put, `docs/GPG-PAPERKEY.md` §6)
+    use, the test kit aside;
   - (e) a codex32 set made, split or recovered, and a worksheet of its
     strings.
 
@@ -667,7 +677,7 @@ its own frame, unwiped, under every one of these calls.
 An auditor reads core/faraday-keys and the primitive crates, plus
 the reveal list, and can state:
 - every byte of key material lives in one crate;
-- it leaves through these fifteen named reasons;
+- it leaves through these sixteen named reasons;
 - `just` fails if any other code touches a secret type.
 
 Before F70 that took reading 36 files of faraday-core. As built, the

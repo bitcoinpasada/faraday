@@ -1,30 +1,22 @@
 use faraday_bip::bip39::Language;
-use faraday_bip::keys::{Fingerprint, Network};
+use faraday_bip::keys::Network;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_keys::KeyInfo;
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, ChoiceModel, FieldModel, Offered, OptionRow, QrModel,
-    RowModel, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, ChoiceModel, FieldEdit, FieldModel, Look, Offered,
+    OptionRow, QrModel, RevealForm, RowModel, Shown, StepperModel, Style,
 };
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
 use crate::set::{self, SetAct};
-use crate::target::{NotOffered, ROWS, Slip, What};
+use crate::target::{NotOffered, Slip, What};
 use crate::value::place_in;
 use crate::{Answer, Convert, NoAezeed, NoVaultKey, Own, Press, Refusal, Said, Step, Target};
 
 type Pressing = FlowPress<Step, Press>;
-
-fn fp_text(fp: Fingerprint) -> Text {
-    let mut out = Text::new();
-    for byte in fp.0 {
-        out.push_str(&format!("{byte:02x}"));
-    }
-    out
-}
 
 /// What a loaded key was loaded from, as far as its facts say.
 fn source(s: &'static Strings, key: &KeyInfo) -> Text {
@@ -142,6 +134,9 @@ impl Worded for Refusal {
             Refusal::NotOffered => Line::Fixed(s.flow_refused_not_offered),
             Refusal::Waiting => Line::Fixed(s.flow_refused_running),
             Refusal::Practice => Line::Fixed(s.practice_refused),
+            Refusal::Needed => Line::Fixed(s.convert_codex32_k_bounds),
+            Refusal::Made => Line::Fixed(s.convert_codex32_n_bounds),
+            Refusal::Alone => Line::Fixed(s.convert_codex32_n_alone),
             Refusal::Stick => {
                 Line::Filled(Text::fill(s.stick_keys_keys_load, &[s.medium_stick_inline]))
             }
@@ -205,6 +200,26 @@ impl Convert {
         }
     }
 
+    /// The value through the reveal part: its rows masked until the device check answered
+    /// Show's own ask, then the Show (or Hide) button.
+    fn value_block<'s>(
+        &self,
+        view: &View<'_>,
+        s: &'static Strings,
+        rows: Vec<(Shown<'s>, Option<&'s str>)>,
+    ) -> Block<'s, Pressing> {
+        faraday_present::reveal::block(&self.reveal, (), rows, true, self.reveal_form(view, s))
+    }
+
+    /// The value's Show and Hide.
+    fn reveal_form<'s>(&self, view: &View<'_>, s: &'static Strings) -> RevealForm<'s, Pressing> {
+        RevealForm::Button {
+            offered: self.offered(view, Press::Show),
+            show: Shown::plain(s.tip_show),
+            hide: Shown::plain(s.tip_hide),
+        }
+    }
+
     fn button<'s>(
         &self,
         view: &View<'_>,
@@ -225,26 +240,23 @@ impl Convert {
     fn stepper<'s>(
         &self,
         view: &View<'_>,
+        s: &'static Strings,
         label: Shown<'s>,
         value: usize,
         (minus, plus): (Press, Press),
         fits: bool,
     ) -> Vec<Block<'s, Pressing>> {
-        let mut more = self.button(view, Shown::plain("+"), Style::Tonal, plus);
-        if !fits {
-            more.offered = Offered::No;
-        }
-        vec![
-            Block::Fact {
-                label,
-                value: Shown::made(Text::of(&value.to_string())),
-                mono: true,
+        vec![Block::Stepper(StepperModel {
+            label,
+            value,
+            minus: self.offered(view, minus),
+            plus: if fits {
+                self.offered(view, plus)
+            } else {
+                Offered::No
             },
-            Block::Buttons(vec![
-                self.button(view, Shown::plain("\u{2212}"), Style::Tonal, minus),
-                more,
-            ]),
-        ]
+            tips: (s.tip_decrease, s.tip_increase),
+        })]
     }
 
     /// The Standard fact of a result: the target's, with what the settings made it.
@@ -302,7 +314,7 @@ impl Convert {
         let mut rows: Vec<_> = keys
             .all()
             .map(|k| OptionRow {
-                name: Shown::made(fp_text(k.fingerprint)),
+                name: Shown::made(faraday_organisms::fp_text(k.fingerprint.0)),
                 line: Shown::made(source(s, k)),
                 on: !self.aezeed && self.key == Some(k.fingerprint),
                 press: FlowPress::Own(Press::Key(k.fingerprint)),
@@ -327,18 +339,23 @@ impl Convert {
             rows.push(OptionRow {
                 name: Shown::made(Text::formatted(format_args!(
                     "{} \u{b7} {}",
-                    fp_text(info.fingerprint).as_str(),
+                    faraday_organisms::fp_text(info.fingerprint.0).as_str(),
                     s.convert_lnd_aezeed
                 ))),
                 line: Shown::plain(s.convert_from_aezeed),
                 on: true,
-                press: FlowPress::Forward,
+                press: FlowPress::Own(Press::Held),
                 tip: None,
             });
         }
         // The SLIP-39 set the session holds is not a key: its row opens To once an action is offered.
         let mut blocks = Vec::new();
-        if let Some(f) = self.set.as_ref().and_then(|_| keys.slip39_set_facts()) {
+        if let Some(f) = self
+            .set
+            .as_ref()
+            .filter(|_| self.done[Step::From.index()])
+            .and_then(|_| keys.slip39_set_facts())
+        {
             rows.push(OptionRow {
                 name: Shown::made(Text::fill(
                     s.convert_set_summary,
@@ -353,7 +370,7 @@ impl Convert {
                     ],
                 )),
                 on: true,
-                press: FlowPress::Forward,
+                press: FlowPress::Own(Press::Held),
                 tip: None,
             });
         }
@@ -365,7 +382,98 @@ impl Convert {
         if self.set.is_some() {
             blocks.extend(self.set_groups(view, s));
         }
+        // The ways in of Convert's From: Add a key, and under Other forms a SLIP-39 set and an
+        // aezeed, each opening its entry card below.
+        blocks.push(Block::Part(Organism::WaysIn(faraday_present::ways_model(
+            &faraday_present::Ways {
+                opening: faraday_ways_in::Opening::ConvertFrom,
+                to: |p| FlowPress::Own(Press::Ways(p)),
+                drawn: |_| true,
+                chosen: None,
+                open: self.other_forms,
+                look: Look::Tonal,
+            },
+        ))));
+        match self.entry {
+            Some(crate::Entry::Aezeed) => blocks.extend(self.aezeed_card(view, s)),
+            Some(crate::Entry::Set) => blocks.extend(self.share_card(view, s)),
+            None => {}
+        }
         blocks
+    }
+
+    /// The aezeed's entry: its words, its passphrase through the pass field, and Read it.
+    fn aezeed_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let r = self.words.read(0);
+        let e = r.window_edit();
+        let typed = self.words.secret().as_str().split_whitespace().count();
+        let mut blocks = vec![
+            Block::Field(FieldModel {
+                keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::WordsKey(t)))
+                    .placed(words_placed),
+                label: Some(Shown::plain(s.convert_lnd_aezeed)),
+                text: Shown::made(Text::of(r.window())),
+                focused: !self.pass_focus,
+                error: None,
+                offered: self.offered(view, Press::Words(faraday_text_field::Press::Field)),
+                edit: Some(FieldEdit {
+                    first: r.first(),
+                    caret: e.caret,
+                    anchor: e.anchor,
+                }),
+            }),
+            Block::Heading(Shown::made(Text::fill(
+                s.lightning_an_aezeed,
+                &[&Text::num(typed as u64)],
+            ))),
+        ];
+        let typing = view.facts.may_load_keys();
+        let mut pass = faraday_present::pass_model_keyed(
+            self.pass
+                .read(faraday_pass_field::Which::First, typing, view),
+            |p| FlowPress::Own(Press::Pass(p)),
+            faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::PassKey(t))),
+        );
+        pass.focused &= self.pass_focus;
+        blocks.push(Block::Pass(pass));
+        blocks.push(Block::Buttons(vec![self.button(
+            view,
+            Shown::plain(s.lightning_read_button),
+            Style::Filled,
+            Press::Read,
+        )]));
+        blocks
+    }
+
+    /// The SLIP-39 set's entry: one share typed, Tab completing its words, and Use this share.
+    fn share_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let r = self.share.read(0);
+        let e = r.window_edit();
+        // Tab is the box's own while the last word typed can become one word only.
+        let tab = faraday_word_grid::slip39_completion(self.share.secret().as_str()).is_some();
+        vec![
+            Block::Field(FieldModel {
+                keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::ShareKey(t)))
+                    .tab(tab)
+                    .placed(share_placed),
+                label: Some(Shown::plain(s.convert_set_field)),
+                text: Shown::made(Text::of(r.window())),
+                focused: true,
+                error: None,
+                offered: self.offered(view, Press::Share(faraday_text_field::Press::Field)),
+                edit: Some(FieldEdit {
+                    first: r.first(),
+                    caret: e.caret,
+                    anchor: e.anchor,
+                }),
+            }),
+            Block::Buttons(vec![self.button(
+                view,
+                Shown::plain(s.convert_set_hold),
+                Style::Filled,
+                Press::UseShare,
+            )]),
+        ]
     }
 
     /// The groups of the set held, as far as they are typed, and the way to type it again.
@@ -462,11 +570,11 @@ impl Convert {
         let (Some(f), Some(x)) = (view.session.keys().slip39_set_facts(), self.set.as_ref()) else {
             return blocks;
         };
-        let mut make = true;
         if x.act == Some(SetAct::Rotate) {
             for g in 0..f.group_count {
                 blocks.extend(self.stepper(
                     view,
+                    s,
                     Shown::made(Text::fill(
                         s.convert_set_lost,
                         &[&Text::num(u64::from(g) + 1)],
@@ -482,7 +590,6 @@ impl Convert {
             );
             if count.may_be_in_other_hands {
                 blocks.push(Block::Heading(Shown::plain(s.convert_set_other_hands)));
-                make = false;
             } else {
                 let mut buttons = Vec::new();
                 for g in &f.groups {
@@ -519,14 +626,13 @@ impl Convert {
                         value: Shown::plain(s.convert_fresh_value),
                         mono: false,
                     });
-                } else {
-                    make = false;
                 }
             }
         } else {
             if set::quorum_groups(f).len() > 1 {
                 blocks.extend(self.stepper(
                     view,
+                    s,
                     Shown::plain(s.convert_set_group_step),
                     usize::from(x.group) + 1,
                     (Press::SetGroup(-1), Press::SetGroup(1)),
@@ -535,6 +641,7 @@ impl Convert {
             }
             blocks.extend(self.stepper(
                 view,
+                s,
                 Shown::plain(s.convert_set_member),
                 usize::from(x.member) + 1,
                 (Press::SetMember(-1), Press::SetMember(1)),
@@ -543,14 +650,6 @@ impl Convert {
             if x.act == Some(SetAct::Add) {
                 blocks.push(Block::Heading(Shown::plain(s.convert_set_add_note)));
             }
-        }
-        if make {
-            blocks.push(Block::Buttons(vec![self.button(
-                view,
-                Shown::plain(s.convert_make),
-                Style::Filled,
-                Press::Make,
-            )]));
         }
         blocks
     }
@@ -565,25 +664,15 @@ impl Convert {
             return Vec::new();
         };
         if let Some(line) = &x.refused {
-            return vec![Block::Heading(Shown::made(line.duplicate()))];
+            return vec![Block::Refused(Shown::made(line.duplicate()))];
         }
         let mut blocks = Vec::new();
         blocks.extend(self.found_line(s));
-        let open = self.shown().is_some();
-        blocks.push(Block::Fact {
-            label: Shown::plain(s.convert_secret_slip39),
-            value: match self.shown() {
-                Some(text) => Shown::secret(text),
-                None => Shown::plain("\u{2022}\u{2022}\u{2022}\u{2022}"),
-            },
-            mono: true,
-        });
-        blocks.push(Block::Buttons(vec![self.button(
+        blocks.push(self.value_block(
             view,
-            Shown::plain(if open { s.tip_hide } else { s.tip_show }),
-            Style::Tonal,
-            Press::Show,
-        )]));
+            s,
+            vec![(Shown::plain(s.convert_secret_slip39), self.shown())],
+        ));
         if let Some((at, n)) = self.part_of() {
             let mut parts = Vec::new();
             if at > 0 {
@@ -661,16 +750,13 @@ impl Convert {
             return Vec::new();
         };
         let network = keys.network();
-        let rows = ROWS
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| r.applies(info))
-            .map(|(place, r)| match r.what {
+        let rows = crate::target::rows(info)
+            .map(|what| match what {
                 What::Target(t) => RowModel {
                     headline: Shown::plain(target_name(s, t, network)),
                     supporting: Shown::plain(target_line(s, t)),
                     trailing: None,
-                    offered: self.offered(view, Press::To(place as u8)),
+                    offered: self.offered(view, Press::To(t.place())),
                     chosen: self.target == Some(t),
                     whole: false,
                     chevron: false,
@@ -705,6 +791,7 @@ impl Convert {
             Some(Target::SeedXor) => {
                 blocks.extend(self.stepper(
                     view,
+                    s,
                     Shown::plain(s.convert_parts),
                     usize::from(self.parts),
                     (Press::Parts(-1), Press::Parts(1)),
@@ -716,7 +803,27 @@ impl Convert {
                 blocks.extend(self.slip_steppers(view, s));
                 true
             }
-            // The codex32 threshold and count are not drawn: see `Refusal::NotOffered` on K and N.
+            // Both steppers are drawn whatever their values: a step past BIP-93's shapes is
+            // pressed and refused with why (`Refusal::Needed`, `Made`, `Alone`).
+            Some(Target::Codex32) => {
+                blocks.extend(self.stepper(
+                    view,
+                    s,
+                    Shown::plain(s.convert_codex32_k),
+                    usize::from(self.k),
+                    (Press::K(-1), Press::K(1)),
+                    true,
+                ));
+                blocks.extend(self.stepper(
+                    view,
+                    s,
+                    Shown::plain(s.convert_codex32_n),
+                    usize::from(self.n),
+                    (Press::N(-1), Press::N(1)),
+                    true,
+                ));
+                self.k > 0
+            }
             Some(_) | None => false,
         };
         if draws {
@@ -726,12 +833,6 @@ impl Convert {
                 mono: false,
             });
         }
-        blocks.push(Block::Buttons(vec![self.button(
-            view,
-            Shown::plain(s.convert_make),
-            Style::Filled,
-            Press::Make,
-        )]));
         blocks
     }
 
@@ -741,6 +842,7 @@ impl Convert {
         let fits = |by: Slip| self.slip_offered(view, by);
         blocks.extend(self.stepper(
             view,
+            s,
             Shown::plain(s.convert_slip39_groups),
             self.slip.len(),
             (Press::Slip(Slip::Groups(-1)), Press::Slip(Slip::Groups(1))),
@@ -749,6 +851,7 @@ impl Convert {
         if !one {
             blocks.extend(self.stepper(
                 view,
+                s,
                 Shown::plain(s.convert_slip39_groups_needed),
                 usize::from(self.slip_t),
                 (Press::Slip(Slip::GroupK(-1)), Press::Slip(Slip::GroupK(1))),
@@ -772,6 +875,7 @@ impl Convert {
             if n > 1 {
                 blocks.extend(self.stepper(
                     view,
+                    s,
                     Shown::made(needed),
                     usize::from(k),
                     (Press::Slip(Slip::K(g8, -1)), Press::Slip(Slip::K(g8, 1))),
@@ -780,6 +884,7 @@ impl Convert {
             }
             blocks.extend(self.stepper(
                 view,
+                s,
                 Shown::made(made),
                 usize::from(n),
                 (Press::Slip(Slip::N(g8, -1)), Press::Slip(Slip::N(g8, 1))),
@@ -830,6 +935,7 @@ impl Convert {
         let n = typed.chars().count();
         vec![
             Block::Field(FieldModel {
+                keys: faraday_organisms::KeyFn::root(),
                 label: Some(Shown::made(Text::fill(
                     s.convert_your_copy,
                     &[&Text::num(n as u64)],
@@ -861,28 +967,20 @@ impl Convert {
         let mut blocks = Vec::new();
         match self.failed {
             Some(crate::Failed::NotSameWallet) => {
-                blocks.push(Block::Heading(Shown::plain(s.convert_not_same_wallet)))
+                blocks.push(Block::Refused(Shown::plain(s.convert_not_same_wallet)))
             }
             Some(crate::Failed::NotGiven) => {
-                blocks.push(Block::Heading(Shown::plain(s.convert_not_given)))
+                blocks.push(Block::Refused(Shown::plain(s.convert_not_given)))
             }
             None if self.set.is_some() => blocks.extend(self.set_value_blocks(view, s)),
             None => blocks.extend(self.value_blocks(view, s)),
         }
-        blocks.push(Block::Buttons(vec![
-            self.button(
-                view,
-                Shown::plain(s.convert_another),
-                Style::Tonal,
-                Press::Another,
-            ),
-            self.button(
-                view,
-                Shown::plain(s.convert_done),
-                Style::Tonal,
-                Press::Done,
-            ),
-        ]));
+        blocks.push(Block::Buttons(vec![self.button(
+            view,
+            Shown::plain(s.convert_another),
+            Style::Tonal,
+            Press::Another,
+        )]));
         blocks
     }
 
@@ -900,29 +998,21 @@ impl Convert {
         };
         let mut blocks = Vec::new();
         blocks.extend(self.found_line(s));
-        let open = self.shown().is_some() || self.code().is_some();
-        match (self.code(), self.shown()) {
-            (Some((code, _)), _) => blocks.push(Block::Code(QrModel {
-                code,
-                caption: Shown::plain(secret_name(s, target)),
-            })),
-            (None, Some(text)) => blocks.push(Block::Fact {
-                label: Shown::plain(secret_name(s, target)),
-                value: Shown::secret(text),
-                mono: true,
-            }),
-            (None, None) => blocks.push(Block::Fact {
-                label: Shown::plain(secret_name(s, target)),
-                value: Shown::plain("\u{2022}\u{2022}\u{2022}\u{2022}"),
-                mono: true,
-            }),
-        }
-        blocks.push(Block::Buttons(vec![self.button(
-            view,
-            Shown::plain(if open { s.tip_hide } else { s.tip_show }),
-            Style::Tonal,
-            Press::Show,
-        )]));
+        // A code open is the reveal's own, as a text is its row.
+        let name = Shown::plain(secret_name(s, target));
+        blocks.push(match self.code() {
+            Some((code, _)) => faraday_present::reveal::code_block(
+                &self.reveal,
+                (),
+                name.clone(),
+                Some(QrModel {
+                    code,
+                    caption: name,
+                }),
+                self.reveal_form(view, s),
+            ),
+            None => self.value_block(view, s, vec![(name, self.shown())]),
+        });
         if let Some((at, n)) = self.part_of() {
             let mut parts = Vec::new();
             if at > 0 {
@@ -960,9 +1050,12 @@ impl Convert {
         blocks.push(fact(
             s.convert_fingerprint,
             if self.aezeed {
-                fp_text(info.fingerprint)
+                faraday_organisms::fp_text(info.fingerprint.0)
             } else {
-                Text::fill(s.convert_same_as_source, &[&fp_text(info.fingerprint)])
+                Text::fill(
+                    s.convert_same_as_source,
+                    &[&faraday_organisms::fp_text(info.fingerprint.0)],
+                )
             },
         ));
         if target.lacks_list() && info.language != Language::English {
@@ -1034,6 +1127,15 @@ impl Convert {
 impl ShowFlow for Convert {
     type Press = Press;
 
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Settings => s.convert_make,
+            Step::Result => s.convert_done,
+            Step::From | Step::To => s.flow_continue,
+        }
+    }
+
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
         let s = show.strings();
         Line::Fixed(match step {
@@ -1046,8 +1148,8 @@ impl ShowFlow for Convert {
 
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
-        ChoiceLine(match a {
-            Answer::Key(fp) => Line::Filled(fp_text(*fp)),
+        ChoiceLine::plain(match a {
+            Answer::Key(fp) => Line::Filled(faraday_organisms::fp_text(fp.0)),
             Answer::Set(id) => {
                 Line::Filled(Text::fill(s.convert_set_summary, &[&text!("{id:04x}")]))
             }
@@ -1077,4 +1179,18 @@ impl ShowFlow for Convert {
             Step::Result => self.result_card(view, s),
         })
     }
+}
+
+/// The press that puts the aezeed words' caret where a press on them landed.
+fn words_placed(p: faraday_organisms::Place) -> Pressing {
+    FlowPress::Own(Press::Words(faraday_text_field::Press::placed(
+        p.to, p.double, p.drag,
+    )))
+}
+
+/// The press that puts the share's caret where a press on it landed.
+fn share_placed(p: faraday_organisms::Place) -> Pressing {
+    FlowPress::Own(Press::Share(faraday_text_field::Press::placed(
+        p.to, p.double, p.drag,
+    )))
 }

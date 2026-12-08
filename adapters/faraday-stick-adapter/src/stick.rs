@@ -21,8 +21,10 @@ use faraday_port::values::{Display, Orientation, Pace, Point};
 use faraday_port::{Adapters, Answer, Ask, AskId, Effect, Failure, Frame, Waker};
 use faraday_storage::unsupported;
 
+use crate::bootreport;
 use crate::cursor::{Cursor, Pointed};
 use crate::devices_watch::DevicesWatch;
+use crate::devnodes;
 use crate::evdev::{self, Direct};
 use crate::fb::Depth;
 use crate::files::Files;
@@ -30,6 +32,7 @@ use crate::machine;
 use crate::orient::{self, Turn};
 use crate::panel::{Panel, lock};
 use crate::present::{Changed, Known, Moved, Presenter};
+use crate::radios;
 use crate::refresh;
 use crate::start_window;
 use crate::timings::Timings;
@@ -42,6 +45,9 @@ use crate::{Arrow, StickOptions, Wake};
 const TICK: Duration = Duration::from_millis(50);
 /// The tick while the last frame said `Pace::Moving`.
 const FRAME: Duration = Duration::from_millis(16);
+/// How long after the last frame a dev card reads the framebuffer back: the write is done and the
+/// panel holds what was put out.
+const READBACK_AFTER: Duration = Duration::from_millis(250);
 /// Wakes the ring holds. A pass takes every one of them, so the depth only has to cover the
 /// touches a controller can report between two passes.
 const WAKES: usize = 64;
@@ -49,6 +55,7 @@ const WAKES: usize = 64;
 /// The exit statuses init reads (`faraday/image/common/rootfs-overlay/etc/inittab`): a lock
 /// starts a fresh process, a restart restarts the computer, anything else powers off.
 pub const RESTART_CODE: u8 = 75;
+/// The exit status that restarts the computer.
 pub const RESTART_COMPUTER_CODE: u8 = 76;
 
 /// Every device adapter but storage.
@@ -86,6 +93,11 @@ pub struct Stick {
     off_device: bool,
     verbose: bool,
     timings: Option<Timings>,
+    /// On a dev card (`timings`), when the last frame was put out, for the readback a quarter
+    /// second later.
+    readback_after: Option<Instant>,
+    /// The dev image's boot report (`boot_report`).
+    boot_report: Option<bootreport::Report>,
     files: Files,
     boot_params: Vec<u8>,
     drm_edid: Vec<u8>,
@@ -189,6 +201,11 @@ impl Stick {
                 .collect(),
         };
         let pointing = found.iter().any(|(_, d)| d.mouse || d.touchpad);
+        // What the shell found, for the boot report: taken before the devices go to their readers.
+        let boot_report = o.boot_report.then(|| {
+            let devices: Vec<evdev::Device> = found.iter().map(|(_, d)| d.clone()).collect();
+            bootreport::Report::new(bootreport::inventory(geometry, dpi, setup, &devices))
+        });
         let turn = orient::Shared::new(setup.at_start());
         let frame = turn.get().frame_size(fb_size);
         let vblank = fb
@@ -280,6 +297,8 @@ impl Stick {
             timings: o
                 .timings
                 .then(|| Timings::new(env!("CARGO_PKG_VERSION"), frame.0, frame.1)),
+            readback_after: None,
+            boot_report,
             files: Files::new(PathBuf::from(o.files.as_str()), !off_device),
             boot_params,
             devices: DevicesWatch::new(off_device, &drm_edid),
@@ -310,6 +329,7 @@ impl Stick {
         let pixels = usize::from(fw) * usize::from(fh);
         if (frame.width, frame.height) != (fw, fh) || frame.rgba.len() < pixels * 4 {
             self.presenter.skipped();
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             self.say("the frame does not match the panel; not drawing");
             return;
         }
@@ -333,8 +353,18 @@ impl Stick {
             &self.panel,
             self.timings.as_mut(),
         );
-        if let Err(e) = result {
-            self.say(&format!("framebuffer write failed: {e}"));
+        match result {
+            Ok(()) => {
+                // The first frame on the panel, by the kernel's clock, for the boot report.
+                if let Some(report) = self.boot_report.as_ref() {
+                    report.system.first_frame();
+                }
+                if self.timings.is_some() {
+                    self.readback_after = Some(Instant::now());
+                }
+            }
+            // not shown: the stick shell's console, log and timing report; no screen shows it
+            Err(e) => self.say(&format!("framebuffer write failed: {e}")),
         }
         self.moving.store(
             frame.pace == Pace::Moving || self.contact,
@@ -435,6 +465,7 @@ impl Stick {
             c.visible().then(|| c.at())
         });
         if let Err(e) = lock(&self.panel).move_arrow(at) {
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             self.say(&format!("framebuffer write failed: {e}"));
         }
     }
@@ -511,6 +542,7 @@ impl Stick {
     }
 
     fn input_ended(&mut self, id: u32) {
+        // not shown: the stick shell's console, log and timing report; no screen shows it
         self.say("an input device ended");
         if let Some(watch) = self.watch.as_mut() {
             watch.ended(id);
@@ -647,7 +679,63 @@ impl Stick {
         if self.last_tick.elapsed() >= step {
             self.last_tick = Instant::now();
             self.queue.push_back(Event::Time(self.time()));
+            self.read_back();
             self.write_timings(false);
+            self.write_boot_report(false);
+        }
+    }
+
+    /// On a dev card, a quarter second after the last frame was put out: waits for the write,
+    /// reads the framebuffer back and notes the rows that differ from the frame in the timings.
+    /// The rows the arrow is drawn over are left out (`Panel::readback`), so a mouse that moved
+    /// and then rested is not taken for a row the frame left wrong. A row that stays wrong after
+    /// a scroll shows here and a panel that only shows it wrongly does not.
+    fn read_back(&mut self) {
+        let Some(at) = self.readback_after else {
+            return;
+        };
+        if self.timings.is_none() || at.elapsed() < READBACK_AFTER {
+            return;
+        }
+        self.readback_after = None;
+        let _ = self.presenter.settle(self.timings.as_mut());
+        match lock(&self.panel).readback() {
+            Ok(Some(rows)) => {
+                if let Some(t) = self.timings.as_mut() {
+                    // not shown: the stick shell's console, log and timing report; no screen shows it
+                    t.readback("the last frame", &rows);
+                }
+            }
+            Ok(None) => {}
+            // not shown: the stick shell's console, log and timing report; no screen shows it
+            Err(e) => self.say(&format!("framebuffer readback failed: {e}")),
+        }
+    }
+
+    /// Writes the boot report whole when it is due (`boot_report`): at the first tick, then every
+    /// 30 seconds, and at the end. A failure is said once.
+    fn write_boot_report(&mut self, last: bool) {
+        let elapsed = self.epoch.elapsed();
+        let Some(report) = self.boot_report.as_mut() else {
+            return;
+        };
+        if !report.schedule.due(elapsed, last) {
+            return;
+        }
+        let kernel = bootreport::kernel_log(Path::new(bootreport::DMESG));
+        let mut blocks = report.system.snapshot().block(kernel.as_deref().ok());
+        blocks.push_str(&radios::block(Path::new("/")));
+        blocks.push_str(&devnodes::block(Path::new("/")));
+        let text = bootreport::compose(&kernel, &report.inventory, &blocks, elapsed);
+        let wrote = self.files.write_named(&report.name, text.as_bytes());
+        // Tried, whatever came of it: a refused write is tried again with the next one, not every
+        // second, since each costs a run of `dmesg` on the loop.
+        report.schedule.tried(elapsed, true);
+        if let Err(reason) = wrote
+            && !std::mem::replace(&mut report.said, true)
+        {
+            // not shown: the stick shell's console, log and timing report; no screen shows it
+            self.say(&format!("no boot report: {reason}"));
         }
     }
 
@@ -673,6 +761,7 @@ impl Stick {
     /// picture is wiped (02 P13).
     fn end(&mut self, status: u8) {
         self.write_timings(true);
+        self.write_boot_report(true);
         let _ = self.presenter.settle(None);
         lock(&self.panel).blank();
         self.wipe_copies();
@@ -699,6 +788,7 @@ impl Stick {
                 if !self.off_device {
                     let put = machine::put_marker(Path::new(machine::CLEAN_MARKER), on, b"clean\n");
                     if let Err(e) = put {
+                        // not shown: the stick shell's console, log and timing report; no screen shows it
                         self.say(&format!("the clean marker: {e}"));
                     }
                 }
@@ -745,9 +835,18 @@ impl Stick {
         let spawned = std::thread::Builder::new()
             .name(String::from("entropy"))
             .spawn(move || {
+                let opened = boottime_ms();
                 let answer = read_entropy(machine::ENTROPY_SOURCE);
-                if verbose && answer.is_err() {
-                    eprintln!("entropy: could not read {}", machine::ENTROPY_SOURCE);
+                // The dev image's log (OWN-RANDOMNESS §3.4): when the read was asked and when it
+                // returned, by the kernel's boot clock.
+                if verbose {
+                    eprintln!(
+                        "entropy: opened {} at boottime {} ms, read returned at boottime {} ms{}",
+                        machine::ENTROPY_SOURCE,
+                        ms_text(opened),
+                        ms_text(boottime_ms()),
+                        if answer.is_ok() { "" } else { " (failed)" },
+                    );
                 }
                 let _ = tx.send(Event::Answer(id, Answer::Entropy(answer)));
                 waker.wake();
@@ -756,6 +855,20 @@ impl Stick {
             self.answer(id, Answer::Entropy(Err(Failure::Unavailable)));
         }
     }
+}
+
+/// CLOCK_BOOTTIME in milliseconds, from `/proc/uptime`, which the kernel reads from that clock;
+/// centisecond resolution. `None` if unreadable.
+fn boottime_ms() -> Option<u64> {
+    let text = std::fs::read_to_string("/proc/uptime").ok()?;
+    let seconds = text.split_whitespace().next()?;
+    let (whole, frac) = seconds.split_once('.')?;
+    let frac: String = frac.chars().chain("000".chars()).take(3).collect();
+    Some(whole.parse::<u64>().ok()? * 1000 + frac.parse::<u64>().ok()?)
+}
+
+fn ms_text(ms: Option<u64>) -> String {
+    ms.map_or_else(|| String::from("?"), |ms| ms.to_string())
 }
 
 /// 32 bytes from `path`, wiped when it is dropped.
@@ -1126,7 +1239,7 @@ mod tests {
     }
 
     /// Invariant: at an exit the panel is blank and the copies of the picture the adapter kept are wiped.
-    /// Regression: the last screen, a seed's words among it, left in the adapter's buffers and on the panel.
+    /// Regression: the last screen, a seed's words among it, left in the adapter's buffers and on the panel (main e7410f184)
     /// Owner: adapter
     #[test]
     fn an_exit_blanks_the_panel_and_wipes_every_copy_of_the_picture() {

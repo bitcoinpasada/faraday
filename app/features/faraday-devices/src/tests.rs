@@ -630,10 +630,10 @@ fn the_target_count_comes_from_the_least_dialog() {
         said.iter()
             .any(|s| s == faraday_strings::EN.new_input_no_target)
     };
-    // Before the root says its room holds the assumed one, no target fits.
-    assert_eq!(step(&state, 1024, 600), None);
-    assert!(no_target(&state));
-    // A dialog 232 wide inside its padding leaves 184 by 144 for the target: 7 in a row.
+    // A dialog 232 wide inside its padding leaves 184 by 144 for the target: 7 in a row, from
+    // the first frame, so the lines do not move the target block when it answers.
+    assert_eq!(step(&state, 1024, 600), Some(7));
+    assert!(!no_target(&state));
     let _ = run(&mut state, Msg::Room(true));
     assert_eq!(step(&state, 1920, 1080), Some(7));
     assert_eq!(step(&state, 1024, 600), Some(7));
@@ -643,8 +643,8 @@ fn the_target_count_comes_from_the_least_dialog() {
     assert!(no_target(&state));
 }
 
-/// Invariant: A held device's New input sheet is put away by name, so a sheet over it is never the one taken away, and the lone pointer's sheet promises nothing that does not work.
-/// Regression: Front(None) took the top sheet, the idle warning or the Lock sheet, and left a stale New input entry that swallowed Back; the sheet said Enter lets the pointer in.
+/// Invariant: A held device's New input sheet is put away by name, so a sheet over it is never the one taken away; a lone pointer's sheet, with a trusted keyboard, says Enter lets it in.
+/// Regression: Front(None) took the top sheet, the idle warning or the Lock sheet, and left a stale New input entry that swallowed Back; the sheet did not say Enter lets the pointer in.
 /// Owner: app
 #[test]
 fn the_new_input_sheet_goes_by_name() {
@@ -659,7 +659,7 @@ fn the_new_input_sheet_goes_by_name() {
     let (said, _) = sheet_of(&state, 1024, 600);
     assert!(
         said.iter()
-            .all(|s| s != faraday_strings::EN.new_input_enter_also)
+            .any(|s| s == faraday_strings::EN.new_input_enter_also)
     );
     let out = run(&mut state, Msg::Gone(3)).outs;
     assert!(
@@ -740,4 +740,50 @@ fn a_held_keyboard_is_named_until_a_key_or_the_x() {
     assert!(words(&typing).is_some());
     let _ = run(&mut typing, Msg::Typed { id: 1, ch: 'a' });
     assert_eq!(words(&typing), None);
+}
+
+/// Invariant: The list of what was plugged in at start is kept only at a power-on: the same fact told again after a lock or a move keeps nothing, and told again while one is kept does not start its time over.
+/// Regression: The adapter tells the boot list again at every reset, so the list came back after every lock.
+/// Owner: app
+#[test]
+fn the_start_up_list_is_kept_once_per_power_on() {
+    use faraday_kernel::{FactsChanged, Started};
+    let words = |state: &State| {
+        with_show(|show| Devices::boot_list(state, show).map(|t| t.as_str().to_string()))
+    };
+    let told = |state: &mut State, started: Started, now: u64| {
+        let view = TestView::device().with_started(started).with_now(now);
+        let _ = seen(route::<Devices>(
+            state,
+            Msg::BootUsb(vec![Text::of("Acme Hub")]),
+            &view.ctx(),
+        ));
+    };
+    let time = |state: &mut State, now: u64| {
+        let view = TestView::device().with_now(now);
+        let _ = seen(<Devices as Feature>::notice(
+            state,
+            &Notice::Facts(FactsChanged::Time),
+            &view.ctx(),
+        ));
+    };
+    for started in [Started::Lock, Started::Moved] {
+        let mut state = state_on(&machine());
+        told(&mut state, started, 0);
+        assert_eq!(words(&state), None);
+    }
+    let mut state = state_on(&machine());
+    told(&mut state, Started::Power, 1_000);
+    assert!(words(&state).is_some_and(|w| w.contains("Acme Hub")));
+    // Told again later, it keeps the first time: the list still goes 10 s after the first.
+    told(&mut state, Started::Power, 5_000);
+    time(&mut state, 1_000 + crate::BOOT_LIST_MS - 1);
+    assert!(words(&state).is_some());
+    time(&mut state, 1_000 + crate::BOOT_LIST_MS);
+    assert_eq!(words(&state), None);
+    // The x drops it at once.
+    let mut closed = state_on(&machine());
+    told(&mut closed, Started::Power, 0);
+    let _ = run(&mut closed, Msg::Press(Press::CloseBootList));
+    assert_eq!(words(&closed), None);
 }

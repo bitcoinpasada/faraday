@@ -26,7 +26,7 @@ use faraday_plan::codex32::{C32, CHARSET};
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
-pub(crate) use glue::SetAction;
+pub(crate) use glue::{C32Onward, SetAction};
 pub(crate) use rules::{Differs, Found};
 
 /// The codex32 item of one seed while the backup is open.

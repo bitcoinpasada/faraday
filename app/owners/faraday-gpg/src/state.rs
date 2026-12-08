@@ -1,11 +1,22 @@
-use faraday_kernel::{AtLock, Gate, Holds, Waiting, Wiped};
+use faraday_kernel::{AtLock, Gate, Holds, Public, Waiting, Wiped};
 use faraday_keys::Held;
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
 
 use crate::fault::Fault;
 use crate::restore::Live;
+use crate::sheet::Sheet;
 use crate::sign::Page;
+
+/// A revocation being made: the reason GnuPG's menu numbers and the description typed. Public:
+/// neither is a secret; the certificate made of them is.
+#[derive(Public, PartialEq, Eq)]
+pub(crate) struct Revoking {
+    /// GnuPG's menu number: 0 none, 1 compromised, 2 superseded, 3 no longer used.
+    pub(crate) reason: u8,
+    /// The description typed, optional.
+    pub(crate) text: Text,
+}
 
 /// A key's paperkey, made when its eye was pressed and held while shown: secret, wiped as it
 /// drops. Never `Clone`, never printed.
@@ -69,6 +80,23 @@ pub struct State {
     /// The read of the public key chosen to restore from, asked and not answered.
     #[lock(session)]
     pub(crate) begins: Waiting,
+    /// The listing of the sheet of public keys, asked and not answered.
+    #[lock(session)]
+    pub(crate) peeks: Waiting,
+    /// The save of the key restored, asked of the vault owner and not answered: the lines are
+    /// held until it answers.
+    #[lock(session)]
+    pub(crate) keeps: Waiting,
+    /// The vault the key restored is being saved into.
+    #[lock(public)]
+    pub(crate) keeping: Option<VaultId>,
+    /// The sheet of Files' public keys a restore begins from, while it is up.
+    #[lock(public)]
+    pub(crate) sheet: Option<Sheet>,
+    /// The key restored and kept: the vault it went into and the signatures by other keys set
+    /// aside, said on the page until another restore or the page is left.
+    #[lock(public)]
+    pub(crate) kept: Option<(VaultId, usize)>,
     /// The key shown: its vault and place in it.
     #[lock(public)]
     pub(crate) shown: Option<(VaultId, usize)>,
@@ -84,6 +112,9 @@ pub struct State {
     /// The new term chosen for Renew, in years (0: never): spent by a renewal.
     #[lock(public)]
     pub(crate) term: Option<u32>,
+    /// The revocation being made for the key shown: its reason and description.
+    #[lock(public)]
+    pub(crate) revoking: Option<Revoking>,
     /// Why the public key chosen was not taken.
     #[lock(public)]
     pub(crate) begin_fault: Option<Fault>,
@@ -98,11 +129,17 @@ impl State {
             reads: Waiting::default(),
             signs: Waiting::default(),
             begins: Waiting::default(),
+            peeks: Waiting::default(),
+            keeps: Waiting::default(),
+            keeping: None,
+            sheet: None,
+            kept: None,
             shown: None,
             waiting: None,
             gates: 0,
             names: Vec::new(),
             term: None,
+            revoking: None,
             begin_fault: None,
         }
     }
@@ -110,6 +147,11 @@ impl State {
     /// The key shown, by its vault and place in it.
     pub fn shown(&self) -> Option<(VaultId, usize)> {
         self.shown
+    }
+
+    /// A revocation's reason and description are being given.
+    pub fn is_revoking(&self) -> bool {
+        self.revoking.is_some()
     }
 
     /// The paperkey is on show.
@@ -120,6 +162,16 @@ impl State {
     /// A restore is under way.
     pub fn is_restoring(&self) -> bool {
         self.restore.is_some()
+    }
+
+    /// The page is up: a key shown, a restore under way, why a public key was not taken, or the
+    /// key restored and kept. The sheet of public keys is a sheet over the contents (`sheet`),
+    /// never the page.
+    pub fn is_up(&self) -> bool {
+        self.shown.is_some()
+            || self.restore.is_some()
+            || self.begin_fault.is_some()
+            || self.kept.is_some()
     }
 
     /// How many lines of the paperkey the restore under way has checked; none with no restore.

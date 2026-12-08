@@ -17,17 +17,44 @@ mod amounts;
 
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
 
+/// What memory is short for: a copy of a document of `len` bytes, or the whole seal where that
+/// needs more, MiB (`main`'s `short_text`, `need_mib`: the seal's Argon2id is freed before it
+/// builds, so a seal needs the larger of the two).
+pub fn short_need_mib(store: &OpenVaults, id: VaultId, len: usize) -> u32 {
+    const MIB: u64 = 1024 * 1024;
+    const TIMES: u64 = 16;
+    const ATTACHMENT_TIMES: u64 = 3;
+    const APP_MIB: u32 = 100;
+    let mib = |bytes: u64| u32::try_from(bytes.div_ceil(MIB)).unwrap_or(u32::MAX);
+    let copy = mib(TIMES.saturating_mul(len as u64));
+    let seal = match (store.next_cost(id), store.held(id)) {
+        (Some(cost), Some((document, attachments))) => (cost.memory_kib / 1024)
+            .max(mib(TIMES.saturating_mul(document as u64).saturating_add(
+                ATTACHMENT_TIMES.saturating_mul(attachments as u64),
+            )))
+            .saturating_add(APP_MIB),
+        _ => 0,
+    };
+    seal.max(copy)
+}
+
 /// The vault area's pages, the vault composite's and its children's (06 §4.2). The kernel's, so
 /// that the online app's `Nav` names them without an edge to an owner (09 §4.5).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The vault list.
     Vaults,
+    /// The page that creates a vault.
     CreateVault,
+    /// The page that unlocks a vault.
     Unlock,
+    /// A vault's contents.
     Contents,
+    /// The codes of a vault.
     Codes,
 }
 
+/// What the session shows to a screen of the vault area, read-only.
 pub trait Read {
     /// Each open vault, its records and their marks.
     fn open(&self) -> &OpenVaults;
@@ -49,6 +76,27 @@ pub trait Read {
     /// vault changed: a power off, which does not seal, loses them (`main`'s `kept_wiped_now`).
     fn unsealed(&self) -> &[Text] {
         &[]
+    }
+    /// Each open vault by the name it shows, as read when a vault changed: the vaults a Lock
+    /// seals or lets go, which the Power sheet's Kept list and the idle warning count (`main`'s
+    /// `vaults.open`). Empty outside the vault owner.
+    fn open_names(&self) -> &[Text] {
+        &[]
+    }
+    /// The name open vault `vault` shows, as read when a vault changed: its label, else the
+    /// file it was opened from. `None` outside the vault owner.
+    fn name_of(&self, _vault: VaultId) -> Option<&Text> {
+        None
+    }
+    /// Each open vault's source file, in the order of `open_names`: a vault unlocked from a file
+    /// in the Outbox has no other copy, and a power off wipes the Outbox.
+    fn open_sources(&self) -> &[crate::FileId] {
+        &[]
+    }
+    /// What the lock before this build did to the vaults it held, for the Locked sheet (`main`'s
+    /// `vaults().unsaved` and `step_dropped`). Nothing outside the vault owner.
+    fn last_seal(&self) -> LastSeal {
+        LastSeal::NONE
     }
     /// The names of the files chosen as a key file since the last lock, kept so that deleting one from
     /// a stick takes a hold (`main`'s `key_files_used`). Empty outside the vault owner.
@@ -100,6 +148,27 @@ pub trait Read {
     }
 }
 
+/// What the lock before this build did to the open vaults, as the Locked sheet says it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LastSeal {
+    /// A vault's changes were not written (they did not fit, or the vault could not be written).
+    pub lost: bool,
+    /// A vault's changes were not written because no randomness had arrived to seal them with.
+    pub no_seed: bool,
+    /// A vault was sealed at its earlier memory step: the computer had not the memory for the new
+    /// one.
+    pub step_dropped: bool,
+}
+
+impl LastSeal {
+    /// Nothing lost and no step dropped.
+    pub const NONE: LastSeal = LastSeal {
+        lost: false,
+        no_seed: false,
+        step_dropped: false,
+    };
+}
+
 /// An open vault a sealing Lock names: its changes would be lost (it is past the ceiling, or
 /// cannot be written as it is), or its last seal ran out of memory (`short`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -132,18 +201,22 @@ impl LockBlock {
 /// vault's `version`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VaultKeys {
+    /// The vault the keys are in.
     pub vault: VaultId,
     /// The store's version of the vault the keys were read at.
     pub version: u64,
     /// The name the vault shows: its label, else the file it was opened from.
     pub name: Text,
+    /// The key records of the vault.
     pub keys: Vec<VaultKey>,
 }
 
 /// A key record of an open vault and the fingerprint it loads as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VaultKey {
+    /// The record's place in the vault.
     pub record: usize,
+    /// The fingerprint the record loads as.
     pub fingerprint: faraday_bip::keys::Fingerprint,
 }
 
@@ -159,6 +232,7 @@ pub enum KeptOf {
 /// One thing the session holds and an open vault holds a copy of, with the vault's name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeptIn {
+    /// What is held in the vault.
     pub of: KeptOf,
     /// The vault's label, else the file it was opened from.
     pub vault: Text,
@@ -166,7 +240,9 @@ pub struct KeptIn {
 
 /// A record into an open vault, from a feature outside the vault area (`None`: the current one).
 pub struct Put {
+    /// The vault to put it in, or the current one.
     pub vault: Option<VaultId>,
+    /// The record to save into the vault.
     pub record: Record,
     /// The person has said yes to saving a codex32 share where the vault already holds a share of
     /// the same set at the same index (the same threshold, identifier, share index and key) under
@@ -176,6 +252,7 @@ pub struct Put {
 
 /// The only change no feature gives: only the runtime gives it, at a lock (05 §7.2).
 pub struct Close {
+    /// Whether the vaults are sealed as they close.
     pub seal: bool,
     /// The lock is the idle timer's: no one is there to ask, so a vault that cannot be sealed is
     /// let go (`main`'s `idle_locked_after`).
@@ -198,12 +275,15 @@ pub enum PlanChange {
 pub struct PlanSave {
     /// The wallet as the vault keeps it (its checksummed descriptor).
     pub wallet_text: String,
+    /// The policy of the wallet.
     pub policy: faraday_bip::policy::WalletPolicy,
     /// Fingerprints of the keys made here with their backup pending.
     pub held: Vec<faraday_bip::keys::Fingerprint>,
+    /// The plan's shape.
     pub shape: faraday_plan::Shape,
     /// The medium files move on, as the map names it.
     pub medium: String,
+    /// The answers the plan was made with.
     pub answers: faraday_plan::Answers,
     /// The places' names.
     pub names: Vec<String>,
@@ -228,7 +308,9 @@ pub struct PlanSave {
 
 /// A change of the chart to a wallet's notes.
 pub struct PlanNotes {
+    /// The policy of the wallet.
     pub policy: faraday_bip::policy::WalletPolicy,
+    /// What the chart changes.
     pub edit: NoteEdit,
     /// The plan the chart shows, saved into the current vault with the note where no open vault
     /// keeps the wallet's plan (`main`'s `chart_notes_change`).
@@ -239,7 +321,9 @@ pub struct PlanNotes {
 pub enum NoteEdit {
     /// Things of the map checked on a date.
     Check {
+        /// The things checked.
         things: Vec<(faraday_plan::At, faraday_plan::What)>,
+        /// The date of the check.
         date: Text,
     },
     /// The holder's name of a key; empty takes it away.
@@ -251,21 +335,27 @@ pub enum NoteEdit {
 /// The signatures a nonce check found valid in one transaction, to be noted in the history
 /// (03 §7.5). Answered `()` in every case: what is not noted is not an error.
 pub struct NoteNonces {
+    /// The transaction's hash.
     pub tx: [u8; 32],
+    /// The signatures found.
     pub entries: Vec<NonceEntry>,
 }
 
 /// What a transaction signed here stated for its inputs, to be noted (03 §7.7). Answered `()` in
 /// every case: what is not noted is not an error.
 pub struct NoteAmounts {
+    /// The transaction's hash.
     pub tx: [u8; 32],
+    /// The amounts of the inputs.
     pub amounts: Vec<u64>,
 }
 
 /// A silent payments wallet has handed out `labels` labels: every open vault's record of the
 /// same wallet is raised to that count, never lowered (03 §7.6).
 pub struct RaiseLabels {
+    /// The wallet's policy.
     pub policy: WalletPolicy,
+    /// The number of labels handed out.
     pub labels: u32,
 }
 
@@ -285,9 +375,11 @@ pub struct KeepTicks {
 /// `gpg_mark_revoked` and `gpg_keep_revocation`): the vault owner reads the record as untrusted,
 /// and writes only what is named here. The feature has worked the times out from its clock.
 pub struct GpgEdit {
+    /// The vault the record is in.
     pub vault: VaultId,
     /// The record's place in the vault.
     pub record: usize,
+    /// What is changed in the record.
     pub edit: GpgChange,
 }
 
@@ -296,7 +388,12 @@ pub struct GpgEdit {
 pub enum GpgChange {
     /// New self-signatures made at `at` (Unix seconds) with the term `expiry` seconds after the
     /// key's creation, 0 for none: the record's expiry and certificate are written together.
-    Renew { at: u32, expiry: u32 },
+    Renew {
+        /// The time of the signatures, in Unix seconds.
+        at: u32,
+        /// The term after the key's creation, in seconds; 0 for none.
+        expiry: u32,
+    },
     /// The key is marked revoked at this time, unless it is marked already (then nothing is
     /// written and the answer is `Ok`).
     MarkRevoked(u32),
@@ -305,12 +402,19 @@ pub enum GpgChange {
     KeepRevocation(u32),
 }
 
+/// What the vault owner is asked to change.
 pub enum Change {
+    /// Puts a record into a vault.
     Put(Put),
+    /// Edits a GPG key's record.
     GpgEdit(GpgEdit),
+    /// Closes the open vaults.
     Close(Close),
+    /// Saves a plan.
     Plan(Plan),
+    /// Notes the signatures a nonce check found valid.
     NoteNonces(NoteNonces),
+    /// Notes the amounts a transaction signed here stated.
     NoteAmounts(NoteAmounts),
     /// Boxed: a wallet's policy is large.
     RaiseLabels(Box<RaiseLabels>),
@@ -336,8 +440,9 @@ pub enum PutRefusal {
     /// the `Put` did not say the person agreed: nothing was written; ask, then send it again with
     /// `also` set.
     AsksFirst,
-    /// Memory is short for a copy of this many bytes, which the count of room needs.
-    Short(usize),
+    /// Memory is short for the copy the count of room takes, or for the seal where that needs
+    /// more: this many MiB are needed ([`short_need_mib`]).
+    Short(u32),
 }
 
 /// How a `Close` ended.
@@ -375,7 +480,9 @@ pub enum LabelsRefusal {
 /// A vault whose record of the wallet was not raised, and why.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct NotRaised {
+    /// The vault that was left as it was.
     pub vault: VaultId,
+    /// Why it was not raised.
     pub why: Unraised,
 }
 
@@ -408,7 +515,9 @@ pub enum TicksRefusal {
 /// A vault whose record of the wallet took no tick, and why.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct NotKept {
+    /// The vault that was left as it was.
     pub vault: VaultId,
+    /// Why they were not kept.
     pub why: Unkept,
 }
 
@@ -442,19 +551,31 @@ pub enum GpgRefusal {
     Short(u32),
 }
 
+/// The answers to the vault owner's changes.
 pub enum Done {
+    /// A record was put or refused.
     Put(Result<(), PutRefusal>),
+    /// A GPG record was edited or refused.
     GpgEdit(Result<(), GpgRefusal>),
+    /// The vaults were closed.
     Close(Closed),
+    /// A plan was saved or refused.
     Plan(Result<(), PlanRefusal>),
+    /// The nonces were noted.
     NoteNonces(()),
+    /// The amounts were noted.
     NoteAmounts(()),
+    /// The labels were raised or refused.
     RaiseLabels(Result<(), LabelsRefusal>),
+    /// The ticks were kept or refused.
     KeepTicks(Result<(), TicksRefusal>),
 }
 
+/// What the vault owner reports changed.
 pub enum Changed {
+    /// A vault was opened.
     Opened(VaultId),
+    /// A vault was closed.
     Closed(VaultId),
     /// A record was put in or taken out.
     Edited(VaultId),
@@ -480,8 +601,11 @@ change!(Vaults, KeepTicks => Result<(), TicksRefusal>, Err(TicksRefusal::NoVault
 /// secret.
 #[derive(Public, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NonceEntry {
+    /// The signing key.
     pub key: [u8; 32],
+    /// The nonce.
     pub r: [u8; 32],
+    /// The message signed.
     pub msg: [u8; 32],
 }
 
@@ -504,9 +628,17 @@ pub enum History {
     #[default]
     Off,
     /// Compared against `vaults` open vaults, nothing used before.
-    Clean { vaults: usize },
+    Clean {
+        /// The number of open vaults compared against.
+        vaults: usize,
+    },
     /// Compared, but `records` nonce records of the open vaults do not read.
-    Unread { vaults: usize, records: usize },
+    Unread {
+        /// The number of open vaults compared against.
+        vaults: usize,
+        /// The number of nonce records that do not read.
+        records: usize,
+    },
 }
 
 /// Every message a key's nonce was used over, by key and nonce.
@@ -752,10 +884,12 @@ impl Nonces {
         self.on
     }
 
-    /// One open vault holding `entries`, for a feature's tests.
+    /// One open vault holding `entries`, for a feature's tests: each one made at a generation of
+    /// its own, as a vault read moves it, so a check made against another is compared again.
     #[cfg(any(test, feature = "testkit"))]
     #[must_use]
     pub fn of_entries(entries: &[NonceEntry]) -> Nonces {
+        static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let mut index = Index::new();
         for e in entries {
             add(&mut index, e);
@@ -763,6 +897,7 @@ impl Nonces {
         let mut n = Nonces {
             on: true,
             held: vec![(None, Arc::new(index))],
+            generation: MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             ..Nonces::default()
         };
         n.recount();

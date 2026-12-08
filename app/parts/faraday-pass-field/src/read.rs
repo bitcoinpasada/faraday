@@ -1,5 +1,8 @@
 //! The read view the owner's `present` maps to a kit model.
 
+use faraday_kernel::View;
+use faraday_text_field::Edit;
+
 use crate::kind::Kind;
 use crate::state::{State, Which};
 
@@ -9,17 +12,19 @@ pub struct Read<'s> {
     which: Which,
     typing: bool,
     practice: bool,
+    stick: bool,
 }
 
 impl State {
     /// The view of field `which`; `typing` is false while a stick is in the way, and the field
-    /// then takes no typing; `practice` is `view.mode.practice`.
-    pub fn read(&self, which: Which, typing: bool, practice: bool) -> Read<'_> {
+    /// then takes no typing; Practice and the stick are `view`'s.
+    pub fn read(&self, which: Which, typing: bool, view: &View<'_>) -> Read<'_> {
         Read {
             state: self,
             which,
             typing,
-            practice,
+            practice: view.mode.practice,
+            stick: view.facts.stick_in(),
         }
     }
 }
@@ -42,9 +47,24 @@ impl<'s> Read<'s> {
         self.typing
     }
 
+    /// The field takes no typing because a stick is attached: it says so in place of its content.
+    pub fn stick_in(&self) -> bool {
+        !self.typing && self.stick
+    }
+
     /// Typing goes to this field.
     pub fn focused(&self) -> bool {
         self.typing && (self.state.on_again() == (self.which == Which::Again))
+    }
+
+    /// Where the caret and the selection are, in characters (dots), in the field typing goes to;
+    /// in any other the caret is at the end and nothing is selected.
+    pub fn edit(&self) -> Edit {
+        if self.focused() {
+            self.state.edit
+        } else {
+            Edit::default()
+        }
     }
 
     /// How many characters it holds: the dots.

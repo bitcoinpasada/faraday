@@ -1,4 +1,4 @@
-use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor};
+use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, SecretOut, Tool};
 use faraday_port::event::Key;
 use faraday_present::Pressed;
 
@@ -10,14 +10,18 @@ pub type Msg = FlowMsg<Step, Own>;
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
 pub enum Own {
+    /// A press on a drawn control of a step's card.
     Press(Press),
     /// A key typed: digits go to the index on its card.
     #[withheld]
     Key(Key),
-    /// The device check cleared the gate the eye asked under.
-    Cleared(Gate),
+    /// The device check's answer to a reveal ask.
+    Reveal(faraday_kernel::reveal::Answer),
     /// The open vault's answer to the record put, by the ticket of the ask.
     Put(u32, Result<(), faraday_kernel::vaults::PutRefusal>),
+    /// What this computer has free, MiB, after a put refused for want of memory: the ticket of
+    /// the ask and the MiB the put needs.
+    Memory((u32, u32), Option<u32>),
     /// The session's answer to the child added as a key, by the ticket of the ask.
     Loaded(u32, Result<faraday_kernel::KeyId, faraday_keys::Refusal>),
 }
@@ -31,6 +35,18 @@ pub enum Out {
     Scan(ScanFor),
     /// A press that would show a secret.
     Reveal(Gate),
+    /// The value, offered to the Secret out sheet: moved, never copied. Withheld: it is the
+    /// secret.
+    #[withheld]
+    Secret(Box<SecretOut>),
+    /// Open a tool's page: Make a wallet, Explore, or the vaults to make or unlock one.
+    Go(Tool),
+    /// Make a new wallet from the key with this fingerprint: Create, begun on that key.
+    MakeWallet([u8; 4]),
+    /// Explore the loaded key at this place (sent before `Go(Tool::Explore)`).
+    Explore(u8),
+    /// Add a key: the keys area's own page.
+    AddKey,
 }
 
 impl core::convert::From<Ending> for Out {
@@ -60,6 +76,18 @@ pub enum Press {
     Record(bool),
     /// Start again on the same key.
     Another,
+    /// Save the value as a file, through the Secret out sheet.
+    File,
+    /// "Record it as a child seed?" put away unanswered: nothing goes anywhere.
+    Unask,
+    /// Make a wallet, after the child words were loaded as a key.
+    Wallet,
+    /// Explore the key the child words were loaded as.
+    Explore,
+    /// No vault is open: make one, or unlock one in Files.
+    Vault,
+    /// The Key card's Add a key.
+    AddKey,
 }
 
 impl core::convert::From<Press> for Own {

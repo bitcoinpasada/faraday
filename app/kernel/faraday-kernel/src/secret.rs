@@ -15,6 +15,7 @@ pub enum Keep {
     Note,
     /// Session key `key`, whose fingerprint is `fp`, as the key record Vaults' Save writes.
     Key {
+        /// The handle of the session key.
         key: KeyId,
         /// Checked before it is saved.
         fp: Fingerprint,

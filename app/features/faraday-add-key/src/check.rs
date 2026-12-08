@@ -40,11 +40,16 @@ fn refusal<'a>(
     begun.wants.refusal(got, Some(&at)).map(Problem::Slot)
 }
 
-/// Whether the slot checks anything here: Restore's open slot, with what it wants or a
-/// fingerprint it names.
+/// Whether the key is checked here: Restore's open slot, with what it wants or a fingerprint it
+/// names, and Check a signer's seed step, which names the fingerprint the seed must make
+/// (`docs/SIGNER-CHECK.md` §12).
 fn applies(state: &State) -> bool {
     let begun = &state.begun;
-    begun.back == Back::Restore && (begun.wants.checks() || begun.wanted.is_some())
+    match begun.back {
+        Back::Restore => begun.wants.checks() || begun.wanted.is_some(),
+        Back::SignerCheck => begun.wanted.is_some(),
+        Back::Nowhere | Back::SpendBackup | Back::Wallets | Back::Other => false,
+    }
 }
 
 /// The words typed, with the passphrase typed beside them.
@@ -53,6 +58,16 @@ pub(crate) fn words(state: &State, cx: &Ctx<'_>, m: &Mnemonic) -> Option<Problem
         state,
         cx,
         || Material::Words(m),
+        state.pass.secret().as_str(),
+    )
+}
+
+/// Electrum's words typed, with the extension typed beside them.
+pub(crate) fn electrum(state: &State, cx: &Ctx<'_>, words: &str) -> Option<Problem> {
+    refusal(
+        state,
+        cx,
+        || Material::Electrum(words),
         state.pass.secret().as_str(),
     )
 }
@@ -89,6 +104,7 @@ pub(crate) fn form(state: &State, cx: &Ctx<'_>) -> Option<Problem> {
             let seed = faraday_keys::xprv::parse_hex_seed(state.line.trim()).ok()?;
             refusal(state, cx, || Material::Seed(&seed), "")
         }
-        Form::Words | Form::Krux => None,
+        // Words and Electrum's words are checked against the slot as they are added.
+        Form::Words | Form::Krux | Form::Electrum => None,
     }
 }

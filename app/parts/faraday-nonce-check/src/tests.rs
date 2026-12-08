@@ -78,7 +78,7 @@ fn reuse(inputs: Vec<usize>) -> NonceReuse {
 }
 
 /// Invariant: What the check says of a set of inputs does not depend on their order or repeats, and a finding on an input outside the set changes nothing.
-/// Regression: `rest` was made one pass over the rows and a warning's inputs were once read per input, so an order or a repeat could change the answer (main's `rest_answers_as_before_for_every_kind_of_finding`).
+/// Regression: `rest` was made one pass over the rows and a warning's inputs were once read per input, so an order or a repeat could change the answer (main's `rest_answers_as_before_for_every_kind_of_finding`) (main c287628be)
 /// Owner: app
 #[test]
 fn rest_answers_as_before_for_every_kind_of_finding() {

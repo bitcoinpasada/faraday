@@ -8,9 +8,11 @@ use crate::message::{Message, Public};
 use crate::shared;
 use crate::words::Refused;
 
+/// A part of the app with its own state, messages and effects.
 pub trait Feature {
     /// Never Clone (L1). Its fields are private to the feature's crate (A7).
     type State: AtLock;
+    /// The messages the feature handles.
     type Msg: Message;
     /// What the feature tells its parent (A6).
     type Out: Message;
@@ -44,6 +46,7 @@ pub trait Feature {
     fn carry(_state: &mut Self::State, _into: &mut Carried) {}
 }
 
+/// What every feature is told.
 pub enum Notice<'a> {
     /// None of this feature's pages is shown any more: a press elsewhere, Back, Home, a sheet's
     /// Cancel. Drop what only a screen needed.
@@ -61,15 +64,15 @@ pub enum Notice<'a> {
 
 /// How a composite or root passes a message to a child.
 ///
-/// A refused message gives one note, the refusal's words, and nothing else (A9); otherwise it
-/// reaches `update`.
+/// A refused message gives one `Fx::Refused`, the refusal's words, and nothing else (A9);
+/// otherwise it reaches `update`.
 pub fn route<F: Feature>(
     state: &mut F::State,
     msg: F::Msg,
     cx: &Ctx<'_>,
 ) -> Effects<F::Msg, F::Out> {
     match F::refuses(state, &msg, &cx.view) {
-        Some(refusal) => Effects::none().note(refusal),
+        Some(refusal) => Effects::none().refused(refusal),
         None => F::update(state, msg, cx),
     }
 }
@@ -77,6 +80,10 @@ pub fn route<F: Feature>(
 /// What a scan read, for `Top::ScanRead`: a wiping text, so the runtime names it without a
 /// dependency of its own.
 pub use faraday_text::secret::SecretText as ScanText;
+
+/// The title of a code sheet its opener worded, for `Top::SecretCode`: the same text, named so the
+/// runtime needs no dependency of its own.
+pub use faraday_text::Text as CodeTitle;
 
 /// A vault's passphrase, for `Top::UnlockAsked`: the same wiping text, named so the runtime needs
 /// no dependency of its own.
@@ -117,11 +124,26 @@ pub enum UnlockWhy {
     /// The key file chosen is refused: why, and its name.
     KeyFile(faraday_vault::kdbx::keyfile::KeyFileError, UnlockName),
     /// This computer has not the memory free: what it needs and what it has, MiB.
-    Memory { need: u32, free: u32 },
+    Memory {
+        /// The memory the vault needs, in MiB.
+        need: u32,
+        /// The memory the computer has free, in MiB.
+        free: u32,
+    },
     /// This computer does not say what it has free, and the vault is over Light: its memory, MiB.
-    MemoryUnknown { memory: u32 },
+    MemoryUnknown {
+        /// The computer's memory, in MiB.
+        memory: u32,
+        /// Light's memory, MiB: the most such a computer unlocks (the vault owner's figure).
+        light: u32,
+    },
     /// The same vault is open already: its name and the file it was opened from.
-    AlreadyOpen { label: UnlockName, file: UnlockName },
+    AlreadyOpen {
+        /// The name of the vault that is open.
+        label: UnlockName,
+        /// The file it was opened from.
+        file: UnlockName,
+    },
     /// The open stopped: the vault crate's reason, and what the computer had free, MiB.
     Stopped(faraday_vault::file::Error, Option<u32>),
 }
@@ -172,6 +194,10 @@ pub enum Top {
     /// each message of `Root::set_time_asked` in turn, the app's page and the settings owner's
     /// Set the time.
     SetTime,
+    /// A search found one of Settings' cards, by its place in Settings' list: the runtime gives
+    /// each message of `Root::settings_found` in turn, the app's page and the settings owner's
+    /// found card.
+    SettingsFound(u8),
     /// The vault owner asks the camera for a code (the paperkey's): the runtime gives
     /// `Root::scan_asked`'s message to the app, which records the ticket with the asking area.
     /// What the scan reads comes back as `ScanRead` with the same ticket; with no such message,
@@ -182,6 +208,17 @@ pub enum Top {
     /// out. Withheld: the text is a secret.
     #[withheld]
     ScanRead(crate::Ticket, ScanText),
+    /// The vault owner shows a secret as a QR code on the code sheet, marked Secret (an entry's
+    /// TOTP secret, `docs/QR.md` §7): the sheet's title and the text the code holds. The runtime
+    /// gives `Root::secret_code`'s message to the app; with no such message nothing opens and the
+    /// text is dropped, and wiped. Withheld: the text is a secret.
+    #[withheld]
+    SecretCode(CodeTitle, ScanText),
+    /// The vault owner offers a secret it made to the app's Secret out sheet (a GPG key's
+    /// revocation certificate): the runtime gives `Root::secret_offered`'s message to the app;
+    /// with no such message the secret is dropped, and wiped. Withheld: it is a secret.
+    #[withheld]
+    SecretOffered(Box<crate::SecretOut>),
     /// The Files area's import asks the vault owner to unlock a vault it brought in: the file the
     /// Inbox holds (with the name it keeps it under) and its passphrase. The runtime gives
     /// `Root::unlock_asked`'s message to the vault owner, which answers with `UnlockAnswered` and
@@ -200,13 +237,19 @@ pub enum Top {
 /// `seal: false` is "lock without saving".
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Lock {
+    /// Whether the vaults are sealed first.
     pub seal: bool,
+    /// Whether the idle timer started the lock.
     pub idle: bool,
 }
 
+/// How the app ends.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum End {
+    /// Power the computer off.
     PowerOff,
+    /// Reboots the machine.
     RestartComputer,
+    /// Quit the app.
     Quit,
 }

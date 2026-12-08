@@ -23,8 +23,6 @@ pub enum SampleForm {
     /// shares, codex32 strings (a secret, or the shares of a set) or Seed
     /// XOR parts, which make the key's words.
     Form(Form),
-    /// A master seed, which has no words (a 64-byte hex seed).
-    Seed,
     /// An LND cipher seed, for the Lightning node key only.
     Aezeed,
 }
@@ -36,10 +34,10 @@ impl SampleForm {
     pub fn takes_passphrase(self) -> bool {
         match self {
             SampleForm::Form(f) => match f.passphrase() {
-                Passphrase::Bip39 | Passphrase::Slip39 => true,
+                Passphrase::Bip39 | Passphrase::Slip39 | Passphrase::Electrum => true,
                 Passphrase::None => false,
             },
-            SampleForm::Seed | SampleForm::Aezeed => false,
+            SampleForm::Aezeed => false,
         }
     }
 }

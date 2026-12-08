@@ -164,8 +164,13 @@ fn pressed_on(state: &mut State, press: Press) -> Effects<Msg, Out> {
         }
         Press::Search => state.place.typing = true,
         Press::SearchClear => state.place.query.clear(),
+        Press::SearchAway => {
+            state.place.query.clear();
+            state.place.typing = false;
+        }
         Press::SetTime => return Effects::none().out(Out::SetTime),
         Press::Add => return Effects::none().out(Out::Add),
+        Press::Scan => return Effects::none().out(Out::Scan),
         Press::Show => {}
         Press::Back => leave(state),
     }

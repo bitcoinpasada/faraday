@@ -1,7 +1,7 @@
 # The guide: one guide, in the app, opened where the person is
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products that carry the screens are not built on next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The guide replaces Learn. Wherever the person is (a flow and its
 step, a screen and its part), the guide button opens the guide at the
@@ -26,7 +26,7 @@ the place.
   Settings, Home. The Starter's places are its pages inside a task
   (`docs/STARTER.md` §3.2 to §3.4) and its destinations.
 - A **part** is what the person is on inside the place: a flow's step
-  (a card: Kind, Backup, Quorum, Use vaults, Sticks and vaults, Bring
+  (a card: Kind, Backup, Quorum, Sticks and vaults, Bring
   in the sticks, Vaults, Keys, Check), a tab (Settings' sections, a
   wallet's tabs), a vault's category, or the place as a whole.
 - A page begins with a **lead section**, the place as a whole: what
@@ -219,7 +219,7 @@ contents), and on every step of a flow.
 
 | Where | The button |
 |---|---|
-| The Pi's panel (compact, short, 268 × 358 dp) | On the bar right of the page's name, as the old ? was; where the tools and the mode pill would reach Back's target it goes into the ⋮ after **Cryptography** (LAYOUT §8, `docs/CRYPTO-LEARN.md` §8.3). Home's menu lists **Guide** where it lists Learn. |
+| The Pi's panel (compact, short, 359 × 479 dp) | On the bar right of the page's name, as the old ? was; where the tools and the mode pill would reach Back's target it goes into the ⋮ after **Cryptography** (LAYOUT §8, `docs/CRYPTO-LEARN.md` §8.3). Home's menu lists **Guide** where it lists Learn. |
 | Compact (480 × 640, a narrow window, a 7-inch panel in portrait) | On the top app bar, by the same rule. |
 | The stick at 1024 × 600 and other expanded windows; medium | On the top app bar; **Guide** in the rail under the divider, in Learn's place. |
 | Large (Faraday Demo's 1280 × 800) | On the top app bar; **Guide** on the expanded rail, in Learn's place. |

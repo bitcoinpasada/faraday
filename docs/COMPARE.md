@@ -1,8 +1,8 @@
 # Comparing two transactions, and the fee bump
 
 **Kind:** Spec
-**Status:** Built (F233, F270)
-**Open:** the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
+**Status:** Built on `main` (F233, F270)
+**Open:** on `next`, Sign a transaction's Compare is not ported, and the code this document cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is read on `main` at d89dde5de until they are (08 section 4.4)
 
 Two rules over two files. **The comparison** lists how two PSBTs or
 finished transactions differ, without judging them. The **fee bump**
@@ -56,7 +56,7 @@ A finished transaction is read as Decode reads one: as a PSBT whose
 inputs are final with its own scriptSigs and witnesses
 (`raw_as_psbt` in `faraday/faraday-core/src/decode/mod.rs`), the amounts
 it spends taken from the PSBTs of the same unsigned transaction in Files
-(`Faraday::amounts_in`), and, for an input still without one, from the
+(`Faraday::amounts_in`; on `next`, `tx::amounts_in` over every PSBT of Files that holds no secret, read when the transaction is chosen and when Files changes), and, for an input still without one, from the
 other card's PSBT for the same outpoint (§3.2, rule I4).
 
 

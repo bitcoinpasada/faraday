@@ -1,4 +1,4 @@
-use faraday_kernel::{AtLock, Holds, ScanFor, Waiting};
+use faraday_kernel::{AtLock, Holds, ScanFor, View, Waiting};
 use faraday_port::AskId;
 
 /// The scan sheet's state: the scan under way, the camera stream it reads, and the part that
@@ -30,6 +30,20 @@ impl State {
     /// The scan part's view, for `present`.
     pub fn read(&self) -> faraday_scan_part::Read<'_> {
         self.part.read()
+    }
+
+    /// The sample PSBT the open scan offers in Practice (`docs/MODES.md` §5.3): Check a signer's
+    /// scanner for its side, of sample Spending's pair or of the pair signed elsewhere
+    /// (`elsewhere`). `None` on any other scan, and wherever the product gives no samples.
+    pub(crate) fn sample(&self, elsewhere: bool, view: &View<'_>) -> Option<&'static [u8]> {
+        let pairs = view.mode.samples?.signer?;
+        match (self.ask?, elsewhere) {
+            (ScanFor::CheckSent, false) => Some(pairs.sent),
+            (ScanFor::CheckSent, true) => Some(pairs.elsewhere_sent),
+            (ScanFor::CheckReturned, false) => Some(pairs.returned),
+            (ScanFor::CheckReturned, true) => Some(pairs.elsewhere_returned),
+            _ => None,
+        }
     }
 
     /// Whether the open scan takes Paste: any but a copy check (`ScanFor::Text`), which compares

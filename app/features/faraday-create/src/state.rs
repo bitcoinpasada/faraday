@@ -1,8 +1,9 @@
-use faraday_kernel::session::Confirm;
+use faraday_kernel::reveal::Reveal;
 use faraday_kernel::{AtLock, Flow, Holds, Loss, Losses, WalletId};
 use faraday_keys::Refusal as KeyRefusal;
 
 use crate::draft::{Draft, Paths};
+use crate::kept::Offered;
 use crate::keyfile::{CosignerRefusal, XPUB_MOST};
 use crate::refusal::Refusal;
 use crate::steps::Step;
@@ -17,10 +18,11 @@ pub(crate) struct OnCard {
     pub(crate) making: faraday_key_making::State,
     /// The session's answer to the key added is awaited.
     pub(crate) adding: bool,
-    /// The device check was asked whether the words may show, and has not answered.
-    pub(crate) revealing: bool,
     /// The session refused the key.
     pub(crate) failed: Option<KeyRefusal>,
+    /// The passphrase pair was pressed: typing goes to it and the keyboard comes up for it, not
+    /// before (Show words stands above it, uncovered).
+    pub(crate) pass_focus: bool,
 }
 
 impl OnCard {
@@ -32,8 +34,8 @@ impl OnCard {
             slot,
             making,
             adding: false,
-            revealing: false,
             failed: None,
+            pass_focus: false,
         }
     }
 }
@@ -53,8 +55,24 @@ pub(crate) struct Flight {
     pub(crate) known: Vec<WalletId>,
     /// What Check shows of the wallet being added, worked out when it is made.
     pub(crate) paths: Option<Paths>,
+    /// The first addresses of the wallet being added, worked out when it is made.
+    pub(crate) addresses: Vec<faraday_text::Text>,
     /// The first key of the wallet being added recorded as a BIP-85 child seed.
     pub(crate) child: Option<faraday_bip::keys::Fingerprint>,
+    /// The open vault's key being loaded for a slot, as it was asked.
+    pub(crate) load: Option<crate::vault_keys::VaultLoad>,
+    /// The loads' tickets: kept over a lock and a Cancel, so an answer to a load asked before
+    /// them never matches one asked after.
+    pub(crate) loads: faraday_kernel::Waiting,
+    /// The key last made on the Keys card: a single key that is it is checked as it is made.
+    pub(crate) card_key: Option<faraday_bip::keys::Fingerprint>,
+}
+
+/// The wallet confirmation sheet standing over Keys: the wallet held back, and the slots it was
+/// made from. A slot changed since clears it.
+pub(crate) struct Standing {
+    pub(crate) sheet: faraday_present::confirm::WalletConfirm,
+    pub(crate) slots: Vec<crate::draft::Source>,
 }
 
 /// The flow's own state: the wallet being made and the cards around it.
@@ -63,6 +81,8 @@ pub struct MakeWallet {
     pub(crate) at: Step,
     /// A key being made on the Keys card.
     pub(crate) card: Option<OnCard>,
+    /// The words' reveal on the card: on screen only once the device check answered its own ask.
+    pub(crate) reveal: Reveal<()>,
     /// The xpub typed into the open slot's field.
     pub(crate) xpub: faraday_text_field::State,
     /// Why the last key typed or offered was refused.
@@ -70,8 +90,12 @@ pub struct MakeWallet {
     pub(crate) flight: Flight,
     /// The last refusal the session gave: shown on the card the person is on.
     pub(crate) failed: Option<Refusal>,
-    /// The wallet the session held back for its sheet (F254).
-    pub(crate) confirm: Option<Confirm>,
+    /// The wallet the session held back for its sheet (F254), while the slots hold what it
+    /// lists.
+    pub(crate) confirm: Option<Standing>,
+    /// The session answered `Moves` to a cosigner's key: what the next build takes in again
+    /// (05 §7.4, A36). Put at the lock that follows, never at a plain lock.
+    pub(crate) moved: Option<Offered>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -84,6 +108,7 @@ impl MakeWallet {
             draft: Draft::new(),
             at: Step::Kind,
             card: None,
+            reveal: Reveal::new(0),
             xpub: faraday_text_field::State::new(
                 faraday_text_field::Rules::any().capped(XPUB_MOST),
             ),
@@ -91,6 +116,7 @@ impl MakeWallet {
             flight: Flight::default(),
             failed: None,
             confirm: None,
+            moved: None,
         }
     }
 
@@ -119,8 +145,8 @@ impl AtLock for MakeWallet {
     fn hide(&mut self) {
         if let Some(card) = self.card.as_mut() {
             AtLock::hide(&mut card.making);
-            card.revealing = false;
         }
+        self.reveal.hide();
     }
 
     fn stick_arrived(&mut self) {
@@ -130,12 +156,19 @@ impl AtLock for MakeWallet {
     }
 
     /// Every entry, the words, the passphrase and the typed xpub are wiped; the whole state goes
-    /// with them.
+    /// with them. The words' ask is dropped and its count goes on, so a late answer is never taken
+    /// for a later ask's.
     fn at_lock(&mut self) {
         if let Some(card) = self.card.as_mut() {
             AtLock::at_lock(&mut card.making);
         }
         AtLock::at_lock(&mut self.xpub);
+        self.reveal.forget();
+        let reveal = core::mem::replace(&mut self.reveal, Reveal::new(0));
+        let mut loads = core::mem::take(&mut self.flight.loads);
+        AtLock::at_lock(&mut loads);
         *self = MakeWallet::new();
+        self.reveal = reveal;
+        self.flight.loads = loads;
     }
 }

@@ -786,7 +786,7 @@ standard fields it leaves empty, must be absent or empty:
 
 | Kind (`faraday.kind`), group | Record type | Fields, and the published form of each | Custom data |
 |---|---|---|---|
-| `seed`, Bitcoin keys | 2 | `Title`: its label, or "Key {fingerprint}". `Password` (protected): the BIP-39 words of its list, one space between; or `hex` (protected): a BIP-32 seed of 16 to 64 bytes in lower-case hex; exactly one of the two. `list`: a list other than English (`japanese`, `korean`, `spanish`, `chinese-simplified`, `chinese-traditional`, `french`, `italian`, `czech`, `portuguese`). `passphrase` (protected): its BIP-39 passphrase, present only when the person chose to keep it with the seed. | `faraday.load` `false` when it is not loaded at unlock (F62); `faraday.held` `true` while it was made in Faraday with its backup not done; `faraday.online` `true` when Faraday Demo wrote it on an online computer (never removed; Mainnet on the device keeps such a key only after a hold); `faraday.codex32`, `faraday.child`, `faraday.xor` and `faraday.slip39`, below |
+| `seed`, Bitcoin keys | 2 | `Title`: its label, or "Key {fingerprint}". `Password` (protected): the BIP-39 words of its list, one space between; or `hex` (protected): a BIP-32 seed of 16 to 64 bytes in lower-case hex; exactly one of the two. `list`: a list other than English (`japanese`, `korean`, `spanish`, `chinese-simplified`, `chinese-traditional`, `french`, `italian`, `czech`, `portuguese`). `passphrase` (protected): its BIP-39 passphrase, present only when the person chose to keep it with the seed. `electrum` (protected): beside `hex` alone, the Electrum seed words it was stretched from, one space between (`docs/KEY-FORMS.md` §8.4); `extension` (protected): beside `electrum`, its Electrum extension as typed, present only when the person chose to keep it with the seed. The item reads only where the words are 12 or 13 of the English list, a standard or segwit seed by Electrum's seed version, and stretch with the extension (none when it is absent) to `hex`; a key whose extension is not kept is written as `hex` alone. | `faraday.load` `false` when it is not loaded at unlock (F62); `faraday.held` `true` while it was made in Faraday with its backup not done; `faraday.online` `true` when Faraday Demo wrote it on an online computer (never removed; Mainnet on the device keeps such a key only after a hold); `faraday.codex32`, `faraday.child`, `faraday.xor` and `faraday.slip39`, below |
 | `wallet`, Wallets | 3 | `Title`: its name. `policy`: its BIP-388 wallet policy, `descriptor`: its descriptor (BIP 380) for a wallet with no policy form, or `silent`: a silent payments wallet's record as `SilentWallet::to_text` writes it, read only in that one spelling (F335); exactly one. A Faraday without `silent` finds neither `policy` nor `descriptor` and reads the entry as damaged (a field missing). A wallet whose key has no origin is refused, never kept. | `faraday.load` as a seed's; `faraday.checked`, below. |
 | `note`, Notes | 4 | `Title`: "Note". `Notes`: the text. | |
 | `sheet`, Recovery sheets | 5 | `Title`: its name. `descriptor`. `Notes`: the sheet's note. The three together at most 16 KiB. | |
@@ -862,6 +862,9 @@ them reads an entry with either as damaged, below: the item is listed
 Unreadable and its key is not loaded there, and the next seal writes the
 entry back as it was read, so the facts are not lost; the binary record
 with either is refused by the older record check the same way.
+A seed's `electrum` and `extension` are fields 9 and 10 of the binary key
+record, the same way: an older Faraday reads a seed item with either as
+damaged and never as its `hex` alone or its words as BIP-39's.
 
 **Each is the person's to keep or drop** (owner, 2026-11-02). Wherever a
 seed is saved into a vault (Save on Vaults, the secret sheet's Save into
@@ -1180,7 +1183,11 @@ goes to where Vaults was pressed. A locked vault file in Files, or
 Practice's samples, keep the page.
 
 **Create a vault** on Vaults takes a name, the memory step (§3.1) and a
-passphrase typed twice; it refuses an empty passphrase. It asks for no
+passphrase typed twice; it refuses an empty passphrase. It is the step
+flow Make a new vault (`docs/FLOW-CONTAINER.md` §8): its Create vault is
+the container's Continue on the last card, its Cancel and busy line the
+container's, and Cancel asks first once a passphrase is typed; leaving it
+by any way gives the form up. It asks for no
 size: a file vault starts at 32 KiB and grows by itself (§2). **Add randomness** is offered before the vault is made
 (F190 points 8 and 9, `docs/OWN-RANDOMNESS.md` §2.2). Making it draws the
 identifier and seals the empty database (its custom data alone) as the

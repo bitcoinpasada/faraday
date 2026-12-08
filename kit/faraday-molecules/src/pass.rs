@@ -7,11 +7,12 @@
 
 use faraday_atoms::PlainRef;
 use faraday_atoms::hits::{Shape, Unpressed};
+use faraday_atoms::tag::Status;
 use faraday_atoms::{Drawn, Icon, Offered, Pressed, Shown, Ui, W};
 use faraday_text::Text;
 use faraday_tokens::dims::{
     BODY_M, DISABLED_CONTENT, FIELD_RADIUS, GAP, GAP_SMALL, PASS_CODE_INSET, PASS_CODE_TEXT,
-    RADIUS_SMALL, SHAPE_S, STATE_PRESS, TYPED_INSET,
+    RADIUS_SMALL, SHAPE_S, STATE_PRESS, TAG_H, TYPED_INSET,
 };
 use faraday_tokens::palette::Role;
 
@@ -59,6 +60,7 @@ impl<'s> PassView<'s> {
 /// takes no typing: a disabled outline, its dots and its eye at the disabled ink, and no press on
 /// the eye.
 pub struct PassModel<'s, A> {
+    /// The visible rectangle.
     pub view: PassView<'s>,
     /// Typing goes to the field.
     pub focused: bool,
@@ -69,12 +71,20 @@ pub struct PassModel<'s, A> {
     /// The words of the pill an empty field wears in place of dots ("No passphrase"); none draws
     /// the field empty.
     pub none: Option<Shown<'s>>,
+    /// What a field that takes no typing says in place of its content (a stick is attached).
+    pub off_line: Option<Shown<'s>>,
     /// The eye's tooltip, Show or Hide by whether the text is on show.
     pub eye_tip: Shown<'s>,
     /// A press on the box.
     pub press: Offered<A>,
     /// A press on the eye.
     pub eye: Offered<A>,
+    /// How a key typed in the field becomes a press, and a press on it places its caret
+    /// (04 §12.6.7).
+    pub keys: faraday_atoms::KeyFn<A>,
+    /// Where the caret and the selection are, in characters (one dot each), as the passphrase
+    /// part keeps them; only read while drawing.
+    pub edit: faraday_atoms::field::FieldEdit,
 }
 
 /// The press an offer takes, and whether the control is drawn as off.
@@ -117,6 +127,10 @@ pub fn draw<A: Pressed>(
     ui.stroke(x, y, w, h, RADIUS_SMALL, edge);
     if let Some(press) = press {
         ui.press_box(x, y, w - h, h, press.clone());
+        // The box is a typed field with a route of its own, where its page declares one.
+        if m.keys.routed() && m.focused {
+            ui.typing_here(press.clone(), m.keys.clone());
+        }
     }
     let room = w - TYPED_INSET - h;
     let empty = m.view.is_empty();
@@ -131,10 +145,12 @@ pub fn draw<A: Pressed>(
                     &line,
                 );
             });
+            empty_field(m, ui, press);
             eye(m, ui, (x, y, w), h);
         }
         (_, Some(none)) if empty => {
             no_passphrase(ui, (x, y, h), none, m.focused);
+            empty_field(m, ui, press);
         }
         _ => {
             typed(m, ui, (x + TYPED_INSET, y, h), room);
@@ -145,8 +161,8 @@ pub fn draw<A: Pressed>(
 }
 
 /// A field that takes no typing: a disabled outlined text field (Material 3 Text fields), its
-/// outline at on-surface 12%, its dots and its eye at on-surface 38%, no box behind the eye and
-/// no press on the eye. A box that is only dimmed still answers a press.
+/// outline at on-surface 12%, its dots (or the line it says in their place) and its eye at
+/// on-surface 38%, no box behind the eye and no press on the eye. A box that is only dimmed still answers a press.
 fn disabled<A: Pressed>(
     m: &PassModel<'_, A>,
     ui: &mut Ui<'_, A>,
@@ -156,15 +172,19 @@ fn disabled<A: Pressed>(
     let ink = Role::OnSurface.at(DISABLED_CONTENT);
     ui.field_box_off((x, y, w));
     let shown = matches!(m.view.0, Held::Revealed(_));
-    match &m.view.0 {
-        Held::Revealed(text) => ui.showing(text, |ui| {
+    match (&m.off_line, &m.view.0) {
+        (Some(line), _) => ui.showing(line, |ui| {
+            let fitted = ui.fit_as(BODY_M, line.as_str(), w - TYPED_INSET - h);
+            ui.text_mid_as((x + TYPED_INSET, y, h), BODY_M, ink, &fitted);
+        }),
+        (None, Held::Revealed(text)) => ui.showing(text, |ui| {
             ui.text_mid_as((x + TYPED_INSET, y, h), BODY_M.mono(), ink, text.as_str());
         }),
-        Held::Dots(n) => {
+        (None, Held::Dots(n)) => {
             let dots = Text::repeated("\u{2022}", *n);
             ui.text_mid_as((x + TYPED_INSET, y, h), BODY_M.mono(), ink, dots.as_str());
         }
-        Held::Public(_) => {}
+        (None, Held::Public(_)) => {}
     }
     ui.icon(
         x + w - h,
@@ -180,7 +200,24 @@ fn disabled<A: Pressed>(
     h
 }
 
-/// What is typed: the dots, or the revealed text drawn from its borrow.
+/// An empty field drawn without its typed line: any place in it is the start, and it keeps its
+/// route.
+fn empty_field<A: Pressed>(m: &PassModel<'_, A>, ui: &mut Ui<'_, A>, press: Option<&A>) {
+    if let Some(press) = press
+        && (m.keys.routed() || m.keys.places())
+    {
+        ui.fields.push(faraday_atoms::field::FieldAt {
+            action: press.clone(),
+            first: 0,
+            edges: Vec::new(),
+            band: None,
+            keys: m.keys.clone(),
+        });
+    }
+}
+
+/// What is typed: the dots, or the revealed text drawn from its borrow, with the caret and the
+/// selection where the part keeps them. Each field it notes for a press takes the model's route.
 fn typed<A: Pressed>(
     m: &PassModel<'_, A>,
     ui: &mut Ui<'_, A>,
@@ -192,6 +229,15 @@ fn typed<A: Pressed>(
     let Some(press) = taken(&m.press).0 else {
         return;
     };
+    let host = core::mem::replace(
+        &mut ui.edit,
+        faraday_atoms::field::Edit {
+            field: None,
+            caret: m.edit.caret,
+            anchor: m.edit.anchor,
+        },
+    );
+    let before = ui.fields.len();
     match &m.view.0 {
         Held::Revealed(text) => ui.showing(text, |ui| {
             let size = BODY_M.size;
@@ -226,9 +272,13 @@ fn typed<A: Pressed>(
         }
         Held::Public(_) => {}
     }
+    ui.edit = host;
+    for f in &mut ui.fields[before..] {
+        f.keys = m.keys.clone();
+    }
 }
 
-/// An empty field's content: the pill that says there is no passphrase at the start of the box
+/// An empty field's content: the neutral tag that says there is no passphrase at the start of the box
 /// `h` tall at (x, y), and the caret after it while the field is focused.
 fn no_passphrase<A: Pressed>(
     ui: &mut Ui<'_, A>,
@@ -236,14 +286,12 @@ fn no_passphrase<A: Pressed>(
     label: &Shown<'_>,
     focused: bool,
 ) {
-    let ph = 24.0;
     let pw = ui.showing(label, |ui| {
-        ui.pill_in(
+        ui.tag(
             x + 8.0,
-            y + (h - ph) / 2.0,
-            ph,
+            y + (h - TAG_H) / 2.0,
             label.as_str(),
-            Role::OnSurfaceVariant,
+            Status::Neutral,
         )
     });
     if focused {
@@ -337,9 +385,12 @@ mod tests {
             marked: false,
             hint: None,
             none: None,
+            off_line: None,
             eye_tip: Shown::plain("Show"),
             press: Offered::Yes(P(1)),
             eye: Offered::Yes(P(2)),
+            keys: faraday_atoms::KeyFn::root(),
+            edit: faraday_atoms::field::FieldEdit::default(),
         }
     }
 

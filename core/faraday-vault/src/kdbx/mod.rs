@@ -589,7 +589,7 @@ pub fn derive_checked(
     cost: Cost,
     random: &[u8; RANDOM_LEN],
 ) -> Result<SealKeys, Error> {
-    #[allow(unused_mut)]
+    #[allow(unused_mut, reason = "mutable on some cfgs")]
     let mut first = derive_with(c, passphrase, components, cost, random)?;
     #[cfg(test)]
     if fault::take() {

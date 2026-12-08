@@ -2,16 +2,18 @@ use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
 use faraday_plan::Item;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow, refused};
+use faraday_present::{ChipLine, ChoiceLine, FlowPress, LeadLine, ShowFlow};
 use faraday_strings::EN;
 use faraday_text::Text;
 
 use crate::checklist::{Kind, Row, Title};
+use crate::codex32::C32Onward;
+use crate::kef::KefOnward;
 use crate::state::Stage;
-use crate::{Answer, BackUp, Press, Refusal, Step};
+use crate::{Answer, BackUp, ItemState, Press, Refusal, Step};
 
 /// An item's title, in words.
-fn title_text(t: &Title) -> Text {
+pub(crate) fn title_text(t: &Title) -> Text {
     let n = Text::num(t.n as u64);
     let one = |template: &str| Text::fill(template, &[t.names.as_str()]);
     match t.kind {
@@ -62,6 +64,10 @@ impl Worded for Refusal {
             Refusal::SetNeedsInput => Line::Fixed(EN.c32_set_not_built),
             Refusal::OtherKeyOrder => Line::Fixed(EN.plan_store_other_key_order),
             Refusal::PlanNotSaved(why) => Line::Fixed(plan_refusal_words(*why)),
+            Refusal::KefStick => Line::Fixed(EN.read_need_no_stick),
+            Refusal::KefPassphrasesDiffer => Line::Fixed(EN.pass_pair_differ),
+            Refusal::KefPassphrase => Line::Fixed(EN.kef_refuse_passphrase),
+            Refusal::KefCheckEmpty => Line::Fixed(EN.seed_read_type_passphrase),
         }
     }
 }
@@ -70,28 +76,19 @@ impl Refused for Refusal {}
 
 type Press2 = FlowPress<Step, Press>;
 
-fn button<'s>(
-    label: &'static str,
-    style: Style,
-    offered: Offered<Press2>,
-) -> ButtonModel<'s, Press2> {
-    ButtonModel {
-        label: Shown::plain(label),
-        style,
-        offered,
-        chosen: false,
-        icon: None,
-    }
-}
-
 /// A row of the checklist: its title; under it what it waits for, or Done once it is.
-fn row<'s>(r: &'s Row, waits: Option<&Text>, reachable: bool) -> RowModel<'s, Press2> {
+fn row<'s>(
+    r: &'s Row,
+    waits: Option<&Text>,
+    reachable: bool,
+    status: Option<&'static str>,
+) -> RowModel<'s, Press2> {
     let supporting = match (r.done, waits) {
         (true, _) => Shown::plain(EN.backup_done),
         (false, Some(first)) if !reachable => {
             Shown::made(Text::fill(EN.backup_after, &[first.as_str()]))
         }
-        (false, _) => Shown::plain(""),
+        (false, _) => Shown::plain(status.unwrap_or("")),
     };
     RowModel {
         headline: Shown::made(title_text(&r.title)),
@@ -112,24 +109,102 @@ fn row<'s>(r: &'s Row, waits: Option<&Text>, reachable: bool) -> RowModel<'s, Pr
 impl ShowFlow for BackUp {
     type Press = Press;
 
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Plan => s.plan_make_the_checklist,
+            Step::Checklist => s.flow_done,
+            Step::Item(_) if self.open_c32_onward() != C32Onward::Item => s.item_action_continue,
+            Step::Item(_) if self.kef_onward() == Some(KefOnward::Make) => s.kef_form_make,
+            Step::Item(_) if self.kef_onward() == Some(KefOnward::Check) => s.krux_check,
+            Step::Item(_) => match self
+                .open_row()
+                .and_then(|n| self.rows().get(n).map(|r| (n, r)))
+            {
+                Some((n, r))
+                    if n + 1 == self.rows().len()
+                        || (matches!(r.item, Item::Templates) && !r.done) =>
+                {
+                    s.item_action_done
+                }
+                _ => s.item_action_continue,
+            },
+        }
+    }
+
     fn title(&self, s: Step, _show: &Show<'_>) -> Line {
         match s {
             Step::Plan | Step::Checklist => Line::Fixed(EN.backup_back_up_a_wallet),
-            Step::Item => match self.open_row().and_then(|n| self.rows().get(n)) {
+            Step::Item(item) => match self.index_of(item).and_then(|n| self.rows().get(n)) {
                 Some(r) => Line::Filled(title_text(&r.title)),
                 None => Line::Fixed(EN.backup_back_up_a_wallet),
             },
         }
     }
 
+    /// The wallet as a chip over the card where more than one is loaded; it only says, since the
+    /// list of loaded wallets it opens is not built. From Create the card says what comes next.
+    fn chip(&self, view: &View<'_>, _show: &Show<'_>) -> Option<ChipLine<Press>> {
+        if self.after_create() || view.session.wallets().len() < 2 {
+            return None;
+        }
+        let wallet = self.wallet().and_then(|id| view.session.wallet(id))?;
+        Some(ChipLine {
+            label: Line::Filled(Text::of(wallet.name.as_str())),
+            press: None,
+        })
+    }
+
+    /// The wallet as Your choices' first row, which only says.
+    fn lead(&self, view: &View<'_>, _show: &Show<'_>) -> Option<LeadLine<Press>> {
+        let wallet = self.wallet().and_then(|id| view.session.wallet(id))?;
+        Some(LeadLine {
+            title: Line::Fixed(EN.app_wallet),
+            answer: Line::Filled(Text::of(wallet.name.as_str())),
+            press: None,
+        })
+    }
+
     fn choice(&self, a: &Answer, _show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine(Line::Filled(Text::fill(
-            EN.backup_items_done,
-            &[
-                Text::num(a.done as u64).as_str(),
-                Text::num(a.of as u64).as_str(),
-            ],
-        )))
+        match a {
+            Answer::Count { done, of } => ChoiceLine::plain(Line::Filled(Text::fill(
+                EN.backup_items_done,
+                &[
+                    Text::num(*done as u64).as_str(),
+                    Text::num(*of as u64).as_str(),
+                ],
+            ))),
+            Answer::Item(ItemState::Done) => ChoiceLine::plain(Line::Fixed(EN.backup_done)),
+            Answer::Item(ItemState::After(title)) => ChoiceLine::plain(Line::Filled(Text::fill(
+                EN.backup_after,
+                &[title_text(title).as_str()],
+            ))),
+            Answer::Item(ItemState::ToDo) => ChoiceLine::plain(Line::Fixed(EN.backup_to_do)),
+        }
+    }
+
+    /// An item's card names the checklist as the step before it, whichever item it is.
+    fn before(&self, at: Step, _steps: &[Step]) -> Option<Step> {
+        match at {
+            Step::Item(_) => Some(Step::Checklist),
+            Step::Plan | Step::Checklist => None,
+        }
+    }
+
+    /// The map of the backup under the rows, once the checklist stands: the plan card is the map
+    /// itself.
+    fn under<'s>(
+        &'s self,
+        view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Option<Content<'s, FlowPress<Step, Press>>> {
+        if self.stage() != Stage::Checklist {
+            return None;
+        }
+        let v = self.view()?;
+        Some(Content(vec![Block::Part(Organism::Board(
+            crate::board::screen::model(v, self.board(), &self.naming(view)),
+        ))]))
     }
 
     fn card<'s>(
@@ -146,23 +221,15 @@ impl ShowFlow for BackUp {
         )));
         match (self.stage(), self.open_row()) {
             (Stage::Plan, _) => {
-                let offered = match self.checklist_refusal() {
-                    None => Offered::Yes(FlowPress::Own(Press::Checklist)),
-                    Some(r) => Offered::Refused(FlowPress::Own(Press::Checklist), refused(&r)),
-                };
                 let mut blocks = vec![heading];
                 // The board: the plan as it stands, drawn once the backup is begun.
                 if let Some(v) = self.view() {
                     blocks.push(Block::Part(Organism::Board(crate::board::screen::model(
                         v,
                         self.board(),
+                        &self.naming(view),
                     ))));
                 }
-                blocks.push(Block::Buttons(vec![button(
-                    EN.plan_make_the_checklist,
-                    Style::Filled,
-                    offered,
-                )]));
                 Content(blocks)
             }
             (Stage::Checklist, None) => {
@@ -174,30 +241,25 @@ impl ShowFlow for BackUp {
                     .rows()
                     .iter()
                     .enumerate()
-                    .map(|(i, r)| row(r, first.as_ref(), self.reachable(i)))
+                    .map(|(i, r)| row(r, first.as_ref(), self.reachable(i), self.status(r.item)))
                     .collect();
                 let mut blocks = vec![heading];
                 if self.after_create() {
                     blocks.push(Block::Heading(Shown::plain(EN.backup_then_wallets)));
                 }
                 blocks.push(Block::Rows(rows));
+                blocks.push(Block::Buttons(vec![ButtonModel {
+                    label: Shown::plain(EN.backup_change_the_plan),
+                    style: Style::Outlined,
+                    offered: Offered::Yes(FlowPress::Own(Press::ChangePlan)),
+                    chosen: false,
+                    icon: None,
+                }]));
                 Content(blocks)
             }
             (Stage::Checklist, Some(n)) => {
                 let Some(r) = self.rows().get(n) else {
                     return Content(vec![heading]);
-                };
-                let last = n + 1 == self.rows().len();
-                let label = if last || (matches!(r.item, Item::Templates) && !r.done) {
-                    EN.item_action_done
-                } else {
-                    EN.item_action_continue
-                };
-                let offered = match self.next_refusal(r.item) {
-                    None => Offered::Yes(FlowPress::Own(Press::Next(r.item))),
-                    Some(refusal) => {
-                        Offered::Refused(FlowPress::Own(Press::Next(r.item)), refused(&refusal))
-                    }
                 };
                 let mut blocks = vec![Block::Heading(Shown::made(title_text(&r.title)))];
                 // The string open is typed back before the item goes on.
@@ -205,11 +267,9 @@ impl ShowFlow for BackUp {
                     Item::Codex32(i) if self.codex().item(i).is_some_and(|s| s.at().is_some()) => {
                         blocks.extend(self.c32_blocks(i, r.item, view));
                     }
-                    Item::Codex32(i) => {
-                        blocks.extend(self.c32_blocks(i, r.item, view));
-                        blocks.push(Block::Buttons(vec![button(label, Style::Filled, offered)]));
-                    }
-                    _ => blocks.push(Block::Buttons(vec![button(label, Style::Filled, offered)])),
+                    Item::Codex32(i) => blocks.extend(self.c32_blocks(i, r.item, view)),
+                    Item::KefCode(i) => blocks.extend(self.kef_blocks(i, view, _show.strings())),
+                    _ => {}
                 }
                 Content(blocks)
             }
@@ -218,6 +278,16 @@ impl ShowFlow for BackUp {
 }
 
 impl crate::BackUp {
+    /// An item's own line under its title while it is not done: a Krux code item says whether
+    /// its code is made.
+    fn status(&self, item: Item) -> Option<&'static str> {
+        match item {
+            Item::KefCode(i) if self.kef().code(i).is_some() => Some(EN.item_title_not_checked),
+            Item::KefCode(_) => Some(EN.item_title_not_made),
+            _ => None,
+        }
+    }
+
     /// The noun the plan's map names the medium files move on by, as the vault keeps it.
     pub(crate) fn medium_noun(&self, medium: faraday_port::values::Medium) -> &'static str {
         match medium {

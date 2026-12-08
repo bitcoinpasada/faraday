@@ -6,6 +6,13 @@ pub(crate) type FlowFx = faraday_kernel::Effects<
     <faraday_backup_flow::BackupFlow as Feature>::Out,
 >;
 
+/// What Make a new wallet's start tells, in its own messages: after a move, its page and the
+/// cosigner it carried.
+pub(crate) type CreateFx = faraday_kernel::Effects<
+    <faraday_create::MakeWallet as Feature>::Msg,
+    <faraday_create::MakeWallet as Feature>::Out,
+>;
+
 use crate::asked::Asked;
 
 /// Whether a child is built: its `update`, `notice`, `refuses` and `carry` are no longer stubs.
@@ -16,23 +23,20 @@ pub(crate) mod built {
     pub(crate) const CREATE: bool = true;
     pub(crate) const RESTORE: bool = true;
     pub(crate) const SEEDS: bool = true;
-    pub(crate) const PUBLIC_FILES: bool = false;
     pub(crate) const CORE_IMPORT: bool = true;
     /// Check an address and what a scan's answer is for.
     pub(crate) const CHECK_ADDRESS: bool = true;
     /// Explore: its page, its search, its eyes and the wallet it makes.
     pub(crate) const EXPLORE: bool = true;
-    /// The addresses feature as a whole: told what happens to the session and the lock while either
-    /// of its pages is built.
-    pub(crate) const ADDRESSES: bool = CHECK_ADDRESS || EXPLORE;
     pub(crate) const SILENT: bool = true;
     pub(crate) const BACKUP: bool = true;
     pub(crate) const BACKUP_FLOW: bool = true;
     pub(crate) const BACKUPS_LIST: bool = true;
-    pub(crate) const SPEND_BACKUP: bool = false;
+    pub(crate) const SPEND_BACKUP: bool = faraday_kernel::wired::SPEND_BACKUP;
 }
 
 #[derive(AtLock)]
+/// What the wallets composite holds: each child's state and what is in flight.
 pub struct State {
     #[lock(kept)]
     pub(crate) wallets: faraday_wallets::State,
@@ -48,6 +52,8 @@ pub struct State {
     pub(crate) core_import: faraday_core_import::State,
     #[lock(kept)]
     pub(crate) addresses: faraday_addresses::State,
+    #[lock(kept)]
+    pub(crate) check: faraday_addresses::CheckState,
     #[lock(kept)]
     pub(crate) silent: faraday_silent::State,
     #[lock(kept)]
@@ -67,17 +73,20 @@ impl State {
     /// Every child started from what the last build carried. What a child's start tells is
     /// nothing yet but the backup flow's: it says once that a kept backup was dropped, and the
     /// composite lifts that.
-    pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, FlowFx) {
+    /// The state, and the starts' effects: the backup flow's and Make a new wallet's.
+    pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, FlowFx, CreateFx) {
         let (backup_flow, flow_fx) =
             <faraday_backup_flow::BackupFlow as Feature>::start(carried, cx);
+        let (create, create_fx) = <faraday_create::MakeWallet as Feature>::start(carried, cx);
         let state = State {
             wallets: <faraday_wallets::Wallets as Feature>::start(carried, cx).0,
-            create: <faraday_create::MakeWallet as Feature>::start(carried, cx).0,
+            create,
             restore: <faraday_restore::Restore as Feature>::start(carried, cx).0,
             seeds: <faraday_seeds::Seeds as Feature>::start(carried, cx).0,
             public_files: <faraday_public_files::PublicFiles as Feature>::start(carried, cx).0,
             core_import: <faraday_core_import::CoreImport as Feature>::start(carried, cx).0,
             addresses: <faraday_addresses::Addresses as Feature>::start(carried, cx).0,
+            check: <faraday_addresses::Check as Feature>::start(carried, cx).0,
             silent: <faraday_silent::Silent as Feature>::start(carried, cx).0,
             backup: <faraday_backup::BackUp as Feature>::start(carried, cx).0,
             backup_flow,
@@ -85,6 +94,12 @@ impl State {
             spend_backup: <faraday_spend_backup::SpendBackup as Feature>::start(carried, cx).0,
             asked: Asked::default(),
         };
-        (state, flow_fx)
+        (state, flow_fx, create_fx)
+    }
+
+    /// Whether the Sweep sheet is up, over whatever page is shown.
+    #[must_use]
+    pub fn sweep_open(&self) -> bool {
+        self.seeds.sweep().sheet().is_some()
     }
 }

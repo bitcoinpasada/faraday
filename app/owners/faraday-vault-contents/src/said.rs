@@ -15,12 +15,19 @@ use crate::copy::Cannot;
 pub enum Why {
     /// A stick is attached; true where the medium is a card.
     Stick(bool),
+    /// The key is already loaded.
     Duplicate(Fingerprint),
+    /// The words are refused: what the refusal says.
     Words(Text),
+    /// The key is not allowed: what the refusal says.
     NotAllowed(Text),
+    /// The key is of another network: the one it is on and the one the session is on.
     Network(Network, Network),
+    /// The key is not the person's own: what the refusal says.
     NotYourKey(Text),
+    /// The key was not backed up: what the refusal says.
     NotBackedUp(Text),
+    /// A MuSig2 wallet needs keys of more than one seed.
     MuSigOneSeed,
     /// Waiting for the person to confirm, or the session is moving: nothing more to say.
     Other,
@@ -52,9 +59,10 @@ impl Why {
                     s.medium_stick_inline
                 }],
             ),
-            Why::Duplicate(fp) => {
-                Text::fill(s.wallet_is_already_loaded, &[&crate::load::fp_text(*fp)])
-            }
+            Why::Duplicate(fp) => Text::fill(
+                s.wallet_is_already_loaded,
+                &[&faraday_organisms::fp_text(fp.0)],
+            ),
             Why::Words(e) => Text::fill(s.wallet_not_a_valid, &[e]),
             Why::NotAllowed(t) => Text::fill(s.wallet_is_not_a_key, &[t]),
             Why::Network(offered, loaded) => Text::fill(
@@ -77,32 +85,45 @@ impl Why {
 pub enum Said {
     /// Keys and wallets came in, from the vault of this name.
     Loaded {
+        /// The number of keys loaded.
         keys: usize,
+        /// The number of wallets loaded.
         wallets: usize,
+        /// The name of the vault they came from.
         from: Text,
     },
     /// A key was loaded.
     KeyLoaded(Fingerprint),
     /// Something was left out: a wallet by name, or a key, with what else came in.
     Refused {
+        /// The wallet that was refused, if one was.
         wallet: Option<Text>,
+        /// Why it was refused.
         why: Why,
+        /// The number of keys loaded.
         keys: usize,
+        /// The number of wallets loaded.
         wallets: usize,
+        /// The name of the vault they came from.
         from: Text,
     },
     /// A passphrase gave a key that is not one the wallet lacks.
     NotAKey {
+        /// The fingerprint of the key that was found.
         got: Fingerprint,
+        /// The wallet it was asked for.
         wallet: Text,
     },
     /// An entry or a note was saved, new or as it was edited.
     Saved {
+        /// Whether a note was saved with it.
         note: bool,
+        /// Whether the record was there before.
         was: bool,
     },
     /// The vault's name is this (`Renamed`), or was taken away (`NameRemoved`).
     Renamed(Text),
+    /// The vault's name was taken away.
     NameRemoved,
     /// The record was taken out of the vault.
     Deleted,
@@ -116,20 +137,28 @@ pub enum Said {
     Moved(Text),
     /// Nothing was copied or moved into the vault of this name, and why.
     CopyRefused {
+        /// Whether the copy was a move.
         mv: bool,
+        /// The name of the item.
         name: Text,
+        /// Why it was refused.
         why: Cannot,
     },
     /// The vault of this name did not take the record, and why.
     Put {
+        /// The name of the item.
         name: Text,
+        /// Why it cannot be put there.
         why: Cannot,
     },
     /// These files wait in the Outbox for the stick; `seed`: one of them is a seed's, let out
     /// unprotected. `card`: the medium is a card.
     SavedToStick {
+        /// The names of the files saved.
         names: Vec<Text>,
+        /// Whether a seed was saved.
         seed: bool,
+        /// Whether a card was saved.
         card: bool,
     },
     /// The vault changed under the Save to a stick popup, or the record lost its words: nothing
@@ -145,12 +174,16 @@ pub enum Said {
     KeyFileGone(Text),
     /// The file chosen is not a key file, and why.
     KeyFileRefused {
+        /// Why the key file was refused.
         why: KeyWhy,
+        /// The name of the file.
         name: Text,
     },
     /// The KeePass export of this name waits in the Outbox, sealed. `card`: the medium is a card.
     Exported {
+        /// The name of the file exported.
         name: Text,
+        /// Whether the medium is a card.
         card: bool,
     },
     /// The export could not be put in the Outbox.
@@ -162,9 +195,11 @@ pub enum Said {
 /// Why a file chosen as a key file is refused.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum KeyWhy {
+    /// The file is empty.
     Empty,
     /// It is a vault.
     Database,
+    /// The file is damaged.
     Damaged,
 }
 
@@ -265,7 +300,7 @@ impl Worded for Said {
                 from,
             } => counts(s, *keys, *wallets, from).unwrap_or_default(),
             Said::KeyLoaded(fp) => {
-                Text::fill(s.vaults_key_is_loaded, &[&crate::load::fp_text(*fp)])
+                Text::fill(s.vaults_key_is_loaded, &[&faraday_organisms::fp_text(fp.0)])
             }
             Said::Refused {
                 wallet,
@@ -283,7 +318,7 @@ impl Worded for Said {
             }
             Said::NotAKey { got, wallet } => Text::fill(
                 s.pass_seeds_not_a_key,
-                &[&crate::load::fp_text(*got), wallet],
+                &[&faraday_organisms::fp_text(got.0), wallet],
             ),
             Said::Saved { note, was } => Text::of(match (note, was) {
                 (true, true) => s.vault_note_saved,

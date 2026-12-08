@@ -68,12 +68,15 @@ impl View {
     ) -> Result<View, String> {
         let window = match event_loop.create_window(attributes) {
             Ok(w) => Rc::new(w),
+            // not shown: a line on the console of the desktop shell, no screen shows it
             Err(e) => return Err(format!("cannot open a window: {e}")),
         };
         let Ok(context) = Context::new(window.clone()) else {
+            // not shown: a line on the console of the desktop shell, no screen shows it
             return Err(String::from("cannot create a drawing context"));
         };
         let Ok(surface) = Surface::new(&context, window.clone()) else {
+            // not shown: a line on the console of the desktop shell, no screen shows it
             return Err(String::from("cannot create a drawing surface"));
         };
         Ok(View {
@@ -619,7 +622,7 @@ mod tests {
     }
 
     /// Invariant: Every pixel of the runtime's premultiplied RGBA frame reaches the window as the same colour, at any size.
-    /// Regression: The word-at-a-time copy swaps two channels or drops the last pixels of a row whose width is no multiple of eight.
+    /// Regression: The word-at-a-time copy swaps two channels or drops the last pixels of a row whose width is no multiple of eight (main edf6122bc)
     /// Owner: adapter
     #[test]
     fn the_copy_shows_every_pixel_as_the_copy_a_byte_at_a_time_did() {
@@ -756,7 +759,7 @@ mod tests {
     }
 
     /// Invariant: A surface given only the rows that differ shows every frame whole, and the damage covers each row that changed.
-    /// Regression: A row that changed is left out of the damage, and the compositor keeps showing its old pixels.
+    /// Regression: A row that changed is left out of the damage, and the compositor keeps showing its old pixels (main edf6122bc)
     /// Owner: adapter
     #[test]
     fn a_surface_given_only_the_rows_that_changed_shows_every_frame_whole() {
@@ -766,7 +769,7 @@ mod tests {
     }
 
     /// Invariant: A new window size, or a buffer of unknown age, is given the whole frame.
-    /// Regression: A buffer the window just made is treated as holding the last frame, and a resize shows a band of black.
+    /// Regression: A buffer the window just made is treated as holding the last frame, and a resize shows a band of black (main edf6122bc)
     /// Owner: adapter
     #[test]
     fn a_new_size_or_an_unknown_buffer_is_given_the_whole_frame() {

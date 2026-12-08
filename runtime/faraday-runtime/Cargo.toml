@@ -10,6 +10,7 @@ faraday-kernel = { path = "../../app/kernel/faraday-kernel" }
 faraday-port = { path = "../../core/faraday-port" }
 faraday-atoms = { path = "../../kit/faraday-atoms" }
 faraday-draw = { path = "../../kit/faraday-draw" }
+faraday-tokens = { path = "../../kit/faraday-tokens" }
 faraday-crypto = { path = "../../core/faraday-crypto" }
 faraday-selftest = { path = "../../core/faraday-selftest" }
 faraday-strings = { path = "../../core/faraday-strings" }

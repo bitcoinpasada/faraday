@@ -93,6 +93,11 @@ BOUNDARY_NEVER = ("faraday-intake", "faraday-forms")
 PORT_MAY_DEPEND = ("faraday-text", "faraday-crypto")
 # 01 §1: the presentation kernel may name the passphrase part, for `pass_model` through its read view (A3).
 PASS_FIELD_CRATE = "faraday-pass-field"
+WORD_GRID_CRATE = "faraday-word-grid"
+# 01 §1: and the key-making part, for `making`, the ways and entry pads New key and Create share.
+KEY_MAKING_CRATE = "faraday-key-making"
+# 01 §1: and the nonce check part, for `nonce_card`, the one wording of a check, through `NonceCheck`'s public findings.
+NONCE_CHECK_CRATE = "faraday-nonce-check"
 PASS_FIELD_READ_VIEW = "Read"
 # S10: the device composite.
 DEVICE_COMPOSITE = "faraday-device"
@@ -317,9 +322,15 @@ def _table(a, b, ka, kb, dev):
         if ka == "present":
             if kb == "kernel":
                 return None
-            if kb == "part" and b.name == PASS_FIELD_CRATE:
+            if kb == "part" and b.name in (
+                PASS_FIELD_CRATE,
+                K9_WAYS_IN_CRATE,
+                WORD_GRID_CRATE,
+                KEY_MAKING_CRATE,
+                NONCE_CHECK_CRATE,
+            ):
                 return None
-            return ("§1", f"the presentation kernel depends on the kernel and the passphrase part, not on a {kb} crate")
+            return ("§1", f"the presentation kernel depends on the kernel, the passphrase part, the ways-in part, the word grid part, the key-making part and the nonce check part, not on a {kb} crate")
         if ka == "part":
             return None if kb in ("kernel", "part") else ("A2", f"a part depends on the kernel and other parts, not on a {kb} crate")
         if ka == "feature":
@@ -704,6 +715,14 @@ def _wherever_rules(c, sf, crates, r, port, values_mod):
                 for i, t in enumerate(sf.toks[:-2]):
                     if t.kind == "p" and t.text == "." and sf.toks[i + 1].text == "done" and sf.toks[i + 2].text == "(":
                         r.add("A24", f"{sf.where}:{sf.toks[i + 1].line}", "only a crate with `owner = true` calls `Effects::done`")
+            # A42: the flow container draws Continue; a feature names no `FlowPress::Forward`.
+            for line in sf.hits("faraday_present", ("FlowPress", "Forward")):
+                r.add("A42", f"{sf.where}:{line}", "a feature names `FlowPress::Forward`; the flow container draws Continue from `StepFlow::onward`")
+            # A42, the type's twin: `FlowPress::Forward` holds a `Seal` only the container makes, so a
+            # card cannot build it; the one named way for a test is `continue_hit`, never in a page.
+            for t in sf.toks:
+                if t.kind == "id" and t.text in ("continue_hit", "onward_button") and c.name != "faraday-present":
+                    r.add("A42", f"{sf.where}:{t.line}", f"a feature names `{t.text}`, the test's way to find the container's Continue")
             if c.name != "faraday-vaults":
                 for line in sf.hits("faraday_kernel", ("vaults", "Close")):
                     r.add("A22", f"{sf.where}:{line}", "no application crate but the vault owner's names `vaults::Close`")
@@ -801,6 +820,12 @@ HAND_WRITTEN_AT_LOCK = {
     },
     "faraday_create": {
         "state.rs:MakeWallet": "`asks_first` comes from a condition inside `Draft` (`keys_kept_nowhere`: `built()`, what is unchosen, `filled()`), and `Draft` has no `AtLock`; `typed` reads `card.making.entered_any()`, `hide` resets `card.revealing`, and `at` must go back to `Kind` with the state rebuilt whole",
+    },
+    "faraday_device": {
+        "find.rs:Find": "it holds the text field part, whose own `holds` says typed; the one search's words are not secret, so `holds` says session (a lock loses them, the Lock sheet does not name them), which no field mark can say of a part that marks itself typed",
+    },
+    "faraday_krux": {
+        "rounds.rs:Rounds": "it holds the text field part, whose own `holds` says typed; the Rounds count is public digits, so `holds` never says typed (a stick after boot still gets its visit) and says session while the count is not the default, and the lock puts back the default count (100000) rather than an empty field, which no field mark can say of a part that marks itself typed and wipes at a lock",
     },
     "faraday_restore": {
         "state.rs:Restore": "holds nothing secret; the lock rebuilds it whole (`Restore::new`: `m` and `n` start at 1) and its test holds that each field, `kind` and `at` included, is back at its start, which a `public` mark (left standing) would break and no field type here resets to a start value",
@@ -989,8 +1014,8 @@ K8_PANES = ("list_detail", "pair", "pair_by", "fill", "equal", "level", "side_pa
 K8_RULES = {
     "a": "calls `panes::{list_detail, pair, pair_by, fill, equal, level, side_panel_w, pane_at_right, home_area}` outside the pane container",
     "b": "`menu_page::page_span` beside a hand-drawn `content::draw`: a menu page draws on the menu-page template",
-    "c": "a session pane row or model made outside the session owner (`SessionPaneModel::empty`, `SessionRow`, `RowsBox`)",
-    "d": "a flow's `present` iterates `session.keys()` or `session.wallets()` for rows: the session pane draws what the session holds",
+    "c": "a session pane row or model made outside the session owner (`SessionPaneModel::empty`, a `SessionPaneModel {` literal, `.holding(`, `SessionRow`, `RowsBox`): the session owner presents the pane and the frame fills it",
+    "d": "a flow's `present` iterates the session's keys, wallets or held files (`keys()`, `key_ids()`, `wallets()`, `inbox()`): the session pane draws what the session holds, and the fill lists a step's pick",
     "e": "a `FlowPress::Forward` button built outside the flow container",
     "f": "a page calls a `ui` drawing method itself (only `ui.within`): it draws something itself instead of with a component",
 }  # fmt: skip
@@ -1020,17 +1045,80 @@ def _k8_hits(c, sfs, flow_crate):
         for i, t in enumerate(toks):
             if not owner and t.kind == "id" and t.text in ("SessionRow", "RowsBox"):
                 out.append(("c", f"{sf.where}:{t.line}"))
+            if not owner and _seq(toks, i, ("SessionPaneModel", "{")):
+                out.append(("c", f"{sf.where}:{t.line}"))
+            if not owner and _seq(toks, i, (".", "holding", "(")) and not _seq(toks, i + 3, (")",)):
+                out.append(("c", f"{sf.where}:{t.line}"))
             if module_of(c, sf.f) == "page" and _seq(toks, i, ("ui", ".")) and i + 2 < len(toks):
                 if toks[i + 2].kind == "id" and toks[i + 2].text != "within" and _seq(toks, i + 3, ("(",)):
                     out.append(("f", f"{sf.where}:{t.line}"))
             if _seq(toks, i, ("press", ":", "FlowPress", "::", "Forward")):
                 out.append(("e", f"{sf.where}:{t.line}"))
-            if flow_crate and module_of(c, sf.f) == "present" and _seq(toks, i, ("session", ".")):
-                if i + 5 < len(toks) and toks[i + 2].text in ("keys", "wallets") and _seq(toks, i + 3, ("(", ")")):
-                    after = toks[i + 5].text == "." and i + 6 < len(toks) and toks[i + 6].text in ("iter", "all", "into_iter")
-                    before = any(x.text == "in" for x in toks[max(0, i - 3) : i])
-                    if after or before:
-                        out.append(("d", f"{sf.where}:{t.line}"))
+    if flow_crate:
+        for sf in sfs:
+            if module_of(c, sf.f) == "present":
+                out += [("d", f"{sf.where}:{line}") for line in _k8_d(sf.rest)]
+    return out
+
+
+K8_D_READS = ("keys", "key_ids", "wallets", "inbox")
+K8_D_ITERS = ("all", "iter", "into_iter")
+
+
+def _k8_d(toks):
+    """Lines of each iteration of the session's keys, wallets or held files in one `present` module,
+    read as tokens (a chain split over lines is one), from `view.session` or a local bound to it, or
+    through a local bound to what one of the reads returns (01 §6.4 rule d)."""
+    n = len(toks)
+
+    def t(i):
+        return toks[i].text if 0 <= i < n else ""
+
+    def session_end(i, names):
+        if _seq(toks, i, ("view", ".", "session")) and t(i - 1) != ".":
+            return i + 3
+        if toks[i].kind == "id" and toks[i].text in names and t(i - 1) != ".":
+            return i + 1
+        return None
+
+    def read_end(i, names):
+        e = session_end(i, names)
+        if e is not None and t(e) == "." and t(e + 1) in K8_D_READS and _seq(toks, e + 2, ("(", ")")):
+            return e + 4
+        return None
+
+    def bound(names, ends):
+        """The names bound by `let [mut] name = [&] <expr>;` where `ends` finds the expression's end."""
+        got = set()
+        for i in range(n):
+            if t(i) != "let":
+                continue
+            j = i + 2 if t(i + 1) == "mut" else i + 1
+            if toks[j].kind != "id" or t(j + 1) != "=":
+                continue
+            k = j + 2 if t(j + 2) != "&" else j + 3
+            k += 1 if t(k) == "mut" else 0
+            e = ends(k)
+            if e is not None and t(e) == ";":
+                got.add(toks[j].text)
+        return got
+
+    sess = {"session", "sess"} | bound(None, lambda k: session_end(k, {"session", "sess"}))
+    colls = bound(None, lambda k: read_end(k, sess))
+    out = []
+    for i in range(n):
+        e = read_end(i, sess)
+        if e is None and toks[i].kind == "id" and toks[i].text in colls and t(i - 1) != "." and t(i + 1) != "=":
+            e = i + 1
+        if e is None:
+            continue
+        p = i - 1
+        while t(p) in ("&", "mut"):
+            p -= 1
+        after = t(e) == "." and t(e + 1) in K8_D_ITERS and t(e + 2) == "("
+        loop = t(p) == "in" and t(e) == "{"
+        if after or loop:
+            out.append(toks[i].line)
     return out
 
 
@@ -1057,6 +1145,42 @@ def check_k8(crates, root, r):
             r.notes.append(f"K8 rule {k} ({K8_KIND[k]}): {n} hits, below the ceiling {cap}: lower it in {K8_FILE}")
 
 
+# V30 (04 §12.6.7): keys go to the focused field by the one route from the root. A page that has not
+# moved onto it builds its field with `KeyFn::root()`, or its passphrase with `pass_model(`, the
+# wrapper that declares no route (its keys still reach `Root::input` by page). Each such site is a
+# hit, held by a ratchet to zero in `tools/lint-layers-v30.json`.
+V30_FILE = "tools/lint-layers-v30.json"
+
+
+def check_v30(crates, root, r):
+    hits = []
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer != "app":
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            toks = sf.rest
+            hits += [f"{sf.where}:{t.line}" for i, t in enumerate(toks) if _seq(toks, i, ("KeyFn", "::", "root", "("))]
+            hits += [
+                f"{sf.where}:{t.line}"
+                for i, t in enumerate(toks)
+                if _seq(toks, i, ("pass_model", "(")) and not (i > 0 and toks[i - 1].text == "fn")
+            ]
+    try:
+        cap = json.loads((Path(root) / V30_FILE).read_text()).get("root", 0)
+    except (OSError, ValueError):
+        cap = 0
+    n = len(hits)
+    if n > cap:
+        for where in hits:
+            r.add("V30", where, f"missing route: a field whose keys are not on the route (`KeyFn::root()` or `pass_model(`: {n} hits, the ceiling in {V30_FILE} is {cap}; counts only fall)")
+    elif n < cap:
+        r.notes.append(f"V30: {n} hits, below the ceiling {cap}: lower it in {V30_FILE}")
+
+
 # ---------------------------------------------------------------------------------------------
 
 # K9 (01 §6.4): the component rules. "A screen declares; templates place and fill; components draw."
@@ -1073,14 +1197,27 @@ K9_RULES = {
     "c": "way-in-outside: a way in to a key (a form or Other forms press, Type the words, Type, Scan beside them, or a `WaysInModel`/`WayModel` filled) built in an app crate outside the ways-in part",
     "d": "accent-in-status: text in the accent (`Role::Primary`) in or beside a status, tag, chip or badge: accent text is for presses only and a status is a tag in its container's colours",
     "e": "fact-in-outline: `Ui::pill` or `Ui::pill_in`, or the pill atom's `draw`, an outlined label that takes no press: a fact is a tag",
+    "f": "own-fp-or-btc: a `fn` named `fp_text` or `btc`, a `.to_btc()` call or the format `\"{}.{:08}\"` in an app crate: a fingerprint and an amount are the kit's `fp_text` and `btc` (`faraday_organisms::`), spelled one way on every screen",
+    "g": "reveal-outside: the device check's answer named `Cleared`, or a `reveal::Answer` made (`Answer::cleared`), in a feature crate: a reveal is the kernel's reveal part (`faraday_kernel::reveal`), which takes the answer to its own ask alone; the feature's message carries `reveal::Answer` and only a composite or root makes one",
+    "h": "own-mask: a bullet (`•`, `\\u{2022}`) in a literal, the name `MASK`, or a `RevealModel` built, in a feature crate: a secret is masked by the reveal part's drawing (`faraday_present::reveal::block`, the kit's `Block::Reveal`)",
+    "i": "own-confirm-sheet: the wallet confirmation sheet's hold (`wallet_confirm_hold`) named in an app crate outside `faraday-present`: the sheet is `faraday-present`'s `confirm`, which a flow declares (`ShowFlow::confirm_line`) and the fill places",
+    "j": "own-vault-keys: an open vault's key records read (`.vault_keys()`) in an app crate outside `faraday-present`: the open vaults' key rows are `faraday-present`'s `vault_keys`, which looks them up and draws them",
 }  # fmt: skip
-K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component"}
+# Shapes of g and h no crate is allowed, whatever its ceiling: a feature that makes its own answer
+# opens its reveal without the device check, and the kit's mask by name is a hand-built mask.
+K9_ZERO = {"g0": "g", "h0": "h"}
+K9_KIND = {"a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component"}
 # What stays outside the rules, each said once. a: fn parameters (a copy passed in, not a held
 # field); the variants of the top-level `msg.rs`'s enums and the fields of the kernel's `shared/`
 # (a message's or a job's copy, moved on from the pass field by `take`); the pass field's own crate and `faraday-present`, which
 # maps the pass field's read view to the kit's model. b: the forms registry and the ways-in part
 # (its openers are the lists). c: the ways-in part itself and a `match` arm or pattern that handles
-# the press. d and e: `#[cfg(test)]` code, which the reader drops.
+# the press. d and e: `#[cfg(test)]` code, which the reader drops. f: the kit and core, which own
+# the spelling. g and h read the crates whose role is `feature` (or `owner`) alone: the kernel, the
+# present crate, the parts, the composites that route the answer and the products are none of them;
+# g leaves out `faraday-devices`, the device check that answers, and `faraday-vaults`, the vault
+# composite that routes its own gates. i and j read the app layer but `faraday-present`, whose
+# `confirm` and `vault_keys` own the sheet and the rows. Doc comments are not read.
 K9_PASS_NAME = re.compile(r"^(\w*pass\w*|\w*passphrase\w*|\w*password\w*|\w*phrase|pp|again)$", re.I)
 K9_TAG_PARTS = ("tag", "tags", "status", "chip", "chips", "badge", "badges")
 K9_FORMS = ("Words", "Slip39", "Codex32", "Xor", "Krux", "Xprv", "HexSeed", "SeedQr")
@@ -1090,6 +1227,9 @@ K9_FORMS_CRATE = "faraday-forms"
 K9_PRESENT_CRATE = "faraday-present"
 K9_KERNEL_CRATE = "faraday-kernel"
 K9_WAY_MODELS = ("WayModel", "WaysInModel")
+K9_REVEAL_ROLES = ("feature", "owner")
+K9_REVEAL_EXEMPT = ("faraday-devices", "faraday-vaults")
+K9_BULLETS = ("\u2022", "\\u{2022}")
 K9_WAY_PRESSES = ("Form", "OtherForms", "TypeWords", "TypeIt", "Type")
 K9_NOT_FORMS = ("App", "Tool")
 K9_ASCII_ENDS = {("' '", "'~'"), ("'\\x20'", "'\\x7e'"), ("32", "126"), ("0x20", "0x7e"), ("0x20", "126"), ("32", "0x7e")}
@@ -1383,30 +1523,95 @@ def _k9_de(c, sfs):
     return out
 
 
+def _k9_f(c, sfs):
+    """Rule f, read in the app layer: a feature's own fingerprint or amount spelling."""
+    out = []
+    for sf in sfs:
+        toks = sf.rest
+        for i, t in enumerate(toks):
+            own_fn = t.kind == "id" and t.text in ("fp_text", "btc") and i > 0 and toks[i - 1].text == "fn"
+            to_btc = t.text == "to_btc" and i > 0 and toks[i - 1].text == "." and i + 1 < len(toks) and toks[i + 1].text == "("
+            eight = t.kind == "str" and "{}.{:08}" in t.text
+            if own_fn or to_btc or eight:
+                out.append(("f", f"{sf.where}:{t.line}"))
+    return out
+
+
+def _k9_ij(c, sfs):
+    """Rules i and j, read in the app layer outside `faraday-present`: a wallet confirmation sheet
+    or an open vault's key list built by hand."""
+    out = []
+    for sf in sfs:
+        toks = sf.rest
+        for i, t in enumerate(toks):
+            if t.kind == "id" and t.text == "wallet_confirm_hold" and i > 0 and toks[i - 1].text == ".":
+                out.append(("i", f"{sf.where}:{t.line}"))
+            if _seq(toks, i, (".", "vault_keys", "(")):
+                out.append(("j", f"{sf.where}:{toks[i + 1].line}"))
+    return out
+
+
+def _k9_gh(c, sfs):
+    """Rules g and h, read in a feature crate: the device check's answer matched by hand, a mask
+    drawn by hand."""
+    out = []
+    # Every name the crate gives the device check's answer: a rename, a re-export, a type alias.
+    answer = _k9_local_names(sfs, {"Answer"})
+    for sf in sfs:
+        toks = sf.rest
+        model = {"RevealModel"} | {a for a, p in sf.amap.items() if p and p[-1] == "RevealModel"}
+        for i, t in enumerate(toks):
+            if t.kind == "id" and t.text == "Cleared" and c.name not in K9_REVEAL_EXEMPT:
+                out.append(("g", f"{sf.where}:{t.line}"))
+            # `Answer::cleared(g)`, or the qualified `<path::Answer>::cleared(g)`.
+            made = t.text == "cleared" and i >= 2 and toks[i - 1].text == "::" and (
+                toks[i - 2].text in answer or (toks[i - 2].text == ">" and i >= 3 and toks[i - 3].text in answer)
+            )
+            if made and c.name not in K9_REVEAL_EXEMPT:
+                out.append(("g0", f"{sf.where}:{t.line}"))
+            if t.kind == "id" and t.text == "MASK":
+                out.append(("h0", f"{sf.where}:{t.line}"))
+            if t.kind in ("str", "chr") and any(b in t.text for b in K9_BULLETS):
+                out.append(("h", f"{sf.where}:{t.line}"))
+            if t.kind == "id" and t.text in model and i + 1 < len(toks) and (
+                toks[i + 1].text == "{" or (toks[i + 1].text == "::" and i + 2 < len(toks) and toks[i + 2].text == "new")
+            ):
+                out.append(("h", f"{sf.where}:{t.line}"))
+    return out
+
+
 def _k9_hits(c, sfs):
     """(rule letter, where) for each K9 hit in one crate's library code."""
     out = _k9_de(c, sfs)
     if c.layer == "app":
+        out += _k9_f(c, sfs)
+        if c.role in K9_REVEAL_ROLES:
+            out += _k9_gh(c, sfs)
         if c.name not in (PASS_FIELD_CRATE, K9_PRESENT_CRATE):
             out += _k9_a(c, sfs)
         elif c.name == K9_PRESENT_CRATE:
             out += [h for h in _k9_a(c, sfs) if not _k9_present_ok(sfs, h)]
         if c.name not in (K9_WAYS_IN_CRATE, K9_FORMS_CRATE):
             out += _k9_b(c, sfs)
-        if c.name != K9_WAYS_IN_CRATE:
+        if c.name != K9_PRESENT_CRATE:
+            out += _k9_ij(c, sfs)
+        if c.name == K9_PRESENT_CRATE:
+            out += [h for h in _k9_c(c, sfs) if not _k9_present_ok(sfs, h, ("ways_model",))]
+        elif c.name != K9_WAYS_IN_CRATE:
             out += _k9_c(c, sfs)
     return out
 
 
-def _k9_present_ok(sfs, hit):
-    """`faraday-present` maps the pass field's read view to the kit's model: its `pass_model` stays outside rule a."""
+def _k9_present_ok(sfs, hit, names=("pass_model", "pass_model_keyed", "pass_field_model")):
+    """`faraday-present` maps a part's read view to the kit's model: its `pass_model`, `pass_model_keyed` and
+    `pass_field_model` stay outside rule a, its `ways_model` outside rule c."""
     where = hit[1]
     for sf in sfs:
         if where.startswith(sf.where + ":") and sf.f.name == "help.rs":
             toks = sf.rest
             line = int(where.rsplit(":", 1)[1])
             return any(
-                t.text == "pass_model" and i > 0 and toks[i - 1].text == "fn" and t.line <= line <= _fn_end_line(toks, i)
+                t.text in names and i > 0 and toks[i - 1].text == "fn" and t.line <= line <= _fn_end_line(toks, i)
                 for i, t in enumerate(toks)
             )
     return False
@@ -1420,7 +1625,7 @@ def _fn_end_line(toks, i):
 
 
 def check_k9(crates, root, r):
-    hits = {k: {} for k in K9_RULES}
+    hits = {k: {} for k in [*K9_RULES, *K9_ZERO]}
     for c in sorted(crates.values(), key=lambda x: x.name):
         if c.layer not in ("app", "kit"):
             continue
@@ -1444,6 +1649,10 @@ def check_k9(crates, root, r):
                     r.add("K9", where, f"{K9_KIND[k]}: {why} (rule {k}, {name}: {n} hits, the ceiling in {K9_FILE} is {cap}; counts only fall)")
             elif n < cap:
                 r.add("K9", K9_FILE, f"rule {k}, {name}: {n} hits, below the ceiling {cap}: lower it in {K9_FILE} in this change")
+    for z, k in K9_ZERO.items():
+        for name, wheres in sorted(hits[z].items()):
+            for where in wheres:
+                r.add("K9", where, f"{K9_KIND[k]}: {K9_RULES[k]} (rule {k}, {name}: {len(wheres)} hits of a shape whose ceiling is 0 in every crate)")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1459,6 +1668,7 @@ def run(meta, root):
     check_roots(crates, r)
     check_sources(crates, root, r)
     check_k8(crates, root, r)
+    check_v30(crates, root, r)
     check_k9(crates, root, r)
     run.notes = r.notes
     return crates, r.items

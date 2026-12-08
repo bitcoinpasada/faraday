@@ -2,8 +2,7 @@ use faraday_kernel::{Line, Refused, SelfTest, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{Head, HeadTone, SheetModel};
 use faraday_organisms::{
-    BusyModel, ButtonModel, ButtonsModel, CautionModel, CautionSize, Icon, Offered, RowModel,
-    Shown, Style,
+    ButtonModel, ButtonsModel, CautionModel, CautionSize, Icon, Offered, RowModel, Shown, Style,
 };
 use faraday_organisms_online::PREVIEW_SIZES;
 use faraday_organisms_online::strip::{Fold, StripModel};
@@ -19,7 +18,7 @@ use crate::labels::{key_kind, key_name, wallet_kind, wallet_name};
 use crate::rows::{on, tickable};
 use crate::state::Row;
 use crate::sticks::pills;
-use crate::{LOAD, Menu, Model, Msg, Pick, Press, Refusal, SAMPLES_SHEET, State, Strip};
+use crate::{Menu, Model, Msg, Pick, Press, Refusal, SAMPLES_SHEET, State, Strip};
 
 /// The medium mid-sentence: "stick".
 fn noun(s: &Strings, card: bool) -> &'static str {
@@ -102,6 +101,7 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
             )
         })
         .collect();
+    let marks = pills.iter().map(|p| p.mark).collect();
     let fold = (!pills.is_empty()).then(|| Fold {
         button: button(
             state,
@@ -147,7 +147,7 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
             state.menu() == Some(Menu::Size),
         )
     };
-    let menu = match state.menu() {
+    let menu = match state.menu_drawn() {
         Some(Menu::Size) => names
             .iter()
             .enumerate()
@@ -184,14 +184,28 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
     StripModel {
         head: Shown::plain(if view.mode.practice { s.mode_demo } else { "" }),
         sticks,
+        marks,
         fold,
         controls,
         size: size(Shown::made(Text::fill(s.host_size, &[current]))),
         size_short: size(Shown::plain(s.host_size_short)),
         menu,
-        menu_at_fold: state.menu() == Some(Menu::Sticks),
+        menu_at_fold: state.menu_drawn() == Some(Menu::Sticks),
         scroll: state.scroll(),
         pan: Press::Scroll,
+        scroll_key: state.scrolled(),
+        focus: state.focused(),
+        drop: state.dragged(),
+        menu_open: matches!(state.menu(), Some(Menu::Size | Menu::Sticks)),
+        menu_away: match state.menu() {
+            Some(menu @ (Menu::Size | Menu::Sticks)) => {
+                match gate(state, view, Press::Menu(menu)) {
+                    Offered::Yes(p) => Some(p),
+                    _ => None,
+                }
+            }
+            _ => None,
+        },
     }
 }
 
@@ -236,7 +250,7 @@ fn sheet<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> SheetModel<
         value: Shown::plain(PASSPHRASE),
         mono: true,
     }];
-    let stick_in = !view.facts.sticks.listed.is_empty() || view.facts.sticks.attached;
+    let stick_in = view.facts.stick_in();
     if matches!(view.facts.selftest, SelfTest::Passed) && stick_in {
         let card = matches!(view.facts.medium, Medium::SdCard);
         body.push(Block::Caution(CautionModel {
@@ -282,13 +296,6 @@ fn sheet<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> SheetModel<
         },
         Pick::Key,
     ));
-    if state.loading() || view.running.iter().any(|r| r.kind == LOAD) {
-        body.push(Block::Busy(BusyModel {
-            line: Shown::plain(s.working_samples),
-            done: None,
-            phase: None,
-        }));
-    }
     SheetModel {
         head: Some(Head {
             icon: Icon::Info.into(),
@@ -315,6 +322,7 @@ fn sheet<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> SheetModel<
             ),
         ]),
         beside: Some(Press::NotNow),
+        close: faraday_organisms::Close::Press(Press::NotNow),
         scroll: SAMPLES_SHEET,
     }
 }

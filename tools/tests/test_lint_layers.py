@@ -347,6 +347,11 @@ class Sources(Base):
         self.clean([port, kernel, f("use faraday_port::Order;\nfn a() { let _ = Order::Print; }\n")])
         self.refused("R6", [port, kernel, f("use faraday_kernel::Top;\nfn a() { let _ = Top::Shared; }\n")])
         self.clean([port, kernel, f("use faraday_kernel::Top;\nfn a() { let _ = Top::Shared; }\n", owner=True)])
+        # A42: a hand-placed Continue in a page fails (the type seals it; the lint names the ways round).
+        self.refused("A42", [port, kernel, f("fn a() { let _ = faraday_present::FlowPress::Forward; }\n")])
+        self.refused("A42", [port, kernel, f("fn a() { let _ = faraday_present::FlowPress::<u8, u8>::continue_hit(); }\n")])
+        self.refused("A42", [port, kernel, f("fn a() { let _ = faraday_present::onward_button; }\n")])
+        self.clean([port, kernel, f("#[cfg(test)]\nmod t { fn a() { let _ = faraday_present::onward_button; } }\n")])
         self.refused("A24", [port, kernel, f("use faraday_kernel::Fx;\nfn a() { let _ = Fx::Done; }\n")])
         self.refused("A24", [port, kernel, f("use faraday_kernel::Effects;\nfn a(e: Effects<u8, u8>) { let _ = e.done(1, 2); }\n")])
         self.refused("A24", [port, kernel, f("use faraday_kernel::Effects;\nfn a() { let _ = Effects::done; }\n")])
@@ -447,6 +452,24 @@ class K8(Base):
             self.assertTrue(any(f"rule {k}:" in i[2] for i in items), f"{k}: {items}")
             self.assertIn(ll.K8_KIND[k], items[0][2])
 
+    def test_a_page_never_builds_the_session_pane(self):
+        """Invariant: A model literal of the session pane, or a pane's `holding` filled with groups, outside the session owner is refused as rule c; the session owner and a `holding()` with no groups are not.
+        Regression: A page builds its own session pane model beside the frame's, so the pane differs from page to page.
+        Owner: tool"""
+        for src in (
+            "fn f() { let _ = SessionPaneModel { heading: h }; }\n",
+            "fn f(p: P) { let _ = p.holding(groups); }\n",
+        ):
+            items, _ = self.k8({"src/present.rs": src})
+            self.assertTrue(any("rule c:" in i[2] for i in items), f"{src}: {items}")
+        items, _ = self.k8({"src/present.rs": "fn f(s: S) { s.check().holding(); }\nfn g(m: SessionPaneModel<'s, P>) {}\n"})
+        self.assertEqual(items, [])
+        crates = [self.KERNEL, app("faraday-session", "feature", deps=["faraday-kernel"], files={"src/present.rs": "fn f() { SessionPaneModel::empty(h, n, false).holding(g); }\n"})]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        _, items = ll.run(ws.meta, ws.root)
+        self.assertEqual([i for i in items if i[0] == "K8"], [])
+
     def test_clean_page_passes(self):
         """Invariant: A page that draws only through `ui.within` and a template passes.
         Regression: A rule matches a clean page.
@@ -464,6 +487,39 @@ class K8(Base):
         items, notes = self.k8(src, {"a": 2})
         self.assertEqual(items, [])
         self.assertTrue(any("lower it" in n for n in notes))
+
+
+class V30(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+
+    def v30(self, files, ceiling=None):
+        crates = [self.KERNEL, app("f", "feature", deps=["faraday-kernel"], files=files)]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.V30_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "V30"], ll.run.notes
+
+    def test_unrouted_field_ratchet(self):
+        """Invariant: A field built with `KeyFn::root()` counts against the ceiling: above it fails, at it passes, below it passes and says to lower it.
+        Regression: A new page leaves its keys to the root's per-page routing while the ceiling stands.
+        Owner: tool"""
+        src = {"src/present.rs": "fn f() { let _ = KeyFn::root(); }\n"}
+        self.assertTrue(self.v30(src, {"root": 0})[0])
+        self.assertEqual(self.v30(src, {"root": 1})[0], [])
+        items, notes = self.v30(src, {"root": 2})
+        self.assertEqual(items, [])
+        self.assertTrue(any("lower it" in n for n in notes))
+
+    def test_unrouted_passphrase_counts(self):
+        """Invariant: A passphrase drawn with `pass_model(` (no route) counts against the ceiling as `KeyFn::root()` does; `pass_model_keyed(` and the wrapper's own definition do not.
+        Regression: A new page drew a passphrase with the unkeyed wrapper, its keys left off the route, and the count stood still.
+        Owner: tool"""
+        src = {"src/present.rs": "fn pass_model() {}\nfn f() { let _ = pass_model(v, to); let _ = pass_model_keyed(v, to, k); }\n"}
+        self.assertEqual(self.v30(src, {"root": 1})[0], [])
+        self.assertTrue(self.v30(src, {"root": 0})[0])
 
 
 class K9(Base):
@@ -517,6 +573,18 @@ class K9(Base):
         "c other module": ("c", "src/rows.rs", "fn f() { b(Press::OtherForms); }\n"),
         "c alias": ("c", "src/present.rs", "use faraday_ways_in::Press as WaysPress;\nfn f() { b(WaysPress::Form(c)); }\n"),
         "c bare import": ("c", "src/present.rs", "use faraday_ways_in::Press;\nfn f() { b(Press::Form(c)); }\n"),
+        "g arm": ("g", "src/update.rs", "fn f(m: Own) { match m { Own::Cleared(g) => {} _ => {} } }\n"),
+        "g variant": ("g", "src/msg.rs", "pub enum Own { Cleared(Gate), }\n"),
+        "h escaped bullets": ("h", "src/present.rs", "fn f() { let _ = \"\\u{2022}\".repeat(8); }\n"),
+        "h bullet char": ("h", "src/present.rs", "fn f() { let _ = '\u2022'; }\n"),
+        "h model": ("h", "src/present.rs", "fn f() { let _ = RevealModel::new(rows, false, false, form); }\n"),
+        "h model alias": ("h", "src/present.rs", "use faraday_organisms::RevealModel as Masked;\nfn f() { let _ = Masked::new(rows, false, false, form); }\n"),
+        "g answer made": ("g", "src/update.rs", "fn f(r: &mut R) { if let Some(g) = r.press(()) { r.answer(faraday_kernel::reveal::Answer::cleared(g)); } }\n"),
+        "g answer alias": ("g", "src/update.rs", "use faraday_kernel::reveal::Answer as Yes;\nfn f(g: Gate) { let _ = Yes::cleared(g); }\n"),
+        "g answer type alias": ("g", "src/update.rs", "type Yes = faraday_kernel::reveal::Answer;\nfn f(g: Gate) { let _ = Yes::cleared(g); }\n"),
+        "g answer qualified": ("g", "src/update.rs", "fn f(g: Gate) { let _ = <faraday_kernel::reveal::Answer>::cleared(g); }\n"),
+        "h mask name": ("h", "src/present.rs", "fn f() -> Shown<'static> { Shown::plain(faraday_organisms::MASK) }\n"),
+        "h mask own const": ("h", "src/present.rs", "const MASK: &str = HIDDEN;\nfn f() -> &'static str { MASK }\n"),
         "c type it and scan": ("c", "src/page.rs", "fn f() { b(Press::TypeIt); b(Press::Scan); }\n"),
         "c way model": ("c", "src/present.rs", "fn f() { let _ = WayModel { label, look, press }; }\n"),
         "c ways model": ("c", "src/present.rs", "fn f() { let _ = WaysInModel { first, others }; }\n"),
@@ -526,8 +594,13 @@ class K9(Base):
         "e method": ("e", "src/present.rs", "fn f(ui: &mut Ui) { ui.pill(0.0, 0.0, 1.0, l); }\n"),
         "e path": ("e", "src/present.rs", "fn f(ui: &mut Ui) { Ui::pill(ui, 0.0, 0.0, 1.0, l); }\n"),
         "e atom": ("e", "src/present.rs", "fn f(ui: &mut Ui) { faraday_atoms::pill::draw(&m, ui, at); }\n"),
+        "f fn": ("f", "src/present.rs", "fn fp_text(fp: Fingerprint) -> Text { t }\n"),
+        "f btc fn": ("f", "src/present.rs", "pub(crate) fn btc(sat: u64) -> Text { t }\n"),
+        "f to_btc": ("f", "src/present.rs", "fn f(a: Amount) { let _ = a.to_btc(); }\n"),
+        "f eight places": ("f", "src/present.rs", "fn f(s: u64) { let _ = format!(\"{}.{:08}\", s / 1, s % 1); }\n"),
     }  # fmt: skip
     GOOD = {
+        "f kit call": ("src/present.rs", "fn f(s: u64, k: [u8; 4]) { let _ = (btc(s), fp_text(k), faraday_organisms::btc(s)); }\n"),
         "a fn parameter": ("src/update.rs", "fn f(pass: SecretText) {}\n"),
         "a held elsewhere": ("src/state.rs", "pub struct S { pass: Held, key: SecretText }\n"),
         "a msg variant": ("src/msg.rs", "pub enum Msg { Go { pass: SecretText }, Take(SecretText) }\n"),
@@ -564,10 +637,10 @@ class K9(Base):
             self.assertTrue(any(f"rule {rule}," in i[2] for i in items), f"{label}: {items}")
 
     def test_reexported_models_are_refused(self):
-        """Invariant: A pass field or way-in model built under a name a crate re-exports from its root is refused like the original.
+        """Invariant: A pass field or way-in model built, or the device check's answer made, under a name a crate re-exports from its root is refused like the original.
         Regression: One `pub use ... as Field` line in `lib.rs` hands a page its own passphrase field or way-in list.
         Owner: tool"""
-        for rule, ty, lit in (("a", "faraday_organisms::PassModel", "Field { view, focused: true }"), ("c", "faraday_organisms::ways_in::WaysInModel", "Field { first, others }")):
+        for rule, ty, lit in (("a", "faraday_organisms::PassModel", "Field { view, focused: true }"), ("c", "faraday_organisms::ways_in::WaysInModel", "Field { first, others }"), ("g", "faraday_kernel::reveal::Answer", "Field::cleared(g)")):
             files = {"src/lib.rs": f"pub use {ty} as Field;\n", "src/present.rs": f"use crate::Field;\nfn f() {{ let _ = {lit}; }}\n"}
             items, _ = self.k9(files)
             self.assertTrue(any(f"rule {rule}," in i[2] for i in items), f"{rule}: {items}")
@@ -578,6 +651,27 @@ class K9(Base):
         Owner: tool"""
         for label, (path, good) in self.GOOD.items():
             self.assertEqual(self.k9({path: good})[0], [], label)
+
+    def test_reveal_rules_leave_the_owning_crates_outside(self):
+        """Invariant: The device check that answers, the vault composite that routes its gates, a part and the present crate's mapping name `Cleared`, draw bullets and build the masked model without a refusal; a feature that matches the answer through the part does too.
+        Regression: Rules g and h refuse the components a feature is pointed to, or the feature that moved onto the reveal part.
+        Owner: tool"""
+        cleared = {"src/update.rs": self.BAD["g arm"][2], "src/present.rs": self.BAD["h escaped bullets"][2]}
+        devices = app("faraday-devices", "feature", deps=["faraday-kernel"], files={"src/update.rs": self.BAD["g arm"][2], "src/answer.rs": self.BAD["g answer made"][2]})
+        vaults = app("faraday-vaults", "composite", deps=["faraday-kernel"], files=cleared)
+        part = app("faraday-scan-part", "part", deps=["faraday-kernel"], files=cleared)
+        present = app("faraday-present", "present", deps=["faraday-kernel"], files={"src/reveal.rs": self.BAD["h model"][2]})
+        moved = {"src/update.rs": "fn f(m: Own) { match m { Own::Reveal(a) => { let _ = r.answer(a); } _ => {} } }\n"}
+        self.assertEqual(self.k9(moved, extra=(devices, vaults, part, present))[0], [])
+
+    def test_a_made_answer_or_the_mask_passes_no_ceiling(self):
+        """Invariant: A feature that makes its own `reveal::Answer` or names the mask is refused whatever ceiling its crate has for rules g and h.
+        Regression: A feature with a ceiling for `Cleared` or for bullets opened its reveal without the device check, or drew the kit's mask by hand, within that ceiling.
+        Owner: tool"""
+        for label in ("g answer made", "h mask name"):
+            rule, path, bad = self.BAD[label]
+            items, _ = self.k9({path: bad}, ceiling={"g": {"f": 5}, "h": {"f": 5}})
+            self.assertTrue(any(f"rule {rule}," in i[2] for i in items), f"{label}: {items}")
 
     def test_kinds_say_which_gap(self):
         """Invariant: A way in a page fills is refused as not template-owned and the other rules as a missing component.

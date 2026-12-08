@@ -19,6 +19,7 @@ faraday-leak-scan = { path = "../faraday-leak-scan" }
 faraday-keys = { path = "../../core/faraday-keys" }
 faraday-port = { path = "../../core/faraday-port" }
 faraday-text = { path = "../../core/faraday-text" }
+faraday-strings = { path = "../../core/faraday-strings" }
 faraday-present = { path = "../../app/kernel/faraday-present" }
 faraday-kernel = { path = "../../app/kernel/faraday-kernel" }
 faraday-home = { path = "../../app/features/faraday-home" }
@@ -28,6 +29,21 @@ faraday-wallets-area = { path = "../../app/composites/faraday-wallets-area" }
 faraday-addresses = { path = "../../app/features/faraday-addresses" }
 faraday-app-test = { path = "../faraday-app-test" }
 faraday-devices = { path = "../../app/features/faraday-devices" }
+faraday-keys-area = { path = "../../app/composites/faraday-keys-area" }
+faraday-add-key = { path = "../../app/features/faraday-add-key" }
+faraday-ways-in = { path = "../../app/parts/faraday-ways-in" }
+faraday-forms = { path = "../../core/faraday-forms" }
+faraday-pass-field = { path = "../../app/parts/faraday-pass-field" }
+faraday-bip85 = { path = "../../app/features/faraday-bip85" }
+faraday-testkit = { path = "../faraday-testkit" }
+faraday-vault-contents = { path = "../../app/owners/faraday-vault-contents" }
+faraday-vault-list = { path = "../../app/owners/faraday-vault-list" }
+faraday-vault-unlock = { path = "../../app/owners/faraday-vault-unlock" }
+faraday-convert = { path = "../../app/features/faraday-convert" }
+faraday-lightning = { path = "../../app/features/faraday-lightning" }
+faraday-gpg = { path = "../../app/owners/faraday-gpg" }
+faraday-krux = { path = "../../app/features/faraday-krux" }
+faraday-seeds = { path = "../../app/features/faraday-seeds" }
 
 [lints]
 workspace = true

@@ -13,8 +13,11 @@ use faraday_tokens::dims::{BUTTON_PAD, GAP, ICON_GAP, ICON_GLYPH_BUTTON, LABEL_L
 
 /// A button, with its style and what a press offers (04 §12.3).
 pub struct ButtonModel<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// Which Material button the press is drawn as.
     pub style: Style,
+    /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,
     /// The chosen one of a set of options: secondary-container, with a tick.
     pub chosen: bool,
@@ -34,6 +37,16 @@ pub fn draw<A: Pressed>(
     } else {
         Look::from(m.style)
     };
+    draw_as(m, ui, (x, y, w, h), look)
+}
+
+/// As [`draw`], drawn as `look` whatever the model's style and choice.
+pub fn draw_as<A: Pressed>(
+    m: &ButtonModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w, h): (f32, f32, Option<f32>, f32),
+    look: Look,
+) -> f32 {
     ui.showing(&m.label, |ui| {
         ui.offered(&m.offered, |ui, press, off| {
             ui.button_offered(
@@ -50,11 +63,17 @@ pub fn draw<A: Pressed>(
 /// How a button is drawn (04 §12.3).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Style {
+    /// A filled button.
     Filled,
+    /// A tonal button.
     Tonal,
+    /// An outlined button.
     Outlined,
+    /// A text button.
     Text,
+    /// An elevated button.
     Elevated,
+    /// A button in the error colour.
     Error,
 }
 
@@ -349,7 +368,7 @@ impl<A: Pressed> Ui<'_, A> {
         at: (f32, f32, Option<f32>, f32, f32),
         label: &str,
         style: Look,
-        action: A,
+        action: Option<A>,
     ) -> f32 {
         let size = faraday_tokens::dims::key_label(at.3);
         self.fixed_text(|ui| {
@@ -358,7 +377,7 @@ impl<A: Pressed> Ui<'_, A> {
                 size,
                 label,
                 style,
-                Some(action),
+                action,
                 Some(Unpressed::Keyboard),
                 None,
                 false,

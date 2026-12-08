@@ -1,5 +1,9 @@
 //! A tool or test-support crate: the tour root's, the journeys' and the leak crate's adapters:
-//! fixture sticks, fixed randomness, scripted clock and input, recorded print (09 §8).
+//! fixture sticks, fixed randomness, scripted clock, input and devices, recorded print (09 §8).
+//!
+//! The device check's watch is the stick adapter's in form (06 §7): `Order::WatchDevices(true)`
+//! tells the USB list the script last gave, and while the watch is on a scripted USB list, screen
+//! or failed look is told as it comes; with the watch off it is kept and not told.
 //!
 //! `Fixtures` is one `Adapters` value for the three products (02 §10, the tour-root column). A
 //! stick is a folder of the test kit, read once when the fixtures are made; what a journey
@@ -11,8 +15,12 @@ use std::path::Path;
 
 use faraday_crypto::Secret;
 use faraday_port::ask::{Answer, Failure};
+use faraday_port::bytes::{Entropy, EntropyBytes, EntropySource};
 use faraday_port::camera;
-use faraday_port::event::{Abilities, Input, Key, Machine, SecureBootAtStart, SticksFact, Time};
+use faraday_port::devices::{Edid, UsbDevice};
+use faraday_port::event::{
+    Abilities, DevicesFact, Input, Key, Machine, SecureBootAtStart, SticksFact, Time, Watched,
+};
 use faraday_port::event::{Event, Start, TouchPhase};
 use faraday_port::host::HostAnswer;
 use faraday_port::storage::{
@@ -56,19 +64,35 @@ pub struct Fixtures {
     ended: bool,
     size: Option<(u16, u16, u16)>,
     root_writable: bool,
+    /// The picture goes to an external screen (`Display::external`).
+    external: bool,
+    /// Whether the device check's watch is on (`Order::WatchDevices`).
+    watching: bool,
+    /// The USB devices attached, as the script last gave them.
+    usb: Vec<UsbDevice>,
+    /// The fixed randomness `Ask::Entropy` is answered with; `None`: there is none.
+    randomness: Option<[u8; 32]>,
+    /// The text `Ask::Clipboard` is answered with where the product has a clipboard; `None`: it
+    /// is empty.
+    clipboard: Option<String>,
+    /// A stick is attached that the disk process cannot list (`Scripted::Unreadable`).
+    unreadable: bool,
 }
 
 impl Fixtures {
+    /// Fixtures for the device product.
     #[must_use]
     pub fn device(kit: &Path) -> Self {
         Fixtures::new(Product::Device, kit)
     }
 
+    /// Fixtures for Faraday Demo.
     #[must_use]
     pub fn demo(kit: &Path) -> Self {
         Fixtures::new(Product::Demo, kit)
     }
 
+    /// Fixtures for the Starter.
     #[must_use]
     pub fn starter(kit: &Path) -> Self {
         Fixtures::new(Product::Starter, kit)
@@ -119,6 +143,12 @@ impl Fixtures {
             ended: false,
             size: None,
             root_writable: false,
+            external: false,
+            watching: false,
+            usb: Vec::new(),
+            randomness: None,
+            clipboard: None,
+            unreadable: false,
         }
     }
 
@@ -128,10 +158,28 @@ impl Fixtures {
         self.size = Some((width, height, dpi));
     }
 
+    /// Every `Ask::Entropy` is answered with `bytes`, from the operating system's random call;
+    /// without it there is none. Fixed randomness, for a test.
+    pub fn randomness(&mut self, bytes: [u8; 32]) {
+        self.randomness = Some(bytes);
+    }
+
+    /// `text` is on the clipboard: every `Ask::Clipboard` of a product that has one is answered
+    /// with it.
+    pub fn clipboard(&mut self, text: &str) {
+        self.clipboard = Some(text.to_owned());
+    }
+
     /// The root file system is mounted writable: the self-test the run makes at its start
     /// fails, as it does on a device whose root can be written. Set before the first `poll`.
     pub fn root_writable(&mut self) {
         self.root_writable = true;
+    }
+
+    /// The picture goes to an external screen, as on a Pi's HDMI screen (`Display::external`).
+    /// Set before the first `poll`.
+    pub fn external_screen(&mut self) {
+        self.external = true;
     }
 
     /// What the next start gives back as `carried`, as if a lock had kept it: a journey that needs
@@ -196,13 +244,24 @@ impl Fixtures {
             (1280, 800)
         };
         let (width, height, dpi) = self.size.unwrap_or((width, height, 96));
+        // The device shell offers Rotation on the panels of `docs/ORIENTATION.md` §10, at either
+        // turn; the panel is landscape natively. Faraday Demo and the Starter never offer it.
+        let panel = matches!(
+            (width.max(height), width.min(height), dpi),
+            (1024, 600, 170) | (1280, 800, 150)
+        );
         Display {
             width,
             height,
             dpi,
-            orientation: Orientation::Landscape,
-            rotation_offered: None,
-            external: false,
+            orientation: if width >= height {
+                Orientation::Landscape
+            } else {
+                Orientation::Portrait
+            },
+            rotation_offered: (self.product == Product::Device && panel)
+                .then_some(Orientation::Landscape),
+            external: self.external,
             preview: None,
         }
     }
@@ -263,8 +322,9 @@ impl Fixtures {
             .filter(|s| s.attached)
             .map(Stick::info)
             .collect();
-        self.events
-            .push_back(Event::Sticks(SticksFact::Attached(!attached.is_empty())));
+        self.events.push_back(Event::Sticks(SticksFact::Attached(
+            !attached.is_empty() || self.unreadable,
+        )));
         self.events
             .push_back(Event::Sticks(SticksFact::Listed(attached)));
     }
@@ -306,10 +366,34 @@ impl Fixtures {
                         return self.events.pop_front();
                     }
                 }
+                Scripted::Unreadable(attached) => {
+                    self.unreadable = attached;
+                    self.listed();
+                    return self.events.pop_front();
+                }
                 Scripted::Wait(ms) => {
                     self.now_ms += ms;
                     self.unix_secs += ms / 1000;
                     return Some(Event::Time(self.time()));
+                }
+                Scripted::Usb(devices) => {
+                    self.usb = devices;
+                    if self.watching {
+                        return Some(Event::Devices(DevicesFact::Usb(self.usb.clone())));
+                    }
+                }
+                Scripted::Screen(edid) => {
+                    if self.watching {
+                        return Some(Event::Devices(DevicesFact::Screen(edid)));
+                    }
+                }
+                Scripted::Unread(watched) => {
+                    if self.watching {
+                        return Some(Event::Devices(DevicesFact::Unread(watched)));
+                    }
+                }
+                Scripted::BootUsb(names) => {
+                    return Some(Event::Devices(DevicesFact::BootUsb(names)));
                 }
             }
         }
@@ -331,17 +415,22 @@ impl Fixtures {
             }
             Ask::Host(_) => Answer::Host(HostAnswer::Opened(Err(Failure::Unsupported))),
             Ask::Camera(_) => Answer::Camera(Err(camera::Failure::Unavailable)),
-            Ask::Clipboard => Answer::Clipboard(Err(if device {
-                Failure::Unsupported
-            } else {
-                Failure::Empty
-            })),
+            Ask::Clipboard => Answer::Clipboard(match (&self.clipboard, device) {
+                (_, true) => Err(Failure::Unsupported),
+                (Some(text), false) => Ok(faraday_text::secret::SecretText::of(text)),
+                (None, false) => Err(Failure::Empty),
+            }),
             Ask::Print(job) => {
                 self.printed.push((job.name.clone(), job.holds_secret));
                 Answer::Printed(Ok(job.name))
             }
-            // Fixed randomness waits for the port's `EntropyBytes`, which has no body yet.
-            Ask::Entropy => Answer::Entropy(Err(Failure::Unavailable)),
+            Ask::Entropy => Answer::Entropy(match self.randomness {
+                Some(bytes) => Ok(Entropy {
+                    bytes: EntropyBytes::new(bytes),
+                    source: EntropySource::Os,
+                }),
+                None => Err(Failure::Unavailable),
+            }),
             Ask::Memory => Answer::Memory(Some(1024)),
             Ask::Settings(text) => {
                 if self.product == Product::Starter {
@@ -454,7 +543,8 @@ impl Stick {
         StickInfo {
             id: self.id.clone(),
             label: self.id.0.clone(),
-            boot: false,
+            // A kit folder named `boot` is the stick the computer started from.
+            boot: self.id.0.as_str() == "boot",
             serial: None,
             files: self
                 .files
@@ -553,7 +643,24 @@ impl Adapters for Fixtures {
                         }
                         self.listed();
                     }
+                    // A turn the shell offers: the frame's sides swap and the display is told.
+                    Order::Turn(chosen) => {
+                        let shown = self.display();
+                        if shown.rotation_offered.is_some() && shown.orientation != *chosen {
+                            self.size = Some((shown.height, shown.width, shown.dpi));
+                            let display = self.display();
+                            self.events.push_back(Event::Display(display));
+                        }
+                    }
                     Order::Exit(Exit::End) => self.ended = true,
+                    // Every `true` is a check told nothing: the first look tells the list.
+                    Order::WatchDevices(on) => {
+                        self.watching = *on;
+                        if *on {
+                            self.events
+                                .push_back(Event::Devices(DevicesFact::Usb(self.usb.clone())));
+                        }
+                    }
                     _ => {}
                 }
                 self.orders.push(order);
@@ -579,11 +686,24 @@ impl Adapters for Fixtures {
 pub enum Scripted {
     /// A press and its release at the point.
     Touch(Point),
+    /// A press of the key.
     Key(Key),
     /// Typed, one key a character.
     Text(Text),
     /// A stick plugged in or pulled out.
     Stick(StickId, bool),
+    /// A stick the disk process cannot list (one with no file system it reads) plugged in or
+    /// pulled out: the kernel shows storage attached, and nothing more is listed.
+    Unreadable(bool),
     /// The clock moves on by this many milliseconds.
     Wait(u64),
+    /// The USB devices attached now, told while the device check watches.
+    Usb(Vec<UsbDevice>),
+    /// The screen's EDID changed to this, told while the device check watches.
+    Screen(Option<Edid>),
+    /// A look at this source failed, told while the device check watches.
+    Unread(Watched),
+    /// The USB devices present when the start window closed, by name: told whether or not the
+    /// device check watches, as the adapter tells it at every start.
+    BootUsb(Vec<Text>),
 }

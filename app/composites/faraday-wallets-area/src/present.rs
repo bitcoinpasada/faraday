@@ -1,5 +1,5 @@
 use faraday_kernel::vaults::PlanRefusal;
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Line, Refused, Show, Tool, View, Worded};
 use faraday_port::values::Anchor;
 use faraday_present::Present;
 use faraday_strings::EN;
@@ -17,6 +17,7 @@ impl Worded for Refusal {
             Refusal::PublicFiles(r) => r.words(show),
             Refusal::CoreImport(r) => r.words(show),
             Refusal::Addresses(r) => r.words(show),
+            Refusal::Check(r) => r.words(show),
             Refusal::Silent(r) => r.words(show),
             Refusal::Backup(r) => r.words(show),
             Refusal::BackupFlow(r) => r.words(show),
@@ -39,6 +40,8 @@ fn ways() -> faraday_wallets::Ways {
         create: built::CREATE,
         restore: built::RESTORE,
         spend_backup: built::SPEND_BACKUP,
+        add_key: Tool::AddKey.wired(),
+        new_key: Tool::NewKey.wired(),
     }
 }
 
@@ -79,11 +82,9 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
         } else {
             faraday_addresses::ExploreModel { items: Vec::new() }
         }),
-        Page::CheckAddress => Body::CheckAddress(faraday_addresses::Addresses::present(
-            &state.addresses,
-            view,
-            show,
-        )),
+        Page::CheckAddress => {
+            Body::CheckAddress(faraday_addresses::Check::present(&state.check, view, show))
+        }
         Page::Silent => Body::Silent(faraday_silent::Silent::present(&state.silent, view, show)),
         Page::Backup => Body::Backup(faraday_backup::BackUp::present(&state.backup, view, show)),
         Page::BackupFlow => Body::BackupFlow(faraday_backup_flow::BackupFlow::present(
@@ -130,14 +131,19 @@ pub fn anchor(page: Page) -> Anchor {
 /// The sheets over the page, each with its anchor, the lowest first: the seed passphrase sheet
 /// or the Sweep sheet, whichever the seeds feature holds.
 pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
+    let mut sheets = Vec::new();
     let model = faraday_seeds::Seeds::present(&state.seeds, view, show);
-    if model.sheet.is_none() {
-        return Vec::new();
+    if model.sheet.is_some() {
+        let anchor = if state.seeds.read().sheet().is_some() {
+            faraday_seeds::ANCHORS[0]
+        } else {
+            faraday_seeds::ANCHORS[1]
+        };
+        sheets.push((anchor, Over::Seeds(model)));
     }
-    let anchor = if state.seeds.read().sheet().is_some() {
-        faraday_seeds::ANCHORS[0]
-    } else {
-        faraday_seeds::ANCHORS[1]
-    };
-    vec![(anchor, Over::Seeds(model))]
+    let model = faraday_public_files::PublicFiles::present(&state.public_files, view, show);
+    if model.sheet.is_some() {
+        sheets.push((faraday_public_files::ANCHORS[0], Over::PublicFiles(model)));
+    }
+    sheets
 }

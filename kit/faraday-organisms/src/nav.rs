@@ -33,8 +33,11 @@ pub use faraday_molecules::destination::Badge;
 /// One destination: its icon, its label, what a press on it does, whether it is the one shown
 /// now, and its badge.
 pub struct Dest<'s, A> {
+    /// The destination's icon.
     pub icon: Glyph,
+    /// The text shown.
     pub label: Shown<'s>,
+    /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,
     /// It is the destination shown now.
     pub current: bool,
@@ -51,6 +54,7 @@ pub struct Dest<'s, A> {
 /// model, drawn as the rail, the bar or the sidebar as the screen template places it (04 V10).
 /// Only the destinations and the count's words are filled: the rail's other parts are not built.
 pub struct NavModel<'s, A> {
+    /// The destinations, in order.
     pub dests: Vec<Dest<'s, A>>,
     /// A count past 999 as it is written ("999+").
     pub many: Shown<'s>,
@@ -58,17 +62,34 @@ pub struct NavModel<'s, A> {
 
 /// The way back from a page: the name of where it lands, the phrase "Back to" it, its tooltip and
 /// its press.
+#[derive(Clone)]
 pub struct BackLink<'s, A> {
     /// Where Back goes, by name.
     pub name: Shown<'s>,
     /// The whole phrase, "Back to" the name.
     pub phrase: Shown<'s>,
+    /// The tip shown with it, if any.
     pub tip: Shown<'s>,
+    /// What a press sends.
     pub press: A,
 }
 
+impl<'s, A> BackLink<'s, A> {
+    /// The same way back, its press lifted into the page's caller's.
+    pub fn map<B>(self, lift: impl FnOnce(A) -> B) -> BackLink<'s, B> {
+        BackLink {
+            name: self.name,
+            phrase: self.phrase,
+            tip: self.tip,
+            press: lift(self.press),
+        }
+    }
+}
+
 /// The title, the way back and the pills.
+#[derive(Clone)]
 pub struct TopBarModel<'s, A> {
+    /// The back, if any.
     pub back: Option<BackLink<'s, A>>,
     /// The page's name.
     pub title: Shown<'s>,
@@ -90,15 +111,29 @@ pub struct TopBarModel<'s, A> {
     pub tools: Vec<BarTool<'s, A>>,
     /// The ⋮ and its menu; `None` where the bar has no ⋮ at all.
     pub more: Option<More<'s, A>>,
+    /// Cancel, Material's text button left of the tools, over a step flow that can be left
+    /// (`docs/DESIGN.md` §4.1); the screen template sets it from what the flow recorded.
+    pub cancel: Option<(Shown<'s>, A)>,
+    /// Your choices, Material's text button in Cancel's style, after Cancel and before the tools,
+    /// over a step flow with one column and no pane; it folds into the ⋮ as a row where the bar
+    /// has no room. The screen template sets it from what the flow recorded.
+    pub choices: Option<(Shown<'s>, A)>,
+    /// Where a step flow's first step leaves to, named, where it is not the page's own way back
+    /// (a flow opened again from another page lands on the page it was first begun from, 06
+    /// §4.3): the screen template names the flow's Back after it there.
+    pub leave: Option<BackLink<'s, A>>,
 }
 
 /// One tool of the bar: drawn as an icon button while it fits, as a row of the menu once not.
+#[derive(Clone)]
 pub struct BarTool<'s, A> {
+    /// The tool's icon.
     pub icon: Glyph,
     /// Its tooltip on the bar.
     pub tip: Shown<'s>,
     /// Its row in the menu, saying what a press does now.
     pub row: Shown<'s>,
+    /// What a press sends.
     pub press: A,
     /// A toggled icon button's selected state.
     pub lit: bool,
@@ -107,9 +142,11 @@ pub struct BarTool<'s, A> {
 }
 
 /// The ⋮ at the bar's end and the menu it opens.
+#[derive(Clone)]
 pub struct More<'s, A> {
     /// The ⋮'s own press: the frame opens the menu.
     pub press: A,
+    /// The tip shown with it, if any.
     pub tip: Shown<'s>,
     /// The frame's sheet stack holds the menu.
     pub open: bool,
@@ -152,6 +189,13 @@ pub fn went_in<A: Pressed>(m: &TopBarModel<'_, A>, ui: &Ui<'_, A>) -> Vec<usize>
         reason = "a small count"
     )]
     chosen(&m.tools, count as usize)
+}
+
+/// Whether the bar's last drawing folded the labelled Your choices into the ⋮ as a row.
+pub fn choices_went<A: Pressed>(ui: &Ui<'_, A>) -> bool {
+    ui.kept_heights(BAR_TOOLS, [0; 4])
+        .and_then(|h| h.get(1).copied())
+        .is_some_and(|folded| folded > 0.0)
 }
 
 /// A destination as the bar draws it: the destination molecule, centred in the box at (x, y),
@@ -479,7 +523,19 @@ pub fn draw_top_less<A: Pressed>(
     } else {
         MARGIN_COMPACT
     };
-    let power_w = if m.power.is_some() { TOUCH } else { 0.0 };
+    // Cancel stands left of the tools, so they fit in what it leaves.
+    let cancel_w = m.cancel.as_ref().map_or(0.0, |(label, _)| {
+        ui.button_width(label.as_str(), Look::Ghost) + GAP_SMALL
+    });
+    let power_w = if m.power.is_some() { TOUCH } else { 0.0 } + cancel_w;
+    let choices_w = m.choices.as_ref().map_or(0.0, |(label, _)| {
+        ui.button_width(label.as_str(), Look::Ghost) + GAP_SMALL
+    });
+    // Your choices folds into the ⋮ where it would leave the title less room than it takes.
+    let folded = m.more.is_some()
+        && choices_w > 0.0
+        && (w - GAP_SMALL - TOUCH - power_w).min(stop) - start - m.pill_w - choices_w < choices_w;
+    let power_w = if folded { power_w } else { power_w + choices_w };
     let n = m.tools.len();
     let fits = |edge: f32| ((edge - start - m.pill_w) / TOUCH).floor().max(0.0) as usize;
     let edge_with = (w - GAP_SMALL - TOUCH - power_w).min(stop);
@@ -487,14 +543,19 @@ pub fn draw_top_less<A: Pressed>(
     let rows = m
         .more
         .as_ref()
-        .is_some_and(|more| !more.first.is_empty() || !more.last.is_empty());
+        .is_some_and(|more| !more.first.is_empty() || !more.last.is_empty())
+        || folded;
     let (more_shown, went) = match &m.more {
         None => (false, 0),
         Some(_) if rows => (true, n.saturating_sub(fits(edge_with))),
         Some(_) if n <= fits(edge_without) => (false, 0),
         Some(_) => (true, n.saturating_sub(fits(edge_with))),
     };
-    ui.keep_heights(BAR_TOOLS, [0; 4], &[went as f32]);
+    ui.keep_heights(
+        BAR_TOOLS,
+        [0; 4],
+        &[went as f32, f32::from(u8::from(folded))],
+    );
     let mut right = w - GAP_SMALL;
     let mut bare = true;
     if let (true, Some(more)) = (more_shown, &m.more) {
@@ -522,6 +583,14 @@ pub fn draw_top_less<A: Pressed>(
             tool.icon,
             (tool.press.clone(), tool.lit, &tool.tip),
         );
+    }
+    if let (false, Some((label, press))) = (folded, &m.choices) {
+        bare = false;
+        right = bar_cancel(ui, right, label, press.clone());
+    }
+    if let Some((label, press)) = &m.cancel {
+        bare = false;
+        right = bar_cancel(ui, right, label, press.clone());
     }
     let limit = if bare { w } else { right }.min(stop);
     let room = |x: f32| (limit - x).max(0.0);
@@ -584,6 +653,23 @@ pub fn draw_top_less<A: Pressed>(
     }
 }
 
+/// The bar's Cancel, Material's text button, its right edge at `right` and centred on the bar.
+/// Returns where the next action ends.
+fn bar_cancel<A: Pressed>(ui: &mut Ui<'_, A>, right: f32, label: &Shown<'_>, press: A) -> f32 {
+    let w = ui.button_width(label.as_str(), Look::Ghost);
+    let x = right - w;
+    ui.button(
+        x,
+        (APP_BAR_H - BUTTON_H) / 2.0,
+        Some(w),
+        BUTTON_H,
+        label.as_str(),
+        Look::Ghost,
+        press,
+    );
+    x - GAP_SMALL
+}
+
 /// An action at the bar's right end, its right edge at `right`, centred at `mid`: an icon in a
 /// touch target, lit while `on`, named `label` by its tooltip. Returns where the next action ends.
 pub fn icon_action<A: Pressed>(
@@ -630,7 +716,18 @@ fn more_button<A: Pressed>(ui: &mut Ui<'_, A>, right: f32, action: A, tip: &Show
 /// The ⋮ that opens the page's menu, its right edge at `right`, named `label` by its tooltip.
 /// Returns where the next action ends.
 pub fn more<A: Pressed>(ui: &mut Ui<'_, A>, right: f32, action: A, label: Shown<'_>) -> f32 {
-    let (x, y) = (right - TOUCH, (APP_BAR_H - TOUCH) / 2.0);
+    more_at(ui, (right, APP_BAR_H / 2.0), action, label)
+}
+
+/// The ⋮ that opens a menu, its right edge at `right` and centred on `middle`: the bar's, and a
+/// listed file's at its row's end (F54). Returns where the next action ends.
+pub fn more_at<A: Pressed>(
+    ui: &mut Ui<'_, A>,
+    (right, middle): (f32, f32),
+    action: A,
+    label: Shown<'_>,
+) -> f32 {
+    let (x, y) = (right - TOUCH, middle - TOUCH / 2.0);
     let round = Shape::new(x, y, TOUCH, TOUCH, TOUCH / 2.0);
     ui.press_to(
         round,
@@ -703,6 +800,7 @@ pub enum Raise {
 pub struct SearchBarModel<'s, A> {
     /// What is typed.
     pub typed: Shown<'s>,
+    /// The words shown while nothing is typed.
     pub hint: Shown<'s>,
     /// The typing goes to it.
     pub focused: bool,
@@ -710,16 +808,25 @@ pub struct SearchBarModel<'s, A> {
     pub here: A,
     /// The press that clears it, and its tooltip.
     pub clear: (A, Shown<'s>),
+    /// Whether it is raised.
     pub raise: Option<Raise>,
+    /// How a key typed while it is the field typing goes to becomes a press (04 §12.6.7).
+    pub keys: faraday_atoms::KeyFn<A>,
+    /// The caret and the selection in what is typed, as the field's owner keeps them; at the end
+    /// with nothing selected when `None`.
+    pub edit: Option<faraday_atoms::field::FieldEdit>,
 }
 
 /// Home's first actions beside the field: the three pills (text-only) and the one Start button
 /// that stands for them where they do not fit. A pill not offered is drawn dimmed.
 pub struct WaysModel<'s, A> {
+    /// The three text-only pills.
     pub pills: Vec<ButtonModel<'s, A>>,
+    /// The Start button that stands for the pills where they do not fit.
     pub start: ButtonModel<'s, A>,
     /// Whether the three pills may stand here at all (not in the page's row).
     pub pills_ok: bool,
+    /// Whether it is raised.
     pub raise: Option<Raise>,
 }
 
@@ -764,6 +871,23 @@ pub fn draw_search<A: Pressed>(
     let typed = m.typed.as_str();
     let clear = if typed.is_empty() { 0.0 } else { TOUCH };
     let room = (x + w - tx - SEARCH_INSET - clear).max(0.0);
+    // The field is a typed field with a route of its own, where its page declares one. While it
+    // is empty it notes no edges; once typed in, the drawn words note theirs, so a press on them
+    // places the caret (`KeyFn::placed`).
+    if m.keys.routed() {
+        if typed.is_empty() {
+            ui.fields.push(faraday_atoms::field::FieldAt {
+                action: m.here.clone(),
+                first: 0,
+                edges: Vec::new(),
+                band: None,
+                keys: m.keys.clone(),
+            });
+        }
+        if m.focused {
+            ui.typing_here(m.here.clone(), m.keys.clone());
+        }
+    }
     ui.showing(&m.typed, |ui| {
         if typed.is_empty() {
             let shown = ui.fit_as(BODY_L, m.hint.as_str(), room);
@@ -772,6 +896,17 @@ pub fn draw_search<A: Pressed>(
                 ui.caret(tx, y + (h - CARET_MIN) / 2.0, CARET_MIN);
             }
         } else {
+            let host = m.edit.map(|e| {
+                std::mem::replace(
+                    &mut ui.edit,
+                    faraday_atoms::field::Edit {
+                        field: None,
+                        caret: e.caret,
+                        anchor: e.anchor,
+                    },
+                )
+            });
+            let before = ui.fields.len();
             ui.typed(
                 tx,
                 y,
@@ -781,9 +916,20 @@ pub fn draw_search<A: Pressed>(
                 Role::OnSurface,
                 typed,
                 room,
-                true,
+                m.focused,
                 m.here.clone(),
             );
+            if m.keys.routed() {
+                for f in &mut ui.fields[before..] {
+                    f.keys = m.keys.clone();
+                }
+            }
+            if let (Some(e), Some(host)) = (m.edit, host) {
+                ui.edit = host;
+                for f in &mut ui.fields[before..] {
+                    f.first += e.first;
+                }
+            }
         }
     });
     if !typed.is_empty() {
@@ -993,6 +1139,10 @@ pub struct HeadModel<'s, A> {
     pub receiver: Option<(A, Shown<'s>)>,
 }
 
+/// Where the head's mark stands from the top of the window: the mode pill, which stands 2 above it,
+/// is centred in the top app bar's height.
+pub const HEAD_Y: f32 = (APP_BAR_H - MODE_PILL_HEIGHT) / 2.0 + 2.0;
+
 /// Draws the head at `y`, `w` wide, at the page's margin: the mark, the name fitted between them
 /// and the receiver's mark and the pill, which is left off where nothing is left of the name's room (the name then gives
 /// way to the mark alone).
@@ -1123,6 +1273,9 @@ mod tests {
                 power: None,
                 tools: Vec::new(),
                 more: None,
+                cancel: None,
+                choices: None,
+                leave: None,
             };
             let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
             draw_top(&m, &mut ui, 640.0);

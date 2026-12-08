@@ -14,11 +14,18 @@ pub(crate) mod state;
 pub(crate) mod update;
 
 use faraday_kernel::Public;
+use faraday_port::values::Anchor;
 
 pub use find::{Match, Step};
 pub use present::ExploreModel;
 pub use shown::Eye;
 pub use state::Explore;
+
+/// Where Explore's page scroll stands.
+pub(crate) const SCROLL: Anchor = Anchor {
+    scope: "addresses.ExploreScroll",
+    n: 0,
+};
 
 /// The presets, by purpose: BIP-84, 86, 49 and 44 receive address 0, and BIP-48's multisig account.
 pub const PRESETS: [(&str, &str); 5] = [
@@ -32,8 +39,11 @@ pub const PRESETS: [(&str, &str); 5] = [
 /// Explore's three pages.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Tab {
+    /// The derivation path page.
     Path,
+    /// The address list page.
     Addresses,
+    /// The search page.
     Find,
 }
 
@@ -48,6 +58,7 @@ pub enum ExplorePress {
     Script(u8),
     /// The path's last level up or down.
     Index(i8),
+    /// Show this page.
     Page(Tab),
     /// The address list's chain: `false` receive, `true` change.
     Chain(bool),
@@ -57,7 +68,9 @@ pub enum ExplorePress {
     Depth(u8),
     /// Search, or stop the search under way.
     Search,
+    /// Paste into the focused field.
     Paste,
+    /// Show or hide the field this eye belongs to.
     Eye(Eye),
     /// Make a wallet at the explored account.
     Make,
@@ -71,6 +84,8 @@ pub enum ExplorePress {
     PathBox(faraday_text_field::Press),
     /// The search's box: typing goes to it.
     QueryBox(faraday_text_field::Press),
+    /// The value at the path, shown as a code on the QR sheet.
+    Code(faraday_kernel::CodeOf),
 }
 
 #[cfg(test)]

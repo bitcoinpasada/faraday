@@ -1,7 +1,7 @@
 # Scrolling, motion and appearance
 
 **Kind:** Spec
-**Open:** the owner's check on real hardware (the stick's panels and the desktop app's compositor-paced frames). On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the three products' pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the owner's check on real hardware (the stick's panels and the desktop app's compositor-paced frames). On next also: main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The owner's ask: scrolling should feel like any modern native app, the
 interface should gain the shadows, fades and transparency a modern app
@@ -330,12 +330,15 @@ extent; a motion left from another screen or sheet is stopped.
   `stick/settings.rs`); a kept `motion=reduced` reads as Off and
   `motion=full` as Smooth motion, and a word the file does not know leaves
   the default. Only a style that was chosen is kept in the file. The
-  style is Smooth motion on a first start, except on a Pi's HDMI screen,
-  where the stick shell sends `Event::ExternalScreen` and it is Off until
-  the person chooses; a kept or new choice wins. Faraday reads no system
+  style is Smooth motion on a first start, except where the picture goes
+  to an external screen (the display's `external`, which the stick adapter
+  sets when a DRM connector is connected and gives an EDID: a Pi's HDMI
+  screen), where it is Off until the person chooses
+  (`Appearance::motion_in_force`); a kept or new choice wins, and
+  Settings shows the style in force. Faraday reads no system
   setting for reduced motion (no shell reports one); the HDMI default is
-  F222. What Speed does to each duration is not built: every duration
-  below is still the one it names.
+  F222. Speed sets how long a change of page takes (spec 04 §8.3); every
+  other duration below is still the one it names.
 - **Motion** (all time-based, all off under Reduce motion):
   - Smooth motion's fade through applies to a change of page or screen
     alone. A sheet or dialog on a computer is not a page change for it: it
@@ -552,7 +555,10 @@ Moved to `docs/THEMES.md` (§2, §12, §13) and `docs/DESIGN.md`.
 - The caret of the field typing goes to blinks: on 530 ms, off 530 ms
   (`motion::CARET_HALF_MS`), back on at every key or press; steady with
   reduce motion. `Ui::caret` and `Ui::caret_char` draw it; a frame is
-  asked for only when a caret was drawn and its half changes.
+  asked for only when a caret was drawn and its half changes. On next
+  the runtime keeps the time of the last key or press, sets `Ui::caret_on`
+  from it for each frame, and asks a frame at a tick only where the last
+  frame drew a caret and its half has changed (`Painted::caret_turned`).
 - The overlay scrollbar is 6 units wide and can be held: a press within
   16 units of a scrolled region's right edge (`ui::BAR_GRAB`) takes it,
   on the thumb from where it was taken, elsewhere on the track with the

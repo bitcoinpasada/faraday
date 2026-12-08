@@ -11,6 +11,7 @@ pub mod destination;
 pub mod flow_text;
 pub mod guide_block;
 pub mod kind_rows;
+pub mod masked;
 pub mod multi;
 pub mod options;
 pub mod pads;

@@ -6,12 +6,15 @@ use faraday_keys::job::KeysLoaded;
 use faraday_keys::vault::VaultId;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
+use faraday_text::secret::SecretText;
 
 use crate::edit::{Done, Edit, Refused as EditRefused};
 use crate::key_file::{KeyApplied, KeyEdit, KeyRefused};
 
+/// The messages of the vault's contents.
 #[derive(Message)]
 pub enum Msg {
+    /// A press on the page.
     Press(Press),
     /// A key typed in the search box.
     #[withheld]
@@ -22,6 +25,11 @@ pub enum Msg {
     /// A vault was closed (its slot is gone): its tab goes.
     #[withheld]
     Closed(VaultId),
+    /// A TOTP setup code the camera read, into the new entry's form that is up: the code in the
+    /// TOTP secret field and the names it carries (the issuer, the account) in the title and the
+    /// username where they are empty. Withheld: the code is a secret.
+    #[withheld]
+    Setup(SecretText),
     /// The page is shown for a vault already open (View contents).
     #[withheld]
     Show(VaultId),
@@ -119,11 +127,18 @@ pub enum Out {
     Convert(Fingerprint),
     /// "Open in Wallets": the wallet the record loaded, or already held.
     OpenWallet(WalletId),
+    /// "Show as QR": the entry's TOTP secret as a code on the code sheet, marked Secret: the
+    /// sheet's title and the text its one code holds. Sent once the device check cleared; the
+    /// page keeps nothing of it. Withheld: the text is a secret.
+    #[withheld]
+    Code(faraday_text::Text, SecretText),
     /// "Set the time": the settings owner's page, from an entry's code row with no clock checked.
     SetTime,
     /// "TOTP codes": the codes screen, from the entries list or an entry's page. It asks the
     /// device check itself.
     OpenCodes,
+    /// **Restore from a paperkey**: the GPG keys' sheet of Files' public keys, over this vault.
+    RestoreGpg,
     /// An edit of this open vault, for the vault composite to make and count. It may hold typed
     /// secrets, so it is withheld.
     #[withheld]
@@ -133,8 +148,9 @@ pub enum Out {
     /// A file of Files was chosen as this vault's key file: its name, for the vaults' list of key
     /// files used (a stick's Delete files takes a hold for them).
     KeyFileUsed(faraday_text::Text),
-    /// Create a vault: an item waits for it to be copied or moved into it.
-    Create,
+    /// Make a new vault: an item waits for it to be copied or moved into it; its public title,
+    /// where it has one, for the flow's "Then:" chip.
+    Create(Option<faraday_text::Text>),
     /// An edit of the key file of this open vault, for step `n`, for the vault composite to make
     /// (`KeyApplied` answers). It holds a key or a file's bytes, so it is withheld.
     #[withheld]
@@ -181,6 +197,9 @@ pub enum Press {
     Search,
     /// The search box emptied.
     SearchClear,
+    /// The search view put away, by Back or Escape over it on a compact window (04 §12.6.5): the
+    /// box is emptied and typing leaves it.
+    SearchAway,
     /// Leave the contents page.
     Back,
     /// The Load sheet: tick or untick a wallet's card or a key of the Keys card, by its record.
@@ -199,7 +218,9 @@ pub enum Press {
     LoadWithPassphrase,
     /// The passphrase prompt's own box, and Load, and Cancel.
     Pass(faraday_pass_field::Press),
+    /// Load the key with the passphrase typed.
     PassLoad,
+    /// Cancel the passphrase prompt.
     PassCancel,
     /// The sheet of seeds kept with no passphrase: the seed at this place in the sheet's list.
     SeedPick(usize),
@@ -215,6 +236,8 @@ pub enum Press {
     Add,
     /// Add an item of this kind (an index of the kinds), as the empty vault's buttons do.
     AddKind(usize),
+    /// **Restore from a paperkey**, under the GPG keys: the sheet of Files' public keys.
+    RestoreGpg,
     /// Edit the entry or note shown.
     Edit,
     /// Rename the vault.
@@ -223,7 +246,9 @@ pub enum Press {
     FormFocus(usize),
     /// The eye of the form's secret fields.
     FormEye,
+    /// The form's Save: keeps the entry being edited.
     FormSave,
+    /// The form's Cancel: leaves it without saving.
     FormCancel,
     /// The entry's code row, with no clock checked: Set the time.
     SetTime,
@@ -235,7 +260,9 @@ pub enum Press {
     ToggleLoad,
     /// Ask before taking this field (`KEY_CODEX32` or `KEY_CHILD`) off the seed shown.
     TrimAsk(u8),
+    /// Take the field off.
     TrimGo,
+    /// The trim's Cancel: leaves it without trimming.
     TrimCancel,
     /// Copy the item shown into another vault: the sheet of the vaults it can go to.
     CopyTo,
@@ -247,9 +274,11 @@ pub enum Press {
     CopyKeep(usize),
     /// The dialog's Copy or Move.
     CopyGo,
+    /// The copy's Cancel: leaves it without copying.
     CopyCancel,
     /// The dialog that asks before a second share of a set is saved.
     SaveAlsoContinue,
+    /// Cancel the save of a second share.
     SaveAlsoCancel,
     /// The key or wallet shown: Save to a stick, its popup.
     SaveToStick,
@@ -257,7 +286,9 @@ pub enum Press {
     SaveTick(usize),
     /// The popup's Save, and the hold that saves a seed without encryption.
     SaveGo,
+    /// Hold the save of a record.
     SaveHold,
+    /// The save's Cancel: leaves it without saving.
     SaveCancel,
     /// The ⋮: its menu.
     More,
@@ -267,8 +298,11 @@ pub enum Press {
     KeyMake,
     /// The hold the Make a key file dialog asks.
     KeyHold,
+    /// Choose a key file.
     KeyChoose,
+    /// Remove the key file.
     KeyRemove,
+    /// Cancel the key file sheet.
     KeyCancel,
     /// A file of the list a key file is chosen from.
     KeyPick(FileId, faraday_text::Text),

@@ -8,7 +8,9 @@ use faraday_text::Text;
 use crate::state::{Ask, Logged, Origin, Send, Sent};
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
+    /// A press on one of the page's controls.
     Press(Press),
     /// A visit of the stick is asked for from a page: Files opens on it.
     Visit(Origin),
@@ -18,29 +20,39 @@ pub enum Msg {
     /// A stick file's bytes, or why not.
     #[withheld]
     Read {
+        /// What the read was asked for.
         ask: Ask,
+        /// The file's bytes, or why they could not be read.
         bytes: Result<Bytes, Failure>,
     },
     /// A picture's bytes and the codes read in it, or why not.
     #[withheld]
     Codes {
+        /// What the read was asked for.
         ask: Ask,
+        /// The codes read in the picture, or why they could not be read.
         codes: Result<Codes, Failure>,
     },
     /// The hash of a stick file, or `None` when it could not be read.
     Hashed {
+        /// What the hash was asked for.
         ask: Ask,
+        /// The file's SHA-256, if it could be read.
         sha: Option<Sha256>,
     },
     /// The bytes of a file this feature asked the session for.
     #[withheld]
     Took {
+        /// The file the bytes are of.
         send: Send,
+        /// The file's bytes, if the owner still holds it.
         bytes: Option<Bytes>,
     },
     /// A write's answer.
     Wrote {
+        /// The file written and the ask that wrote it.
         sent: Sent,
+        /// What the write came to.
         how: Wrote,
     },
     /// The take-away's Write: these are the files its flow offers now; of them the ticked ones
@@ -48,11 +60,13 @@ pub enum Msg {
     TakeWrite(Vec<Text>),
     /// A file copied into the Inbox: the session's answer, carrying the batch that asked.
     Put {
+        /// The batch the copy belongs to.
         ask: Ask,
         /// The person ticked the file themselves.
         own: bool,
         /// The file's length, for marking it the same as the stick's.
         size: u64,
+        /// What the Inbox did with the file, if it took it.
         kept: Option<Kept>,
     },
     /// An Outbox file's removal after it was written, or the Inbox's after a secret was
@@ -60,24 +74,37 @@ pub enum Msg {
     Marked,
     /// A file was deleted from `stick` (zeroing's answer): it is no longer chosen to copy.
     Deleted {
+        /// The stick the file was on.
         stick: StickId,
+        /// The file's name.
         name: Text,
     },
     /// Secret files left on `stick` (labelled `label`) by what was read from it: they join its
     /// notice, which says which secrets are still on it.
     Unprotected {
+        /// The stick the files are on.
         stick: StickId,
+        /// The stick's label.
         label: Text,
+        /// The names of the secret files.
         names: Vec<Text>,
     },
     /// A line zeroing said of a delete or a zeroing, for the log.
     #[withheld]
     Said(Logged),
+    /// The last stick went and what its pull loaded is counted: "Stick removed", with the keys
+    /// that loaded once it was out (`main`'s `sticks_changed_removed`). Sent by the parent, which
+    /// holds the loads the pull let go on.
+    Removed {
+        /// The keys the pull loaded.
+        keys: usize,
+    },
 }
 
 /// What the Inbox did with a file the visit put there.
 #[derive(Public, PartialEq, Eq)]
 pub struct Kept {
+    /// The file in the Inbox.
     pub file: FileId,
     /// The name it has in the Inbox: another when the Inbox held a different file of its name.
     pub name: Text,
@@ -92,9 +119,12 @@ pub enum Wrote {
     As(Text),
     /// The name is taken on the stick by this file, whose hash is known when it could be read.
     Taken {
+        /// The name of the file on the stick.
         on_stick: Text,
+        /// That file's SHA-256, when it could be read.
         sha: Sha256,
     },
+    /// The write failed for this reason.
     Failed(crate::state::Why),
 }
 
@@ -118,8 +148,11 @@ pub enum Out {
     Pulled,
     /// Lock: the Lock card's and the Write out sheet's button. The parent asks the lock.
     Lock,
-    /// Delete files: the Delete sheet opens on this stick, nothing ticked.
-    DeleteFiles(StickId),
+    /// Delete files: the Delete sheet opens on this stick with these files ticked (none from
+    /// the card's Delete files, the one file from its menu's Delete from the stick).
+    DeleteFiles(StickId, Vec<Text>),
+    /// The ⋮ of a file In Faraday: the parent opens that file's own menu.
+    FileMenu(FileId),
 }
 
 /// What a press on this feature's page sends.
@@ -147,8 +180,6 @@ pub enum Press {
     Cancel,
     /// Show this stick, by its place in the listing.
     Stick(u8),
-    /// A small panel's tab: the stick's (true), or In Faraday's.
-    Tab(bool),
     /// Select all of In Faraday, or unselect it when every one is selected.
     OutAll,
     /// Tick or untick the Inbox's file in this row.
@@ -159,4 +190,11 @@ pub enum Press {
     Lock,
     /// **Delete files** of the stick shown, drawn on its card while it is usable.
     DeleteFiles,
+    /// The ⋮ of a file In Faraday (F54): that file's menu, which the parent holds.
+    FileMenu(FileId),
+    /// The ⋮ of the stick's file in this row, with the file's name (F54; F328 point 9: a ⋮ whose
+    /// place the listing has since given another file opens nothing).
+    Menu(u16, Text),
+    /// The menu's **Delete from the stick**: the Delete sheet with that file alone ticked.
+    DeleteOne,
 }

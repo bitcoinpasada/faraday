@@ -14,6 +14,7 @@
 //! matches.
 
 use faraday_atoms::button::{self, ButtonModel, Look};
+use faraday_atoms::hits::Shape;
 use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, Offered, Plain, Pressed, Shown, Ui, W};
 use faraday_molecules::guide_block;
@@ -39,7 +40,9 @@ use crate::nav;
 /// The Find field: what is typed, the hint until something is. Typing on its page always lands
 /// here, with no press to focus it first, so the caret is drawn whether or not anything is typed.
 pub struct Find<'s, A> {
+    /// What is typed in the field.
     pub typed: Shown<'s>,
+    /// The words shown while nothing is typed.
     pub hint: Shown<'s>,
     /// The press that places the caret.
     pub offered: Offered<A>,
@@ -51,7 +54,9 @@ pub enum SheetBody<'s, A> {
     Page(GuideBlockModel<'s, A>),
     /// The contents, under the Find field.
     Contents {
+        /// The Find field.
         find: Find<'s, A>,
+        /// The block of entries under the Find field.
         block: GuideBlockModel<'s, A>,
     },
     /// The How tab: the blocks of the screen's actions.
@@ -71,6 +76,7 @@ pub struct GuideSheetModel<'s, A> {
     pub title: Option<Shown<'s>>,
     /// The type of the pinned title.
     pub head: TypeRole,
+    /// The body text.
     pub body: SheetBody<'s, A>,
     /// **Contents** at the foot's start, where a page is shown.
     pub contents: Option<ButtonModel<'s, A>>,
@@ -78,6 +84,9 @@ pub struct GuideSheetModel<'s, A> {
     pub done: Option<ButtonModel<'s, A>>,
     /// The press taken on the page beside the sheet.
     pub beside: Option<A>,
+    /// What Back and Escape do while it is up as a sheet: the press that closes it (04
+    /// §12.6.5, V29).
+    pub close: faraday_atoms::Close<A>,
     /// Keys the text region's scroll.
     pub scroll: Anchor,
     /// Where the section the guide is to scroll to is registered, when the page has one.
@@ -209,6 +218,8 @@ pub fn draw_sheet<A: Pressed>(m: &GuideSheetModel<'_, A>, ui: &mut Ui<'_, A>, (w
         },
     };
     draw_body(m, ui, (x, y, sw, sh), &look);
+    // Up as a sheet, it is the top layer: Back and Escape close it (04 §12.6.5, V29).
+    ui.close(m.close.clone());
 }
 
 /// How the body sits in its box: the sheet's and the pane's differ in these and in nothing else.
@@ -356,6 +367,54 @@ pub fn draw_pane<A: Pressed>(
         (x + w - GAP - TOUCH, y + GUIDE_PANE_CLOSE_TOP),
         close,
         tip,
+    );
+}
+
+/// The guide as the strip pinned at the window's foot where the window is too narrow for the
+/// pane (`docs/LAYOUT.md` §6): the page's title, a press anywhere on it opens the whole guide,
+/// and a close button puts it away.
+pub struct GuideStripModel<'s, A> {
+    /// What the strip names: the page on show's title, or the guide's name where the contents
+    /// is.
+    pub title: Shown<'s>,
+    /// The press on the strip, which opens the guide over the page.
+    pub open: A,
+    /// The close button's press.
+    pub close: A,
+    /// The close button's tip.
+    pub close_tip: Shown<'s>,
+}
+
+/// Draws the strip in the box (x, y, w, h): a container over the foot of the page, its title at
+/// the start, the close button at the end. The strip takes the presses of what it covers.
+pub fn draw_strip<A: Pressed>(
+    m: &GuideStripModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w, h): (f32, f32, f32, f32),
+) {
+    let area = ui.rect(x, y, w, h);
+    ui.drop_presses_inside(area);
+    ui.fill(x, y, w, h, 0.0, Role::SurfaceContainer);
+    ui.fill(x, y, w, 1.0, 0.0, Role::OutlineVariant);
+    let body = Shape::new(x, y, w - GAP - TOUCH, h, 0.0);
+    ui.press_to(
+        body,
+        (x, y, w - GAP - TOUCH, h),
+        Role::OnSurface.paint(),
+        m.open.clone(),
+    );
+    ui.text_as(
+        x + GUIDE_PANE_PAD,
+        y + (h - ui.line_as(TITLE_S)) / 2.0,
+        TITLE_S,
+        Role::OnSurface,
+        m.title.as_str(),
+    );
+    nav::close_button(
+        ui,
+        (x + w - GAP - TOUCH, y + (h - TOUCH) / 2.0),
+        m.close.clone(),
+        &m.close_tip,
     );
 }
 
@@ -556,6 +615,7 @@ mod tests {
             contents: Some(button("Contents", Style::Text, 3)),
             done: (!held).then(|| button("Done", Style::Outlined, 4)),
             beside: None,
+            close: faraday_atoms::Close::Press(P(4)),
             scroll: SCROLL,
             target,
         }

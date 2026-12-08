@@ -1,18 +1,18 @@
 use faraday_bip::keys::{Fingerprint, ScriptType};
+use faraday_forms::Form;
 use faraday_kernel::{Line, Public, Refused, Show, StepFlow, View, Worded};
-use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{
-    ButtonModel, FieldModel, Layout, Offered, Pill, Places, QrModel, RowModel, Shown, Style, Tone,
-    WordCell, WordGridModel,
-};
+
+use faraday_organisms::content::{Block, Content, Organism};
+use faraday_organisms::{ButtonModel, FieldModel, Look, Offered, QrModel, RowModel, Shown, Style};
 use faraday_pass_field as pass;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model};
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
 use faraday_strings::Strings;
 use faraday_text::Text;
+use faraday_ways_in::Way;
 
 use crate::account::{ACCOUNTS, coin};
 use crate::flow::{Flow, Problem, Step, step};
-use crate::{Own, Press, Refusal};
+use crate::{Field, Own, Press, Refusal};
 
 type Pressing = FlowPress<Step, Press>;
 
@@ -191,10 +191,23 @@ fn seed_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Block
     if f.typing {
         return typing_blocks(f, view, s);
     }
-    vec![Block::Buttons(vec![
-        button(f, view, s.forms_bip_39_words, Style::Tonal, Press::Type),
-        button(f, view, s.seed_check_scan, Style::Tonal, Press::Scan),
-    ])]
+    // The ways in of My seed makes my wallet: the words and the scan of a SeedQR. Its other forms
+    // and the loaded keys are not built here: no way is drawn that cannot be finished.
+    let opening = if f.for_check {
+        faraday_ways_in::Opening::SeedAgainst
+    } else {
+        faraday_ways_in::Opening::SeedMakesWallet
+    };
+    vec![Block::Part(Organism::WaysIn(faraday_present::ways_model(
+        &faraday_present::Ways {
+            opening,
+            to: |p| FlowPress::Own(Press::Ways(p)),
+            drawn: |w| matches!(w, Way::Scan | Way::Form(Form::Words)),
+            chosen: None,
+            open: false,
+            look: Look::Tonal,
+        },
+    )))]
 }
 
 /// The word grid as the Seed card draws it: the count chips, the words taken in their places, the
@@ -206,141 +219,32 @@ fn typing_blocks<'s>(
     s: &'static Strings,
 ) -> Vec<Block<'s, Pressing>> {
     let read = faraday_word_grid::Read::of(f.ways.grid());
-    let language = read.language();
-    let mut blocks = Vec::new();
-    let counts = faraday_word_grid::COUNTS
-        .iter()
-        .map(|&n| ButtonModel {
-            label: Shown::made(Text::fill(
-                s.seed_check_words_n,
-                &[&Text::num(u64::from(n))],
+    let count = |n: u8| {
+        gate(
+            f,
+            view,
+            Press::Ways(faraday_ways_in::Press::Grid(
+                faraday_word_grid::Press::Count(n),
             )),
-            chosen: read.chosen() == usize::from(n),
-            ..button(
-                f,
-                view,
-                "",
-                Style::Tonal,
-                Press::Ways(faraday_ways_in::Press::Grid(
-                    faraday_word_grid::Press::Count(n),
-                )),
-            )
-        })
-        .collect();
-    blocks.push(Block::Buttons(counts));
-    let boxes = read.boxes();
-    let mut cells: Vec<WordCell<'s>> = Vec::new();
-    let mut candidates: Vec<u16> = Vec::new();
-    let mut none_match = false;
-    let current;
-    let layout;
-    if let Some(keys) = read.keys() {
-        // A list with a keyboard of its own: the words taken are cells, the keys typed for the next
-        // one are not shown (they would be a secret held as made text), and the words they can
-        // become are the pills.
-        layout = Layout::Keyed;
-        cells.extend(keys.committed_indices().enumerate().map(|(i, w)| WordCell {
-            word: Shown::secret(language.word(w)),
-            tone: Tone::Taken,
-            caret: None,
-            places: Places::End { index: i },
-        }));
-        current = cells.len();
-        cells.push(WordCell {
-            word: Shown::plain(""),
-            tone: Tone::Typing,
-            caret: Some(0),
-            places: Places::End { index: current },
-        });
-        candidates.extend(keys.candidates());
-    } else {
-        // The words typed: each is a cell, one the list does not hold in the wrong tone, and the
-        // one being typed has the caret at its end.
-        layout = Layout::Typed;
-        let text = read.typed();
-        let mut parts = text.split(' ');
-        let last = parts.next_back().unwrap_or("");
-        let mut first = 0;
-        for word in parts.filter(|w| !w.is_empty()) {
-            let tone = if faraday_word_grid::typed_index(language, word).is_some() {
-                Tone::Taken
-            } else {
-                Tone::Wrong
-            };
-            cells.push(WordCell {
-                word: Shown::secret(word),
-                tone,
-                caret: None,
-                places: Places::Chars { first },
-            });
-            first += word.chars().count() + 1;
-        }
-        current = cells.len();
-        candidates.extend(
-            faraday_word_grid::typed_candidates(language, last)
-                .into_iter()
-                .take(faraday_word_grid::MAX_CANDIDATES),
-        );
-        none_match = !last.is_empty() && candidates.is_empty();
-        cells.push(WordCell {
-            word: Shown::secret(last),
-            tone: if none_match {
-                Tone::Wrong
-            } else {
-                Tone::Typing
-            },
-            caret: Some(last.chars().count()),
-            places: Places::Chars { first },
-        });
-    }
-    blocks.push(Block::Heading(Shown::made(Text::fill(
-        s.seed_check_words_n,
-        &[&Text::num(read.filled() as u64)],
-    ))));
-    let line = if read.keys().is_none() && !candidates.is_empty() {
-        candidates
-            .iter()
-            .map(|&w| language.word(w))
-            .collect::<Vec<_>>()
-            .join(" ")
-    } else {
-        String::new()
+        )
     };
-    // The kit's grid places a caret by a press on a cell; this part has no message for that, so
-    // the cells take no press.
-    blocks.push(Block::Words(WordGridModel::Cells {
-        layout,
-        boxes,
-        cells,
-        current,
-        offered: Offered::No,
-        never: Shown::plain(""),
-        candidates: Shown::made(Text::formatted(format_args!("{line}"))),
-        none_match,
-    }));
-    if read.keys().is_some() {
-        let words = candidates
-            .iter()
-            .enumerate()
-            .map(|(n, &w)| Pill {
-                word: Shown::secret(language.word(w)),
-                press: FlowPress::Own(Press::Candidate(n.min(usize::from(u8::MAX)) as u8)),
-            })
-            .collect::<Vec<_>>();
-        blocks.push(Block::Words(WordGridModel::Pills {
-            line: Shown::plain(""),
-            hint: Shown::plain(""),
-            words,
-        }));
-    }
-    blocks.push(Block::Buttons(vec![button(
-        f,
-        view,
-        s.seed_check_continue,
-        Style::Filled,
-        Press::Words,
-    )]));
-    blocks
+    faraday_present::word_grid(
+        &read,
+        &faraday_present::Grid {
+            count_label: s.seed_check_words_n,
+            heading: Some(s.seed_check_words_n),
+            count: &count,
+            key: |t| FlowPress::Own(Press::Key(Field::Words, t)),
+            pick: |n| FlowPress::Own(Press::Candidate(n)),
+            place: |to| FlowPress::Own(Press::WordsAt(to)),
+            focused: true,
+            field: if f.typing {
+                Offered::Yes(FlowPress::Own(Press::WordsField))
+            } else {
+                Offered::No
+            },
+        },
+    )
 }
 
 fn passphrase_card<'s>(
@@ -352,16 +256,13 @@ fn passphrase_card<'s>(
         // Check a multisig setup's flow ends here: the key is read.
         return vec![
             Block::Heading(Shown::made(summary(f, step::PASSPHRASE, s))),
-            Block::Buttons(vec![
-                button(
-                    f,
-                    view,
-                    s.seed_check_another_seed,
-                    Style::Tonal,
-                    Press::AnotherSeed,
-                ),
-                button(f, view, s.seed_check_done, Style::Filled, Press::Done),
-            ]),
+            Block::Buttons(vec![button(
+                f,
+                view,
+                s.seed_check_another_seed,
+                Style::Tonal,
+                Press::AnotherSeed,
+            )]),
         ];
     }
     if !f.adding {
@@ -383,21 +284,17 @@ fn passphrase_card<'s>(
         ])];
     }
     let typing = view.facts.may_load_keys();
-    let mut blocks = vec![Block::Pass(pass_model(
-        f.pass.read(pass::Which::First, typing, view.mode.practice),
+    let keys = || faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(Field::Pass, t)));
+    let mut blocks = vec![Block::Pass(pass_model_keyed(
+        f.pass.read(pass::Which::First, typing, view),
         |p| FlowPress::Own(Press::Pass(p)),
+        keys(),
     ))];
-    blocks.push(Block::Pass(pass_model(
-        f.pass.read(pass::Which::Again, typing, view.mode.practice),
+    blocks.push(Block::Pass(pass_model_keyed(
+        f.pass.read(pass::Which::Again, typing, view),
         |p| FlowPress::Own(Press::Pass(p)),
+        keys(),
     )));
-    blocks.push(Block::Buttons(vec![button(
-        f,
-        view,
-        s.seed_check_use_passphrase,
-        Style::Filled,
-        Press::UsePass,
-    )]));
     blocks
 }
 
@@ -431,6 +328,8 @@ fn account_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
         return blocks;
     }
     blocks.push(Block::Field(FieldModel {
+        keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::Key(Field::Path, t)))
+            .of(faraday_organisms::KeyKind::Path),
         edit: None,
         label: Some(Shown::plain(s.seed_check_path)),
         text: Shown::plain(&f.path),
@@ -453,13 +352,6 @@ fn account_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
             })
             .collect(),
     ));
-    blocks.push(Block::Buttons(vec![button(
-        f,
-        view,
-        s.seed_check_use_path,
-        Style::Filled,
-        Press::UsePath,
-    )]));
     blocks
 }
 
@@ -558,7 +450,6 @@ fn result_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Blo
             Press::AnotherSeed,
         ),
         button(f, view, s.seed_check_keep, Style::Tonal, Press::Keep),
-        button(f, view, s.seed_check_done, Style::Filled, Press::Done),
     ]));
     blocks
 }
@@ -566,8 +457,24 @@ fn result_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Blo
 impl ShowFlow for Flow {
     type Press = Press;
 
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        match at {
+            Step::Seed => s.seed_check_continue,
+            Step::Passphrase if self.facts.is_some() => s.seed_check_done,
+            Step::Passphrase => s.seed_check_use_passphrase,
+            Step::Account => s.seed_check_use_path,
+            Step::Result => s.seed_check_done,
+        }
+    }
+
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
         Line::Fixed(card_title(step.number(), show.strings()))
+    }
+
+    /// Check a multisig setup's page title, which its container's heading carries.
+    fn page_title(&self, show: &Show<'_>) -> Option<&'static str> {
+        self.for_check.then_some(show.strings().mscheck_title)
     }
 
     fn choice(&self, a: &crate::Answer, show: &Show<'_>) -> ChoiceLine {
@@ -577,7 +484,7 @@ impl ShowFlow for Flow {
             crate::Answer::Account => step::ACCOUNT,
             crate::Answer::Made => step::RESULT,
         };
-        ChoiceLine(Line::Filled(summary(self, k, show.strings())))
+        ChoiceLine::plain(Line::Filled(summary(self, k, show.strings())))
     }
 
     /// The open card, then the line of what the last press refused.
@@ -594,7 +501,7 @@ impl ShowFlow for Flow {
             _ => result_card(f, view, s),
         };
         if let Some(p) = &self.problem {
-            blocks.push(Block::Heading(Shown::made(problem_text(p, s))));
+            blocks.push(Block::Refused(Shown::made(problem_text(p, s))));
         }
         Content(blocks)
     }

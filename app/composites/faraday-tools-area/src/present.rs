@@ -1,18 +1,14 @@
 use faraday_calculators::Calculators;
 use faraday_kernel::{Line, Refused, Show, Tool, View, Worded};
 use faraday_lightning::Lightning;
-use faraday_organisms::content::{Block, Content};
-use faraday_organisms::nav::{Raise, SearchBarModel};
-use faraday_organisms::session_pane::SessionPaneModel;
 use faraday_organisms::{Offered, Shown};
 use faraday_ots_check::OtsCheck;
 use faraday_port::values::Anchor;
-use faraday_present::{Present, offer};
+use faraday_present::{Present, SessionPress, offer};
 use faraday_templates::menu_page::{Body as Sections, Face, Mark, MenuPageModel, Section};
-use faraday_templates::panes::{Left, Narrow, Panes, Tile};
-use faraday_templates::screen::BarSearch;
+use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
-use crate::catalog::{TILES, found, groups, tile};
+use crate::catalog::{drawn, groups, tile};
 use crate::needs::{Need, need};
 use crate::{Body, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, TILE_SCROLL, Tools};
 
@@ -67,27 +63,14 @@ fn face<'s>(state: &State, view: &View<'s>, show: &Show<'s>, tool: Tool) -> Face
     }
 }
 
-/// Every tile by group, or the tiles Find a tool found by group; the line saying nothing matched
-/// where it found none.
+/// Every tile by group; the one search's results replace them while words are typed.
 fn sections<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<'s, Press>> {
     let s = show.strings();
-    let typed = !state.find().as_str().trim().is_empty();
-    let hits = found(s, state.find().as_str());
-    if typed && hits.is_empty() {
-        return vec![Section {
-            label: None,
-            body: Sections::Block(Content(vec![Block::Heading(Shown::plain(
-                s.catalog_no_tool_matches,
-            ))])),
-        }];
-    }
     groups(s)
         .into_iter()
         .filter_map(|group| {
-            let faces: Vec<_> = TILES
-                .iter()
-                .copied()
-                .filter(|&t| tile(s, t).group == group && (!typed || hits.contains(&t)))
+            let faces: Vec<_> = drawn()
+                .filter(|&t| tile(s, t).group == group)
                 .map(|t| face(state, view, show, t))
                 .collect();
             (!faces.is_empty()).then(|| Section {
@@ -99,46 +82,25 @@ fn sections<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<
 }
 
 impl Tools {
-    /// The Tools page: every flow by group on the menu page, Find a tool in the bar over it.
+    /// The Tools page: every flow by group on the menu page, the one search over it.
     fn catalog<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
-        let s = show.strings();
         Model {
-            page: MenuPageModel {
-                scroll: SCROLL,
-                row: Some(BarSearch {
-                    field: SearchBarModel {
-                        typed: Shown::plain(state.find()),
-                        hint: Shown::plain(s.home_search_hint),
-                        focused: state.focused(),
-                        here: Press::Focus,
-                        clear: (Press::Clear, Shown::plain(s.vault_search_clear)),
-                        raise: Some(Raise::Level),
-                    },
-                    ways: None,
-                }),
-                most_columns: usize::MAX,
-                fixed_columns: None,
-                bar_still: false,
-                panes: Some(Panes {
-                    left: Left::Session(SessionPaneModel::empty(
-                        Shown::plain(s.home_box_heading),
-                        Shown::plain(s.session_nothing_loaded),
-                        false,
-                    )),
+            page: MenuPageModel::new(
+                SCROLL,
+                usize::MAX,
+                sections(state, view, show),
+                Panes {
+                    left: Left::Session(Mode::Page),
                     tile: Tile::Fill,
-                    // The stacked arm is not built.
-                    stacks: false,
+                    // Under This session's card where it fits, until a page has stood side
+                    // by side since Home (the frame's `stand_apart`).
+                    stacks: true,
                     narrow: Narrow::OneColumn,
                     tile_scroll: TILE_SCROLL,
-                }),
-                sections: sections(state, view, show),
-                above: None,
-                results: None,
-                details: None,
-                on_placed: None,
-                glide: None,
-                own: None,
-            },
+                },
+            )
+            .with_search(None)
+            .with_on_placed((SCROLL, |l| Press::Session(SessionPress::Placed(l)))),
         }
     }
 }

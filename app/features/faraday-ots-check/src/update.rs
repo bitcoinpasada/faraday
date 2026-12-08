@@ -1,7 +1,7 @@
 use faraday_crypto::work::Compute;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, Notice, Public, ScanFor,
-    StepFlow, Steps, Ticket, View, Width,
+    Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, Notice, Onward, Public,
+    ScanFor, StepFlow, Steps, Ticket, View,
     session::{FileKind, FileView, HeldDigest, HeldHash, HeldIsDigest, TakeFile},
 };
 use faraday_ots::{HashOp, Proof};
@@ -18,9 +18,13 @@ use crate::{HASH, Msg, OtsCheck, Out, Own};
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// The step for the proof.
     Proof,
+    /// The step for the file.
     File,
+    /// The step for the block header.
     Header,
+    /// The step that shows the result.
     Result,
 }
 
@@ -40,7 +44,9 @@ pub enum Refusal {
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
 pub enum Answer {
+    /// Where a value came from.
     Named(Named),
+    /// How the result stands.
     Verdict(Verdict),
 }
 
@@ -85,10 +91,11 @@ impl OtsCheck {
         self.waiting = waiting;
     }
 
-    /// Whether a secret file may be asked of the session as the proof's digest: a key line, with
-    /// a proof in whose file hash is one the session compares (any of the three a proof may name).
+    /// Whether a secret file may be asked of the session as the proof's digest: a key line, before
+    /// a proof is in (it waits for the proof) or with one whose file hash is one the session
+    /// compares (any of the three a proof may name).
     pub(crate) fn stands_for_digest(&self, f: &FileView) -> bool {
-        f.kind == FileKind::KeyLine && self.held_wanted().is_some()
+        f.kind == FileKind::KeyLine && (self.proof.is_none() || self.held_wanted().is_some())
     }
 
     fn proof_op(&self) -> Option<HashOp> {
@@ -119,6 +126,22 @@ impl OtsCheck {
     /// here, and a file over a few MiB is hashed as the session's job.
     fn ask_digest(&mut self, id: FileId, name: Text) -> FlowFx<OtsCheck> {
         let Some((kind, digest)) = self.held_wanted() else {
+            if self.proof.is_none() {
+                // No proof names the hash yet: the file waits, as main's hashed under SHA-256, and
+                // the proof that comes asks the session with its own hash and digest.
+                self.file = Some(FileGiven {
+                    name: Named::File(name),
+                    id: None,
+                    digests: Vec::new(),
+                    digest_only: true,
+                    from_text: false,
+                    differs: false,
+                    keyline: Some(id),
+                });
+                self.shown = None;
+                self.refused[1] = None;
+                self.advance(Step::File);
+            }
             return Effects::none();
         };
         let ticket = self.waiting.begin();
@@ -370,6 +393,10 @@ impl StepFlow for OtsCheck {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
+    const JOBS: &'static [faraday_kernel::JobKind] = &[
+        faraday_kernel::JobKind("ots_check.hash"),
+        faraday_kernel::JobKind("session.held_hash"),
+    ];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -416,16 +443,23 @@ impl StepFlow for OtsCheck {
         CancelOffer::Now
     }
 
-    fn width(&self, _s: Step) -> Width {
-        Width::Column
-    }
-
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (OtsCheck, FlowFx<OtsCheck>) {
         (OtsCheck::new(), FlowFx::<OtsCheck>::none())
     }
 
     /// Moves on to the next card that is not filled.
+    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+        match self.at {
+            // A proof, a file or a header taken moves on by itself: each is one value.
+            Step::Proof | Step::File | Step::Header => Onward::Hidden,
+            Step::Result => Onward::Ready,
+        }
+    }
+
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<OtsCheck>, Refusal> {
+        if self.at == Step::Result {
+            return Ok(FlowFx::<OtsCheck>::none().out(Out::Leave(Ending::Finished)));
+        }
         self.advance(self.at);
         Ok(FlowFx::<OtsCheck>::none())
     }

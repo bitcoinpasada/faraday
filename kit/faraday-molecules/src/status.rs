@@ -1,10 +1,11 @@
-//! The status molecules: the status chip (04 §12.1) and the busy line (09 §3.2).
+//! The status molecules: the status chip (04 §12.1), the busy line (09 §3.2) and a refused
+//! press's line (04 §12.6.2).
 
 use faraday_atoms::hits::Shape;
 use faraday_atoms::{Glyph, Offered, Pressed, Shown, Ui, W};
 use faraday_text::Text;
 use faraday_tokens::dims::{
-    GAP, GAP_SMALL, GRID, ICON_SMALL, LABEL_L, NAV_ICON, PROGRESS_H, STATUS_CHIP_H,
+    BODY_S, GAP, GAP_SMALL, GRID, ICON_SMALL, LABEL_L, NAV_ICON, PROGRESS_H, STATUS_CHIP_H,
     STATUS_CHIP_PAD, TITLE_M,
 };
 use faraday_tokens::palette::Role;
@@ -23,13 +24,61 @@ pub struct StatusModel<'s> {
     pub tail: Shown<'s>,
 }
 
-/// The line that says what the work that runs is, with the progress indicator under it.
+/// The line that says what the job that runs is, with the progress indicator under it. Its
+/// fields are private: only the step-flow fill and the product frame make one (04 V27), held by
+/// `disallowed-methods` on [`BusyModel::new`] in the application.
 pub struct BusyModel<'s> {
+    line: Shown<'s>,
+    done: Option<f32>,
+    phase: Option<f32>,
+}
+
+impl<'s> BusyModel<'s> {
+    /// A job's busy line: what the job is, and the share of it done, 0 to 1, or none for a job
+    /// with no count.
+    pub fn new(line: Shown<'s>, done: Option<f32>) -> Self {
+        BusyModel {
+            line,
+            done,
+            phase: None,
+        }
+    }
+
+    /// The same line with the moving bar `phase` of the way through its pass.
+    #[must_use]
+    pub fn with_phase(mut self, phase: Option<f32>) -> Self {
+        self.phase = phase;
+        self
+    }
+
+    /// The same line with the bar held still, as under Reduce motion.
+    #[must_use]
+    pub fn still(&self) -> Self {
+        BusyModel {
+            line: self.line.clone(),
+            done: self.done,
+            phase: None,
+        }
+    }
+
+    /// The line of text.
+    pub fn line(&self) -> &Shown<'s> {
+        &self.line
+    }
+
+    /// How much is done, 0 to 1, or none for a job with no count.
+    pub fn done(&self) -> Option<f32> {
+        self.done
+    }
+}
+
+/// A line that says what work goes on that is not a job (a stick being wiped), with a
+/// determinate progress indicator under it: the share of it done, 0 to 1.
+pub struct ProgressLineModel<'s> {
+    /// The line of text.
     pub line: Shown<'s>,
-    /// How much is done, 0 to 1, or none for work with no count.
-    pub done: Option<f32>,
-    /// How far the moving bar is through its pass; none with reduce motion.
-    pub phase: Option<f32>,
+    /// How much is done, 0 to 1.
+    pub done: f32,
 }
 
 /// Draws the chip at (x, y), at most `max` wide: its icon, its head and, muted after it, its
@@ -148,4 +197,32 @@ pub fn draw_busy<A: Pressed>(
     });
     ui.progress((x, y + h - PROGRESS_H, w), m.done, m.phase);
     h
+}
+
+/// Draws a line of work that is not a job from (x, y), `w` wide, as [`draw_busy`] draws a job's:
+/// the line in the accent and the share done under it. Returns its height.
+pub fn draw_progress_line<A: Pressed>(
+    m: &ProgressLineModel<'_>,
+    ui: &mut Ui<'_, A>,
+    at: (f32, f32, f32),
+) -> f32 {
+    let busy = BusyModel::new(m.line.clone(), Some(m.done));
+    draw_busy(&busy, ui, at)
+}
+
+/// The height of a refused press's line at `w` wide, drawn nowhere.
+pub fn refused_height<A: Pressed>(line: &Shown<'_>, ui: &Ui<'_, A>, w: f32) -> f32 {
+    ui.wrap_height_as(BODY_S, line.as_str(), w)
+}
+
+/// Draws a refused press's reason from (x, y), `w` wide, wrapped, in the error colour: the line
+/// the template of the layer pressed puts at its foot (04 §12.6.2, V26). Returns its height.
+pub fn draw_refused<A: Pressed>(
+    line: &Shown<'_>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+) -> f32 {
+    ui.showing(line, |ui| {
+        ui.wrap_as((x, y, w), BODY_S, Role::Error, line.as_str())
+    })
 }

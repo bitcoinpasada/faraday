@@ -400,6 +400,45 @@ fn a_close_without_sealing_closes_every_vault_and_is_answered_at_once() {
     assert!(lock.is_some_and(|o| o.lost()));
 }
 
+/// Invariant: an idle lock of a device with no seed lets a changed vault go and the Locked sheet's read says so as no randomness (`no_seed`), not as a vault that did not fit (`lost`).
+/// Regression: the unseeded idle lock was read as a lost vault, and the Locked sheet said its changes did not fit.
+/// Owner: app
+#[test]
+fn an_idle_lock_with_no_seed_reads_as_no_randomness_and_not_as_lost() {
+    use faraday_text::secret::SecretText;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    assert!(state.open.store.set_passphrase(id, SecretText::of("new")));
+    state.open.edited(id);
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Time),
+        &cx,
+    ));
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Given(
+            ChangeId {
+                generation: 0,
+                n: 1,
+            },
+            AnyChange::Vaults(Change::Close(Close {
+                seal: true,
+                idle: true,
+            })),
+        ),
+        &cx,
+    ));
+    // The next build reads what the lock did.
+    let mut carried = faraday_kernel::Carried::empty();
+    Vaults::carry(&mut state, &mut carried);
+    let next = Vaults::start(&mut carried, &cx).0;
+    let last = vaults::Read::last_seal(&next);
+    assert!(last.no_seed && !last.lost, "{last:?}");
+}
+
 /// Invariant: a lock that lets a changed vault go unsealed removes the `.keyx` made for it from the Outbox when the lock is answered, and leaves a chosen key file in Files.
 /// Regression: a vault let go at a lock stayed open until the wipe, so its made `.keyx` stayed in the Outbox and went to a stick beside a vault it does not open.
 /// Owner: app
@@ -1858,13 +1897,14 @@ fn a_key_file_chosen_at_create_is_read_from_the_composite() {
         .with_inbox_file("photo.jpg", faraday_kernel::session::FileKind::Other);
     let cx = view.ctx();
     let mut state = start(&view);
-    let list = |p| Msg::List(faraday_vault_list::Msg::Press(p));
+    let list = |p: faraday_vault_list::Press| Msg::List(p.into());
     drive(&mut state, list(faraday_vault_list::Press::Create), &cx);
+    let chosen =
+        faraday_vault_list::CreatePress::KeyFile(FileId::minted(100), Text::of("photo.jpg"));
     drive(
         &mut state,
-        list(faraday_vault_list::Press::KeyFile(
-            FileId::minted(100),
-            Text::of("photo.jpg"),
+        list(faraday_vault_list::Press::Flow(
+            faraday_present::FlowPress::Own(chosen),
         )),
         &cx,
     );

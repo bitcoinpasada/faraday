@@ -2,7 +2,10 @@
 //! record of the "abandon" words loads as the fingerprint BIP-39 and
 //! BIP-32 publish for them, a vault sealed after a change opens with the
 //! change, and a wrong passphrase opens nothing.
-#![allow(clippy::disallowed_methods)]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples mint their own work token and keys; library code does not"
+)]
 
 use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_bip::keys::Network;
@@ -2821,4 +2824,84 @@ fn the_marked_words_are_fingerprinted_once_and_a_child_loaded_after_is_marked() 
         .expect("a key");
     assert!(keys.set_child_of(2, Some(of)));
     assert!(keys.made_online(later));
+}
+
+// ---- An Electrum seed's key in a vault (docs/VAULT.md §7, KEY-FORMS §8.4) ----
+
+/// Electrum's `test_electrum_seed_segwit` words.
+const ELECTRUM_SEGWIT: &str =
+    "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+
+/// Electrum's `UNICODE_HORROR` extension, which `test_electrum_seed_segwit_passphrase` types.
+const HORROR: &str =
+    "₿ 😀 😈     う けたま わる w͢͢͝h͡o͢͡ ̸͢k̵͟n̴͘ǫw̸̛s͘ ̀́w͘͢ḩ̵a҉̡͢t ̧̕h́o̵r͏̵rors̡ ̶͡͠lį̶e͟͟ ̶͝in͢ ͏t̕h̷̡͟e ͟͟d̛a͜r̕͡k̢̨ ͡h̴e͏a̷̢̡rt́͏ ̴̷͠ò̵̶f̸ u̧͘ní̛͜c͢͏o̷͏d̸͢e̡͝?͞";
+
+/// The key of Electrum's segwit words with `extension`, saved in a new vault as Save writes it,
+/// the extension kept when `kept`; the vault sealed and opened again. The key's fingerprint, the
+/// store and the vault.
+fn electrum_saved(
+    c: &Compute,
+    extension: &str,
+    kept: bool,
+) -> (faraday_bip::keys::Fingerprint, OpenVaults, vault::VaultId) {
+    let mut keys = Keys::on(Network::Mainnet);
+    let fp = keys
+        .add_electrum(c, ELECTRUM_SEGWIT, extension, "Electrum")
+        .expect("an Electrum seed");
+    let record = keys
+        .key_record(c, 0, None, kept, &[], Reveal::VaultEntry(Part::Words))
+        .expect("a record")
+        .release();
+    let file = made_with(c, "vault passphrase", vec![record]);
+    let mut store = store();
+    let (id, _) = store.unlock(c, file, "vault passphrase").expect("opens");
+    (fp, store, id)
+}
+
+/// Invariant: An Electrum seed's key saved in a vault with its extension kept, sealed, opened and loaded, by the unlock's load and by loading the one record, is the same key with its Electrum words, its extension as typed and its seed type.
+/// Regression: The vault keeps only the master seed, so the key loaded from it has no Electrum words to write down or check and no seed type to offer its Electrum wallet by.
+/// Owner: domain
+#[test]
+fn an_electrum_key_in_a_vault_loads_with_its_words_extension_and_type() {
+    let c = compute();
+    for extension in ["", HORROR] {
+        let (fp, store, id) = electrum_saved(&c, extension, true);
+        let at = first(&store, id, kind::KEY);
+        let mut unlocked = Keys::on(Network::Mainnet);
+        let loaded = store.load_from_vault(
+            &c,
+            &mut unlocked,
+            id,
+            &[at].into_iter().collect(),
+            &Default::default(),
+        );
+        assert_eq!(loaded, [fp]);
+        let mut one = Keys::on(Network::Mainnet);
+        assert_eq!(store.load_key_record(&c, &mut one, id, at), Some(Ok(fp)));
+        for keys in [&unlocked, &one] {
+            assert_eq!(
+                keys.electrum_type(0),
+                Some(faraday_bip::electrum::SeedType::Segwit)
+            );
+            assert_eq!(&*keys.electrum_words(0, Reveal::PaperForm), ELECTRUM_SEGWIT);
+            assert_eq!(&*keys.electrum_extension(0, Reveal::PaperForm), extension);
+        }
+    }
+}
+
+/// Invariant: An Electrum key's extension is saved only when the person keeps it; a key whose extension is not kept is saved as its master seed alone, which loads as the same key with no Electrum words, since its words without the extension make another seed.
+/// Regression: The extension is written to the vault though the person chose not to keep it, or the words are saved without it and the record no longer reads.
+/// Owner: domain
+#[test]
+fn an_electrum_extension_is_saved_only_when_kept() {
+    let c = compute();
+    let (fp, store, id) = electrum_saved(&c, HORROR, false);
+    let (at, r) = store.records(id).of(kind::KEY).next().expect("the key");
+    assert!(!r.has(field::KEY_EXTENSION) && !r.has(field::KEY_ELECTRUM));
+    let mut keys = Keys::on(Network::Mainnet);
+    assert_eq!(store.load_key_record(&c, &mut keys, id, at), Some(Ok(fp)));
+    assert_eq!(keys.electrum_type(0), None);
+    let (_, store, id) = electrum_saved(&c, "", false);
+    let (_, r) = store.records(id).of(kind::KEY).next().expect("the key");
+    assert!(r.has(field::KEY_ELECTRUM) && !r.has(field::KEY_EXTENSION));
 }

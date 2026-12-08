@@ -4,6 +4,7 @@ use core::fmt;
 
 use faraday_kernel::{AtLock, Holds, Public};
 use faraday_text::secret::SecretText;
+use faraday_text_field::Edit;
 
 use crate::eye::Eye;
 use crate::kind::{Kind, Refused};
@@ -33,6 +34,8 @@ pub enum Last {
     Enter,
     /// Escape: the screen decides what it means.
     Escape,
+    /// The caret or the selection moved; no character changed.
+    Moved,
     /// Not a key of a field.
     Ignored,
 }
@@ -53,6 +56,10 @@ pub struct State {
     /// the seed check).
     pub(crate) waits_for_eye: bool,
     pub(crate) last: Last,
+    /// The caret and the selection in the field typing goes to, in characters: positions only,
+    /// never text. Back at the end, nothing selected, whenever typing moves to the other field or
+    /// the text is cleared, taken or filled.
+    pub(crate) edit: Edit,
 }
 
 impl State {
@@ -67,6 +74,7 @@ impl State {
             eye: Eye::default(),
             waits_for_eye: false,
             last: Last::Nothing,
+            edit: Edit::default(),
         }
     }
 
@@ -171,6 +179,7 @@ impl State {
     /// Moves the passphrase out and leaves the field empty: where the screen ends with the
     /// hand-off.
     pub fn take(&mut self) -> SecretText {
+        self.edit = Edit::default();
         core::mem::take(&mut self.text)
     }
 
@@ -185,13 +194,23 @@ impl State {
         &self.text
     }
 
-    /// Wipes both texts, puts typing back on the first and closes the eye.
+    /// The text typing goes to.
+    pub(crate) fn target(&self) -> &SecretText {
+        match (self.on_again, self.again.as_ref()) {
+            (true, Some(again)) => again,
+            _ => &self.text,
+        }
+    }
+
+    /// Wipes both texts, puts typing back on the first and its caret at the end, and closes the
+    /// eye.
     pub(crate) fn clear(&mut self) {
         self.text.clear();
         if let Some(again) = self.again.as_mut() {
             again.clear();
         }
         self.on_again = false;
+        self.edit = Edit::default();
         self.eye.close();
         self.eye.reset();
         self.last = Last::Nothing;
@@ -203,6 +222,7 @@ impl fmt::Debug for State {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
+            // not shown: a Debug impl, for developers
             "pass_field::State({:?}, {} bytes, {} again)",
             self.kind,
             self.text.len(),

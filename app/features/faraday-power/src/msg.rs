@@ -12,6 +12,8 @@ pub enum Which {
     Locked,
     /// The warning before the idle lock.
     IdleWarn,
+    /// Remove every key, asked while a key loaded is kept nowhere else.
+    RemoveKeys,
 }
 
 impl Which {
@@ -23,6 +25,7 @@ impl Which {
             Which::Locked => 2,
             Which::Power => 3,
             Which::IdleWarn => 4,
+            Which::RemoveKeys => 5,
         };
         crate::ANCHORS[at]
     }
@@ -35,12 +38,17 @@ impl Which {
             Which::LockAsk => FrameSheet::LockAsk,
             Which::Locked => FrameSheet::Lock,
             Which::IdleWarn => FrameSheet::IdleWarn,
+            // It is not a lock's own sheet: it takes the Power sheet's place on the frame's stack,
+            // under the idle warning (06 §4.4).
+            Which::RemoveKeys => FrameSheet::Power,
         }
     }
 }
 
 #[derive(Message)]
+/// What the feature's `update` takes.
 pub enum Msg {
+    /// A press on one of the sheet's controls.
     Press(Press),
     /// The parent shows a sheet: the Power control's, the idle warning's.
     Show(Which),
@@ -48,12 +56,18 @@ pub enum Msg {
     /// feature reads something a lock would lose (`Facts::holds`, `main`'s `lock_ask`), else the
     /// lock begins; without it the lock begins at once.
     Lock {
+        /// Whether the Lock sheet comes first.
         asks_first: bool,
     },
     /// The settings owner asked for a mode change: the Lock sheet comes first whether or not
     /// anything would be lost, and its Lock seals (`main`'s `mode_act` into `lock_ask`).
     /// Carries the mode asked (`Top::ModeLock`).
     ModeLock(u8),
+    /// Settings' Remove every key: the sheet comes first while a key loaded is kept nowhere
+    /// else (`main`'s `keys_kept_nowhere`), else every key is removed at once. The wallets stay.
+    RemoveKeys,
+    /// The session's answer to the removal: nothing follows it.
+    KeysRemoved,
 }
 
 impl From<Press> for Msg {
@@ -80,7 +94,10 @@ pub enum Press {
     Lock,
     /// Lock, losing what cannot be sealed.
     LockWithoutSealing,
+    /// Restart the device.
     Restart,
     /// Power off; Quit in the desktop app.
     PowerOff,
+    /// Hold to remove every key, on the Remove every key sheet.
+    RemoveKeys,
 }

@@ -3,6 +3,10 @@
 use faraday_draw::Rect;
 use faraday_tokens::palette::{Paint, Role};
 
+use std::sync::Arc;
+
+use faraday_port::values::Typed;
+
 use crate::Pressed;
 use crate::hits::Shape;
 use crate::offered::Offered;
@@ -16,14 +20,203 @@ use faraday_tokens::dims::{
 };
 use faraday_tokens::type_roles::TypeRole;
 
+/// How a key typed becomes a press of the field's page: the one route from the root to the
+/// focused field (04 §12.6.7). A page declares it with its field and never reads a key itself;
+/// the runtime sends each key the focused field takes through it, and the screen template fills
+/// the on-screen keyboard from it.
+pub struct KeyFn<A>(
+    Option<Arc<dyn Fn(Typed) -> A + Send + Sync>>,
+    KeyKind,
+    /// The field takes Tab now (a words field whose letters can be one word only): Tab goes to
+    /// it before the focus walk.
+    bool,
+    /// How a press on the field becomes the press that puts its caret where the press landed,
+    /// when its owner keeps the caret (the text-field part does).
+    Option<Arc<dyn Fn(Place) -> A + Send + Sync>>,
+    /// The keys of the field's keyboard that lead somewhere now, as the keyboard's key mask; the
+    /// rest are drawn dimmed and press nothing. `None`: every key.
+    Option<u64>,
+);
+
+/// Where a press on a field puts its caret: between the two characters nearest the pointer,
+/// counted in the whole text typed, worked out by the runtime from the edges the last frame drew
+/// (TEXT-CURSOR, never while drawing).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Place {
+    /// The characters of the text before the caret.
+    pub to: usize,
+    /// A second press on the field soon after one that placed its caret, at the same field: it
+    /// selects all of the field, or puts the caret at `to` where all was selected (TEXT-CURSOR).
+    pub double: bool,
+    /// The press began a drag across the field's characters: the caret goes to `to` and the
+    /// selection runs from where the drag began, which the field kept.
+    pub drag: bool,
+}
+
+/// What a routed field takes, so the on-screen keyboard raised for it is the one that fits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KeyKind {
+    /// Any printable text: a passphrase, a name.
+    #[default]
+    Text,
+    /// BIP-39 words, typed on the Latin letters.
+    Words,
+    /// Words of a list typed on a keyboard of its own: kana.
+    Kana,
+    /// Words of a list typed on a keyboard of its own: jamo.
+    Jamo,
+    /// Words of a list typed on a keyboard of its own: pinyin.
+    Pinyin,
+    /// Words of a list typed on a keyboard of its own: 注音.
+    Zhuyin,
+    /// Hex digits.
+    Hex,
+    /// A derivation path.
+    Path,
+}
+
+impl<A> Clone for KeyFn<A> {
+    fn clone(&self) -> Self {
+        KeyFn(self.0.clone(), self.1, self.2, self.3.clone(), self.4)
+    }
+}
+
+impl<A> core::fmt::Debug for KeyFn<A> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(if self.0.is_some() {
+            "KeyFn(routed)"
+        } else {
+            "KeyFn(root)"
+        })
+    }
+}
+
+impl<A> PartialEq for KeyFn<A> {
+    fn eq(&self, other: &Self) -> bool {
+        if self.1 != other.1 || self.2 != other.2 || self.4 != other.4 {
+            return false;
+        }
+        let keys = match (&self.0, &other.0) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        keys && match (&self.3, &other.3) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+}
+
+impl<A> Eq for KeyFn<A> {}
+
+impl<A: 'static> KeyFn<A> {
+    /// The press a key makes, as the page's press variant takes it (`KeyFn::new(Press::Key)`).
+    pub fn new(press: fn(Typed) -> A) -> KeyFn<A> {
+        KeyFn(Some(Arc::new(press)), KeyKind::Text, false, None, None)
+    }
+
+    /// No route of its own: the key goes to the root's `input` as before. A field declared so is
+    /// one a page has not moved onto the route yet; `lint-layers` counts it and the count only
+    /// falls.
+    pub fn root() -> KeyFn<A> {
+        KeyFn(None, KeyKind::Text, false, None, None)
+    }
+
+    /// The field takes `kind`: the keyboard that rises for it is that kind's.
+    #[must_use]
+    pub fn of(mut self, kind: KeyKind) -> KeyFn<A> {
+        self.1 = kind;
+        self
+    }
+
+    /// What the field takes.
+    pub fn kind(&self) -> KeyKind {
+        self.1
+    }
+
+    /// The field takes Tab in this frame: a words field whose letters typed can be one word
+    /// only, which Tab finishes (04 §12.6.7). Otherwise Tab is the focus walk's.
+    #[must_use]
+    pub fn tab(mut self, takes: bool) -> KeyFn<A> {
+        self.2 = takes;
+        self
+    }
+
+    /// Whether the field takes Tab in this frame.
+    pub fn takes_tab(&self) -> bool {
+        self.2
+    }
+
+    /// A press on the field puts its caret where it landed, as `place` makes that press of the
+    /// page (`.placed(|p| Press::Field(Field::At(p.to)))`).
+    #[must_use]
+    pub fn placed(mut self, place: impl Fn(Place) -> A + Send + Sync + 'static) -> KeyFn<A> {
+        self.3 = Some(Arc::new(place));
+        self
+    }
+
+    /// The press that puts the caret at `place`, when the field's owner keeps its caret.
+    pub fn place(&self, place: Place) -> Option<A> {
+        self.3.as_ref().map(|f| f(place))
+    }
+
+    /// The keys that lead somewhere, as the keyboard's key mask, for the keyboard raised for the
+    /// field to dim the rest; the same route with `mask` set.
+    pub fn live(mut self, mask: u64) -> Self {
+        self.4 = Some(mask);
+        self
+    }
+
+    /// The live keys the route declared; `None` where every key is live.
+    pub fn live_keys(&self) -> Option<u64> {
+        self.4
+    }
+
+    /// Whether a press on the field places its caret.
+    pub fn places(&self) -> bool {
+        self.3.is_some()
+    }
+
+    /// Whether the field has a route.
+    pub fn routed(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// The press of one key, when the field has a route.
+    pub fn press(&self, typed: Typed) -> Option<A> {
+        self.0.as_ref().map(|f| f(typed))
+    }
+
+    /// The same route lifted to the parent's press, as every press is lifted.
+    pub fn lifted<B: 'static>(&self, lift: impl Fn(A) -> B + Send + Sync + 'static) -> KeyFn<B> {
+        let lift = Arc::new(lift);
+        let to = Arc::clone(&lift);
+        KeyFn(
+            self.0
+                .clone()
+                .map(|f| Arc::new(move |t| lift(f(t))) as Arc<dyn Fn(Typed) -> B + Send + Sync>),
+            self.1,
+            self.2,
+            self.3
+                .clone()
+                .map(|f| Arc::new(move |p| to(f(p))) as Arc<dyn Fn(Place) -> B + Send + Sync>),
+            self.4,
+        )
+    }
+}
+
 /// A text field: its label above, its box, the line typed in it and an error line under it
 /// (04 §12.1).
 pub struct FieldModel<'s, A> {
+    /// The text shown.
     pub label: Option<Shown<'s>>,
     /// What is typed (dots already for a masked field).
     pub text: Shown<'s>,
     /// The typing goes to it: primary edge, caret.
     pub focused: bool,
+    /// The error line, if any.
     pub error: Option<Shown<'s>>,
     /// The press that focuses it.
     pub offered: Offered<A>,
@@ -31,6 +224,8 @@ pub struct FieldModel<'s, A> {
     /// starts, when the field's owner keeps them (the text-field part does); `None` reads
     /// [`Ui::edit`].
     pub edit: Option<FieldEdit>,
+    /// How a key typed becomes a press of the page.
+    pub keys: KeyFn<A>,
 }
 
 /// A field's caret and selection as its owner keeps them, for a `text` that may be only a window
@@ -63,7 +258,15 @@ pub fn draw<A: Pressed>(
         Offered::No | Offered::Refused(_, crate::offered::Drawn::Dimmed)
     );
     let height = if off {
-        ui.field_h()
+        // A field that takes no press still says why its value is refused, in the line a field
+        // in error draws under itself (04 §12.6.2).
+        match error {
+            Some(e) => {
+                let at = (x + FIELD_PAD, top + fh + FIELD_GAP, w - 2.0 * FIELD_PAD);
+                fh + FIELD_GAP + ui.wrap_as(at, BODY_S, Role::Error, e)
+            }
+            None => fh,
+        }
     } else {
         ui.field_box((x, top, w), m.focused, error)
     };
@@ -94,6 +297,12 @@ pub fn draw<A: Pressed>(
                     m.focused,
                     action,
                 );
+                for f in &mut ui.fields[before..] {
+                    f.keys = m.keys.clone();
+                }
+                if m.focused {
+                    ui.focus_keys = Some(m.keys.clone());
+                }
                 if let (Some(e), Some(host)) = (m.edit, host) {
                     ui.edit = host;
                     for f in &mut ui.fields[before..] {
@@ -199,6 +408,8 @@ pub struct FieldAt<A> {
     /// The pixel rows the line stands in, top and bottom, for a field
     /// of several lines ([`Ui::typed_lines`]); `None` for one line.
     pub band: Option<(i32, i32)>,
+    /// How a key typed in it becomes a press; set by the field part that drew it.
+    pub keys: KeyFn<A>,
 }
 
 impl<A> FieldAt<A> {
@@ -233,7 +444,7 @@ impl<A: Pressed> Ui<'_, A> {
     /// The band behind selected text `tw` wide from x, in a field `h`
     /// tall at y ([`Ui::selection_band`]). Returns where it is, in
     /// pixels.
-    fn selected_band(&mut self, x: f32, y: f32, h: f32, tw: f32) -> Rect {
+    pub(crate) fn selected_band(&mut self, x: f32, y: f32, h: f32, tw: f32) -> Rect {
         use faraday_tokens::dims::{SELECTION_BAND, SELECTION_PAD};
         let bh = h * SELECTION_BAND;
         let at = (x - SELECTION_PAD, y + (h - bh) / 2.0);
@@ -356,6 +567,7 @@ impl<A: Pressed> Ui<'_, A> {
             first: from,
             edges,
             band: None,
+            keys: KeyFn::root(),
         });
         edge[to] - edge[from]
     }
@@ -380,6 +592,9 @@ impl<A: Pressed> Ui<'_, A> {
             _ => y,
         };
         let part = self.rect(x, top, w, y + h - top);
+        if self.focus_box.is_none() {
+            self.focus_in = self.open.clone();
+        }
         self.focus_box = Some(self.focus_box.map_or(part, |b| union(b, part)));
     }
 
@@ -532,6 +747,7 @@ mod tests {
         frame(&mut canvas, &at_rest(None), |ui| {
             ui.clear(page());
             let m = crate::field::FieldModel {
+                keys: crate::KeyFn::root(),
                 label: None,
                 text: crate::Shown::plain("abcde"),
                 focused: true,
@@ -573,6 +789,48 @@ mod tests {
             selected > plain,
             "the selection is not drawn in its own ink"
         );
+    }
+
+    /// Invariant: A press on a field whose owner keeps the caret becomes the press that puts the caret between the two characters nearest where it landed, counted from the start of the whole text; a field whose owner keeps none gives no such press.
+    /// Regression: The frame drops the edges the field drew its characters at, or counts them from the window's start, so a press in a field leaves the caret where it was or puts it at the wrong character.
+    /// Owner: kit
+    #[test]
+    fn a_press_on_a_field_puts_its_caret_between_the_nearest_characters() {
+        use crate::offered::Offered;
+        let draw = |keys: crate::KeyFn<P>| {
+            let mut canvas = canvas(160);
+            let out = frame(&mut canvas, &at_rest(None), |ui| {
+                ui.clear(page());
+                let m = crate::field::FieldModel {
+                    keys,
+                    label: None,
+                    text: crate::Shown::plain("abcde"),
+                    focused: true,
+                    error: None,
+                    offered: Offered::Yes(P(1)),
+                    edit: Some(crate::field::FieldEdit {
+                        first: 10,
+                        caret: None,
+                        anchor: None,
+                    }),
+                };
+                crate::field::draw(&m, ui, (16.0, 16.0, 280.0));
+            });
+            let (x, y, w, h) = ink_text_at(&canvas, "abcde").expect("the text is drawn");
+            (out, (x, y + h / 2, w))
+        };
+        let (out, (x, y, w)) = draw(crate::KeyFn::root().placed(|p| P(100 + p.to as u8)));
+        let between = |chars: i32| x + w * chars / 5;
+        // Just past the second character's middle: between the second and the third.
+        assert_eq!(
+            out.place_at(&P(1), (between(2) - 1, y), false),
+            Some(P(112))
+        );
+        assert_eq!(out.place_at(&P(1), (x - 40, y), false), Some(P(110)));
+        assert_eq!(out.place_at(&P(1), (x + w + 40, y), false), Some(P(115)));
+        assert_eq!(out.place_at(&P(2), (between(2), y), false), None);
+        let (out, _) = draw(crate::KeyFn::root());
+        assert_eq!(out.place_at(&P(1), (between(2), y), false), None);
     }
 
     /// Invariant: A field in error says what is wrong in a line under the field, in the error colour, and takes that line's room; a field at rest shows no such line, and its label stands above it.

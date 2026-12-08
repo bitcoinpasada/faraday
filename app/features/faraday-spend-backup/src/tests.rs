@@ -505,6 +505,25 @@ fn add_its_passphrase_waits_for_keys_to_load_and_asks_only_for_a_stray() {
     assert!(fx.outs.is_empty());
 }
 
+/// Invariant: A seed that is not one of the described wallet's keys is named by its fingerprint in lower case, as every other screen shows one.
+/// Regression: This page kept its own fingerprint spelling in upper case, so one key read two ways between screens.
+/// Owner: app
+#[test]
+fn a_seed_not_in_the_wallet_is_named_by_its_fingerprint_in_lower_case() {
+    let (held, mut s, stray) = with_a_stray();
+    SpendBackup::card(&mut s, Page::Holding);
+    let tv = TestView::device();
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let said = said_in(&s, &cx);
+    let hex: String = stray.0.iter().map(|b| format!("{b:02x}")).collect();
+    let line = said
+        .iter()
+        .find(|t| t.contains("is not one of"))
+        .unwrap_or_else(|| panic!("the stray seed is named: {said:?}"));
+    assert!(line.contains(&hex), "{line} names {hex}");
+}
+
 /// Invariant: The passphrase question's Yes asks the passphrase sheet only while a guess is asking; with none it does nothing. No goes on to Taproot, and Again drops the guess and opens the camera (Scan more) or, with a seed held, the passphrase sheet that replaces it (Type a passphrase).
 /// Regression: A stale Yes, with no guess or after No, opened a passphrase sheet that added a key for no guess, or Again left a wallet guessed from seeds chosen after its guess was dropped, or opened the wrong thing.
 /// Owner: app
@@ -733,7 +752,7 @@ fn a_guess_ends_with_its_wallet_or_its_key() {
 }
 
 /// Invariant: Choosing another wallet opens the money check and the write page again and counts the addresses from the start; choosing the one already chosen changes nothing.
-/// Regression: A check answered for one wallet is taken as answered for the next, and a payment is written for a wallet whose money was never checked.
+/// Regression: A check answered for one wallet is taken as answered for the next, and a payment is written for a wallet whose money was never checked (main 6d057e83b)
 /// Owner: app
 #[test]
 fn choosing_another_wallet_asks_the_money_check_again() {
@@ -905,6 +924,14 @@ fn drawn_in(flow: &SpendBackup, cx: &Ctx<'_>) -> Vec<(String, FlowPress<Step, Pr
                 }
             }
         }
+        // The container's Continue stands with the card's controls.
+        if let Some(b) = faraday_present::onward_button(flow, &cx.view, show) {
+            match b.offered {
+                Offered::Yes(p) => out.push((b.label.as_str().to_owned(), p, true)),
+                Offered::Refused(p, _) => out.push((b.label.as_str().to_owned(), p, false)),
+                Offered::No => {}
+            }
+        }
         out
     })
 }
@@ -923,6 +950,9 @@ fn said_in(flow: &SpendBackup, cx: &Ctx<'_>) -> Vec<String> {
                 }
                 _ => {}
             }
+        }
+        if let Some(b) = faraday_present::onward_button(flow, &cx.view, show) {
+            out.push(b.label.as_str().to_owned());
         }
         out
     })
@@ -1012,7 +1042,7 @@ fn type_the_words_waits_until_keys_may_load() {
     assert_eq!(words, Some(false));
     let refused = press(&mut flow, &blocked, "Type the words you have");
     assert!(refused.outs.is_empty());
-    assert_eq!(refused.notes.len(), 1);
+    assert_eq!(refused.refused.len(), 1);
     let free = TestView::device().with_selftest_passed();
     let mut flow = started(&free);
     let _ = press(&mut flow, &free, "Start");
@@ -1317,7 +1347,7 @@ fn copy_files_from_a_stick_waits_for_a_stick_and_for_a_lock() {
     );
     assert!(!d.iter().any(|d| d.0 == "Lock"));
     let refused = press(&mut flow, &none, COPY_FILES);
-    assert!(refused.outs.is_empty() && refused.notes.len() == 1);
+    assert!(refused.outs.is_empty() && refused.refused.len() == 1);
 
     let held = TestView::device()
         .with_sticks(vec![stick()])
@@ -1331,7 +1361,7 @@ fn copy_files_from_a_stick_waits_for_a_stick_and_for_a_lock() {
     );
     assert!(d.iter().any(|d| d.0 == "Lock"));
     let refused = press(&mut flow, &held, COPY_FILES);
-    assert!(refused.outs.is_empty() && refused.notes.len() == 1);
+    assert!(refused.outs.is_empty() && refused.refused.len() == 1);
     let lock = press(&mut flow, &held, "Lock");
     assert!(matches!(lock.outs.as_slice(), [Out::Ask(Ask::Lock)]));
 
@@ -1378,7 +1408,7 @@ fn copy_files_from_a_stick_waits_for_a_lock_with_a_vault_open() {
     );
     assert!(d.iter().any(|d| d.0 == "Lock"));
     let refused = press(&mut flow, &open, COPY_FILES);
-    assert!(refused.outs.is_empty() && refused.notes.len() == 1);
+    assert!(refused.outs.is_empty() && refused.refused.len() == 1);
 }
 
 /// Invariant: Storage the kernel shows attached but the disk process has not listed is no stick in: Copy files in from a stick is refused as with none, with no Lock beside it though a secret is held, and asks for nothing.
@@ -1400,7 +1430,7 @@ fn copy_files_from_a_stick_is_refused_as_none_while_it_is_attached_but_not_liste
         );
         assert!(!d.iter().any(|d| d.0 == "Lock"));
         let refused = press(&mut flow, &tv, COPY_FILES);
-        assert!(refused.outs.is_empty() && refused.notes.len() == 1);
+        assert!(refused.outs.is_empty() && refused.refused.len() == 1);
     }
 }
 
@@ -1422,7 +1452,7 @@ fn bring_copies_from_a_stick_only_with_a_stick_in_and_nothing_held() {
         let copy = d.iter().find(|d| d.0 == COPY_FILES).map(|d| d.2);
         let lock = d.iter().any(|d| d.0 == "Lock");
         let pressed = press_in(&mut flow, &cx, COPY_FILES);
-        (copy, lock, pressed.outs.len(), pressed.notes.len())
+        (copy, lock, pressed.outs.len(), pressed.refused.len())
     };
     let with_stick = TestView::device().with_sticks(vec![stick()]);
     // No stick: refused with its words, no Lock.
@@ -1614,4 +1644,46 @@ fn bring_lists_the_psbts_in_files_and_a_press_uses_one() {
     );
     let used = seen(route::<SpendBackup>(&mut flow, press.clone().into(), &cx));
     assert!(matches!(used.outs.as_slice(), [Out::UsePsbt(id)] if *id == FileId::minted(0)));
+}
+
+/// Invariant: While the guess tries its ways, the card draws the way being tried as a line "N of M" with Material's determinate bar under it, filled by N of M.
+/// Regression: The ways tried are told only in words, or the bar's fill is not the share of the ways the line counts.
+/// Owner: app
+#[test]
+fn the_ways_tried_draw_a_bar_filled_by_the_count_the_line_gives() {
+    let tv = TestView::device();
+    let (mut held, fps) = held_session();
+    held.keys = loaded_seeds_on(Network::Testnet, 1);
+    let mut s = SpendBackup::new();
+    s.came_in(Came::Seed(fps[0]));
+    s.everything_pressed(Some(fps[0]));
+    let id = typed_wallet(3, &mut held);
+    s.choose(id);
+    assert_eq!(s.no_money(), Some(Stepped::Asking));
+    let _ = s.passphrase_no();
+    SpendBackup::card(&mut s, Page::Check);
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let trying: Vec<(String, f32)> = with_show(|show| {
+        ShowFlow::card(&s, &cx.view, show)
+            .0
+            .into_iter()
+            .filter_map(|b| match b {
+                Block::Progress(m) => Some((m.line.as_str().to_owned(), m.done)),
+                _ => None,
+            })
+            .collect()
+    });
+    let [(line, done)] = trying.as_slice() else {
+        panic!(
+            "one bar, for the way tried now: {trying:?} {:?} {:?}",
+            said_in(&s, &cx),
+            s.open()
+        )
+    };
+    let words: Vec<&str> = line.split(' ').collect();
+    let [n, of] = [words[words.len() - 3], words[words.len() - 1]].map(|w| w.parse::<f32>());
+    let (n, of) = (n.expect("the count"), of.expect("the total"));
+    assert!(of == 5.0 && n >= 2.0, "{line}");
+    assert!((done - n / of).abs() < 1e-6, "{line}: {done}");
 }

@@ -31,17 +31,21 @@ pub enum TabKind {
 /// One tab: its label, whether it is the one shown, whether it is done (a check before its
 /// label), and what a press offers.
 pub struct Tab<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
     /// It is the one shown.
     pub on: bool,
     /// It is done: a check before its label.
     pub done: bool,
+    /// Whether the press is offered, and how it shows.
     pub offered: Offered<A>,
 }
 
 /// A row of tabs.
 pub struct TabsModel<'s, A> {
+    /// Which kind of tab row it is.
     pub kind: TabKind,
+    /// The tabs in the row.
     pub items: Vec<Tab<'s, A>>,
 }
 

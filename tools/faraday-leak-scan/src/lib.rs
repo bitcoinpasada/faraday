@@ -73,7 +73,9 @@ fn locked<T>(then: impl FnOnce() -> T) -> T {
 }
 
 fn home(ptr: usize) -> usize {
-    (ptr >> 4).wrapping_mul(0x9E37_79B9_7F4A_7C15) % SLOTS
+    // Fibonacci hashing in 64 bits on every target: the constant does not fit a 32-bit `usize`.
+    let h = ((ptr as u64) >> 4).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    (h % SLOTS as u64) as usize
 }
 
 fn record(ptr: usize, size: usize, owner: usize) {
@@ -139,6 +141,7 @@ pub struct Leak {
 }
 
 impl Leak {
+    /// Makes an empty scan.
     #[must_use]
     pub const fn new() -> Leak {
         Leak { _private: () }
@@ -208,6 +211,45 @@ impl Leak {
         drop(value);
         CHECKING.with(|checking| checking.set(false));
         FOUND.with(Cell::get)
+    }
+}
+
+impl Leak {
+    /// Whether the type `make` builds wipes what it holds: it watches `form` alone while it runs
+    /// (the forms watched before are set aside and watched again after it), builds the value on
+    /// an armed thread, boxes it (so a value held inline is in a block too), asserts a live block
+    /// holds `form` (a test that never held it would pass for nothing), and drops it through
+    /// [`Leak::drop_checked`]. `true` is a wipe: no block that drop freed holds `form`. So a
+    /// second call in one test checks its own form, not the first one's. The watched forms are
+    /// the process's, so it answers for one test a process, as nextest runs them.
+    ///
+    /// # Panics
+    /// When the built value holds no copy of `form` before the drop.
+    #[must_use]
+    pub fn wiped<T>(form: &[u8], make: impl FnOnce() -> T) -> bool {
+        let before = Leak::watch_only(vec![form.to_vec()]);
+        Leak::arm();
+        let held = Box::new(make());
+        let live = Leak::copies();
+        let found = live > 0 && Leak::drop_checked(held);
+        Leak::disarm();
+        drop(Leak::watch_only(before));
+        assert!(live > 0, "the value never held the planted form");
+        !found
+    }
+
+    /// Watches `forms` in place of the forms watched now, which it gives back. Disarmed while
+    /// it runs, so the lists it moves are never listed as live blocks.
+    fn watch_only(forms: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+        let was = ARMED.with(|armed| armed.replace(0));
+        let before = std::mem::replace(
+            &mut *FORMS
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            forms,
+        );
+        ARMED.with(|armed| armed.set(was));
+        before
     }
 }
 

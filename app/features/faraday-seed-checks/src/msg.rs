@@ -1,7 +1,7 @@
 use faraday_kernel::session::NotKept;
 use faraday_kernel::{Ending, FlowMsg, KeyId, Message, ScanFor, Ticket};
 use faraday_pass_field as pass;
-use faraday_port::event::Key;
+use faraday_port::event::Typed;
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 use faraday_ways_in as ways;
@@ -12,44 +12,72 @@ use crate::{Page, Step};
 /// What the feature's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
 
+/// The page's typed fields, each with its own route for the keys typed in it (04 §12.6.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    /// The words typed.
+    Words,
+    /// The passphrase pair: the box `pass_field` has focused, which a press on a box moves.
+    Pass,
+    /// The path typed.
+    Path,
+}
+
 /// The flow's own messages: presses on a card, typed keys, and how the flow is opened and
 /// answered.
 #[derive(Message)]
 pub enum Own {
+    /// A press on one of the card's controls.
     Press(Press),
-    /// A key typed: a word, a passphrase or the path. A secret, so withheld.
+    /// A key typed in one of the page's fields: a word, a passphrase or the path. A secret, so
+    /// withheld.
     #[withheld]
-    Key(Key),
+    Key(Field, Typed),
     /// Open the flow: My seed makes my wallet, or its Check a multisig setup form; `on_keys` when
     /// the words are typed on an on-screen keyboard.
     Begin {
+        /// Whether the flow opens on the multisig setup form.
         for_check: bool,
+        /// Whether the words are typed on an on-screen keyboard.
         on_keys: bool,
     },
     /// Open the flow on the words of a Files file (`None` when the file holds no BIP-39 seed).
     #[withheld]
     OpenFile {
+        /// The words of the file, if it holds a seed.
         words: Option<SecretText>,
+        /// Whether the words are typed on an on-screen keyboard.
         on_keys: bool,
     },
+    /// The scan of a seed ended with Type the words instead: the card goes on to its words,
+    /// typed, as the words way does.
+    TypeWords,
     /// A SeedQR's words, scanned, with the passphrase of the sheet that asked.
     #[withheld]
     Scanned {
+        /// The words scanned.
         words: SecretText,
+        /// The passphrase of the sheet that asked.
         passphrase: SecretText,
     },
     /// The session's answer to Keep this key, with the ticket of the change that asked. It holds
     /// the check where the key was not kept, so it is withheld.
     #[withheld]
     Kept {
+        /// The ticket of the change that asked.
         ticket: Ticket,
+        /// The key kept, or why it was not.
         done: Result<KeyId, NotKept>,
     },
 }
 
 impl From<Press> for Own {
     fn from(press: Press) -> Own {
-        Own::Press(press)
+        match press {
+            // A typed key can be a secret: it becomes the withheld message.
+            Press::Key(field, typed) => Own::Key(field, typed),
+            press => Own::Press(press),
+        }
     }
 }
 
@@ -73,14 +101,14 @@ impl From<Ending> for Out {
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// The ways in to the key: the word grid. The other forms are not built.
+    /// The ways in to the key: the words, which open the word grid, and the scan of a SeedQR. The
+    /// other forms are not built.
     Ways(ways::Press),
-    /// Type the words.
-    Type,
-    /// Scan a SeedQR.
-    Scan,
     /// A word the keyed grid offers, by its place in the strip.
     Candidate(u8),
+    /// A press on a cell of the grid, which places the caret: the characters of the words before
+    /// it, or the place of the word of a keyed list to open again.
+    WordsAt(usize),
     /// The words typed are taken.
     Words,
     /// Passphrase card: no passphrase.
@@ -97,6 +125,11 @@ pub enum Press {
     Other,
     /// The path field takes the keys.
     PathField,
+    /// The words typed take the keys: a press on the grid focuses it.
+    WordsField,
+    /// A key typed in a field of this page, from the route the runtime sends keys through
+    /// (04 §12.6.7): each field declares its own.
+    Key(Field, Typed),
     /// The script of another path, by its place in the list.
     Script(u8),
     /// Use the path typed.

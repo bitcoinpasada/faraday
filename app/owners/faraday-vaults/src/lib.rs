@@ -25,6 +25,9 @@ mod model;
 mod msg;
 mod page;
 mod present;
+mod save;
+#[cfg(test)]
+mod save_tests;
 mod signed;
 #[cfg(test)]
 mod signed_tests;
@@ -40,9 +43,10 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use faraday_vault_list::Press as ListPress;
 pub use model::{Model, SheetModel};
 pub use msg::{Msg, Out, Press};
-pub use present::sheets;
+pub use present::{on_list, sheets, way_back};
 pub use state::{Asker, Gates, Open, OpenVault, State};
 pub use summaries::{SUMMARIES, Summaries, Summary, hex_id};
 pub use update::{Refusal, lock_one};
@@ -65,12 +69,15 @@ pub fn anchor(model: &Model<'_>) -> Anchor {
     }]
 }
 
+/// The kinds of jobs the feature runs.
 pub const JOBS: &[JobKind] = &[keys_read::KEYS_READ];
+/// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[
     faraday_vault_seal::SEALED,
     faraday_vault_seal::amounts::WAITING,
     summaries::SUMMARIES,
 ];
+/// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[
     Anchor {
         scope: "vaults.Vaults",

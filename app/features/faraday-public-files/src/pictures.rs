@@ -17,15 +17,23 @@ pub enum Codes {
     /// `text` as pictures keep it: one code while it fits, else BBQr parts, one code each. The
     /// file is `{stem}.png` for one code, else `{stem}{joiner}{j}-of-{k}.png` for each part.
     Text {
+        /// The file name's stem.
         stem: String,
+        /// What joins the stem to the part number in a file name.
         joiner: &'static str,
+        /// The text the codes hold.
         text: String,
     },
     /// Numbered parts already split (Specter DIY's), one code and one file name each; the count
     /// of names and of codes agree because they are one list.
     Parts(Vec<(String, String)>),
     /// One code of `text`, the file named `name`.
-    Whole { name: String, text: String },
+    Whole {
+        /// The picture's file name.
+        name: String,
+        /// The text the code holds.
+        text: String,
+    },
 }
 
 impl Codes {
@@ -75,6 +83,7 @@ pub struct Picture {
     /// The lines under the title, one statement each; the caller puts the numbered part line
     /// ([`part_line`]) first where there is more than one code.
     pub lines: Vec<String>,
+    /// What the picture's codes hold and how their files are named.
     pub codes: Codes,
 }
 
@@ -84,9 +93,9 @@ pub fn part_line(j: usize, k: usize) -> String {
     fill(EN.public_pictures_part, &[&j.to_string(), &k.to_string()])
 }
 
-/// A fingerprint as eight hex digits.
-fn fp_text(f: Fingerprint) -> String {
-    String::from_utf8_lossy(&f.to_hex()).into_owned()
+/// A fingerprint as eight hex digits, the kit's spelling.
+fn fp_string(f: Fingerprint) -> String {
+    faraday_organisms::fp_text(f.0).as_str().to_string()
 }
 
 /// "Key a" or "Keys a · b" for the fingerprints `fps`.
@@ -155,7 +164,7 @@ pub(crate) fn pictures(inp: &Inputs, backing: &dyn Backing, what: PublicFile) ->
         keys.iter()
             .enumerate()
             .filter(|(i, _)| pick(*i))
-            .filter_map(|(_, k)| k.fingerprint().map(fp_text))
+            .filter_map(|(_, k)| k.fingerprint().map(fp_string))
             .collect()
     };
     match what {

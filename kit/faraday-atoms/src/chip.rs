@@ -10,9 +10,13 @@ use crate::ui::Ui;
 
 /// A chip in a content and a fill colour, that takes a press when one is offered.
 pub struct ChipModel<'s, A> {
+    /// The text shown.
     pub label: Shown<'s>,
+    /// The foreground paint.
     pub fg: Paint,
+    /// The background paint.
     pub bg: Paint,
+    /// Whether the press is offered, and how it shows.
     pub offered: Option<Offered<A>>,
 }
 

@@ -21,7 +21,12 @@ pub enum Refusal {
     /// The make with a chosen key no longer in the session: its slot.
     KeyGone(u8),
     /// A key held in another slot is not offered in this one: the slot it is in.
-    KeyTaken { slot: u8, other: u8 },
+    KeyTaken {
+        /// The slot that was asked for.
+        slot: u8,
+        /// The slot that holds the key.
+        other: u8,
+    },
     /// A key the session does not hold is no key a slot takes.
     NotHeld,
     /// A key's account text could not be worked out: the keys' own words.
@@ -44,8 +49,8 @@ pub enum Refusal {
     Made,
     /// A press the card never draws: a replayed message, or a slot that is not there.
     NotOffered,
-    /// A control drawn for a part that is not built on this branch yet (the typed xpub's keys,
-    /// the entry pads, Show words): refused, not live.
+    /// A control drawn for a part that is not built on this branch yet (bringing in a vault's
+    /// stick in this flow, BACKUP-FLOW §10.2 step 1): refused, not live.
     NotBuilt,
     /// A single key backed up as codex32 shares is made by the codex32 cards, not on this card.
     SharesElsewhere,

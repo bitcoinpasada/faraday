@@ -1000,14 +1000,26 @@ fn a_lock_empties_the_core_wallet_import_in_the_wallets_area() {
     assert!(!state.core_import.inner().file_chosen());
 }
 
-/// What Check an address draws in the field and under it, for `state`.
+/// What Check an address's Address card draws in the field and under it, for `state`.
 fn check_field(view: &TestView, state: &crate::State) -> (String, bool) {
-    view.showing(
-        |v, s| match crate::present::body(state, crate::Page::CheckAddress, v, s) {
-            crate::Body::CheckAddress(m) => (m.typed.to_owned(), m.error.is_some()),
-            _ => panic!("Check an address is the page"),
-        },
-    )
+    use faraday_organisms::content::Block;
+    view.showing(|v, s| {
+        faraday_present::ShowFlow::card(state.check.inner(), v, s)
+            .0
+            .iter()
+            .find_map(|b| match b {
+                Block::Field(f) | Block::AddressField(f) => {
+                    Some((f.text.as_str().to_owned(), f.error.is_some()))
+                }
+                _ => None,
+            })
+            .expect("the Address card draws the field")
+    })
+}
+
+/// Check an address's own message, as the area routes it.
+fn check(m: faraday_addresses::CheckOwn) -> Msg {
+    Msg::Check(faraday_kernel::FlowMsg::Own(m))
 }
 
 /// Invariant: A message for Check an address reaches it, and a scan it asked for opens it on the scanned text, checked at once.
@@ -1018,16 +1030,35 @@ fn a_message_and_a_scan_reach_check_an_address() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let paste = |text: &str| Msg::Addresses(faraday_addresses::Msg::Pasted(SecretText::of(text)));
+    let paste = |text: &str| check(faraday_addresses::CheckOwn::Pasted(SecretText::of(text)));
     let _ = Wallets::update(&mut state, paste("hello"), &cx);
     assert_eq!(check_field(&view, &state), ("hello".to_owned(), true));
-    let ask = Msg::Asked(Ask::Scan(
-        Asker::Addresses,
-        faraday_kernel::ScanFor::Address,
-    ));
+    let ask = Msg::Asked(Ask::Scan(Asker::Check, faraday_kernel::ScanFor::Address));
     let _ = Wallets::update(&mut state, ask, &cx);
     let _ = Wallets::update(&mut state, Msg::Scanned(SecretText::of("scanned")), &cx);
     assert_eq!(check_field(&view, &state), ("scanned".to_owned(), true));
+}
+
+/// Invariant: Restore's Scan it asks for a wallet's scan, and the text scanned reaches Restore, whose description opens its slots.
+/// Regression: The area dropped the scan Restore asked for, so a description scanned on Kind went to no one.
+/// Owner: app
+#[test]
+fn a_scan_restore_asked_for_reaches_restore() {
+    use faraday_kernel::StepFlow;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let scan_it = Msg::Restore(FlowMsg::Own(faraday_restore::Own::Scan));
+    assert!(matches!(
+        settle(&mut state, scan_it, &cx).as_slice(),
+        [crate::Out::Scan(faraday_kernel::ScanFor::Wallet)]
+    ));
+    let description = "wpkh([9a6a2580/84h/0h/0h]xpub6EeqK2JLwngrHJEQ4X4iqrySZV9qU3TgwMgf6NStLZa37AfNiHTtTE9ji1F9YQDLArJMLy8sw3Q2samVj5VQQjaaUHr5z2Hz57NWHJCfh31/<0;1>/*)";
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(description)), &cx);
+    assert_eq!(
+        StepFlow::at(state.restore.inner()),
+        faraday_restore::Step::Seeds
+    );
 }
 
 /// Invariant: A lock empties the field of Check an address the area holds, so a mistyped secret is not drawn or held after it.
@@ -1038,7 +1069,7 @@ fn a_lock_wipes_check_an_addresss_field() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let paste = Msg::Addresses(faraday_addresses::Msg::Pasted(SecretText::of("hello")));
+    let paste = check(faraday_addresses::CheckOwn::Pasted(SecretText::of("hello")));
     let _ = Wallets::update(&mut state, paste, &cx);
     assert!(state.holds().typed);
     state.at_lock();
@@ -1141,13 +1172,13 @@ fn a_finds_open_wallet_reaches_the_wallets_page() {
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let _ = Wallets::update(
         &mut state,
-        Msg::Addresses(faraday_addresses::Msg::Pasted(SecretText::of(&first))),
+        check(faraday_addresses::CheckOwn::Pasted(SecretText::of(&first))),
         &cx,
     );
     let fx = faraday_app_test::seen(Wallets::update(
         &mut state,
-        Msg::Addresses(faraday_addresses::Msg::Press(
-            faraday_addresses::Press::Way(faraday_addresses::Way::Open),
+        check(faraday_addresses::CheckOwn::Press(
+            faraday_addresses::CheckPress::Way(faraday_addresses::Way::Open),
         )),
         &cx,
     ));
@@ -1273,6 +1304,11 @@ fn base64_of(bytes: &[u8]) -> String {
 
 /// A PSBT, as base64 text, that spends the native address of the key the sheet holds.
 fn sweep_psbt_text(state: &State) -> String {
+    base64_of(&sweep_psbt(state))
+}
+
+/// A PSBT, as its binary bytes, that spends the native address of the key the sheet holds.
+fn sweep_psbt(state: &State) -> Vec<u8> {
     use faraday_bip::bitcoin::{self, Address, address::NetworkUnchecked};
     let script_of = |a: &str| {
         a.parse::<Address<NetworkUnchecked>>()
@@ -1307,7 +1343,7 @@ fn sweep_psbt_text(state: &State) -> String {
         value: bitcoin::Amount::from_sat(100_000),
         script_pubkey: script_of(&native),
     });
-    base64_of(&psbt.serialize())
+    psbt.serialize()
 }
 
 /// Invariant: A PSBT scanned for the Sweep sheet that holds a key opens its review, so the sweep can be signed.
@@ -1336,6 +1372,55 @@ fn a_psbt_scanned_for_a_sweep_that_holds_a_key_opens_its_review() {
             .is_some_and(|s| s.review().is_some()),
         "the review opens"
     );
+}
+
+/// Invariant: A binary PSBT code scanned for the Sweep sheet that holds a key opens its review, as its base64 text does; one read for a scan another page asked for never reaches the sheet.
+/// Regression: Only a base64 PSBT reached the sheet, so a wallet that shows its PSBT as a binary code could not be swept; or a binary code fed the sheet another page's scan.
+/// Owner: app
+#[test]
+fn a_binary_psbt_scanned_for_a_sweep_opens_its_review_and_another_asks_does_not() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let reviewed = |state: &State| {
+        state
+            .seeds
+            .sweep()
+            .sheet()
+            .is_some_and(|s| s.review().is_some())
+    };
+    for other in [false, true] {
+        let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+        sweep_scanning(&mut state, &cx);
+        let _ = settle(&mut state, Msg::Scanned(SecretText::of(WIF)), &cx);
+        to_seeds(
+            &mut state,
+            faraday_seeds::Msg::Press(faraday_seeds::Press::SweepScan),
+            &cx,
+        );
+        if other {
+            let ask = Msg::Asked(Ask::Scan(Asker::Restore, faraday_kernel::ScanFor::Key));
+            let _ = settle(&mut state, ask, &cx);
+        }
+        let code = faraday_port::bytes::Bytes::new(sweep_psbt(&state));
+        let _ = settle(&mut state, Msg::ScannedCode(code), &cx);
+        assert_eq!(reviewed(&state), !other, "another page's ask: {other}");
+    }
+}
+
+/// Invariant: Cancel on the Sweep sheet's scan ends the sheet's wait: it no longer scans, and a code that comes after is not taken.
+/// Regression: No composite told the sheet its scanner had closed, so it kept waiting and a stray code after Cancel opened a review the person never scanned.
+/// Owner: app
+#[test]
+fn a_cancelled_sweep_scan_ends_the_sheets_wait() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    sweep_scanning(&mut state, &cx);
+    assert!(state.seeds.sweep().sheet().is_some_and(|s| s.scanning()));
+    let _ = settle(&mut state, Msg::ScanClosed, &cx);
+    assert!(state.seeds.sweep().sheet().is_some_and(|s| !s.scanning()));
+    let _ = settle(&mut state, Msg::Scanned(SecretText::of(WIF)), &cx);
+    assert!(!state.holds().typed, "the late key is not taken");
 }
 
 /// Invariant: A scanned private key the Sweep sheet refuses leaves the sheet as it was: it stays open, with what was typed in it and no key.

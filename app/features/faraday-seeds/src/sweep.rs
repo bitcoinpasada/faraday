@@ -57,7 +57,9 @@ pub struct OutputLine {
 /// One warning, as the review shows it: a danger or a block.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Warn {
+    /// Whether the warning blocks signing.
     pub blocked: bool,
+    /// Whether the warning can be held down to go past.
     pub holdable: bool,
 }
 
@@ -82,6 +84,7 @@ pub struct Review {
     pub inputs: Vec<(Text, Text)>,
     /// Inputs that do not spend the key: left unsigned.
     pub others: usize,
+    /// The outputs the sweep pays.
     pub outputs: Vec<OutputLine>,
     /// The fee in bitcoin, when it is known.
     pub fee: Option<Text>,
@@ -250,11 +253,6 @@ impl AtLock for Sweep {
     }
 }
 
-/// An amount in bitcoin with eight decimals.
-pub(crate) fn btc(sat: u64) -> Text {
-    Text::of(&format!("{}.{:08}", sat / 100_000_000, sat % 100_000_000))
-}
-
 /// The PSBT in `data`, as bytes or as base64 text, in version 0, with the version 2 PSBT it was
 /// read from when it came as one; none when it carries a BIP-375 silent payment field, as
 /// everywhere on the device.
@@ -345,7 +343,7 @@ pub(crate) fn review(
                 .and_then(|x| x.amount)
                 .map_or(0, |a| a.to_sat());
             total = total.saturating_add(sats);
-            (spent_address(&psbt, i, net), btc(sats))
+            (spent_address(&psbt, i, net), faraday_organisms::btc(sats))
         })
         .collect();
     let others = inspection
@@ -358,7 +356,7 @@ pub(crate) fn review(
         .iter()
         .map(|o| OutputLine {
             address: Text::of(&o.address),
-            amount: btc(o.amount.to_sat()),
+            amount: faraday_organisms::btc(o.amount.to_sat()),
             wallet: whose(c, view, &o.address),
         })
         .collect();
@@ -389,7 +387,7 @@ pub(crate) fn review(
     let fee = inspection
         .fee_rate_sat_vb
         .is_some()
-        .then(|| btc(inspection.fee.to_sat()));
+        .then(|| faraday_organisms::btc(inspection.fee.to_sat()));
     Review {
         from: (mine.len(), total),
         inputs,

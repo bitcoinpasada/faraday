@@ -21,6 +21,10 @@ use crate::hits::Hit;
 use crate::motion::MotionStore;
 use crate::region::Scrolled;
 
+/// What [`Ui::bring`] noted: the box in pixels, the regions it stands in, the range of hits drawn
+/// inside it and the ask's serial.
+pub(crate) type Brought = (Rect, Vec<(Anchor, i32)>, core::ops::Range<usize>, u32);
+
 /// The pointer and the focus as the last frame left them, kept by the runtime (04 §7.1).
 pub struct Pointer<R> {
     /// Where the pointer is, while it is over the window.
@@ -60,6 +64,14 @@ impl From<Icon> for Glyph {
     fn from(icon: Icon) -> Glyph {
         Glyph::Icon(icon)
     }
+}
+
+/// Whether the text caret is in the on half of its blink at `now_ms`, the blink having started
+/// on at `from_ms`, the last key or press: on `CARET_HALF_MS`, then off as long (`docs/MOTION.md`
+/// §3.8).
+#[must_use]
+pub fn caret_on(now_ms: u64, from_ms: u64) -> bool {
+    (now_ms.saturating_sub(from_ms) / faraday_tokens::motion::CARET_HALF_MS).is_multiple_of(2)
 }
 
 /// One frame's drawing context: canvas, scale, theme, pointer state, motion store, lift.
@@ -141,8 +153,27 @@ pub struct Ui<'f, A: Pressed> {
     pub caret_foot: Option<f32>,
     /// The field typing goes to, as drawn this frame: its box, line and caret, in pixels.
     pub focus_box: Option<Rect>,
+    /// The regions open where that field was drawn, outermost first, each with the pixels its
+    /// offset moved the content by: what the runtime scrolls to keep it above the keyboard.
+    pub focus_in: Vec<(Anchor, i32)>,
+    /// The part of the page a template asks to be brought into view and focused ([`Ui::bring`]):
+    /// its box in pixels, the regions it was drawn in, and the hits drawn inside it.
+    pub(crate) bring: Option<Brought>,
+    /// The regions open now, outermost first, each with the pixels its offset moved the content
+    /// by.
+    pub(crate) open: Vec<(Anchor, i32)>,
     /// The press that field is pressed with: tells one focused field from another.
     pub focus_action: Option<A>,
+    /// How a key typed in that field becomes a press (04 §12.6.7).
+    pub focus_keys: Option<crate::field::KeyFn<A>>,
+    /// The field the on-screen keyboard types into and its keys' indices in `hits`.
+    pub(crate) keyboard: Option<(A, core::ops::Range<usize>)>,
+    /// The top of the keyboard standing over the page (the wide window's), pixels.
+    pub(crate) keyboard_top: Option<i32>,
+    /// What the field typing went to in the frame before takes, when one was focused: the
+    /// runtime lends it, and the screen template raises the on-screen keyboard of that kind on
+    /// the small panel while it holds.
+    typing: Option<crate::field::KeyKind>,
     /// The last label a field drew: its top and the foot of the gap under it, units.
     pub(crate) label_at: Option<(f32, f32)>,
     /// Where this frame's floating action button stands, in the window's units (x, y, width,
@@ -172,12 +203,41 @@ pub struct Ui<'f, A: Pressed> {
     pub cut: Vec<Rect>,
     /// The screen's back link and where in `hits` its own press is ([`Ui::back`]).
     pub(crate) back: Option<(A, usize)>,
+    /// The top layer's close, the last drawn ([`Ui::close`]).
+    pub(crate) close: Option<crate::frame_out::Close<A>>,
+    /// The top layer's close is a menu's ([`Ui::menu_close`]).
+    pub(crate) menu: bool,
+    /// The step flow's ways from its open step, recorded by the flow template for the screen
+    /// template's top app bar ([`Ui::flow_way`]).
+    pub(crate) flow_way: Option<crate::flow_way::FlowWay<A>>,
+    /// What the mouse's forward button presses, where the screen drew one ([`Ui::forward`]).
+    pub(crate) forward: Option<A>,
+    /// Guide's pane stands at the page area's right edge this frame ([`Ui::guide_stands`]).
+    pub(crate) guide: bool,
     pub(crate) press: PhantomData<fn(A)>,
     /// The kept frosts lent and the frosts and holds this frame gives back.
     pub(crate) keeps: crate::keeps::Keeps<'f, A>,
     /// The part of the clip the screen sees while a region is drawn as a moved frame: the whole
     /// view, though only the strip the move uncovered is painted.
     pub(crate) seen: Option<Rect>,
+    /// The last refused press's reason, the layer pressed and what that layer showed (04
+    /// §12.6.2, V26), set by the screen template and taken once by the template of that layer,
+    /// which draws it at its foot.
+    pub(crate) refusal: Option<Refusal>,
+}
+
+/// A refused press's reason as the runtime keeps it (04 §12.6.2, V26): the layer pressed (0 the
+/// page, 1 the first sheet over it) and what that layer showed when it was pressed (the step of
+/// the step flow, else the page; the sheet). The template of that layer draws it at its foot
+/// only while the layer still shows that.
+#[derive(Clone)]
+pub struct Refusal {
+    /// The layer whose press was refused.
+    pub layer: u8,
+    /// What that layer showed when the press was refused.
+    pub on: Anchor,
+    /// The reason, worded.
+    pub line: crate::shown::Shown<'static>,
 }
 
 impl<'f, A: Pressed> Ui<'f, A> {
@@ -241,7 +301,14 @@ impl<'f, A: Pressed> Ui<'f, A> {
             caret_drawn: false,
             caret_foot: None,
             focus_box: None,
+            focus_in: Vec::new(),
+            bring: None,
+            open: Vec::new(),
             focus_action: None,
+            focus_keys: None,
+            keyboard: None,
+            keyboard_top: None,
+            typing: None,
             label_at: None,
             primaries: 0,
             fab_at: None,
@@ -255,10 +322,75 @@ impl<'f, A: Pressed> Ui<'f, A> {
             answering: false,
             cut: Vec::new(),
             back: None,
+            close: None,
+            menu: false,
+            flow_way: None,
+            forward: None,
+            guide: false,
             press: PhantomData,
             keeps: crate::keeps::Keeps::new(&[], &[]),
             seen: None,
+            refusal: None,
         }
+    }
+
+    /// What the field typing went to in the frame before takes. The runtime's only.
+    pub fn set_typing(&mut self, typing: Option<crate::field::KeyKind>) {
+        self.typing = typing;
+    }
+
+    /// What the field typing went to in the frame before takes, when one was focused: the
+    /// screen template's, to raise the on-screen keyboard of that kind.
+    pub fn typing(&self) -> Option<crate::field::KeyKind> {
+        self.typing
+    }
+
+    /// The press a key of the field drawn focused makes, when one is focused and has a route.
+    pub fn focus_keys(&self) -> Option<&crate::field::KeyFn<A>> {
+        self.focus_keys.as_ref().filter(|k| k.routed())
+    }
+
+    /// The routed field of the top layer typing goes to in this frame (04 §12.6.7, decided by
+    /// [`crate::focus::typing_field`]): its press and how its keys become presses, what the
+    /// screen template fills the on-screen keyboard from.
+    pub fn typing_field(&self) -> Option<(A, crate::field::KeyFn<A>)> {
+        let drawn = self
+            .focus_action
+            .as_ref()
+            .filter(|_| self.focus_keys().is_some());
+        crate::focus::typing_field(
+            self.fields.iter().map(|f| (&f.action, Some(&f.keys))),
+            (&self.hits, &self.tab),
+            |p| self.is_focused(p),
+            drawn,
+        )
+        .map(|(press, keys)| (press.clone(), keys.clone()))
+    }
+
+    /// How many presses this frame has drawn so far: where the on-screen keyboard's keys begin.
+    pub fn hits_drawn(&self) -> usize {
+        self.hits.len()
+    }
+
+    /// The presses drawn since `from` are the on-screen keyboard's keys, typing into `field`:
+    /// the runtime presses that field before a tap on one of them where the page has not drawn
+    /// it focused, so the keys follow the focus ring (04 §12.6.7). The screen template's only.
+    pub fn keyboard_types_into(&mut self, field: A, from: usize) {
+        self.keyboard = Some((field, from..self.hits.len()));
+    }
+
+    /// The on-screen keyboard stands over the page with its top at `y` units, set before the page
+    /// is drawn: a region whose view runs under it scrolls that much further, and the runtime
+    /// keeps the field it types into above it. The screen template's only, on the wide layout.
+    pub fn keyboard_stands_at(&mut self, y: f32) {
+        self.keyboard_top = Some(self.rect(0.0, y, 0.0, 0.0).y);
+    }
+
+    /// A grid of cells that is a typed field of its own marks itself the field typing goes to:
+    /// the press that places its caret, and how its keys become presses.
+    pub fn typing_here(&mut self, action: A, keys: crate::field::KeyFn<A>) {
+        self.focus_action = Some(action);
+        self.focus_keys = Some(keys);
     }
 
     /// The frosted pages the runtime kept, for the sheets over them to put back (K16). The
@@ -277,6 +409,46 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// The runtime's only.
     pub fn finish(self) -> FrameOut<A> {
         let typed = self.fields.iter().map(|f| f.action.clone()).collect();
+        let keyed = self
+            .fields
+            .iter()
+            .filter(|f| f.keys.routed())
+            .map(|f| crate::frame_out::Keyed {
+                press: f.action.clone(),
+                keys: f.keys.clone(),
+                lines: f.band.is_some(),
+            })
+            .collect();
+        let placing = self
+            .fields
+            .iter()
+            .filter(|f| f.keys.places())
+            .cloned()
+            .collect();
+        let drawn_focus = match (self.focus_action.clone(), &self.focus_keys) {
+            (Some(action), Some(keys)) if keys.routed() => Some(action),
+            _ => None,
+        };
+        let focus_at = match (self.focus_action.clone(), self.focus_box) {
+            (Some(press), Some(rect)) => Some(crate::frame_out::FocusAt {
+                press,
+                rect,
+                regions: self.focus_in,
+            }),
+            _ => None,
+        };
+        let bring = self
+            .bring
+            .map(|(rect, regions, hits, serial)| crate::frame_out::BringAt {
+                rect,
+                regions,
+                serial,
+                press: self
+                    .hits
+                    .get(hits.start)
+                    .filter(|_| !hits.is_empty())
+                    .map(|h| h.press.clone()),
+            });
         let ink = self.ink.then(|| Ink(self.c.ink().to_vec()));
         FrameOut {
             hits: self.hits,
@@ -285,10 +457,20 @@ impl<'f, A: Pressed> Ui<'f, A> {
             sheets: self.sheets,
             step: self.step,
             back: self.back,
+            close: self.close,
+            menu: self.menu,
+            forward: self.forward,
             anchors: self.anchors,
             regions: self.regions,
             laid: self.laid,
             typed,
+            keyed,
+            placing,
+            drawn_focus,
+            focus_at,
+            bring,
+            keyboard: self.keyboard,
+            keyboard_top: self.keyboard_top,
             tips: self.tips,
             holds: self.keeps.holds,
             held: self.keeps.held,
@@ -307,31 +489,52 @@ impl<'f, A: Pressed> Ui<'f, A> {
         }
     }
 
-    /// Takes the window's class from the canvas: a window under `WINDOW_MEDIUM` dp wide is
-    /// compact, and its touch floor is `dims::touch`'s for it. The root's frame calls it once
-    /// before it draws.
+    /// Takes the window's class from the canvas: its size in dp at the display's density and
+    /// the Display scale, divided by the text size's factor (`docs/TEXT-SIZE.md` §4); a window
+    /// under `WINDOW_MEDIUM` dp wide is compact, and its touch floor is `dims::touch`'s for it.
+    /// The root's frame calls it once before it draws, after [`Ui::set_text_size`].
     pub fn size_class(&mut self) {
-        let factor = self.c.scale().factor().max(f32::EPSILON);
-        let window = faraday_tokens::dims::Window {
-            width: self.c.width() as f32 / factor,
-            height: self.c.height() as f32 / factor,
-        };
+        let window = self.window();
         self.compact = window.class() == faraday_tokens::dims::WindowClass::Compact;
         self.touch = faraday_tokens::dims::touch(window);
+        self.note_up = window.low() && !self.compact;
     }
 
     /// The window's class, read from the canvas as [`Ui::size_class`] reads it.
     pub fn class(&self) -> faraday_tokens::dims::WindowClass {
-        let factor = self.c.scale().factor().max(f32::EPSILON);
+        self.window().class()
+    }
+
+    /// Whether the layout is the wide one: a large window that is not low, where the sidebar
+    /// stands and a pane stands beside a card (the same reading as the screen template's
+    /// sidebar). Every other window has one column.
+    pub fn wide_layout(&self) -> bool {
+        let window = self.window();
+        window.class() >= faraday_tokens::dims::WindowClass::Large && !window.low()
+    }
+
+    /// Whether the window is the small panel: compact and short, where the navigation is a menu.
+    pub fn small_panel(&self) -> bool {
+        let window = self.window();
+        window.class() == faraday_tokens::dims::WindowClass::Compact && window.short()
+    }
+
+    /// The window the layout reads: the canvas in dp, divided by the text size's factor.
+    fn window(&self) -> faraday_tokens::dims::Window {
+        let factor = self.c.scale().factor().max(f32::EPSILON) * self.text.max(1.0);
         faraday_tokens::dims::Window {
             width: self.c.width() as f32 / factor,
             height: self.c.height() as f32 / factor,
         }
-        .class()
     }
 
-    /// A child page draws here; its presses are lifted to this one's.
-    pub fn within<B: Pressed>(&mut self, lift: fn(B) -> A, f: impl FnOnce(&mut Ui<'_, B>)) {
+    /// A child page draws here; its presses are lifted to this one's. Returns what the child's
+    /// drawing returns (the height a child's card took).
+    pub fn within<B: Pressed, R>(
+        &mut self,
+        lift: fn(B) -> A,
+        f: impl FnOnce(&mut Ui<'_, B>) -> R,
+    ) -> R {
         let child_edit = self.edit_for_child();
         let parent_focus = &self.focus;
         let focus: Box<dyn Fn(&B) -> bool + '_> = Box::new(move |b| parent_focus(&lift(b.clone())));
@@ -381,7 +584,14 @@ impl<'f, A: Pressed> Ui<'f, A> {
             caret_drawn: false,
             caret_foot: None,
             focus_box: None,
+            focus_in: Vec::new(),
+            bring: None,
+            open: self.open.clone(),
             focus_action: None,
+            focus_keys: None,
+            keyboard: None,
+            keyboard_top: self.keyboard_top,
+            typing: None,
             label_at: None,
             primaries: 0,
             fab_at: None,
@@ -395,11 +605,17 @@ impl<'f, A: Pressed> Ui<'f, A> {
             answering: false,
             cut: Vec::new(),
             back: None,
+            close: None,
+            menu: false,
+            flow_way: None,
+            forward: None,
+            guide: self.guide,
             press: PhantomData,
             keeps: crate::keeps::Keeps::new(self.keeps.kept, self.keeps.rows),
             seen: self.seen,
+            refusal: self.refusal.take(),
         };
-        f(&mut child);
+        let drawn = f(&mut child);
         let Ui {
             hits,
             tab,
@@ -414,26 +630,38 @@ impl<'f, A: Pressed> Ui<'f, A> {
             caret_drawn,
             caret_foot,
             focus_box,
+            focus_in,
+            bring,
             focus_action,
+            focus_keys,
             primaries,
             fab_at,
             tips,
             faded,
             cut,
             back,
+            close,
+            menu,
+            flow_way,
+            forward,
             keeps,
+            refusal,
             ..
         } = child;
+        self.refusal = refusal;
         let base = self.hits.len();
         self.hits.extend(hits.into_iter().map(|h| Hit {
             rect: h.rect,
             target: h.target,
             press: lift(h.press),
             layer: h.layer,
+            beside: h.beside,
+            cut: h.cut,
         }));
         self.tab.extend(tab.into_iter().map(|i| base + i));
         self.regions.extend(regions);
         self.fields.extend(fields.into_iter().map(|f| FieldAt {
+            keys: f.keys.lifted(lift),
             action: lift(f.action),
             first: f.first,
             edges: f.edges,
@@ -448,8 +676,17 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.moving |= moving;
         self.caret_drawn |= caret_drawn;
         self.caret_foot = caret_foot.or(self.caret_foot);
+        if focus_box.is_some() {
+            self.focus_in = focus_in;
+        }
         self.focus_box = focus_box.or(self.focus_box);
+        if let Some((rect, regions, hits, serial)) = bring {
+            self.bring = Some((rect, regions, base + hits.start..base + hits.end, serial));
+        }
         self.focus_action = focus_action.map(lift).or_else(|| self.focus_action.take());
+        self.focus_keys = focus_keys
+            .map(|k| k.lifted(lift))
+            .or_else(|| self.focus_keys.take());
         self.primaries += primaries;
         self.fab_at = fab_at.or(self.fab_at);
         self.tips
@@ -470,6 +707,34 @@ impl<'f, A: Pressed> Ui<'f, A> {
         if self.back.is_none() {
             self.back = back.map(|(a, i)| (lift(a), base + i));
         }
+        // The child drew over what was drawn before it: its close is the top layer's.
+        if let Some(close) = close {
+            self.close = Some(close.lifted(lift));
+            self.menu = menu;
+        }
+        if let Some(way) = flow_way {
+            self.flow_way = Some(way.lifted(lift));
+        }
+        if let Some(press) = forward {
+            self.forward = Some(lift(press));
+        }
+        drawn
+    }
+
+    /// Records the close of the layer being drawn (04 §12.6.5, V29): the last drawn is the top
+    /// layer, so Back, Escape and the mouse's back button go to its close before the page. The
+    /// sheet, dialog and menu organisms record their models' own; a view that Back ends before
+    /// the page records its own.
+    pub fn close(&mut self, close: crate::frame_out::Close<A>) {
+        self.close = Some(close);
+        self.menu = false;
+    }
+
+    /// Records the close of a menu being drawn, as [`Ui::close`] does: while it is the top
+    /// layer, Up and Down move the keyboard between its items (04 §12.6.7).
+    pub fn menu_close(&mut self, close: crate::frame_out::Close<A>) {
+        self.close = Some(close);
+        self.menu = true;
     }
 
     /// A place a later Reveal or glide names. Stable across frames.
@@ -529,6 +794,38 @@ impl<'f, A: Pressed> Ui<'f, A> {
             caret: self.edit.caret,
             anchor: self.edit.anchor,
         }
+    }
+
+    /// Records the step flow's ways from its open step, for the top app bar the screen template
+    /// draws after the page (`docs/FLOW-CONTAINER.md` §2). Only the page itself (layer 0) has
+    /// them.
+    pub fn flow_way(&mut self, way: crate::flow_way::FlowWay<A>) {
+        if self.layer == 0 {
+            self.flow_way = Some(way);
+        }
+    }
+
+    /// The step flow's ways the page recorded, taken by the screen template for its bar.
+    pub fn take_flow_way(&mut self) -> Option<crate::flow_way::FlowWay<A>> {
+        self.flow_way.take()
+    }
+
+    /// Records that Guide's pane stands at the page area's right edge this frame: the screen
+    /// template sets it before the page is drawn, and the pane container and the step-flow
+    /// template place the page's panes left of its room.
+    pub fn stand_guide(&mut self, on: bool) {
+        self.guide = on;
+    }
+
+    /// Whether Guide's pane stands at the page area's right edge this frame.
+    #[must_use]
+    pub fn guide_stands(&self) -> bool {
+        self.guide
+    }
+
+    /// Records what the mouse's forward button presses on this screen.
+    pub fn forward(&mut self, action: A) {
+        self.forward = Some(action);
     }
 
     /// Records the screen's back link: drawn, it is what the mouse's back button does. Only the
@@ -591,6 +888,34 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.reduce
     }
 
+    /// The last refused press's reason and the layer pressed (04 §12.6.2, V26): the screen
+    /// template's only, at the start of a frame.
+    pub fn set_refusal(&mut self, r: Option<Refusal>) {
+        self.refusal = r;
+    }
+
+    /// Layer `layer` shows `on` this frame: a reason kept for that layer and pressed on anything
+    /// else (another step, page or sheet) is not drawn (04 §12.6.2). The screen template's, for
+    /// the page and each sheet, and the step flow's, for its step.
+    pub fn refusal_shows(&mut self, layer: u8, on: Anchor) {
+        if self
+            .refusal
+            .as_ref()
+            .is_some_and(|r| r.layer == layer && r.on != on)
+        {
+            self.refusal = None;
+        }
+    }
+
+    /// The refused press's reason, given once and only to the template of the layer it was
+    /// pressed on, which draws it at its foot.
+    pub fn take_refusal(&mut self, layer: u8) -> Option<crate::shown::Shown<'static>> {
+        if self.refusal.as_ref().is_some_and(|r| r.layer == layer) {
+            return self.refusal.take().map(|r| r.line);
+        }
+        None
+    }
+
     /// The frame's time, milliseconds on the runtime's clock; 0 where the runtime gave none.
     pub fn now_ms(&self) -> u64 {
         self.now_ms
@@ -616,6 +941,23 @@ impl<A: Pressed> Ui<'_, A> {
         self.seen.unwrap_or_else(|| self.c.clip())
     }
 
+    /// `f` draws in the canvas less `foot` design units at its foot: what it draws and lays out
+    /// reads that shorter height, and the foot's pixels are left for the caller.
+    pub fn above_foot(&mut self, foot: f32, f: impl FnOnce(&mut Self)) {
+        let was = self.c.height();
+        let cut = self.px(foot).min(was);
+        self.c.set_rows(was - cut);
+        f(self);
+        self.c.set_rows(was);
+    }
+
+    /// `f` draws on the whole canvas again where an [`Ui::above_foot`] has cut its foot off.
+    pub fn whole_canvas(&mut self, f: impl FnOnce(&mut Self)) {
+        let was = self.c.set_rows(self.c.all_rows());
+        f(self);
+        self.c.set_rows(was);
+    }
+
     /// Design units to pixels.
     pub fn px(&self, v: f32) -> i32 {
         (v * self.f).round() as i32
@@ -638,6 +980,22 @@ impl<A: Pressed> Ui<'_, A> {
             self.px(x + w) - x0,
             self.px(y + h) - y0,
         )
+    }
+
+    /// How many presses are drawn so far: the `first` of [`Ui::bring`], taken before the part
+    /// that is brought is drawn.
+    #[must_use]
+    pub fn hits_so_far(&self) -> usize {
+        self.hits.len()
+    }
+
+    /// Asks that the part just drawn at (`x`, `y`, `w`, `h`), whose presses begin at `first`
+    /// ([`Ui::hits_so_far`] before it), be brought into view of the regions it stands in and its
+    /// first press focused: the runtime does it once for each `serial`, while the page keeps
+    /// asking.
+    pub fn bring(&mut self, (x, y, w, h): (f32, f32, f32, f32), first: usize, serial: u32) {
+        let rect = self.rect(x, y, w, h);
+        self.bring = Some((rect, self.open.clone(), first..self.hits.len(), serial));
     }
 
     /// Whether anything drawn in the band from `y` to `y + h`, design
@@ -750,6 +1108,7 @@ impl<A: Pressed> Ui<'_, A> {
         }
     }
 
+    /// The font at a size and weight.
     pub fn font(&self, size: f32, w: W) -> Font {
         // Nothing is drawn under Material's smallest size.
         let size = match w {
@@ -1151,6 +1510,8 @@ pub mod testing {
     use crate::tag::Status;
     use faraday_port::values::{Display, Orientation};
 
+    pub use faraday_draw::canvas::Canvas;
+
     /// A press for the tests: a number.
     #[derive(Clone, Copy, PartialEq, Debug)]
     pub struct P(pub u8);
@@ -1177,6 +1538,39 @@ pub mod testing {
             external: false,
             preview: None,
         })
+    }
+
+    /// Where `c` drew the line of text `text` (x, y, w, h in pixels), from its ink record.
+    pub fn ink_text_at(c: &Canvas, text: &str) -> Option<(i32, i32, i32, i32)> {
+        c.ink().iter().find_map(|i| match &i.kind {
+            faraday_draw::canvas::InkKind::Text { text: t, .. } if t.as_str() == text => {
+                Some((i.rect.x, i.rect.y, i.rect.w, i.rect.h))
+            }
+            _ => None,
+        })
+    }
+
+    /// The face and colour the first line of exactly `text` was drawn in, as words a test can
+    /// compare: `("Mono", color)`.
+    pub fn ink_look_at(c: &Canvas, text: &str) -> Option<(String, String)> {
+        c.ink().iter().find_map(|i| match &i.kind {
+            faraday_draw::canvas::InkKind::Text {
+                text: t,
+                family,
+                color,
+                ..
+            // not shown: a Debug impl, for developers
+            } if t.as_str() == text => Some((format!("{family:?}"), format!("{color:?}"))),
+            _ => None,
+        })
+    }
+
+    /// A pointer resting at pixel (x, y), nothing pressed or focused.
+    pub fn at_point(x: i32, y: i32) -> Pointer<P> {
+        Pointer {
+            at: Some(Point { x, y }),
+            ..at_rest(None)
+        }
     }
 
     /// A pointer resting nowhere, and the keyboard on `focused`.
@@ -1374,7 +1768,7 @@ mod tests {
     }
 
     /// Invariant: A name cut in the middle keeps its start and its end, its extension, within the room given.
-    /// Regression: Cutting a long file name drops its extension or leaves it wider than its room.
+    /// Regression: Cutting a long file name drops its extension or leaves it wider than its room (main 55dabefab)
     /// Owner: kit
     #[test]
     fn a_name_cut_in_the_middle_keeps_its_start_and_its_end() {

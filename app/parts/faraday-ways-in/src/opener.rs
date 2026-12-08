@@ -17,8 +17,6 @@ pub enum Way {
     Form(Form),
     /// A loaded key, by its place among the loaded keys.
     Holder(usize),
-    /// BIP-39 words of one length other than 12 and 24, typed on Add a key.
-    Words(u8),
     /// An LND aezeed, read by Lightning's tool.
     Aezeed,
     /// Add a key: its screen takes every form.
@@ -36,11 +34,12 @@ pub struct Opener {
     pub other_ways: &'static [Way],
 }
 
-/// Add a key: every form; Scan, the word grid and codex32 first.
+/// Add a key: every form; Scan, the words and codex32 first. The words' lengths are the word
+/// grid's counts, not ways of their own (`docs/DESIGN.md`'s Add a key).
 pub const ADD_A_KEY: Opener = Opener {
     forms: &Form::ALL,
     up_front: &[Way::Scan, Way::Form(Form::Words), Way::Form(Form::Codex32)],
-    other_ways: &[Way::Words(15), Way::Words(18), Way::Words(21)],
+    other_ways: &[],
 };
 
 /// My seed makes my wallet: every form; Type, Scan and codex32 first.
@@ -79,8 +78,9 @@ pub const CHECK_BACKUP: Opener = Opener {
     other_ways: &[],
 };
 
-/// Convert's source: SLIP-39; Add a key first, the aezeed under Other forms (Convert's own screen
-/// draws it).
+/// Convert's source: every form as a loaded key, through Add a key shown first; under Other forms
+/// the forms Convert takes beyond Add a key (a SLIP-39 set, typed one share at a time, which is no
+/// key) and an aezeed.
 pub const CONVERT_FROM: Opener = Opener {
     forms: &[Form::Slip39],
     up_front: &[Way::AddAKey],
@@ -106,6 +106,8 @@ pub enum Opening {
     RestoreSlot,
     /// Check's backup menu.
     CheckBackup,
+    /// Convert's From card.
+    ConvertFrom,
 }
 
 impl Opening {
@@ -119,6 +121,7 @@ impl Opening {
             Opening::SpendSign => &SPEND_SIGN,
             Opening::RestoreSlot => &RESTORE_SLOT,
             Opening::CheckBackup => &CHECK_BACKUP,
+            Opening::ConvertFrom => &CONVERT_FROM,
         }
     }
 
@@ -143,19 +146,13 @@ impl Opening {
     }
 
     /// The ways under Other forms, in order: the forms the opener takes and does not show first,
-    /// then the word counts of its other ways (only `Way::Words` of them, as `main` drew them),
-    /// then, where the opener has holders, the `holders` loaded keys.
+    /// then its other ways that are not forms (Convert's aezeed), then, where the opener has
+    /// holders, the `holders` loaded keys.
     #[must_use]
     pub fn others(self, holders: usize) -> Vec<Way> {
         let opener = self.opener();
         let mut rows: Vec<Way> = opener.other_forms().into_iter().map(Way::Form).collect();
-        rows.extend(
-            opener
-                .other_ways
-                .iter()
-                .filter(|w| matches!(w, Way::Words(_)))
-                .copied(),
-        );
+        rows.extend_from_slice(opener.other_ways);
         if self.holders() {
             rows.extend((0..holders).map(Way::Holder));
         }
@@ -168,12 +165,7 @@ impl Opener {
     pub fn up_front_forms(&self) -> impl Iterator<Item = Form> + '_ {
         self.up_front.iter().filter_map(|w| match w {
             Way::Form(f) => Some(*f),
-            Way::Scan
-            | Way::Holder(_)
-            | Way::SeedQr
-            | Way::Words(_)
-            | Way::Aezeed
-            | Way::AddAKey => None,
+            Way::Scan | Way::Holder(_) | Way::SeedQr | Way::Aezeed | Way::AddAKey => None,
         })
     }
 

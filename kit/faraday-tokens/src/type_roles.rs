@@ -64,6 +64,7 @@ impl TypeRole {
     }
 }
 
+/// Builds a type role from its size, line height and face.
 pub const fn role(size: f32, line: f32, face: TypeFace) -> TypeRole {
     TypeRole { size, line, face }
 }

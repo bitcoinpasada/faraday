@@ -65,7 +65,9 @@ impl Cannot {
             Refused::Holds => Cannot::HoldsKey,
             Refused::Full => Cannot::Full,
             Refused::Unwritable => Cannot::Unwritable,
-            Refused::Short(len) => Cannot::Short(crate::editing::short_need_mib(store, to, len)),
+            Refused::Short(len) => {
+                Cannot::Short(faraday_kernel::vaults::short_need_mib(store, to, len))
+            }
             _ => return None,
         })
     }
@@ -84,8 +86,11 @@ pub(crate) struct Row {
 /// identifier, and the file in Files that unlocks it, if one is at hand.
 #[derive(Clone)]
 pub struct Locked {
+    /// The vault's identifier.
     pub id: [u8; 32],
+    /// The vault's name.
     pub name: Text,
+    /// The file it was opened from, if one is in Files.
     pub file: Option<(FileId, Text)>,
 }
 
@@ -631,8 +636,15 @@ fn new_for(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if !fits(store, cx.compute, &staged) {
         return Effects::none();
     }
+    // The item's public title, for Make a new vault's "Then:" chip; none for an item without one.
+    let title = store
+        .records(from)
+        .get(record)
+        .and_then(crate::kinds::public_title)
+        .filter(|t| !t.is_empty())
+        .map(Text::of);
     hold(state, None, cx);
-    Effects::none().out(Out::Create)
+    Effects::none().out(Out::Create(title))
 }
 
 /// The vault was made: the item goes to it, so its Unlock opens, the vault left locked, and the item

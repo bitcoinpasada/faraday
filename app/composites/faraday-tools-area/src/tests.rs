@@ -51,12 +51,20 @@ fn press(state: &mut State, cx: &Ctx<'_>, tool: Tool) -> (Option<Refusal>, Vec<O
     (None, seen(Tools::update(state, msg, cx)).outs)
 }
 
-/// What the calculators page shows in its field.
+/// The calculator open, and what its card shows in its field.
 fn calculator_field(state: &State, cx: &Ctx<'_>) -> (faraday_calculators::Tool, String) {
-    with_show(|show| match body(state, Page::Tools, &cx.view, show) {
-        Body::Tools(m) => (m.tool, m.field.text.to_owned()),
-        _ => unreachable!("the calculators page is the calculators' body"),
-    })
+    let calculators = state.calculators.inner();
+    let text = with_show(|show| {
+        faraday_present::ShowFlow::card(calculators, &cx.view, show)
+            .0
+            .iter()
+            .find_map(|b| match b {
+                faraday_organisms::content::Block::Field(f) => Some(f.text.as_str().to_owned()),
+                _ => None,
+            })
+            .unwrap_or_default()
+    });
+    (calculators.tool(), text)
 }
 
 fn typed(c: char) -> faraday_text_field::Msg {
@@ -73,7 +81,7 @@ fn a_message_reaches_the_calculators_and_a_lock_wipes_it() {
     let mut state = started(&cx);
     let _ = Tools::update(
         &mut state,
-        Msg::Calculators(faraday_calculators::Msg::Field(typed('a'))),
+        Msg::Calculators(FlowMsg::Own(faraday_calculators::Own::Field(typed('a')))),
         &cx,
     );
     assert_eq!(calculator_field(&state, &cx).1, "a");
@@ -179,7 +187,7 @@ fn a_scan_answers_the_child_that_asked_once() {
 /// Owner: app
 #[test]
 fn a_cleared_gate_answers_only_the_ask_under_it() {
-    use faraday_lightning::{LightningOwn, NodeSource, SHOW_GATE};
+    use faraday_lightning::{LightningOwn, NodeSource};
     let view = TestView::device().with_key(test_seeds()[0]);
     let cx = view.ctx();
     let fp = cx
@@ -191,28 +199,36 @@ fn a_cleared_gate_answers_only_the_ask_under_it() {
         .unwrap_or_default();
     let own = |m| Msg::Lightning(faraday_lightning::Msg::Lightning(FlowMsg::Own(m)));
     let mut state = started(&cx);
+    // Show pressed through the area: the ask goes up, under the gate Lightning minted.
+    let show = |state: &mut State| -> Gate {
+        let mut waiting = vec![own(LightningOwn::Show)];
+        let mut outs = Vec::new();
+        while let Some(m) = waiting.pop() {
+            let fx = seen(Tools::update(state, m, &cx));
+            outs.extend(fx.outs);
+            waiting.extend(fx.thens);
+        }
+        match outs.as_slice() {
+            [Out::Reveal(g)] => *g,
+            _ => panic!("Show asks the device check"),
+        }
+    };
     let _ = Tools::update(
         &mut state,
         own(LightningOwn::Pick(NodeSource::Key(fp))),
         &cx,
     );
-    let gate = Gate::app(SHOW_GATE);
-    let _ = Tools::update(&mut state, Msg::Asked(Ask::Reveal(gate)), &cx);
-    let _ = Tools::update(&mut state, Msg::Cleared(Gate::app(SHOW_GATE + 1)), &cx);
+    let gate = show(&mut state);
+    let _ = Tools::update(&mut state, Msg::Cleared(Gate::app(gate.get() + 1)), &cx);
     assert!(!state.lightning.private_key_shown());
     let _ = Tools::update(&mut state, Msg::Cleared(gate), &cx);
     assert!(state.lightning.private_key_shown());
     // Hidden again, the same answer a second time shows nothing.
-    let _ = Tools::update(&mut state, own(LightningOwn::Hide), &cx);
+    let _ = Tools::update(&mut state, own(LightningOwn::Show), &cx);
     let _ = Tools::update(&mut state, Msg::Cleared(gate), &cx);
     assert!(!state.lightning.private_key_shown());
     // The page left between the ask and the answer.
-    let _ = Tools::update(
-        &mut state,
-        own(LightningOwn::Pick(NodeSource::Key(fp))),
-        &cx,
-    );
-    let _ = Tools::update(&mut state, Msg::Asked(Ask::Reveal(gate)), &cx);
+    let gate = show(&mut state);
     let _ = Tools::update(&mut state, Msg::Left, &cx);
     let _ = Tools::update(
         &mut state,
@@ -245,21 +261,23 @@ fn back_up_a_wallet_is_refused_with_no_wallet() {
     ));
 }
 
-/// Invariant: Sweep a key, drawn in Practice, is refused when pressed; outside Practice it opens.
-/// Regression: the tile opened a sweep in a mode that makes no secrets.
+/// Invariant: A tile whose tool is not wired (Sweep a key) is not drawn, found or opened, whatever the mode.
+/// Regression: the tile was drawn and its press went up to a composite that dropped it, so it did nothing.
 /// Owner: app
 #[test]
-fn sweep_is_refused_in_practice() {
-    let view = TestView::demo();
-    let cx = view.ctx();
-    let mut state = started(&cx);
-    assert!(matches!(
-        press(&mut state, &cx, Tool::Sweep),
-        (Some(Refusal::Practice), _)
-    ));
-    let view = TestView::device();
-    let cx = view.ctx();
-    assert!(goes(&press(&mut state, &cx, Tool::Sweep).1, Tool::Sweep));
+fn a_tool_not_wired_has_no_tile_and_a_stale_press_opens_nothing() {
+    for view in [TestView::demo(), TestView::device()] {
+        let cx = view.ctx();
+        let mut state = started(&cx);
+        assert!(!drawn(&state, &cx).contains(&Press::Catalog(Tool::Sweep)));
+        let outs = seen(Tools::update(
+            &mut state,
+            Msg::from(Press::Catalog(Tool::Sweep)),
+            &cx,
+        ))
+        .outs;
+        assert!(outs.is_empty());
+    }
 }
 
 /// Invariant: Sign a message, drawn with no single-key wallet whose key is here, is refused when pressed; once one is loaded it opens, and while its key waits for its backup it is refused again.
@@ -321,11 +339,7 @@ fn a_vault_tile_with_no_vault_still_opens() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = started(&cx);
-    assert!(goes(&press(&mut state, &cx, Tool::Codes).1, Tool::Codes));
-    assert!(goes(
-        &press(&mut state, &cx, Tool::KeepassExport).1,
-        Tool::KeepassExport
-    ));
+    assert!(goes(&press(&mut state, &cx, Tool::Vaults).1, Tool::Vaults));
 }
 
 /// Invariant: A tile of the composite's own children opens that child's page, and every other tile sends its tool up.
@@ -341,51 +355,7 @@ fn a_tile_opens_its_childs_page_or_sends_its_tool_up() {
         Page::Invoice
     ));
     assert!(opens(&press(&mut state, &cx, Tool::Hashes).1, Page::Tools));
-    assert!(goes(&press(&mut state, &cx, Tool::Scan).1, Tool::Scan));
-}
-
-/// Invariant: What is typed in Find a tool narrows the tiles to those that match every word, by name, standard or everyday word, and a line says so when none match.
-/// Regression: Find a tool left every tile drawn, or matched "bip85" only as typed with its hyphen.
-/// Owner: app
-#[test]
-fn find_a_tool_narrows_the_tiles() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = started(&cx);
-    for c in "bip85".chars() {
-        let _ = Tools::update(&mut state, Msg::Typed(c), &cx);
-    }
-    let shown = drawn(&state, &cx);
-    assert!(shown.contains(&Press::Catalog(Tool::Bip85)));
-    assert!(!shown.contains(&Press::Catalog(Tool::Sign)));
-    for c in "zzzz".chars() {
-        let _ = Tools::update(&mut state, Msg::Typed(c), &cx);
-    }
-    assert!(
-        !drawn(&state, &cx)
-            .iter()
-            .any(|p| matches!(p, Press::Catalog(_)))
-    );
-    let _ = Tools::update(&mut state, Msg::Press(Press::Clear), &cx);
-    assert!(drawn(&state, &cx).contains(&Press::Catalog(Tool::Sign)));
-}
-
-/// Invariant: Find a tool holds at most 40 characters, takes no control character, and tells the bar what is typed.
-/// Regression: a control character or a long paste filled the field.
-/// Owner: app
-#[test]
-fn find_a_tool_holds_forty_characters_and_no_control() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = started(&cx);
-    let _ = Tools::update(&mut state, Msg::Typed('\n'), &cx);
-    assert_eq!(state.find().as_str(), "");
-    let mut last = Vec::new();
-    for _ in 0..45 {
-        last = seen(Tools::update(&mut state, Msg::Typed('a'), &cx)).outs;
-    }
-    assert_eq!(state.find().as_str().chars().count(), 40);
-    assert!(matches!(&last[..], [Out::Search { focused: true, .. }]));
+    assert!(goes(&press(&mut state, &cx, Tool::Check).1, Tool::Check));
 }
 
 /// Invariant: A key typed on the calculators page reaches the calculator's field and one typed on the OTS check page reaches its hash field, and one typed on Lightning reaches the words' field on its words card and none on its source card.

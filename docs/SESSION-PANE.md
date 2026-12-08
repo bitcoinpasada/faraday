@@ -1,16 +1,17 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** No page shows what the session holds yet: Home, Tools and Check give the pane an empty model, Wallets and Vaults have no pane, a row's press opens nothing, and the Waiting jobs, the page modes, the vault marks, a row's details, the scan in the pane, the small panel's box, the glide and the flows' pick are not built.
+**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), Files declares a pane of its own, a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
 is `faraday_organisms::session_pane` (`kit/faraday-organisms/src/session_pane.rs`), and no page
 keeps a list of its own (01 K8, 08 §3.2: what the session holds is drawn only by this organism).
 On `main` this was `screens/session_pane/` with the `lint-components` patterns
-`session-pane-own-rows` and `pick-own-rows`; on `next` K8 holds it by there being nothing else
-to draw such rows with, and review holds it where a page could still build a `Block::Rows` of
-keys by hand. The pane's design for every page is `docs/WORKSPACE.md` on `main`.
+`session-pane-own-rows` and `pick-own-rows`; on `next` K8 holds it: rule c counts session rows
+or a pane's model built outside the session owner, and rule d counts a flow that iterates the
+session's keys, wallets or held files for rows of its own (01 K8). The pane's design for
+every page is `docs/WORKSPACE.md` on `main`.
 
 Who does what:
 
@@ -19,8 +20,8 @@ Who does what:
 | The organism | `kit/faraday-organisms/src/session_pane.rs` | the model types (`SessionPaneModel`, `Group`, `SessionRow`, `ScanModel`, `PickGroup`, `PickRow`) and every drawing of them: the card (`draw`, `draw_in`, `height`), the card over a stacked page (`draw_stacked`), the page's mode (`draw_page`, `page_content_h`), the scan (`scan_block`), a list of rows (`list_rows`, `rows_h`) and the pick (`draw_pick`) |
 | The fill | the session owner, `app/owners/faraday-session/src/present.rs` | the groups from what the session holds (03 §7.1: the key store, the wallets, what waits, the Inbox and Outbox) |
 | The frame's additions | the frame (06 §4.4), from `View::session` and the composite's own state | what another owner or the composite holds: the flows in progress, the jobs of a spend or a write, the vaults' marks, the scan |
-| The places | the pane container (`Left::Session` of `Panes`, `kit/faraday-templates/src/panes.rs`), the menu-page template (`Body::Box`, `kit/faraday-templates/src/menu_page.rs`), the step-flow template (the pick, `kit/faraday-templates/src/flow.rs`) | where the pane stands on each page (`docs/HUB-LAYOUT.md`) |
-| The presses | `faraday_session::Press` (`Key`, `Wallet`, `Files`) | the session answers none; each is an opening the root routes to the feature that owns what the row names (01, "areas exchange only messages") |
+| The places | the pane container (`Left::Session` of `Panes`, `kit/faraday-templates/src/panes.rs`), the menu-page template (the compact mode's box on the one-column layouts, §3), the step-flow template (the pick, `kit/faraday-templates/src/flow.rs`) | where the pane stands on each page (`docs/HUB-LAYOUT.md`) |
+| The presses | `faraday_session::Press` (`Key`, `Wallet`, `Files`, `AddKey`, `Backups`) | the session answers none; each is an opening the root routes to the feature that owns what the row names (01, "areas exchange only messages") |
 
 ## 1. The rows as data
 
@@ -58,8 +59,10 @@ scrolling within itself under its own anchor, `band_scroll`); a group with no ro
 
 **Wallets' mode** (wide layout): two groups, Keys, then Waiting as the band (a waiting PSBT with
 Sign, the wallet files held, the flows in progress); the wallets are the page's tile, so the pane
-has no Wallets group, and a key in no wallet stands in its Keys group. On `next` a mode is a
-choice `present` makes from the page it fills the pane for; the organism draws every mode alike.
+has no Wallets group, and a key in no wallet stands in its Keys group. On `next` the page declares its mode
+(`Left::Session(Mode)`: Home, a page's, Wallets' or Vaults'), the frame's fill keeps that mode's
+groups and rows (`SessionPaneModel::in_mode`: a row only Home shows carries `home`, a group its
+`kind`), and the organism draws every mode alike.
 
 A row with a button stands so: the button under the row's lines at the text's start, as the
 PSBT's Sign does, its own press (`list_rows` registers the button's press and, where the row has
@@ -74,19 +77,32 @@ group, one column, never across the card.
 A button the gate refuses is drawn from the one gate (04 V11): its `Offered` says whether it is
 dimmed and what a press on it answers; the organism takes no enabled flag of its own.
 
-**Open:** the session owner fills Keys, Wallets with no need line, warning, Backups row or Add a
-key, and Waiting with only a held key's backup and a count of the files; no row has a button, the
-PSBTs are not listed, the frame adds nothing, and there is no mode.
+**Open:** the session owner fills Keys, Wallets with the needs the session holds (a PSBT waiting
+for the wallet, a key of it held for its backup) and the wallet's shape otherwise, Backups last
+while a key is held for its backup (its press opens the backups list), Add a key on a wallet's
+row while too few of its keys are here (a button of its own, dimmed from the one gate while keys
+cannot be loaded, the rest of the row opening the wallet, and on the phone and the Pi the
+button the row's only press), and Waiting with a held key's backup, one row for each PSBT the Inbox holds (fewest signatures first,
+Sign opening it in Spend), one row for each file waiting for the stick (Home's band only) and a
+count of the other files the Inbox holds. Add a key opens plain Add a key whether one slot is empty or several: Add a key does not
+yet refuse a key of another slot, so the one-slot Add a key is not built. Not built: the spend under way, an import put off, the last write, the locked vault files with
+Unlock (no out of the app composite reaches the vault owner's unlock from a pane press), a vault
+changed since it was written, a stick waiting and the flows in progress with Resume (no owner
+holds them for the frame to add), and a file waiting for the stick has no button (its first share
+entry, Show as QR, is not routed); Vaults' list fills the vault marks and the Save of a key and of a wallet (§2).
 
 ## 2. Home's card
 
-The card (`session_pane::draw_in`) is at most `MENU_PAGE_W` wide, centred, `HOME_CARD_GAP` under
+The card (`session_pane::draw_in`) is at most `MENU_PAGE_W` wide in Centred and Full height, and
+as wide as the set in Fill the window (F341 point 5), centred, `HOME_CARD_GAP` under
 the top bar's row (none where the search stands in the bar, `in_bar`), resting at level 1
 (`ELEVATION_SHEET`) on surface-container-low, with a thin outline at High contrast (F331 on
 `main`, everything raised rests at one level). Its heading is "This session" (Title Large,
 `HOME_CARD_HEAD`). The groups stand in as many columns as fit of at least `SESSION_COL_MIN`
 (336 dp), `SPACER` (24 dp) apart; each group stands whole, and the next one goes into the shortest
-column. The card is as tall as its groups (`height` reads it without drawing). Where the window
+column. In the Centred look (F341) the card is as tall as its groups (`height` reads it without
+drawing); in Full height and Fill the window it runs from under the top bar to `MARGIN_WIDE` above
+the window's foot, its groups at its top and "Nothing loaded" centred in it. Where the window
 is too short, the card's own box scrolls (`SessionPaneModel::scroll`; the heading, the search row
 and the top bar stay) and no row is dropped; it scrolls only where at least `HOME_BOX_MIN_ROWS`
 rows fit.
@@ -98,8 +114,8 @@ the one line "Nothing loaded" (`SessionPaneModel::none`). It has no Make or Rest
 On the wide layout Home is this card and nothing beside it but an open row's details (§2, below): the search and the three first
 actions stand in the top bar (F323 point 4 on `main`), and Home declares no tile.
 
-**Open:** Home declares a pair (`Left::Session` with `Tile::Fill`), so the wide Home draws the
-pane in a page's mode beside a page pane of its own (the lead, wallet tiles and first-run tiles,
+**Open:** Home declares a pair (`Left::Session(Mode::Home)` with `Tile::Fill`), so the wide Home
+draws the pane with Home's rows beside a page pane of its own (the lead, wallet tiles and first-run tiles,
 which list the wallets a second time); `draw_in` has no caller.
 
 ### The pane on Tools and Check
@@ -116,13 +132,23 @@ within (`SessionPaneModel::scroll`) where the page's height cuts it. `page_conte
 height the pane needs, so the pair's level is the longer of it and the tile's.
 
 Vaults' mode is Keys, then Wallets, with Waiting at the foot (a waiting PSBT with Sign, flows in
-progress); its rows keep their own presses, as Vaults has no details yet, and carry the vault's
+progress); its rows keep the pane's presses (a key's opens its details, a wallet's its page, as on Home) and carry the vault's
 marks while exactly one vault is open: "In a vault", "Words in a vault" (a key whose words the
 vault holds without its passphrase, or with one it does not have) or "Not saved" at the row's end
-(`trailing`), and Save under a row not saved when that vault can be written (the row's own press
-moves to the row's chevron, `open`). The marks and Save are worked out by the vaults owner's
-`present` from what the vault holds (`faraday-keys`' reveals stay its own), and the press is the
-vault's own SaveKey or SaveWallet, whose checks stay. Open vaults, files to write and Backups are
+(`trailing`), and Save under a row not saved (the row's own press then moves to the row's
+chevron, `open`) when that vault can be written and can hold the key: one with words or seed
+bytes, so a key of a master xprv alone has no Save. What the vault holds is read in the vaults owner's update
+whenever the vault or the session changed (`faraday_vault_list::Marks`, through `faraday-keys`'
+`key_record_holds`) and never while drawing; the list gives the marks by each row's press and the
+pane sets them (`SessionPaneModel::marking`). Save is the list's `SaveKey`, which the vaults owner
+answers with the session key's record put through every check of a put (`put_staged`); a wallet's
+is the list's `SaveWallet`, answered with a wallet record of the session wallet's descriptor
+(a silent payments wallet's record) and name, written once (a vault that holds the wallet in any
+key order is not written again) and without the person's key ticks, which stay the wallet page's;
+a silent payments record a loaded key contradicts (`faraday_silent::record_check`) is not written.
+A put refused (no room, memory short, the vault sealing at a lock or not writable) or a record
+refused writes nothing and is said in the frame's note (`Effects::note`): the owner's answer to
+work the gate let through is a note, not a refused press (04 §10). Open vaults, files to write and Backups are
 not in it, and no row of it is also in the tile.
 
 A file row of the page's own mode carries the row button of `docs/WORKSPACE.md` §2's table on
@@ -135,21 +161,35 @@ says how many sheets), and a PSBT keeps the rows of Waiting.
 
 A wallet's row on Home, Tools and Check carries Add a key while too few of its keys are here to
 sign, but for a silent payments wallet's. With one key slot empty the button is Add a key for that
-slot, which refuses any other key; with several, Add a key, which takes any of them. It is dimmed
+slot, which refuses any other key (not built, see §1's Open line); with several, Add a key, which takes any of them. It is dimmed
 while keys cannot be loaded (its `Offered`, 04 V11). A press on the rest of the row opens the
 wallet. Vaults' wallet rows have Save instead, and the cards of the phone and the Pi keep one press
 a row.
 
 A key's or a held file's row opens its details in the page's second pane: the row details
-organism (`kit/faraday-organisms/src/row_details.rs`, offers first, then facts), which the pane
-container draws in the tile's place (`Parts::details`, `MenuPageModel::details`), the open row
-`selected` in the secondary container. Which row is open is the page's state; a lock drops it
-with the rest.
+organism (`kit/faraday-organisms/src/row_details.rs`, offers first, then facts), which the session
+pane draws from the session's own state and the pane container places in the tile's place; the page
+gives nothing for them (spec 04 §12.6), the open row
+`selected` in the secondary container. On Home, Tools, Check and Wallets a key's row opens its
+details: the tools it offers, then its fingerprint (mono) and its row's line. Each offer opens its
+tool with the key picked, as a press on the key's row in that tool would pick it. A press on
+another key's row swaps the details in place, a second press on the open row closes them, and
+Back closes them before it leaves the page. Which row is open is the frame's, kept with the page
+it was opened on (`DeviceApp::open_row`): the details stand only while that page is shown, and a
+lock drops them with the rest. A wallet's row opens the wallet's page. Settings shows the pane
+and opens no details.
 
-**Open:** every page fills `Left::Session` with `SessionPaneModel::empty`, so the pane reads
-"Nothing loaded" whatever is held; `stacks` is false on Tools and Check; there are no modes, no
-Files or In progress group, no file row buttons, no Add a key, no vault marks (Vaults and Wallets
-have no pane), and no page fills `details`. The tile beside the pane gives no `tile_scroll`, so a
+**Open:** the details still reach the pane container through the page's model, not the session
+pane's: `MenuPageModel::with_details` and `fill_details`
+(`kit/faraday-templates/src/menu_page.rs:249`, `:295`) and `Parts::details`, filled by the frame
+through a `fill_details` on Home's (wide), Tools', Check's, Wallets' and Vaults' list's models.
+
+**Open:** `stacks` is false on Tools and Check; no
+Files or In progress group, no file row buttons, so no held file opens details; a key's details offer Child seeds and passwords,
+Convert a seed and Vanity address (and an Electrum key's, Load its Electrum wallet), not yet the rest of `docs/WORKSPACE.md` §7 point 1 on `main`
+(Explore, Krux code, Silent payments, Lightning node key, Sign a message, the wallet makers, Add to
+vault, Scan my copy, the xpub's QR and file), a flow begun from them does not return to them, and
+Faraday Demo opens none. The tile beside the pane gives no `tile_scroll`, so a
 tall tile is cut, not scrolled (`docs/HUB-LAYOUT.md`).
 
 ### The scan in the pane
@@ -203,47 +243,75 @@ reports no place and does not glide; the page turn itself is open (04 §8.3).
 
 ## 3. The phone and the Pi
 
-On the small panel the pane is one tinted box of rows, `docs/HOME.md` §4 on `main`: the menu-page
-template's `Body::Box` (`RowsBox`, `kit/faraday-templates/src/menu_page.rs`), its rows drawn by the
-organism's `list_rows`: the lead, what needs the person, the keys no wallet uses with their Make a
-wallet button, and All keys where keys are cut (`RowsBox::keys`, up to `HOME_BOX_KEYS` and as many
-as the room holds), scrolling within itself on the rail's windows (`RowsBox::fit`). Its rows come
-from the same fill as the card's, the size class choosing which (04 V10); each row keeps one press.
+On the small panel and the phone-size window the pane is one tinted box of rows, `docs/HOME.md`
+§4 on `main` (`main`'s `compact_rows`): the organism's compact mode (`SessionPaneModel::compact`,
+`draw_compact`), not a template's and not Home's. The organism draws it: what needs the person
+(the files line while the Outbox holds files, each wallet that needs something with its need as
+its line, Backups with "{n} not backed up" while a key waits for its backup), the keys no wallet
+uses each with a Make a wallet button that opens Make a new wallet with that key, and All keys
+with the count at its end (up to `HOME_BOX_KEYS` key rows and as many as the room holds),
+scrolling within itself where it takes the room. Rows are one line and one press each. The box
+holds no lead: the lead is Home's, one row the menu-page template places under the box (04 §12.6).
+The session owner fills it, on a compact window, from the same state as the card; All keys opens
+Wallets, where the keys are listed (no Explore page is a destination on this build). The
+menu-page template places it where the page's panes say `Left::Session(Mode::Home)`: under the
+head on the Pi and above the search row on the phone; Home declares nothing else about it.
 
-**Open:** nothing fills `RowsBox`; the small panel's Home draws place tiles (Wallets, Keys, Files
-and the rest) instead of the box.
+**Open:** the box's first rows are not built: the flows in progress with Resume (from the flows'
+`begun()`), and the jobs the lead and the Waiting rows read (§1 item 3) whose owners hold nothing
+on next yet.
 
 ## 4. The pick
 
 A flow's pick (`docs/WORKSPACE.md` §2 on `main`, "The pick") is a mode of the pane, drawn by
-`session_pane::draw_pick` from `PickGroup`s of `PickRow`s. A flow declares what it takes: the
-question, which kinds it takes (keys, wallets, files), and for each item whether it is chosen,
-what a press does and a refusal giving its reason or none, and its ways in, the only rows the flow
-makes itself (`main`'s `Decl` and `Take`). The declaration is the flow's (`ShowFlow`, 04 §5); the
-presentation kernel turns it and `View::session` into the pick's groups and gives them to the
-step-flow template (`FlowModel::with_pick`), so the pane lists the items, never the flow. The
-groups are Keys, Wallets, Files, then the ways in ("Other ways in" while anything is listed,
-"Ways in" when nothing is); in a pick opened from Check the order is Check's, Files, Keys,
-Wallets. Lightning's pick refuses both rows of a key with no BIP-39 words, and Core Lightning's
-row of words not in English. A key row's head is its fingerprint and its line is the one the pane
-gives a key (name, passphrase, codex32 mark, the wallet that uses it); an item with nothing to
-take is not listed, and an empty group is left out.
+`session_pane::draw_pick` from `PickGroup`s of `PickRow`s. A flow declares what a step takes and
+never builds a row: the question, which kinds it takes (keys, wallets, files), for each item the
+fill hands it what it takes or nothing (nothing: the item is not listed), and its ways in
+(`main`'s `Decl` and `Take`, carried with its rule `pick-own-rows`). The declaration is
+`ShowFlow::pick`, a `PickDecl` of `PickTake`s; the presentation kernel's fill builds the pick's
+groups from it and `View::session` and gives them to the step-flow template
+(`FlowModel::with_pick`), so the pane lists the items, never the flow. The types and what holds
+each rule are 04 §12.6.10 (Rule V32).
+
+The groups are Keys, Wallets, Files, then the ways in ("Other ways in" while anything is listed,
+"Ways in" when nothing is); in a pick of a flow begun from Check the order is Check's: Files,
+Keys, Wallets, then the ways in. The declaration has no order field, so no flow sets or changes
+it. A key row's head is its fingerprint, a wallet's its name, a file's its name, and a key row's
+line is the one the pane gives a key (name, passphrase mark, codex32 mark, the wallet that uses
+it), unless the take gives the flow's own line; an empty group is left out. A key with several
+rows is several takes for one item, each with its own head naming the row and the key and the
+pane's key line as its line: Lightning's two nodes of one key ("LDK node · {key}", "Core
+Lightning node · {key}"), where the pick refuses both rows of a key with no BIP-39 words
+and Core Lightning's row of words not in English. A key of a kind the session holds outside its
+keys (the aezeed Convert reads) stands last among the keys. The ways in are the ways-in part's
+model for the opener the step names, drawn by the ways-in organism under the group's heading; no
+way-in row is built by hand.
 
 The row is the Material single-choice list row (`PickKind::Pick`), a radio in the icon's place,
 the chosen one in the secondary container. A pick that takes several has a checkbox
-(`PickKind::Tick`; Restore's share files); one that opens an item has the chevron
-(`PickKind::Opens`; Spend from a backup's wallets); a way in has neither (`PickKind::WayIn`);
-every row wraps its head and line. A row the pick refuses is `Offered::No`: dimmed, its reason as
-its line, no press by pointer or keyboard. A press the gate refuses (03 A10) is `Refused` and is
-answered with its note (04 V11).
+(`PickKind::Tick`; Restore's share files); one that opens an item has the chevron and chooses
+nothing (`PickKind::Opens`; Spend from a backup's wallets); a take both opens and several is drawn
+as opens. Every row wraps its head and line. A row the pick refuses is `Offered::No`: dimmed, its
+reason as its line, no press by pointer or keyboard. A press the gate refuses (03 A10) is
+`Refused` and is answered with its note (04 V11).
 
-The step-flow template's Your choices and the narrow cards of BIP-85, Check a signed message,
-Decode, Invoice and Convert's keys draw the same groups through `draw_pick` (Make a new wallet,
-Sign a message, KEF, My seed, Explore and Lightning keep buttons of their own there). Restore and
-Spend from a backup draw these rows in their own pages on `main`; the pane's form there is not
-built on either branch.
+Where the flow's pair stands, the pick is the pane at the left in place of Your choices, and the
+card keeps the step's way on; once the choice is made and the flow moves on, the pane is Your
+choices. On a window too narrow for the pair the step-flow template draws the same groups in the
+step's card, from the same model. In neither case does the flow draw them: no flow keeps buttons
+or rows of its own for what the pick lists (on `main` Make a new wallet, Sign a message, KEF, My
+seed, Explore and Lightning did on narrow cards). Restore and Spend from a backup drew these rows
+in their own pages on `main`; on `next` they declare a pick as every flow does.
 
-**Open:** no flow declares a pick and nothing calls `draw_pick`; the step-flow template's `Pick`
-holds the content organism's plain rows (`RowModel`) and draws them itself; the flows' first steps
-list the session's keys as their own card's rows (BIP-85, Krux, Convert, Explore, Lightning, the messages and Vanity among them); `PickRow` takes a
-`dimmed` flag, not an `Offered` (04 V11).
+**Open:** no flow declares a pick and nothing calls `draw_pick`: there is no `ShowFlow::pick`,
+`PickDecl` or `PickTake`, and the step-flow template's `Pick` holds the content organism's plain
+rows (`RowModel`) and draws them itself, in the pane and not in a narrow card. The flows that ask
+for a key, a wallet or a file still build their own rows from the session in their `present`:
+Make a new wallet (`faraday-create`), Convert (`faraday-convert`), Lightning
+(`faraday-lightning`), Spend from a backup (`faraday-spend-backup`), BIP-85 (`faraday-bip85`),
+Vanity (`faraday-vanity`), Silent payments (`faraday-silent`), Sign a message
+(`faraday-messages`), Decode (`faraday-decode`) and Krux (`faraday-krux`). `PickRow` takes a
+`dimmed` flag and a press, not an `Offered` (04 V11), and has public fields; the ways-in part has
+openers for key forms only, none for a pick's wallets or files. `lint-layers` K8 rule d counts a
+call followed at once by `.iter()`, `.all()` or `.into_iter()` (or after `in`) of `keys()` or
+`wallets()` alone, so a local binding, `key_ids()` and `inbox()` go uncounted (01 K8).

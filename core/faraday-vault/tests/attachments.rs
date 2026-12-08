@@ -2,7 +2,10 @@
 //! more is emptied in place and the trailing ones are left off, so an entry
 //! deleted takes its attachment out of the file; every one still referred
 //! to, by an entry, a history entry or a recycle bin entry, is kept.
-#![allow(clippy::disallowed_methods)]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples mint their own work token and keys; library code does not"
+)]
 
 use std::path::PathBuf;
 
@@ -128,6 +131,9 @@ fn has(hay: &[u8], needle: &[u8]) -> bool {
     hay.windows(needle.len()).any(|w| w == needle)
 }
 
+/// Invariant: an entry deleted from a file vault takes its attachment out of the file at the next seal, and every other attachment still reads as it was, in Faraday and in a KeePass reader.
+/// Regression: an entry's removal left its attachment in the file, so a deleted secret stayed in the vault (main 866e789ba)
+/// Owner: domain
 #[test]
 fn an_entry_deleted_takes_its_attachment_out_of_the_file_and_the_others_still_read() {
     let entries = [
@@ -165,6 +171,9 @@ fn an_entry_deleted_takes_its_attachment_out_of_the_file_and_the_others_still_re
     }
 }
 
+/// Invariant: an attachment an entry, a history entry or a recycle bin entry still refers to is kept at a seal when another entry is deleted.
+/// Regression: the seal counted only the entries in the groups as referring to attachments, so one a history or the bin still used was emptied.
+/// Owner: domain
 #[test]
 fn an_attachment_still_used_by_another_entry_or_a_history_or_the_bin_is_kept() {
     let shared = [
@@ -205,6 +214,9 @@ fn an_attachment_still_used_by_another_entry_or_a_history_or_the_bin_is_kept() {
     assert_eq!(held, vec![(false, data(0)), (true, data(1))]);
 }
 
+/// Invariant: a seal of a file holding an attachment reference it does not understand keeps every attachment.
+/// Regression: a reference that did not read as a number was taken as no reference, so an attachment it named was emptied.
+/// Owner: domain
 #[test]
 fn a_reference_that_is_not_understood_keeps_every_attachment() {
     let ok = entry(A64, "first", &[&by_ref(0)], "");
@@ -235,6 +247,9 @@ fn a_reference_that_is_not_understood_keeps_every_attachment() {
     }
 }
 
+/// Invariant: an attachment reference written with entities or spaces reads as the number it spells, and one past the last attachment changes nothing for the others.
+/// Regression: a reference in another spelling was not matched, or one past the end shifted which attachments were kept.
+/// Owner: domain
 #[test]
 fn a_reference_in_another_spelling_or_to_nothing_is_read_right() {
     // Entity-encoded digits and spaces around `=` read as the number.
@@ -253,6 +268,9 @@ fn a_reference_in_another_spelling_or_to_nothing_is_read_right() {
     assert_eq!(held, vec![(false, data(0))]);
 }
 
+/// Invariant: an attachment no entry refers to in a file a KeePass app saved is emptied in place at the next seal, the others keeping their place.
+/// Regression: only an attachment of an entry deleted in Faraday was dropped, so one a KeePass app left unreferenced stayed in the file.
+/// Owner: domain
 #[test]
 fn a_file_with_an_attachment_nothing_refers_to_loses_it_at_the_next_seal() {
     let file = vault(&entry(A64, "first", &[&by_ref(1)], ""), "", &three(), STEP);
@@ -260,6 +278,9 @@ fn a_file_with_an_attachment_nothing_refers_to_loses_it_at_the_next_seal() {
     assert_eq!(held, vec![(false, Vec::new()), (true, data(1))]);
 }
 
+/// Invariant: the size a vault's next seal writes counts only the attachments kept, so deleting the entry of a large attachment makes room for a note.
+/// Regression: the size worked out before a seal counted an attachment the seal would leave out, so the vault grew for a note there was room for.
+/// Owner: domain
 #[test]
 fn a_vault_grows_for_an_added_note_and_deleting_a_large_attachment_keeps_it_small() {
     let size = STEP;
@@ -347,6 +368,9 @@ fn keepassxc(
     child.wait_with_output().ok()
 }
 
+/// Invariant: a file sealed with an attachment emptied in the middle still opens in KeePassXC, which exports the others' bytes unchanged.
+/// Regression: the attachment was removed from the middle of the list instead of emptied in place, so the others' references pointed at the wrong bytes.
+/// Owner: domain
 #[test]
 fn keepassxc_reads_a_file_with_an_attachment_emptied_in_the_middle() {
     let entries = [

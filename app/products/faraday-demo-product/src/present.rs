@@ -15,7 +15,7 @@ pub(crate) fn screen<'s>(
 ) -> Option<ScreenModel<'s, Body<'s>, Over<'s>, Press>> {
     use faraday_online::Page;
     let shown = faraday_online::shown(app, view);
-    let (body, page) = match shown {
+    let (mut body, page) = match shown {
         Page::Device(page) => (
             Body::Online(faraday_online::body(app, view, show)?),
             faraday_device::anchor(page),
@@ -59,12 +59,45 @@ pub(crate) fn screen<'s>(
             .into_iter()
             .map(|(anchor, sheet)| (anchor, Over::Online(sheet))),
     );
+    // The menu pages have the one search; Set the time, the vaults and the flows have none.
+    let find = faraday_device::find_model(
+        app.device(),
+        show,
+        faraday_settings::found_cards(app.device().find().as_str(), show.strings()),
+    );
+    body.fill_find(&find);
+    let menu = match shown {
+        Page::Device(page) => page.has_search(),
+        Page::Settings(_) => settings.page() == faraday_settings::Page::Settings,
+        Page::Vaults(_) => vaults.is_some_and(faraday_vaults::on_list),
+        _ => false,
+    };
+    // The strip stands along the foot always: only its Samples sheet is a sheet up.
+    let sheet_up = over.iter().any(|(_, o)| match o {
+        Over::Online(faraday_online::Over::Strip(strip)) => strip.sheet_open(),
+        _ => true,
+    });
     Some(ScreenModel {
         page,
-        frame: faraday_online::frame_model(app, view, show, Press::App),
+        frame: faraday_online::frame_model(
+            app,
+            menu.then_some(&find),
+            sheet_up,
+            view,
+            show,
+            Press::App,
+        ),
         body,
         over,
-        note: None,
+        note: faraday_present::note_on(show),
+        refused: faraday_present::refused_line(show),
+        // Guide beside the page, as the pane or the strip: the screen template places it.
+        guide: faraday_device::frame::guide_beside(app.device(), view, show).map(|g| {
+            (
+                g.kind(),
+                g.drawn(|p| Press::App(faraday_online::Press::Device(p))),
+            )
+        }),
     })
 }
 
