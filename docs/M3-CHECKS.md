@@ -21,7 +21,7 @@ values used are the ones F108 and F113 already record.
 ## 1. How a press is registered today
 
 Every pressable region of a frame, in Faraday and in the Starter, goes
-through one function: `Ui::hit` in `faraday/faraday-ui/src/lib.rs`. No
+through one function: `Ui::hit` in `kit/faraday-atoms`. No
 other code pushes to `Ui::hits`. `Ui::hit`:
 
 1. drops the region when its action is dimmed (`Ui::dimmed`);
@@ -32,14 +32,14 @@ other code pushes to `Ui::hits`. `Ui::hit`:
    own (`hit_quiet`, `hit_drawn`; §4.3) or the
    region covers a quarter of the screen or more;
 4. pushes the box drawn to `Ui::hits` and calls `Ui::reach_for`
-   (`faraday/faraday-ui/src/controls.rs`), which grows it, centred, to
-   `TOUCH` square in pixels (`core/faraday-draw/src/tokens.rs`) inside the
+   (`kit/faraday-atoms`), which grows it, centred, to
+   `TOUCH` square in pixels (`kit/faraday-tokens`) inside the
    clip and, where it would overlap an earlier target, cuts both back to
    the middle of the gap between their controls (F108). The result is a
    `Reach` (target, drawn, action) in `Ui::reach`.
 
 After the frame the app keeps both lists in its pointer
-(`faraday/faraday-core/src/pointer.rs`, `Pointer::set_hits`), letting go
+(`kit/faraday-atoms`, `Pointer::set_hits`), letting go
 of a target whose control is no longer among the hits as drawn. A press
 lands on the topmost control drawn under it, else on the target it falls
 in (`Pointer::hit_at`). Tab moves through `reach` in drawing order.
@@ -76,7 +76,7 @@ No new state on the app. Two small additions, both read-only:
   `faraday/faraday-core/src/lib.rs`.
 
 The floor in pixels is `TOUCH` times the frame's pixels per unit
-(`pixels_per_unit_of`, `faraday/faraday-core/src/drawing.rs`), rounded as
+(`pixels_per_unit_of`, `runtime/faraday-runtime`), rounded as
 `Ui::px` rounds; a target is under it when its width or height is more
 than one pixel short (rounding at a fractional scale).
 
@@ -101,10 +101,10 @@ A dimmed control takes no press and is not in the lists.
 A unit test module of the snapshot shell, `targets` in
 faraday/shells/snapshot/src/targets.rs (`faraday-snapshot` is a binary;
 nextest runs a binary's unit tests). The four size tests are `#[ignore]`d
-for `just test` and run by `just lint-touch-targets`, which also runs the
+for `just test` and run by main's `lint-touch-targets` recipe, which also runs the
 Starter's; `just test` runs one test of each, every tour to its end at
-240 × 320, counting nothing. The tours run as `just faraday-snap`
-runs them (`faraday/shells/snapshot/src/tour.rs`), with two switches on
+240 × 320, counting nothing. The tours run as main's `faraday-snap` recipe
+runs them (`roots/faraday-snapshot`), with two switches on
 the tour driver, `Tour`, which is the tool's state, not the app's:
 
 - `pictures: false`: `Tour::save` writes no PNG and no mark file;
@@ -118,7 +118,7 @@ test needs nothing under `out/`.
 One ignored test a tour (`targets::walk_<tour>`, the default run
 included), each running its tour at the four sizes below at Standard text
 and leaving the counted targets in the folder `FARADAY_TARGETS_DIR`, which
-`just lint-touch-targets` makes; nextest runs them side by side. Then the
+main's `lint-touch-targets` makes; nextest runs them side by side. Then the
 ignored test `targets::ratchet` reads every tour's result at each size and
 holds it to the counts file (§2.5), and fails for a tour with no result.
 A tour added to `tours::TOURS` is added to the `walks!` list beside the
@@ -136,7 +136,7 @@ example at one size.
 Larger text only grows controls (`docs/TEXT-SIZE.md` §5) and is left to
 the review run below.
 
-`just faraday-snap` and `just faraday-snapshots` also write
+Main's `faraday-snap` and `faraday-snapshots` recipes also write
 `targets.txt` beside the pictures, one line per counted target, as they
 write `cut.txt` (`docs/TEXT-SIZE.md` §7), for review at the other sizes.
 
@@ -166,7 +166,7 @@ there:
 desktop_1280x800 Backups Nav 7
 ```
 
-`just lint-touch-targets` fails when a line's count rises or a key is new (listing the
+Main's `lint-touch-targets` fails when a line's count rises or a key is new (listing the
 targets of §2.4 that make it), and when a count falls (lower the line, so
 the ratchet only tightens). A rise is the owner's decision, recorded in
 DECISIONS (`structure.ratchet-raised`). Writing the file again is

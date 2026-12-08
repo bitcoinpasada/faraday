@@ -418,7 +418,7 @@ The silent payments keystores (`faraday/faraday-core/tests/vectors/interop/sparr
   - 9d0783725 (Lock and write in the backup flow);
   - 47bfe9479 and e8b9376ac (PSBT change and multisig classification, in signing);
   - 2dfb7fe57 (the spend route's signers card).
-- Rows moved here from public-files, because they are about reading wallet files: 1590a5825, d89080ffc, b0010427e. The last two name `core/osk-bip/...` paths, an earlier name of `core/faraday-bip`. 35aba23cf and 7a17abcf7 are carried only for their descriptor rule.
+- Rows moved here from public-files, because they are about reading wallet files: 1590a5825, d89080ffc, b0010427e. The last two name core/osk-bip/... paths, an earlier name of `core/faraday-bip`. 35aba23cf and 7a17abcf7 are carried only for their descriptor rule.
 - `e45fa284d` was not read beyond its commit message.
 - Line numbers in `faraday/faraday-core/src/screens/wallets.rs`, `faraday/faraday-core/src/screens/wallets/actions.rs`, `faraday/faraday-core/src/screens/wallets_start.rs` and `faraday/faraday-core/src/screens/wallets_pair.rs` are unconfirmed. Those files were read once and not checked.
 - Duplicates in `faraday/faraday-core/src/wallet.rs`:

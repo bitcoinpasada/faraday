@@ -610,8 +610,9 @@ A key origin or wallet key path of more than 16 steps (`MAX_PATH_STEPS`, core/fa
   `faraday/faraday-core/src/screens/spend.rs:768` relies on the dispatcher
   checking first; reachability unchecked.
 - `faraday/faraday-core/src/slow.rs` entries say "not yet timed on a Pi 3B+".
-- 2cbe8c4ba names old crate paths (`core/osk-bip`, `core/osk-psbt`,
-  `opensigner/`) that no longer exist; the rule carries to
+- 2cbe8c4ba names the PSBT and BIP crates and the app folder by the
+  paths they had before the fork was renamed, which no longer exist; the
+  rule carries to
   `core/faraday-psbt` and `core/faraday-bip`.
 - 11da09a2a and 03edba890 are mixed commits (EFI image reading; BIP-39
   NFKD and vault records); only the PSBT parts belong here. 2c46b9078 also

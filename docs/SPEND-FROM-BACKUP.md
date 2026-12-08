@@ -5,7 +5,7 @@
 
 Built in `faraday-core/src/spend_backup/mod.rs` (state and logic),
 `spend_backup/screen.rs` and `spend_backup/text.rs`, tested in `tests/all/spend_backup.rs`;
-to look at it, `just faraday-snap 480x640 spend`. The code names it
+to look at it on `main`, its `faraday-snap` recipe with `480x640 spend`. The code names it
 `spend_backup`; the tab is labelled **Spend**.
 
 **The owner's answers (2026-10-06):** the tab is called **Spend**; page 6

@@ -48,11 +48,24 @@ lint:
     python3 -I -B tools/op-cost.py
     # Each cross-check area's facts are stated, their paths resolve, and the README's table is what they say.
     python3 -I -B tools/crosscheck/facts.py check
+    # The documents: kinds and headers, paths and recipes that resolve, the indexes as generated (08 section 4.6).
+    python3 -I -B tools/lint-docs.py
+    # No tracked file but LICENSE names the upstream project (F73).
+    python3 -I -B tools/lint-upstream.py
     just lint-tests
 
 # Make the colour tables in kit/faraday-tokens/src/palette.rs from the vendored material-color-utilities (docs/THEMES.md §10); needs Node 22 or later.
 themes:
     node tools/themes/gen.mjs
+
+# Write the PSBT fixtures of tools/vectors/psbt/ from faraday-psbt's examples (tools/vectors/psbt/README.md);
+# the tests check them byte for byte.
+psbt-fixtures:
+    cargo run -p faraday-psbt --release --example warnings -- tools/vectors/psbt
+    cargo run -p faraday-psbt --release --example wallet -- tools/vectors/psbt
+    cargo run -p faraday-psbt --release --example musig -- tools/vectors/psbt
+    cargo run -p faraday-psbt --release --example tapmulti -- tools/vectors/psbt
+    cargo run -p faraday-psbt --release --locked --example signer -- tools/vectors/psbt
 
 # The lints' own tests: each rule refused on a fixture tree.
 lint-tests:
@@ -70,9 +83,7 @@ lint-carried:
     python3 -I -B tools/lint-standards.py
     bash tools/lint-strings.sh
     python3 -I -B tools/lint-guide.py
-    python3 -I -B tools/lint-docs.py
     cargo run -q --locked -p costs-lint
-    python3 -I -B tools/lint-upstream.py
     python3 -I -B tools/lint-builds.py
     python3 -I -B tools/crosscheck/judges.py harness
 

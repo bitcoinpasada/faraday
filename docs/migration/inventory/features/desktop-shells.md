@@ -247,4 +247,4 @@ None.
 - Three history rows were moved here from sibling features of this group, because they change the window shell:
   - cafdf37c7, from `practice-demo`.
   - 58dc296d7 and 1f4c7b61d, from `starter-app`.
-- The resources file named earlier as `faraday/shells/build/windows/resources.rs` does not exist. The file is `faraday/build/windows/resources.rs`.
+- The resources file named earlier as faraday/shells/build/windows/resources.rs does not exist. The file is `faraday/build/windows/resources.rs`.

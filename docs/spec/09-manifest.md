@@ -28,7 +28,7 @@ This is `README.md`'s "Repository layout" and the `TOP` list of `tools/lint-tree
 | `adapters/` | the adapters and the two adapter processes (§6) |
 | `roots/` | the root binaries and the tour root (§7) |
 | `tools/` | the tool and test-support crates, the lints, the cross-check, references, vectors and the scripts `just` runs (§8) |
-| `build/` | the image build and the build list: `main`'s `faraday/image/` (as `build/image/`), `faraday/build/` (as `build/device/`, `build/linux/`, `build/windows/`), `faraday/builds.toml`, `faraday/release-key.asc` and `faraday/faraday.just` (as `build/build.just`, imported by the justfile) |
+| `build/` | the image build and the build list: `main`'s `faraday/image/` (as `build/image/`), `faraday/build/` (as `build/device/`, and as build/linux/ and build/windows/ with the desktop builds), `faraday/builds.toml`, `faraday/release-key.asc` and `faraday/faraday.just` (as `build/build.just`, imported by the justfile) |
 | `fuzz/` | the fuzz targets: `main`'s `fuzz/` as it is, and `main`'s `faraday/fuzz/` as `fuzz/faraday/`, each its own workspace with its lockfile |
 | `third_party/` | vendored crates, each with its patches (`rqrr`) |
 | `supply-chain/` | cargo vet's audits and exemptions |
@@ -1207,12 +1207,12 @@ This answers section 08's questions.
   `next`. `lint-strings`, `lint-guide`, `tools/impact.toml` and `CLAUDE.md` name that path.
 - **The guide:** `core/faraday-guide/src/guide.rs` reads each page as
   `include_str!("../../../docs/guide/<page>.md")`, the same relative path as on `main`.
-- **The tours' recipes:** `just tour SIZE [TOUR]` renders one tour of the device app at one size
-  into `out/tours/device/WxH/[TOUR/]`; `just product=demo tour ...` and `just product=starter tour
-  ...` take the other products, into `out/tours/demo/` and `out/tours/starter/`; `just tours`
-  renders every tour of every product at each size, for a change to the kit's templates. The
-  touch-target walk stays `just lint-touch-targets`. `CLAUDE.md`'s example is `just tour 480x640
-  spend`, and its one-module test run is `cargo nextest run -p faraday-decode -E
+- **The tours' recipes:** the recipe `tour`, given `SIZE [TOUR]`, renders one tour of the device
+  app at one size into `out/tours/device/WxH/[TOUR/]`; with `product=demo` or `product=starter`
+  set it takes the other products, into `out/tours/demo/` and `out/tours/starter/`; the recipe
+  `tours` renders every tour of every product at each size, for a change to the kit's templates.
+  The touch-target walk stays the recipe `lint-touch-targets`. `CLAUDE.md`'s example is the
+  recipe `tour` with `480x640 spend`, and its one-module test run is `cargo nextest run -p faraday-decode -E
   'test(/^update::/)'`.
 - **The top level:** §1.1 is the list `README.md`'s "Repository layout" and `lint-tree`'s `TOP`
   carry.

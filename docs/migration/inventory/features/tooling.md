@@ -119,6 +119,6 @@ None.
 
 - The exact files of cdc30232c (the four parsers' `Cargo.toml`s) and of ef4ee7148 (the fuzz lockfiles) were not confirmed.
 - Two `stage-release.sh` paths appear in the history; only `faraday/tools/stage-release.sh` exists today.
-- 1717ea831 named `faraday/fuzz/fuzz_targets/seed_parts.rs`; the target is at `fuzz/fuzz_targets/seed_parts.rs` today.
+- 1717ea831 named faraday/fuzz/fuzz_targets/seed_parts.rs; the target is at `fuzz/fuzz_targets/seed_parts.rs` today.
 - Row left out as not about tooling: 3b230db80 (the SQLite parser accepting a key/value table whose CREATE was not Bitcoin Core's; it belongs to the Core wallet import, `core-wallet`).
 - Several rows are tooling breakage, not app behaviour; they are kept because each was a real failure of a build or check.

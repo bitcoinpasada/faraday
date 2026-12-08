@@ -238,7 +238,7 @@ These are compiled into `faraday_samples::SAMPLES`, which the Demo sets as its s
 ## Doubts
 
 - History row cafdf37c7 (a tap pressed twice when scrolling under a finger) was moved to `desktop-shells`, because it changes the window shell's input.
-- 5c196d803 names `faraday/shells/desktop/src/main.rs`, the Demo's earlier path.
+- 5c196d803 names faraday/shells/desktop/src/main.rs, the Demo's earlier path.
 - The file changed by 223c1c330 is not confirmed.
 - Only the `SIDE_PANEL_TOP` uses are confirmed as the fix in ce8c45ae7.
 - c9c0e9199 and da9321358 were read from their commit messages only.

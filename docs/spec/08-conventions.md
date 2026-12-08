@@ -1,7 +1,7 @@
 # Conventions for next: its CLAUDE.md, documents and decisions
 
 **Kind:** Spec
-**Open:** the workspace's clippy lints and `missing_docs` (§3.1), and `costs-lint`, `lint-docs`, `lint-secrets` and `lint-strings` passing in `lint` (they run in `lint-carried`). The rest is built.
+**Open:** the workspace's clippy lints and `missing_docs` (§3.1), and `costs-lint`, `lint-secrets` and `lint-strings` passing in `lint` (they run in `lint-carried`). The rest is built.
 
 This section fixes the rules that `next` holds itself to as a repository, outside its code: the
 rules its `CLAUDE.md` carries, the documents it keeps and how they are checked, its decisions
@@ -28,7 +28,7 @@ and section 01 for the layers.
   person, a private machine (by name, owner or address), a tracker item, a piece of work or how
   the work is shared out, and every commit's diff and message is checked for personal
   information before it is pushed, as `main`'s "Everywhere" says. Paths are relative to the
-  repository. Held by `lint-docs` (a `local/` path anywhere but `CLAUDE.md` fails, as on
+  repository. Held by `lint-docs` (a path into the private folder anywhere but `CLAUDE.md` fails, as on
   `main`), by the commit hooks that check for personal information, and by review.
 
 **Decision: `next`'s `CLAUDE.md` keeps `main`'s shape.** Its parts are the same: a paragraph on
@@ -252,14 +252,14 @@ README.
 
 **Decision: the architecture stays in `docs/spec/` after it is built.** Reason: code comments,
 decisions and documents cite section numbers by path, and a move breaks every citation. Turned
-down: moving the sections to a `docs/architecture/` folder when they become References.
+down: moving the sections to a docs/architecture/ folder when they become References.
 
 ### 4.4 Which of main's documents come to next
 
 A document of `main` is brought to `next` by the change that brings what it describes: with the
 domain crates when they are copied, with the kit when it is copied, with a feature when it is
 ported. Its paths and names are rewritten to `next`'s tree in that change. Until then, a section
-of the specification cites it as "`docs/X.md` on `main`".
+of the specification cites it as "`docs/<X>.md` on `main`".
 
 - **Rule DOC5.** A carried document keeps its kind if all it describes is in crates copied
   unchanged; otherwise it enters as a Spec whose `**Open:**` line says which features it
@@ -306,11 +306,11 @@ with that crate, and the relative path follows wherever the manifest puts the cr
 | Rule | On `main` | On `next` |
 |---|---|---|
 | 1 Header | `**Kind:**` and `**Status:**` on every document | §4.1's headers; Migration by folder; `docs/history/` carries `**Kind:** History` or a Record header |
-| 2 Paths | every backticked repository path resolves in the tree; a `local/` path fails | in a Reference, as on `main`. In a Spec (the specification's sections and the carried Specs of DOC5), a Record and a Migration document, a path that does not resolve in `next`'s tree must resolve in `main`'s tree at `d89dde5de`, read with `git ls-tree -r --name-only d89dde5de`; when that commit is not in the clone the rule fails and says so |
+| 2 Paths | every backticked repository path resolves in the tree; a path into the private folder fails | in a Reference, as on `main`. In a Spec (the specification's sections and the carried Specs of DOC5), a Record and a Migration document, a path that does not resolve in `next`'s tree must resolve in `main`'s tree at `d89dde5de`, read with `git ls-tree -r --name-only d89dde5de`; when that commit is not in the clone the rule fails and says so. A decision is not edited (§5.2), so a path it names that was renamed before it landed resolves through the lint's table of such renames, each with its reason |
 | 3 Open | a Spec has `**Open:**`, a Reference none | unchanged |
 | 4 No plan in a Reference | unchanged | unchanged |
 | 5 Decisions | one row per decision file, none twice, a number may be missing; each row in the folder its status names; rows made by `decisions-index.py` | unchanged; and a decision numbered above F335 has a `**Held by:**` of §5.6's form |
-| 7 Recipes | every `just <recipe>` shown names a recipe | unchanged |
+| 7 Recipes | every `just <recipe>` shown names a recipe | unchanged, but that a decision or a Migration document, which says what `main` ran, may name a recipe of `main`'s justfiles at `d89dde5de` |
 | 8 No work list | no Batch column, no batch on an `**Open:**` line | unchanged |
 | 9 Index | the "Every document" list is what `docs-index.py` makes | unchanged, with §4.2's lines |
 

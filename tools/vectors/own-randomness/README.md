@@ -112,8 +112,8 @@ print the key again.
 ## The MuSig2 public nonce
 
 The case is the test stick's spend (`musig-unsigned.psbt`, a file of
-Faraday's test kit, an input and not an answer; `just faraday-testkit`
-writes it) signed by test key 1 ("bacon" 24 times) at its Sign here, the
+Faraday's test kit, an input and not an answer; main's
+`faraday-testkit` recipe writes it) signed by test key 1 ("bacon" 24 times) at its Sign here, the
 first signing pass of the session. The answer is BIP-327's NonceGen
 (`nonce_gen_internal` of the vendored `tools/reference/bip327/reference.py`)
 with `rand'` by Faraday's own rule, which is in `presses.py`'s docstring.

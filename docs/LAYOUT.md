@@ -417,7 +417,7 @@ each at the text size the person's system asks for.
     `LIST_2`, `LIST_3`), the headline 16 and the supporting line 14.
 
   Built (L5, part 1): the sizes are tokens in
-  `core/faraday-draw/src/tokens.rs` (`BUTTON_H`, `BUTTON_PAD`,
+  `kit/faraday-tokens` (`BUTTON_H`, `BUTTON_PAD`,
   `FIELD_H`, `FIELD_EDGE`, `FIELD_EDGE_ACTIVE`, `FIELD_PAD`,
   `FIELD_GAP`, `LIST_1` to `LIST_3`), and `faraday-ui` draws them:
   `Ui::button` labels every button in `LABEL_L`; `Ui::field_label` and
@@ -491,12 +491,12 @@ each at the text size the person's system asks for.
   height. The typeface stays Noto (F91, F92).
 
   Built (L5, part 1): the roles are `TypeRole` values in
-  `core/faraday-draw/src/tokens.rs`, each its size, its line height
+  `kit/faraday-tokens`, each its size, its line height
   and its face (`TypeFace`): Material's regular is Noto Sans, its
   medium Noto Sans SemiBold, the heavier text face Faraday has;
   `.mono()` sets a role in Noto Sans Mono for data, and `.medium()` and
   `.regular()` change its face. `faraday-ui` draws text by role
-  (`faraday/faraday-ui/src/roles.rs`): `Ui::text_as`, `text_mid_as`,
+  (`kit/faraday-atoms`): `Ui::text_as`, `text_mid_as`,
   `text_right_as`, `measure_as`, `fit_as`, `wrap_as`, `wrap_lines_as`,
   `wrap_height_as` and `line_as`, each the method of the same name at
   the role's size and face, so `ui.text(x, y, 12.0, W::R, ink, s)`
@@ -516,7 +516,7 @@ each at the text size the person's system asks for.
 
 ## 9. Tokens
 
-In `core/faraday-draw/src/tokens.rs`: the class widths
+In `kit/faraday-tokens`: the class widths
 (`WINDOW_MEDIUM` 600, `WINDOW_EXPANDED` 840, `WINDOW_LARGE` 1200,
 `WINDOW_EXTRA_LARGE` 1600) and heights (`WINDOW_SHORT` 480,
 `WINDOW_LOW` 600); `RAIL_W` 80, the expanded rail 240 (today's sidebar
@@ -556,7 +556,7 @@ at 1920 keeps its column's width (`home`), Wallets at 1280 shows the
 list and the chosen wallet together and at 760 the list alone
 (`list_detail`).
 
-The snapshot tours (`just faraday-snapshots`) take a window of every
+The snapshot tours (main's `faraday-snapshots` recipe) take a window of every
 class: 1280x800, 1920x1080, 2000x1090, 2560x1440 and 3840x2160,
 1024x768, the half-screen 760x1000, the Pi's 480x640 at 286 dpi and
 240x320 at 143, and the stick's 7-inch and 10-inch panels at both
@@ -747,7 +747,7 @@ beside it (compact windows, whose pages are one column) both sheets stand in the
 the work in hand first: the dice sheet while a character is rolled, the
 worksheet otherwise. The
 Codex32QR copy grid (`copy_grid`,
-`faraday/faraday-core/src/screens/parts.rs`) already sizes its cells
+`kit/faraday-molecules`) already sizes its cells
 from its width up to `C32_GRID_MAX` (more where a block of five cells
 would be under the 48 px touch floor, so a 33 x 33 code gets 10 px cells
 and 50 px blocks) and stands its zoom beside the grid

@@ -62,9 +62,9 @@ track: `sz = 54`, `gapsz = 2`, diamonds of half-diagonal `sz/√2` every
 of radius 30 at (36, 44); hexagons of side `0.8·sz/√2`, every
 `0.8·sz·√(3/8) + 2` pt from `2.5·sz/√2`, every even one raised by one and
 a half sides and a gap. Faraday draws the same on screen
-(`faraday/faraday-core/src/codex32/dice_screen.rs`, tokens
+(`app/features/faraday-codex-shares`, tokens
 `CODEX32_TRACK_*`, `CODEX32_HEX_*`) and in the printed template
-(`faraday/faraday-starter/src/sheets/dice.rs`).
+(`app/features/faraday-print-templates/src/present.rs`).
 
 ## The tree
 

@@ -3,9 +3,9 @@
 **Purpose.** The desktop window: creating the window, the event loop,
 keyboard, mouse, touch and wheel input, scale factor and the frame pacing
 call `Window::pre_present_notify` (`docs/MOTION.md`). Used by
-`adapters/faraday-window` (`input.rs`, `view.rs`, `pace.rs`), and directly
-by `faraday/shells/demo` and `faraday/shells/starter`, which run the
-event loop.
+`adapters/faraday-window` (`input.rs`, `view.rs`, `pace.rs`), which runs
+the event loop for the desktop app (`roots/faraday-demo`) and the Starter
+(`roots/faraday-starter-shell`).
 
 **Where it ships.** The desktop app and the Starter, on Linux (Wayland and
 X11) and Windows. It is not in the stick or Pi images, which have no
@@ -18,7 +18,7 @@ its own quirks. `winit` is the standard cross-platform layer, and
 Its platform crates (`windows-sys`, `x11rb`, `wayland-*`, `objc2` and the
 Android crates it locks) are the bulk of the desktop dependency tree; that
 is why the stack is exempted as one and kept out of every `core/` crate
-and the device images (`docs/STRUCTURE-PASS.md` §6).
+and the device images (`docs/deps/README.md`).
 
 **Version and features.** `winit = "0.30"` in the workspace
 `Cargo.toml`, with its default features except the Wayland frame's title:
