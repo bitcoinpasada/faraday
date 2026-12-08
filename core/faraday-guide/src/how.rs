@@ -537,7 +537,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("A word is found by comparing it with every entry of its list in constant time (subtle), and the entropy's bits are written without a branch; the sentence is gathered by a masked scan, and its length follows the words, as BIP-39 requires; the code states no other timing."), p("The sentence, the salt and the seed are Secret values, zeroized when dropped; the key holds its words and passphrase in zeroizing buffers until it is removed.")],
         limits: &[p("A passphrase longer than 256 bytes, or with a byte outside 0x20 to 0x7E, is refused."), p("Nothing is added while a stick is attached.")],
         own_calls: &[p("A passphrase is printable ASCII, at most 256 bytes. BIP 39 allows any NFKD text, so a wallet made elsewhere with another passphrase cannot be restored here; a letter outside the range typed into a passphrase field is refused. Conservative, F155.")],
-        screens: &["faraday-add-key", "faraday-keygen", "faraday-restore", "faraday-vault-contents", "faraday-spend-backup", "faraday-bip85", "faraday-vanity", "faraday-backup", "faraday-seeds", "faraday-session", "faraday-vaults"],
+        screens: &["faraday-add-key", "faraday-keygen", "faraday-restore", "faraday-vault-contents", "faraday-spend-backup", "faraday-bip85", "faraday-vanity", "faraday-backup", "faraday-seeds", "faraday-session", "faraday-vaults", "faraday-seed-checks"],
         from_step: &[],
     },
     Block {
@@ -1257,7 +1257,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[m("Reveal::PaperForm"), w("Not stated."), p("The words, the extension and the 64-byte seed are held in zeroizing buffers.")],
         limits: &[p("Only 12 or 13 English words are read; Electrum reads other counts and lists."), p("Load its Electrum wallet is not built.")],
         own_calls: &[p("none")],
-        screens: &["faraday-add-key", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-wallets"],
+        screens: &["faraday-add-key", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-wallets", "faraday-seed-checks"],
         from_step: &[],
     },
     Block {
