@@ -456,7 +456,7 @@ the organisms' re-exports (K7).
 | `screen` | `ScreenModel`, `Drawn`, `draw` (04 §4) |
 | `flow` | `ShowFlow`, `FlowPress`, the blanket `Present` and `Page` for every `ShowFlow`, `fill` (04 §5) |
 | `help` | `offer`, `line`, `busy`, `foot`, `pass_model`, `refused` (04 §2; `Refused::drawn` to the kit's `Drawn`); `busy` is the fill's and `foot` the product frame's alone, refused elsewhere by `disallowed-methods` (04 V27) |
-| `nonce_card` | `headline`, `history_lines`, `row_verdict`, `card`, `not_finished`, `line`, `SHOWN`: a nonce check as kit blocks, its headline, the history's line, each signature's row (at most `SHOWN`, then how many more) and why it is not finished |
+| `nonce_card` | `headline`, `history_lines`, `row_verdict`, `card`, `input_list`, `not_finished`, `why_not_finished`, `not_finished_words`, `NotFinished`, `line`, `SHOWN`: a nonce check as kit blocks, its headline, the history's line, each signature's row (at most `SHOWN`, then how many more), the inputs to choose from (All inputs and every input with its verdict or warning) and why it is not finished, worded once whether a page says it or a refusal carries it |
 | `kef_code` | a Krux code made, as its two makers (the Krux tool and a seed's backup item) share it: `picture`, `pair` (the Outbox's `PutOutboxPairBeside`, no hold), `Toast`, `Made`, `Check`, `code_blocks` (the Code card's lines and the copy grid), `SHEET_SIDES`, `BY_HAND_MAX_SIDE` |
 | `lock_read` | `Wiped`, `keys_and_wallets`, `seal_waits`: what a lock keeps and wipes, worded once for the Lock card and the Power sheet from the vaults' read (03 §7, `KeptIn`) |
 

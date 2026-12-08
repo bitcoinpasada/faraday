@@ -216,6 +216,34 @@ fn a_files_entries_are_noted_once_with_a_vault_open() {
     );
 }
 
+/// Invariant: A PSBT whose inputs are all final, one of them with a previous transaction of another txid, is not a finished transaction: the page says "Not finished: an input's output cannot be read" and offers no Decode it.
+/// Regression: Every input being final made the page take a PSBT for a finished transaction, so a final input whose output does not read passed with Decode it offered (main 0bf2afb5b).
+/// Owner: app
+#[test]
+fn a_final_psbt_whose_output_does_not_read_is_not_finished() {
+    let mut psbt = read_psbt(&cosigned()).expect("the savings spend");
+    let other = psbt.unsigned_tx.clone();
+    for input in &mut psbt.inputs {
+        input.final_script_witness = Some(Witness::from_slice(&[vec![1u8; 72], vec![2u8; 33]]));
+        input.non_witness_utxo = Some(other.clone());
+    }
+    let tv = device();
+    let mut flow = NonceFlow::new();
+    let _ = checked(&mut flow, &tv, &psbt.serialize());
+    let check = flow.check().expect("checked");
+    assert!(
+        check.unread > 0,
+        "the false previous transaction reads as unread"
+    );
+    let shown = card(&flow, &tv);
+    assert!(
+        shown.says("Not finished: an input's output cannot be read"),
+        "{:?}",
+        shown.texts
+    );
+    assert!(!shown.presses.contains(&NoncePress::Decode));
+}
+
 /// Invariant: A raw transaction whose final inputs state no output they spend is read with the outputs a PSBT in Files of the same transaction states; with no such PSBT the page says how many were not checked, the outputs they spend not being here.
 /// Regression: A raw transaction was checked with no outputs at all, so every final input read as unread although Files held its PSBT (FLOWS, Nonce check).
 /// Owner: app

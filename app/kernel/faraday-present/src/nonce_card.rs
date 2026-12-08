@@ -6,7 +6,9 @@
 use faraday_kernel::vaults::History;
 use faraday_nonce_check::{Headline, NonceCheck, NonceRow, Rest, Unmatched};
 use faraday_organisms::content::Block;
-use faraday_organisms::{BODY_M, CautionModel, CautionSize, FlowText, Offered, RowModel, Shown};
+use faraday_organisms::{
+    BODY_M, CautionModel, CautionSize, FlowText, Offered, Paint, Role, RowModel, Shown,
+};
 use faraday_psbt::verify::{NonceMode, Unchecked, Verdict};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -135,6 +137,106 @@ pub fn row_verdict(s: &'static Strings, r: &NonceRow) -> (Text, Tone) {
     }
 }
 
+/// Costs a pass over the rows, and a lookup per input in the warnings. The inputs to choose from (`docs/FLOWS.md`, Nonce
+/// check): **All inputs**, then a row per input, every one listed and choosable (the page
+/// scrolls): its number, how many signatures (`sigs`, one count per input, worked out with the
+/// check), and the warning that names it (a nonce reused, its nonce used before, an input that
+/// does not match), or else its verdict, the worst of its signatures', in its tone. The row of
+/// `only` (All inputs with `None`) is chosen; `pick` is the press of each. `None` for a
+/// transaction of one input, which has nothing to choose.
+#[must_use]
+pub fn input_list<A>(
+    s: &'static Strings,
+    check: &NonceCheck,
+    sigs: &[usize],
+    only: Option<usize>,
+    pick: impl Fn(Option<usize>) -> A,
+) -> Option<Block<'static, A>> {
+    if sigs.len() < 2 {
+        return None;
+    }
+    // Each input's worst signature, in one pass over the rows.
+    let mut worst: Vec<Option<(Text, Tone)>> = sigs.iter().map(|_| None).collect();
+    for r in &check.rows {
+        if let Some(w) = worst.get_mut(r.input) {
+            let v = row_verdict(s, r);
+            if w.as_ref().is_none_or(|(_, t)| rank(v.1) > rank(*t)) {
+                *w = Some(v);
+            }
+        }
+    }
+    let mut rows = vec![RowModel {
+        headline: Shown::plain(s.nonce_pane_all),
+        supporting: Shown::plain(""),
+        trailing: None,
+        offered: Offered::Yes(pick(None)),
+        chosen: only.is_none(),
+        whole: false,
+        chevron: false,
+    }];
+    for (i, (&n, worst)) in sigs.iter().zip(worst).enumerate() {
+        let count = match n {
+            0 => Text::of(s.nonce_pane_no_signature),
+            1 => Text::of(s.nonce_pane_one_signature),
+            n => Text::fill(s.nonce_pane_signatures, &[Text::num(n as u64).as_str()]),
+        };
+        rows.push(RowModel {
+            headline: Shown::made(Text::fill(
+                s.nonce_check_input,
+                &[Text::num(i as u64).as_str()],
+            )),
+            supporting: Shown::made(count),
+            trailing: input_verdict(s, check, i, worst).map(|(words, tone)| {
+                let role = match tone {
+                    Tone::Error => Role::Error,
+                    Tone::Warning => Role::Warning,
+                    Tone::Good | Tone::Plain => Role::OnSurfaceVariant,
+                };
+                (Shown::made(words), Paint::Role(role, 255))
+            }),
+            offered: Offered::Yes(pick(Some(i))),
+            chosen: only == Some(i),
+            whole: false,
+            chevron: false,
+        });
+    }
+    Some(Block::Rows(rows))
+}
+
+/// A lookup per warning. What an input's row says of it: the warning that names it, in the
+/// error tone, else `worst`, the worst of its signatures' verdicts; `None` with no signature (its
+/// count says so).
+fn input_verdict(
+    s: &'static Strings,
+    check: &NonceCheck,
+    i: usize,
+    worst: Option<(Text, Tone)>,
+) -> Option<(Text, Tone)> {
+    let warning = if check.mismatched.contains(&i) {
+        Some(s.nonce_pane_mismatch)
+    } else if check.reused.iter().any(|r| r.inputs.contains(&i)) {
+        Some(s.nonce_pane_reused)
+    } else if check.used_before.iter().any(|u| u.inputs.contains(&i)) {
+        Some(s.nonce_pane_used_before)
+    } else {
+        None
+    };
+    match warning {
+        Some(w) => Some((Text::of(w), Tone::Error)),
+        None => worst,
+    }
+}
+
+/// How bad a tone is, to find an input's worst signature.
+fn rank(t: Tone) -> u8 {
+    match t {
+        Tone::Error => 3,
+        Tone::Warning => 2,
+        Tone::Plain => 1,
+        Tone::Good => 0,
+    }
+}
+
 /// Costs a pass over the rows. The card: the headline in its tone; a line per nonce used twice
 /// in the transaction; the history's lines; a line per input whose final fields do not match
 /// its output; then each signature of `only` (every input's with `None`) as a row, at most
@@ -218,36 +320,79 @@ pub fn card<A>(
     out
 }
 
+/// Why a file is not finished, as the check says it ([`why_not_finished`]); what a refusal
+/// carries so it is worded here, once ([`not_finished_words`]).
+#[derive(PartialEq, Eq, faraday_kernel::Public)]
+pub enum NotFinished {
+    /// Only final fields that fail the script.
+    Fields,
+    /// Only signing data that does not match its output.
+    Witness,
+    /// An input states an output its previous transaction does not.
+    Disagree,
+    /// A nonce was used before, on another transaction.
+    UsedBefore,
+    /// A signature is wrong, or a nonce repeats.
+    Wrong,
+    /// An output that cannot be read.
+    Unread,
+    /// A PSBT that wants more signatures: not a refusal.
+    MoreWanted,
+}
+
 /// Why the file is not finished, in the order the check says it (`docs/FLOWS.md`, Nonce check):
 /// only final fields that fail the script, only signing data that does not match its output, an
 /// input stating an output its previous transaction does not, a nonce used before, a signature
 /// wrong, an output that cannot be read; else, for a PSBT (`finished` false), more signatures
-/// are wanted, a neutral line. `None` for a finished transaction nothing refuses. A lookup per
-/// row.
+/// are wanted. `None` for a finished transaction nothing refuses. A lookup per row.
+#[must_use]
+pub fn why_not_finished(check: &NonceCheck, finished: bool) -> Option<NotFinished> {
+    Some(
+        if check.only_witness_wrong() && check.only_fields_refused() {
+            NotFinished::Fields
+        } else if check.only_witness_wrong() {
+            NotFinished::Witness
+        } else if check.disagree_first() {
+            NotFinished::Disagree
+        } else if !check.used_before.is_empty() && check.reused.is_empty() {
+            NotFinished::UsedBefore
+        } else if check.wrong() || check.held_back() {
+            NotFinished::Wrong
+        } else if check.refused(finished) {
+            NotFinished::Unread
+        } else if finished {
+            return None;
+        } else {
+            NotFinished::MoreWanted
+        },
+    )
+}
+
+/// The words of why a file is not finished, and their tone: a refusal in the error tone, more
+/// signatures wanted a neutral line.
+#[must_use]
+pub fn not_finished_words(s: &'static Strings, why: &NotFinished) -> (Text, Tone) {
+    let words = match why {
+        NotFinished::Fields => s.nonce_screen_refused_fields,
+        NotFinished::Witness => s.nonce_screen_refused_witness,
+        NotFinished::Disagree => s.nonce_screen_refused_disagree,
+        NotFinished::UsedBefore => s.nonce_screen_refused_used,
+        NotFinished::Wrong => s.nonce_screen_refused,
+        NotFinished::Unread => s.nonce_screen_refused_unread,
+        NotFinished::MoreWanted => return (Text::of(s.nonce_screen_more_wanted), Tone::Plain),
+    };
+    (Text::of(words), Tone::Error)
+}
+
+/// Why the file is not finished, in words and tone ([`why_not_finished`],
+/// [`not_finished_words`]). `None` for a finished transaction nothing refuses. A lookup per row.
 #[must_use]
 pub fn not_finished(
     s: &'static Strings,
     check: &NonceCheck,
     finished: bool,
 ) -> Option<(Text, Tone)> {
-    let refused = |words: &'static str| Some((Text::of(words), Tone::Error));
-    if check.only_witness_wrong() && check.only_fields_refused() {
-        refused(s.nonce_screen_refused_fields)
-    } else if check.only_witness_wrong() {
-        refused(s.nonce_screen_refused_witness)
-    } else if check.disagree_first() {
-        refused(s.nonce_screen_refused_disagree)
-    } else if !check.used_before.is_empty() && check.reused.is_empty() {
-        refused(s.nonce_screen_refused_used)
-    } else if check.wrong() || check.held_back() {
-        refused(s.nonce_screen_refused)
-    } else if check.refused(finished) {
-        refused(s.nonce_screen_refused_unread)
-    } else if finished {
-        None
-    } else {
-        Some((Text::of(s.nonce_screen_more_wanted), Tone::Plain))
-    }
+    why_not_finished(check, finished).map(|why| not_finished_words(s, &why))
 }
 
 /// One line of the card in its tone, through the kit's toned lines.

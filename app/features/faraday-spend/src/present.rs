@@ -36,7 +36,10 @@ impl Worded for Refusal {
             // A press with no spend open: no PSBT is there to act on.
             Refusal::NoSpend => Line::Fixed(show.strings().spend_no_transaction),
             Refusal::Stopped(stop) => Line::Fixed(stop.words(show.strings())),
-            Refusal::NonceHeld => Line::Fixed(show.strings().spend_nonce_held),
+            // The one wording of the check (`nonce_card`): a nonce used before reads so.
+            Refusal::NonceHeld(why) => {
+                Line::Filled(faraday_present::nonce_card::not_finished_words(show.strings(), why).0)
+            }
         }
     }
 }

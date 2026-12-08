@@ -35,8 +35,9 @@ pub enum Refusal {
     NoSpend,
     /// Review's Continue stops: the reason Review gives.
     Stopped(crate::review::Stop),
-    /// The nonce check holds the spend: nothing is finished, put out or shown as a code (F227).
-    NonceHeld,
+    /// The nonce check holds the spend: nothing is finished, put out or shown as a code (F227);
+    /// why, as the check says it.
+    NonceHeld(faraday_present::nonce_card::NotFinished),
 }
 
 /// The value an answered step shows in Your choices.
@@ -234,7 +235,16 @@ impl StepFlow for Spend {
             Own::Press(Press::TxToOutbox | Press::SignedToOutbox)
                 if self.open.as_ref().is_some_and(|o| o.work.spend.nonce_hold) =>
             {
-                Some(Refusal::NonceHeld)
+                use faraday_present::nonce_card::{NotFinished, why_not_finished};
+                // A lookup per row of the kept check: the hold's reason, as the check says it.
+                let why = self
+                    .open
+                    .as_ref()
+                    .and_then(|o| o.work.nonce.as_ref())
+                    .and_then(|k| why_not_finished(&k.check, false))
+                    .filter(|why| *why != NotFinished::MoreWanted)
+                    .unwrap_or(NotFinished::Wrong);
+                Some(Refusal::NonceHeld(why))
             }
             _ => None,
         }

@@ -93,10 +93,11 @@ BOUNDARY_NEVER = ("faraday-intake", "faraday-forms")
 PORT_MAY_DEPEND = ("faraday-text", "faraday-crypto")
 # 01 §1: the presentation kernel may name the passphrase part, for `pass_model` through its read view (A3).
 PASS_FIELD_CRATE = "faraday-pass-field"
-NONCE_CHECK_CRATE = "faraday-nonce-check"
 WORD_GRID_CRATE = "faraday-word-grid"
 # 01 §1: and the key-making part, for `making`, the ways and entry pads New key and Create share.
 KEY_MAKING_CRATE = "faraday-key-making"
+# 01 §1: and the nonce check part, for `nonce_card`, the one wording of a check, through `NonceCheck`'s public findings.
+NONCE_CHECK_CRATE = "faraday-nonce-check"
 PASS_FIELD_READ_VIEW = "Read"
 # S10: the device composite.
 DEVICE_COMPOSITE = "faraday-device"

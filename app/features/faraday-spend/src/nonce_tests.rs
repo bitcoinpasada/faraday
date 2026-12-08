@@ -5,7 +5,7 @@
 use faraday_app_test::TestView;
 use faraday_kernel::shared::{AnyChange, Changed};
 use faraday_kernel::vaults::{self, NonceEntry, Nonces};
-use faraday_kernel::{Notice, StepFlow};
+use faraday_kernel::{Line, Notice, StepFlow, Worded};
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
@@ -51,6 +51,24 @@ fn finish(s: &Spend, tv: &TestView) -> (Vec<String>, bool) {
     })
 }
 
+/// What pressing Finish's drawn **Finished transaction** says when the button is refused.
+fn finish_refused(s: &Spend, tv: &TestView) -> Option<String> {
+    tv.showing(|view, show| {
+        let drawn = ShowFlow::card(s, view, show).0.into_iter().any(|block| {
+            matches!(block, Block::Buttons(list) if list.iter().any(|b| {
+                matches!(b.offered, Offered::Refused(FlowPress::Own(Press::TxToOutbox), _))
+            }))
+        });
+        if !drawn {
+            return None;
+        }
+        StepFlow::refuses(s, &Own::from(Press::TxToOutbox), view).map(|why| match why.words(show) {
+            Line::Fixed(t) => t.to_string(),
+            Line::Filled(t) => t.as_str().to_string(),
+        })
+    })
+}
+
 /// The history moved: the spend hears of it with `tv`'s view.
 fn history_moved(s: &mut Spend, tv: &TestView) -> faraday_kernel::FlowFx<Spend> {
     let moved = Changed::Vaults(vaults::Changed::Nonces);
@@ -91,7 +109,7 @@ fn reused(s: &Spend) -> Vec<NonceEntry> {
         .collect()
 }
 
-/// Invariant: A signature whose key used its nonce before over another message, in an open vault's history, holds the spend: Finish says the key's nonce was used before and offers no finished transaction; the hold stays when the vault closes or the history is turned off, and when the session's keys change, until the spend is closed.
+/// Invariant: A signature whose key used its nonce before over another message, in an open vault's history, holds the spend: Finish says the key's nonce was used before and offers no finished transaction, its refused button saying "Not finished: a nonce was used before" as the Nonce check page does; the hold stays when the vault closes or the history is turned off, and when the session's keys change, until the spend is closed.
 /// Regression: A spend held for nonce reuse was released by closing the vault, turning history off or opening another vault (main 432aaae12).
 /// Owner: app
 #[test]
@@ -122,6 +140,10 @@ fn a_nonce_used_before_holds_the_spend_until_it_is_closed() {
     );
     assert!(!offers);
     assert!(s.open().expect("open").work.spend.nonce_hold);
+    assert_eq!(
+        finish_refused(&s, &used).as_deref(),
+        Some("Not finished: a nonce was used before")
+    );
 
     // The vault closed, or the setting turned off: the history is off, the hold stays.
     let off = TestView::device().with_loaded_wallet(kit.clone());

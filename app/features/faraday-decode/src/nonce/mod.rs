@@ -100,7 +100,10 @@ struct Shown {
     edits: Edits,
     /// How many entries were last noted, so a note is sent once per change.
     noted: Option<usize>,
-    /// Whether every input is final: the file is a finished transaction.
+    /// Whether the file is a raw transaction, wrapped for the check: a finished transaction.
+    raw: bool,
+    /// Whether the file is a finished transaction ([`Shown::is_finished`]), worked out with the
+    /// check.
     finished: bool,
     /// How many signatures each input has, worked out with the check.
     sigs: Vec<usize>,
@@ -109,12 +112,14 @@ struct Shown {
 impl Shown {
     /// Costs a pass over the inputs and the check's rows. The file and its check, with what the
     /// card reads worked out once.
-    fn new(id: FileId, name: Text, psbt: Psbt, check: NonceCheck, edits: Edits) -> Shown {
-        let finished = psbt
-            .inner()
-            .inputs
-            .iter()
-            .all(|i| i.final_script_sig.is_some() || i.final_script_witness.is_some());
+    fn new(
+        id: FileId,
+        name: Text,
+        psbt: Psbt,
+        check: NonceCheck,
+        edits: Edits,
+        raw: bool,
+    ) -> Shown {
         let mut shown = Shown {
             id,
             name,
@@ -122,15 +127,33 @@ impl Shown {
             check,
             edits,
             noted: None,
-            finished,
+            raw,
+            finished: raw,
             sigs: Vec::new(),
         };
         shown.count();
         shown
     }
 
-    /// Costs a pass over the check's rows. Each input's signatures counted.
+    /// A lookup per input and row. Whether the file is a finished transaction: a raw one, or a
+    /// PSBT whose inputs are all final with every spent output read and nothing wrong (main's
+    /// rule: only such a PSBT finalizes, so a final input whose output does not read is refused).
+    fn is_finished(&self) -> bool {
+        self.raw
+            || (self
+                .psbt
+                .inner()
+                .inputs
+                .iter()
+                .all(|i| i.final_script_sig.is_some() || i.final_script_witness.is_some())
+                && self.check.unread == 0
+                && !self.check.wrong())
+    }
+
+    /// Costs a pass over the inputs and the check's rows. Each input's signatures counted, and
+    /// whether the file is a finished transaction.
     fn count(&mut self) {
+        self.finished = self.is_finished();
         let mut sigs = vec![0; self.psbt.inner().inputs.len()];
         for r in &self.check.rows {
             if let Some(n) = sigs.get_mut(r.input) {
@@ -227,7 +250,7 @@ impl NonceFlow {
             return Fx::none().note(Said::NoSuchFile);
         };
         if let Some((psbt, _)) = Psbt::read_kept(cx.compute, bytes) {
-            return self.checked(cx, id, name, psbt);
+            return self.checked(cx, id, name, psbt, false);
         }
         let Some(tx) = faraday_psbt::transaction::read_raw(bytes) else {
             return Fx::none().note(Said::NotATransaction);
@@ -294,22 +317,29 @@ impl NonceFlow {
         let Some(psbt) = raw_as_psbt(cx.compute, &raw.bytes, &prevouts) else {
             return Fx::none().note(Said::NotATransaction);
         };
-        self.checked(cx, raw.id, raw.name, psbt)
+        self.checked(cx, raw.id, raw.name, psbt, true)
     }
 
     /// Costs what `check_here` costs. The check made and compared with the history, and the
     /// Check card opened; a new file starts with no key found.
-    fn checked(&mut self, cx: &Ctx<'_>, id: FileId, name: Text, psbt: Psbt) -> Fx {
+    fn checked(&mut self, cx: &Ctx<'_>, id: FileId, name: Text, psbt: Psbt, raw: bool) -> Fx {
         let mut check = check_here(cx.compute, cx.view.session, &psbt);
         check.against(&cx.view.vaults.nonces());
-        self.shown = Some(Shown::new(id, name, psbt, check, cx.view.session.edits()));
+        self.shown = Some(Shown::new(
+            id,
+            name,
+            psbt,
+            check,
+            cx.view.session.edits(),
+            raw,
+        ));
         self.only = None;
         self.at = NonceStep::Check;
         self.note(cx)
     }
 
     /// Costs what `check_here` costs where the session's keys or wallets changed, else a map
-    /// lookup per signature where the history moved. The check kept in step: made again with
+    /// lookup per signature and a pass over the rows where the history moved. The check kept in step: made again with
     /// the key found kept, or compared again; then noted.
     fn follow(&mut self, cx: &Ctx<'_>) -> Fx {
         let Some(s) = self.shown.as_mut() else {
@@ -326,6 +356,7 @@ impl NonceFlow {
             s.count();
         } else if s.check.history_gen != history.generation() {
             s.check.against(&history);
+            s.count();
         }
         self.note(cx)
     }
