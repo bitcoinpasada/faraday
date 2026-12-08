@@ -36,9 +36,11 @@ faraday-tools-area = { path = "../../composites/faraday-tools-area" }
 faraday-lightning = { path = "../../features/faraday-lightning" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
 faraday-gpg = { path = "../../owners/faraday-gpg" }
+faraday-text = { path = "../../../core/faraday-text" }
+faraday-totp = { path = "../../owners/faraday-totp" }
+faraday-vault-contents = { path = "../../owners/faraday-vault-contents" }
 faraday-vault-list = { path = "../../owners/faraday-vault-list" }
 faraday-vault-unlock = { path = "../../owners/faraday-vault-unlock" }
-faraday-vault-contents = { path = "../../owners/faraday-vault-contents" }
 
 [lints]
 workspace = true

@@ -212,7 +212,7 @@ id = "structure.ratchet-raised"
 title = "a ratchet count or ceiling raised (touch targets, tokens, crypto, the K8 and K9 ceilings) is the owner's decision, recorded in a decision that names the raised file, token or crate"
 source = ["CLAUDE.md"]
 when = [
-  "tools/touch-targets.counts", "tools/lint-tokens.counts", "tools/lint-crypto.counts",
+  "tools/touch-targets.counts", "tools/strings-unused.counts", "tools/lint-tokens.counts", "tools/lint-crypto.counts",
   "tools/lint-layers-k8.json", "tools/lint-layers-k9.json",
 ]
 rises = true

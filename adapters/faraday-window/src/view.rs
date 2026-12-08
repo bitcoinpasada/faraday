@@ -68,12 +68,15 @@ impl View {
     ) -> Result<View, String> {
         let window = match event_loop.create_window(attributes) {
             Ok(w) => Rc::new(w),
+            // not shown: a line on the console of the desktop shell, no screen shows it
             Err(e) => return Err(format!("cannot open a window: {e}")),
         };
         let Ok(context) = Context::new(window.clone()) else {
+            // not shown: a line on the console of the desktop shell, no screen shows it
             return Err(String::from("cannot create a drawing context"));
         };
         let Ok(surface) = Surface::new(&context, window.clone()) else {
+            // not shown: a line on the console of the desktop shell, no screen shows it
             return Err(String::from("cannot create a drawing surface"));
         };
         Ok(View {

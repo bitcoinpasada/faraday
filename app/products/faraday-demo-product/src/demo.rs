@@ -274,6 +274,18 @@ impl Root for Demo {
         ))))
     }
 
+    /// A secret the vault owner shows as a code: the device's code sheet opens with it, marked
+    /// Secret.
+    fn secret_code(
+        &self,
+        title: faraday_kernel::feature::CodeTitle,
+        text: ScanText,
+    ) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::SecretCode(
+            title, text,
+        ))))
+    }
+
     /// A secret the vault owner made (a GPG key's revocation certificate): the device's Secret out
     /// sheet takes it.
     fn secret_offered(&self, secret: Box<faraday_kernel::SecretOut>) -> Option<Addr<Self>> {
@@ -392,6 +404,7 @@ fn device_takes(page: faraday_device::Page, key: &Key) -> bool {
         Key::Enter => matches!(
             page,
             faraday_device::Page::Keys(K::Vanity | K::Bip85 | K::KeyGen)
+                | faraday_device::Page::Files(_)
         ),
         _ => false,
     }

@@ -8,6 +8,7 @@
 
 mod arrive;
 mod copy;
+mod file_menu;
 mod folders;
 mod model;
 mod msg;
@@ -37,7 +38,7 @@ pub use arrive::{identity, is_settings};
 pub use folders::{BOOT_FOLDER, FIRST_BACKUP, backup_folder, folder_number};
 pub use model::Model;
 pub use msg::{Kept, Msg, Out, Press, Wrote};
-pub use names::free_name;
+pub use names::{NameRefusal, checked, free_name, split};
 pub use pills::{MAX_STICK_PILLS, Pill, PillsFor, Wanted, pills, pressed};
 pub use present::on_the_stick;
 pub use same::{Mark, SameFiles};
@@ -79,6 +80,14 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "stick_visit.File",
         n: 4,
     },
+    Anchor {
+        scope: "stick_visit.Rename",
+        n: 5,
+    },
+    Anchor {
+        scope: "stick_visit.Details",
+        n: 6,
+    },
 ];
 
 /// The sheet on show, with its anchor: none when none is. The Files page draws it through the
@@ -92,5 +101,5 @@ pub fn sheet(
     Anchor,
     faraday_organisms::sheet::DialogModel<'static, Press>,
 )> {
-    sheets::sheet(state, view, show.strings())
+    sheets::sheet(state, view, show)
 }

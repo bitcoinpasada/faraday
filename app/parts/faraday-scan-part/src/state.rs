@@ -86,6 +86,7 @@ pub struct Whole {
 impl core::fmt::Debug for Whole {
     /// The kind and the length, never the bytes.
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // not shown: a Debug impl, for developers
         write!(f, "Whole({:?}, {} bytes)", self.kind, self.data.len())
     }
 }

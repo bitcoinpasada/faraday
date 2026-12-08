@@ -18,9 +18,13 @@ use faraday_device::PublishedPress;
 use crate::{AppPress, Device, Page, Press};
 
 mod backup_board;
+mod codes;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod convert_codex32;
+// Marked again so the layer lint reads it as test-only: it presses Convert's ways in.
+#[cfg(test)]
+mod convert_set;
 mod core_wallet;
 mod create_card;
 mod decode_ways;
@@ -40,6 +44,7 @@ mod krux_reads;
 mod lightning_out;
 mod lock_truth;
 mod new_vault;
+mod nonce_page;
 mod public_files;
 mod remove_keys;
 #[cfg(test)]
@@ -50,6 +55,7 @@ mod silent;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod stick_over_backup;
+mod stick_file_menu;
 mod stick_pull;
 mod stick_return;
 mod sweep_left;

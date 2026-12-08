@@ -81,6 +81,10 @@ pub fn route<F: Feature>(
 /// dependency of its own.
 pub use faraday_text::secret::SecretText as ScanText;
 
+/// The title of a code sheet its opener worded, for `Top::SecretCode`: the same text, named so the
+/// runtime needs no dependency of its own.
+pub use faraday_text::Text as CodeTitle;
+
 /// A vault's passphrase, for `Top::UnlockAsked`: the same wiping text, named so the runtime needs
 /// no dependency of its own.
 pub use faraday_text::secret::SecretText as UnlockText;
@@ -204,6 +208,12 @@ pub enum Top {
     /// out. Withheld: the text is a secret.
     #[withheld]
     ScanRead(crate::Ticket, ScanText),
+    /// The vault owner shows a secret as a QR code on the code sheet, marked Secret (an entry's
+    /// TOTP secret, `docs/QR.md` §7): the sheet's title and the text the code holds. The runtime
+    /// gives `Root::secret_code`'s message to the app; with no such message nothing opens and the
+    /// text is dropped, and wiped. Withheld: the text is a secret.
+    #[withheld]
+    SecretCode(CodeTitle, ScanText),
     /// The vault owner offers a secret it made to the app's Secret out sheet (a GPG key's
     /// revocation certificate): the runtime gives `Root::secret_offered`'s message to the app;
     /// with no such message the secret is dropped, and wiped. Withheld: it is a secret.

@@ -268,6 +268,7 @@ mod linux {
                 })?,
             };
             let device = Device::open(&path, Size::HD).map_err(|e| Unavailable {
+                // not shown: a line on the console of the desktop shell, no screen shows it
                 reason: format!("cannot open {}: {e}", path.display()),
                 why: Failure::of_io(&e).map(reason),
             })?;
@@ -408,6 +409,7 @@ mod other {
 
         pub fn on(&mut self) -> Result<(), Unavailable> {
             Err(Unavailable::plain(
+                // not shown: a line on the console of the desktop shell, no screen shows it
                 "this shell captures on Linux and Windows only",
             ))
         }

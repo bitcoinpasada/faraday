@@ -36,6 +36,21 @@ pub struct QrShow {
 }
 
 impl QrShow {
+    /// A secret an authenticator or another device reads by scanning (`docs/QR.md` §7): one plain
+    /// code of the text, titled with the opener's words, marked Secret, with no choice of format,
+    /// no picture and no text shown under it; a text too long for one code makes none.
+    #[must_use]
+    pub fn secret(title: Text, text: Text) -> QrShow {
+        QrShow {
+            title: Title::Made(title),
+            source: Source::Key(text, None),
+            secret: true,
+            caution: None,
+            whole: None,
+            one_code: true,
+        }
+    }
+
     /// A public value a page offers as a code (`docs/QR.md` §7.1): one plain code of the text as
     /// the page prints it, with no choice of format, and an address shown whole under it in groups
     /// of four, to read against the code. A wallet's descriptor is shown whole under its code and

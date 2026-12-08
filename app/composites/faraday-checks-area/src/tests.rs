@@ -76,6 +76,7 @@ fn only_the_rows_of_built_tools_are_drawn_and_each_opens_its_tool() {
     for tool in [
         Tool::Decode,
         Tool::SignerCheck,
+        Tool::NonceCheck,
         Tool::NewKey,
         Tool::CheckMessage,
         Tool::Bip85,
@@ -107,7 +108,6 @@ fn only_the_rows_of_built_tools_are_drawn_and_each_opens_its_tool() {
         }
         assert!(matches!(outs.as_slice(), [Out::Open(p)] if *p == page));
     }
-    assert!(!presses.contains(&Press::Check(Tool::NonceCheck)));
 }
 
 /// Invariant: Check a signed message with no message file and no sample is refused with the line that says to copy one, and opens once a message file is held.

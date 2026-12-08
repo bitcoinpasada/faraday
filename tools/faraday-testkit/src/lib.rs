@@ -273,6 +273,19 @@ pub fn spend() -> Result<(Vec<u8>, Vec<u8>), KitError> {
     ))
 }
 
+/// The Savings spend as its cosigner signs it after `edit` changed what the unsigned spend
+/// states (an output it spends stated falsely, say): the PSBT bytes.
+pub fn spend_signed_over(
+    edit: impl FnOnce(&mut faraday_bip::bitcoin::Psbt),
+) -> Result<Vec<u8>, KitError> {
+    let kits = kits();
+    let savings = &kits[0];
+    let cosigner = savings
+        .cosigner
+        .ok_or_else(|| KitError(String::from("Savings has a cosigner")))?;
+    Ok(psbts::cosigned_edited(savings, cosigner, psbts::NET, edit)?.to_bytes())
+}
+
 /// The cosigner's copy of a spend of `kit`, a wallet [`kits_on`] made on `network`: the cosigner's
 /// fingerprint and the PSBT bytes it signed; none where the wallet has no cosigner.
 pub fn cosigned_on(

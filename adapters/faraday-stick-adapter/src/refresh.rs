@@ -236,6 +236,7 @@ impl Beat {
         let mut sorted = gaps.to_vec();
         sorted.sort();
         let Some(&median) = sorted.get(sorted.len() / 2) else {
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             return self.off("no waits to measure");
         };
         if median < AT_ONCE {
@@ -243,12 +244,14 @@ impl Beat {
             st.at_once += 1;
             if st.at_once >= TRIES && st.on {
                 st.on = false;
+                // not shown: the stick shell's console, log and timing report; no screen shows it
                 st.why = format!("the waits returned at once, {TRIES} times");
             }
             return;
         }
         if !(SHORTEST..=LONGEST).contains(&median) {
             return self.off(&format!(
+                // not shown: the stick shell's console, log and timing report; no screen shows it
                 "refresh of {:.1} ms is out of range",
                 median.as_secs_f64() * 1000.0
             ));
@@ -259,6 +262,7 @@ impl Beat {
             .filter(|g| (g.as_secs_f64() - m).abs() <= OFF_GRID * m)
             .count();
         if steady < STEADY {
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             return self.off("no steady beat");
         }
         let mut st = self.state();
@@ -282,6 +286,7 @@ impl Beat {
                     st.bad += 1;
                     if st.bad >= BAD_WAITS && st.on {
                         st.on = false;
+                        // not shown: the stick shell's console, log and timing report; no screen shows it
                         st.why = "waits off the refresh".to_owned();
                     }
                     st.last = Some(at);
@@ -315,6 +320,7 @@ impl Beat {
         let wait = if st.on {
             "on".to_owned()
         } else {
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             format!("off ({})", st.why)
         };
         let mut out = format!(
