@@ -35,6 +35,14 @@ impl Feature for Strip {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Press(press) => press_in(state, press, cx),
+            Msg::Focus(on) => {
+                state.set_focused(on);
+                Effects::none()
+            }
+            Msg::Dragged(on) => {
+                state.set_dragged(on);
+                Effects::none()
+            }
             Msg::Read(read) => crate::load::read(state, read, cx),
             Msg::WalletAdded(id) => crate::load::answered(state, |t| {
                 if let Some(id) = id {
