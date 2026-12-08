@@ -842,7 +842,7 @@ fn set_copy_fits(a: &Answers, at: At, c: Written) -> bool {
             Piece::Whole | Piece::Part(_) | Piece::Member(..),
         ) => false,
         (
-            KeyForm::Words | KeyForm::Codex32 | KeyForm::Krux,
+            KeyForm::Words | KeyForm::Codex32 | KeyForm::Krux | KeyForm::Electrum,
             Piece::Whole | Piece::Part(_) | Piece::Member(..),
         ) => true,
     }

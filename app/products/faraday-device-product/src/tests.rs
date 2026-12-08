@@ -2,6 +2,7 @@
 //! person's touches and keys in, the page and the sheets the frame shows out.
 
 mod address_field;
+mod bip85;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -21,21 +22,30 @@ mod backup_board;
 #[cfg(test)]
 mod convert_codex32;
 mod core_wallet;
+mod decode_ways;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod device_own;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
+mod electrum_words;
 mod explore_wheel;
+mod gpg_restore;
 mod held;
 mod krux_reads;
 mod lock_truth;
 mod new_vault;
 mod public_files;
 mod remove_keys;
+#[cfg(test)]
+mod restore_slot;
 mod rotation_turns;
 mod signer_check;
 mod silent;
 mod stick_pull;
+mod stick_return;
 mod sweep_left;
+mod vaults_page;
 
 struct NoWake;
 
@@ -747,7 +757,11 @@ fn leaving_the_vault_pages_tells_the_vault_owner() {
 /// stick yet, so the product is started with the file already in the session, as a lock leaves
 /// the Outbox.
 fn with_the_vault(run_at: (u16, u16, u16)) -> Run {
-    let file = faraday_testkit::test_vault().unwrap_or_default();
+    with_a_vault(faraday_testkit::test_vault().unwrap_or_default(), run_at)
+}
+
+/// The product with `file` in the session as `test.kdbx`, as [`with_the_vault`] starts it.
+fn with_a_vault(file: Vec<u8>, run_at: (u16, u16, u16)) -> Run {
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(run_at.0, run_at.1, run_at.2);
     fixtures.carrying(faraday_port::storage::Carry {
@@ -898,6 +912,84 @@ fn at_the_keys_page() -> Run {
     run.touch_where(contents(|c| matches!(c, Contents::Kind(_))));
     run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
     run
+}
+
+fn gpg(press: faraday_gpg::Press) -> Press {
+    Press::Vaults(faraday_vaults::Press::Gpg(press))
+}
+
+/// Whether the Secret out sheet is drawn: its Cancel is a control of the top layer.
+fn secret_sheet_up(run: &Run) -> bool {
+    run.draws_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Secrets(_)))
+        )
+    })
+}
+
+/// The GPG test vault's key page, from the vault list: the vault opened, unlocked where it asks,
+/// its Load sheet declined and its key shown.
+fn on_the_gpg_keys_page(run: &mut Run) {
+    open_the_vault(run);
+    let unlock = |p: &Press| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    };
+    if run.draws_where(unlock) {
+        run.typed(faraday_testkit::VAULT_PASSPHRASE);
+        run.touch_where(unlock);
+    }
+    run.touch_drawn(&contents(|c| matches!(c, Contents::LoadNotNow)));
+    run.touch_where(contents(|c| matches!(c, Contents::Kind(4))));
+    run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
+}
+
+/// Invariant: A GPG key's kept revocation, exported on its page in a vault, is offered on the Secret out sheet; Escape over the sheet is its Cancel and the key's page stays; leaving the key's page for another page by the navigation while the sheet is up (the mouse's Forward: the sheet covers the bar, the sidebar and Home) closes the sheet, nothing of the certificate is kept as an image, and the sheet does not come back with the page.
+/// Regression: The product closed the Secret out sheet only when a device page was left, so the revocation certificate offered on a vault page stayed on its sheet over the next page until a lock; or the runtime or the product dropped the vault owner's offer and the certificate never reached the sheet.
+/// Owner: app
+#[test]
+fn a_gpg_revocation_goes_to_the_secret_sheet_and_leaves_with_its_page() {
+    let file = faraday_testkit::gpg_vault().unwrap_or_default();
+    // A phone-size window: its bar's menu reaches Settings, which the small panel's does not.
+    let mut run = with_a_vault(file, (540, 1200, 210));
+    run.touch(&Press::App(AppPress::Open(Page::Vaults(
+        faraday_vaults::Page::Vaults,
+    ))));
+    on_the_gpg_keys_page(&mut run);
+    let keys_page = run.page();
+    // Export the kept revocation: the sheet comes up; Escape is its Cancel and the page stays.
+    run.touch(&gpg(faraday_gpg::Press::ExportRevocation));
+    assert!(
+        secret_sheet_up(&run),
+        "the kept revocation is on the Secret out sheet"
+    );
+    run.input(Input::Key(Key::Escape));
+    assert!(!secret_sheet_up(&run));
+    assert_eq!(run.page(), keys_page);
+    // Settings opened from the bar's menu and left by Back: Forward would reopen it.
+    run.touch(&Press::App(AppPress::More));
+    run.touch(&settings_row());
+    assert_eq!(run.page(), settings_page());
+    run.input(Input::Back);
+    on_the_gpg_keys_page(&mut run);
+    assert_eq!(run.page(), keys_page);
+    // Exported again: the sheet comes up, and the mouse's Forward leaves the key's page.
+    run.touch(&gpg(faraday_gpg::Press::ExportRevocation));
+    assert!(secret_sheet_up(&run));
+    run.input(Input::Forward);
+    run.rest();
+    assert_eq!(run.page(), settings_page());
+    assert!(!secret_sheet_up(&run), "the sheet left with its page");
+    assert!(run.runtime.seen().kept.iter().all(|k| !k.secret));
+    // Back on the vault page: no sheet comes back with it.
+    run.input(Input::Back);
+    run.rest();
+    assert!(!secret_sheet_up(&run));
 }
 
 /// Invariant: An open vault's contents page scrolls by the wheel, so the last of a long list is brought into view.
@@ -1492,6 +1584,10 @@ fn open_keys_page(run: &mut Run, tool: faraday_kernel::Tool) {
 const ORDINARY: &str =
     "leader kingdom glass bitter cart office mammal goose muscle enlist again crucial";
 
+/// A second ordinary key's words, for a session of two keys that brings up no caution.
+const ORDINARY_TOO: &str =
+    "tornado ability loud town excuse youth turn twist dynamic fatal law enough";
+
 /// BIP-39's second test vector: published, but no sample of Faraday's.
 const PUBLISHED: &str =
     "legal winner thank year wave sausage worth useful legal winner thank yellow";
@@ -1654,9 +1750,7 @@ fn a_digit_typed_on_child_keys_reaches_its_index() {
     use faraday_present::FlowPress;
     let mut run = with_the_key_loaded();
     open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Bip85(FlowPress::Own(P::Pick(_))))
-    }));
+    // The only loaded key is the key: the flow opens on Application.
     run.touch_where(keys_press(|k| {
         matches!(k, KeysPress::Bip85(FlowPress::Own(P::App(0))))
     }));
@@ -2948,7 +3042,8 @@ fn silent_payments_is_finished_by_presses_alone() {
 #[test]
 fn a_one_choice_step_draws_no_continue() {
     use faraday_present::FlowPress;
-    let mut run = with_the_key_loaded();
+    // Two keys: with one, the flow opens past the Key step on it.
+    let mut run = key_typed_on(with_the_key_loaded(), ORDINARY_TOO);
     open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
     let forward = Press::App(AppPress::Device(faraday_device::Press::Keys(
         KeysPress::Bip85(FlowPress::continue_hit()),
@@ -5545,19 +5640,23 @@ fn the_chosen_scheme_holds_on_home() {
     assert_eq!(pixels_of(&after, Role::Surface, light), 0);
 }
 
-/// Child keys on its result: the key typed in, the first app picked, Forward on the Index card
-/// with its index as it stands.
+/// Child keys on its result: the key typed in (the flow opens on it), the first app picked,
+/// Forward on the Index card with its index as it stands.
 fn at_child_key_result(size: (u16, u16, u16)) -> Run {
-    use faraday_bip85::Press as P;
-    use faraday_present::FlowPress;
     let mut run = with_typed_at(size, ORDINARY);
     open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Bip85(FlowPress::Own(P::Pick(_))))
-    }));
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Bip85(FlowPress::Own(P::App(0))))
-    }));
+    // The only loaded key is the key: the flow opens on Application.
+    at_child_value(&mut run, 0);
+    run
+}
+
+/// Child keys, on Application, at the Value card of the application at `app`.
+fn at_child_value(run: &mut Run, app: u8) {
+    use faraday_bip85::Press as P;
+    use faraday_present::FlowPress;
+    run.touch_where(keys_press(
+        |k| matches!(k, KeysPress::Bip85(FlowPress::Own(P::App(a))) if *a == app),
+    ));
     for _ in 0..2 {
         let forward = keys_press(|k| matches!(k, KeysPress::Bip85(FlowPress::Forward(_))));
         if run.draws_where(&forward) {
@@ -5565,7 +5664,6 @@ fn at_child_key_result(size: (u16, u16, u16)) -> Run {
             run.rest();
         }
     }
-    run
 }
 
 fn child_key_save(p: &Press) -> bool {

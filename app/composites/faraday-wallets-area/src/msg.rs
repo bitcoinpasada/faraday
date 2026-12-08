@@ -64,6 +64,12 @@ pub enum Msg {
     Left,
     /// The Devices sheet was put away without an answer: no reveal waits.
     Dropped,
+    /// Make a new wallet begins from this wallet, and its page opens (Restore's Another wallet
+    /// from these seeds).
+    CreateFrom(faraday_kernel::WalletId),
+    /// Add a key, opened for Restore's open slot, has its seed: Restore takes it and its page
+    /// opens again.
+    SlotTook(faraday_restore::Fingerprint),
 }
 
 impl Msg {
@@ -106,6 +112,14 @@ impl Msg {
     #[must_use]
     pub fn open_wallet(id: faraday_kernel::WalletId) -> Msg {
         Msg::Wallets(faraday_wallets::Press::Open(id).into())
+    }
+
+    /// Explore is set on the loaded key at this place (BIP-85's Explore on the key it loaded).
+    #[must_use]
+    pub fn explore_key(place: u8) -> Msg {
+        Msg::Addresses(faraday_addresses::Msg::Press(
+            faraday_addresses::Press::Explore(faraday_addresses::ExplorePress::Key(place)),
+        ))
     }
 
     /// Make a new wallet from the key `fp`, a held one no wallet uses: the press of Wallets
@@ -163,6 +177,8 @@ pub enum Out {
     Go(Tool),
     /// A public value to show as a code on the QR sheet: what it is, and its text.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// Restore's open slot asks Add a key, which the keys area holds, for its seed.
+    Slot(faraday_restore::Slot),
     /// A secret for the Secret out sheet: a silent payments wallet's scan key or `sp()` descriptor.
     Secret(Box<faraday_kernel::SecretOut>),
 }

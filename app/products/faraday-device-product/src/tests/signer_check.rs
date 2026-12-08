@@ -203,6 +203,12 @@ const DEMO_SENT: &str = include_str!("../../../../../tools/vectors/psbt/demo-reg
 const RANDOM_NONCE: &str =
     include_str!("../../../../../tools/vectors/psbt/signer-random-nonce.psbt");
 /// The master fingerprint of BIP-39's "abandon … about", the key that signed `RANDOM_NONCE`.
+/// A fee bump's original and its replacement as Bitcoin Core made them: the change's key is the
+/// "abandon" one, not loaded.
+const BUMP_ORIGINAL: &str =
+    include_str!("../../../../../tools/vectors/psbt/bump-core-original.psbt");
+const BUMP_REPLACEMENT: &str =
+    include_str!("../../../../../tools/vectors/psbt/bump-core-replacement.psbt");
 const ABANDON_FP: [u8; 4] = [0x73, 0xc5, 0xda, 0x0a];
 
 fn filled(template: &str, values: &[&str]) -> String {
@@ -489,8 +495,8 @@ fn a_proprietary_pair_added_is_found_with_its_sizes() {
     assert!(found, "no P3 with its sizes: {:?}", run.texts());
 }
 
-/// Invariant: The words of the key Load the seed names load it and bring the person back to the Result, made again with that key: "Nonces recomputed" counts its signature, none reproduced, and the key's row is gone (SIGNER-CHECK §12 "The same pass").
-/// Regression: The key loaded left the person on Add a key, or the Result was not made again and still asked for the seed.
+/// Invariant: The words of the key Load the seed names load it and bring the person back to the Result, made again with that key: "Nonces recomputed" counts its signature, none reproduced, the S6 finding for that input and key is drawn, the verdict no longer reads "Only signatures were added", and the key's row is gone (SIGNER-CHECK §12 "The same pass").
+/// Regression: The key loaded left the person on Add a key, or the Result was not made again and still asked for the seed, or it was made again without S6 and still called the pair clean.
 /// Owner: app
 #[test]
 fn the_seed_that_makes_the_fingerprint_loads_and_the_result_counts_its_nonce() {
@@ -513,8 +519,121 @@ fn the_seed_that_makes_the_fingerprint_loads_and_the_result_counts_its_nonce() {
         "the Result is not made again with the key: {:?}",
         run.texts()
     );
+    // The line wraps over several drawn runs, so it is read as the lines in order.
+    let s6 = filled(EN.signer_s_not_reproduced, &["Input 0", "73c5da0a"]);
+    for _ in 0..40 {
+        if run.texts().join(" ").contains(&s6) {
+            break;
+        }
+        run.input(faraday_port::event::Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 300 },
+            dx: 0,
+            dy: 20,
+        });
+        for _ in 0..4 {
+            run.fixtures.advance(100);
+            run.settle();
+        }
+    }
+    assert!(
+        run.texts().join(" ").contains(&s6),
+        "the Result made again does not carry S6: {:?}",
+        run.texts()
+    );
+    assert!(
+        !shows(&run, EN.signer_only_signatures),
+        "the verdict still reads clean: {:?}",
+        run.texts()
+    );
     assert!(
         !run.draws_where(|p| *p == signer(faraday_decode::SignerPress::LoadSeed(ABANDON_FP))),
+        "the key's row is still drawn"
+    );
+}
+
+/// Invariant: A key only the fee bump names, not among the loaded seeds, is offered as Load {fp}; pressing it opens Add a key with no fingerprint to match, and the key's words bring the person back to the Result, where the row is gone (SIGNER-CHECK §12, COMPARE §3.4 U2).
+/// Regression: Load {fp} opened Add a key as the seed step (demanding a fingerprint match), or its Add left the person off the Result, or the row stayed drawn after the key loaded.
+/// Owner: app
+#[test]
+fn load_a_key_the_fee_bump_names_adds_it_and_returns_to_the_result() {
+    let mut run = on_testnet(with_files(
+        SMALL,
+        &[
+            ("original.psbt", BUMP_ORIGINAL),
+            ("replacement.psbt", BUMP_REPLACEMENT),
+        ],
+        &[],
+    ));
+    open_from_check(&mut run);
+    // Two unsigned transactions: no default pair, so each card is chosen by its row, the first
+    // listed on each.
+    for slot in [faraday_decode::Slot::Sent, faraday_decode::Slot::Returned] {
+        run.touch_where(move |p: &Press| {
+            matches!(
+                p,
+                Press::App(AppPress::Device(faraday_device::Press::Signing(
+                    faraday_signing_area::Press::Signer(faraday_present::FlowPress::Own(
+                        faraday_decode::SignerPress::Pick(s, _)
+                    ))
+                ))) if *s == slot
+            )
+        });
+    }
+    run.watch_text();
+    let load = signer(faraday_decode::SignerPress::LoadKey(ABANDON_FP));
+    for _ in 0..40 {
+        if run.draws_where(|p| *p == load) {
+            break;
+        }
+        run.input(faraday_port::event::Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 300 },
+            dx: 0,
+            dy: 40,
+        });
+        for _ in 0..4 {
+            run.fixtures.advance(100);
+            run.settle();
+        }
+    }
+    assert!(
+        run.draws_where(|p| *p == load),
+        "the Result offers no Load {{fp}}: {:?}",
+        run.texts()
+    );
+    run.touch(&load);
+    run.watch_text();
+    assert!(on_page(&run, ENTRY_PAGE), "Load {{fp}} opens Add a key");
+    assert!(
+        !shows(&run, &filled(EN.signer_seed_of, &["73c5da0a"])),
+        "Load {{fp}} opened the seed step, which matches a fingerprint: {:?}",
+        run.texts()
+    );
+    for c in super::SEED_WORDS.chars() {
+        run.input(faraday_port::event::Input::Key(
+            faraday_port::event::Key::Char(c),
+        ));
+    }
+    run.rest();
+    run.touch_where(|p| p.kind() == "faraday-add-key.Add");
+    run.watch_text();
+    assert!(
+        on_page(&run, SIGNER_PAGE),
+        "the key loaded goes back to the Result: {:?}",
+        run.texts()
+    );
+    for _ in 0..40 {
+        if !run.draws_where(|p| *p == load) {
+            break;
+        }
+        run.input(faraday_port::event::Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 300 },
+            dx: 0,
+            dy: 40,
+        });
+        run.settle();
+    }
+    assert!(
+        !run.draws_where(|p| *p == load),
         "the key's row is still drawn"
     );
 }

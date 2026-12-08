@@ -357,8 +357,8 @@ fn certificate_of(key: &Made) -> Vec<u8> {
         .to_vec()
 }
 
-/// Invariant: the paperkey typed back line by line, each line ending by itself at its last digit, restores the key it was made from: the same fingerprint, sent up once Restore the key is pressed.
-/// Regression: a paperkey that did not check was taken, or one that did was refused, and a restored key was another key; or its lines stayed held after the key went out and a second press made and sent it again.
+/// Invariant: the paperkey typed back line by line, each line ending by itself at its last digit, restores the key it was made from: the same fingerprint, asked of the vault owner to be kept in the open vault once Restore the key is pressed; the lines are held until it is kept and wiped once it is.
+/// Regression: a paperkey that did not check was taken, or one that did was refused, and a restored key was another key; or the restored key was sent where nothing kept it; or its lines stayed held after the key was kept and a second press made and saved it again.
 /// Owner: app
 #[test]
 fn a_typed_paperkey_restores_its_key() {
@@ -374,25 +374,99 @@ fn a_typed_paperkey_restores_its_key() {
     ));
     assert!(state.is_restoring());
     type_lines(&mut state, &empty, &text);
-    let fx = seen(route::<Gpg>(&mut state, Press::Restore.into(), &cx));
-    let [Out::Restored(restored)] = fx.outs.as_slice() else {
-        panic!("the key is restored")
-    };
-    // The key is out: no line is held and a second press makes nothing.
+    let (fingerprint, vault, keep) = asked_to_keep(&mut state, &cx);
+    assert_eq!(fingerprint, fingerprint_of(&key));
+    assert_eq!(vault, Some(empty.id));
+    // Asked and not answered: the lines are held, and a second press asks nothing more.
+    assert!(state.is_restoring());
+    let again = seen(route::<Gpg>(&mut state, Press::Restore.into(), &cx));
+    assert!(again.changes.is_empty());
+    // Kept: no line is held, a second press makes nothing, and the page says where it went.
+    drop(route::<Gpg>(&mut state, put_answer(keep, Ok(())), &cx));
     assert!(!state.is_restoring() && !state.holds().typed);
     assert!(secrets(&empty, &state).is_empty());
     assert_eq!(
         Gpg::refuses(&state, &Msg::Press(Press::Restore), &cx.view),
         Some(Refusal::NoRestore)
     );
-    let original = {
-        let h = held(Some(&key), None);
-        let store = h.view.ctx().view.vaults.open();
-        faraday_keys::vault::gpg_facts(store.records(h.id).get(h.at).expect("key"))
-            .expect("facts")
-            .fingerprint
+    assert!(state.is_up(), "the page says where the key was kept");
+}
+
+/// Invariant: a key the vault owner does not keep leaves every line of its paperkey held, says why under the button, and is asked to be kept again by the next press; an answer that comes after the restore ended is dropped.
+/// Regression: the lines were wiped as the key was sent up, so a vault too full or one that could not be written lost the paperkey typed with nothing kept; or a late answer ended a restore begun since.
+/// Owner: app
+#[test]
+fn a_key_not_kept_keeps_its_lines() {
+    let key = made("Ann <ann@example.org>", 0);
+    let text = paperkey_of(&key);
+    let empty = held(None, None);
+    let cx = cx_at(&empty, Some(THEN + DAY));
+    let mut state = State::new();
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Begin(certificate_of(&key), vec![(empty.id, Text::of("a.kdbx"))]),
+        &cx,
+    ));
+    type_lines(&mut state, &empty, &text);
+    let checked = state.lines_checked();
+    let (_, _, keep) = asked_to_keep(&mut state, &cx);
+    drop(route::<Gpg>(
+        &mut state,
+        put_answer(keep, Err(vaults::PutRefusal::NoRoom)),
+        &cx,
+    ));
+    assert!(state.is_restoring() && state.lines_checked() == checked);
+    assert_eq!(
+        state.restore.as_ref().and_then(|l| l.refused.as_ref()),
+        Some(&Fault::NotKept(vaults::PutRefusal::NoRoom, empty.id))
+    );
+    // Pressed again: asked again. Left before the answer: the answer is dropped.
+    let (_, _, late) = asked_to_keep(&mut state, &cx);
+    drop(Gpg::notice(&mut state, &Notice::Left, &cx));
+    drop(route::<Gpg>(&mut state, put_answer(late, Ok(())), &cx));
+    assert!(!state.is_up(), "a late answer shows nothing");
+}
+
+/// The vault owner's answer to the save of the key, as the page hears it.
+fn put_answer(
+    reply: faraday_kernel::ChangeReply<Msg>,
+    answer: Result<(), vaults::PutRefusal>,
+) -> Msg {
+    reply(faraday_kernel::shared::Done::Vaults(vaults::Done::Put(
+        answer,
+    )))
+    .0
+}
+
+/// The fingerprint of `key` as a vault holds it.
+fn fingerprint_of(key: &Made) -> [u8; 20] {
+    let h = held(Some(key), None);
+    let store = h.view.ctx().view.vaults.open();
+    faraday_keys::vault::gpg_facts(store.records(h.id).get(h.at).expect("key"))
+        .expect("facts")
+        .fingerprint
+}
+
+/// Restore the key pressed: the one change asked is the save of the key, into the vault named;
+/// its fingerprint, the vault and the change to answer.
+fn asked_to_keep(
+    state: &mut State,
+    cx: &Ctx<'_>,
+) -> ([u8; 20], Option<VaultId>, faraday_kernel::ChangeReply<Msg>) {
+    let mut fx = seen(route::<Gpg>(state, Press::Restore.into(), cx));
+    assert!(fx.outs.is_empty(), "nothing of the key goes up");
+    assert_eq!(fx.changes.len(), 1, "the key is asked to be kept");
+    let (change, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let (fingerprint, vault) = match &change {
+        faraday_kernel::shared::AnyChange::Vaults(vaults::Change::Put(put)) => (
+            faraday_keys::vault::gpg_facts(faraday_keys::vault::RecordView::of(&put.record))
+                .expect("a GPG record")
+                .fingerprint,
+            put.vault,
+        ),
+        _ => panic!("a save of the key"),
     };
-    assert_eq!(restored.made.facts.fingerprint, original);
+    (fingerprint, vault, reply)
 }
 
 /// Invariant: a paperkey read whole by the camera restores the key it was made from, the same fingerprint, with no line typed, and nothing of the code stays held once the key is out.
@@ -420,19 +494,10 @@ fn a_scanned_paperkey_restores_its_key() {
         Msg::Code(SecretText::of(&text)),
         &cx,
     ));
-    let fx = seen(route::<Gpg>(&mut state, Press::Restore.into(), &cx));
-    let [Out::Restored(restored)] = fx.outs.as_slice() else {
-        panic!("the scanned key is restored")
-    };
+    let (fingerprint, _, keep) = asked_to_keep(&mut state, &cx);
+    assert_eq!(fingerprint, fingerprint_of(&key));
+    drop(route::<Gpg>(&mut state, put_answer(keep, Ok(())), &cx));
     assert!(!state.is_restoring() && !state.holds().typed);
-    let original = {
-        let h = held(Some(&key), None);
-        let store = h.view.ctx().view.vaults.open();
-        faraday_keys::vault::gpg_facts(store.records(h.id).get(h.at).expect("key"))
-            .expect("facts")
-            .fingerprint
-    };
-    assert_eq!(restored.made.facts.fingerprint, original);
 }
 
 /// Invariant: Restore the key is refused, saying which vault, where an open vault holds the key already, and nothing is sent.
@@ -528,7 +593,7 @@ fn a_lock_wipes_the_lines_of_a_restore() {
     assert!(secrets(&empty, &state).is_empty());
 }
 
-/// Invariant: in Practice no restore begins, and Restore the key with a stick in the way is refused; a public key that is not one Faraday takes is refused with why.
+/// Invariant: in Practice no restore begins, from a public key chosen or picked on the sheet, and Restore the key with a stick in the way is refused; a public key that is not one Faraday takes is refused with why.
 /// Regression: Practice, which makes no secrets, restored a key, and a restore went on with a stick in the way.
 /// Owner: app
 #[test]
@@ -540,6 +605,15 @@ fn restore_is_refused_in_practice_and_with_a_stick_in_the_way() {
         Gpg::refuses(
             &state,
             &Msg::Begin(certificate_of(&key), Vec::new()),
+            &practice.view.ctx().view
+        ),
+        Some(Refusal::Practice)
+    );
+    // A public key picked on the sheet is refused there too.
+    assert_eq!(
+        Gpg::refuses(
+            &state,
+            &Msg::Press(Press::Pick(0)),
             &practice.view.ctx().view
         ),
         Some(Refusal::Practice)
@@ -839,6 +913,212 @@ fn marking_revoked_and_keeping_a_revocation_ask_only_when_they_should() {
         &guess,
     ));
     assert!(fx.changes.is_empty());
+}
+
+/// The secret a press offered to the Secret out sheet: its file name and its text.
+fn offered(outs: Vec<Out>) -> Option<(String, String, faraday_kernel::Keep)> {
+    outs.into_iter().find_map(|o| match o {
+        Out::Secret(out) => Some((
+            out.name.as_str().to_string(),
+            String::from_utf8_lossy(out.bytes.expose()).into_owned(),
+            out.keep,
+        )),
+        _ => None,
+    })
+}
+
+/// Invariant: Export the kept revocation is drawn for every key; for a key that keeps one it offers it to the Secret out sheet as `{name}-{FPR}.rev` in GnuPG's layout (nothing added to a vault), never to the Outbox or a public file; for a key that keeps none it first keeps one made at the checked clock and exports it once kept (F32), and with the clock not checked opens Set the time and makes nothing.
+/// Regression: the kept certificate went to the Outbox as a public file, Export was hidden for a key that keeps none, or a revocation was kept at a clock only guessed.
+/// Owner: app
+#[test]
+fn the_kept_revocation_leaves_only_through_the_secret_sheet() {
+    let key = made("Ann <ann@example.org>", 0);
+    let h = held(Some(&key), None);
+    let cx = checked_cx(&h, Some(THEN + DAY));
+    let mut state = State::new();
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    assert!(drawn(&h, &state, Press::ExportRevocation));
+    let fx = seen(route::<Gpg>(
+        &mut state,
+        Press::ExportRevocation.into(),
+        &cx,
+    ));
+    assert!(fx.changes.is_empty(), "nothing is written to the vault");
+    let fpr: String = key
+        .facts
+        .fingerprint
+        .iter()
+        .map(|b| format!("{b:02X}"))
+        .collect();
+    let Some((name, text, keep)) = offered(fx.outs) else {
+        panic!("the certificate is offered to the Secret out sheet");
+    };
+    assert_eq!(name, format!("ann-{fpr}.rev"));
+    assert!(text.starts_with("This is a revocation certificate for the OpenPGP key:"));
+    assert!(text.contains("\n:-----BEGIN PGP PUBLIC KEY BLOCK-----\n"));
+    assert!(matches!(keep, faraday_kernel::Keep::None));
+    // Once a keep made for Export is answered, the kept one is exported.
+    let fx = seen(route::<Gpg>(
+        &mut state,
+        Msg::Edited(crate::msg::Which::KeepAndExport, Ok(())),
+        &cx,
+    ));
+    assert_eq!(offered(fx.outs).map(|(_, t, _)| t), Some(text));
+    // A key that keeps none: Export is drawn, and with a checked clock it keeps one made now
+    // first, offering nothing until the keep is answered.
+    let old = held_old(&key);
+    let mut state = State::new();
+    let cx = checked_cx(&old, Some(THEN + DAY));
+    drop(route::<Gpg>(&mut state, Msg::Show(old.id, old.at), &cx));
+    assert!(drawn(&old, &state, Press::ExportRevocation));
+    let mut fx = seen(route::<Gpg>(
+        &mut state,
+        Press::ExportRevocation.into(),
+        &cx,
+    ));
+    assert_eq!(
+        sent(&mut fx).map(|e| e.edit),
+        Some(faraday_kernel::vaults::GpgChange::KeepRevocation(
+            THEN + DAY
+        ))
+    );
+    assert!(offered(fx.outs).is_none());
+    // A keep that kept nothing exports nothing and asks no second keep.
+    let fx = seen(route::<Gpg>(
+        &mut state,
+        Msg::Edited(crate::msg::Which::KeepAndExport, Ok(())),
+        &cx,
+    ));
+    assert!(fx.changes.is_empty() && offered(fx.outs).is_none());
+    // With the clock only guessed, Set the time opens and nothing is kept; with no clock at all
+    // the press is refused.
+    let guess = cx_at(&old, Some(THEN + DAY));
+    let fx = seen(route::<Gpg>(
+        &mut state,
+        Press::ExportRevocation.into(),
+        &guess,
+    ));
+    assert!(fx.changes.is_empty());
+    assert!(matches!(fx.outs.as_slice(), [Out::SetTime]));
+    let none = cx_at(&old, None);
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::ExportRevocation), &none.view),
+        Some(Refusal::NoClock)
+    );
+}
+
+/// The packets of a revocation file's certificate: the armour after the colon GnuPG puts before
+/// its first line.
+fn revocation_packets(file: &str) -> Vec<u8> {
+    let Some((_, armoured)) = file.split_once("\n:") else {
+        panic!("the file holds the armoured certificate");
+    };
+    faraday_pgp::dearmor(
+        b"-----BEGIN PGP PUBLIC KEY BLOCK-----",
+        b"-----END PGP PUBLIC KEY BLOCK-----",
+        armoured.as_bytes(),
+    )
+    .map(|p| p.to_vec())
+    .expect("the certificate dearmours")
+}
+
+/// Whether `packets` hold the reason-for-revocation subpacket (RFC 4880 §5.2.3.23, type 29) with
+/// `code` and `text`.
+fn says_reason(packets: &[u8], code: u8, text: &str) -> bool {
+    let mut sub = vec![
+        u8::try_from(text.len() + 2).expect("a short text"),
+        29,
+        code,
+    ];
+    sub.extend_from_slice(text.as_bytes());
+    packets.windows(sub.len()).any(|w| w == sub.as_slice())
+}
+
+/// Invariant: Make a revocation opens the reason and description on the key's page; Make the revocation (button or Enter) signs at the clock checked this power-on the reason chosen and the description typed, offers the new certificate to the Secret out sheet without replacing the kept one, and the form is gone after it, after Cancel and after Back; with the clock only guessed it opens Set the time and makes nothing, and with no clock it is refused.
+/// Regression: a revocation made for the reason first chosen, with the description lost, at a clock only guessed, over the kept one, or a form left open on the next key.
+/// Owner: app
+#[test]
+fn make_a_revocation_takes_its_reason_and_description_and_keeps_the_kept_one() {
+    let key = made("Ann <ann@example.org>", 0);
+    let h = held(Some(&key), None);
+    let cx = checked_cx(&h, Some(THEN + DAY));
+    let mut state = State::new();
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    assert!(drawn(&h, &state, Press::MakeRevocation));
+    assert!(!drawn(&h, &state, Press::MakeTheRevocation));
+    let none = cx_at(&h, None);
+    assert_eq!(
+        Gpg::refuses(&state, &Msg::Press(Press::MakeRevocation), &none.view),
+        Some(Refusal::NoClock)
+    );
+    drop(route::<Gpg>(&mut state, Press::MakeRevocation.into(), &cx));
+    assert!(drawn(&h, &state, Press::MakeTheRevocation));
+    let key = |k| {
+        Msg::Press(Press::Key(faraday_port::event::Typed {
+            key: k,
+            by: faraday_port::event::KeyBy::Hardware,
+        }))
+    };
+    let make = |state: &mut State, reason: u8, text: &str, enter: bool| {
+        drop(route::<Gpg>(state, Press::Reason(reason).into(), &cx));
+        for c in text.chars() {
+            drop(route::<Gpg>(state, key(Key::Char(c)), &cx));
+        }
+        let msg = if enter {
+            key(Key::Enter)
+        } else {
+            Press::MakeTheRevocation.into()
+        };
+        seen(route::<Gpg>(state, msg, &cx))
+    };
+    // With the clock only guessed, neither the button nor Enter makes one: Set the time opens,
+    // and the form stays.
+    let guess = cx_at(&h, Some(THEN + DAY));
+    for msg in [Press::MakeTheRevocation.into(), key(Key::Enter)] {
+        let fx = seen(route::<Gpg>(&mut state, msg, &guess));
+        assert!(matches!(fx.outs.as_slice(), [Out::SetTime]));
+        assert!(state.is_revoking());
+    }
+    // With no clock at all, both are refused.
+    for msg in [Press::MakeTheRevocation.into(), key(Key::Enter)] {
+        assert_eq!(
+            Gpg::refuses(&state, &msg, &none.view),
+            Some(Refusal::NoClock)
+        );
+    }
+    let fx = make(&mut state, 1, "My key was stolen", false);
+    assert!(fx.changes.is_empty(), "the kept one stays");
+    let Some((name, first, _)) = offered(fx.outs) else {
+        panic!("offered to the Secret out sheet");
+    };
+    assert!(name.ends_with(".rev") && name.starts_with("ann-"));
+    assert!(first.contains(
+        "\n:-----BEGIN PGP PUBLIC KEY BLOCK-----\nComment: This is a revocation certificate\n"
+    ));
+    // Compromised is menu 1 and code 2; the description and the checked clock are in it.
+    let packets = revocation_packets(&first);
+    assert!(says_reason(&packets, 2, "My key was stolen"));
+    assert_eq!(faraday_pgp::signature_time(&packets), Some(THEN + DAY));
+    assert!(!state.is_revoking(), "the form is gone after it");
+    // Another reason and no description is another certificate; Enter makes it as the button does.
+    drop(route::<Gpg>(&mut state, Press::MakeRevocation.into(), &cx));
+    let fx = make(&mut state, 3, "", true);
+    let Some((_, second, _)) = offered(fx.outs) else {
+        panic!("Enter makes it");
+    };
+    // No longer used is menu 3 and code 3, with no description.
+    assert!(says_reason(&revocation_packets(&second), 3, ""));
+    // Cancel and Back put the form away.
+    drop(route::<Gpg>(&mut state, Press::MakeRevocation.into(), &cx));
+    drop(route::<Gpg>(
+        &mut state,
+        Press::RevocationCancel.into(),
+        &cx,
+    ));
+    assert!(!state.is_revoking());
+    drop(route::<Gpg>(&mut state, Press::MakeRevocation.into(), &cx));
+    drop(route::<Gpg>(&mut state, Press::Back.into(), &cx));
+    assert!(!state.is_revoking());
 }
 
 /// Invariant: the camera is asked for a paperkey's code only while a restore is under way and outside Practice, and a code that comes when none was asked for, or a second one for the same ask, is dropped.

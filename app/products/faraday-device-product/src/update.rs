@@ -27,6 +27,7 @@ impl Feature for App {
         let effects = step(state, msg, cx);
         if state.frame().nav().shown() != shown {
             state.put_keyboard_away();
+            state.forget_after_visit();
         }
         effects.and(tell_on_top(state, cx))
     }
@@ -109,6 +110,25 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             state.press_row(key);
             Effects::none()
         }
+        Msg::Visit => {
+            let shown = state.frame().nav().shown();
+            state.visit_from(shown);
+            step(
+                state,
+                Msg::Open(Page::Device(faraday_device::Page::FILES)),
+                cx,
+            )
+        }
+        // Files still shown: the flow the stick came in during is shown again; with none kept,
+        // the person stays on Files (FLOWS, "Pulling the stick").
+        Msg::Pulled => match state.take_after_visit() {
+            Some(page)
+                if state.frame().nav().shown() == Page::Device(faraday_device::Page::FILES) =>
+            {
+                step(state, Msg::Open(page), cx)
+            }
+            _ => Effects::none(),
+        },
         Msg::Press(AppPress::Back) => back(state, cx),
         Msg::Press(AppPress::Forward) => {
             let left = state.parts().1.nav_mut().forward();
@@ -248,9 +268,10 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
 /// in step (06 §4.4). The device composite's pages hold nothing a feature's screen needs yet.
 fn left_settings(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
     let fx = left_page(left, state);
-    // A page of the device left: the Secret out sheet it offered goes with it, secret and all.
+    // Any page left for another (a device page, or a vault page whose GPG key offered its
+    // revocation): the Secret out sheet it offered goes with it, secret and all.
     let fx = match left {
-        Some(Page::Device(page)) if !matches!(state.frame().nav().shown(), Page::Device(p) if p == page) => {
+        Some(page) if page != state.frame().nav().shown() => {
             fx.then(Msg::Device(faraday_device::Msg::secrets_left()))
         }
         _ => fx,
@@ -295,6 +316,8 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
     use faraday_device::Out;
     match out {
         Out::Open(page) => Route::To(Msg::Open(Page::Device(page))),
+        Out::Visit => Route::To(Msg::Visit),
+        Out::Pulled => Route::To(Msg::Pulled),
         Out::Vaults => Route::To(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
         Out::Settings => Route::To(Msg::Open(Page::Settings(faraday_settings::Page::Settings))),
         Out::SettingsAt(at) => Route::Up(Top::SettingsFound(at)),

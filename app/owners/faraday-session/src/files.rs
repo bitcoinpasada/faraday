@@ -5,7 +5,8 @@
 use faraday_crypto::sha256;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    Arrival, Arrived, Consent, FileKind, FileView, Found, HeldDigest, HeldHash, WalletView,
+    Arrival, Arrived, Consent, FileKind, FileView, Found, HeldDigest, HeldHash, VaultFiles,
+    WalletView,
 };
 use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, FileBox, FileId, Holds, Public};
 use faraday_keys::{Keys, Refusal};
@@ -138,6 +139,9 @@ pub(crate) struct Files {
     /// What the Inbox's files give together, worked out when files, wallets or keys change
     /// (`refresh`); public facts only, and gone at a lock with the files.
     found: Found,
+    /// The vault files of both lists, worked out with `found` (`refresh`) and gone at a lock with
+    /// the files.
+    vault_files: VaultFiles,
     /// What several of the Inbox's files give only together (a words file and its passphrase
     /// file, the parts of a split seed), worked out when the list of files changes.
     together: Together,
@@ -206,12 +210,33 @@ impl Files {
         &self.found
     }
 
+    /// The vault files of both lists, as of the last `refresh`.
+    pub(crate) fn vault_files(&self) -> &VaultFiles {
+        &self.vault_files
+    }
+
+    /// `name`, or the first free name beside it in the Outbox ([`free_name`]).
+    pub(crate) fn outbox_free_name(&self, name: &str) -> Text {
+        free_name(&self.outbox, name)
+    }
+
     /// Puts what the Inbox's files gave together with the session's wallets and keys again.
     /// Cheap (no derivation: each file was read when it came in); asked when any of the three
     /// changes.
     pub(crate) fn refresh(&mut self, wallets: &[WalletView], keys: &Keys) {
         let files: Vec<_> = self.inbox.views.iter().zip(&self.inbox.gives).collect();
         self.found = found::assemble(&files, wallets, keys, &self.together);
+        let mut vaults = self
+            .inbox
+            .views
+            .iter()
+            .chain(&self.outbox.views)
+            .filter(|f| f.kind == FileKind::Vault);
+        self.vault_files = match (vaults.next(), vaults.next()) {
+            (None, _) => VaultFiles::None,
+            (Some(one), None) => VaultFiles::One(one.name.clone()),
+            (Some(_), Some(_)) => VaultFiles::Several,
+        };
     }
 
     /// Costs a PBKDF2 for each words and passphrase file pair and each split seed that adds up.
@@ -622,6 +647,7 @@ impl AtLock for Files {
         self.inbox = List::default();
         self.outbox = List::default();
         self.found = Found::default();
+        self.vault_files = VaultFiles::None;
         self.together = Together::default();
     }
 }

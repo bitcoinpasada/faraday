@@ -20,14 +20,28 @@ impl Worded for Refusal {
         match self {
             Refusal::NoStick => Line::Fixed(EN.stick_visit_no_stick),
             Refusal::SecretHeld => Line::Fixed(EN.stick_visit_secret_held),
-            Refusal::Removed { card } => Line::Filled(Text::fill(
-                EN.sticks_changed_removed_only,
-                &[if *card {
+            Refusal::Removed { card, keys } => {
+                let medium = if *card {
                     EN.medium_card_or_stick
                 } else {
                     EN.medium_stick
-                }],
-            )),
+                };
+                Line::Filled(match *keys {
+                    0 => Text::fill(EN.sticks_changed_removed_only, &[medium]),
+                    n => Text::fill(
+                        EN.sticks_changed_removed,
+                        &[
+                            medium,
+                            &Text::num(n as u64),
+                            if n == 1 {
+                                EN.sticks_changed_key
+                            } else {
+                                EN.sticks_changed_keys
+                            },
+                        ],
+                    ),
+                })
+            }
         }
     }
 }

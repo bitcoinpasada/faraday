@@ -208,6 +208,15 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 let cx = reading(cx, &reader);
                 route::<Totp>(&mut state.totp, m, &cx).lift(Msg::Totp, totp_out)
             }
+            Msg::RestoreGpg => {
+                let names = state
+                    .open
+                    .each()
+                    .iter()
+                    .map(|o| (o.id, o.file.clone()))
+                    .collect();
+                Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Sheet(names)), cx)
+            }
             Msg::Codes => {
                 // A form left up under the codes screen is no longer the codes screen's to end.
                 state.open.from_codes = false;
@@ -1268,6 +1277,8 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         // The codes screen's way in from the entries list or an entry's page: its Show asks the
         // device check itself, as the frame's `Msg::Codes` does.
         faraday_vault_contents::Out::OpenCodes => Route::To(Msg::Codes),
+        // A GPG key restored from its paperkey: the GPG page's sheet of Files' public keys.
+        faraday_vault_contents::Out::RestoreGpg => Route::To(Msg::RestoreGpg),
         // Set the time is the settings owner's page: the root opens it (`Top::SetTime`).
         faraday_vault_contents::Out::SetTime => Route::Up(Out::SetTime),
         // Where another area opens (Explore, the backup, Convert, Wallets): the device
@@ -1343,7 +1354,8 @@ fn totp_out(out: faraday_totp::Out) -> Route<Msg, Out> {
 }
 
 /// What the GPG keys page tells its parent: the device check is asked with the composite's own
-/// gate; Set the time goes up to the root; a key restored is kept in the vault shown.
+/// gate; Set the time goes up to the root. A key restored is kept by the page itself, which asks
+/// the vault owner to save it (`Change::Put`).
 fn gpg_out(out: faraday_gpg::Out) -> Route<Msg, Out> {
     match out {
         faraday_gpg::Out::Reveal(gate) => Route::To(Msg::Asked(Asker::Gpg, gate)),
@@ -1352,12 +1364,10 @@ fn gpg_out(out: faraday_gpg::Out) -> Route<Msg, Out> {
         faraday_gpg::Out::Back => Route::To(Msg::Contents(faraday_vault_contents::Msg::Press(
             faraday_vault_contents::Press::ItemBack,
         ))),
-        // The signing page, the camera's holder and the plan's vaults a restored key is kept in
-        // (the backup flow's) are not built under the vault composite: nothing is signed, no scan
-        // is opened and no key is kept from here yet.
-        faraday_gpg::Out::Restored(_) => Route::Drop,
         // The paperkey's code is read by the camera: the composite asks with a ticket of its own.
         faraday_gpg::Out::Scan(scan) => Route::To(Msg::ScanAsked(scan)),
+        // A revocation certificate goes to the app's Secret out sheet.
+        faraday_gpg::Out::Secret(secret) => Route::Up(Out::SecretOffered(secret)),
     }
 }
 

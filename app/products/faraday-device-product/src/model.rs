@@ -24,7 +24,7 @@ pub enum Over<'s> {
 
 impl<'s> Body<'s> {
     /// The frame fills the session pane the session owner presents into the page that declares
-    /// one; Settings' page declares it, Vaults' does not yet.
+    /// one; Settings' and Vaults' list declare it.
     pub fn fill_session(
         &mut self,
         pane: faraday_organisms::session_pane::SessionPaneModel<'s, faraday_present::SessionPress>,
@@ -32,7 +32,8 @@ impl<'s> Body<'s> {
         match self {
             Body::Device(b) => b.fill_session(pane),
             Body::Settings(m) => m.fill_session(pane),
-            Body::Vaults(_) | Body::SelfTestFailed(_) => {}
+            Body::Vaults(m) => m.fill_session(pane),
+            Body::SelfTestFailed(_) => {}
         }
     }
 
@@ -41,8 +42,10 @@ impl<'s> Body<'s> {
         &mut self,
         details: faraday_organisms::row_details::RowDetailsModel<'s, faraday_present::SessionPress>,
     ) {
-        if let Body::Device(b) = self {
-            b.fill_details(details);
+        match self {
+            Body::Device(b) => b.fill_details(details),
+            Body::Vaults(m) => m.fill_details(details),
+            Body::Settings(_) | Body::SelfTestFailed(_) => {}
         }
     }
 
@@ -62,7 +65,8 @@ impl<'s> Body<'s> {
         match self {
             Body::Device(b) => b.fill_find(find),
             Body::Settings(m) => m.fill_find(find),
-            Body::Vaults(_) | Body::SelfTestFailed(_) => {}
+            Body::Vaults(m) => m.fill_find(find),
+            Body::SelfTestFailed(_) => {}
         }
     }
 }
