@@ -505,7 +505,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("A word is found by comparing it with every entry of its list in constant time (subtle), and the entropy's bits are written without a branch; the sentence is gathered by a masked scan, and its length follows the words, as BIP-39 requires; the code states no other timing."), p("The word buffer and the indices are Secret values, zeroized when dropped; the Mnemonic wipes its indices when dropped.")],
         limits: &[p("Word counts of 12, 15, 18, 21 and 24 only."), p("A word not in the chosen list is refused and its position reported."), p("A checksum that fails is refused.")],
         own_calls: &[p("Word entry by readings and kana: typed readings find the listed words. Neutral."), w("no decision")],
-        screens: &["faraday-add-key", "faraday-restore", "faraday-files-area", "faraday-spend-backup", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-bip85", "faraday-boot-import", "faraday-calculators", "faraday-checks-area", "faraday-convert", "faraday-create", "faraday-device", "faraday-keygen", "faraday-krux", "faraday-scan", "faraday-seed-checks", "faraday-session", "faraday-vault-contents", "faraday-ots-check"],
+        screens: &["faraday-add-key", "faraday-restore", "faraday-files-area", "faraday-spend-backup", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-bip85", "faraday-boot-import", "faraday-calculators", "faraday-checks-area", "faraday-convert", "faraday-create", "faraday-device", "faraday-keygen", "faraday-krux", "faraday-scan", "faraday-seed-checks", "faraday-session", "faraday-vault-contents", "faraday-vaults", "faraday-ots-check"],
         from_step: &[],
     },
     Block {

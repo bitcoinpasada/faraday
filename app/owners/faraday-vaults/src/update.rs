@@ -201,6 +201,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Made(made) => made_vault(state, *made, cx),
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
             Msg::FileAsked(file, name, ask) => file_asked(state, file, name, ask, cx),
+            Msg::FileRead(file, name, done) => crate::add_file::read(state, file, name, done, cx),
             Msg::Contents(m) => {
                 let seen = Seen::of(&m);
                 // The form that Add an entry opened on the codes screen's behalf ends with its
@@ -1340,6 +1341,8 @@ fn file_asked(
     use faraday_kernel::feature::VaultAsk;
     match ask {
         VaultAsk::Unlock | VaultAsk::ViewContents => open_file(state, file, name, cx),
+        // Add to vault: the file read, then kept in the open vault as its kind's record.
+        VaultAsk::Add => crate::add_file::ask(file, name),
         VaultAsk::LoadWithKeys => {
             let Some(id) = state.open.opened_from(file).map(|o| o.id) else {
                 return Effects::none();

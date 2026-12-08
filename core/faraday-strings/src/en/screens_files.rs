@@ -53,6 +53,14 @@ macro_rules! words_screens_files {
     // ----- add_to_vault (faraday-core/src/screens/files.rs) -----
     /// Text in `add_to_vault`.
     add_to_vault_button: "Add to vault",
+    /// Headline of Add to vault's sheet. `{}`: the file's name.
+    add_to_vault_title: "Add {} to the vault?",
+    /// Line of Add to vault's sheet for a text file.
+    add_to_vault_as_note: "It is kept as a note, its first line the file's name",
+    /// Line of Add to vault's sheet for a seed words file.
+    add_to_vault_as_key: "Its seed is kept as a key, named after the file",
+    /// Button of Add to vault's sheet.
+    add_to_vault_cancel: "Cancel",
     // ----- restore_shares_button (faraday-core/src/screens/files.rs) -----
     // ----- files (faraday-core/src/screens/files.rs) -----
     /// Title in `files`.

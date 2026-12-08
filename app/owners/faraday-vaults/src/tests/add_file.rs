@@ -1,0 +1,100 @@
+//! Files' **Add to vault**, once its sheet said yes, reaching the vault owner: the file is read
+//! and kept in the open vault as a note or a key, or nothing is kept and the owner says why.
+
+use faraday_app_test::{TestView, seen};
+use faraday_kernel::feature::VaultAsk;
+use faraday_kernel::session::FileKind;
+use faraday_kernel::{Ctx, Feature, FileId};
+use faraday_port::bytes::Bytes;
+use faraday_text::Text;
+use faraday_vault::records::{field, kind};
+
+use crate::tests::{opened_of, start};
+use crate::{Msg, State, Vaults};
+
+/// `a.kdbx` unlocked from file 1, its contents left for the list.
+fn with_a_open(view: &TestView) -> State {
+    let cx = view.ctx();
+    let mut state = start(view);
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Opened(Box::new(opened_of("a.kdbx", 7, 1))),
+        &cx,
+    ));
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Contents(faraday_vault_contents::Msg::Press(
+            faraday_vault_contents::Press::Back,
+        )),
+        &cx,
+    ));
+    state
+}
+
+/// The session's answer for the Inbox's first file (`FileId::minted(100)`), named `name`: whether
+/// the owner said something.
+fn read(state: &mut State, cx: &Ctx<'_>, name: &str, body: &[u8]) -> bool {
+    let fx = seen(Vaults::update(
+        state,
+        Msg::FileRead(
+            FileId::minted(100),
+            Text::of(name),
+            Ok(Bytes::new(body.to_vec())),
+        ),
+        cx,
+    ));
+    !fx.notes.is_empty()
+}
+
+/// How many records of `k` the open vault holds.
+fn count(state: &State, k: u8) -> usize {
+    let id = state.open.each()[0].id;
+    state.open.store.records(id).of(k).count()
+}
+
+/// Invariant: Add to vault of an Inbox file asks the session for the file; a text file's words are kept in the open vault as one note whose first line is the file's name without its extension; a words file holding a seed is kept as one key labelled with that name; a words file that is no seed, and a file gone from the Inbox, keep nothing; each says so.
+/// Regression: Add to vault reached no owner, so the confirmed press kept nothing and said nothing (main's `vault_add_file`).
+/// Owner: app
+#[test]
+fn add_to_vault_keeps_a_text_file_as_a_note_and_a_seed_as_a_key() {
+    let text = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("hello.txt", FileKind::Text);
+    let cx = text.ctx();
+    let mut state = with_a_open(&text);
+    let fx = seen(Vaults::update(
+        &mut state,
+        Msg::FileAsked(FileId::minted(100), Text::of("hello.txt"), VaultAsk::Add),
+        &cx,
+    ));
+    assert_eq!(fx.changes.len(), 1, "the file is asked of the session");
+    assert!(read(&mut state, &cx, "hello.txt", b"hi there\n"));
+    assert_eq!(count(&state, kind::NOTE), 1);
+    let id = state.open.each()[0].id;
+    let records = state.open.store.records(id);
+    let (_, note) = records.of(kind::NOTE).next().expect("the note");
+    assert_eq!(note.len(field::NOTE), Some("hello\nhi there".len()));
+
+    let words = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("cold.txt", FileKind::Words);
+    let cx = words.ctx();
+    let mut state = with_a_open(&words);
+    let seed = faraday_testkit::test_words("bacon");
+    assert!(read(&mut state, &cx, "cold.txt", seed.as_bytes()));
+    assert_eq!(count(&state, kind::KEY), 1);
+    let id = state.open.each()[0].id;
+    let records = state.open.store.records(id);
+    let (_, key) = records.of(kind::KEY).next().expect("the key");
+    assert_eq!(key.public_text(field::KEY_LABEL), Some("cold"));
+
+    let mut state = with_a_open(&words);
+    assert!(read(&mut state, &cx, "cold.txt", b"not a seed at all"));
+    assert_eq!(count(&state, kind::KEY), 0);
+
+    let none = TestView::device().with_selftest_passed();
+    let cx = none.ctx();
+    let mut state = with_a_open(&none);
+    assert!(read(&mut state, &cx, "hello.txt", b"hi"));
+    assert_eq!(count(&state, kind::NOTE), 0);
+}

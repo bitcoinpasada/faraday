@@ -160,6 +160,9 @@ pub enum VaultAsk {
     /// **Load wallet with keys** on the file an open vault came from: that vault's contents with
     /// its Load sheet offered again.
     LoadWithKeys,
+    /// **Add to vault** on a text or words file, once its sheet said yes: the file kept in the
+    /// open vault as a note or a key.
+    Add,
 }
 
 /// In the kernel's `feature` module: what the top states tell the runtime.

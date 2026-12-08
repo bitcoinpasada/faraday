@@ -19,6 +19,7 @@ impl Worded for Refusal {
         match self {
             Refusal::NoStick => Line::Fixed(EN.stick_visit_no_stick),
             Refusal::SecretHeld => Line::Fixed(EN.stick_visit_secret_held),
+            Refusal::MessageHeld => Line::Fixed(EN.message_waits_backup),
             Refusal::Removed { card, keys } => {
                 let medium = if *card {
                     EN.medium_card_or_stick
@@ -158,7 +159,10 @@ pub(crate) fn faraday(
             .filter(|(_, f)| exposure(f.kind, f.secret) == group)
             .map(|(i, f)| {
                 let held = view.facts.held_files.holds(&f.name);
-                let tag = if held {
+                let tag = if held && f.kind == FileKind::Message {
+                    // A signed message waits for its key's backup, not in a backup itself.
+                    (s.message_waits_backup, Role::OnSurfaceVariant.paint())
+                } else if held {
                     (s.backup_flow_in_the_backup, Role::OnSurfaceVariant.paint())
                 } else if usable && mark(&f.name, true) {
                     (words::on_this(s, m), Role::Ok.paint())
