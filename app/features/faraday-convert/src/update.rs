@@ -221,7 +221,7 @@ impl Convert {
         }
         self.key = Some(key);
         self.done[Step::From.index()] = true;
-        self.at = Step::To;
+        self.step_to(Step::To);
     }
 
     /// The aezeed the session now holds, whose seed has fingerprint `key`, is the source, and To
@@ -356,7 +356,7 @@ impl Convert {
         }
         self.set = Some(SetState::fresh(identifier));
         self.done[Step::From.index()] = ready;
-        self.at = Step::From;
+        self.step_to(Step::From);
     }
 
     /// What `forward` refuses with on the open step, and so what Continue is drawn refused with.
@@ -389,7 +389,7 @@ impl Convert {
         self.set = Some(SetState::acting(f, act));
         self.settings = true;
         self.done[Step::To.index()] = true;
-        self.at = Step::Settings;
+        self.step_to(Step::Settings);
     }
 
     /// What `act` makes, from the settings: a share at once, or the new set once the randomness
@@ -467,7 +467,7 @@ impl Convert {
         }
         self.done[Step::Settings.index()] = true;
         self.done[Step::Result.index()] = true;
-        self.at = Step::Result;
+        self.step_to(Step::Result);
         false
     }
 
@@ -556,7 +556,7 @@ impl Convert {
         self.target = Some(target);
         self.settings = true;
         self.done[Step::To.index()] = true;
-        self.at = Step::Settings;
+        self.step_to(Step::Settings);
     }
 
     /// A key typed into Check my copy; whether it was taken.
@@ -709,7 +709,7 @@ impl Convert {
         for step in [Step::To, Step::Settings, Step::Result] {
             self.done[step.index()] = true;
         }
-        self.at = Step::Result;
+        self.step_to(Step::Result);
     }
 
     fn drew(
@@ -756,7 +756,7 @@ impl Convert {
             Press::Held => {
                 if self.done[Step::From.index()] {
                     self.close_entry();
-                    self.at = Step::To;
+                    self.step_to(Step::To);
                 }
             }
             Press::Ways(w) => match w {
@@ -1065,11 +1065,11 @@ impl StepFlow for Convert {
             // Leaving From closes the card typed into, as every other choice of source does.
             Step::From => {
                 self.close_entry();
-                self.at = Step::To;
+                self.step_to(Step::To);
                 Ok(FlowFx::<Convert>::none())
             }
             Step::To if self.set.is_some() => {
-                self.at = Step::Settings;
+                self.step_to(Step::Settings);
                 Ok(FlowFx::<Convert>::none())
             }
             Step::Settings if self.set.is_some() => Ok(self.make_set(cx)),
@@ -1103,11 +1103,20 @@ impl StepFlow for Convert {
                     Step::Settings => self.drop_result(true),
                     _ => self.drop_result(false),
                 }
-                self.at = to;
+                self.step_to(to);
                 Back::Stepped
             }
             _ => Back::Leave,
         }
+    }
+
+    /// Every step change goes through here: leaving From closes the entry cards and forgets what
+    /// they hold, whichever way out was taken (Continue, the held row, a row of Your choices).
+    fn step_to(&mut self, s: Step) {
+        if self.at == Step::From && s != Step::From {
+            self.close_entry();
+        }
+        self.at = s;
     }
 
     fn open(&mut self, s: Step) -> bool {
@@ -1124,7 +1133,7 @@ impl StepFlow for Convert {
             Step::Settings => self.drop_result(true),
             Step::From | Step::To => self.drop_result(false),
         }
-        self.at = s;
+        self.step_to(s);
         true
     }
 

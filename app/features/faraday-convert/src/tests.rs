@@ -2292,8 +2292,8 @@ mod entry_cards {
         assert!(c.words.is_empty() && c.pass.is_empty());
     }
 
-    /// Invariant: Leaving From for To closes the entry card open and forgets what was typed in it, by the held aezeed's row as by Continue, from the aezeed's card and from the set's: From shown again holds both boxes empty.
-    /// Regression: The held row or Continue moved to To with typed aezeed words or a typed share still in the flow, after the From card that needed them was done.
+    /// Invariant: Leaving From for To closes the entry card open and forgets what was typed in it, by the held aezeed's row, by Continue and by Your choices' To row, from the aezeed's card and from the set's: From shown again holds both boxes empty.
+    /// Regression: The held row, Continue or Your choices' To row moved to To with typed aezeed words or a typed share still in the flow, after the From card that needed them was done.
     /// Owner: app
     #[test]
     fn leaving_from_forgets_what_the_entry_cards_hold() {
@@ -2326,7 +2326,8 @@ mod entry_cards {
                 "shadow pistol",
             ),
         ];
-        for by_row in [true, false] {
+        // The three ways off From: the held row, Continue, and the To row of Your choices.
+        for way_out in 0..3 {
             for (way, to, text) in &cards {
                 // A flow that holds the aezeed, back on From.
                 let mut c = Convert::new(None);
@@ -2339,11 +2340,15 @@ mod entry_cards {
                 let _ = press(&mut c, &v, way.clone());
                 let _ = type_in(&mut c, &v, *to, text);
                 assert!(!(c.words.is_empty() && c.share.is_empty()), "typed");
-                if by_row {
-                    assert!(drawn(&c, &v).contains(&(Press::Held, true)));
-                    let _ = press(&mut c, &v, Press::Held);
-                } else {
-                    let _ = forward(&mut c, &v);
+                match way_out {
+                    0 => {
+                        assert!(drawn(&c, &v).contains(&(Press::Held, true)));
+                        let _ = press(&mut c, &v, Press::Held);
+                    }
+                    1 => {
+                        let _ = forward(&mut c, &v);
+                    }
+                    _ => assert!(StepFlow::open(&mut c, Step::To), "Your choices' To row"),
                 }
                 assert_eq!(c.at, Step::To);
                 assert!(matches!(StepFlow::back(&mut c), Back::Stepped));
