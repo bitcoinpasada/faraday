@@ -34,10 +34,7 @@ fn a_full_variant_signature_is_refused_as_its_variant_for_every_address() {
             .unwrap_or_else(|e| panic!("{text}: {e}"))
             .require_network(faraday_psbt::bitcoin::Network::Bitcoin)
             .unwrap_or_else(|e| panic!("{text}: {e}"));
-        script_address |= case["type"]
-            .as_str()
-            .expect("type")
-            .starts_with("p2wsh");
+        script_address |= case["type"].as_str().expect("type").starts_with("p2wsh");
         for signature in case["bip322_signatures"].as_array().expect("signatures") {
             let signature = signature.as_str().expect("signature");
             let body = signature.strip_prefix("smp").unwrap_or(signature);

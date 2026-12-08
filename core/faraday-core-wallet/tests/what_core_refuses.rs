@@ -19,8 +19,11 @@ fn c() -> Compute {
     })
 }
 
+/// A record of the wallet's `main` table: its key and its value.
+type Record = (Vec<u8>, Vec<u8>);
+
 /// The wallet's application id and every record of its `main` table.
-fn records() -> (u32, Vec<(Vec<u8>, Vec<u8>)>) {
+fn records() -> (u32, Vec<Record>) {
     let db = faraday_sqlite::Database::open(PLAIN).expect("the vector is a database");
     let rows = db.rows("main").expect("the main table");
     let rows = rows.into_iter().map(|(k, v)| (k, v.to_vec())).collect();
@@ -32,7 +35,7 @@ fn mode(application_id: u32) -> Network {
 }
 
 /// The wallet `records` state.
-fn wallet(application_id: u32, records: &[(Vec<u8>, Vec<u8>)]) -> Wallet {
+fn wallet(application_id: u32, records: &[Record]) -> Wallet {
     read(&c(), application_id, records, mode(application_id), None).expect("the wallet reads")
 }
 
@@ -40,10 +43,7 @@ fn wallet(application_id: u32, records: &[(Vec<u8>, Vec<u8>)]) -> Wallet {
 /// `walletdescriptor` record, whose last 20 bytes are the creation time
 /// (u64), the next index, the range's start and its end (i32 each), all
 /// little-endian.
-fn first_descriptor(
-    application_id: u32,
-    records: &[(Vec<u8>, Vec<u8>)],
-) -> ([u8; 32], usize) {
+fn first_descriptor(application_id: u32, records: &[(Vec<u8>, Vec<u8>)]) -> ([u8; 32], usize) {
     let whole = wallet(application_id, records);
     assert!(whole.is_whole(), "{:?}", whole.failures);
     let id = whole.descriptors.first().expect("a descriptor").id;
@@ -111,9 +111,15 @@ fn a_range_or_next_index_core_refuses_is_a_failed_record() {
         );
     }
     let w = wallet(app, &with_range(&records, at, 0, 5_000_000, 5_000_010));
-    assert!(!w.failures.iter().any(|f| f.fault == Fault::Range), "{:?}", w.failures);
+    assert!(
+        !w.failures.iter().any(|f| f.fault == Fault::Range),
+        "{:?}",
+        w.failures
+    );
     assert_eq!(
-        w.descriptor(&id).expect("a small range starting high").range,
+        w.descriptor(&id)
+            .expect("a small range starting high")
+            .range,
         Some((5_000_000, 5_000_009))
     );
 }
