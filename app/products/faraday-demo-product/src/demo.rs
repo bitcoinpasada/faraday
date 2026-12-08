@@ -267,6 +267,14 @@ impl Root for Demo {
         ))))
     }
 
+    /// A secret the vault owner made (a GPG key's revocation certificate): the device's Secret out
+    /// sheet takes it.
+    fn secret_offered(&self, secret: Box<faraday_kernel::SecretOut>) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::secrets_offer(
+            *secret,
+        ))))
+    }
+
     /// What the camera read for the vault owner's ask.
     fn scan_read(&self, ticket: Ticket, text: ScanText) -> Option<Addr<Self>> {
         Some(Addr::Vaults(faraday_vaults::Msg::Scanned(ticket, text)))

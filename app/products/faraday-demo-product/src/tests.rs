@@ -535,6 +535,189 @@ fn remove_every_key_in_the_demo_asks_and_its_hold_takes_the_keys() {
     assert!(!run.on_screen(&remove));
 }
 
+impl Run {
+    /// The Demo with `file` in the session as `test.kdbx`, as a lock leaves the Outbox.
+    fn with_a_vault(file: Vec<u8>) -> Run {
+        let mut fixtures = Fixtures::demo(Path::new(""));
+        fixtures.display_of(1024, 600, 170);
+        fixtures.carrying(faraday_port::storage::Carry {
+            inbox: Vec::new(),
+            outbox: vec![(
+                faraday_port::Text::of("test.kdbx"),
+                faraday_port::bytes::Bytes::new(file),
+            )],
+            kept: Vec::new(),
+        });
+        let demo = Demo::new(DemoOptions {
+            text: None,
+            transfer: false,
+        });
+        let runtime = Runtime::new(demo, Arc::new(NoWake), Workers::Inline);
+        let mut run = Run {
+            runtime,
+            fixtures,
+            last: Vec::new(),
+        };
+        run.settle();
+        run
+    }
+
+    fn input(&mut self, input: faraday_port::event::Input) {
+        for effect in self.runtime.event(faraday_port::event::Event::Input(input)) {
+            self.fixtures.carry(effect);
+        }
+        self.settle();
+    }
+
+    /// Whether the top layer draws a control whose press `is`.
+    fn draws_where(&self, is: &dyn Fn(&Press) -> bool) -> bool {
+        let hits = self.runtime.hits();
+        let top = hits.iter().map(|h| h.layer).max();
+        hits.iter().any(|h| Some(h.layer) == top && is(&h.press))
+    }
+
+    /// Touches the control of the top layer whose press `is`, turning the wheel over the page
+    /// until it is drawn.
+    fn touch_where(&mut self, is: &dyn Fn(&Press) -> bool) {
+        for _ in 0..40 {
+            if self.draws_where(is) {
+                break;
+            }
+            self.input(faraday_port::event::Input::Wheel {
+                at: faraday_port::values::Point { x: 600, y: 320 },
+                dx: 0,
+                dy: 40,
+            });
+            for _ in 0..4 {
+                self.fixtures.advance(100);
+                self.settle();
+            }
+        }
+        let top = self.runtime.hits().iter().map(|h| h.layer).max();
+        let Some(hit) = self
+            .runtime
+            .hits()
+            .iter()
+            .find(|h| Some(h.layer) == top && is(&h.press))
+        else {
+            use faraday_present::Pressed as _;
+            let kinds: Vec<_> = self.runtime.hits().iter().map(|h| h.press.kind()).collect();
+            panic!("the control is not on the screen: {kinds:?}")
+        };
+        let at = faraday_port::values::Point {
+            x: hit.rect.x + hit.rect.w / 2,
+            y: hit.rect.y + hit.rect.h / 2,
+        };
+        self.fixtures.input(&[Scripted::Touch(at)]);
+        self.settle();
+    }
+
+    /// Touches the control of the top layer whose press `is` where it is drawn; nothing else.
+    fn touch_if_drawn(&mut self, is: &dyn Fn(&Press) -> bool) {
+        if self.draws_where(is) {
+            self.touch_where(is);
+        }
+    }
+}
+
+fn contents(is: impl Fn(&faraday_vault_contents::Press) -> bool) -> impl Fn(&Press) -> bool {
+    move |p| matches!(p, Press::Vaults(faraday_vaults::Press::Contents(c)) if is(c))
+}
+
+fn gpg(press: faraday_gpg::Press) -> Press {
+    Press::Vaults(faraday_vaults::Press::Gpg(press))
+}
+
+/// Whether the Secret out sheet is drawn: its Cancel is a control of the top layer.
+fn secret_sheet_up(run: &Run) -> bool {
+    run.draws_where(&|p| {
+        matches!(
+            p,
+            Press::App(faraday_online::Press::Device(
+                faraday_device::Press::Secrets(_)
+            ))
+        )
+    })
+}
+
+/// The GPG test vault's key page, from the vault list: the vault opened, unlocked where it asks,
+/// its Load sheet declined and its key shown.
+fn on_the_gpg_keys_page(run: &mut Run) {
+    use faraday_vault_contents::Press as C;
+    run.touch_where(&|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::List(
+                faraday_vault_list::Press::Open(_)
+            ))
+        )
+    });
+    let unlock = |p: &Press| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    };
+    if run.draws_where(&unlock) {
+        run.fixtures.input(&[Scripted::Text(faraday_port::Text::of(
+            faraday_testkit::VAULT_PASSPHRASE,
+        ))]);
+        run.settle();
+        run.touch_where(&unlock);
+    }
+    run.touch_if_drawn(&contents(|c| matches!(c, C::LoadNotNow)));
+    run.touch_where(&contents(|c| matches!(c, C::Kind(4))));
+    run.touch_where(&contents(|c| matches!(c, C::Item(_))));
+}
+
+/// Invariant: In Faraday Demo a GPG key's kept revocation, exported on its page in a vault, is offered on the Secret out sheet; Escape over the sheet is its Cancel and the key's page stays; leaving the key's page for another page by the navigation while the sheet is up (the mouse's Forward: the sheet covers the bar, the sidebar and Home) closes the sheet, nothing of the certificate is kept as an image, and the sheet does not come back with the page.
+/// Regression: The Demo had no close for the Secret out sheet when a page was left, so a revocation certificate stayed on its sheet over the next page; or the Demo dropped the vault owner's offer and the certificate never reached the sheet.
+/// Owner: app
+#[test]
+fn a_gpg_revocation_goes_to_the_secret_sheet_and_leaves_with_its_page() {
+    use faraday_online::Page;
+    use faraday_port::event::{Input, Key};
+    let mut run = Run::with_a_vault(faraday_testkit::gpg_vault().unwrap_or_default());
+    run.touch_where(&|p| {
+        *p == Press::App(faraday_online::Press::Open(Page::Vaults(
+            faraday_kernel::vaults::Page::Vaults,
+        )))
+    });
+    on_the_gpg_keys_page(&mut run);
+    let keys_page = run.page();
+    // Export the kept revocation: the sheet comes up; Escape is its Cancel and the page stays.
+    run.touch_where(&|p| *p == gpg(faraday_gpg::Press::ExportRevocation));
+    assert!(
+        secret_sheet_up(&run),
+        "the kept revocation is on the Secret out sheet"
+    );
+    run.input(Input::Key(Key::Escape));
+    assert!(!secret_sheet_up(&run));
+    assert_eq!(run.page(), keys_page);
+    // Settings opened from the sidebar and left by Back: Forward would reopen it.
+    let settings = Press::App(faraday_online::Press::Open(Page::Settings(
+        faraday_settings::Page::Settings,
+    )));
+    run.touch_where(&|p| *p == settings);
+    let settings_page = run.page();
+    assert_ne!(settings_page, keys_page);
+    run.input(Input::Back);
+    on_the_gpg_keys_page(&mut run);
+    assert_eq!(run.page(), keys_page);
+    // Exported again: the sheet comes up, and the mouse's Forward leaves the key's page.
+    run.touch_where(&|p| *p == gpg(faraday_gpg::Press::ExportRevocation));
+    assert!(secret_sheet_up(&run));
+    run.input(Input::Forward);
+    assert_eq!(run.page(), settings_page);
+    assert!(!secret_sheet_up(&run), "the sheet left with its page");
+    assert!(run.runtime.seen().kept.iter().all(|k| !k.secret));
+    // Back on the vault page: no sheet comes back with it.
+    run.input(Input::Back);
+    assert!(!secret_sheet_up(&run));
+}
+
 /// Invariant: A sheet the Demo opens over a page stands in the window less the strip: every control it draws is wholly above the strip's top.
 /// Regression: The Demo lays a sheet out at the whole window's height, so its buttons fall under the strip, hidden and out of reach.
 /// Owner: app
