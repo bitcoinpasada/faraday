@@ -390,6 +390,16 @@ impl StepFlow for MakeWallet {
         self.at
     }
 
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::Kind => "create.kind",
+            Step::Quorum => "create.quorum",
+            Step::BackupForm => "create.backup-form",
+            Step::Keys => "create.keys",
+            Step::Check => "create.check",
+        })
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         if !self.answered(s) {
             return None;

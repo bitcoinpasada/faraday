@@ -610,6 +610,9 @@ pub fn draw_with<A: Pressed>(
         return one_column(m, parts.session, ui, (x0, room), y, &tile);
     };
     report(ui, &parts, Placement::Beside);
+    // The tile glides as the pane comes or goes beside it; the session pane's own box glides
+    // below.
+    let p = glided_card(ui, p);
     let tx = x0 + p.card_x;
     let avail = (h - y - MARGIN_WIDE).max(0.0);
     // A row's details stand in the tile's place, both panes the window's height.
@@ -678,6 +681,41 @@ pub fn draw_with<A: Pressed>(
         }
     }
     both
+}
+
+/// The span `x`, `w` of a pane on its way from where it stood to its new place, under the
+/// container's own anchor `n`: the box is keyed and timed as a pair's move is ([`glided`], one
+/// step's time), horizontal only, so a change of height moves nothing.
+fn glided_span<A: Pressed>(ui: &mut Ui<'_, A>, n: u32, (x, w): (f32, f32)) -> (f32, f32) {
+    let id = Anchor { scope: "panes", n };
+    let to = ui.rect(x, 0.0, w, 1.0);
+    let r = ui.glide_rect(id, to, STEP_MS);
+    let f = ui.f;
+    (r.x as f32 / f - ui.ox, r.w as f32 / f)
+}
+
+/// The pair's card where it stands on its way from its old width and place to the new one: the
+/// pane comes or goes beside it (Guide's pane, a window resized). The pane container keys and
+/// times it, no page does.
+pub fn glided_card<A: Pressed>(ui: &mut Ui<'_, A>, p: Place) -> Place {
+    let (card_x, card_w) = glided_span(ui, 2, (p.card_x, p.card_w));
+    Place {
+        card_x,
+        card_w,
+        ..p
+    }
+}
+
+/// The pair, both panes, on their way from where they stood: [`glided_card`] and the page's
+/// pane, which moves left only as far as Guide's pane needs.
+pub fn glided_pair<A: Pressed>(ui: &mut Ui<'_, A>, p: Place) -> Place {
+    let p = glided_card(ui, p);
+    let (pane_x, pane_w) = glided_span(ui, 3, (p.pane_x, p.pane_w));
+    Place {
+        pane_x,
+        pane_w,
+        ..p
+    }
 }
 
 /// The box `at` of the session pane, where the pane stands on its way from its last place when
