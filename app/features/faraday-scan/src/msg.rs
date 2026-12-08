@@ -79,6 +79,9 @@ pub enum Out {
     /// Type the words instead, from a scan of a seed: the scan has ended as Cancel ends it and
     /// the area that asked chooses its way of typing the words.
     TypeWords,
+    /// Cancel or Done: the scan ended with no answer, and the area that asked hears it (a
+    /// sheet's own scanner stops waiting).
+    Closed,
 }
 
 /// What a press on this feature's page sends.

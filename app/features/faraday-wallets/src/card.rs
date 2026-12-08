@@ -159,7 +159,11 @@ fn chart<'s>(
         title: Shown::made(w.name.clone()),
         tag: None,
         lines,
-        button: None,
+        button: Some((
+            Shown::plain(s.glance_sheet_public_files),
+            faraday_organisms::Look::Tonal,
+            gate(state, view, Press::PublicFiles(w.id)),
+        )),
         press: None,
         tick: None,
     };

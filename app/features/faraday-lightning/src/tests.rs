@@ -121,7 +121,7 @@ fn an_offer_is_read_as_an_offer() {
 }
 
 /// Invariant: A description carrying a line break or a control character is shown on one line.
-/// Regression: A line break in an invoice's description draws as another row, and so can pose as a field the invoice does not have.
+/// Regression: A line break in an invoice's description draws as another row, and so can pose as a field the invoice does not have (main c535fcc16)
 /// Owner: app
 #[test]
 fn a_description_with_a_line_break_shows_on_one_line() {

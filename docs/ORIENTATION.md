@@ -365,9 +365,8 @@ so each orientation is its own size:
 | 7-inch, 1024 × 600 | `1024x600@170` | `600x1024@170` | expanded and low; compact |
 | 10-inch, 1280 × 800 | `1280x800@150` | `800x1280@150` | large; expanded |
 
-`build/build.just`'s `faraday-snap` knows the four sizes by name
-with their density, as it knows `480x640`: `1024x600`, `600x1024`,
-`1280x800-150` and `800x1280`; `faraday-snapshots` renders all four.
+the justfile's `tour` knows the four sizes by name with their
+density: `240x320`, `480x640`, `1024x600` and `1280x800`; `tours` renders all four.
 `1280x800` names the desktop window at 160 dpi; the 10-inch panel's
 landscape render is `1280x800@150`, written to
 `out/snapshots/faraday/1280x800-150/`. At these four sizes the snapshot

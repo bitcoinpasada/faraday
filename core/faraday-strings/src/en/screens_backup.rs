@@ -398,6 +398,8 @@ macro_rules! words_screens_backup {
     public_files_electrum: "Electrum wallet file",
     /// Text in `public_files`: who reads the Electrum wallet file.
     public_files_electrum_watch_only: "Electrum, watch-only",
+    /// Toast of the Public files sheet: the wallet has no file of the kind pressed.
+    public_files_none_made: "This wallet has no file of that kind",
     // ----- public_rows_for (faraday-core/src/screens/backup.rs) -----
     /// Text in `public_rows_for`.
     public_rows_for_make: "Make the file",

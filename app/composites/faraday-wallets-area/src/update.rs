@@ -78,10 +78,10 @@ impl Feature for Wallets {
             Msg::Seeds(m) => when(built::SEEDS, || {
                 route::<faraday_seeds::Seeds>(&mut state.seeds, m, cx).lift(Msg::Seeds, seeds_out)
             }),
-            Msg::PublicFiles(m) => when(built::PUBLIC_FILES, || {
+            Msg::PublicFiles(m) => {
                 route::<faraday_public_files::PublicFiles>(&mut state.public_files, m, cx)
                     .lift(Msg::PublicFiles, public_files_out)
-            }),
+            }
             Msg::CoreImport(m) => when(built::CORE_IMPORT, || {
                 route::<faraday_core_import::CoreImport>(&mut state.core_import, m, cx)
                     .lift(Msg::CoreImport, core_import_out)
@@ -145,6 +145,28 @@ impl Feature for Wallets {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
+            // A binary code: only the Sweep sheet's scan takes one (a PSBT); any other child's
+            // scan takes text, so its ask is done with and the code dropped.
+            Msg::ScannedCode(code) => match state.asked.scanned() {
+                Some(Asker::Seeds) => when(built::SEEDS, || {
+                    route::<faraday_seeds::Seeds>(
+                        &mut state.seeds,
+                        faraday_seeds::Msg::Code(faraday_seeds::Scanned::Sweep, code),
+                        cx,
+                    )
+                    .lift(Msg::Seeds, seeds_out)
+                }),
+                Some(_) | None => Effects::none(),
+            },
+            // The scan ended with no code: the Sweep sheet stops waiting for its scanner; the
+            // other children keep no waiting state of their own.
+            Msg::ScanClosed => match state.asked.scanned() {
+                Some(Asker::Seeds) => when(built::SEEDS, || {
+                    route::<faraday_seeds::Seeds>(&mut state.seeds, faraday_seeds::Msg::Back, cx)
+                        .lift(Msg::Seeds, seeds_out)
+                }),
+                Some(_) | None => Effects::none(),
+            },
             Msg::Show(page) => shown(state, page, cx),
             // A page of the area was left: no ask waits, and each built child hears it (03 A13).
             Msg::Left => Self::notice(state, &Notice::Left, cx),
@@ -173,14 +195,14 @@ impl Feature for Wallets {
             <faraday_seeds::Seeds as Feature>::notice(&mut state.seeds, notice, cx)
                 .lift(Msg::Seeds, seeds_out)
         }));
-        fx = fx.and(when(built::PUBLIC_FILES, || {
+        fx = fx.and(
             <faraday_public_files::PublicFiles as Feature>::notice(
                 &mut state.public_files,
                 notice,
                 cx,
             )
-            .lift(Msg::PublicFiles, public_files_out)
-        }));
+            .lift(Msg::PublicFiles, public_files_out),
+        );
         fx = fx.and(when(built::CORE_IMPORT, || {
             <faraday_core_import::CoreImport as Feature>::notice(&mut state.core_import, notice, cx)
                 .lift(Msg::CoreImport, core_import_out)
@@ -238,9 +260,7 @@ impl Feature for Wallets {
         if built::SEEDS {
             <faraday_seeds::Seeds as Feature>::carry(&mut state.seeds, into);
         }
-        if built::PUBLIC_FILES {
-            <faraday_public_files::PublicFiles as Feature>::carry(&mut state.public_files, into);
-        }
+        <faraday_public_files::PublicFiles as Feature>::carry(&mut state.public_files, into);
         if built::CORE_IMPORT {
             <faraday_core_import::CoreImport as Feature>::carry(&mut state.core_import, into);
         }
@@ -282,7 +302,7 @@ impl Feature for Wallets {
             Msg::Seeds(m) if built::SEEDS => {
                 faraday_seeds::Seeds::refuses(&state.seeds, m, view).map(Refusal::Seeds)
             }
-            Msg::PublicFiles(m) if built::PUBLIC_FILES => {
+            Msg::PublicFiles(m) => {
                 faraday_public_files::PublicFiles::refuses(&state.public_files, m, view)
                     .map(Refusal::PublicFiles)
             }
@@ -319,7 +339,6 @@ impl Feature for Wallets {
             | Msg::Create(_)
             | Msg::Restore(_)
             | Msg::Seeds(_)
-            | Msg::PublicFiles(_)
             | Msg::CoreImport(_)
             | Msg::Addresses(_)
             | Msg::Check(_)
@@ -337,7 +356,9 @@ impl Feature for Wallets {
             | Msg::Dropped
             | Msg::Show(_)
             | Msg::Left
-            | Msg::Scanned(_) => None,
+            | Msg::Scanned(_)
+            | Msg::ScannedCode(_)
+            | Msg::ScanClosed => None,
         }
     }
 }
@@ -517,6 +538,10 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         W::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Wallets, scan))),
         W::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Wallets, gate))),
         W::Notes(wallet, change) => Route::To(Msg::Notes(wallet, change)),
+        // The wallet's Public files sheet opens over its page.
+        W::PublicFiles(wallet) => {
+            Route::To(Msg::PublicFiles(faraday_public_files::Msg::Open(wallet)))
+        }
         // A page whose child is not built has nothing to show: no way in opens it.
         W::CreateWallet if built::CREATE => Route::Up(Out::Open(Page::Create)),
         W::RestoreWallet if built::RESTORE => Route::Up(Out::Open(Page::Restore)),

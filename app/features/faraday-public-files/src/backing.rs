@@ -47,3 +47,53 @@ pub trait Backing {
     /// The text of the sheet of share `i` of `of` (`wallet_backup::sheet_share`).
     fn sheet_share(&self, i: usize, of: usize, share: &str) -> String;
 }
+
+/// The backup's and the restore's part where they are not built: no multisig config, no split
+/// shares, no wallet file and no sheet text. The kinds that need them (`PublicFile::MultisigConfig`,
+/// `PublicFile::SplitShares`, `PublicFile::WalletJson` and `PublicFile::BackupSheet`) are
+/// not offered, so none of these answers is written into a file.
+pub struct Unbuilt;
+
+impl Backing for Unbuilt {
+    fn has_multisig_config(&self) -> bool {
+        false
+    }
+
+    fn checked_config(&self, _c: &Compute, _network: Network) -> Option<String> {
+        None
+    }
+
+    fn splits(&self) -> bool {
+        false
+    }
+
+    fn split_plan(&self, _n: usize, _m: usize, _omit: usize) -> Vec<Vec<usize>> {
+        Vec::new()
+    }
+
+    fn sheets_rebuild(&self, _c: &Compute, _network: Network, _plan: &[Vec<usize>]) -> bool {
+        false
+    }
+
+    fn wallet_json(&self) -> String {
+        String::new()
+    }
+
+    fn sheet(
+        &self,
+        _c: &Compute,
+        _network: Network,
+        _slots: &[Option<Fingerprint>],
+        _held: bool,
+    ) -> String {
+        String::new()
+    }
+
+    fn split_share(&self, _row: &[usize]) -> Option<String> {
+        None
+    }
+
+    fn sheet_share(&self, _i: usize, _of: usize, _share: &str) -> String {
+        String::new()
+    }
+}

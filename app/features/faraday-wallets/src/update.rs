@@ -202,6 +202,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
         }
         Msg::Press(Press::Chart { wallet, field }) => state.chart_open(wallet, field),
+        Msg::Press(Press::PublicFiles(wallet)) => {
+            return Effects::none().out(Out::PublicFiles(wallet));
+        }
         Msg::Press(Press::Open(wallet)) => {
             state.show_wallet(wallet);
             return Effects::none().out(Out::Open(Page::Wallets));
@@ -344,7 +347,9 @@ impl Feature for Wallets {
             Msg::Press(Press::Tick { wallet, .. }) => (view.session.wallet(*wallet).is_none()
                 || !state.holds_wallet(*wallet))
             .then_some(Refusal::Gone),
-            Msg::Press(Press::Open(wallet) | Press::Rename(wallet)) => view
+            Msg::Press(
+                Press::Open(wallet) | Press::Rename(wallet) | Press::PublicFiles(wallet),
+            ) => view
                 .session
                 .wallet(*wallet)
                 .is_none()
