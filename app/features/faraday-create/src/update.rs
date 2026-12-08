@@ -73,7 +73,7 @@ impl MakeWallet {
         }
     }
 
-    fn slot_in(&self, k: u8) -> bool {
+    pub(crate) fn slot_in(&self, k: u8) -> bool {
         usize::from(k) < self.draft.slots.len()
     }
 
@@ -121,6 +121,9 @@ impl MakeWallet {
                         })
                 }
             }),
+            Press::SlotVault(k, fp) => self
+                .on(Step::Keys)
+                .or_else(|| self.vault_key_refusal(*k, *fp, view)),
             Press::SlotPick(k) | Press::SlotClear(k) => self
                 .on(Step::Keys)
                 .or_else(|| (!self.slot_in(*k)).then_some(Refusal::NotOffered)),
@@ -208,7 +211,9 @@ impl MakeWallet {
                     .as_ref()
                     .is_some_and(|m| usize::from(*n) < m.addresses.len()))
             .then_some(Refusal::NotOffered),
-            Press::Decline => self.confirm.is_none().then_some(Refusal::NotOffered),
+            Press::Confirm | Press::Decline => {
+                self.confirm.is_none().then_some(Refusal::NotOffered)
+            }
             Press::NoticeOk => {
                 (!self.draft.made.as_ref().is_some_and(|m| m.notice)).then_some(Refusal::NotOffered)
             }
@@ -263,6 +268,7 @@ impl MakeWallet {
                 self.draft.set_slot(k, Source::Here(fp));
                 self.close_card_of(k);
             }
+            Press::SlotVault(k, fp) => return self.load_vault_key(k, fp, &cx.view),
             Press::SlotPick(k) => {
                 self.close_card_of_other(k);
                 self.close_xpub();
@@ -336,6 +342,7 @@ impl MakeWallet {
                         .out(Out::Code(faraday_kernel::CodeOf::Address, a.clone()));
                 }
             }
+            Press::Confirm => return self.confirm_sheet(),
             Press::Decline => self.confirm = None,
             Press::NoticeOk => {
                 if let Some(made) = self.draft.made.as_mut() {
@@ -354,7 +361,7 @@ impl MakeWallet {
     }
 
     /// A slot filled another way puts away the card that was making its key.
-    fn close_card_of(&mut self, slot: u8) {
+    pub(crate) fn close_card_of(&mut self, slot: u8) {
         if self.card.as_ref().is_some_and(|c| c.slot == slot) {
             self.close_card();
         }
@@ -473,12 +480,12 @@ impl StepFlow for MakeWallet {
     /// Quorum holds several values, so it has Continue. Kind and the backup form are one choice
     /// each and move on by themselves. Keys is the act of making the wallet and Check's is the
     /// person's answer that it matches: each has its own word. While the make waits on its
-    /// Confirm sheet, the container's Continue confirms it.
+    /// confirm sheet, the sheet's hold adds the wallet and Continue is not offered (F254).
     fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
         match self.at {
             Step::Kind | Step::BackupForm => Onward::Hidden,
             Step::Quorum => Onward::Ready,
-            Step::Keys if self.confirm.is_some() => Onward::Ready,
+            Step::Keys if self.confirm.is_some() => Onward::Hidden,
             Step::Keys => Onward::of(self.keys_unready(view)),
             Step::Check if self.draft.made.is_some() => Onward::Ready,
             Step::Check => Onward::Hidden,
@@ -505,7 +512,7 @@ impl StepFlow for MakeWallet {
                 self.at = Step::Keys;
                 Ok(FlowFx::<MakeWallet>::none())
             }
-            Step::Keys if self.confirm.is_some() => Ok(self.confirm_sheet()),
+            Step::Keys if self.confirm.is_some() => Err(Refusal::NotOffered),
             Step::Keys if self.draft.built() => {
                 self.at = Step::Check;
                 Ok(FlowFx::<MakeWallet>::none())
@@ -569,6 +576,7 @@ impl StepFlow for MakeWallet {
             }
             Own::Followed(slot, key, answer) => self.followed(slot, key, answer),
             Own::Added(slot, done) => self.card_added(slot, done, cx),
+            Own::VaultLoaded(slot, done) => self.vault_key_loaded(slot, done),
             Own::Held => FlowFx::<MakeWallet>::none(),
             Own::WalletAdded(done) => self.wallet_added(done),
             Own::Confirmed(done) => self.confirmed(done),
@@ -681,6 +689,7 @@ impl StepFlow for MakeWallet {
             | Own::Codex32Made(_)
             | Own::Followed(..)
             | Own::Added(..)
+            | Own::VaultLoaded(..)
             | Own::Held
             | Own::WalletAdded(_)
             | Own::Confirmed(_)

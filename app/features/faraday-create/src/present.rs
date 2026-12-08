@@ -6,9 +6,10 @@ use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_key_making::Press as Making;
 use faraday_organisms::content::{Block, Content, InfoTip};
 use faraday_organisms::{
-    AddressModel, ButtonModel, ChoiceModel, Offered, OptionRow, OptionTip, RevealForm,
-    SegmentedRowModel, Segments, Shown, StepperModel, Style,
+    AddressModel, ButtonModel, ChoiceModel, HoldModel, HoldTone, Offered, OptionRow, OptionTip,
+    RevealForm, SegmentedRowModel, Segments, Shown, StepperModel, Style,
 };
+use faraday_port::values::Anchor;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -20,6 +21,12 @@ use crate::{Answer, CosignerRefusal, MakeWallet, Own, Press, Refusal, Step};
 use faraday_forms::Form;
 
 type Pressing = FlowPress<Step, Press>;
+
+/// The hold on the sheet that shows a wallet of several keys (F254).
+const CONFIRM_HOLD: Anchor = Anchor {
+    scope: "create.Hold",
+    n: 0,
+};
 
 fn num(n: usize) -> Text {
     Text::formatted(format_args!("{n}"))
@@ -204,7 +211,7 @@ impl MakeWallet {
             .collect();
         let more = (!d.more_kinds).then(|| {
             (
-                Shown::plain(s.create_other_ways),
+                Shown::plain(s.kind_rows_more_kinds),
                 FlowPress::Own(Press::MoreKinds),
             )
         });
@@ -478,10 +485,54 @@ impl MakeWallet {
         }
         if self.confirm.is_some() {
             blocks.push(Block::Heading(Shown::plain(s.create_make_the_wallet)));
+            blocks.push(Block::Hold(HoldModel {
+                label: Shown::plain(s.wallet_confirm_hold),
+                tone: HoldTone::Primary,
+                id: CONFIRM_HOLD,
+                offered: self.gate(view, Press::Confirm),
+            }));
             blocks.push(self.buttons(
                 view,
-                vec![(Shown::plain(s.create_clear), Style::Text, Press::Decline)],
+                vec![(
+                    Shown::plain(s.wallet_confirm_cancel),
+                    Style::Outlined,
+                    Press::Decline,
+                )],
             ));
+        }
+        blocks
+    }
+
+    /// Each open vault's keys the session does not hold, under the vault's name: a press loads
+    /// the key into slot `slot` (WALLETS §14).
+    fn vault_blocks<'s>(
+        &'s self,
+        slot: u8,
+        view: &View<'s>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressing>> {
+        let mut blocks = Vec::new();
+        let mut rows: Vec<OptionRow<'s, Pressing>> = Vec::new();
+        let mut under: Option<Text> = None;
+        for row in crate::vault_keys::rows(view) {
+            if under.as_ref() != Some(&row.vault_name) {
+                if let Some(name) = under.take() {
+                    blocks.push(Block::Heading(Shown::made(name)));
+                    blocks.push(self.rows(core::mem::take(&mut rows), None));
+                }
+                under = Some(row.vault_name.clone());
+            }
+            let fp = faraday_organisms::fp_text(row.fingerprint.0);
+            let (name, line) = if row.label.as_str().is_empty() {
+                (Shown::plain(s.vaults_seed), Shown::made(fp))
+            } else {
+                (Shown::made(row.label), Shown::made(fp))
+            };
+            rows.push(self.row(name, line, false, Press::SlotVault(slot, row.fingerprint)));
+        }
+        if let Some(name) = under {
+            blocks.push(Block::Heading(Shown::made(name)));
+            blocks.push(self.rows(rows, None));
         }
         blocks
     }
@@ -533,6 +584,7 @@ impl MakeWallet {
         if !rows.is_empty() {
             blocks.push(self.rows(rows, None));
         }
+        blocks.extend(self.vault_blocks(slot_n, view, s));
         let list = self
             .ways(slot)
             .into_iter()
@@ -786,7 +838,6 @@ impl ShowFlow for MakeWallet {
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
-            Step::Keys if self.confirm.is_some() => s.create_continue,
             Step::Keys => s.create_make_the_wallet,
             Step::Check if self.draft.made.as_ref().is_some_and(|m| m.checked) => {
                 s.wallet_done_back_up_now

@@ -988,8 +988,8 @@ rule of its flow.
   in the sidebar) and last **Add a key**, "Keys first, wallets later"
   (decision 50).
 - **Make a new wallet** (decisions 17, 20 and 37; F53, F55, F98, F240; `docs/CODEX32.md` §6.9, §14 D5).
-  A single key's cards are Kind · Backup · Use vaults · Keys · Check; a
-  multisig's Kind · Quorum · Use vaults · Keys · Check, **Back up
+  A single key's cards are Kind · Backup · Keys · Check; a
+  multisig's Kind · Quorum · Keys · Check, **Back up
   wallet** at Check's foot for both. The flow opens on Kind, open, no row
   ticked (owner, 2026-11-09). Kind asks only who signs: **Single key**
   ("One key signs") and **Multisig** ("3 keys, any 2 sign", the
@@ -998,8 +998,9 @@ rule of its flow.
   are behind **More kinds**. A kind pressed closes Kind and opens the
   next card, the one pressed again too. Next waits until a row is
   chosen; a Tools tile that opens Create with a kind chosen ticks it.
-  Use vaults' **Yes** opens How many, **No** opens Keys; closed before
-  it is answered it reads "Not answered".
+  It asks nothing else about vaults: Keys' switch **Use a vault I already
+  have on a stick** brings one in before any key exists, and Back up's
+  plan sets up the rest (F175, `docs/BACKUP-FLOW.md` §10.2).
 - **A single key's Backup card** (F240; `docs/CODEX32.md` §6.9, §14 D5).
   A single key of any address type has a **Backup** card after Kind with
   **Words (BIP-39)** ("12 to 24 words on paper") and **Shares

@@ -161,7 +161,7 @@ impl MakeWallet {
     ) -> FlowFx<MakeWallet> {
         self.flight.adding = false;
         match done.map_err(|boxed| *boxed) {
-            Ok(id) => self.made(id),
+            Ok(id) => return self.made(id),
             // Held for its sheet: Confirm there runs the make again. No reason is shown beside
             // the sheet while the wallet waits for the hold.
             Err(AddRefusal::Unconfirmed(confirm)) => {
@@ -190,14 +190,16 @@ impl MakeWallet {
     ) -> FlowFx<MakeWallet> {
         self.flight.adding = false;
         match done {
-            Ok(id) => self.made(id),
+            Ok(id) => return self.made(id),
             Err(why) => self.failed = Some(Refusal::Keys(why)),
         }
         FlowFx::<MakeWallet>::none()
     }
 
-    /// The wallet is in the session: Keys is done and Check opens.
-    fn made(&mut self, id: WalletId) {
+    /// The wallet is in the session: Keys is done and Check opens. A single key made on the
+    /// Keys card is checked as it is made (WALLETS, Make a new wallet): the wallet is marked
+    /// checked at once, and Check opens with Back up now at its foot.
+    fn made(&mut self, id: WalletId) -> FlowFx<MakeWallet> {
         let paths = self.flight.paths.take().unwrap_or(Paths::Empty);
         let added = !self.flight.known.contains(&id);
         self.flight.known.clear();
@@ -217,6 +219,18 @@ impl MakeWallet {
         self.card = None;
         self.close_xpub();
         self.at = Step::Check;
+        let made_here = !self.draft.kind.multi()
+            && self
+                .flight
+                .card_key
+                .is_some_and(|fp| self.draft.slots.first() == Some(&Source::Here(fp)));
+        if !made_here {
+            return FlowFx::<MakeWallet>::none();
+        }
+        self.flight.marking = true;
+        FlowFx::<MakeWallet>::none().change(MarkChecked(id), false, |_, done| {
+            FlowMsg::Own(Own::Marked(done))
+        })
     }
 
     /// Check's Continue. It matches marks the wallet checked this power-on and leaves Check open,

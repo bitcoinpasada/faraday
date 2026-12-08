@@ -199,6 +199,7 @@ impl MakeWallet {
             && usize::from(slot) < self.draft.slots.len()
         {
             self.draft.set_slot(slot, Source::Here(fp));
+            self.flight.card_key = Some(fp);
             // A single key is the wallet's only key: the wallet is made at once.
             if !self.draft.kind.multi() {
                 fx = fx.then(FlowMsg::Forward);

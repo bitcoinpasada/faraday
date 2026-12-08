@@ -61,6 +61,10 @@ pub(crate) struct Flight {
     pub(crate) addresses: Vec<faraday_text::Text>,
     /// The first key of the wallet being added recorded as a BIP-85 child seed.
     pub(crate) child: Option<faraday_bip::keys::Fingerprint>,
+    /// An open vault's key is being loaded for a slot.
+    pub(crate) loading: bool,
+    /// The key last made on the Keys card: a single key that is it is checked as it is made.
+    pub(crate) card_key: Option<faraday_bip::keys::Fingerprint>,
 }
 
 /// The flow's own state: the wallet being made and the cards around it.

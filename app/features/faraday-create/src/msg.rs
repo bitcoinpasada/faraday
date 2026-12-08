@@ -1,5 +1,5 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::{AddRefusal, Followed};
+use faraday_kernel::session::{AddRefusal, Followed, VaultKeyRefusal};
 use faraday_kernel::{Ending, FlowMsg, Gate, KeyId, Message, ScanFor, WalletId};
 use faraday_present::Pressed;
 use faraday_text::Text;
@@ -39,6 +39,9 @@ pub enum Own {
     Followed(u8, Text, Result<Followed, faraday_keys::Refusal>),
     /// The session's answer to the key added for a slot: its handle, or why it was refused.
     Added(u8, Result<KeyId, faraday_keys::Refusal>),
+    /// The session's answer to an open vault's key loaded for a slot: its fingerprint, or why it
+    /// was not loaded.
+    VaultLoaded(u8, Result<Fingerprint, VaultKeyRefusal>),
     /// The session's answer to the hold put on the key added (made here, so held until backed up).
     Held,
     /// The session's answer to the wallet added.
@@ -117,6 +120,8 @@ pub enum Press {
     Path(bool),
     /// A key the session holds, in slot `n`.
     SlotHere(u8, Fingerprint),
+    /// An open vault's key, by fingerprint, loaded from its record into slot `n`.
+    SlotVault(u8, Fingerprint),
     /// A filled slot opened again to pick its key anew.
     SlotPick(u8),
     /// Slot `n` left for a cosigner.
@@ -153,6 +158,9 @@ pub enum Press {
     Descriptor,
     /// Check's address row `n` of the wallet's first addresses: its code.
     Address(u8),
+    /// The confirm sheet's hold, Hold to add this wallet (F254): the session checks the wallet
+    /// again and adds it.
+    Confirm,
     /// The confirm sheet's Cancel.
     Decline,
     /// The BIP-85 child seed notice's OK (F166).

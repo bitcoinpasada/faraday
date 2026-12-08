@@ -101,8 +101,8 @@ fn the_cards_hex_pad_makes_the_vectors_words_shown_after_the_device_check() {
     }
 }
 
-/// Invariant: On the device, the card's passphrase pair is typed on the on-screen keyboard that comes up when a field of the pair is pressed, and a passphrase typed and repeated there locks in: Check opens, with no ask to show the passphrase first.
-/// Regression: Keys typed on screen reach the pair as if typed blind on a keyboard, so Lock in asks to show every passphrase typed on screen, or the keyboard covers Show before the person asks for the pair.
+/// Invariant: On the device, the card's passphrase pair is typed on the on-screen keyboard that comes up when a field of the pair is pressed, and a passphrase typed and repeated there locks in, with no ask to show the passphrase first: the single key made is checked as it is made, so Check opens with Back up now at its foot in place of It matches.
+/// Regression: Keys typed on screen reach the pair as if typed blind on a keyboard, so Lock in asks to show every passphrase typed on screen, the keyboard covers Show before the person asks for the pair, or a key just made here asks It matches before Back up now.
 /// Owner: app
 #[test]
 fn a_passphrase_typed_on_the_screen_keyboard_locks_in() {
@@ -131,5 +131,8 @@ fn a_passphrase_typed_on_the_screen_keyboard_locks_in() {
         !text.contains(s.keygen_show_the_passphrase_first),
         "no ask to show it first: {text}"
     );
-    assert!(text.contains(s.create_it_matches), "Check opens: {text}");
+    assert!(
+        text.contains(s.wallet_done_back_up_now),
+        "Check opens on Back up now: {text}"
+    );
 }
