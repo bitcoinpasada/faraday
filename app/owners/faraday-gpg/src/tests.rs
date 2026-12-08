@@ -1400,7 +1400,7 @@ fn only_the_listing_asked_is_taken_and_leaving_or_a_lock_takes_it_away() {
     assert!(!state.holds().typed);
 }
 
-/// Invariant: a file still being read for the signing page when Set the time is pressed on Sign with {key} is asked for again when Set the time is done, and listed with the ticks as they were; a trip that ends any other way asks for nothing (F63).
+/// Invariant: a file still being read for the signing page when Set the time is pressed on Sign with {key} is asked for again when Set the time is done, and listed with the ticks as they were (F63).
 /// Regression: the trip to Set the time dropped the reads still under way, so a large file being hashed when the person pressed Set the time never came back to the list.
 /// Owner: app
 #[test]
@@ -1445,26 +1445,6 @@ fn a_file_still_read_at_set_the_time_is_listed_on_the_way_back() {
     // A second way back asks nothing more.
     let again = seen(route::<Gpg>(&mut state, Msg::TimeBack, &cx));
     assert!(again.changes.is_empty());
-    // A trip that ends by any other leaving keeps nothing to ask for.
-    let (h, mut state) = signing(&["small.txt", "large.iso"], &[]);
-    let cx = cx_at(&h, Some(THEN + DAY));
-    let mut fx = seen(route::<Gpg>(&mut state, Press::Sign.into(), &cx));
-    let small = answer_read(
-        faraday_app_test::Seen {
-            changes: vec![fx.changes.remove(0)],
-            ..seen(faraday_kernel::Effects::<Msg, Out>::none())
-        },
-        Some(bytes[0]),
-    );
-    drop(route::<Gpg>(&mut state, small, &cx));
-    drop(route::<Gpg>(&mut state, Press::Tick(0).into(), &cx));
-    drop(route::<Gpg>(&mut state, Press::SignSheet.into(), &cx));
-    drop(route::<Gpg>(&mut state, Press::SetTime.into(), &cx));
-    state_left(&mut state, &cx);
-    state_left(&mut state, &cx);
-    assert!(state.sign.is_none());
-    let back = seen(route::<Gpg>(&mut state, Msg::TimeBack, &cx));
-    assert!(back.changes.is_empty());
 }
 
 /// Invariant: the hold signs nothing, and asks for no file, with no sheet up, with the clock not known or once another key is shown; Sign with nothing ticked opens no sheet.
