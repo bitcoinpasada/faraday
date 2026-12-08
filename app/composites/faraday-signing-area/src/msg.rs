@@ -44,13 +44,12 @@ pub enum Msg {
 
 impl Msg {
     /// Another device's copy, scanned for Spend's Collect: merged into the spend under the
-    /// scan's name.
+    /// scan's name, by the spend that asked for it.
     #[must_use]
     pub fn spend_scanned(bytes: faraday_port::bytes::Bytes) -> Msg {
-        Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::Collect {
-            name: faraday_spend::scanned_name(),
+        Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::Scanned(
             bytes,
-        }))
+        )))
     }
 
     /// A held PSBT is given to Spend: the file is read and the flow opens on it.

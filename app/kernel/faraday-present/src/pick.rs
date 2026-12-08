@@ -31,6 +31,8 @@ type WaysOf<'s, P> = (
 /// type: the fill builds the rows in the pane's order.
 pub struct PickDecl<'s, P> {
     question: &'static str,
+    /// The words a declared group with nothing in it shows in its rows' place.
+    none: Option<&'static str>,
     keys: Option<AskKey<'s, P>>,
     wallets: Option<Ask<'s, WalletView, P>>,
     files: Option<Ask<'s, FileView, P>>,
@@ -43,11 +45,20 @@ impl<'s, P> PickDecl<'s, P> {
     pub fn new(question: &'static str) -> Self {
         PickDecl {
             question,
+            none: None,
             keys: None,
             wallets: None,
             files: None,
             ways: None,
         }
+    }
+
+    /// The words a group the pick declares shows, under its heading, while it has nothing in it
+    /// ("No cosigner's copy in Files"). Without them an empty group is left out.
+    #[must_use]
+    pub fn none(mut self, words: &'static str) -> Self {
+        self.none = Some(words);
+        self
     }
 
     /// Takes keys: the fill asks once for each key the session holds. No take: the key is not
@@ -232,7 +243,7 @@ fn rows<'s, P, A: Pressed>(
 
 /// The template's `Pick` from the step's declaration and what the session holds: Keys, Wallets,
 /// Files, then the ways in, under "Other ways in" while anything is listed and "Ways in" when
-/// nothing is; an empty group is left out. `own` is the flow's gate for its own presses, `wrap`
+/// nothing is; an empty group is left out, or stands with the declaration's words for none. `own` is the flow's gate for its own presses, `wrap`
 /// the flow's press that carries one of its own (a way in's, which the part answers).
 pub(crate) fn build<'s, P: Pressed, A: Pressed>(
     decl: PickDecl<'s, P>,
@@ -244,14 +255,22 @@ pub(crate) fn build<'s, P: Pressed, A: Pressed>(
     let s = show.strings();
     let session = view.session;
     let mut groups = Vec::new();
+    let mut listed = false;
+    let none = decl.none;
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "V32: the fill is the one builder of a pick's groups"
+    )]
     let mut group = |head: &'static str, rows: Vec<PickRow<'s, A>>| {
-        if !rows.is_empty() {
-            #[allow(
-                clippy::disallowed_methods,
-                reason = "V32: the fill is the one builder of a pick's groups"
-            )]
-            let g = PickGroup::new(Shown::plain(head), rows);
-            groups.push(g);
+        match (rows.is_empty(), none) {
+            (false, _) => {
+                listed = true;
+                groups.push(PickGroup::new(Shown::plain(head), rows));
+            }
+            (true, Some(words)) => {
+                groups.push(PickGroup::empty(Shown::plain(head), Shown::plain(words)));
+            }
+            (true, None) => {}
         }
     };
     if let Some(take) = &decl.keys {
@@ -284,7 +303,6 @@ pub(crate) fn build<'s, P: Pressed, A: Pressed>(
         }
         group(s.session_group_files, found);
     }
-    let listed = !groups.is_empty();
     let ways = decl.ways.map(|(opening, part, lift)| {
         let m = crate::help::ways_model(&crate::help::Ways::of(&part, opening, lift, |_| true));
         let head = if listed {

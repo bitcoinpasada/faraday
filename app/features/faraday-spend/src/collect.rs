@@ -237,7 +237,7 @@ impl Spending {
         let mut copy = self.psbt.clone();
         match faraday_psbt::finalize(&mut copy) {
             Ok(Some(tx)) => {
-                self.finished = Some(tx);
+                self.finished = Some(crate::spend::Finished::of(tx));
                 Ok(())
             }
             Ok(None) => Err(Cause::NotEnoughSignatures),
@@ -266,7 +266,7 @@ impl Spending {
 
     /// The finished transaction as hex.
     pub fn finished_hex(&self) -> Option<Text> {
-        self.finished.as_ref().map(|t| Text::of(&serialize_hex(t)))
+        self.finished.as_ref().map(|f| Text::of(&serialize_hex(&f.tx)))
     }
 }
 

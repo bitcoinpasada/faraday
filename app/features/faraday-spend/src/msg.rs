@@ -91,9 +91,13 @@ pub enum Own {
     #[withheld]
     Confirmed(Result<WalletId, KeyRefusal>),
     /// A held file's bytes, asked on Collect's pick to merge into the spend (or why there are
-    /// none).
+    /// none). Taken only for a file this spend asked for.
     #[withheld]
     CollectTaken(FileId, Result<Bytes, KeyRefusal>),
+    /// The camera's answer to Collect's Scan a copy: another device's copy, merged as
+    /// "Scanned". Taken only while this spend awaits the scan.
+    #[withheld]
+    Scanned(Bytes),
 }
 
 /// What the flow tells its parent.
@@ -103,7 +107,7 @@ pub enum Out {
     Open,
     /// The flow ended.
     Leave(Ending),
-    /// Ask for a scan: Collect's Scan a copy, whose answer comes back as `Own::Collect`.
+    /// Ask for a scan: Collect's Scan a copy, whose answer comes back as `Own::Scanned`.
     Scan(ScanFor),
     /// The take-away's Write: this file of the Outbox goes to the stick.
     Write(Text),

@@ -420,9 +420,10 @@ uses it; the other flows' ends are not built on `main` either. For Sign a messag
 lock first (signing leaves keys in memory) and the flow ends with the lock, so "Written and checked"
 (a file of the same name and bytes read back) is not reached in the flow; that state reached in a
 flow, the next steps in the pane, the pane settling back after a write, the ticks kept through the
-lock and the button writing only the files of its own rows are not built on `main`. *Not built on
-next:* the template draws a take-away in the pane (04 §12.3); `ShowFlow` gives none, the fill calls
-no `with_take`, and Sign a message (`faraday-messages`) fills no take-away.
+lock and the button writing only the files of its own rows are not built on `main`. On next the
+template draws the take-away a flow gives through `ShowFlow::take` (04 §12.3): Sign a message
+(`faraday-messages`) fills its own, and Sign a transaction's Finish fills it through
+`faraday-present`'s `take_away::files`, which words the rows and the Write in its four states.
 
 ## 8. The flows and how each maps
 
@@ -434,7 +435,7 @@ its crate, not on the step-flow template.
 | Make a new vault | `NewVault` of `app/owners/faraday-vault-list`, run inside the vault list; an item that waits for the vault gives its "Then:" chip, back to the item | Size, Opens on, Unlock cost, Name and passphrases; the size row stands for the two after it until Customise | none | its summary and Create vault |
 | Make a new wallet | `faraday-create` | Kind, then Quorum or Backup form, Keys, Check; the count known once the kind is chosen (03 §9.3) | none | a multisig's Keys step is a pick, one slot at a time (the first empty slot, or the filled one its Change opens again): the held keys at the left, one standing in another slot dimmed with its slot, then the open slot's other ways in (Make a new key or New words, Scan its xpub, Type or paste an xpub, Someone else adds it later); the card keeps each slot's name, state, Change and Clear, its xpub outputs and fields, and for the open slot the Inbox's files and the open vaults' keys with Unlock, and marks the open slot |
 | Restore an existing wallet | `faraday-restore` | its steps, count not known; a typed word is never in a row; Keys' Custom path row and Its xpub typed open one text field (`faraday-text-field`) on the card, Back or Escape closing it on Keys | none | none |
-| Sign a transaction | `faraday-spend` | its steps, count not known | none | the six review facts (Wallet, Sends, To, Fee, Change, Transaction ID), plain lines with no press; the sequence line as the card head's note; the keys under Signers; the pinned foot |
+| Sign a transaction | `faraday-spend` | its steps, count not known | none | the six review facts (Wallet, Sends, To, Fee, Change, Transaction ID), plain lines with no press; the sequence line as the card head's note; the keys under Signers; the pinned foot; the take-away at Finish (§7) |
 | Spend from a backup | `faraday-spend-backup` | its steps, count not known; a card's own line at the top of its body | none | none |
 | Make a new key, Make codex32 shares | `faraday-keygen`; codex32 a page of `faraday-codex-shares` | its steps, codex32's cards among them with numbers of their own in its order; the made card is the end and counts | codex32's entry while it is current | none; the dice sheet's column is the step's own |
 | Back up (a wallet's checklist and plan) | `faraday-backup` | the checklist as the first card, an item pressed fades to its card; Your choices lists the items with their state (Done, "After {item}", To do) | the board | the map under the rows, except on the plan card, which is the map; the wallet chip is a press |

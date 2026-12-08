@@ -110,6 +110,7 @@ disallowed-methods = [
     { path = "faraday_templates::flow::Pick::new", reason = "V32: a step's pick is built by the presentation kernel's fill alone, from the flow's declaration (docs/spec/04-presentation.md section 12.6.10)" },
     { path = "faraday_organisms::session_pane::PickRow::new", reason = "V32: a step's pick is built by the presentation kernel's fill alone, from the flow's declaration (docs/spec/04-presentation.md section 12.6.10)" },
     { path = "faraday_organisms::session_pane::PickGroup::new", reason = "V32: a step's pick is built by the presentation kernel's fill alone, from the flow's declaration (docs/spec/04-presentation.md section 12.6.10)" },
+    { path = "faraday_organisms::session_pane::PickGroup::empty", reason = "V32: a step's pick is built by the presentation kernel's fill alone, from the flow's declaration (docs/spec/04-presentation.md section 12.6.10)" },
 ]
 
 disallowed-types = [

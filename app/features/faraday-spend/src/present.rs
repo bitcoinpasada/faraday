@@ -9,10 +9,7 @@ use faraday_organisms::{fp_text, thousands};
 use faraday_port::Text;
 use faraday_port::values::Anchor;
 use faraday_present::key_block::{KeyEntry, KeyState};
-use faraday_present::{
-    ChoiceLine, FlowPress, KeyLine, PickDecl, PickTake, ShowFlow, Take, TakeFile, TakeState,
-    TakeWrite, WriteState,
-};
+use faraday_present::{ChoiceLine, FlowPress, KeyLine, PickDecl, PickTake, ShowFlow, Take};
 use faraday_strings::Strings;
 
 use crate::register::{KeyRow, Mark};
@@ -360,9 +357,6 @@ impl Spend {
             ),
         ];
         if !w.complete {
-            if !w.copies {
-                blocks.push(Block::Heading(Shown::plain(s.step_no_cosigner_s)));
-            }
             blocks.push(Block::Buttons(vec![self.button(
                 view,
                 Shown::plain(s.step_scan_a_copy),
@@ -388,7 +382,7 @@ impl Spend {
         if let Some(k) = &w.nonce {
             blocks.extend(faraday_present::nonce_card::card(s, &k.check, None));
         }
-        let Some(tx) = w.spend.finished.as_ref() else {
+        let Some(done) = w.spend.finished.as_ref() else {
             let missing = w.needed.saturating_sub(w.signers.len()).max(1);
             let more = if w.signers.is_empty() {
                 String::new()
@@ -415,7 +409,7 @@ impl Spend {
             label: Shown::plain(s.spend_panel_txid),
             value: Shown::made(Text::fill(
                 s.step_vb,
-                &[&tx.compute_txid().to_string(), &tx.vsize().to_string()],
+                &[&done.txid.to_string(), &done.vsize.to_string()],
             )),
             mono: true,
         });
@@ -438,6 +432,11 @@ impl Spend {
         ];
         for (piece, head, sub, remove, again) in results {
             blocks.push(Self::fact(head, Text::of(sub)));
+            // A result written to a stick is neither taken back nor made again: the take-away
+            // says it was written.
+            if w.write_of(outbox, piece) == Some(faraday_present::take_away::FileWrite::Written) {
+                continue;
+            }
             let waits = w.waiting(outbox, piece).is_some();
             let (label, press) = if waits {
                 (s.step_remove, remove)
@@ -701,81 +700,58 @@ impl ShowFlow for Spend {
     }
 
     /// Collect's pick: each held PSBT other than the spend's own file, pressed to merge it in
-    /// while more signatures are needed. Another transaction's file is refused by Collect itself.
+    /// while more signatures are needed; with none, the pick says no cosigner's copy is in
+    /// Files. Another transaction's file is refused by Collect itself.
     fn pick<'s>(
         &'s self,
         at: Step,
         _view: &View<'s>,
-        _show: &Show<'s>,
+        show: &Show<'s>,
     ) -> Option<PickDecl<'s, Press>> {
         let w = &self.open.as_ref()?.work;
-        if at != Step::Collect || w.complete || !w.copies {
+        if at != Step::Collect || w.complete {
             return None;
         }
         // The step's title asks the question.
-        Some(PickDecl::new("").files(move |f| {
-            w.copy_of(f)
-                .then(|| PickTake::of(false, Press::CollectFile(f.id)))
-        }))
+        Some(
+            PickDecl::new("")
+                .none(show.strings().step_no_cosigner_s)
+                .files(move |f| {
+                    w.copy_of(f)
+                        .then(|| PickTake::of(false, Press::CollectFile(f.id)))
+                }),
+        )
     }
 
-    /// Finish's take-away: the spend's results waiting in the Outbox, a row each, and the one
-    /// Write, dimmed with no stick in ("Waiting for a stick" on each row) and while the press is
-    /// refused (a nonce hold, Review owed). Each press writes the first that waits, the finished
-    /// transaction first.
+    /// Finish's take-away: the spend's results in the Outbox or written from it, a row each,
+    /// the finished transaction first, and the one Write, through the take-away's fill. Write is
+    /// refused while the press is (a nonce hold, Review owed); each press writes the first that
+    /// waits.
     fn take<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Option<Take<'s, P>> {
+        use faraday_present::take_away::{OutFile, files};
         let w = &self.open.as_ref()?.work;
         if self.at() != Step::Finish || w.spend.finished.is_none() {
             return None;
         }
         let s = show.strings();
-        let card = view.facts.medium == faraday_port::values::Medium::SdCard;
-        let (noun, a) = if card {
-            (
-                s.medium_card_or_stick_inline,
-                s.medium_a_card_or_stick_inline,
-            )
-        } else {
-            (s.medium_stick_inline, s.medium_a_stick_inline)
-        };
-        let stick = !view.facts.sticks.listed.is_empty();
         let outbox = view.session.outbox();
-        let files: Vec<TakeFile<'s>> = [
+        let out: Vec<OutFile<'s>> = [
             (crate::outbox::Piece::Tx, s.step_finished_transaction),
             (crate::outbox::Piece::Signed, s.step_signed_psbt),
         ]
         .into_iter()
         .filter_map(|(piece, line)| {
-            let name = w.waiting(outbox, piece)?;
-            let tag = if stick {
-                Shown::plain("")
-            } else {
-                Shown::made(Text::fill(s.files_waiting_medium, &[a]))
-            };
-            Some(TakeFile {
-                name: Shown::made(name),
+            let write = w.write_of(outbox, piece)?;
+            let name = w.out_name(piece)?.clone();
+            Some(OutFile {
+                name,
                 line: Shown::plain(line),
-                state: TakeState::Waiting(tag),
+                write,
             })
         })
         .collect();
-        if files.is_empty() {
-            return None;
-        }
-        let state = match (stick, self.offered(view, Press::Write)) {
-            (true, Offered::Yes(_)) => WriteState::Ready,
-            _ => WriteState::Off,
-        };
-        Some(Take {
-            head: Shown::plain(s.take_away_head),
-            files,
-            codes: Vec::new(),
-            write: Some(TakeWrite {
-                label: Shown::made(Text::fill(s.take_away_write, &[noun])),
-                state,
-                press: FlowPress::Own(Press::Write),
-            }),
-        })
+        let offered = matches!(self.offered(view, Press::Write), Offered::Yes(_));
+        files(view, show, out, offered, FlowPress::Own(Press::Write))
     }
 
     fn title(&self, step: Step, show: &Show<'_>) -> Line {

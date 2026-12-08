@@ -62,9 +62,6 @@ pub struct Work {
     /// The keys Signers and Collect list, a row each: the loaded wallet's keys in its order,
     /// else the keys taking part. Worked out with `held_keys`.
     pub(crate) listed_keys: Vec<Fingerprint>,
-    /// Whether the Inbox holds a PSBT besides the spend's own file: Collect's pick lists them,
-    /// and with none the card says no cosigner's copy is in Files.
-    pub(crate) copies: bool,
     pub(crate) steps: Vec<Step>,
     pub(crate) needed: usize,
     pub(crate) complete: bool,
@@ -75,6 +72,12 @@ pub struct Work {
     pub(crate) out_tx: bool,
     /// The names the spend's files went out under.
     pub(crate) out_names: crate::outbox::OutNames,
+    /// The files the take-away's Write was pressed for: written once they leave the Outbox.
+    pub(crate) writes: Vec<Text>,
+    /// Collect's Scan a copy awaits the camera's answer; another spend's answer is dropped.
+    pub(crate) scanning: bool,
+    /// The held files Collect's pick asked for and not yet answered.
+    pub(crate) taking: Vec<faraday_kernel::FileId>,
     /// The register sheet, while it is open.
     pub(crate) register: Option<crate::register::RegisterAsk>,
     pub(crate) reviewed: Option<Psbt>,
@@ -113,7 +116,6 @@ impl Work {
             held_keys: Vec::new(),
             key_names: Vec::new(),
             listed_keys: Vec::new(),
-            copies: false,
             steps: Vec::new(),
             needed: 1,
             complete: false,
@@ -121,6 +123,9 @@ impl Work {
             out_signed: false,
             out_tx: false,
             out_names: crate::outbox::OutNames::default(),
+            writes: Vec::new(),
+            scanning: false,
+            taking: Vec::new(),
             register: None,
             reviewed: None,
             nonce: None,

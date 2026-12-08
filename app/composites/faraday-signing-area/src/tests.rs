@@ -265,3 +265,217 @@ fn a_psbt_scanned_for_check_a_signer_reaches_its_card_only() {
     );
     assert!(!shown(&view, &state), "Decode took the scan");
 }
+
+/// Spend's page as the composite draws it at `size`: its presses and its texts.
+fn spend_frame(
+    view: &TestView,
+    state: &State,
+    size: (u16, u16),
+) -> (Vec<SpendPress>, Vec<String>) {
+    use faraday_present::Drawn as _;
+    view.showing(|v, s| {
+        let body = body(state, Page::Spend, v, s);
+        let hits = faraday_app_test::hits_of(size, |ui| body.draw(ui));
+        let texts = faraday_app_test::texts_of(size, |ui| body.draw(ui));
+        let presses = hits
+            .into_iter()
+            .filter_map(|h| match h.press {
+                crate::Press::Spend(p) => Some(p),
+                _ => None,
+            })
+            .collect();
+        (presses, texts)
+    })
+}
+
+type SpendPress = faraday_present::FlowPress<faraday_spend::Step, faraday_spend::Press>;
+
+/// `msg` through the composite, and every message it sends itself after it; what went up and
+/// the changes asked.
+fn run(
+    state: &mut State,
+    view: &TestView,
+    msg: Msg,
+) -> (Vec<Out>, Vec<faraday_kernel::ChangeFor<Msg>>) {
+    let cx = view.ctx();
+    let mut queue = vec![msg];
+    let (mut outs, mut changes) = (Vec::new(), Vec::new());
+    while let Some(m) = queue.pop() {
+        let fx = seen(Signing::update(state, m, &cx));
+        outs.extend(fx.outs);
+        changes.extend(fx.changes);
+        queue.extend(fx.thens);
+    }
+    (outs, changes)
+}
+
+/// The drawn press `want` on Spend's page at `size`, through the composite.
+fn spend_touch(
+    state: &mut State,
+    view: &TestView,
+    size: (u16, u16),
+    want: SpendPress,
+) -> (Vec<Out>, Vec<faraday_kernel::ChangeFor<Msg>>) {
+    let (hits, texts) = spend_frame(view, state, size);
+    assert!(hits.contains(&want), "drawn at {size:?}: {texts:?}");
+    run(state, view, Msg::Press(crate::Press::Spend(want)))
+}
+
+/// The Savings spend offered to the composite and taken by its drawn Continues to Collect.
+fn at_collect(view: &TestView, size: (u16, u16)) -> State {
+    let cx = view.ctx();
+    let mut state = Signing::start(&mut Carried::empty(), &cx).0;
+    offer_savings(&mut state, view);
+    to_collect(&mut state, view, size);
+    state
+}
+
+/// The Savings spend, unsigned, offered as "spend.psbt".
+fn offer_savings(state: &mut State, view: &TestView) {
+    let (unsigned, _) = faraday_testkit::spend().expect("the Savings spend");
+    let _ = run(
+        state,
+        view,
+        Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::Offer {
+            name: faraday_text::Text::of("spend.psbt"),
+            bytes: faraday_port::bytes::Bytes::new(unsigned),
+        })),
+    );
+}
+
+/// The open spend taken by its drawn Continues to Signers, and Collect a signature touched.
+fn to_collect(state: &mut State, view: &TestView, size: (u16, u16)) {
+    let collect = SpendPress::Open(faraday_spend::Step::Collect);
+    for _ in 0..10 {
+        let (hits, _) = spend_frame(view, state, size);
+        if hits.contains(&collect) {
+            let _ = spend_touch(state, view, size, collect.clone());
+            return;
+        }
+        let _ = spend_touch(state, view, size, SpendPress::continue_hit());
+    }
+    panic!("Collect a signature was never drawn");
+}
+
+/// Whether the drawn Collect card says a key's signature is in and verified.
+fn verified(view: &TestView, state: &State) -> bool {
+    spend_frame(view, state, (1600, 1100))
+        .1
+        .iter()
+        .any(|t| t == faraday_strings::EN.step_verified)
+}
+
+/// The demo session holding the Savings wallet and one of its keys.
+fn savings_view() -> TestView {
+    TestView::demo()
+        .with_key(faraday_testkit::test_seeds()[0])
+        .with_loaded_wallet(faraday_testkit::kits()[0].clone())
+}
+
+/// Collect's Scan a copy, touched where it is drawn: the camera is asked for a PSBT.
+fn scan_a_copy(state: &mut State, view: &TestView, size: (u16, u16)) {
+    let (outs, _) = spend_touch(
+        state,
+        view,
+        size,
+        SpendPress::Own(faraday_spend::Press::ScanCopy),
+    );
+    assert!(matches!(outs.as_slice(), [Out::Scan(ScanFor::Psbt)]));
+}
+
+/// Invariant: A cosigner's copy scanned on Collect's Scan a copy, as text (base64) or as a binary code, is merged into the spend and the cosigner's key reads Verified.
+/// Regression: The composite dropped Spend's scan answer (or gave it to Decode), so a copy by camera never reached the spend.
+/// Owner: app
+#[test]
+fn a_cosigners_copy_scanned_on_collect_is_merged() {
+    let view = savings_view();
+    let (_, cosigned) = faraday_testkit::spend().expect("the Savings spend");
+    let text = faraday_spend::read_psbt(&view.ctx(), &cosigned)
+        .expect("a PSBT")
+        .to_base64();
+    let size = (1600, 1100);
+    let mut state = at_collect(&view, size);
+    assert!(!verified(&view, &state));
+    scan_a_copy(&mut state, &view, size);
+    let _ = run(&mut state, &view, Msg::Scanned(SecretText::of(&text)));
+    assert!(verified(&view, &state), "the scanned text merged");
+
+    let mut state = at_collect(&view, size);
+    scan_a_copy(&mut state, &view, size);
+    let code = faraday_port::bytes::Bytes::new(cosigned);
+    let _ = run(&mut state, &view, Msg::ScannedCode(code));
+    assert!(verified(&view, &state), "the scanned code merged");
+}
+
+/// Invariant: A scanned copy of another transaction is refused, the refusal naming it "Scanned", and the spend stays as it was: no key reads Verified.
+/// Regression: A scanned PSBT of another transaction is merged, or refused with no word of why.
+/// Owner: app
+#[test]
+fn a_scanned_copy_of_another_transaction_is_refused() {
+    let view = savings_view();
+    let other = faraday_testkit::unsigned(&faraday_testkit::kits()[1]).expect("another spend");
+    let text = faraday_spend::read_psbt(&view.ctx(), &other)
+        .expect("a PSBT")
+        .to_base64();
+    let mut state = at_collect(&view, (1600, 1100));
+    scan_a_copy(&mut state, &view, (1600, 1100));
+    let _ = run(&mut state, &view, Msg::Scanned(SecretText::of(&text)));
+    let said = faraday_text::Text::fill(
+        faraday_strings::EN.wallet_psbt_other_transaction,
+        &[faraday_strings::EN.decode_scanned_source],
+    );
+    let texts = spend_frame(&view, &state, (1600, 1100)).1;
+    assert!(
+        texts.iter().any(|t| t.contains(said.as_str())),
+        "{texts:?}"
+    );
+    assert!(!verified(&view, &state));
+}
+
+/// Invariant: A lock while Collect's scan or its read of a held copy is in flight leaves nothing of the spend drawn, and the answer that comes after is dropped: a spend opened again on the same PSBT does not take it.
+/// Regression: A copy asked for before a lock is merged into the next spend opened after it.
+/// Owner: app
+#[test]
+fn a_lock_drops_collects_scan_and_read_in_flight() {
+    let size = (1600, 1100);
+    let view = savings_view().with_inbox_file("cosigner.psbt", faraday_kernel::session::FileKind::Psbt);
+    let (_, cosigned) = faraday_testkit::spend().expect("the Savings spend");
+
+    let mut state = at_collect(&view, size);
+    scan_a_copy(&mut state, &view, size);
+    state.at_lock();
+    let (hits, _) = spend_frame(&view, &state, size);
+    assert!(
+        !hits
+            .iter()
+            .any(|h| matches!(h, SpendPress::Own(faraday_spend::Press::ScanCopy))),
+        "the spend is gone"
+    );
+    offer_savings(&mut state, &view);
+    to_collect(&mut state, &view, size);
+    let code = faraday_port::bytes::Bytes::new(cosigned.clone());
+    let _ = run(&mut state, &view, Msg::ScannedCode(code));
+    assert!(!verified(&view, &state), "the scan asked before the lock");
+
+    let mut state = at_collect(&view, size);
+    let copy = SpendPress::Own(faraday_spend::Press::CollectFile(
+        faraday_kernel::FileId::minted(100),
+    ));
+    let (_, changes) = spend_touch(&mut state, &view, size, copy.clone());
+    assert_eq!(changes.len(), 1, "the copy is read");
+    state.at_lock();
+    let (hits, _) = spend_frame(&view, &state, size);
+    assert!(!hits.contains(&copy), "the spend is gone");
+    offer_savings(&mut state, &view);
+    to_collect(&mut state, &view, size);
+    for change in changes {
+        let (_, reply) = faraday_app_test::changed(change);
+        let (msg, _) = reply(faraday_kernel::shared::Done::Session(
+            faraday_kernel::shared::session::Done::TakeFile(Ok(faraday_port::bytes::Bytes::new(
+                cosigned.clone(),
+            ))),
+        ));
+        let _ = run(&mut state, &view, msg);
+    }
+    assert!(!verified(&view, &state), "the read asked before the lock");
+}

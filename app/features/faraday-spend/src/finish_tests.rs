@@ -121,61 +121,62 @@ fn signers_says_can_spend_when_the_keys_here_are_enough() {
     assert!(!buttons.iter().any(|b| b == EN.step_collect_a_signature));
 }
 
-/// Invariant: Collect's pick lists a held PSBT other than the spend's own file; its touch reads the file and merges it, and the key whose signature it carries then reads Verified. With no such file the card says no cosigner's copy is in Files and lists none; Scan a copy asks the camera for a PSBT either way.
-/// Regression: Collect has no way to a cosigner's copy, or lists the spend's own file as one.
+/// Invariant: Collect's pick lists a held PSBT other than the spend's own file; its touch reads the file and merges it, and the key whose signature it carries then reads Verified. With no such file the pick says no cosigner's copy is in Files and lists none; Scan a copy asks the camera for a PSBT either way. On the small panel, where the pick stands in the card, as on the wide one.
+/// Regression: Collect has no way to a cosigner's copy, lists the spend's own file as one, or its pick is not drawn on the small panel.
 /// Owner: app
 #[test]
 fn collect_picks_a_held_copy_and_merges_it() {
-    let size = (1600, 1100);
     let (_, cosigned) = spend().expect("the Savings spend");
     let tv = TestView::demo()
         .with_key(test_seeds()[0])
         .with_loaded_wallet(kits()[0].clone())
         .with_inbox_file("spend.psbt", FileKind::Psbt)
         .with_inbox_file("cosigner.psbt", FileKind::Psbt);
-    let mut flow = at_signers(&tv);
-    let _ = touch(&mut flow, &tv, size, &FlowPress::Open(Step::Collect));
-    let (hits, _) = frame(&flow, &tv, size);
-    let own_file = FlowPress::Own(Press::CollectFile(FileId::minted(100)));
-    assert!(!hits.contains(&own_file), "the spend's own file is no copy");
-    let copy = FlowPress::Own(Press::CollectFile(FileId::minted(101)));
-    let fx = touch(&mut flow, &tv, size, &copy);
-    // The session's answer to the read: the cosigner's copy.
-    let mut answered = 0;
-    for change in faraday_app_test::seen(fx).changes {
-        let (any, reply) = faraday_app_test::changed(change);
-        assert!(matches!(any, AnyChange::Session(Change::TakeFile(_))));
-        let (msg, _) = reply(faraday_kernel::shared::Done::Session(
-            faraday_kernel::shared::session::Done::TakeFile(Ok(Bytes::new(cosigned.clone()))),
-        ));
-        let _ = route::<Spend>(&mut flow, msg, &tv.ctx());
-        answered += 1;
-    }
-    assert_eq!(answered, 1);
-    let tags = tags(&drawn_lines(flow.inner(), &tv));
-    assert!(tags.iter().any(|t| t == EN.step_verified), "{tags:?}");
-    let fx = touch(&mut flow, &tv, size, &FlowPress::Own(Press::ScanCopy));
-    assert!(matches!(
-        faraday_app_test::seen(fx).outs.as_slice(),
-        [Out::Scan(faraday_kernel::ScanFor::Psbt)]
-    ));
-
     let alone = TestView::demo()
         .with_key(test_seeds()[0])
         .with_loaded_wallet(kits()[0].clone());
-    let mut flow = at_signers(&alone);
-    let _ = touch(&mut flow, &alone, size, &FlowPress::Open(Step::Collect));
-    let (hits, texts) = frame(&flow, &alone, size);
-    assert!(
-        texts.iter().any(|t| t == EN.step_no_cosigner_s),
-        "{texts:?}"
-    );
-    assert!(
-        !hits
-            .iter()
-            .any(|h| matches!(h, FlowPress::Own(Press::CollectFile(_))))
-    );
-    assert!(hits.contains(&FlowPress::Own(Press::ScanCopy)));
+    for size in [(1600, 1100), (480, 640)] {
+        let mut flow = at_signers(&tv);
+        let _ = touch(&mut flow, &tv, size, &FlowPress::Open(Step::Collect));
+        let (hits, texts) = frame(&flow, &tv, size);
+        let own_file = FlowPress::Own(Press::CollectFile(FileId::minted(100)));
+        assert!(!hits.contains(&own_file), "the spend's own file is no copy");
+        assert!(!texts.iter().any(|t| t == EN.step_no_cosigner_s), "{size:?}");
+        let copy = FlowPress::Own(Press::CollectFile(FileId::minted(101)));
+        let fx = touch(&mut flow, &tv, size, &copy);
+        // The session's answer to the read: the cosigner's copy.
+        let mut answered = 0;
+        for change in faraday_app_test::seen(fx).changes {
+            let (any, reply) = faraday_app_test::changed(change);
+            assert!(matches!(any, AnyChange::Session(Change::TakeFile(_))));
+            let (msg, _) = reply(faraday_kernel::shared::Done::Session(
+                faraday_kernel::shared::session::Done::TakeFile(Ok(Bytes::new(cosigned.clone()))),
+            ));
+            let _ = route::<Spend>(&mut flow, msg, &tv.ctx());
+            answered += 1;
+        }
+        assert_eq!(answered, 1);
+        let tags = tags(&drawn_lines(flow.inner(), &tv));
+        assert!(tags.iter().any(|t| t == EN.step_verified), "{size:?}: {tags:?}");
+
+        let mut flow = at_signers(&alone);
+        let _ = touch(&mut flow, &alone, size, &FlowPress::Open(Step::Collect));
+        let (hits, texts) = frame(&flow, &alone, size);
+        assert!(
+            texts.iter().any(|t| t == EN.step_no_cosigner_s),
+            "{size:?}: {texts:?}"
+        );
+        assert!(
+            !hits
+                .iter()
+                .any(|h| matches!(h, FlowPress::Own(Press::CollectFile(_))))
+        );
+        let fx = touch(&mut flow, &alone, size, &FlowPress::Own(Press::ScanCopy));
+        assert!(matches!(
+            faraday_app_test::seen(fx).outs.as_slice(),
+            [Out::Scan(faraday_kernel::ScanFor::Psbt)]
+        ));
+    }
 }
 
 /// A finished, reviewed Savings spend from "pay-unsigned.psbt" open on Finish, its results under
@@ -194,7 +195,7 @@ fn finished(tv: &TestView) -> Spend {
     // Whether the copy is complete with the test session's keys is its own matter: the rule is
     // on what Finish draws of a spend that is.
     let tx = o.work.spend.psbt.unsigned_tx().clone();
-    o.work.spend.finished = Some(tx);
+    o.work.spend.finished = Some(crate::Finished::of(tx));
     for step in o.work.steps.clone() {
         o.work.done[step.index()] = true;
     }
@@ -268,7 +269,8 @@ fn finish_states_the_id_and_offers_remove_and_decode_while_the_results_wait() {
         .spend
         .finished
         .clone()
-        .expect("finished");
+        .expect("finished")
+        .tx;
     let id = Text::fill(
         EN.step_vb,
         &[&tx.compute_txid().to_string(), &tx.vsize().to_string()],
@@ -372,11 +374,93 @@ fn the_take_away_waits_for_a_stick_and_writes_the_transaction_first() {
     assert!(take_of(&finished(&none), &none).is_none());
 }
 
-/// Invariant: Nothing of a finished spend leaves while the nonce check holds it or while its Review is owed: Write stands dimmed and Decode it and Make again are refused, Review owed saying which step to finish first.
-/// Regression: A held or unreviewed transaction is written to a stick or taken apart as finished from Finish's buttons.
+/// Invariant: Finish's Write stands Writing once pressed while the file it writes still waits, and a second press sends nothing; a file written (gone from the Outbox after its Write) stays as a Written row with neither Remove nor Make again, Write ready for the next; with both written Write says Written. A stick pulled while it writes leaves the file waiting, Write dimmed, and Ready again, nothing written, once a stick is in.
+/// Regression: Write stays Ready while the visit writes and a second press writes the transaction again; written files vanish from the take-away and Finish offers Make again, which puts a written transaction back for the next stick; or Write stays Writing forever after the stick is pulled.
 /// Owner: app
 #[test]
-fn a_nonce_hold_or_an_owed_review_keeps_the_results_in() {
+fn the_take_aways_write_says_writing_then_written() {
+    let base = TestView::device()
+        .with_wallet(kits()[0].clone())
+        .with_sticks(vec![a_stick()]);
+    let both = TestView::device()
+        .with_wallet(kits()[0].clone())
+        .with_outbox_named("pay-signed.psbt")
+        .with_outbox_named("pay-final.txn")
+        .with_sticks(vec![a_stick()]);
+    let mut s = finished(&both);
+    assert!(take_of(&s, &both).is_some_and(|(_, w)| w == WriteState::Ready));
+    let fx = faraday_app_test::seen(s.own(Own::Press(Press::Write), &both.ctx()));
+    assert!(matches!(fx.outs.as_slice(), [Out::Write(n)] if n.as_str() == "pay-final.txn"));
+    let (files, state) = take_of(&s, &both).expect("a take-away");
+    assert!(state == WriteState::Writing);
+    assert!(files.iter().all(|(_, tag)| tag.is_empty()), "{files:?}");
+    let again = faraday_app_test::seen(s.own(Own::Press(Press::Write), &both.ctx()));
+    assert!(again.outs.is_empty(), "a second press writes nothing");
+
+    // The transaction was written and left the Outbox.
+    let signed_left = TestView::device()
+        .with_wallet(kits()[0].clone())
+        .with_outbox_named("pay-signed.psbt")
+        .with_sticks(vec![a_stick()]);
+    let (files, state) = take_of(&s, &signed_left).expect("a take-away");
+    assert_eq!(
+        files,
+        [
+            (
+                "pay-final.txn".to_string(),
+                EN.pull_line_written_checked.to_string()
+            ),
+            ("pay-signed.psbt".to_string(), String::new()),
+        ]
+    );
+    assert!(state == WriteState::Ready);
+    let labels = button_labels(&s, &signed_left);
+    assert!(!labels.iter().any(|l| l == EN.step_make_again), "{labels:?}");
+    assert_eq!(labels.iter().filter(|l| *l == EN.step_remove).count(), 1);
+    let fx = faraday_app_test::seen(s.own(Own::Press(Press::Write), &signed_left.ctx()));
+    assert!(matches!(fx.outs.as_slice(), [Out::Write(n)] if n.as_str() == "pay-signed.psbt"));
+    let (files, state) = take_of(&s, &base).expect("a take-away");
+    assert!(state == WriteState::Written);
+    assert!(
+        files
+            .iter()
+            .all(|(_, tag)| tag == EN.pull_line_written_checked),
+        "{files:?}"
+    );
+    let labels = button_labels(&s, &base);
+    assert!(
+        !labels
+            .iter()
+            .any(|l| l == EN.step_make_again || l == EN.step_remove),
+        "{labels:?}"
+    );
+
+    // The stick pulled while the transaction is written.
+    let mut s = finished(&both);
+    let _ = s.own(Own::Press(Press::Write), &both.ctx());
+    let pulled = TestView::device()
+        .with_wallet(kits()[0].clone())
+        .with_outbox_named("pay-signed.psbt")
+        .with_outbox_named("pay-final.txn");
+    let _ = StepFlow::notice(
+        &mut s,
+        &faraday_kernel::Notice::Facts(faraday_kernel::FactsChanged::Sticks),
+        &pulled.ctx(),
+    );
+    let (files, state) = take_of(&s, &pulled).expect("a take-away");
+    assert!(state == WriteState::Off);
+    let waiting = Text::fill(EN.files_waiting_medium, &[EN.medium_a_stick_inline]);
+    assert!(files.iter().all(|(_, tag)| tag == waiting.as_str()), "{files:?}");
+    let (files, state) = take_of(&s, &both).expect("a take-away");
+    assert!(state == WriteState::Ready, "Ready again with a stick in");
+    assert!(files.iter().all(|(_, tag)| tag.is_empty()), "{files:?}");
+}
+
+/// Invariant: Nothing of a finished spend leaves while its Review is owed: Write stands dimmed and Decode it is refused, saying which step to finish first. (A nonce hold leaves no finished transaction at all: `nonce_tests` holds that.)
+/// Regression: An unreviewed transaction is written to a stick or taken apart as finished from Finish's buttons.
+/// Owner: app
+#[test]
+fn an_owed_review_keeps_the_results_in() {
     let tv = TestView::device()
         .with_wallet(kits()[0].clone())
         .with_outbox_named("pay-signed.psbt")
@@ -388,13 +472,6 @@ fn a_nonce_hold_or_an_owed_review_keeps_the_results_in() {
             .find(|(l, _)| l == label)
             .is_some_and(|(_, o)| matches!(o, Offered::Refused(..)))
     };
-    let mut held = finished(&tv);
-    held.open.as_mut().expect("open").work.spend.nonce_hold = true;
-    assert!(refused(&held, EN.step_decode_button));
-    assert!(take_of(&held, &tv).is_some_and(|(_, w)| w == WriteState::Off));
-    let why = <Spend as StepFlow>::refuses(&held, &Own::Press(Press::Write), &tv.ctx().view);
-    assert!(matches!(why, Some(crate::Refusal::NonceHeld(_))));
-
     let mut owed = finished(&tv);
     owed.open.as_mut().expect("open").work.reviewed = None;
     assert!(refused(&owed, EN.step_decode_button));

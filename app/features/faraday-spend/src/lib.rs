@@ -65,7 +65,7 @@ pub use problem::{Cause, NotOpened, Problem};
 pub use read::{is_silent_payment_psbt, read_psbt, read_psbt_kept};
 pub use register::{RegisterAsk, RegisterWhy, Said};
 pub use review::{Stop, review_stop, sign_is_stopped};
-pub use spend::{Signing, Spending, Written};
+pub use spend::{Finished, Signing, Spending, Written};
 pub use state::{Spend, State};
 pub use table::{InRow, OutRow, Table, Whose};
 pub use txid::TxidSays;
