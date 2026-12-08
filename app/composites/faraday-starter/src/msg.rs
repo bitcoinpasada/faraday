@@ -42,6 +42,11 @@ impl From<Press> for Msg {
             Press::Guide(p) => Msg::Guide(p.into()),
             Press::Make(p) => Msg::Make(p.into()),
             Press::Start(p) => Msg::Start(p.into()),
+            // Transfer is not built: its message has no values yet, so this arm cannot run.
+            #[allow(
+                unreachable_code,
+                reason = "Transfer is unbuilt: its message type has no values yet"
+            )]
             Press::Transfer(p) => Msg::Transfer(p.into()),
             Press::Scan(p) => Msg::Scan(p.into()),
             press => Msg::Press(press),

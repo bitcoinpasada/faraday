@@ -6,7 +6,7 @@ use faraday_kernel::settings::{Appearance, Contrast, TextSize, ThemeId};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    AppearanceModel, BODY_M, ChipsModel, FlowText, SegmentedRowModel, Segments, Shown, ThemeChip,
+    AppearanceModel, ChipsModel, SegmentedRowModel, Segments, Shown, ThemeChip,
 };
 use faraday_port::Text;
 use faraday_present::Present;
@@ -157,11 +157,19 @@ fn appearance<'s>(a: Appearance) -> Vec<Block<'s, Press>> {
     })]
 }
 
-fn para<'s>(text: Shown<'s>) -> Block<'s, Press> {
-    Block::Para(FlowText {
-        runs: vec![(text, false)],
-        role: BODY_M,
+fn caution<'s>(text: Shown<'s>) -> Block<'s, Press> {
+    Block::Caution(faraday_organisms::CautionModel {
+        text,
+        size: faraday_organisms::CautionSize::Body,
     })
+}
+
+fn note<'s>(text: Shown<'s>) -> Block<'s, Press> {
+    Block::Fact {
+        label: Shown::plain(""),
+        value: text,
+        mono: false,
+    }
 }
 
 /// About: the Text size row at the top, the version, the pre-release line, the release key, how
@@ -209,14 +217,14 @@ fn about<'s>(a: Appearance, view: &View<'s>) -> Vec<Block<'s, Press>> {
             mono: true,
         });
     }
-    blocks.push(para(Shown::plain(EN.starter_own_risk)));
+    blocks.push(caution(Shown::plain(EN.starter_own_risk)));
     blocks.push(Block::Fact {
         label: Shown::plain(EN.starter_release_key),
         value: Shown::plain(FINGERPRINT),
         mono: true,
     });
     blocks.push(Block::Heading(Shown::plain(EN.starter_check_title)));
-    blocks.push(para(Shown::plain(EN.starter_check_text)));
+    blocks.push(note(Shown::plain(EN.starter_check_text)));
     for cmd in [
         EN.starter_check_cmd_import,
         EN.starter_check_cmd_verify,
@@ -235,9 +243,9 @@ fn about<'s>(a: Appearance, view: &View<'s>) -> Vec<Block<'s, Press>> {
         .as_ref()
         .is_some_and(|c| c.os == faraday_port::system::Os::Windows)
     {
-        blocks.push(para(Shown::plain(EN.starter_check_windows)));
+        blocks.push(note(Shown::plain(EN.starter_check_windows)));
         blocks.push(Block::Heading(Shown::plain(EN.starter_unsigned_title)));
-        blocks.push(para(Shown::plain(EN.starter_unsigned_text)));
+        blocks.push(caution(Shown::plain(EN.starter_unsigned_text)));
     }
     blocks
 }

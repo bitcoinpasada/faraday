@@ -59,4 +59,3 @@ pub enum Press {
     /// Save the PDF to Downloads.
     Save,
 }
-
