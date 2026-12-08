@@ -7,7 +7,7 @@ use faraday_kernel::{Ctx, Effects, Keep, Message, Never, Plain, Public, SecretOu
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 use faraday_vault::Record;
-use faraday_vault::records::{self, field, kind};
+use faraday_vault::records::{field, kind};
 
 use crate::state::{Answer, Finished, Pending, State};
 
@@ -187,7 +187,8 @@ fn key_record(
     let view = cx.view.session.key(key).filter(|k| k.fingerprint == fp)?;
     let keys = cx.view.session.keys();
     let at = keys.position(fp)?;
-    let flags = key_flags(view.held, view.made_online, cx.view.mode);
+    let flags =
+        faraday_kernel::session::key_record_flags(view.held, view.made_online, cx.view.mode);
     keys.key_record(
         cx.compute,
         at,
@@ -197,16 +198,6 @@ fn key_record(
         faraday_keys::Reveal::VaultEntry(faraday_keys::Part::Words),
     )
     .map(faraday_keys::Held::release)
-}
-
-/// The record's marks: its backup is pending while the key is held, and it was written on an online
-/// computer when the key was made online or the app runs online (`main`'s `written_online`).
-pub(crate) fn key_flags(held: bool, made_online: bool, mode: faraday_kernel::Mode) -> Option<u8> {
-    let pending = held.then_some(records::BACKUP_PENDING);
-    match (pending, made_online || mode.online) {
-        (p, true) => Some(p.unwrap_or(0) | records::MADE_ONLINE),
-        (p, false) => p,
-    }
 }
 
 /// The hold, held to its end: what the sheet asked for is done.

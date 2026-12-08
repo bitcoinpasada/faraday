@@ -437,7 +437,7 @@ fn a_key_record_is_marked_online_when_the_app_runs_online() {
     let demo = TestView::demo();
     let device = TestView::device();
     let (online, offline) = (demo.ctx().view.mode, device.ctx().view.mode);
-    let flags = crate::update::key_flags;
+    let flags = faraday_kernel::session::key_record_flags;
     assert_eq!(flags(false, false, online), Some(MADE_ONLINE));
     assert_eq!(
         flags(true, false, online),
