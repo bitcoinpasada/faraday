@@ -10,6 +10,7 @@ use faraday_present::Drawn;
 use crate::names::{NameRefusal, checked};
 use crate::{Body, Files, FilesPress, Msg, Offer, Out, Over, Page, Press, State, body, over};
 
+mod add_to_vault;
 mod together_load;
 mod vault_offers;
 
@@ -598,11 +599,16 @@ fn each_kind_offers_what_main_offered_and_a_press_sends_its_out() {
             Offer::Decode(psbt)
         ]
     );
-    // A words file, a share and a signed message have offers of features not built here: the menu
-    // draws none of them (`Offer::routed`).
-    for id in [words, share, message, other] {
+    // A words file and a share have offers of features not built here: the menu draws none of
+    // them (`Offer::routed`). A signed message offers Check this message, which the Messages page
+    // takes.
+    for id in [words, share, other] {
         assert!(offers_of(&menu_of(&mut state, &view, id)).is_empty());
     }
+    assert_eq!(
+        offers_of(&menu_of(&mut state, &view, message)),
+        vec![Offer::CheckMessage(message)]
+    );
     assert_eq!(
         offers_of(&menu_of(&mut state, &view, a)),
         vec![Offer::CheckSigner(a), Offer::Decode(a)]
@@ -933,7 +939,7 @@ fn a_wallet_file_is_loaded_only_while_its_wallet_is_not() {
     );
 }
 
-/// Invariant: With a vault open, Add to vault is offered for a wallet file without private keys and a words file, and never for a wallet file with private keys or one part of a split seed.
+/// Invariant: With a vault open, Add to vault is offered for a words file and a text file, and never for a wallet file (its confirmation hold for the vault is not built), a wallet file with private keys or one part of a split seed.
 /// Regression: Files offered Add to vault for a secret wallet file and a seed part, which the vault takes neither of, so the press did nothing and said nothing (main's Files offers, the items parked as carried).
 /// Owner: app
 #[test]
@@ -964,8 +970,9 @@ fn add_to_vault_is_not_offered_for_a_secret_wallet_or_a_seed_part() {
             .iter()
             .any(|o| matches!(o, Offer::AddToVault(_)))
     };
-    assert!(adds(FileKind::Wallet), "the control: a vault is open");
-    assert!(adds(FileKind::Words));
+    assert!(adds(FileKind::Words), "the control: a vault is open");
+    assert!(adds(FileKind::Text));
+    assert!(!adds(FileKind::Wallet));
     assert!(!adds(FileKind::SecretWallet));
     assert!(!adds(FileKind::SeedPart));
 }

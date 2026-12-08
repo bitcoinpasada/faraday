@@ -9,7 +9,7 @@ use faraday_kernel::{Carried, Feature, FileId, Top};
 
 use crate::{Device, Msg, Out};
 
-/// Invariant: Unlock, View contents and Load wallet with keys of a vault file in Files go up to the vault owner as one ask naming that file, the name Files shows it under and what is asked, with nothing else sent; a line for a file no longer in Files asks nothing; Lock asks the app's Lock, which asks first.
+/// Invariant: Unlock, View contents and Load wallet with keys of a vault file in Files, and Add to vault once its sheet said yes, go up to the vault owner as one ask naming that file, the name Files shows it under and what is asked, with nothing else sent; a line for a file no longer in Files asks nothing; Lock asks the app's Lock, which asks first.
 /// Regression: The device could only send `Out::Vaults`, which shows the list, so a vault file's line opened no vault, or opened the vault of another file.
 /// Owner: app
 #[test]
@@ -22,6 +22,7 @@ fn a_vault_files_line_reaches_the_vault_owner_on_that_file() {
         (Offer::Unlock(id), VaultAsk::Unlock),
         (Offer::ViewContents(id), VaultAsk::ViewContents),
         (Offer::LoadWithKeys(id, 2), VaultAsk::LoadWithKeys),
+        (Offer::AddToVault(id), VaultAsk::Add),
     ] {
         let fx = seen(Device::update(&mut state, Msg::Offered(offer), &cx));
         assert!(fx.thens.is_empty());

@@ -1844,3 +1844,35 @@ fn a_rename_answer_moves_ticks_only_on_its_own_stick() {
     assert_eq!(state.inn, vec![Text::of("note.txt")], "B's tick stays");
     assert_eq!(state.inn_own, vec![Text::of("note.txt")]);
 }
+
+/// Invariant: A signed message's file is held back from the ticks and the write while its key waits for its backup (Messages names it in the held files), and only a signed message is: another held file keeps the take-away's own rule.
+/// Regression: A signed message's file went to the stick before its key's backup was written, so the signature left the computer while the key could still be lost (`main`'s `message_file_waits_now`).
+/// Owner: app
+#[test]
+fn a_held_signed_message_waits_and_another_held_file_does_not() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("s", false, &[])])
+        .with_outbox_named("signed.txt")
+        .with_held_files(&["signed.txt"]);
+    let ctx = view.ctx();
+    let message = faraday_kernel::session::FileView {
+        id: faraday_kernel::FileId::minted(0),
+        name: Text::of("signed.txt"),
+        kind: faraday_kernel::session::FileKind::Message,
+        secret: false,
+    };
+    assert!(crate::ticks::message_held(&ctx.view, &message));
+    let free = TestView::device().with_outbox_named("signed.txt");
+    assert!(!crate::ticks::message_held(&free.ctx().view, &message));
+    // The test Outbox's file reads as a PSBT: held, it still goes with a take-away's write.
+    let psbt = &ctx.view.session.outbox()[0];
+    assert!(!crate::ticks::message_held(&ctx.view, psbt));
+    let mut state = State::new(None);
+    state.out = vec![Text::of("signed.txt")];
+    let sent = run(
+        &mut state,
+        &view,
+        Msg::TakeWrite(vec![Text::of("signed.txt")]),
+    );
+    assert!(sent.notes.is_empty());
+}

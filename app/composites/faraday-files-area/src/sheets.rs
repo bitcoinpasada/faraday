@@ -60,7 +60,8 @@ fn dialog<'s>(
     }
 }
 
-/// The sheet that is up, if one is: its file's menu, its Rename popup or its Details.
+/// The sheet that is up, if one is: its file's menu, its Rename popup, its Details, its Add to
+/// vault or its Delete.
 pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s, Press>> {
     let menus = &state.menus;
     let file_of = |id| held(view, id);
@@ -120,6 +121,39 @@ pub(crate) fn sheet<'s>(state: &State, view: &View<'s>) -> Option<DialogModel<'s
                 Style::Text,
                 FilesPress::Close,
             )],
+        ));
+    }
+    if let Some(id) = menus.adding {
+        let (_, file) = file_of(id)?;
+        let blocks = vec![
+            Block::Headline(Shown::made(Text::fill(
+                EN.add_to_vault_title,
+                &[file.name.as_str()],
+            ))),
+            Block::Heading(Shown::plain(if file.kind == FileKind::Words {
+                EN.add_to_vault_as_key
+            } else {
+                EN.add_to_vault_as_note
+            })),
+        ];
+        return Some(dialog(
+            blocks,
+            vec![
+                button(
+                    state,
+                    view,
+                    EN.add_to_vault_cancel,
+                    Style::Text,
+                    FilesPress::Close,
+                ),
+                button(
+                    state,
+                    view,
+                    EN.add_to_vault_button,
+                    Style::Filled,
+                    FilesPress::AddGo,
+                ),
+            ],
         ));
     }
     if let Some(id) = menus.deleting {

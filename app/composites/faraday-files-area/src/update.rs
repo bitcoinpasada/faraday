@@ -415,6 +415,11 @@ impl Feature for Files {
                         .then_some(Refusal::KeyPending),
                     _ => Some(Refusal::Gone),
                 },
+                // Add to vault's sheet is up for a file the menu still offers it for.
+                FilesPress::AddGo => match state.menus.adding {
+                    Some(id) if offered(view, id).contains(&crate::Offer::AddToVault(id)) => None,
+                    _ => Some(Refusal::Gone),
+                },
                 FilesPress::Close
                 | FilesPress::Field
                 | FilesPress::RenameGo
@@ -545,6 +550,17 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
                 return Effects::none();
             };
             return remove(id);
+        }
+        // Add to vault asks first, on its own sheet (owner, 2026-12-02).
+        FilesPress::Offer(crate::Offer::AddToVault(id)) => {
+            menus.close();
+            menus.adding = Some(id);
+        }
+        FilesPress::AddGo => {
+            let Some(id) = menus.adding.take() else {
+                return Effects::none();
+            };
+            return Effects::none().out(Out::Open(crate::Offer::AddToVault(id)));
         }
         FilesPress::Offer(offer) | FilesPress::Found(offer) => {
             menus.close();
