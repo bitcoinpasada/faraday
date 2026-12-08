@@ -1710,6 +1710,56 @@ impl<R: Root> Runtime<R> {
         self.root_takes(input);
     }
 
+    /// `Root::follows`: what the root asks to keep the app in step with the window and the page
+    /// as they stand after an event's messages, queued before the frame is drawn. True when it
+    /// queued any.
+    pub(crate) fn follow_root(&mut self) -> bool {
+        if matches!(self.phase, Phase::Locking | Phase::Ending) {
+            return false;
+        }
+        let Some(mode) = self.mode else {
+            return false;
+        };
+        let started = self.started;
+        let Runtime {
+            root,
+            tops,
+            facts,
+            clock,
+            running,
+            readers,
+            ..
+        } = &*self;
+        let Some(lent_tops) = Tops::lend(tops) else {
+            return false;
+        };
+        let fallback = shared::Settings::default();
+        let settings: &shared::Settings = tops
+            .settings
+            .as_ref()
+            .map_or(&fallback, |s| Borrow::<shared::Settings>::borrow(s));
+        let readers: &shared::Empty = readers;
+        let running: &[Running] = running;
+        let lent = Lent {
+            settings,
+            session: tops
+                .session
+                .as_ref()
+                .map_or(readers as &dyn session::Read, |s| s as &dyn session::Read),
+            vaults: tops
+                .vaults
+                .as_ref()
+                .map_or(readers as &dyn vaults::Read, |v| v as &dyn vaults::Read),
+        };
+        let view = build_view(lent, &facts.facts, mode, clock, running, started);
+        let asked = root.follows(&lent_tops, &view);
+        let any = !asked.is_empty();
+        for addr in asked {
+            self.queue.push(Item::Msg(addr));
+        }
+        any
+    }
+
     /// `Root::input`, and whether the root took it: it gave a message to send.
     fn root_takes(&mut self, input: &Input) -> bool {
         // A failed self-test leaves only Power off (06 §7), which is a drawn control the focus
