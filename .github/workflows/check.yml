@@ -8,6 +8,12 @@
 #
 # The parts of main's check that next has no code for yet (the sharded tests,
 # the lints, the gate and warm jobs) come with that code.
+#
+# One job is a report, not part of the check: `parity` runs `just lint-parity`
+# (docs/spec/10-migration.md §5.3, MG8), main's fixes in built features that no
+# test or held entry accounts for. It fails while any is left, which is most of
+# the migration, so its failure does not fail the run (continue-on-error); its
+# log is the report. It becomes a part of the check at the cut-over.
 name: check
 
 on:
@@ -123,3 +129,18 @@ jobs:
         run: python3 -I -B tools/impact.py check --quiet
       - if: github.event_name == 'push' && github.ref == 'refs/heads/next'
         uses: ./.github/actions/save-deps
+
+  parity:
+    name: parity (report)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    # A report until the cut-over: a fix left unaccounted for shows in the log and does not fail the run.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history and the tags are read by the migration checks (10 MG1).
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: just lint-parity

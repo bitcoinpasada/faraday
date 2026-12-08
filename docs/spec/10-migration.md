@@ -201,6 +201,8 @@ variants of 09 §4.4 are fixed; everything else below is written by the port, fr
   of a feature whose crates, those of every row naming it but a drop, hold no `todo!()` that is
   not accounted for, and every `parity.toml` entry naming a commit not in `fixes.md`. Held by the
   script.
+- Until the cut-over, GitHub Actions runs `just lint-parity` on every run of the check as a report:
+  the `parity (report)` job of `.github/workflows/check.yml`, whose failure does not fail the run.
 
 ### 5.4 Fixtures
 
