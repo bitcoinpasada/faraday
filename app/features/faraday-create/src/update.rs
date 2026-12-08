@@ -170,10 +170,36 @@ impl MakeWallet {
                 Some(c) => faraday_key_making::lock_refusal(&c.making, view).map(Refusal::Lock),
                 None => Some(Refusal::NotOffered),
             },
-            Press::Making(p) => self.refuses_making(&faraday_key_making::Msg::Press(p.clone())),
-            // The passphrase pair is on the card once the words are made, until Lock in.
-            Press::Pass(_) | Press::PassKey(_) => match self.card.as_ref() {
+            // Make again and Add a passphrase stand under the words made, until the key is added;
+            // Add a passphrase once.
+            Press::MakeAgain => match self.card.as_ref() {
                 Some(c) if !c.adding && c.making.made() && !c.making.locked() => None,
+                _ => Some(Refusal::NotOffered),
+            },
+            Press::AddPassphrase => match self.card.as_ref() {
+                Some(c) if !c.adding && c.making.made() && !c.making.locked() && !c.passphrase => {
+                    None
+                }
+                _ => Some(Refusal::NotOffered),
+            },
+            // Other ways once a count is chosen, before the words are made.
+            Press::OtherWays => match self.card.as_ref() {
+                Some(c)
+                    if !c.adding
+                        && c.length
+                        && !c.making.made()
+                        && !c.making.locked()
+                        && !c.other_ways =>
+                {
+                    None
+                }
+                _ => Some(Refusal::NotOffered),
+            },
+            Press::Making(p) => self.refuses_making(&faraday_key_making::Msg::Press(p.clone())),
+            // The passphrase pair is on the card once Add a passphrase was pressed over the words
+            // made, until Lock in.
+            Press::Pass(_) | Press::PassKey(_) => match self.card.as_ref() {
+                Some(c) if c.pair_open() => None,
                 _ => Some(Refusal::NotOffered),
             },
             Press::ExistingVault(on) => {
@@ -223,20 +249,30 @@ impl MakeWallet {
         }
     }
 
-    fn refuses_making(&self, msg: &faraday_key_making::Msg) -> Option<Refusal> {
-        use faraday_key_making::{Msg as M, Press as P, Way};
+    pub(crate) fn refuses_making(&self, msg: &faraday_key_making::Msg) -> Option<Refusal> {
+        use faraday_key_making::{CARD_COUNTS, Msg as M, Press as P, Way};
         match self.card.as_ref() {
             Some(c) if !c.adding && MakeWallet::card_takes(msg) => match msg {
-                // Every way of the making is drawn with its pad; the way is chosen before the
+                // The card offers 12 and 24 words (F282); a count is chosen before anything else.
+                M::Press(P::Words(n)) if !CARD_COUNTS.contains(n) => Some(Refusal::NotOffered),
+                // The count stands once the words are made: Make again keeps it.
+                M::Press(P::Words(_)) if c.making.made() => Some(Refusal::NotOffered),
+                M::Press(P::Words(_)) => None,
+                M::Press(_) | M::Typed(_) if !c.length => Some(Refusal::NotOffered),
+                // The ways are drawn once Other ways is pressed; the way is chosen before the
                 // words are made.
                 M::Press(P::Way(i)) => match Way::at(*i) {
-                    Some(_) if !c.making.made() => None,
+                    Some(_) if c.other_ways && !c.making.made() => None,
                     _ => Some(Refusal::NotOffered),
                 },
                 // Make the words only when there is enough to make them from.
                 M::Press(P::Finish) if !c.making.ready() => Some(Refusal::NotOffered),
-                // Show words only once they are made.
-                M::Press(P::Show) if !c.making.made() => Some(Refusal::NotOffered),
+                // Show the words made, or the words so far while they stand.
+                M::Press(P::Show) if !c.making.made() && c.making.words_so_far().is_empty() => {
+                    Some(Refusal::NotOffered)
+                }
+                // The passphrase pair takes keys once Add a passphrase opened it.
+                M::Pass(_) if !c.pair_open() => Some(Refusal::NotOffered),
                 _ => None,
             },
             _ => Some(Refusal::NotOffered),
@@ -297,6 +333,17 @@ impl MakeWallet {
             Press::KeyOnCard(k) => self.open_card(k),
             Press::CardAway => self.close_card(),
             Press::Lock => return self.card_lock(cx),
+            Press::MakeAgain => self.make_again(),
+            Press::AddPassphrase => {
+                if let Some(card) = self.card.as_mut() {
+                    card.passphrase = true;
+                }
+            }
+            Press::OtherWays => {
+                if let Some(card) = self.card.as_mut() {
+                    card.other_ways = true;
+                }
+            }
             Press::Making(p) => return self.making_msg(faraday_key_making::Msg::Press(p), cx),
             Press::Pass(p) => {
                 if !matches!(p, faraday_pass_field::Press::Eye)

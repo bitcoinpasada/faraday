@@ -6,7 +6,7 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::reveal::Answer;
 use faraday_kernel::session::{Follow, Followed, Hold};
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, KeyId, Losses, ScanFor, StepFlow};
-use faraday_key_making::{COUNTS, Msg as MakingMsg, Press as MakingPress};
+use faraday_key_making::{Msg as MakingMsg, Press as MakingPress};
 use faraday_text::Text;
 use faraday_text_field::Last;
 
@@ -15,7 +15,7 @@ use crate::kept::Offered;
 use crate::keyfile::{CosignerRefusal, key_for_slot, key_of_wallet, network_of_text, typed_key};
 use crate::msg::{Out, Own, Press};
 use crate::refusal::Refusal;
-use crate::state::{KEYS_KEPT_NOWHERE, MakeWallet, OnCard};
+use crate::state::{KEYS_KEPT_NOWHERE, MakeWallet, OnCard, Shows};
 use crate::steps::Step;
 
 impl MakeWallet {
@@ -72,49 +72,86 @@ impl MakeWallet {
 
     /// A message of the making, on the card that takes it.
     pub(crate) fn making_msg(&mut self, msg: MakingMsg, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
-        let Some(card) = self.card.as_mut() else {
+        let Some(card) = self.card.as_ref() else {
             return FlowFx::<MakeWallet>::none();
         };
         if card.adding || !MakeWallet::card_takes(&msg) {
             return FlowFx::<MakeWallet>::none();
         }
-        // The words show only once the device check has answered this press's own ask; Show
-        // while they show hides them. The making's own Show is never pressed here: the reveal
-        // part alone says whether the words show.
+        // The card's gate holds here too: a count before anything else, the ways behind Other
+        // ways, the pair behind Add a passphrase.
+        if self.refuses_making(&msg).is_some() {
+            return FlowFx::<MakeWallet>::none();
+        }
+        // The words, or the words so far under the pad, show only once the device check has
+        // answered this press's own ask; Show while they show hides them. The making's own Show
+        // is never pressed here: the reveal part alone says whether the words show.
         if let MakingMsg::Press(MakingPress::Show) = &msg {
-            if !card.making.made() {
+            let shows = if card.making.made() {
+                Shows::Words
+            } else if !card.making.words_so_far().is_empty() {
+                Shows::SoFar
+            } else {
                 return FlowFx::<MakeWallet>::none();
-            }
-            return match self.reveal.press(()) {
+            };
+            return match self.reveal.press(shows) {
                 Some(gate) => FlowFx::<MakeWallet>::none().out(Out::Reveal(gate)),
                 None => FlowFx::<MakeWallet>::none(),
             };
         }
-        // A count other than the five the making offers is no press the card draws.
-        if let MakingMsg::Press(MakingPress::Words(n)) = &msg
-            && !COUNTS.contains(n)
-        {
+        let Some(card) = self.card.as_mut() else {
             return FlowFx::<MakeWallet>::none();
+        };
+        // A count the card offers is chosen: the pad follows it. The same count again keeps the
+        // entries; another drops them (the part's own rule, F282).
+        if let MakingMsg::Press(MakingPress::Words(_)) = &msg {
+            card.length = true;
         }
-        faraday_key_making::update(&mut card.making, msg, cx)
-            .lift(|m| FlowMsg::Own(Own::Making(m)), |never| match never {})
+        let typing = matches!(msg, MakingMsg::Pass(_));
+        let fx = faraday_key_making::update(&mut card.making, msg, cx)
+            .lift(|m| FlowMsg::Own(Own::Making(m)), |never| match never {});
+        // Any entry, a count, a way, Undo, Clear or the words made takes what showed off the
+        // screen; the passphrase typed under the words leaves them.
+        if !typing {
+            self.reveal.hide();
+        }
+        fx
     }
 
-    /// The device check answered the words' ask: they show while the card holds them made, on
-    /// Keys; an answer anywhere else opens nothing.
+    /// Make again: the words made and the passphrase pair go; the count and the way stay, and
+    /// the pad is back. No question: the words were never used.
+    pub(crate) fn make_again(&mut self) {
+        let Some(card) = self.card.as_mut() else {
+            return;
+        };
+        card.making.clear_entries();
+        faraday_kernel::AtLock::at_lock(card.making.pass_mut());
+        card.passphrase = false;
+        card.pass_focus = false;
+        self.reveal.hide();
+    }
+
+    /// The device check answered the reveal's ask: the words show while the card holds them
+    /// made, and the words so far while they stand under the pad, on Keys; an answer anywhere
+    /// else, or to the other's ask, opens nothing.
     pub(crate) fn revealed(&mut self, a: Answer) -> FlowFx<MakeWallet> {
-        if self.reveal.answer(a).is_some()
-            && !(self.at == Step::Keys && self.card.as_ref().is_some_and(|c| c.making.made()))
-        {
-            self.reveal.hide();
+        if let Some(opened) = self.reveal.answer(a) {
+            let holds = self.at == Step::Keys
+                && self.card.as_ref().is_some_and(|c| match opened {
+                    Shows::Words => c.making.made(),
+                    Shows::SoFar => !c.making.made() && !c.making.words_so_far().is_empty(),
+                });
+            if !holds {
+                self.reveal.hide();
+            }
         }
         FlowFx::<MakeWallet>::none()
     }
 
-    /// The word at `place` of the card's key, lent to the drawing only while the words show.
+    /// The word at `place` of the card's key, lent to the drawing only while the words made show.
     pub(crate) fn word(&self, place: usize) -> Option<&'static str> {
         let card = self.card.as_ref()?;
-        if self.reveal.is_open(()) {
+        if self.reveal.is_open(Shows::Words) {
             card.making.word(place)
         } else {
             None
@@ -123,7 +160,7 @@ impl MakeWallet {
 
     /// A key typed on the Keys card: into the open xpub field; else, on the key being made, into
     /// its passphrase pair once the words are made, or before that the entry it names (the pad's
-    /// own keys, as New key takes them).
+    /// own keys, as New key takes them, and Enter for Make the words).
     pub(crate) fn typed(
         &mut self,
         key: faraday_port::event::Key,
@@ -139,7 +176,11 @@ impl MakeWallet {
             .card
             .as_ref()
             .filter(|c| !c.making.made())
-            .and_then(|c| faraday_key_making::press_of_key(&c.making, key));
+            .and_then(|c| match key {
+                // Enter is the card's filled button, Make the words.
+                faraday_port::event::Key::Enter => Some(MakingPress::Finish),
+                _ => faraday_key_making::press_of_key(&c.making, key),
+            });
         match press {
             Some(p)
                 if StepFlow::refuses(self, &Own::from(Press::Making(p.clone())), &cx.view)

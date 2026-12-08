@@ -358,7 +358,7 @@ words"), which the step's ? and the strip's info button open. *Not built on next
 backup flow are column steps with the board organism (`kit/faraday-organisms/src/board.rs`) not on
 them; New key's strip is not in `faraday-keygen`'s card, and Words so far stands below the pad on
 every display (masked behind the words' reveal, never the checksum word), with no button on the
-Pi's panel and none on Make a new wallet's card.
+Pi's panel; Make a new wallet's card draws them the same way, behind its own reveal.
 
 ## 6. Worksheets inside a flow (LAYOUT §14 on `main`)
 

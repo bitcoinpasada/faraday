@@ -23,6 +23,8 @@ use crate::steps::{Answer, Step};
 use crate::{CosignerRefusal, Refusal, from_kept_code, key_for_slot};
 use faraday_forms::Form;
 
+mod card_making;
+
 /// The session a test reads: seeds added as keys, and wallets given.
 struct Session {
     keys: Keys,
@@ -638,20 +640,16 @@ fn a_lock_leaves_the_flow_empty_and_its_state_unprintable() {
     multi_keys(&mut f, &c);
     here(&mut f, &c, 1, s.fp(0));
     let _ = press(&mut f, &c, Press::KeyOnCard(0));
-    // The generator is the way drawn: ask it, and its answer is an entry.
-    let _ = StepFlow::own(
+    // A count, then a roll on the dice pad: an entry.
+    let _ = press(
         &mut f,
-        Own::Making(faraday_key_making::Msg::Press(
-            faraday_key_making::Press::Draw,
-        )),
         &c,
+        Press::Making(faraday_key_making::Press::Words(12)),
     );
-    let _ = StepFlow::own(
+    let _ = press(
         &mut f,
-        Own::Making(faraday_key_making::Msg::Drawn(Ok(
-            faraday_port::bytes::Bytes::new(vec![5; 32]),
-        ))),
         &c,
+        Press::Making(faraday_key_making::Press::Roll(3)),
     );
     assert!(f.card.as_ref().is_some_and(|k| k.making.entered_any()));
     assert!(AtLock::holds(&f).typed);
@@ -688,19 +686,15 @@ fn a_page_left_empties_the_key_on_the_card_and_keeps_the_answers() {
     multi_keys(&mut f, &c);
     here(&mut f, &c, 1, s.fp(0));
     let _ = press(&mut f, &c, Press::KeyOnCard(0));
-    let _ = StepFlow::own(
+    let _ = press(
         &mut f,
-        Own::Making(faraday_key_making::Msg::Press(
-            faraday_key_making::Press::Draw,
-        )),
         &c,
+        Press::Making(faraday_key_making::Press::Words(12)),
     );
-    let _ = StepFlow::own(
+    let _ = press(
         &mut f,
-        Own::Making(faraday_key_making::Msg::Drawn(Ok(
-            faraday_port::bytes::Bytes::new(vec![5; 32]),
-        ))),
         &c,
+        Press::Making(faraday_key_making::Press::Roll(3)),
     );
     let _ = faraday_pass_field::update(
         f.card.as_mut().expect("the card").making.pass_mut(),
@@ -1038,6 +1032,21 @@ fn drawn_presses(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<Press> {
                         out.push(p);
                     }
                 }
+                Block::Segmented(row) => {
+                    out.extend(row.segments.items.into_iter().filter_map(|(_, p)| match p {
+                        FlowPress::Own(p) => Some(p),
+                        _ => None,
+                    }));
+                }
+                Block::Reveal(reveal) => {
+                    if let faraday_organisms::RevealForm::Button { offered, .. }
+                    | faraday_organisms::RevealForm::Masked { offered, .. } = reveal.form()
+                        && let faraday_organisms::Offered::Yes(FlowPress::Own(p))
+                        | faraday_organisms::Offered::Refused(FlowPress::Own(p), _) = offered
+                    {
+                        out.push(p.clone());
+                    }
+                }
                 _ => {}
             }
         }
@@ -1074,7 +1083,7 @@ fn every_slot_is_reached_from_what_the_keys_card_draws() {
     assert!(drawn_presses(&f, &tv, &s).contains(&Press::SlotHere(0, s.fp(0))));
 }
 
-/// Invariant: Every way of the making is drawn live on the card with its pad, the typed xpub opens on a cosigner's slot, and Show words and Make the words are refused until there are words or enough entries to make them.
+/// Invariant: Once a count is chosen and Other ways pressed, every way of the making is drawn live on the card with its pad, and not before; the typed xpub opens on a cosigner's slot, and Show words and Make the words are refused until there are words or enough entries to make them.
 /// Regression: The card draws only the generator's way, so a key for a wallet's slot cannot be made from dice, coins, cards or hex, or a cosigner's xpub cannot be typed.
 /// Owner: app
 #[test]
@@ -1090,6 +1099,14 @@ fn every_way_and_the_typed_xpub_are_drawn_live_on_the_card() {
     assert!(drawn_presses(&f, &tv, &s).contains(&Press::XpubTake));
     let _ = press(&mut f, &c, Press::XpubOpen(0));
     let _ = press(&mut f, &c, Press::KeyOnCard(0));
+    // The ways stand behind a count and Other ways.
+    let way = Press::Making(P::Way(faraday_key_making::Way::Hex.index()));
+    assert!(!drawn_presses(&f, &tv, &s).contains(&way));
+    assert!(refused(&f, &c, way.clone()).is_some());
+    let _ = press(&mut f, &c, Press::Making(P::Words(12)));
+    assert!(!drawn_presses(&f, &tv, &s).contains(&way));
+    assert!(refused(&f, &c, way).is_some());
+    let _ = press(&mut f, &c, Press::OtherWays);
     let drawn = drawn_presses(&f, &tv, &s);
     for way in WAYS {
         let p = Press::Making(P::Way(way.index()));
@@ -1142,7 +1159,12 @@ fn card_with_words(c: &Ctx<'_>, byte: u8) -> MakeWallet {
 }
 
 fn make_words(f: &mut MakeWallet, c: &Ctx<'_>, byte: u8) {
-    use faraday_key_making::{Msg as M, Press as P};
+    use faraday_key_making::{Msg as M, Press as P, Way};
+    let _ = press(f, c, Press::Making(P::Words(12)));
+    if !f.card.as_ref().is_some_and(|k| k.other_ways) {
+        let _ = press(f, c, Press::OtherWays);
+    }
+    let _ = press(f, c, Press::Making(P::Way(Way::Device.index())));
     let _ = press(f, c, Press::Making(P::Draw));
     let _ = StepFlow::own(
         f,
@@ -1209,7 +1231,7 @@ fn the_cards_words_show_only_after_the_device_check_answers_show() {
     assert!(f.card.is_none() && f.word(0).is_none());
 }
 
-/// Invariant: Once the words are made, the card draws its passphrase pair, each field with its own key route; a passphrase typed on the on-screen keyboard and repeated locks in, and one typed on a hardware keyboard waits for the eye first.
+/// Invariant: Once the words are made and Add a passphrase pressed, the card draws its passphrase pair, each field with its own key route; a passphrase typed on the on-screen keyboard and repeated locks in, and one typed on a hardware keyboard waits for the eye first.
 /// Regression: The card's passphrase pair takes no keys, or takes them without where they came from, so every passphrase typed on screen is refused at Lock in until the person shows it.
 /// Owner: app
 #[test]
@@ -1234,6 +1256,7 @@ fn the_cards_passphrase_pair_takes_keys_with_where_they_came_from() {
         }
     };
     let mut f = card_with_words(&c, 7);
+    let _ = press(&mut f, &c, Press::AddPassphrase);
     // Each field of the pair draws its own key route, which the runtime sends keys through.
     let routes = faraday_app_test::with_show(|show| {
         f.card(&c.view, show)
@@ -1259,6 +1282,7 @@ fn the_cards_passphrase_pair_takes_keys_with_where_they_came_from() {
         "typed on screen, it locks in"
     );
     let mut g = card_with_words(&c, 7);
+    let _ = press(&mut g, &c, Press::AddPassphrase);
     type_in(&mut g, KeyBy::Hardware);
     assert!(
         matches!(
@@ -1286,6 +1310,7 @@ fn a_lock_takes_the_focus_off_the_passphrase_pair() {
         })
     };
     let mut f = card_with_words(&c, 7);
+    let _ = press(&mut f, &c, Press::AddPassphrase);
     let _ = press(
         &mut f,
         &c,
@@ -1341,13 +1366,17 @@ fn cancel_asks_once_something_is_answered_and_only_a_confirmed_one_ends_the_crea
     let mut f = MakeWallet::new();
     multi_keys(&mut f, &c);
     let _ = press(&mut f, &c, Press::KeyOnCard(0));
-    let _ = StepFlow::own(
+    let _ = press(
         &mut f,
-        Own::Making(faraday_key_making::Msg::Press(
-            faraday_key_making::Press::Roll(3),
-        )),
         &c,
+        Press::Making(faraday_key_making::Press::Words(12)),
     );
+    let _ = press(
+        &mut f,
+        &c,
+        Press::Making(faraday_key_making::Press::Roll(3)),
+    );
+    assert!(f.card.as_ref().is_some_and(|k| k.making.entered_any()));
     assert!(asks(&f));
     // The wallet made.
     let f = made_two(&tv, &s);
@@ -1409,11 +1438,11 @@ fn the_lock_asks_until_back_up_has_finished() {
     assert!(AtLock::holds(&f).asks_first.is_empty());
 }
 
-/// Invariant: The card for a key made on this device opens on the device's generator, the one way drawn live: it is the selected way and its Generator press is drawn.
-/// Regression: The card opened on the dice words, a way not drawn on this branch, so the only row drawn was unselected and no Generator press was there until the person chose Device.
+/// Invariant: The card for a key made on this device opens on the dice that name the words (F282): it is the way chosen, and once a count is pressed its pad's die faces are drawn, with no way list until Other ways.
+/// Regression: The card opened on the device's generator, a default no decision set, so a key for a wallet's slot was made from the generator unless the person found the dice.
 /// Owner: app
 #[test]
-fn the_key_card_opens_on_the_generator() {
+fn the_key_card_opens_on_the_dice_that_name_the_words() {
     use faraday_key_making::{Press as P, Way};
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
@@ -1421,10 +1450,15 @@ fn the_key_card_opens_on_the_generator() {
     let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
     let _ = forward(&mut f, &c).expect("Quorum");
     let _ = press(&mut f, &c, Press::KeyOnCard(0));
-    assert_eq!(f.card.as_ref().map(|c| c.making.way()), Some(Way::Device));
+    assert_eq!(
+        f.card.as_ref().map(|c| c.making.way()),
+        Some(Way::DiceWords)
+    );
+    let _ = press(&mut f, &c, Press::Making(P::Words(12)));
     let drawn = drawn_presses(&f, &tv, &s);
-    assert!(drawn.contains(&Press::Making(P::Way(Way::Device.index()))));
-    assert!(drawn.contains(&Press::Making(P::Draw)));
+    assert!(drawn.contains(&Press::Making(P::Roll(1))));
+    assert!(!drawn.contains(&Press::Making(P::Draw)));
+    assert!(!drawn.iter().any(|p| matches!(p, Press::Making(P::Way(_)))));
 }
 
 /// Invariant: Of each file other wallets write (`tools/vectors/interop/outcomes.txt`), the key a slot of each wallet kind takes is the one the file's `slot` lines record, and a slot no line names takes none.
@@ -2132,6 +2166,10 @@ mod vault_key {
         let mut f = on_keys(&tv, &ses);
         let answer = vault_pressed(&mut f, &tv, &ses);
         let _ = card(&mut f, &tv, &ses, Press::KeyOnCard(0));
+        let _ = card(&mut f, &tv, &ses, Press::Making(P::Words(12)));
+        let _ = card(&mut f, &tv, &ses, Press::OtherWays);
+        let device = Press::Making(P::Way(faraday_key_making::Way::Device.index()));
+        let _ = card(&mut f, &tv, &ses, device);
         let _ = card(&mut f, &tv, &ses, Press::Making(P::Draw));
         let drawn = M::Drawn(Ok(faraday_port::bytes::Bytes::new(vec![5; 32])));
         let _ = seen(faraday_kernel::route::<MakeWallet>(
@@ -2501,13 +2539,18 @@ fn a_slot_changed_under_the_sheet_takes_it_down_and_adds_nothing() {
     assert!(fx.changes.is_empty() && dialog(&g, &tv, &s).is_none());
 }
 
-/// A flow on a multisig's first slot, its Keys card open.
+/// A flow on a multisig's first slot, its Keys card open with 12 words chosen.
 fn on_the_card(tv: &TestView, s: &Session) -> MakeWallet {
     let c = cx(tv, s);
     let mut f = MakeWallet::new();
     let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
     let _ = forward(&mut f, &c).expect("Quorum");
     let _ = press(&mut f, &c, Press::KeyOnCard(0));
+    let _ = press(
+        &mut f,
+        &c,
+        Press::Making(faraday_key_making::Press::Words(12)),
+    );
     f
 }
 
@@ -2516,10 +2559,12 @@ fn on_the_card(tv: &TestView, s: &Session) -> MakeWallet {
 /// Owner: app
 #[test]
 fn the_generators_button_is_dimmed_until_it_answers() {
-    use faraday_key_making::{Msg as M, Press as P};
+    use faraday_key_making::{Msg as M, Press as P, Way};
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
     let mut f = on_the_card(&tv, &s);
+    let _ = press(&mut f, &c, Press::OtherWays);
+    let _ = press(&mut f, &c, Press::Making(P::Way(Way::Device.index())));
     assert!(drawn_presses(&f, &tv, &s).contains(&Press::Making(P::Draw)));
     let _ = StepFlow::own(&mut f, Own::Making(M::Press(P::Draw)), &c);
     assert!(
@@ -2543,6 +2588,7 @@ fn the_pad_is_dimmed_after_its_last_entry() {
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
     let mut f = on_the_card(&tv, &s);
+    let _ = press(&mut f, &c, Press::OtherWays);
     let _ = press(&mut f, &c, Press::Making(P::Way(Way::Hex.index())));
     for _ in 0..31 {
         let _ = press(&mut f, &c, Press::Making(P::Hex('0')));
