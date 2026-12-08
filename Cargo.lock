@@ -1247,8 +1247,8 @@ dependencies = [
  "faraday-vault-list",
  "faraday-vault-unlock",
  "faraday-vaults",
- "faraday-ways-in",
  "faraday-wallets-area",
+ "faraday-ways-in",
 ]
 
 [[package]]
@@ -1297,6 +1297,7 @@ dependencies = [
  "faraday-seeds",
  "faraday-signing-area",
  "faraday-spend",
+ "faraday-stick-visit",
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",
@@ -1785,7 +1786,9 @@ dependencies = [
  "faraday-add-key",
  "faraday-addresses",
  "faraday-app-test",
+ "faraday-bip",
  "faraday-bip85",
+ "faraday-codec",
  "faraday-convert",
  "faraday-demo-product",
  "faraday-device",
@@ -2728,6 +2731,7 @@ name = "faraday-stick-visit"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-boot",
  "faraday-codec",
  "faraday-crypto",
  "faraday-fat",

@@ -6,7 +6,9 @@ use faraday_text::Text;
 use crate::arrive::{self, Fx};
 use crate::state::{Origin, Sheet, Unprotected};
 use crate::wait::{WRITE_WAITING, WriteWait};
-use crate::{Msg, Out, Press, State, StickVisit, copy, file_menu, pills, same_ask, ticks, write};
+use crate::{
+    Msg, Out, Press, State, StickVisit, copy, file_menu, pills, same_ask, stick_name, ticks, write,
+};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -53,7 +55,14 @@ impl Feature for StickVisit {
             Msg::Read { ask, bytes } => copy::read(state, &ask, bytes, cx),
             Msg::Codes { ask, codes } => copy::codes(state, &ask, codes, cx),
             Msg::Hashed { ask, sha } => same_ask::hashed(state, &ask, sha, cx),
-            Msg::Key(key) => file_menu::typed(state, key, cx),
+            Msg::Key(key) => {
+                if state.naming() {
+                    stick_name::typed(state, key, cx)
+                } else {
+                    file_menu::typed(state, key, cx)
+                }
+            }
+            Msg::Named { label, done, .. } => stick_name::named(state, label, done),
             Msg::Renamed {
                 stick,
                 from,
@@ -172,6 +181,7 @@ impl Feature for StickVisit {
             | Msg::Hashed { .. }
             | Msg::Key(_)
             | Msg::Renamed { .. }
+            | Msg::Named { .. }
             | Msg::Detailed { .. }
             | Msg::Took { .. }
             | Msg::Wrote { .. }
@@ -196,9 +206,9 @@ impl Feature for StickVisit {
     }
 }
 
-/// A file of `stick` is gone: when that is the stick shown, it is no longer chosen to copy or
-/// ticked by the person (`main` kept a tick of the same name on another stick). The visit keeps no
-/// notice of the secret files on a stick, so that part of `main`'s drop has nothing to drop here.
+/// A file of `stick` is gone: it leaves the notice of the secret files left on that stick, and,
+/// when that is the stick shown, it is no longer chosen to copy or ticked by the person (`main`
+/// kept a tick of the same name on another stick).
 fn deleted(state: &mut State, stick: &StickId, name: &Text, cx: &Ctx<'_>) -> Fx {
     for u in state.unprotected.iter_mut().filter(|u| u.stick == *stick) {
         u.names.retain(|n| n != name);
@@ -326,8 +336,21 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::Rename => file_menu::open_rename(state, cx),
         Press::RenameField => Effects::none(),
         Press::RenameGo => file_menu::go(state, cx),
+        Press::StickName => stick_name::open(state, cx),
+        Press::StickNameField => Effects::none(),
+        Press::StickNameKey(t) => stick_name::typed(state, t.key, cx),
+        Press::StickNameGo => stick_name::go(state, cx),
         Press::Details => file_menu::open_details(state, cx),
-        Press::Copy => copy::copy(state, cx),
+        Press::Copy => {
+            state.load_names.clear();
+            copy::copy(state, cx)
+        }
+        Press::CopyLoad => {
+            let names = state.inn.clone();
+            let fx = copy::copy(state, cx);
+            state.load_names = names;
+            fx
+        }
         Press::Write => write::ask(state, cx, None),
         Press::Replace => write::answer_taken(state, cx, true),
         Press::KeepBoth => write::answer_taken(state, cx, false),
@@ -351,6 +374,7 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
                     state.sheet = None;
                 }
                 Some(Sheet::Rename | Sheet::Details) => file_menu::close(state),
+                Some(Sheet::StickName) => stick_name::close(state),
                 None => {}
             }
             Effects::none()

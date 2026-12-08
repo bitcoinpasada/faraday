@@ -252,6 +252,9 @@ impl Random {
 }
 
 impl AtLock for Random {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     /// The seed and the pool fill in ordinary use: counting them would keep every process
     /// unclean. What the person added is the session's: mixed with the system's, it is not a
     /// secret alone.

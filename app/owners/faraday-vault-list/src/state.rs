@@ -115,6 +115,9 @@ impl Pending {
 }
 
 impl AtLock for Pending {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
@@ -165,6 +168,9 @@ impl Waiting {
 }
 
 impl AtLock for Waiting {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,

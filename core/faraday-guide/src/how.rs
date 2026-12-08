@@ -953,7 +953,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("The accumulator is a fixed buffer erased when it is dropped; the entropy it makes is a RawEntropy that is wiped when dropped.")],
         limits: &[p("Coins: 128, 160, 192, 224 or 256 flips; hex: 32, 40, 48, 56 or 64 digits."), p("A character that is not a hex digit is refused.")],
         own_calls: &[p("Coins and hex are packed or taken as typed, with no hashing. Neutral."), w("no decision")],
-        screens: &["faraday-keygen", "faraday-randomness"],
+        screens: &["faraday-keygen", "faraday-randomness", "faraday-create"],
         from_step: &[],
     },
     Block {
@@ -969,7 +969,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("The accumulator is a fixed buffer erased when it is dropped; the entropy it makes is a RawEntropy that is wiped when dropped.")],
         limits: &[p("A card already out of its deck is refused."), p("At most two decks (104 cards) are held."), p("Five cards in a row in the deck's own order, up or down, are cautioned, not refused.")],
         own_calls: &[p("The procedure is Faraday's own: a card is the index suit × 13 + rank, and the entropy is SHA-256 of those one-byte indices; no other wallet's card mode is claimed to match, and the bits counted assume a well-shuffled deck. Novel, F158.")],
-        screens: &["faraday-keygen", "faraday-randomness"],
+        screens: &["faraday-keygen", "faraday-randomness", "faraday-create"],
         from_step: &[],
     },
     Block {
@@ -1017,7 +1017,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("The accumulator is a fixed buffer erased when it is dropped; the entropy it makes is a RawEntropy that is wiped when dropped.")],
         limits: &[p("Fewer than two sources make no entropy; at most five are held."), p("A mix without dice or this device among its sources makes no key.")],
         own_calls: &[p("The specification is Faraday's own: SHA-256 over the concatenated commitments. With dice or this device among the sources, each at its full count, it only adds to that member's strength. Novel, F158.")],
-        screens: &["faraday-keygen"],
+        screens: &["faraday-keygen", "faraday-create"],
         from_step: &[],
     },
     Block {
@@ -1033,7 +1033,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("The accumulator is a fixed buffer erased when it is dropped; the entropy it makes is a RawEntropy that is wiped when dropped.")],
         limits: &[p("Nothing is made before the shell has answered.")],
         own_calls: &[p("The source trusts the device's generator. Neutral."), w("no decision")],
-        screens: &["faraday-keygen"],
+        screens: &["faraday-keygen", "faraday-create"],
         from_step: &[],
     },
     Block {

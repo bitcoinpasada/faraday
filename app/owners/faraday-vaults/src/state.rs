@@ -605,6 +605,9 @@ impl Open {
 }
 
 impl AtLock for Open {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: !self.each.is_empty(),
@@ -909,6 +912,9 @@ pub enum Asker {
     Totp,
     /// The GPG keys.
     Gpg,
+    /// The vault's contents, for its reveal part (Show SeedQR): answered with the kernel's
+    /// `reveal::Answer`, which only a composite makes.
+    ContentsPart,
 }
 
 /// The gates the vault composite put to the device check (06 §7). The contents page and the

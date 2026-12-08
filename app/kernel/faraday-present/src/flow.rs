@@ -138,6 +138,29 @@ where
         None
     }
 
+    /// What the last step gives to take away: its files with their receipt, the code and the one
+    /// button that writes them, declared as data. The template places it in the pane in place
+    /// of Your choices, and under the card where no pane stands.
+    fn take<'s>(
+        &'s self,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Option<flow::Take<'s, FlowPress<Self::Step, <Self as ShowFlow>::Press>>> {
+        None
+    }
+
+    /// What the open step takes of what the session holds (04 §12.6.10): `None`, the default,
+    /// where the step takes nothing loaded. The flow declares; the fill builds the rows, in the
+    /// pane's order, and the template draws them in the pane's place or in the card.
+    fn pick<'s>(
+        &'s self,
+        _at: Self::Step,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Option<crate::pick::PickDecl<'s, <Self as ShowFlow>::Press>> {
+        None
+    }
+
     /// What stands under Your choices' rows.
     fn under<'s>(
         &'s self,
@@ -552,6 +575,12 @@ where
     }
     if let Some(foot) = inner.foot(view, show) {
         model = model.with_foot(foot);
+    }
+    if let Some(take) = inner.take(view, show) {
+        model = model.with_take(take);
+    }
+    if let Some(decl) = inner.pick(at, view, show) {
+        model = model.with_pick(crate::pick::build(decl, view, show, &own, FlowPress::Own));
     }
     model = model.with_choices_sheet(ChoicesSheet {
         open: flow.choices_open(),

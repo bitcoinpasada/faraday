@@ -3,7 +3,7 @@ use faraday_kernel::reveal::Reveal;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{AtLock, FileId, Flow, KeyId, Public, Waiting};
 use faraday_keys::kef::SealError;
-use faraday_pass_field::{Kind, State as Pass};
+use faraday_pass_field::{Kind, State as Pass, Where};
 use faraday_text_field::{Rules, State as TextField};
 
 use crate::read::Read;
@@ -215,9 +215,9 @@ impl Krux {
             at: Step::Read,
             read: None,
             reveal: Reveal::new(0),
-            read_pass: Pass::new(Kind::KefRead),
-            text: Pass::new(Kind::Vault),
-            make_pass: Pass::pair(Kind::KefMake),
+            read_pass: Pass::new(Kind::KefRead, Where::KefRead),
+            text: Pass::new(Kind::Vault, Where::KefText),
+            make_pass: Pass::pair(Kind::KefMake, Where::KefMake),
             options: Options::default(),
             file: Waiting::default(),
             not_code: false,
@@ -233,7 +233,7 @@ impl Krux {
             rate: None,
             rounds: Rounds::new(),
             label: TextField::new(Rules::any().capped(faraday_keys::kef::ID_MAX)),
-            check_pass: Pass::new(Kind::KefMake),
+            check_pass: Pass::new(Kind::KefMake, Where::KefCheck),
             check: Check::Idle,
             compare: Waiting::default(),
             save: Waiting::default(),

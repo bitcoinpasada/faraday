@@ -31,7 +31,12 @@ impl Run {
     /// The device's runtime on a `width` by `height` display, the session's randomness given,
     /// with Make a new vault opened from the vault list by its drawn New vault.
     fn at_new_vault(width: u16, height: u16, dpi: u16) -> Run {
-        let mut fixtures = faraday_fixture_adapters::Fixtures::device(std::path::Path::new(""));
+        Run::at_new_vault_on(std::path::Path::new(""), width, height, dpi)
+    }
+
+    /// As [`Run::at_new_vault`], with the stick folders of `kit` plugged in from the start.
+    fn at_new_vault_on(kit: &std::path::Path, width: u16, height: u16, dpi: u16) -> Run {
+        let mut fixtures = faraday_fixture_adapters::Fixtures::device(kit);
         fixtures.display_of(width, height, dpi);
         fixtures.randomness(RANDOM);
         let runtime = faraday_runtime::Runtime::new(
@@ -338,4 +343,90 @@ fn home_leaves_the_flow_with_nothing_kept() {
     };
     left_by(1366, 768, 96, home);
     left_by(480, 640, 286, home);
+}
+
+/// Make a new vault opened with the stick of an empty kit pulled out first (a field takes no key
+/// while one is in), and "zebrapass" typed into the first passphrase box with its eye open.
+fn zebrapass_shown_on_make_a_new_vault(kit: &super::Kit) -> Run {
+    use faraday_fixture_adapters::Scripted;
+    let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
+    let mut run = Run::at_new_vault_on(&kit.0, 480, 640, 286);
+    run.fixtures.input(&[Scripted::Stick(stick, false)]);
+    run.settle();
+    run.touch(&flow(FlowPress::Own(CreatePress::Pass(0, PassPress::Eye))));
+    run.type_into(Which::First, "zebrapass");
+    assert!(run.shows("zebrapass"), "the passphrase typed is drawn");
+    run
+}
+
+/// Puts away any sheet still up by its drawn Cancel, checks by its drawn title that the page is
+/// still Make a new vault's passphrase step, and opens the eye again: every sheet over the page
+/// closed it.
+fn back_on_the_passphrase_with_the_eye_open(run: &mut Run) {
+    let away = |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Power(
+                faraday_power::Press::Away
+            )))
+        )
+    };
+    if run.sheets() > 0 {
+        run.touch_where(away);
+        run.rest();
+    }
+    assert_eq!(run.sheets(), 0, "no sheet is up: {:?}", run.texts());
+    assert!(
+        run.texts()
+            .iter()
+            .any(|t| t == EN.vault_name_and_passphrases),
+        "the page is still the passphrase step: {:?}",
+        run.texts()
+    );
+    run.touch(&flow(FlowPress::Own(CreatePress::Pass(0, PassPress::Eye))));
+    run.rest();
+}
+
+/// Invariant: a stick put in empties the passphrase typed on Make a new vault: pulled out again, the page still on the passphrase step and its eye opened again, the passphrase is not drawn.
+/// Regression: Make a new vault's owner did not pass a stick's arrival on to its passphrase fields, so a passphrase typed there survived a stick put in; only the runtime's one call empties every field.
+/// Owner: app
+#[test]
+fn a_stick_put_in_empties_the_passphrase_typed_on_make_a_new_vault() {
+    use faraday_fixture_adapters::Scripted;
+    let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
+    let kit = super::Kit::with_an_empty_stick();
+    let mut run = zebrapass_shown_on_make_a_new_vault(&kit);
+    run.fixtures.input(&[Scripted::Stick(stick.clone(), true)]);
+    run.settle();
+    run.rest();
+    assert_eq!(run.sheets(), 1, "the stick raised the Lock sheet");
+    run.fixtures.input(&[Scripted::Stick(stick, false)]);
+    run.settle();
+    run.rest();
+    back_on_the_passphrase_with_the_eye_open(&mut run);
+    assert!(
+        !run.shows("zebrapass"),
+        "the passphrase is gone: {:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: the Power sheet opened from the menu over Make a new vault and put away, with no stick put in, keeps the passphrase typed: its eye opened again, the passphrase is drawn.
+/// Regression: a sheet over the page emptied the passphrase field, so the person lost what they typed to any sheet, or the stick's test above passed only because the sheet closed the eye.
+/// Owner: app
+#[test]
+fn the_power_sheet_put_away_keeps_the_passphrase_typed_on_make_a_new_vault() {
+    let kit = super::Kit::with_an_empty_stick();
+    let mut run = zebrapass_shown_on_make_a_new_vault(&kit);
+    run.touch(&Press::App(AppPress::More));
+    run.rest();
+    run.touch(&Press::App(AppPress::Power));
+    run.rest();
+    assert_eq!(run.sheets(), 1, "the Power sheet is up: {:?}", run.texts());
+    back_on_the_passphrase_with_the_eye_open(&mut run);
+    assert!(
+        run.shows("zebrapass"),
+        "the passphrase is kept: {:?}",
+        run.texts()
+    );
 }

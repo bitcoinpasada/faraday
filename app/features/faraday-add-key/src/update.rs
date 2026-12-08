@@ -2,7 +2,6 @@ use faraday_forms::Form;
 use faraday_kernel::{
     Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, SelfTest, View,
 };
-use faraday_pass_field as pass;
 
 use crate::add::{added, key_in, press_in, scanned_in};
 use crate::state::{Back, Begin, State};
@@ -66,7 +65,7 @@ impl Feature for Feat {
         }
     }
 
-    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
             // What was typed into a screen is dropped however the screen was left (A13).
             // Left, a Restore slot's begin or Check a signer's seed step goes: Add a key opened
@@ -84,12 +83,9 @@ impl Feature for Feat {
                 use faraday_kernel::AtLock;
                 state.hide();
             }
-            // A stick arriving empties the passphrase fields.
-            Notice::Facts(FactsChanged::Sticks) => {
-                let _ = pass::update(&mut state.pass, pass::Msg::Clear, cx);
-            }
             Notice::Facts(
-                FactsChanged::Display
+                FactsChanged::Sticks
+                | FactsChanged::Display
                 | FactsChanged::Cameras
                 | FactsChanged::Time
                 | FactsChanged::Downloads

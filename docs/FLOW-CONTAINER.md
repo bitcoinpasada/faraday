@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** the pair beside Guide's pane; what a flow gives the pane (the pick, the take-away); the sheet's fade; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
+**Open:** the pair beside Guide's pane; what a flow gives the pane (the pick; the take-away's ticks and refusal reasons); the sheet's fade; the list of loaded wallets the Back up chip's press opens; and the flows still drawn as pages are not built, nor the pair in the Full height and Fill the window looks (F341).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -243,9 +243,10 @@ below) and Spend from a backup's wallets (a row that opens, the chevron at its e
 readiness and the shape as its line, the places a missing key may be under a wallet that cannot
 sign yet) draw the same rows in their own card, not in the pane. The other flows' picks (Sign a
 transaction's wallet, the signers, the seed set and the rest of WORKSPACE §10's list on `main`) are
-not built on `main` either. *Not built on next:* the template draws a pick in the pane (04 §12.3),
-with the list-item molecule rather than `session_pane::draw_pick`; `ShowFlow` gives no pick and no
-flow fills one.
+not built on `main` either. On next the flow declares the pick (`ShowFlow::pick`, 04 §12.6.10) and the
+fill builds it; the template draws it with `session_pane::draw_pick` in the pane where the pair
+stands and in the step's card, before its blocks, on every other size. *Not built on next:* every
+pick but Lightning's source step (the other flows still list the session's items in their card).
 
 Explore and Derive is not a step flow: where the pair fits, its Path page stands as the same pair
 with the loaded keys as the pick's rows (one choice, checked against Material's single-choice list
@@ -253,10 +254,13 @@ row) in place of Your choices, the same divider and raised card, and the result 
 pane scrolls with the page. Addresses and Find, the one-column layouts and a room too narrow for
 the pair keep the row of keys. Changing the key hides what its eyes show. The Lightning node key
 page (`faraday-lightning`'s `LightningFlow`) stands as the same pair on the wide layout with a key
-loaded: each loaded key's two sources (ldk-node and Core Lightning) are the pick's rows, pressing
-what the buttons press, and the aezeed and `hsm_secret` sources, the words and the node stay in the
-card; opened from Convert, on a one-column layout or in a room too narrow for the pair the sources
-are the buttons in the card. The private key is hidden whenever the node it shows changes or goes:
+loaded: each loaded key's two sources (ldk-node and Core Lightning) are the pick's rows, and the
+aezeed and `hsm_secret` sources, the words and the node stay in the card; on a one-column layout or
+in a room too narrow for the pair the same rows stand in the card before those sources (`main`
+also drew its buttons in the card when the page was opened from Convert; next draws the pick
+there as anywhere).
+A key with no BIP-39 words has both rows refused and words not in English Core Lightning's, each
+dimmed with its reason. The private key is hidden whenever the node it shows changes or goes:
 another source, a file, an edit of the words or the passphrase, a read, a stick. *Not built on
 next:* Explore's Path page is a page of `faraday-addresses`, not a pair.
 
@@ -356,7 +360,9 @@ roll the strip clears and the pad is greyed. The rule lines are in the Guide ("H
 words"), which the step's ? and the strip's info button open. *Not built on next:* no flow answers
 `Width::Full`: Make codex32 shares is a page of `faraday-codex-shares`, and Back up's plan and the
 backup flow are column steps with the board organism (`kit/faraday-organisms/src/board.rs`) not on
-them; New key's strip and Words so far are not in `faraday-keygen`'s card.
+them; New key's strip is not in `faraday-keygen`'s card, and Words so far stands below the pad on
+every display (masked behind the words' reveal, never the checksum word), with no button on the
+Pi's panel and none on Make a new wallet's card.
 
 ## 6. Worksheets inside a flow (LAYOUT §14 on `main`)
 

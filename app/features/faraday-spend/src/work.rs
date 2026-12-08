@@ -31,6 +31,10 @@ pub struct Work {
     pub(crate) inspection: Inspection,
     /// The table of inputs and outputs Review draws, worked out with the inspection.
     pub(crate) table: crate::table::Table,
+    /// Whether Review shows its table of inputs and outputs (Show the table, Hide the table).
+    pub(crate) table_shown: bool,
+    /// What the transaction's id is before and after signing, as Review and Txid state it.
+    pub(crate) txid: crate::txid::TxidSays,
     /// The loaded wallet's keys of a wallet of several, as Review's key block draws them.
     pub(crate) key_rows: Vec<crate::register::KeyRow>,
     /// What the inspection is of: the PSBT and the session's edits.
@@ -43,6 +47,11 @@ pub struct Work {
     /// The loaded wallet's name, and how many of the keys taking part are held here, as Your
     /// choices says them: kept in step by `refresh`, so that drawing only reads.
     pub(crate) wallet_name: Option<Text>,
+    /// The loaded wallet's first addresses as Check lists them (receive 0/0 and 0/1, change
+    /// 1/0), and the wallet they are of (none with no wallet): worked out when the wallet
+    /// changes, read while drawing. Fewer than three where the wallet's could not all be derived.
+    pub(crate) addresses: Vec<Text>,
+    pub(crate) addresses_of: Option<faraday_kernel::WalletId>,
     pub(crate) held_here: usize,
     /// The keys taking part that this session holds, in the inspection's order: the Sign card
     /// names those still to sign (`main`'s `mine`).
@@ -78,6 +87,8 @@ impl Work {
             held: Vec::new(),
             error: None,
             table: crate::table::Table::default(),
+            table_shown: false,
+            txid: fresh.txid,
             key_rows: Vec::new(),
             inspection: fresh.inspection.clone(),
             inspected: None,
@@ -87,6 +98,8 @@ impl Work {
             failed: Vec::new(),
             wallet: None,
             wallet_name: None,
+            addresses: Vec::new(),
+            addresses_of: None,
             held_here: 0,
             held_keys: Vec::new(),
             steps: Vec::new(),
@@ -111,6 +124,7 @@ impl Work {
         self.table = crate::table::Table::of(&f.inspection);
         self.table.name_outputs(f.pays);
         self.key_rows = f.key_rows;
+        self.txid = f.txid;
         self.inspection = f.inspection;
         self.refused = f.refused;
         self.inspected = Some((f.psbt, f.edits));

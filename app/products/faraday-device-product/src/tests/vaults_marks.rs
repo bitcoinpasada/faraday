@@ -93,7 +93,7 @@ fn row_of(run: &Run, save: &Press) -> Vec<String> {
 
 /// A master xprv no one has published (of 16 seed bytes made for this test), typed in on Add a
 /// key's xprv form and loaded.
-fn xprv_typed_on(run: &mut Run) {
+pub(super) fn xprv_typed_on(run: &mut Run) {
     const XPRV: &str = "xprv9s21ZrQH143K2nv2QAYMt34gTxJRiMqiT2vz2j72Xcq4fiEwi59SKYWx5Y4b5p2jHH6X6f9gv588KHJBCerVkujcG3akF5haiYFSThKuLW3";
     open_keys_page(run, faraday_kernel::Tool::AddKey);
     let way = |w| {
