@@ -971,6 +971,12 @@ macro_rules! words_common {
     app_path: "Path",
     /// Text in `STEPS`.
     app_nonces: "Nonces",
+    /// A MuSig2 spend's Nonces step (WALLETS §4.2).
+    app_round_nonces: "Round 1: nonces",
+    /// A MuSig2 spend's Sign step.
+    app_round_sign: "Round 2: sign",
+    /// A MuSig2 spend's Collect step.
+    app_collect_partials: "Collect partial signatures",
     /// Text in `SOFTWARE_ROWS`.
     app_sparrow: "Sparrow",
     /// Text in `SOFTWARE_ROWS`.

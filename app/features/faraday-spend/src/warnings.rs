@@ -19,7 +19,7 @@ fn shown<T: core::fmt::Display>(v: T) -> Text {
 }
 
 /// A wait a spend path takes.
-fn wait_text(lock: Lock, st: &'static Strings) -> Text {
+pub(crate) fn wait_text(lock: Lock, st: &'static Strings) -> Text {
     match lock {
         Lock::Blocks(c) => Text::fill(st.psbt_wait_blocks, &[&shown(c)]),
         Lock::Intervals(c) => Text::fill(st.psbt_wait_intervals, &[&shown(c)]),

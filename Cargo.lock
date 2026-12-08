@@ -2831,6 +2831,7 @@ dependencies = [
  "faraday-strings",
  "faraday-text",
  "faraday-vault",
+ "zeroize",
 ]
 
 [[package]]
