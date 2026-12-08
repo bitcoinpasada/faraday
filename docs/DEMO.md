@@ -1,7 +1,7 @@
 # Practice, and Faraday Demo for developers
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: Faraday Demo is built on next but has no build recipe yet, the Starter is not built, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features: Faraday Demo is built on next but has no build recipe yet, the Starter is not built, and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built on next: the line "Never type a seed that holds real bitcoin here." under every field that takes a seed or a secret (§2), which no field component draws yet; the mode pill's words on the wide layout, "Practice · Testnet" (the one pill built, on Home's head, reads "Practice"); an answer to codex32's and a tool's **Use a sample**, which no message carries from the strip to the feature that asked, so no page draws either button; and the Vaults page's **Use a sample**. **Load sample PSBT** is answered by the strip, which puts the sample spend in the Inbox as a file, sample-spend.psbt, as `main` did on every step but What do you have?.
 
 ## 1. The decision
 

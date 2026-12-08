@@ -283,8 +283,9 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
         // Faraday Demo opens no row's details.
         D::Row(_) => Route::Drop,
         D::Top(top) => Route::Up(top),
-        // A published sample asked for has no path to the strip's own load: dropped.
-        D::Sample(_) => Route::Drop,
+        // A published sample asked for goes to the strip's own load, which answers what it can
+        // and refuses it off Practice.
+        D::Sample(ask) => Route::To(Msg::Strip(faraday_strip::Msg::Ask(ask))),
         // A flow that ends leaves its page, as Back does.
         D::Leave(_) => Route::To(Msg::Press(Press::Back)),
         // The camera's holder is not routed here yet, so a hold is dropped.
