@@ -24,6 +24,11 @@ pub enum Msg {
     /// A key's row of the session pane was pressed: its details open on the page shown, or close
     /// where they stand open.
     Row(faraday_kernel::KeyId),
+    /// A stick's visit shows Files (the device's `Out::Visit`): the flow page it leaves is kept.
+    Visit,
+    /// The visit's last stick went (the device's `Out::Pulled`): the flow page kept is shown
+    /// again, while Files is still shown.
+    Pulled,
 }
 
 impl From<AppPress> for Msg {

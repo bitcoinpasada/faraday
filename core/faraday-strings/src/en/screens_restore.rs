@@ -94,6 +94,15 @@ macro_rules! words_screens_restore {
     restore_fewer: "Fewer",
     /// Button on Restore's Quorum card: one more signature or key.
     restore_more: "More",
+    // ----- Make the wallet, Check and Done (faraday-restore) -----
+    /// Restore's Account row, at the foot of Quorum or the head of Keys.
+    restore_account: "Account",
+    /// A row of Your choices with the account. `{}`: the row's value, the account.
+    restore_with_account: "{} · account {}",
+    /// Heading on Restore's Check over the wallet's first receive addresses.
+    restore_first_addresses: "First addresses",
+    /// Why Make the wallet or Check was refused: the wallet is not in the session.
+    restore_not_made_yet: "Not made yet",
     // ----- restore_open_slot (faraday-core/src/screens/restore.rs) -----
     /// Text in `restore_open_slot`.
     restore_open_slot_scan: "Scan a SeedQR",

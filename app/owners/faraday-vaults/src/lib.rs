@@ -40,9 +40,10 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use faraday_vault_list::Press as ListPress;
 pub use model::{Model, SheetModel};
 pub use msg::{Msg, Out, Press};
-pub use present::{sheets, way_back};
+pub use present::{on_list, sheets, way_back};
 pub use state::{Asker, Gates, Open, OpenVault, State};
 pub use summaries::{SUMMARIES, Summaries, Summary, hex_id};
 pub use update::{Refusal, lock_one};

@@ -61,6 +61,16 @@ impl Present for Vaults {
     }
 }
 
+/// Whether the list of vault files is the page `state` shows (not Unlock, Make a new vault, the
+/// codes screen, a GPG key or a vault's contents): the one search has its place there.
+#[must_use]
+pub fn on_list(state: &State) -> bool {
+    state.unlock.picked().is_none()
+        && !state.list.inner().creating()
+        && !state.totp.is_up()
+        && !state.contents.is_up()
+}
+
 /// The way back of the vault page shown, for the top app bar (DESIGN §4.1), in the order
 /// `present` picks the page: Unlock's and a vault's land on the list of vaults, an item's on its
 /// vault, and the codes screen's and a GPG key's on the vault they were opened from, each named
