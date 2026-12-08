@@ -17,12 +17,12 @@ fn silent(p: FlowPress<faraday_silent::Step, faraday_silent::Press>) -> Press {
     )))
 }
 
-fn own(p: faraday_silent::Press) -> Press {
+pub(super) fn own(p: faraday_silent::Press) -> Press {
     silent(FlowPress::Own(p))
 }
 
 /// The page opened from Tools with a key chosen: on its Address card.
-fn at_the_address() -> Run {
+pub(super) fn at_the_address() -> Run {
     at_the_address_in(with_the_key_loaded())
 }
 

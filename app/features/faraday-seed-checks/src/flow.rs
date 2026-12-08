@@ -153,6 +153,13 @@ pub struct Flow {
     pub(crate) plain: bool,
     /// The code of the xpub (0) or the first receive address (1) shown under the Result.
     pub(crate) code: Option<(u8, faraday_codec::qr::QrMatrix)>,
+    /// The Result's Compare with the wallet app's, while it is open.
+    pub(crate) compare: Option<crate::compare::Comparing>,
+    /// Compare was sent: the change whose answer is waited for (the check has left `keys` in
+    /// it). Its tickets go on counting while the compare is closed and opened again.
+    pub(crate) comparing: Waiting,
+    /// The file From Files asked for: the ask whose answer is waited for.
+    pub(crate) taking: Waiting,
 }
 
 impl Flow {
@@ -183,6 +190,9 @@ impl Flow {
             made: None,
             plain: false,
             code: None,
+            compare: None,
+            comparing: Waiting::default(),
+            taking: Waiting::default(),
         }
     }
 
@@ -263,7 +273,10 @@ impl AtLock for Flow {
     fn holds(&self) -> Holds {
         Holds {
             kept: self.keys.check_facts().is_some(),
-            typed: !self.words.is_empty() || self.pass.holds_any() || self.ways.grid().holds_any(),
+            typed: !self.words.is_empty()
+                || self.pass.holds_any()
+                || self.ways.grid().holds_any()
+                || self.compare.as_ref().is_some_and(|c| !c.field.is_empty()),
             session: false,
             asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
@@ -285,6 +298,9 @@ impl AtLock for Flow {
     fn at_lock(&mut self) {
         self.keys.check_forget();
         self.keeping.forget();
+        self.comparing.forget();
+        self.taking.forget();
+        self.compare = None;
         self.words.clear();
         AtLock::at_lock(&mut self.pass);
         AtLock::at_lock(&mut self.ways);

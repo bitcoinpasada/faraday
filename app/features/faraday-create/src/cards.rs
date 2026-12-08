@@ -3,9 +3,10 @@
 //! `create_xpub_take`, `create_scan_arrived`, `create_slot_cosigner`).
 
 use faraday_bip::policy::WalletPolicy;
+use faraday_forms::Form;
 use faraday_kernel::reveal::Answer;
-use faraday_kernel::session::{Follow, Followed, Hold};
-use faraday_kernel::{Ctx, FlowFx, FlowMsg, KeyId, Losses, ScanFor, StepFlow};
+use faraday_kernel::session::{Follow, Followed, Hold, WaitingItem};
+use faraday_kernel::{Ctx, FlowFx, FlowMsg, KeyId, Losses, ScanFor, StepFlow, View};
 use faraday_key_making::{Msg as MakingMsg, Press as MakingPress};
 use faraday_text::Text;
 use faraday_text_field::Last;
@@ -46,6 +47,48 @@ impl MakeWallet {
             },
             MakingMsg::Typed(_) | MakingMsg::Pass(_) | MakingMsg::Drawn(_) => true,
             MakingMsg::QuizSeed(_) => false,
+        }
+    }
+
+    /// The slot that holds the making in place, with no press (F282, Where): a single key backed
+    /// up as words, or a multisig's Key 1 while it is the first empty slot, none was opened with
+    /// Change and no slot holds a key made here. Not while a vault key loads for it: that key is
+    /// the person's choice for the slot.
+    pub(crate) fn in_place_slot(&self, view: &View<'_>) -> Option<u8> {
+        let d = &self.draft;
+        if d.built() || d.unchosen {
+            return None;
+        }
+        let rule = if d.kind.multi() {
+            d.pick_open() == Some(0)
+        } else {
+            d.backup == Some(Form::Words)
+        };
+        let empty = d.slots.first() == Some(&Source::Empty);
+        let loading = self.flight.load.as_ref().is_some_and(|l| l.slot == 0);
+        (rule && empty && !loading && !self.holds_made_here(view)).then_some(0)
+    }
+
+    /// Whether a slot holds a key made here: one the session holds until its backup is written
+    /// (`WaitingItem::Held`), as Back up reads it. A key loaded from words, a vault or a file is
+    /// not one.
+    fn holds_made_here(&self, view: &View<'_>) -> bool {
+        self.draft.slots.iter().any(|s| match s {
+            Source::Here(fp) => view.session.waiting().iter().any(|w| {
+                matches!(w, WaitingItem::Held(id)
+                    if view.session.key(*id).is_some_and(|k| k.held && k.fingerprint == *fp))
+            }),
+            _ => false,
+        })
+    }
+
+    /// The making put in place on the slot that holds it, while no card is open. A card already
+    /// open is never closed or replaced here.
+    pub(crate) fn place_card(&mut self, view: &View<'_>) {
+        if self.card.is_none()
+            && let Some(slot) = self.in_place_slot(view)
+        {
+            self.card = Some(OnCard::placed(slot));
         }
     }
 
@@ -175,7 +218,7 @@ impl MakeWallet {
         let press = self
             .card
             .as_ref()
-            .filter(|c| !c.making.made())
+            .filter(|c| !c.making.made() && self.pick_slot() == Some(usize::from(c.slot)))
             .and_then(|c| match key {
                 // Enter is the card's filled button, Make the words.
                 faraday_port::event::Key::Enter => Some(MakingPress::Finish),
@@ -345,12 +388,14 @@ impl MakeWallet {
         net: faraday_bip::keys::Network,
     ) -> FlowFx<MakeWallet> {
         self.flight.following = true;
-        // The draft crosses a move whole where no key is being made on a card and no wallet was
-        // made: its keys kept nowhere are then this flow's to carry, not a loss.
-        let carries = Losses::when(
-            self.card.is_none() && !self.draft.built(),
-            KEYS_KEPT_NOWHERE,
-        );
+        // The draft crosses a move whole where no key is being made on a card (a blank making,
+        // as Key 1's stands in place, holds nothing) and no wallet was made: its keys kept
+        // nowhere are then this flow's to carry, not a loss.
+        let making = self
+            .card
+            .as_ref()
+            .is_some_and(|c| c.adding || c.making.entered_any());
+        let carries = Losses::when(!making && !self.draft.built(), KEYS_KEPT_NOWHERE);
         let follow = Follow(net, carries);
         FlowFx::<MakeWallet>::none().change(follow, (slot, key), |(slot, key), done| {
             FlowMsg::Own(Own::Followed(slot, key, done))
@@ -369,6 +414,7 @@ impl MakeWallet {
             Ok(Followed::Same) => {
                 if !self.draft.built() && usize::from(slot) < self.draft.slots.len() {
                     self.draft.set_slot(slot, Source::Cosigner(key));
+                    self.close_card_of(slot);
                     self.failed = None;
                 }
             }

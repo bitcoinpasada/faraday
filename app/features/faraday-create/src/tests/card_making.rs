@@ -22,7 +22,6 @@ fn single_card(tv: &TestView, s: &Session) -> MakeWallet {
     let mut f = MakeWallet::new();
     tap(&mut f, tv, s, Press::Kind(NewKind::NativeSegwit.index()));
     tap(&mut f, tv, s, Press::Backup(Form::Words.code()));
-    tap(&mut f, tv, s, Press::KeyOnCard(0));
     f
 }
 
@@ -337,7 +336,7 @@ fn other_ways_opens_the_ways_on_the_card() {
     let drawn = drawn_presses(&f, &tv, &s);
     assert!(drawn.contains(&Press::Making(P::Hex('a'))));
     assert!(!drawn.contains(&Press::OtherWays), "pressed once");
-    tap(&mut f, &tv, &s, Press::CardAway);
+    // Someone else later puts Key 1's making away.
     tap(&mut f, &tv, &s, Press::SlotLater(0));
     tap(&mut f, &tv, &s, Press::KeyOnCard(1));
     assert_eq!(count_row(&f, &tv, &s).map(|r| r.1), Some(None));
@@ -506,7 +505,6 @@ fn single_on_rolls(tv: &TestView, s: &Session) -> Run {
     run_tap(&mut flow, tv, s, Press::Kind(NewKind::NativeSegwit.index()));
     run_tap(&mut flow, tv, s, Press::Backup(Form::Words.code()));
     assert_eq!(flow.inner().at, Step::Keys);
-    run_tap(&mut flow, tv, s, Press::KeyOnCard(0));
     run_tap(&mut flow, tv, s, Press::Making(P::Words(12)));
     run_tap(&mut flow, tv, s, Press::Making(P::Roll(2)));
     assert!(
@@ -555,7 +553,7 @@ fn another_backup_form_puts_away_the_card() {
     ));
 }
 
-/// Invariant: Another kind chosen under the card on a slot that stays puts it away with its rolls; the kind already ticked, pressed again, keeps the card and its rolls.
+/// Invariant: Another kind chosen under the card on a slot that stays puts it away with its rolls, and a kind that keeps a single key backed up as words stands a fresh making there, no count chosen and nothing rolled; the kind already ticked, pressed again, keeps the card and its rolls.
 /// Regression: Native SegWit changed to Taproot keeps the rolls entered for the old kind's key, or the default taken by pressing it again drops them.
 /// Owner: app
 #[test]
@@ -585,5 +583,20 @@ fn another_kind_puts_away_the_card_and_the_same_kind_keeps_it() {
     run_tap(&mut flow, &tv, &s, Press::MoreKinds);
     run_tap(&mut flow, &tv, &s, Press::Kind(NewKind::Taproot.index()));
     assert_eq!(flow.inner().draft.slots.len(), 1, "the slot stays");
-    assert!(flow.inner().card.is_none(), "no card under another kind");
+    assert!(
+        !flow
+            .inner()
+            .card
+            .as_ref()
+            .is_some_and(|k| k.making.entered_any()),
+        "another kind drops the rolls"
+    );
+    run_tap(&mut flow, &tv, &s, Press::Backup(Form::Words.code()));
+    assert_eq!(flow.inner().at, Step::Keys);
+    assert_eq!(
+        count_row(flow.inner(), &tv, &s).map(|r| r.1),
+        Some(None),
+        "a fresh making, no count chosen"
+    );
+    assert_eq!(progress(flow.inner()).0, 0, "nothing rolled");
 }

@@ -10,6 +10,7 @@ use faraday_kernel::{
 };
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_port::bytes::Bytes;
+use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_text_field::{Last, Msg as FieldMsg};
 
@@ -54,6 +55,8 @@ pub enum DecodeOwn {
     Clear,
     /// The transaction's hex is shown or hidden.
     Hex,
+    /// The transaction as a code on the QR sheet.
+    Code,
     /// A held file is decoded.
     File(FileId),
     /// The session's answer to a file asked for.
@@ -95,6 +98,15 @@ impl DecodeFlow {
 
     pub(crate) fn typed(&self) -> Option<&Typed> {
         self.typed.as_ref()
+    }
+
+    /// The shown transaction, serialized and in hex: the text of its code on the QR sheet.
+    fn transaction_hex(&self) -> Option<Text> {
+        self.shown().map(|on| {
+            Text::of(&faraday_crypto::hex::encode_string(
+                &faraday_bip::bitcoin::consensus::serialize(&on.decoded.tx),
+            ))
+        })
     }
 
     pub(crate) fn shown(&self) -> Option<&Shown> {
@@ -415,6 +427,10 @@ impl StepFlow for DecodeFlow {
                 self.toggle_hex();
                 Fx::none()
             }
+            DecodeOwn::Code => match self.transaction_hex() {
+                Some(hex) => Fx::none().out(Out::Code(faraday_kernel::CodeOf::Transaction, hex)),
+                None => Fx::none(),
+            },
             DecodeOwn::File(id) => Fx::none().change(TakeFile(id), id, |id, done| {
                 FlowMsg::Own(DecodeOwn::Taken(id, done))
             }),

@@ -2404,6 +2404,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-text-field",
  "faraday-ways-in",
  "faraday-word-grid",
  "serde_json",

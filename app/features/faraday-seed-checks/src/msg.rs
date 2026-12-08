@@ -1,6 +1,8 @@
-use faraday_kernel::session::NotKept;
-use faraday_kernel::{Ending, FlowMsg, KeyId, Message, ScanFor, Ticket};
+use faraday_kernel::session::{Comparison, NotKept};
+use faraday_kernel::{Ending, FileId, FlowMsg, KeyId, Message, ScanFor, Ticket};
+use faraday_keys::Refusal as KeysRefusal;
 use faraday_pass_field as pass;
+use faraday_port::bytes::Bytes;
 use faraday_port::event::Typed;
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
@@ -21,6 +23,8 @@ pub enum Field {
     Pass,
     /// The path typed.
     Path,
+    /// The value typed to compare with the Result.
+    Compare,
 }
 
 /// The flow's own messages: presses on a card, typed keys, and how the flow is opened and
@@ -69,6 +73,19 @@ pub enum Own {
         /// The key kept, or why it was not.
         done: Result<KeyId, NotKept>,
     },
+    /// The session's answer to Compare, with the ticket of the change that asked. It holds the
+    /// check moved in whole, so it is withheld.
+    #[withheld]
+    Compared {
+        /// The ticket of the change that asked.
+        ticket: Ticket,
+        /// What the comparison found, and the check given back.
+        done: Comparison,
+    },
+    /// The session's answer to the file From Files asked for, with the ticket of the ask. The
+    /// bytes are the file's, so it is withheld.
+    #[withheld]
+    CompareTaken(Ticket, Result<Bytes, KeysRefusal>),
 }
 
 impl From<Press> for Own {
@@ -144,6 +161,19 @@ pub enum Press {
     AnotherSeed,
     /// Result card: keep the key in the session.
     Keep,
+    /// Result card: Compare with the wallet app's, which opens the compare under the Result and
+    /// closes it again.
+    Compare,
+    /// The compare's own Compare: the value in the field is compared.
+    CompareGo,
+    /// The compare's Scan: the value is scanned.
+    CompareScan,
+    /// The compare's From Files: the files that fit are offered as the step's pick, or no more.
+    CompareFiles,
+    /// A file of the step's pick: its text is compared.
+    CompareFile(FileId),
+    /// A press on the compare's field, which places its caret.
+    CompareField(faraday_text_field::Press),
     /// Done.
     Done,
 }
