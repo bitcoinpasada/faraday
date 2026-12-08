@@ -16,12 +16,14 @@ use faraday_device::PublishedPress;
 
 use crate::{AppPress, Device, Page, Press};
 
+mod backup_board;
 mod codes;
 mod core_wallet;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod device_own;
 mod held;
+mod krux_reads;
 mod lock_truth;
 mod new_vault;
 mod public_files;
@@ -2751,8 +2753,13 @@ fn is_back_up_row(p: &Press) -> bool {
 
 /// A new wallet made by presses to Back up's plan, on the wide window.
 fn at_back_ups_plan() -> Run {
+    back_ups_plan_at((1366, 768, 96))
+}
+
+/// A new wallet made by presses to Back up's plan, on a window of `size` (width, height, dpi).
+fn back_ups_plan_at(size: (u16, u16, u16)) -> Run {
     use faraday_present::FlowPress;
-    let mut run = making_a_wallet_on(with_typed_at((1366, 768, 96), ORDINARY));
+    let mut run = making_a_wallet_on(with_typed_at(size, ORDINARY));
     let forward = create_flow(FlowPress::continue_hit());
     for _ in 0..2 {
         run.scroll_to(&forward);
