@@ -2,7 +2,7 @@
 # Stages a Faraday release's plain files under out/release/VERSION/, named
 # as docs/STARTER.md §1.1 names them, with SHA256SUMS for the owner to sign.
 #
-#   tools/stage-release.sh VERSION [--any-build] [--out DIR] [--builds DIR]
+#   tools/stage-release.sh VERSION [--any-build] [--out DIR] [--builds DIR] [--table FILE]
 #   tools/stage-release.sh VERSION [--starter FILE] [--starter-windows FILE] [--out DIR]
 #
 # A release is staged in two passes (STARTER §1.3). The first, the form
@@ -24,6 +24,9 @@
 # out/windows/faraday-starter.exe` adds the Windows Starter the same way,
 # in the same pass or another: Faraday-Starter-VERSION-Windows.exe, as it
 # is, and its line in SHA256SUMS, after the same two checks.
+#
+# --table FILE names the builds table to read in place of build/builds.toml; it
+# is for a test's own table.
 #
 # Takes every image build/builds.toml lists as built with release files
 # (docs/IMAGES.md §4), from where its build leaves it (its first outputs
@@ -90,13 +93,14 @@ set -euo pipefail
 
 die() { printf 'stage-release: %s\n' "$1" >&2; exit 1; }
 
-[ $# -ge 1 ] || die "usage: stage-release.sh VERSION [--any-build] [--out DIR] [--builds DIR] | VERSION [--starter FILE] [--starter-windows FILE] [--out DIR]"
+[ $# -ge 1 ] || die "usage: stage-release.sh VERSION [--any-build] [--out DIR] [--builds DIR] [--table FILE] | VERSION [--starter FILE] [--starter-windows FILE] [--out DIR]"
 version="$1"
 shift
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "VERSION must look like X.Y.Z, got '$version'"
 any=0
 out=""
 builds=""
+table=""
 starter=""
 starter_win=""
 record="out/crosscheck-record.txt"
@@ -105,6 +109,7 @@ while [ $# -gt 0 ]; do
         --any-build) any=1; shift ;;
         --out) [ $# -ge 2 ] || die "--out needs a directory"; out="$2"; shift 2 ;;
         --builds) [ $# -ge 2 ] || die "--builds needs a directory"; builds="$(realpath "$2")"; shift 2 ;;
+        --table) [ $# -ge 2 ] || die "--table needs the builds table's file"; table="$(realpath "$2")"; shift 2 ;;
         --crosscheck) [ $# -ge 2 ] || die "--crosscheck needs the record's file"; record="$2"; shift 2 ;;
         --starter) [ $# -ge 2 ] || die "--starter needs the Starter's file"; starter="$2"; shift 2 ;;
         --starter-windows) [ $# -ge 2 ] || die "--starter-windows needs the Starter's file"; starter_win="$2"; shift 2 ;;
@@ -123,6 +128,7 @@ trap 'rm -rf "$check"' EXIT
 build=""
 if [ -z "$second" ]; then
     builds="${builds:-out}"
+    table="${table:-build/builds.toml}"
     for tool in python3 xz strings mtype mcopy; do
         command -v "$tool" >/dev/null || die "$tool is not installed"
     done
@@ -131,7 +137,7 @@ if [ -z "$second" ]; then
     # one line each, tab-separated: the build's id, its file under out/, its
     # .img.xz release name, its .EFI release name or -, its board, panel,
     # and the boards it starts.
-    listed="$(python3 -I - "$version" build/builds.toml <<'PY'
+    listed="$(python3 -I - "$version" "$table" <<'PY'
 import sys, tomllib
 version, path = sys.argv[1], sys.argv[2]
 with open(path, "rb") as f:
@@ -144,8 +150,8 @@ for b in builds:
                      names[0], names[1] if len(names) > 1 else "-", b["board"], b["panel"],
                      ", ".join(b["starts"])]))
 PY
-)" || die "cannot read the released images from build/builds.toml"
-    [ -n "$listed" ] || die "build/builds.toml lists no built image with release files"
+)" || die "cannot read the released images from $table"
+    [ -n "$listed" ] || die "$table lists no built image with release files"
     ids=() src=() img=() efi=() board=() panel=() starts=() part=()
     while IFS=$'\t' read -r i s n e bo pa st; do
         ids+=("$i") src+=("$builds/$s") img+=("${n%.xz}") efi+=("$e")
@@ -200,7 +206,7 @@ PY
     every=""
     for k in "${!ids[@]}"; do
         f="${src[k]}"
-        [ -f "$f" ] || die "$f: not built (${ids[k]} in build/builds.toml)"
+        [ -f "$f" ] || die "$f: not built (${ids[k]} in $table)"
         [ "${efi[k]}" = - ] || is_gpt "$f" || die "$f has no GPT"
         part[k]="$(first_partition "$f")" || die "$f has no boot partition"
         b="$(image_build_id "$f" "${part[k]}")"
