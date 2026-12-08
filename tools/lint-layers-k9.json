@@ -10,5 +10,6 @@
   "notes": {"h": "faraday-codex-shares, faraday-convert and faraday-seeds draw input masks (the person's own worksheet, Convert's Check my copy typed back as a count of dots, a count of typed words), not reveals: their ceilings stay. Since the hand-drawn `Shown::secret` is counted too (a secret shown as a fact's or a row's value, outside the reveal part), the crates that show one that way have their counts as ceilings; faraday-backup's copy item shows its seed, passphrase and SeedQR through the reveal part and holds none."},
   "i": {"faraday-core-import": 1},
   "j": {"faraday-convert": 1},
-  "k": {"faraday-addresses": 2, "faraday-codex-shares": 3, "faraday-decode": 1, "faraday-ots-check": 1, "faraday-present": 4, "faraday-randomness": 1, "faraday-scan": 1, "faraday-vault-list": 1}
+  "k": {"faraday-addresses": 2, "faraday-codex-shares": 3, "faraday-decode": 1, "faraday-ots-check": 1, "faraday-present": 4, "faraday-randomness": 1, "faraday-scan": 1, "faraday-vault-list": 1},
+  "l": {"faraday-devices": 1, "faraday-files-area": 1, "faraday-settings": 1, "faraday-spend": 2}
 }

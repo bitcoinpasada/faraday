@@ -748,13 +748,15 @@ fn drawn(state: &State, view: &TestView) -> (Vec<(String, bool, bool)>, Vec<Stri
         let mut buttons = Vec::new();
         for block in blocks(&model) {
             match block {
-                Block::Rows(list) => rows.extend(list.iter().map(|r| {
-                    (
-                        r.headline.as_str().to_owned(),
-                        r.chosen,
-                        !matches!(r.offered, Offered::No),
-                    )
-                })),
+                Block::Rows(list) | Block::List { rows: list, .. } => {
+                    rows.extend(list.iter().map(|r| {
+                        (
+                            r.headline.as_str().to_owned(),
+                            r.chosen,
+                            !matches!(r.offered, Offered::No),
+                        )
+                    }))
+                }
                 Block::Buttons(items) => {
                     buttons.extend(items.iter().map(|b| b.label.as_str().to_owned()));
                 }
@@ -805,7 +807,7 @@ fn row_lines(state: &State, view: &TestView) -> Vec<(String, String)> {
         let model = BootImport::present(state, v, show);
         let mut lines = Vec::new();
         for block in blocks(&model) {
-            if let Block::Rows(list) = block {
+            if let Block::Rows(list) | Block::List { rows: list, .. } = block {
                 lines.extend(list.iter().map(|r| {
                     (
                         r.headline.as_str().to_owned(),

@@ -1,7 +1,7 @@
 //! Explore's pages: the items of the model drawn from kit blocks. A control is drawn only where its
 //! press does something.
 
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
     AddressModel, BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered,
     ProgressLineModel, Shown, Style, TableColumn, TableModel, TableRow, Ui,
@@ -93,7 +93,13 @@ impl Addresses {
                     },
                     Offered::Yes(Press::Explore(ExplorePress::Code(*of))),
                 )),
-                Item::Table { heads, lines } => blocks.push(Block::Table(TableModel {
+                Item::Table { lines, none, .. } if lines.is_empty() => {
+                    blocks.push(Block::Empty(EmptyModel {
+                        line: Shown::plain(*none),
+                        ways: Vec::new(),
+                    }));
+                }
+                Item::Table { heads, lines, .. } => blocks.push(Block::Table(TableModel {
                     columns: vec![
                         TableColumn {
                             heading: Shown::plain(heads.0),
