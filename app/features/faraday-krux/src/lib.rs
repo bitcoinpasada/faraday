@@ -7,7 +7,6 @@
 
 mod model;
 mod msg;
-mod outbox;
 mod present;
 mod read;
 mod rounds;

@@ -64,14 +64,8 @@ pub enum Answer {
     Key(faraday_text::Text, [u8; 4]),
 }
 
-/// What a toast says.
-#[derive(Public)]
-pub enum Toast {
-    /// The code's picture, or its file where it has none, is in the Outbox under this name.
-    Saved(faraday_text::Text),
-    /// The Outbox would not take the code's files.
-    NotSaved,
-}
+/// What a toast says: the one every maker of a code says.
+pub use faraday_present::kef_code::Toast;
 
 fn position(s: Step) -> usize {
     STEPS.iter().position(|m| *m == s).unwrap_or(0)
@@ -736,21 +730,13 @@ impl Krux {
                         (e.version, e.count)
                     });
                 // Low error correction is for version 5 only, taken from the code made.
-                let low = self.options.low && version == 5;
-                let text = faraday_codec::kef::base43_encode(&bytes);
-                let ecc = if low {
-                    faraday_codec::qr::Ecc::Low
-                } else {
-                    faraday_codec::qr::Ecc::Medium
-                };
-                let qr = faraday_codec::qr::encode_bounded(
+                let qr = faraday_present::kef_code::picture(
                     cx.compute,
-                    faraday_codec::qr::Payload::Alphanumeric(text.as_bytes()),
-                    ecc,
-                    LARGEST_CODE,
-                )
-                .ok();
-                let put = crate::outbox::pair(
+                    &bytes,
+                    version,
+                    self.options.low,
+                );
+                let put = faraday_present::kef_code::pair(
                     matches!(self.options.id, IdChoice::Label(_)),
                     sealed.as_ref().ok(),
                     &bytes,
@@ -796,13 +782,7 @@ impl Krux {
         if !self.save.take(ticket) {
             return none;
         }
-        match got {
-            Ok(placed) => {
-                let name = placed.png.map_or(placed.file.name, |p| p.name);
-                none.note(Toast::Saved(name))
-            }
-            Err(_) => none.note(Toast::NotSaved),
-        }
+        none.note(Toast::of(got))
     }
 
     /// The side of the picture the code made has, in modules.
@@ -864,7 +844,7 @@ impl Krux {
         let Some(envelope) = self
             .made
             .as_ref()
-            .and_then(|m| faraday_keys::kef::unwrap(&m.wire).ok())
+            .and_then(|m| faraday_keys::kef::unwrap(m.wire()).ok())
         else {
             return none;
         };
@@ -943,9 +923,6 @@ impl Krux {
         FlowFx::<Krux>::none()
     }
 }
-
-/// The largest code written: a descriptor's (`docs/QR.md`).
-const LARGEST_CODE: u8 = 25;
 
 /// A fingerprint as Krux writes it as a code's id: its 8 lower-case hex characters as text.
 fn fingerprint_id(f: [u8; 4]) -> Vec<u8> {

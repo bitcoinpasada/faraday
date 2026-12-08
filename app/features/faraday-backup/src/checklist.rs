@@ -95,6 +95,8 @@ pub(crate) struct Marks {
     pub(crate) strings: Vec<(usize, usize)>,
     /// Those of them skipped past, not checked.
     pub(crate) skipped: Vec<(usize, usize)>,
+    /// The seeds whose Krux code was checked (and its drawn copy scanned, where it is on Paper).
+    pub(crate) kef: Vec<usize>,
 }
 
 /// Whether item `item` is done, by what the person did and the plan's parts: `parts[i]` is how
@@ -117,12 +119,8 @@ pub(crate) fn done(item: Item, marks: &Marks, parts: &[usize], paper: &[Vec<usiz
             let paper = paper.get(i).map_or(&[][..], Vec::as_slice);
             !paper.is_empty() && paper.iter().all(|&j| marks.strings.contains(&(i, j)))
         }
-        Item::Vault(_)
-        | Item::SeedFiles
-        | Item::KefCode(_)
-        | Item::Sheets
-        | Item::PublicFiles
-        | Item::Sticks => false,
+        Item::KefCode(i) => marks.kef.contains(&i),
+        Item::Vault(_) | Item::SeedFiles | Item::Sheets | Item::PublicFiles | Item::Sticks => false,
     }
 }
 

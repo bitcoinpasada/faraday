@@ -28,6 +28,20 @@ macro_rules! words_forms {
     forms_electrum_old: "These words are an Electrum seed from before Electrum 2.0: Faraday does not read it",
     /// Electrum's words are a two-factor seed.
     forms_electrum_two_factor: "These words are an Electrum two-factor (2FA) seed: Faraday does not read it",
+    /// Offer in a key's details: an Electrum key's own wallet (`docs/INTEROP.md` §5).
+    forms_electrum_load_wallet: "Load its Electrum wallet",
+    /// Line when the session did not take an Electrum key's wallet.
+    forms_electrum_wallet_not_loaded: "Its Electrum wallet was not loaded",
+    /// The empty field of an extended private key.
+    forms_xprv_hint: "xprv… or tprv…",
+    /// The empty field of a master seed in hex.
+    forms_hex_seed_hint: "32 to 128 hex digits",
+    /// Text in `form_key`.
+    forms_xprv_key: "xprv key",
+    /// Text in `form_key`.
+    forms_hex_seed_key: "Hex seed key",
+    /// The button that adds the key a line of text is.
+    forms_add_key: "Add key",
     /// An extended private key's text is not base58 or its checksum fails.
     forms_xprv_base58: "Not an extended private key: it is not base58 with a good checksum",
     /// `{}`: the length in bytes.
