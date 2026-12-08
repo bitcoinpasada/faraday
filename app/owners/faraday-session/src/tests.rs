@@ -1950,6 +1950,29 @@ fn name_kept(name: &str, rename: bool) -> String {
     }
 }
 
+/// Invariant: A rename of a wallet the session no longer holds is refused, so the person is told the name went nowhere.
+/// Regression: the session answered Ok for a wallet it did not hold, and the rename was lost without a word.
+/// Owner: app
+#[test]
+fn a_rename_of_a_wallet_not_held_is_refused() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let fx = give(
+        &mut state,
+        &cx,
+        1,
+        Change::RenameWallet(session::RenameWallet {
+            wallet: WalletId::minted(99),
+            name: Text::of("Spending"),
+        }),
+    );
+    assert!(matches!(
+        fx.dones.first(),
+        Some((_, Done::Session(session::Done::RenameWallet(Err(_)))))
+    ));
+}
+
 /// Invariant: A wallet name that holds seed words (numbered or not), a key of the short shapes `main` refused or an extended private key anywhere in it, or is too long for the field, is never kept as the wallet's public name; it gets the default name, as it is added and as it is renamed.
 /// Regression: The secret check runs after the name is cut to 64 bytes, so 12 words cut to 8 stay as the name, and a key inside other text is kept.
 /// Owner: app

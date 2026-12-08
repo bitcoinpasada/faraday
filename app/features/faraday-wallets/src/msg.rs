@@ -1,6 +1,6 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
-use faraday_kernel::{Gate, Message, ScanFor, WalletId};
+use faraday_kernel::{Gate, Message, Public, ScanFor, WalletId};
 use faraday_port::event::Key;
 use faraday_present::Pressed;
 
@@ -16,9 +16,8 @@ pub enum Msg {
     /// character of a passphrase is a secret, so withheld.
     #[withheld]
     Key(Key),
-    /// The session answered the rename. It answers Ok for a wallet it does not hold, so there is
-    /// no refusal to word.
-    Renamed,
+    /// The session answered the rename: a refusal where it no longer holds the wallet.
+    Renamed(Result<(), faraday_keys::Refusal>),
     /// The job that checks the chart's passphrase ended: its ticket and whether the passphrase
     /// makes the key's fingerprint. An answer of another ticket, or for a chart no longer open,
     /// is dropped.
@@ -41,6 +40,9 @@ pub enum Msg {
     },
     /// The session's answer to an Electrum key's wallet added.
     ElectrumAdded(Result<WalletId, Box<faraday_kernel::session::AddRefusal>>),
+    /// The session's answer to Remove from session. It answers Ok for a wallet it no longer
+    /// holds, and the card goes with the wallet's `WalletGone`, so nothing is worded.
+    Removed,
     /// The vaults' answer to the ticks written into them. `main` told the person nothing of it,
     /// so nothing is worded.
     TicksKept(Result<(), faraday_kernel::vaults::TicksRefusal>),
@@ -95,6 +97,15 @@ pub enum Out {
     CreateFromKey(Fingerprint),
     /// A silent payments wallet's own page: Silent payments, opened on the wallet.
     Silent(WalletId),
+    /// A tool the card's What you can do opens that another area holds or that opens on its own
+    /// page: Spend, Check an address, Sign a message or Explore.
+    Go(faraday_kernel::Tool),
+    /// Back up, begun on this wallet from its card.
+    BackUp(WalletId),
+    /// The wallet's descriptor with its checksum, shown as a code on the QR sheet.
+    Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// Make a new wallet, begun from this one.
+    NewFrom(WalletId),
 }
 
 /// What a press on this feature's page sends.
@@ -137,6 +148,26 @@ pub enum Press {
     PublicFiles(WalletId),
     /// Rename a wallet: its name opens for typing.
     Rename(WalletId),
+    /// One of the wallet card's What you can do (`docs/DESIGN.md` §5, Wallets): what it does, on
+    /// the wallet named.
+    Act {
+        /// The wallet whose card it is.
+        wallet: WalletId,
+        /// What the row does.
+        act: Act,
+    },
+    /// A key typed into the card's new name, on the field's own route (a name is the person's, no
+    /// secret).
+    RenameKey(faraday_port::event::Typed),
+    /// A key typed into the chart's sheet's name field, on the field's own route (a name is the
+    /// person's, no secret).
+    ChartKey(faraday_port::event::Typed),
+    /// The chart's sheet's name field pressed: the field keeps the typing, nothing changes.
+    ChartField,
+    /// The chart's sheet keeps the name typed, as Enter does.
+    ChartSave,
+    /// The chart's sheet closes, keeping nothing, as Escape does.
+    ChartCancel,
     /// A field of a wallet's chart opens: a holder's name, a vault's name or a passphrase to be
     /// compared with a key's.
     Chart {
@@ -145,4 +176,27 @@ pub enum Press {
         /// The field that opens.
         field: Field,
     },
+}
+
+/// A row of the wallet card's What you can do, in the card's order (`main`'s `actions.rs`).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Act {
+    /// Spend from this wallet: Spend opens.
+    Spend,
+    /// Add a key, for a wallet whose keys here cannot spend.
+    AddKey,
+    /// Back up the wallet.
+    BackUp,
+    /// Check an address.
+    CheckAddress,
+    /// Sign a message.
+    SignMessage,
+    /// The wallet's descriptor as a code.
+    ShowWallet,
+    /// Make a new wallet from this one.
+    NewFrom,
+    /// Explore its keys.
+    Explore,
+    /// Remove the wallet from the session, at once; its keys stay.
+    Remove,
 }

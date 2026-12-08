@@ -262,7 +262,7 @@ pub fn page<'s>(
             (crate::Page::Wallets, Some(w)) => {
                 sections.push(Section {
                     label: None,
-                    body: Body::Block(crate::card::content(state, view, show, w)),
+                    body: Body::Block(crate::card::content(state, built, view, show, w)),
                 });
                 None
             }

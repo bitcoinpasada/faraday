@@ -25,7 +25,8 @@ impl Worded for Refusal {
             Refusal::BackupsList(r) => r.words(show),
             Refusal::SpendBackup(r) => r.words(show),
             Refusal::PlanNotSaved(why) => Line::Fixed(match why {
-                PlanRefusal::NoVault | PlanRefusal::Unwritable => EN.vaults_cannot_write,
+                PlanRefusal::NoVault => EN.wallets_chart_no_plan,
+                PlanRefusal::Unwritable => EN.vaults_cannot_write,
                 PlanRefusal::OtherOrder => EN.plan_store_other_key_order,
                 PlanRefusal::NoRoom => EN.vaults_slot_too_small,
             }),
@@ -43,6 +44,11 @@ fn ways() -> faraday_wallets::Ways {
         spend_backup: built::SPEND_BACKUP,
         add_key: Tool::AddKey.wired(),
         new_key: Tool::NewKey.wired(),
+        backup: built::BACKUP,
+        check_address: built::CHECK_ADDRESS,
+        sign_message: Tool::SignMessage.wired(),
+        explore: built::EXPLORE,
+        spend: Tool::Sign.wired(),
     }
 }
 
@@ -130,7 +136,8 @@ pub fn anchor(page: Page) -> Anchor {
 }
 
 /// The sheets over the page, each with its anchor, the lowest first: the seed passphrase sheet
-/// or the Sweep sheet, whichever the seeds feature holds.
+/// or the Sweep sheet, whichever the seeds feature holds, then the Public files sheet, then the
+/// chart's sheet of a name typed.
 pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
     let mut sheets = Vec::new();
     let model = faraday_seeds::Seeds::present(&state.seeds, view, show);
@@ -145,6 +152,9 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     let model = faraday_public_files::PublicFiles::present(&state.public_files, view, show);
     if model.sheet.is_some() {
         sheets.push((faraday_public_files::ANCHORS[0], Over::PublicFiles(model)));
+    }
+    if let Some(chart) = faraday_wallets::chart_sheet(&state.wallets, view, show) {
+        sheets.push((faraday_wallets::ANCHORS[2], Over::Chart(chart)));
     }
     sheets
 }
@@ -213,6 +223,7 @@ impl<'s> Hands<'s, Press> for Over<'s> {
                 <faraday_public_files::PublicFiles as faraday_present::Present>::aids(m, view, show)
                     .lifted(Press::PublicFiles)
             }
+            Over::Chart(sheet) => Aids::of_no_page(sheet),
         }
     }
 }

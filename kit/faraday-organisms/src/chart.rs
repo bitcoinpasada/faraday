@@ -8,9 +8,9 @@ use faraday_atoms::tag::Status as Chip;
 use faraday_atoms::{Offered, Pressed, Shape, Shown, Ui};
 use faraday_tokens::dims::{
     BODY_S, BUTTON_H, CHART_BAND, CHART_BUTTON, CHART_DASHES, CHART_LANE, CHART_NODE_GAP,
-    CHART_NODE_MAX, CHART_NODE_MIN, CHART_NODE_PAD, CHART_STROKE, CHART_STROKE_BOLD, FIELD_H,
-    FIELD_PAD, GAP, GAP_SMALL, ICON_GLYPH_BUTTON, LABEL_L, LABEL_M, PAD, RADIUS, ROW_CHEVRON_ROOM,
-    TITLE_M, TOUCH,
+    CHART_NODE_MAX, CHART_NODE_MIN, CHART_NODE_PAD, CHART_STROKE, CHART_STROKE_BOLD,
+    DISABLED_CONTENT, FIELD_H, FIELD_PAD, GAP, GAP_SMALL, ICON_GLYPH_BUTTON, LABEL_L, LABEL_M, PAD,
+    RADIUS, ROW_CHEVRON_ROOM, TITLE_M, TOUCH,
 };
 use faraday_tokens::palette::{KEY_LINES, Paint, Role};
 use faraday_tokens::type_roles::TypeRole;
@@ -220,8 +220,14 @@ impl<A: Pressed> NodeModel<'_, A> {
         }
         for l in &self.lines {
             let mw = l.mark_w(ui);
+            // A line whose press is not offered is drawn dimmed, as a dimmed button is.
+            let color = if matches!(l.press, Some(Offered::No)) {
+                Role::OnSurface.at(DISABLED_CONTENT)
+            } else {
+                l.color
+            };
             let lh = ui.showing(&l.text, |ui| {
-                ui.wrap_as((x + pad, cy, inner - mw), l.role, l.color, l.text.as_str())
+                ui.wrap_as((x + pad, cy, inner - mw), l.role, color, l.text.as_str())
             });
             if let Some((m, c)) = &l.mark {
                 let one = ui.line_as(l.role);
@@ -664,6 +670,9 @@ pub enum CardName<'s, A> {
         typed: Shown<'s>,
         /// What a press sends.
         press: A,
+        /// The field's own key route: the keys typed while it is open go to it, not to the page's
+        /// search.
+        keys: faraday_atoms::field::KeyFn<A>,
     },
 }
 
@@ -734,6 +743,10 @@ pub struct WalletCardModel<'s, A> {
     pub name: CardName<'s, A>,
     /// The lines under the name.
     pub lines: Vec<CardLine<'s, A>>,
+    /// "What you can do": its heading and a list row for each action, the first with its icon in
+    /// the accent, a dangerous one in the error tone (`docs/DESIGN.md` §5, Wallets). None: the
+    /// card has no group.
+    pub offers: Option<(Shown<'s>, Vec<crate::row_details::OfferModel<'s, A>>)>,
     /// The signatures, if any.
     pub signatures: Option<Signatures<'s, A>>,
 }
@@ -776,9 +789,10 @@ pub fn draw_card<A: Pressed>(
             });
             cy += name_h.max(TOUCH) + GAP_SMALL;
         }
-        CardName::Typing { typed, press } => {
+        CardName::Typing { typed, press, keys } => {
             ui.field_box((x, cy, w), true, None);
             ui.press_box(x, cy, w, FIELD_H, press.clone());
+            let before = ui.fields.len();
             ui.showing(typed, |ui| {
                 ui.typed(
                     x + FIELD_PAD,
@@ -793,6 +807,10 @@ pub fn draw_card<A: Pressed>(
                     press.clone(),
                 );
             });
+            for f in &mut ui.fields[before..] {
+                f.keys = keys.clone();
+            }
+            ui.focus_keys = Some(keys.clone());
             cy += FIELD_H + GAP;
         }
     }
@@ -815,6 +833,11 @@ pub fn draw_card<A: Pressed>(
             );
         }
         cy += h + GAP;
+    }
+    if let Some((heading, list)) = &m.offers
+        && !list.is_empty()
+    {
+        cy += crate::row_details::offers(heading, list, ui, (x, cy, w)) + GAP;
     }
     if let Some(s) = &m.signatures {
         let box_h = PAD
@@ -1023,6 +1046,7 @@ mod tests {
                 CardName::Typing {
                     typed: Shown::plain("Savings"),
                     press: P(1),
+                    keys: faraday_atoms::field::KeyFn::new(|_| P(1)),
                 }
             } else {
                 CardName::Shown {
@@ -1036,6 +1060,7 @@ mod tests {
                 tone: Role::OnSurfaceVariant.paint(),
                 press: Some(Offered::Yes(P(3))),
             }],
+            offers: None,
             signatures: Some(Signatures {
                 needed: 2,
                 here: 1,
@@ -1055,8 +1080,8 @@ mod tests {
         }
     }
 
-    /// Invariant: the card draws the presses it is given and no others: Rename (or the field it becomes), the line that opens something, and Scan a key only where the wallet is short of keys.
-    /// Regression: Scan a key drawn on a wallet that can already spend, or Rename still drawn while the new name is typed.
+    /// Invariant: the card draws the presses it is given and no others: Rename (or the field it becomes), the line that opens something, each row of What you can do in its order, and Scan a key only where the wallet is short of keys.
+    /// Regression: Scan a key drawn on a wallet that can already spend, Rename still drawn while the new name is typed, or an action of the card's group not pressable.
     /// Owner: kit
     #[test]
     fn the_card_draws_the_presses_it_is_given() {
@@ -1073,5 +1098,18 @@ mod tests {
         assert_eq!(hits(&card(false, false)), [2, 3]);
         assert_eq!(hits(&card(false, true)), [2, 3, 4]);
         assert_eq!(hits(&card(true, false)), [1, 3]);
+        let offer = |n: u8, danger: bool| crate::row_details::OfferModel {
+            label: Shown::plain("Back up"),
+            icon: None,
+            press: P(n),
+            opens: !danger,
+            danger,
+        };
+        let mut acts = card(false, true);
+        acts.offers = Some((
+            Shown::plain("What you can do"),
+            vec![offer(5, false), offer(6, true)],
+        ));
+        assert_eq!(hits(&acts), [2, 3, 5, 6, 4]);
     }
 }

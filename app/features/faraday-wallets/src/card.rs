@@ -10,14 +10,15 @@ use faraday_organisms::chart::{
     Source, Tone, WalletCardModel,
 };
 use faraday_organisms::content::{Block, Content, Organism};
-use faraday_organisms::{Offered, Role, Shown};
+use faraday_organisms::row_details::OfferModel;
+use faraday_organisms::{Icon, Offered, Role, Shown};
 use faraday_present::offer;
 use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::keycheck::{Count, Mark};
 use crate::present::{Ready, ready_of, shape};
-use crate::{Msg, Press, State, Wallets};
+use crate::{Act, Msg, Press, State, Wallets, Ways};
 
 /// The offered press: the one gate decides (04 V11).
 fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
@@ -72,11 +73,89 @@ fn count_line<'s>(count: Count, s: &'s Strings) -> Option<CardLine<'s, Press>> {
     })
 }
 
+/// The card's What you can do, in `main`'s order (`actions.rs`), each only where it applies and
+/// its flow is built: Spend from this wallet where its keys here can spend, else Add a key, Back up, Check an
+/// address, Sign a message on a single key whose key is loaded and does not wait for its backup,
+/// Show wallet QR, New wallet from this one, Explore its keys where one is loaded, and Remove from
+/// session last, in the error tone (F332 point 6) and the one row acting at once. A silent
+/// payments wallet's card offers only Show wallet QR, while its key does not wait for its backup,
+/// and Remove from session: its Silent payments line opens the rest (`main`'s `offers`).
+fn offers<'s>(
+    w: &WalletView,
+    built: Ways,
+    (ready, loaded): (Ready, &[Fingerprint]),
+    waits: bool,
+    s: &'s Strings,
+) -> Vec<OfferModel<'s, Press>> {
+    let wallet = w.id;
+    let row = |act: Act, label: &'static str, icon: Icon| OfferModel {
+        label: Shown::plain(label),
+        icon: Some(icon),
+        press: Press::Act { wallet, act },
+        opens: act != Act::Remove,
+        danger: act == Act::Remove,
+    };
+    let remove = row(Act::Remove, s.wallets_remove_from_session, Icon::Remove);
+    if w.policy.silent().is_some() {
+        let mut list = Vec::new();
+        // No code of a held address is made: no row for it.
+        if !waits {
+            list.push(row(Act::ShowWallet, s.wallets_show_wallet, Icon::Qr));
+        }
+        list.push(remove);
+        return list;
+    }
+    let first_loaded = w
+        .policy
+        .keys()
+        .first()
+        .and_then(|k| k.fingerprint())
+        .is_some_and(|f| loaded.contains(&f));
+    let any_loaded = ready != Ready::Watch;
+    let mut list = Vec::new();
+    if built.spend && ready == Ready::Spend {
+        list.push(row(
+            Act::Spend,
+            s.spend_backup_spend_from_wallet,
+            Icon::Sign,
+        ));
+    }
+    if built.add_key && ready != Ready::Spend {
+        list.push(row(Act::AddKey, s.wallets_add_a_key, Icon::Keys));
+    }
+    if built.backup {
+        list.push(row(Act::BackUp, s.wallets_back_up, Icon::Shield));
+    }
+    if built.check_address {
+        list.push(row(
+            Act::CheckAddress,
+            s.wallets_check_an_address,
+            Icon::Verify,
+        ));
+    }
+    if built.sign_message && w.policy.single_key() && first_loaded && !waits {
+        list.push(row(
+            Act::SignMessage,
+            s.wallets_sign_a_message,
+            Icon::Envelope,
+        ));
+    }
+    list.push(row(Act::ShowWallet, s.wallets_show_wallet, Icon::Qr));
+    if built.create {
+        list.push(row(Act::NewFrom, s.wallets_new_wallet_button, Icon::Add));
+    }
+    if built.explore && any_loaded {
+        list.push(row(Act::Explore, s.wallets_explore_its_keys, Icon::Explore));
+    }
+    list.push(remove);
+    list
+}
+
 /// A wallet's card.
 fn card<'s>(
     state: &'s State,
     view: &View<'s>,
-    w: &WalletView,
+    (w, built, waits): (&WalletView, Ways, bool),
     loaded: &[Fingerprint],
     s: &'s Strings,
 ) -> WalletCardModel<'s, Press> {
@@ -84,12 +163,12 @@ fn card<'s>(
         Some((id, typed)) if id == w.id => CardName::Typing {
             typed: Shown::made(Text::of(typed)),
             press: Press::Rename(w.id),
+            keys: faraday_organisms::KeyFn::new(Press::RenameKey),
         },
         _ => CardName::Shown {
             name: Shown::made(w.name.clone()),
             rename_label: Shown::plain(s.compact_rename),
-            // No key reaches the feature yet, so a name cannot be typed.
-            rename: Offered::No,
+            rename: gate(state, view, Press::Rename(w.id)),
         },
     };
     let mut lines = vec![CardLine {
@@ -123,6 +202,10 @@ fn card<'s>(
     WalletCardModel {
         name,
         lines,
+        offers: Some((
+            Shown::plain(s.wallets_what_you_can_do),
+            offers(w, built, (ready, loaded), waits, s),
+        )),
         signatures: Some(Signatures {
             needed: need_n,
             here: here_n,
@@ -139,13 +222,15 @@ fn card<'s>(
 }
 
 /// A wallet's chart: the wallet, then its keys. Each key of several is ticked as compared with its
-/// own device by a press on its node, the box its sign, and its holder named by a press on its own
-/// line.
+/// own device by a press on its node, the box its sign, and a key not held here has its holder
+/// named by a press on its own line, which with no vault open to keep the name reads Open a vault
+/// to keep this, dimmed (`main`'s `keeping`). `held`: the keys waiting for their backup;
+/// `loaded`: the keys held here; `keep`: a vault is open.
 fn chart<'s>(
     state: &'s State,
     view: &View<'s>,
     w: &WalletView,
-    held: &[Fingerprint],
+    (held, loaded, keep): (&[Fingerprint], &[Fingerprint], bool),
     s: &'s Strings,
 ) -> ChartModel<'s, Press> {
     let mut lines = vec![LineModel::body(
@@ -207,11 +292,29 @@ fn chart<'s>(
                     ));
                 }
             }
-            if fp.is_some() {
-                let mut name =
-                    LineModel::label(Shown::plain(s.glance_sheet_name_holder), Role::Primary);
-                // Naming a holder is not built: the chart's sheet is not drawn.
-                name.press = Some(Offered::No);
+            if let Some(f) = fp.filter(|f| !loaded.contains(f)) {
+                let mut name = if keep {
+                    LineModel::label(Shown::plain(s.glance_sheet_name_holder), Role::Primary)
+                } else {
+                    LineModel::label(
+                        Shown::plain(s.glance_sheet_open_vault_to_keep),
+                        Role::Primary,
+                    )
+                };
+                // The chart's sheet opens on the holder's name; with no vault open, nothing
+                // keeps it, and the way to a vault is not built: the line is dimmed.
+                name.press = Some(if keep {
+                    gate(
+                        state,
+                        view,
+                        Press::Chart {
+                            wallet: w.id,
+                            field: crate::Field::Holder(f.0),
+                        },
+                    )
+                } else {
+                    Offered::No
+                });
                 lines.push(name);
             }
             NodeModel {
@@ -242,6 +345,7 @@ fn chart<'s>(
 /// The card of wallet `w` and its chart, in one column.
 pub(crate) fn content<'s>(
     state: &'s State,
+    built: Ways,
     view: &View<'s>,
     show: &Show<'s>,
     w: &WalletView,
@@ -259,8 +363,31 @@ pub(crate) fn content<'s>(
         })
         .map(|k| k.fingerprint)
         .collect();
+    // A key of this wallet held for its backup: it signs nothing until the backup is written.
+    let waits = w
+        .policy
+        .keys()
+        .iter()
+        .any(|k| k.fingerprint().is_some_and(|f| held.contains(&f)))
+        || w.policy
+            .silent()
+            .is_some_and(|r| held.contains(&r.fingerprint));
+    // A vault open keeps a holder's name.
+    let keep = view.vaults.open().ids().next().is_some();
     Content(vec![
-        Block::Part(Organism::WalletCard(card(state, view, w, &loaded, s))),
-        Block::Part(Organism::Chart(chart(state, view, w, &held, s))),
+        Block::Part(Organism::WalletCard(card(
+            state,
+            view,
+            (w, built, waits),
+            &loaded,
+            s,
+        ))),
+        Block::Part(Organism::Chart(chart(
+            state,
+            view,
+            w,
+            (&held, &loaded, keep),
+            s,
+        ))),
     ])
 }

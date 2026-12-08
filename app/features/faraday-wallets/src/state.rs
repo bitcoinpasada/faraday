@@ -312,6 +312,11 @@ impl State {
         self.chart.as_ref().map(|c| (c.wallet, &c.field))
     }
 
+    /// The name typed into the chart's open name field, for a holder or a vault.
+    pub(crate) fn chart_name(&self) -> Option<&str> {
+        self.chart.as_ref().map(|c| c.name.as_str())
+    }
+
     pub(crate) fn chart_mut(&mut self) -> Option<&mut Chart> {
         self.chart.as_mut()
     }

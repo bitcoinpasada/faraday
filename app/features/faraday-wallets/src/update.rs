@@ -2,7 +2,7 @@ use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::shared::session::WalletSource;
-use faraday_kernel::shared::session::{CheckPassphrase, RenameWallet};
+use faraday_kernel::shared::session::{CheckPassphrase, RemoveWallet, RenameWallet};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::vaults::KeepTicks;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View, WalletId};
@@ -12,7 +12,7 @@ use faraday_text::Text;
 use faraday_vault::records::{field, kind};
 
 use crate::chart::{self, Field, NoteChange};
-use crate::{Msg, Out, Page, Press, State, Wallets};
+use crate::{Act, Msg, Out, Page, Press, State, Wallets};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -57,6 +57,38 @@ fn read_back(state: &mut State, id: WalletId, policy: &WalletPolicy, view: &View
     }
 }
 
+/// Costs a parse of each plan record of each open vault. The holder's name of key `fp` a plan an
+/// open vault keeps for wallet `id` notes, the last one read; `None` where none does.
+fn kept_holder(view: &View<'_>, c: &Compute, id: WalletId, fp: [u8; 4]) -> Option<Text> {
+    use faraday_plan::Note;
+    use faraday_plan::kept::Described;
+    let w = view.session.wallet(id)?;
+    let store = view.vaults.open();
+    let mut name = None;
+    for vault in store.ids() {
+        for (_, r) in store.records(vault).of(kind::PLAN) {
+            let Some(d) = r
+                .public_text(field::PLAN_WALLET)
+                .and_then(|t| Described::read(c, t))
+            else {
+                continue;
+            };
+            if !d.is_of(&w.policy) {
+                continue;
+            }
+            for line in r.public_all(field::PLAN_NOTE) {
+                let line = Text::from_utf8_lossy(line);
+                if let Some(Note::Holder(f, n)) = Note::from_text(&line, usize::MAX)
+                    && f == fp
+                {
+                    name = Some(n);
+                }
+            }
+        }
+    }
+    name
+}
+
 /// The fingerprints of the keys loaded now.
 fn loaded(view: &View<'_>) -> Vec<Fingerprint> {
     view.session.keys().all().map(|k| k.fingerprint).collect()
@@ -79,7 +111,7 @@ fn rename_commit(state: &mut State) -> Effects<Msg, Out> {
             name: Text::of(&name),
         },
         0u8,
-        |_, _| Msg::Renamed,
+        |_, done| Msg::Renamed(done),
     )
 }
 
@@ -190,6 +222,29 @@ fn name_key(
     Effects::none()
 }
 
+/// A row of the card's What you can do: what it opens, or Remove from session, which acts at once
+/// (`main`'s `RemoveWallet`; the wallet's keys stay loaded).
+fn acted(wallet: WalletId, act: Act, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    use faraday_kernel::Tool;
+    match act {
+        Act::Spend => Effects::none().out(Out::Go(Tool::Sign)),
+        Act::AddKey => Effects::none().out(Out::AddKey),
+        Act::BackUp => Effects::none().out(Out::BackUp(wallet)),
+        Act::CheckAddress => Effects::none().out(Out::Go(Tool::CheckAddress)),
+        Act::SignMessage => Effects::none().out(Out::Go(Tool::SignMessage)),
+        Act::Explore => Effects::none().out(Out::Go(Tool::Explore)),
+        Act::NewFrom => Effects::none().out(Out::NewFrom(wallet)),
+        Act::ShowWallet => match cx.view.session.wallet(wallet) {
+            Some(w) => Effects::none().out(Out::Code(
+                faraday_kernel::CodeOf::Descriptor(wallet),
+                w.policy.to_descriptor_checksummed(),
+            )),
+            None => Effects::none(),
+        },
+        Act::Remove => Effects::none().change(RemoveWallet(wallet), (), |(), _| Msg::Removed),
+    }
+}
+
 fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match msg {
         Msg::Press(Press::Tick { wallet, key }) => {
@@ -203,7 +258,28 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 state.rename_begin(wallet, w.name.as_str());
             }
         }
-        Msg::Press(Press::Chart { wallet, field }) => state.chart_open(wallet, field),
+        Msg::Press(Press::Chart { wallet, field }) => {
+            let holder = match &field {
+                Field::Holder(fp) => Some(*fp),
+                Field::VaultName(_) | Field::Passphrase { .. } => None,
+            };
+            state.chart_open(wallet, field);
+            // A holder's name kept already is the name the field opens on.
+            if let Some(fp) = holder
+                && let Some(kept) = kept_holder(&cx.view, cx.compute, wallet, fp)
+                && let Some(open) = state.chart_mut()
+            {
+                open.name = kept;
+            }
+        }
+        // The sheet's buttons do what Enter and Escape do in its field.
+        Msg::Press(Press::ChartKey(typed)) => return chart_key(state, typed.key, cx),
+        // The new name's own key route: what the keyboard types into it.
+        Msg::Press(Press::RenameKey(typed)) => return step(state, Msg::Key(typed.key), cx),
+        // Pressing the field keeps the typing where it is.
+        Msg::Press(Press::ChartField) => {}
+        Msg::Press(Press::ChartSave) => return chart_key(state, Key::Enter, cx),
+        Msg::Press(Press::ChartCancel) => return chart_key(state, Key::Escape, cx),
         Msg::Press(Press::PublicFiles(wallet)) => {
             return Effects::none().out(Out::PublicFiles(wallet));
         }
@@ -212,6 +288,8 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             return Effects::none().out(Out::Open(Page::Wallets));
         }
         Msg::Press(Press::Silent(wallet)) => return Effects::none().out(Out::Silent(wallet)),
+        Msg::Press(Press::Act { wallet, act }) => return acted(wallet, act, cx),
+        Msg::Removed => {}
         Msg::Press(Press::ScanKey) => return Effects::none().out(Out::Scan(ScanFor::Key)),
         // The session answers a press on its pane's rows with nothing (04 §12.4).
         Msg::Press(Press::Session(_)) => return Effects::none(),
@@ -254,7 +332,10 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             | Key::SelectAll
             | Key::Paste,
         ) => {}
-        Msg::Renamed => {}
+        Msg::Renamed(Ok(())) => {}
+        // The wallet left between the press and Enter: the name went nowhere, and the person is
+        // told.
+        Msg::Renamed(Err(_)) => return Effects::none().note(Refusal::Gone),
         Msg::Ticked {
             wallet,
             from,
@@ -291,7 +372,15 @@ impl Feature for Wallets {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         // A press but its own closes the chart's open field, and a passphrase typed in it.
         if let Msg::Press(p) = &msg
-            && !matches!(p, Press::Chart { .. } | Press::Tick { .. })
+            && !matches!(
+                p,
+                Press::Chart { .. }
+                    | Press::Tick { .. }
+                    | Press::ChartKey(_)
+                    | Press::ChartField
+                    | Press::ChartSave
+                    | Press::ChartCancel
+            )
         {
             state.chart_close();
         }
@@ -364,7 +453,10 @@ impl Feature for Wallets {
                 || !state.holds_wallet(*wallet))
             .then_some(Refusal::Gone),
             Msg::Press(
-                Press::Open(wallet) | Press::Rename(wallet) | Press::PublicFiles(wallet),
+                Press::Open(wallet)
+                | Press::Rename(wallet)
+                | Press::PublicFiles(wallet)
+                | Press::Act { wallet, .. },
             ) => view
                 .session
                 .wallet(*wallet)
@@ -397,13 +489,19 @@ impl Feature for Wallets {
                 | Press::AddKey
                 | Press::NewKey
                 | Press::ScanKey
+                | Press::RenameKey(_)
+                | Press::ChartKey(_)
+                | Press::ChartField
+                | Press::ChartSave
+                | Press::ChartCancel
                 | Press::Session(_),
             )
             | Msg::Key(_)
             | Msg::TicksKept(_)
             | Msg::ElectrumAdded(_)
             | Msg::PassChecked { .. }
-            | Msg::Renamed => None,
+            | Msg::Removed
+            | Msg::Renamed(_) => None,
         }
     }
 }
