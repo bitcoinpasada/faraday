@@ -53,6 +53,9 @@ impl Feature for Strip {
             Msg::KeyAdded(id) => {
                 crate::load::answered(state, |t| t.keys += usize::from(id.is_some()))
             }
+            // A sample asked for is loaded only where the strip's own Samples are on.
+            Msg::Ask(ask) if on(&cx.view) => crate::load::asked(ask, cx),
+            Msg::Ask(_) | Msg::Filed => Effects::none(),
         }
     }
 
@@ -63,8 +66,11 @@ impl Feature for Strip {
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
-        let Msg::Press(press) = msg else {
-            return None;
+        let press = match msg {
+            Msg::Press(press) => press,
+            // A sample is answered only in Practice, and never on Mainnet.
+            Msg::Ask(_) if !on(view) => return Some(Refusal::NotPractice),
+            _ => return None,
         };
         match press {
             Press::Menu(Menu::Samples) | Press::Tick(_) | Press::All if !on(view) => {

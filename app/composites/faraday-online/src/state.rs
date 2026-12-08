@@ -1,15 +1,18 @@
 use faraday_kernel::{AtLock, Carried, Ctx, Effects, Feature, Frame};
 use faraday_strip::Strip;
+use faraday_transfer::Transfer;
 
 use crate::{Msg, Out, Page};
 
-/// What the online app's features keep: the device composite and the strip.
+/// What the online app's features keep: the device composite, the strip and Transfer.
 #[derive(AtLock)]
 pub struct State {
     #[lock(kept)]
     device: faraday_device::State,
     #[lock(kept)]
     strip: faraday_strip::State,
+    #[lock(kept)]
+    transfer: faraday_transfer::State,
 }
 
 /// Faraday Demo's `App`, and the Starter's inside its lock scope (06 §4.1).
@@ -32,14 +35,20 @@ impl OnlineApp {
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (OnlineApp, Effects<Msg, Out>) {
         let (device, device_fx) = <faraday_device::Device as Feature>::start(carried, cx);
         let (strip, strip_fx) = <Strip as Feature>::start(carried, cx);
+        let (transfer, transfer_fx) = <Transfer as Feature>::start(carried, cx);
         let app = OnlineApp {
-            online: State { device, strip },
+            online: State {
+                device,
+                strip,
+                transfer,
+            },
             frame: Frame::new(Page::Device(faraday_device::Page::Home)),
             after_set_time: None,
         };
         let effects = device_fx
             .lift(Msg::Device, crate::update::device_out)
-            .and(strip_fx.lift(Msg::Strip, crate::update::strip_out));
+            .and(strip_fx.lift(Msg::Strip, crate::update::strip_out))
+            .and(transfer_fx.lift(Msg::Transfer, crate::update::transfer_out));
         (app, effects)
     }
 
@@ -53,6 +62,17 @@ impl OnlineApp {
     #[must_use]
     pub fn strip(&self) -> &faraday_strip::State {
         &self.online.strip
+    }
+
+    /// Transfer's state.
+    #[must_use]
+    pub fn transfer(&self) -> &faraday_transfer::State {
+        &self.online.transfer
+    }
+
+    /// Transfer's state, for writing.
+    pub(crate) fn transfer_mut(&mut self) -> &mut faraday_transfer::State {
+        &mut self.online.transfer
     }
 
     /// Set the time is asked from the page shown, which is kept to go back to (F63).
