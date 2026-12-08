@@ -905,7 +905,7 @@ Its normal edges: the feature base, its eleven direct children's crates. Dev: ap
 |---|---|---|---|---|
 | `faraday-online` | `app/composites/` | composite, `online` | none of its own | device, strip, transfer, organisms-online, text, home, power, devices, guide-sheet, wallets, wallets-area (the strip's `Out::Show` opens a wallet; the frame's Power, Devices and Guide sheets and the failed self-test page are drawn here) |
 | `faraday-strip` | `app/features/` | feature, `online` | `practice-demo.md` | samples, organisms-online, intake, keys, bip (the wallet a job reads, the codex32 sample it answers), forms (the form a sample key is read in) |
-| `faraday-transfer` | `app/features/` | feature, `online` | `transfer.md` | text-field, codec, crypto, intake, qr, text |
+| `faraday-transfer` | `app/features/` | feature, `online` | `transfer.md` | text-field, secrets (Send text's check), codec, crypto, intake, qr, text |
 | `faraday-starter` | `app/composites/` | composite, `online` | `starter-app.md` | its seven children, transfer, scan |
 | `faraday-starter-home` | `app/features/` | feature, `online` | the Starter's Home of `starter-app.md` | guide |
 | `faraday-install` | `app/features/` | feature, `online` | install of `starter-app.md` | none |

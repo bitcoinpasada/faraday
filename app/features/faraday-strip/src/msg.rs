@@ -22,9 +22,11 @@ pub enum Msg {
     WalletAdded(Option<WalletId>),
     /// The session's answer to a key sent: the key's handle where it was added.
     KeyAdded(Option<KeyId>),
-    /// A published sample a page of the app asked for (its Use a sample, from the strip's aids),
-    /// routed here by the online composite: the strip answers what it can.
+    /// A published sample a page of the app asked for (its Use a sample or Load sample PSBT, from the strip's aids),
+    /// routed here by the online composite: the strip loads what it can answer.
     Ask(SampleAsk),
+    /// The session's answer to a sample put in the Inbox: nothing more is done.
+    Filed,
 }
 
 impl From<Press> for Msg {
