@@ -37,6 +37,9 @@ impl Disk for Reads {
     }
 }
 
+/// Invariant: A file whose cluster chain loops is refused after a few reads, whatever size it claims.
+/// Regression: A chain is followed as far as the file's size claims, so a looping file makes a save read for a long time (main b2c70ea9f).
+/// Owner: domain
 #[test]
 fn a_file_whose_chain_loops_is_refused_after_a_few_reads_however_long_its_size_claims() {
     let mut v = Volume::open(image()).unwrap();
@@ -73,6 +76,9 @@ fn a_file_whose_chain_loops_is_refused_after_a_few_reads_however_long_its_size_c
     assert!(reads.get() - before < 100, "{} reads", reads.get() - before);
 }
 
+/// Invariant: A file name holding tag characters, variation selectors or fillers is shown with them replaced.
+/// Regression: A name is shown as written, so hidden characters make it look like another name.
+/// Owner: domain
 #[test]
 fn a_name_with_tag_characters_selectors_or_fillers_is_shown_with_them_replaced() {
     for hidden in [
