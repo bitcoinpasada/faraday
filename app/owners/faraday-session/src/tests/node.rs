@@ -215,7 +215,12 @@ fn an_aezeed_with_a_wrong_passphrase_or_word_is_refused_in_words() {
         aezeed(LND, "not its passphrase")
     )));
     let swapped = LND.replacen("judge", "juice", 1);
-    assert!(not_an_aezeed(answered(&mut state, &cx, 2, aezeed(&swapped, ""))));
+    assert!(not_an_aezeed(answered(
+        &mut state,
+        &cx,
+        2,
+        aezeed(&swapped, "")
+    )));
 }
 
 /// Invariant: A newer read answers the one out `Stopped` and the older job's late node is dropped; a lock that stops answers the read out `Stopped`, and after a lock a late result answers nothing.

@@ -1,8 +1,8 @@
 //! Decode a Lightning invoice's Paste in Faraday Demo, which has a clipboard: pressed, the
 //! clipboard's invoice is read and its rows drawn.
 
-use faraday_present::{Pressed as _, SearchPress as S};
 use faraday_fixture_adapters::Scripted;
+use faraday_present::{Pressed as _, SearchPress as S};
 
 use super::Run;
 use crate::Press;
