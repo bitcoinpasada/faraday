@@ -5,7 +5,6 @@
 use faraday_convert::{Press as C, Target};
 use faraday_port::event::{Input, Key};
 use faraday_present::FlowPress;
-use faraday_present::Pressed as _;
 
 use super::{KeysPress, Run, has, keys_press, open_keys_page, understood};
 use crate::{AppPress, Press};
