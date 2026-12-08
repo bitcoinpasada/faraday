@@ -335,6 +335,129 @@ fn lightning_node_key() {
     harness::nothing_live("the node key after a lock");
 }
 
+/// Invariant: The Lightning node's private key saved into an open vault as a note is not live in any block after a lock; the save is made (its toast drawn, the vault listing one more record).
+/// Regression: The note's text or the key it was made from was kept on the page or in the vaults' state after the lock, or Save made no note and the flow passed without the reveal.
+/// Owner: app
+#[test]
+fn lightning_node_key_saved() {
+    use faraday_lightning::{LightningPress as L, NodeSource};
+    use faraday_present::FlowPress;
+    let mut run = Run::tall_with_vault();
+    unlocked(&mut run);
+    let before_save = records_drawn(&mut run);
+    harness::add_key(&mut run, WORDS);
+    harness::open_tool(&mut run, faraday_kernel::Tool::LightningNode);
+    run.ink(true);
+    let own = |f: fn(&L) -> bool| {
+        tools(
+            move |t| matches!(t, faraday_tools_area::Press::Lightning(faraday_lightning::Press::Lightning(FlowPress::Own(l))) if f(l)),
+        )
+    };
+    run.touch_where(own(|l| matches!(l, L::Pick(NodeSource::Key(_)))));
+    run.rest();
+    let before = lines(&run);
+    run.touch_where(own(|l| matches!(l, L::Show)));
+    harness::understood(&mut run);
+    run.rest();
+    let shown = fresh(&run, &before);
+    assert!(
+        !shown.is_empty(),
+        "the eye drew nothing: the flow does not reach the node key"
+    );
+    let forms: Vec<&[u8]> = shown.iter().map(|l| l.as_bytes()).collect();
+    harness::watch(&forms);
+    drop(forms);
+    drop(shown);
+    run.ink(false);
+    run.touch_where(own(|l| matches!(l, L::Show)));
+    run.rest();
+    run.touch_where(own(|l| matches!(l, L::Save)));
+    // Save, like the eye, asks the screen caution first; once understood, the note is made.
+    harness::understood(&mut run);
+    // The save is proven before the lock: its toast is drawn and the vault lists one more record.
+    run.ink(true);
+    let mut said = false;
+    for _ in 0..4 {
+        said = lines(&run)
+            .iter()
+            .any(|l| l == faraday_strings::EN.lightning_the_node);
+        if said {
+            break;
+        }
+        run.rest();
+    }
+    assert!(said, "Save drew no toast that the node key is in the vault");
+    assert_eq!(
+        records_drawn(&mut run),
+        before_save + 1,
+        "the open vault does not list the saved node key"
+    );
+    // The open vault keeps the note for the session: only the lock is asserted.
+    harness::lock(&mut run);
+    harness::nothing_live("the node key saved into a vault after a lock");
+}
+
+/// Every record the open vault lists, over each kind it draws: Vaults opened from the app's
+/// navigation and each kind's row pressed in turn (Notes after the screen caution).
+fn records_drawn(run: &mut Run) -> usize {
+    use faraday_device_product::Press as P;
+    run.touch_where(|p| {
+        matches!(
+            p,
+            P::App(faraday_device_product::AppPress::Open(
+                faraday_device_product::Page::Vaults(_)
+            ))
+        )
+    });
+    run.rest();
+    // Vaults opens on its list once another page was shown; the open vault's row goes back in.
+    let open = |p: &P| {
+        matches!(
+            p,
+            P::Vaults(faraday_vaults::Press::List(
+                faraday_vault_list::Press::Open(_)
+            ))
+        )
+    };
+    if run.draws_where(open) {
+        run.touch_where(open);
+        run.rest();
+    }
+    let kinds: Vec<usize> = run
+        .runtime
+        .hits()
+        .iter()
+        .filter_map(|h| match &h.press {
+            P::Vaults(faraday_vaults::Press::Contents(Contents::Kind(k))) => Some(*k),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        !kinds.is_empty(),
+        "the open vault's contents are not drawn: {:?}",
+        run.runtime
+            .hits()
+            .iter()
+            .map(|h| format!("{}@{}", h.press.kind(), h.layer))
+            .collect::<Vec<_>>()
+    );
+    let mut records = Vec::new();
+    for k in kinds {
+        run.touch_where(contents(move |c| matches!(c, Contents::Kind(j) if *j == k)));
+        // Notes are listed once the screen caution is understood.
+        harness::understood(run);
+        run.rest();
+        for h in run.runtime.hits() {
+            if let P::Vaults(faraday_vaults::Press::Contents(Contents::Item(i))) = &h.press
+                && !records.contains(i)
+            {
+                records.push(*i);
+            }
+        }
+    }
+    records.len()
+}
+
 /// Invariant: The words Convert wrote for paper are not live in any block once the page is left, beyond the copy the session keeps of the key, nor after a lock.
 /// Regression: The words made were kept in the page's state or a string drawn from it after the page was left for Home.
 /// Owner: app
