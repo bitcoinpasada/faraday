@@ -257,10 +257,7 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         ScanFor::Entries => matches!(kind, Kind::Totp | Kind::Entries),
         ScanFor::Paperkey => true,
         // A backup copy's check takes the forms a seed's copy is made in, and compares them.
-        ScanFor::CheckCopy => matches!(
-            kind,
-            Kind::SeedWords | Kind::SeedQr | Kind::CompactSeedQr
-        ),
+        ScanFor::CheckCopy => matches!(kind, Kind::SeedWords | Kind::SeedQr | Kind::CompactSeedQr),
     }
 }
 

@@ -199,7 +199,10 @@ fn an_answer_after_a_lock_shows_nothing() {
     let gate = *gate;
     AtLock::at_lock(&mut state);
     answer(&mut state, &cx, gate);
-    assert!(!AtLock::holds(&state).typed, "nothing is held after the lock");
+    assert!(
+        !AtLock::holds(&state).typed,
+        "nothing is held after the lock"
+    );
     assert!(!seed_drawn(&state, &cx), "the late answer shows nothing");
 }
 

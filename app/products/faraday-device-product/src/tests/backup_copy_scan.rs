@@ -59,8 +59,7 @@ fn send(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) {
 
 /// The app's screen as drawn: its lines of text and its presses.
 fn drawn(state: &DeviceApp, cx: &Ctx<'_>) -> (Vec<String>, Vec<Press>) {
-    let (settings, _) =
-        <faraday_settings::Settings as Feature>::start(&mut Carried::empty(), cx);
+    let (settings, _) = <faraday_settings::Settings as Feature>::start(&mut Carried::empty(), cx);
     faraday_app_test::with_show(|show| {
         let screen = crate::present::screen(state, &settings, None, &cx.view, show)
             .expect("the app presents a screen");
@@ -105,13 +104,17 @@ fn at_the_copy(cx: &Ctx<'_>) -> DeviceApp {
         from: faraday_backup::From::Wallet,
     };
     let begin = faraday_wallets_area::Msg::Backup(FlowMsg::Own(begin));
-    send(&mut state, Msg::Device(faraday_device::Msg::Wallets(begin)), cx);
+    send(
+        &mut state,
+        Msg::Device(faraday_device::Msg::Wallets(begin)),
+        cx,
+    );
     for p in [
         board(BoardPress::Customize),
         board(BoardPress::Form(Zone::Paper(0), Thing::Seed(0), 1)),
-        back_up(FlowPress::continue_hit()),
+        super::back_up_continue(),
         own(faraday_backup::Press::Open(Item::Templates)),
-        back_up(FlowPress::continue_hit()),
+        super::back_up_continue(),
     ] {
         press(&mut state, cx, p);
     }
