@@ -1897,13 +1897,14 @@ fn a_key_file_chosen_at_create_is_read_from_the_composite() {
         .with_inbox_file("photo.jpg", faraday_kernel::session::FileKind::Other);
     let cx = view.ctx();
     let mut state = start(&view);
-    let list = |p| Msg::List(faraday_vault_list::Msg::Press(p));
+    let list = |p: faraday_vault_list::Press| Msg::List(p.into());
     drive(&mut state, list(faraday_vault_list::Press::Create), &cx);
+    let chosen =
+        faraday_vault_list::CreatePress::KeyFile(FileId::minted(100), Text::of("photo.jpg"));
     drive(
         &mut state,
-        list(faraday_vault_list::Press::KeyFile(
-            FileId::minted(100),
-            Text::of("photo.jpg"),
+        list(faraday_vault_list::Press::Flow(
+            faraday_present::FlowPress::Own(chosen),
         )),
         &cx,
     );

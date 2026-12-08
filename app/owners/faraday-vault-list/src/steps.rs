@@ -1,4 +1,4 @@
-//! Create's Where and Cost step cards and the warnings at its foot, as blocks (`main`'s
+//! Make a new vault's Opens on and Unlock cost cards and the warnings of its summary, as blocks (`main`'s
 //! `vault/screen.rs:1098-1280` and `vault/screen/create.rs:10-100`).
 
 use faraday_organisms::content::Block;
@@ -11,7 +11,10 @@ use crate::cost::{
     need_mib, new_file_len, weakest_of,
 };
 use crate::form::{Card, CreateForm, Step};
-use crate::{Press, State};
+use crate::{CreatePress, NewVault};
+
+/// A press on Make a new vault, as its card holds it.
+pub(crate) type P = faraday_present::PressOf<NewVault>;
 
 /// Memory in MiB as a person reads it.
 pub fn mib_text(mib: u32, s: &Strings) -> Text {
@@ -85,9 +88,9 @@ pub(crate) fn name_of(w: Weakest, short: bool, s: &Strings) -> Text {
 fn row<'s>(
     headline: Shown<'s>,
     supporting: Shown<'s>,
-    offered: Offered<Press>,
+    offered: Offered<P>,
     chosen: bool,
-) -> RowModel<'s, Press> {
+) -> RowModel<'s, P> {
     RowModel {
         headline,
         supporting,
@@ -99,68 +102,30 @@ fn row<'s>(
     }
 }
 
-fn next<'s>(
-    s: &'static Strings,
-    step: Step,
-    gate: &dyn Fn(Press) -> Offered<Press>,
-) -> Block<'s, Press> {
-    Block::Buttons(vec![ButtonModel {
-        label: Shown::plain(s.vault_continue),
-        style: Style::Filled,
-        offered: gate(Press::Card(Card::Next(step))),
-        chosen: false,
-        icon: None,
-    }])
-}
-
-/// The cards Customise opens in place of the sizes: the open step's card, and the other steps
-/// as rows that open them. `gate` offers a press.
+/// The open step's card when Customise has opened Opens on and Unlock cost: the machines, or
+/// the costs. `gate` offers a press; the container draws the step's Continue.
 pub(crate) fn customised<'s>(
-    state: &State,
+    state: &NewVault,
     form: &CreateForm,
+    step: Step,
     s: &'static Strings,
-    gate: &dyn Fn(Press) -> Offered<Press>,
-) -> Vec<Block<'s, Press>> {
+    gate: &dyn Fn(CreatePress) -> Offered<P>,
+) -> Vec<Block<'s, P>> {
     let here = here_limit(state.free_mib, new_file_len());
     let (weakest, limit) = weakest_of(here, form.not_here, &form.on);
-    let mut blocks = Vec::new();
-    for step in [Step::Where, Step::Cost] {
-        let title = if step == Step::Where {
-            s.vault_where_will_you
-        } else {
-            s.vault_unlock_cost
-        };
-        blocks.push(Block::Heading(Shown::plain(title)));
-        if form.open != Some(step) {
-            blocks.push(Block::Rows(vec![row(
-                Shown::plain(title),
-                Shown::plain(if form.done[step.index()] {
-                    ""
-                } else {
-                    s.vault_choose_memory
-                }),
-                gate(Press::Card(Card::Step(step))),
-                false,
-            )]));
-            continue;
-        }
-        if step == Step::Where {
-            blocks.push(Block::Rows(where_rows(state, form, here, s, gate)));
-            blocks.push(next(s, step, gate));
-        } else {
-            blocks.extend(cost_blocks(form, (weakest, limit), here, s, gate));
-        }
+    match step {
+        Step::Where => vec![Block::Rows(where_rows(state, form, here, s, gate))],
+        _ => cost_blocks(form, (weakest, limit), here, s, gate),
     }
-    blocks
 }
 
 fn where_rows<'s>(
-    state: &State,
+    state: &NewVault,
     form: &CreateForm,
     here: u32,
     s: &'static Strings,
-    gate: &dyn Fn(Press) -> Offered<Press>,
-) -> Vec<RowModel<'s, Press>> {
+    gate: &dyn Fn(CreatePress) -> Offered<P>,
+) -> Vec<RowModel<'s, P>> {
     let side = match state.free_mib {
         Some(free) => Text::fill(s.vault_free, &[&mib_text(here, s), &mib_text(free, s)]),
         None => Text::of(s.vault_memory_not_reported),
@@ -168,7 +133,7 @@ fn where_rows<'s>(
     let mut rows = vec![row(
         Shown::plain(s.vault_this_computer),
         Shown::made(side),
-        gate(Press::Card(Card::Here)),
+        gate(CreatePress::Card(Card::Here)),
         !form.not_here,
     )];
     for k in 0..MACHINE_MIB.len() {
@@ -176,7 +141,7 @@ fn where_rows<'s>(
         rows.push(row(
             Shown::plain(label),
             Shown::plain(memory),
-            gate(Press::Card(Card::Machine(k))),
+            gate(CreatePress::Card(Card::Machine(k))),
             form.on[k],
         ));
     }
@@ -188,8 +153,8 @@ fn cost_blocks<'s>(
     (weakest, limit): (Weakest, u32),
     here: u32,
     s: &'static Strings,
-    gate: &dyn Fn(Press) -> Offered<Press>,
-) -> Vec<Block<'s, Press>> {
+    gate: &dyn Fn(CreatePress) -> Offered<P>,
+) -> Vec<Block<'s, P>> {
     let (current, mem, passes) = form.cost(here);
     let mut rows = Vec::new();
     for (k, preset) in PRESETS.iter().copied().map(Some).chain([None]).enumerate() {
@@ -212,7 +177,7 @@ fn cost_blocks<'s>(
         rows.push(row(
             Shown::plain(preset_name(k, s)),
             Shown::made(Text::fill("{} · {}", &[&note, &detail])),
-            gate(Press::Card(Card::Preset(k))),
+            gate(CreatePress::Card(Card::Preset(k))),
             k == current,
         ));
     }
@@ -230,7 +195,7 @@ fn cost_blocks<'s>(
                     } else {
                         Style::Text
                     },
-                    offered: gate(Press::Card(Card::Memory(i))),
+                    offered: gate(CreatePress::Card(Card::Memory(i))),
                     chosen: *m == form.memory,
                     icon: None,
                 })
@@ -258,21 +223,18 @@ fn cost_blocks<'s>(
             cost_bits(mem, passes)
         ))],
     ))));
-    // A preset pressed moves on; Custom's memory row keeps it.
-    if current == CUSTOM {
-        blocks.push(next(s, Step::Cost, gate));
-    }
+    // A preset pressed moves on; Custom's memory keeps the step for the container's Continue.
     blocks
 }
 
-/// The warnings about the cost, at the foot of Create: this computer cannot allocate it, it is
+/// The warnings about the cost, in Make a new vault's summary: this computer cannot allocate it, it is
 /// more than the weakest machine chosen gives, an unlock that takes ten seconds or more, and the
 /// estimate on each other machine chosen (`create_summary`).
 pub(crate) fn warnings<'s>(
-    state: &State,
+    state: &NewVault,
     form: &CreateForm,
     s: &'static Strings,
-) -> Vec<Block<'s, Press>> {
+) -> Vec<Block<'s, P>> {
     let here = here_limit(state.free_mib, new_file_len());
     let (k, mem, _) = form.cost(here);
     let (weakest, limit) = weakest_of(here, form.not_here, &form.on);

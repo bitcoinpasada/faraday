@@ -13,6 +13,8 @@ faraday-bip = { path = "../faraday-bip" }
 faraday-crypto = { path = "../faraday-crypto" }
 
 [dev-dependencies]
+# The leak allocator for tests/leak.rs (07 §6.2).
+faraday-leak-scan = { path = "../../tools/faraday-leak-scan" }
 # Another implementation of BIP-39, for the Seed XOR vectors.
 bip39.workspace = true
 # The known answers of the cards, the camera and a mix (`tools/vectors/`).
