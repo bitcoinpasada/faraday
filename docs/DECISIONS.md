@@ -354,3 +354,4 @@ Read this table, then only the decision you need.
 | [F343](decisions/F343.md) | Features exchange only messages; a composite reads nothing in a child's state | 2026-12-07 | Active | repository |
 | [F344](decisions/F344.md) | The vault features are separate crates under one vault composite; every decrypted vault byte stays in faraday-keys | 2026-12-07 | Active | repository |
 | [F345](decisions/F345.md) | The structure is held by the layers: no field count, no list of files with an impl Faraday, no code map | 2026-12-07 | Active | repository |
+| [F346](decisions/F346.md) | The new-vault flow's container buttons are held under the touch floor until the flow container's own fix | 2026-12-08 | Active | design |

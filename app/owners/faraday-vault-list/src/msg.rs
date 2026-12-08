@@ -1,12 +1,12 @@
 use faraday_kernel::session::NoRandomness;
-use faraday_kernel::{FileId, Message, Public};
+use faraday_kernel::{Ending, FileId, FlowMsg, Message, Public};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
-use faraday_present::Pressed;
+use faraday_present::{FlowPress, Pressed};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::form::Card;
+use crate::form::{Card, Step};
 
 /// Which of the two files of a made vault went to the Outbox.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -17,12 +17,39 @@ pub enum Stage {
     Vault,
 }
 
-/// The messages of the vault list.
+/// The messages of the vault list: the list's own, and Make a new vault's, a step flow.
 #[derive(Message)]
 pub enum Msg {
-    /// A press on the page.
+    /// A press on the list.
     Press(Press),
-    /// A key typed on Create: the name, or a passphrase.
+    /// Make a new vault for an item that waits for it: its page's title, where it has a public
+    /// one, for the card's "Then:" chip (VAULT §7.2).
+    CreateThen(Option<Text>),
+    /// A key typed on Make a new vault: the name, or a passphrase.
+    #[withheld]
+    Key(Key),
+    /// A message of Make a new vault.
+    Flow(FlowMsg<Step, Own>),
+}
+
+impl From<Press> for Msg {
+    fn from(press: Press) -> Msg {
+        match press {
+            Press::Flow(p) => Msg::Flow(p.into()),
+            other => Msg::Press(other),
+        }
+    }
+}
+
+/// Make a new vault's own messages: its card's presses and the answers to what it asked.
+#[derive(Message)]
+pub enum Own {
+    /// A blank form, on the first passphrase; for an item that waits for the vault, its public
+    /// title where it has one (`Some(None)` for an item without one).
+    Begin(Option<Option<Text>>),
+    /// A press on the step's card.
+    Press(CreatePress),
+    /// A key typed: the name, or a passphrase.
     #[withheld]
     Key(Key),
     /// The dice entry's Use: the words the rolls made for passphrase `i`, and their bits.
@@ -51,9 +78,9 @@ pub enum Msg {
     Removed,
 }
 
-impl From<Press> for Msg {
-    fn from(press: Press) -> Msg {
-        Msg::Press(press)
+impl From<CreatePress> for Own {
+    fn from(press: CreatePress) -> Own {
+        Own::Press(press)
     }
 }
 
@@ -82,16 +109,31 @@ pub enum Out {
     /// A file of Files was chosen as Create's key file: its name, for the vaults' list of key
     /// files used (a stick's Delete files takes a hold for them).
     KeyFileUsed(Text),
-    /// Create was left.
+    /// Make a new vault was left, by Back, Cancel or its chip.
     Left,
 }
 
-/// What a press on this feature's page sends.
+impl From<Ending> for Out {
+    fn from(_: Ending) -> Out {
+        Out::Left
+    }
+}
+
+/// What a press on the list sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// Create a vault: a blank form.
+    /// Make a new vault: a blank form.
     Create,
-    /// Create's cards.
+    /// Open the vault file `FileId`: it is unlocked, or opens if it is.
+    Open(FileId),
+    /// A press on Make a new vault, a step flow.
+    Flow(FlowPress<Step, CreatePress>),
+}
+
+/// What a press on Make a new vault's own controls sends.
+#[derive(Clone, PartialEq, Pressed)]
+pub enum CreatePress {
+    /// A press on a step's card.
     Card(Card),
     /// Passphrase `i`'s field or eye.
     Pass(usize, faraday_pass_field::Press),
@@ -105,13 +147,9 @@ pub enum Press {
     Dice(usize),
     /// Close the dice entry.
     DiceClose,
-    /// Make the vault.
-    Go,
     /// The hold that makes the vault with a key file drawn for it: the key file is saved
     /// without encryption (F129), so only this hold makes such a vault.
     GoHold,
-    /// Leave Create.
-    Leave,
-    /// Open the vault file `FileId`: it is unlocked, or opens if it is.
-    Open(FileId),
+    /// The "Then:" chip: back to the item's page that waits for the vault.
+    Then,
 }

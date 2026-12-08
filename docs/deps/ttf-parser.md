@@ -1,29 +1,28 @@
 # ttf-parser
 
-**On `next`.** Not in `next`'s `Cargo.lock` yet. It comes with the font baker's port:
-`tools/fontbake` is a stub on `next`, and the outline data it bakes is
-`kit/faraday-draw/src/fonts_generated.rs`. The text below is `main`'s.
-
 **Purpose.** Reading glyph outlines out of a font file in
-`tools/fontbake` (`faraday-fontbake`), the build-time baker that turns
-fonts into the outline data `faraday-draw` draws text from
-(`kit/faraday-draw/src/fonts.rs` on `next`). `Face`, `OutlineBuilder` and
-glyph metrics are the parts used.
+`tools/fontbake` (`faraday-fontbake`), the build-time baker that turns the
+fonts in `tools/fonts/` into the outline data `faraday-draw` draws text from
+(`kit/faraday-draw/assets/` and `kit/faraday-draw/src/fonts_generated.rs`).
+`Face`, `OutlineBuilder` and glyph metrics are the parts used.
 
-**Where it ships.** Nowhere. The baker is run by hand with
-`just` (`justfile`) and never runs on a device. Its output is data checked
-into the tree; the device, desktop and Starter builds contain no font
-parser.
+**Where it ships.** Nowhere. The baker is run by hand with `just fonts`
+(`justfile`) and never runs on a device. Its output is data checked into
+the tree; the device, Faraday Demo and Starter builds contain no font
+parser, and no root depends on the baker (a tool, 01 T1).
 
 **Why this crate.** A font file is a table-driven binary format (`glyf`,
 `CFF`, `cmap`, `hmtx`) with composite glyphs and hinting data. Reading
 outlines from it is a parser of its own, and doing that once at build time
-with a maintained crate keeps the device free of it. `ttf-parser` is
-pure Rust, safe, with no allocations, and it was already in the lock
-before the baker used it, so the tool added no crate.
+with a maintained crate keeps the device free of it. `ttf-parser` is pure
+Rust, safe, with no allocations. On `main` it was already in the lock
+through `winit`; on `next` the baker is what brings it.
 
 **Version and features.** `ttf-parser = "0.25.1"` in the workspace
-`Cargo.toml`, default features, pinned to the version already in the lock.
+`Cargo.toml`, default features, the version `main` pinned. `deny.toml`
+names its advisory (unmaintained) and why it is accepted: no device binary
+links it, and it reads only the fonts committed in `tools/fonts/` and the
+downloads the baker checks against pinned digests.
 
 **Review.** Not reviewed: an exemption in `supply-chain/config.toml` (F71).
 

@@ -42,27 +42,45 @@ the repository makes.
 ## The check
 
 ```
-just                the whole check: check, clippy, fmt, deny, vet, test, test-i686 and lint
+just                the whole check: check, clippy, fmt, deny, vet, test, test-doc, test-i686 and lint-all
 just check          cargo check over the workspace, every target
-just clippy         clippy over the workspace, warnings as errors
+just clippy         clippy over the workspace, warnings as errors, then over the stick's app alone
 just fmt            rustfmt's check
 just deny           cargo deny
-just vet            cargo vet --locked (F71)
+just vet            cargo vet --locked over the workspace and the keepass-rs cross-check program (F71)
 just themes         make the colour tables in kit/faraday-tokens from the vendored material-color-utilities (Node 22 or later)
 just lint           every lint of tools/ over the whole workspace, then the lints' own tests
 just lint-tests     the lints' own tests, each rule refused on a fixture tree
 just lint-carried   the lints that do not pass on next yet
 just lint-migration the mapping of main's files (not in lint yet)
+just lint-parity    main's fixes in built features that no test or held entry accounts for (a report)
 just lint-release   before a release: the cross-check has run since the crypto last changed (F197), no crypto action names code on main (MG10), and no crate a root reaches holds a todo!() (08 §3.5)
 just lint-all       every lint of lint, each to the end
+just lint-carried-all  every lint of lint-carried, each to the end: what still fails, in one run
 just vet-refresh    online: fetch the imported audit sets and drop the exemptions they cover
 ```
+
+`just` runs every part to its end, whatever fails before it (`python3 -I -B
+tools/lint-all.py --recipes <recipe>...` runs `just <recipe>` for each, one
+after another), then prints the end of each failed part's output and the
+command to run it again. Within a part each run also goes to its end:
+`check` and `clippy` go on past a crate that fails (`--keep-going`), the tests
+past a test that fails (`--no-fail-fast`), and `lint-all` runs every lint.
+Clippy runs twice: over the workspace, then over the stick's app alone, since
+cargo builds a crate the roots share with the features any of them turns on,
+and the stick's app is built without the others'.
+
+`lint` runs the guide lint's and the crypto manifest's own tests, which
+work on fixture trees. `lint-carried` holds the checks of next's tree that
+fail until what they read is ported: the fuzz crates (each fuzz folder has
+only its corpus yet), the stick's dev report writers that `lint-secrets`
+names, and the crypto manifest's checks of next's code.
 
 GitHub Actions runs `just` on every push and pull request (F183), as parallel
 jobs that between them run every recipe of the default: `static` (check,
 clippy, fmt, deny, vet), `test` as three jobs (`just test count:k/3` runs the
-kth of three nextest partitions; `just test` alone runs them all), `test-i686`
-and `lint` (with the impact check). A failed job does not stop the others, so
+kth of three nextest partitions; `just test` alone runs them all), `test-doc`,
+`test-i686` and `lint-all` (with the impact check). A failed job does not stop the others, so
 one run lists every failure. Each job restores the compiled dependencies
 cached under its own name (the three test jobs share one) and compiles
 Faraday's own crates in that run, so the code a check judges is always built
@@ -72,13 +90,72 @@ by it; only a push to next saves a cache (F212).
 
 ```
 just test [count:k/n]  every workspace test (or one nextest partition of them), then the vendored QR reader's (rqrr is not a workspace member)
+just test-doc       the doc tests: the documentation's examples and its compile_fail blocks, which nextest does not run
 just test-i686      the parsers of untrusted input as 32-bit programs: faraday-sb, -fat, -files, -disk, -codec, -psbt, -bip and rqrr
 ```
+
+nextest's settings are `.config/nextest.toml`. A test that fails is run once
+more, and one that then passes is reported as flaky, so it is seen and fixed;
+a test that fails twice fails the run. The tests that assert a wall-clock
+limit are in the `wall-clock` group and run one at a time, since beside other
+tests on a loaded machine their time is not the code's: a new test that
+asserts a time joins it there. The dev profile (`Cargo.toml`) builds the
+crates the tests drive hardest at `opt-level = 2`, and turns off the debug
+assertions and overflow checks of `crypto-bigint`, `crypto-primes` and `rsa`,
+whose RSA key generation is otherwise about 35 s a test.
 
 The Pi is 32-bit, so a `usize` that wraps there is a crash or a wrong bound
 that a 64-bit run does not show. `test-i686` needs the `i686-unknown-linux-gnu`
 target (`rust-toolchain.toml` installs it) and, on Debian or Ubuntu,
 `gcc-multilib`. Both run in `just` and on GitHub.
+
+## The generators
+
+```
+just wordlists      online: the BIP-39 and SLIP-39 wordlists into core/faraday-bip/src/wordlists/
+just diceware       the EFF diceware lists of tools/vectors/eff/ into core/faraday-bip/src/diceware/
+just fonts          the fonts of tools/fonts/ baked into kit/faraday-draw/assets/ and its fonts_generated.rs
+just psbt-fixtures  the PSBTs the policy, wallet, MuSig2, taproot multisig and signer check tests read, in tools/vectors/psbt/
+```
+
+Each rewrites files committed in the tree from their sources, and none runs in
+the check: run one when its source changes, then the check, whose tests hold
+what it wrote (the wordlists' digests in `core/faraday-bip/tests/all/wordlists.rs`,
+the fonts' glyphs in `kit/faraday-draw/src/fonts.rs`, the fixtures in
+`core/faraday-psbt/tests/all/fixtures.rs`). `wordlists` downloads the lists
+from the BIP and SLIP repositories. `fonts` builds the baker
+(`tools/fontbake`); the mono face (Iosevka) and the CJK fallback (Noto Sans
+CJK) are not committed, and the baker downloads each into `tools/fonts/` the
+first time and checks it against the digest pinned in
+`tools/fontbake/src/main.rs`. `tools/fonts/README.md` lists every font and
+its licence, `tools/fontbake/README.md` the outline format.
+
+## The cross-check
+
+```
+just crosscheck [--fresh] [--area NAME] [--jobs N]  Faraday's crypto against the vendored Python references, offline; a pass writes the stamp lint-release reads
+just crosscheck-status [--follow] [--log]           how far a running cross-check has got
+just crosscheck-test                                the harness's own tests, no Rust and no network
+just crosscheck-identity                            the same report under 1 and 4 workers, at a small scale
+```
+
+`docs/CROSSCHECK.md` §10 and `tools/crosscheck/README.md` describe it. The
+recipes are in `tools/crosscheck/crosscheck.just`, which the justfile imports.
+
+## The test kit's sticks
+
+```
+just testkit-sticks [out] [network]   the test kit's sticks under out (out/testkit by default), one folder each
+just testkit-sticks out/testkit mainnet   the same on Mainnet: xpubs at coin type 0
+```
+
+The test stick (`out/testkit/test/`) holds each test wallet's descriptor and
+unsigned spend, the cosigner's copy where a wallet has one, the three dummy
+seeds' words and the test EFI image, and on a test network the test vault.
+It is made on testnet unless another network is named (`mainnet`, `testnet`,
+`signet` or `regtest`); any other name is refused and nothing is written.
+The backup stick waits for the backup feature to make a wallet's public files
+(`docs/spec/10-migration.md` §6).
 
 ## Trying the image
 

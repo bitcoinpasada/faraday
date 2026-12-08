@@ -181,7 +181,7 @@ fn take_out(frame: &mut Frame<Page>, sheet: FrameSheet) {
 /// page back (06 §4.3).
 fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
     // With no sheet up, Back over an open row's details closes them: the page stays.
-    if state.frame().sheets().is_empty() && state.close_row() {
+    if state.frame().sheets().is_empty() && !state.device().sweep_open() && state.close_row() {
         return Effects::none();
     }
     match state.frame().sheets().first() {
@@ -220,6 +220,10 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         None if state.device().secrets_open() => {
             Effects::none().then(Msg::Device(faraday_device::Msg::secrets_cancel()))
         }
+        // Back over the open Sweep sheet closes it and erases its key: the page stays.
+        None if state.device().sweep_open() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::sweep_close()))
+        }
         None => {
             let left = state.parts().1.nav_mut().back();
             left_settings(left, state)
@@ -233,9 +237,21 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
 fn left_settings(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
     let fx = left_page(left, state);
     // A page of the device left: the Secret out sheet it offered goes with it, secret and all.
-    match left {
+    let fx = match left {
         Some(Page::Device(page)) if !matches!(state.frame().nav().shown(), Page::Device(p) if p == page) => {
             fx.then(Msg::Device(faraday_device::Msg::secrets_left()))
+        }
+        _ => fx,
+    };
+    sweep_left(fx, left, state)
+}
+
+/// Any page left for another while the Sweep sheet is up: a carded key's Sweep way opens it over
+/// whatever page is shown, so the sheet goes with that page, key and all (03 A13).
+fn sweep_left(fx: Effects<Msg, Top>, left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
+    match left {
+        Some(page) if page != state.frame().nav().shown() && state.device().sweep_open() => {
+            fx.then(Msg::Device(faraday_device::Msg::sweep_close()))
         }
         _ => fx,
     }

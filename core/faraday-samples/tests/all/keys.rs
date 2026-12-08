@@ -272,7 +272,7 @@ fn index_zero_children() -> Vec<[u8; 4]> {
 }
 
 /// Invariant: The device's list of sample BIP-85 children is exactly every index-0 words child the sample keys give.
-/// Regression: A sample is added without its children, so the device takes a published child typed bare on Mainnet.
+/// Regression: A sample is added without its children, so the device takes a published child typed bare on Mainnet (main c9c0e9199)
 /// Owner: domain
 #[test]
 fn the_devices_list_of_sample_children_is_every_index_zero_child_the_samples_give() {
@@ -291,7 +291,7 @@ fn the_devices_list_of_sample_children_is_every_index_zero_child_the_samples_giv
 }
 
 /// Invariant: The device's list of sample Lightning nodes is LND's cipher seed's node on Mainnet and Core Lightning's hsm_secret and words nodes.
-/// Regression: A sample node is left off the device's list, so a published node is taken on Mainnet.
+/// Regression: A sample node is left off the device's list, so a published node is taken on Mainnet (main c9c0e9199)
 /// Owner: domain
 #[test]
 fn the_devices_list_of_sample_nodes_is_the_lnd_node_on_mainnet_and_the_hsm_and_words_nodes() {
@@ -315,7 +315,7 @@ fn the_devices_list_of_sample_nodes_is_the_lnd_node_on_mainnet_and_the_hsm_and_w
 }
 
 /// Invariant: Convert refuses LND's public sample cipher seed as a source on Mainnet with its published-sample line and holds it on Testnet.
-/// Regression: Convert holds a published cipher seed on Mainnet, whose funds anyone can take.
+/// Regression: Convert holds a published cipher seed on Mainnet, whose funds anyone can take (main c9c0e9199)
 /// Owner: domain
 #[test]
 fn lnds_sample_cipher_seed_is_not_held_for_convert_on_mainnet_but_is_on_testnet() {
@@ -339,7 +339,7 @@ fn lnds_sample_cipher_seed_is_not_held_for_convert_on_mainnet_but_is_on_testnet(
 }
 
 /// Invariant: The device's list of SLIP-39 sample sets is every identifier and iteration exponent the sample shares give.
-/// Regression: A sample SLIP-39 set is left off the device's list, so it is taken on Mainnet.
+/// Regression: A sample SLIP-39 set is left off the device's list, so it is taken on Mainnet (main bcf651f80)
 /// Owner: domain
 #[test]
 fn the_devices_list_of_slip39_sample_sets_is_every_identifier_the_samples_give() {
@@ -364,7 +364,7 @@ fn the_devices_list_of_slip39_sample_sets_is_every_identifier_the_samples_give()
 }
 
 /// Invariant: Convert refuses a sample SLIP-39 set as a source on Mainnet, holding nothing, and holds it on Testnet.
-/// Regression: Convert holds a published SLIP-39 set on Mainnet, or keeps its facts after refusing it.
+/// Regression: Convert holds a published SLIP-39 set on Mainnet, or keeps its facts after refusing it (main bcf651f80)
 /// Owner: domain
 #[test]
 fn a_sample_slip39_set_is_not_held_for_convert_on_mainnet_but_is_on_testnet() {

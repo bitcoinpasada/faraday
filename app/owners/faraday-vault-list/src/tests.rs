@@ -2,7 +2,7 @@
 //! what a lock wipes, and what the owner answers.
 
 use faraday_app_test::{TestView, seen};
-use faraday_kernel::{AtLock, Feature};
+use faraday_kernel::{AtLock, Ctx, Effects, Feature, FlowFx, Notice, StepFlow};
 use faraday_pass_field::{Msg as PassMsg, update as pass_update};
 use faraday_text::secret::SecretText;
 
@@ -10,8 +10,32 @@ use crate::cost::{LIGHT_MIB, here_limit, need_mib, new_file_len};
 use crate::form::{Card, CreateForm, Step, card};
 use crate::name::{NAME_MAX, free_vault_name, label_of, vault_stem};
 use crate::problem::Problem;
-use crate::state::State;
+use crate::state::NewVault;
 use crate::update::create_refusal;
+
+/// One of Make a new vault's own messages, as the runner hands it on.
+fn up(state: &mut NewVault, m: crate::Own, cx: &Ctx<'_>) -> FlowFx<NewVault> {
+    StepFlow::own(state, m, cx)
+}
+
+/// The container's Continue on the open step, its refusal dropped (the runner shows it).
+fn onward(state: &mut NewVault, cx: &Ctx<'_>) -> FlowFx<NewVault> {
+    StepFlow::forward(state, cx).unwrap_or_else(|_| Effects::none())
+}
+
+/// The flow's own message an answer becomes.
+fn own_of(m: faraday_kernel::FlowMsg<Step, crate::Own>) -> crate::Own {
+    match m {
+        faraday_kernel::FlowMsg::Own(own) => own,
+        _ => panic!("an answer is the flow's own message"),
+    }
+}
+
+/// The page left, as the runner tells the flow (`Notice::Left`, then `left`).
+fn leave(state: &mut NewVault, cx: &Ctx<'_>) {
+    let _ = seen(StepFlow::notice(state, &Notice::Left, cx));
+    StepFlow::left(state);
+}
 
 /// Sets the first passphrase and its repeat.
 fn typed(form: &mut CreateForm, again: &str, first: &str) {
@@ -81,16 +105,16 @@ fn create_refuses_in_main_s_order() {
         create_refusal(&form, true, Some(4000)),
         Some((None, Problem::RemoveFirst))
     );
-    // A step other than the passphrases not done.
+    // A step other than the passphrases not done, numbered as its heading (the size is step 1).
     form.customise = true;
     assert_eq!(
         create_refusal(&form, false, Some(4000)),
-        Some((Some(Step::Where), Problem::FinishStep(1)))
+        Some((Some(Step::Where), Problem::FinishStep(2)))
     );
     form.done[Step::Where.index()] = true;
     assert_eq!(
         create_refusal(&form, false, Some(4000)),
-        Some((Some(Step::Cost), Problem::FinishStep(2)))
+        Some((Some(Step::Cost), Problem::FinishStep(3)))
     );
     form.done[Step::Cost.index()] = true;
     assert_eq!(
@@ -157,10 +181,10 @@ fn a_cost_that_no_longer_fits_is_asked_again() {
     form.done = [true; Step::COUNT];
     // Strong, 1024 MiB, with only the PCs ticked.
     form.on = [true, false, false, false, false];
-    card(&mut form, Some(4000), Card::Preset(4), true, None);
+    card(&mut form, Some(4000), Card::Preset(4), true);
     assert!(form.done[Step::Cost.index()]);
     // The Pi 3, with 1 GiB, is ticked: its half is 512.
-    card(&mut form, Some(4000), Card::Machine(3), true, None);
+    card(&mut form, Some(4000), Card::Machine(3), true);
     assert!(!form.done[Step::Cost.index()]);
 }
 
@@ -169,7 +193,7 @@ fn a_cost_that_no_longer_fits_is_asked_again() {
 /// Owner: app
 #[test]
 fn a_lock_wipes_the_form() {
-    let mut state = State::new();
+    let mut state = NewVault::new();
     state.create.form = Some(CreateForm::starting());
     typed(
         state.create.form.as_mut().unwrap(),
@@ -204,26 +228,29 @@ fn strength_is_known_only_for_the_dice_words() {
     assert_eq!(weakest(&form, 10.0, true), Strength::Public);
 }
 
-/// Invariant: opening Create asks what the computer has free, and a press of Create that is refused draws no randomness and starts no job.
+/// Invariant: opening Create asks what the computer has free, and Create vault, the container's Continue, is refused before anything is asked: no randomness drawn, no job started.
 /// Regression: a refused Create started a make, or a form was opened without its memory asked.
 /// Owner: app
 #[test]
 fn a_refused_create_starts_nothing() {
-    use crate::{Msg, Press, VaultList};
+    use crate::Own as Msg;
     let view = TestView::device();
     let cx = view.ctx();
-    let mut state = State::new();
-    let fx = seen(VaultList::update(
-        &mut state,
-        Msg::Press(Press::Create),
-        &cx,
-    ));
+    let mut state = NewVault::new();
+    let fx = seen(up(&mut state, Msg::Begin(None), &cx));
     assert_eq!(fx.asks.len(), 1);
     assert!(state.creating());
-    let fx = seen(VaultList::update(&mut state, Msg::Press(Press::Go), &cx));
-    assert!(fx.changes.is_empty() && fx.jobs.is_empty());
-    assert_eq!(fx.asks.len(), 1);
-    let fx = seen(VaultList::update(&mut state, Msg::Checked(Some(4000)), &cx));
+    // Create vault, the container's Continue, is refused before anything is asked.
+    assert!(matches!(
+        StepFlow::forward(&mut state, &cx),
+        Err(crate::CreateRefusal::EveryPassphrase)
+    ));
+    assert!(matches!(
+        StepFlow::onward(&state, &cx.view),
+        faraday_kernel::Onward::Refused(crate::CreateRefusal::EveryPassphrase)
+    ));
+    // The memory answer of a press that went on refuses it in the same order.
+    let fx = seen(up(&mut state, Msg::Checked(Some(4000)), &cx));
     assert!(fx.changes.is_empty() && fx.jobs.is_empty());
     assert_eq!(
         state.form().and_then(|f| f.error),
@@ -237,33 +264,24 @@ fn a_refused_create_starts_nothing() {
 /// Owner: app
 #[test]
 fn leaving_the_page_gives_the_form_up() {
-    use crate::{Msg, Press, VaultList};
-    use faraday_kernel::Notice;
+    use crate::Own as Msg;
     let view = TestView::device();
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = seen(VaultList::update(
-        &mut state,
-        Msg::Press(Press::Create),
-        &cx,
-    ));
+    let mut state = NewVault::new();
+    let _ = seen(up(&mut state, Msg::Begin(None), &cx));
     typed(state.create.form.as_mut().unwrap(), "abc", "abc");
     assert!(state.holds().typed);
-    let _ = seen(VaultList::notice(&mut state, &Notice::Left, &cx));
+    leave(&mut state, &cx);
     assert!(!state.creating());
     assert!(!state.holds().typed);
 }
 
 /// A seeded device view, a Create form with `abc` typed twice on the first box, and its press of Create answered.
-fn making_abc(view: &TestView) -> crate::State {
-    use crate::{Msg, Press, VaultList};
+fn making_abc(view: &TestView) -> NewVault {
+    use crate::Own as Msg;
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = seen(VaultList::update(
-        &mut state,
-        Msg::Press(Press::Create),
-        &cx,
-    ));
+    let mut state = NewVault::new();
+    let _ = seen(up(&mut state, Msg::Begin(None), &cx));
     typed(state.create.form.as_mut().unwrap(), "abc", "abc");
     // `Msg::Checked` is this and the draw's change, which the kernel does not serve yet.
     assert!(crate::update::begin_make(&mut state, Some(4000), &cx).is_some());
@@ -276,26 +294,22 @@ fn making_abc(view: &TestView) -> crate::State {
 /// Owner: app
 #[test]
 fn the_passphrase_checked_is_the_passphrase_used() {
-    use crate::{Msg, Press, VaultList};
+    use crate::Own as Msg;
     use faraday_port::event::Key;
     let view = TestView::device().with_seeded();
     let cx = view.ctx();
     let mut state = making_abc(&view);
     assert!(state.pending.phrase.as_ref().unwrap() == "abc");
     for _ in 0..3 {
-        let _ = seen(VaultList::update(&mut state, Msg::Key(Key::Backspace), &cx));
+        let _ = seen(up(&mut state, Msg::Key(Key::Backspace), &cx));
     }
-    let _ = seen(VaultList::update(&mut state, Msg::Key(Key::Char('d')), &cx));
-    let _ = seen(VaultList::update(
+    let _ = seen(up(&mut state, Msg::Key(Key::Char('d')), &cx));
+    let _ = seen(up(
         &mut state,
         Msg::Used(0, SecretText::of("other words"), 40.0),
         &cx,
     ));
-    let _ = seen(VaultList::update(
-        &mut state,
-        Msg::Press(Press::Create),
-        &cx,
-    ));
+    let _ = seen(up(&mut state, Msg::Begin(None), &cx));
     let form = state.form().unwrap();
     assert!(form.phrases[0].ready() && !form.phrases[0].is_empty());
     assert!(state.pending.phrase.as_ref().unwrap() == "abc");
@@ -307,20 +321,15 @@ fn the_passphrase_checked_is_the_passphrase_used() {
 /// Owner: app
 #[test]
 fn a_page_left_in_a_make_keeps_no_passphrase() {
-    use crate::{Msg, VaultList};
-    use faraday_kernel::Notice;
+    use crate::Own as Msg;
     use faraday_port::bytes::Bytes;
     let view = TestView::device().with_seeded();
     let cx = view.ctx();
     let mut state = making_abc(&view);
-    let _ = seen(VaultList::notice(&mut state, &Notice::Left, &cx));
+    leave(&mut state, &cx);
     assert!(!state.creating());
     assert!(!state.holds().typed);
-    let fx = seen(VaultList::update(
-        &mut state,
-        Msg::Drew(Ok(Bytes::new(vec![7; 200]))),
-        &cx,
-    ));
+    let fx = seen(up(&mut state, Msg::Drew(Ok(Bytes::new(vec![7; 200]))), &cx));
     assert!(fx.jobs.is_empty());
     assert!(!state.busy() && !state.holds().typed);
 }
@@ -330,21 +339,17 @@ fn a_page_left_in_a_make_keeps_no_passphrase() {
 /// Owner: app
 #[test]
 fn memory_is_read_again_at_the_press() {
-    use crate::{Msg, Press, VaultList};
+    use crate::Own as Msg;
     let view = TestView::device().with_seeded();
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = seen(VaultList::update(
-        &mut state,
-        Msg::Press(Press::Create),
-        &cx,
-    ));
-    let _ = seen(VaultList::update(&mut state, Msg::Memory(Some(1300)), &cx));
+    let mut state = NewVault::new();
+    let _ = seen(up(&mut state, Msg::Begin(None), &cx));
+    let _ = seen(up(&mut state, Msg::Memory(Some(1300)), &cx));
     typed(state.create.form.as_mut().unwrap(), "abc", "abc");
     state.create.form.as_mut().unwrap().preset = Some(4);
-    let fx = seen(VaultList::update(&mut state, Msg::Press(Press::Go), &cx));
+    let fx = seen(onward(&mut state, &cx));
     assert_eq!(fx.asks.len(), 1);
-    let fx = seen(VaultList::update(&mut state, Msg::Checked(Some(900)), &cx));
+    let fx = seen(up(&mut state, Msg::Checked(Some(900)), &cx));
     assert!(fx.changes.is_empty() && !state.busy());
     assert_eq!(
         state.form().and_then(|f| f.error),
@@ -357,8 +362,8 @@ fn memory_is_read_again_at_the_press() {
 /// Owner: app
 #[test]
 fn a_refused_vault_put_ends_the_make() {
+    use crate::Own as Msg;
     use crate::msg::Stage;
-    use crate::{Msg, VaultList};
     use faraday_crypto::Zeroizing;
     use faraday_keys::Refusal;
     use faraday_text::Text;
@@ -369,7 +374,7 @@ fn a_refused_vault_put_ends_the_make() {
     state
         .waiting
         .set(Text::of("a.kdbx"), Zeroizing::new(vec![1, 2, 3]));
-    let fx = seen(VaultList::update(
+    let fx = seen(up(
         &mut state,
         Msg::Put(Stage::Vault, Err(Refusal::NotAWallet(Text::of("x")))),
         &cx,
@@ -397,15 +402,11 @@ fn a_lock_clears_the_passphrase_of_a_make() {
 /// Owner: app
 #[test]
 fn a_vault_is_not_made_before_the_randomness() {
-    use crate::{Msg, Press, VaultList};
+    use crate::Own as Msg;
     let view = TestView::device();
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = seen(VaultList::update(
-        &mut state,
-        Msg::Press(Press::Create),
-        &cx,
-    ));
+    let mut state = NewVault::new();
+    let _ = seen(up(&mut state, Msg::Begin(None), &cx));
     typed(state.create.form.as_mut().unwrap(), "abc", "abc");
     assert!(crate::update::begin_make(&mut state, Some(4000), &cx).is_none());
     assert_eq!(
@@ -420,16 +421,12 @@ fn a_vault_is_not_made_before_the_randomness() {
 /// Owner: app
 #[test]
 fn a_memory_off_the_file_s_steps_is_refused() {
+    use crate::Own as Msg;
     use crate::cost::CUSTOM;
-    use crate::{Msg, Press, VaultList};
     let view = TestView::device().with_seeded();
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = seen(VaultList::update(
-        &mut state,
-        Msg::Press(Press::Create),
-        &cx,
-    ));
+    let mut state = NewVault::new();
+    let _ = seen(up(&mut state, Msg::Begin(None), &cx));
     typed(state.create.form.as_mut().unwrap(), "abc", "abc");
     {
         let form = state.create.form.as_mut().unwrap();
@@ -449,19 +446,37 @@ fn a_memory_off_the_file_s_steps_is_refused() {
 /// Owner: app
 #[test]
 fn a_new_vault_press_during_a_make_gives_a_note() {
-    use crate::{Msg, Press, Refusal, VaultList};
-    use faraday_kernel::Notice;
+    use crate::{Msg, Own, Press, Refusal, VaultList};
+    use faraday_kernel::FlowMsg;
+    use faraday_port::event::Key;
+    use faraday_present::FlowPress;
     let view = TestView::device().with_seeded();
     let cx = view.ctx();
-    let mut state = making_abc(&view);
-    let _ = seen(VaultList::notice(&mut state, &Notice::Left, &cx));
-    assert!(!state.creating() && state.busy());
+    let mut list = <VaultList as Feature>::start(&mut faraday_kernel::Carried::empty(), &cx).0;
+    let _ = seen(VaultList::update(&mut list, Msg::Press(Press::Create), &cx));
+    for key in "abc"
+        .chars()
+        .map(Key::Char)
+        .chain([Key::Tab])
+        .chain("abc".chars().map(Key::Char))
+    {
+        let _ = seen(VaultList::update(&mut list, Msg::Key(key), &cx));
+    }
+    // Create vault, the container's Continue on the last step, and this computer's answer.
+    let continued = Press::Flow(FlowPress::continue_hit());
+    let fx = seen(VaultList::update(&mut list, continued.into(), &cx));
+    assert_eq!(fx.asks.len(), 1);
+    let checked = Msg::Flow(FlowMsg::Own(Own::Checked(Some(4000))));
+    let _ = seen(VaultList::update(&mut list, checked, &cx));
+    assert!(list.inner().busy());
+    let _ = seen(VaultList::notice(&mut list, &Notice::Left, &cx));
+    assert!(!list.inner().creating() && list.inner().busy());
     assert!(matches!(
-        VaultList::refuses(&state, &Msg::Press(Press::Create), &cx.view),
+        VaultList::refuses(&list, &Msg::Press(Press::Create), &cx.view),
         Some(Refusal::Making(..))
     ));
-    state.making = None;
-    assert!(VaultList::refuses(&state, &Msg::Press(Press::Create), &cx.view).is_none());
+    let _ = seen(VaultList::notice(&mut list, &Notice::LockStopped, &cx));
+    assert!(VaultList::refuses(&list, &Msg::Press(Press::Create), &cx.view).is_none());
 }
 
 /// Invariant: a failed make says why the file could not be made, in the words of the vault crate's refusal; a file the Outbox refused says so.
@@ -494,7 +509,7 @@ fn the_foot_warns_of_a_cost_the_machines_cannot_open() {
     use crate::cost::CUSTOM;
     use faraday_organisms::content::Block;
     let view = TestView::device();
-    let mut state = State::new();
+    let mut state = NewVault::new();
     let mut form = CreateForm::starting();
     // Strong on Light's machines, on a computer with little free.
     form.preset = Some(CUSTOM - 1);
@@ -539,7 +554,8 @@ fn a_vault_file_of_the_list_is_opened() {
     use faraday_kernel::FileId;
     let view = TestView::device().with_seeded();
     let cx = view.ctx();
-    let mut state = State::new();
+    let mut state =
+        <crate::VaultList as Feature>::start(&mut faraday_kernel::Carried::empty(), &cx).0;
     // The view lists no files: a file not there is not opened.
     let fx = seen(<crate::VaultList as Feature>::update(
         &mut state,
@@ -554,64 +570,43 @@ fn a_vault_file_of_the_list_is_opened() {
 /// Owner: app
 #[test]
 fn a_vault_with_a_drawn_key_file_is_made_only_by_its_hold() {
-    use crate::{Msg, Press, VaultList};
+    use crate::{CreatePress as Press, Own as Msg};
     use faraday_keys::job::StretchJob;
     use faraday_keys::vault::SEAL_RANDOM_LEN;
     use faraday_text::Text;
 
     let view = TestView::device().with_seeded();
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = seen(VaultList::update(
-        &mut state,
-        Msg::Press(Press::Create),
-        &cx,
-    ));
+    let mut state = NewVault::new();
+    let _ = seen(up(&mut state, Msg::Begin(None), &cx));
     typed(state.create.form.as_mut().unwrap(), "abc", "abc");
-    let _ = seen(VaultList::update(
-        &mut state,
-        Msg::Press(Press::KeyMake),
-        &cx,
-    ));
+    let _ = seen(up(&mut state, Msg::Press(Press::KeyMake), &cx));
     // The plain press asks nothing and starts nothing.
-    let fx = seen(VaultList::update(&mut state, Msg::Press(Press::Go), &cx));
+    let fx = seen(onward(&mut state, &cx));
     assert!(fx.asks.is_empty() && fx.changes.is_empty() && fx.jobs.is_empty() && !state.busy());
     // The hold starts the make.
-    let fx = seen(VaultList::update(
-        &mut state,
-        Msg::Press(Press::GoHold),
-        &cx,
-    ));
+    let fx = seen(up(&mut state, Msg::Press(Press::GoHold), &cx));
     assert_eq!(fx.asks.len(), 1);
     // Choosing another key afterwards gives the hold up: it is not carried to a later make.
-    let _ = seen(VaultList::update(
-        &mut state,
-        Msg::Press(Press::KeyNone),
-        &cx,
-    ));
+    let _ = seen(up(&mut state, Msg::Press(Press::KeyNone), &cx));
     assert!(!state.held_go);
 
-    // Enter on the last passphrase box is the same gate: no hold, no draw, no stretch, no ask.
-    let _ = seen(VaultList::update(
-        &mut state,
-        Msg::Press(Press::KeyMake),
-        &cx,
-    ));
+    // Enter on the last passphrase box is the container's Continue, so the same gate: no hold,
+    // no draw, no stretch, no ask.
+    let _ = seen(up(&mut state, Msg::Press(Press::KeyMake), &cx));
     state.create.focus = Some(crate::form::Focus::Phrase(0, true));
-    let fx = seen(VaultList::update(
+    let fx = seen(up(
         &mut state,
         Msg::Key(faraday_port::event::Key::Enter),
         &cx,
     ));
+    assert!(matches!(fx.thens[..], [faraday_kernel::FlowMsg::Forward]));
+    let fx = seen(onward(&mut state, &cx));
     assert!(fx.asks.is_empty() && fx.changes.is_empty() && fx.jobs.is_empty() && !state.busy());
     // A refused hold (no key file drawn) leaves no hold behind.
     state.held_go = true;
     state.create.form.as_mut().unwrap().key = crate::form::KeyChoice::None;
-    let _ = seen(VaultList::update(
-        &mut state,
-        Msg::Press(Press::GoHold),
-        &cx,
-    ));
+    let _ = seen(up(&mut state, Msg::Press(Press::GoHold), &cx));
     assert!(!state.held_go);
 
     // A make with a drawn key file that began with no hold (an old state): no vault, no key file put.
@@ -634,11 +629,7 @@ fn a_vault_with_a_drawn_key_file_is_made_only_by_its_hold() {
     )
     .making_key_file(&[9; 32]);
     let stretched = job.run(faraday_app_test::test_compute());
-    let fx = seen(VaultList::update(
-        &mut state,
-        Msg::Made(Box::new(stretched)),
-        &cx,
-    ));
+    let fx = seen(up(&mut state, Msg::Made(Box::new(stretched)), &cx));
     assert!(fx.changes.is_empty() && state.waiting.file.is_none());
     assert_eq!(
         state.form().and_then(|f| f.error),
@@ -652,7 +643,7 @@ fn a_vault_with_a_drawn_key_file_is_made_only_by_its_hold() {
 #[test]
 fn a_made_vault_puts_its_key_file_before_the_vault() {
     use crate::msg::Stage;
-    use crate::{Msg, Out, VaultList};
+    use crate::{Out, Own as Msg};
     use faraday_kernel::session::{self, Change as SessionChange};
     use faraday_kernel::shared::{AnyChange, Done};
     use faraday_kernel::{Fault, FileId};
@@ -682,11 +673,7 @@ fn a_made_vault_puts_its_key_file_before_the_vault() {
     .making_key_file(&[9; 32]);
     let stretched = job.run(faraday_app_test::test_compute());
 
-    let mut fx = seen(VaultList::update(
-        &mut state,
-        Msg::Made(Box::new(stretched)),
-        &cx,
-    ));
+    let mut fx = seen(up(&mut state, Msg::Made(Box::new(stretched)), &cx));
     assert_eq!(fx.changes.len(), 1);
     let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
     let AnyChange::Session(SessionChange::PutOutbox(put)) = any else {
@@ -705,7 +692,7 @@ fn a_made_vault_puts_its_key_file_before_the_vault() {
         1,
     )))));
     assert!(fault == Fault::None);
-    let mut fx = seen(VaultList::update(&mut state, msg, &cx));
+    let mut fx = seen(up(&mut state, own_of(msg), &cx));
     assert!(fx.outs.is_empty());
     assert_eq!(fx.changes.len(), 1);
     let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
@@ -718,7 +705,7 @@ fn a_made_vault_puts_its_key_file_before_the_vault() {
     let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(FileId::minted(
         2,
     )))));
-    let fx = seen(VaultList::update(&mut state, msg, &cx));
+    let fx = seen(up(&mut state, own_of(msg), &cx));
     assert!(matches!(fx.outs.as_slice(), [Out::Made(made)] if made.file == FileId::minted(2)));
 
     // A key file refused: no vault is put and the form says the key was not kept.
@@ -726,7 +713,7 @@ fn a_made_vault_puts_its_key_file_before_the_vault() {
     state
         .waiting
         .set(Text::of("a.kdbx"), faraday_crypto::Zeroizing::new(vec![1]));
-    let fx = seen(VaultList::update(
+    let fx = seen(up(
         &mut state,
         Msg::Put(Stage::KeyFile, Err(faraday_keys::Refusal::SecretNotHeld)),
         &cx,
@@ -739,20 +726,16 @@ fn a_made_vault_puts_its_key_file_before_the_vault() {
 }
 
 /// A Create form with `abc` typed twice and the key file `k.key` (file 7 of Files) chosen.
-fn choosing_key_file(view: &TestView) -> crate::State {
+fn choosing_key_file(view: &TestView) -> NewVault {
     use crate::form::KeyChoice;
-    use crate::{Msg, Press, VaultList};
+    use crate::{CreatePress as Press, Own as Msg};
     use faraday_kernel::FileId;
     use faraday_text::Text;
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = seen(VaultList::update(
-        &mut state,
-        Msg::Press(Press::Create),
-        &cx,
-    ));
+    let mut state = NewVault::new();
+    let _ = seen(up(&mut state, Msg::Begin(None), &cx));
     typed(state.create.form.as_mut().unwrap(), "abc", "abc");
-    let _ = seen(VaultList::update(
+    let _ = seen(up(
         &mut state,
         Msg::Press(Press::KeyFile(FileId::minted(100), Text::of("k.key"))),
         &cx,
@@ -770,7 +753,7 @@ fn choosing_key_file(view: &TestView) -> crate::State {
 #[test]
 fn a_key_file_is_chosen_from_files_only() {
     use crate::form::KeyChoice;
-    use crate::{Msg, Press, VaultList};
+    use crate::{CreatePress as Press, Own as Msg};
     use faraday_kernel::FileId;
     use faraday_kernel::session::FileKind;
     use faraday_text::Text;
@@ -780,15 +763,11 @@ fn a_key_file_is_chosen_from_files_only() {
         .with_inbox_file("a.vault", FileKind::Vault)
         .with_inbox_file("k.key", FileKind::Other);
     let cx = view.ctx();
-    let mut state = State::new();
-    let _ = seen(VaultList::update(
-        &mut state,
-        Msg::Press(Press::Create),
-        &cx,
-    ));
+    let mut state = NewVault::new();
+    let _ = seen(up(&mut state, Msg::Begin(None), &cx));
     // What is drawn is the Inbox's only: the Outbox's first file is handle 0, Files' are 100 on.
     for (file, name) in [(0, "out.key"), (100, "a.vault"), (9, "gone.key")] {
-        let _ = seen(VaultList::update(
+        let _ = seen(up(
             &mut state,
             Msg::Press(Press::KeyFile(FileId::minted(file), Text::of(name))),
             &cx,
@@ -798,7 +777,7 @@ fn a_key_file_is_chosen_from_files_only() {
             Some(KeyChoice::None)
         ));
     }
-    let fx = seen(VaultList::update(
+    let fx = seen(up(
         &mut state,
         Msg::Press(Press::KeyFile(FileId::minted(101), Text::of("k.key"))),
         &cx,
@@ -812,26 +791,25 @@ fn a_key_file_is_chosen_from_files_only() {
 
 /// The press of Create answered with what this computer has free: the effects it gives.
 fn pressed_go(
-    state: &mut crate::State,
+    state: &mut NewVault,
     view: &TestView,
     free: Option<u32>,
-) -> faraday_app_test::Seen<crate::Msg, crate::Out> {
-    use crate::{Msg, VaultList};
-    seen(VaultList::update(state, Msg::Checked(free), &view.ctx()))
+) -> faraday_app_test::Seen<faraday_kernel::FlowMsg<Step, crate::Own>, crate::Out> {
+    use crate::Own as Msg;
+    seen(up(state, Msg::Checked(free), &view.ctx()))
 }
 
 /// Answers the one change in `fx` as the session would, and gives what the feature does next.
 fn answered(
-    state: &mut crate::State,
+    state: &mut NewVault,
     view: &TestView,
-    mut fx: faraday_app_test::Seen<crate::Msg, crate::Out>,
+    mut fx: faraday_app_test::Seen<faraday_kernel::FlowMsg<Step, crate::Own>, crate::Out>,
     done: faraday_kernel::shared::Done,
-) -> faraday_app_test::Seen<crate::Msg, crate::Out> {
-    use crate::VaultList;
+) -> faraday_app_test::Seen<faraday_kernel::FlowMsg<Step, crate::Own>, crate::Out> {
     assert_eq!(fx.changes.len(), 1);
     let (_, reply) = faraday_app_test::changed(fx.changes.remove(0));
     let (msg, _) = reply(done);
-    seen(VaultList::update(state, msg, &view.ctx()))
+    seen(up(state, own_of(msg), &view.ctx()))
 }
 
 fn took(
@@ -845,7 +823,6 @@ fn took(
 /// Owner: app
 #[test]
 fn a_chosen_key_file_is_read_in_main_s_order_and_refused_as_main_refuses_it() {
-    use crate::VaultList;
     use faraday_kernel::AtLock;
     use faraday_kernel::FileId;
     use faraday_kernel::session::Change as SessionChange;
@@ -880,7 +857,7 @@ fn a_chosen_key_file_is_read_in_main_s_order_and_refused_as_main_refuses_it() {
             AnyChange::Session(SessionChange::TakeFile(t)) if t.0 == FileId::minted(100)
         ));
         let (msg, _) = reply(took(got));
-        let fx = seen(VaultList::update(&mut state, msg, &cx));
+        let fx = seen(up(&mut state, own_of(msg), &cx));
         assert!(fx.changes.is_empty() && fx.jobs.is_empty());
         let form = state.form().unwrap();
         assert_eq!(form.error, Some(want));
@@ -930,15 +907,11 @@ fn a_chosen_key_file_is_read_in_main_s_order_and_refused_as_main_refuses_it() {
     let mut state = choosing_key_file(&view);
     let _ = pressed_go(&mut state, &view, Some(4000));
     assert!(state.busy());
-    let _ = seen(VaultList::notice(
-        &mut state,
-        &faraday_kernel::Notice::Left,
-        &cx,
-    ));
+    leave(&mut state, &cx);
     assert!(!state.busy());
-    let fx = seen(VaultList::update(
+    let fx = seen(up(
         &mut state,
-        crate::Msg::KeyRead(1, Ok(Bytes::new(b"key file bytes".to_vec()))),
+        crate::Own::KeyRead(1, Ok(Bytes::new(b"key file bytes".to_vec()))),
         &cx,
     ));
     assert!(fx.changes.is_empty() && !state.pending.holds().typed && !state.busy());
@@ -949,10 +922,10 @@ fn a_chosen_key_file_is_read_in_main_s_order_and_refused_as_main_refuses_it() {
 /// Owner: app
 #[test]
 fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files() {
-    use crate::{Out, VaultList};
+    use crate::Out;
     use faraday_kernel::session::{self, Change as SessionChange};
     use faraday_kernel::shared::{AnyChange, Done};
-    use faraday_kernel::{AtLock, FileId, Notice};
+    use faraday_kernel::{AtLock, FileId};
     use faraday_keys::vault::SEAL_RANDOM_LEN;
     use faraday_port::bytes::Bytes;
     let view = TestView::device()
@@ -997,7 +970,7 @@ fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files()
         fx2,
         took(Ok(Bytes::new(b"key file bytes".to_vec()))),
     );
-    let _ = seen(VaultList::notice(&mut left, &Notice::Left, &cx));
+    leave(&mut left, &cx);
     assert!(!left.pending.holds().typed);
 
     // The randomness arrives: the job writes the vault under the key.
@@ -1005,11 +978,11 @@ fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files()
         7;
         16 + SEAL_RANDOM_LEN
     ])))));
-    let mut fx = seen(VaultList::update(&mut state, msg, &cx));
+    let mut fx = seen(up(&mut state, own_of(msg), &cx));
     assert!(state.pending.job_key.is_none() && !state.pending.holds().typed);
     assert_eq!(fx.jobs.len(), 1);
     let (_, msg) = faraday_app_test::work(fx.jobs.remove(0));
-    let mut fx = seen(VaultList::update(&mut state, msg, &cx));
+    let mut fx = seen(up(&mut state, own_of(msg), &cx));
     // No key file of Create's own is put: the vault alone goes, not as a secret.
     assert_eq!(fx.changes.len(), 1);
     let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
@@ -1035,7 +1008,7 @@ fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files()
     let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(FileId::minted(
         2,
     )))));
-    let fx = seen(VaultList::update(&mut state, msg, &cx));
+    let fx = seen(up(&mut state, own_of(msg), &cx));
     // The key file is read again from Files for the vault's one unlock, as `main` did.
     assert!(fx.outs.is_empty());
     let mut fx = answered(
@@ -1062,19 +1035,49 @@ fn a_vault_made_with_a_chosen_key_file_takes_its_key_and_the_file_leaves_files()
 /// Owner: app
 #[test]
 fn a_lock_that_stops_ends_a_make() {
-    use crate::{Msg, VaultList};
-    use faraday_kernel::Notice;
+    use crate::Own as Msg;
     use faraday_port::bytes::Bytes;
     let view = TestView::device().with_seeded();
     let cx = view.ctx();
     let mut state = making_abc(&view);
     assert!(state.busy());
-    let _ = seen(VaultList::notice(&mut state, &Notice::LockStopped, &cx));
+    let _ = seen(StepFlow::notice(&mut state, &Notice::LockStopped, &cx));
     assert!(state.making.is_none());
-    let fx = seen(VaultList::update(
+    let fx = seen(up(&mut state, Msg::Drew(Ok(Bytes::new(vec![7; 200]))), &cx));
+    assert!(fx.jobs.is_empty());
+}
+
+/// Invariant: Make a new vault opened for an item that waits for it carries a "Then:" chip naming the item, whose press leaves the flow with nothing typed kept; opened from the list it carries none.
+/// Regression: the form opened from an item had no "Then:" chip and no way back to the item (`main`'s `vault_then`), or a chip stood on every form.
+/// Owner: app
+#[test]
+fn the_then_chip_stands_only_for_an_item_and_leaves() {
+    use faraday_kernel::Line;
+    use faraday_present::ShowFlow;
+    use faraday_text::Text;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = NewVault::new();
+    let _ = seen(up(&mut state, crate::Own::Begin(None), &cx));
+    assert!(view.showing(|v, show| state.chip(v, show).is_none()));
+    let item = Some(Some(Text::of("Savings")));
+    let _ = seen(up(&mut state, crate::Own::Begin(item), &cx));
+    let chip = view.showing(|v, show| {
+        state.chip(v, show).map(|c| {
+            (
+                matches!(c.label, Line::Filled(t) if t.as_str() == "Then: Savings"),
+                c.press,
+            )
+        })
+    });
+    assert!(matches!(chip, Some((true, Some(crate::CreatePress::Then)))));
+    typed(state.create.form.as_mut().unwrap(), "abc", "abc");
+    let fx = seen(up(
         &mut state,
-        Msg::Drew(Ok(Bytes::new(vec![7; 200]))),
+        crate::Own::Press(crate::CreatePress::Then),
         &cx,
     ));
-    assert!(fx.jobs.is_empty());
+    assert!(matches!(fx.outs.as_slice(), [crate::Out::Left]));
+    assert!(!state.creating() && !state.holds().typed);
+    assert!(view.showing(|v, show| state.chip(v, show).is_none()));
 }

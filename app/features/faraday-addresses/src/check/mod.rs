@@ -162,7 +162,7 @@ pub struct Check {
 impl Check {
     pub(crate) fn new() -> Check {
         Check {
-            field: Field::new(Rules::any().capped(FIELD_MAX)),
+            field: Field::new(Rules::any().capped(FIELD_MAX).multiline()),
             refusal: None,
             make_why: None,
             load_first: false,
