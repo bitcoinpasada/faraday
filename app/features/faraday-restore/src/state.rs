@@ -353,6 +353,9 @@ impl Step {
 }
 
 impl AtLock for Restore {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         // Restore holds no secret: the fingerprints of the seeds taken are public and the seeds
         // are Add a key's. Its field holds typed text. A lock drops what is in hand.

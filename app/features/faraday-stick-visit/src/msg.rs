@@ -1,8 +1,8 @@
 use faraday_kernel::{FileId, Message, Public, ScanFor, Ticket};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
-use faraday_port::event::Key;
-use faraday_port::storage::{Codes, Sha256, StickId, Unrenamed};
+use faraday_port::event::{Key, Typed};
+use faraday_port::storage::{Codes, NameRefused, Sha256, StickId, Unrenamed};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
@@ -47,6 +47,15 @@ pub enum Msg {
         to: Text,
         /// Done, or why not.
         done: Result<(), Unrenamed>,
+    },
+    /// The disk process answered a naming of a stick.
+    Named {
+        /// The stick named.
+        stick: StickId,
+        /// The label asked, as FAT keeps it; empty for no name.
+        label: Text,
+        /// Done, or why not.
+        done: Result<(), NameRefused>,
     },
     /// The disk process answered the hash the Details sheet asked under this ticket.
     Detailed {
@@ -166,8 +175,9 @@ pub enum Out {
     /// A stick arrived while the process holds something a lock loses: the Lock card is what
     /// Files draws, and Import is not offered.
     LockFirst,
-    /// The last stick went: what was pressed with it in carries on.
-    Pulled,
+    /// The last stick went: what was pressed with it in carries on, and the Inbox files Import
+    /// and load brought from it load now.
+    Pulled(Vec<FileId>),
     /// Lock: the Lock card's and the Write out sheet's button. The parent asks the lock.
     Lock,
     /// Delete files: the Delete sheet opens on this stick with these files ticked (none from
@@ -188,6 +198,9 @@ pub enum Press {
     Out(u16),
     /// Copy the ticked stick files into the Inbox.
     Copy,
+    /// Import and load: copy the ticked stick files into the Inbox, and load the keys and wallets
+    /// among them once the stick is pulled (`main`'s `VisitCopyAndLoad`).
+    CopyLoad,
     /// Write the ticked files to the stick.
     Write,
     /// Already on the stick: Replace.
@@ -225,6 +238,14 @@ pub enum Press {
     RenameField,
     /// The Rename popup's **Rename**: the disk process is asked to rename the file.
     RenameGo,
+    /// **Rename stick**: the popup for the stick's own name opens.
+    StickName,
+    /// The stick name popup's field, pressed.
+    StickNameField,
+    /// A key typed while the stick name popup is up.
+    StickNameKey(Typed),
+    /// The stick name popup's **Rename**: the disk process is asked to name the stick.
+    StickNameGo,
     /// The menu's **Details**: the file's size and SHA-256, hashed by the disk process.
     Details,
 }

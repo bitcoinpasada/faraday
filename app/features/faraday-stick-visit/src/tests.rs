@@ -244,7 +244,7 @@ fn a_stick_pulled_lets_what_waited_carry_on() {
     let _ = facts(&mut state, &with);
     state.sheet = Some(Sheet::Pull);
     let out = facts(&mut state, &TestView::device());
-    assert!(out.outs.iter().any(|o| matches!(o, Out::Pulled)));
+    assert!(out.outs.iter().any(|o| matches!(o, Out::Pulled(_))));
     assert!(state.sheet.is_none());
 }
 
@@ -281,7 +281,7 @@ fn a_write_kept_for_a_lock_is_given_up_when_its_stick_is_pulled() {
     state.lock_to_write = Some(wait());
     let out = facts(&mut state, &TestView::device());
     assert!(state.lock_to_write.is_none());
-    assert!(out.outs.iter().any(|o| matches!(o, Out::Pulled)));
+    assert!(out.outs.iter().any(|o| matches!(o, Out::Pulled(_))));
     assert!(
         out.notes.is_empty(),
         "the parent says it, with the keys the pull loaded"

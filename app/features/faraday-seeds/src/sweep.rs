@@ -223,6 +223,9 @@ impl Sweep {
 }
 
 impl AtLock for Sweep {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     /// A WIF typed or a key read is a secret on its way.
     fn holds(&self) -> Holds {
         let typed = self

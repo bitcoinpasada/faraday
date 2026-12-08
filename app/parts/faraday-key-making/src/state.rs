@@ -90,7 +90,7 @@ pub struct State {
 impl State {
     /// A fresh making. `asks_passphrase`: the Key card has the two passphrase fields, as for a
     /// key made for a wallet's slot; a key made on its own has none (`main`'s `asks_passphrase`).
-    pub fn new(asks_passphrase: bool) -> State {
+    pub fn new(asks_passphrase: bool, at: faraday_pass_field::Where) -> State {
         State {
             words: 12,
             // Dice that name words: every word checkable by hand as it comes in.
@@ -110,7 +110,7 @@ impl State {
             quiz: None,
             skip_ask: false,
             skipped: false,
-            pass: faraday_pass_field::State::pair(Kind::Bip39).waiting_for_eye(),
+            pass: faraday_pass_field::State::pair(Kind::Bip39, at).waiting_for_eye(),
             asks_passphrase,
             locked: false,
             note: None,
@@ -864,6 +864,10 @@ impl AtLock for State {
     fn hide(&mut self) {
         self.shown = false;
         AtLock::hide(&mut self.pass);
+    }
+
+    fn stick_arrived(&mut self) {
+        AtLock::stick_arrived(&mut self.pass);
     }
 
     /// Every entry, the words, the quiz and the passphrase are wiped.

@@ -38,7 +38,7 @@ impl OnCard {
         // the words (F282); the other ways are behind Other ways.
         OnCard {
             slot,
-            making: faraday_key_making::State::new(true),
+            making: faraday_key_making::State::new(true, faraday_pass_field::Where::MakeSlot),
             adding: false,
             failed: None,
             pass_focus: false,
@@ -172,6 +172,12 @@ impl AtLock for MakeWallet {
             AtLock::hide(&mut card.making);
         }
         self.reveal.hide();
+    }
+
+    fn stick_arrived(&mut self) {
+        if let Some(card) = self.card.as_mut() {
+            AtLock::stick_arrived(&mut card.making);
+        }
     }
 
     /// Every entry, the words, the passphrase and the typed xpub are wiped; the whole state goes

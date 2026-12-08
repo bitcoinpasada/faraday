@@ -10,7 +10,7 @@ mod card;
 pub(crate) use act::KefOnward;
 
 use faraday_kernel::{AtLock, Public, Waiting};
-use faraday_pass_field::{Kind, State as Pass};
+use faraday_pass_field::{Kind, State as Pass, Where};
 use faraday_present::kef_code::{Check, Made};
 
 /// What the item's last press, draw or seal said.
@@ -95,8 +95,8 @@ impl Default for Kef {
     fn default() -> Kef {
         Kef {
             seed: None,
-            pass: Pass::pair(Kind::KefMake),
-            check_pass: Pass::new(Kind::KefMake),
+            pass: Pass::pair(Kind::KefMake, Where::KefMake),
+            check_pass: Pass::new(Kind::KefMake, Where::KefCheck),
             draw: Waiting::default(),
             seal: Waiting::default(),
             save: Waiting::default(),
@@ -125,8 +125,8 @@ impl Kef {
     /// The typed passphrases are wiped, the jobs asked for are dropped and the card is as it was
     /// opened: the codes made stay.
     pub(crate) fn put_away(&mut self) {
-        self.pass = Pass::pair(Kind::KefMake);
-        self.check_pass = Pass::new(Kind::KefMake);
+        self.pass = Pass::pair(Kind::KefMake, Where::KefMake);
+        self.check_pass = Pass::new(Kind::KefMake, Where::KefCheck);
         self.draw.forget();
         self.seal.forget();
         self.save.forget();

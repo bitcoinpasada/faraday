@@ -11,9 +11,11 @@ pub mod file_sheet;
 pub mod flow;
 pub mod help;
 pub mod kef_code;
+pub mod key_block;
 pub mod lock_read;
 pub mod making;
 pub mod nonce_card;
+pub mod pick;
 pub mod reveal;
 pub mod screen;
 pub mod session_press;
@@ -26,6 +28,8 @@ mod words;
 /// (01 §5).
 pub use faraday_organisms::Pressed;
 
+/// What a flow's last step declares to take away (the template places and draws it).
+pub use faraday_templates::flow::{Take, TakeCode, TakeFile, TakeState, TakeWrite, WriteState};
 pub use flow::{
     ChipLine, ChoiceLine, ConfirmLine, FlowPress, KeyLine, LeadLine, NoticeLine, PressOf, Question,
     ShowFlow, fill,
@@ -46,6 +50,7 @@ pub use help::{
     Ways, busy, compact_window, foot, line, memory_short, mib, offer, pass_field_model, pass_model,
     pass_model_keyed, plain_hold, refused, small_panel, text_size, ways_model, window_by,
 };
+pub use pick::{PickDecl, PickTake};
 pub use screen::{Drawn, GuideDrawn, NoteOn, ScreenModel, draw, note_on, refused_line, way_back};
 pub use session_press::{SearchPress, SessionPress};
 pub use stages::{Page, Present};

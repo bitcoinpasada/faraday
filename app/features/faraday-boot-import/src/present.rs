@@ -2,7 +2,10 @@ use faraday_kernel::feature::UnlockWhy;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
+use faraday_organisms::sheet::{DialogModel, SheetModel};
+use faraday_organisms::{
+    ButtonModel, ButtonsModel, CautionModel, CautionSize, Close, Offered, RowModel, Shown, Style,
+};
 use faraday_pass_field::Which;
 use faraday_port::Text;
 use faraday_port::values::Medium;
@@ -11,7 +14,7 @@ use faraday_strings::Strings;
 
 use crate::kind::{Kind, size_text, stick_kind};
 use crate::state::{Import, Said, Staged, StagedFile, Why};
-use crate::{BootImport, Model, Msg, Press, Refusal, State, Step};
+use crate::{ANCHORS, BootImport, Model, Msg, Press, Refusal, State, Step};
 use crate::{Declined, Short};
 
 /// What the medium the machine started from is called where a sentence says it.
@@ -67,6 +70,28 @@ fn button<'s>(
         offered: gate(state, view, press),
         chosen: false,
         icon: None,
+    }
+}
+
+/// A step drawn as a dialog over the page: its blocks, its buttons at the foot, and the way out
+/// Back and Escape take. A press beside it does nothing: a typed passphrase is not dropped by a
+/// stray tap.
+fn dialog<'s>(
+    body: Vec<Block<'s, Press>>,
+    foot: Vec<ButtonModel<'s, Press>>,
+    out: Press,
+    scroll: faraday_port::values::Anchor,
+) -> DialogModel<'s, Press> {
+    DialogModel {
+        sheet: SheetModel {
+            head: None,
+            body: Content(body),
+            foot: ButtonsModel::row(foot),
+            beside: None,
+            close: Close::Press(out),
+            scroll,
+        },
+        want: 0.0,
     }
 }
 
@@ -262,19 +287,21 @@ impl Present for BootImport {
                 s.text_seed_title,
                 &[ask.name.as_str()],
             ))));
-            blocks.push(Block::Buttons(vec![
+            let foot = vec![
                 button(state, view, s.text_seed_leave, Style::Tonal, Press::Leave),
                 button(state, view, s.text_seed_load, Style::Tonal, Press::Load),
-            ]));
+            ];
             return Model {
                 step: Step::TextSeed,
-                content: Content(blocks),
+                content: Content(Vec::new()),
+                sheet: Some(dialog(blocks, foot, Press::Leave, ANCHORS[1])),
             };
         }
         let Some(import) = state.import.as_ref() else {
             return Model {
                 step: Step::List,
                 content: Content(blocks),
+                sheet: None,
             };
         };
         if let Some(vault) = state.offered() {
@@ -314,7 +341,7 @@ impl Present for BootImport {
                     size: CautionSize::Body,
                 }));
             }
-            blocks.push(Block::Buttons(vec![
+            let foot = vec![
                 button(
                     state,
                     view,
@@ -329,10 +356,11 @@ impl Present for BootImport {
                     Style::Filled,
                     Press::Submit,
                 ),
-            ]));
+            ];
             return Model {
                 step: Step::Vault,
-                content: Content(blocks),
+                content: Content(Vec::new()),
+                sheet: Some(dialog(blocks, foot, Press::Cancel, ANCHORS[0])),
             };
         }
         let stick_in = view
@@ -418,6 +446,7 @@ impl Present for BootImport {
         Model {
             step: Step::List,
             content: Content(blocks),
+            sheet: None,
         }
     }
 }

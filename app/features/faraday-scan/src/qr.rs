@@ -61,6 +61,7 @@ impl QrShow {
             CodeOf::Address => (Some(faraday_organisms::grouped(text.as_str())), true),
             CodeOf::Descriptor(_) => (Some(text.clone()), false),
             CodeOf::PublicKey | CodeOf::ExtendedKey => (None, true),
+            CodeOf::Message => (None, false),
         };
         QrShow {
             title: Title::Of(of),
@@ -239,7 +240,9 @@ impl QrView {
                 .session
                 .wallet(id)
                 .filter(|w| w.policy.silent().is_none()),
-            Title::Of(CodeOf::Address | CodeOf::PublicKey | CodeOf::ExtendedKey)
+            Title::Of(
+                CodeOf::Address | CodeOf::PublicKey | CodeOf::ExtendedKey | CodeOf::Message,
+            )
             | Title::Made(_) => None,
         }
     }

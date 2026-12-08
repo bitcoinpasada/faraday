@@ -33,7 +33,7 @@ fn type_pass(state: &mut State, text: &str) {
 
 /// 128 heads-or-tails entered as the person would: the zero key.
 fn zero_key(asks_passphrase: bool) -> State {
-    let mut s = State::new(asks_passphrase);
+    let mut s = State::new(asks_passphrase, faraday_pass_field::Where::NewKey);
     press(&mut s, Press::Way(Way::Coins.index()));
     for _ in 0..128 {
         press(&mut s, Press::Flip(false));
@@ -59,7 +59,7 @@ fn entries_make_the_published_words() {
         phrase(&s),
         "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
     );
-    let mut s = State::new(false);
+    let mut s = State::new(false, faraday_pass_field::Where::NewKey);
     press(&mut s, Press::Way(Way::Hex.index()));
     for _ in 0..16 {
         press(&mut s, Press::Hex('7'));
@@ -77,7 +77,7 @@ fn entries_make_the_published_words() {
 /// Owner: app
 #[test]
 fn finish_waits_for_every_entry() {
-    let mut s = State::new(false);
+    let mut s = State::new(false, faraday_pass_field::Where::NewKey);
     press(&mut s, Press::Way(Way::Coins.index()));
     for _ in 0..127 {
         press(&mut s, Press::Flip(true));
@@ -118,7 +118,7 @@ fn a_choice_forgets_what_was_entered() {
 #[test]
 fn lock_in_is_refused_until_the_gate_is_met() {
     let ok = view();
-    let mut s = State::new(true);
+    let mut s = State::new(true, faraday_pass_field::Where::NewKey);
     assert_eq!(lock_refusal(&s, &ok.ctx().view), Some(LockRefusal::NotMade));
     press(&mut s, Press::Way(Way::Coins.index()));
     for _ in 0..128 {
@@ -207,7 +207,7 @@ fn the_key_added_carries_the_words_and_the_passphrase_asked() {
     type_pass(&mut own, "pw");
     assert!(own.pass().is_empty());
     assert!(add_key(&own).expect("made").passphrase.is_none());
-    assert!(add_key(&State::new(false)).is_none());
+    assert!(add_key(&State::new(false, faraday_pass_field::Where::NewKey)).is_none());
 }
 
 /// Invariant: This device's generator is asked for bytes by a press only: a press sends one draw, a second press while it waits sends none, and bytes that arrive unasked are not taken.
@@ -216,7 +216,7 @@ fn the_key_added_carries_the_words_and_the_passphrase_asked() {
 #[test]
 fn the_generator_is_asked_by_a_press_and_never_otherwise() {
     let v = view();
-    let mut s = State::new(false);
+    let mut s = State::new(false, faraday_pass_field::Where::NewKey);
     press(&mut s, Press::Way(Way::Device.index()));
     let unasked = Msg::Drawn(Ok(Bytes::new(vec![9; 32])));
     let _ = seen(update(&mut s, unasked, &v.ctx()));
@@ -237,7 +237,7 @@ fn the_generator_is_asked_by_a_press_and_never_otherwise() {
     press(&mut s, Press::Finish);
     assert!(s.made());
 
-    let mut none = State::new(false);
+    let mut none = State::new(false, faraday_pass_field::Where::NewKey);
     press(&mut none, Press::Way(Way::Device.index()));
     let ask = seen(update(&mut none, Msg::Press(Press::Draw), &v.ctx()));
     let change = ask.changes.into_iter().next().expect("one");
@@ -369,7 +369,7 @@ fn an_entry_is_never_printed() {
 #[test]
 fn a_lock_leaves_nothing_held() {
     let v = view();
-    let mut s = State::new(true);
+    let mut s = State::new(true, faraday_pass_field::Where::NewKey);
     for way in [Way::DiceHashed, Way::Coins, Way::Hex, Way::Cards] {
         press(&mut s, Press::Way(way.index()));
         match way {

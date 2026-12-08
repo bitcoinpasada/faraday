@@ -54,6 +54,9 @@ pub struct Shape {
 }
 
 impl AtLock for Shape {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     /// Fingerprints and what was typed for a cosigner are public: nothing here is secret.
     fn holds(&self) -> Holds {
         Holds {
