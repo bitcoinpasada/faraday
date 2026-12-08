@@ -75,7 +75,25 @@ fn onward(run: &mut Run) {
     run.rest();
 }
 
-/// Invariant: Type the words over Restore's open slot opens Add a key for the slot; the seed added there comes back to Restore, which fills the slot, offers Make the wallet, and makes the wallet: Check shows its first addresses, It matches opens Done, and Done's Wallets leaves Restore. On the small panel and a wide window.
+/// A page's anchor as the runtime names the page it stands on.
+fn at(anchor: faraday_port::values::Anchor) -> (&'static str, u32) {
+    (anchor.scope, anchor.n)
+}
+
+/// The descriptor's checksum Check's summary row shows for the wallet made: the text that starts
+/// with `#` (the session names a restored wallet with no name of its own, so the checksum is what
+/// tells it apart).
+fn checksum(run: &Run) -> String {
+    let texts = run.texts();
+    texts
+        .iter()
+        .flat_map(|t| t.split_whitespace())
+        .find(|w| w.starts_with('#'))
+        .map(String::from)
+        .unwrap_or_else(|| panic!("Check shows the descriptor's checksum: {texts:?}"))
+}
+
+/// Invariant: Type the words over Restore's open slot opens Add a key for the slot; the seed added there comes back to Restore, which fills the slot, offers Make the wallet, and makes the wallet: Check shows its first addresses, It matches opens Done, and Done's Wallets opens the Wallets page on the wallet made (its descriptor's checksum). On the small panel and a wide window.
 /// Regression: The slot's ask of Add a key is dropped by the device, or Add a key's key ends its page and never reaches the slot, so a wallet cannot be restored from its seeds on the device.
 /// Owner: app
 #[test]
@@ -101,23 +119,33 @@ fn a_seed_typed_for_the_slot_fills_it_and_the_wallet_is_made() {
             run.texts().iter().any(|t| t == EN.restore_first_addresses),
             "Check shows the wallet's first addresses"
         );
+        let made = checksum(&run);
         onward(&mut run);
         let wallets = restore(faraday_restore::Press::Then(faraday_restore::Then::Wallets));
         assert!(has(&run, &wallets), "Done offers Wallets");
         run.touch(&wallets);
         run.rest();
-        assert_ne!(run.page(), RESTORE, "Wallets leaves Restore");
+        assert_eq!(
+            run.page(),
+            at(faraday_wallets::ANCHORS[1]),
+            "Wallets opens its page"
+        );
+        assert_eq!(
+            checksum(&run),
+            made,
+            "the Wallets page stands on the wallet restored"
+        );
     }
 }
 
-/// Invariant: Done's Back up this wallet and Another wallet from these seeds each leave Restore for the page they name, as Wallets does.
-/// Regression: Done's Back up or Another is dropped on the way up, so the wallet just restored cannot be backed up or a sibling made from its seeds.
+/// Invariant: Done's Back up this wallet opens Back up begun on the wallet restored, its plan up, and Another wallet from these seeds opens Make a new wallet.
+/// Regression: Done's Back up or Another is dropped, swapped or sent to another page, so the wallet just restored cannot be backed up or a sibling made from its seeds.
 /// Owner: app
 #[test]
-fn dones_back_up_and_another_leave_restore() {
-    for (then, name) in [
-        (faraday_restore::Then::BackUp, "Back up"),
-        (faraday_restore::Then::Another, "Another wallet"),
+fn dones_back_up_and_another_open_their_pages() {
+    for (then, page) in [
+        (faraday_restore::Then::BackUp, faraday_backup::ANCHORS[0]),
+        (faraday_restore::Then::Another, faraday_create::ANCHORS[0]),
     ] {
         let mut run = at_the_slot((480, 640, 286));
         run.touch(&words_way());
@@ -126,10 +154,19 @@ fn dones_back_up_and_another_leave_restore() {
         onward(&mut run);
         onward(&mut run);
         let press = restore(faraday_restore::Press::Then(then));
-        assert!(has(&run, &press), "Done offers {name}");
+        assert!(has(&run, &press), "Done offers its way on");
         run.touch(&press);
         run.rest();
-        assert_ne!(run.page(), RESTORE, "{name} leaves Restore");
+        assert_eq!(run.page(), at(page), "Done's way on opens its page");
+        if then == faraday_restore::Then::BackUp {
+            // Back up draws its card only over a wallet it was begun on, and the one held is the
+            // wallet restored.
+            assert!(
+                run.texts().iter().any(|t| t == EN.plan_ready_paper),
+                "Back up is begun on the wallet restored: {:?}",
+                run.texts()
+            );
+        }
     }
 }
 
@@ -153,4 +190,173 @@ fn back_or_escape_from_the_slots_add_a_key_returns_to_the_open_slot() {
     add_words(&mut run, ORDINARY);
     assert_eq!(run.page(), RESTORE);
     assert!(!has(&run, &words_way()), "the slot is filled");
+}
+
+/// The two seeds beside `ORDINARY` the multisig restores take: BIP-39 words of the first 16 bytes of
+/// SHA-256("restore-seed-2") and of SHA-256("restore-seed-3"), as embit 0.8 writes them.
+const SECOND: &str = "case holiday inch day canyon tiger race gauge note matter era raccoon";
+const THIRD: &str = "soap bachelor virus depend salon farm coach federal erase cabbage size legend";
+
+/// A wallet restored through the drawn presses on a wide window, where Check's three addresses
+/// stand on one screen: the kind at `kind`'s place
+/// (behind More kinds where it is not among the first rows), the Account stepper's + pressed
+/// `up` times, each of `seeds` typed into the open slot, and Make the wallet pressed. It ends on
+/// Check.
+fn restored(kind: u8, up: u32, seeds: &[&str]) -> Run {
+    let mut run = Run::start_at(1600, 700, 160);
+    run.watch_text();
+    open_restore(&mut run);
+    let pick = restore(faraday_restore::Press::Kind(kind));
+    if !has(&run, &pick) {
+        run.touch(&restore(faraday_restore::Press::MoreKinds));
+        run.rest();
+    }
+    run.touch(&pick);
+    run.rest();
+    let multi = seeds.len() > 1;
+    if !multi {
+        run.touch(&restore(faraday_restore::Press::Seeds));
+        run.rest();
+    }
+    if up > 0 {
+        run.touch(&restore(faraday_restore::Press::Account(None)));
+        run.rest();
+        let more = restore(faraday_restore::Press::Account(Some(
+            faraday_restore::Count::More,
+        )));
+        for _ in 0..up {
+            run.touch(&more);
+            run.rest();
+        }
+    }
+    if multi {
+        // Quorum, at 2 of 3, goes on to Description, whose I have the seed opens the slots.
+        onward(&mut run);
+        run.touch(&restore(faraday_restore::Press::Seeds));
+        run.rest();
+    }
+    for seed in seeds {
+        run.touch(&words_way());
+        run.rest();
+        add_words(&mut run, seed);
+        assert_eq!(run.page(), RESTORE, "the key goes back to Restore");
+    }
+    onward(&mut run);
+    run
+}
+
+/// Check draws each of `addresses`, the first receive addresses, in order.
+fn shows_addresses(run: &Run, addresses: [&str; 3]) {
+    // An address is drawn in groups of four and wraps, so the texts are read run together.
+    let texts = run.texts();
+    let joined: String = texts.concat().split_whitespace().collect();
+    let places: Vec<_> = addresses.iter().map(|a| joined.find(a)).collect();
+    assert!(
+        places.iter().all(Option::is_some) && places.windows(2).all(|w| w[0] < w[1]),
+        "Check shows {addresses:?} in order: {texts:?}"
+    );
+}
+
+/// Invariant: A single native SegWit key restored at account 1, through the Account row's stepper, is the wallet at m/84'/0'/1': Check shows the first three receive addresses Bitcoin Core gives for that descriptor.
+/// Regression: Restore takes the seed's key at account 0 whatever the Account row says, so the wallet made is not the person's and its addresses do not match.
+/// Owner: app
+#[test]
+fn a_single_key_at_account_1_gives_cores_addresses() {
+    // Bitcoin Core 31.1 `deriveaddresses "wpkh(<ORDINARY's master xprv>/84h/0h/1h/0/*)" [0,2]`,
+    // the xprv from embit 0.8's BIP-39 and BIP-32.
+    let run = restored(0, 1, &[ORDINARY]);
+    shows_addresses(
+        &run,
+        [
+            "bc1q824n65h2juetfzv6lfun8mn94ct33p6r0mmmde",
+            "bc1qntk03ha8lu74f8dyh2qmqpk33cy6zju0d0cusc",
+            "bc1q4vdw2k39upza9wlw9gsd2gr5x0xc9evy2ke0k8",
+        ],
+    );
+}
+
+/// Invariant: A 2-of-3 multisig restored from three seeds is the standard descriptor of its kind over the three keys at the kind's path and account (BIP-48 type 2 and type 1, m/45' with no Account row, Taproot's tr(NUMS, sortedmulti_a) at BIP-48 type 3): Check shows the first three receive addresses Bitcoin Core gives for that descriptor.
+/// Regression: Restore swaps the BIP-48 script types, takes the keys at account 0 whatever the Account row says, writes the key count where the quorum goes, or draws an Account row for m/45', so the wallet made is not the one the cosigners hold.
+/// Owner: app
+#[test]
+fn a_2_of_3_multisig_of_each_kind_gives_cores_addresses() {
+    // Bitcoin Core 31.1 `deriveaddresses` over [0,2] of each descriptor below, `<k>` each seed's
+    // master xprv from embit 0.8's BIP-39 and BIP-32, every key `<k>/<path>/0/*`.
+    let cases: [(u8, u32, [&str; 3]); 5] = [
+        // wsh(sortedmulti(2, ...48h/0h/0h/2h))
+        (
+            4,
+            0,
+            [
+                "bc1qwjdp4ag548cx70vdrcafh7p6hp5axg0v9wc370nyhh5l98aksmtsspddae",
+                "bc1qd997cvel4w5thgashemf3qg9wdff55m9uxwy4lld6rkuujn0u34qd27z4p",
+                "bc1qkhtmtjyduv8n6gr3vlqf6w5f7538cfpg0qw7946hu4x758kwwvhquunx82",
+            ],
+        ),
+        // wsh(sortedmulti(2, ...48h/0h/1h/2h))
+        (
+            4,
+            1,
+            [
+                "bc1qrlgcpdvvkk0x9arrm7vf2tf807wmpvxtvmg56cse8ddxc54qvzgq5kt84t",
+                "bc1qwv6twgm2s6djp7t7v0xt8a989dkatr8wfesu7lgl97q2m2u3s5qss7jftg",
+                "bc1q0p8ycvj93asx3we9a57zlprkeqjjm8fujd8uvh5kak4jy6lfmjjszfeyeg",
+            ],
+        ),
+        // sh(wsh(sortedmulti(2, ...48h/0h/0h/1h)))
+        (
+            5,
+            0,
+            [
+                "37c7m7NXqdF2SLZ6sG4wJHwhXmvVgCsERi",
+                "3HehXGC2aECYrRdrpy2g2YjEbf27dpno22",
+                "3Hrmmn7iAWBs35htifKYDDcSaNjVusuuPg",
+            ],
+        ),
+        // sh(sortedmulti(2, ...45h))
+        (
+            6,
+            0,
+            [
+                "3AUMB8oa6dP9GUsGetc9JyLki1y4t8Wqqn",
+                "3C9F7RRoBZRpE1NtFhYzSaFuMQpURNc8Mj",
+                "38YrHsTop87rNvy9qF6s2XmC4WLKU7Nk89",
+            ],
+        ),
+        // tr(50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0,
+        //    sortedmulti_a(2, ...48h/0h/0h/3h))
+        (
+            7,
+            0,
+            [
+                "bc1p5y4g5sj22qtdcady8uckthhla7dhjgpyc97jzv0lgzfhurum73ash88k7r",
+                "bc1p40ulksce9fh45heaqarevqt5avzhkr5w60m427yqlmg6vchpr3lsqezsu4",
+                "bc1pd7qjy2r5fl3w8e0sn5848ju5zyfnv7n0cza73m3jk5retar8as5q44wp4u",
+            ],
+        ),
+    ];
+    for (kind, up, addresses) in cases {
+        let run = restored(kind, up, &[ORDINARY, SECOND, THIRD]);
+        shows_addresses(&run, addresses);
+    }
+    // m/45' has no account: its Quorum, whole on a wide window, draws no Account row.
+    let mut run = Run::start_at(1600, 700, 160);
+    open_restore(&mut run);
+    run.touch(&restore(faraday_restore::Press::MoreKinds));
+    run.rest();
+    run.touch(&restore(faraday_restore::Press::Kind(6)));
+    run.rest();
+    assert!(
+        !has(&run, &restore(faraday_restore::Press::Account(None))),
+        "m/45' draws no Account row"
+    );
+    assert!(
+        has(
+            &run,
+            &restore(faraday_restore::Press::Signatures(
+                faraday_restore::Count::More
+            ))
+        ),
+        "the Quorum card is up"
+    );
 }

@@ -406,7 +406,7 @@ impl ShowFlow for Restore {
             // With the wallet waiting for the person's confirmation, Continue confirms it.
             Step::Seeds if self.confirm.is_some() => s.restore_continue,
             Step::Seeds => s.restore_seeds_make,
-            Step::Check => s.restore_it_matches,
+            Step::Check => s.restore_it_matches_record,
             Step::Kind | Step::Quorum | Step::Description | Step::Done => s.restore_continue,
         }
     }
