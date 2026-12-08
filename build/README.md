@@ -1,15 +1,17 @@
 # build
 
 The containers that build Faraday's programs and images, the recipes that
-start them (`build.just`, imported by the root justfile) and the list of
-every build (`builds.toml`, checked by `tools/lint-builds.py`). How to run
-each recipe is `docs/DEVELOPING.md`.
+start them, write the test kit, run the disk test and stage a release
+(`build.just`, imported by the root justfile) and the list of every build
+(`builds.toml`, checked by `tools/lint-builds.py`). How to run each recipe
+is `docs/DEVELOPING.md`.
 
 - `device/`: the programs the stick and the Pi carry (the app,
   `faraday-disk` and `faraday-grant`), static, in a pinned Debian container.
-  Run by `just faraday-stick-bin`.
+  Run by `just faraday-stick-bin` and `just faraday-pi-bin`.
 - `image/`: the Buildroot images for the stick and the Pi, whole operating
-  system images with the app inside (`just faraday-stick-image`). See
+  system images with the app inside (`just faraday-stick-image`,
+  `just faraday-pi-image`). See
   `image/README.md` and `docs/IMAGES.md`.
 - `linux/`: Debian 11 (glibc 2.31), so one binary runs on Ubuntu 20.04 and
   later, Debian 11 and later, Fedora 32 and later and Arch. `build.sh`
