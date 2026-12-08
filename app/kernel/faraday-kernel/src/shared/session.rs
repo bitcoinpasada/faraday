@@ -439,6 +439,9 @@ pub enum KeyInput {
     Seed(Bytes),
     /// A key given as an extended private key.
     Xprv(SecretText),
+    /// A key given as Electrum's seed words, English words one space between; its extension is
+    /// the passphrase that goes with it (`docs/KEY-FORMS.md` §8).
+    Electrum(SecretText),
     /// A key given as shares of a split secret.
     Shares(Vec<SecretText>),
     /// The key of a codex32 set made here, taken from its finished work set: a wiping type,

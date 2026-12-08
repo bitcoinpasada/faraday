@@ -1,4 +1,5 @@
-//! What a refused extended private key says, by name (`main`'s `one_line::xprv_refusal`).
+//! What a refused extended private key says, by name (`main`'s `one_line::xprv_refusal`), and
+//! what refused Electrum seed words say.
 
 use faraday_bip::xkey;
 use faraday_keys::fp_text;
@@ -47,4 +48,15 @@ pub(crate) fn xprv_refusal(r: &XprvRefusal) -> Text {
             &[&fp_text(*named), &fp_text(*own)],
         ),
     }
+}
+
+/// What Electrum seed words that are no seed Faraday reads say: a pre-2.0 seed, a 2FA seed, or no
+/// Electrum seed (`docs/KEY-FORMS.md` §8.1).
+pub(crate) fn electrum_refusal(e: faraday_bip::electrum::Error) -> Text {
+    use faraday_bip::electrum::Error;
+    Text::of(match e {
+        Error::Old => EN.forms_electrum_old,
+        Error::TwoFactor => EN.forms_electrum_two_factor,
+        Error::NotElectrum => EN.forms_electrum_not_a_seed,
+    })
 }

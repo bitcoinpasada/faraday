@@ -34,7 +34,7 @@ impl SampleForm {
     pub fn takes_passphrase(self) -> bool {
         match self {
             SampleForm::Form(f) => match f.passphrase() {
-                Passphrase::Bip39 | Passphrase::Slip39 => true,
+                Passphrase::Bip39 | Passphrase::Slip39 | Passphrase::Electrum => true,
                 Passphrase::None => false,
             },
             SampleForm::Aezeed => false,

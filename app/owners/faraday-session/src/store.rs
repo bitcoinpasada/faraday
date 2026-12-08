@@ -265,8 +265,8 @@ impl Store {
 
     /// Costs what the key's own `add_*` costs. The key as it comes in, under a handle. What
     /// `Keys` refuses it refuses (a stick attached, a key the demo does not take, a duplicate),
-    /// and a passphrase goes only with words: anything else with one is refused, never added
-    /// without it.
+    /// and a passphrase goes only with words (an Electrum seed's is its extension): anything else
+    /// with one is refused, never added without it.
     pub(crate) fn add(
         &mut self,
         c: &Compute,
@@ -291,6 +291,18 @@ impl Store {
                     Err(faraday_keys::xprv::XprvError::Session(refusal)) => return Err(refusal),
                     Err(faraday_keys::xprv::XprvError::Read(refusal)) => {
                         return Err(Refusal::Words(crate::xprv_words::xprv_refusal(&refusal)));
+                    }
+                }
+            }
+            KeyInput::Electrum(words) => {
+                let extension = passphrase.as_ref().map_or("", |p| p.as_str());
+                match self.keys.add_electrum(c, words.as_str(), extension, "") {
+                    Ok(fp) => fp,
+                    Err(faraday_keys::electrum::ElectrumError::Session(refusal)) => {
+                        return Err(refusal);
+                    }
+                    Err(faraday_keys::electrum::ElectrumError::Seed(e)) => {
+                        return Err(Refusal::Words(crate::xprv_words::electrum_refusal(e)));
                     }
                 }
             }

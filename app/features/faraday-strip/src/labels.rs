@@ -59,7 +59,7 @@ pub(crate) fn key_kind(s: &Strings, k: &SampleKey) -> Text {
             Form::Xor => s.sample_form_xor,
             // A master seed is the hex seed form, by the form's own name; no sample is a Krux
             // code or an xprv.
-            Form::Krux | Form::Xprv | Form::HexSeed => f.name(),
+            Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => f.name(),
         },
         SampleForm::Aezeed => s.sample_form_aezeed,
     };

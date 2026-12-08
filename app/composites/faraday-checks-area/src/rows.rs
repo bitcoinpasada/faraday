@@ -34,7 +34,7 @@ impl Backup {
             Way::Form(Form::Slip39) => Some(Backup::Slip39),
             Way::Form(Form::Xor) => Some(Backup::Xor),
             Way::Form(Form::Krux) => Some(Backup::Krux),
-            Way::Form(Form::Words | Form::Xprv | Form::HexSeed)
+            Way::Form(Form::Words | Form::Xprv | Form::HexSeed | Form::Electrum)
             | Way::Scan
             | Way::Holder(_)
             | Way::Aezeed

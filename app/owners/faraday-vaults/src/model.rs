@@ -16,9 +16,15 @@ pub enum Model<'s> {
     Gpg(faraday_gpg::Model<'s>),
 }
 
-/// The vault area's sheets over a page, as 06 §4.2's `Over::Vaults` holds them: the contents'
-/// Load sheet and the sheet of seeds kept with no passphrase. Its presses are the contents'.
-pub struct SheetModel<'s>(pub DialogModel<'s, faraday_vault_contents::Press>);
+/// The vault area's sheets over a page, as 06 §4.2's `Over::Vaults` holds them, each declared by
+/// the page it is over and drawn by the sheet organism with the area's presses (`SheetModel::draw`).
+pub enum SheetModel<'s> {
+    /// The contents' sheets: the Load sheet, the sheet of seeds kept with no passphrase and the
+    /// item's dialogs.
+    Contents(DialogModel<'s, faraday_vault_contents::Press>),
+    /// **Restore a GPG key**: Files' public keys a restore begins from.
+    Gpg(DialogModel<'s, faraday_gpg::Press>),
+}
 
 impl<'s> Model<'s> {
     /// The frame fills the session pane into the list's page, the one page of this owner that

@@ -315,7 +315,7 @@ pub fn forms_of(z: Zone, t: Thing) -> Vec<What> {
 fn written_things(c: Written) -> Vec<Thing> {
     let i = c.seed;
     match (c.form, c.piece) {
-        (KeyForm::Words, _) => vec![Thing::Seed(i)],
+        (KeyForm::Words | KeyForm::Electrum, _) => vec![Thing::Seed(i)],
         (KeyForm::Krux, _) => vec![Thing::Kef(i)],
         (KeyForm::Codex32, faraday_plan::Piece::Part(j)) => vec![Thing::String(i, j)],
         (KeyForm::Xor, faraday_plan::Piece::Part(j)) => vec![Thing::Part(i, j)],

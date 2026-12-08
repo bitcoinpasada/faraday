@@ -36,6 +36,8 @@ pub(crate) struct Live {
     /// The camera was asked for this restore's paperkey code and has not answered. Part of the
     /// restore, so that it ends with it: Left, a new restore and a lock drop the ask.
     pub(crate) scanning: bool,
+    /// The signatures by other keys the key made set aside, said once it is kept.
+    pub(crate) set_aside: usize,
 }
 
 impl Live {
@@ -55,6 +57,7 @@ impl Live {
             refused: None,
             named: None,
             scanning: false,
+            set_aside: 0,
         })
     }
 
