@@ -288,7 +288,8 @@ fn renew(f: &mut Flow, for_check: bool, on_keys: bool, cx: &Ctx<'_>) {
     f.keeping = keeping;
 }
 
-/// The flow opens on its Seed card, nothing held.
+/// The flow opens on its first card (Check a multisig setup's Setup card, else the Seed card),
+/// nothing held.
 fn begin(f: &mut Flow, for_check: bool, on_keys: bool, cx: &Ctx<'_>) -> FlowFx<Flow> {
     renew(f, for_check, on_keys, cx);
     let page = if for_check {
