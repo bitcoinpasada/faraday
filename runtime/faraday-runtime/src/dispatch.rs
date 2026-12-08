@@ -443,6 +443,11 @@ impl<R: Root> Runtime<R> {
                     self.queue.push(Item::Msg(addr));
                 }
             }
+            Top::SecretOffered(secret) => {
+                if let Some(addr) = self.root.secret_offered(secret) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::UnlockAsked(ticket, file, name, passphrase) => {
                 if let Some(addr) = self.root.unlock_asked(ticket, file, name, passphrase) {
                     self.queue.push(Item::Msg(addr));
