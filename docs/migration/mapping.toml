@@ -505,7 +505,7 @@ changed = [
     "`Cargo.toml`: zeroize and libc from the workspace's dependencies; the `[package.metadata.faraday]` block",
     "`src/lib.rs`: a failure carries next's `Kind` (`failed`, `kind_of`)",
     "`src/main.rs`: the test token minted with `Compute::new(HOOKS)`, and `failed` at the failure sites",
-    "`tests/disks.rs`: matches on `Failed { .. }`; each test has its header; the binary round-trip test",
+    "`tests/disks.rs`: matches on `Failed { .. }`; each test has its header; four tests of the binary over its pipes: a listing and a piece read in next's frames, and a write that does not fit, a read over the limit and a read on a stick that is not FAT, each sent back with its kind",
 ]
 
 [[module]]
@@ -519,7 +519,7 @@ fate = "copy"
 next = ["adapters/faraday-grant"]
 changed = [
     "`Cargo.toml`: `unsafe_code = \"deny\"` in place of `allow` (the unsafe list, U2); the `[package.metadata.faraday]` block",
-    "`src/main.rs`: `#[allow(unsafe_code)]` on `drop_bounding`, `set_caps` and `drop_privilege`",
+    "`src/main.rs`: `#[allow(unsafe_code)]` on `drop_bounding`, `set_caps` and `drop_privilege`; the module comment on `unsafe` calls the binary one of the listed exceptions, like `faraday-v4l2`, where `main`'s called it the second, after `faraday-v4l2`",
     "`tests/screen_probe.rs`: the script's path is `build/image/common/rootfs-overlay/etc/init.d/screen`; `tests/grant.rs` is listed in `tools/test-headers.copied`",
 ]
 
@@ -636,7 +636,7 @@ changed = ["its doc names the Windows roots' build scripts (`roots/faraday-demo/
 main = "faraday/builds.toml"
 fate = "copy"
 next = ["build/builds.toml"]
-changed = ["the comments' `faraday/image/` and `faraday/tools/stage-release.sh` become `build/image/` and `tools/stage-release.sh`", "the Windows Demo, the Pi image and the two Starters are `planned` (with their spec) until their recipes and crates are on next; a planned image may name its board, panel and `starts`", "the Windows Demo is `untried`, built by `faraday-windows-bin` into `out/windows/faraday-demo.exe`; the Starter rows name their package in `args`, since the recipes' defaults are Faraday Demo's"]
+changed = ["the comments' `faraday/image/` and `faraday/tools/stage-release.sh` become `build/image/` and `tools/stage-release.sh`", "the Windows Demo, the Pi image and the two Starters are `planned` (with their spec) until their recipes and crates are on next; a planned image may name its board, panel and `starts`", "the Windows Demo is `untried`, built by `faraday-windows-bin` into `out/windows/faraday-demo.exe`; the Starter rows name their package in `args`, since the recipes' defaults are Faraday Demo's", "the Pi image is `untried`, with no spec, once `faraday-pi-image` is on next, and stays offered under its tile with the boards it starts"]
 
 [[module]]
 main = "faraday/release-key.asc"
@@ -648,7 +648,7 @@ changed = []
 main = "faraday/faraday.just"
 fate = "copy"
 next = ["build/build.just"]
-changed = ["`faraday-linux-bin` builds `faraday-demo` into `out/linux/faraday-demo` from `build/linux/`, refuses `dev=1` until the Demo root has the handwriting feature (F326), and mounts no Starter image list until the Starter's build reads one", "`faraday-windows-bin` builds `faraday-demo` into `out/windows/faraday-demo.exe` from `build/windows/` by default, since the Starter's root has no body yet, and mounts no Starter image list until the Starter's build reads one"]
+changed = ["`faraday-linux-bin` builds `faraday-demo` into `out/linux/faraday-demo` from `build/linux/`, refuses `dev=1` until the Demo root has the handwriting feature (F326), and mounts no Starter image list until the Starter's build reads one", "`faraday-windows-bin` builds `faraday-demo` into `out/windows/faraday-demo.exe` from `build/windows/` by default, since the Starter's root has no body yet, and mounts no Starter image list until the Starter's build reads one", "`faraday-pi-bin` and `faraday-pi-image` (and the `board` variable) run `build/device/run.sh` and `build/image/run-build.sh`; the Pi's app is the device root's `faraday`, as the stick's is", "`faraday-testkit` runs `faraday-testkit-sticks`, which writes the test stick into `<out>/test`, so `faraday-disk-test` hands the disk test `out/testkit/test`; both run their tools with `--locked` and `python3 -I -B`", "`faraday-release-stage` and `faraday-release-stage-starter` run `tools/stage-release.sh`", "`main`'s other recipes (`faraday-panel`, `faraday-snapshots`, `faraday-snap`, `faraday-starter`, `faraday-starter-snap`, `faraday-starter-icon` and `faraday-sb-ovmf`) are not in `build/build.just`"]
 
 
 # ----------------------------------------------------------------------
@@ -925,7 +925,7 @@ changed = []
 main = "tools/lint-builds.py"
 fate = "copy"
 next = ["tools/lint-builds.py"]
-changed = ["`faraday/builds.toml` is `build/builds.toml`, `faraday/image/` is `build/image/`", "a planned image's board and panel directories count as named, and it may name the boards it starts"]
+changed = ["`faraday/builds.toml` is `build/builds.toml`, `faraday/image/` is `build/image/`", "a planned image's board and panel directories count as named, and it may name the boards it starts", "an untried image may be offered under its hardware and name the boards it starts, as a planned one may; its tile reads Coming soon until an image of it is built"]
 
 [[module]]
 main = "tools/lint-crosscheck.sh"

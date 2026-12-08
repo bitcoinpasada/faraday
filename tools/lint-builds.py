@@ -7,12 +7,13 @@ the board and panel directories a planned image names), and every
 directory under build/image/boards and build/image/panels named by an
 entry; and the [[hardware]] entries the download page's tiles come from:
 every id unique, every field known, a built or planned image offered under
-one of them, no two images of one hardware alike, every
-hardware with an image, and tested only where an image is built; and what
+one of them, and an untried one if it names one (its tile reads Coming soon
+until one is built), no two images of one hardware alike, every hardware
+with an image, and tested only where an image is built; and what
 a release publishes of each image (tools/stage-release.sh): a
 built image's release files are its .img.xz and at most a boot program,
 each named once in the file with {version} in it, and it names the boards
-it starts (a planned image may name them already). Run by `just lint`; standard library only."""
+it starts (an untried or planned image may name them already). Run by `just lint`; standard library only."""
 import subprocess
 import sys
 import tomllib
@@ -103,10 +104,13 @@ def check_hardware(builds, hardware):
     offered, built = {}, set()
     for b in builds:
         bid = b.get("id", "?")
-        if b.get("group") != "image" or b.get("status") == "untried":
+        if b.get("group") != "image":
             for k in ("hardware", "option"):
                 if k in b:
-                    errors.append(f"{bid}: {k} is for an image that is built or planned")
+                    errors.append(f"{bid}: {k} is for an image")
+            continue
+        if b.get("status") == "untried" and "hardware" not in b:
+            # An untried image need not be offered yet; one that is offered is held as the others.
             continue
         tile = b.get("hardware")
         if tile not in ids:
@@ -140,9 +144,9 @@ def check_release(builds):
             named[name] = bid
         image = b.get("group") == "image" and b.get("status") == "built" and release
         if not image:
-            planned = b.get("group") == "image" and b.get("status") == "planned" and release
+            planned = b.get("group") == "image" and b.get("status") in ("untried", "planned") and release
             if "starts" in b and not planned:
-                errors.append(f"{bid}: starts is for an image a release publishes, built or planned")
+                errors.append(f"{bid}: starts is for an image a release publishes, built, untried or planned")
             continue
         if not release[0].endswith(".img.xz") or any(n.endswith(".img.xz") for n in release[1:]):
             errors.append(f"{bid}: an image's release files are its .img.xz first, and one only")
