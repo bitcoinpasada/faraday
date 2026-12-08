@@ -3563,10 +3563,10 @@ mod seedqr {
     /// Owner: app
     #[test]
     fn a_key_without_a_standard_seedqr_offers_none() {
-        let Ok(eighteen) = Mnemonic::from_entropy(Language::English, &[3; 24]) else {
+        let Ok(eighteen) = faraday_keys::words::from_entropy(Language::English, &[3; 24]) else {
             panic!("18 English words")
         };
-        let Ok(spanish) = Mnemonic::from_entropy(Language::Spanish, &[3; 16]) else {
+        let Ok(spanish) = faraday_keys::words::from_entropy(Language::Spanish, &[3; 16]) else {
             panic!("12 Spanish words")
         };
         for (m, what) in [(eighteen, "18 words"), (spanish, "Spanish words")] {
