@@ -112,10 +112,12 @@ impl Schedule {
 pub fn kernel_log(program: &Path) -> Result<String, String> {
     let out = Command::new(program)
         .output()
+        // not shown: the stick shell's console, log and timing report; no screen shows it
         .map_err(|e| format!("cannot run {}: {e}", program.display()))?;
     if !out.status.success() {
         let why = String::from_utf8_lossy(&out.stderr);
         return Err(format!(
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             "{} ended with {}: {}",
             program.display(),
             out.status,
@@ -189,6 +191,7 @@ pub fn inventory(
         if setup.offered {
             "offered"
         } else {
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             "not offered"
         },
         setup.mount.degrees(),

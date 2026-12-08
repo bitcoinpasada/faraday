@@ -536,7 +536,9 @@ impl<A: Pressed> Ui<'_, A> {
         for hit in self.hits.iter_mut() {
             if hit.rect.intersect(&view) == hit.rect {
                 let (d, g) = (hit.rect, hit.target);
-                hit.rect = Rect::new(d.x, d.y - by, d.w, d.h).intersect(&view);
+                let moved = Rect::new(d.x, d.y - by, d.w, d.h).intersect(&view);
+                hit.cut |= moved != Rect::new(d.x, d.y - by, d.w, d.h);
+                hit.rect = moved;
                 hit.target = Rect::new(g.x, g.y - by, g.w, g.h).intersect(&view);
             }
         }
