@@ -8,7 +8,7 @@
 use faraday_boot_import::{Brought, Unlock};
 use faraday_kernel::feature::{UnlockAnswer, UnlockWhy};
 use faraday_kernel::shared::session::{
-    AddKey, AddWallet, Arrived, FileKind, KeyInput, PutInbox, ReadFile, WalletSource,
+    AddKey, AddWallet, Arrival, Arrived, FileKind, KeyInput, PutInbox, ReadFile, WalletSource,
 };
 use faraday_kernel::{AtLock, Ctx, Effects, FileId, Public, Ticket, Waiting};
 use faraday_port::bytes::Bytes;
@@ -171,7 +171,10 @@ impl Loader {
         self.puts = self.puts.saturating_sub(1);
         match answer {
             Ok(a) => {
-                self.files += 1;
+                // A file the Inbox held already did not come in: it is not counted.
+                if a.how != Arrival::Already {
+                    self.files += 1;
+                }
                 if a.name.as_str() != asked.as_str() {
                     self.renamed.push(a.name.clone());
                 }
@@ -322,11 +325,17 @@ impl Loader {
                 let Ok(policy) = faraday_intake::wallet::read_wallet(cx.compute, &text) else {
                     return self.loaded(kind, false);
                 };
+                // The name the Inbox keeps it under: the import's, else the Inbox's own (a file
+                // the stick visit's Import and load brought).
                 let name = self
                     .held
                     .iter()
                     .find(|h| h.file == id)
                     .map(|h| h.kept.clone())
+                    .or_else(|| {
+                        let inbox = cx.view.session.inbox();
+                        inbox.iter().find(|f| f.id == id).map(|f| f.name.clone())
+                    })
                     .unwrap_or_default();
                 Effects::none().change(
                     AddWallet {
@@ -366,6 +375,39 @@ impl Loader {
             return Effects::none();
         }
         Effects::none().then(removed(0))
+    }
+
+    /// The stick visit's last stick went, with the Inbox files its Import and load brought: the
+    /// keys and wallets among them that the Inbox still holds load now, where keys may load (the
+    /// self-test passed), and "Stick removed" waits for them with how many keys loaded. With none
+    /// to load it is said at once.
+    pub(crate) fn visit_pulled(
+        &mut self,
+        load: &[FileId],
+        view: &faraday_kernel::View<'_>,
+    ) -> Effects<Msg, Out> {
+        let wanted: Vec<(FileId, FileKind)> = if view.facts.may_load_keys() {
+            let inbox = view.session.inbox();
+            inbox
+                .iter()
+                .filter(|f| load.contains(&f.id) && loads(f.kind))
+                .map(|f| (f.id, f.kind))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if wanted.is_empty() {
+            return self.pulled();
+        }
+        self.said = false;
+        self.keys = 0;
+        self.pull_loads = true;
+        self.removed_waits = true;
+        let mut fx = Effects::none();
+        for (id, kind) in wanted {
+            fx = fx.and(self.read(id, kind));
+        }
+        fx
     }
 
     /// Every answer is in: what came in is said once (`main`'s `import_toast`); the loads a pull

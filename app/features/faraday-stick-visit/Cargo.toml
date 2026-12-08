@@ -14,6 +14,7 @@ faraday-organisms = { path = "../../../kit/faraday-organisms" }
 faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
+faraday-boot = { path = "../../../core/faraday-boot" }
 faraday-fat = { path = "../../../core/faraday-fat" }
 faraday-files = { path = "../../../core/faraday-files" }
 faraday-intake = { path = "../../../core/faraday-intake" }

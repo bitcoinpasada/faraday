@@ -169,6 +169,15 @@ pub(crate) fn put_answer(
     if current && kept.name == ask.name {
         state.same.put(&ask.stick, &ask.name, size, false);
     }
+    // A file Import and load copied loads at the pull, whatever name the Inbox kept it under; a
+    // secret only on the person's own tick, as for a new file, though the Inbox already held it.
+    if current
+        && (own || !secret)
+        && state.load_names.contains(&ask.name)
+        && !state.load_after.contains(&kept.file)
+    {
+        state.load_after.push(kept.file);
+    }
     Effects::none()
 }
 
