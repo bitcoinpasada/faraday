@@ -63,6 +63,18 @@ pub(crate) struct Copy {
     check: Option<(Of, WordCheck)>,
     /// What the last comparison found.
     found: Option<Found>,
+    /// The SeedQR drawn beside the words on show, made at the device check's answer: wiped with
+    /// them.
+    qr: Option<faraday_keys::Held<faraday_codec::qr::QrMatrix>>,
+    /// The SeedQR is the Compact one.
+    compact: bool,
+    /// The grid is marked by rows rather than blocks.
+    rows: bool,
+    /// The block (or row) marked.
+    pin: usize,
+    /// A match of a seed whose checked form the plan keeps at more than one place: the seed and
+    /// those places, until **Which copy was this?** is answered.
+    which: Option<(usize, Vec<usize>)>,
 }
 
 impl Copy {
@@ -82,8 +94,11 @@ impl Copy {
     pub(crate) fn press_show(&mut self, of: Of) -> bool {
         if self.shown.as_ref().is_some_and(|(o, _)| *o == of) {
             self.shown = None;
+            self.qr = None;
             return false;
         }
+        self.qr = None;
+        self.which = None;
         self.check = None;
         self.found = None;
         self.asked = Some(of);
@@ -91,8 +106,9 @@ impl Copy {
     }
 
     /// The device check cleared `gate`: what was asked is copied out of the key store through its
-    /// named reveal, where the key is loaded.
-    pub(crate) fn cleared(&mut self, gate: Gate, place: Option<usize>, cx: &Ctx<'_>) {
+    /// named reveal, where the key is loaded, with the seed's SeedQR where the plan copies it as
+    /// one (`seedqr`).
+    pub(crate) fn cleared(&mut self, gate: Gate, place: Option<usize>, seedqr: bool, cx: &Ctx<'_>) {
         if gate != Copy::gate() {
             return;
         }
@@ -111,6 +127,117 @@ impl Copy {
         if !text.is_empty() {
             self.shown = Some((of, SecretText::of(&text)));
         }
+        if seedqr && matches!(of, Of::Words(_)) && self.shown.is_some() {
+            self.pin = 0;
+            self.qr = keys
+                .seedqr_matrix(cx.compute, place, self.compact, Reveal::SeedQr)
+                .map(|(m, _)| m);
+        }
+    }
+
+    /// The SeedQR on show beside the words.
+    pub(crate) fn qr(&self) -> Option<&faraday_codec::qr::QrMatrix> {
+        self.qr.as_deref()
+    }
+
+    /// Whether the SeedQR is the Compact one.
+    pub(crate) fn compact(&self) -> bool {
+        self.compact
+    }
+
+    /// Whether the grid is marked by rows.
+    pub(crate) fn rows(&self) -> bool {
+        self.rows
+    }
+
+    /// The block (or row) marked.
+    pub(crate) fn pin(&self) -> usize {
+        self.pin
+    }
+
+    /// Standard or Compact SeedQR: a code on show is made again in the form chosen, from the
+    /// first block.
+    pub(crate) fn set_compact(&mut self, compact: bool, place: Option<usize>, cx: &Ctx<'_>) {
+        if self.compact == compact {
+            return;
+        }
+        self.compact = compact;
+        self.pin = 0;
+        if self.qr.take().is_some()
+            && let Some(place) = place
+        {
+            self.qr = cx
+                .view
+                .session
+                .keys()
+                .seedqr_matrix(cx.compute, place, compact, Reveal::SeedQr)
+                .map(|(m, _)| m);
+        }
+    }
+
+    /// The block (or row) marked: `at`, kept within the code's blocks (rows).
+    pub(crate) fn mark(&mut self, at: usize) {
+        let Some(n) = self.qr.as_deref().map(faraday_codec::qr::QrMatrix::size) else {
+            return;
+        };
+        let count = if self.rows {
+            n
+        } else {
+            faraday_organisms::qr_grid::copy_blocks(n).pow(2)
+        };
+        self.pin = at.min(count.saturating_sub(1));
+    }
+
+    /// Marked by rows (`true`) or by blocks, from the first.
+    pub(crate) fn mark_rows(&mut self, rows: bool) {
+        self.rows = rows;
+        self.pin = 0;
+    }
+
+    /// The match that asks **Which copy was this?**: the seed and the places to name.
+    pub(crate) fn which(&self) -> Option<&(usize, Vec<usize>)> {
+        self.which.as_ref()
+    }
+
+    /// A match of seed `seed` at more than one place of its form asks which copy it was.
+    pub(crate) fn ask_which(&mut self, seed: usize, places: Vec<usize>) {
+        self.which = (places.len() > 1).then_some((seed, places));
+    }
+
+    /// **Which copy was this?** answered, or no longer asked.
+    pub(crate) fn answered(&mut self) {
+        self.which = None;
+    }
+
+    /// The drawn SeedQR read by the camera, compared word by word with the key at
+    /// `place`: what it found. A read that is no SeedQR is no match.
+    pub(crate) fn scanned(&mut self, text: &str, place: usize, cx: &Ctx<'_>) -> Found {
+        self.shown = None;
+        self.qr = None;
+        self.check = None;
+        let read = faraday_copy_check::copy_indices(text.as_bytes()).and_then(|typed| {
+            cx.view
+                .session
+                .keys()
+                .words_match(cx.compute, place, typed.as_slice())
+        });
+        let found = match read {
+            Some(CopyCheck::Matches) => Found::Matches,
+            Some(CopyCheck::WrongWord(k) | CopyCheck::AnotherSeed(k)) => Found::Differs(Text::fill(
+                EN.copy_check_word_differs,
+                &[Text::num(k as u64).as_str()],
+            )),
+            None => Found::Differs(Text::of(EN.copy_scanned_not_seedqr)),
+        };
+        self.found = Some(found.clone());
+        found
+    }
+
+    /// Keep the words only: the SeedQR on show goes with the form.
+    pub(crate) fn drop_qr(&mut self) {
+        self.qr = None;
+        self.pin = 0;
+        self.found = None;
     }
 
     /// What is on show for `of`.
@@ -124,8 +251,10 @@ impl Copy {
     /// Opens the typed check of `of`, for a seed of `count` words: the seed is hidden first.
     pub(crate) fn open_check(&mut self, of: Of, count: usize, on_keys: bool) {
         self.shown = None;
+        self.qr = None;
         self.asked = None;
         self.found = None;
+        self.which = None;
         let check = match of {
             Of::Words(_) => WordCheck::words(count, on_keys),
             Of::Passphrase(_) => WordCheck::passphrase(),
@@ -233,12 +362,13 @@ impl Copy {
 impl AtLock for Copy {
     fn holds(&self) -> Holds {
         let typed = self.check.as_ref().is_some_and(|(_, c)| c.holds_any());
-        Holds::secret(self.shown.is_some() || typed)
+        Holds::secret(self.shown.is_some() || self.qr.is_some() || typed)
     }
 
     /// The idle warning's Hide and a step change: what is on show goes; what is typed stays.
     fn hide(&mut self) {
         self.shown = None;
+        self.qr = None;
         if let Some((_, c)) = self.check.as_mut() {
             AtLock::hide(c);
         }
@@ -287,21 +417,180 @@ impl crate::BackUp {
         }
         let place = self.copy_place(of, &cx.view);
         if self.copy_mut().compare(of, place, cx) {
-            self.copy_matched(of);
+            self.copy_matched(of, &cx.view);
         }
     }
 
-    /// The copy of `of` matched: the item's mark, which only a match sets.
-    pub(crate) fn copy_matched(&mut self, of: Of) {
-        let marks = self.marks_mut();
-        let (list, seed) = match of {
-            Of::Words(i) => (&mut marks.copied, i),
-            Of::Passphrase(i) => (&mut marks.phrased, i),
-        };
-        if !list.contains(&seed) {
-            list.push(seed);
+    /// The typed check of `of` matched. A passphrase's item is done; a seed's words are marked
+    /// typed, and its item is done once every form its copies take has matched.
+    pub(crate) fn copy_matched(&mut self, of: Of, view: &faraday_kernel::View<'_>) {
+        match of {
+            Of::Passphrase(i) => {
+                let marks = self.marks_mut();
+                if !marks.phrased.contains(&i) {
+                    marks.phrased.push(i);
+                }
+                self.remark();
+            }
+            Of::Words(i) => {
+                let marks = self.marks_mut();
+                if !marks.typed.contains(&i) {
+                    marks.typed.push(i);
+                }
+                self.copy_settle(of, view, faraday_plan::What::words(i));
+            }
+        }
+    }
+
+    /// Seed `of`'s copies after a match of the form `what`: done where every check its forms ask
+    /// for has matched; and where the plan keeps `what` at more than one place, **Which copy was
+    /// this?** is asked.
+    fn copy_settle(&mut self, of: Of, view: &faraday_kernel::View<'_>, what: faraday_plan::What) {
+        let i = of.seed();
+        let checks = self.copy_checks(of, view);
+        let marks = self.marks();
+        let done = (!checks.typed || marks.typed.contains(&i))
+            && (!checks.scan || marks.scanned.contains(&i));
+        if done && !self.marks().copied.contains(&i) {
+            self.marks_mut().copied.push(i);
         }
         self.remark();
+        let places = self.copy_places(what);
+        self.copy_mut().ask_which(i, places);
+    }
+
+    /// The places of the plan's map that keep `what`.
+    fn copy_places(&self, what: faraday_plan::What) -> Vec<usize> {
+        self.mapped()
+            .map(|m| {
+                m.map
+                    .iter()
+                    .filter_map(|s| match s.at {
+                        faraday_plan::At::Place(p) if s.holds.iter().any(|(w, _)| *w == what) => {
+                            Some(p)
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The forms seed `of`'s copies take on the plan's map: a passphrase has none of its own.
+    pub(crate) fn copy_forms(&self, of: Of) -> faraday_plan::CopyForms {
+        match of {
+            Of::Words(i) => self
+                .mapped()
+                .map(|m| faraday_plan::copy_forms_on(m, i))
+                .unwrap_or_default(),
+            Of::Passphrase(_) => faraday_plan::CopyForms::default(),
+        }
+    }
+
+    /// Whether `of`'s key is loaded in the English word list, the one SeedQR has.
+    pub(crate) fn copy_english(&self, of: Of, view: &faraday_kernel::View<'_>) -> bool {
+        self.fingerprint_of(of.seed())
+            .and_then(|fp| view.session.keys().find(fp))
+            .is_some_and(|k| k.language == faraday_bip::bip39::Language::English)
+    }
+
+    /// Whether the open seed's SeedQR is drawn beside its words: the plan copies it as one and
+    /// its words are English.
+    pub(crate) fn copy_seedqr(&self, of: Of, view: &faraday_kernel::View<'_>) -> bool {
+        self.copy_forms(of).seedqr && self.copy_english(of, view)
+    }
+
+    /// What checking `of`'s copies asks for: a SeedQR copy is scanned where a camera is listed
+    /// and its words are English, else checked by its typed words.
+    pub(crate) fn copy_checks(
+        &self,
+        of: Of,
+        view: &faraday_kernel::View<'_>,
+    ) -> faraday_plan::CopyChecks {
+        self.copy_forms(of)
+            .checks(!view.facts.cameras.is_empty(), self.copy_english(of, view))
+    }
+
+    /// Whether **Scan my copy** is offered on the open item: its seed's SeedQR copy is checked
+    /// by a scan, not matched yet.
+    pub(crate) fn copy_scan_offered(&self, view: &faraday_kernel::View<'_>) -> bool {
+        self.open_copy().is_some_and(|of| {
+            matches!(of, Of::Words(_))
+                && self.copy_checks(of, view).scan
+                && !self.marks().scanned.contains(&of.seed())
+        })
+    }
+
+    /// The camera read the open seed's drawn SeedQR: a match marks it scanned; a read that does
+    /// not match is counted, and names the first word that differs.
+    pub(crate) fn copy_scanned(&mut self, text: &SecretText, cx: &Ctx<'_>) {
+        let Some(of @ Of::Words(i)) = self.open_copy() else {
+            return;
+        };
+        if !self.copy_scan_offered(&cx.view) {
+            return;
+        }
+        let Some(place) = self.copy_place(of, &cx.view) else {
+            return;
+        };
+        match self.copy_mut().scanned(text.as_str(), place, cx) {
+            Found::Matches => {
+                self.marks_mut().scanned.push(i);
+                self.copy_settle(of, &cx.view, faraday_plan::What::seed_qr(i));
+            }
+            Found::Differs(_) => {
+                let marks = self.marks_mut();
+                match marks.misses.iter_mut().find(|(s, _)| *s == i) {
+                    Some((_, n)) => *n = n.saturating_add(1),
+                    None => marks.misses.push((i, 1)),
+                }
+            }
+        }
+    }
+
+    /// The scans of seed `i`'s drawn SeedQR that did not match.
+    pub(crate) fn copy_misses(&self, i: usize) -> u8 {
+        self.marks()
+            .misses
+            .iter()
+            .find(|(s, _)| *s == i)
+            .map_or(0, |(_, n)| *n)
+    }
+
+    /// **Keep the words only**: the open seed's SeedQR copies become its words on the plan, the
+    /// grid drawn so far kept on the map drawn in part; the SeedQR on show goes.
+    pub(crate) fn copy_keep_words(&mut self, cx: &Ctx<'_>) {
+        let Some(of @ Of::Words(i)) = self.open_copy() else {
+            return;
+        };
+        if !self.copy_forms(of).seedqr {
+            return;
+        }
+        let answers = faraday_plan::keep_words(self.shape(), self.answers(), i);
+        self.copy_mut().drop_qr();
+        self.set_answers(answers, cx);
+        if let Some(n) = self.index_of(Item::Copy(i)) {
+            self.set_open(Some(n));
+        }
+        // The words typed back already may be all the plan now asks.
+        if self.marks().typed.contains(&i) {
+            self.copy_settle(of, &cx.view, faraday_plan::What::words(i));
+            self.copy_mut().answered();
+        }
+    }
+
+    /// **Which copy was this?** answered with place `p`: recorded with the seed's checks.
+    pub(crate) fn copy_which(&mut self, p: usize) {
+        let Some((seed, places)) = self.copy().which().cloned() else {
+            return;
+        };
+        if !places.contains(&p) {
+            return;
+        }
+        let marks = self.marks_mut();
+        marks.which.retain(|&(s, _)| s != seed);
+        marks.which.push((seed, p));
+        self.copy_mut().answered();
     }
 
     /// A key typed into the open copy item's check.
@@ -311,7 +600,7 @@ impl crate::BackUp {
         };
         let place = self.copy_place(of, &cx.view);
         if self.copy_mut().key(of, key, place, cx) {
-            self.copy_matched(of);
+            self.copy_matched(of, &cx.view);
         }
     }
 
@@ -326,7 +615,7 @@ impl crate::BackUp {
         // A candidate picked can take the last word.
         let place = self.copy_place(of, &cx.view);
         if matches!(of, Of::Words(_)) && self.copy_mut().compare(of, place, cx) {
-            self.copy_matched(of);
+            self.copy_matched(of, &cx.view);
         }
     }
 }

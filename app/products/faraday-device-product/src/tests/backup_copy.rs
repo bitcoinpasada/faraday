@@ -8,8 +8,8 @@ use faraday_present::FlowPress;
 use super::{Run, back_up, back_ups_plan_at, has, understood};
 use crate::{AppPress, Press};
 
-/// The first word of the key the wallet is made from.
-const FIRST: &str = "leader";
+/// The last word of the key the wallet is made from, drawn just above Show the seed.
+const LAST: &str = "crucial";
 
 /// The small panel, a new wallet's checklist made and walked by its own presses to the copy item.
 fn on_the_copy() -> Run {
@@ -20,27 +20,34 @@ fn on_the_copy() -> Run {
     // Make the checklist.
     run.scroll_to(&forward);
     run.touch(&forward);
+    let row = |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                faraday_wallets_area::Press::Backup(FlowPress::Own(faraday_backup::Press::Open(_)))
+            )))
+        )
+    };
+    // A control anywhere on the page: the wheel up to the top, then down, as a person looks.
+    let seek = |run: &mut Run, is: &dyn Fn(&Press) -> bool| {
+        run.wheel_until(is, -40);
+        run.wheel_until(is, 40);
+        run.draws_where(is)
+    };
     for _ in 0..6 {
         run.rest();
-        if has(&run, &show) {
+        if seek(&mut run, &|p| *p == show) {
             return run;
         }
-        if has(&run, &copy) {
+        if seek(&mut run, &|p| *p == copy) {
             run.touch(&copy);
-        } else if has(&run, &forward) {
-            run.touch(&forward);
-        } else {
+        } else if seek(&mut run, &row) {
             // The checklist: the one row that opens, the item before the copy.
-            run.touch_where(|p| {
-                matches!(
-                    p,
-                    Press::App(AppPress::Device(faraday_device::Press::Wallets(
-                        faraday_wallets_area::Press::Backup(FlowPress::Own(
-                            faraday_backup::Press::Open(_)
-                        ))
-                    )))
-                )
-            });
+            run.touch_where(row);
+        } else {
+            // That item's own Done, which goes on to the next.
+            seek(&mut run, &|p| *p == forward);
+            run.touch(&forward);
         }
     }
     panic!("the checklist reaches the copy item");
@@ -62,7 +69,7 @@ fn asks(p: &Press) -> bool {
 fn show_the_seed_draws_the_words_and_back_puts_them_away() {
     let mut run = on_the_copy();
     run.watch_text();
-    assert!(!run.texts().iter().any(|t| t == FIRST), "the seed starts hidden");
+    assert!(!run.texts().iter().any(|t| t == LAST), "the seed starts hidden");
     let show = back_up(FlowPress::Own(faraday_backup::Press::CopyShow));
     run.scroll_to(&show);
     run.touch(&show);
@@ -73,7 +80,7 @@ fn show_the_seed_draws_the_words_and_back_puts_them_away() {
     }
     run.scroll_to(&show);
     assert!(
-        run.texts().iter().any(|t| t == FIRST),
+        run.texts().iter().any(|t| t == LAST),
         "Show the seed draws its words: {:?}",
         run.texts()
     );
@@ -83,9 +90,10 @@ fn show_the_seed_draws_the_words_and_back_puts_them_away() {
     run.scroll_to(&copy);
     run.touch(&copy);
     run.rest();
+    run.scroll_to(&show);
     assert!(has(&run, &show), "the copy item is open again");
     assert!(
-        !run.texts().iter().any(|t| t == FIRST),
+        !run.texts().iter().any(|t| t == LAST),
         "the seed is not on show after the item was left"
     );
 }

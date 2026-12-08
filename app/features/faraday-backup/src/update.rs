@@ -409,7 +409,13 @@ impl StepFlow for BackUp {
             | Own::CopyPick(_)
             | Own::CopyAt(_)
             | Own::CopyPass(_)
-            | Own::CopyClear => None,
+            | Own::CopyClear
+            | Own::CopyCompact(_)
+            | Own::CopyBlock(_)
+            | Own::CopyRows(_)
+            | Own::CopyScan
+            | Own::CopyKeepWords
+            | Own::CopyWhich(_) => None,
         }
     }
 
@@ -575,6 +581,10 @@ impl BackUp {
             Own::StringScanned(text) if self.open_kef().is_some() => {
                 self.kef_own(crate::KefMsg::Scanned(text), cx)
             }
+            Own::StringScanned(text) if self.open_copy().is_some() => {
+                self.copy_scanned(&text, cx);
+                FlowFx::<BackUp>::none()
+            }
             Own::StringScanned(text) => {
                 self.c32_scanned(&text);
                 FlowFx::<BackUp>::none()
@@ -615,7 +625,10 @@ impl BackUp {
                 let place = self
                     .open_copy()
                     .and_then(|of| self.copy_place(of, &cx.view));
-                self.copy_mut().cleared(gate, place, cx);
+                let seedqr = self
+                    .open_copy()
+                    .is_some_and(|of| self.copy_seedqr(of, &cx.view));
+                self.copy_mut().cleared(gate, place, seedqr, cx);
                 FlowFx::<BackUp>::none()
             }
             // The seed or passphrase shows only once the device check has cleared the press.
@@ -647,6 +660,37 @@ impl BackUp {
             }
             Own::CopyClear => {
                 self.copy_mut().clear(false);
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyCompact(compact) => {
+                let place = self
+                    .open_copy()
+                    .and_then(|of| self.copy_place(of, &cx.view));
+                self.copy_mut().set_compact(compact, place, cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyBlock(b) => {
+                self.copy_mut().mark(b);
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyRows(r) => {
+                self.copy_mut().mark_rows(r);
+                FlowFx::<BackUp>::none()
+            }
+            // Only a seed copied as a SeedQR has a drawn copy to scan.
+            Own::CopyScan => {
+                if self.copy_scan_offered(&cx.view) {
+                    FlowFx::<BackUp>::none().out(Out::Scan(ScanFor::Text))
+                } else {
+                    FlowFx::<BackUp>::none()
+                }
+            }
+            Own::CopyKeepWords => {
+                self.copy_keep_words(cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::CopyWhich(p) => {
+                self.copy_which(p);
                 FlowFx::<BackUp>::none()
             }
             Own::SetK(d) => self.set_action(SetAction::K(d)),

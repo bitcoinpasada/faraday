@@ -739,12 +739,27 @@ composite is the one place the hand-over is written, and its test is one routing
   `Keys::words_match` once the last is taken (a space or Enter), a copy that differs naming the
   first word that differs and keeping the words before it, a passphrase in the pass field compared
   whole at **Compare** or Enter (`Keys::passphrase_matches`) and wiped either way; only a match marks
-  the item done, and Clear wipes what is typed.
-- **Open:** the copy items' SeedQR block (the ruled grid to copy by hand, Standard or Compact),
-  **Scan my copy** and **Keep the words only** after three scans without a match, and **Which copy
-  was this?** where the plan keeps the form at more than one place; the bodies of Templates (the
-  Faraday Starter line), One envelope per place, Show the descriptor, the vault item's **Save into**,
-  the sheets and the public files.
+  the item done, and Clear wipes what is typed. Where the plan copies the seed as a SeedQR in
+  English words, the item draws its SeedQR block (`seedqr_blocks`): **Standard SeedQR** or
+  **Compact SeedQR**, and, made at the same device check's answer through `Keys::seedqr_matrix`
+  (`Reveal::SeedQr`) and kept in its guard, the ruled grid to copy by hand, its fixed squares in
+  grey, gone with the words; another word list reads that SeedQR is for English words only. The
+  checks are `CopyForms::checks`: with a camera listed, a SeedQR copy is checked by **Scan my
+  copy** (the read decoded by `copy_indices` and compared by `Keys::words_match`, naming the first
+  word that differs and counting the scans without a match), else by its typed words; the item is
+  done once every check its forms ask has matched. **Keep the words only**, on a SeedQR copy's
+  item, turns the seed's SeedQR copies into words (`faraday_plan::keep_words`), the plan saved
+  again. A match where the plan keeps that form at more than one place asks **Which copy was
+  this?**, a button a place, the answer kept with the backup's marks. The Templates item reads a
+  "Print {n} from Faraday Starter: Blank templates" line a kind (the words by word count and copy,
+  codex32 by length and copy, the Krux code at 33 × 33); One envelope per place lists what each
+  place holds, as the map names it.
+- **Open:** **Keep the words only** joining the foot after three scans without a match (the flow
+  template's foot carries only Continue) and the drawn-in-part line on the map; the copy matched
+  dated by **Which copy was this?** (the backups list's dating); the bodies of Show the descriptor
+  (missing component: the wallet's code, `QrWallet`, as a block a feature draws; the wallet's code
+  sheet is the wallets area's), the vault item's **Save into**, the sheets and the public files
+  (their writers are not wired to the checklist).
 - **Built:** the plan kept in an open vault, read and written (`faraday-plan` `kept`, `faraday-vault-seal`
   `plan`, `faraday-vaults` `plan_change`, `faraday-backup` `plan`): a plan record's wallet and answers are
   read as untrusted text (a record that does not read is not the wallet's plan), the seed numbers of a

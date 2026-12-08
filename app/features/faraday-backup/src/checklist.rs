@@ -85,8 +85,16 @@ pub(crate) struct Marks {
     pub(crate) shown: bool,
     /// One envelope per place is ready.
     pub(crate) envelopes: bool,
-    /// The seeds whose copy by hand was checked.
+    /// The seeds whose copy by hand was checked: every form its copies take (`copy.rs`).
     pub(crate) copied: Vec<usize>,
+    /// The seeds whose words were typed back and matched.
+    pub(crate) typed: Vec<usize>,
+    /// The seeds whose drawn SeedQR was scanned and matched.
+    pub(crate) scanned: Vec<usize>,
+    /// The scans of each seed's drawn SeedQR that did not match: the seed and the count.
+    pub(crate) misses: Vec<(usize, u8)>,
+    /// The copy each check named by **Which copy was this?**: the seed and the place.
+    pub(crate) which: Vec<(usize, usize)>,
     /// The seeds whose passphrase on paper was checked.
     pub(crate) phrased: Vec<usize>,
     /// Each Seed XOR part typed back right: the seed and the part.

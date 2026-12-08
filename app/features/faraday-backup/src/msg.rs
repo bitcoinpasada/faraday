@@ -164,6 +164,18 @@ pub enum Own {
     CopyPass(PassPress),
     /// Clear: what is typed into the check is wiped.
     CopyClear,
+    /// The SeedQR beside the words, Compact (`true`) or Standard.
+    CopyCompact(bool),
+    /// A block (or row) of the SeedQR grid marked.
+    CopyBlock(usize),
+    /// The SeedQR grid marked by rows (`true`) or by blocks.
+    CopyRows(bool),
+    /// **Scan my copy**: the camera reads the drawn SeedQR.
+    CopyScan,
+    /// **Keep the words only**: the seed's SeedQR copies become its words.
+    CopyKeepWords,
+    /// **Which copy was this?** answered: the copy checked is the one at place `p`.
+    CopyWhich(usize),
 }
 
 /// What the open Krux code item takes (`crate::kef`).
@@ -345,6 +357,18 @@ pub enum Press {
     CopyPass(PassPress),
     /// Clear.
     CopyClear,
+    /// Standard or Compact SeedQR.
+    CopyCompact(bool),
+    /// A block (or row) of the SeedQR grid.
+    CopyBlock(usize),
+    /// Rows or blocks.
+    CopyRows(bool),
+    /// Scan my copy.
+    CopyScan,
+    /// Keep the words only.
+    CopyKeepWords,
+    /// Which copy was this: place `p`'s.
+    CopyWhich(usize),
 }
 
 impl core::convert::From<Press> for Own {
@@ -396,6 +420,12 @@ impl core::convert::From<Press> for Own {
             Press::CopyAt(n) => Own::CopyAt(n),
             Press::CopyPass(p) => Own::CopyPass(p),
             Press::CopyClear => Own::CopyClear,
+            Press::CopyCompact(c) => Own::CopyCompact(c),
+            Press::CopyBlock(b) => Own::CopyBlock(b),
+            Press::CopyRows(r) => Own::CopyRows(r),
+            Press::CopyScan => Own::CopyScan,
+            Press::CopyKeepWords => Own::CopyKeepWords,
+            Press::CopyWhich(p) => Own::CopyWhich(p),
         }
     }
 }
