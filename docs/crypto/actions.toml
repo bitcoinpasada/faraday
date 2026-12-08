@@ -5506,6 +5506,7 @@ functions = [
   "app/kernel/faraday-kernel/src/shared/vaults/amounts.rs::SignedAmounts::stated",
   "app/owners/faraday-session/src/signing.rs::psbt_network",
   "app/features/faraday-spend/src/collect.rs::Spending::collect",
+  "app/features/faraday-spend/src/collect.rs::Spending::previous",
   "app/features/faraday-spend/src/register.rs::Spend::register_hold",
 ]
 code = ["core/faraday-psbt/src/inspect.rs::inspect"]
