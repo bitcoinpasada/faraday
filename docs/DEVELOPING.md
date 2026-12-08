@@ -112,6 +112,11 @@ cached under its own name (the three test jobs share one) and compiles
 Faraday's own crates in that run, so the code a check judges is always built
 by it; only a push to next saves a cache (F212).
 
+Beside the check, the same runs carry one report: the `parity (report)` job
+runs `just lint-parity`, main's fixes in built features that no test or held
+entry accounts for (10 §5.3, MG8). It fails while any is left, and its
+failure does not fail the run (`continue-on-error`); its log is the list.
+
 ## The tests
 
 ```
