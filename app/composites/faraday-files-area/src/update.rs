@@ -85,6 +85,7 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         }
         // A file In Faraday's ⋮ on the visit's card opens the file's own menu, Files'.
         V::FileMenu(id) => Route::To(Msg::Press(Press::Files(FilesPress::Menu(id)))),
+        // quiet: no press: the visit asks no scan.
         V::Scan(_) => Route::Drop,
         V::Show => Route::Up(Out::Show),
         V::LockFirst => Route::Up(Out::LockFirst),
@@ -103,6 +104,7 @@ fn zeroing_out(out: faraday_zeroing::Out) -> Route<Msg, Out> {
         Z::Log(said, _) => Route::To(Msg::StickVisit(faraday_stick_visit::Msg::Said(logged(
             said,
         )))),
+        // quiet: no press: the whole partition's emptying is a report.
         Z::Emptied { .. } => Route::Drop,
     }
 }

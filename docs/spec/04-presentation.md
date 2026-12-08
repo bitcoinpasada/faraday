@@ -1479,8 +1479,14 @@ which the composite routes by and every feature draws by.
   `kernel::wired` (a tool not wired is not drawn, found or routed; the composite's `go` drops it,
   and a stale press of it does nothing). Home's Spend from a backup opens the Wallets page of that
   name, not Spend. Nonce check opens Decode's landing, so `wired` says false for it; Check a
-  signer opens its own page. **Open:** `Route::Drop` of an out a press makes is not yet refused by a lint: the backup flow's
-  Lock and write card is the flow container's Continue.
+  signer opens its own page. `lint-layers` refuses a `Route::Drop` in an app crate's out routing unless its arm carries a
+  `// quiet: <reason>` comment (a stale press of a control not drawn, or an out no press makes); the
+  presses of ways not built that remain are held by a ceiling per crate in
+  `tools/lint-layers-v28.json`, counts only fall. **Open:** those remaining drops (Spend from a
+  backup's scan, ask, file, rebuild, PSBT, remake, checked and show-wallet outs; the backup flow's
+  Lock and write card, the flow container's Continue; the boot import's scan and reveal; Demo's row
+  details; the camera's holder in the frames; the vault contents' open key, back up, convert and
+  open wallet) are drawn controls that do nothing until each is wired or left out of its model.
 
 #### 12.6.5 Back over a sheet
 
