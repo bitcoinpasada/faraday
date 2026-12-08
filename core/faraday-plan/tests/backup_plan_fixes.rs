@@ -240,8 +240,7 @@ fn a_plan_reads_and_keeps_its_rows_for_a_seed_not_loaded() {
     let both = wallet_of(2, vec![seed("a", true, false), seed("b", true, true)]);
     let saved = text_of(&Answers::defaults(&both));
     let absent = wallet_of(2, vec![seed("a", true, false), seed("b", false, false)]);
-    let read = Answers::from_text(&absent, &saved)
-        .expect("the plan reads with the seed absent");
+    let read = Answers::from_text(&absent, &saved).expect("the plan reads with the seed absent");
     assert_eq!(text_of(&read), saved);
     // A plan of another wallet's shape is still refused.
     let three = wallet_of(
@@ -312,8 +311,7 @@ fn a_text_file_written_on_a_second_stick_is_the_places_form_after_power_off() {
     ]);
     a.wrote(&making_text);
     // After a power-off only the plan record in the vault is left.
-    let back = Answers::from_text(&silent, &text_of(&a))
-        .expect("the record reads");
+    let back = Answers::from_text(&silent, &text_of(&a)).expect("the record reads");
     assert!(back.written_on(At::Stick(0, 1)));
     assert!(!back.written_on(At::Stick(0, 0)));
     let holds = |m: &[Spot], at: At| -> Vec<What> {

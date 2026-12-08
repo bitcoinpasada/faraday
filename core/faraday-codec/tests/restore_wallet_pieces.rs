@@ -42,7 +42,8 @@ fn a_sheet_without_a_format_is_a_p2sh_wallets() {
     );
     let first = sheet(None, &[(PATH, a.as_str()), (PATH, b.as_str())]);
     let mut held = Pieces::new();
-    held.add(read(&first).expect("a sheet")).expect("the first sheet");
+    held.add(read(&first).expect("a sheet"))
+        .expect("the first sheet");
     assert_eq!(held.format(), Some(Format::P2sh));
 
     // A sheet of the same wallet that states P2WSH is of another wallet; what is held stays.
@@ -52,7 +53,8 @@ fn a_sheet_without_a_format_is_a_p2sh_wallets() {
 
     // The last key with no Format line either: the wallet is whole, and P2SH.
     let last = sheet(None, &[(PATH, c.as_str())]);
-    held.add(read(&last).expect("a sheet")).expect("the last sheet");
+    held.add(read(&last).expect("a sheet"))
+        .expect("the last sheet");
     assert_eq!(held.format(), Some(Format::P2sh));
     assert!(held.whole().is_some());
 
