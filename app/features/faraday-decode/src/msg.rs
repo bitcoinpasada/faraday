@@ -56,6 +56,12 @@ impl Msg {
         Msg::Signer(FlowMsg::Own(SignerOwn::Scanned(text)))
     }
 
+    /// A scan's answer for Check a signer's card that asked, as a binary PSBT's bytes.
+    #[must_use]
+    pub fn signer_scanned_code(code: faraday_port::bytes::Bytes) -> Msg {
+        Msg::Signer(FlowMsg::Own(SignerOwn::ScannedCode(code)))
+    }
+
     /// A scan's answer that is no UTF-8 (a binary PSBT), read as a PSBT.
     #[must_use]
     pub fn scanned_code(code: faraday_port::bytes::Bytes) -> Msg {
@@ -84,6 +90,15 @@ pub enum Out {
     Files,
     /// The flow ended.
     Leave(Ending),
+    /// Check a signer's Result asks for a key by its fingerprint: **Load the seed** on a key that
+    /// signed (`seed`), whose seed must make that fingerprint, or **Load {fp}** on a key only the
+    /// fee bump names, which any form of the key answers (`docs/SIGNER-CHECK.md` §12, §11.5).
+    LoadKey {
+        /// The key's master fingerprint.
+        fingerprint: [u8; 4],
+        /// A key that signed: its seed, checked against the fingerprint.
+        seed: bool,
+    },
 }
 
 impl From<Ending> for Out {
@@ -97,10 +112,6 @@ pub type Press = PressOf<DecodeFlow>;
 
 /// What a press on Check a signer's page sends: its flow's.
 pub type SignerOf = PressOf<SignerFlow>;
-
-/// What `present` works out for Check a signer's page: the step-flow template's model of its
-/// flow.
-pub type SignerModel<'s> = Box<faraday_templates::flow::FlowModel<'s, SignerOf>>;
 
 impl From<SignerOf> for Msg {
     fn from(press: SignerOf) -> Msg {

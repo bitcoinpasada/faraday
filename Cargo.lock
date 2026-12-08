@@ -1203,6 +1203,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-decode",
  "faraday-device",
  "faraday-devices",
  "faraday-fixture-adapters",
@@ -1216,8 +1217,10 @@ dependencies = [
  "faraday-present",
  "faraday-runtime",
  "faraday-samples",
+ "faraday-scan",
  "faraday-session",
  "faraday-settings",
+ "faraday-signing-area",
  "faraday-strings",
  "faraday-strip",
  "faraday-templates",

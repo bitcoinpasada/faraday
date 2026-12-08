@@ -34,6 +34,7 @@ fn decode_out(out: faraday_decode::Out) -> Route<Msg, Out> {
         D::Scan(scan) => Route::To(Msg::DecodeAsked(scan)),
         D::Files => Route::Up(Out::Files),
         D::Leave(ending) => Route::Up(Out::Leave(ending)),
+        D::LoadKey { fingerprint, seed } => Route::Up(Out::LoadKey { fingerprint, seed }),
     }
 }
 
@@ -145,12 +146,17 @@ impl Feature for Signing {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
-            // A binary code: Decode's scan takes one (a PSBT); a message's scan takes text, so
-            // its ask is done with and the code dropped.
+            // A binary code: Decode's and Check a signer's scans take one (a PSBT); a message's
+            // scan takes text, so its ask is done with and the code dropped.
             Msg::ScannedCode(code) => match state.scan.take() {
                 Some(Asker::Decode) => Self::update(
                     state,
                     Msg::Decode(faraday_decode::Msg::scanned_code(code)),
+                    cx,
+                ),
+                Some(Asker::Signer) => Self::update(
+                    state,
+                    Msg::Decode(faraday_decode::Msg::signer_scanned_code(code)),
                     cx,
                 ),
                 Some(Asker::Message | Asker::CheckMessage) | None => Effects::none(),

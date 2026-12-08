@@ -4,8 +4,10 @@
 
 use faraday_kernel::{Line, Show, View};
 use faraday_organisms::content::{Block, Content};
+use faraday_bip::keys::Fingerprint;
 use faraday_organisms::{
-    BODY_M, ButtonModel, CautionModel, CautionSize, FlowText, Offered, RowModel, Shown, Style,
+    BODY_M, ButtonModel, CautionModel, CautionSize, FlowText, Offered, Role, RowModel, Shown,
+    Style,
 };
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_psbt::Level;
@@ -70,6 +72,24 @@ fn file_row<'s>(s: &Strings, slot: Slot, f: &'s Seen) -> RowModel<'s, Of> {
         chosen: false,
         whole: false,
         chevron: true,
+    }
+}
+
+/// A key that signed whose seed is not loaded: its fingerprint, "Seed not loaded", and
+/// **Load the seed** at its end; the whole row takes the press (`docs/SIGNER-CHECK.md` §12). The
+/// kit has no list row with a trailing text button, so the row is the control.
+fn seed_row<'s>(s: &Strings, fp: &Fingerprint) -> RowModel<'s, Of> {
+    RowModel {
+        headline: Shown::made(text!("{fp}")),
+        supporting: Shown::plain(s.signer_seed_not_loaded),
+        trailing: Some((
+            Shown::plain(s.signer_load_the_seed),
+            Role::OnSurfaceVariant.paint(),
+        )),
+        offered: Offered::Yes(FlowPress::Own(SignerPress::LoadSeed(fp.0))),
+        chosen: false,
+        whole: false,
+        chevron: false,
     }
 }
 
@@ -153,8 +173,13 @@ impl SignerFlow {
             Some((line, tone)) => toned(Shown::plain(line), *tone),
             None => para(Shown::plain(s.signer_needs_two_psbts)),
         });
-        for f in &made.facts {
+        for (i, f) in made.facts.iter().enumerate() {
             fact_blocks(s, f, &mut blocks);
+            if made.nonces_at == Some(i) && !made.seeds.is_empty() {
+                blocks.push(Block::Rows(
+                    made.seeds.iter().map(|fp| seed_row(s, fp)).collect(),
+                ));
+            }
         }
         if made.has_findings {
             blocks.push(Block::Heading(Shown::plain(s.signer_findings_label)));
@@ -180,18 +205,25 @@ impl SignerFlow {
         for line in &made.differences {
             blocks.push(para(Shown::plain(line)));
         }
-        blocks.push(Block::Buttons(vec![
-            button(
-                Shown::plain(s.signer_swap),
+        let mut actions = vec![button(
+            Shown::plain(s.signer_swap),
+            Style::Outlined,
+            SignerPress::Swap,
+        )];
+        // A key only the fee bump names: any form of it answers (`docs/SIGNER-CHECK.md` §11.5).
+        for fp in &made.keys {
+            actions.push(button(
+                Shown::made(Text::fill(s.signer_load, &[text!("{fp}").as_str()])),
                 Style::Outlined,
-                SignerPress::Swap,
-            ),
-            button(
-                Shown::plain(s.signer_choose_again),
-                Style::Text,
-                SignerPress::Again,
-            ),
-        ]));
+                SignerPress::LoadKey(fp.0),
+            ));
+        }
+        actions.push(button(
+            Shown::plain(s.signer_choose_again),
+            Style::Text,
+            SignerPress::Again,
+        ));
+        blocks.push(Block::Buttons(actions));
         blocks
     }
 }

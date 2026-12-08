@@ -59,6 +59,12 @@ pub enum SignerOwn {
     /// The scan's answer, for the card that asked. Withheld, as any scan's text is.
     #[withheld]
     Scanned(SecretText),
+    /// The scan's answer as bytes (a binary PSBT), for the card that asked. Withheld, as any
+    /// scan's code is.
+    #[withheld]
+    ScannedCode(Bytes),
+    /// The Result's **Load the seed** (`seed`) or **Load {fp}**: Add a key opens for that key.
+    Load([u8; 4], bool),
     /// The Result's **Swap**: the two exchanged and checked again.
     Swap,
     /// The Result's **Choose again**: the Returned card opens.
@@ -80,6 +86,10 @@ pub enum SignerPress {
     Again,
     /// **Open Files**.
     Files,
+    /// A key that signed whose seed is not loaded: its row, **Load the seed**.
+    LoadSeed([u8; 4]),
+    /// A key only the fee bump names: **Load {fp}**.
+    LoadKey([u8; 4]),
 }
 
 impl From<SignerPress> for SignerOwn {
@@ -90,6 +100,8 @@ impl From<SignerPress> for SignerOwn {
             SignerPress::Swap => SignerOwn::Swap,
             SignerPress::Again => SignerOwn::Again,
             SignerPress::Files => SignerOwn::Files,
+            SignerPress::LoadSeed(fp) => SignerOwn::Load(fp, true),
+            SignerPress::LoadKey(fp) => SignerOwn::Load(fp, false),
         }
     }
 }
@@ -234,6 +246,22 @@ impl SignerFlow {
             self.settle(cx)
         } else {
             Fx::none()
+        }
+    }
+
+    /// Costs what `Side::of` costs. A scan's answer: it goes to the card that asked, named
+    /// "Scanned", and nowhere else.
+    fn scanned(&mut self, cx: &Ctx<'_>, bytes: &[u8]) -> Fx {
+        let Some(slot) = self.scanning.take() else {
+            return Fx::none();
+        };
+        let name = Text::of(EN.signer_scanned);
+        match Side::of(cx.compute, bytes, name, Origin::Scanned) {
+            Some(side) => {
+                self.put(cx, slot, side);
+                Fx::none()
+            }
+            None => Fx::none().note(Said::NotATransaction),
         }
     }
 
@@ -474,19 +502,9 @@ impl StepFlow for SignerFlow {
                 }))
             }
             // What is read goes to the card that asked, named "Scanned", and nowhere else.
-            SignerOwn::Scanned(text) => {
-                let Some(slot) = self.scanning.take() else {
-                    return Fx::none();
-                };
-                let name = Text::of(EN.signer_scanned);
-                match Side::of(cx.compute, text.as_str().as_bytes(), name, Origin::Scanned) {
-                    Some(side) => {
-                        self.put(cx, slot, side);
-                        Fx::none()
-                    }
-                    None => Fx::none().note(Said::NotATransaction),
-                }
-            }
+            SignerOwn::Scanned(text) => self.scanned(cx, text.as_str().as_bytes()),
+            SignerOwn::ScannedCode(code) => self.scanned(cx, code.expose()),
+            SignerOwn::Load(fingerprint, seed) => Fx::none().out(Out::LoadKey { fingerprint, seed }),
             SignerOwn::Swap => {
                 core::mem::swap(&mut self.sent, &mut self.returned);
                 self.run(cx);

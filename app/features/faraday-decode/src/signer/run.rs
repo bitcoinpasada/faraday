@@ -51,6 +51,14 @@ pub(crate) struct Made {
     pub stated: Vec<Text>,
     /// A line per difference, or "No differences".
     pub differences: Vec<Text>,
+    /// The place in `facts` of "Nonces recomputed", where the check ran and named a key.
+    pub nonces_at: Option<usize>,
+    /// The keys that signed whose seeds are not loaded: a row each under "Nonces recomputed",
+    /// **Load the seed** (`docs/SIGNER-CHECK.md` §12).
+    pub seeds: Vec<Fingerprint>,
+    /// The keys only the fee bump names that are not loaded (`docs/COMPARE.md` §3.4, U2 and U3),
+    /// none of `seeds`: **Load {fp}** each.
+    pub keys: Vec<Fingerprint>,
 }
 
 plain_at_lock!(Made);
@@ -275,6 +283,29 @@ pub(crate) fn made(cx: &Ctx<'_>, sent: &Side, returned: &Side) -> Made {
         Some(r) if d.same_transaction() => check_facts(s, r, returned, &ib),
         _ => words::compare_facts(s, &d),
     };
+    // The seed step's rows stand under "Nonces recomputed", where the check's facts carry it.
+    let nonces_at = facts
+        .iter()
+        .position(|f| f.label == s.signer_nonces_recomputed);
+    let seeds: Vec<Fingerprint> = match (&report, nonces_at) {
+        (Some(r), Some(_)) => r
+            .facts
+            .recomputed
+            .as_ref()
+            .map(|n| n.not_loaded.clone())
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    let mut keys: Vec<Fingerprint> = Vec::new();
+    for line in bump.iter().flat_map(|b| &b.lines) {
+        if let faraday_psbt::bump::Line::ChangeNotLoaded { key, .. }
+        | faraday_psbt::bump::Line::InputNotLoaded { key, .. } = line
+            && !seeds.contains(key)
+            && !keys.contains(key)
+        {
+            keys.push(*key);
+        }
+    }
     let (mut findings, mut stated, mut has_findings) = (Vec::new(), Vec::new(), false);
     if let Some(r) = &report {
         findings = r
@@ -293,5 +324,8 @@ pub(crate) fn made(cx: &Ctx<'_>, sent: &Side, returned: &Side) -> Made {
         findings,
         stated,
         differences: words::differences(s, &d),
+        nonces_at,
+        seeds,
+        keys,
     }
 }

@@ -67,6 +67,26 @@ impl Begin {
             on_keys: false,
         }
     }
+
+    /// Check a signer asks for a key by its master fingerprint (`docs/SIGNER-CHECK.md` §12): for
+    /// a key that signed (`seed`), its seed, which must make that fingerprint, through the ways
+    /// in Load the seed opens; for a key only the fee bump names, any form of the key, as Add a
+    /// key takes it. Either way the key that loads brings the person back to the Result.
+    #[must_use]
+    pub fn for_signer_check(fingerprint: [u8; 4], seed: bool) -> Begin {
+        Begin {
+            opening: if seed {
+                ways::Opening::CheckSigner
+            } else {
+                ways::Opening::AddAKey
+            },
+            wanted: seed.then_some(Fingerprint(fingerprint)),
+            wants: ways::Wants::Any,
+            wallet: None,
+            back: Back::SignerCheck,
+            on_keys: false,
+        }
+    }
 }
 
 /// The last refusal, as a typed value; `present` words it (A30).
@@ -208,9 +228,14 @@ impl State {
     /// (`state.rs:89-98`, `EntryState::pair`). Here it is asked once only where the check
     /// refuses the key a typo makes: a wanted fingerprint, a described wallet's slots, or a
     /// slot with no room (a new fingerprint is refused). Where any seed is taken (no check, or a
-    /// slot with room) a typo makes another key that loads, so it is asked twice.
+    /// slot with room) a typo makes another key that loads, so it is asked twice. Check a
+    /// signer's seed step names the fingerprint, so a typo is refused there too: once.
     fn asks_twice(b: &Begin) -> bool {
-        !(b.back == Back::Restore && (b.wants.tells_a_typo() || b.wanted.is_some()))
+        match b.back {
+            Back::Restore => !(b.wants.tells_a_typo() || b.wanted.is_some()),
+            Back::SignerCheck => b.wanted.is_none(),
+            Back::Nowhere | Back::SpendBackup | Back::Wallets | Back::Other => true,
+        }
     }
 
     /// Whether the passphrase is asked twice here.

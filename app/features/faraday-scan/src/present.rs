@@ -254,6 +254,15 @@ impl Present for Scan {
                         if state.pastes() && view.facts.abilities.clipboard {
                             foot.push(on(EN.scan_paste, Style::Outlined, Press::Paste));
                         }
+                        // Practice's sample pairs on Check a signer's scanners (MODES §5.3).
+                        for (elsewhere, label) in [
+                            (false, EN.scan_sample_psbt),
+                            (true, EN.scan_sample_signed_elsewhere),
+                        ] {
+                            if state.sample(elsewhere, view).is_some() {
+                                foot.push(on(label, Style::Outlined, Press::Sample(elsewhere)));
+                            }
+                        }
                         foot.push(on(EN.scan_cancel, Style::Outlined, Press::Cancel));
                         foot
                     },

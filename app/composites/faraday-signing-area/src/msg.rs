@@ -84,6 +84,14 @@ pub enum Out {
     Files,
     /// Open this wallet (Check a signed message found its address in it).
     Wallet(WalletId),
+    /// Check a signer asks for a key by its fingerprint: its seed, checked against the
+    /// fingerprint (`seed`), or any form of it (`docs/SIGNER-CHECK.md` §12).
+    LoadKey {
+        /// The key's master fingerprint.
+        fingerprint: [u8; 4],
+        /// A key that signed: its seed is asked for, and must make the fingerprint.
+        seed: bool,
+    },
 }
 
 /// What a press on a child's page sends.

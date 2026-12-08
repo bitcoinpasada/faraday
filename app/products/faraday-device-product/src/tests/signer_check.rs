@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use faraday_fixture_adapters::Fixtures;
+use faraday_present::Pressed as _;
 use faraday_runtime::{Runtime, Workers};
 use faraday_strings::EN;
 
@@ -193,5 +194,143 @@ fn files_check_a_signer_takes_the_file_as_returned() {
         shows(&run, EN.signer_only_signatures),
         "the file was not checked against its Sent: {:?}",
         run.texts()
+    );
+}
+
+/// Sample Spending's unsigned spend on regtest, and its return signed by the "abandon … about"
+/// key with a nonce RFC 6979 does not give (`tools/vectors/psbt/`).
+const DEMO_SENT: &str = include_str!("../../../../../tools/vectors/psbt/demo-regtest.psbt");
+const RANDOM_NONCE: &str =
+    include_str!("../../../../../tools/vectors/psbt/signer-random-nonce.psbt");
+/// The master fingerprint of BIP-39's "abandon … about", the key that signed `RANDOM_NONCE`.
+const ABANDON_FP: [u8; 4] = [0x73, 0xc5, 0xda, 0x0a];
+
+fn filled(template: &str, values: &[&str]) -> String {
+    faraday_text::Text::fill(template, values).as_str().to_owned()
+}
+
+/// Turns the wheel over the page (down for a positive `dy`) until a line `is` takes is drawn, as
+/// a person scrolls.
+fn scrolled_to(run: &mut Run, dy: i16, is: impl Fn(&str) -> bool) -> bool {
+    for _ in 0..40 {
+        if run.texts().iter().any(|t| is(t)) {
+            return true;
+        }
+        run.input(faraday_port::event::Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 300 },
+            dx: 0,
+            dy,
+        });
+        for _ in 0..4 {
+            run.fixtures.advance(100);
+            run.settle();
+        }
+    }
+    run.texts().iter().any(|t| is(t))
+}
+
+fn on_page(run: &Run, page: faraday_device::Page) -> bool {
+    let a = faraday_device::anchor(page);
+    run.page() == (a.scope, a.n)
+}
+
+const SIGNER_PAGE: faraday_device::Page =
+    faraday_device::Page::Signing(faraday_signing_area::Page::SignerCheck);
+const ENTRY_PAGE: faraday_device::Page =
+    faraday_device::Page::Keys(faraday_keys_area::Page::Entry);
+
+/// The Result of the pair signed elsewhere, then its key's row pressed: Add a key for that seed.
+fn at_the_seed_step() -> Run {
+    let mut run = with_files(
+        SMALL,
+        &[("sent.psbt", DEMO_SENT), ("returned.psbt", RANDOM_NONCE)],
+        &[],
+    );
+    open_from_check(&mut run);
+    let none = filled(EN.signer_nonces_none, &["73c5da0a"]);
+    assert!(
+        scrolled_to(&mut run, 40, |t| t == none),
+        "the Result names the key not loaded: {:?}",
+        run.texts()
+    );
+    run.touch(&signer(faraday_decode::SignerPress::LoadSeed(ABANDON_FP)));
+    run.watch_text();
+    assert!(on_page(&run, ENTRY_PAGE), "Load the seed opens Add a key");
+    assert!(
+        shows(&run, &filled(EN.signer_seed_of, &["73c5da0a"])),
+        "{:?}",
+        run.texts()
+    );
+    run
+}
+
+/// Invariant: Words that make another fingerprint than the one Load the seed names are refused with "Fingerprint {x}: not {fp}" and load nothing; Escape goes back to the Result, which still offers the seed step.
+/// Regression: The seed step took any seed as given, so a wrong seed loaded and the check ran against a key that never signed.
+/// Owner: app
+#[test]
+fn the_seed_step_refuses_words_of_another_key_and_escape_goes_back() {
+    let mut run = at_the_seed_step();
+    for c in super::PUBLISHED.chars() {
+        run.input(faraday_port::event::Input::Key(
+            faraday_port::event::Key::Char(c),
+        ));
+    }
+    run.rest();
+    run.touch_where(|p| p.kind() == "faraday-add-key.Add");
+    run.watch_text();
+    assert!(on_page(&run, ENTRY_PAGE), "a wrong seed stays on its page");
+    assert!(!super::caution_up(&run), "no key was loaded");
+    // "Fingerprint {got}: not 73c5da0a", whatever the words typed make.
+    let (head, rest) = EN.signer_wrong_seed.split_once("{}").expect("two values");
+    let tail = filled(rest, &["73c5da0a"]);
+    assert!(
+        scrolled_to(&mut run, -40, |t| t.starts_with(head)
+            && t.ends_with(&tail)
+            && t.len() > head.len() + tail.len()),
+        "the wrong seed is named: {:?}",
+        run.texts()
+    );
+    run.input(faraday_port::event::Input::Key(
+        faraday_port::event::Key::Escape,
+    ));
+    run.watch_text();
+    assert!(on_page(&run, SIGNER_PAGE), "Escape goes back to the Result");
+    let none = filled(EN.signer_nonces_none, &["73c5da0a"]);
+    assert!(
+        scrolled_to(&mut run, 40, |t| t == none),
+        "the key is still not loaded: {:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: A PSBT For the stick is listed beside those From the stick: with the sent one in the Outbox and the signed one in the Inbox, the cards close on the pair and the Result reads clean (SIGNER-CHECK §3, §11.3).
+/// Regression: The flow read only the Inbox's files, so a PSBT saved for the stick was never offered as Sent.
+/// Owner: app
+#[test]
+fn a_psbt_for_the_stick_is_listed_and_paired() {
+    let mut run = with_files(SMALL, &[("signed.psbt", SIGNED)], &[("sent.psbt", SENT)]);
+    open_from_check(&mut run);
+    assert!(
+        shows(&run, EN.signer_only_signatures),
+        "the pair across the two boxes is not checked: {:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: Done on the Result goes back to the page the flow was opened from (F77).
+/// Regression: Done left the person on the Result, or on Home rather than the Check page.
+/// Owner: app
+#[test]
+fn done_returns_to_the_check_page() {
+    let mut run = with_files(SMALL, &[("sent.psbt", SENT), ("signed.psbt", SIGNED)], &[]);
+    open_from_check(&mut run);
+    // Done is the flow container's own button on the last card.
+    run.touch_where(|p| p.kind() == "faraday-present.Forward");
+    assert!(
+        on_page(
+            &run,
+            faraday_device::Page::Checks(faraday_checks_area::Page::Check)
+        ),
+        "Done goes back to the Check page"
     );
 }
