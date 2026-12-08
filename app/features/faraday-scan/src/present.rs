@@ -1,7 +1,7 @@
 use faraday_kernel::{CodeOf, Line, Refused, ScanFor, Show, View, Worded};
 use faraday_organisms::{Offered, Shown, Style};
 use faraday_port::values::Medium;
-use faraday_present::aids::{Aided, Aids};
+use faraday_present::aids::Aids;
 use faraday_present::{Present, offer};
 use faraday_qr::send::Format;
 use faraday_scan_part::{Card, Way};
@@ -269,9 +269,7 @@ impl Present for Scan {
             }
         }
     }
-}
 
-impl Aided for Scan {
     /// Practice's sample pairs on Check a signer's scanners (MODES §5.3), Load sample PSBT and
     /// Load sample PSBT, signed elsewhere, while the scanner waits: handed to the host strip,
     /// never drawn in the scanner's foot.

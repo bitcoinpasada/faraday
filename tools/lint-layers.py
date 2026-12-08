@@ -1182,9 +1182,13 @@ def check_v30(crates, root, r):
 
 
 # AIDS (`docs/MODES.md` §6.3, `docs/DESKTOP-HOST.md` §3): nothing practice-only is drawn in a
-# page. A page hands its Practice aids to the frame through `faraday_present::aids` from a function
-# named `aids` (`Aided::aids`, `ShowFlow::aids`); an aid's words used anywhere else in the app layer
-# is a page drawing its own sample button. Each such use is a hit, and there are none.
+# page. A page hands its Practice aids to the frame through `faraday_present::aids` from its
+# `Present::aids` or its flow's `ShowFlow::aids` (a function `aids` in an `impl … Present` or
+# `impl … ShowFlow` block); an aid's words used anywhere else in the app layer is a page drawing its
+# own sample button. And a composite hands the aids of every page it holds (`Hands`): an arm that
+# holds a page calls its `Present::aids`, one that holds none hands `Aids::of_no_page` of what it
+# holds, so `Aids::none()` written in an `impl … Hands` block, which would drop a page's aids, is a
+# hit too. Each such use is a hit, and there are none.
 AID_WORDS = ("use_a_sample", "demo_use_faraday", "samples_aid_short", "scan_sample_psbt",
              "scan_sample_signed_elsewhere")
 
@@ -1201,6 +1205,29 @@ def _fn_of(toks, o):
     return ""
 
 
+def _impl_head(toks, o):
+    """The identifiers of the `impl` header whose body's brace opens at `o`, or None."""
+    if toks[o].text != "{":
+        return None
+    for k in range(o - 1, max(-1, o - 200), -1):
+        if toks[k].text in (";", "}", "{"):
+            return None
+        if toks[k].kind == "id" and toks[k].text == "impl":
+            return {t.text for t in toks[k + 1:o] if t.kind == "id"}
+    return None
+
+
+def _in_impl_of(toks, encl, i, traits):
+    """Whether token `i` is inside an `impl` block of one of `traits`."""
+    return any((_impl_head(toks, o) or set()) & traits for o in _ancestors(encl, i))
+
+
+def _in_aids_impl(toks, encl, i):
+    """Whether token `i` is inside a function `aids` of an `impl … Present` or `impl … ShowFlow`."""
+    return any(_fn_of(toks, o) == "aids" and _in_impl_of(toks, encl, o, {"Present", "ShowFlow"})
+               for o in _ancestors(encl, i))
+
+
 def check_aids(crates, root, r):
     for c in sorted(crates.values(), key=lambda x: x.name):
         if c.layer != "app":
@@ -1215,11 +1242,15 @@ def check_aids(crates, root, r):
             toks = sf.rest
             encl = _enclosing(toks)
             for i, t in enumerate(toks):
+                if (t.kind == "id" and t.text == "Aids" and i + 2 < len(toks) and toks[i + 1].text == "::"
+                        and toks[i + 2].text == "none" and _in_impl_of(toks, encl, i, {"Hands"})):
+                    r.add("AIDS", f"{sf.where}:{t.line}", "`Aids::none()` in a composite's `Hands`: an arm that holds a page hands that page's `Present::aids`, one that holds none `Aids::of_no_page`")
+                    continue
                 if t.kind != "id" or t.text not in AID_WORDS or i == 0 or toks[i - 1].text != ".":
                     continue
-                if any(_fn_of(toks, o) == "aids" for o in _ancestors(encl, i)):
+                if _in_aids_impl(toks, encl, i):
                     continue
-                r.add("AIDS", f"{sf.where}:{t.line}", f"a Practice aid's words (`{t.text}`) outside an `aids` function: a page hands its aids to the frame (`faraday_present::aids`) and draws none itself")
+                r.add("AIDS", f"{sf.where}:{t.line}", f"a Practice aid's words (`{t.text}`) outside a `Present::aids` or `ShowFlow::aids`: a page hands its aids to the frame (`faraday_present::aids`) and draws none itself")
 
 
 # ---------------------------------------------------------------------------------------------

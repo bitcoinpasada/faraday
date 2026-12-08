@@ -1,4 +1,5 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
+use faraday_present::aids::Aids;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
 use faraday_port::Text;
@@ -95,6 +96,14 @@ impl Present for Messages {
     /// The page on show: Sign a message, or Check a signed message.
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         Messages::present_page(state, state.page, view, show)
+    }
+
+    /// The aids the flow on show handed (`ShowFlow::aids`), lifted as its presses are.
+    fn aids<'s>(model: &Model<'s>, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match model {
+            Model::Sign(m) => Aids::flow(m).lifted(Press::Sign),
+            Model::Check(m) => Aids::flow(m).lifted(Press::Check),
+        }
     }
 }
 

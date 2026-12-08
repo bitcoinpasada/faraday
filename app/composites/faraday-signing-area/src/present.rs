@@ -49,14 +49,23 @@ pub fn over<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Vec<(A
 }
 
 impl<'s> Hands<'s, Press> for Body<'s> {
-    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
         match self {
-            Body::Decode(_)
-            | Body::NonceCheck(_)
-            | Body::SignerCheck(_)
-            | Body::Spend(_)
-            | Body::Message(_)
-            | Body::CheckMessage(_) => Aids::none(),
+            Body::Decode(m) => {
+                <faraday_decode::Decode as faraday_present::Present>::aids(m, view, show).lifted(Press::Decode)
+            }
+            Body::NonceCheck(m) => {
+                <faraday_decode::NonceFlow as faraday_present::Present>::aids(&**m, view, show).lifted(Press::Nonce)
+            }
+            Body::SignerCheck(m) => {
+                <faraday_decode::SignerFlow as faraday_present::Present>::aids(&**m, view, show).lifted(Press::Signer)
+            }
+            Body::Spend(m) => {
+                <faraday_spend::Spend as faraday_present::Present>::aids(&**m, view, show).lifted(Press::Spend)
+            }
+            Body::Message(m) | Body::CheckMessage(m) => {
+                <faraday_messages::Messages as faraday_present::Present>::aids(m, view, show).lifted(Press::Messages)
+            }
         }
     }
 }

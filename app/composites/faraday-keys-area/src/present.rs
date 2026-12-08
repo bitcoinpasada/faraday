@@ -7,7 +7,7 @@ use faraday_keygen::KeyGen;
 use faraday_krux::Krux;
 use faraday_port::values::Anchor;
 use faraday_present::Present;
-use faraday_present::aids::{Aided as _, Aids, Hands};
+use faraday_present::aids::{Aids, Hands};
 use faraday_randomness::Randomness;
 use faraday_vanity::Vanity;
 
@@ -76,13 +76,27 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
 impl<'s> Hands<'s, Press> for Body<'s> {
     fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
         match self {
-            Body::Entry(m) => faraday_add_key::AddKey::aids(m, view, show).lifted(Press::AddKey),
-            Body::KeyGen(_)
-            | Body::Randomness(_)
-            | Body::KefTool(_)
-            | Body::Bip85(_)
-            | Body::Convert(_)
-            | Body::Vanity(_) => Aids::none(),
+            Body::KeyGen(m) => {
+                <KeyGen as faraday_present::Present>::aids(m, view, show).lifted(Press::KeyGen)
+            }
+            Body::Randomness(m) => {
+                <Randomness as faraday_present::Present>::aids(m, view, show).lifted(Press::Randomness)
+            }
+            Body::Entry(m) => {
+                <AddKey as faraday_present::Present>::aids(m, view, show).lifted(Press::AddKey)
+            }
+            Body::KefTool(m) => {
+                <Krux as faraday_present::Present>::aids(m, view, show).lifted(Press::Krux)
+            }
+            Body::Bip85(m) => {
+                <Bip85 as faraday_present::Present>::aids(m, view, show).lifted(Press::Bip85)
+            }
+            Body::Convert(m) => {
+                <Convert as faraday_present::Present>::aids(m, view, show).lifted(Press::Convert)
+            }
+            Body::Vanity(m) => {
+                <Vanity as faraday_present::Present>::aids(m, view, show).lifted(Press::Vanity)
+            }
         }
     }
 }
@@ -91,9 +105,11 @@ impl<'s> Hands<'s, Press> for Over<'s> {
     fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
         match self {
             Over::CodexShares(m) => {
-                faraday_codex_shares::CodexShares::aids(m, view, show).lifted(Press::CodexShares)
+                <CodexShares as faraday_present::Present>::aids(m, view, show).lifted(Press::CodexShares)
             }
-            Over::SecureBoot(_) => Aids::none(),
+            Over::SecureBoot(m) => {
+                <faraday_secure_boot::SecureBoot as faraday_present::Present>::aids(m, view, show).lifted(Press::SecureBoot)
+            }
         }
     }
 }

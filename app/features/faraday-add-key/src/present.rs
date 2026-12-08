@@ -378,9 +378,7 @@ impl Present for AddKey {
         blocks.push(Block::Buttons(row));
         Model(Content(blocks), pass)
     }
-}
 
-impl faraday_present::aids::Aided for AddKey {
     /// Practice's **Use faraday** while the passphrase field offers it (empty and untouched this
     /// visit, MODES §6.1): handed to the host strip, never drawn in the field. A pair hands one,
     /// which fills both.

@@ -69,6 +69,10 @@ impl From<faraday_port::event::KeyBy> for By {
 pub enum Msg {
     /// A press on the part.
     Press(Press),
+    /// Typing goes to field `which` because the feature moved it there (a field of the form
+    /// pressed, the passphrase opened), not because the person pressed in it: the field does not
+    /// count it as pressed (MODES §6.1).
+    Focus(Which),
     /// One key; the character is a secret, so the variant is withheld from the log.
     #[withheld]
     Key(Key, By),
@@ -105,6 +109,9 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
             state.pressed = true;
             focus(state, which);
         }
+        // As a press: a field that takes no typing takes no focus.
+        Msg::Focus(_) if stick => {}
+        Msg::Focus(which) => focus(state, which),
         Msg::Press(Press::Eye) => state.eye.toggle(),
         // A single field has no repeat to place a caret in.
         Msg::Press(

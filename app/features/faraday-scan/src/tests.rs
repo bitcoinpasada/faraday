@@ -409,7 +409,7 @@ fn foot_presses(s: &State, view: &TestView) -> Vec<Press> {
 fn aid_presses(s: &State, view: &TestView) -> Vec<Press> {
     view.showing(|v, show| {
         let model = <Scan as Present>::present(s, v, show);
-        <Scan as faraday_present::aids::Aided>::aids(&model, v, show)
+        <Scan as faraday_present::Present>::aids(&model, v, show)
             .buttons()
             .iter()
             .filter_map(|a| match &a.offered {

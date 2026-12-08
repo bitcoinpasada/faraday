@@ -1,5 +1,6 @@
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused as Refused_, Show, StepFlow, View, Worded};
+use faraday_present::aids::Aids;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldModel, Offered, Role, RowModel, Shown, Style,
@@ -288,6 +289,11 @@ impl Present for Decode {
     /// The step-flow template's model of Decode's flow.
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         Box::new(<DecodeFlow as Present>::present(&state.flow, view, show))
+    }
+
+    /// The aids its flow handed (`ShowFlow::aids`), carried in its model.
+    fn aids<'s>(model: &Model<'s>, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        Aids::flow(model)
     }
 }
 

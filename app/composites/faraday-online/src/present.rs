@@ -452,7 +452,11 @@ impl<'s> Hands<'s, Press> for Body<'s> {
     fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
         match self {
             Body::Device(body) => body.aids(view, show).lifted(Press::Device),
-            Body::Transfer(_) | Body::SelfTestFailed(_) => Aids::none(),
+            Body::Transfer(model) => {
+                <faraday_transfer::Transfer as faraday_present::Present>::aids(model, view, show).lifted(Press::Transfer)
+            }
+            // The failed self-test stands in place of every page and offers no aid.
+            Body::SelfTestFailed(model) => Aids::of_no_page(model),
         }
     }
 }
@@ -461,8 +465,20 @@ impl<'s> Hands<'s, Press> for Over<'s> {
     fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
         match self {
             Over::Device(sheet) => sheet.aids(view, show).lifted(Press::Device),
-            // The strip hands nothing of its own; the frame's sheets (Power, Devices, Guide) none.
-            Over::Strip(_) | Over::Frame(_) => Aids::none(),
+            // The strip holds the aids of what is on show and hands none of its own.
+            Over::Strip(model) => Aids::of_no_page(&**model),
+            Over::Frame(FrameSheetModel::Power(model)) => {
+                <faraday_power::Power as faraday_present::Present>::aids(model, view, show)
+                    .lifted(|p| device_press(faraday_device::Press::Power(p)))
+            }
+            Over::Frame(FrameSheetModel::Devices(model)) => {
+                <faraday_devices::Devices as faraday_present::Present>::aids(model, view, show)
+                    .lifted(|p| device_press(faraday_device::Press::Devices(p)))
+            }
+            Over::Frame(FrameSheetModel::Guide(model)) => {
+                <faraday_guide_sheet::GuideSheet as faraday_present::Present>::aids(model, view, show)
+                    .lifted(|p| device_press(faraday_device::Press::Guide(p)))
+            }
         }
     }
 }

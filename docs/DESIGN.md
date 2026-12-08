@@ -713,7 +713,7 @@ Replaced by Faraday Demo's host strip (§4.19, F118): what a page or
 a sheet offers only in Practice stands outside the app, under "Practice" in the
 strip, never in a card beside the page (owner, 2026-10-25). A page's or
 sheet's `present` hands each item to the frame (`faraday_present::aids`:
-`Aids`, `Aided`), which stands the aids of what is on show in the strip.
+`Aids`, `Present::aids`), which stands the aids of what is on show in the strip.
 
 ### 4.19 Faraday Demo's host strip
 

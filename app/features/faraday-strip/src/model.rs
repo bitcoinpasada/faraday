@@ -60,6 +60,9 @@ pub struct Hosted<'s, R> {
     pub(crate) lift: fn(Press) -> R,
 }
 
+/// The strip holds the aids of what is on show and hands none of its own.
+impl<R> faraday_present::aids::NoPage for Hosted<'_, R> {}
+
 impl<R> Hosted<'_, R> {
     /// The Samples sheet is open.
     #[must_use]

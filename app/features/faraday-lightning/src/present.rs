@@ -2,6 +2,7 @@ use faraday_bip::bip39::Language;
 use faraday_codec::bolt11::{self, Fallback};
 use faraday_codec::bolt12;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
+use faraday_present::aids::Aids;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Offered, RevealForm, Shown,
@@ -54,6 +55,14 @@ impl Present for Lightning {
                 view,
                 show,
             ))),
+        }
+    }
+
+    /// The aids the flow on show handed (`ShowFlow::aids`), lifted as its presses are.
+    fn aids<'s>(model: &Model<'s>, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match model {
+            Model::Lightning(m) => Aids::flow(m).lifted(Press::Lightning),
+            Model::Invoice(m) => Aids::flow(m).lifted(Press::Invoice),
         }
     }
 }

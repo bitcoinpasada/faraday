@@ -1,5 +1,6 @@
 use faraday_kernel::session::{FileKind, FileView};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
+use faraday_present::aids::Aids;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     BODY_M, ButtonModel, FieldModel, FlowText, Icon, Offered, RowModel, Shown, Style,
@@ -122,6 +123,15 @@ impl Present for VaultList {
             return Model::Create(Box::new(<NewVault as Present>::present(state, view, show)));
         }
         Model::List(Box::new(list(state, view, show.strings())), Vec::new())
+    }
+
+    /// Make a new vault's aids, as its flow handed them (`ShowFlow::aids`); the list hands none.
+    fn aids<'s>(model: &Model<'s>, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match model {
+            // The list is a menu page, which offers no aid.
+            Model::List(..) => Aids::none(),
+            Model::Create(m) => Aids::flow(m).lifted(Press::Flow),
+        }
     }
 }
 

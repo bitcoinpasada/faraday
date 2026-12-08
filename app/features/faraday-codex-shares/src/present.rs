@@ -3,7 +3,7 @@ use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::Content;
 use faraday_organisms::{Offered, Shown};
 use faraday_present::Present;
-use faraday_present::aids::{Aided, Aids};
+use faraday_present::aids::Aids;
 use faraday_text::Text;
 
 use crate::correct::{Correction, Mark};
@@ -118,9 +118,7 @@ impl Present for CodexShares {
             cell: crate::cell_view::dialog(make),
         }
     }
-}
 
-impl Aided for CodexShares {
     /// Practice's **Use a sample** ("Sample" where the strip is narrow), while the entry card is
     /// open and a character is left to enter: it asks for the sample set (`docs/MODES.md` §6.3).
     /// Handed to the strip, never drawn in the page.

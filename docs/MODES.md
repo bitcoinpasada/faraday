@@ -510,7 +510,7 @@ Everything that exists only for Practice stands in Faraday Demo's host
 strip at the window's foot, under "Practice", in the host's own look
 (F118, `docs/DESKTOP-HOST.md` §3); it shows only the aids of the screen
 or sheet on show. A page's or sheet's `present` hands each item to the
-frame (`faraday_present::aids`: `Aided::aids` into `Aids`, a step flow's
+frame (`faraday_present::aids`: `Present::aids` into `Aids`, a step flow's
 `ShowFlow::aids`, each composite's `Hands`), which stands the aids of the
 sheet on show, else the page, in the strip; nothing practice-only is drawn
 in a page. Practice is the one condition (owner, 2026-10-24): in Testnet,

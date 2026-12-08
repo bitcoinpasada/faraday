@@ -387,21 +387,29 @@ where
     fn present<'s>(s: &'s Flow<F>, view: &View<'s>, show: &Show<'s>) -> Self::Model<'s> {
         fill(s, view, show)
     }
-}
 
-/// A step flow's aids are the ones its [`ShowFlow::aids`] handed, carried in its model.
-impl<F: ShowFlow> crate::aids::Aided for F
-where
-    <F as StepFlow>::Own: From<<F as ShowFlow>::Press>,
-{
+    /// The aids its [`ShowFlow::aids`] handed, carried in its model.
     fn aids<'s>(
         model: &Self::Model<'s>,
         _view: &View<'s>,
         _show: &Show<'s>,
-    ) -> crate::aids::Aids<'s, PressOf<F>> {
-        let (buttons, lines) = model.aids();
-        crate::aids::Aids::of_parts(buttons.to_vec(), lines.to_vec())
+    ) -> crate::aids::Aids<'s, <Self as Page>::Press>
+    where
+        Self: Page,
+    {
+        flow_aids::<F>(model)
     }
+}
+
+/// A step flow's aids in its page's press: outside the method above, whose `Self: Page` bound
+/// keeps the compiler from seeing that its model and press are the flow's own.
+fn flow_aids<'s, F: ShowFlow + 's>(
+    model: &<F as Present>::Model<'s>,
+) -> crate::aids::Aids<'s, <F as Page>::Press>
+where
+    <F as StepFlow>::Own: From<<F as ShowFlow>::Press>,
+{
+    crate::aids::Aids::flow(model)
 }
 
 impl<F: ShowFlow> Page for F

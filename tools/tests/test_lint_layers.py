@@ -770,5 +770,33 @@ class ModuleRule(Base):
         self.clean(self.feat("update", "#[cfg(test)]\nmod tests { use crate::present::go; }\n"))
 
 
+
+class Aids(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+
+    def ws(self, path, src, role="feature"):
+        return [self.KERNEL, app("f", role, deps=["faraday-kernel"], files={path: src})]
+
+    def test_an_aids_words_only_in_present_or_show_flow_aids(self):
+        """Invariant: A Practice aid's words are used only in a `Present::aids` or a `ShowFlow::aids`, never in a page's other code nor a function of its own merely named `aids`.
+        Regression: A page draws its own sample button from a private helper named `aids`, so the aid stands in the page as well as in the strip.
+        Owner: tool"""
+        aid = "fn aids(s: &S) -> u8 { s.use_a_sample }\n"
+        self.refused("AIDS", self.ws("src/page.rs", "fn draw(s: &S) { b(s.use_a_sample) }\n"))
+        self.refused("AIDS", self.ws("src/present.rs", aid))
+        self.refused("AIDS", self.ws("src/present.rs", "impl Shown for P {\n" + aid + "}\n"))
+        self.clean(self.ws("src/present.rs", "impl Present for P {\n" + aid + "}\n"))
+        self.clean(self.ws("src/present.rs", "impl ShowFlow for P {\n" + aid + "}\n"))
+
+    def test_a_composite_hands_no_none_in_its_hands(self):
+        """Invariant: `Aids::none()` written inside an `impl … Hands` block is refused; elsewhere, as a `Present::aids` of a page with nothing to offer, it passes.
+        Regression: A composite answers `Aids::none()` for a page that declares aids, so the aid never reaches the strip and nothing fails.
+        Owner: tool"""
+        hands = "impl<'s> Hands<'s, Press> for Body<'s> {{\n    fn aids(&self) -> Aids {{ match self {{ {arm} }} }}\n}}\n"
+        self.refused("AIDS", self.ws("src/present.rs", hands.format(arm="Body::A(_) => Aids::none(),"), role="composite"))
+        self.clean(self.ws("src/present.rs", hands.format(arm="Body::A(m) => A::aids(m).lifted(Press::A),"), role="composite"))
+        self.clean(self.ws("src/present.rs", "impl Present for P {\n    fn aids() -> Aids { Aids::none() }\n}\n"))
+
+
 if __name__ == "__main__":
     unittest.main()

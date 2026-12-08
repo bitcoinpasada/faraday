@@ -314,7 +314,7 @@ fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 s.problem = None;
                 let _ = pass::update(
                     &mut s.pass,
-                    pass::Msg::Press(pass::Press::Box(pass::Which::First)),
+                    pass::Msg::Focus(pass::Which::First),
                     cx,
                 );
             }

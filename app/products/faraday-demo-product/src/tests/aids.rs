@@ -75,23 +75,43 @@ fn open_tool(run: &mut Run, tool: faraday_kernel::Tool) {
     });
 }
 
+/// Add a key on a form of seed words, which has a passphrase field, its Other forms opened first
+/// where the form is not among the first ways.
+fn on_form(run: &mut Run, form: faraday_forms::Form) {
+    open_tool(run, faraday_kernel::Tool::AddKey);
+    let pick = add_key(move |a| {
+        matches!(
+            a,
+            faraday_add_key::Press::Ways(faraday_ways_in::Press::Form(c)) if *c == form.code()
+        )
+    });
+    if !drawn(run, &pick) {
+        run.touch_where(&add_key(|a| {
+            matches!(
+                a,
+                faraday_add_key::Press::Ways(faraday_ways_in::Press::OtherForms)
+            )
+        }));
+    }
+    run.touch_where(&pick);
+    settle(run);
+}
+
 /// Add a key on the Electrum seed words form, which has a passphrase field.
 fn on_a_passphrase(run: &mut Run) {
-    open_tool(run, faraday_kernel::Tool::AddKey);
-    run.touch_where(&add_key(|a| {
+    on_form(run, faraday_forms::Form::Electrum);
+}
+
+/// A press in the passphrase field itself.
+fn in_the_passphrase(p: &Press) -> bool {
+    add_key(|a| {
         matches!(
             a,
-            faraday_add_key::Press::Ways(faraday_ways_in::Press::OtherForms)
+            faraday_add_key::Press::Pass(faraday_pass_field::Press::Box(
+                faraday_pass_field::Which::First
+            ))
         )
-    }));
-    run.touch_where(&add_key(|a| {
-        matches!(
-            a,
-            faraday_add_key::Press::Ways(faraday_ways_in::Press::Form(c))
-                if *c == faraday_forms::Form::Electrum.code()
-        )
-    }));
-    settle(run);
+    })(p)
 }
 
 /// A wide Demo on Add a key's passphrase.
@@ -140,14 +160,7 @@ fn a_pages_aid_stands_in_the_strip_only_while_its_page_is_on_show() {
     assert!(!drawn(&run, &use_faraday), "Use faraday filled the field");
 
     let mut run = wide_on_a_passphrase();
-    run.touch_where(&add_key(|a| {
-        matches!(
-            a,
-            faraday_add_key::Press::Pass(faraday_pass_field::Press::Box(
-                faraday_pass_field::Which::First
-            ))
-        )
-    }));
+    run.touch_where(&in_the_passphrase);
     assert!(
         !drawn(&run, &use_faraday),
         "a press in the field hides its aid"
@@ -214,4 +227,60 @@ fn a_narrow_strip_sheds_the_aid_into_more_and_its_row_acts() {
         run.on_screen_where(|p| matches!(p, Press::App(faraday_online::Press::Device(_)))),
         "More closed: the page takes presses again"
     );
+}
+
+/// Invariant: In Faraday Demo, a press in Add a key's words field puts the typing there and leaves Use faraday standing, the passphrase field still untouched; a press in the passphrase field then hides it (MODES §6.1).
+/// Regression: Moving the typing to the words field counted as a press in the passphrase field, so Use faraday left the strip before the person reached the passphrase.
+/// Owner: app
+#[test]
+fn a_press_in_the_words_field_leaves_use_faraday_standing() {
+    let mut run = Run::start_at(1280, 800, 96);
+    settle(&mut run);
+    on_form(&mut run, faraday_forms::Form::Words);
+    assert!(drawn(&run, &use_faraday), "the empty passphrase offers it");
+    run.touch_where(&add_key(|a| *a == faraday_add_key::Press::Field));
+    settle(&mut run);
+    assert!(
+        drawn(&run, &use_faraday),
+        "a press in the words field is no press in the passphrase"
+    );
+    run.touch_where(&in_the_passphrase);
+    settle(&mut run);
+    assert!(
+        !drawn(&run, &use_faraday),
+        "a press in the passphrase field hides it"
+    );
+}
+
+/// Invariant: On the small panel, Add a key with a word typed offers Use faraday; Lock from the top bar's ⋮ ends the page and the aid leaves the strip with it.
+/// Regression: The strip kept a page's aid after a lock took the page away, so a press on it reached a page no longer there.
+/// Owner: app
+#[test]
+fn a_pages_aid_leaves_the_strip_with_a_lock() {
+    let mut run = Run::start_at(480, 640, 286);
+    settle(&mut run);
+    on_a_passphrase(&mut run);
+    run.input(Input::Key(Key::Char('a')));
+    settle(&mut run);
+    let offered = |run: &Run| drawn(run, &use_faraday) || run.on_screen(&more());
+    assert!(offered(&run), "the aid stands, in the strip or its More");
+    run.touch(&Press::App(faraday_online::Press::More));
+    run.touch(&Press::App(faraday_online::Press::Lock));
+    settle(&mut run);
+    // What was typed would be lost: the Lock sheet asks first.
+    let lock = Press::App(faraday_online::Press::Device(faraday_device::Press::Power(
+        faraday_power::Press::Lock,
+    )));
+    if run.on_screen(&lock) {
+        run.touch(&lock);
+        settle(&mut run);
+    }
+    assert!(
+        !run.on_screen_where(|p| matches!(
+            p,
+            Press::App(faraday_online::Press::Device(faraday_device::Press::Keys(_)))
+        )),
+        "the lock took the page away"
+    );
+    assert!(!offered(&run), "the aid left with its page");
 }

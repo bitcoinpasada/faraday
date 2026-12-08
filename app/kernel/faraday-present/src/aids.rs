@@ -1,7 +1,7 @@
 //! Practice's aids (`docs/MODES.md` §6.3, `docs/DESKTOP-HOST.md` §3): what a page or a sheet
 //! offers only in Practice (a sample, the sample passphrase, a line saying what Practice puts in
 //! place of the person's own). Nothing practice-only is drawn in a page: the page declares its
-//! aids ([`Aided`]), each composite hands those of what it holds ([`Hands`]), and the frame stands
+//! aids ([`crate::Present::aids`]), each composite hands those of what it holds ([`Hands`]), and the frame stands
 //! the aids of the sheet on show, else the page, in Faraday Demo's host strip, in their section
 //! after Size. Practice is the one condition:
 //! off it the aids are gone, so a page hands them whatever the mode and the channel drops them.
@@ -9,7 +9,6 @@
 use faraday_kernel::{Show, View};
 use faraday_organisms::{Offered, Pressed, Shown};
 
-use crate::Page;
 
 /// One button a page hands the strip: the flow template's, so a step flow's model carries it.
 pub use faraday_templates::flow::Aid;
@@ -43,13 +42,22 @@ impl<'s, A: Pressed> Aids<'s, A> {
         }
     }
 
-    /// The aids a model carried, as handed (already only in Practice).
+    /// The aids of what a variant holds that is no page ([`NoPage`]): none.
     #[must_use]
-    pub fn of_parts(buttons: Vec<Aid<'s, A>>, lines: Vec<Shown<'s>>) -> Self {
+    pub fn of_no_page(_held: &impl NoPage) -> Self {
+        Self::none()
+    }
+
+    /// The aids a step flow's model carried, as its [`crate::ShowFlow::aids`] handed them
+    /// (already only in Practice): what the flow template's page hands, and what a page drawn
+    /// with the flow template hands for its flow.
+    #[must_use]
+    pub fn flow(model: &faraday_templates::flow::FlowModel<'s, A>) -> Self {
+        let (buttons, lines) = model.aids();
         Aids {
             practice: true,
-            buttons,
-            lines,
+            buttons: buttons.to_vec(),
+            lines: lines.to_vec(),
         }
     }
 
@@ -169,19 +177,21 @@ impl<'s, A: Pressed> Aids<'s, A> {
     }
 }
 
-/// A page or sheet that offers Practice's aids: its `present` module works them out from the
-/// model it made, and the frame reads them while the page or sheet is on show. They are never
-/// drawn in the page.
-pub trait Aided: Page {
-    /// The aids of the page or sheet as `model` shows it.
-    fn aids<'s>(model: &Self::Model<'s>, view: &View<'s>, show: &Show<'s>)
-    -> Aids<'s, Self::Press>;
-}
+/// What a composite holds under a variant that is no page: a dialog, the composite's own menu
+/// page, the failed self-test, the strip itself, a page drawn by a function of its own (Explore). It offers no aid, so a [`Hands`] arm hands
+/// [`Aids::of_no_page`] of what it holds; a page's model is none of these, so an arm that holds a
+/// page cannot hand nothing in place of the page's [`crate::Present::aids`].
+pub trait NoPage {}
+
+impl<A> NoPage for faraday_organisms::sheet::DialogModel<'_, A> {}
+
+impl<A: Pressed> NoPage for faraday_templates::menu_page::MenuPageModel<'_, A> {}
 
 /// A body or sheet enum hands the aids of the variant it holds, each page's presses lifted into
-/// `R` as its [`crate::Drawn`] lifts them: a composite answers for every variant it draws, so the
-/// frame reads whatever is on show without naming a page, and a page that declares [`Aided`]
-/// reaches the strip through each composite above it.
+/// `R` as its [`crate::Drawn`] lifts them: a composite answers for every variant it draws, each
+/// variant that holds a page through that page's [`crate::Present::aids`], so the frame reads whatever is on
+/// show without naming a page, and an aid a page declares reaches the strip through each composite
+/// above it.
 pub trait Hands<'s, R: Pressed> {
     /// The aids of the page or sheet this holds.
     fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, R>;
