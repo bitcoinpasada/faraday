@@ -60,8 +60,14 @@ impl Feature for Feat {
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match notice {
             // What was typed into a screen is dropped however the screen was left (A13).
+            // Left, a Restore slot's begin goes too: Add a key opened next is its own, and a
+            // key added there fills no slot.
             Notice::Left => {
-                let begun = state.begun.clone();
+                let begun = if state.begun.back == Back::Restore {
+                    Begin::add_a_key()
+                } else {
+                    state.begun.clone()
+                };
                 state.reset(begun);
             }
             // The eye of the passphrase closes; what was typed stays.

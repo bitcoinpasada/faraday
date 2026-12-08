@@ -34,6 +34,15 @@ pub enum Msg {
     Added(Result<KeyId, KeysRefusal>),
 }
 
+impl Msg {
+    /// The form of `code` chosen as its press chooses it: what Add a key was begun for stays (a
+    /// Restore slot's begin among it), where `Msg::Form` begins Add a key for itself.
+    #[must_use]
+    pub fn choose_form(code: u8) -> Msg {
+        Msg::Press(Press::Ways(ways::Press::Form(code)))
+    }
+}
+
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
         Msg::Press(press)

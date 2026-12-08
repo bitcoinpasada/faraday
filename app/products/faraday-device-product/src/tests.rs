@@ -27,6 +27,7 @@ mod lock_truth;
 mod new_vault;
 mod public_files;
 mod remove_keys;
+mod restore_slot;
 mod silent;
 mod sweep_left;
 

@@ -582,6 +582,10 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Sample(sample) => Route::Up(Out::Sample(sample)),
         K::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         K::Code(of, text) => code(of, text),
+        // Add a key's seed for Restore's open slot goes back to the slot.
+        K::Took(added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SlotTook(
+            added.fingerprint,
+        ))),
         // A Krux code's seed goes to the seed sheet, and its note used as a passphrase to the
         // next seed's fields: both are the wallets area's (`docs/KEF.md` §6).
         K::Seed(opening) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::seed_read(*opening))),
@@ -609,6 +613,18 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Go(tool) => go(tool),
         W::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         W::Code(of, text) => code(of, text),
+        // Restore's open slot: Add a key, which the keys area holds, begins for it.
+        W::Slot(slot) => Route::To(Msg::Keys(faraday_keys_area::Msg::ForSlot(
+            faraday_add_key::Begin {
+                opening: slot.opening,
+                wanted: None,
+                wants: slot.wants,
+                wallet: None,
+                back: faraday_add_key::Back::Restore,
+                on_keys: false,
+            },
+            slot.form,
+        ))),
     }
 }
 

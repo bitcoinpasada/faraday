@@ -126,6 +126,14 @@ impl Feature for Wallets {
                 )))
                 .out(Out::Open(Page::Create)),
             Msg::CreateFrom(_) => Effects::none(),
+            Msg::SlotTook(fp) if built::RESTORE => route::<faraday_restore::Restore>(
+                &mut state.restore,
+                faraday_kernel::FlowMsg::Own(faraday_restore::Own::Took(fp)),
+                cx,
+            )
+            .lift(Msg::Restore, restore_out)
+            .out(Out::Open(Page::Restore)),
+            Msg::SlotTook(_) => Effects::none(),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::Key(page, key) => typed(state, page, key, cx),
             Msg::Asked(Ask::Reveal(who, gate)) => {
@@ -356,6 +364,7 @@ impl Feature for Wallets {
             | Msg::Notes(..)
             | Msg::Noted(_)
             | Msg::CreateFrom(_)
+            | Msg::SlotTook(_)
             | Msg::Press(_)
             | Msg::Key(..)
             | Msg::Asked(_)

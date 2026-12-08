@@ -25,9 +25,7 @@ fn refusal_text(why: &Refusal, s: &'static Strings) -> Text {
                 },
             ],
         ),
-        Refusal::Derive | Refusal::Session | Refusal::Keys(_) => {
-            Text::of(s.restore_not_made_yet)
-        }
+        Refusal::Derive | Refusal::Session | Refusal::Keys(_) => Text::of(s.restore_not_made_yet),
         Refusal::NotOffered => Text::of(s.keygen_not_yet),
     }
 }
@@ -274,10 +272,20 @@ impl Restore {
         let Some(made) = self.made.as_ref() else {
             return vec![Block::Heading(Shown::plain(s.restore_make_the_wallet))];
         };
-        let mut blocks = vec![Block::Heading(Shown::made(Text::fill(
-            s.restore_made_from_seed_path,
-            &[self.kind.name(s), made.path.as_str()],
-        )))];
+        // The line names the account where the kind's path has one, the path alone otherwise.
+        let account = Text::formatted(format_args!("{}", self.account));
+        let line = if self.kind.has_account() {
+            Text::fill(
+                s.restore_made_from_seed,
+                &[self.kind.name(s), account.as_str(), made.path.as_str()],
+            )
+        } else {
+            Text::fill(
+                s.restore_made_from_seed_path,
+                &[self.kind.name(s), made.path.as_str()],
+            )
+        };
+        let mut blocks = vec![Block::Heading(Shown::made(line))];
         if let Some(w) = view.session.wallet(made.wallet) {
             // The descriptor as its summary row, which opens the wallet's code (DESIGN §4.5).
             blocks.push(Block::Summary {
@@ -423,7 +431,10 @@ impl ShowFlow for Restore {
             if account == 0 {
                 value
             } else {
-                Text::fill(s.restore_with_account, &[value.as_str(), &num(u64::from(account))])
+                Text::fill(
+                    s.restore_with_account,
+                    &[value.as_str(), &num(u64::from(account))],
+                )
             }
         };
         ChoiceLine::plain(match a {

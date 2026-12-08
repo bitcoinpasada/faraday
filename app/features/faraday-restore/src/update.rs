@@ -551,7 +551,8 @@ impl StepFlow for Restore {
     /// A row of Your choices opens where its step is done or open, and not one that made the
     /// wallet once it is made.
     fn open(&mut self, s: Step) -> bool {
-        if self.asking || !self.steps_list().contains(&s) || !(self.done[s.index()] || self.at == s) {
+        if self.asking || !self.steps_list().contains(&s) || !(self.done[s.index()] || self.at == s)
+        {
             return false;
         }
         if self.made.is_some() && s.index() <= Step::Seeds.index() {

@@ -19,6 +19,8 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+/// The fingerprint `Own::Took` carries: a parent hands Add a key's answer back by it.
+pub use faraday_bip::keys::Fingerprint;
 pub use kind::Kind;
 pub use model::Model;
 pub use msg::{Count, Msg, Out, Own, Press, Slot, Then};

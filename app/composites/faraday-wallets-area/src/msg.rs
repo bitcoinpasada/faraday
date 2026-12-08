@@ -67,6 +67,9 @@ pub enum Msg {
     /// Make a new wallet begins from this wallet, and its page opens (Restore's Another wallet
     /// from these seeds).
     CreateFrom(faraday_kernel::WalletId),
+    /// Add a key, opened for Restore's open slot, has its seed: Restore takes it and its page
+    /// opens again.
+    SlotTook(faraday_restore::Fingerprint),
 }
 
 impl Msg {

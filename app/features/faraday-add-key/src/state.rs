@@ -219,6 +219,12 @@ impl State {
         Self::asks_twice(&self.begun)
     }
 
+    /// Whether Add a key was begun for Restore's open slot: the key it adds is the slot's.
+    #[must_use]
+    pub fn for_restore(&self) -> bool {
+        self.begun.back == Back::Restore
+    }
+
     /// The passphrase is asked twice and the two differ: the key waits.
     #[must_use]
     pub fn differs(&self) -> bool {
