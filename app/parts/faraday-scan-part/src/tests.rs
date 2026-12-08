@@ -794,7 +794,10 @@ fn a_copy_check_keeps_a_compact_seedqr_as_read() {
         let w = whole(feed(&mut s, ScanFor::CheckCopy, text));
         assert_eq!(w.kind(), kind, "{text}");
         assert_eq!(w.bytes(), text.as_bytes(), "{text} goes up as read");
-        assert!(asked(ScanFor::CheckCopy, w.kind()), "{text} goes to the comparison");
+        assert!(
+            asked(ScanFor::CheckCopy, w.kind()),
+            "{text} goes to the comparison"
+        );
     }
     // A text scan given the same bytes files them as their text, unchanged.
     let w = whole(s.feed(test_compute(), ScanFor::Text, &compact));
