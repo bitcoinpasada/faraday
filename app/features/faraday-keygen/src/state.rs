@@ -13,7 +13,6 @@ pub(crate) struct Passed {
     pub(crate) words: bool,
 }
 
-/// The flow's own state: the making, and the cards around it.
 /// What the flow's reveal opens: the words made (Key and Words) or the words so far (Entries).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shows {
@@ -23,6 +22,7 @@ pub(crate) enum Shows {
     SoFar,
 }
 
+/// The flow's own state: the making, and the cards around it.
 #[derive(AtLock)]
 pub struct KeyGen {
     /// The entries, the words made, the passphrase pair and the quiz: every secret of the flow.
