@@ -56,7 +56,7 @@ pub enum Refusal {
     NoMoreOldParts,
     /// The flow is past its lock: paper and files stay as made.
     FilesAfterLock,
-    /// Practice makes no string of a set: it is an online computer.
+    /// Practice makes no string of a set and no Seed XOR parts: it is an online computer.
     Practice,
     /// Add a share, Replace and Rotate the set: nothing types the strings in or sends the draw yet.
     SetNeedsInput,
@@ -354,6 +354,8 @@ impl StepFlow for BackUp {
             Own::ChangePlan => None,
             Own::Open(item) => self.open_refusal(*item),
             Own::Next(item) => self.next_refusal(*item),
+            // New Seed XOR parts are fresh randomness, which Practice does not make (DEMO §4).
+            Own::MakeParts { .. } if view.mode.practice => Some(Refusal::Practice),
             Own::MakeParts { seed } => self.parts_refusal(*seed),
             // A press the board takes and does nothing with changes nothing; the lines the lock
             // gives come with the press (`note`), after what a press lets go.

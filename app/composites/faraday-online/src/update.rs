@@ -2,6 +2,7 @@ use faraday_kernel::{
     Carried, Ctx, Effects, Feature, Frame, FrameSheet, Notice, Public, Route, Top, View, route,
 };
 use faraday_strip::Strip;
+use faraday_transfer::Transfer;
 
 use crate::{Msg, Online, OnlineApp, Out, Page, Press};
 
@@ -35,8 +36,9 @@ impl Feature for Online {
                 let (_, strip, _) = state.parts();
                 route::<Strip>(strip, m, cx).lift(Msg::Strip, strip_out)
             }
-            // Transfer is not opened by anything in this build, so nothing is sent to it.
-            Msg::Transfer(_) => Effects::none(),
+            Msg::Transfer(m) => {
+                route::<Transfer>(state.transfer_mut(), m, cx).lift(Msg::Transfer, transfer_out)
+            }
             Msg::Away(sheet) => {
                 take_out(state.parts().2, sheet);
                 unhide(state.parts().2);
@@ -116,13 +118,18 @@ impl Feature for Online {
         }
     }
 
-    /// Every notice goes to the device composite, which tells its children, and to the strip.
+    /// Every notice goes to the device composite, which tells its children, to the strip and
+    /// to Transfer.
     fn notice(state: &mut OnlineApp, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         tell_shown(state);
         let (device, strip, _) = state.parts();
-        <faraday_device::Device as Feature>::notice(device, notice, cx)
+        let fx = <faraday_device::Device as Feature>::notice(device, notice, cx)
             .lift(Msg::Device, device_out)
-            .and(<Strip as Feature>::notice(strip, notice, cx).lift(Msg::Strip, strip_out))
+            .and(<Strip as Feature>::notice(strip, notice, cx).lift(Msg::Strip, strip_out));
+        fx.and(
+            <Transfer as Feature>::notice(state.transfer_mut(), notice, cx)
+                .lift(Msg::Transfer, transfer_out),
+        )
     }
 
     /// What the lock leaves the next build: the device composite's children carry (05 §7.4).
@@ -138,6 +145,7 @@ impl Feature for Online {
             Msg::Strip(m) => {
                 <Strip as Feature>::refuses(state.strip(), m, view).map(Refusal::Strip)
             }
+            // Transfer's own refusals are worded where it is routed (`route` refuses first).
             Msg::Press(press) => match Msg::of_press(press.clone()) {
                 Msg::Press(_) => None,
                 other => Self::refuses(state, &other, view),
@@ -326,9 +334,9 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
         // Faraday Demo opens no row's details.
         D::Row(_) => Route::Drop,
         D::Top(top) => Route::Up(top),
-        // A published sample asked for has no path to the strip's own load: dropped.
-        // quiet: no press: Demo has no strip to load a sample.
-        D::Sample(_) => Route::Drop,
+        // A published sample asked for goes to the strip's own load, which answers what it can
+        // and refuses it off Practice.
+        D::Sample(ask) => Route::To(Msg::Strip(faraday_strip::Msg::Ask(ask))),
         // A flow that ends leaves its page, as Back does.
         D::Leave(_) => Route::To(Msg::Press(Press::Back)),
         // The camera's holder is not routed here yet, so a hold is dropped.
@@ -341,4 +349,9 @@ pub(crate) fn strip_out(out: faraday_strip::Out) -> Route<Msg, Out> {
     match out {
         faraday_strip::Out::Show(id) => Route::To(Msg::ShowWallet(id)),
     }
+}
+
+/// Transfer tells its parent nothing.
+pub(crate) fn transfer_out(out: faraday_transfer::Out) -> Route<Msg, Out> {
+    match out {}
 }
