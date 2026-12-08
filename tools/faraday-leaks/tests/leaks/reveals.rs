@@ -38,7 +38,7 @@ fn vault_entry(part: Part) -> &'static [&'static str] {
     match part {
         Part::Words => &["vault_key_words_eye"],
         Part::Passphrase => &[],
-        Part::SeedQr => &[],
+        Part::SeedQr => &["vault_key_seedqr"],
         Part::Password => &[],
         Part::Totp => &["vault_entry_totp_eye"],
         Part::Note => &[],

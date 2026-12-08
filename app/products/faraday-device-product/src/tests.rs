@@ -62,6 +62,7 @@ mod stick_over_backup;
 mod stick_pull;
 mod stick_return;
 mod sweep_left;
+mod vault_seedqr;
 mod vaults_marks;
 mod vaults_page;
 
