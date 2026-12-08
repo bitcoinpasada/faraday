@@ -346,8 +346,8 @@ This answers section 08's question.
 **Decision: `lint-touch-targets` carries, as a lint over the tours, not a test.** The tour root
 walks every tour at the four sizes of `docs/M3-CHECKS.md` §2.3 on `main` with no pictures, reads
 each frame's hit targets from the runtime's output, and counts the press targets under the
-Material 3 floor (48 dp, and 44 dp on the compact and short layout, scaled by the display's
-density) by the rules of M3-CHECKS §2.2: a target cut by its own clip is not counted, a side a
+Material 3 floor (48 dp, and 44 dp on the compact and short layout, at the density the display is laid out at, F342)
+by the rules of M3-CHECKS §2.2: a target cut by its own clip is not counted, a side a
 neighbour trimmed is. The exceptions of M3-CHECKS §3 are named by message kind. The counts per
 size, screen and message kind are held to `tools/touch-targets.counts`, which only falls; a raise
 is a commit that says why, and the impact rule `structure.ratchet-raised` keeps these counts.

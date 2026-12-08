@@ -646,6 +646,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             target: h.target,
             press: lift(h.press),
             layer: h.layer,
+            beside: h.beside,
         }));
         self.tab.extend(tab.into_iter().map(|i| base + i));
         self.regions.extend(regions);
