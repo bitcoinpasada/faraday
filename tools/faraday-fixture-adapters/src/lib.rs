@@ -72,6 +72,9 @@ pub struct Fixtures {
     usb: Vec<UsbDevice>,
     /// The fixed randomness `Ask::Entropy` is answered with; `None`: there is none.
     randomness: Option<[u8; 32]>,
+    /// The text `Ask::Clipboard` is answered with where the product has a clipboard; `None`: it
+    /// is empty.
+    clipboard: Option<String>,
     /// A stick is attached that the disk process cannot list (`Scripted::Unreadable`).
     unreadable: bool,
 }
@@ -144,6 +147,7 @@ impl Fixtures {
             watching: false,
             usb: Vec::new(),
             randomness: None,
+            clipboard: None,
             unreadable: false,
         }
     }
@@ -158,6 +162,12 @@ impl Fixtures {
     /// without it there is none. Fixed randomness, for a test.
     pub fn randomness(&mut self, bytes: [u8; 32]) {
         self.randomness = Some(bytes);
+    }
+
+    /// `text` is on the clipboard: every `Ask::Clipboard` of a product that has one is answered
+    /// with it.
+    pub fn clipboard(&mut self, text: &str) {
+        self.clipboard = Some(text.to_owned());
     }
 
     /// The root file system is mounted writable: the self-test the run makes at its start
@@ -405,11 +415,11 @@ impl Fixtures {
             }
             Ask::Host(_) => Answer::Host(HostAnswer::Opened(Err(Failure::Unsupported))),
             Ask::Camera(_) => Answer::Camera(Err(camera::Failure::Unavailable)),
-            Ask::Clipboard => Answer::Clipboard(Err(if device {
-                Failure::Unsupported
-            } else {
-                Failure::Empty
-            })),
+            Ask::Clipboard => Answer::Clipboard(match (&self.clipboard, device) {
+                (_, true) => Err(Failure::Unsupported),
+                (Some(text), false) => Ok(faraday_text::secret::SecretText::of(text)),
+                (None, false) => Err(Failure::Empty),
+            }),
             Ask::Print(job) => {
                 self.printed.push((job.name.clone(), job.holds_secret));
                 Answer::Printed(Ok(job.name))

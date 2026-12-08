@@ -1609,6 +1609,8 @@ pub enum Change {
     LoadVaultKey(LoadVaultKey),
     /// Records the set that was made.
     RecordSet(RecordSet),
+    /// Reads a Lightning node from an aezeed or an `hsm_secret` file.
+    ReadNode(ReadNode),
 }
 
 /// The answers to the session's changes.
@@ -1715,6 +1717,8 @@ pub enum Done {
     LoadVaultKey(Result<Fingerprint, VaultKeyRefusal>),
     /// The set was recorded or refused.
     RecordSet(Result<(), RecordRefusal>),
+    /// The node read, or why none was.
+    ReadNode(Result<faraday_keys::lightning::Node, NodeRefusal>),
 }
 
 change!(Session, AddKey => Result<KeyId, Refusal>, Err(Refusal::NoSuchFile));
@@ -1769,3 +1773,58 @@ change!(Session, HoldShare => Result<(), ShareRefusal>, Err(ShareRefusal::Moving
 change!(Session, ForgetSet => (), ());
 change!(Session, LoadVaultKey => Result<Fingerprint, VaultKeyRefusal>, Err(VaultKeyRefusal::Stopped));
 change!(Session, RecordSet => Result<(), RecordRefusal>, Err(RecordRefusal::Moving));
+change!(Session, ReadNode => Result<faraday_keys::lightning::Node, NodeRefusal>, Err(NodeRefusal::Stopped));
+
+/// Read a Lightning node key from an LND aezeed or a Core Lightning `hsm_secret` file in Files,
+/// for Lightning node key (`main`'s `lightning_read`). The owner builds the stretch job (A35):
+/// the words and the passphrase are moved into it and wiped as it ends, and a file's bytes are
+/// copied into it from the session's own files, never through the feature. The answer is the
+/// node itself, which holds its private key and wipes as it drops; nothing is held by the
+/// session. A newer read, a moving session and a lock answer the read out
+/// [`NodeRefusal::Stopped`] and its late result is dropped.
+pub struct ReadNode {
+    /// Where the node comes from.
+    pub from: NodeFrom,
+}
+
+/// What a [`ReadNode`] reads.
+pub enum NodeFrom {
+    /// LND's aezeed: the 24 words as typed and its passphrase (empty is LND's default).
+    Aezeed {
+        /// The words, as typed.
+        words: SecretText,
+        /// The passphrase.
+        passphrase: SecretText,
+    },
+    /// A Core Lightning `hsm_secret` file the session holds, and the passphrase it is opened
+    /// with. `None`: read it only if it asks for no passphrase, else answer [`NodeRefusal::Asks`].
+    File {
+        /// The file.
+        file: FileId,
+        /// The passphrase, once the file asked for one.
+        passphrase: Option<SecretText>,
+    },
+}
+
+/// Why a [`ReadNode`] gave no node.
+pub enum NodeRefusal {
+    /// The aezeed's words are not 24 (their number is told).
+    Count(usize),
+    /// The aezeed's word at this place (from 1) is not on the list.
+    NotInList(usize),
+    /// The file asks for a passphrase and none was given.
+    Asks,
+    /// The file is no longer held.
+    Gone,
+    /// A moving session takes no read.
+    Moving,
+    /// Stopped by a newer read or a lock.
+    Stopped,
+    /// Refused before any work, worded: a stick in the way of keys, a self-test not yet passed.
+    Refused(Text),
+    /// The aezeed's own refusal, worded: not an aezeed or a wrong passphrase, a published sample
+    /// node, a node the demo does not take.
+    Aezeed(Text),
+    /// The file's own refusal, or the demo's.
+    File(faraday_keys::hsm_node::NodeRefusal),
+}

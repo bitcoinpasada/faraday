@@ -21,7 +21,9 @@ use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use invoice::{FIELD_MAX, InvoiceFlow, InvoiceOwn, InvoiceRefusal, InvoiceStep, Read};
-pub use lightning::{LightningFlow, LightningOwn, LightningRefusal, LightningStep, NodeSource};
+pub use lightning::{
+    LightningFlow, LightningOwn, LightningRefusal, LightningStep, NodeSource, Said,
+};
 pub use model::Model;
 pub use msg::{InvoicePress, LightningPress, Msg, Out, Press};
 pub use state::State;

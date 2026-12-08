@@ -37,6 +37,8 @@ pub enum Out {
     Leave(Ending),
     /// A press that would show the node's private key.
     Reveal(faraday_kernel::Gate),
+    /// The node key out as a file: the secrets sheet asks first.
+    Secret(Box<faraday_kernel::SecretOut>),
 }
 
 impl From<Ending> for Out {
@@ -52,6 +54,10 @@ pub enum InvoicePress {
     Scan,
     /// Clear the field and the result.
     Clear,
+    /// The clipboard's text into the field.
+    Paste,
+    /// A text file in Files into the field.
+    File(faraday_kernel::FileId),
 }
 
 impl From<InvoicePress> for InvoiceOwn {
@@ -59,6 +65,8 @@ impl From<InvoicePress> for InvoiceOwn {
         match press {
             InvoicePress::Scan => InvoiceOwn::Scan,
             InvoicePress::Clear => InvoiceOwn::Clear,
+            InvoicePress::Paste => InvoiceOwn::Paste,
+            InvoicePress::File(id) => InvoiceOwn::File(id),
         }
     }
 }
@@ -81,6 +89,12 @@ pub enum LightningPress {
     Show,
     /// Start again with another key.
     Another,
+    /// Read Core Lightning's `hsm_secret` file in Files.
+    File(faraday_kernel::FileId),
+    /// The node key into the open vault.
+    Save,
+    /// The node key out as a file, unprotected.
+    Out,
     /// The words' box: typing goes to it.
     Words(faraday_text_field::Press),
     /// The passphrase's box or eye.
@@ -97,6 +111,9 @@ impl From<LightningPress> for LightningOwn {
             LightningPress::Pick(s) => LightningOwn::Pick(s),
             LightningPress::Show => LightningOwn::Show,
             LightningPress::Another => LightningOwn::Another,
+            LightningPress::File(id) => LightningOwn::File(id),
+            LightningPress::Save => LightningOwn::Save,
+            LightningPress::Out => LightningOwn::Out,
             LightningPress::Words(p) => LightningOwn::Words(faraday_text_field::Msg::Press(p)),
             LightningPress::Pass(p) => LightningOwn::Pass(faraday_pass_field::Msg::Press(p)),
             // A typed key can be a secret: it becomes the part's withheld message.
