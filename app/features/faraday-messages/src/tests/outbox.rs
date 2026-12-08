@@ -2,7 +2,7 @@
 //! message as a secret text, a change address signed at the key's full path, and the file and
 //! sample ways into Check a signed message.
 
-use faraday_app_test::{TestView, changed, seen};
+use faraday_app_test::{changed, seen};
 use faraday_kernel::session::{self as kernel_session, FileKind, FileView, MessageAt};
 use faraday_kernel::shared::{Changed, Done as Reply, HeldFiles};
 use faraday_kernel::{AnyChange, Carried, CarryValue, Ctx, FileId, FlowMsg, KeyId, StepFlow};
@@ -268,30 +268,4 @@ fn an_inbox_file_is_read_and_checked_under_its_name() {
             Some(CheckRefusal::FileGone)
         );
     });
-}
-
-/// Invariant: Practice's sample signed message is checked under its file's name and its address is found in the wallet it was signed for; outside Practice the sample is refused.
-/// Regression: Practice offers no signed message to check, or the sample is offered in a mode that is not Practice.
-/// Owner: app
-#[test]
-fn practices_sample_is_checked_and_refused_elsewhere() {
-    let s = session(&[OF_SPENDING], false);
-    let tv = TestView::demo();
-    let mut cx = tv.ctx();
-    cx.view.session = &s;
-    let flow = CheckFlow::new();
-    cx.view.mode.practice = false;
-    assert_eq!(
-        flow.refuses(&CheckOwn::Sample, &cx.view),
-        Some(CheckRefusal::NoSample)
-    );
-    cx.view.mode.practice = true;
-    let mut flow = CheckFlow::new();
-    assert_eq!(flow.refuses(&CheckOwn::Sample, &cx.view), None);
-    let _ = flow.own(CheckOwn::Sample, &cx);
-    let Some((Source::Sample, Outcome::Checked(report))) = flow.shown() else {
-        panic!("the sample is checked under its file's name")
-    };
-    assert!(matches!(report.verdict, Verdict::Valid(_)));
-    assert_eq!(report.found.map(|f| f.wallet), Some(wallet(SPENDING)));
 }

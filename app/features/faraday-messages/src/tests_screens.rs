@@ -146,17 +146,24 @@ fn the_check_offers_the_wallet_the_address_was_found_in() {
     });
 }
 
-/// Invariant: Check a signed message's pick draws a row for each signed message's file of the Inbox and, in Practice, the sample; pressing a file's row asks the session to read that file.
-/// Regression: The files of the Inbox are not offered on the pick, so a signed message brought by stick can only be scanned, or the row reads another file.
+/// Invariant: Check a signed message's pick draws a row for each signed message's file of the Inbox and none for a file of another kind; pressing a file's row asks the session to read that file.
+/// Regression: The files of the Inbox are not offered on the pick, so a signed message brought by stick can only be scanned, a PSBT is offered as a message, or the row reads another file.
 /// Owner: app
 #[test]
-fn the_check_pick_offers_the_inboxs_messages_and_the_sample() {
+fn the_check_pick_offers_the_inboxs_messages() {
     let mut s = session(&[OF_SPENDING], false);
     let id = faraday_kernel::FileId::minted(3);
+    let other = faraday_kernel::FileId::minted(4);
     s.inbox.push(faraday_kernel::session::FileView {
         id,
         name: Text::of("signed.txt"),
         kind: faraday_kernel::session::FileKind::Message,
+        secret: false,
+    });
+    s.inbox.push(faraday_kernel::session::FileView {
+        id: other,
+        name: Text::of("spend.psbt"),
+        kind: faraday_kernel::session::FileKind::Psbt,
         secret: false,
     });
     with_cx(&s, |cx| {
@@ -165,7 +172,7 @@ fn the_check_pick_offers_the_inboxs_messages_and_the_sample() {
         let file = Press::Check(FlowPress::Own(CheckPress::File(id)));
         let shown = drawn(&state, cx);
         assert!(shown.contains(&file));
-        assert!(shown.contains(&Press::Check(FlowPress::Own(CheckPress::Sample))));
+        assert!(!shown.contains(&Press::Check(FlowPress::Own(CheckPress::File(other)))));
         let asked = press(&mut state, cx, file);
         assert_eq!(asked.changes.len(), 1);
     });

@@ -1,9 +1,10 @@
+use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
 use faraday_port::Text;
 use faraday_present::{
-    ChoiceLine, FlowPress, Present, ShowFlow, Take, TakeCode, TakeFile, TakeState, TakeWrite,
+    ChoiceLine, FlowPress, PickDecl, PickTake, Present, ShowFlow, Take, TakeCode, TakeFile, TakeState, TakeWrite,
     WriteState,
 };
 use faraday_strings::Strings;
@@ -88,7 +89,6 @@ impl Worded for CheckRefusal {
             CheckRefusal::NoWallet => s.check_not_an_address,
             CheckRefusal::FileGone => s.decode_file_gone,
             CheckRefusal::NotText => s.address_check_not_text,
-            CheckRefusal::NoSample => s.messages_sample_practice,
         })
     }
 }
@@ -481,46 +481,15 @@ fn why_text(why: Why, s: &Strings) -> &'static str {
 }
 
 impl CheckFlow {
-    /// The Pick card (`main`'s `check_message` landing): a row for each signed message's file of
-    /// the Inbox, Practice's sample, why the last file pressed was not checked, and Scan.
+    /// The Pick card (`main`'s `check_message` landing): what the step asks where the Inbox holds
+    /// no signed message's file (the files themselves are the step's pick, which the fill
+    /// lists), why the last file pressed was not checked, and Scan.
     fn pick_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, CheckOf>> {
         let s = show.strings();
-        let row = |headline: Shown<'s>, press: CheckPress| {
-            let own = crate::CheckOwn::from(press.clone());
-            let offered = match <CheckFlow as StepFlow>::refuses(self, &own, view) {
-                None => Offered::Yes(FlowPress::Own(press)),
-                Some(why) => {
-                    Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why))
-                }
-            };
-            RowModel {
-                headline,
-                supporting: Shown::plain(""),
-                trailing: None,
-                offered,
-                chosen: false,
-                whole: false,
-                chevron: true,
-            }
-        };
-        let mut rows: Vec<_> = view
-            .session
-            .inbox()
-            .iter()
-            .filter(|f| crate::check::message_file(view, f.id))
-            .map(|f| row(Shown::plain(&f.name), CheckPress::File(f.id)))
-            .collect();
-        if view.mode.practice {
-            rows.push(row(Shown::plain(s.use_a_sample), CheckPress::Sample));
+        let mut blocks = Vec::new();
+        if !crate::check::holds_message(view) {
+            blocks.push(Block::Heading(Shown::plain(s.check_no_signed_message)));
         }
-        let mut blocks = if rows.is_empty() {
-            vec![Block::Heading(Shown::plain(s.check_no_signed_message))]
-        } else {
-            vec![
-                Block::Heading(Shown::plain(s.decode_choose_message)),
-                Block::Rows(rows),
-            ]
-        };
         if let Some(why) = self.problem() {
             blocks.push(Block::Lost(caution::<CheckOf>(said(why.words(show)))));
         }
@@ -552,7 +521,6 @@ impl CheckFlow {
                     value: match name {
                         Source::Named(name) => Shown::plain(name),
                         Source::Scanned => Shown::plain(s.decode_scanned_source),
-                        Source::Sample => Shown::plain(s.sample_message_file),
                     },
                     mono: false,
                 });
@@ -647,8 +615,26 @@ impl ShowFlow for CheckFlow {
         ChoiceLine::plain(match a {
             Source::Named(name) => Line::Filled(name.duplicate()),
             Source::Scanned => Line::Fixed(show.strings().decode_scanned_source),
-            Source::Sample => Line::Fixed(show.strings().sample_message_file),
         })
+    }
+
+    /// The Pick step takes a signed message's file of the Inbox (04 §12.6.10): the fill lists
+    /// each, a press reading it; none where the Inbox holds none, and the card says so.
+    fn pick<'s>(
+        &'s self,
+        at: CheckStep,
+        view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Option<PickDecl<'s, CheckPress>> {
+        if at != CheckStep::Pick || !crate::check::holds_message(view) {
+            return None;
+        }
+        Some(
+            PickDecl::new(show.strings().decode_choose_message).files(|f| {
+                (f.kind == FileKind::Message)
+                    .then(|| PickTake::of(false, CheckPress::File(f.id)).opens())
+            }),
+        )
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, CheckOf> {

@@ -168,8 +168,6 @@ pub enum Source {
     Named(Text),
     /// The message came from a scan.
     Scanned,
-    /// The Practice sample, which `present` names by its file's name.
-    Sample,
 }
 
 impl Source {
@@ -177,7 +175,6 @@ impl Source {
         match self {
             Source::Named(name) => Source::Named(name.duplicate()),
             Source::Scanned => Source::Scanned,
-            Source::Sample => Source::Sample,
         }
     }
 }
@@ -185,8 +182,8 @@ impl Source {
 /// The flow's own messages.
 #[derive(Message)]
 pub enum CheckOwn {
-    /// A signed message came in (a file of Files, a paste, a scan, the Practice sample, or the
-    /// one Sign a message just made): checked at once. The text is withheld from the log.
+    /// A signed message came in (a file of Files, a paste, a scan, or the one Sign a message
+    /// just made): checked at once. The text is withheld from the log.
     #[withheld]
     Brought {
         /// The name the message came under.
@@ -204,9 +201,6 @@ pub enum CheckOwn {
     /// it carries the file's bytes.
     #[withheld]
     Read(u32, FileId, Result<Bytes, KeysRefusal>),
-    /// Practice's sample signed message, checked under its file's name (`main`'s
-    /// `check_use_sample`).
-    Sample,
     /// Another message: back to the pick.
     Another,
     /// Open the wallet the signing address matched.
@@ -225,8 +219,6 @@ pub enum CheckRefusal {
     FileGone,
     /// The file is not text (`address_check_not_text`).
     NotText,
-    /// The sample is Practice's alone.
-    NoSample,
 }
 
 impl CheckFlow {
@@ -358,10 +350,6 @@ impl StepFlow for CheckFlow {
             CheckOwn::Scanned(text) => self.bring(cx, Source::Scanned, &text),
             CheckOwn::File(id) => self.ask_file(id),
             CheckOwn::Read(ticket, id, done) => self.read(cx, ticket, id, done),
-            CheckOwn::Sample => {
-                let text = Text::of(faraday_samples::SAMPLES.inputs.signed_message);
-                self.bring(cx, Source::Sample, &text)
-            }
             CheckOwn::Another => {
                 self.again();
                 FlowFx::<CheckFlow>::none()
@@ -391,11 +379,9 @@ impl StepFlow for CheckFlow {
         match m {
             CheckOwn::OpenWallet if self.matched().is_none() => Some(CheckRefusal::NoWallet),
             CheckOwn::File(id) if !message_file(view, *id) => Some(CheckRefusal::FileGone),
-            CheckOwn::Sample if !view.mode.practice => Some(CheckRefusal::NoSample),
             CheckOwn::OpenWallet
             | CheckOwn::File(_)
             | CheckOwn::Read(..)
-            | CheckOwn::Sample
             | CheckOwn::Brought { .. }
             | CheckOwn::Scanned(_)
             | CheckOwn::Another
@@ -474,6 +460,14 @@ impl CheckFlow {
 }
 
 /// Whether the file is in the Inbox and was read as a signed message: the files the pick lists.
+/// The Inbox holds a signed message's file: the Pick step lists them, else says it holds none.
+pub(crate) fn holds_message(view: &View<'_>) -> bool {
+    view.session
+        .inbox()
+        .iter()
+        .any(|f| f.kind == FileKind::Message)
+}
+
 pub(crate) fn message_file(view: &View<'_>, id: FileId) -> bool {
     view.session
         .inbox()

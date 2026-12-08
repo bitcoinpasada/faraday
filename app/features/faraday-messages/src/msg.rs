@@ -120,8 +120,6 @@ impl From<SignPress> for SignOwn {
 pub enum CheckPress {
     /// A signed message's file of the Inbox.
     File(FileId),
-    /// Practice's sample signed message.
-    Sample,
     /// Scan a signed message.
     Scan,
     /// Start again with another message.
@@ -134,7 +132,6 @@ impl From<CheckPress> for CheckOwn {
     fn from(press: CheckPress) -> CheckOwn {
         match press {
             CheckPress::File(id) => CheckOwn::File(id),
-            CheckPress::Sample => CheckOwn::Sample,
             CheckPress::Scan => CheckOwn::Scan,
             CheckPress::Another => CheckOwn::Another,
             CheckPress::OpenWallet => CheckOwn::OpenWallet,
