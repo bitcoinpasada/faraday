@@ -95,7 +95,7 @@ boundary is.
   wallet's key slot (`MakeSlot`), New key's Key card (`NewKey`), the seed
   check's (`SeedCheck`), a passphrase on paper typed back for Check my copy
   (`CopyCheck`), the Inbox's possible wallet (`WalletChart`), Lightning's
-  (`Lightning`), a Bitcoin Core wallet file's (`CoreWallet`), the boot
+  (`Lightning`), the converter's aezeed passphrase (`Convert`), a Bitcoin Core wallet file's (`CoreWallet`), the boot
   import's (`BootImport`), a vault's Unlock (`Unlock`), Create a vault's
   (`VaultCreate`), a vault entry's or note's secret field (`VaultItem`), the
   prompt for a key's passphrase (`VaultPrompt`) and the KeePass export's

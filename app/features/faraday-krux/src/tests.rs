@@ -1908,6 +1908,7 @@ fn leaving_check_my_code_wipes_its_field_and_drops_its_answer() {
     let mut k = at_code(&v);
     begin(&mut k);
     let stuck = view().with_stick_attached();
+    faraday_kernel::AtLock::stick_arrived(&mut k);
     let _ = StepFlow::notice(
         &mut k,
         &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
