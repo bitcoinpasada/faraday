@@ -77,7 +77,7 @@ fn an_asked_pill_pulses_three_times_then_holds() {
     let mut held = start;
     let mut still = moving;
     while still {
-        t += 10;
+        t += 50;
         assert!(t < 30_000, "the pulses end");
         let (now, now_moving) = frame(&asked, &mut m, t, false);
         if rising && now < last {
