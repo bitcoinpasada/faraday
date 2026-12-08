@@ -113,7 +113,7 @@ impl From<Press> for Msg {
             Press::Create(p) => Msg::Create(p.into()),
             Press::Restore(p) => Msg::Restore(p.into()),
             Press::Seeds(p) => Msg::Seeds(p.into()),
-            Press::PublicFiles(p) => match p {},
+            Press::PublicFiles(p) => Msg::PublicFiles(p.into()),
             Press::CoreImport(p) => Msg::CoreImport(p.into()),
             Press::Addresses(p) => Msg::Addresses(p.into()),
             Press::Check(p) => Msg::Check(p.into()),

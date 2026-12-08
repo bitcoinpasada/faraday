@@ -6,9 +6,13 @@
 mod fit;
 
 use faraday_atoms::button::{self, ButtonModel};
-use faraday_atoms::{Icon, Look, Offered, Pressed, Shown, Style, Ui};
-use faraday_tokens::dims::{BODY_S, BUTTON_H, GAP, GAP_SMALL, PAD};
+use faraday_atoms::{Icon, Look, Offered, Pressed, Shape, Shown, Ui};
+use faraday_tokens::dims::{
+    BODY_S, BUTTON_PAD, DISABLED_CONTENT, GAP, GAP_SMALL, HOST_CONTROL_H, HOST_STICK_DOT,
+    HOST_STRIP_H, ICON_GLYPH, PAD, RADIUS,
+};
 use faraday_tokens::palette::Role;
+use faraday_tokens::{Mode, Theme};
 
 pub use fit::{Fit, Sticks, Widths, fit};
 
@@ -50,12 +54,71 @@ pub struct StripModel<'s, A> {
     pub pan: fn(u16) -> A,
 }
 
+/// A control whose menu is open is filled in the host's primary, which is the app's inverse
+/// primary, its label on the strip's own colour (DESKTOP-HOST §2).
 fn look<A>(b: &ButtonModel<'_, A>) -> Look {
     if b.chosen {
-        Look::Selected
+        Look::Primary
     } else {
         Look::from(b.style)
     }
+}
+
+/// The width a stick pill's dot takes in front of its label, and the dot.
+const DOT: f32 = HOST_STICK_DOT;
+const DOT_ROOM: f32 = DOT + GAP;
+
+/// A stick pill: tonal, with a dot before its name, green while the stick is in and the outline's
+/// colour while it is out. Returns its width.
+fn stick<A: Pressed>(
+    b: &ButtonModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, h): (f32, f32, f32),
+) -> f32 {
+    let plain = ButtonModel {
+        label: b.label.clone(),
+        style: b.style,
+        offered: b.offered.clone(),
+        chosen: false,
+        icon: None,
+    };
+    let w = ui.button_width(b.label.as_str(), Look::Tonal) + DOT_ROOM;
+    let drawn = ui.showing(&b.label, |ui| button::draw(&plain, ui, (x, y, Some(w), h)));
+    let dot = if b.chosen { Role::Ok } else { Role::Outline };
+    ui.fill(
+        x + BUTTON_PAD - DOT / 2.0,
+        y + (h - DOT) / 2.0,
+        DOT,
+        DOT,
+        DOT / 2.0,
+        dot,
+    );
+    drawn
+}
+
+/// An arrow at the strip's end, in the app's inverse on-surface.
+fn arrow<A: Pressed>(
+    icon: Icon,
+    offered: Offered<A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, s): (f32, f32, f32),
+    app: faraday_tokens::Theme,
+) {
+    let host = ui.theme;
+    ui.theme = app;
+    let ink = match &offered {
+        Offered::Yes(_) => Role::InverseOnSurface.paint(),
+        _ => Role::InverseOnSurface.at(DISABLED_CONTENT),
+    };
+    if let Offered::Yes(a) = offered {
+        ui.press(
+            Shape::new(x, y, s, s, s / 2.0),
+            Role::InverseOnSurface.paint(),
+            a,
+        );
+    }
+    ui.icon(x, y, s, icon, ICON_GLYPH, ink);
+    ui.theme = host;
 }
 
 /// The fold pill as it reads for `rest` sticks, or "Sticks" alone.
@@ -110,11 +173,41 @@ fn pieces<'a, 's, A: Pressed>(
     (drawn, kept, at_fold)
 }
 
-/// Draws the strip along the foot of the frame.
+/// `page` draws in the window less the strip: the canvas shortened by `HOST_STRIP_H`, so what it
+/// lays out and draws is wholly above the strip.
+pub fn above<A: Pressed>(ui: &mut Ui<'_, A>, page: impl FnOnce(&mut Ui<'_, A>)) {
+    ui.above_foot(HOST_STRIP_H, page);
+}
+
+/// Draws the strip along the foot of the window: on the whole canvas, where the page above it
+/// has drawn in the canvas less the strip ([`Ui::above_foot`]).
 pub fn draw<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
+    ui.whole_canvas(|ui| draw_foot(m, ui));
+}
+
+fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
-    let bar = ui.button_height(BUTTON_H);
-    let y = h - bar - GAP_SMALL;
+    // The strip is the window's: `HOST_STRIP_H` along its foot in the app's inverse surface, its
+    // 48 dp controls with 8 dp above and below, and what stands on it drawn in the host scheme,
+    // the app's theme in the opposite mode (DESKTOP-HOST §2).
+    let bar = HOST_CONTROL_H;
+    let y = h - HOST_STRIP_H + GAP;
+    let app = ui.theme;
+    ui.fill(
+        0.0,
+        h - HOST_STRIP_H,
+        w,
+        HOST_STRIP_H,
+        0.0,
+        Role::InverseSurface,
+    );
+    ui.theme = Theme {
+        mode: match app.mode {
+            Mode::Light => Mode::Dark,
+            Mode::Dark => Mode::Light,
+        },
+        ..app
+    };
     let room = w - 2.0 * PAD;
     let width = |ui: &Ui<'_, A>, b: &ButtonModel<'_, A>| {
         ui.button_width(b.label.as_str(), look(b)) + GAP_SMALL
@@ -124,7 +217,7 @@ pub fn draw<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     } else {
         ui.measure_as(BODY_S, m.head.as_str()) + GAP
     };
-    let stick_w: Vec<f32> = m.sticks.iter().map(|b| width(ui, b)).collect();
+    let stick_w: Vec<f32> = m.sticks.iter().map(|b| width(ui, b) + DOT_ROOM).collect();
     let fold_w = |rest: usize, short: bool| match &m.fold {
         Some(f) => width(ui, &folded(f, rest, short)),
         None => 0.0,
@@ -141,10 +234,10 @@ pub fn draw<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     let content = widths.of(fit);
     let (fold_pill, kept, at_fold) = pieces(m, fit);
     // A row wider than the window scrolls between two arrows.
-    let arrow = bar + GAP_SMALL;
+    let reach = bar + GAP_SMALL;
     let scrolls = content > room;
     let (view_x, view_w) = if scrolls {
-        (PAD + arrow, room - 2.0 * arrow)
+        (PAD + reach, room - 2.0 * reach)
     } else {
         (PAD, room)
     };
@@ -164,74 +257,90 @@ pub fn draw<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     if fit.head && head_w > 0.0 {
         ui.showing(&m.head, |ui| {
             let cy = y + (bar - ui.line_as(BODY_S)) / 2.0;
-            ui.text_as(x, cy, BODY_S, Role::OnSurfaceVariant, m.head.as_str());
+            // The name reads in the app's inverse on-surface, on the strip's own fill.
+            let host = ui.theme;
+            ui.theme = app;
+            ui.text_as(x, cy, BODY_S, Role::InverseOnSurface, m.head.as_str());
+            ui.theme = host;
         });
         x += head_w;
     }
     for b in kept {
-        x += ui.showing(&b.label, |ui| button::draw(b, ui, (x, y, None, bar))) + GAP_SMALL;
+        x += stick(b, ui, (x, y, bar)) + GAP_SMALL;
     }
     let mut fold_x = None;
     for b in &fold_pill {
         fold_x = Some(x);
-        x += ui.showing(&b.label, |ui| button::draw(b, ui, (x, y, None, bar))) + GAP_SMALL;
+        x += ui.showing(&b.label, |ui| {
+            button::draw_as(b, ui, (x, y, None, bar), look(b))
+        }) + GAP_SMALL;
     }
     for b in &m.controls {
-        x += ui.showing(&b.label, |ui| button::draw(b, ui, (x, y, None, bar))) + GAP_SMALL;
+        x += ui.showing(&b.label, |ui| {
+            button::draw_as(b, ui, (x, y, None, bar), look(b))
+        }) + GAP_SMALL;
     }
     let size = if fit.size_short {
         &m.size_short
     } else {
         &m.size
     };
-    ui.showing(&size.label, |ui| button::draw(size, ui, (x, y, None, bar)));
+    ui.showing(&size.label, |ui| {
+        button::draw_as(size, ui, (x, y, None, bar), look(size))
+    });
     if scrolls {
         ui.c.pop_clip();
         ui.clip_presses_since(mark, clip);
         let step = (view_w * 0.6).max(1.0);
         let to = |at: f32| (m.pan)(at.round().clamp(0.0, f32::from(u16::MAX)) as u16);
-        let edge = |icon: Icon, offered: Offered<A>| ButtonModel {
-            label: Shown::plain(""),
-            style: Style::Text,
-            offered,
-            chosen: false,
-            icon: Some(icon),
+        let back = if offset > 0.0 {
+            Offered::Yes(to((offset - step).max(0.0)))
+        } else {
+            Offered::No
         };
-        let back = edge(
-            Icon::ChevronLeft,
-            if offset > 0.0 {
-                Offered::Yes(to((offset - step).max(0.0)))
-            } else {
-                Offered::No
-            },
-        );
-        let forward = edge(
+        let forward = if offset < max {
+            Offered::Yes(to((offset + step).min(max)))
+        } else {
+            Offered::No
+        };
+        arrow(Icon::ChevronLeft, back, ui, (PAD, y, bar), app);
+        arrow(
             Icon::ChevronRight,
-            if offset < max {
-                Offered::Yes(to((offset + step).min(max)))
-            } else {
-                Offered::No
-            },
+            forward,
+            ui,
+            (w - PAD - bar, y, bar),
+            app,
         );
-        button::draw(&back, ui, (PAD, y, Some(bar), bar));
-        button::draw(&forward, ui, (w - PAD - bar, y, Some(bar), bar));
     }
     // The menu opens up from the bar, at the strip's end or over the fold pill, one row above
     // the next.
     let over = fold_x.filter(|_| m.menu_at_fold && at_fold);
+    let menu_w = m
+        .menu
+        .iter()
+        .map(|r| ui.button_icon_width(r.label.as_str(), Look::from(r.style)))
+        .fold(0.0_f32, f32::max);
+    let mx = match over {
+        Some(fx) => fx.clamp(PAD, (w - menu_w - PAD).max(PAD)),
+        None => (w - menu_w - PAD).max(PAD),
+    };
+    let rows = m.menu.len() as f32;
+    if rows > 0.0 {
+        // A menu: the host scheme's surface container with an outline-variant edge.
+        let top = y - GAP_SMALL - rows * bar - (rows - 1.0) * GAP_SMALL - GAP_SMALL;
+        let (bx, bw, bh) = (mx - GAP_SMALL, menu_w + 2.0 * GAP_SMALL, y - top);
+        ui.fill(bx, top, bw, bh, RADIUS, Role::SurfaceContainer);
+        ui.stroke(bx, top, bw, bh, RADIUS, Role::OutlineVariant);
+    }
     let mut my = y - GAP_SMALL;
     for r in m.menu.iter().rev() {
         my -= bar;
         ui.showing(&r.label, |ui| {
-            let rw = ui.button_icon_width(r.label.as_str(), Look::from(r.style));
-            let mx = match over {
-                Some(fx) => fx.clamp(PAD, (w - rw - PAD).max(PAD)),
-                None => (w - rw - PAD).max(PAD),
-            };
             button::draw(r, ui, (mx, my, None, bar));
         });
         my -= GAP_SMALL;
     }
+    ui.theme = app;
 }
 
 #[cfg(test)]

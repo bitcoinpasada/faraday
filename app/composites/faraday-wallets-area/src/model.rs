@@ -33,6 +33,8 @@ pub enum Body<'s> {
 pub enum Over<'s> {
     /// The seeds feature's sheet.
     Seeds(faraday_seeds::Model<'s>),
+    /// A wallet's Public files sheet.
+    PublicFiles(faraday_public_files::Model<'s>),
 }
 
 impl<'s> Body<'s> {

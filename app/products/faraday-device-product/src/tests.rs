@@ -1,6 +1,8 @@
 //! The device product run whole: the runtime over the fixture adapters on the small panel, a
 //! person's touches and keys in, the page and the sheets the frame shows out.
 
+mod address_field;
+
 use std::path::Path;
 use std::sync::Arc;
 
@@ -14,14 +16,16 @@ use faraday_device::PublishedPress;
 
 use crate::{AppPress, Device, Page, Press};
 
+mod core_wallet;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod device_own;
 mod held;
-mod sweep_left;
 mod lock_truth;
+mod public_files;
 mod remove_keys;
 mod signer_check;
+mod sweep_left;
 
 struct NoWake;
 

@@ -98,13 +98,14 @@ A dimmed control takes no press and is not in the lists.
 
 ### 2.3 Where it runs
 
-A unit test module of the snapshot shell, `targets` in
-faraday/shells/snapshot/src/targets.rs (`faraday-snapshot` is a binary;
-nextest runs a binary's unit tests). The four size tests are `#[ignore]`d
-for `just test` and run by `just lint-touch-targets`, which also runs the
-Starter's; `just test` runs one test of each, every tour to its end at
-240 × 320, counting nothing. The tours run as `just faraday-snap`
-runs them (`faraday/shells/snapshot/src/tour.rs`), with two switches on
+On `next` the walk is `just lint-touch-targets`, which runs the tour root's
+`--ratchet tools/touch-targets.counts` (`roots/faraday-snapshot/src/targets.rs`
+and `runner.rs`; spec 07 §5.2): every tour at the four sizes below, no
+pictures, then the counts held to the file. `just test` runs the tours written
+to their end at one small size, counting nothing (spec 07 TS16). A tour whose
+feature is not ported answers "not built" and is named, not walked. The tours
+render as `just tour SIZE [TOUR]` renders them (`roots/faraday-snapshot/src/runner.rs`),
+with two switches on
 the tour driver, `Tour`, which is the tool's state, not the app's:
 
 - `pictures: false`: `Tour::save` writes no PNG and no mark file;
@@ -136,9 +137,6 @@ example at one size.
 Larger text only grows controls (`docs/TEXT-SIZE.md` §5) and is left to
 the review run below.
 
-`just faraday-snap` and `just faraday-snapshots` also write
-`targets.txt` beside the pictures, one line per counted target, as they
-write `cut.txt` (`docs/TEXT-SIZE.md` §7), for review at the other sizes.
 
 ### 2.4 What it reports
 

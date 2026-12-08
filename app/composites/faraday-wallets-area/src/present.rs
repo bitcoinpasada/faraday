@@ -131,14 +131,19 @@ pub fn anchor(page: Page) -> Anchor {
 /// The sheets over the page, each with its anchor, the lowest first: the seed passphrase sheet
 /// or the Sweep sheet, whichever the seeds feature holds.
 pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
+    let mut sheets = Vec::new();
     let model = faraday_seeds::Seeds::present(&state.seeds, view, show);
-    if model.sheet.is_none() {
-        return Vec::new();
+    if model.sheet.is_some() {
+        let anchor = if state.seeds.read().sheet().is_some() {
+            faraday_seeds::ANCHORS[0]
+        } else {
+            faraday_seeds::ANCHORS[1]
+        };
+        sheets.push((anchor, Over::Seeds(model)));
     }
-    let anchor = if state.seeds.read().sheet().is_some() {
-        faraday_seeds::ANCHORS[0]
-    } else {
-        faraday_seeds::ANCHORS[1]
-    };
-    vec![(anchor, Over::Seeds(model))]
+    let model = faraday_public_files::PublicFiles::present(&state.public_files, view, show);
+    if model.sheet.is_some() {
+        sheets.push((faraday_public_files::ANCHORS[0], Over::PublicFiles(model)));
+    }
+    sheets
 }

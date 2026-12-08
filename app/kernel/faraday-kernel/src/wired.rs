@@ -11,8 +11,6 @@ use crate::Tool;
 pub const SPEND_BACKUP: bool = false;
 /// The Secure boot sheet.
 pub const SECURE_BOOT: bool = false;
-/// The Public files page.
-pub const PUBLIC_FILES: bool = false;
 
 impl Tool {
     /// Whether pressing this tool's tile opens something: its page, flow or sheet is built and the
