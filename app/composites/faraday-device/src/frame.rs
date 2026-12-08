@@ -142,6 +142,120 @@ pub fn guide_beside<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> O
     })
 }
 
+/// Whether the session holds nothing a person loaded: no key, wallet, vault or file, and nothing
+/// held or under way (`docs/GUIDE-IN-APP.md` section 4.3).
+#[must_use]
+pub fn nothing_loaded(view: &View<'_>) -> bool {
+    let holds = view.facts.holds;
+    !(holds.kept || holds.typed || holds.session)
+        && view.session.key_ids().is_empty()
+        && view.session.wallets().is_empty()
+        && view.session.inbox().is_empty()
+        && view.session.outbox().is_empty()
+        && view.session.waiting().is_empty()
+        && view.vaults.current().is_none()
+}
+
+/// The guide key of Home: First start while nothing is loaded and no flow is under way, else
+/// Home's own page. The one place both Home's own Guide row and the products' key functions read.
+#[must_use]
+pub fn home_key(view: &View<'_>) -> &'static str {
+    if nothing_loaded(view) {
+        "first-start"
+    } else {
+        "home"
+    }
+}
+
+/// The guide key of a page of the device's areas: the page's lead section (a flow's open step
+/// names its own, `StepFlow::guide_part`). An exhaustive match, so a page added fails to build
+/// until it names its page.
+#[must_use]
+pub fn page_key(page: crate::Page, view: &View<'_>) -> &'static str {
+    use faraday_checks_area::Page as C;
+    use faraday_files_area::Page as F;
+    use faraday_keys_area::Page as K;
+    use faraday_signing_area::Page as S;
+    use faraday_tools_area::Page as T;
+    use faraday_wallets_area::Page as W;
+    match page {
+        crate::Page::Home => home_key(view),
+        crate::Page::Keys(K::KeyGen) => "keygen",
+        crate::Page::Keys(K::Randomness) => "randomness",
+        crate::Page::Keys(K::Entry) => "entry",
+        crate::Page::Keys(K::KefTool) => "kef-tool",
+        crate::Page::Keys(K::Bip85) => "bip85",
+        crate::Page::Keys(K::Convert) => "convert",
+        crate::Page::Keys(K::Vanity) => "vanity",
+        crate::Page::Wallets(W::WalletsStart) => "wallets-start",
+        crate::Page::Wallets(W::Wallets) => "wallets",
+        crate::Page::Wallets(W::Create) => "create",
+        crate::Page::Wallets(W::Restore) => "restore",
+        crate::Page::Wallets(W::CoreWallet) => "core-wallet",
+        crate::Page::Wallets(W::Explore) => "explore",
+        crate::Page::Wallets(W::CheckAddress) => "check-address",
+        crate::Page::Wallets(W::Silent) => "silent",
+        crate::Page::Wallets(W::Backup) => "backup",
+        crate::Page::Wallets(W::BackupFlow) => "backup-flow",
+        crate::Page::Wallets(W::Backups) => "backups",
+        crate::Page::Wallets(W::SpendBackup) => "spend-from-backup",
+        crate::Page::Signing(S::Spend) => "spend",
+        crate::Page::Signing(S::Decode) => "decode",
+        crate::Page::Signing(S::NonceCheck) => "nonce-check",
+        crate::Page::Signing(S::SignerCheck) => "signer-check",
+        crate::Page::Signing(S::Message) => "message",
+        crate::Page::Signing(S::CheckMessage) => "check-message",
+        crate::Page::Checks(C::Check) => "check",
+        crate::Page::Checks(C::SeedCheck) => "seed-check",
+        crate::Page::Checks(C::MultisigCheck) => "multisig-check",
+        crate::Page::Tools(T::Catalog) => "catalog",
+        crate::Page::Tools(T::Tools) => "tools",
+        crate::Page::Tools(T::Lightning) => "lightning",
+        crate::Page::Tools(T::Invoice) => "invoice",
+        crate::Page::Tools(T::OtsCheck) => "ots-check",
+        crate::Page::Files(F::Files) => "files",
+    }
+}
+
+/// The guide key of a vaults page.
+#[must_use]
+pub fn vaults_key(page: faraday_kernel::vaults::Page) -> &'static str {
+    use faraday_kernel::vaults::Page as V;
+    match page {
+        V::Vaults => "vaults",
+        V::CreateVault => "create-vault",
+        V::Unlock => "unlock",
+        V::Contents => "vault-contents",
+        V::Codes => "codes",
+    }
+}
+
+/// The guide key of a settings page.
+#[must_use]
+pub fn settings_key(page: faraday_kernel::settings::Page) -> &'static str {
+    use faraday_kernel::settings::Page as S;
+    match page {
+        S::Settings => "settings",
+        S::SetTime => "set-time",
+    }
+}
+
+/// The key the guide opens at: the part's section where it is written, else its place's lead
+/// section, else none, which opens the contents (`docs/GUIDE-IN-APP.md` section 1.2). The guide
+/// never opens empty.
+#[must_use]
+pub fn guide_resolve(key: &'static str) -> &'static str {
+    if faraday_guide::guide_section(key).is_some() {
+        return key;
+    }
+    let place = key.split('.').next().unwrap_or(key);
+    if faraday_guide::guide_section(place).is_some() {
+        place
+    } else {
+        ""
+    }
+}
+
 /// Where the guide stands for the page on show, in the window as it is now: the one place the ?
 /// and the root's follows both read, so they never disagree. `key` is the page's or the step's
 /// section (`StepFlow::guide_part`, else the destination's page), `place_free` is false on a
@@ -218,6 +332,19 @@ pub fn guide_keys(
     Some(crate::Msg::Guide(msg))
 }
 
+/// The press that opens the guide at `key` (or puts it away where it stands beside the page): the
+/// ? on the bar, the rail's and the sidebar's Guide, the ⋮'s row. It names the window as it
+/// stands now, so the guide opens as the pane, the strip or the sheet that fits it.
+#[must_use]
+pub fn guide_open(view: &View<'_>, key: &'static str, place_free: bool) -> crate::Press {
+    crate::Press::Guide(faraday_guide_sheet::Press::Open(
+        faraday_guide_sheet::Opens {
+            key,
+            room: guide_place(view, key, place_free).room,
+        },
+    ))
+}
+
 /// The ? on the top app bar: opens the guide at `key`, or puts it away where it stands beside
 /// the page. The press names the window as it stands now, so the guide opens as the pane, the
 /// strip or the sheet that fits it; `place_free` is false on a page that keeps the supporting
@@ -235,12 +362,7 @@ pub fn guide_tool<'s, R: faraday_organisms::Pressed>(
         icon: faraday_organisms::Icon::Help.into(),
         tip: Shown::plain(s.tip_guide),
         row: Shown::plain(s.bar_menu_guide),
-        press: lift(crate::Press::Guide(faraday_guide_sheet::Press::Open(
-            faraday_guide_sheet::Opens {
-                key,
-                room: guide_place(view, key, place_free).room,
-            },
-        ))),
+        press: lift(guide_open(view, key, place_free)),
         lit: false,
         goes: 0,
     })

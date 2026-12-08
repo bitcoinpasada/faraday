@@ -40,6 +40,7 @@ mod files_stick;
 mod gpg_restore;
 mod gpg_sign_time;
 mod guide_beside;
+mod guide_key;
 mod held;
 mod invoice_no_paste;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.

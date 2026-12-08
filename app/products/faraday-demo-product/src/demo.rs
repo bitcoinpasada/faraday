@@ -226,7 +226,7 @@ impl Root for Demo {
         let Some(app) = tops.app() else {
             return Vec::new();
         };
-        let (key, free) = faraday_online::guide_spot(app, faraday_online::shown(app, view));
+        let (key, free) = faraday_online::guide_spot(app, faraday_online::shown(app, view), view);
         faraday_device::frame::guide_follow(app.device(), app.frame().sheets(), view, key, free)
             .map(|m| Addr::App(Msg::Device(m)))
             .into_iter()

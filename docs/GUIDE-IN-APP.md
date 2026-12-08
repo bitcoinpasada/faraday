@@ -57,11 +57,14 @@ lookups use it):
 
 ### 1.2 From where the person is to the section
 
-The app works out the key from what it shows, in one function in
-`faraday-core` that matches on `Screen` and fails to build when a
-screen is added, `guide_key` in `faraday/faraday-core/src/guide.rs`; a flow's step is named by a match on its step constants
-beside them (the `cstep`, `kstep`, `rstep`, `mstep` and `step`
-modules). It is a lookup, done when the guide is opened or the step
+The app works out the key from what it shows, in one function per
+product that matches on its `Page` and fails to build when a page is
+added: `guide_key` in `app/products/faraday-device-product/src/guide_key.rs`
+(the Demo's own match, in `faraday-online`, over its pages). The pages of
+the device's areas, Vaults and Settings name their keys in
+`faraday_device::frame` (`page_key`, `vaults_key`, `settings_key`), so the
+two products share them; a flow's step is named by `StepFlow::guide_part`
+of its feature (`create.kind`, `backup-flow.where`). It is a lookup, done when the guide is opened or the step
 changes, never while drawing.
 
 - **The open step.** In a flow, the section is the open step's: card 1
@@ -81,10 +84,10 @@ changes, never while drawing.
 
 ### 1.3 What holds the keys true
 
-- A test walks every screen and every flow step (as
-  `faraday/faraday-host/tests/all/pi_panel.rs` walks them) and fails
-  where the key the app works out has no section and is not the
-  fallback.
+- A test walks every page (`every_page_names_a_section_the_guide_holds`
+  in the device product) and fails where the key the app works out has
+  no section; the fallback is held by its own test. The steps' keys
+  are not walked yet: a step with no section falls back to its place.
 - The guide lint (`tools/lint-guide.py`) fails a key written twice,
   a key no place reaches (the code's keys are read from the one
   function), and a `Screen` or Starter page that no page names and the
@@ -212,7 +215,7 @@ Checked against Material 3's pages on m3.material.io:
 ### 4.1 The button
 
 **Guide** is the button's name: its tooltip and its ⋮
-row read "Guide" (`tip_learn` and `bar_menu_learn`). It is Material's standard icon button with the `help` symbol
+row read "Guide" (`tip_guide` and `bar_menu_guide`). It is Material's standard icon button with the `help` symbol
 (`Icon::Help`, drawn as Font Awesome's circle-question, the icon face's form
 of Material's `help`), in a 48 dp target (44 dp on the Pi's panel, F188), with no selected state.
 It stands on every page that has a place in the guide (§1.2: every
@@ -325,7 +328,7 @@ the start guides' own.
 - **`MAKERS`, `guide_id`, `guide_address`, `GUIDES`** are the start
   guides' table and addresses, in **`faraday/faraday-starter/src/start_pages.rs`**.
 - **`faraday/faraday-core/src/guide.rs`** is the guide's state: it
-  works out the key of §1.2 (`guide_key`); it holds the sheet, the pane
+  works out the key of §1.2 (`guide_key`, in the products); it holds the sheet, the pane
   and the How tab. A page has no ticked steps and the Spend tab
   no step-by-step row (the guide acts on nothing, §4.2).
 

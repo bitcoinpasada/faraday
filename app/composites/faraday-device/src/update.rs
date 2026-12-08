@@ -66,6 +66,12 @@ impl Feature for Device {
             Msg::Guide(m) => {
                 route::<GuideSheet>(&mut state.guide, m, cx).lift(Msg::Guide, guide_out)
             }
+            // Home's own Guide row: the guide opens at Home's key, which reads the session.
+            Msg::GuideHome => {
+                let place = home_place(&cx.view);
+                route::<GuideSheet>(&mut state.guide, faraday_guide_sheet::Msg::Open(place), cx)
+                    .lift(Msg::Guide, guide_out)
+            }
             Msg::Devices(m) => {
                 // Cancel (and Back over the sheet, which sends it) gives no answer: the ask ends
                 // (`main`'s `cancel`).
@@ -406,6 +412,7 @@ impl Feature for Device {
             Msg::Home(m) => Home::refuses(&state.home, m, view).map(|r| match r {}),
             Msg::Power(m) => Power::refuses(&state.power, m, view).map(|r| match r {}),
             Msg::Guide(m) => GuideSheet::refuses(&state.guide, m, view).map(|r| match r {}),
+            Msg::GuideHome => None,
             Msg::Devices(m) => Devices::refuses(&state.devices, m, view).map(Refusal::Devices),
             Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
@@ -532,7 +539,7 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
             Page::Wallets(faraday_wallets_area::Page::SpendBackup),
         )),
         H::SpendBackup => Route::Drop,
-        H::Guide => Route::To(Msg::Guide(faraday_guide_sheet::Msg::Open(home_place()))),
+        H::Guide => Route::To(Msg::GuideHome),
         // The lead's press is Files' Sign offer: Spend opens on the file. An unfinished backup is
         // opened by the Back up flow, which is not built here.
         H::SignPsbt(id) => Route::To(Msg::Offered(faraday_files_area::Offer::Sign(id))),
@@ -557,12 +564,12 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
     }
 }
 
-/// Where the guide opens from Home: the Home page's section, in a window this composite knows
-/// nothing of. The window's class and what the page leaves free are the root's: its follow
+/// Where the guide opens from Home: First start with nothing loaded, else Home's page
+/// (`crate::frame::home_key`), in a window this composite knows nothing of. The window's class and what the page leaves free are the root's: its follow
 /// message carries them, and the guide becomes the pane then where the window holds one.
-pub(crate) fn home_place() -> faraday_guide_sheet::Place {
+pub(crate) fn home_place(view: &faraday_kernel::View<'_>) -> faraday_guide_sheet::Place {
     faraday_guide_sheet::Place {
-        key: faraday_text::Text::of("home"),
+        key: faraday_text::Text::of(crate::frame::home_key(view)),
         how_screen: None,
         release: faraday_text::Text::default(),
         room: faraday_guide_sheet::Room {
