@@ -52,6 +52,10 @@ pub struct State {
     /// The typing goes to the one search's field.
     #[lock(public)]
     pub(crate) find_focused: bool,
+    /// The page shown is the backup flow (told by the frame's owner as the page changes): a
+    /// stick arriving then does not take the person to Files.
+    #[lock(public)]
+    pub(crate) backup_flow_shown: bool,
 }
 
 impl State {
@@ -80,6 +84,7 @@ impl State {
             waiting: crate::asked::Waiting::default(),
             find: crate::find::Find::new(),
             find_focused: false,
+            backup_flow_shown: false,
         };
         let effects = home_fx
             .lift(Msg::Home, crate::update::home_out)
@@ -100,6 +105,12 @@ impl State {
     #[must_use]
     pub fn keys(&self) -> &faraday_keys_area::State {
         &self.keys
+    }
+
+    /// Tell the composite which page is shown, so a stick's visit is not taken over the backup
+    /// flow.
+    pub fn set_shown(&mut self, page: &crate::Page) {
+        self.backup_flow_shown = page.takes_stick();
     }
 
     /// The Secret out sheet's state.
