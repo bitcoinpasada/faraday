@@ -91,34 +91,10 @@ impl KeyGen {
     /// procedure does not take) and, read as flips, H and T; coins H, T, 1 and 0; hex a hex digit;
     /// cards a rank, then a suit letter. Anything else is not the entries'.
     fn typed(&mut self, key: faraday_port::event::Key, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
-        use faraday_entropy::{RANKS, Source};
-        use faraday_port::event::Key;
-        let flips = self.making.way() == faraday_key_making::Way::DiceFlips;
-        let press = match (self.making.source(), key) {
-            (_, Key::Backspace) => Making::Undo,
-            // The dice read as flips take the pad's own press, a die's face as a flip.
-            (Source::Dice, Key::Char(c)) if c.is_ascii_digit() && flips => {
-                Making::DieFlip(c as u8 - b'0')
-            }
-            (Source::Dice, Key::Char(c)) if c.is_ascii_digit() => Making::Roll(c as u8 - b'0'),
-            (Source::Dice, Key::Char('h' | 'H')) if flips => Making::Flip(true),
-            (Source::Dice, Key::Char('t' | 'T')) if flips => Making::Flip(false),
-            (Source::Coins, Key::Char('1' | 'h' | 'H')) => Making::Flip(true),
-            (Source::Coins, Key::Char('0' | 't' | 'T')) => Making::Flip(false),
-            (Source::Hex, Key::Char(c)) if c.is_ascii_hexdigit() => Making::Hex(c),
-            (Source::Cards, Key::Char(c)) => {
-                let c = c.to_ascii_uppercase();
-                if let Some(rank) = RANKS.iter().position(|r| *r == c) {
-                    Making::Rank(rank as u8)
-                } else if let Some(suit) = ['S', 'H', 'D', 'C'].iter().position(|s| *s == c) {
-                    Making::Suit(suit as u8)
-                } else {
-                    return FlowFx::<KeyGen>::none();
-                }
-            }
-            _ => return FlowFx::<KeyGen>::none(),
-        };
-        self.making_msg(faraday_key_making::Msg::Press(press), cx)
+        match faraday_key_making::press_of_key(&self.making, key) {
+            Some(press) => self.making_msg(faraday_key_making::Msg::Press(press), cx),
+            None => FlowFx::<KeyGen>::none(),
+        }
     }
 
     /// A message of the making, on the step that takes it.

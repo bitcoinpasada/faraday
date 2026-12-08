@@ -23,6 +23,8 @@ pub enum Msg {
     Press(Press),
     /// A press on the Files page itself.
     File(FilesPress),
+    /// The boot import's list went up: On the stick, where it stands, comes forward (F328 point 1).
+    ImportListed,
     /// A key of the computer's keyboard while a new name is typed.
     #[withheld]
     Key(Key),
@@ -164,4 +166,6 @@ pub enum FilesPress {
     /// A row of the Inbox panel (Load the wallet, Make a wallet): the same, for what the files
     /// give together.
     Found(Offer),
+    /// One column's tab: On the stick, else In Faraday.
+    Tab(bool),
 }
