@@ -163,9 +163,14 @@ impl Bip85 {
     }
 }
 
-/// The open vault's label, where it has one: the name a refusal of Save says it is about.
+/// The name the open vault shows: its label, else the file it was opened from (as `main`'s Save
+/// into named it); its label alone where the vault read has no name. What Save's button and its
+/// refusals name.
 pub(crate) fn vault_label(view: &View<'_>) -> Option<Text> {
     let id = view.vaults.current()?;
+    if let Some(name) = view.vaults.name_of(id).filter(|n| !n.is_empty()) {
+        return Some(name.clone());
+    }
     view.vaults
         .open()
         .records(id)

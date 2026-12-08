@@ -309,9 +309,25 @@ impl Bip85 {
             Press::Vault if cx.view.vaults.current().is_none() => {
                 return FlowFx::<Bip85>::none().out(Out::Go(Tool::Vaults));
             }
+            Press::AddKey => return FlowFx::<Bip85>::none().out(Out::AddKey),
             Press::Wallet | Press::Vault => {}
         }
         FlowFx::<Bip85>::none()
+    }
+
+    /// With no key chosen yet, the only loaded key is the key and the flow stands on App. The
+    /// scope is built before any key is loaded, so this runs again each time the keys change.
+    fn only_key(&mut self, cx: &Ctx<'_>) {
+        let keys = cx.view.session.keys();
+        if self.key.is_none()
+            && self.at == Step::Key
+            && keys.len() == 1
+            && let Some(k) = keys.info(0)
+        {
+            self.key = Some(k.fingerprint.0);
+            self.done[Step::Key.place()] = true;
+            self.at = Step::App;
+        }
     }
 
     fn derive_possible(&self) -> bool {
@@ -456,8 +472,10 @@ impl StepFlow for Bip85 {
         CancelOffer::Now
     }
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (Bip85, FlowFx<Bip85>) {
-        (Bip85::new(), FlowFx::<Bip85>::none())
+    fn start(_carried: &mut Carried, cx: &Ctx<'_>) -> (Bip85, FlowFx<Bip85>) {
+        let mut flow = Bip85::new();
+        flow.only_key(cx);
+        (flow, FlowFx::<Bip85>::none())
     }
 
     fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
@@ -562,7 +580,7 @@ impl StepFlow for Bip85 {
         }
     }
 
-    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Bip85> {
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Bip85> {
         match n {
             // The Devices sheet a Show brings up hides the page: the value goes, its ask stays, so
             // the answer after I understand opens it.
@@ -572,7 +590,16 @@ impl StepFlow for Bip85 {
                 self.asking = None;
                 self.ticket = self.ticket.wrapping_add(1);
             }
-            Notice::Left | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            // A key came or went: with none chosen, the only loaded key is the key; a key the
+            // child words loaded as that is gone takes its offers with it.
+            Notice::Shared(_) => {
+                let keys = cx.view.session.keys();
+                if self.loaded.is_some_and(|fp| keys.position_of(fp).is_none()) {
+                    self.loaded = None;
+                }
+                self.only_key(cx);
+            }
+            Notice::Left | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<Bip85>::none()
     }

@@ -1,7 +1,7 @@
 //! Save as a file: the value offered to the Secret out sheet (`main`'s `bip85_out`). The sheet is
 //! the composite's; the flow only builds the offer and moves it up.
 
-use faraday_kernel::{Ctx, SecretOut};
+use faraday_kernel::{Ack, Ctx, Keep, SecretOut};
 use faraday_keys::fp_text;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -31,7 +31,9 @@ impl Bip85 {
         let value = self.derive(cx)?;
         let (name, bytes) = match self.app {
             App::Words => {
-                let fp = faraday_keys::identity::fingerprint_of_words(cx.compute, value.as_str(), "").ok()?;
+                let fp =
+                    faraday_keys::identity::fingerprint_of_words(cx.compute, value.as_str(), "")
+                        .ok()?;
                 (
                     Text::formatted(format_args!(
                         "{}-words.txt",
@@ -74,11 +76,13 @@ impl Bip85 {
             App::Hex => EN.bip85_secret_bytes,
             App::Base64 | App::Base85 => EN.bip85_a_password,
         };
-        Some(SecretOut::new(
-            name.as_str(),
-            bytes,
-            what,
-            EN.bip85_secret_warning,
-        ))
+        let mut out = SecretOut::new(name.as_str(), bytes, what, EN.bip85_secret_warning);
+        // The card's own Save puts the value into the vault as the kind of record it is (a key
+        // record, an entry, a note): the sheet offers the file alone, never a second, plainer copy.
+        out.keep = Keep::None;
+        if self.app == App::Words {
+            out.ack = Ack::Seed;
+        }
+        Some(out)
     }
 }

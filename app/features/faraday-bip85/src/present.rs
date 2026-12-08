@@ -123,7 +123,7 @@ impl Bip85 {
         }
     }
 
-    fn key_card<'s>(&self, view: &View<'s>, _s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+    fn key_card<'s>(&self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         let rows = view
             .session
             .keys()
@@ -146,7 +146,16 @@ impl Bip85 {
                 }
             })
             .collect();
-        vec![Block::Rows(rows)]
+        // Another key is added on Add a key's own page; the flow keeps its place for the way back.
+        let add = button(
+            self,
+            view,
+            Shown::plain(s.bip85_add_a_key),
+            Style::Tonal,
+            Press::AddKey,
+            false,
+        );
+        vec![Block::Rows(rows), Block::Buttons(vec![add])]
     }
 
     fn app_card<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {

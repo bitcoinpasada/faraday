@@ -796,3 +796,106 @@ fn a_save_refused_for_memory_names_the_need_and_the_free_figure() {
         );
     });
 }
+
+/// What Save as a file offered the Secret out sheet, or none.
+fn filed(flow: &mut Bip85, cx: &Ctx<'_>) -> Option<faraday_kernel::SecretOut> {
+    let mut fx = seen(flow.own(Own::Press(Press::File), cx));
+    match fx.outs.pop() {
+        Some(Out::Secret(out)) if fx.outs.is_empty() => Some(*out),
+        _ => None,
+    }
+}
+
+/// Invariant: Save as a file offers the value to the Secret out sheet under `main`'s names: child words as a words file named by their own fingerprint and holding the words alone (nothing of the key they come from, F166), a password as a file named by nothing of the key or the index and holding itself alone (F172), any other value named by the key, the application and the index with its path; the sheet offers no vault for it (the card's Save does), and Practice refuses it.
+/// Regression: A child seed's file named its parent or held its path, so the file told whose child it was; a password file named its key; or the sheet put child words into the vault as a plain note, past "Record it as a child seed?".
+/// Owner: app
+#[test]
+fn save_as_a_file_offers_the_value_under_mains_names() {
+    let (s, fp) = session();
+    let tv = TestView::device_on(Network::Mainnet);
+    with_cx(&s, &tv, |cx| {
+        let parent = faraday_keys::fp_text(Fingerprint(fp));
+        let parent = parent.as_str().to_ascii_lowercase();
+        for (name, app, length, value) in CASES {
+            let mut flow = Bip85::new();
+            to_value(&mut flow, fp, *app, *length, cx);
+            let out = filed(&mut flow, cx).unwrap_or_else(|| panic!("{name}: offered"));
+            let file = core::str::from_utf8(&out.bytes.expose()[..]).expect("text");
+            assert!(matches!(out.keep, faraday_kernel::Keep::None), "{name}");
+            match app {
+                0 => {
+                    let own =
+                        faraday_keys::identity::fingerprint_of_words(test_compute(), value, "")
+                            .expect("words");
+                    let own = faraday_keys::fp_text(own).as_str().to_ascii_lowercase();
+                    assert_eq!(out.name.as_str(), format!("{own}-words.txt"), "{name}");
+                    assert_eq!(file, format!("{value}\n"), "{name}");
+                }
+                4 | 5 => {
+                    assert_eq!(out.name.as_str(), "password.txt", "{name}");
+                    assert_eq!(file, format!("{value}\n"), "{name}");
+                }
+                _ => {
+                    assert!(out.name.as_str().starts_with(&format!("bip85-{parent}-")));
+                    assert!(out.name.as_str().ends_with("-0.txt"), "{name}");
+                    assert_eq!(
+                        file,
+                        format!("{}\n{value}\n", flow.path().as_str()),
+                        "{name}"
+                    );
+                }
+            }
+        }
+    });
+    let practice = TestView::demo();
+    with_cx(&s, &practice, |cx| {
+        let mut flow = Bip85::new();
+        flow.key = Some(fp);
+        flow.at = Step::Value;
+        assert!(matches!(
+            flow.refuses(&Own::Press(Press::File), &cx.view),
+            Some(Refusal::Practice)
+        ));
+        assert!(filed(&mut flow, cx).is_none());
+    });
+}
+
+/// Invariant: With no key chosen, the only loaded key is the key and the flow stands on Application, both when the flow starts and when a key comes in after (the scope is built before any key is loaded); with two keys it stays on the Key card, and a key chosen is never changed by a key coming in.
+/// Regression: The flow opened on the Key card with one key loaded, because its start ran when the scope was built and no key was loaded then.
+/// Owner: app
+#[test]
+fn the_only_loaded_key_is_the_key() {
+    use faraday_kernel::shared::Changed;
+    let tv = TestView::device_on(Network::Mainnet);
+    let any = Changed::Settings(faraday_kernel::settings::Changed::Choices);
+    let none = Session {
+        keys: Keys::on(Network::Mainnet),
+    };
+    let (one, fp) = session();
+    let mut flow = with_cx(&none, &tv, |cx| {
+        let (flow, _) = <Bip85 as StepFlow>::start(&mut faraday_kernel::Carried::empty(), cx);
+        assert_eq!((flow.key, flow.at), (None, Step::Key));
+        flow
+    });
+    with_cx(&one, &tv, |cx| {
+        let _ = flow.notice(&faraday_kernel::Notice::Shared(&any), cx);
+        assert_eq!((flow.key, flow.at), (Some(fp), Step::App));
+        let (started, _) = <Bip85 as StepFlow>::start(&mut faraday_kernel::Carried::empty(), cx);
+        assert_eq!((started.key, started.at), (Some(fp), Step::App));
+    });
+    let (mut two, _) = session();
+    two.keys
+        .add_xprv(test_compute(), CASES[4].3, "other")
+        .expect("the vector's child xprv loads");
+    with_cx(&two, &tv, |cx| {
+        let mut flow = Bip85::new();
+        let _ = flow.notice(&faraday_kernel::Notice::Shared(&any), cx);
+        assert_eq!((flow.key, flow.at), (None, Step::Key));
+    });
+    with_cx(&one, &tv, |cx| {
+        let mut flow = Bip85::new();
+        flow.key = Some([1, 2, 3, 4]);
+        let _ = flow.notice(&faraday_kernel::Notice::Shared(&any), cx);
+        assert_eq!(flow.key, Some([1, 2, 3, 4]), "a chosen key stays");
+    });
+}

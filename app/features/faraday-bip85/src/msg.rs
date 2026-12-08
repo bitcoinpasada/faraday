@@ -43,6 +43,8 @@ pub enum Out {
     Go(Tool),
     /// Explore the loaded key at this place (sent before `Go(Tool::Explore)`).
     Explore(u8),
+    /// Add a key: the keys area's own page.
+    AddKey,
 }
 
 impl core::convert::From<Ending> for Out {
@@ -82,6 +84,8 @@ pub enum Press {
     Explore,
     /// No vault is open: make one, or unlock one in Files.
     Vault,
+    /// The Key card's Add a key.
+    AddKey,
 }
 
 impl core::convert::From<Press> for Own {
