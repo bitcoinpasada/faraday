@@ -7771,6 +7771,7 @@ screens = [
   "faraday-backups-list",
   "faraday-vault-contents",
   "faraday-vault-seal",
+  "faraday-wallets",
 ]
 functions = [
   "app/owners/faraday-vault-contents/src/stick.rs::open",

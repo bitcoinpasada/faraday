@@ -6,6 +6,7 @@
 )]
 
 mod asked;
+mod flows;
 #[cfg(test)]
 mod held_tests;
 mod model;
@@ -21,6 +22,7 @@ use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use asked::{Ask, Asker};
+pub use flows::InProgress;
 pub use model::{Body, Over};
 pub use msg::{Msg, Out, Press};
 pub use present::{anchor, body, over};

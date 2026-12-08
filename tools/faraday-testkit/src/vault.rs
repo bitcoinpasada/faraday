@@ -110,6 +110,30 @@ pub fn open_vault_of(records: Vec<Record>) -> Result<(OpenVaults, VaultId), Text
     Ok((store, id))
 }
 
+/// A vault under the test passphrase holding test key 1, the Savings wallet (2-of-3, the other
+/// two keys a cosigner's) and a backup plan kept for it that holds no answers or notes yet, so the
+/// chart's notes are kept in it.
+pub(crate) fn savings_vault() -> Result<Vec<u8>, Text> {
+    let c = compute();
+    let seed = test_seeds()[0];
+    let m = Mnemonic::parse(&c, Language::English, &Text::of(seed.words))
+        .map_err(|e| text!("{e:?}"))?;
+    let savings = kits()
+        .into_iter()
+        .next()
+        .ok_or_else(|| Text::of("a test wallet"))?;
+    let records = vec![
+        Record::new(kind::KEY)
+            .with(field::KEY, &records::words_payload(&m))
+            .with(field::KEY_LABEL, seed.name.as_bytes()),
+        Record::new(kind::WALLET)
+            .with(field::WALLET, savings.descriptor.as_bytes())
+            .with(field::WALLET_NAME, savings.name.as_bytes()),
+        Record::new(kind::PLAN).with(field::PLAN_WALLET, savings.descriptor.as_bytes()),
+    ];
+    kdbx_vault("Savings vault", VAULT_PASSPHRASE, 0x7b, records)
+}
+
 /// The test vault, sealed.
 pub(crate) fn test_vault() -> Result<Vec<u8>, Text> {
     let c = compute();

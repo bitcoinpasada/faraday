@@ -99,5 +99,49 @@ pub fn files<'s, A>(
             state,
             press,
         }),
+        next: Vec::new(),
     })
+}
+
+/// The files a flow put in the Outbox under the names it gave back (`name`, and its kind in one
+/// line), as the take-away holds them: waiting while the Outbox holds the file, writing once
+/// Write was pressed (`wrote`) and it still does, written once it has left. A file the Outbox
+/// holds as a secret, or does not hold and was never written, has no row and is never sent.
+#[must_use]
+pub fn placed<'s>(
+    view: &View<'_>,
+    items: Vec<(Text, &'static str)>,
+    wrote: bool,
+) -> Vec<OutFile<'s>> {
+    let outbox = view.session.outbox();
+    items
+        .into_iter()
+        .filter_map(|(name, line)| {
+            let held = outbox.iter().find(|f| f.name == name);
+            let write = match held {
+                Some(f) if f.secret => return None,
+                Some(_) if wrote => FileWrite::Writing,
+                Some(_) => FileWrite::Waiting,
+                None if wrote => FileWrite::Written,
+                None => return None,
+            };
+            Some(OutFile {
+                name,
+                line: Shown::plain(line),
+                write,
+            })
+        })
+        .collect()
+}
+
+/// The names among `names` of the files that wait in the Outbox and that Write sends: held, and
+/// not a secret.
+#[must_use]
+pub fn waiting<'a>(names: impl IntoIterator<Item = &'a Text>, view: &View<'_>) -> Vec<Text> {
+    let outbox = view.session.outbox();
+    names
+        .into_iter()
+        .filter(|n| outbox.iter().any(|f| f.name == **n && !f.secret))
+        .cloned()
+        .collect()
 }

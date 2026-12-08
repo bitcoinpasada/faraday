@@ -135,6 +135,15 @@ how many are open, and Wallets one with the number of wallets that need
 something now, as Files' badge is the Inbox count (F235, F303); none while
 the number is zero.
 
+**Built:** the badges are the product frame's (`faraday-device`'s `badges`, called by both
+products, `docs/spec/04-presentation.md` §12.6): Files' count of the Inbox's files, else its dot
+while a stick listed has not been visited (Files shown with it in; a lock sends the dot back for a
+stick still in); Wallets' count of the wallets with a PSBT waiting or a key held for its backup,
+by the one rule the session pane's rows use (`faraday_kernel::session::wallet_need`); Vaults'
+count of the vaults open; and on the expanded rail the flows in progress under Wallets and Tools.
+**Open:** a spend under way ("Signatures {n} of {m}") is not yet one of the needs Wallets counts,
+and Create a vault is never counted under Vaults: its `begun()` is always false.
+
 One card, drawn by the session pane (`docs/SESSION-PANE.md`), 24 dp under the
 search row (`HOME_CARD_GAP`) on the one-column layouts, and on the wide layout where every menu page's content starts, just under the top bar, as wide as the menu pages
 (`MENU_PAGE_W`) at most and centred (the whole page where that is narrower).

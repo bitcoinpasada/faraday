@@ -111,6 +111,9 @@ pub enum Out {
     /// may be a passphrase.
     #[withheld]
     Carry(SecretText),
+    /// The take-away's Write: the files of the code that wait in the Outbox, by name, for the
+    /// stick's visit to write.
+    Write(Vec<faraday_text::Text>),
 }
 
 /// What Check my code's open answered.
@@ -198,6 +201,10 @@ pub enum Press {
     CheckSkip,
     /// Copy by hand, or Show the code once pressed, on the Code card.
     CopyByHand,
+    /// The take-away's Write to stick: the code's files that wait in the Outbox.
+    Write,
+    /// The take-away's Make another code: the tool starts again.
+    Another,
     /// The copy grid's block, or row, marked.
     Mark(usize),
     /// The copy grid's way of marking: rows (`true`) or blocks.
