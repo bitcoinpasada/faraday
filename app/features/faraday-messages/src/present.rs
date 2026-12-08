@@ -652,7 +652,6 @@ impl ShowFlow for CheckFlow {
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, CheckOf> {
-        let s = show.strings();
         Content(match self.at() {
             CheckStep::Pick => self.pick_card(view, show),
             CheckStep::Result => self.result_card(view, show),
