@@ -271,6 +271,21 @@ impl Spend {
                 FlowFx::<Spend>::none()
             }
             Own::Press(Press::RegisterHold) => self.register_hold(cx),
+            Own::Press(Press::Previous(id)) => {
+                FlowFx::<Spend>::none().change(TakeFile(id), id, |id, done| {
+                    FlowMsg::Own(Own::TakenPrevious(id, done))
+                })
+            }
+            Own::TakenPrevious(id, Ok(bytes)) => {
+                match file_name(cx, id) {
+                    Some(name) => {
+                        self.merge(&name, &bytes, cx, true);
+                    }
+                    None => return FlowFx::<Spend>::none().note(Said::NoSuchFile),
+                }
+                FlowFx::<Spend>::none()
+            }
+            Own::TakenPrevious(_, Err(_)) => FlowFx::<Spend>::none().note(Said::NoSuchFile),
             Own::Press(Press::RegisterCancel) => {
                 self.register_cancel();
                 FlowFx::<Spend>::none()
@@ -456,17 +471,28 @@ impl Spend {
 
     /// Whether the PSBT changed.
     fn collect(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>) -> bool {
+        self.merge(name, bytes, cx, false)
+    }
+
+    /// A file merged into the spend: another device's PSBT, or (`previous`) a finished
+    /// transaction taken as the previous transaction of the inputs that spend it.
+    fn merge(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>, previous: bool) -> bool {
         let Some(o) = self.open.as_mut() else {
             return false;
         };
         let held = Held::of(cx);
         let before = o.work.spend.clone();
         let mut changed = false;
-        match o
-            .work
-            .spend
-            .collect(cx, &held, bytes.expose(), name.as_str())
-        {
+        let merged = if previous {
+            o.work
+                .spend
+                .previous(cx, &held, bytes.expose(), name.as_str())
+        } else {
+            o.work
+                .spend
+                .collect(cx, &held, bytes.expose(), name.as_str())
+        };
+        match merged {
             Err(why) => {
                 o.work.spend = before;
                 o.work.error = Some(Problem::Refused(why));

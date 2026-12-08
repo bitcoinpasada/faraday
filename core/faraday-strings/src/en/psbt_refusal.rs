@@ -278,6 +278,18 @@ macro_rules! words_psbt_refusal {
     step_fee_hold_cases: "A fee this high is paid on purpose for a child paying for its parent, a large batch or a consolidation.",
     /// Review's hold past a high fee or an absurd fee rate (F136).
     step_fee_hold: "Hold to pay this fee",
+    /// Review's facts above the fee's hold where the share of what is sent is not known (nothing is
+    /// sent) or the rate is not known. `{}`: the fee in sat, its rate with its unit or "Not known".
+    step_fee_hold_facts_unshared: "Fee {} sat · {}",
+    /// Review's heading over the files that can be a previous transaction of an input whose amount
+    /// cannot be checked (WALLETS 3.3).
+    step_previous_head: "Add the previous transactions",
+    /// Review's row under it, for a finished transaction in Files.
+    step_previous_use: "Use as a previous transaction",
+    /// Review's line under the heading where Files holds no finished transaction.
+    step_previous_none: "Files holds no finished transaction to add",
+    /// A refusal. `{}`: the file's name; it is no transaction an input spends.
+    step_previous_not_spent: "{} is no transaction this one spends",
     /// Text in `step_body`. `{}`: `thousands(i.fee.to_sat())`, `i.fee_rate_sat_vb .map(|r| text!("{…`.
     step_sat_sat_vb: "{} sat · {} sat/vB",
     /// Text in `step_body`.

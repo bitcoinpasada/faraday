@@ -35,6 +35,8 @@ mod work;
 #[cfg(test)]
 mod outbox_tests;
 #[cfg(test)]
+mod previous_tests;
+#[cfg(test)]
 mod register_tests;
 #[cfg(test)]
 mod review_tests;

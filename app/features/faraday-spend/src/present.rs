@@ -157,6 +157,45 @@ impl Spend {
         }
     }
 
+    /// The previous transactions, which open themselves where an input's amount cannot be
+    /// checked without one (WALLETS 3.3): the finished transactions Files holds, each a row that
+    /// takes the file as a previous transaction of the inputs that spend it.
+    fn previous_blocks<'s>(
+        s: &'static Strings,
+        view: &View<'_>,
+        i: &faraday_psbt::Inspection,
+    ) -> Vec<Block<'s, P>> {
+        if !i
+            .warnings
+            .iter()
+            .any(|w| w.kind == faraday_psbt::WarningKind::AmountUnverified)
+        {
+            return Vec::new();
+        }
+        let mut blocks = vec![Block::Heading(Shown::plain(s.step_previous_head))];
+        let rows: Vec<RowModel<'s, P>> = view
+            .session
+            .inbox()
+            .iter()
+            .filter(|f| f.kind == faraday_kernel::session::FileKind::Transaction)
+            .map(|f| RowModel {
+                headline: Shown::made(f.name.clone()),
+                supporting: Shown::plain(s.step_previous_use),
+                trailing: None,
+                offered: Offered::Yes(FlowPress::Own(Press::Previous(f.id))),
+                chosen: false,
+                whole: false,
+                chevron: true,
+            })
+            .collect();
+        if rows.is_empty() {
+            blocks.push(Block::Heading(Shown::plain(s.step_previous_none)));
+        } else {
+            blocks.push(Block::Rows(rows));
+        }
+        blocks
+    }
+
     /// The Sign card, as `main`'s `step_sign`: the keys that signed here and are no longer to
     /// sign, or the keys of this session still to sign on its button, or why none signs here.
     fn sign_blocks<'s>(&self, s: &'static Strings, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
@@ -771,22 +810,30 @@ impl ShowFlow for Spend {
                 }
                 blocks.extend(Self::key_blocks(s, &w.key_rows));
                 blocks.push(Self::table_rows(s, &w.table));
+                blocks.extend(Self::previous_blocks(s, view, i));
                 match review_stop(i, &w.held) {
                     // A fee a hold accepts (F136, `main`'s `review_stop_block`): the fee, its
                     // rate and its share of what is sent in the error tone, the cases such a fee
                     // is for, and the hold.
                     Some(Stop::HoldFirst) if w.held.is_empty() => {
-                        blocks.push(Block::Lost(CautionModel {
-                            text: Shown::made(Text::fill(
+                        // A figure the device cannot work out reads "Not known", never zero.
+                        let fee = thousands(i.fee.to_sat());
+                        let facts = match (i.fee_rate_sat_vb, i.fee_share_pct()) {
+                            (Some(rate), Some(pct)) => Text::fill(
                                 s.step_fee_hold_facts,
-                                &[
-                                    thousands(i.fee.to_sat()).as_str(),
-                                    &i.fee_rate_sat_vb
-                                        .map(|r| format!("{r:.1}"))
-                                        .unwrap_or_default(),
-                                    &i.fee_share_pct().unwrap_or_default().to_string(),
-                                ],
-                            )),
+                                &[fee.as_str(), &format!("{rate:.1}"), &pct.to_string()],
+                            ),
+                            (Some(rate), None) => Text::fill(
+                                s.step_fee_hold_facts_unshared,
+                                &[fee.as_str(), &format!("{rate:.1} sat/vB")],
+                            ),
+                            (None, _) => Text::fill(
+                                s.step_fee_hold_facts_unshared,
+                                &[fee.as_str(), s.step_fee_not_known],
+                            ),
+                        };
+                        blocks.push(Block::Lost(CautionModel {
+                            text: Shown::made(facts),
                             size: CautionSize::Body,
                         }));
                         blocks.push(Block::Heading(Shown::plain(s.step_fee_hold_cases)));

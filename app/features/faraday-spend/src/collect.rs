@@ -15,7 +15,46 @@ use crate::read::read_psbt;
 use crate::spend::Spending;
 
 impl Spending {
-    /// Costs what `read_psbt`, `signers` and `inspect` cost, what
+    /// Costs what [`Spending::collect`] costs. Takes a finished transaction as the previous
+    /// transaction of every input that spends it (WALLETS 3.3): the bytes are made a copy of
+    /// this spend's unsigned transaction that states only that previous transaction, and merged
+    /// as any other file is, so a transaction of another id is kept by no input, one that
+    /// contradicts a stated output is refused and named, and nothing is written but what the
+    /// hash proves. A transaction no input spends is refused.
+    pub(crate) fn previous(
+        &mut self,
+        cx: &Ctx<'_>,
+        held: &Held<'_>,
+        bytes: &[u8],
+        source: &str,
+    ) -> Result<Vec<Fingerprint>, Cause> {
+        let Some(previous) = faraday_psbt::transaction::read_raw(bytes) else {
+            return Err(Cause::PreviousNotSpent(source.into()));
+        };
+        let txid = previous.compute_txid();
+        let mut copy =
+            faraday_bip::bitcoin::Psbt::from_unsigned_tx(self.psbt.inner().unsigned_tx.clone())
+                .map_err(|e| Cause::CannotCombine(e.to_string()))?;
+        let mut spent = false;
+        for (input, txin) in copy
+            .inputs
+            .iter_mut()
+            .zip(&self.psbt.inner().unsigned_tx.input)
+        {
+            if txin.previous_output.txid == txid
+                && previous.output.len() > txin.previous_output.vout as usize
+            {
+                input.non_witness_utxo = Some(previous.clone());
+                spent = true;
+            }
+        }
+        if !spent {
+            return Err(Cause::PreviousNotSpent(source.into()));
+        }
+        self.collect(cx, held, &copy.serialize(), source)
+    }
+
+    /// Costs what `read_psbt', `signers` and `inspect` cost, what
     /// [`Spending::refused`] costs for the file read, and what
     /// `keep_own_over_file` costs per input. Adds the
     /// signatures another device put on a copy of this transaction. A PSBT
