@@ -1222,6 +1222,7 @@ dependencies = [
  "faraday-home",
  "faraday-kernel",
  "faraday-keys-area",
+ "faraday-lightning",
  "faraday-online",
  "faraday-organisms",
  "faraday-port",
@@ -1236,6 +1237,7 @@ dependencies = [
  "faraday-strip",
  "faraday-templates",
  "faraday-testkit",
+ "faraday-tools-area",
  "faraday-vault-contents",
  "faraday-vault-list",
  "faraday-vault-unlock",
@@ -1802,6 +1804,7 @@ dependencies = [
  "faraday-session",
  "faraday-settings",
  "faraday-starter-product",
+ "faraday-strings",
  "faraday-testkit",
  "faraday-text",
  "faraday-tools-area",
@@ -1832,6 +1835,7 @@ dependencies = [
  "faraday-testkit",
  "faraday-text",
  "faraday-text-field",
+ "faraday-vault",
 ]
 
 [[package]]
