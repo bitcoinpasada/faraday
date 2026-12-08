@@ -16,7 +16,6 @@ use crate::{gpg, history, keys_read, labels, save, signed, ticks};
 use crate::{Msg, Out, State, Vaults};
 
 /// A place's label kept with a plan.
-type Extra = String; // public text: a place's label
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -1014,7 +1013,8 @@ fn save_plan(
     }
     let mut made = Vec::new();
     for &v in &targets {
-        let extras: Vec<Extra> = plan::extras_of(
+        #[rustfmt::skip]
+        let extras: Vec<String> = plan::extras_of( // public text: places' labels
             &state.open.store,
             c,
             v,

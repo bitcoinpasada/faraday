@@ -8,9 +8,6 @@ use crate::codex32::Codex;
 use crate::shape::{kept_key, seed_fingerprints, shape_of};
 use crate::{From, Out};
 
-/// A place's name as kept with the plan.
-type PlaceName = String; // public text: a place's name
-
 /// The longest place name, in bytes.
 const NAME_MOST: usize = 40;
 
@@ -313,7 +310,8 @@ impl BackUp {
     }
 
     /// The places' names the saved plan kept.
-    pub(crate) fn names(&self) -> &[PlaceName] {
+    #[rustfmt::skip]
+    pub(crate) fn names(&self) -> &[String] { // public text: the places' names, as typed for public labels
         &self.names
     }
 

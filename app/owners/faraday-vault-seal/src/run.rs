@@ -22,7 +22,6 @@ use crate::state::{Run, State, Target};
 use crate::words::Stopped;
 
 /// A vault file's name, lower case.
-type Taken = String; // public text: a vault file name
 
 /// The bytes one draw asks for: the seal's randomness, and 32 more the new entries' UUIDs come
 /// from when the vault has any (`main` drew them in two answers, the second only for new
@@ -540,17 +539,20 @@ pub(crate) fn free_name(cx: &Ctx<'_>, name: &str) -> Text {
 }
 
 /// `name`, or the first `name-2.kdbx` beside it, that is not among `taken` (lower case).
-pub(crate) fn free_among(taken: &[Taken], name: &str) -> Text {
+pub(crate) fn free_among(
+    taken: &[String], // public text: the vault file names already in the place
+    name: &str,
+) -> Text {
     if !taken.iter().any(|t| t.eq_ignore_ascii_case(name)) {
         return Text::of(name);
     }
     let (stem, ext) = match name.rsplit_once('.') {
-        Some((stem, ext)) => (stem, format!(".{ext}")), // public text: vault and place names
-        None => (name, String::new()),                  // public text: vault and place names
+        Some((stem, ext)) => (stem, format!(".{ext}")), // public text: a file name's extension
+        None => (name, String::new()),                  // public text: no extension
     };
     let mut k = 2u32;
     loop {
-        let candidate = format!("{stem}-{k}{ext}"); // public text: vault and place names
+        let candidate = format!("{stem}-{k}{ext}"); // public text: the vault file name with its number
         if !taken.iter().any(|t| t.eq_ignore_ascii_case(&candidate)) {
             return Text::of(&candidate);
         }

@@ -149,7 +149,7 @@ fn chart<'s>(
     s: &'s Strings,
 ) -> ChartModel<'s, Press> {
     let mut lines = vec![LineModel::body(
-        Shown::made(Text::of(&format!("#{}", w.policy.checksum()))), // public text: a wallet's name, fingerprint and checksum
+        Shown::made(Text::of(&format!("#{}", w.policy.checksum()))), // public text: a wallet policy's checksum
         Role::OnSurfaceVariant,
     )];
     // While a key is not checked, the wallet's node says how many, in the caution tone.
@@ -187,7 +187,7 @@ fn chart<'s>(
         .enumerate()
         .map(|(i, key)| {
             let fp = key.fingerprint();
-            let fp_text = fp.map_or_else(String::new, |f| f.to_string()); // public text: a wallet's name, fingerprint and checksum
+            let fp_text = fp.map_or_else(String::new, |f| f.to_string()); // public text: a key's fingerprint
             let mut lines = Vec::new();
             let mut tick = None;
             if let Some(row) = rows.get(i) {

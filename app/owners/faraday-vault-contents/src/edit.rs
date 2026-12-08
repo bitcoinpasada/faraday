@@ -202,7 +202,7 @@ pub fn apply(
         Edit::Form { at, kind, fields } => form(store, c, id, at, kind, fields),
         Edit::Rename(name) => {
             let name = name.trim();
-            let mut cut = String::new(); // public text: a label, a file name and the public descriptor
+            let mut cut = String::new(); // public text: the cut piece of a rename's label
             for ch in name.chars() {
                 if cut.len() + ch.len_utf8() > 64 {
                     break;
