@@ -4,7 +4,7 @@
 
 use faraday_port::Order;
 use faraday_port::devices::InputId;
-use faraday_port::event::{DevicesFact as F, Input};
+use faraday_port::event::{DevicesFact as F, Input, Key};
 use faraday_port::values::Point;
 use faraday_strings::{EN, fill};
 
@@ -394,4 +394,118 @@ fn a_held_press_on_another_devices_controls_counts_for_neither() {
     assert_eq!(run.sheets(), 1);
     assert!(run.target_of(8).is_some());
     assert!(first(&run), "{:?}", run.texts());
+}
+
+/// How long a trusted keyboard is quiet before its Enter lets a lone pointer in.
+const QUIET: u64 = faraday_devices::ENTER_QUIET_MS;
+
+impl Run {
+    /// `ms` pass with nothing told, the frames drawn.
+    fn wait_ms(&mut self, ms: u64) {
+        self.fixtures.advance(ms);
+        self.settle();
+    }
+
+    /// A key on the trusted keyboard.
+    fn key(&mut self, key: Key) {
+        self.input(Input::Key(key));
+    }
+}
+
+/// Whether the sheet's line saying Enter lets the pointer in is drawn, wrapped or not.
+fn enter_line(run: &Run) -> bool {
+    run.texts().join(" ").contains(EN.new_input_enter_also)
+}
+
+/// A trusted keyboard and no trusted pointer, and held pointer `id` used, its sheet up at once.
+fn typist_and_lone_pointer(run: &mut Run, id: u32) {
+    device_fact(
+        run,
+        F::Trust {
+            pointer: false,
+            keyboard: true,
+        },
+    );
+    device_fact(
+        run,
+        F::NewInput {
+            id: InputId(id),
+            name: faraday_text::Text::of("Held"),
+            keyboard: false,
+            pointer: true,
+            touch: false,
+        },
+    );
+    device_fact(run, F::Used { id: InputId(id) });
+    assert_eq!(run.sheets(), 1, "the New input sheet is up");
+}
+
+/// Invariant: Enter on a trusted keyboard lets a lone pointer in only once its line has shown and the keyboard has been quiet for ENTER_QUIET_MS: an Enter at once, one a moment short of the wait, and one soon after a letter do nothing.
+/// Regression: Enter typed as the sheet came up, or in the middle of typing, let in a pointer nobody chose; or Enter never let it in.
+/// Owner: app
+#[test]
+fn enter_lets_a_lone_pointer_in_only_after_the_keyboard_is_quiet() {
+    let mut run = Run::start_random(WIDE.0, WIDE.1, WIDE.2);
+    run.watch_text();
+    typist_and_lone_pointer(&mut run, 7);
+    assert!(enter_line(&run), "{:?}", run.texts());
+    run.key(Key::Enter);
+    assert_eq!(run.decided(7), None, "Enter at once");
+    run.wait_ms(QUIET - 1);
+    run.key(Key::Enter);
+    assert_eq!(run.decided(7), None, "Enter a moment short of the wait");
+    // A letter starts the wait again: the Enter after it is quiet only since the letter.
+    run.wait_ms(QUIET / 2);
+    run.key(Key::Char('x'));
+    run.wait_ms(QUIET / 2 + 1);
+    run.key(Key::Enter);
+    assert_eq!(run.decided(7), None, "Enter soon after a letter");
+    assert_eq!(run.sheets(), 1);
+    run.wait_ms(QUIET);
+    run.key(Key::Enter);
+    assert_eq!(run.decided(7), Some(true));
+    assert_eq!(run.sheets(), 0);
+}
+
+/// Invariant: On the small panel, where no target fits, a lone pointer's sheet still says Enter lets it in, and a quiet Enter does.
+/// Regression: The Enter line was drawn only beside a target, so on the small panel a lone pointer had no way in.
+/// Owner: app
+#[test]
+fn on_the_small_panel_a_quiet_enter_lets_a_lone_pointer_in() {
+    let mut run = Run::start_random(480, 640, 286);
+    run.watch_text();
+    typist_and_lone_pointer(&mut run, 7);
+    assert_eq!(run.target_of(7), None);
+    assert!(enter_line(&run), "{:?}", run.texts());
+    run.wait_ms(QUIET);
+    run.key(Key::Enter);
+    assert_eq!(run.decided(7), Some(true));
+}
+
+/// Invariant: A control the keyboard is on keeps its Enter over a lone pointer's sheet: Tab moves to Ignore this device and Enter presses it.
+/// Regression: The root took every key over the sheet, so Tab moved nothing and Enter never reached the control it was on.
+/// Owner: app
+#[test]
+fn over_a_lone_pointers_sheet_the_focused_control_keeps_its_enter() {
+    let mut run = Run::start_random(480, 640, 286);
+    typist_and_lone_pointer(&mut run, 7);
+    run.key(Key::Tab);
+    run.key(Key::Enter);
+    assert_eq!(run.decided(7), Some(false));
+}
+
+/// Invariant: With no trusted keyboard a lone pointer's sheet says nothing of Enter, and Enter, however quiet, lets nothing in.
+/// Regression: The sheet promised Enter where no trusted keyboard could press it, or a key from an untrusted source let the pointer in.
+/// Owner: app
+#[test]
+fn with_no_trusted_keyboard_enter_lets_nothing_in() {
+    let mut run = Run::start_random(WIDE.0, WIDE.1, WIDE.2);
+    alone(&mut run);
+    run.watch_text();
+    held(&mut run, 7, (true, false));
+    assert!(!enter_line(&run), "{:?}", run.texts());
+    run.wait_ms(2 * QUIET);
+    run.key(Key::Enter);
+    assert_eq!(run.decided(7), None);
+    assert_eq!(run.sheets(), 1);
 }

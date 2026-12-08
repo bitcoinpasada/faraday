@@ -67,6 +67,13 @@ pub enum Msg {
     /// The last frame drew a target of the device whose sheet shows (`true`), or none (`false`):
     /// a laid fact, a yes or no (04 V16). A press beside counts only after a `true`.
     Aimed(bool),
+    /// A trusted keyboard's key reached the root while the New input sheet is the top one (a
+    /// control the keyboard is on took its own Enter first): every one restarts the Enter line's
+    /// wait, and `enter` is whether it was Enter.
+    SheetKey {
+        /// Whether the key was Enter.
+        enter: bool,
+    },
     /// A held-back device acted.
     Used(u32),
     /// A held-back device was unplugged.

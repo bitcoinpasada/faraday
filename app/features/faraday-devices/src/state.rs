@@ -44,6 +44,10 @@ pub struct State {
     /// × or `BOOT_LIST_MS` has passed.
     #[lock(public)]
     boot: Option<(Vec<Text>, u64)>,
+    /// The pointer whose Enter line shows, and when the line was drawn or a trusted key last
+    /// came: Enter lets it in only [`crate::ENTER_QUIET_MS`] after.
+    #[lock(public)]
+    enter_since: Option<(u32, u64)>,
 }
 
 impl State {
@@ -60,6 +64,7 @@ impl State {
             sheet_for: None,
             asked: Vec::new(),
             boot: None,
+            enter_since: None,
         }
     }
 
@@ -177,6 +182,38 @@ impl State {
         self.asked.retain(|a| *a != id);
         if on {
             self.asked.push(id);
+        }
+    }
+
+    /// The Enter line of the device whose sheet shows was drawn at `now`: its wait starts, unless
+    /// it is already that device's; with no Enter line it ends.
+    pub(crate) fn enter_drawn(&mut self, now: u64) {
+        let id = self
+            .inputs
+            .enter_lets_in()
+            .then(|| self.inputs.shown().map(|d| d.id))
+            .flatten();
+        self.enter_since = match id {
+            Some(id) if self.enter_since.is_some_and(|(at, _)| at == id) => self.enter_since,
+            Some(id) => Some((id, now)),
+            None => None,
+        };
+    }
+
+    /// A trusted key came at `now` while the Enter line showed: whether the line had shown and the
+    /// keyboard been quiet [`crate::ENTER_QUIET_MS`]; the wait starts again. `None` with no line.
+    pub(crate) fn enter_key(&mut self, now: u64) -> Option<(u32, bool)> {
+        let id = self.inputs.shown().map(|d| d.id)?;
+        if !self.inputs.enter_lets_in() {
+            return None;
+        }
+        match self.enter_since.as_mut() {
+            Some((at, since)) if *at == id => {
+                let quiet = now.saturating_sub(*since) >= crate::ENTER_QUIET_MS;
+                *since = now;
+                Some((id, quiet))
+            }
+            _ => None,
         }
     }
 }
