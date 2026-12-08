@@ -597,6 +597,18 @@ next = ["build"]
 changed = []
 
 [[module]]
+main = "faraday/build/linux/Containerfile"
+fate = "copy"
+next = ["build/linux/Containerfile"]
+changed = ["the header names Faraday Demo and the Starter, and `faraday.just` is `build/build.just`"]
+
+[[module]]
+main = "faraday/build/linux/build.sh"
+fate = "copy"
+next = ["build/linux/build.sh"]
+changed = ["`faraday/build/` and `faraday/image/` are `build/` and `build/image/`; the default binary is `faraday-demo`, the Demo root's binary; the FEATURES argument goes with the dev build, which waits for the root's handwriting feature (F326)"]
+
+[[module]]
 main = "faraday/builds.toml"
 fate = "copy"
 next = ["build/builds.toml"]
@@ -612,7 +624,7 @@ changed = []
 main = "faraday/faraday.just"
 fate = "copy"
 next = ["build/build.just"]
-changed = []
+changed = ["`faraday-linux-bin` builds `faraday-demo` into `out/linux/faraday-demo` from `build/linux/`, refuses `dev=1` until the Demo root has the handwriting feature (F326), and mounts no Starter image list until the Starter's build reads one"]
 
 
 # ----------------------------------------------------------------------

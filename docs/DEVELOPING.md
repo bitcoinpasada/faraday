@@ -1,11 +1,11 @@
 # Developing Faraday
 
 **Kind:** Spec
-**Open:** the recipes of Faraday Demo, the Pi's image, the Starter and the tours, which are added to `build/build.just` as they are ported.
+**Open:** the recipes of the Pi's image, the Starter, Faraday Demo's dev build, the Windows builds and the tours, which are added to `build/build.just` as they are ported.
 
-How anyone builds, checks and tries Faraday. This file holds the stick image
-so far; the check, the desktop app and the other images are added as their
-recipes come to `build/build.just`.
+How anyone builds, checks and tries Faraday. This file holds the stick image,
+Faraday Demo for Linux and the check so far; the other images and builds are
+added as their recipes come to `build/build.just`.
 
 ## The stick image
 
@@ -38,6 +38,27 @@ dev build claim another version; the default is the version of
 `roots/faraday-stick`. `docs/IMAGES.md` describes the image, its partitions,
 the boards and panels, and the build. `build/builds.toml` lists every build
 the repository makes.
+
+## Faraday Demo for Linux
+
+```
+just faraday-linux-bin                    out/linux/faraday-demo
+```
+
+`faraday-linux-bin` builds Faraday Demo (the `faraday-demo` root) in the
+pinned Debian 11 container of `build/linux/`, against glibc 2.31, so the one
+file runs on Ubuntu 20.04 and later, Debian 11 and later, Fedora 32 and later
+and Arch; the Wayland and X11 libraries are loaded from the desktop it runs on.
+The container checks that the binary needs no newer glibc and carries no path
+of the container, and the recipe then runs `tools/binary-crate.py absent` over
+it, as for the stick's programs. This is the Demo's test build and a
+developer's build: people run Faraday Demo inside the Starter, which carries it
+compiled in (F126). Its arguments, in order, are the output folder, the cargo
+target cache, the package and its binary, so the same recipe builds another
+Linux root (`just faraday-linux-bin out/linux out/build/run PACKAGE BINARY`).
+`release=1` and `version=X.Y.Z` work as for the stick image; `dev=1` is
+refused, since Faraday Demo's dev build carries the handwriting feature (F326),
+which the root does not have yet.
 
 ## The check
 
