@@ -170,9 +170,18 @@ impl State {
         (self.way == Way::Mix && self.mix_at < n).then_some((self.mix_at + 1, n))
     }
 
-    /// A source of the mix is entered or taken already: its members are no longer picked.
+    /// Any entry of the mix is in, or a source of it taken: its members are no longer picked, so
+    /// no entry is kept for a source the mix no longer takes.
     pub fn mix_begun(&self) -> bool {
-        self.mix_at > 0 || !self.mixed.is_empty() || self.mnemonic.is_some()
+        self.mix_at > 0
+            || !self.mixed.is_empty()
+            || self.mnemonic.is_some()
+            || !self.dice.is_empty()
+            || !self.coins.is_empty()
+            || !self.cards.is_empty()
+            || self.rank.is_some()
+            || self.device_asked
+            || self.device.is_enough(self.strength())
     }
 
     /// Why the mix cannot be entered yet: it takes two sources or more, dice or this device among
@@ -310,10 +319,10 @@ impl State {
     }
 
     /// The words the entries name so far, in place: one for each whole 11 flips (the first flip
-    /// the highest bit) or each whole group of rolls under direct selection, and the last once
-    /// every entry is in and its checksum is. Only where the person can work each out by hand as
-    /// it comes in (Coins, Dice read as flips, Dice that name words); a hashed source names none
-    /// before the end.
+    /// the highest bit) or each whole group of rolls under direct selection, never the last, which
+    /// is the checksum word: it is only ever read from the words made, behind their own Show. Only
+    /// where the person can work each out by hand as it comes in (Coins, Dice read as flips, Dice
+    /// that name words); a hashed source names none.
     pub fn words_so_far(&self) -> Vec<&'static str> {
         let flips = matches!(self.way, Way::Coins | Way::DiceFlips);
         if !flips && self.way != Way::DiceWords {
@@ -338,22 +347,6 @@ impl State {
             faraday_crypto::Zeroize::zeroize(&mut index);
         } else {
             out.extend(self.dice.word_indices().take(most));
-        }
-        if let Some(m) = self.mnemonic.as_ref() {
-            out.truncate(most);
-            out.extend(m.indices().get(most).copied());
-        } else if self.ready() {
-            let strength = self.strength();
-            let entropy = if flips {
-                self.coins.entropy(strength)
-            } else {
-                self.dice_entropy(strength)
-            };
-            if let Ok(e) = entropy
-                && let Ok(m) = faraday_keys::words::from_entropy(Language::English, e.as_bytes())
-            {
-                out.extend(m.indices().get(most).copied());
-            }
         }
         let words = out.iter().map(|&i| Language::English.word(i)).collect();
         faraday_crypto::Zeroize::zeroize(&mut out);
@@ -481,8 +474,20 @@ impl State {
         self.skipped = false;
     }
 
+    /// A mix whose last source is taken (its words made, or about to be): the last commitment is
+    /// dropped and that source is entered again, so Undo and Clear after the words leave a pad
+    /// that can make them again, as they do outside a mix.
+    fn reopen_last(&mut self) {
+        if self.way == Way::Mix && self.mix_at > 0 && self.mix_at >= self.mix_list().len() {
+            self.forget_made();
+            self.mixed.pop();
+            self.mix_at -= 1;
+        }
+    }
+
     /// Forgets the entries of the source being entered.
     pub fn clear_active(&mut self) {
+        self.reopen_last();
         self.forget_made();
         match self.source() {
             Source::Dice if self.by_die() => self.coins.clear(),
@@ -505,6 +510,7 @@ impl State {
         if self.rank.take().is_some() {
             return;
         }
+        self.reopen_last();
         self.forget_made();
         match self.source() {
             Source::Dice if self.by_die() => {

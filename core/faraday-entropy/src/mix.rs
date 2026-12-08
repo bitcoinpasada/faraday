@@ -64,6 +64,16 @@ impl Mixed {
         true
     }
 
+    /// Drops the last commitment taken, wiping it. Returns `false` when none is.
+    pub fn pop(&mut self) -> bool {
+        if self.is_empty() {
+            return false;
+        }
+        self.len -= 1;
+        self.parts[self.len()].zeroize();
+        true
+    }
+
     /// Sources taken so far.
     pub fn len(&self) -> usize {
         usize::from(self.len)

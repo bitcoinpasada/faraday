@@ -7,6 +7,7 @@ use faraday_kernel::{
 use faraday_key_making::{COUNTS, Finished, LockRefusal, Press as Making, QuizState};
 
 use crate::start::Start;
+use crate::state::Shows;
 use crate::steps::{Answer, MADE, Step};
 use crate::why::Why;
 use crate::{KeyGen, Out, Own, Press};
@@ -100,6 +101,16 @@ impl KeyGen {
         }
     }
 
+    /// What the reveal opens on this step: the words made, on Key and Words; the words so far,
+    /// on Entries.
+    fn revealable(&self) -> Option<Shows> {
+        match self.at {
+            Step::Key | Step::Words if self.making.made() => Some(Shows::Words),
+            Step::Enter if !self.making.words_so_far().is_empty() => Some(Shows::SoFar),
+            _ => None,
+        }
+    }
+
     /// A message of the making, on the step that takes it.
     fn making_msg(&mut self, msg: faraday_key_making::Msg, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         use faraday_key_making::Msg as M;
@@ -117,7 +128,7 @@ impl KeyGen {
                 | Making::Clear
                 | Making::Finish
                 | Making::Draw => self.at == Step::Enter,
-                Making::Show => matches!(self.at, Step::Key | Step::Words),
+                Making::Show => matches!(self.at, Step::Enter | Step::Key | Step::Words),
                 Making::Pick(_)
                 | Making::Answer
                 | Making::Retry
@@ -132,16 +143,16 @@ impl KeyGen {
         if !takes {
             return FlowFx::<KeyGen>::none();
         }
-        // The words show only once the device check has answered this press's own ask; Show
-        // while they show hides them. The making's own Show is never pressed here: the reveal
-        // part alone says whether the words show.
+        // The words, or on Entries the words so far, show only once the device check has
+        // answered this press's own ask; Show while they show hides them. The making's own Show
+        // is never pressed here: the reveal part alone says whether the words show.
         if let M::Press(Making::Show) = &msg {
-            if !self.making.made() {
+            let Some(shows) = self.revealable() else {
                 return FlowFx::<KeyGen>::none();
-            }
+            };
             // A press while an ask waits asks again under a fresh gate, replacing it: the Devices
             // sheet's Cancel drops a request without an answer (06 §7).
-            return match self.reveal.press(()) {
+            return match self.reveal.press(shows) {
                 Some(gate) => FlowFx::<KeyGen>::none().out(Out::Reveal(gate)),
                 None => FlowFx::<KeyGen>::none(),
             };
@@ -408,10 +419,11 @@ impl StepFlow for KeyGen {
                 FlowFx::<KeyGen>::none()
             }
             Own::Held => FlowFx::<KeyGen>::none(),
-            // The words open only on Key and Words, made: an answer on another step opens nothing.
+            // The words open only on Key and Words, made, and the words so far only on Entries:
+            // an answer on another step, or to the other's ask, opens nothing.
             Own::Reveal(a) => {
-                if self.reveal.answer(a).is_some()
-                    && !(self.making.made() && matches!(self.at, Step::Key | Step::Words))
+                if let Some(opened) = self.reveal.answer(a)
+                    && self.revealable() != Some(opened)
                 {
                     self.reveal.hide();
                 }

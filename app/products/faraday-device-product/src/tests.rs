@@ -40,6 +40,8 @@ mod gpg_restore;
 mod guide_beside;
 mod held;
 mod invoice_no_paste;
+// Marked again so the layer lint reads it as test-only: it finds the container's Continue.
+#[cfg(test)]
 mod key_mix;
 mod krux_reads;
 mod lightning_out;

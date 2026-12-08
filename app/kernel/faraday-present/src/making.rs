@@ -2,12 +2,11 @@
 //! with its count, note and Undo and Clear. New key and Make a new wallet's Keys card both draw a
 //! key's making through these, so neither builds a pad of its own.
 
+use faraday_kernel::reveal::Reveal;
 use faraday_key_making::Source;
 use faraday_key_making::{Note, Press, State, WAYS, Way};
 use faraday_organisms::content::Block;
-use faraday_organisms::{
-    ButtonModel, ChoiceModel, Offered, OptionRow, Shown, Style, TableColumn, TableModel, TableRow,
-};
+use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, RevealForm, Shown, Style};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -114,11 +113,22 @@ pub fn ways<'s, A>(
 /// The entry pad of the way chosen: the count of entries, the pad's keys (a die's six faces, a
 /// coin's two sides, a card's ranks and suits, the sixteen hex digits, or this device's
 /// generator), the making's note and Undo and Clear. `offered` gates each press as the screen's
-/// own gate does.
+/// own gate does. Words so far, a secret, are drawn only by [`pad_with`], under a reveal.
 pub fn pad<'s, A>(
     making: &State,
     s: &'static Strings,
     offered: &dyn Fn(Press) -> Offered<A>,
+) -> Vec<Block<'s, A>> {
+    pad_with::<(), A>(making, s, offered, None)
+}
+
+/// [`pad`], with Words so far below it where the host lends the reveal part (`so_far`, the part
+/// and its key) whose eye, the making's Show, opens them.
+pub fn pad_with<'s, K: Copy + Eq, A>(
+    making: &State,
+    s: &'static Strings,
+    offered: &dyn Fn(Press) -> Offered<A>,
+    so_far: Option<(&Reveal<K>, K)>,
 ) -> Vec<Block<'s, A>> {
     let (have, need) = making.progress();
     let mut blocks = Vec::new();
@@ -228,34 +238,30 @@ pub fn pad<'s, A>(
         )])),
         Way::Mix => {}
     }
-    let words = making.words_so_far();
-    if !words.is_empty() {
-        blocks.push(Block::Heading(Shown::plain(s.keygen_words_so_far)));
-        blocks.push(Block::Table(TableModel {
-            columns: vec![
-                TableColumn {
-                    heading: Shown::plain(""),
-                    end: true,
-                    mono: true,
-                    muted: true,
-                },
-                TableColumn {
-                    heading: Shown::plain(""),
-                    end: false,
-                    mono: true,
-                    muted: false,
-                },
-            ],
-            rows: words
-                .iter()
+    // Words so far are the key's own words: masked behind the reveal part's eye, which the
+    // device check opens and every step change, sheet and lock closes. A host with no reveal to
+    // lend draws none.
+    if let Some((part, k)) = so_far {
+        let words = making.words_so_far();
+        if !words.is_empty() {
+            blocks.push(Block::Heading(Shown::plain(s.keygen_words_so_far)));
+            let rows = words
+                .into_iter()
                 .zip(PLACES)
-                .map(|(word, place)| TableRow {
-                    cells: vec![Shown::plain(place), Shown::plain(*word)],
-                    offered: Offered::No,
-                    action: None,
-                })
-                .collect(),
-        }));
+                .map(|(word, place)| (Shown::plain(place), Some(word)))
+                .collect();
+            blocks.push(crate::reveal::block(
+                part,
+                k,
+                rows,
+                true,
+                RevealForm::Masked {
+                    offered: offered(Press::Show),
+                    show: Shown::plain(s.keygen_show_words),
+                    hide: Shown::plain(s.keygen_hide_words),
+                },
+            ));
+        }
     }
     if let Some(note) = making.note() {
         blocks.push(Block::Refused(Shown::made(note_line(s, note))));
