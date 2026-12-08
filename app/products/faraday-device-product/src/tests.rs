@@ -28,6 +28,7 @@ mod new_vault;
 mod public_files;
 mod remove_keys;
 mod silent;
+mod stick_pull;
 mod sweep_left;
 
 struct NoWake;

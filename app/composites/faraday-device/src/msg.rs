@@ -52,6 +52,8 @@ pub enum Msg {
     /// Tools or Check stood side by side (the pane container's report): it goes up to the
     /// navigation, which holds every page after it so until Home (`docs/HUB-LAYOUT.md` §3).
     StoodBeside,
+    /// The last stick went out (the Files area's `Pulled`): the Lock sheet it raised goes.
+    StickPulled,
     /// A file's offer on its way to the feature that takes the file: the page opens and the
     /// feature is told the file (`Out::Open` of the Files area, routed).
     Offered(faraday_files_area::Offer),
