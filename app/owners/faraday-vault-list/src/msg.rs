@@ -128,6 +128,9 @@ pub enum Press {
     Open(FileId),
     /// A press on Make a new vault, a step flow.
     Flow(FlowPress<Step, CreatePress>),
+    /// A press on the session pane or the one search beside the list: the frame's, which acts
+    /// on it (`docs/SESSION-PANE.md` §1); the list does nothing.
+    Session(faraday_present::SessionPress),
 }
 
 /// What a press on Make a new vault's own controls sends.

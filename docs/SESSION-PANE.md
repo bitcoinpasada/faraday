@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, Vaults' mode (Vaults declares no pane), the vault marks, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
+**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), Files declares a pane of its own, a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the vault marks and Save under a row in Vaults' mode, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -89,8 +89,8 @@ yet refuse a key of another slot, so the one-slot Add a key is not built. Not bu
 Unlock (no out of the app composite reaches the vault owner's unlock from a pane press), a vault
 changed since it was written, a stick waiting and the flows in progress with Resume (no owner
 holds them for the frame to add), and a file waiting for the stick has no button (its first share
-entry, Show as QR, is not routed); the vault marks and Save are not filled (Vaults declares no
-pane).
+entry, Show as QR, is not routed); the vault marks and Save are not filled (Vaults' list declares the pane; the marks and Save wait
+for the vaults owner and for a way to save a session key into an open vault).
 
 ## 2. Home's card
 
@@ -133,7 +133,7 @@ within (`SessionPaneModel::scroll`) where the page's height cuts it. `page_conte
 height the pane needs, so the pair's level is the longer of it and the tile's.
 
 Vaults' mode is Keys, then Wallets, with Waiting at the foot (a waiting PSBT with Sign, flows in
-progress); its rows keep their own presses, as Vaults has no details yet, and carry the vault's
+progress); its rows keep the pane's presses (a key's opens its details, a wallet's its page, as on Home) and, when built, carry the vault's
 marks while exactly one vault is open: "In a vault", "Words in a vault" (a key whose words the
 vault holds without its passphrase, or with one it does not have) or "Not saved" at the row's end
 (`trailing`), and Save under a row not saved when that vault can be written (the row's own press
@@ -173,11 +173,10 @@ and opens no details.
 **Open:** the details still reach the pane container through the page's model, not the session
 pane's: `MenuPageModel::with_details` and `fill_details`
 (`kit/faraday-templates/src/menu_page.rs:249`, `:295`) and `Parts::details`, filled by the frame
-through a `fill_details` on Home's (wide), Tools', Check's and Wallets' models.
+through a `fill_details` on Home's (wide), Tools', Check's, Wallets' and Vaults' list's models.
 
 **Open:** `stacks` is false on Tools and Check; no
-Files or In progress group, no file row buttons, no vault marks (Vaults
-has no pane), so no held file opens details; a key's details offer Child seeds and passwords,
+Files or In progress group, no file row buttons, no vault marks or Save (not built, §1), so no held file opens details; a key's details offer Child seeds and passwords,
 Convert a seed and Vanity address, not yet the rest of `docs/WORKSPACE.md` §7 point 1 on `main`
 (Explore, Krux code, Silent payments, Lightning node key, Sign a message, the wallet makers, Add to
 vault, Scan my copy, the xpub's QR and file), a flow begun from them does not return to them, and
