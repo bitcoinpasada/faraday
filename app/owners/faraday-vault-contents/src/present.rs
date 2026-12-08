@@ -4,8 +4,8 @@ use faraday_keys::vault::{OpenVaults, RecordView, VaultId};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::nav::BackLink;
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, QrModel,
-    RowModel, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, RowModel,
+    Shown, Style,
 };
 use faraday_present::{Present, offer, pass_model, way_back as way_back_to};
 use faraday_strings::Strings;
@@ -671,7 +671,7 @@ fn item<'s>(
                 Press::Eye(which),
             )]));
             if which == Secret::Totp && state.codes.reads() {
-                show_as_qr(state, view, (id, i), s, blocks);
+                show_as_qr(state, view, s, blocks);
             }
         }
     }
@@ -746,7 +746,7 @@ fn code_row<'s>(
                 mono: true,
             });
             blocks.push(Block::Heading(Shown::made(Text::fill(
-                s.gpg_seconds,
+                s.codes_seconds,
                 &[Text::formatted(format_args!("{left}")).as_str()],
             ))));
         }
@@ -765,33 +765,22 @@ fn code_row<'s>(
     }
 }
 
-/// Show as QR under the entry's TOTP secret, and the code once shown. The code is the secret
-/// itself: it waits for the device check as the eye does.
+/// Show as QR under the entry's TOTP secret: the code is the secret itself, so the press waits for
+/// the device check as the eye does and then opens the code sheet, marked Secret (`docs/QR.md`
+/// §7); no code is drawn in the page.
 fn show_as_qr<'s>(
     state: &'s State,
     view: &View<'s>,
-    (id, i): (VaultId, usize),
     s: &'static Strings,
     blocks: &mut Vec<Block<'s, Press>>,
 ) {
-    let code = state.secrets.qr(id, i);
     blocks.push(Block::Buttons(vec![button(
         state,
         view,
-        if code.is_some() {
-            s.tip_hide
-        } else {
-            s.show_as_qr
-        },
+        s.show_as_qr,
         Style::Text,
         Press::Eye(Secret::TotpQr),
     )]));
-    if let Some(code) = code {
-        blocks.push(Block::Code(QrModel {
-            code,
-            caption: Shown::plain(""),
-        }));
-    }
 }
 
 /// What changes the record shown, where the vault may be changed: Edit for an entry or a note,

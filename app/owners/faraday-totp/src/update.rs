@@ -170,6 +170,7 @@ fn pressed_on(state: &mut State, press: Press) -> Effects<Msg, Out> {
         }
         Press::SetTime => return Effects::none().out(Out::SetTime),
         Press::Add => return Effects::none().out(Out::Add),
+        Press::Scan => return Effects::none().out(Out::Scan),
         Press::Show => {}
         Press::Back => leave(state),
     }

@@ -8,6 +8,7 @@ use faraday_app_test::TestView;
 use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_kernel::{Carried, Feature};
 use faraday_port::{Adapters, Waker};
+use faraday_present::Pressed as _;
 use faraday_runtime::{Runtime, Workers};
 
 use crate::{Demo, DemoOptions, Press};
@@ -34,8 +35,25 @@ impl Run {
     }
 
     fn start_at(width: u16, height: u16, dpi: u16) -> Run {
+        Run::start_with(width, height, dpi, None)
+    }
+
+    /// Started with these files carried in, as a lock leaves them.
+    fn start_carrying(carry: Option<faraday_port::storage::Carry>) -> Run {
+        Run::start_with(1024, 600, 170, carry)
+    }
+
+    fn start_with(
+        width: u16,
+        height: u16,
+        dpi: u16,
+        carry: Option<faraday_port::storage::Carry>,
+    ) -> Run {
         let mut fixtures = Fixtures::demo(Path::new(""));
         fixtures.display_of(width, height, dpi);
+        if let Some(carry) = carry {
+            fixtures.carrying(carry);
+        }
         let demo = Demo::new(DemoOptions {
             text: None,
             transfer: false,
@@ -86,7 +104,8 @@ impl Run {
             .filter(|h| h.press == *press)
             .max_by_key(|h| h.layer);
         let Some(hit) = hit else {
-            panic!("the control is not on the screen")
+            let kinds: Vec<_> = self.runtime.hits().iter().map(|h| h.press.kind()).collect();
+            panic!("the control is not on the screen: {kinds:?}")
         };
         let at = faraday_port::values::Point {
             x: hit.rect.x + hit.rect.w / 2,
@@ -94,6 +113,15 @@ impl Run {
         };
         self.fixtures.input(&[Scripted::Touch(at)]);
         self.settle();
+    }
+
+    /// Whether a control of the top layer sends a press that `is`.
+    fn on_screen_where(&self, is: impl Fn(&Press) -> bool) -> bool {
+        let top = self.runtime.hits().iter().map(|h| h.layer).max();
+        self.runtime
+            .hits()
+            .iter()
+            .any(|h| Some(h.layer) == top && is(&h.press))
     }
 
     fn page(&self) -> (&'static str, u32) {
@@ -379,6 +407,76 @@ fn remove_the_stick_shows_in_the_demo() {
     run.fixtures.input(&[Scripted::Stick(stick, false)]);
     run.settle();
     assert!(!drawn(&mut run), "the stick is out");
+}
+
+/// The Demo with a vault of entries with TOTP secrets in the Outbox, at its open vault's Entries.
+fn at_the_entries() -> Run {
+    let file = faraday_testkit::vault_of_codes(3).unwrap_or_default();
+    let mut run = Run::start_carrying(Some(faraday_port::storage::Carry {
+        inbox: Vec::new(),
+        outbox: vec![(
+            faraday_text::Text::of("codes.kdbx"),
+            faraday_port::bytes::Bytes::new(file),
+        )],
+        kept: Vec::new(),
+    }));
+    run.touch(&Press::App(faraday_online::Press::Open(
+        faraday_online::Page::Vaults(faraday_kernel::vaults::Page::Vaults),
+    )));
+    run.touch_where(&|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::List(
+                faraday_vault_list::Press::Open(_)
+            ))
+        )
+    });
+    run.fixtures
+        .input(&[Scripted::Text(faraday_text::Text::of("test vault"))]);
+    run.settle();
+    run.touch_where(&|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    run.touch_where(&|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Contents(
+                faraday_vault_contents::Press::Kind(2)
+            ))
+        )
+    });
+    run
+}
+
+/// Invariant: In Faraday Demo, whose clock is the computer's network-synced one, the codes screen opens on its codes at once after the device check, with no Set the time first, because the desktop's known clock counts as checked.
+/// Regression: Demo asked Set the time before its codes, as the stick does for a hardware clock that may be hours off.
+/// Owner: app
+#[test]
+fn the_demos_codes_open_without_set_the_time() {
+    let mut run = at_the_entries();
+    run.touch_where(&|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Contents(
+                faraday_vault_contents::Press::OpenCodes
+            ))
+        )
+    });
+    // The device check is understood once; the codes follow it.
+    if run.on_screen_where(|p| p.kind() == "faraday-devices.Understood") {
+        run.touch_where(&|p| p.kind() == "faraday-devices.Understood");
+    }
+    let codes = faraday_vaults::ANCHORS[3];
+    assert_eq!(run.page(), (codes.scope, codes.n));
+    assert!(run.on_screen_where(|p| matches!(
+        p,
+        Press::Vaults(faraday_vaults::Press::Totp(faraday_totp::Press::Row(_)))
+    )));
 }
 
 /// Invariant: Faraday Demo on the small panel shows the Pi's Home: its head carries the mode pill (the Demo starts in Practice), which opens Settings.

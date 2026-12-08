@@ -114,7 +114,8 @@ pub(crate) struct Lent<'a> {
 }
 
 /// `View` from shared borrows of separate places (§4.1), so a top state can be borrowed `&mut`
-/// beside it. The clock's offset and whether it was set are the settings'.
+/// beside it. The clock's offset and whether it was set are the settings'; the online app's clock is
+/// its host's network-synced one and counts as checked whenever it is known (`docs/TOTP.md` §1.3).
 pub(crate) fn build_view<'a>(
     lent: Lent<'a>,
     facts: &'a Facts,
@@ -133,7 +134,7 @@ pub(crate) fn build_view<'a>(
             now_ms: clock.now_ms,
             unix_secs: clock.unix_secs,
             offset_secs: lent.settings.offset_secs,
-            set: lent.settings.checked,
+            set: lent.settings.checked || mode.online,
             last_input_ms: clock.last_input_ms,
             prev_key_ms: clock.prev_key_ms,
         },
