@@ -23,9 +23,9 @@ mod aids;
 mod electrum_words;
 mod host;
 mod invoice_paste;
-mod wallet_card;
 #[cfg(test)]
 mod vault_aids;
+mod wallet_card;
 
 struct NoWake;
 

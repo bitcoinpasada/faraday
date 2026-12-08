@@ -223,6 +223,8 @@ impl<'s> Hands<'s, Press> for Over<'s> {
                 <faraday_public_files::PublicFiles as faraday_present::Present>::aids(m, view, show)
                     .lifted(Press::PublicFiles)
             }
+            // The chart's sheet, a name typed, offers no aids of its own.
+            Over::Chart(_) => Aids::none(),
         }
     }
 }
