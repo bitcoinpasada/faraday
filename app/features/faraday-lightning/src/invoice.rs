@@ -7,10 +7,13 @@
 //! words the refusals.
 
 use faraday_codec::{bolt11, bolt12};
+use faraday_kernel::session::ReadFile;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Notice, Onward,
-    Public, ScanFor, StepFlow, Steps, View,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Message, Notice,
+    Onward, Public, ScanFor, StepFlow, Steps, Ticket, View, Waiting,
 };
+use faraday_port::ask::{Clipboard, Failure};
+use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -57,6 +60,9 @@ pub struct InvoiceFlow {
     /// `None` before the first decode and after the text changes.
     #[lock(session)]
     read: Option<Read>,
+    /// The clipboard or the file asked for.
+    #[lock(session)]
+    asked: Waiting,
 }
 
 /// The flow's own messages.
@@ -75,10 +81,20 @@ pub enum InvoiceOwn {
     Clear,
     /// Scan an invoice into the field.
     Scan,
+    /// The clipboard's text into the field, decoded at once.
+    Paste,
+    /// The clipboard's answer to the ask under this ticket. Withheld, as the text typed is.
+    #[withheld]
+    Clipboard(Ticket, Result<SecretText, Failure>),
+    /// A text file in Files into the field, decoded at once.
+    File(FileId),
+    /// The file's bytes, answered to the ask under this ticket. Withheld.
+    #[withheld]
+    Filed(Ticket, Result<Bytes, faraday_keys::Refusal>),
 }
 
 /// Why a press is refused: nothing of Decode's is (Decode with an empty field reads nothing, as in
-/// `main`).
+/// `main`; Paste is offered only where the product has a clipboard).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum InvoiceRefusal {}
 
@@ -88,6 +104,7 @@ impl InvoiceFlow {
             at: InvoiceStep::Input,
             field: faraday_text_field::State::new(Rules::any().capped(FIELD_MAX)),
             read: None,
+            asked: Waiting::default(),
         }
     }
 
@@ -267,6 +284,35 @@ impl StepFlow for InvoiceFlow {
             InvoiceOwn::Scan => {
                 return FlowFx::<InvoiceFlow>::none().out(Out::Scan(ScanFor::Text));
             }
+            InvoiceOwn::Paste if !cx.view.facts.abilities.clipboard => {}
+            InvoiceOwn::Paste => {
+                let ticket = self.asked.begin();
+                return FlowFx::<InvoiceFlow>::none().ask(Clipboard, ticket, |t, a| {
+                    FlowMsg::Own(InvoiceOwn::Clipboard(t, a))
+                });
+            }
+            // An empty clipboard fills nothing.
+            InvoiceOwn::Clipboard(ticket, answer) => {
+                if let (true, Ok(text)) = (self.asked.take(ticket), answer) {
+                    self.fill(text.as_str(), cx);
+                    self.decode();
+                }
+            }
+            InvoiceOwn::File(id) => {
+                let ticket = self.asked.begin();
+                return FlowFx::<InvoiceFlow>::none().change(ReadFile(id), ticket, |t, done| {
+                    FlowMsg::Own(InvoiceOwn::Filed(t, done))
+                });
+            }
+            // A file's text, as `main` read it: each stray byte a stand-in, white space around
+            // it dropped. A file gone fills nothing.
+            InvoiceOwn::Filed(ticket, done) => {
+                if let (true, Ok(bytes)) = (self.asked.take(ticket), done) {
+                    let text = String::from_utf8_lossy(bytes.expose());
+                    self.fill(text.trim(), cx);
+                    self.decode();
+                }
+            }
         }
         FlowFx::<InvoiceFlow>::none()
     }
@@ -286,7 +332,11 @@ impl StepFlow for InvoiceFlow {
             | InvoiceOwn::Field(_)
             | InvoiceOwn::Brought(_)
             | InvoiceOwn::Clear
-            | InvoiceOwn::Scan => None,
+            | InvoiceOwn::Scan
+            | InvoiceOwn::Paste
+            | InvoiceOwn::Clipboard(..)
+            | InvoiceOwn::File(_)
+            | InvoiceOwn::Filed(..) => None,
         }
     }
 
