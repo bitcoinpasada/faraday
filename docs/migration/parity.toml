@@ -226,3 +226,8 @@ held = "gone: next's frame loop takes no disk lock: the sticks' work runs on the
 [[fix]]
 commit = "919b82756"
 held = "gone: next keeps the Inbox and Outbox across a lock as one carry (adapters/faraday-storage/src/keep.rs): each file through a temporary file and a rename, and a keep that fails is undone whole with the carry handed back to the app, which still holds every file, so no save that loses part of the Inbox exists"
+
+# transfer: a CBOR map with a key given twice was read with its first value.
+[[fix]]
+commit = "f211af7f6"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-codec's cbor.rs (a map whose key comes twice, in any form, is Malformed) and faraday-qr's registry (an hdkey so made is refused as not in its shape), both crates the stamp covers, and no release passes with that code changed since its last cross-check; core/faraday-qr/tests/formats.rs refuses an hdkey that gives its key twice"
