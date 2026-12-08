@@ -254,7 +254,7 @@ impl Restore {
         vec![
             Block::Fact {
                 label: Shown::plain(s.restore_account),
-                value: Shown::made(Text::num(u64::from(self.account))),
+                value: Shown::made(Text::formatted(format_args!("{}", self.account))),
                 mono: true,
             },
             Block::Buttons(vec![button(
