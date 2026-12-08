@@ -752,7 +752,9 @@ composite is the one place the hand-over is written, and its test is one routing
   checks are `CopyForms::checks`: with a camera listed, a SeedQR copy is checked by **Scan my
   copy** (a scan for a copy, `ScanFor::CheckCopy`, which gives the code up as read: a Standard
   SeedQR's digits as text, a Compact SeedQR's entropy as its bytes, the wallets area's
-  `ScannedCode` for Back up; read by the copy-check part's `copy_indices` and
+  `ScannedCode` for Back up; every kind read goes to the comparison, and nothing is loaded, filed
+  or offered: no read card and no way over, what is no SeedQR named "Not a SeedQR" on the item
+  with Scan my copy still offered; read by the copy-check part's `copy_indices` and
   compared in the key store by `Keys::words_match`, naming the first word that differs and
   counting the scans without a match), else by its typed words; the item is done once every check
   the current plan's forms ask has matched, worked out again at every rebuild, so a SeedQR a

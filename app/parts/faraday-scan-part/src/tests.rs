@@ -749,8 +749,8 @@ fn only_add_a_keys_scan_takes_electrums_words() {
     assert!(!asked(ScanFor::File, w.kind()));
 }
 
-/// Invariant: A backup copy's scan (`CheckCopy`) gives a Compact SeedQR up as the bytes the camera read, taken as a seed's copy, and takes only a seed's words, SeedQR or Compact SeedQR; a text scan given the same bytes still files them as their text, as before.
-/// Regression: Scan my copy asked for text, so a Compact SeedQR's 32 bytes (no UTF-8) went up as lossy text that never matched the seed; or keeping the bytes for a copy check changed what a text scan gives up.
+/// Invariant: A backup copy's scan (`CheckCopy`) gives a Compact SeedQR up as the bytes the camera read, taken as a seed's copy, and takes every other kind whole as read (a master key, a WIF, an account key, plain text) for Back up's comparison; a text scan given the same bytes still files them as their text, as before.
+/// Regression: Scan my copy asked for text, so a Compact SeedQR's 32 bytes (no UTF-8) went up as lossy text that never matched the seed; or a copy check refused another kind onto the read card, which offers Sweep, Add this key or Keep in Files; or keeping the bytes for a copy check changed what a text scan gives up.
 /// Owner: app
 #[test]
 fn a_copy_check_keeps_a_compact_seedqr_as_read() {
@@ -783,9 +783,18 @@ fn a_copy_check_keeps_a_compact_seedqr_as_read() {
         assert_eq!(w.bytes(), text.as_bytes());
         assert!(asked(ScanFor::CheckCopy, w.kind()), "{text}");
     }
-    for text in [XPRV, WIF, XPUB, "a note"] {
+    // Every other kind is taken too, given up whole as read, for Back up's comparison to name:
+    // a copy check is never carded, so it offers no way over.
+    for (text, kind) in [
+        (XPRV, Kind::Xprv),
+        (WIF, Kind::Wif),
+        (XPUB, Kind::AccountKey),
+        ("a note", Kind::Text),
+    ] {
         let w = whole(feed(&mut s, ScanFor::CheckCopy, text));
-        assert!(!asked(ScanFor::CheckCopy, w.kind()), "{text} is no copy");
+        assert_eq!(w.kind(), kind, "{text}");
+        assert_eq!(w.bytes(), text.as_bytes(), "{text} goes up as read");
+        assert!(asked(ScanFor::CheckCopy, w.kind()), "{text} goes to the comparison");
     }
     // A text scan given the same bytes files them as their text, unchanged.
     let w = whole(s.feed(test_compute(), ScanFor::Text, &compact));

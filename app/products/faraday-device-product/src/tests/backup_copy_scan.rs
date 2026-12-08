@@ -7,12 +7,14 @@
 use faraday_app_test::{TestView, hits_of, seen, texts_of};
 use faraday_backup::board::{BoardPress, Thing, Zone};
 use faraday_bip::keys::Network;
-use faraday_kernel::{Carried, Ctx, Feature, FlowMsg, WalletId, route};
+use faraday_kernel::{Carried, Ctx, Feature, WalletId, route};
 use faraday_plan::Item;
 use faraday_port::AskId;
 use faraday_port::bytes::Bytes;
 use faraday_present::FlowPress;
 use faraday_present::Pressed as _;
+
+use faraday_strings::EN;
 
 use crate::{App, AppPress, DeviceApp, Msg, Press};
 
@@ -95,21 +97,27 @@ fn press(state: &mut DeviceApp, cx: &Ctx<'_>, press: Press) {
     send(state, Msg::from(p), cx);
 }
 
-/// Back up of the wallet begun, its seed's first paper copy made a SeedQR as well, the checklist
-/// made and walked by its presses to the copy item.
+fn wallets(p: faraday_wallets::Press) -> Press {
+    Press::App(AppPress::Device(faraday_device::Press::Wallets(
+        faraday_wallets_area::Press::Wallets(p),
+    )))
+}
+
+/// Back up of the wallet begun as a person begins it (Home's Wallets, the wallet's row, its card's
+/// Back up), its seed's first paper copy made a SeedQR as well, the checklist made and walked by
+/// its presses to the copy item.
 fn at_the_copy(cx: &Ctx<'_>) -> DeviceApp {
     let mut state = <App as Feature>::start(&mut Carried::empty(), cx).0;
-    let begin = faraday_backup::Own::Begin {
-        wallet: WalletId::minted(0),
-        from: faraday_backup::From::Wallet,
-    };
-    let begin = faraday_wallets_area::Msg::Backup(FlowMsg::Own(begin));
-    send(
-        &mut state,
-        Msg::Device(faraday_device::Msg::Wallets(begin)),
-        cx,
-    );
+    let wallet = WalletId::minted(0);
     for p in [
+        Press::App(AppPress::Device(faraday_device::Press::Home(
+            faraday_home::Press::Place(faraday_home::Place::Wallets),
+        ))),
+        wallets(faraday_wallets::Press::Open(wallet)),
+        wallets(faraday_wallets::Press::Act {
+            wallet,
+            act: faraday_wallets::Act::BackUp,
+        }),
         board(BoardPress::Customize),
         board(BoardPress::Form(Zone::Paper(0), Thing::Seed(0), 1)),
         super::back_up_continue(),
@@ -182,4 +190,36 @@ fn a_standard_seedqr_read_by_the_camera_passes_scan_my_copy() {
         !hits.contains(&own(faraday_backup::Press::CopyScan)),
         "the Standard SeedQR matched: its scan is not asked again"
     );
+}
+
+/// A WIF private key, one of the kinds a copy check is no place for.
+const WIF: &str = "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn";
+
+/// Invariant: Scan my copy reading a code that is no SeedQR (a WIF private key, plain text) hands nothing over: no way over is drawn, the copy item says Not a SeedQR, stays open and still offers Scan my copy.
+/// Regression: A copy check refused another kind onto the scan's read card, which offered Sweep or Keep in Files from inside Back up's copy check.
+/// Owner: app
+#[test]
+fn scan_my_copy_reading_another_kind_offers_no_way_over() {
+    let view = view();
+    let cx = view.ctx();
+    for code in [WIF, "a note on the copy"] {
+        let mut state = at_the_copy(&cx);
+        scan_reads(&mut state, &cx, code.as_bytes().to_vec());
+        let (texts, hits) = drawn(&state, &cx);
+        assert!(
+            !hits.iter().any(|h| matches!(
+                h,
+                Press::App(AppPress::Device(faraday_device::Press::Scan(_)))
+            )),
+            "{code}: the scan ended with no read card and no way over: {texts:?}"
+        );
+        assert!(
+            texts.iter().any(|t| t == EN.copy_scanned_not_seedqr),
+            "{code}: the copy item names it: {texts:?}"
+        );
+        assert!(
+            hits.contains(&own(faraday_backup::Press::CopyScan)),
+            "{code}: the copy item stays open, Scan my copy offered again"
+        );
+    }
 }
