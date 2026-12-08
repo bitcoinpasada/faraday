@@ -79,6 +79,7 @@ const KEYS_UNDER_B: u16 = 512;
 const ONE_ROW_FOR_A_AND_B: u16 = 1024;
 const FOOTED: u16 = 2048;
 const NOTICE: u16 = 4096;
+const HELD_ONWARD: u16 = 8192;
 
 impl CarryValue for Setup {
     fn encode(&self) -> Bytes {
@@ -188,7 +189,11 @@ impl StepFlow for Two {
         (two, Effects::none())
     }
     fn onward(&self, _view: &View<'_>) -> Onward<Nope> {
-        Onward::Hidden
+        if self.on(HELD_ONWARD) {
+            Onward::Ready
+        } else {
+            Onward::Hidden
+        }
     }
 
     fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Two>, Nope> {
@@ -258,6 +263,10 @@ impl StepFlow for Two {
 }
 
 impl ShowFlow for Two {
+    fn onward_held(&self, _at: Step, _view: &View<'_>, _show: &Show<'_>) -> bool {
+        self.on(HELD_ONWARD)
+    }
+
     type Press = Press;
 
     fn title(&self, _s: Step, _show: &Show<'_>) -> Line {
@@ -990,4 +999,17 @@ fn the_sheet_of_your_choices_opens_and_every_way_out_shuts_it() {
         assert!(!open(&flow));
         assert_eq!(shown(&flow), Some(false));
     }
+}
+
+/// Invariant: A step that declares its onward act a hold has the container's forward action filled as a hold, and one that does not has a button.
+/// Regression: The fill ignored `onward_held`, so a held act's Continue was a plain button a tap or Enter could press.
+/// Owner: app
+#[test]
+fn a_step_declares_its_onward_act_a_hold() {
+    let tv = TestView::device();
+    let held =
+        tv.showing(|view, show| crate::fill(&started(HELD_ONWARD), view, show).forward_is_hold());
+    let plain = tv.showing(|view, show| crate::fill(&started(0), view, show).forward_is_hold());
+    assert!(held);
+    assert!(!plain);
 }

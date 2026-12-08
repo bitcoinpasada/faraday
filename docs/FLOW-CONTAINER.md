@@ -73,6 +73,10 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   drawn in the pane under the rows, and after the card where no pane stands). Make a new vault gives
   its summary at every step: the file the vault will be and what its cost means on the machines
   chosen.
+- **A held onward act** (`ShowFlow::onward_held`, `FlowModel::with_forward_hold`): where the step's
+  act is a hold (DESIGN §2 principle 7), the container draws the hold control in the Continue's
+  place, worded by `onward_label`, on the card's end and in the small panel's pin bar. It moves on
+  only when the hold completes; a tap or a key sends nothing, and Tab passes over it.
 - **A foot pinned in the pane** (`ShowFlow::foot`, `FlowModel::with_foot`): a flow may keep one
   thing at the foot of Your choices' pane, outside what scrolls, under a hairline, with the rows
   and what is under them scrolling above it. Sign a transaction's signatures box stands there at

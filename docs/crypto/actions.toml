@@ -10067,15 +10067,11 @@ functions = [
 ]
 code = [
   "faraday/faraday-starter/src/api.rs::RecoveryKey::parse",
-  "faraday/faraday-starter/src/notes.rs::Notes::pdf_with_key",
 ]
 
 [action.on_main]
 functions = [
   "faraday/faraday-starter/src/api.rs::RecoveryKey::parse",
-  "faraday/faraday-starter/src/notes.rs::Notes::pdf_with_key",
-  "faraday/faraday-starter/src/notes.rs::Notes::sheet",
-  "faraday/faraday-starter/src/lib.rs::Starter::print_notes",
 ]
 tests = [
   "faraday/faraday-starter/tests/all/bitlocker.rs::a_recovery_key_is_eight_groups_of_six_digits_and_debug_shows_none_of_it",
