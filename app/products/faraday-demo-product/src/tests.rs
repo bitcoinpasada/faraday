@@ -639,10 +639,23 @@ fn remove_every_key_in_the_demo_asks_and_its_hold_takes_the_keys() {
 impl Run {
     /// The Demo with `file` in the session as `test.kdbx`, as a lock leaves the Outbox.
     fn with_a_vault(file: Vec<u8>) -> Run {
+        Run::with_a_vault_and(file, Vec::new())
+    }
+
+    /// As `with_a_vault`, with `inbox` (named files) in the Inbox.
+    fn with_a_vault_and(file: Vec<u8>, inbox: Vec<(&str, Vec<u8>)>) -> Run {
         let mut fixtures = Fixtures::demo(Path::new(""));
         fixtures.display_of(1024, 600, 170);
         fixtures.carrying(faraday_port::storage::Carry {
-            inbox: Vec::new(),
+            inbox: inbox
+                .into_iter()
+                .map(|(name, bytes)| {
+                    (
+                        faraday_port::Text::of(name),
+                        faraday_port::bytes::Bytes::new(bytes),
+                    )
+                })
+                .collect(),
             outbox: vec![(
                 faraday_port::Text::of("test.kdbx"),
                 faraday_port::bytes::Bytes::new(file),
@@ -812,6 +825,72 @@ fn practice_dims_restore_from_a_paperkey() {
     );
     assert!(run.runtime.seen().sheets.is_empty());
     assert!(run.draws_where(&restore), "the contents stay");
+}
+
+/// Turns the wheel over the page until the top layer draws a control whose press `is`.
+fn wheel_to(run: &mut Run, is: &dyn Fn(&Press) -> bool) {
+    for _ in 0..40 {
+        if run.draws_where(is) {
+            return;
+        }
+        run.input(faraday_port::event::Input::Wheel {
+            at: faraday_port::values::Point { x: 600, y: 320 },
+            dx: 0,
+            dy: 40,
+        });
+        for _ in 0..4 {
+            run.fixtures.advance(100);
+            run.settle();
+        }
+    }
+}
+
+/// Invariant: In Faraday Demo, Set the time opened from Sign with {key} comes back by Back to the vault page with the sheet up and the same files ticked (F63).
+/// Regression: The Demo's app did not keep the vault page for the way back, so Back from Set the time stayed on Settings and the files ticked were lost.
+/// Owner: app
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads the hold's count the sheet drew"
+)]
+fn set_the_time_from_the_sign_sheet_comes_back_to_it() {
+    let mut run = Run::with_a_vault_and(
+        faraday_testkit::gpg_vault().unwrap_or_default(),
+        vec![
+            ("manual.pdf", b"%PDF-1.4 the manual".to_vec()),
+            ("release.pdf", b"%PDF-1.4 release notes".to_vec()),
+        ],
+    );
+    run.touch_where(&|p| {
+        *p == Press::App(faraday_online::Press::Open(faraday_online::Page::Vaults(
+            faraday_kernel::vaults::Page::Vaults,
+        )))
+    });
+    on_the_gpg_keys_page(&mut run);
+    let keys_page = run.page();
+    run.touch_where(&|p| *p == gpg(faraday_gpg::Press::Sign));
+    for k in 0..2 {
+        run.touch_where(&|p| *p == gpg(faraday_gpg::Press::Tick(k)));
+    }
+    run.touch_where(&|p| *p == gpg(faraday_gpg::Press::SignSheet));
+    run.runtime.record_ink(true);
+    let hold = faraday_strings::EN
+        .vault_hold_to_sign_files
+        .replace("{}", "2");
+    let two_ticked = |run: &mut Run| {
+        wheel_to(run, &|p| *p == gpg(faraday_gpg::Press::SignCancel));
+        faraday_app_test::ink_texts(run.runtime.seen().ink).contains(&hold)
+    };
+    assert!(two_ticked(&mut run), "both files are ticked");
+    run.touch_where(&|p| *p == gpg(faraday_gpg::Press::SetTime));
+    assert_eq!(run.page().0, "settings.SetTime", "Set the time is shown");
+    // Back, the mouse's back button or the back key: the Demo draws no Back on Set the time.
+    run.input(faraday_port::event::Input::Back);
+    assert_eq!(run.page(), keys_page, "the vault page is shown again");
+    assert!(
+        two_ticked(&mut run),
+        "the sheet is up with both files ticked"
+    );
 }
 
 /// Invariant: In Faraday Demo a GPG key's kept revocation, exported on its page in a vault, is offered on the Secret out sheet; Escape over the sheet is its Cancel and the key's page stays; leaving the key's page for another page by the navigation while the sheet is up (the mouse's Forward: the sheet covers the bar, the sidebar and Home) closes the sheet, nothing of the certificate is kept as an image, and the sheet does not come back with the page.

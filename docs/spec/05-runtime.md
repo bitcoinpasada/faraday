@@ -73,6 +73,14 @@ pub trait Root: Sized + 'static {
     fn vaults_shown(&self, page: vaults::Page) -> Option<Addr<Self>> { None }
     /// A vault page asks for Set the time (`Top::SetTime`), in order. Default none.
     fn set_time_asked(&self) -> Vec<Addr<Self>> { Vec::new() }
+    /// GPG's sign sheet asks for Set the time and to be shown again when it is done
+    /// (`Top::SetTimeAndBack`, F63): the messages that keep the page shown, show Settings and open
+    /// Set the time, in order. Default: `set_time_asked`'s.
+    fn set_time_and_back(&self) -> Vec<Addr<Self>> { self.set_time_asked() }
+    /// Set the time was left by its Back, Set or Keep this time (`Top::SetTimeDone`): the messages
+    /// that show again the page kept by `set_time_and_back` and tell its owner it is back, in
+    /// order. Default none.
+    fn set_time_done(&self) -> Vec<Addr<Self>> { Vec::new() }
     /// A search found one of Settings' cards (`Top::SettingsFound`), by its place in Settings'
     /// list: the messages that show Settings and give its owner the card, in order. Default none.
     fn settings_found(&self, at: u8) -> Vec<Addr<Self>> { Vec::new() }
@@ -207,6 +215,14 @@ pub enum Top {
     /// A vault page asks for Set the time: the messages of `Root::set_time_asked` show Settings
     /// and put the settings owner on Set the time.
     SetTime,
+    /// GPG's **Sign with {key}** asks for Set the time and to be shown again when it is done
+    /// (F63): the messages of `Root::set_time_and_back` keep the page shown, show Settings and
+    /// put the settings owner on Set the time.
+    SetTimeAndBack,
+    /// The settings owner's Set the time was left by its Back, Set or Keep this time:
+    /// `Root::set_time_done`'s messages show again the page kept by `SetTimeAndBack`, if any, and
+    /// tell its owner it is back (GPG asks again for the files whose read the trip dropped).
+    SetTimeDone,
     /// A search found one of Settings' cards, by its place in Settings' list: the messages of
     /// `Root::settings_found` show Settings and give the settings owner the found card.
     SettingsFound(u8),

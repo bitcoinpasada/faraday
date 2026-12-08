@@ -38,6 +38,7 @@ mod electrum_words;
 mod explore_wheel;
 mod files_stick;
 mod gpg_restore;
+mod gpg_sign_time;
 mod guide_beside;
 mod held;
 mod invoice_no_paste;

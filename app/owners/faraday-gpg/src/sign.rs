@@ -51,6 +51,9 @@ pub(crate) struct Page {
     pub(crate) listing: Ticket,
     /// Files asked for and not yet answered.
     pub(crate) pending: Vec<FileId>,
+    /// Files whose read a trip to Set the time dropped, by handle only: asked for again on the
+    /// way back (F63).
+    pub(crate) dropped: Vec<FileId>,
     pub(crate) files: Vec<Listed>,
     /// Ticked by name and hash, so a file a stick visit replaced is not ticked.
     pub(crate) ticks: Vec<(Text, [u8; 32])>,
@@ -78,6 +81,7 @@ impl Page {
             listing,
             defaults: true,
             pending,
+            dropped: Vec::new(),
             files: Vec::new(),
             ticks: Vec::new(),
             shown: Vec::new(),
@@ -160,6 +164,7 @@ impl Page {
     /// A file went from the Inbox: it is neither listed nor ticked nor waited for.
     pub(crate) fn gone(&mut self, id: FileId) {
         self.pending.retain(|p| *p != id);
+        self.dropped.retain(|p| *p != id);
         if let Some(at) = self.files.iter().position(|f| f.id == id) {
             let f = self.files.remove(at);
             self.ticks.retain(|(n, h)| !(*n == f.name && *h == f.hash));
