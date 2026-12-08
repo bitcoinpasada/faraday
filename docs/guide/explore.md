@@ -19,7 +19,7 @@ Type **Path** after the fixed m/, with h for a hardened level, up to ten levels;
 
 **Key:** explore.values
 
-**Address**, **Public key** and **Extended key** each open as a code when pressed. The eye beside **Secret** shows the key's words, and its passphrase if it has one, or for a key with no words its master seed and codex32 forms. The eye beside **Private key (WIF)** shows the private key of the address, and the eye beside **Extended private keys** shows the root and the account's.
+**Address**, **Public key** and **Extended key** each open as a code when pressed. The eye beside **Secret** shows the key's words, and its passphrase if it has one, or for a key with no words its master seed and codex32 forms. The eye beside **Private key (WIF)** shows the private key of the address (with the account's extended public key it gives every key of the account), and the eye beside **Extended private keys** shows the root and the account's.
 
 **Addresses** and **Find an address** are offered when the path is in a single-key account; a multisig purpose (BIP-45, BIP-48) has none.
 

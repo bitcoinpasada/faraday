@@ -243,7 +243,6 @@ fn path_page<'s>(
 ) {
     let e = state.explore();
     let keys = view.session.keys();
-    items.push(Item::Para(Text::of(s.explore_the_public)));
     if keys.len() > 1 {
         let chosen = e.key_of(keys);
         items.push(Item::Buttons(
@@ -440,7 +439,6 @@ fn eyes<'s>(
             label: Text::of(s.explore_wif),
             value: Lent::Held(w),
         });
-        items.push(Item::Para(Text::of(s.explore_wif_gives_account)));
     }
 }
 

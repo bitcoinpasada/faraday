@@ -770,7 +770,6 @@ fn drawn(state: &State, view: &TestView) -> (Vec<(String, bool, bool)>, Vec<Stri
 /// The press of the button the list draws under `label`.
 fn drawn_press(state: &State, view: &TestView, label: &str) -> Option<Press> {
     use faraday_organisms::Offered;
-    use faraday_organisms::content::Block;
     use faraday_present::Present;
     view.showing(|v, show| {
         let model = BootImport::present(state, v, show);

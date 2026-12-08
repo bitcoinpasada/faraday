@@ -106,6 +106,7 @@ impl Cause {
             Cause::BadSignature(s) => named(st.wallet_a_signature, s),
             Cause::SighashOther(s) => named(st.wallet_sighash_other, s),
             Cause::OutputsDiffer(s, i) => named_at(st.wallet_outputs_differ_unproven, s, *i),
+            Cause::PreviousNotSpent(s) => named(st.step_previous_not_spent, s),
             Cause::FileStatesFalse(s, i) => named_at(st.wallet_file_states_false, s, *i),
             Cause::FinalsDiffer(s, i) => named_at(st.wallet_finals_differ, s, *i),
             Cause::SignatureUnchecked(s, i) => named_at(st.wallet_signature_unchecked, s, *i),
