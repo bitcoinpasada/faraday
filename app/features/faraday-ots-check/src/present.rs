@@ -1,6 +1,6 @@
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
     BODY_M, ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, FlowText, Offered,
     RowModel, Shown, Style,
@@ -182,12 +182,13 @@ impl OtsCheck {
                 chevron: false,
             })
             .collect();
-        let mut blocks = Vec::new();
-        if rows.is_empty() {
-            blocks.push(Block::Heading(Shown::plain(s.ots_none_in_files)));
-        } else {
-            blocks.push(Block::Rows(rows));
-        }
+        let mut blocks = vec![Block::List {
+            rows,
+            empty: EmptyModel {
+                line: Shown::plain(s.ots_none_in_files),
+                ways: Vec::new(),
+            },
+        }];
         let k = match which {
             Which::Proof => 0,
             Which::File => 1,

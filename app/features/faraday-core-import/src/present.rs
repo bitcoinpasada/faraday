@@ -1,6 +1,6 @@
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, ChoiceModel, HoldModel, HoldTone, Offered, OptionRow,
     Paint, Role, RowModel, Shown as Said, Style,
@@ -256,7 +256,10 @@ impl CoreImport {
             Vec::new()
         };
         if verdict == Verdict::Whole && pairs.is_empty() {
-            blocks.push(Block::Heading(Said::plain(s.core_wallet_no_active)));
+            blocks.push(Block::Empty(EmptyModel {
+                line: Said::plain(s.core_wallet_no_active),
+                ways: Vec::new(),
+            }));
         }
         if !pairs.is_empty() {
             blocks.push(Block::Rows(

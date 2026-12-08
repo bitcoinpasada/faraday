@@ -6,7 +6,7 @@
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Show, StepFlow, View};
 use faraday_nonce_check::NonceCheck;
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
 use faraday_present::nonce_card;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
@@ -50,15 +50,20 @@ impl NonceFlow {
                 chevron: true,
             })
             .collect();
-        let files = Block::Buttons(vec![button(
-            s.parts_open_files,
-            Style::Outlined,
-            NoncePress::Files,
-        )]);
-        if rows.is_empty() {
-            return vec![Block::Heading(Shown::plain(s.nonce_screen_none)), files];
+        let open_files = || button(s.parts_open_files, Style::Outlined, NoncePress::Files);
+        let none = rows.is_empty();
+        let list = Block::List {
+            rows,
+            empty: EmptyModel {
+                line: Shown::plain(s.nonce_screen_none),
+                ways: vec![open_files()],
+            },
+        };
+        if none {
+            vec![list]
+        } else {
+            vec![list, Block::Buttons(vec![open_files()])]
         }
-        vec![Block::Rows(rows), files]
     }
 
     /// The check: the inputs to choose from, the card for the input chosen with every warning

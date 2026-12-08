@@ -1,5 +1,5 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{ButtonModel, FieldModel, Offered, RowModel, Shown, Style};
 use faraday_present::{Present, offer};
 use faraday_strings::Strings;
@@ -189,11 +189,16 @@ impl Present for Totp {
                 Press::Show,
             )]));
         } else if shown.is_empty() {
-            blocks.push(Block::Heading(Shown::plain(if p.query.is_empty() {
-                s.codes_no_totp_entries
-            } else {
-                s.codes_search_none
-            })));
+            // Add an entry, under the list, is the way that starts it; Scan a setup code is not
+            // drawn while the vaults' scan has no route (`Out::ScanAsked` is taken by no product).
+            blocks.push(Block::Empty(EmptyModel {
+                line: Shown::plain(if p.query.is_empty() {
+                    s.codes_no_totp_entries
+                } else {
+                    s.codes_search_none
+                }),
+                ways: Vec::new(),
+            }));
         } else {
             let rows = shown
                 .iter()
