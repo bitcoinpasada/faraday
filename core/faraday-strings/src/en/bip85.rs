@@ -392,6 +392,8 @@ macro_rules! words_bip85 {
     bip85_is_in_the_vault: "{} is in the vault",
     /// Line in `card`, once the child words are loaded as a key. `{}`: `fp_text(fp)`.
     bip85_key_added: "Key {} added",
+    /// The Key card's way to another key: Add a key's page.
+    bip85_add_a_key: "Add a key",
     /// Text in `bip85_out`.
     bip85_a_child_seed: "A child seed's words",
     /// Text in `bip85_out`.

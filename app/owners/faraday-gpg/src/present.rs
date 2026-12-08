@@ -1,11 +1,15 @@
+use faraday_kernel::vaults::PutRefusal;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_keys::vault::gpg_facts;
 use faraday_organisms::content::{Block, Content};
+use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
-    ButtonModel, CautionModel, FieldModel, HoldModel, HoldTone, Offered, Shown, Style,
+    ButtonModel, ButtonsModel, CautionModel, Close, FieldModel, HoldModel, HoldTone, Icon, Offered,
+    RowModel, Shown, Style,
 };
 use faraday_pgp::{fingerprint_text, utc_date};
 use faraday_port::Text;
+use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_strings::Strings;
 
@@ -66,6 +70,12 @@ impl Worded for Unusable {
 /// What a fault says (`docs/GPG-PAPERKEY.md` §4.4), the vault's name looked up in `names`.
 fn fault_text(s: &Strings, f: &Fault, names: &[(faraday_keys::vault::VaultId, Text)]) -> Text {
     let num = |n: u32| Text::num(u64::from(n));
+    let name_of = |id: &faraday_keys::vault::VaultId| {
+        names
+            .iter()
+            .find(|(v, _)| v == id)
+            .map_or("", |(_, n)| n.as_str())
+    };
     match f {
         Fault::NotPublic => Text::of(s.gpg_restore_not_public),
         Fault::FileGone => Text::of(s.gpg_file_gone),
@@ -90,13 +100,16 @@ fn fault_text(s: &Strings, f: &Fault, names: &[(faraday_keys::vault::VaultId, Te
         Fault::NotPaperkey => Text::of(s.gpg_restore_not_paperkey),
         Fault::CrcMissing => Text::of(s.gpg_restore_crc_missing),
         Fault::After(n) => Text::fill(s.gpg_restore_after, &[&num(*n)]),
-        Fault::InVault(id) => {
-            let name = names
-                .iter()
-                .find(|(v, _)| v == id)
-                .map_or("", |(_, n)| n.as_str());
-            Text::fill(s.gpg_restore_in_vault, &[name])
-        }
+        Fault::InVault(id) => Text::fill(s.gpg_restore_in_vault, &[name_of(id)]),
+        Fault::NoVault => Text::of(s.secrets_no_vault_open),
+        Fault::NotKept(why, id) => match why {
+            PutRefusal::Holds | PutRefusal::AsksFirst => {
+                Text::fill(s.gpg_restore_in_vault, &[name_of(id)])
+            }
+            PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
+            PutRefusal::Short(need) => faraday_present::memory_short(s, *need, None),
+            PutRefusal::NoVault | PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
+        },
     }
 }
 
@@ -346,6 +359,29 @@ fn restore_blocks<'s>(
         if let Some(f) = &state.begin_fault {
             blocks.push(lost(fault_text(s, f, &state.names)));
         }
+        if let Some((vault, set_aside)) = &state.kept {
+            let name = state
+                .names
+                .iter()
+                .find(|(v, _)| v == vault)
+                .map_or("", |(_, n)| n.as_str());
+            blocks.push(Block::Heading(Shown::plain(s.gpg_restore_title)));
+            blocks.push(Block::Fact {
+                label: Shown::made(Text::fill(s.gpg_restore_into, &[name])),
+                value: Shown::plain(""),
+                mono: false,
+            });
+            if *set_aside > 0 {
+                blocks.push(Block::Fact {
+                    label: Shown::made(Text::fill(
+                        s.gpg_restore_set_aside,
+                        &[&Text::num(*set_aside as u64)],
+                    )),
+                    value: Shown::plain(""),
+                    mono: false,
+                });
+            }
+        }
         return;
     };
     blocks.push(Block::Heading(Shown::plain(s.gpg_restore_title)));
@@ -390,7 +426,9 @@ fn restore_blocks<'s>(
                 Press::Scan,
             ),
         ]));
-    } else {
+    } else if !state.keeps.live() {
+        // While the vault owner is asked to keep the key, the button is not drawn: a second
+        // press would make it again.
         blocks.push(Block::Buttons(vec![button(
             state,
             view,
@@ -402,6 +440,85 @@ fn restore_blocks<'s>(
     if let Some(f) = &live.refused {
         blocks.push(lost(fault_text(s, f, &state.names)));
     }
+}
+
+/// The sheet of Files' public keys a restore begins from.
+pub const RESTORE_SHEET: Anchor = Anchor {
+    scope: "gpg.Restore",
+    n: 0,
+};
+/// Where that sheet's scroll stands.
+const RESTORE_SCROLL: Anchor = Anchor {
+    scope: "gpg.Restore",
+    n: 1,
+};
+
+/// **Restore a GPG key** (`docs/GPG-PAPERKEY.md` §4.1), declared to the sheet organism: Files'
+/// public keys, a row each with its user ID and fingerprint, or where there is none the line that
+/// says how one comes in; Cancel at its foot and as its way out (Back and Escape). None while no
+/// restore was asked.
+pub fn sheet<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    show: &Show<'s>,
+) -> Option<(Anchor, DialogModel<'s, Press>)> {
+    let sheet = state.sheet.as_ref()?;
+    let s = show.strings();
+    let mut body = Vec::new();
+    if sheet.rows.is_empty() {
+        // The kit has no empty state yet: the line stands as a fact with no value.
+        if sheet.pending.is_empty() {
+            body.push(Block::Fact {
+                label: Shown::plain(s.gpg_restore_none),
+                value: Shown::plain(""),
+                mono: false,
+            });
+        }
+    } else {
+        let rows = sheet
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(k, r)| {
+                let press = Press::Pick(k as u32);
+                RowModel {
+                    headline: Shown::made(Text::of(r.user_id.as_str())),
+                    supporting: Shown::made(Text::of(r.fingerprint.as_str())),
+                    trailing: None,
+                    offered: offer::<Press, Gpg>(state, &Msg::Press(press.clone()), press, view),
+                    chosen: false,
+                    whole: false,
+                    chevron: true,
+                }
+            })
+            .collect();
+        body.push(Block::Rows(rows));
+    }
+    let cancel = button(
+        state,
+        view,
+        s.vault_cancel,
+        Style::Outlined,
+        Press::PickCancel,
+    );
+    Some((
+        RESTORE_SHEET,
+        DialogModel {
+            sheet: SheetModel {
+                head: Some(Head {
+                    icon: Icon::Keys.into(),
+                    tone: HeadTone::Plain.paint(),
+                    title: Shown::plain(s.gpg_restore_title),
+                }),
+                body: Content(body),
+                foot: ButtonsModel::row(vec![cancel]),
+                beside: Some(Press::PickCancel),
+                close: Close::Press(Press::PickCancel),
+                scroll: RESTORE_SCROLL,
+            },
+            want: 0.0,
+        },
+    ))
 }
 
 /// The signing page of the key shown: the Inbox's files with their ticks, and **Sign with {key}**

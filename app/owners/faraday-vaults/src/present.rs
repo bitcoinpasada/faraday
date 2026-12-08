@@ -40,8 +40,10 @@ impl Present for Vaults {
         if state.totp.is_up() {
             return Model::Codes(faraday_totp::Totp::present(&state.totp, view, show));
         }
-        // A GPG key of an open vault is shown in place of its item's page.
-        if state.contents.is_up() && state.gpg.shown().is_some() {
+        // A GPG key of an open vault is shown in place of its item's page, and a restore of one
+        // in place of the contents; the sheet a restore begins from is over the contents
+        // (`sheets`).
+        if state.contents.is_up() && state.gpg.is_up() {
             return Model::Gpg(faraday_gpg::Gpg::present(&state.gpg, view, show));
         }
         // The open vault's contents, once Unlock has kept it or View contents opened it.
@@ -102,7 +104,7 @@ pub fn way_back<'s>(
             show,
         ));
     }
-    if state.contents.is_up() && state.gpg.shown().is_some() {
+    if state.contents.is_up() && state.gpg.is_up() {
         return Some(way_back_to(
             to_vault(),
             Press::Gpg(faraday_gpg::Press::Back),
@@ -117,15 +119,20 @@ pub fn way_back<'s>(
 }
 
 /// The vault area's sheets on show, each with its anchor, the lowest first (06 §4.2): the
-/// contents' Load sheet and sheet of seeds kept with no passphrase. Lock's and the memory dialog
-/// come with theirs.
+/// contents' Load sheet and sheet of seeds kept with no passphrase, and over them the GPG page's
+/// **Restore a GPG key**, opened from the contents. Lock's and the memory dialog come with theirs.
 pub fn sheets<'s>(
     state: &'s State,
     view: &View<'s>,
     show: &Show<'s>,
 ) -> Vec<(Anchor, SheetModel<'s>)> {
-    faraday_vault_contents::sheet(&state.contents, view, show)
-        .map(|(anchor, dialog)| (anchor, SheetModel(dialog)))
-        .into_iter()
-        .collect()
+    let contents = faraday_vault_contents::sheet(&state.contents, view, show)
+        .map(|(anchor, dialog)| (anchor, SheetModel::Contents(dialog)));
+    let gpg = state
+        .contents
+        .is_up()
+        .then(|| faraday_gpg::sheet(&state.gpg, view, show))
+        .flatten()
+        .map(|(anchor, dialog)| (anchor, SheetModel::Gpg(dialog)));
+    contents.into_iter().chain(gpg).collect()
 }

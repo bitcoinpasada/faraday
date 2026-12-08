@@ -29,6 +29,9 @@ pub enum Form {
     Xprv,
     /// A master seed in hex, 16 to 64 bytes (`docs/KEY-FORMS.md` §6.2).
     HexSeed,
+    /// Electrum's own seed words, Electrum 2.0 and later, standard or
+    /// segwit, with Electrum's extension (`docs/KEY-FORMS.md` §8).
+    Electrum,
 }
 
 /// How a form is typed, which picks the entry Add a key draws.
@@ -44,6 +47,9 @@ pub enum Typing {
     PartWords,
     /// One line of text.
     OneLine,
+    /// Electrum's words on the word grid of the English list, 12 or 13 of
+    /// them, checked by their seed version, never by BIP-39's checksum.
+    ElectrumWords,
     /// Not typed: read from a code or a file only.
     NotTyped,
 }
@@ -64,6 +70,8 @@ pub enum Passphrase {
     Bip39,
     /// SLIP-39's own passphrase.
     Slip39,
+    /// Electrum's extension, put through Electrum's normalisation.
+    Electrum,
     /// None.
     None,
 }
@@ -123,6 +131,7 @@ const CODEX32: [Output; 4] = [
     out(Writing::Codex32Qr, Medium::File),
 ];
 const PARTS: [Output; 1] = [out(Writing::PartWords, Medium::Paper)];
+const ELECTRUM: [Output; 1] = [out(Writing::Words, Medium::Paper)];
 const KRUX: [Output; 2] = [
     out(Writing::KruxCode, Medium::Paper),
     out(Writing::KruxCode, Medium::File),
@@ -130,7 +139,7 @@ const KRUX: [Output; 2] = [
 
 impl Form {
     /// Every form, in the table's order.
-    pub const ALL: [Form; 7] = [
+    pub const ALL: [Form; 8] = [
         Form::Words,
         Form::Slip39,
         Form::Codex32,
@@ -138,6 +147,7 @@ impl Form {
         Form::Krux,
         Form::Xprv,
         Form::HexSeed,
+        Form::Electrum,
     ];
 
     /// Its name on screen.
@@ -150,6 +160,7 @@ impl Form {
             Form::Krux => EN.forms_krux_code,
             Form::Xprv => EN.forms_extended_private_key,
             Form::HexSeed => EN.forms_master_seed_in_hex,
+            Form::Electrum => EN.forms_electrum_seed_words,
         }
     }
 
@@ -164,6 +175,7 @@ impl Form {
             Form::Krux => 4,
             Form::Xprv => 5,
             Form::HexSeed => 6,
+            Form::Electrum => 7,
         }
     }
 
@@ -181,13 +193,14 @@ impl Form {
             Form::Xor => Typing::PartWords,
             Form::Krux => Typing::NotTyped,
             Form::Xprv | Form::HexSeed => Typing::OneLine,
+            Form::Electrum => Typing::ElectrumWords,
         }
     }
 
     /// One piece, or a set put together.
     pub fn collects(self) -> Collects {
         match self {
-            Form::Words | Form::Krux | Form::Xprv | Form::HexSeed => Collects::One,
+            Form::Words | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => Collects::One,
             Form::Slip39 | Form::Codex32 | Form::Xor => Collects::Set,
         }
     }
@@ -198,6 +211,7 @@ impl Form {
             Form::Words | Form::Xor | Form::Krux => Passphrase::Bip39,
             Form::Slip39 => Passphrase::Slip39,
             Form::Codex32 | Form::Xprv | Form::HexSeed => Passphrase::None,
+            Form::Electrum => Passphrase::Electrum,
         }
     }
 
@@ -206,7 +220,7 @@ impl Form {
         match self {
             Form::Words | Form::Xor | Form::Krux => Makes::Words,
             Form::Slip39 => Makes::Slip39Shares,
-            Form::Codex32 | Form::HexSeed => Makes::MasterSeed,
+            Form::Codex32 | Form::HexSeed | Form::Electrum => Makes::MasterSeed,
             Form::Xprv => Makes::MasterKey,
         }
     }
@@ -219,6 +233,7 @@ impl Form {
             Form::Codex32 => &CODEX32,
             Form::Xor => &PARTS,
             Form::Krux => &KRUX,
+            Form::Electrum => &ELECTRUM,
             Form::Xprv | Form::HexSeed => &[],
         }
     }
@@ -227,7 +242,7 @@ impl Form {
     pub fn made_here(self) -> bool {
         match self {
             Form::Words | Form::Slip39 | Form::Codex32 => true,
-            Form::Xor | Form::Krux | Form::Xprv | Form::HexSeed => false,
+            Form::Xor | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => false,
         }
     }
 }
@@ -236,6 +251,9 @@ impl Form {
 mod tests {
     use super::*;
 
+    /// Invariant: Every key form of the registry has a name to show on Add a key, Other forms and the backup plan.
+    /// Regression: A form added to the table with no name draws an empty row a person cannot tell apart.
+    /// Owner: domain
     #[test]
     fn every_form_has_a_name() {
         for f in Form::ALL {
@@ -243,6 +261,9 @@ mod tests {
         }
     }
 
+    /// Invariant: Each form's code is its place in the registry's table, so a press or a carried code names the form it was made from.
+    /// Regression: Two forms share a code, or a code names another row, so a press opens the wrong form.
+    /// Owner: domain
     #[test]
     fn a_code_is_its_place() {
         for (i, f) in Form::ALL.into_iter().enumerate() {

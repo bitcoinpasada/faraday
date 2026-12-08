@@ -150,8 +150,11 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   (`FlowPress::CancelNot`): the dialog goes and the step stays (04 §12.6.5, V29). The flow's
   dialog is otherwise the one the flow declares, placed by the fill where Cancel does not ask:
   the wallet confirmation sheet (`ShowFlow::confirm`, DESIGN §4, F254), whose Back and Escape are
-  its Cancel, or else a notice with its one action (`ShowFlow::notice`), whose Back and Escape
-  are that action.
+  its Cancel; else a question the flow itself waits on (`ShowFlow::question`: Child keys' "Record
+  it as a child seed?"), a basic dialog over the step whose answers stand alike as text buttons, a
+  press beside it sends the flow's own close, and Back and Escape reach the flow's `back`, which
+  puts the question away and keeps the step; or else a notice with its one action
+  (`ShowFlow::notice`), whose Back and Escape are that action.
 - **F103** (a choice that decides a step moves on by itself) stands: the flow's own
   message moves `at()`; the move is the fade.
 

@@ -24,8 +24,8 @@ mod words;
 pub use faraday_organisms::Pressed;
 
 pub use flow::{
-    ChipLine, ChoiceLine, ConfirmLine, FlowPress, KeyLine, LeadLine, NoticeLine, PressOf, ShowFlow,
-    fill,
+    ChipLine, ChoiceLine, ConfirmLine, FlowPress, KeyLine, LeadLine, NoticeLine, PressOf, Question,
+    ShowFlow, fill,
 };
 /// The container's own Continue, for a test to read. Only a dev-dependency turns it on.
 #[cfg(feature = "test-support")]

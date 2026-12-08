@@ -104,6 +104,6 @@ pub(crate) fn key_input(k: &SampleKey) -> Option<KeyInput> {
             let seed = faraday_keys::xprv::parse_hex_seed(part(0)).ok()?;
             Some(KeyInput::Seed(Bytes::new(seed.to_vec())))
         }
-        SampleForm::Aezeed | SampleForm::Form(Form::Krux | Form::Xprv) => None,
+        SampleForm::Aezeed | SampleForm::Form(Form::Krux | Form::Xprv | Form::Electrum) => None,
     }
 }

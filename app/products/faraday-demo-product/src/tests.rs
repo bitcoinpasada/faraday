@@ -639,9 +639,9 @@ fn secret_sheet_up(run: &Run) -> bool {
     })
 }
 
-/// The GPG test vault's key page, from the vault list: the vault opened, unlocked where it asks,
-/// its Load sheet declined and its key shown.
-fn on_the_gpg_keys_page(run: &mut Run) {
+/// The GPG test vault's GPG keys, from the vault list: the vault opened, unlocked where it asks,
+/// and its Load sheet declined.
+fn at_the_gpg_keys(run: &mut Run) {
     use faraday_vault_contents::Press as C;
     run.touch_where(&|p| {
         matches!(
@@ -668,7 +668,48 @@ fn on_the_gpg_keys_page(run: &mut Run) {
     }
     run.touch_if_drawn(&contents(|c| matches!(c, C::LoadNotNow)));
     run.touch_where(&contents(|c| matches!(c, C::Kind(4))));
-    run.touch_where(&contents(|c| matches!(c, C::Item(_))));
+}
+
+/// The GPG test vault's key page: its GPG keys, and the key shown.
+fn on_the_gpg_keys_page(run: &mut Run) {
+    at_the_gpg_keys(run);
+    run.touch_where(&contents(|c| {
+        matches!(c, faraday_vault_contents::Press::Item(_))
+    }));
+}
+
+/// Invariant: In Faraday Demo's Practice, Restore from a paperkey under a vault's GPG keys is drawn refused: pressing it says "Practice restores no keys" and opens no sheet.
+/// Regression: The vault contents refused nothing in Practice, so Restore from a paperkey was live and opened a sheet whose every row was refused.
+/// Owner: app
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads the text the page drew"
+)]
+fn practice_dims_restore_from_a_paperkey() {
+    let mut run = Run::with_a_vault(faraday_testkit::gpg_vault().unwrap_or_default());
+    run.touch_where(&|p| {
+        *p == Press::App(faraday_online::Press::Open(faraday_online::Page::Vaults(
+            faraday_kernel::vaults::Page::Vaults,
+        )))
+    });
+    at_the_gpg_keys(&mut run);
+    run.runtime.record_ink(true);
+    let restore = contents(|c| matches!(c, faraday_vault_contents::Press::RestoreGpg));
+    let reason = faraday_strings::EN.gpg_practice_restores_nothing;
+    let said = |run: &Run| {
+        faraday_app_test::ink_texts(run.runtime.seen().ink)
+            .iter()
+            .any(|t| t == reason)
+    };
+    run.touch_where(&restore);
+    assert!(said(&run), "the reason {reason:?} is drawn");
+    assert!(
+        !run.draws_where(&|p| *p == gpg(faraday_gpg::Press::PickCancel)),
+        "no sheet of public keys is opened"
+    );
+    assert!(run.runtime.seen().sheets.is_empty());
+    assert!(run.draws_where(&restore), "the contents stay");
 }
 
 /// Invariant: In Faraday Demo a GPG key's kept revocation, exported on its page in a vault, is offered on the Secret out sheet; Escape over the sheet is its Cancel and the key's page stays; leaving the key's page for another page by the navigation while the sheet is up (the mouse's Forward: the sheet covers the bar, the sidebar and Home) closes the sheet, nothing of the certificate is kept as an image, and the sheet does not come back with the page.

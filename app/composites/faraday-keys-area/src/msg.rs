@@ -108,11 +108,17 @@ pub enum Out {
     Reveal(Gate),
     /// Asks for a sample of the given kind.
     Sample(SampleAsk),
-    /// A secret Convert made, offered to the Secret out sheet. Withheld: it is the secret.
+    /// A secret Convert or BIP-85 made, offered to the Secret out sheet. Withheld: it is the secret.
     #[withheld]
     Secret(Box<faraday_kernel::SecretOut>),
     /// A public value to show as a code on the QR sheet: what it is, and its text.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// Open a tool's page (BIP-85's Make a wallet, Explore, and the vaults).
+    Go(faraday_kernel::Tool),
+    /// Make a new wallet from the key with this fingerprint (BIP-85's Make a wallet).
+    MakeWallet([u8; 4]),
+    /// Explore the loaded key at this place.
+    Explore(u8),
     /// Add a key, begun for Restore's open slot, has the slot's seed: its fingerprint.
     Took(faraday_add_key::Added),
     /// A seed a Krux code held, for the seed sheet. Withheld: it is the seed.
