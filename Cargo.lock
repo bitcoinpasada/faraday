@@ -1214,6 +1214,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-add-key",
  "faraday-app-test",
+ "faraday-backup-flow",
  "faraday-bip",
  "faraday-device",
  "faraday-devices",
@@ -1271,6 +1272,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-add-key",
  "faraday-app-test",
+ "faraday-backup-flow",
  "faraday-bip",
  "faraday-checks-area",
  "faraday-codec",
@@ -1373,6 +1375,7 @@ dependencies = [
  "faraday-wallets",
  "faraday-wallets-area",
  "faraday-ways-in",
+ "faraday-zeroing",
 ]
 
 [[package]]
