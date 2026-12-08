@@ -75,7 +75,7 @@ page acts on, never a page's own `Content` of the session's rows.
 Inbox and Outbox (`present.rs:181-182`); the session pane has no supporting role filtered to a
 page's items.
 
-Built: Tools, Check, Home, Wallets, Files and Settings declare theirs; Tools and Check stack, Home's pair always stands, and the others have `stacks` off; the other pages do not yet. Files' own pane (In Faraday) is declared but not yet drawn.
+Built: Tools, Check, Home, Wallets, Files and Settings declare theirs; Tools and Check stack, Home's pair always stands, and the others have `stacks` off; the other pages do not yet. Files' own pane (In Faraday) is declared but not yet drawn: In Faraday and On the stick (the stick visit's cards, `menu_page::Body::Child`) stand in the tile, one under the other; the small panel's tabs (F328 point 1) are not drawn, the two cards standing in its one column, In Faraday over On the stick, for the menu page template has no tabs.
 
 ## 2. What it answers
 
@@ -226,7 +226,7 @@ that to hold, the container's arithmetic is its own: a page names `Panes`, `Left
 `Narrow` and its own pane's `Content`, never `Parts`, a closure, a pane's width, a `Place` or the room a pane
 leaves (`main`'s `pane-own-place`), and never the time of a change of page (`main`'s
 `page-own-time`), which only the runtime and the templates read. Today every answer of `panes`
-is public, and Files and Backups' list ask `list_detail` and place their columns themselves.
+is public, and Backups' list asks `list_detail` and places its columns itself.
 
 ## 6. A new page
 

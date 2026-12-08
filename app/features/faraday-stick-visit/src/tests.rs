@@ -1651,7 +1651,6 @@ fn what_zeroing_said_is_drawn_in_the_visits_log() {
         }
         view.showing(|v, show| {
             StickVisit::present(&state, v, show)
-                .page
                 .log
                 .0
                 .iter()

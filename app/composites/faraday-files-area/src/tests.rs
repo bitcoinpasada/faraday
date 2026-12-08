@@ -312,19 +312,29 @@ fn a_sheet_goes_with_its_file_with_the_page_and_with_a_lock() {
     assert!(!rename_open(&state, &view) && !state.holds().session);
 }
 
-/// Invariant: Files draws the stick visit for a stick the kernel shows attached though the disk process listed nothing, which says it cannot be read, and the plain file list when no stick is in.
+/// Invariant: Files' On the stick says a stick the kernel shows attached though the disk process listed nothing cannot be read, and says it waits for one when none is in.
 /// Regression: Files drew the visit only for a listed stick, so a stick it could not read showed the plain list as though no stick were in.
 /// Owner: app
 #[test]
-fn a_stick_attached_but_not_listed_is_the_visit() {
+fn a_stick_attached_but_not_listed_says_it_cannot_be_read() {
     let none = TestView::device();
     let attached = TestView::device().with_stick_attached();
     let state = start(&none);
-    let kind = |view: &TestView| {
-        view.showing(|v, s| matches!(body(&state, Page::Files, v, s), Body::Visit(_)))
+    // The line as drawn, whatever word the medium fills in.
+    let says = |view: &TestView, line: &str| {
+        view.showing(|v, s| {
+            let page = body(&state, Page::Files, v, s);
+            faraday_app_test::texts_of((480, 2000), |ui| {
+                <Body<'_> as Drawn<Press>>::draw(&page, ui)
+            })
+            .iter()
+            .any(|t| line.split("{}").all(|part| t.contains(part)))
+        })
     };
-    assert!(!kind(&none));
-    assert!(kind(&attached));
+    let unreadable = faraday_strings::EN.files_attached_unreadable;
+    assert!(!says(&none, unreadable));
+    assert!(says(&attached, unreadable));
+    assert!(says(&none, faraday_strings::EN.files_waiting_medium));
 }
 
 /// What the page draws: each control's press, in order.
@@ -1346,18 +1356,15 @@ fn open_delete(state: &mut State, view: &TestView) -> Fx {
     fx
 }
 
-/// The presses the stick visit's page draws.
+/// The presses the stick visit's cards draw on the Files page.
 fn visit_presses(state: &State, view: &TestView) -> Vec<faraday_stick_visit::Press> {
-    use faraday_present::{Page as _, Present as _};
-    view.showing(|v, s| {
-        let model = faraday_stick_visit::StickVisit::present(&state.stick_visit, v, s);
-        hits_of((480, 2000), |ui| {
-            faraday_stick_visit::StickVisit::draw(&model, ui)
-        })
+    page_presses(state, view)
         .into_iter()
-        .map(|h| h.press)
+        .filter_map(|p| match p {
+            Press::StickVisit(p) => Some(p),
+            _ => None,
+        })
         .collect()
-    })
 }
 
 fn sheet_press(p: faraday_zeroing::Press) -> Msg {

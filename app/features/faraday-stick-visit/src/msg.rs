@@ -148,8 +148,11 @@ pub enum Out {
     Pulled,
     /// Lock: the Lock card's and the Write out sheet's button. The parent asks the lock.
     Lock,
-    /// Delete files: the Delete sheet opens on this stick, nothing ticked.
-    DeleteFiles(StickId),
+    /// Delete files: the Delete sheet opens on this stick with these files ticked (none from
+    /// the card's Delete files, the one file from its menu's Delete from the stick).
+    DeleteFiles(StickId, Vec<Text>),
+    /// The ⋮ of a file In Faraday: the parent opens that file's own menu.
+    FileMenu(FileId),
 }
 
 /// What a press on this feature's page sends.
@@ -177,8 +180,6 @@ pub enum Press {
     Cancel,
     /// Show this stick, by its place in the listing.
     Stick(u8),
-    /// A small panel's tab: the stick's (true), or In Faraday's.
-    Tab(bool),
     /// Select all of In Faraday, or unselect it when every one is selected.
     OutAll,
     /// Tick or untick the Inbox's file in this row.
@@ -189,4 +190,10 @@ pub enum Press {
     Lock,
     /// **Delete files** of the stick shown, drawn on its card while it is usable.
     DeleteFiles,
+    /// The ⋮ of a file In Faraday (F54): that file's menu, which the parent holds.
+    FileMenu(FileId),
+    /// The ⋮ of the stick's file in this row (F54): its menu.
+    Menu(u16),
+    /// The menu's **Delete from the stick**: the Delete sheet with that file alone ticked.
+    DeleteOne,
 }

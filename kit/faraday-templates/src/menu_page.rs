@@ -3,7 +3,8 @@
 //! or a tool from. A page declares its sections; this draws the rest. The page's name and, on
 //! the wide layout, its search are the screen template's (`FrameModel`).
 //!
-//! Built: tiles as section cards, a block across the page, cards of different heights, the grid
+//! Built: tiles as section cards, a block across the page, a child's card in its own press
+//! lifted into the page's (`Child`), cards of different heights, the grid
 //! and its column split, the page's panes through the pane container (the tile raised and
 //! padded), a typed search's results in place of the sections, the session pane's compact box
 //! above the search row on a compact window (the organism draws it, this places it), Home's lead
@@ -67,6 +68,41 @@ pub enum Body<'s, A> {
     /// Cards of different heights (Settings): in one column, or two where two fit, each card
     /// under the one before it, divided where the columns come out closest in height.
     Cards(Vec<Content<'s, A>>),
+    /// A child's card, its content in the child's own press: drawn across the page as a block
+    /// is, its presses lifted into the page's (Files' On the stick, the stick visit's).
+    Child(Child<'s, A>),
+}
+
+/// A child's content typed to the child's own press and the map of that press into the page's:
+/// the composite declares the two and the template draws the content and lifts its presses.
+pub struct Child<'s, A>(Box<dyn Lifts<A> + 's>);
+
+impl<'s, A: 's> Child<'s, A> {
+    /// The child's `content`, its presses sent as `lift` makes them.
+    pub fn new<B: Pressed>(content: Content<'s, B>, lift: fn(B) -> A) -> Self {
+        Child(Box::new(Lifted { content, lift }))
+    }
+}
+
+/// What draws a child's content in the page's press.
+trait Lifts<A> {
+    fn draw(&self, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32
+    where
+        A: Pressed;
+}
+
+struct Lifted<'s, B, A> {
+    content: Content<'s, B>,
+    lift: fn(B) -> A,
+}
+
+impl<B: Pressed, A> Lifts<A> for Lifted<'_, B, A> {
+    fn draw(&self, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32
+    where
+        A: Pressed,
+    {
+        ui.within(self.lift, |ui| content::draw(&self.content, ui, at))
+    }
 }
 
 /// An optional label over one body.
@@ -897,6 +933,7 @@ fn sections<A: Pressed>(
         match &all[i].body {
             Body::Tiles(_) => {}
             Body::Block(content) => used += content::draw(content, ui, (x, y + used, width)),
+            Body::Child(child) => used += child.0.draw(ui, (x, y + used, width)),
             Body::Cards(cards) => match m.listed(ui.compact) {
                 Some(list) => {
                     used += match list.open.filter(|&i| i < cards.len()) {

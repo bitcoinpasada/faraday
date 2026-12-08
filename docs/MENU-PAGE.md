@@ -421,9 +421,13 @@ template's), what the page puts above the search row, the row full width
   About) as a `Cards` section of at most two columns, the one search's
   results in place of them where words are typed, and on a compact window
   the list (§7).
-- **Files** (`faraday-files-area`) draws its one column on the template;
-  its pair (In Faraday beside the stick, `Tile::Equal`) is the pane
-  container's (`docs/HUB-LAYOUT.md`).
+- **Files** (`faraday-files-area`) draws its one column on the template:
+  the Found panel's tiles, In Faraday's lists, and the stick visit's
+  cards (In Faraday with a stick in, On the stick always) as `Child`
+  sections, a child's content in its own press that the template draws
+  and lifts into the page's press (`Child::new(content, lift)`); its pair
+  (In Faraday beside the stick, `Tile::Equal`) is the pane container's
+  (`docs/HUB-LAYOUT.md`).
 
 Tokens (`kit/faraday-tokens/src/dims.rs`): `MENU_PAGE_W`, `READING_MENU_W`,
 `MENU_GAP`, `MENU_CARD_COLUMNS`, `MENU_ROW_DIVIDERS`, `MENU_TILE_MAX`,

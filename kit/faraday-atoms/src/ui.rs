@@ -525,8 +525,13 @@ impl<'f, A: Pressed> Ui<'f, A> {
         }
     }
 
-    /// A child page draws here; its presses are lifted to this one's.
-    pub fn within<B: Pressed>(&mut self, lift: fn(B) -> A, f: impl FnOnce(&mut Ui<'_, B>)) {
+    /// A child page draws here; its presses are lifted to this one's. Returns what the child's
+    /// drawing returns (the height a child's card took).
+    pub fn within<B: Pressed, R>(
+        &mut self,
+        lift: fn(B) -> A,
+        f: impl FnOnce(&mut Ui<'_, B>) -> R,
+    ) -> R {
         let child_edit = self.edit_for_child();
         let parent_focus = &self.focus;
         let focus: Box<dyn Fn(&B) -> bool + '_> = Box::new(move |b| parent_focus(&lift(b.clone())));
@@ -606,7 +611,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             seen: self.seen,
             refusal: self.refusal.take(),
         };
-        f(&mut child);
+        let drawn = f(&mut child);
         let Ui {
             hits,
             tab,
@@ -708,6 +713,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
         if let Some(press) = forward {
             self.forward = Some(lift(press));
         }
+        drawn
     }
 
     /// Records the close of the layer being drawn (04 §12.6.5, V29): the last drawn is the top

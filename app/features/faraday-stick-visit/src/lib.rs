@@ -12,7 +12,6 @@ mod folders;
 mod model;
 mod msg;
 mod names;
-mod page;
 mod pills;
 mod present;
 mod receipt;
@@ -49,7 +48,8 @@ pub use update::Refusal;
 pub use wait::{WRITE_WAITING, WriteWait};
 pub use words::in_the_way;
 
-/// The feature: `Feature`, `Present` and `faraday_present::Page`.
+/// The feature: `Feature` and `Present`. It has no page of its own: its two cards stand on the
+/// Files page ([`Model::into_cards`]) and its sheets over it ([`sheet`]).
 pub struct StickVisit;
 
 /// The kernel jobs this feature starts.
@@ -74,4 +74,22 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "stick_visit.Pull",
         n: 3,
     },
+    Anchor {
+        scope: "stick_visit.File",
+        n: 4,
+    },
 ];
+
+/// The sheet on show, with its anchor: none when none is. The Files page draws it through the
+/// sheet template, in its own press.
+#[must_use]
+pub fn sheet(
+    state: &State,
+    view: &faraday_kernel::View<'_>,
+    show: &faraday_kernel::Show<'_>,
+) -> Option<(
+    Anchor,
+    faraday_organisms::sheet::DialogModel<'static, Press>,
+)> {
+    sheets::sheet(state, view, show.strings())
+}

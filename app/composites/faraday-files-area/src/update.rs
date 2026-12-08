@@ -12,7 +12,7 @@ use faraday_zeroing::Zeroing;
 use crate::names;
 use crate::rename;
 use crate::state::{Detailing, Renaming};
-use crate::{Files, FilesPress, Msg, Out, State};
+use crate::{Files, FilesPress, Msg, Out, Press, State};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -78,10 +78,11 @@ fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
 fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
     use faraday_stick_visit::Out as V;
     match out {
-        V::DeleteFiles(stick) => Route::To(Msg::Zeroing(faraday_zeroing::Msg::Open {
-            stick,
-            chosen: Vec::new(),
-        })),
+        V::DeleteFiles(stick, chosen) => {
+            Route::To(Msg::Zeroing(faraday_zeroing::Msg::Open { stick, chosen }))
+        }
+        // A file In Faraday's ⋮ on the visit's card opens the file's own menu, Files'.
+        V::FileMenu(id) => Route::To(Msg::Press(Press::Files(FilesPress::Menu(id)))),
         V::Scan(_) => Route::Drop,
         V::Show => Route::Up(Out::Show),
         V::LockFirst => Route::Up(Out::LockFirst),

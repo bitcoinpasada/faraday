@@ -98,9 +98,13 @@ impl Feature for StickVisit {
         match notice {
             // Replace and Keep both act only with their sheet.
             Notice::Left => {
-                if matches!(state.sheet, Some(Sheet::Taken | Sheet::WriteOut)) {
+                if matches!(
+                    state.sheet,
+                    Some(Sheet::Taken | Sheet::WriteOut | Sheet::File)
+                ) {
                     state.sheet = None;
                 }
+                state.menu = None;
                 // A page left with the Write out sheet up gives its kept write up.
                 write::drop_wait(state);
                 state.taken.clear();
@@ -143,7 +147,7 @@ impl Feature for StickVisit {
             }
             // Delete files is offered on a usable stick only: no key or secret held, nothing
             // typed, a clean process (the visit's own `usable`).
-            Msg::Press(Press::DeleteFiles) => {
+            Msg::Press(Press::DeleteFiles | Press::DeleteOne) => {
                 let stick = view.facts.sticks.listed.get(state.shown);
                 let held = view.facts.holds.kept || view.facts.holds.typed;
                 if stick.is_none() {
@@ -247,10 +251,6 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             }
             Effects::none()
         }
-        Press::Tab(stick) => {
-            state.tab_stick = stick;
-            Effects::none()
-        }
         Press::OutAll => {
             out_all(state, cx);
             Effects::none()
@@ -282,8 +282,31 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             .listed
             .get(state.shown)
             .map_or_else(Effects::none, |s| {
-                Effects::none().out(Out::DeleteFiles(s.id.clone()))
+                Effects::none().out(Out::DeleteFiles(s.id.clone(), Vec::new()))
             }),
+        Press::FileMenu(id) => Effects::none().out(Out::FileMenu(id)),
+        Press::Menu(i) => {
+            // The settings file has no menu; a place the listing gave no file opens nothing.
+            let stick = cx.view.facts.sticks.listed.get(state.shown);
+            let file = stick.and_then(|s| Some((s, &s.files.get(usize::from(i))?.0)));
+            if let Some((stick, name)) = file.filter(|(_, n)| !crate::arrive::is_settings(n)) {
+                state.menu = Some((stick.id.clone(), name.clone()));
+                state.sheet = Some(Sheet::File);
+            }
+            Effects::none()
+        }
+        Press::DeleteOne => {
+            let menu = state.menu.take();
+            if state.sheet == Some(Sheet::File) {
+                state.sheet = None;
+            }
+            // Only while the stick it was opened on still lists the file.
+            let listed = &cx.view.facts.sticks.listed;
+            match menu.filter(|(id, name)| on_stick(listed, id, name)) {
+                Some((id, name)) => Effects::none().out(Out::DeleteFiles(id, vec![name])),
+                None => Effects::none(),
+            }
+        }
         Press::Copy => copy::copy(state, cx),
         Press::Write => write::ask(state, cx, None),
         Press::Replace => write::answer_taken(state, cx, true),
@@ -303,11 +326,26 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
                     write::give_up(state);
                     state.sheet = None;
                 }
+                Some(Sheet::File) => {
+                    state.menu = None;
+                    state.sheet = None;
+                }
                 None => {}
             }
             Effects::none()
         }
     }
+}
+
+/// Whether the stick `id` is listed and holds the file `name`.
+pub(crate) fn on_stick(
+    listed: &[faraday_port::storage::StickInfo],
+    id: &faraday_port::storage::StickId,
+    name: &faraday_text::Text,
+) -> bool {
+    listed
+        .iter()
+        .any(|s| s.id == *id && s.files.iter().any(|(n, _)| n == name))
 }
 
 fn toggle(list: &mut Vec<faraday_text::Text>, name: &faraday_text::Text) {
