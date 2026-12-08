@@ -356,7 +356,9 @@ roll the strip clears and the pad is greyed. The rule lines are in the Guide ("H
 words"), which the step's ? and the strip's info button open. *Not built on next:* no flow answers
 `Width::Full`: Make codex32 shares is a page of `faraday-codex-shares`, and Back up's plan and the
 backup flow are column steps with the board organism (`kit/faraday-organisms/src/board.rs`) not on
-them; New key's strip and Words so far are not in `faraday-keygen`'s card.
+them; New key's strip is not in `faraday-keygen`'s card, and Words so far stands below the pad on
+every display (masked behind the words' reveal, never the checksum word), with no button on the
+Pi's panel and none on Make a new wallet's card.
 
 ## 6. Worksheets inside a flow (LAYOUT §14 on `main`)
 

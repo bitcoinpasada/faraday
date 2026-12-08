@@ -25,6 +25,7 @@ mod msg;
 mod page;
 mod present;
 mod said;
+mod seedqr;
 mod sheets;
 mod state;
 mod stick;

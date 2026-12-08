@@ -1781,7 +1781,9 @@ dependencies = [
  "faraday-add-key",
  "faraday-addresses",
  "faraday-app-test",
+ "faraday-bip",
  "faraday-bip85",
+ "faraday-codec",
  "faraday-convert",
  "faraday-demo-product",
  "faraday-device",
@@ -2724,6 +2726,7 @@ name = "faraday-stick-visit"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-boot",
  "faraday-codec",
  "faraday-crypto",
  "faraday-fat",

@@ -1,9 +1,8 @@
 //! The options on the Randomness card: a source and, for dice, how the rolls are read
 //! (`main`'s `keygen::Way`, `WAYS`, `Group`).
 //!
-//! `main`'s Mix option (several sources combined) and the camera are not here: they are open
-//! work (the spec's **Open:** line). The device's own generator is here and asked for only by a
-//! press (`Press::Draw`).
+//! The camera is not here as a member of a mix: it is open work (the spec's **Open:** line). The
+//! device's own generator is here and asked for only by a press (`Press::Draw`).
 
 use faraday_entropy::{DiceProcedure, Source};
 
@@ -24,12 +23,19 @@ pub enum Way {
     Hex,
     /// Cards from a shuffled deck.
     Cards,
+    /// Several sources combined (`faraday_entropy::Mixed`): the members are picked, then each is
+    /// entered to its own full count.
+    Mix,
     /// This device's generator.
     Device,
 }
 
+/// The sources a mix may take, in the order the card lists them (`faraday_entropy::MIX_SOURCES`
+/// without the camera, which no host feeds yet).
+pub const MEMBERS: [Source; 4] = [Source::Dice, Source::Coins, Source::Cards, Source::Device];
+
 /// The options, in the order the card lists them. A press carries an option by its place here.
-pub const WAYS: [Way; 8] = [
+pub const WAYS: [Way; 9] = [
     Way::DiceWords,
     Way::DiceFlips,
     Way::Coins,
@@ -37,6 +43,7 @@ pub const WAYS: [Way; 8] = [
     Way::DiceSixAsZero,
     Way::Hex,
     Way::Cards,
+    Way::Mix,
     Way::Device,
 ];
 
@@ -69,6 +76,7 @@ impl Way {
             Way::Coins => Source::Coins,
             Way::Hex => Source::Hex,
             Way::Cards => Source::Cards,
+            Way::Mix => Source::Mix,
             Way::Device => Source::Device,
         }
     }
@@ -78,9 +86,13 @@ impl Way {
         match self {
             Way::DiceWords => DiceProcedure::Words,
             Way::DiceSixAsZero => DiceProcedure::SixAsZero,
-            Way::DiceFlips | Way::Coins | Way::DiceHashed | Way::Hex | Way::Cards | Way::Device => {
-                DiceProcedure::Hashed
-            }
+            Way::DiceFlips
+            | Way::Coins
+            | Way::DiceHashed
+            | Way::Hex
+            | Way::Cards
+            | Way::Mix
+            | Way::Device => DiceProcedure::Hashed,
         }
     }
 
@@ -89,7 +101,9 @@ impl Way {
         match self {
             Way::Device => Group::Device,
             Way::DiceFlips | Way::Coins | Way::DiceWords => Group::ByHand,
-            Way::DiceHashed | Way::DiceSixAsZero | Way::Hex | Way::Cards => Group::Computed,
+            Way::DiceHashed | Way::DiceSixAsZero | Way::Hex | Way::Cards | Way::Mix => {
+                Group::Computed
+            }
         }
     }
 }

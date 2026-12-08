@@ -22,9 +22,10 @@ mod tests;
 mod update;
 mod way;
 
+pub use faraday_entropy::Source;
 pub use gate::{LockRefusal, add_key, lock_refusal};
 pub use quiz::{CHOICES, Quiz, QuizState};
 pub use read::Read;
-pub use state::{COUNTS, Note, State};
+pub use state::{COUNTS, Finished, Note, State};
 pub use update::{Msg, Press, press_of_key, quiz_seed, update};
-pub use way::{Group, WAYS, Way};
+pub use way::{Group, MEMBERS, WAYS, Way};
