@@ -252,14 +252,14 @@ README.
 
 **Decision: the architecture stays in `docs/spec/` after it is built.** Reason: code comments,
 decisions and documents cite section numbers by path, and a move breaks every citation. Turned
-down: moving the sections to a `docs/architecture/` folder when they become References.
+down: moving the sections to an architecture folder under docs when they become References.
 
 ### 4.4 Which of main's documents come to next
 
 A document of `main` is brought to `next` by the change that brings what it describes: with the
 domain crates when they are copied, with the kit when it is copied, with a feature when it is
 ported. Its paths and names are rewritten to `next`'s tree in that change. Until then, a section
-of the specification cites it as "`docs/X.md` on `main`".
+of the specification cites it as "docs/X.md on main", X being its name.
 
 - **Rule DOC5.** A carried document keeps its kind if all it describes is in crates copied
   unchanged; otherwise it enters as a Spec whose `**Open:**` line says which features it

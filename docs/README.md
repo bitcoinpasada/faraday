@@ -89,7 +89,7 @@ not yet ported are Specs, and their `**Open:**` lines say what is not built on `
 | Why is a dependency there? | `docs/deps/<crate>.md`; how they are checked, `docs/deps/README.md`; the policy is DECISIONS F71 |
 | Which tool or lint does what? | `tools/README.md` (on `main`) |
 | What must change with what? | `docs/IMPACT.md` (on `main`); which lint holds what, `tools/README.md` (on `main`) |
-| What is run before a release, and which parsers are fuzzed? | `tools/README.md` (on `main`), "Before a release"; `fuzz/README.md` (on `main`), `faraday/fuzz/README.md` (on `main`) |
+| What is run before a release, and which parsers are fuzzed? | `tools/README.md` (on `main`), "Before a release"; `fuzz/README.md` |
 | For each cryptographic action, which standard, code and checks, and how does a screen show it; what fails `just lint` when one is added or changed? | `docs/CRYPTO-LEARN.md` |
 | Where are keys held, and how do they leave? | `docs/KEYS.md`, then `docs/AUDIT.md` §2 |
 | What is planned and not built? | each Spec's `**Open:**` line (the Specs are listed below) |
