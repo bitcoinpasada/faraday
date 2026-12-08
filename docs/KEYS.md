@@ -86,12 +86,20 @@ boundary is.
   - a scanned SeedQR when it is read;
   - a vault passphrase at Open;
   - an Inbox secret file when it is loaded.
-- **A typed passphrase** is held in one place, the passphrase field part
-  (`app/parts/faraday-pass-field`), where the field has moved onto it: Add a key's passphrase and its repeat, the seed read sheet's, the
-  Krux read's, Make a new wallet's key slot, New key's Key card, the seed
-  check's, the Inbox's possible wallet, Lightning's, the Krux code form's
-  (and its check's), a Bitcoin Core wallet file's and a passphrase on paper
-  typed back for Check my copy. It wraps
+- **A typed passphrase** is held in one place, the pass field
+  (`faraday-pass-field`, `State`), for every place the code names in
+  `Where`: Add a key's passphrase and its repeat (`AddKey`), the seed read
+  sheet's (`SeedRead`), the Krux read's (`KefRead`), the Krux code form's
+  passphrase, its check and its text to seal (`KefMake`, `KefCheck`,
+  `KefText`), Make a new
+  wallet's key slot (`MakeSlot`), New key's Key card (`NewKey`), the seed
+  check's (`SeedCheck`), a passphrase on paper typed back for Check my copy
+  (`CopyCheck`), the Inbox's possible wallet (`WalletChart`), Lightning's
+  (`Lightning`), the converter's aezeed passphrase (`Convert`), a Bitcoin Core wallet file's (`CoreWallet`), the boot
+  import's (`BootImport`), a vault's Unlock (`Unlock`), Create a vault's
+  (`VaultCreate`), a vault entry's or note's secret field (`VaultItem`), the
+  prompt for a key's passphrase (`VaultPrompt`) and the KeePass export's
+  (`Export`). It wraps
   `SecretText`, which wipes what it drops; it takes what its standard
   allows (a BIP-39 passphrase is printable ASCII and at most 256 bytes,
   F155; a Krux code's passphrase being read takes any character that is not a
@@ -99,7 +107,7 @@ boundary is.
   standards set none; Electrum's extension, a kind of its own (`Electrum`), takes any character that is not a
   control character with no most, and is put through Electrum's normalisation once, whole, where it leaves the field for
   the stretch, so case and accents do not change the key: `docs/KEY-FORMS.md` §8.2) and says why it refused a key. While a stick is attached or listed (`Facts::stick_in`) it takes
-  no key and the field says so, and a stick's arrival empties every one. A field whose screen or
+  no key and the field says so, and a stick's arrival empties every one: the runtime calls `AtLock::stick_arrived` on each top state once, and no owner sends its own clear for it (the Krux code item also drops its jobs and starts its fields afresh). A field whose screen or
   sheet is left is emptied after that event, however it was left (a
   field of a flow in progress, Make a new wallet's slot and New key's Key
   card, keeps what is typed until the flow is finished, let go or locked),

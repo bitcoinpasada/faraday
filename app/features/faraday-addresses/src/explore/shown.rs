@@ -178,6 +178,9 @@ pub(crate) fn address_path(account: &DerivationPath, change: bool, index: u32) -
 }
 
 impl AtLock for Shown {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds::secret(self.any())
     }

@@ -80,6 +80,9 @@ impl Held {
 }
 
 impl AtLock for Held {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
@@ -118,6 +121,9 @@ pub struct Place {
 }
 
 impl AtLock for Place {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds::NONE
     }

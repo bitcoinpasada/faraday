@@ -179,7 +179,6 @@ impl StepFlow for Flow {
                     self.words.clear();
                     self.typed = false;
                     self.adding = false;
-                    let _ = pass::update(&mut self.pass, pass::Msg::Clear, cx);
                     if self.open == step::PASSPHRASE && self.facts.is_none() {
                         // A re-read card kept the key for the read: no card reaches it now.
                         self.keys.check_forget();

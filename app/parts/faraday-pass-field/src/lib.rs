@@ -15,6 +15,7 @@
 mod eye;
 mod kind;
 mod pair;
+mod place;
 mod read;
 mod state;
 #[cfg(test)]
@@ -23,6 +24,7 @@ mod update;
 
 pub use kind::{Kind, Refused};
 pub use pair::{differ, ready};
+pub use place::Where;
 pub use read::Read;
 pub use state::{Last, State, Which};
 pub use update::{By, Msg, Press, update};

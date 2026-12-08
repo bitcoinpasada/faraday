@@ -120,6 +120,8 @@ pub enum Press {
     SignedToOutbox,
     /// The finished transaction to the Outbox.
     TxToOutbox,
+    /// Show Review's table of inputs and outputs, or hide it again.
+    ToggleTable,
     /// Open the register sheet.
     RegisterOpen,
     /// The register sheet's name field.

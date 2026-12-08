@@ -44,7 +44,10 @@ pub(crate) fn share_box() -> faraday_text_field::State {
 
 /// An empty box for the aezeed's passphrase.
 pub(crate) fn pass_box() -> faraday_pass_field::State {
-    faraday_pass_field::State::new(faraday_pass_field::Kind::Lightning)
+    faraday_pass_field::State::new(
+        faraday_pass_field::Kind::Lightning,
+        faraday_pass_field::Where::Convert,
+    )
 }
 
 /// The flow's own state: public facts, and the value with what shows and checks it.

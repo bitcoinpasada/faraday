@@ -64,7 +64,14 @@ impl KeyGen {
     /// a passphrase; New key on its own does not.
     pub(crate) fn new(asks_passphrase: bool) -> KeyGen {
         KeyGen {
-            making: faraday_key_making::State::new(asks_passphrase),
+            making: faraday_key_making::State::new(
+                asks_passphrase,
+                if asks_passphrase {
+                    faraday_pass_field::Where::MakeSlot
+                } else {
+                    faraday_pass_field::Where::NewKey
+                },
+            ),
             start: None,
             others_open: false,
             at: Step::Start,

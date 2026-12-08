@@ -28,6 +28,9 @@ impl Find {
 }
 
 impl AtLock for Find {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             session: !self.0.is_empty(),

@@ -302,15 +302,14 @@ or rows of its own for what the pick lists (on `main` Make a new wallet, Sign a 
 seed, Explore and Lightning did on narrow cards). Restore and Spend from a backup drew these rows
 in their own pages on `main`; on `next` they declare a pick as every flow does.
 
-**Open:** no flow declares a pick and nothing calls `draw_pick`: there is no `ShowFlow::pick`,
-`PickDecl` or `PickTake`, and the step-flow template's `Pick` holds the content organism's plain
-rows (`RowModel`) and draws them itself, in the pane and not in a narrow card. The flows that ask
-for a key, a wallet or a file still build their own rows from the session in their `present`:
-Make a new wallet (`faraday-create`), Convert (`faraday-convert`), Lightning
-(`faraday-lightning`), Spend from a backup (`faraday-spend-backup`), BIP-85 (`faraday-bip85`),
-Vanity (`faraday-vanity`), Silent payments (`faraday-silent`), Sign a message
-(`faraday-messages`), Decode (`faraday-decode`) and Krux (`faraday-krux`). `PickRow` takes a
-`dimmed` flag and a press, not an `Offered` (04 V11), and has public fields; the ways-in part has
-openers for key forms only, none for a pick's wallets or files. `lint-layers` K8 rule d counts a
-call followed at once by `.iter()`, `.all()` or `.into_iter()` (or after `in`) of `keys()` or
-`wallets()` alone, so a local binding, `key_ids()` and `inbox()` go uncounted (01 K8).
+**Open:** Lightning's source step alone declares a pick (`ShowFlow::pick`); the other flows that
+ask for a key, a wallet or a file still build their own rows from the session in their `present`:
+Make a new wallet (`faraday-create`), Convert (`faraday-convert`), Spend from a backup
+(`faraday-spend-backup`), BIP-85 (`faraday-bip85`), Vanity (`faraday-vanity`), Silent payments
+(`faraday-silent`), Sign a message (`faraday-messages`), Decode (`faraday-decode`) and Krux
+(`faraday-krux`). The declaration has no `apart` (the aezeed Convert reads), and a pick of a flow
+begun from Check stands in the pane's order, not Check's: the fill learns nothing of where a flow
+was begun. The ways-in part has openers for key forms only, none for a pick's wallets or files.
+`lint-layers` K8 rule d counts a call followed at once by `.iter()`, `.all()` or `.into_iter()`
+(or after `in`) of `keys()` or `wallets()` alone, so a local binding, `key_ids()` and `inbox()`
+go uncounted (01 K8).
