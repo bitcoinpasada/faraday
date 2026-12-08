@@ -45,7 +45,7 @@ fn vault_entry(part: Part) -> &'static [&'static str] {
         Part::EntryNotes => &[],
         Part::Revocation => &[],
         Part::ScanKey => &[],
-        Part::NodeKey => &[],
+        Part::NodeKey => &["lightning_node_key_saved"],
         Part::Codex32 => &[],
         Part::KeyFile => &[],
     }
