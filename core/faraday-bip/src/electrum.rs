@@ -173,13 +173,10 @@ pub fn normalize(text: &str) -> Text {
 fn is_old_hex(text: &str) -> bool {
     let mut bytes = 0usize;
     let mut chars = text.chars();
-    loop {
-        let Some(hi) = chars
-            .by_ref()
-            .find(|ch| !ch.is_ascii_whitespace() && *ch != '\u{b}')
-        else {
-            break;
-        };
+    while let Some(hi) = chars
+        .by_ref()
+        .find(|ch| !ch.is_ascii_whitespace() && *ch != '\u{b}')
+    {
         let lo = chars.next();
         if !hi.is_ascii_hexdigit() || !lo.is_some_and(|l| l.is_ascii_hexdigit()) {
             return false;
