@@ -1028,6 +1028,15 @@ fn drawn_presses(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<Press> {
                         }
                     }
                 }
+                Block::Pass(pass) => {
+                    for offered in [pass.press, pass.eye] {
+                        if let faraday_organisms::Offered::Yes(FlowPress::Own(p))
+                        | faraday_organisms::Offered::Refused(FlowPress::Own(p), _) = offered
+                        {
+                            out.push(p);
+                        }
+                    }
+                }
                 Block::Hold(hold) => {
                     if let faraday_organisms::Offered::Yes(FlowPress::Own(p))
                     | faraday_organisms::Offered::Refused(FlowPress::Own(p), _) = hold.offered

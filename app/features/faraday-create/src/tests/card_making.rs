@@ -298,7 +298,7 @@ fn the_pair_opens_with_add_a_passphrase() {
     tap(&mut f, &tv, &s, Press::AddPassphrase);
     assert_eq!(pairs(&f), 2);
     assert!(!drawn_presses(&f, &tv, &s).contains(&Press::AddPassphrase));
-    let _ = press(&mut f, &c, Press::Pass(Pp::Box(Which::First)));
+    tap(&mut f, &tv, &s, Press::Pass(Pp::Box(Which::First)));
     let _ = press(&mut f, &c, typed);
     assert!(f.card.as_ref().is_some_and(|k| k.making.pass().holds_any()));
     assert!(asks(&f), "Cancel asks over a typed passphrase");
@@ -434,8 +434,7 @@ fn fewer_keys_put_away_the_card_on_a_slot_that_goes() {
     send(&mut flow, &tv, &s, FlowMsg::Own(Own::Making(drawn)));
     run_tap(&mut flow, &tv, &s, Press::Making(P::Finish));
     run_tap(&mut flow, &tv, &s, Press::AddPassphrase);
-    let into_pair = Press::Pass(Pp::Box(Which::First));
-    send(&mut flow, &tv, &s, FlowMsg::Own(Own::from(into_pair)));
+    run_tap(&mut flow, &tv, &s, Press::Pass(Pp::Box(Which::First)));
     let typed = Press::PassKey(faraday_port::event::Typed {
         key: Key::Char('p'),
         by: faraday_port::event::KeyBy::Screen,
@@ -498,4 +497,93 @@ fn a_single_kind_puts_away_the_card_on_a_slot_that_goes() {
         flow.inner().card.is_none(),
         "no card past the single key's slot"
     );
+}
+
+/// A single key backed up as words, the flow on Keys with its card open on 12 words and one roll
+/// in.
+fn single_on_rolls(tv: &TestView, s: &Session) -> Run {
+    let mut flow = run(tv, s);
+    run_tap(&mut flow, tv, s, Press::Kind(NewKind::NativeSegwit.index()));
+    run_tap(&mut flow, tv, s, Press::Backup(Form::Words.code()));
+    assert_eq!(flow.inner().at, Step::Keys);
+    run_tap(&mut flow, tv, s, Press::KeyOnCard(0));
+    run_tap(&mut flow, tv, s, Press::Making(P::Words(12)));
+    run_tap(&mut flow, tv, s, Press::Making(P::Roll(2)));
+    assert!(
+        flow.inner()
+            .card
+            .as_ref()
+            .is_some_and(|k| k.making.entered_any())
+    );
+    flow
+}
+
+/// Invariant: Another backup form chosen under the card puts it away with its making: after Codex32 is chosen over words made from rolls and a passphrase typed, no card is open, nothing of the words or the passphrase is held, and Keys refuses the card because codex32 shares are made elsewhere.
+/// Regression: The words card stays live under a codex32 backup, and Make the wallet makes a single key from words though its backup is codex32 shares.
+/// Owner: app
+#[test]
+fn another_backup_form_puts_away_the_card() {
+    use faraday_pass_field::{Press as Pp, Which};
+    let (tv, s) = (view(), Session::of(&[]));
+    let mut flow = single_on_rolls(&tv, &s);
+    while !flow.inner().card.as_ref().is_some_and(|k| k.making.ready()) {
+        run_tap(&mut flow, &tv, &s, Press::Making(P::Roll(2)));
+    }
+    run_tap(&mut flow, &tv, &s, Press::Making(P::Finish));
+    run_tap(&mut flow, &tv, &s, Press::AddPassphrase);
+    run_tap(&mut flow, &tv, &s, Press::Pass(Pp::Box(Which::First)));
+    let typed = Press::PassKey(faraday_port::event::Typed {
+        key: Key::Char('p'),
+        by: faraday_port::event::KeyBy::Screen,
+    });
+    send(&mut flow, &tv, &s, FlowMsg::Own(Own::from(typed)));
+    assert!(
+        flow.inner()
+            .card
+            .as_ref()
+            .is_some_and(|k| k.making.made() && k.making.pass().holds_any()),
+        "words made and a passphrase typed"
+    );
+    run_back(&mut flow, &tv, &s);
+    assert_eq!(flow.inner().at, Step::BackupForm);
+    run_tap(&mut flow, &tv, &s, Press::Backup(Form::Codex32.code()));
+    assert_eq!(flow.inner().at, Step::Keys);
+    assert!(flow.inner().card.is_none(), "no card under codex32");
+    assert!(matches!(
+        refused(flow.inner(), &cx(&tv, &s), Press::KeyOnCard(0)),
+        Some(Refusal::SharesElsewhere)
+    ));
+}
+
+/// Invariant: Another kind chosen under the card on a slot that stays puts it away with its rolls; the kind already ticked, pressed again, keeps the card and its rolls.
+/// Regression: Native SegWit changed to Taproot keeps the rolls entered for the old kind's key, or the default taken by pressing it again drops them.
+/// Owner: app
+#[test]
+fn another_kind_puts_away_the_card_and_the_same_kind_keeps_it() {
+    let (tv, s) = (view(), Session::of(&[]));
+    let mut flow = single_on_rolls(&tv, &s);
+    run_back(&mut flow, &tv, &s);
+    run_back(&mut flow, &tv, &s);
+    assert_eq!(flow.inner().at, Step::Kind);
+    run_tap(
+        &mut flow,
+        &tv,
+        &s,
+        Press::Kind(NewKind::NativeSegwit.index()),
+    );
+    run_tap(&mut flow, &tv, &s, Press::Backup(Form::Words.code()));
+    assert_eq!(flow.inner().at, Step::Keys);
+    assert!(
+        flow.inner()
+            .card
+            .as_ref()
+            .is_some_and(|k| k.slot == 0 && k.making.entered_any()),
+        "the same kind and form keep the card and its rolls"
+    );
+    run_back(&mut flow, &tv, &s);
+    run_back(&mut flow, &tv, &s);
+    run_tap(&mut flow, &tv, &s, Press::MoreKinds);
+    run_tap(&mut flow, &tv, &s, Press::Kind(NewKind::Taproot.index()));
+    assert_eq!(flow.inner().draft.slots.len(), 1, "the slot stays");
+    assert!(flow.inner().card.is_none(), "no card under another kind");
 }

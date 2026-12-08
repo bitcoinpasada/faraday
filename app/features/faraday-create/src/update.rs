@@ -284,6 +284,11 @@ impl MakeWallet {
         match p {
             Press::Kind(i) => {
                 if let Some(kind) = NewKind::at(i) {
+                    // Another kind drops what the card was making (F282, Leaving); the kind
+                    // already ticked keeps it.
+                    if kind != self.draft.kind {
+                        self.close_card();
+                    }
                     self.draft.choose_kind(kind);
                     self.close_card_past_slots();
                     // A kind moves on by itself, and so does the kind already ticked, pressed
@@ -294,6 +299,10 @@ impl MakeWallet {
             Press::MoreKinds => self.draft.more_kinds = true,
             Press::Backup(i) => {
                 if let Some(form) = backup_form(i) {
+                    // Another backup form drops what the card was making (F282, Leaving).
+                    if self.draft.backup != Some(form) {
+                        self.close_card();
+                    }
                     self.draft.choose_backup(form);
                     self.at = self.after(Step::BackupForm);
                 }
