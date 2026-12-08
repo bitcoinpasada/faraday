@@ -376,7 +376,10 @@ impl crate::BackUp {
                     (0..self.copy_words(of, view))
                         .map(|k| {
                             let word = lent.as_mut().and_then(Iterator::next);
-                            (Shown::made(Text::of(Text::num(k as u64 + 1).as_str())), word)
+                            (
+                                Shown::made(Text::of(Text::num(k as u64 + 1).as_str())),
+                                word,
+                            )
                         })
                         .collect()
                 } else {

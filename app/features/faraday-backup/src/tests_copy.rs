@@ -132,17 +132,17 @@ fn the_seed_shows_after_the_device_check_and_goes_when_the_item_is_left_or_locke
         "the words are masked while shut: {texts:?}"
     );
     // The codex32 item's answer, or another gate's, opens nothing.
-    let _ = faraday_kernel::route::<crate::BackUp>(
-        &mut state,
-        FlowMsg::Own(Own::Cleared(gate)),
-        &cx,
-    );
+    let _ =
+        faraday_kernel::route::<crate::BackUp>(&mut state, FlowMsg::Own(Own::Cleared(gate)), &cx);
     answer(
         &mut state,
         &cx,
         faraday_kernel::Gate::app(gate.get().wrapping_add(8)),
     );
-    assert!(!seed_drawn(&state, &cx), "only the ask's own answer opens it");
+    assert!(
+        !seed_drawn(&state, &cx),
+        "only the ask's own answer opens it"
+    );
     answer(&mut state, &cx, gate);
     assert!(seed_drawn(&state, &cx), "the cleared press shows the seed");
     assert!(
@@ -268,7 +268,10 @@ fn the_seedqr_grid_shows_after_the_device_check_and_goes_when_hidden_left_or_loc
 
     // Hide the SeedQR: the same button.
     let _ = press_drawn(&mut state, &cx, false, own(Press::CopySeedQr));
-    assert!(!grid_drawn(&state, &cx), "Hide the SeedQR takes the grid away");
+    assert!(
+        !grid_drawn(&state, &cx),
+        "Hide the SeedQR takes the grid away"
+    );
     assert!(!AtLock::holds(&state).typed, "and keeps nothing of it");
 
     // Back leaves the item.
@@ -448,12 +451,7 @@ fn on_the_passphrase(cx: &Ctx<'_>) -> Run {
     typed(&mut state, cx, &[WORD; 24].join(" "));
     key(&mut state, cx, Key::Enter);
     let _ = press_bar(&mut state, cx, FlowPress::Back);
-    let _ = press_drawn(
-        &mut state,
-        cx,
-        false,
-        own(Press::Open(Item::Passphrase(0))),
-    );
+    let _ = press_drawn(&mut state, cx, false, own(Press::Open(Item::Passphrase(0))));
     assert_eq!(
         state.inner().open_copy(),
         Some(crate::copy::Of::Passphrase(0))
@@ -509,12 +507,13 @@ fn the_passphrase_shows_after_the_device_check_and_a_wrong_one_is_refused() {
     let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
     let (texts, _) = drawn(&state, &cx, false);
     assert!(
-        texts
-            .iter()
-            .any(|t| t == EN.copy_check_passphrase_differs),
+        texts.iter().any(|t| t == EN.copy_check_passphrase_differs),
         "{texts:?}"
     );
-    assert!(!done(&state, Item::Passphrase(0)), "a wrong one is not done");
+    assert!(
+        !done(&state, Item::Passphrase(0)),
+        "a wrong one is not done"
+    );
     assert!(
         !AtLock::holds(&state).typed,
         "the wrong passphrase is wiped"
@@ -572,9 +571,8 @@ fn a_copy_item_a_new_key_closes_keeps_nothing_of_its_seed() {
     held.keys_mut().remove(0);
     {
         let cx = on(&view, &held);
-        let gone = shared::Changed::Session(session::Changed::KeyGone(
-            faraday_kernel::KeyId::minted(0),
-        ));
+        let gone =
+            shared::Changed::Session(session::Changed::KeyGone(faraday_kernel::KeyId::minted(0)));
         let _ = <crate::BackUp as Feature>::notice(&mut state, &Notice::Shared(&gone), &cx);
         assert!(!state.inner().rows().iter().any(|r| r.item == Item::Copy(0)));
         let _ = press_drawn(&mut state, &cx, false, own(Press::Open(Item::Copy(1))));
@@ -585,13 +583,17 @@ fn a_copy_item_a_new_key_closes_keeps_nothing_of_its_seed() {
     // The first seed's key arrives again: its copy item comes before the open one.
     assert!(
         held.keys_mut()
-            .add_words(faraday_app_test::test_compute(), first.words, first.name, None)
+            .add_words(
+                faraday_app_test::test_compute(),
+                first.words,
+                first.name,
+                None
+            )
             .is_ok()
     );
     let cx = on(&view, &held);
-    let came = shared::Changed::Session(session::Changed::KeyCame(
-        faraday_kernel::KeyId::minted(0),
-    ));
+    let came =
+        shared::Changed::Session(session::Changed::KeyCame(faraday_kernel::KeyId::minted(0)));
     let _ = <crate::BackUp as Feature>::notice(&mut state, &Notice::Shared(&came), &cx);
     assert!(state.inner().rows().iter().any(|r| r.item == Item::Copy(0)));
     assert_eq!(state.inner().open_copy(), None, "the open item closed");

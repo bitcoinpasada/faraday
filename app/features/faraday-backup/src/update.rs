@@ -653,7 +653,9 @@ impl BackUp {
             // press's own ask.
             Own::CopyShow => self.copy_show(self.open_copy().map(crate::copy::Shows::Text)),
             Own::CopySeedQr => self.copy_show(match self.open_copy() {
-                Some(crate::copy::Of::Words(i)) if self.copy_seedqr(crate::copy::Of::Words(i), &cx.view) => {
+                Some(crate::copy::Of::Words(i))
+                    if self.copy_seedqr(crate::copy::Of::Words(i), &cx.view) =>
+                {
                     Some(crate::copy::Shows::SeedQr(i))
                 }
                 _ => None,

@@ -1487,7 +1487,11 @@ fn back_ups_copy_item_takes_its_answer_and_a_scanned_compact_seedqr() {
     for m in [
         begin(),
         own(Own::Board(BoardPress::Customize)),
-        own(Own::Board(BoardPress::Form(Zone::Paper(0), Thing::Seed(0), 1))),
+        own(Own::Board(BoardPress::Form(
+            Zone::Paper(0),
+            Thing::Seed(0),
+            1,
+        ))),
         checklist(),
         own(Own::Open(faraday_plan::Item::Templates)),
         own(Own::Next(faraday_plan::Item::Templates)),
