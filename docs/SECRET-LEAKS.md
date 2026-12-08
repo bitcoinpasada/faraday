@@ -1,7 +1,7 @@
 # Secret leaks: tests that fail on a secret left in live memory or on screen
 
 **Kind:** Spec
-**Open:** no domain crate has its `tests/leak.rs` yet, so no secret type is tested to wipe on drop (§1 point 3); nor has the stick adapter, for its frame copies at exit; the leak crate's match over the device composite's features (§4) is not written, so a feature can hold a secret with no flow; ten reveals have no flow yet and are named in `lint-leak-reveals`' list of gaps; the screens check runs only over the tours written, and only the settings tour is; `lint-secrets` and `costs-lint` (§6) run in `lint-carried` and do not pass on next yet.
+**Open:** no domain crate has its `tests/leak.rs` yet, so no secret type is tested to wipe on drop (§1 point 3); nor has the stick adapter, for its frame copies at exit; the leak crate's match over the device composite's features (§4) is not written, so a feature can hold a secret with no flow; nine reveals have no flow yet and are named in `lint-leak-reveals`' list of gaps; the screens check runs only over the tours written, and only the settings tour is; `lint-secrets` and `costs-lint` (§6) run in `lint-carried` and do not pass on next yet.
 
 Faraday keeps its secrets in types that wipe on drop (`Secret`, `SecretText`, `Zeroizing`,
 `faraday-keys`' holders, `docs/KEYS.md`), and the lints keep heap text out of the files that hold

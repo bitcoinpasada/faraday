@@ -395,6 +395,7 @@ impl DecodeFlow {
                 Block::Buttons(vec![
                     button(s.decode_way_type, Style::Outlined, DecodePress::TypeIt),
                     button(s.compact_scan, Style::Outlined, DecodePress::Scan),
+                    button(s.parts_open_files, Style::Outlined, DecodePress::Files),
                 ]),
             ]
         }
@@ -437,7 +438,7 @@ impl DecodeFlow {
                 });
             }
         }
-        blocks.push(Block::Buttons(vec![
+        let mut buttons = vec![
             button(
                 if r.hex_shown {
                     s.decode_hide_the_hex
@@ -448,7 +449,17 @@ impl DecodeFlow {
                 DecodePress::Hex,
             ),
             button(s.decode_another, Style::Outlined, DecodePress::Another),
-        ]));
+        ];
+        // With no wallet loaded no output can be named as change: the way to load one, which
+        // comes back here (`docs/WALLETS.md`).
+        if view.session.wallets().is_empty() {
+            buttons.push(button(
+                s.decode_load_a_wallet,
+                Style::Outlined,
+                DecodePress::LoadWallet,
+            ));
+        }
+        blocks.push(Block::Buttons(buttons));
         if let Some(hex) = r.hex {
             blocks.push(Block::Fact {
                 label: Shown::plain(""),

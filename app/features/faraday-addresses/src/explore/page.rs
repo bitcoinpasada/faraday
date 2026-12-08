@@ -4,7 +4,7 @@
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     AddressModel, BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered,
-    ProgressLineModel, Shown, Style, Ui,
+    ProgressLineModel, Shown, Style, TableColumn, TableModel, TableRow, Ui,
 };
 use faraday_templates::menu_page::draw_content;
 
@@ -93,6 +93,40 @@ impl Addresses {
                     },
                     Offered::Yes(Press::Explore(ExplorePress::Code(*of))),
                 )),
+                Item::Table { heads, lines } => blocks.push(Block::Table(TableModel {
+                    columns: vec![
+                        TableColumn {
+                            heading: Shown::plain(heads.0),
+                            end: true,
+                            mono: true,
+                            muted: false,
+                        },
+                        TableColumn {
+                            heading: Shown::plain(heads.1),
+                            end: false,
+                            mono: true,
+                            muted: false,
+                        },
+                    ],
+                    rows: lines
+                        .iter()
+                        .map(|l| TableRow {
+                            cells: vec![Shown::plain(&l.index), Shown::plain(&l.address)],
+                            offered: Offered::No,
+                            action: Some(ButtonModel {
+                                label: Shown::plain(l.label),
+                                style: if l.open {
+                                    Style::Filled
+                                } else {
+                                    Style::Outlined
+                                },
+                                offered: Offered::Yes(Press::Explore(l.press.clone())),
+                                chosen: l.open,
+                                icon: None,
+                            }),
+                        })
+                        .collect(),
+                })),
                 Item::Buttons(list) => {
                     if !list.is_empty() {
                         blocks.push(buttons(list));

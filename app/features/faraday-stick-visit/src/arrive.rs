@@ -67,7 +67,7 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
         if !facts.attached {
             // Nothing is in the way now: what waited on the stick carries on.
             state.held = false;
-            return fx.and(nothing_in_the_way(state, had, cx));
+            return fx.and(nothing_in_the_way(state, had));
         }
         if !was_attached {
             // Storage the kernel shows, not listed: held back while the camera is on, else any
@@ -93,17 +93,14 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
 }
 
 /// The last thing in the way is gone. `had` is whether something was in the way before.
-fn nothing_in_the_way(state: &mut State, had: bool, cx: &Ctx<'_>) -> Fx {
+fn nothing_in_the_way(state: &mut State, had: bool) -> Fx {
     if state.sheet == Some(Sheet::Pull) {
         state.sheet = None;
     }
     if had {
-        // "Stick removed" (`main`'s snackbar), and the parent closes the Lock sheet the stick
-        // raised.
-        let card = cx.view.facts.medium == faraday_port::values::Medium::SdCard;
-        Effects::none()
-            .note(crate::Refusal::Removed { card })
-            .out(Out::Pulled)
+        // The parent closes the Lock sheet the stick raised, goes back to the flow the visit
+        // began on, and says "Stick removed" with the keys the pull loaded (`Msg::Removed`).
+        Effects::none().out(Out::Pulled)
     } else {
         Effects::none()
     }

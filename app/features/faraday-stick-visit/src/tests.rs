@@ -248,7 +248,7 @@ fn a_stick_pulled_lets_what_waited_carry_on() {
     assert!(state.sheet.is_none());
 }
 
-/// Invariant: A write kept for a lock is given up when the stick it named is pulled, and the last stick going says "Stick removed"; with another stick still in, the one named going gives it up and the one staying does not.
+/// Invariant: A write kept for a lock is given up when the stick it named is pulled, and the last stick going is told to the parent, which says "Stick removed" once it knows what the pull loaded; with another stick still in, the one named going gives it up and the one staying does not.
 /// Regression: A "Lock and write" kept for a pulled stick went on to the next stick, or to a lock the person pressed minutes later.
 /// Owner: app
 #[test]
@@ -282,7 +282,10 @@ fn a_write_kept_for_a_lock_is_given_up_when_its_stick_is_pulled() {
     let out = facts(&mut state, &TestView::device());
     assert!(state.lock_to_write.is_none());
     assert!(out.outs.iter().any(|o| matches!(o, Out::Pulled)));
-    assert_eq!(out.notes.len(), 1, "Stick removed is said");
+    assert!(
+        out.notes.is_empty(),
+        "the parent says it, with the keys the pull loaded"
+    );
     let mut carried = Carried::empty();
     StickVisit::carry(&mut state, &mut carried);
     assert!(carried.take::<WriteWait>(crate::WRITE_WAITING).is_none());
