@@ -20,7 +20,7 @@ pub mod reveal;
 pub mod screen;
 pub mod session_press;
 pub mod stages;
-pub mod take;
+pub mod take_away;
 pub mod vault_keys;
 pub mod vault_words;
 mod words;

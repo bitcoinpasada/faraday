@@ -439,7 +439,7 @@ impl Krux {
                 let Some(took) = self.took.as_mut().filter(|_| self.at == Step::Code) else {
                     return none;
                 };
-                let names = faraday_present::take::waiting(
+                let names = faraday_present::take_away::waiting(
                     took.png.iter().chain(core::iter::once(&took.file)),
                     &cx.view,
                 );

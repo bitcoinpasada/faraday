@@ -16,8 +16,17 @@ pub enum Msg {
     /// A message from the zeroing page.
     Zeroing(faraday_zeroing::Msg),
     /// A file zeroing deleted from a stick: the boot import's list and the visit's chosen files
-    /// drop it, one after the other.
-    ZeroingDeleted(faraday_port::storage::StickId, faraday_text::Text),
+    /// drop it, one after the other, and the parent is told for the backup flow.
+    ZeroingDeleted {
+        /// The stick the file was on.
+        stick: faraday_port::storage::StickId,
+        /// The stick's label when the delete was asked.
+        label: faraday_text::Text,
+        /// The stick's volume serial when the delete was asked, if it has one.
+        serial: Option<u32>,
+        /// The file's name.
+        name: faraday_text::Text,
+    },
     /// A press on a child's page or the Files page, as it is drawn: `From<Press>` makes the
     /// message the press means.
     Press(Press),
@@ -135,6 +144,28 @@ pub enum Out {
     Unlock(Ticket, FileId, faraday_boot_import::Unlock),
     /// The Lock card's or the Write out sheet's Lock: the parent asks the lock.
     Lock,
+    /// Delete files deleted a file from a stick: the parent tells the backup flow, which no
+    /// longer counts a copy of it as written.
+    Deleted {
+        /// The stick the file was on.
+        stick: faraday_port::storage::StickId,
+        /// The stick's label when the delete was asked.
+        label: Text,
+        /// The stick's volume serial when the delete was asked, if it has one.
+        serial: Option<u32>,
+        /// The file's name.
+        name: Text,
+    },
+    /// Zeroing emptied a stick's whole partition, or may have: the parent tells the backup flow,
+    /// which no longer counts any copy it wrote there as written.
+    Emptied {
+        /// The stick that was emptied.
+        stick: faraday_port::storage::StickId,
+        /// The partition's label.
+        label: Text,
+        /// The volume serial, if it has one.
+        serial: Option<u32>,
+    },
 }
 
 /// What a press on a child's page sends.

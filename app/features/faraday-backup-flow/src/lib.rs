@@ -9,6 +9,7 @@
 mod edit;
 mod figures;
 mod flow;
+mod gone;
 mod holds;
 mod kept;
 mod kind;

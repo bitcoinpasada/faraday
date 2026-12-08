@@ -496,7 +496,7 @@ impl Silent {
                 let Some(file) = self.record.as_mut().filter(|_| self.at == Step::Check) else {
                     return FlowFx::<Silent>::none();
                 };
-                let names = faraday_present::take::waiting([&file.name], &cx.view);
+                let names = faraday_present::take_away::waiting([&file.name], &cx.view);
                 if names.is_empty() {
                     return FlowFx::<Silent>::none();
                 }

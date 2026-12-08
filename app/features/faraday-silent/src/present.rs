@@ -6,7 +6,7 @@ use faraday_organisms::{
     Shown as Said, Style,
 };
 use faraday_port::Text;
-use faraday_present::take::{self, Item};
+use faraday_present::take_away;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, Take, TakeCode, TakeNext};
 use faraday_strings::Strings;
 
@@ -511,17 +511,20 @@ impl ShowFlow for Silent {
     fn take<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Option<Take<'s, Pressing>> {
         let file = self.record.as_ref().filter(|_| self.at == Step::Check)?;
         let s = show.strings();
-        let (files, write) = take::files(
-            vec![Item {
-                name: file.name.clone(),
-                line: s.stick_kind_text,
-            }],
-            file.wrote,
-            FlowPress::Own(Press::Write),
+        let files = take_away::placed(
             view,
-            show,
+            vec![(file.name.clone(), s.stick_kind_text)],
+            file.wrote,
         );
-        let codes = self
+        let mut take = take_away::files(view, show, files, true, FlowPress::Own(Press::Write))
+            .unwrap_or_else(|| Take {
+                head: Said::plain(s.take_away_head),
+                files: Vec::new(),
+                codes: Vec::new(),
+                write: None,
+                next: Vec::new(),
+            });
+        take.codes = self
             .shown(view)
             .filter(|shown| shown.address.is_some())
             .map(|_| TakeCode {
@@ -532,17 +535,12 @@ impl ShowFlow for Silent {
             })
             .into_iter()
             .collect();
-        Some(Take {
-            head: Said::plain(s.take_away_head),
-            files,
-            codes,
-            write,
-            next: vec![TakeNext {
-                label: Said::plain(s.silent_make_another_record),
-                icon: Icon::Add,
-                press: FlowPress::Own(Press::Another),
-            }],
-        })
+        take.next = vec![TakeNext {
+            label: Said::plain(s.silent_make_another_record),
+            icon: Icon::Add,
+            press: FlowPress::Own(Press::Another),
+        }];
+        Some(take)
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {

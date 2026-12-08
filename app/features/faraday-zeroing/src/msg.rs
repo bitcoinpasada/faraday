@@ -80,6 +80,11 @@ pub enum Out {
     Deleted {
         /// The stick the file was on.
         stick: StickId,
+        /// The stick's label when the delete was asked: with the serial, what the backup flow
+        /// knows its copies by once the stick is gone.
+        label: Text,
+        /// The stick's volume serial when the delete was asked, if it has one.
+        serial: Option<u32>,
         /// The file's name.
         name: Text,
         /// Whether its bytes were overwritten first.

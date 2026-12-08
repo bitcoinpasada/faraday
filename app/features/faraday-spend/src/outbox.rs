@@ -13,7 +13,8 @@ use faraday_port::bytes::Bytes;
 use crate::problem::Problem;
 use crate::read::read_psbt;
 use crate::work::Work;
-use crate::{Own, Spend};
+use crate::{Out, Own, Spend};
+use faraday_present::take_away::FileWrite;
 
 /// Which of the spend's files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -203,7 +204,61 @@ impl Work {
         }
     }
 
+    /// The name result `piece` went out under, where it still waits in `outbox`.
+    pub(crate) fn waiting(&self, outbox: &[FileView], piece: Piece) -> Option<Text> {
+        let name = match piece {
+            Piece::Signed => self.out_names.signed.as_ref(),
+            Piece::Tx => self.out_names.tx.as_ref(),
+            Piece::Part => self.out_names.part.as_ref(),
+        }?;
+        named(outbox, name.as_str()).map(|f| f.name.clone())
+    }
+
+    /// The name result `piece` went out under, waiting or not.
+    pub(crate) fn out_name(&self, piece: Piece) -> Option<&Text> {
+        match piece {
+            Piece::Signed => self.out_names.signed.as_ref(),
+            Piece::Tx => self.out_names.tx.as_ref(),
+            Piece::Part => self.out_names.part.as_ref(),
+        }
+    }
+
+    /// Where result `piece`'s write stands, where it went out: Writing while a Write pressed for
+    /// it waits on the visit, Written once that file has left the Outbox, Waiting otherwise.
+    /// None for a result not out, or taken back without a Write.
+    pub(crate) fn write_of(&self, outbox: &[FileView], piece: Piece) -> Option<FileWrite> {
+        let name = self.out_name(piece)?;
+        let waits = named(outbox, name.as_str()).is_some();
+        let pressed = self.writes.contains(name);
+        match (waits, pressed) {
+            (true, true) => Some(FileWrite::Writing),
+            (true, false) => Some(FileWrite::Waiting),
+            (false, true) => Some(FileWrite::Written),
+            (false, false) => None,
+        }
+    }
+
+    /// Write was pressed for `name`, which waits in the Outbox.
+    pub(crate) fn writing(&mut self, name: Text) {
+        self.writes.push(name);
+    }
+
+    /// Result `piece` is no longer being written: Remove took it back.
+    pub(crate) fn unwrite(&mut self, piece: Piece) {
+        if let Some(name) = self.out_name(piece).cloned() {
+            self.writes.retain(|n| *n != name);
+        }
+    }
+
+    /// The stick was pulled: a write still waiting in `outbox` did not happen, and Write is
+    /// pressed again for it once a stick is in.
+    pub(crate) fn writes_stopped(&mut self, outbox: &[FileView]) {
+        self.writes.retain(|n| named(outbox, n.as_str()).is_none());
+    }
+
     fn record(&mut self, piece: Piece, name: Text) {
+        // Put out again (Make again, a hold lifted): written to no stick yet.
+        self.writes.retain(|n| *n != name);
         let slot = match piece {
             Piece::Signed => &mut self.out_names.signed,
             Piece::Tx => &mut self.out_names.tx,
@@ -518,6 +573,74 @@ impl Spend {
         }
         let free = free_name(cx.view.session.outbox(), name.as_str());
         self.put_out(Piece::Part, Text::of(&free), bytes, recorded)
+    }
+
+    /// The finished spend's results still waiting in the Outbox, the finished transaction first:
+    /// the take-away's Write sends the first, and Decode it reads the transaction's.
+    pub(crate) fn waiting_results(&self, cx: &Ctx<'_>) -> Vec<(Piece, Text)> {
+        let Some(o) = self.open.as_ref() else {
+            return Vec::new();
+        };
+        let outbox = cx.view.session.outbox();
+        [Piece::Tx, Piece::Signed]
+            .into_iter()
+            .filter_map(|p| o.work.waiting(outbox, p).map(|n| (p, n)))
+            .collect()
+    }
+
+    /// Finish's Remove: the result is taken back out of the Outbox, and is not made again unless
+    /// Make again is pressed.
+    pub(crate) fn remove(&mut self, cx: &Ctx<'_>, piece: Piece) -> FlowFx<Spend> {
+        let Some(o) = self.open.as_mut() else {
+            return FlowFx::<Spend>::none();
+        };
+        match o.work.waiting(cx.view.session.outbox(), piece) {
+            Some(name) => {
+                // Taken back, not written: no Written row is left for it.
+                o.work.unwrite(piece);
+                self.take_back(cx, &[name])
+            }
+            None => FlowFx::<Spend>::none(),
+        }
+    }
+
+    /// The take-away's Write: the first result waiting in the Outbox, the finished transaction
+    /// first, goes to the stick, and Write stands Writing until it has left the Outbox. A press
+    /// while one is being written sends nothing.
+    pub(crate) fn write(&mut self, cx: &Ctx<'_>) -> FlowFx<Spend> {
+        let outbox = cx.view.session.outbox();
+        let Some(o) = self.open.as_mut() else {
+            return FlowFx::<Spend>::none();
+        };
+        let writes = |p| o.work.write_of(outbox, p);
+        if [Piece::Tx, Piece::Signed]
+            .into_iter()
+            .any(|p| writes(p) == Some(FileWrite::Writing))
+        {
+            return FlowFx::<Spend>::none();
+        }
+        match self.waiting_results(cx).into_iter().next() {
+            Some((_, name)) => {
+                if let Some(o) = self.open.as_mut() {
+                    o.work.writing(name.clone());
+                }
+                FlowFx::<Spend>::none().out(Out::Write(name))
+            }
+            None => FlowFx::<Spend>::none(),
+        }
+    }
+
+    /// Finish's Make again of result `piece`: put in the Outbox again, unless it was written to a
+    /// stick (a written result is not put back for the next one).
+    pub(crate) fn again(&mut self, cx: &Ctx<'_>, piece: Piece) -> FlowFx<Spend> {
+        let written = self.open.as_ref().is_some_and(|o| {
+            o.work.write_of(cx.view.session.outbox(), piece) == Some(FileWrite::Written)
+        });
+        match (written, piece) {
+            (true, _) | (false, Piece::Part) => FlowFx::<Spend>::none(),
+            (false, Piece::Signed) => self.signed_out(cx),
+            (false, Piece::Tx) => self.tx_out(cx),
+        }
     }
 
     /// Takes back the files named from the Outbox.

@@ -374,12 +374,12 @@ fn a_finished_spend_puts_each_file_once_and_a_nonce_hold_takes_them_back() {
     let o = s.open.as_mut().expect("opened");
     // Whether this transaction is complete with the keys of the test session is its own matter:
     // the rule is on the files of a spend that is.
-    o.work.spend.finished = Some(faraday_bip::bitcoin::Transaction {
+    o.work.spend.finished = Some(crate::Finished::of(faraday_bip::bitcoin::Transaction {
         version: faraday_bip::bitcoin::transaction::Version::TWO,
         lock_time: faraday_bip::bitcoin::absolute::LockTime::ZERO,
         input: Vec::new(),
         output: Vec::new(),
-    });
+    }));
     o.work.mark_reviewed();
     let mut names = Vec::new();
     let fx = faraday_app_test::seen(s.own(Own::NonceHold(false), &cx2));

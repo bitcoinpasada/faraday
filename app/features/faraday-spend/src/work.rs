@@ -56,6 +56,12 @@ pub struct Work {
     /// The keys taking part that this session holds, in the inspection's order: the Sign card
     /// names those still to sign (`main`'s `mine`).
     pub(crate) held_keys: Vec<Fingerprint>,
+    /// The names of the keys taking part that this session holds, worked out with `held_keys`
+    /// and read while drawing the rows of Signers and Collect.
+    pub(crate) key_names: Vec<(Fingerprint, Text)>,
+    /// The keys Signers and Collect list, a row each: the loaded wallet's keys in its order,
+    /// else the keys taking part. Worked out with `held_keys`.
+    pub(crate) listed_keys: Vec<Fingerprint>,
     pub(crate) steps: Vec<Step>,
     pub(crate) needed: usize,
     pub(crate) complete: bool,
@@ -66,6 +72,12 @@ pub struct Work {
     pub(crate) out_tx: bool,
     /// The names the spend's files went out under.
     pub(crate) out_names: crate::outbox::OutNames,
+    /// The files the take-away's Write was pressed for: written once they leave the Outbox.
+    pub(crate) writes: Vec<Text>,
+    /// Collect's Scan a copy awaits the camera's answer; another spend's answer is dropped.
+    pub(crate) scanning: bool,
+    /// The held files Collect's pick asked for and not yet answered.
+    pub(crate) taking: Vec<faraday_kernel::FileId>,
     /// The register sheet, while it is open.
     pub(crate) register: Option<crate::register::RegisterAsk>,
     pub(crate) reviewed: Option<Psbt>,
@@ -102,6 +114,8 @@ impl Work {
             addresses_of: None,
             held_here: 0,
             held_keys: Vec::new(),
+            key_names: Vec::new(),
+            listed_keys: Vec::new(),
             steps: Vec::new(),
             needed: 1,
             complete: false,
@@ -109,6 +123,9 @@ impl Work {
             out_signed: false,
             out_tx: false,
             out_names: crate::outbox::OutNames::default(),
+            writes: Vec::new(),
+            scanning: false,
+            taking: Vec::new(),
             register: None,
             reviewed: None,
             nonce: None,
@@ -383,6 +400,13 @@ impl Work {
     #[must_use]
     pub fn spend_holds(&self, input: &Psbt) -> bool {
         self.spend.psbt == *input
+    }
+
+    /// Whether held file `f` may be another device's copy of the spend: a PSBT other than the
+    /// file the spend was opened from. Its transaction is not known before it is read: Collect's
+    /// own refusal says where it is another one.
+    pub(crate) fn copy_of(&self, f: &faraday_kernel::session::FileView) -> bool {
+        f.kind == faraday_kernel::session::FileKind::Psbt && f.name != self.spend.source
     }
 
     /// The keys this device has signed with that are not still to sign: the ones the Sign card
