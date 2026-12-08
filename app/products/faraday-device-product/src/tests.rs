@@ -39,6 +39,7 @@ mod public_files;
 mod remove_keys;
 #[cfg(test)]
 mod restore_slot;
+mod rotation_turns;
 mod signer_check;
 mod silent;
 mod stick_pull;
