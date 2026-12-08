@@ -21,6 +21,7 @@ mod backup_board;
 #[cfg(test)]
 mod convert_codex32;
 mod core_wallet;
+mod decode_ways;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod device_own;

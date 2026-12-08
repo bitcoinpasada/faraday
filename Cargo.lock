@@ -1609,6 +1609,7 @@ dependencies = [
  "ctr",
  "faraday-codec",
  "faraday-crypto",
+ "faraday-leak-scan",
  "miniz_oxide 0.8.9",
  "serde_json",
  "sha2",

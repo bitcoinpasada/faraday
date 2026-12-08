@@ -268,8 +268,9 @@ impl SignerFlow {
     /// Every file is read: the default pair, or a file as Returned with its Sent, is put on the
     /// cards and the check runs; the marks of a kept side are worked out again.
     fn settle(&mut self, cx: &Ctx<'_>) -> Fx {
+        let mut again = false;
         match core::mem::replace(&mut self.then, Then::Nothing) {
-            Then::Nothing => {}
+            Then::Nothing => again = true,
             Then::Default => {
                 if let Some((a, b)) = side::default_pair(&self.files) {
                     self.put_file(cx, Slot::Sent, a);
@@ -289,6 +290,10 @@ impl SignerFlow {
             }
         }
         self.mark();
+        // A finished transaction's amounts come from the PSBTs of Files, which may have changed.
+        if again && self.made.is_some() {
+            self.run(cx);
+        }
         Fx::none()
     }
 
@@ -348,7 +353,7 @@ impl SignerFlow {
     /// two kept, against the keys and wallets loaded now.
     fn run(&mut self, cx: &Ctx<'_>) {
         self.made = match (&self.sent, &self.returned) {
-            (Some(a), Some(b)) => Some(run::made(cx, a, b)),
+            (Some(a), Some(b)) => Some(run::made(cx, a, b, &self.files)),
             _ => None,
         };
     }
@@ -360,6 +365,9 @@ impl SignerFlow {
             self.files.retain(|f| f.id != id);
             self.asked.retain(|a| *a != id);
             self.mark();
+            if self.made.is_some() {
+                self.run(cx);
+            }
             return Fx::none();
         }
         let s = cx.view.session;
