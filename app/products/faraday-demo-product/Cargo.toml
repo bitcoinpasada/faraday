@@ -29,9 +29,6 @@ faraday-keys-area = { path = "../../composites/faraday-keys-area" }
 faraday-strip = { path = "../../features/faraday-strip" }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-fixture-adapters = { path = "../../../tools/faraday-fixture-adapters" }
-faraday-signing-area = { path = "../../composites/faraday-signing-area" }
-faraday-decode = { path = "../../features/faraday-decode" }
-faraday-scan = { path = "../../features/faraday-scan" }
 
 [lints]
 workspace = true

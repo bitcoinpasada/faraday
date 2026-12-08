@@ -466,13 +466,13 @@ fn a_scan_of_a_seed_offers_typing_the_words_instead() {
     assert!(foot_presses(&s, &view).is_empty(), "the scan is over");
 }
 
-/// Invariant: Check a signer's scanners offer Load sample PSBT and Load sample PSBT, signed elsewhere only where the product gives Practice's sample pairs, and the press ends the scan with that side's sample as what it read; no other scan offers them (`docs/MODES.md` §5.3).
-/// Regression: The device, which carries no samples, offered a sample button that did nothing, or the Returned scanner handed over the Sent sample.
+/// Invariant: Check a signer's scanners offer Load sample PSBT and Load sample PSBT, signed elsewhere only where the product gives Practice's sample pairs, and the press ends the scan with that side's sample as what it read (a base64 PSBT as text, a binary one as a PSBT's code); no other scan offers them (`docs/MODES.md` §5.3).
+/// Regression: The device, which carries no samples, offered a sample button that did nothing, the Returned scanner handed over the Sent sample, or a binary sample (Practice's own pair) went nowhere.
 /// Owner: app
 #[test]
 fn check_a_signers_scanners_offer_practices_sample_pairs() {
     static SIGNER: faraday_kernel::SignerSamples = faraday_kernel::SignerSamples {
-        sent: b"sent",
+        sent: b"psbt\xff\x01",
         returned: b"returned",
         elsewhere_sent: b"elsewhere-sent",
         elsewhere_returned: b"elsewhere-returned",
@@ -513,6 +513,14 @@ fn check_a_signers_scanners_offer_practices_sample_pairs() {
         assert_eq!(read_text(&outs), Some(want), "{ask:?} {elsewhere}");
         assert!(foot_presses(&s, &practice).is_empty(), "the scan is over");
     }
+    let mut s = started(&practice);
+    let _ = send(&mut s, &practice, Msg::Ask(ScanFor::CheckSent));
+    let outs = send(&mut s, &practice, Msg::Press(Press::Sample(false)));
+    assert!(
+        outs.iter().any(|o| matches!(o, Out::Code(faraday_scan_part::Kind::Psbt, b)
+            if b.expose() == b"psbt\xff\x01")),
+        "a binary sample goes up as a PSBT's code"
+    );
     let mut s = started(&device);
     let _ = send(&mut s, &device, Msg::Ask(ScanFor::CheckSent));
     let outs = send(&mut s, &device, Msg::Press(Press::Sample(true)));

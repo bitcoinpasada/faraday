@@ -871,3 +871,49 @@ fn with_nothing_held_the_card_offers_its_ways_in() {
         [Out::Scan(faraday_kernel::ScanFor::Psbt)]
     ));
 }
+
+/// Sample Spending's unsigned spend as sent to Bitcoin Core, and Core's return with its signature.
+const SIGNER_SENT: &str = include_str!("../../../../tools/vectors/psbt/signer-core-sent.psbt");
+const SIGNER_SIGNED: &str = include_str!("../../../../tools/vectors/psbt/signer-core-signed.psbt");
+
+/// The inspections counted since the last `forget_counts`: Check a signer makes one per side.
+fn inspections() -> usize {
+    faraday_app_test::counted()
+        .iter()
+        .filter(|w| **w == faraday_crypto::work::Work::PsbtInspect)
+        .count()
+}
+
+/// Invariant: Check a signer's Result is made once, by the answer that completes the second card (the comparison's and the check's inspection of each side), and drawing it again reads what was made: no costly work (SIGNER-CHECK §8.2).
+/// Regression: The page worked the check out again on every frame, or the result was made twice for one answer.
+/// Owner: app
+#[test]
+fn check_a_signers_result_is_made_once_and_drawing_does_no_costly_work() {
+    use crate::{SignerOwn, Slot};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&cx);
+    let signer = |state: &mut State, own: SignerOwn| {
+        let _ = Decode::update(state, Msg::Signer(faraday_kernel::FlowMsg::Own(own)), &cx);
+    };
+    signer(&mut state, SignerOwn::Open);
+    signer(&mut state, SignerOwn::Scan(Slot::Sent));
+    signer(&mut state, SignerOwn::Scanned(SecretText::of(SIGNER_SENT.trim())));
+    signer(&mut state, SignerOwn::Scan(Slot::Returned));
+    faraday_app_test::forget_counts();
+    signer(&mut state, SignerOwn::Scanned(SecretText::of(SIGNER_SIGNED.trim())));
+    // One result: the comparison's inspection of each side and the signer's check's own of each
+    // (counted on this pair: four).
+    assert_eq!(inspections(), 4, "the answer makes the result once");
+    faraday_app_test::forget_counts();
+    for _ in 0..3 {
+        view.showing(|v, s| {
+            let _ = Decode::present_signer(&state, v, s);
+        });
+    }
+    assert!(
+        faraday_app_test::counted().is_empty(),
+        "drawing worked something out: {:?}",
+        faraday_app_test::counted()
+    );
+}

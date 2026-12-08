@@ -321,7 +321,7 @@ pub struct PracticeSamples {
 
 /// Check a signer's sample pairs in Practice (`docs/MODES.md` §5.3): each scanner hands over
 /// its side of a pair as Load sample PSBT, and of the pair signed elsewhere as Load sample PSBT,
-/// signed elsewhere. Each is a PSBT in base64 text, as a scan reads one.
+/// signed elsewhere. Each is a PSBT, in base64 text or binary, as a scan reads one.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct SignerSamples {
     /// Sample Spending's unsigned spend, as Sent.

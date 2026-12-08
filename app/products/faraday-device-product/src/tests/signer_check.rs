@@ -334,3 +334,143 @@ fn done_returns_to_the_check_page() {
         "Done goes back to the Check page"
     );
 }
+
+/// Core's return with an input proprietary pair added: P3 (`tools/vectors/psbt/`).
+const PROPRIETARY: &str =
+    include_str!("../../../../../tools/vectors/psbt/signer-proprietary-added.psbt");
+
+/// Invariant: Change on a card the default closed, in Your choices' sheet on the small panel, opens that card again with its list, the Result put away; picking the file again checks the pair again (SIGNER-CHECK §3 "Which is which").
+/// Regression: Change on a closed card left the Result standing, or the card opened with nothing to pick.
+/// Owner: app
+#[test]
+fn change_opens_the_card_again_and_a_pick_checks_again() {
+    let mut run = with_files(SMALL, &[("sent.psbt", SENT), ("signed.psbt", SIGNED)], &[]);
+    open_from_check(&mut run);
+    assert!(shows(&run, EN.signer_only_signatures));
+    // On the small panel Your choices is a sheet the bar's button opens.
+    let flow = |p| {
+        Press::App(AppPress::Device(faraday_device::Press::Signing(
+            faraday_signing_area::Press::Signer(p),
+        )))
+    };
+    run.touch(&flow(faraday_present::FlowPress::ChoicesOpen));
+    run.touch(&flow(faraday_present::FlowPress::Open(
+        faraday_decode::SignerStep::Sent,
+    )));
+    run.watch_text();
+    assert!(
+        !shows(&run, EN.signer_only_signatures),
+        "the Result still stands: {:?}",
+        run.texts()
+    );
+    let pick = move |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Signing(
+                faraday_signing_area::Press::Signer(faraday_present::FlowPress::Own(
+                    faraday_decode::SignerPress::Pick(faraday_decode::Slot::Sent, _)
+                ))
+            )))
+        )
+    };
+    assert!(
+        run.runtime.hits().iter().any(|h| pick(&h.press)),
+        "the Sent card lists nothing to pick: {:?}",
+        run.texts()
+    );
+    run.touch_where(pick);
+    run.watch_text();
+    assert!(
+        shows(&run, EN.signer_only_signatures),
+        "the pick did not check again: {:?}",
+        run.texts()
+    );
+}
+
+/// Whether the lines drawn, read in order, hold a line `template` makes whose values after the
+/// first (where it is) are all numbers.
+fn sized(texts: &[String], template: &str) -> bool {
+    let all = texts.join(" ");
+    let pieces: Vec<&str> = template.split("{}").collect();
+    let Some(start) = all.find(pieces[1]) else {
+        return false;
+    };
+    let mut rest = &all[start + pieces[1].len()..];
+    for piece in &pieces[2..] {
+        let end = if piece.is_empty() {
+            rest.find(' ').unwrap_or(rest.len())
+        } else {
+            match rest.find(piece) {
+                Some(end) => end,
+                None => return false,
+            }
+        };
+        if rest[..end].trim().parse::<u64>().is_err() {
+            return false;
+        }
+        rest = &rest[end + piece.len()..];
+    }
+    true
+}
+
+/// Invariant: A Returned that adds a proprietary pair gives the P3 finding, naming the pair by its prefix's, subtype's and value's sizes, never its content (SIGNER-CHECK §6.6).
+/// Regression: The proprietary pair was not found, or its finding named no sizes.
+/// Owner: app
+#[test]
+fn a_proprietary_pair_added_is_found_with_its_sizes() {
+    let mut run = with_files(
+        SMALL,
+        &[("sent.psbt", SENT), ("proprietary.psbt", PROPRIETARY)],
+        &[],
+    );
+    open_from_check(&mut run);
+    let mut found = false;
+    for _ in 0..40 {
+        if sized(&run.texts(), EN.signer_p_proprietary_added) {
+            found = true;
+            break;
+        }
+        run.input(faraday_port::event::Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 300 },
+            dx: 0,
+            dy: 40,
+        });
+        for _ in 0..4 {
+            run.fixtures.advance(100);
+            run.settle();
+        }
+    }
+    assert!(found, "no P3 with its sizes: {:?}", run.texts());
+}
+
+/// Invariant: The words of the key Load the seed names load it and bring the person back to the Result, made again with that key: "Nonces recomputed" counts its signature, none reproduced, and the key's row is gone (SIGNER-CHECK §12 "The same pass").
+/// Regression: The key loaded left the person on Add a key, or the Result was not made again and still asked for the seed.
+/// Owner: app
+#[test]
+fn the_seed_that_makes_the_fingerprint_loads_and_the_result_counts_its_nonce() {
+    let mut run = at_the_seed_step();
+    for c in super::SEED_WORDS.chars() {
+        run.input(faraday_port::event::Input::Key(
+            faraday_port::event::Key::Char(c),
+        ));
+    }
+    run.rest();
+    run.touch_where(|p| p.kind() == "faraday-add-key.Add");
+    run.watch_text();
+    // BIP-39's first vector is published: its caution comes first, and the key is kept for testing.
+    if super::caution_up(&run) {
+        run.touch_where(super::published(faraday_device::PublishedPress::Keep));
+        run.watch_text();
+    }
+    assert!(on_page(&run, SIGNER_PAGE), "the key loaded goes back to the Result");
+    let counted = filled(EN.signer_nonces_of, &["0", "1"]);
+    assert!(
+        scrolled_to(&mut run, 40, |t| t == counted),
+        "the Result is not made again with the key: {:?}",
+        run.texts()
+    );
+    assert!(
+        !run.draws_where(|p| *p == signer(faraday_decode::SignerPress::LoadSeed(ABANDON_FP))),
+        "the key's row is still drawn"
+    );
+}
