@@ -194,14 +194,17 @@ fn guide_key(dest: Option<Dest_>) -> &'static str {
     }
 }
 
-/// Whether the page keeps the supporting pane's place for its own, so that Guide is the sheet
-/// there (`docs/LAYOUT.md` §6): the backup flow's board.
-fn keeps_own_pane(page: Page) -> bool {
-    use faraday_wallets_area::Page as W;
-    matches!(
-        page,
-        Page::Device(faraday_device::Page::Wallets(W::Backup | W::BackupFlow))
-    )
+/// Where the guide stands for the page on show: the step's own section where the page's flow has
+/// one, else the destination's page; and whether the page leaves the supporting pane's place
+/// free (`docs/LAYOUT.md` section 6). The ? and the root's follows both read it, so they never
+/// disagree.
+#[must_use]
+pub fn guide_spot(app: &OnlineApp, page: Page) -> (&'static str, bool) {
+    let (part, keeps) = match page {
+        Page::Device(p) => (app.device().guide_part(p), app.device().keeps_pane(p)),
+        _ => (None, false),
+    };
+    (part.unwrap_or_else(|| guide_key(under(page))), !keeps)
 }
 
 /// The frame's model, its presses lifted into the product's (06 §4.2): the navigation, the top
@@ -328,8 +331,8 @@ pub fn frame_model<'s, R: Pressed>(
             tools: faraday_device::frame::guide_tool(
                 view,
                 show,
-                guide_key(here),
-                !keeps_own_pane(page),
+                guide_spot(app, page).0,
+                guide_spot(app, page).1,
                 |p| lift(Press::Device(p)),
             )
             .into_iter()

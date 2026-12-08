@@ -59,6 +59,16 @@ pub enum Page {
     SpendBackup,
 }
 
+impl Page {
+    /// Whether a stick arriving while this page is shown is taken by the page and not by the
+    /// stick visit: the backup flow, at any step (Back up's plan, board and writing, and the
+    /// flow page beside it).
+    #[must_use]
+    pub fn takes_stick(&self) -> bool {
+        matches!(self, Page::Backup | Page::BackupFlow)
+    }
+}
+
 /// The jobs the composite starts: none.
 pub const JOBS: &[JobKind] = &[];
 /// The values the composite carries over a lock: none.

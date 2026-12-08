@@ -54,6 +54,9 @@ const SPEC: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// Invariant: A SeedQR read as digits or as CompactSeedQR entropy gives the seed words of SeedSigner's published examples.
+/// Regression: The digit groups or the entropy are read in another order, so a scanned SeedQR loads other words.
+/// Owner: domain
 #[test]
 fn a_scanned_seedqr_of_either_kind_is_a_seed() {
     let c = crate::common::compute();
@@ -65,6 +68,9 @@ fn a_scanned_seedqr_of_either_kind_is_a_seed() {
     }
 }
 
+/// Invariant: A code with a digit count that is no SeedQR's, or a word index past 2047, is not a SeedQR.
+/// Regression: Any run of digits is split into words, so a short code or an index past the list is read as a seed.
+/// Owner: domain
 #[test]
 fn a_code_with_the_wrong_number_of_digits_or_a_word_past_2047_is_not_a_seedqr() {
     let (_, digits, _) = SPEC[3];
@@ -78,6 +84,9 @@ fn a_code_with_the_wrong_number_of_digits_or_a_word_past_2047_is_not_a_seedqr() 
     assert!(seedqr_words(bad.as_bytes()).is_none());
 }
 
+/// Invariant: A code that is neither SeedQR digits nor 16 or 32 bytes of entropy, a setup code among them, is not a SeedQR.
+/// Regression: Any 16-byte code is taken for entropy, so a short setup code is read as a seed.
+/// Owner: domain
 #[test]
 fn a_code_that_is_neither_digits_nor_entropy_is_not_a_seedqr() {
     assert!(seedqr_words(b"").is_none());
@@ -86,6 +95,9 @@ fn a_code_that_is_neither_digits_nor_entropy_is_not_a_seedqr() {
     assert!(seedqr_words(b"otpauth://t/a?s=").is_none());
 }
 
+/// Invariant: A code of seed words reads as that seed however its words are spaced.
+/// Regression: Words are split on single spaces only, so a code with line breaks or double spaces is not read as a seed.
+/// Owner: domain
 #[test]
 fn a_code_of_seed_words_reads_as_the_seed_however_it_is_spaced() {
     let c = crate::common::compute();
@@ -99,6 +111,9 @@ fn a_code_of_seed_words_reads_as_the_seed_however_it_is_spaced() {
     }
 }
 
+/// Invariant: Seed words with a wrong checksum or a wrong count, and bytes that are not text, are not read as a seed.
+/// Regression: The word count or checksum is not checked, so eleven words or a typo load as a seed.
+/// Owner: domain
 #[test]
 fn words_with_a_wrong_checksum_or_a_wrong_count_are_not_a_seed() {
     let c = crate::common::compute();
@@ -112,6 +127,9 @@ fn words_with_a_wrong_checksum_or_a_wrong_count_are_not_a_seed() {
     assert!(seed_in_code(&c, &[0xff, 0xfe, 0x00]).is_none());
 }
 
+/// Invariant: A CompactSeedQR whose entropy bytes are ASCII text is read as the seed BIP-39 gives for those bytes.
+/// Regression: Entropy that reads as text is taken for text, so such a CompactSeedQR loads nothing (main ee639a4da).
+/// Owner: domain
 /// A CompactSeedQR whose entropy is ASCII text is read as one; the
 /// words are BIP-39's for those bytes (computed with the reference
 /// wordlist, as SeedSigner's own encoding does).
