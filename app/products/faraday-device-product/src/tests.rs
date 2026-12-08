@@ -21,6 +21,9 @@ mod backup_board;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod convert_codex32;
+// Marked again so the layer lint reads it as test-only: it presses Convert's ways in.
+#[cfg(test)]
+mod convert_set;
 mod core_wallet;
 mod create_card;
 mod decode_ways;

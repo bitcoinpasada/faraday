@@ -9,6 +9,7 @@ use faraday_text::secret::SecretText;
 
 use crate::{Device, Msg, Out, State};
 
+mod convert_scan;
 mod decode_scan;
 mod sweep_scan;
 
