@@ -723,6 +723,8 @@ fn addresses_out(out: faraday_addresses::Out) -> Route<Msg, Out> {
         A::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Check, scan))),
         A::Code(of, text) => Route::Up(Out::Code(of, text)),
         A::Leave(ending) => Route::Up(Out::Leave(ending)),
+        // Sign a message with this address: the signing area, which the parent holds, signs.
+        A::SignMessage(at) => Route::Up(Out::SignMessage(at)),
     }
 }
 /// What Silent payments asks of the composite.

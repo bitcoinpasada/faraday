@@ -54,6 +54,7 @@ mod krux_reads;
 mod lightning_out;
 mod lightning_pick;
 mod lock_truth;
+mod messages_ways;
 mod multisig_setup;
 mod new_vault;
 mod no_randomness;

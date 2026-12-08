@@ -323,7 +323,8 @@ impl Feature for Wallets {
                 session::Changed::KeyGone(_) => {
                     state.keys_changed(cx.view.session.keys(), cx.compute, &loaded(&cx.view), &[]);
                 }
-                session::Changed::HeldReleased(_)
+                session::Changed::Held(_)
+                | session::Changed::HeldReleased(_)
                 | session::Changed::FileCame(_)
                 | session::Changed::FileGone(_)
                 | session::Changed::Network(_) => {}

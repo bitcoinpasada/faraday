@@ -45,7 +45,7 @@ pub enum Page {
 
 /// The jobs the area starts: none.
 pub const JOBS: &[JobKind] = &[];
-/// What the area keeps across a lock: nothing.
-pub const CARRY: &[CarryName] = &[];
+/// What the area keeps across a lock: Spend's PSBT offered and the signed messages' files.
+pub const CARRY: &[CarryName] = &[faraday_spend::CARRY[0], faraday_messages::CARRY[0]];
 /// The anchors the area declares: none.
 pub const ANCHORS: &[Anchor] = &[];

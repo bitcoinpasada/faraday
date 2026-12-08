@@ -354,10 +354,15 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::Draw(draw) => draw_for(state, id, Mix::Fresh(draw.what), draw.n, cx),
         Change::DrawDevice(_) => draw_for(state, id, Mix::Device, 32, cx),
         Change::Hold(hold) => {
-            state.store.hold(hold.0);
+            let new = state.store.hold(hold.0);
             state.changed();
-            // A key that begins to be held is checked against every wallet again.
-            answer(id, session::Done::Hold(())).and(forged(state, cx))
+            // A key that begins to be held is checked against every wallet again, and told to
+            // every feature, so what waits on its backup (a signed message's file) is held now.
+            let mut fx = answer(id, session::Done::Hold(())).and(forged(state, cx));
+            if new {
+                fx = fx.out(said(session::Changed::Held(hold.0)));
+            }
+            fx
         }
         Change::KeepPublished(keep) => {
             // What the caution waits on, and what spend-backup's `withheld` reads, changes now.

@@ -160,6 +160,29 @@ fn a_held_key_is_free_only_after_its_release() {
     assert!(state.waiting().is_empty());
 }
 
+/// Invariant: A key that begins to be held for its backup is told to the other features once, at the hold that begins it; a hold of a key already held tells nothing again.
+/// Regression: A hold sent no shared change, so what waits on the key's backup (a signed message's file) was held back only at the next unrelated change.
+/// Owner: app
+#[test]
+fn a_key_beginning_to_be_held_is_told_once() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let key = add_words(&mut state, &cx, 1);
+    let held = |fx: &seen_type::Seen| {
+        fx.outs
+            .iter()
+            .filter(|o| {
+                matches!(o, Top::Shared(Changed::Session(session::Changed::Held(k))) if *k == key)
+            })
+            .count()
+    };
+    let fx = give(&mut state, &cx, 2, Change::Hold(session::Hold(key)));
+    assert_eq!(held(&fx), 1);
+    let fx = give(&mut state, &cx, 3, Change::Hold(session::Hold(key)));
+    assert_eq!(held(&fx), 0);
+}
+
 /// Invariant: A key held for its backup stays held when it is removed and typed in again, under a new handle that is never an old one.
 /// Regression: Removing a held key drops its hold, so the same key typed in again signs and receives with no backup.
 /// Owner: app

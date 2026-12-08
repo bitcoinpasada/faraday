@@ -23,6 +23,7 @@ mod aids;
 mod electrum_words;
 mod host;
 mod invoice_paste;
+mod messages_samples;
 #[cfg(test)]
 mod vault_aids;
 

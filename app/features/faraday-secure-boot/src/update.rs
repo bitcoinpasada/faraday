@@ -106,6 +106,7 @@ impl Feature for SecureBoot {
                     | session::Changed::WalletCame(_)
                     | session::Changed::WalletGone(_)
                     | session::Changed::FileCame(_)
+                    | session::Changed::Held(_)
                     | session::Changed::HeldReleased(_)
                     | session::Changed::Network(_),
                 )

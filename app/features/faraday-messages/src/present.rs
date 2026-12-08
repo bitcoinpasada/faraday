@@ -91,6 +91,7 @@ impl Worded for CheckRefusal {
             CheckRefusal::NoWallet => s.check_not_an_address,
             CheckRefusal::FileGone => s.decode_file_gone,
             CheckRefusal::NotText => s.address_check_not_text,
+            CheckRefusal::PastedNothing => s.pasted_nothing,
         })
     }
 }
@@ -194,16 +195,29 @@ impl SignFlow {
             Block::Heading(Shown::plain(s.message_which_wallet)),
             Block::Rows(rows),
         ];
+        // An address a check found at the key's full path: its path and the address, and no
+        // index to step; choosing a wallet above leaves it.
+        if let Some(path) = self.key_path() {
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.address_check_path),
+                value: Shown::made(path),
+                mono: true,
+            });
+            if !self.address().is_empty() {
+                blocks.push(Block::Fact {
+                    label: Shown::plain(s.app_address),
+                    value: Shown::plain(self.address()),
+                    mono: true,
+                });
+            }
+            return blocks;
+        }
         if let Some((id, index)) = self.chosen()
             && let Some(w) = session.wallet(id)
         {
             blocks.push(Block::Fact {
                 label: Shown::made(Text::fill(
-                    if self.change() {
-                        s.message_change_address
-                    } else {
-                        s.message_receive_address
-                    },
+                    s.message_receive_address,
                     &[&Text::num(u64::from(index))],
                 )),
                 value: if self.address().is_empty() {
@@ -496,14 +510,37 @@ impl CheckFlow {
     /// lists), why the last file pressed was not checked, and Scan.
     fn pick_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, CheckOf>> {
         let s = show.strings();
-        let scan = check_button(self, view, s.message_scan, Style::Tonal, CheckPress::Scan);
+        let mut ways = vec![check_button(
+            self,
+            view,
+            s.message_scan,
+            Style::Tonal,
+            CheckPress::Scan,
+        )];
+        // Paste only where the product has a clipboard (Faraday Demo).
+        if view.facts.abilities.clipboard {
+            ways.push(check_button(
+                self,
+                view,
+                s.scan_paste,
+                Style::Outlined,
+                CheckPress::Paste,
+            ));
+        }
+        ways.push(check_button(
+            self,
+            view,
+            s.parts_open_files,
+            Style::Outlined,
+            CheckPress::Files,
+        ));
         let mut blocks = Vec::new();
         if crate::check::holds_message(view) {
-            blocks.push(Block::Buttons(vec![scan]));
+            blocks.push(Block::Buttons(ways));
         } else {
             blocks.push(Block::Empty(EmptyModel {
                 line: Shown::plain(s.check_no_signed_message),
-                ways: vec![scan],
+                ways,
             }));
         }
         if let Some(why) = self.problem() {
@@ -533,6 +570,7 @@ impl CheckFlow {
                     value: match name {
                         Source::Named(name) => Shown::plain(name),
                         Source::Scanned => Shown::plain(s.decode_scanned_source),
+                        Source::Pasted => Shown::plain(s.mscheck_pasted),
                     },
                     mono: false,
                 });
@@ -627,7 +665,27 @@ impl ShowFlow for CheckFlow {
         ChoiceLine::plain(match a {
             Source::Named(name) => Line::Filled(name.duplicate()),
             Source::Scanned => Line::Fixed(show.strings().decode_scanned_source),
+            Source::Pasted => Line::Fixed(show.strings().mscheck_pasted),
         })
+    }
+
+    /// Practice's Use a sample on the pick, where the app has samples (Faraday Demo): the sample
+    /// signed message comes into the Inbox, which the pick lists. Handed to the host strip, never
+    /// drawn in the card.
+    fn aids<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, CheckOf> {
+        let s = show.strings();
+        let mut aids = Aids::new(view);
+        if self.at() == CheckStep::Pick && view.mode.samples.is_some() {
+            let b = check_button(
+                self,
+                view,
+                s.use_a_sample,
+                Style::Outlined,
+                CheckPress::Sample,
+            );
+            aids.offer(b.label, Shown::plain(s.samples_aid_short), b.offered);
+        }
+        aids
     }
 
     /// The Pick step takes a signed message's file of the Inbox (04 §12.6.10): the fill lists

@@ -665,6 +665,8 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),
         W::Sample(sample) => Route::Up(Out::Sample(sample)),
         W::Go(tool) => go(tool),
+        // Check an address's Sign a message with this address: Sign a message opens begun there.
+        W::SignMessage(at) => Route::To(Msg::Signing(faraday_signing_area::Msg::SignAt(at))),
         W::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         W::Code(of, text) => code(of, text),
         // The backup flow's Lock and write: its Lock card is the Lock sheet's lists, so no sheet
@@ -696,6 +698,8 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         // Decode's Open Files: the Files page, where a transaction is brought in.
         S::Files => Route::Up(Out::Open(Page::FILES)),
         S::Code(of, text) => code(of, text),
+        // Check a signed message's Use a sample: the online composite's strip loads it.
+        S::Sample(sample) => Route::Up(Out::Sample(sample)),
         // Decode's Load a wallet: Restore opens, and Back or a wallet loaded returns to Decode.
         S::LoadWallet => Route::Up(Out::Open(Page::Wallets(
             faraday_wallets_area::Page::Restore,

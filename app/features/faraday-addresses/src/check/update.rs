@@ -535,6 +535,12 @@ fn looked(state: &mut Check, ticket: Ticket, step: Stepped) -> Fx {
 /// A way over from the find on show: its wallet is opened, or the wallet of its account is made.
 /// A press for a way the find does not offer now (the wallet came or went) does nothing.
 fn way_over(state: &mut Check, cx: &Ctx<'_>, way: Way) -> Fx {
+    if way == Way::Sign {
+        return match active(state).and_then(|l| ways::sign(l, &cx.view)) {
+            Some(at) => Effects::none().out(Out::SignMessage(at)),
+            None => Effects::none(),
+        };
+    }
     let shown = active(state).and_then(|l| ways::to(l, cx.view.session.wallets()));
     match shown {
         Some(to) if to.way() == way => match to {
