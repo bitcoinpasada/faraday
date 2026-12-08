@@ -2,6 +2,7 @@
 //! person's touches and keys in, the page and the sheets the frame shows out.
 
 mod address_field;
+mod bip85;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -1582,6 +1583,10 @@ fn open_keys_page(run: &mut Run, tool: faraday_kernel::Tool) {
 const ORDINARY: &str =
     "leader kingdom glass bitter cart office mammal goose muscle enlist again crucial";
 
+/// A second ordinary key's words, for a session of two keys that brings up no caution.
+const ORDINARY_TOO: &str =
+    "tornado ability loud town excuse youth turn twist dynamic fatal law enough";
+
 /// BIP-39's second test vector: published, but no sample of Faraday's.
 const PUBLISHED: &str =
     "legal winner thank year wave sausage worth useful legal winner thank yellow";
@@ -1744,9 +1749,7 @@ fn a_digit_typed_on_child_keys_reaches_its_index() {
     use faraday_present::FlowPress;
     let mut run = with_the_key_loaded();
     open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Bip85(FlowPress::Own(P::Pick(_))))
-    }));
+    // The only loaded key is the key: the flow opens on Application.
     run.touch_where(keys_press(|k| {
         matches!(k, KeysPress::Bip85(FlowPress::Own(P::App(0))))
     }));
@@ -3038,7 +3041,8 @@ fn silent_payments_is_finished_by_presses_alone() {
 #[test]
 fn a_one_choice_step_draws_no_continue() {
     use faraday_present::FlowPress;
-    let mut run = with_the_key_loaded();
+    // Two keys: with one, the flow opens past the Key step on it.
+    let mut run = key_typed_on(with_the_key_loaded(), ORDINARY_TOO);
     open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
     let forward = Press::App(AppPress::Device(faraday_device::Press::Keys(
         KeysPress::Bip85(FlowPress::continue_hit()),
@@ -5635,19 +5639,23 @@ fn the_chosen_scheme_holds_on_home() {
     assert_eq!(pixels_of(&after, Role::Surface, light), 0);
 }
 
-/// Child keys on its result: the key typed in, the first app picked, Forward on the Index card
-/// with its index as it stands.
+/// Child keys on its result: the key typed in (the flow opens on it), the first app picked,
+/// Forward on the Index card with its index as it stands.
 fn at_child_key_result(size: (u16, u16, u16)) -> Run {
-    use faraday_bip85::Press as P;
-    use faraday_present::FlowPress;
     let mut run = with_typed_at(size, ORDINARY);
     open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Bip85(FlowPress::Own(P::Pick(_))))
-    }));
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Bip85(FlowPress::Own(P::App(0))))
-    }));
+    // The only loaded key is the key: the flow opens on Application.
+    at_child_value(&mut run, 0);
+    run
+}
+
+/// Child keys, on Application, at the Value card of the application at `app`.
+fn at_child_value(run: &mut Run, app: u8) {
+    use faraday_bip85::Press as P;
+    use faraday_present::FlowPress;
+    run.touch_where(keys_press(
+        |k| matches!(k, KeysPress::Bip85(FlowPress::Own(P::App(a))) if *a == app),
+    ));
     for _ in 0..2 {
         let forward = keys_press(|k| matches!(k, KeysPress::Bip85(FlowPress::Forward(_))));
         if run.draws_where(&forward) {
@@ -5655,7 +5663,6 @@ fn at_child_key_result(size: (u16, u16, u16)) -> Run {
             run.rest();
         }
     }
-    run
 }
 
 fn child_key_save(p: &Press) -> bool {

@@ -598,6 +598,9 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Sample(sample) => Route::Up(Out::Sample(sample)),
         K::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         K::Code(of, text) => code(of, text),
+        K::Go(tool) => go(tool),
+        K::Explore(place) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::explore_key(place))),
+        K::MakeWallet(fp) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::make_from_key(fp))),
         // Add a key's seed for Restore's open slot goes back to the slot.
         K::Took(added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SlotTook(
             added.fingerprint,

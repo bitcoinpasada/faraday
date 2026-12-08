@@ -53,6 +53,19 @@ pub trait Read {
     fn found(&self) -> &Found {
         &NOTHING_FOUND
     }
+    /// The vault files the Inbox and the Outbox hold, as the way to a vault reads them (`main`'s
+    /// `vault_way`): worked out by the session owner when files change and never while drawing.
+    /// A reader that holds no files has none.
+    fn vault_files(&self) -> &VaultFiles {
+        &NO_VAULT_FILES
+    }
+    /// `name`, or the first of `stem-2.ext`, `stem-3.ext`, ... that no file waiting in the
+    /// Outbox is called in letters of either case (`main`'s `outbox_free_name`): the name a file
+    /// takes to go beside one waiting rather than over it. A reader that holds no files has every
+    /// name free.
+    fn outbox_free_name(&self, name: &str) -> Text {
+        Text::of(name)
+    }
     /// The key the Published words caution waits on (`Keys::published_pending`), by its handle:
     /// a key whose words are published, on Mainnet with no demo, that was not kept. A reader that
     /// holds no keys has none.
@@ -256,6 +269,20 @@ static NOTHING_FOUND: Found = Found {
     xpubs: Vec::new(),
     waiting: Vec::new(),
 };
+
+/// The vault files the Inbox and the Outbox hold, by what the way to a vault needs of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum VaultFiles {
+    /// No vault file: the way is to make one.
+    #[default]
+    None,
+    /// One vault file, by its name: the way is to unlock it.
+    One(Text),
+    /// Several: the way is to unlock one.
+    Several,
+}
+
+static NO_VAULT_FILES: VaultFiles = VaultFiles::None;
 
 /// A wallet the Inbox describes, or one the session holds.
 pub struct FoundWallet {
