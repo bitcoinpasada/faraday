@@ -1,11 +1,11 @@
 # Developing Faraday
 
 **Kind:** Spec
-**Open:** the recipes of the Pi's image, the Starter, Faraday Demo's dev build and the tours, which are added to `build/build.just` as they are ported.
+**Open:** the recipes of the Starter, Faraday Demo's dev build and the tours, which are added to `build/build.just` as they are ported; the Pi image has its recipes, and nobody has built them from this tree yet.
 
-How anyone builds, checks and tries Faraday. This file holds the stick image,
-Faraday Demo for Linux and Windows and the check so far; the other images and
-builds are added as their recipes come to `build/build.just`.
+How anyone builds, checks and tries Faraday. This file holds the stick and Pi
+images, Faraday Demo for Linux and Windows, staging a release and the check so
+far; the other builds are added as their recipes come to `build/build.just`.
 
 ## The stick image
 
@@ -38,6 +38,26 @@ dev build claim another version; the default is the version of
 `roots/faraday-stick`. `docs/IMAGES.md` describes the image, its partitions,
 the boards and panels, and the build. `build/builds.toml` lists every build
 the repository makes.
+
+## The Pi image
+
+```
+just faraday-pi-bin                       out/faraday/pi3/{faraday,faraday-disk,faraday-grant}
+just faraday-pi-image                     out/pi/faraday-pi3-any.img
+just dev=1 faraday-pi-image               out/pi/faraday-pi3-any-dev.img
+```
+
+`faraday-pi-bin` builds the same three programs for the board the `board`
+variable names (`pi3`, the default: the Pi 3B, 3B+ and Zero 2 W), for armv7
+and static against glibc, in the same container of `build/device/`, from the
+same root; `build/image/boards/pi3/board.conf` names the Rust target and the C
+compiler. The binaries are checked as the stick's are. `faraday-pi-image`
+builds one card image for every screen the Pi lists, since a boot script finds
+the screen at start (`docs/IMAGES.md` §3). Flash it to a microSD card and boot
+the Pi from it. `dev=1` adds a console and a root login on the board's serial
+port; `release=1` and `version=X.Y.Z` work as for the stick image. Nobody has
+built these recipes from this tree yet, so `build/builds.toml` marks the Pi
+image `untried`.
 
 ## Faraday Demo for Linux
 
@@ -244,6 +264,49 @@ mounted, and asks for the device to be typed back. `dev=1` builds the image
 for finding out why a machine does not work, with a console and a root login
 on `ttyS0`; never use it for keys that matter.
 
-`tools/disk-test.py`, `tools/qemu-check.py` and `tools/stick-qemu.py` boot the
-dev image in QEMU (with OVMF, `mtools` and a test kit) for the disk process
-end to end; they are run by hand.
+`tools/qemu-check.py` and `tools/stick-qemu.py` boot the dev image in QEMU
+(with OVMF and `mtools`); they are run by hand. The disk process end to end
+has its recipe:
+
+```
+just faraday-testkit                                      out/testkit/test, the test stick's files on testnet
+just faraday-testkit out/testkit-mainnet mainnet          the same on another network
+just faraday-disk-test                                    the disk test, screenshots in out/stick/disk-test/
+just faraday-disk-test out/stick/disk-test --no-kvm       the same on a machine without /dev/kvm
+```
+
+`faraday-testkit` writes the test stick's files with `faraday-testkit-sticks`:
+each test wallet's descriptor and unsigned spend, the cosigner's copy where a
+wallet has one, the test seeds' words, the test EFI image and, on a test
+network, the test vault. `faraday-disk-test` writes them first, then runs
+`tools/disk-test.py` on `out/stick/faraday-x86_64-uefi-dev.img`, so it needs
+`just dev=1 faraday-stick-image` first, and QEMU, OVMF and `mtools`: QEMU boots
+the dev image, and the script plugs the test stick and others in and out
+through QMP and checks what is mounted, who owns each partition and which USB
+devices are authorised. Further arguments go to the script (`--stick FILE`
+starts from a stick the Starter wrote).
+
+## Staging a release
+
+```
+just faraday-release-stage 0.2.0                          out/release/0.2.0/: the images as .xz, boot programs, IMAGES, SHA256SUMS
+just faraday-release-stage 0.2.0 --any-build --out DIR    the same from a test build, into DIR
+just faraday-release-stage-starter 0.2.0                  adds the two Starters to that folder
+```
+
+`faraday-release-stage` runs `tools/stage-release.sh`: it takes every image
+`build/builds.toml` marks built with release files, from where its build
+leaves it, and stages it as `.xz` under its release name (`docs/IMAGES.md`
+§4), with the stick's boot program, `IMAGES` (the release's image list, which
+the Starters are built with, `docs/STARTER.md` §1.3) and `SHA256SUMS` for the
+owner to sign. Every image must be built first and carry one build ID, the
+release's (`release=1`); `--any-build` tries it on a test build. It refuses a
+file carrying a home folder, a user name or a host name. Faraday Demo is
+compiled into the Starter (F126) and staged nowhere.
+`faraday-release-stage-starter` is the second pass: it adds
+`out/linux/faraday-starter` and `out/windows/faraday-starter.exe`, built
+against that `IMAGES`, as `Faraday-Starter-VERSION-Linux.tar.gz` and
+`Faraday-Starter-VERSION-Windows.exe`, and refuses a Starter that does not
+carry the list. The Starters are not built on next yet (`build/builds.toml`
+marks them planned), so only the first pass runs today, and the Pi image is
+staged once it is marked built.

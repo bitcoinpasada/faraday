@@ -31,7 +31,8 @@
 #   starts    for an image a release publishes, or will once it is built:
 #             the boards it starts, as a person reads them, for the
 #             release's image list (IMAGES §4)
-#   hardware  for an image: the [[hardware]] entry it is offered under
+#   hardware  for an image: the [[hardware]] entry it is offered under,
+#             built, untried or planned
 #   option    for an image: what tells it from another image of the same
 #             hardware, as a person reads it ("Ribbon cable (DSI)")
 #
@@ -98,13 +99,13 @@ release = ["faraday-stick-{version}-x86_64-uefi.img.xz", "faraday-{version}-BOOT
 starts = ["a 64-bit PC with UEFI firmware"]
 
 # One image for every Pi screen (docs/IMAGES.md §3, F186): the boot script
-# finds the screen, so the Pi has one tile.
+# finds the screen, so the Pi has one tile. Nobody has built its recipe
+# from this tree yet, so the tile reads Coming soon until someone does.
 [[build]]
 id = "pi3-any"
 label = "Raspberry Pi, every screen listed (the 2.8-inch panel, an HDMI screen)"
 group = "image"
-status = "planned"
-spec = "docs/IMAGES.md"
+status = "untried"
 board = "pi3"
 panel = "any"
 recipe = "faraday-pi-image"
