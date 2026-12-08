@@ -322,6 +322,69 @@ fn the_eye_is_asked_through_the_composite_and_answered_once() {
     assert!(!state.gpg.shows_paperkey(), "a late answer is dropped");
 }
 
+/// Every certificate offered up to the app's Secret out sheet while `msg` and what it queued
+/// were run, by file name.
+fn offered_up(state: &mut State, msg: Msg, cx: &faraday_kernel::Ctx<'_>) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut queue = std::collections::VecDeque::from([msg]);
+    while let Some(m) = queue.pop_front() {
+        let fx = seen(Vaults::update(state, m, cx));
+        for out in fx.outs {
+            if let Top::SecretOffered(secret) = out {
+                names.push(secret.name.as_str().to_string());
+            }
+        }
+        queue.extend(fx.thens);
+    }
+    names
+}
+
+/// Invariant: the kept revocation and a new one made on the GPG page reach the app's Secret out sheet as one offer each, and while the revocation's form is open the keyboard types its description and Enter makes it.
+/// Regression: the composite dropped the GPG owner's offer, so the page had no way to export a revocation, or sent a typed key to the vault list under the form.
+/// Owner: app
+#[test]
+fn a_revocation_is_offered_up_to_the_secret_sheet() {
+    let view = TestView::device().with_selftest_passed();
+    let (mut state, id, at) = open_with_key(&view);
+    let mut cx = view.ctx();
+    cx.view.clock.unix_secs = 1_700_000_000;
+    cx.view.clock.offset_secs = 0;
+    // A revocation is made only at a clock checked this power-on.
+    cx.view.clock.set = true;
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Gpg(faraday_gpg::Msg::Show(id, at)),
+        &cx,
+    ));
+    let kept = offered_up(
+        &mut state,
+        Msg::Gpg(faraday_gpg::Press::ExportRevocation.into()),
+        &cx,
+    );
+    assert_eq!(kept.len(), 1);
+    assert!(kept[0].ends_with(".rev"));
+    let _ = drive(
+        &mut state,
+        Msg::Gpg(faraday_gpg::Press::MakeRevocation.into()),
+        &cx,
+    );
+    assert!(state.gpg.is_revoking());
+    let key = |k| {
+        Msg::Gpg(
+            faraday_gpg::Press::Key(faraday_port::event::Typed {
+                key: k,
+                by: faraday_port::event::KeyBy::Hardware,
+            })
+            .into(),
+        )
+    };
+    let _ = drive(&mut state, key(faraday_port::event::Key::Char('x')), &cx);
+    assert!(state.gpg.is_revoking(), "a typed key stays on the form");
+    let made = offered_up(&mut state, key(faraday_port::event::Key::Enter), &cx);
+    assert_eq!(made, kept);
+    assert!(!state.gpg.is_revoking());
+}
+
 /// Invariant: opening a GPG key's item shows the key's page in place of the item's, Back on it shows the item's page again, and leaving the contents (another kind, Back) puts the key's page away.
 /// Regression: the composite never sent the GPG owner the key opened, so the key's page, its paperkey and its signing were unreachable.
 /// Owner: app

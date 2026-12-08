@@ -2,8 +2,8 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, Role,
-    RowModel, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, RowModel,
+    Shown, Style, TableColumn, TableModel, TableRow,
 };
 use faraday_organisms::{fp_text, thousands};
 use faraday_port::Text;
@@ -344,24 +344,16 @@ impl Spend {
         blocks
     }
 
-    /// The inputs and outputs: what each is and how much, its outpoint or address under it; the
-    /// wallet's own outputs say they are verified; then the fee.
+    /// The inputs and outputs as a table as wide as its columns: what each is, its outpoint or
+    /// whole address in groups of four, and how much; the wallet's own outputs say they are
+    /// verified; then the fee.
     fn table_rows<'s>(s: &'static Strings, t: &crate::table::Table) -> Block<'s, P> {
         use crate::table::Whose;
-        let amount = |sat: u64| {
-            (
-                Shown::made(faraday_organisms::btc(sat)),
-                Role::OnSurface.paint(),
-            )
-        };
-        let row = |headline: Shown<'s>, supporting: Shown<'s>, trailing, whole| RowModel {
-            headline,
-            supporting,
-            trailing: Some(trailing),
+        let amount = |sat: u64| Shown::made(faraday_organisms::btc(sat));
+        let row = |what: Shown<'s>, at: Shown<'s>, sat: Shown<'s>| TableRow {
+            cells: vec![what, at, sat],
             offered: Offered::No,
-            chosen: false,
-            whole,
-            chevron: false,
+            action: None,
         };
         let mut rows = Vec::new();
         for inp in &t.inputs {
@@ -370,17 +362,21 @@ impl Spend {
                 Shown::made(Text::of(&inp.outpoint)),
                 match inp.sat {
                     Some(sat) => amount(sat),
-                    None => (Shown::plain("?"), Role::OnSurface.paint()),
+                    None => Shown::plain("?"),
                 },
-                false,
             ));
         }
         for o in &t.outputs {
-            let what = match o.whose {
-                Whose::Others => Shown::plain(s.step_sends),
-                Whose::Own { change, .. } => Shown::made(Text::of(&format!(
+            let what = match (&o.whose, &o.pays) {
+                (Whose::Others, Some(pays)) => Shown::made(Text::of(&format!(
                     "{} · {}",
-                    if change {
+                    s.step_sends,
+                    Text::fill(s.step_to_wallet, &[pays_name(s, pays).as_str()]).as_str()
+                ))),
+                (Whose::Others, None) => Shown::plain(s.step_sends),
+                (Whose::Own { change, .. }, _) => Shown::made(Text::of(&format!(
+                    "{} · {}",
+                    if *change {
                         s.step_change
                     } else {
                         s.step_receive
@@ -388,32 +384,30 @@ impl Spend {
                     s.step_verified
                 ))),
             };
-            // The whole address in groups of four, wrapped and never cut; what it is stays under it.
-            let what = match (&o.whose, &o.pays) {
-                (Whose::Others, Some(pays)) => Shown::made(Text::of(&format!(
-                    "{} · {}",
-                    s.step_sends,
-                    Text::fill(s.step_to_wallet, &[pays_name(s, pays).as_str()]).as_str()
-                ))),
-                _ => what,
-            };
-            rows.push(row(
-                Shown::made(grouped(&o.address)),
-                what,
-                amount(o.sat),
-                true,
-            ));
+            rows.push(row(what, Shown::made(grouped(&o.address)), amount(o.sat)));
         }
         rows.push(row(
             Shown::plain(s.step_fee),
             Shown::plain(""),
             match t.fee {
                 Some(sat) => amount(sat),
-                None => (Shown::plain(s.step_fee_not_known), Role::OnSurface.paint()),
+                None => Shown::plain(s.step_fee_not_known),
             },
-            false,
         ));
-        Block::Rows(rows)
+        let column = |end: bool, mono: bool, muted: bool| TableColumn {
+            heading: Shown::plain(""),
+            end,
+            mono,
+            muted,
+        };
+        Block::Table(TableModel {
+            columns: vec![
+                column(false, false, true),
+                column(false, true, false),
+                column(true, true, false),
+            ],
+            rows,
+        })
     }
 
     /// The register sheet as a card: the wallet's shape, the readings, the name field, the

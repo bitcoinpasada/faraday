@@ -1269,10 +1269,6 @@ pub const READING_MENU_W: f32 = MENU_PAGE_W + 2.0 * PAGE_INSET;
 /// (`docs/LAYOUT.md` §8): room for `m/86h/1h/0h/1/2147483647` and the
 /// caret at the body size; a longer path widens it, up to the column.
 pub const PATH_FIELD_W: f32 = 320.0;
-/// A transaction table's first column, the row's name (Input, Output).
-pub const TABLE_LABEL_W: f32 = 64.0;
-/// A transaction table's last column, the amount, and the gap before it.
-pub const TABLE_AMOUNT_W: f32 = 110.0;
 /// The area a page that has no wide layout yet keeps on a wide window:
 /// the room the 1600 dp frame gave it, centred beside the navigation,
 /// until its batch gives it the work width (`docs/LAYOUT.md` §17, §19).

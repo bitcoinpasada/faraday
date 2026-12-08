@@ -1213,6 +1213,7 @@ dependencies = [
  "faraday-device",
  "faraday-devices",
  "faraday-fixture-adapters",
+ "faraday-gpg",
  "faraday-guide-sheet",
  "faraday-home",
  "faraday-kernel",
@@ -1229,6 +1230,10 @@ dependencies = [
  "faraday-strings",
  "faraday-strip",
  "faraday-templates",
+ "faraday-testkit",
+ "faraday-vault-contents",
+ "faraday-vault-list",
+ "faraday-vault-unlock",
  "faraday-vaults",
 ]
 
@@ -1307,6 +1312,7 @@ dependencies = [
  "faraday-files-area",
  "faraday-fixture-adapters",
  "faraday-forms",
+ "faraday-gpg",
  "faraday-guide-sheet",
  "faraday-home",
  "faraday-kernel",
