@@ -48,7 +48,7 @@ impl Feature for VaultContents {
             state.codes.hidden = false;
         }
         let fx = updated(state, msg, cx);
-        crate::code_row::refresh(state, cx);
+        crate::code_row::refresh(state, cx, cx.compute);
         export::settle(state);
         fx
     }
@@ -57,7 +57,7 @@ impl Feature for VaultContents {
         let fx = noticed(state, notice, cx);
         export::settle(state);
         // Each wall second moves the seconds left on, and a turned period makes the code again.
-        crate::code_row::refresh(state, cx);
+        crate::code_row::refresh(state, cx, cx.compute);
         fx
     }
 

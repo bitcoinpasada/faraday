@@ -1,4 +1,4 @@
-use faraday_crypto::work::Work;
+use faraday_crypto::work::{Compute, Work};
 use faraday_kernel::Gate;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, View, vaults};
@@ -223,7 +223,7 @@ fn refresh(state: &mut State, cx: &Ctx<'_>) {
                 .and_then(|mut o| current(&mut o, now, hidden).then_some(o));
             let row = match kept {
                 Some(row) => Some(row),
-                None => made(cx, (*id, name), i, now, hidden, named),
+                None => made(cx, cx.compute, (*id, name), i, now, hidden, named),
             };
             rows.extend(row);
         }
@@ -256,6 +256,7 @@ fn current(row: &mut Row, now: Option<u64>, hidden: bool) -> bool {
 /// Nothing is worked out while the codes are hidden or with no clock.
 fn made(
     cx: &Ctx<'_>,
+    c: &Compute,
     (id, name): (VaultId, &Text),
     i: usize,
     now: Option<u64>,
@@ -273,7 +274,7 @@ fn made(
     let code = match t.code {
         Ok(Some(s)) => {
             // A code is one HMAC, made here and never at drawing.
-            cx.compute.count(Work::TotpCode);
+            c.count(Work::TotpCode);
             Code::Code {
                 counter: now.map_or(0, |n| n / s.period.max(1)),
                 grouped: s.grouped,
