@@ -84,6 +84,8 @@ pub enum Out {
     NewKey,
     /// Make a new wallet from a key held that no wallet held uses.
     CreateFromKey(Fingerprint),
+    /// A silent payments wallet's own page: Silent payments, opened on the wallet.
+    Silent(WalletId),
 }
 
 /// What a press on this feature's page sends.
@@ -96,6 +98,8 @@ pub enum Press {
     Make,
     /// Open a wallet's card on the Wallets page.
     Open(WalletId),
+    /// Open a silent payments wallet's page: its address, labels, scan key and `sp()` descriptor.
+    Silent(WalletId),
     /// Scan a key for the wallet shown.
     ScanKey,
     /// Restore an existing wallet.

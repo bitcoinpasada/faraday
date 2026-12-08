@@ -1703,9 +1703,10 @@ How `main`'s cases land (inventory file in brackets):
   and the address list are `Derived` on Explore's state, keyed by the key's handle, path, script,
   network and the session's `Edits`, and by the account and the count derived; worked out on the
   press and on `Notice::Shared`. A private key it shows is the wiping field above.
-- **Silent payments** (`silent-payments.md`): what the page shows of its key (two derivations and
-  an address) is `Derived`, keyed by the key's handle, label, wallet, record, the session's
-  `Edits` and the network.
+- **Silent payments** (`silent-payments.md`): what the page shows of its key (two derivations, an
+  address and the DNS record made of it) is `Derived`, keyed by the key's handle, label, wallet,
+  record, the loaded keys, whether the key waits for its backup, the network and the typed DNS
+  name and domain.
 - **Restore** (`restore-wallet.md`): the pool of shares and its merge are `Derived` by the chosen
   shares, the session's and the vaults' `Edits`.
 - **`public_qr`** (`public-files.md`, `scanner-qr.md`): each public file's codes are `Derived` by

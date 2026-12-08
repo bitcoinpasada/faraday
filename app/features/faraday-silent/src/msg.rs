@@ -2,7 +2,7 @@ use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::AddRefusal;
 use faraday_kernel::vaults::{LabelsRefusal, PutRefusal, Unraised};
-use faraday_kernel::{Ending, FileId, FlowMsg, Message, Public, ScanFor, WalletId};
+use faraday_kernel::{Ending, FileId, FlowMsg, Message, Public, ScanFor, SecretOut, WalletId};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
@@ -17,6 +17,16 @@ pub type Msg = FlowMsg<Step, Own>;
 pub enum Own {
     /// A press of the flow's own.
     Press(Press),
+    /// A key, a pointer press or what the last frame drew, for the DNS record's name: the
+    /// text-field part's own message. Withheld: it carries typed characters.
+    #[withheld]
+    Name(faraday_text_field::Msg),
+    /// The same for the DNS record's domain.
+    #[withheld]
+    Domain(faraday_text_field::Msg),
+    /// A key typed in a DNS box: the box it was routed from. Withheld: it is typed text.
+    #[withheld]
+    Typed(crate::DnsField, faraday_port::event::Typed),
     /// A silent wallet of the session opened as the page of this flow.
     Wallet(WalletId),
     /// The vault owner's answer to the scan key put in the vault.
@@ -43,6 +53,10 @@ pub enum Out {
     Leave(Ending),
     /// Ask for a scan.
     Scan(ScanFor),
+    /// Show this page: a wallet of the Wallets tab opened as the page.
+    Open,
+    /// A secret for the Secret out sheet: the scan key, or the `sp()` descriptor that carries it.
+    Secret(Box<SecretOut>),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -64,15 +78,30 @@ pub enum Press {
     Record,
     /// The scan key into the open vault.
     ScanVault,
+    /// The scan key through the Secret out sheet.
+    ScanOut,
+    /// The `sp()` descriptor, which carries the scan key, through the Secret out sheet.
+    DescriptorOut,
     /// Add the address as a wallet of the session.
     AddWallet,
     /// Check the transaction in this Inbox file.
     Check(FileId),
+    /// The DNS record's Name box: typing goes to it.
+    Name(faraday_text_field::Press),
+    /// The DNS record's Domain box: typing goes to it.
+    Domain(faraday_text_field::Press),
+    /// A key typed in a DNS box, as the box's route sends it.
+    Typing(crate::DnsField, faraday_port::event::Typed),
 }
 
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
-        Own::Press(press)
+        match press {
+            Press::Name(p) => Own::Name(faraday_text_field::Msg::Press(p)),
+            Press::Domain(p) => Own::Domain(faraday_text_field::Msg::Press(p)),
+            Press::Typing(field, typed) => Own::Typed(field, typed),
+            other => Own::Press(other),
+        }
     }
 }
 
@@ -89,6 +118,9 @@ pub enum Toast {
     InVault(Fingerprint),
     /// The record was added.
     Added,
+    /// The wallet's key is not loaded, so its `sp()` descriptor cannot be written: its
+    /// fingerprint.
+    NeedsKey(Fingerprint),
     /// The session refused the wallet: its own refusal, worded where it is shown.
     NotAdded(Box<faraday_keys::Refusal>),
     /// The file is no transaction.
