@@ -891,7 +891,7 @@ fn qr_foot(s: &State, view: &TestView) -> Vec<Press> {
 
 /// Invariant: A Lightning node id's sheet and a silent payments address's sheet each keep their one code as a picture named for what it holds, written to the Outbox with no hold, and offer no picture past the one code or for a secret.
 /// Regression: Only a wallet's descriptor had a picture; the node id and the silent payments address were codes with none.
-/// Owner: faraday-scan
+/// Owner: app
 #[test]
 fn a_node_id_and_a_silent_address_are_kept_as_pictures_named_for_them() {
     use faraday_kernel::session::Change;
