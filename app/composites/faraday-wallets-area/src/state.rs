@@ -13,6 +13,20 @@ pub(crate) type CreateFx = faraday_kernel::Effects<
     <faraday_create::MakeWallet as Feature>::Out,
 >;
 
+/// What Restore's start tells, in its own messages: after a move, its page and the description
+/// it carried.
+pub(crate) type RestoreFx = faraday_kernel::Effects<
+    <faraday_restore::Restore as Feature>::Msg,
+    <faraday_restore::Restore as Feature>::Out,
+>;
+
+/// The starts' effects that say something: the backup flow's, Make a new wallet's and Restore's.
+pub(crate) struct Starts {
+    pub(crate) flow: FlowFx,
+    pub(crate) create: CreateFx,
+    pub(crate) restore: RestoreFx,
+}
+
 use crate::asked::Asked;
 
 /// Whether a child is built: its `update`, `notice`, `refuses` and `carry` are no longer stubs.
@@ -73,15 +87,16 @@ impl State {
     /// Every child started from what the last build carried. What a child's start tells is
     /// nothing yet but the backup flow's: it says once that a kept backup was dropped, and the
     /// composite lifts that.
-    /// The state, and the starts' effects: the backup flow's and Make a new wallet's.
-    pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, FlowFx, CreateFx) {
+    /// The state, and the starts' effects: the backup flow's, Make a new wallet's and Restore's.
+    pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Starts) {
         let (backup_flow, flow_fx) =
             <faraday_backup_flow::BackupFlow as Feature>::start(carried, cx);
         let (create, create_fx) = <faraday_create::MakeWallet as Feature>::start(carried, cx);
+        let (restore, restore_fx) = <faraday_restore::Restore as Feature>::start(carried, cx);
         let state = State {
             wallets: <faraday_wallets::Wallets as Feature>::start(carried, cx).0,
             create,
-            restore: <faraday_restore::Restore as Feature>::start(carried, cx).0,
+            restore,
             seeds: <faraday_seeds::Seeds as Feature>::start(carried, cx).0,
             public_files: <faraday_public_files::PublicFiles as Feature>::start(carried, cx).0,
             core_import: <faraday_core_import::CoreImport as Feature>::start(carried, cx).0,
@@ -94,7 +109,12 @@ impl State {
             spend_backup: <faraday_spend_backup::SpendBackup as Feature>::start(carried, cx).0,
             asked: Asked::default(),
         };
-        (state, flow_fx, create_fx)
+        let starts = Starts {
+            flow: flow_fx,
+            create: create_fx,
+            restore: restore_fx,
+        };
+        (state, starts)
     }
 
     /// The guide's section of the step the page on show stands at: a flow's step, none where the

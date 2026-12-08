@@ -1084,15 +1084,17 @@ fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
     cx.view.session = &giving;
     let rows = crate::panel::rows(&cx.view);
     let offers: Vec<Option<Offer>> = rows.iter().map(|r| r.offer).collect();
-    // The rows are listed, and none draws a press: Load the wallet, Make a wallet and Use the key
-    // are offers of features not built here (`Offer::routed`).
-    assert_eq!(offers, vec![None, None, None]);
+    // The rows are listed. Load the wallet is Restore's; Make a wallet and Use the key are offers
+    // of features not built here (`Offer::routed`), so their rows draw no press.
+    assert_eq!(offers, vec![Some(Offer::LoadWallet(w)), None, None]);
     assert!(rows[0].line.as_str().starts_with("Single key"));
     let mut state = Files::start(&mut Carried::empty(), &cx).0;
     assert!(!crate::update::offered(&cx.view, l).contains(&Offer::CheckAddress(l)));
-    let msg = Msg::Press(Press::Files(FilesPress::Found(Offer::LoadWallet(w))));
     // A press for an offer no row draws is refused.
-    assert!(refused(&seen(route::<Files>(&mut state, msg, &cx))));
+    for offer in [Offer::UseKey(k), Offer::MakeWallet(s)] {
+        let msg = Msg::Press(Press::Files(FilesPress::Found(offer)));
+        assert!(refused(&seen(route::<Files>(&mut state, msg, &cx))));
+    }
 }
 
 /// Invariant: The Files page lists a backup short of its parts as a line under "Not complete or sealed", a words file with its passphrase file and the parts of a split seed as one seed each, and offers a press on none of them; a press for the first file alone of one of those seeds, which does not make the seed, is refused.

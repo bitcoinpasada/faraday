@@ -135,6 +135,12 @@ impl Msg {
         Msg::Wallets(faraday_wallets::Press::electrum(fp).into())
     }
 
+    /// Files' Load the wallet: Restore begins again on the description the file holds.
+    #[must_use]
+    pub fn restore_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Restore(faraday_kernel::FlowMsg::Own(faraday_restore::Own::File(id)))
+    }
+
     /// A Bitcoin Core wallet file of the Inbox is chosen on Read a wallet file.
     #[must_use]
     pub fn read_wallet_file(id: faraday_kernel::FileId) -> Msg {

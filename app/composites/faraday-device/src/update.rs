@@ -882,7 +882,8 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
 
 /// The page and the message that give a file's offer to its feature, for the offers a feature
 /// built here takes (`Offer::routed`). Decode and Check a signer open their page and are given the file; Check an address and Read a wallet file open their page and choose the file on
-/// it. `None` for an offer no feature takes yet.
+/// it; Load the wallet opens Restore on the file's description. `None` for an offer no feature
+/// takes yet.
 pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Page>, Msg)> {
     use faraday_files_area::Offer as O;
     match offer {
@@ -906,9 +907,14 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             Some(Page::Wallets(faraday_wallets_area::Page::CoreWallet)),
             Msg::Wallets(faraday_wallets_area::Msg::read_wallet_file(id)),
         )),
-        // Load the wallet is not built (the wallet's public files): its offer is not drawn.
-        O::LoadWallet(_)
-        | O::SpendFromBackup(_)
+        // Load the wallet: Restore begins again on the description the file holds.
+        O::LoadWallet(id) => Some((
+            Some(Page::Wallets(faraday_wallets_area::Page::Restore)),
+            Msg::Wallets(faraday_wallets_area::Msg::restore_file(id)),
+        )),
+        // Use the key and Make a wallet (a seed file) have no feature that takes their file
+        // yet: their offers are not drawn.
+        O::SpendFromBackup(_)
         | O::UseKey(_)
         | O::LoadKey(_)
         | O::Restore(_)
