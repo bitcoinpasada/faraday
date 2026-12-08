@@ -138,6 +138,17 @@ where
         None
     }
 
+    /// What the last step gives to take away: its files with their receipt, the code and the one
+    /// button that writes them, declared as data. The template places it in the pane in place
+    /// of Your choices, and under the card where no pane stands.
+    fn take<'s>(
+        &'s self,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Option<flow::Take<'s, FlowPress<Self::Step, <Self as ShowFlow>::Press>>> {
+        None
+    }
+
     /// What stands under Your choices' rows.
     fn under<'s>(
         &'s self,
@@ -552,6 +563,9 @@ where
     }
     if let Some(foot) = inner.foot(view, show) {
         model = model.with_foot(foot);
+    }
+    if let Some(take) = inner.take(view, show) {
+        model = model.with_take(take);
     }
     model = model.with_choices_sheet(ChoicesSheet {
         open: flow.choices_open(),

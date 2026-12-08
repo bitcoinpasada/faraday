@@ -1293,6 +1293,7 @@ dependencies = [
  "faraday-seeds",
  "faraday-signing-area",
  "faraday-spend",
+ "faraday-stick-visit",
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",

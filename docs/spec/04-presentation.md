@@ -488,7 +488,8 @@ transaction's six facts; Back up's map under the checklist and its items) and of
 (Sign a transaction's signatures box at Finish) is built, as is the bar's Your choices button
 and its sheet on every one-column window and a full-width step (`FlowMsg::ChoicesOpen`, `ChoicesClose`; shut by a row, Back,
 Escape, Cancel and the close).
-**Open:** the fill of the take; the pick: no hook on `ShowFlow`, no
+The take-away is built as data the flow declares and the template places and draws: `ShowFlow::take` returns a `Take` (a head, a row for each file with its state, a row for each code, and the one Write button in its states `Ready`, `Off`, `Writing` and `Written`), which the template draws in the pane in place of Your choices and, where no pane stands (the small panel), under the card. Sign a message fills it: its signed file put beside the Outbox's files, its row, its code through the public code sheet (`CodeOf::Message`) and Write, routed by the device composite to the visit's `TakeWrite`.
+**Open:** the fill of the take's ticks and its refusals: the file's tick is the visit's own set, which no feature can read or set (a file put after a stick came is not ticked, and its Write writes nothing until it is), and a refused write's reason is in the visit's receipt, which the take reads only as the file leaving the Outbox; Sign a transaction's and the backup's take-aways are not declared; the pick: no hook on `ShowFlow`, no
 `PickDecl` or `PickTake`, and the template's `Pick` still holds plain rows (`RowModel`) with public
 fields and draws them itself, so the flows that ask for a key, a wallet or a file list the
 session's items as their own card's rows (§12.6.10); a test

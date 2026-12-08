@@ -8,6 +8,7 @@
 //! itself (the runtime's: the template only names the place, `Ui::anchor`). The asking dialog
 //! over the page room is the screen frame's to take over.
 
+use faraday_atoms::button::{ButtonModel, Style};
 use faraday_atoms::hits::Shape;
 use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, FlowWay, Offered, Pressed, Shown, Ui};
@@ -15,7 +16,7 @@ use faraday_molecules::address;
 use faraday_molecules::buttons::{ButtonsModel, draw_items};
 use faraday_molecules::row::{self, RowModel};
 use faraday_molecules::status::{self, BusyModel};
-use faraday_organisms::content::{self, Content};
+use faraday_organisms::content::{self, Block, Content};
 use faraday_organisms::sheet::{self, DialogModel};
 use faraday_tokens::dims::{
     BODY_S, CHOICES_FOOT_ROWS, CHOICES_HAIRLINE, CHOICES_INSET, CHOICES_ROW, COLUMN_MAX,
@@ -100,19 +101,132 @@ pub struct Pick<'s, A> {
     pub groups: Vec<(Shown<'s>, Vec<RowModel<'s, A>>)>,
 }
 
-/// The last step's take-away as the pane holds it in place of Your choices: a heading over
-/// content (rows, and the button that writes them).
+/// How a file of the take-away stands: the tag its row carries.
+pub enum TakeState<'s> {
+    /// The file waits in the Outbox; the tag says what it waits for, or nothing.
+    Waiting(Shown<'s>),
+    /// The file was written and read back.
+    Written(Shown<'s>),
+    /// The file was not written: the reason.
+    Refused(Shown<'s>),
+}
+
+/// One file of the take-away: the flow declares it, the template draws its row.
+pub struct TakeFile<'s> {
+    /// The file's name.
+    pub name: Shown<'s>,
+    /// Its kind and size, in one line.
+    pub line: Shown<'s>,
+    /// What became of it, or what it waits for.
+    pub state: TakeState<'s>,
+}
+
+/// One code of the take-away: a row whose press shows the code.
+pub struct TakeCode<'s, A> {
+    /// What the code is.
+    pub name: Shown<'s>,
+    /// The line under the name.
+    pub line: Shown<'s>,
+    /// The tag on the row's right: "Show as QR".
+    pub tag: Shown<'s>,
+    /// The press that shows the code.
+    pub offered: Offered<A>,
+}
+
+/// Where the Write to stick button stands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum WriteState {
+    /// A stick is in and a file waits: the filled button.
+    Ready,
+    /// Nothing to write, or no stick is in: the button stands dimmed.
+    Off,
+    /// The write is under way: the button stands dimmed, saying so.
+    Writing,
+    /// Every file went and was read back: the tonal, spent button.
+    Written,
+}
+
+/// The take-away's one button, its words and where it stands.
+pub struct TakeWrite<'s, A> {
+    /// The label for the state.
+    pub label: Shown<'s>,
+    /// Where it stands.
+    pub state: WriteState,
+    /// The press, taken only in `Ready`.
+    pub press: A,
+}
+
+/// The last step's take-away as the pane holds it in place of Your choices (and the card holds
+/// it where no pane stands): a heading over the files, the codes and the one button that writes
+/// the files. The flow declares; the template places and draws.
 pub struct Take<'s, A> {
     /// The head line.
     pub head: Shown<'s>,
-    /// The body text.
-    pub body: Content<'s, A>,
+    /// The files, a row each.
+    pub files: Vec<TakeFile<'s>>,
+    /// The codes, a row each.
+    pub codes: Vec<TakeCode<'s, A>>,
+    /// The button that writes the files; none for a take-away of codes alone.
+    pub write: Option<TakeWrite<'s, A>>,
+}
+
+impl<'s, A> Take<'s, A> {
+    /// The take-away's rows and button as the content organism draws them, under its head.
+    fn placed(self) -> (Shown<'s>, Content<'s, A>) {
+        let head = self.head.clone();
+        let mut rows: Vec<RowModel<'s, A>> = Vec::new();
+        for f in self.files {
+            let (tag, paint) = match f.state {
+                TakeState::Waiting(t) => (t, Role::OnSurfaceVariant.paint()),
+                TakeState::Written(t) => (t, Role::Ok.paint()),
+                TakeState::Refused(t) => (t, Role::Error.paint()),
+            };
+            rows.push(RowModel {
+                headline: f.name,
+                supporting: f.line,
+                trailing: Some(tag)
+                    .filter(|t| !t.as_str().is_empty())
+                    .map(|t| (t, paint)),
+                offered: Offered::No,
+                chosen: false,
+                whole: false,
+                chevron: false,
+            });
+        }
+        for c in self.codes {
+            rows.push(RowModel {
+                headline: c.name,
+                supporting: c.line,
+                trailing: Some((c.tag, Role::OnSurfaceVariant.paint())),
+                offered: c.offered,
+                chosen: false,
+                whole: false,
+                chevron: false,
+            });
+        }
+        let mut blocks = vec![Block::Rows(rows)];
+        if let Some(w) = self.write {
+            let (style, offered) = match w.state {
+                WriteState::Ready => (Style::Filled, Offered::Yes(w.press)),
+                WriteState::Off | WriteState::Writing => (Style::Filled, Offered::No),
+                WriteState::Written => (Style::Tonal, Offered::No),
+            };
+            blocks.push(Block::Buttons(vec![ButtonModel {
+                label: w.label,
+                style,
+                offered,
+                chosen: false,
+                icon: None,
+            }]));
+        }
+        (head, Content(blocks))
+    }
 }
 
 /// What stands in the pane in place of Your choices.
 enum Instead<'s, A> {
     Pick(Pick<'s, A>),
-    Take(Take<'s, A>),
+    Take(Shown<'s>, Content<'s, A>),
 }
 
 /// The words the template draws itself: the template names no strings crate, so the fill gives
@@ -268,7 +382,8 @@ impl<'s, A> FlowModel<'s, A> {
 
     /// The last step's take-away, which takes the pane's place where the pair stands.
     pub fn with_take(mut self, take: Take<'s, A>) -> Self {
-        self.instead = Some(Instead::Take(take));
+        let (head, body) = take.placed();
+        self.instead = Some(Instead::Take(head, body));
         self
     }
 
@@ -519,6 +634,13 @@ pub(crate) fn column<A: Pressed>(
     if let (false, Some(forward)) = (pinned, &m.forward) {
         cy += draw_items(&forward.items, &forward.rule, !ui.compact, ui, (x, cy, w)) + GAP;
     }
+    if let (true, Some(Instead::Take(head, body))) = (under, &m.instead) {
+        ui.showing(head, |ui| {
+            ui.text_as(x, cy, LABEL_L, Role::OnSurfaceVariant, head.as_str());
+        });
+        cy += ui.line_as(LABEL_L) + GRID;
+        cy += content::draw(body, ui, (x, cy, w)) + GAP;
+    }
     if let (true, Some(under)) = (under, &m.under) {
         cy += content::draw(under, ui, (x, cy, w)) + GAP;
     }
@@ -696,9 +818,9 @@ fn choices<A: Pressed>(
                 }
             }
         }
-        (Some(Instead::Take(take)), true) => {
-            cy += label(ui, cy, &take.head);
-            cy += content::draw(&take.body, ui, (x, cy, w));
+        (Some(Instead::Take(head, body)), true) => {
+            cy += label(ui, cy, head);
+            cy += content::draw(body, ui, (x, cy, w));
         }
         _ if !m.choices.is_empty() => {
             cy += label(ui, cy, &m.words.your_choices);
@@ -1239,17 +1361,57 @@ mod tests {
             hits.iter().find(|h| h.0 == P(n)).map(|h| h.2)
         };
         assert!(y(&led, 5) < y(&led, 2));
-        let take = Take {
-            head: Shown::plain("Take away"),
-            body: Content(vec![Block::Buttons(vec![button(
-                "Write",
-                Style::Filled,
-                7,
-            )])]),
-        };
-        let (_, taken) = wide_frame(&flow(2).with_lead(row(5)).with_take(take), false);
+        let (_, taken) = wide_frame(
+            &flow(2)
+                .with_lead(row(5))
+                .with_take(take_away(WriteState::Ready)),
+            false,
+        );
         assert!(y(&taken, 7).is_some());
         assert!(y(&taken, 2).is_none() && y(&taken, 5).is_none());
+    }
+
+    fn take_away(state: WriteState) -> Take<'static, P> {
+        Take {
+            head: Shown::plain("Take away"),
+            files: vec![TakeFile {
+                name: Shown::plain("signed.txt"),
+                line: Shown::plain("Text, 2 KB"),
+                state: TakeState::Waiting(Shown::plain("Waiting for a stick")),
+            }],
+            codes: vec![TakeCode {
+                name: Shown::plain("Signed message"),
+                line: Shown::plain("Code"),
+                tag: Shown::plain("Show as QR"),
+                offered: Offered::Yes(P(8)),
+            }],
+            write: Some(TakeWrite {
+                label: Shown::plain("Write to stick"),
+                state,
+                press: P(7),
+            }),
+        }
+    }
+
+    /// Invariant: The take-away's Write takes a press only where a stick is in and a file waits (Ready); dimmed (Off, Writing) or spent (Written) it takes none, while the code row's press is taken in every state; on the small panel, where no pane stands, the take-away is placed under the card.
+    /// Regression: Write pressable with no stick or after it wrote, or the take-away dropped where no pane stands.
+    /// Owner: kit
+    #[test]
+    fn the_take_away_button_takes_a_press_by_its_state_and_stands_under_the_card_on_the_small_panel()
+     {
+        for state in [WriteState::Off, WriteState::Writing, WriteState::Written] {
+            let (_, hits) = wide_frame(&flow(2).with_take(take_away(state)), false);
+            assert!(hits.iter().all(|h| h.0 != P(7)));
+            assert!(hits.iter().any(|h| h.0 == P(8)));
+        }
+        let mut c = canvas(160);
+        let m = flow(2).with_take(take_away(WriteState::Ready));
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            ui.compact = true;
+            draw(&m, ui);
+        });
+        assert!(out.hits.iter().any(|h| h.press == P(7)));
+        assert!(out.hits.iter().any(|h| h.press == P(8)));
     }
 
     /// Invariant: The chip at the head of the card takes its press and stands above the title's card; the note draws without taking one.
