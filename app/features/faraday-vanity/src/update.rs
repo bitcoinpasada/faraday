@@ -60,8 +60,11 @@ impl Dial {
 pub enum Refusal {
     /// Next on Key before a key is chosen.
     NoKey,
-    /// The passphrase dial for a key with no words, or in Practice.
+    /// The passphrase dial for a key with no words.
     NoWords,
+    /// The passphrase dial in Practice: it makes a new key under a passphrase, which Practice
+    /// does not (DEMO §4).
+    Practice,
     /// Start with nothing typed after the fixed part.
     TypeAtLeast,
     /// A character that cannot appear there in this kind of address.
@@ -190,7 +193,9 @@ impl Vanity {
     /// Why Start is refused: no words for the passphrase dial, or nothing typed after the fixed part.
     fn start_refusal(&self, view: &View<'_>) -> Option<Refusal> {
         let net = view.session.keys().network();
-        if self.dial == Dial::Passphrase && !words(view, self.key) {
+        if self.dial == Dial::Passphrase && view.mode.practice {
+            Some(Refusal::Practice)
+        } else if self.dial == Dial::Passphrase && !words(view, self.key) {
             Some(Refusal::NoWords)
         } else if !self.has_free(net) {
             Some(Refusal::TypeAtLeast)
@@ -261,7 +266,7 @@ impl Vanity {
             Searched::Exhausted => self.error = Some(Refusal::EveryCounter),
             Searched::NoKey if self.dial == Dial::Passphrase => self.error = Some(Refusal::NoWords),
             Searched::NoKey => self.error = Some(Refusal::NoKey),
-            Searched::Practice => self.error = Some(Refusal::NoWords),
+            Searched::Practice => self.error = Some(Refusal::Practice),
             Searched::Moving | Searched::Stopped => self.at = Step::Prefix,
         }
     }
@@ -683,10 +688,16 @@ impl StepFlow for Vanity {
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
-            Own::Press(Press::Dial(i)) => (Dial::ALL.get(usize::from(*i))
-                == Some(&Dial::Passphrase)
-                && !words(view, self.key))
-            .then_some(Refusal::NoWords),
+            Own::Press(Press::Dial(i))
+                if Dial::ALL.get(usize::from(*i)) == Some(&Dial::Passphrase) =>
+            {
+                if view.mode.practice {
+                    Some(Refusal::Practice)
+                } else {
+                    (!words(view, self.key)).then_some(Refusal::NoWords)
+                }
+            }
+            Own::Press(Press::Dial(_)) => None,
             Own::Press(Press::Use) => {
                 if self.found.is_none() {
                     Some(Refusal::NoFind)
