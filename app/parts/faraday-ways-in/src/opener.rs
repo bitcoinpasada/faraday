@@ -78,6 +78,15 @@ pub const CHECK_BACKUP: Opener = Opener {
     other_ways: &[],
 };
 
+/// Check a multisig setup's Setup card: no key form; its Scan, which reads a wallet's setup. The
+/// files Files reads as a wallet and the wallets loaded here are the step's pick, which the fill
+/// lists (`docs/spec/04-presentation.md` §12.6.10).
+pub const MULTISIG_SETUP: Opener = Opener {
+    forms: &[],
+    up_front: &[Way::Scan],
+    other_ways: &[],
+};
+
 /// Convert's source: every form as a loaded key, through Add a key shown first; under Other forms
 /// the forms Convert takes beyond Add a key (a SLIP-39 set, typed one share at a time, which is no
 /// key) and an aezeed.
@@ -98,6 +107,8 @@ pub enum Opening {
     /// Check a multisig setup's Check a seed against it: the Seed card, with no loaded key
     /// offered.
     SeedAgainst,
+    /// Check a multisig setup: the Setup card.
+    MultisigSetup,
     /// Check a signer: Load the seed.
     CheckSigner,
     /// Spend's sign card.
@@ -117,6 +128,7 @@ impl Opening {
         match self {
             Opening::AddAKey => &ADD_A_KEY,
             Opening::SeedMakesWallet | Opening::SeedAgainst => &SEED_MAKES_WALLET,
+            Opening::MultisigSetup => &MULTISIG_SETUP,
             Opening::CheckSigner => &CHECK_A_SIGNER,
             Opening::SpendSign => &SPEND_SIGN,
             Opening::RestoreSlot => &RESTORE_SLOT,

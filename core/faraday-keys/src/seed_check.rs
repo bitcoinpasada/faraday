@@ -140,6 +140,33 @@ impl Keys {
         Ok(facts)
     }
 
+    /// Costs a codex32 parse and checksum and what `check_read_seed` costs.
+    /// The key the codex32 secret `text` carries (BIP 93: a master seed,
+    /// no words, no passphrase) becomes the key the check holds, with the
+    /// facts of its set (the secret's threshold, identifier and length) so
+    /// that a key kept from the check is a codex32 key; the secret itself is
+    /// never kept. Refused for a string that does not read, for a share
+    /// alone (too few to make a key) and as `check_read_seed` refuses.
+    pub fn check_read_codex32(&mut self, c: &Compute, text: &str) -> Result<CheckFacts, Refusal> {
+        use faraday_bip::codex32::{Codex32, Error};
+        let refused = |e: Error| Refusal::Words(faraday_strings::bip::codex32_error(&e));
+        let string = Codex32::parse(text.trim()).map_err(refused)?;
+        if !string.is_secret() {
+            return Err(refused(Error::WrongShareCount));
+        }
+        let seed = string.to_seed().map_err(refused)?;
+        let facts = self.check_read_seed(c, seed.expose().bytes())?;
+        let set = faraday_vault::codex32::SetFacts {
+            threshold: string.threshold(),
+            identifier: string.identifier(),
+            length: u8::try_from(string.encode().as_str().len()).unwrap_or(0),
+            unknown: 0,
+            strings: vec![(string.share_index(), faraday_vault::codex32::State::Made)],
+        };
+        self.check_set_codex32(set, &[]);
+        Ok(facts)
+    }
+
     /// Costs what `check_read` costs. The words the check holds are read
     /// again with `passphrase` in place of the one given before, so that
     /// the passphrase is taken again without the words coming out; refused
