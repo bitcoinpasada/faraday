@@ -25,6 +25,9 @@ pub struct Hit<R> {
     /// 0 for the page, then 1 for the lowest sheet over it and up; only the top layer drawn
     /// takes presses.
     pub layer: u8,
+    /// Whether it is the screen beside a sheet (its way out), not a control: no touch floor
+    /// applies, it is as large as the screen leaves it.
+    pub beside: bool,
 }
 
 /// The hit a press at pixel (x, y) takes: of the top layer drawn, the last drawn first, the one
@@ -432,6 +435,7 @@ impl<A: Pressed> Ui<'_, A> {
                 target: rect,
                 press: action,
                 layer,
+                beside: self.around,
             });
         }
     }
@@ -479,6 +483,7 @@ impl<A: Pressed> Ui<'_, A> {
                 target: rect,
                 press: action,
                 layer,
+                beside: self.around,
             });
             if !self.around {
                 self.reach_for(at, clip);
