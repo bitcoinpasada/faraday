@@ -124,7 +124,7 @@ fn a_carded_private_keys_sweep_way_opens_the_sweep_sheet_on_it() {
     let _ = settle(&mut state, Msg::Keys(form), &cx);
     let ask = faraday_keys_area::Msg::Asked(faraday_keys_area::Ask::Scan(
         faraday_keys_area::Asker::AddKey,
-        faraday_kernel::ScanFor::Key,
+        faraday_kernel::ScanFor::AddKey,
     ));
     let _ = settle(&mut state, Msg::Keys(ask), &cx);
     // A key scan cards a private key with its one way, Sweep.

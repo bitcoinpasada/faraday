@@ -671,6 +671,24 @@ fn sweeps_scan_hands_up_a_wif_and_not_a_seed() {
     assert!(outs.is_empty() && !card);
 }
 
+/// Invariant: Electrum's seed words read by Add a key's own Scan go up to it as text and the camera goes off; read by any other key scan (Check my copy's, New key's, Make a wallet's, Wallets' Scan a key) they go up nowhere and the read card names them as Electrum seed words.
+/// Regression: Every key scan hands Electrum's words up, so Check my copy refuses them as a mistyped BIP-39 seed and New key, Make a wallet and Wallets drop them with nothing said; or Add a key's Scan cards them with no way over.
+/// Owner: app
+#[test]
+fn only_add_a_keys_scan_hands_up_electrums_words() {
+    const ELECTRUM: &str =
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+    let (outs, card) = read_for(ScanFor::AddKey, ELECTRUM);
+    assert_eq!(read_text(&outs), Some(ELECTRUM));
+    assert!(!card);
+    let view = TestView::device().with_selftest_passed();
+    let s = carded(&view, ScanFor::Key, ELECTRUM);
+    assert_eq!(
+        s.read().card().map(faraday_scan_part::Card::kind),
+        Some(faraday_scan_part::Kind::ElectrumSeed)
+    );
+}
+
 /// Invariant: A key slot's scan hands up an account key and a cosigner's scan hands up an account key alone; a wallet description read for a cosigner is carded.
 /// Regression: A cosigner's scan hands up a whole wallet description, as the wallet scan does.
 /// Owner: app

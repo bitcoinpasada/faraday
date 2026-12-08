@@ -1,0 +1,45 @@
+{
+ "electrum": "4.5.8",
+ "cases": [
+  {
+   "words": "cycle rocket west magnet parrot shuffle foot correct salt library feed song",
+   "passphrase": "",
+   "type": "standard",
+   "xpub": "xpub661MyMwAqRbcFWohJWt7PHsFEJfZAvw9ZxwQoDa4SoMgsDDM1T7WK3u9E4edkC4ugRnZ8E4xDZRpk8Rnts3Nbt97dPwT52CwBdDWroaZf8U",
+   "root_fingerprint": "48adc7a0",
+   "derivation": "m",
+   "receive": "1NNkttn1YvVGdqBW4PR6zvc3Zx3H5owKRf",
+   "change": "1KSezYMhAJMWqFbVFB2JshYg69UpmEXR4D"
+  },
+  {
+   "words": "bitter grass shiver impose acquire brush forget axis eager alone wine silver",
+   "passphrase": "",
+   "type": "segwit",
+   "xpub": "zpub6nsHdRuY92FsMKdbn9BfjBCG6X8pyhCibNP6uDvpnw2cyrVhecvHRMa3Ne8kdJZxjxgwnpbHLkcR4bfnhHy6auHPJyDTQ3kianeuVLdkCYQ",
+   "root_fingerprint": "b2e35a7d",
+   "derivation": "m/0h",
+   "receive": "bc1q3g5tmkmlvxryhh843v4dz026avatc0zzr6h3af",
+   "change": "bc1qdy94n2q5qcp0kg7v9yzwe6wvfkhnvyzje7nx2p"
+  },
+  {
+   "words": "cycle rocket west magnet parrot shuffle foot correct salt library feed song",
+   "passphrase": "Did you ever hear the tragedy of Darth Plagueis the Wise?",
+   "type": "standard",
+   "xpub": "xpub661MyMwAqRbcEqtv6T27Car68TfKr1LQ9oP4xWF6h3xJ3eoWTzJnMEAAFiR7aRnvDQyEhUktuG8AbrmNqjpZGN7KYaHyffKqUd1YGen1iKW",
+   "root_fingerprint": "3d2543b5",
+   "derivation": "m",
+   "receive": "1CG2LPrgcKNHeSQHtvfiUVBmz5BP5xgDuN",
+   "change": "1HaWRBu9rrHqt43FhPh3VsVNp4EKriN4sc"
+  },
+  {
+   "words": "bitter grass shiver impose acquire brush forget axis eager alone wine silver",
+   "passphrase": "Did you ever hear the tragedy of Darth Plagueis the Wise?",
+   "type": "segwit",
+   "xpub": "zpub6oKYaQ7WKDpfYsqjU5RLLZANUhozYAPo4LXj5r5ZW7F1YDzKt2hAXF8HNLb2pdBkULJ31rsHLhuCfyJtWPkJB3sex8zC3NGV7vjMMQoFAy4",
+   "root_fingerprint": "f07b25c7",
+   "derivation": "m/0h",
+   "receive": "bc1qsjgprk2zju9pmm2shw086rzuwlvmp6j8nq78cq",
+   "change": "bc1qv9gpxvlsc09sgd709w8uweapr3t4sf6nxrmvu7"
+  }
+ ]
+}

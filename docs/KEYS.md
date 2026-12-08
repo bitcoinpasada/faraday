@@ -1,7 +1,7 @@
 # The key boundary: faraday-keys
 
 **Kind:** Spec
-**Open:** its sections about an app screen wait for that feature. Of an Electrum key (`docs/KEY-FORMS.md` §8), loaded by Add a key, not built are **Load its Electrum wallet**, Check's backup menu reading its words back through `electrum_copy_matches`, and a test of typing it in Faraday Demo.
+**Open:** its sections about an app screen wait for that feature. Of an Electrum key (`docs/KEY-FORMS.md` §8), loaded by Add a key, not built are Check's backup menu reading its words back through `electrum_copy_matches`, and a test of typing it in Faraday Demo.
 **Decisions:** F70, F125
 
 F70 decided that one crate, `faraday-keys`, owns every secret in memory,
