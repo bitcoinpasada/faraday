@@ -1,7 +1,7 @@
 # Check a signer
 
 **Kind:** Spec
-**Open:** **Show as QR** on the Result (no code sheet the signing area can open is built), Sign a transaction's **Compare** (§11.2; Spend's fee bump Compare is not built), Practice's proprietary second Returned (`docs/MODES.md` §5.3: the Returned scanner hands over the clean one only), the scanners' Load sample PSBT drawn (the scan feature offers Practice's pairs, but the device composite draws no scan sheet yet, 06 §6.2), the Stick's **Bring in from {stick}** on the cards (§3), and of §12: the row's trailing text button (the kit has no list row with one, so the whole row is **Load the seed**), the sheet (**Load the seed** opens Add a key's page headed "Seed of {fp}" with its own ways in, its Scan a SeedQR not drawn) and the Result scrolled to the fact on the way back. The rest of §6 and §7 is main's text, checked against next only where §8.1 names next's code.
+**Open:** **Show as QR** on the Result (no code sheet the signing area can open is built), Sign a transaction's **Compare** (§11.2; Spend's fee bump Compare is not built), Practice's proprietary second Returned (`docs/MODES.md` §5.3: the Returned scanner hands over the clean one only), the scanners' Load sample PSBT drawn (the scan feature offers Practice's pairs, but the device composite draws no scan sheet yet, 06 §6.2), the Stick's **Bring in from {stick}** on the cards (§3), and of §12: the row's trailing text button (the kit has no list row with one, so the whole row is **Load the seed**), the sheet (**Load the seed** opens Add a key's page headed "Seed of {fp}" with its own ways in, its Scan a SeedQR not drawn) and the Result scrolled to the fact on the way back; a finished transaction's amounts from the PSBTs of the same unsigned transaction in Files (`docs/COMPARE.md` §2.2: next takes them only from the other card's PSBT, so such a fee reads as not known); and the empty card's "No PSBT or transaction in Files", drawn as a heading because the kit has no empty-state block (DESIGN §4.14, a missing component). The rest of §6 and §7 is main's text, checked against next only where §8.1 names next's code.
 
 A Tools flow. The person picks the PSBT they sent to a signing device
 and the PSBT that came back, and Faraday states whether the device did
@@ -919,8 +919,9 @@ asks for it to be pulled, as everywhere a seed is typed or scanned
 Seed XOR parts are loaded with Add a key, as today.
 
 **The passphrase and the fingerprint.** Typed words then ask
-**No passphrase**, or **Passphrase** and **Passphrase again** behind
-their eyes, as My seed makes my wallet's Passphrase card does. The seed
+**No passphrase**, or **Passphrase** once behind its eye: the
+fingerprint check below refuses a typo, as Restore's slot for a named
+seed does. The seed
 and passphrase must make the fingerprint the row names: where they make
 another, the page or sheet says "Fingerprint {x}: not {fp}", nothing is
 loaded, and the person changes the words or the passphrase. A seed that
