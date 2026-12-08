@@ -99,7 +99,7 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
             }
             Effects::none()
         }
-        Press::Scan => Effects::none().out(Out::Scan(faraday_kernel::ScanFor::Key)),
+        Press::Scan => Effects::none().out(Out::Scan(faraday_kernel::ScanFor::AddKey)),
         Press::Keep => {
             state.clash = None;
             Effects::none()

@@ -737,7 +737,7 @@ fn an_xprv_shows_where_it_sits_before_it_loads() {
     assert!(!texts(&view, &s).iter().any(|t| t == "Depth"));
 }
 
-/// Invariant: Electrum's seed words read by Add a key's own scan open the Electrum seed words form with the words in it, from whatever form stood; BIP-39 words scanned do not open it.
+/// Invariant: Add a key's Scan asks for its own scan, and Electrum's seed words read by it open the Electrum seed words form with the words in it, from whatever form stood; BIP-39 words scanned do not open it.
 /// Regression: Scanned Electrum words go to the words form, which refuses their BIP-39 checksum, or are dropped, so the person cannot add the key they scanned; or BIP-39 words open the Electrum form.
 /// Owner: app
 #[test]
@@ -747,6 +747,13 @@ fn a_scan_of_electrums_words_opens_their_form_with_them_in() {
     let view = TestView::device().with_selftest_passed();
     let mut s = State::new();
     choose(&mut s, Form::Xprv, &view);
+    // Add a key's Scan asks for its own scan, the one that takes Electrum's words; every other
+    // key scan names them.
+    let scan = seen(AddKey::update(&mut s, Msg::Press(Press::Scan), &view.ctx()));
+    assert!(matches!(
+        scan.outs.as_slice(),
+        [crate::Out::Scan(faraday_kernel::ScanFor::AddKey)]
+    ));
     let _ = AddKey::update(&mut s, Msg::Scanned(SecretText::of(SEGWIT)), &view.ctx());
     assert_eq!(s.form(), Form::Electrum);
     let shown = texts(&view, &s);

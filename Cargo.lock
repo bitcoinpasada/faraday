@@ -2325,6 +2325,7 @@ dependencies = [
  "faraday-psbt",
  "faraday-qr",
  "faraday-scan-part",
+ "faraday-testkit",
  "faraday-text",
  "faraday-vault",
 ]

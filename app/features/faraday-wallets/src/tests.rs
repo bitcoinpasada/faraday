@@ -1753,31 +1753,51 @@ fn a_merged_sheet_is_handed_to_the_vaults() {
 }
 
 /// Electrum's wallets for its seed words (`tools/vectors/electrum/wallets-generated.json`,
-/// written by Electrum 4.5.8 itself): the words, the extension, and the first receive and change
+/// written by Electrum 4.5.8 itself): the words, the extension, the key's origin (its root
+/// fingerprint and the path Electrum derives the account at), and the first receive and change
 /// addresses. The first two are Electrum's own published `test_electrum_seed_standard` and
 /// `test_electrum_seed_segwit` cases, which that run reproduced.
-const ELECTRUM_WALLETS: [(&str, &str, &str, &str); 4] = [
+/// One case: the words, the extension, the root fingerprint, the account's path, and the first
+/// receive and change addresses.
+type ElectrumCase = (
+    &'static str,
+    &'static str,
+    [u8; 4],
+    &'static str,
+    &'static str,
+    &'static str,
+);
+
+const ELECTRUM_WALLETS: [ElectrumCase; 4] = [
     (
         "cycle rocket west magnet parrot shuffle foot correct salt library feed song",
         "",
+        [0x48, 0xad, 0xc7, 0xa0],
+        "m",
         "1NNkttn1YvVGdqBW4PR6zvc3Zx3H5owKRf",
         "1KSezYMhAJMWqFbVFB2JshYg69UpmEXR4D",
     ),
     (
         "bitter grass shiver impose acquire brush forget axis eager alone wine silver",
         "",
+        [0xb2, 0xe3, 0x5a, 0x7d],
+        "m/0h",
         "bc1q3g5tmkmlvxryhh843v4dz026avatc0zzr6h3af",
         "bc1qdy94n2q5qcp0kg7v9yzwe6wvfkhnvyzje7nx2p",
     ),
     (
         "cycle rocket west magnet parrot shuffle foot correct salt library feed song",
         "Did you ever hear the tragedy of Darth Plagueis the Wise?",
+        [0x3d, 0x25, 0x43, 0xb5],
+        "m",
         "1CG2LPrgcKNHeSQHtvfiUVBmz5BP5xgDuN",
         "1HaWRBu9rrHqt43FhPh3VsVNp4EKriN4sc",
     ),
     (
         "bitter grass shiver impose acquire brush forget axis eager alone wine silver",
         "Did you ever hear the tragedy of Darth Plagueis the Wise?",
+        [0xf0, 0x7b, 0x25, 0xc7],
+        "m/0h",
         "bc1qsjgprk2zju9pmm2shw086rzuwlvmp6j8nq78cq",
         "bc1qv9gpxvlsc09sgd709w8uweapr3t4sf6nxrmvu7",
     ),
@@ -1803,7 +1823,7 @@ fn held_one(add: impl FnOnce(&mut faraday_keys::Keys) -> Fingerprint) -> (Held, 
 fn an_electrum_keys_wallet_is_the_one_electrum_makes() {
     let c = test_compute();
     let file = include_str!("../../../../tools/vectors/electrum/wallets-generated.json");
-    for (words, extension, receive, change_at) in ELECTRUM_WALLETS {
+    for (words, extension, root, derivation, receive, change_at) in ELECTRUM_WALLETS {
         assert!(
             file.contains(receive) && file.contains(change_at),
             "{receive}"
@@ -1829,6 +1849,17 @@ fn an_electrum_keys_wallet_is_the_one_electrum_makes() {
                 .expect("an address")
                 .to_string()
         };
+        // The key carries Electrum's origin: its root fingerprint and the path to the account.
+        let [key] = add.policy.keys() else {
+            panic!("a single-key wallet");
+        };
+        assert_eq!(
+            key.fingerprint(),
+            Some(Fingerprint(root)),
+            "{words} / {extension:?}"
+        );
+        let path: DerivationPath = derivation.parse().expect("a path");
+        assert_eq!(key.path(), Some(&path), "{words} / {extension:?}");
         assert_eq!(first(false), receive, "{words} / {extension:?}");
         assert_eq!(first(true), change_at, "{words} / {extension:?}");
         let (answer, _) = reply(faraday_kernel::shared::Done::Session(

@@ -391,7 +391,7 @@ computes (the seed version, the stretch and the paths of its wallets) is
   refused with its own line (`docs/INTEROP.md` §5). Words that are BIP-39
   words and no Electrum seed are refused here; words that are both are read
   as Electrum's, since the person chose this form.
-- **No scan takes them whole.** Electrum shows its words as text, never as
+- **Only Add a key's own Scan takes them.** Electrum shows its words as text, never as
   a code, and a scanned run of words is BIP-39's (§3.3). A scanned run that
   fails its BIP-39 checksum and is an Electrum seed is named so
   (`docs/SCANNING.md` §4.2); Add a key's own Scan opens this form with the

@@ -29,7 +29,7 @@ fn title(ask: ScanFor) -> Text {
         ScanFor::Psbt => EN.scan_title_psbt,
         ScanFor::CheckSent => EN.signer_scan_sent,
         ScanFor::CheckReturned => EN.signer_scan_returned,
-        ScanFor::Key => EN.scan_scan_a_seedqr,
+        ScanFor::Key | ScanFor::AddKey => EN.scan_scan_a_seedqr,
         ScanFor::Sweep => EN.catalog_sweep_key,
         ScanFor::Cosigner => EN.scan_title_cosigner,
         ScanFor::Krux => EN.scan_title_krux,
@@ -197,7 +197,7 @@ impl Present for Scan {
                         Press::Cancel,
                     ),
                 ];
-                if ask == ScanFor::Key {
+                if matches!(ask, ScanFor::Key | ScanFor::AddKey) {
                     foot.insert(
                         1,
                         on(EN.scan_type_the_words, Style::Outlined, Press::WordsInstead),
@@ -243,7 +243,7 @@ impl Present for Scan {
                     foot: {
                         let mut foot = Vec::new();
                         // A scan of a seed offers its typed way.
-                        if ask == ScanFor::Key {
+                        if matches!(ask, ScanFor::Key | ScanFor::AddKey) {
                             foot.push(on(
                                 EN.scan_type_the_words,
                                 Style::Outlined,
