@@ -174,6 +174,9 @@ pub enum LightningOwn {
 pub enum LightningRefusal {
     /// Practice shows no private key.
     Practice,
+    /// Practice keeps and writes out no node's private key: Save into a vault and Out
+    /// unprotected (DEMO §4).
+    PracticeKeep,
     /// A stick is in the way of keys.
     Stick,
     /// Show, with no node found.
@@ -794,6 +797,9 @@ impl StepFlow for LightningFlow {
         match m {
             LightningOwn::Show if view.mode.practice => Some(LightningRefusal::Practice),
             LightningOwn::Show if self.node.is_none() => Some(LightningRefusal::NoNode),
+            LightningOwn::Save | LightningOwn::Out if view.mode.practice => {
+                Some(LightningRefusal::PracticeKeep)
+            }
             LightningOwn::Words(faraday_text_field::Msg::Key(
                 Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab,
             ))

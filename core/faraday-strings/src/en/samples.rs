@@ -66,6 +66,9 @@ macro_rules! words_samples {
     /// File name of the sample signed message, which Use a sample puts in
     /// the Inbox.
     sample_message_file: "sample-message.txt",
+    /// File name of the sample spend, which Load sample PSBT puts in the
+    /// Inbox.
+    sample_spend_file: "sample-spend.psbt",
     /// Wallet row in Load samples.
     sample_savings: "Savings",
     /// Wallet row in Load samples.

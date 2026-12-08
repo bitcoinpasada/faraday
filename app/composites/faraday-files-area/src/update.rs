@@ -88,6 +88,7 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         }
         // A file In Faraday's ⋮ on the visit's card opens the file's own menu, Files'.
         V::FileMenu(id) => Route::To(Msg::Press(Press::Files(FilesPress::Menu(id)))),
+        // quiet: no press: the visit asks no scan.
         V::Scan(_) => Route::Drop,
         V::Show => Route::Up(Out::Show),
         V::LockFirst => Route::Up(Out::LockFirst),

@@ -1,0 +1,211 @@
+//! A wallet's description from Files, and a description of another network (03 §7.4, A36).
+//! Files' Load the wallet begins the flow again on the description the file holds, read as a
+//! scanned one is. A whole description of another network is not refused while the session can
+//! follow it: `Follow` asks the session, `Same` reads it, and `Moves` keeps it for the next lock,
+//! which carries its public descriptor and name to the build in the new mode, where it is read
+//! again and the page shown. The entry is lines of tab-separated fields; one that does not read
+//! whole is none.
+
+use faraday_bip::keys::Network;
+use faraday_kernel::session::{Follow, Followed, ReadFile};
+use faraday_kernel::{CarryName, CarryValue, Ctx, FileId, FlowFx, FlowMsg, Losses, Public, Ticket};
+use faraday_port::bytes::Bytes;
+use faraday_text::{Text, text};
+
+use crate::{NotRead, Out, Own, Restore};
+
+/// What a move carries of Restore: put only in the build that answered `Moves`.
+pub const WALLET: CarryName = CarryName::new("restore.wallet", false, true);
+
+/// The first line of the entry: what it is and its version.
+const VERSION: &str = "wallet\t1";
+
+/// A whole description of another network, as a move carries it: public values only.
+#[derive(Public, PartialEq, Eq)]
+pub(crate) struct Kept {
+    /// The wallet's descriptor with its checksum: public keys and their origins.
+    pub(crate) descriptor: Text,
+    /// The name the description carried.
+    pub(crate) name: Option<Text>,
+}
+
+/// A field the entry can hold: no tab and no line break.
+fn field(t: &str) -> Option<&str> {
+    (!t.is_empty() && !t.contains(['\t', '\n', '\r'])).then_some(t)
+}
+
+impl CarryValue for Kept {
+    fn encode(&self) -> Bytes {
+        let mut out = Text::of(VERSION);
+        // A descriptor that would not read back is not written: the entry then does not read.
+        out.push_str(&text!(
+            "\ndescriptor\t{}",
+            field(&self.descriptor).unwrap_or("")
+        ));
+        // A name that would not read back is left out; the session names the wallet then.
+        if let Some(name) = self.name.as_deref().and_then(field) {
+            out.push_str(&text!("\nname\t{name}"));
+        }
+        out.push_str("\n");
+        Bytes::new(out.as_bytes().to_vec())
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        let text = core::str::from_utf8(bytes).ok()?;
+        let mut lines = text.lines();
+        if lines.next()? != VERSION {
+            return None;
+        }
+        let (mut descriptor, mut name) = (None, None);
+        for line in lines {
+            match line.split_once('\t')? {
+                ("descriptor", d) if descriptor.is_none() => descriptor = Some(Text::of(field(d)?)),
+                ("name", n) if name.is_none() => name = Some(Text::of(field(n)?)),
+                _ => return None,
+            }
+        }
+        Some(Kept {
+            descriptor: descriptor?,
+            name,
+        })
+    }
+}
+
+/// What a text read for a description came to.
+pub(crate) enum Read {
+    /// Taken: a piece kept, or the whole wallet's slots open.
+    Taken,
+    /// A whole description of another network: the session is asked to follow it.
+    Elsewhere(Network, Kept),
+}
+
+impl Restore {
+    /// Files' Load the wallet: the flow begins again, and the file's bytes are asked for.
+    pub(crate) fn file(&mut self, id: FileId) -> FlowFx<Restore> {
+        self.begin_again();
+        let ticket = self.reading.begin();
+        FlowFx::<Restore>::none().change(ReadFile(id), ticket, |ticket, done| {
+            FlowMsg::Own(Own::FileRead {
+                ticket,
+                got: done.ok(),
+            })
+        })
+    }
+
+    /// The file's bytes came: read as a scanned description is. A late answer is dropped; a file
+    /// gone, or bytes that are no text, are no description.
+    pub(crate) fn file_read(
+        &mut self,
+        ticket: Ticket,
+        got: Option<Bytes>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<Restore> {
+        if !self.reading.take(ticket) {
+            return FlowFx::<Restore>::none();
+        }
+        match got.as_ref().map(|b| core::str::from_utf8(b.expose())) {
+            Some(Ok(text)) => self.scanned(text, cx),
+            _ => FlowFx::<Restore>::none().note(NotRead::NotAWallet(None)),
+        }
+    }
+
+    /// Everything in hand goes: the flow stands on Kind as new. What a move would carry stays,
+    /// and so do the file's tickets, so an earlier ask's answer is still known as late.
+    fn begin_again(&mut self) {
+        let moved = self.moved.take();
+        let reading = core::mem::take(&mut self.reading);
+        self.close_field();
+        *self = Restore::new();
+        self.moved = moved;
+        self.reading = reading;
+    }
+
+    /// A whole description of another network: the session follows its network first. Restore
+    /// holds nothing a move loses (its seeds are the session's keys, and the session moves only
+    /// when it holds none).
+    pub(crate) fn follow(&mut self, net: Network, kept: Kept) -> FlowFx<Restore> {
+        self.following = true;
+        FlowFx::<Restore>::none().change(
+            Follow(net, Losses::NONE),
+            (kept.descriptor, kept.name),
+            |(descriptor, name), done| FlowMsg::Own(Own::Followed(descriptor, name, done)),
+        )
+    }
+
+    /// The session answered `Follow`: on `Same` the description is read; on `Moves` it is kept
+    /// for the carry, in this update (A36), and nothing more is asked here; a refusal says the
+    /// wallet is of another network.
+    pub(crate) fn followed(
+        &mut self,
+        descriptor: Text,
+        name: Option<Text>,
+        answer: Result<Followed, faraday_keys::Refusal>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<Restore> {
+        self.following = false;
+        match answer {
+            Ok(Followed::Same) => self.read_followed(&descriptor, name, cx),
+            Ok(Followed::Moves(_)) => {
+                self.moved = Some(Kept { descriptor, name });
+                FlowFx::<Restore>::none()
+            }
+            Err(_) => FlowFx::<Restore>::none().note(NotRead::Network),
+        }
+    }
+
+    /// A description the session follows now: read, and never followed again, so a session that
+    /// answers `Same` and still differs refuses it.
+    fn read_followed(
+        &mut self,
+        descriptor: &str,
+        name: Option<Text>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<Restore> {
+        match self.read_description(descriptor, cx) {
+            Ok(Read::Taken) => {
+                if let Some(d) = self.described.as_mut()
+                    && d.name.is_none()
+                {
+                    d.name = name;
+                }
+                FlowFx::<Restore>::none()
+            }
+            Ok(Read::Elsewhere(..)) => FlowFx::<Restore>::none().note(NotRead::Network),
+            Err(why) => FlowFx::<Restore>::none().note(NotRead::from(why)),
+        }
+    }
+
+    /// Only after `Moves`: the description, for the build in the mode moved to.
+    pub(crate) fn carry_moved(&mut self, into: &mut faraday_kernel::Carried) {
+        if let Some(kept) = self.moved.take() {
+            into.put(WALLET, &kept);
+        }
+    }
+
+    /// After a move, the description it carried: the page shown and the description read again
+    /// on the session's network now. A build that began as a move moves no further, so one still
+    /// of another network is refused. Else a new flow.
+    pub(crate) fn start_carried(
+        carried: &mut faraday_kernel::Carried,
+        cx: &Ctx<'_>,
+    ) -> (Restore, FlowFx<Restore>) {
+        let mut flow = Restore::new();
+        let Some(kept) = carried.take::<Kept>(WALLET) else {
+            return (flow, FlowFx::<Restore>::none());
+        };
+        let fx = FlowFx::<Restore>::none().out(Out::Open);
+        let again = match flow.read_description(&kept.descriptor, cx) {
+            Ok(Read::Taken) => {
+                if let Some(d) = flow.described.as_mut()
+                    && d.name.is_none()
+                {
+                    d.name = kept.name;
+                }
+                FlowFx::<Restore>::none()
+            }
+            Ok(Read::Elsewhere(..)) => FlowFx::<Restore>::none().note(NotRead::Network),
+            Err(why) => FlowFx::<Restore>::none().note(NotRead::from(why)),
+        };
+        (flow, fx.and(again))
+    }
+}

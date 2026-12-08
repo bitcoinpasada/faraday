@@ -516,7 +516,9 @@ Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::
 - **Carries alone:** the strip, `PreviewSize`, sticks as folders made at start.
 - **Settings:** as the device app, over the folder boot stick and the carry.
 - **Options:** `--text` (the starting text size) and `--transfer` (Transfer shown first) are
-  `Options`; `--sticks`, `--downloads`, `--size`, `--panel`, `--aspect`, `--ppi`, `--timings`,
+  `Options`. Until a destination shows Transfer, `--transfer` is refused as an unknown argument
+  (the owner's answer to the gap hunt); the online app routes Transfer's messages already.
+  `--sticks`, `--downloads`, `--size`, `--panel`, `--aspect`, `--ppi`, `--timings`,
   `--no-camera` configure the adapters.
 - **A lock** builds the scope again in process: the carry stays in the runtime's hand, the
   adapters reset on `Exit::Reset`, and the scope starts in the carried mode (section 05, §7.8).
