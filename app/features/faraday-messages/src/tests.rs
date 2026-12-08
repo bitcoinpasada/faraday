@@ -14,6 +14,7 @@ use faraday_testkit::{kits, test_seeds};
 
 use crate::{CheckFlow, CheckOwn, Format, Outcome, SignFlow, SignOwn, SignRefusal, Verdict, Why};
 
+mod file_offers;
 mod outbox;
 
 /// A session with keys, wallets and held keys, which the test view's own does not give.

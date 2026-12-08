@@ -73,6 +73,8 @@ impl Worded for SignRefusal {
             SignRefusal::NoneChosen => s.message_none_chosen,
             SignRefusal::NotWritten => s.message_not_written,
             SignRefusal::FormatNotAllowed => s.message_error_unsupported_format,
+            SignRefusal::FileGone => s.decode_file_gone,
+            SignRefusal::NotText => s.address_check_not_text,
         })
     }
 }

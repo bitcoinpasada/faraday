@@ -54,6 +54,18 @@ impl Msg {
         Msg::Decode(faraday_decode::Msg::file(id))
     }
 
+    /// Files' **Check** on a signed message's file: Check a signed message reads it.
+    #[must_use]
+    pub fn check_message_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Messages(faraday_messages::Msg::check_file(id))
+    }
+
+    /// Files' **Sign this message** on a text file: Sign a message begins afresh on its words.
+    #[must_use]
+    pub fn sign_message_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Messages(faraday_messages::Msg::sign_file(id))
+    }
+
     /// Files' ⋮ **Check a signer**: Check a signer opens afresh with the file as Returned.
     #[must_use]
     pub fn signer_file(id: faraday_kernel::FileId) -> Msg {

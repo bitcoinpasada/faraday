@@ -8,14 +8,15 @@
 //! is refused: the flow's own by `refuses` (rule A26), Back and Cancel by the runner.
 
 use faraday_kernel::session::{
-    Consent, MessageAt, MessageRefusal, Placed, PutOutboxBeside, SignMessage, WaitingItem,
-    WalletView,
+    Consent, FileKind, MessageAt, MessageRefusal, Placed, PutOutboxBeside, ReadFile, SignMessage,
+    WaitingItem, WalletView,
 };
 use faraday_kernel::shared::HeldFiles;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, CarryName, CarryValue, CodeOf, Ctx, Ending, FlowFx,
+    AtLock, Back, CancelOffer, Carried, CarryName, CarryValue, CodeOf, Ctx, Ending, FileId, FlowFx,
     FlowMsg, Message, Notice, Onward, Public, ScanFor, StepFlow, Steps, View, WalletId,
 };
+use faraday_keys::Refusal as KeysRefusal;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_psbt::message::{Error, Format as Standard, Signed, signed_text, verify};
@@ -116,6 +117,11 @@ pub enum SignRefusal {
     /// The signing refused, or its signature does not verify for the address and the message
     /// (`message_error_*`).
     Signing(Why),
+    /// The text file chosen in Files is no longer in the Inbox, or could not be read
+    /// (`decode_file_gone`).
+    FileGone,
+    /// The text file chosen in Files is not text (`address_check_not_text`).
+    NotText,
 }
 
 /// The most bytes of a message the field takes (`main`'s field had no cap; a signature is made
@@ -293,6 +299,9 @@ pub struct SignFlow {
     /// The signed message's file, under the name the Outbox gave it, once the session placed it.
     #[lock(public)]
     file: Option<Text>,
+    /// The text file of the Inbox being read for the message, until the session answers.
+    #[lock(public)]
+    reading: Option<FileId>,
     /// The session refused the file (the message reads as a secret): the take-away holds neither
     /// the file nor the code.
     #[lock(public)]
@@ -346,6 +355,13 @@ pub enum SignOwn {
     /// The session owner's answer to the signing, its refusal worded here.
     /// It carries the ticket of the ask it answers.
     Signed(u32, Result<Signature, SignRefusal>),
+    /// Files' **Sign this message** on a text file of the Inbox: begins afresh and reads the file,
+    /// its words the message.
+    File(FileId),
+    /// The session's answer to the read of that file, for the ticket that asked. Withheld: the
+    /// bytes are the message.
+    #[withheld]
+    Read(u32, FileId, Result<Bytes, KeysRefusal>),
     /// The session's answer to the put of the signed message's file, for the ticket that asked:
     /// the name the Outbox gave it, or none where it refused the file.
     Placed(u32, Option<Text>),
@@ -496,6 +512,7 @@ impl SignFlow {
             problem: None,
             file: None,
             file_refused: false,
+            reading: None,
             wrote: false,
             files: Vec::new(),
         }
@@ -543,6 +560,49 @@ impl SignFlow {
         *self = SignFlow::new();
         self.ticket = ticket.wrapping_add(1);
         self.files = files;
+    }
+
+    /// Begun afresh: the wallet already chosen or the first offered, of one key's wallets where
+    /// `of_key` names it.
+    fn begin(&mut self, wallet: Option<WalletId>, of_key: Option<[u8; 4]>, cx: &Ctx<'_>) {
+        self.renew();
+        self.of_key = of_key;
+        let chosen = wallet.filter(|id| offered_of(&cx.view, of_key).contains(id));
+        self.wallet = chosen.or_else(|| offered_of(&cx.view, of_key).first().copied());
+        self.name_wallet(&cx.view);
+        if chosen.is_some() {
+            self.done[SignStep::Address.index()] = true;
+            self.at = SignStep::Text;
+        }
+        self.fit_format(&cx.view);
+        self.show_address(cx);
+    }
+
+    /// Files' **Sign this message**: begun afresh, the text file is read under a ticket of its
+    /// own, and its words become the message once the session answers.
+    fn ask_file(&mut self, id: FileId, cx: &Ctx<'_>) -> FlowFx<SignFlow> {
+        self.begin(None, None, cx);
+        self.reading = Some(id);
+        FlowFx::<SignFlow>::none().change(ReadFile(id), (self.ticket, id), |(ticket, id), done| {
+            FlowMsg::Own(SignOwn::Read(ticket, id, done))
+        })
+    }
+
+    /// The session's answer to the text file's read: only the live ask's is taken; a file gone or
+    /// not text is said on the card, and its words fill the message.
+    fn read(&mut self, ticket: u32, id: FileId, done: Result<Bytes, KeysRefusal>, cx: &Ctx<'_>) {
+        if ticket != self.ticket || self.reading != Some(id) {
+            return;
+        }
+        self.reading = None;
+        let Ok(bytes) = done else {
+            self.problem = Some(SignRefusal::FileGone);
+            return;
+        };
+        match std::str::from_utf8(bytes.expose()) {
+            Ok(text) => self.fill(SecretText::of(text), cx),
+            Err(_) => self.problem = Some(SignRefusal::NotText),
+        }
     }
 
     /// Begun at an address a check found: the wallet chosen, the chain and the index, and the
@@ -893,7 +953,10 @@ impl StepFlow for SignFlow {
     }
 
     fn begins(m: &SignOwn) -> bool {
-        matches!(m, SignOwn::Begin { .. } | SignOwn::At { .. })
+        matches!(
+            m,
+            SignOwn::Begin { .. } | SignOwn::At { .. } | SignOwn::File(_)
+        )
     }
 
     fn at(&self) -> SignStep {
@@ -921,7 +984,7 @@ impl StepFlow for SignFlow {
     }
 
     fn running(&self) -> bool {
-        self.signing
+        self.signing || self.reading.is_some()
     }
 
     fn begun(&self) -> bool {
@@ -999,19 +1062,9 @@ impl StepFlow for SignFlow {
     fn own(&mut self, m: SignOwn, cx: &Ctx<'_>) -> FlowFx<SignFlow> {
         let none = FlowFx::<SignFlow>::none();
         match m {
-            SignOwn::Begin { wallet, of_key } => {
-                self.renew();
-                self.of_key = of_key;
-                let chosen = wallet.filter(|id| offered_of(&cx.view, of_key).contains(id));
-                self.wallet = chosen.or_else(|| offered_of(&cx.view, of_key).first().copied());
-                self.name_wallet(&cx.view);
-                if chosen.is_some() {
-                    self.done[SignStep::Address.index()] = true;
-                    self.at = SignStep::Text;
-                }
-                self.fit_format(&cx.view);
-                self.show_address(cx);
-            }
+            SignOwn::Begin { wallet, of_key } => self.begin(wallet, of_key, cx),
+            SignOwn::File(id) => return self.ask_file(id, cx),
+            SignOwn::Read(ticket, id, done) => self.read(ticket, id, done, cx),
             SignOwn::At {
                 wallet,
                 change,
@@ -1091,6 +1144,7 @@ impl StepFlow for SignFlow {
     fn left(&mut self) {
         self.field = faraday_text_field::State::new(Rules::any().capped(MESSAGE_MOST));
         self.shown = SecretText::new();
+        self.reading = None;
         self.drop_signature();
         self.done[SignStep::Text.index()] = false;
         if matches!(self.at, SignStep::Format | SignStep::Signature) {
@@ -1100,11 +1154,17 @@ impl StepFlow for SignFlow {
 
     fn refuses(&self, m: &SignOwn, view: &View<'_>) -> Option<SignRefusal> {
         // While the session owner signs, only its answer and a new beginning are taken.
-        if self.signing && !matches!(m, SignOwn::Signed(..) | SignOwn::Begin { .. }) {
+        if self.signing
+            && !matches!(
+                m,
+                SignOwn::Signed(..) | SignOwn::Begin { .. } | SignOwn::File(_)
+            )
+        {
             return Some(SignRefusal::Waiting);
         }
         match m {
             SignOwn::Wallet(id) | SignOwn::At { wallet: id, .. } => pick(view, *id),
+            SignOwn::File(id) if !text_file(view, *id) => Some(SignRefusal::FileGone),
             // A file held back for its key's backup goes neither to the stick nor on a code.
             SignOwn::Write | SignOwn::Qr if self.file_held() => Some(SignRefusal::WaitsBackup),
             SignOwn::Format(f) => (!self.allows(view, *f)).then_some(SignRefusal::FormatNotAllowed),
@@ -1121,6 +1181,8 @@ impl StepFlow for SignFlow {
                 path_of(view, id, self.change, self.index).err()
             }
             SignOwn::Begin { .. }
+            | SignOwn::File(_)
+            | SignOwn::Read(..)
             | SignOwn::Index(_)
             | SignOwn::Message(_)
             | SignOwn::Scanned(_)
@@ -1137,4 +1199,12 @@ impl StepFlow for SignFlow {
     fn cancelled(&mut self) -> Ending {
         Ending::Cancelled
     }
+}
+
+/// Whether the file is in the Inbox and was read as plain text: the files Files offers to sign.
+pub(crate) fn text_file(view: &View<'_>, id: FileId) -> bool {
+    view.session
+        .inbox()
+        .iter()
+        .any(|f| f.id == id && f.kind == FileKind::Text)
 }

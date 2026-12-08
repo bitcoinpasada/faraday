@@ -107,10 +107,13 @@ impl Offer {
             | Offer::CheckSigner(_)
             | Offer::CheckAddress(_)
             | Offer::ReadWallet(_)
+            | Offer::CheckMessage(_)
+            | Offer::SignMessage(_)
             | Offer::LoadWallet(_)
             | Offer::Unlock(_)
             | Offer::ViewContents(_)
             | Offer::LoadWithKeys(..)
+            | Offer::AddToVault(_)
             | Offer::Lock(_) => true,
             Offer::SpendFromBackup(_)
             | Offer::UseKey(_)
@@ -119,10 +122,7 @@ impl Offer {
             | Offer::SpendFromWords(_)
             | Offer::CheckBackup(_)
             | Offer::RestoreShares
-            | Offer::CheckMessage(_)
-            | Offer::SignMessage(_)
             | Offer::OpenCode(_)
-            | Offer::AddToVault(_)
             | Offer::ShowQr(_)
             | Offer::BackUp(_)
             | Offer::MakeWallet(_) => false,
@@ -206,10 +206,11 @@ pub(crate) fn inbox_with(view: &View<'_>, file: &FileView, found: &Found) -> Vec
         FileKind::Psbt => vec![Offer::Sign(id), Offer::CheckSigner(id), Offer::Decode(id)],
         FileKind::Transaction => vec![Offer::Decode(id), Offer::CheckSigner(id)],
         FileKind::Wallet | FileKind::SecretWallet => {
-            // A wallet file with private keys, and a part of a split seed below, are not added
-            // to a vault: the press would do nothing.
+            // A wallet file is not added to a vault here: the confirmation hold `main` asked
+            // before keeping a wallet of several keys is not built, so the press would do nothing
+            // (nor is a wallet with private keys, or a part of a split seed below).
             let plain = file.kind == FileKind::Wallet;
-            wallet(plain, found, id, if plain { into_vault() } else { None })
+            wallet(plain, found, id, None)
         }
         FileKind::Key | FileKind::KeyWithSecret => vec![Offer::UseKey(id)],
         FileKind::KeyLine => vec![Offer::LoadKey(id)],

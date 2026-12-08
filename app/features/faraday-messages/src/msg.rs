@@ -33,7 +33,14 @@ impl Msg {
         Msg::Sign(FlowMsg::Own(SignOwn::Scanned(text)))
     }
 
-    /// Check a signed message's file of the Inbox, by its handle.
+    /// Files' **Sign this message** on a text file of the Inbox: Sign a message begins afresh and
+    /// takes the file's words as the message.
+    #[must_use]
+    pub fn sign_file(id: FileId) -> Msg {
+        Msg::Sign(FlowMsg::Own(SignOwn::File(id)))
+    }
+
+    /// Files' **Check** on a signed message's file: Check a signed message reads it.
     #[must_use]
     pub fn check_file(id: FileId) -> Msg {
         Msg::Check(FlowMsg::Own(CheckOwn::File(id)))
