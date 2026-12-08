@@ -6,7 +6,8 @@ use faraday_kernel::{
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{
-    BODY_M, ButtonModel, ButtonsModel, FlowText, Offered, Pressed, Shown, Style, Ui,
+    BODY_M, ButtonModel, ButtonsModel, FlowText, HoldModel, HoldTone, Offered, Pressed, Shown,
+    Style, Ui,
 };
 use faraday_port::values::Anchor;
 use faraday_templates::flow::{self, ChoiceRow, ChoicesSheet, FlowModel, FlowWords, SubRow};
@@ -42,6 +43,14 @@ where
     /// step's `onward_label` stands where this says none.
     fn onward_text(&self, _at: Self::Step, _view: &View<'_>, _show: &Show<'_>) -> Option<Text> {
         None
+    }
+
+    /// Whether the step's onward act is a hold (DESIGN §2 principle 7: signing from a vault,
+    /// deleting, writing a secret without encryption...). The container then draws its button as
+    /// the hold control in the button's place, worded by `onward_label`, and the runner moves on
+    /// only when the hold completes: a tap or a key sends nothing (V31).
+    fn onward_held(&self, _at: Self::Step, _view: &View<'_>, _show: &Show<'_>) -> bool {
+        false
     }
 
     /// One line of Your choices: never a secret (`Answer: Public`).
@@ -388,6 +397,12 @@ where
     }
 }
 
+/// The onward hold's place in the motion store (K10).
+const ONWARD_HOLD: Anchor = Anchor {
+    scope: "flow onward",
+    n: 0,
+};
+
 /// The word on the step's Continue: its filled text where it has one, else its label.
 fn onward_shown<'s, F: ShowFlow>(
     inner: &F,
@@ -595,7 +610,16 @@ where
         {
             button.offered = other;
         }
-        model = model.with_forward(ButtonsModel::row(vec![button]));
+        model = if inner.onward_held(at, view, show) {
+            model.with_forward_hold(HoldModel {
+                label: button.label,
+                tone: HoldTone::Primary,
+                id: ONWARD_HOLD,
+                offered: button.offered,
+            })
+        } else {
+            model.with_forward(ButtonsModel::row(vec![button]))
+        };
     }
     if inner.cancel() != CancelOffer::NotOffered {
         model = model.with_cancel(gate(FlowMsg::Cancel, FlowPress::Cancel));
