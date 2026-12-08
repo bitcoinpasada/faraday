@@ -35,6 +35,12 @@ impl Msg {
         Msg::Flow(FlowMsg::Own(DecodeOwn::Scanned(text)))
     }
 
+    /// A scan's answer that is no UTF-8 (a binary PSBT), read as a PSBT.
+    #[must_use]
+    pub fn scanned_code(code: faraday_port::bytes::Bytes) -> Msg {
+        Msg::Flow(FlowMsg::Own(DecodeOwn::ScannedCode(code)))
+    }
+
     /// The clipboard's text, for the field.
     #[must_use]
     pub fn pasted(text: SecretText) -> Msg {

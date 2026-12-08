@@ -25,5 +25,5 @@ pub use faraday_kernel::{Ack, Keep, Plain, SecretFile, SecretOut, Then};
 pub use faraday_scan_part::{TEXT_MAX, classify, read_key, read_keys};
 pub use kind::{Exposure, SecretKind, exposure, may_be_secret};
 pub use state::{Answer, Finished, Read, State};
-pub use text_check::{MAX_TEXT, TextCheck, check};
+pub use text_check::{MAX_TEXT, TextCheck, check, without_invisible};
 pub use update::{Msg, Press, update};

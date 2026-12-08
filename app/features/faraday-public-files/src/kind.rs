@@ -8,7 +8,7 @@
 //! is guessed into the nearest kind.
 
 /// A kind of public file.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Copy, PartialEq, Eq, faraday_kernel::Public)]
 #[repr(u8)]
 pub enum PublicFile {
     /// The descriptor as text; any wallet app.
@@ -99,3 +99,18 @@ impl PublicFile {
         ROWS.iter().map(|r| r.kind)
     }
 }
+
+/// The kinds the sheet offers: the files that are made from the wallet's own public policy. The
+/// kinds that need the backup's or the restore's text (the multisig config, the backup sheet, the
+/// split shares and the wallet's `.json`) and the labelled pictures (the caller draws and writes
+/// them) are not offered, since none of that is built.
+pub const OFFERED: [PublicFile; 8] = [
+    PublicFile::Descriptor,
+    PublicFile::Bsms,
+    PublicFile::CoreImport,
+    PublicFile::CoreBefore29,
+    PublicFile::Electrum,
+    PublicFile::Caravan,
+    PublicFile::SpecterDiy,
+    PublicFile::Wasabi,
+];

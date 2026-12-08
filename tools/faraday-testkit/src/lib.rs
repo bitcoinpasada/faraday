@@ -1,9 +1,11 @@
 //! A tool or test-support crate: the test data (09 §8; section 10 §6). The data half of `main`'s
 //! `testkit`, over domain types only; it has no application edge.
 //!
-//! Everything is on testnet. The seeds are dummies: each is one word repeated twenty-four times,
-//! the QR test kit's signers 1 to 3.
+//! Everything is on testnet, but for [`kits_on`], [`savings_on`] and [`cosigned_on`], which make
+//! the test wallets on the network asked (the test kit's Mainnet sticks). The seeds are dummies:
+//! each is one word repeated twenty-four times, the QR test kit's signers 1 to 3.
 
+use faraday_bip::keys::Network;
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_text::Text;
@@ -86,22 +88,40 @@ pub fn test_words(word: &str) -> String {
     vec![word; 24].join(" ")
 }
 
-/// `[fingerprint/path]xpub` for test seed `n`.
-fn key(n: usize, path: &str) -> String {
-    psbts::key(n, path).map_or_else(|e| String::from(e.as_str()), |t| String::from(t.as_str()))
+/// `[fingerprint/path]xpub` for test seed `n` on `network`, at the testnet account path `path`
+/// with its coin type made the network's ([`on`]).
+fn key(n: usize, path: &str, network: Network) -> String {
+    psbts::key_on(n, &on(path, network), network)
+        .map_or_else(|e| String::from(e.as_str()), |t| String::from(t.as_str()))
+}
+
+/// The account path `path`, written for testnet (coin type 1, its second step), with the coin type
+/// of `network`: `m/84'/1'/0'` is `m/84'/0'/0'` on Mainnet.
+fn on(path: &str, network: Network) -> String {
+    if network.coin_type() == 1 {
+        return String::from(path);
+    }
+    path.replacen("'/1'", &format!("'/{}'", network.coin_type()), 1)
 }
 
 /// The 2-of-3 native SegWit multisig descriptor over the three test seeds at BIP-48 account 0,
 /// with its checksum.
 #[must_use]
 pub fn savings() -> String {
+    savings_on(psbts::NET)
+}
+
+/// [`savings`] on `network`: the same seeds, at that network's coin type, their keys written for
+/// it.
+#[must_use]
+pub fn savings_on(network: Network) -> String {
     let c = compute();
     let p = "m/48'/1'/0'/2'";
     let d = format!(
         "wsh(sortedmulti(2,{}/<0;1>/*,{}/<0;1>/*,{}/<0;1>/*))",
-        key(0, p),
-        key(1, p),
-        key(2, p)
+        key(0, p, network),
+        key(1, p, network),
+        key(2, p, network)
     );
     WalletPolicy::parse_any(&c, &d)
         .map_or(d, |w| String::from(w.to_descriptor_checksummed().as_str()))
@@ -110,13 +130,20 @@ pub fn savings() -> String {
 /// The ten test wallets, in the order the session loads them.
 #[must_use]
 pub fn kits() -> Vec<TestWallet> {
-    let k1 = |p: &str| key(0, p);
+    kits_on(psbts::NET)
+}
+
+/// [`kits`] on `network`: the same wallets over the same seeds, at that network's coin type, their
+/// keys written for it.
+#[must_use]
+pub fn kits_on(network: Network) -> Vec<TestWallet> {
+    let k1 = |p: &str| key(0, p, network);
     let multi = |p: &str| {
         format!(
             "{}/<0;1>/*,{}/<0;1>/*,{}/<0;1>/*",
-            key(0, p),
-            key(1, p),
-            key(2, p)
+            key(0, p, network),
+            key(1, p, network),
+            key(2, p, network)
         )
     };
     let wallet = |id, name, descriptor, cosigner, fee| TestWallet {
@@ -127,7 +154,7 @@ pub fn kits() -> Vec<TestWallet> {
         fee,
     };
     vec![
-        wallet("savings", "Savings", savings(), Some(1), 2_140),
+        wallet("savings", "Savings", savings_on(network), Some(1), 2_140),
         wallet(
             "spending",
             "Spending",
@@ -186,8 +213,8 @@ pub fn kits() -> Vec<TestWallet> {
             "Inheritance",
             format!(
                 "wsh(or_d(pk({}/<0;1>/*),and_v(v:pkh({}/<0;1>/*),older(52560))))",
-                key(0, "m/48'/1'/1'/2'"),
-                key(1, "m/48'/1'/1'/2'")
+                key(0, "m/48'/1'/1'/2'", network),
+                key(1, "m/48'/1'/1'/2'", network)
             ),
             None,
             1_980,
@@ -197,9 +224,9 @@ pub fn kits() -> Vec<TestWallet> {
             "Taproot tree",
             format!(
                 "tr({}/<0;1>/*,{{and_v(v:pk({}/<0;1>/*),older(4320)),pk({}/<0;1>/*)}})",
-                key(0, "m/86'/1'/1'"),
-                key(1, "m/86'/1'/1'"),
-                key(2, "m/86'/1'/1'")
+                key(0, "m/86'/1'/1'", network),
+                key(1, "m/86'/1'/1'", network),
+                key(2, "m/86'/1'/1'", network)
             ),
             None,
             1_540,
@@ -246,6 +273,27 @@ pub fn spend() -> Result<(Vec<u8>, Vec<u8>), KitError> {
     ))
 }
 
+/// The cosigner's copy of a spend of `kit`, a wallet [`kits_on`] made on `network`: the cosigner's
+/// fingerprint and the PSBT bytes it signed; none where the wallet has no cosigner.
+pub fn cosigned_on(
+    kit: &TestWallet,
+    network: Network,
+) -> Result<Option<(String, Vec<u8>)>, KitError> {
+    let Some(n) = kit.cosigner else {
+        return Ok(None);
+    };
+    let fingerprint = psbts::master_on(n, network)?.fingerprint().to_string();
+    Ok(Some((
+        fingerprint,
+        psbts::cosigned_on(kit, n, network)?.to_bytes(),
+    )))
+}
+
+/// Test seed `n`'s fingerprint, in hex: the same on every network.
+pub fn fingerprint(n: usize) -> Result<String, KitError> {
+    Ok(psbts::master(n)?.fingerprint().to_string())
+}
+
 /// The MuSig2 wallet's policy.
 pub fn musig_policy() -> Result<WalletPolicy, KitError> {
     Ok(psbts::musig_policy()?)
@@ -273,6 +321,38 @@ pub fn vault_of_codes(n: usize) -> Result<Vec<u8>, KitError> {
 /// A vault under the test vault's passphrase holding one GPG key, with its revocation kept.
 pub fn gpg_vault() -> Result<Vec<u8>, KitError> {
     Ok(vault::gpg_vault()?)
+}
+
+/// A vault under the test vault's passphrase holding one GPG key.
+pub fn vault_of_gpg() -> Result<Vec<u8>, KitError> {
+    Ok(vault::vault_of_gpg()?)
+}
+
+/// A Krux encrypted code of `plaintext` (`docs/KEF.md`): version 20 at Krux's lowest count,
+/// under `passphrase`, with `id` in its header and a fixed IV, as its envelope's bytes.
+///
+/// # Errors
+///
+/// When KEF refuses the passphrase, the id or an empty plaintext.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test data: a code of a known plaintext, sealed for the tests that open it"
+)]
+pub fn krux_code(plaintext: &[u8], passphrase: &str, id: &[u8]) -> Result<Vec<u8>, KitError> {
+    let how = faraday_kef::Sealing {
+        version: 20,
+        id,
+        count: faraday_kef::COUNT_MIN,
+        iv: &[7; 12],
+    };
+    faraday_kef::seal(
+        &compute(),
+        passphrase.as_bytes(),
+        plaintext,
+        &how,
+        &mut |_| true,
+    )
+    .map_err(|e| KitError(format!("{e:?}")))
 }
 
 /// The test EFI image: a minimal PE32+ EFI application for Secure Boot signing, which does

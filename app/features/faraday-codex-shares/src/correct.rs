@@ -677,3 +677,19 @@ impl KeyMarks {
 pub fn typable(c: &Correction, ch: char) -> bool {
     ch == char::from(UNREADABLE) && c.takes_unreadable()
 }
+
+#[cfg(test)]
+mod leak {
+    use super::{MAX_EDITS, Retyped};
+    use faraday_leak_scan::Leak;
+
+    /// Invariant: the boxes a correction has typed again wipe their characters when they drop.
+    /// Regression: `Retyped`'s `Drop` stopped clearing its characters, so a share's corrected characters stayed in their block.
+    /// Owner: app
+    #[test]
+    fn dropped_retyped_boxes_wipe_their_characters() {
+        let chars: [u8; MAX_EDITS] =
+            core::array::from_fn(|i| b"qpzry9x8gf2tvdw0s3jn54khce6mua7l"[i % 32]);
+        assert!(Leak::wiped(&chars, || Retyped { chars, at: 3 }));
+    }
+}

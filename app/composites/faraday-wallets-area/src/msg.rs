@@ -50,6 +50,13 @@ pub enum Msg {
     /// The scan feature read this text: the child that asked for a scan is told, and no other.
     #[withheld]
     Scanned(SecretText),
+    /// The scan feature read a whole code that is no UTF-8 (a binary PSBT), as its bytes: the
+    /// child that asked for a scan is told, and no other.
+    #[withheld]
+    ScannedCode(faraday_port::bytes::Bytes),
+    /// The scan ended with Cancel or Done, or by a way over from its read card: the child that
+    /// asked stops waiting for its code.
+    ScanClosed,
     /// A page of the area is opened: the opener sends this beside `Out::Open`'s page, for the
     /// page that works its reading out on opening. Explore is the one that does.
     Show(Page),
@@ -60,6 +67,33 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// A seed was read elsewhere (a Krux code a keys page opened): the seed sheet asks how it
+    /// loads.
+    #[must_use]
+    pub fn seed_read(opening: faraday_seeds::Opening) -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Open(opening))
+    }
+
+    /// A passphrase an opened Krux code held, carried to the next seed's passphrase fields.
+    #[must_use]
+    pub fn carry(passphrase: SecretText) -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Carry(passphrase))
+    }
+
+    /// A private key taken from a read card by its Sweep way: the Sweep sheet opens on it, over
+    /// whatever page is shown.
+    #[must_use]
+    pub fn sweep_card(code: faraday_port::bytes::Bytes) -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Code(faraday_seeds::Scanned::Home, code))
+    }
+
+    /// The Sweep sheet closes, its key erased: Back over it, or the page under it left. It is
+    /// the sheet's Done, which closes it at any stage.
+    #[must_use]
+    pub fn sweep_close() -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Press(faraday_seeds::Press::SweepDone))
+    }
+
     /// A text file of the Inbox is chosen on Check an address, to be read for its addresses.
     #[must_use]
     pub fn check_address_file(id: faraday_kernel::FileId) -> Msg {
@@ -92,7 +126,7 @@ impl From<Press> for Msg {
             Press::Create(p) => Msg::Create(p.into()),
             Press::Restore(p) => Msg::Restore(p.into()),
             Press::Seeds(p) => Msg::Seeds(p.into()),
-            Press::PublicFiles(p) => match p {},
+            Press::PublicFiles(p) => Msg::PublicFiles(p.into()),
             Press::CoreImport(p) => Msg::CoreImport(p.into()),
             Press::Addresses(p) => Msg::Addresses(p.into()),
             Press::Check(p) => Msg::Check(p.into()),

@@ -12,7 +12,7 @@ use faraday_keys::kef::WRITTEN_VERSIONS;
 use crate::read::{Go, Landing, OpenFailure, Read, Stage};
 use crate::rules::{Code, IdChoice, Problem, sizes};
 use crate::state::{Made, Said, Slot, Source, key_offer};
-use crate::{Krux, Out, Own, Press};
+use crate::{Krux, Out, Own, Press, Sealed, Seed};
 
 /// What Cancel in the Krux flow loses.
 const TYPED: Loss = Loss::new("krux.typed", |s| s.flow_loss_krux_typed);
@@ -228,9 +228,32 @@ impl Krux {
                 if let Some(read) = self.read.as_mut()
                     && let Some(landing) = read.not_encrypted(cx.compute)
                 {
-                    self.landed(landing, cx);
+                    return self.landed(landing, cx);
                 }
                 none
+            }
+            // The note goes on, and the read ends: nothing of it stays here.
+            Press::UsePassphrase => {
+                let Some(note) = self.read.as_mut().and_then(Read::take_note) else {
+                    return none;
+                };
+                self.end_read(cx);
+                none.out(Out::Carry(note))
+            }
+            Press::ReadAsSeed => {
+                let Some(read) = self.read.as_mut() else {
+                    return none;
+                };
+                let id = read.code.id.clone();
+                let Some(words) = read.note_as_seed() else {
+                    return none;
+                };
+                self.end_read(cx);
+                none.out(Out::Seed(Seed {
+                    words,
+                    sealed: Sealed::Entropy,
+                    id,
+                }))
             }
             // The eye shows only the note or bytes a read gave; a press while they show hides them.
             Press::Eye => match self.read.as_ref().map(Read::stage) {
@@ -382,6 +405,14 @@ impl Krux {
         FlowFx::<Krux>::none()
     }
 
+    /// The read ends with what it gave handed on: the read, the eye and the typed passphrase go.
+    fn end_read(&mut self, cx: &Ctx<'_>) {
+        self.read = None;
+        self.handed = false;
+        self.reveal.forget();
+        self.clear_read(cx);
+    }
+
     fn clear_read(&mut self, cx: &Ctx<'_>) {
         let _ = faraday_pass_field::update(&mut self.read_pass, faraday_pass_field::Msg::Clear, cx);
     }
@@ -416,33 +447,53 @@ impl Krux {
         ticket: Ticket,
         got: Result<KefOpened, faraday_kernel::session::OpenFailure>,
         cx: &Ctx<'_>,
-    ) {
+    ) -> FlowFx<Krux> {
         let Some(read) = self.read.as_mut() else {
-            return;
+            return FlowFx::<Krux>::none();
         };
         let answer = match got {
             Ok(opened) => Ok((opened.plaintext, opened.retried)),
             Err(why) => Err(OpenFailure::from(why)),
         };
-        if let Some(Some(landing)) = read.opened(ticket, answer, &mut self.open, cx.compute) {
-            self.landed(landing, cx);
+        match read.opened(ticket, answer, &mut self.open, cx.compute) {
+            Some(Some(landing)) => self.landed(landing, cx),
+            Some(None) | None => FlowFx::<Krux>::none(),
         }
     }
 
     /// Where an open's contents went. The note, the hex and a code inside are drawn on the read;
-    /// a seed and what the scanner reads have no part to go to here, so the read ends and they
-    /// are dropped, never shown (`seeds/kef.rs:533-538, 692-700`).
-    fn landed(&mut self, landing: Landing, cx: &Ctx<'_>) {
+    /// a seed goes to the seed sheet with the code's id, and the read ends (`docs/KEF.md` §6).
+    /// What the scanner reads has no part to go to here yet, so the read ends and it is dropped,
+    /// never shown (`seeds/kef.rs:533-538, 692-700`).
+    fn landed(&mut self, landing: Landing, cx: &Ctx<'_>) -> FlowFx<Krux> {
         // Whatever came out, it starts behind the eye, and an ask made over what was read before
         // opens nothing here.
         self.reveal.forget();
         match landing {
-            Landing::Note | Landing::Bytes => {}
-            Landing::Deeper => self.clear_read(cx),
-            Landing::Seed | Landing::Scanner => {
+            Landing::Note | Landing::Bytes => FlowFx::<Krux>::none(),
+            Landing::Deeper => {
+                self.clear_read(cx);
+                FlowFx::<Krux>::none()
+            }
+            Landing::Seed(sealed) => {
+                let Some(read) = self.read.as_mut() else {
+                    return FlowFx::<Krux>::none();
+                };
+                let id = read.code.id.clone();
+                let words = read.take_seed();
+                self.end_read(cx);
+                match words {
+                    Some(words) => {
+                        FlowFx::<Krux>::none().out(Out::Seed(Seed { words, sealed, id }))
+                    }
+                    None => FlowFx::<Krux>::none(),
+                }
+            }
+            Landing::Scanner => {
                 self.read = None;
                 self.handed = true;
                 self.clear_read(cx);
+                FlowFx::<Krux>::none()
             }
         }
     }
@@ -751,10 +802,7 @@ impl StepFlow for Krux {
             Own::Press(p) => self.press(p, cx),
             Own::Pass(slot, msg) => self.pass_msg(slot, msg, cx),
             Own::Taken { ticket, got } => self.taken(ticket, got),
-            Own::Opened { ticket, got } => {
-                self.opened(ticket, got, cx);
-                FlowFx::<Krux>::none()
-            }
+            Own::Opened { ticket, got } => self.opened(ticket, got, cx),
             Own::Drawn { ticket, got } => self.drawn(ticket, got, cx),
             Own::Sealed { ticket, got } => {
                 self.sealed(ticket, got, cx);

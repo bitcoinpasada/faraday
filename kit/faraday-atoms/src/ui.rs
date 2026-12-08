@@ -915,6 +915,23 @@ impl<A: Pressed> Ui<'_, A> {
         self.seen.unwrap_or_else(|| self.c.clip())
     }
 
+    /// `f` draws in the canvas less `foot` design units at its foot: what it draws and lays out
+    /// reads that shorter height, and the foot's pixels are left for the caller.
+    pub fn above_foot(&mut self, foot: f32, f: impl FnOnce(&mut Self)) {
+        let was = self.c.height();
+        let cut = self.px(foot).min(was);
+        self.c.set_rows(was - cut);
+        f(self);
+        self.c.set_rows(was);
+    }
+
+    /// `f` draws on the whole canvas again where an [`Ui::above_foot`] has cut its foot off.
+    pub fn whole_canvas(&mut self, f: impl FnOnce(&mut Self)) {
+        let was = self.c.set_rows(self.c.all_rows());
+        f(self);
+        self.c.set_rows(was);
+    }
+
     /// Design units to pixels.
     pub fn px(&self, v: f32) -> i32 {
         (v * self.f).round() as i32
@@ -1716,7 +1733,7 @@ mod tests {
     }
 
     /// Invariant: A name cut in the middle keeps its start and its end, its extension, within the room given.
-    /// Regression: Cutting a long file name drops its extension or leaves it wider than its room.
+    /// Regression: Cutting a long file name drops its extension or leaves it wider than its room (main 55dabefab)
     /// Owner: kit
     #[test]
     fn a_name_cut_in_the_middle_keeps_its_start_and_its_end() {

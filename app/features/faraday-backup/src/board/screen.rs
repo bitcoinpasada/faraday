@@ -3,13 +3,14 @@
 //! is the press of `act.rs`.
 
 use faraday_organisms::board::{
-    BoardModel, ButtonRow, ChipModel, ChipTone, Fact, FormModel, GroupModel, KeepsModel,
+    BoardModel, ButtonRow, ChipModel, ChipTone, Fact, FormModel, GroupModel, KeepsModel, Narrow,
     PlaceModel, SheetModel, SheetRow, SoftwareModel, StickModel, VaultModel, ZoneModel,
 };
-use faraday_organisms::{Look, Shown};
-use faraday_plan::AloneKind;
+use faraday_organisms::{Icon, Look, Shown};
+use faraday_plan::{AloneKind, Found, Lost};
 use faraday_present::FlowPress;
 use faraday_strings::EN;
+use faraday_text::Text;
 
 use super::menu::MenuRow;
 use super::plans::read_only_buttons;
@@ -29,13 +30,21 @@ fn zone_label(z: Zone) -> Shown<'static> {
     match z {
         Zone::Paper(_) => Shown::plain(EN.board_paper),
         Zone::Scanned => Shown::plain(EN.board_scanned_zone),
-        Zone::Files(..)
-        | Zone::Vault(..)
-        | Zone::NewStick(_)
-        | Zone::Empty(..)
-        | Zone::Card(_)
-        | Zone::SoftStick
-        | Zone::List => Shown::plain(""),
+        Zone::Files(..) | Zone::Empty(..) | Zone::SoftStick => {
+            Shown::plain(EN.board_files_not_sealed)
+        }
+        Zone::Vault(..) | Zone::NewStick(_) | Zone::Card(_) | Zone::List => Shown::plain(""),
+    }
+}
+
+/// The glyph before a thing's name: the fingerprint before a seed, the passphrase glyph before a
+/// passphrase, the closed lock before a vault; the description and a share have none.
+fn glyph(t: Thing) -> Option<Icon> {
+    match t {
+        Thing::Seed(_) => Some(Icon::Fingerprint),
+        Thing::Pass(_) => Some(Icon::Passphrase),
+        Thing::Vault(_) => Some(Icon::Lock),
+        _ => None,
     }
 }
 
@@ -72,6 +81,9 @@ fn chip<'s>(c: &'s ChipView, state: &BoardState) -> ChipModel<'s, Act> {
             &c.marks
         }),
         tone,
+        glyph: glyph(c.chip.thing()),
+        locked: matches!(c.chip, Chip::Placed(Zone::Vault(..), _)),
+        linked: c.link,
         press: Some(act(BoardPress::Chip(c.chip))),
         off,
         menu: c.menu.then(|| act(BoardPress::Menu(c.chip))),
@@ -97,6 +109,9 @@ fn entry<'s>(e: &'s Entry, v: &BoardView, state: &BoardState) -> ChipModel<'s, A
         name: Shown::plain(&e.name),
         line: Shown::plain(&e.count),
         tone,
+        glyph: glyph(e.chip.thing()),
+        locked: false,
+        linked: false,
         press: Some(act(BoardPress::Chip(e.chip))),
         off: vault.map(|n| act(BoardPress::RemoveVault(n))),
         menu: (e.menu && !e.dim).then(|| act(BoardPress::Menu(e.chip))),
@@ -119,19 +134,28 @@ fn entry<'s>(e: &'s Entry, v: &BoardView, state: &BoardState) -> ChipModel<'s, A
     }
 }
 
-fn zone<'s>(z: &'s ZoneView, state: &BoardState) -> ZoneModel<'s, Act> {
+/// Whether the chip held can be placed in zone `z`: the box is edged in the accent.
+fn takes_held(z: Zone, v: &BoardView, state: &BoardState) -> bool {
+    state
+        .held
+        .is_some_and(|c| super::takes(&v.shape, z, c.thing(), v.locked))
+}
+
+fn zone<'s>(z: &'s ZoneView, v: &BoardView, state: &BoardState) -> ZoneModel<'s, Act> {
     ZoneModel {
         label: zone_label(z.zone),
         chips: z.chips.iter().map(|c| chip(c, state)).collect(),
         drop: Some(act(BoardPress::Zone(z.zone))),
+        takes: takes_held(z.zone, v, state),
     }
 }
 
-fn vault<'s>(v: &'s VaultView, state: &BoardState) -> VaultModel<'s, Act> {
+fn vault<'s>(v: &'s VaultView, view: &BoardView, state: &BoardState) -> VaultModel<'s, Act> {
     VaultModel {
         head: chip(&v.head, state),
         sealed: Shown::plain(&v.sealed),
-        inside: zone(&v.inside, state),
+        sealed_short: Shown::plain(&v.sealed_short),
+        inside: zone(&v.inside, view, state),
     }
 }
 
@@ -139,8 +163,8 @@ fn stick<'s>(s: &'s StickView, v: &BoardView, state: &BoardState) -> StickModel<
     StickModel {
         label: Shown::plain(&s.label),
         remove: (v.custom && !(v.locked && !s.files.chips.is_empty())).then(|| act(s.remove)),
-        vaults: s.vaults.iter().map(|v| vault(v, state)).collect(),
-        files: zone(&s.files, state),
+        vaults: s.vaults.iter().map(|x| vault(x, v, state)).collect(),
+        files: zone(&s.files, v, state),
     }
 }
 
@@ -159,7 +183,7 @@ fn place<'s>(c: &'s CardView, v: &BoardView, state: &BoardState) -> PlaceModel<'
         name: Shown::plain(&c.name),
         remove: (v.custom && v.places.len() > 1 && (!v.locked || c.p + 1 == v.places.len()))
             .then(|| act(BoardPress::RemovePlace(c.p))),
-        paper: zone(&c.paper, state),
+        paper: zone(&c.paper, v, state),
         sticks: c.sticks.iter().map(|s| stick(s, v, state)).collect(),
         add_stick: v.custom.then(|| {
             (
@@ -167,6 +191,7 @@ fn place<'s>(c: &'s CardView, v: &BoardView, state: &BoardState) -> PlaceModel<'
                 act(BoardPress::Zone(Zone::NewStick(c.p))),
             )
         }),
+        add_takes: takes_held(Zone::NewStick(c.p), v, state),
         facts: c
             .facts
             .iter()
@@ -267,6 +292,37 @@ fn group<'s>(
     }
 }
 
+/// The plan's three checks, each a line of fact in its tone: a place lost, a place found that
+/// can spend, a place found that sees the balance.
+fn checks(v: &BoardView) -> Vec<(Shown<'static>, Fact)> {
+    let c = &v.check;
+    let [lost, spend, balance] = faraday_plan::CHECK_LINES;
+    let line = |label: &str, value: &str| Shown::made(Text::joined(&[label, value], ": "));
+    let lost_value = if c.single {
+        (EN.plan_no_single_place, Fact::Neutral)
+    } else {
+        (
+            c.lost.text(),
+            match c.lost {
+                Lost::Yes => Fact::Good,
+                Lost::WithVault | Lost::No => Fact::Warns,
+            },
+        )
+    };
+    vec![
+        (line(lost, lost_value.0), lost_value.1),
+        (
+            line(spend, c.spend.text()),
+            match c.spend {
+                Found::Yes => Fact::Warns,
+                Found::OnlyWithVault => Fact::Neutral,
+                Found::No => Fact::Good,
+            },
+        ),
+        (line(balance, c.balance.text()), Fact::Neutral),
+    ]
+}
+
 /// The board's model: the read-only board's buttons, or, once opened for changes, the places,
 /// the software and the list of what can be placed.
 pub fn model<'s>(v: &'s BoardView, state: &'s BoardState) -> BoardModel<'s, Act> {
@@ -340,10 +396,30 @@ pub fn model<'s>(v: &'s BoardView, state: &'s BoardState) -> BoardModel<'s, Act>
         software: v.software.as_ref().map(|s| SoftwareModel {
             title: Shown::plain(&s.title),
             remove: (v.custom && !v.locked).then(|| act(BoardPress::RemoveSoftware)),
-            scanned: zone(&s.scanned, state),
-            stick: s.stick.as_ref().map(|z| zone(z, state)),
+            scanned: zone(&s.scanned, v, state),
+            stick: s
+                .stick
+                .as_ref()
+                .map(|z| (Shown::plain(&s.stick_label), zone(z, v, state))),
         }),
         list,
+        narrow: v.custom.then(|| {
+            Box::new(Narrow {
+                add: ButtonRow {
+                    label: Shown::plain(EN.board_add),
+                    look: Look::Secondary,
+                    press: act(BoardPress::OpenList),
+                },
+                open: state.list_open.then(|| {
+                    (
+                        Shown::plain(EN.board_add),
+                        Shown::plain(EN.board_menu_cancel),
+                        act(BoardPress::CloseList),
+                    )
+                }),
+            })
+        }),
+        checks: checks(v),
         warnings,
         let_go: state
             .held

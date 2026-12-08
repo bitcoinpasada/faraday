@@ -413,7 +413,7 @@ floating action button under the pointer and a dragged chip
 
 | Kind | Rendering | Behaviour |
 |---|---|---|
-| Text field | A box with `FIELD_RADIUS` corners and an `OUTLINE` edge (the accent while typing goes to it), what is typed in it and the caret where typing goes (`Ui::typed`, `Ui::caret`); what is selected is drawn on secondary-container behind it, in on-secondary-container (`Ui::selection_band`). A passphrase field shows dots, and **No passphrase** while it is empty (`pass_field::screen`, `CoreUi::no_passphrase`); a field that may hold a secret has an eye at its right end (`secret_box`). | A press places the caret between the two characters nearest it and a drag selects, in every field, a masked one too (`docs/TEXT-CURSOR.md`); a field of several lines notes each line (`Ui::typed_lines`); a typed address (Check an address, Explore's Find an address) grows its box to the lines it needs, every character shown in groups of four with the spaces drawn only (`Ui::typed_address`, `docs/TEXT-CURSOR.md` §3); Sign a message's field grows to its whole message, and in it and on that flow's Sign step and Check a message a control, zero-width or line-break character other than a newline is drawn as a mark, ◌ or ¶; a grid of words typed takes the caret across its cells, and a press on a cell puts it there. The eye shows the text in the clear until it is pressed again. A field that takes no typing while a stick is attached says so in place of its content. |
+| Text field | A box with `FIELD_RADIUS` corners and an `OUTLINE` edge (the accent while typing goes to it), what is typed in it and the caret where typing goes (`Ui::typed`, `Ui::caret`); what is selected is drawn on secondary-container behind it, in on-secondary-container (`Ui::selection_band`). A passphrase field shows dots, and **No passphrase** while it is empty (`pass_field::screen`, `CoreUi::no_passphrase`); a field that may hold a secret has an eye at its right end (`secret_box`). | A press places the caret between the two characters nearest it and a drag selects, in every field, a masked one too (`docs/TEXT-CURSOR.md`); a field of several lines notes each line (`Ui::typed_lines`); a typed address (Check an address, Explore's Find an address) grows its box to the lines it needs, every character shown in groups of four with the spaces drawn only (`Ui::address_field`, `kit/faraday-atoms/src/field_grouped.rs`; `docs/TEXT-CURSOR.md` §3); Sign a message's field grows to its whole message, and in it and on that flow's Sign step and Check a message a control, zero-width or line-break character other than a newline is drawn as a mark, ◌ or ¶; a grid of words typed takes the caret across its cells, and a press on a cell puts it there. The eye shows the text in the clear until it is pressed again. A field that takes no typing while a stick is attached says so in place of its content. |
 | Search bar | Material's search bar (m3.material.io, Search): `SEARCH_BAR_H` (56 dp) tall, fully rounded, `SurfaceContainerHigh`, the magnifying glass (`Icon::SEARCH`) leading at `SEARCH_INSET`, the placeholder ("Search entries") in `OnSurfaceVariant` at the body size while it is empty, what is typed and the caret otherwise, the accent edge while typing goes to it, and a × in a 48 dp target at its end while it holds text (`vault/screen/search.rs`). Over an open vault's Wallets, Entries and GPG keys and over the TOTP codes (`docs/VAULT.md` §12), and under Home's buttons (`screens/catalog.rs`, `home_search_bar`: typing lands in it with no press first; it shows its blinking caret while empty once it is pressed (on the one-column layouts a press on it also brings the keyboard up), and its hover layer takes the bar's rounded shape), nowhere else. | Filters the list under it as it is typed, by the title, case not counted; nothing found says so in a line ("No titles match", "No codes match"). The × empties it. On a compact window a press opens Material's search view: the bar at the page's top, what it finds under it, the keyboard under them; Done leaves it with the list filtered in place. |
 | Keyboard | The on-screen keyboard docked at the foot of the panel or of the page beside the sidebar (`faraday_ui::keyboard::keyboard`): the path keyboard on Explore, the address keyboard on Explore's Find, the passphrase keyboard everywhere else (`KeyboardKind`). | On the one-column layouts it rises by itself under a field that takes typing, and on a press on a bar that takes typing with no field to focus (Home's search bar, Find a tool, Explore's path), put away by its keyboard button or by leaving the page; on the wide layout only from the keyboard button. Its keys type into the field typing goes to, as a physical keyboard does (§4.15). On every layout (on the wide one the keyboard stands over the page's foot, so the region's view ends at its top and the region scrolls that much further), when it rises, and when focus moves to another field while it is up, the page's region scrolls only as far as brings the field, with a label drawn above it (`Ui::field_label`), within the region, `KEYBOARD_CLEAR` clear of its top and of its foot above the keyboard (the runtime's `osk_follow` after the frame that drew the field, which glides the region; `FocusAt::follow_by` gives how far), and again when that field grows or moves in the page, as a line wraps; where the region is too short for the field and both clears, the clears give way so the field stands whole above the keyboard; a scroll the person makes after is not undone; put away, nothing moves. A search bar opens Material's search view instead. |
 | Word keyboard | The frame's keyboard raised for the word grid's field (04 K20; the page declares the route, `word_grid`): the BIP-39 letters for a Latin list, and for the others the kana, jamo, pinyin or 注音 keyboard (`KeyboardKind::Kana`, `Jamo`, `Pinyin`, `Zhuyin`). A key that leads to no word on the list is dimmed. On a page at least 600 wide the kana, jamo, pinyin and 注音 keys are 48 dp tall, with the keyboard's reserve; the word count stands on the list chips' last row, the two passphrase fields side by side, and the way in from a stick on the buttons' row, so the page keeps its order and the keys keep the touch floor. | Types the list being entered; the word is taken from the candidates. |
@@ -654,45 +654,29 @@ checklist", or "Vault n · new" where that does not fit its band.
 Three boxes nest, so paper, a stick and a vault are told apart at a
 glance (`docs/BACKUP-FLOW.md` §17.14, §17.15): the **place**, the **stick
 box** inside it, the **vault box** inside the stick box; Paper stands in
-the place beside the sticks. One hue per kind of box, pale fills and
-strong edges, the colour carried by edges and header bands and never by
-colour alone: each box has its glyph and its label.
+the place beside the sticks. One family of roles per kind of box, the
+colour carried by edges and header bands and never by colour alone: each
+box has its glyph and its label.
 
 | Box | Fill | Edge | Header | Glyph |
 |---|---|---|---|---|
-| Place | `PLACE_FILL`, a pale green | `PLACE_EDGE`, `BOARD_BOX_EDGE`, and a left stripe `BOARD_PLACE_STRIPE` wide | a `PLACE_BAND` band `BOARD_HEAD` high: the glyph, the name and the × in `PLACE_TEXT`, the balance and how near it brings a spend as outlined tags (`BACKUP-FLOW.md` §17.22) | house |
-| Stick | `STICK_FILL`, a cool slate grey | `STICK_EDGE`, `BOARD_STICK_EDGE` | "Stick n" and its × in `STICK_TEXT` | USB stick (SD card on the Pi) |
-| Files | `FILES_FILL`, a pale blue | `FILES_EDGE`, `BOARD_BOX_EDGE` | "Files · not sealed" in `FILES_TEXT` | file |
+| Place | `PLACE_FILL`, `surface-container-low` | `PLACE_EDGE`, `outline`, `BOARD_BOX_EDGE`, and a left stripe `BOARD_PLACE_STRIPE` wide | a `PLACE_BAND` band (`surface-container-high`) `BOARD_HEAD` high: the glyph, the name and the × in `PLACE_TEXT` (`on-surface`), the balance and how near it brings a spend as outlined tags (`BACKUP-FLOW.md` §17.22) | house |
+| Stick | `STICK_FILL`, `surface-container-highest` | `STICK_EDGE`, `outline`, `BOARD_STICK_EDGE` | "Stick n" and its × in `STICK_TEXT` (`on-surface-variant`) | USB stick (SD card on the Pi) |
+| Files | `FILES_FILL`, `secondary-container` | `FILES_EDGE`, `secondary`, `BOARD_BOX_EDGE` | "Files · not sealed" in `FILES_TEXT` (`on-secondary-container`) | file |
 | **+ stick** | `STICK_FILL` | `STICK_EDGE`, dashed (`BOARD_DASH`); solid while a chip it takes is held | "+ stick" in `STICK_TEXT` | |
-| Vault | `VAULT_FILL`, a pale accent tint | `VAULT_EDGE`, `BOARD_VAULT_STROKE` | a solid `VAULT_EDGE` band, "Vault n · sealed", its marks and × in `VAULT_ON` | closed lock (`Icon::Lock`) |
-| Paper, Scanned in | `PAPER_FILL`, a warm cream | `PAPER_EDGE`, a brown, `BOARD_BOX_EDGE` | "Paper" in `PAPER_TEXT` | file |
-| Chip | `SURFACE` (`INNER` while pressed), the shadow of elevation 1 | `CHIP_EDGE`, a neutral a step stronger than `BORDER`, 1 dp | | |
-| **+ place** | none | `MUTED`, dashed | "+ place" in `MUTED` | |
+| Vault | `VAULT_FILL`, `surface-container-lowest` | `VAULT_EDGE`, `primary`, `BOARD_VAULT_STROKE` | a solid `VAULT_EDGE` band, "Vault n · sealed", its marks and × in `VAULT_ON` (`on-primary`) | closed lock (`Icon::Lock`) |
+| Paper, Scanned in | `PAPER_FILL`, `surface-container-lowest` | `PAPER_EDGE`, `tertiary`, `BOARD_BOX_EDGE` | "Paper" in `PAPER_TEXT` (`tertiary`) | file |
+| Chip | `surface` (`surface-container-highest` while pressed), the shadow of elevation 1 | `CHIP_EDGE`, `outline`, 1 dp | | |
+| **+ place** | none | `on-surface-variant`, dashed | "+ place" in `on-surface-variant` | |
 
-Each theme has its own values (`faraday-ui` `pal`, the themes' tables),
-by the same rules: a pale, low-chroma fill; an edge at least 3:1 against
-the fill round it (a place against the page, a stick and Paper against
-the place, a vault and the files box against the stick); all text at least 4.5:1 on its
-fill, the vault band's on the band. The light theme's are the approved
-mockup's. A chip's edge is not held to 3:1: it stands on its own surface
-fill, edge and shadow, and its text is `TEXT` on `SURFACE`.
-
-| Theme | `PLACE_FILL` | `PLACE_BAND` | `PLACE_EDGE` | `PLACE_TEXT` | `STICK_FILL` | `STICK_EDGE` | `STICK_TEXT` | `VAULT_FILL` | `VAULT_EDGE` | `VAULT_ON` | `PAPER_FILL` | `PAPER_EDGE` | `PAPER_TEXT` | `CHIP_EDGE` | `FILES_FILL` | `FILES_EDGE` | `FILES_TEXT` |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Dark | #1E2E30 | #243F38 | #5E9A73 | #86B396 | #2B343E | #7D8B98 | #96A1AC | #2A3E4A | #83D8EE | #0D121A | #343735 | #B89850 | #C8A860 | #697179 | #2E4055 | #538CCD | #8DB0D9 |
-| Light | #EDF6EF | #DCEEE1 | #5E9A73 | #1E5B35 | #E3E8ED | #7D8B98 | #36424D | #D3EAF3 | #0B7A9E | #FFFFFF | #FBF5E6 | #977A36 | #6A501A | #AEB9C3 | #E3ECF7 | #4F82BC | #3168A8 |
-| Cobalt | #EDF6F0 | #DBEEE1 | #5A946E | #436D52 | #E5E8EA | #74818D | #5B656F | #D1E3EE | #0062A3 | #FFFFFF | #FAF4E6 | #977A36 | #80682E | #AFB2B4 | #E3ECF7 | #5083BD | #3168A8 |
-| Nord | #3D4C54 | #3F5857 | #73A785 | #BAD4C3 | #485060 | #9AA5AF | #C2C8CF | #475666 | #88C0D0 | #2E3440 | #515358 | #C1A465 | #DECBA0 | #828793 | #445F7E | #8EB4DE | #CDDDEE |
-| Catppuccin | #343E48 | #374C4C | #5E9A73 | #A2C4AE | #404354 | #8995A1 | #AEB7BF | #4A4561 | #CBA6F7 | #1E1E2E | #49464C | #B89850 | #D2B87D | #6F748A | #3D5571 | #7BA6D9 | #B6CDE7 |
-| Tokyo Night | #283540 | #2D4445 | #5E9A73 | #92BAA0 | #353A4C | #7D8B98 | #A1ABB5 | #323C59 | #7AA2F7 | #1A1B26 | #3D3D44 | #B89850 | #C9AA63 | #626985 | #364C64 | #689AD3 | #A4C1E1 |
-| Gruvbox | #353C35 | #384A3C | #5E9A73 | #9DC1AA | #414142 | #85929E | #AAB4BC | #52472F | #FABD2F | #282828 | #4A443A | #B89850 | #D0B476 | #7C7463 | #374D66 | #6A9BD4 | #A6C2E1 |
-| Rosé Pine | #EDF2E5 | #DBEAD8 | #59926D | #426C50 | #E5E4E1 | #727E8A | #59636C | #D8E0DF | #286983 | #FFFAF3 | #FAF0DC | #977A36 | #7F662D | #B2AEB3 | #E3ECF7 | #4C80BB | #3168A8 |
-| Bitcoin Orange | #2B2B1F | #2F3C29 | #5E9A73 | #83B193 | #37302D | #7D8B98 | #94A0AB | #483017 | #F7931A | #1C1410 | #403325 | #B89850 | #C8A860 | #786F67 | #2C3D52 | #4E88CB | #89AED8 |
-| Bitcoin Orange Light | #EDF4EA | #DBEBDC | #59926D | #426C50 | #E5E5E5 | #73808C | #59636C | #FEE9D0 | #B46B13 | #000000 | #FAF2E0 | #977A36 | #7F662D | #BBB5AE | #E3ECF7 | #4D80BB | #3168A8 |
-| Lamplight | #EDF2E4 | #DBEAD7 | #58916C | #416A4F | #E5E4E0 | #727E8A | #59636C | #EEDBCD | #A34E26 | #FFFAF2 | #FAF0DB | #977A36 | #7F662D | #B6AFA6 | #E3ECF7 | #4D80BB | #3168A8 |
-| High contrast dark | #0A1A10 | #0F2B1A | #4CD27A | #9AF0B5 | #141414 | #B0B0B0 | #D0D0D0 | #2A2A00 | #FFFF00 | #000000 | #1E1600 | #FFC24D | #FFD98A | #B0B0B0 | #001A33 | #5CA8FF | #A8D0FF |
-| High contrast light | #EAF7EE | #D2EFDA | #1B6B3A | #0F4D28 | #ECECEC | #4D4D4D | #262626 | #DCDCFF | #0000CC | #FFFFFF | #FFF3D6 | #7A5200 | #5C3D00 | #595959 | #DCEBFF | #0B4F9E | #0A3D7A |
-| Mars | #2B2418 | #2F3A27 | #5E9A73 | #83B193 | #332B27 | #7D8B98 | #94A0AB | #4A2418 | #D9603B | #120D0B | #3F3123 | #B89850 | #C8A860 | #78706A | #2C3D52 | #4E88CB | #89AED8 |
+One family per kind of box, by the roles of the scheme (`docs/THEMES.md` §6): places neutral,
+sticks the highest surface, vaults the primary family, files the secondary, Paper the tertiary;
+the colour is carried by edges and header bands and never by colour alone (each box has its
+glyph and its label). Every theme, mode and contrast level has them from its scheme, held to the
+scheme's contrasts: an edge at least 3:1 against the fill round it, all text at least 4.5:1 on
+its fill, the vault band's on the band. A chip's edge is not held to 3:1: it stands on its own
+surface fill, edge and shadow, and its text is `on-surface` on `surface`. The board has no
+colour values of its own.
 
 | Kind | Rendering | Behaviour |
 |---|---|---|

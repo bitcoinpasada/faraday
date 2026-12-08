@@ -285,6 +285,7 @@ id = "tests.copied-header"
 title = "a change to a test file listed in tools/test-headers.copied changes the list (07 section 4.1)"
 source = ["docs/spec/07-tests.md §4.1"]
 when = [
+  "adapters/faraday-grant/tests/grant.rs",
   "adapters/faraday-scanner/src/lib.rs",
   "adapters/faraday-scanner/src/scan.rs",
   "adapters/faraday-stick-adapter/src/attached.rs",
@@ -295,7 +296,6 @@ when = [
   "adapters/faraday-stick-adapter/src/hid.rs",
   "adapters/faraday-stick-adapter/src/keyboard.rs",
   "adapters/faraday-stick-adapter/src/notice.rs",
-  "adapters/faraday-stick-adapter/src/orient.rs",
   "adapters/faraday-stick-adapter/src/pace.rs",
   "adapters/faraday-stick-adapter/src/panel.rs",
   "adapters/faraday-stick-adapter/src/refresh.rs",
@@ -446,7 +446,6 @@ when = [
   "core/faraday-keys/tests/core_wallet.rs",
   "core/faraday-keys/tests/gpg_entry.rs",
   "core/faraday-keys/tests/hsm_secret.rs",
-  "core/faraday-keys/tests/operations.rs",
   "core/faraday-keys/tests/round_trips.rs",
   "core/faraday-keys/tests/saved_identity.rs",
   "core/faraday-keys/tests/slip39_set.rs",
@@ -515,7 +514,6 @@ when = [
   "core/faraday-plan/tests/note_text.rs",
   "core/faraday-plan/tests/set_round_trips.rs",
   "core/faraday-plan/tests/text.rs",
-  "core/faraday-samples/tests/all/keys.rs",
   "core/faraday-samples/tests/all/published.rs",
   "core/faraday-samples/tests/all/vectors.rs",
   "kit/faraday-draw/src/ease.rs",

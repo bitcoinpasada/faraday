@@ -52,8 +52,7 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
 - **Which step a row opens**: its own (`FlowMsg::Open`). One row standing for several steps
   (Make a new vault's size row stands for Opens on and Unlock cost until Customise, and opens the
   size) is `ShowFlow::row_of`: the step whose row stands for a step, itself by default; the rows
-  of the others are not drawn and the row is the open one while any of them is. *Not built on
-  next:* no flow gives one, since Make a new vault is a page.
+  of the others are not drawn and the row is the open one while any of them is.
 - **What still fits.** When an earlier answer changes, the flow keeps each later answer that still
   holds and clears the rest. On `next` the answers are the flow's own state, so its `update` is
   where it keeps and clears them; the runner adds no clearing. A row after the current one opens
@@ -71,8 +70,9 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   at the right of the full-width step (§5), not under the rows. Sign a transaction gives its six
   facts (Wallet, Sends, To, Fee, Change, Transaction ID) from the Transaction step on, and its
   signatures box after them at Sign; Back up gives its map from the checklist on (`ShowFlow::under`,
-  drawn in the pane under the rows, and after the card where no pane stands). Make a new vault's
-  summary is not built (the vault is a page).
+  drawn in the pane under the rows, and after the card where no pane stands). Make a new vault gives
+  its summary at every step: the file the vault will be and what its cost means on the machines
+  chosen.
 - **A foot pinned in the pane** (`ShowFlow::foot`, `FlowModel::with_foot`): a flow may keep one
   thing at the foot of Your choices' pane, outside what scrolls, under a hairline, with the rows
   and what is under them scrolling above it. Sign a transaction's signatures box stands there at
@@ -420,7 +420,7 @@ its crate, not on the step-flow template.
 
 | Flow | On `next` | Its steps in the template | Full-width step | Under Your choices' rows, or beside |
 |---|---|---|---|---|
-| Make a new vault | a page of `app/owners/faraday-vault-list` | Size, Opens on, Unlock cost, Name and passphrases; the size row stands for the two after it until Customise | none | its summary and Create vault |
+| Make a new vault | `NewVault` of `app/owners/faraday-vault-list`, run inside the vault list; an item that waits for the vault gives its "Then:" chip, back to the item | Size, Opens on, Unlock cost, Name and passphrases; the size row stands for the two after it until Customise | none | its summary and Create vault |
 | Make a new wallet | `faraday-create` | Kind, then Quorum or Backup form, Keys, Check; the count known once the kind is chosen (03 §9.3) | none | a multisig's Keys step is a pick, one slot at a time (the first empty slot, or the filled one its Change opens again): the held keys at the left, one standing in another slot dimmed with its slot, then the open slot's other ways in (Make a new key or New words, Scan its xpub, Type or paste an xpub, Someone else adds it later); the card keeps each slot's name, state, Change and Clear, its xpub outputs and fields, and for the open slot the Inbox's files and the open vaults' keys with Unlock, and marks the open slot |
 | Restore an existing wallet | `faraday-restore` | its steps, count not known; a typed word is never in a row | none | none |
 | Sign a transaction | `faraday-spend` | its steps, count not known | none | the six review facts (Wallet, Sends, To, Fee, Change, Transaction ID), plain lines with no press; the sequence line as the card head's note; the keys under Signers; the pinned foot |
@@ -453,7 +453,7 @@ its crate, not on the step-flow template.
 
 Two rules hold for any change that touches a flow:
 
-- `docs/SECRET-LEAKS.md` §5 on `main`, as `next` reads it (F337, 04 §8.3 V19): a step change drops
+- `docs/SECRET-LEAKS.md` §5 (F337, 04 §8.3 V19): a step change drops
   what the card shows of a secret at the press (the runner's `hide`); the one kept picture of a frame that
   showed a secret is read only during the fade out and emptied when it ends or is cut short. No
   other copy of such a frame is kept.

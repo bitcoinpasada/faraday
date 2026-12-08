@@ -102,7 +102,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return if press == Press::WordsInstead {
             fx.out(Out::TypeWords)
         } else {
-            fx
+            fx.out(Out::Closed)
         };
     };
     let _ = faraday_scan_part::update(&mut state.part, own.into(), cx);

@@ -958,3 +958,21 @@ fn blank_sheet(c: &Compute, f: &[(String, String)]) -> Result<Vec<u8>, String> {
     }
     Ok(document(c, pages))
 }
+
+#[cfg(test)]
+mod leak {
+    use super::Page;
+    use faraday_leak_scan::Leak;
+
+    /// Invariant: a PDF page wipes its drawing operators when it drops.
+    /// Regression: `Page`'s `Drop` stopped wiping its operators, so a printed sheet's words stayed in their block.
+    /// Owner: domain
+    #[test]
+    fn a_dropped_page_wipes_its_operators() {
+        let ops = b"BT /F3 12 Tf 40 80 Td (zoological abandon) Tj ET".to_vec();
+        assert!(Leak::wiped(&ops, || Page {
+            ops: ops.clone(),
+            media: None,
+        }));
+    }
+}

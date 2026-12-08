@@ -345,10 +345,20 @@ impl Root for Demo {
             |(_, o)| matches!(o, Over::Online(faraday_online::Over::Strip(m)) if !m.sheet_open()),
         );
         let strip = at.map(|at| screen.over.remove(at));
-        faraday_present::draw(&screen, ui);
-        // Over a sheet the strip would take the presses the sheet shields.
-        if let (Some((_, strip)), true) = (strip, screen.over.is_empty()) {
-            strip.draw(ui);
+        // The page is drawn in the window less the strip, which stands along the foot.
+        faraday_online::above_strip(ui, |ui| {
+            faraday_present::draw(&screen, ui);
+        });
+        // Over a sheet the strip is still drawn, but takes none of the presses the sheet shields.
+        if let Some((_, strip)) = strip {
+            if screen.over.is_empty() {
+                strip.draw(ui);
+            } else {
+                let mark = ui.presses_mark();
+                strip.draw(ui);
+                let none = ui.rect(0.0, 0.0, 0.0, 0.0);
+                ui.clip_presses_since(mark, none);
+            }
         }
     }
 }
