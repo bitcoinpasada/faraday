@@ -135,7 +135,8 @@ Vaults' mode is Keys, then Wallets, with Waiting at the foot (a waiting PSBT wit
 progress); its rows keep the pane's presses (a key's opens its details, a wallet's its page, as on Home) and carry the vault's
 marks while exactly one vault is open: "In a vault", "Words in a vault" (a key whose words the
 vault holds without its passphrase, or with one it does not have) or "Not saved" at the row's end
-(`trailing`), and Save under a row not saved when that vault can be written (the row's own press
+(`trailing`), and Save under a row not saved when that vault can be written and can hold the key
+(one with words or seed bytes; a key of a master xprv alone has no Save) (the row's own press
 moves to the row's chevron, `open`). What the vault holds is read in the vaults owner's update
 whenever the vault or the session changed (`faraday_vault_list::Marks`, through `faraday-keys`'
 `key_record_holds`) and never while drawing; the list gives the marks by each row's press and the

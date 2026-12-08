@@ -30,8 +30,9 @@ pub struct Marks {
     read: Option<(VaultId, u64, Edits, bool)>,
     /// Whether the vault can be written: Save is offered only then.
     writable: bool,
-    /// Each session key with its fingerprint and mark.
-    keys: Vec<(KeyId, Fingerprint, VaultMark)>,
+    /// Each session key with its fingerprint, its mark and whether a vault can hold it (it has
+    /// words or seed bytes).
+    keys: Vec<(KeyId, Fingerprint, VaultMark, bool)>,
     /// Each session wallet with its mark.
     wallets: Vec<(WalletId, VaultMark)>,
 }
@@ -99,15 +100,18 @@ impl Marks {
                 } else {
                     VaultMark::NotSaved
                 };
-                Some((key, fp, mark))
+                // A key of a master xprv alone has neither: no key record can be made of it.
+                let savable = keys.has_words(k) || keys.holds_seed_bytes(k);
+                Some((key, fp, mark, savable))
             })
             .collect();
         self.writable = writable;
         self.read = Some(now);
     }
 
-    /// Each session key's handle, fingerprint and mark, while one vault is open.
-    pub fn keys(&self) -> impl Iterator<Item = (KeyId, Fingerprint, VaultMark)> + '_ {
+    /// Each session key's handle, fingerprint, mark and whether a vault can hold it, while one
+    /// vault is open.
+    pub fn keys(&self) -> impl Iterator<Item = (KeyId, Fingerprint, VaultMark, bool)> + '_ {
         self.keys.iter().copied()
     }
 

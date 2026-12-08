@@ -128,7 +128,8 @@ impl Present for VaultList {
 impl Model<'_> {
     /// The list with the vault marks of the pane's rows (`docs/SESSION-PANE.md` §2, Vaults'
     /// mode), as the vault owner read them: each key's and wallet's mark, and Save under a key
-    /// not saved where the one open vault can be written. Make a new vault takes none.
+    /// not saved that a vault can hold (it has words or seed bytes) where the one open vault can
+    /// be written. Make a new vault takes none.
     #[must_use]
     pub fn with_marks(
         mut self,
@@ -146,8 +147,8 @@ impl Model<'_> {
                     VaultMark::NotSaved => s.session_mark_not_saved,
                 })
             };
-            let keys = marks.keys().map(|(id, fp, m)| {
-                let save = (m == VaultMark::NotSaved && marks.writable()).then(|| {
+            let keys = marks.keys().map(|(id, fp, m, savable)| {
+                let save = (m == VaultMark::NotSaved && savable && marks.writable()).then(|| {
                     (
                         Shown::plain(s.vault_save),
                         gate(state, view, Press::SaveKey(id, fp)),
