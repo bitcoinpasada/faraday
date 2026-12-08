@@ -249,19 +249,26 @@ impl System {
         let mut out = String::from("\n== system (sampled once a second) ==\n");
         line(
             &mut out,
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             "first frame",
             &self.first_frame_ms.map_or_else(
+                // not shown: the stick shell's console, log and timing report; no screen shows it
                 || String::from("not drawn yet"),
+                // not shown: the stick shell's console, log and timing report; no screen shows it
                 |ms| format!("{} s after the kernel started", secs(ms)),
             ),
         );
+        // not shown: the stick shell's console, log and timing report; no screen shows it
         let random = kernel.map(|log| log_stamp(log, &["crng init done", "crng init: done"]));
         line(
             &mut out,
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             "random ready",
             &match random {
+                // not shown: the stick shell's console, log and timing report; no screen shows it
                 None => String::from("not known: no kernel log"),
                 Some(None) => String::from("not in the kernel log (no \"crng init done\")"),
+                // not shown: the stick shell's console, log and timing report; no screen shows it
                 Some(Some(s)) => format!("{s} s after the kernel started (crng init done)"),
             },
         );
@@ -274,15 +281,19 @@ impl System {
         }
         for (kind, seen) in &self.zones {
             let Some(s) = seen else { continue };
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             let text = format!("{kind} now {} C, highest {} C", milli(s.now), milli(s.high));
             line(&mut out, "temperature", &text);
         }
         line(
             &mut out,
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             "cpu0 clock",
             &match self.clock {
+                // not shown: the stick shell's console, log and timing report; no screen shows it
                 None => String::from("not available: no cpufreq for cpu0"),
                 Some(s) => format!(
+                    // not shown: the stick shell's console, log and timing report; no screen shows it
                     "now {} MHz, lowest {} MHz, highest {} MHz",
                     s.now / 1000,
                     s.low / 1000,
@@ -311,6 +322,7 @@ impl System {
             "undervoltage",
             &match self.undervoltage {
                 Some((now, ever)) => format!(
+                    // not shown: the stick shell's console, log and timing report; no screen shows it
                     "now {}, since start {}, kernel log warnings {warned}",
                     yes(now),
                     yes(ever)
@@ -332,9 +344,11 @@ impl System {
     fn memory(&self, out: &mut String) {
         line(
             out,
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             "memory available",
             &match self.available {
                 None => String::from("not available: no MemAvailable in /proc/meminfo"),
+                // not shown: the stick shell's console, log and timing report; no screen shows it
                 Some(s) => format!("now {} MiB, lowest {} MiB", s.now / 1024, s.low / 1024),
             },
         );
@@ -343,8 +357,10 @@ impl System {
         let rss = status.as_deref().and_then(|s| meminfo_kib(s, "VmRSS"));
         line(
             out,
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             "app memory",
             &match (peak, rss) {
+                // not shown: the stick shell's console, log and timing report; no screen shows it
                 (Some(p), Some(r)) => format!("peak {} MiB, now {} MiB", p / 1024, r / 1024),
                 _ => String::from("not available: no VmHWM in /proc/self/status"),
             },

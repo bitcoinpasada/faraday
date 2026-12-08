@@ -7,8 +7,6 @@ macro_rules! words_silent {
             $($acc)*
     // ----- silent (faraday-core/src/silent/mod.rs) -----
     /// Error in `silent_code`.
-    silent_not_open: "Silent payments is not open",
-    /// Error in `silent_code`.
     silent_choose_a_key: "Choose a key first",
     /// Text in `silent_code`. `{}`: `fp`.
     silent_silent_payment: "Silent payment address · {}",
@@ -16,20 +14,6 @@ macro_rules! words_silent {
     silent_no_address: "No address for this key",
     /// Text in `silent_code`. `{}`: `s.label`.
     silent_label: "Label {}",
-    /// Text in `silent_code`.
-    silent_public_receives: "Public: receives payments, spends nothing",
-    /// Text in `silent_code`.
-    silent_silent_payments_address: "Silent payments address",
-    /// Error in `silent_code`.
-    silent_no_record: "No record for this key",
-    /// Text in `silent_code`.
-    silent_public_watch: "Public: watch only, spends nothing",
-    /// Text in `silent_code`.
-    silent_silent_payments_record: "Silent payments record",
-    /// Title in `silent_code`.
-    silent_silent_payments_dns_record: "Silent payments DNS record",
-    /// Error in `silent_code`.
-    silent_no_dns_record: "Type a name and a domain first",
     /// Toast in `silent_act`.
     silent_no_vault_open: "No vault is open",
     /// Text in `silent_act`. `{}`: `fp_text(faraday_bip::keys::Fingerprint(fp))`.
@@ -50,8 +34,6 @@ macro_rules! words_silent {
     silent_descriptor_needs_key: "Load key {} to write its sp() descriptor",
     /// Toast in `silent_add_wallet`.
     silent_load_the_key: "Load the key first",
-    /// Text in `silent_add_wallet`. `{}`: `fp_text(faraday_bip::keys::Fingerprint(fp))`.
-    silent_silent_payments_n: "Silent payments {}",
     /// Text in `silent_add_wallet`.
     silent_silent_payments: "Silent payments",
     /// Toast in `silent_add_wallet`.
@@ -80,26 +62,13 @@ macro_rules! words_silent {
     silent_scan_key: "Scan key",
     /// Text in `TITLES`.
     silent_check_a_payment: "Check a payment",
-    /// Text in `draw`.
-    silent_wallets: "Wallets",
     /// Text in `summary`.
     /// Text in `summary`.
     silent_a_secret_shows: "A secret: shows every payment",
-    /// Text in `summary`.
-    silent_needs_a_previous: "Needs a previous transaction",
-    /// Text in `summary`.
-    /// Line in `card`.
-    silent_its_key_is_not_loaded: "Its key is not loaded: labels, the scan key and a check need it",
-    /// Text in `card`.
-    silent_add_its_key: "Add its key",
     /// Text in `card`.
     silent_no_label: "No label",
-    /// Text in `card`.
-    silent_as_a_bitcoin: "As a bitcoin: link",
     /// Text in `card`. `{}`: `app.medium.for_the()`.
     silent_record: "Record {}",
-    /// Text in `card`.
-    silent_record_as_qr: "Record as QR",
     /// Heading in `dns_card`.
     silent_dns_record: "DNS record",
     /// Field label in `dns_card`.
@@ -110,20 +79,10 @@ macro_rules! words_silent {
     silent_dns_reads_as: "\u{20bf}{}@{}",
     /// Error in `dns_card`.
     silent_dns_invalid: "Not a valid DNS name",
-    /// Button in `dns_card`.
-    silent_dns_record_as_qr: "DNS record as QR",
-    /// Text in `card`.
-    silent_record_as_png: "Record as PNG",
     /// Text in `card`.
     silent_add_as_a_wallet: "Add as a wallet",
     /// Button in `ending`: starts the tool again.
     silent_another: "Another",
-    /// Chip in `card`.
-    silent_secret_shows: "Secret · shows every payment, cannot spend",
-    /// Text in `card`. `{}`: `v.name`.
-    silent_save_into: "Save into {}",
-    /// Text in `card`.
-    silent_out_unprotected: "Out unprotected…",
     /// Text in `checked_text`. `{}`: `n`, `if n == 1 { EN.silent_output } else {…`.
     silent_pays_this_wallet: "Pays this wallet: {} {}",
     /// Text in `checked_text`.

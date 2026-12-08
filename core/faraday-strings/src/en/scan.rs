@@ -172,18 +172,8 @@ macro_rules! words_scan {
     // ----- The read card (docs/SCANNING.md §5, §7.2, §7.3), faraday-core/src/scan_key.rs -----
     /// The read card's first fact's label: what the code read is.
     read_label: "Read",
-    /// The read card's fact for a seed. `{}`: its key's fingerprint without a passphrase.
-    read_key_fact: "Key {}",
     /// The read card's fact for a share. `{}`: its index, its set's identifier, how many make the key.
     read_share_fact: "Share {} of {} · {} needed",
-    /// The read card's fact for a PSBT. `{}`: `read_psbt_inputs` or `read_psbt_input`, the loaded wallet it spends from.
-    read_psbt_fact: "{} · {}",
-    /// A PSBT's inputs, on the read card. `{}`: how many, more than one.
-    read_psbt_inputs: "{} inputs",
-    /// A PSBT's one input, on the read card.
-    read_psbt_input: "1 input",
-    /// The read card's fact for a TOTP setup code. `{}`: its issuer, its account.
-    read_totp_fact: "{} · {}",
     /// The read card's way over for a seed: the seed sheet.
     read_go_key: "Add this key",
     /// The read card's way over for a share: its form in Add a key.
@@ -212,16 +202,10 @@ macro_rules! words_scan {
     read_go_note: "Save as a note",
     /// The read card's way over for text: Sign a message with it.
     read_go_message: "Sign this message",
-    /// The address check's way over for a find in a single-key wallet, or in a loaded key's account: Sign a message at that address.
-    read_go_sign_address: "Sign a message with this address",
     /// The read card's way over for a public kind: filed in Files.
     read_keep: "Keep in Files",
     /// The read card's kind for a Krux encrypted code.
     read_kef: "An encrypted code",
-    /// The card's version line: the version number and its name.
-    kef_version_fact: "Version {} · {}",
-    /// The card's id line, the id as text or as 0x hex.
-    kef_id_fact: "Id {}",
     /// The card's count line: rounds of PBKDF2 and the time here.
     kef_count_fact: "{} rounds · {}",
     /// The card's count line before the time here is known.
@@ -232,8 +216,6 @@ macro_rules! words_scan {
     kef_seconds: "about {} s",
     /// The card's time here in minutes.
     kef_minutes: "about {} min",
-    /// The card's line for a count above what Krux itself writes.
-    kef_count_high: "More rounds than Krux writes",
     /// The second press of Open on a code above what Krux writes.
     kef_open_anyway: "Open anyway",
     /// The card's action: open the code.
@@ -242,8 +224,6 @@ macro_rules! words_scan {
     kef_not_encrypted: "Not encrypted",
     /// The seed sheet's action for a CompactSeedQR that also reads as an encrypted code.
     kef_open_as: "Open as an encrypted code",
-    /// The passphrase sheet's title.
-    kef_sheet_title: "Encrypted code",
     /// The passphrase field's label.
     kef_passphrase: "Passphrase",
     /// The label of the passphrase typed a second time.
@@ -286,8 +266,6 @@ macro_rules! words_scan {
     read_go_xor: "It is a Seed XOR part",
     /// The read card's way over for an LND aezeed: Lightning, the aezeed typed in.
     read_go_lightning: "Use in Lightning",
-    /// A copy check's line: the SeedQR scanned is a whole seed, but another one.
-    read_another_seed: "This is another seed's SeedQR",
     /// A scanner's title (`docs/SCANNING.md` §7.1): Restore's Scan it and Scan descriptor.
     scan_title_description: "Scan the descriptor",
     /// A scanner's title: Create's key slot. `{}`: the key's number.
@@ -298,14 +276,8 @@ macro_rules! words_scan {
     scan_title_krux: "Scan a Krux code",
     /// A scanner's title: Spend's Scan a copy, the Spend tab's Scan it and Scan the PSBT, Tools' Sign a transaction.
     scan_title_psbt: "Scan the PSBT",
-    /// A scanner's title: Tools' Decode a transaction.
-    scan_title_transaction: "Scan a transaction",
-    /// Title in `scan_screen`.
-    scan_title_invoice: "Scan an invoice",
     /// A scanner's title: Tools' Check an address.
     scan_title_address: "Scan an address",
-    /// A scanner's title: an Add a key form's Scan.
-    scan_title_part: "Scan a share",
     /// A scanner's title: a vault's Scan a setup code.
     scan_title_totp: "Scan a setup code",
     /// The line under a way over that loads a key, dimmed while a stick is in.
@@ -325,16 +297,6 @@ macro_rules! words_scan {
     // ----- scan_key (faraday-core/src/scan_key.rs) -----
     /// Text in `not_a_wallet_key`. `{}`: `fp_text(fp)`, `name`.
     scan_key_is_not_one: "{} is not one of {}'s keys",
-    /// Text in `wallet_key_lines`. `{}`: `n + 1`, `fp_text(fp)`.
-    scan_key_key: "Key {} · {}",
-    /// Note in `wallet_key_scanned`.
-    scan_key_not_a_seedqr: "Not a SeedQR or a CompactSeedQR",
-    /// Note in `wallet_key_scanned`. `{}`: `n + 1`.
-    scan_key_key_already: "Key {} · already here",
-    /// Toast in `wallet_key_said`. `{}`: `n + 1`, `short`.
-    scan_key_key_added_more: "Key {} added · {} more",
-    /// Toast in `wallet_key_said`. `{}`: `n + 1`.
-    scan_key_key_added: "Key {} added · Can spend",
         }
     };
 }

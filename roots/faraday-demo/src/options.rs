@@ -135,6 +135,7 @@ pub fn read(args: impl IntoIterator<Item = String>, home: &str) -> Result<Option
                 }
             }
             "--help" | "-h" => return Err(Stop::Help),
+            // not shown: a line on the console of the desktop shell, no screen shows it
             other => return refused(&format!("unknown argument {other}")),
         }
     }

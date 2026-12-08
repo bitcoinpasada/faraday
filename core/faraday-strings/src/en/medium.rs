@@ -1,4 +1,5 @@
 //! Faraday's English words for the medium area.
+//! Unported: faraday-transfer
 
 macro_rules! words_medium {
     ([$next:ident $($rest:ident)*] $($acc:tt)*) => {

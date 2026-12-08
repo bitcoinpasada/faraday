@@ -61,11 +61,6 @@ macro_rules! words_samples {
     sample_xor: "Seed XOR, 2 parts",
     /// Name of the LND cipher seed sample.
     sample_aezeed: "LND cipher seed",
-    /// File name of the sample vault, which Use a sample puts in the Inbox.
-    sample_vault_file: "sample.kdbx",
-    /// File name of the sample signed message, which Use a sample puts in
-    /// the Inbox.
-    sample_message_file: "sample-message.txt",
     /// Wallet row in Load samples.
     sample_savings: "Savings",
     /// Wallet row in Load samples.

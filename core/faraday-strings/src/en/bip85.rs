@@ -6,10 +6,6 @@ macro_rules! words_bip85 {
             [$($rest)*]
             $($acc)*
     // ----- bip85 (faraday-core/src/bip85/mod.rs) -----
-    /// Convert a seed's heading and its name on a small panel.
-    convert_title: "Convert a seed",
-    /// Convert a seed's way back.
-    convert_tools: "Tools",
     /// A Convert a seed card.
     convert_from_title: "From",
     /// A Convert a seed card.
@@ -20,8 +16,6 @@ macro_rules! words_bip85 {
     convert_not_chosen: "Not chosen",
     /// From's way to load another key.
     convert_add_a_key: "Add a key",
-    /// The From step's question, the pick pane's heading.
-    convert_which_seed: "Which seed?",
     /// A key loaded from words, by how many.
     convert_from_words: "BIP-39 words, {}",
     /// A key loaded from codex32, by the string's length.
@@ -36,8 +30,6 @@ macro_rules! words_bip85 {
     convert_birthday: "Birthday",
     /// A fact's label on Result for an aezeed.
     convert_channels: "Channels",
-    /// What explains the aezeed's entry opened from Convert.
-    convert_aezeed_guide: "An LND aezeed's 24 words and its passphrase. They are read for this tool and held only until it is left.",
     /// The channels fact for an aezeed.
     convert_aezeed_onchain: "On-chain coins only: channels come back through LND's channel backup",
     /// A line of the Paths fact for an aezeed. `{}` three times: the coin type, 0 or 1.
@@ -102,23 +94,11 @@ macro_rules! words_bip85 {
     convert_vault_key_not_loaded: "The key was not loaded",
     /// Result's button.
     convert_check: "Check my copy",
-    /// Note on the scanner of Check my copy for a CompactSeedQR, when a
-    /// SeedQR is read.
-    convert_scan_is_standard: "This is a SeedQR, not a CompactSeedQR",
-    /// Note on the scanner of Check my copy for a SeedQR, when a
-    /// CompactSeedQR is read.
-    convert_scan_is_compact: "This is a CompactSeedQR, not a SeedQR",
     /// Result's button.
     convert_save: "Save as a file…",
     /// Result's button, for a result of several shares: one file each, all
     /// saved at once.
     convert_save_shares: "Save all shares, one file each…",
-    /// The secret sheet's File line for a set of several files. `{}`: how
-    /// many files; the first file's name; the last's.
-    convert_files_named: "{} files: {} to {}",
-    /// Toast in `secret_unprotected_now`, for a set. `{}`: how many shares,
-    /// the medium's `for_the()`.
-    convert_shares_wait: "{} shares wait {}, one file each, unprotected",
     /// Result's button, over a result of several shares.
     convert_previous_share: "Previous share",
     /// Result's button, over a result of several shares.
@@ -206,8 +186,6 @@ macro_rules! words_bip85 {
     convert_secret_starts: "A seed's 4-letter starts",
     /// What the secret sheet calls a SeedQR or CompactSeedQR picture.
     convert_secret_code: "A seed's code",
-    /// Result's masked code, in place of the code.
-    convert_show_code: "Show the code",
     /// A fact's label on Result: the list a key's numbers or entropy are
     /// on, for a key not on the English list.
     convert_word_list: "Word list",
@@ -299,20 +277,12 @@ macro_rules! words_bip85 {
     convert_fresh_value: "Faraday's",
     /// What follows a part's number, before a space and the part, in a result of several.
     convert_part_sep: ":",
-    /// From's button for the set source.
-    convert_set_source: "A SLIP-39 set",
     /// From's summary with a set held. `{}`: its identifier.
     convert_set_summary: "SLIP-39 set {}",
-    /// Label of the set entry's field.
-    convert_set_field: "Type one share",
-    /// Button that holds the share typed.
-    convert_set_hold: "Use this share",
     /// Button that forgets the set held.
     convert_set_again: "Start again",
     /// A share refused. `{}`: the reason.
     convert_set_not_added: "Not added: {}",
-    /// Fact: the set held.
-    convert_set_label: "Set",
     /// The set held. `{}`: identifier, groups needed, groups.
     convert_set_id_value: "{}, groups needed {} of {}",
     /// Fact label of a group held. `{}`: its number.
@@ -325,8 +295,6 @@ macro_rules! words_bip85 {
     convert_set_not_enough: "Not enough yet",
     /// No share typed.
     convert_set_none: "none",
-    /// Button to the next card with a set held.
-    convert_set_continue: "Continue",
     /// To row: a share of a group.
     convert_set_add: "Add a share",
     /// Line of Add a share.
@@ -411,11 +379,6 @@ macro_rules! words_bip85 {
     kdbx_export_file: "keepass-export",
     /// Text in `bip85_out`.
     bip85_secret_warning: "Whoever has it can open what it protects or spend what it holds",
-    // ----- the pick (faraday-core/src/pick.rs) -----
-    /// The group of ways in beside loaded items a flow takes.
-    pick_other_ways_in: "Other ways in",
-    /// The group of ways in when nothing loaded is taken.
-    pick_ways_in: "Ways in",
     // ----- bip85 (faraday-core/src/bip85/screen.rs) -----
     /// Text in `TITLES`.
     bip85_key: "Key",
@@ -427,18 +390,12 @@ macro_rules! words_bip85 {
     bip85_index: "Index",
     /// Text in `TITLES`.
     bip85_value: "Value",
-    /// Text in `draw`.
-    bip85_wallets: "Wallets",
-    /// Text in `draw`.
-    bip85_derive_with_bip: "Derive with BIP-85",
     /// Child keys' length stepper: what the count is, for words.
     bip85_words: "Words",
     /// Child keys' length stepper: what the count is, for hex.
     bip85_bytes: "Bytes",
     /// Child keys' length stepper: what the count is, for Base64 and Base85.
     bip85_characters: "Characters",
-    /// Text in `summary`.
-    bip85_not_chosen: "Not chosen",
     /// Text in `card`. `{}`: `lo`, `hi`.
     bip85_index_range: "{} to {}",
     /// Line in `card`.

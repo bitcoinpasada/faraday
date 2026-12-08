@@ -329,6 +329,7 @@ impl Stick {
         let pixels = usize::from(fw) * usize::from(fh);
         if (frame.width, frame.height) != (fw, fh) || frame.rgba.len() < pixels * 4 {
             self.presenter.skipped();
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             self.say("the frame does not match the panel; not drawing");
             return;
         }
@@ -362,6 +363,7 @@ impl Stick {
                     self.readback_after = Some(Instant::now());
                 }
             }
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             Err(e) => self.say(&format!("framebuffer write failed: {e}")),
         }
         self.moving.store(
@@ -463,6 +465,7 @@ impl Stick {
             c.visible().then(|| c.at())
         });
         if let Err(e) = lock(&self.panel).move_arrow(at) {
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             self.say(&format!("framebuffer write failed: {e}"));
         }
     }
@@ -539,6 +542,7 @@ impl Stick {
     }
 
     fn input_ended(&mut self, id: u32) {
+        // not shown: the stick shell's console, log and timing report; no screen shows it
         self.say("an input device ended");
         if let Some(watch) = self.watch.as_mut() {
             watch.ended(id);
@@ -698,10 +702,12 @@ impl Stick {
         match lock(&self.panel).readback() {
             Ok(Some(rows)) => {
                 if let Some(t) = self.timings.as_mut() {
+                    // not shown: the stick shell's console, log and timing report; no screen shows it
                     t.readback("the last frame", &rows);
                 }
             }
             Ok(None) => {}
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             Err(e) => self.say(&format!("framebuffer readback failed: {e}")),
         }
     }
@@ -728,6 +734,7 @@ impl Stick {
         if let Err(reason) = wrote
             && !std::mem::replace(&mut report.said, true)
         {
+            // not shown: the stick shell's console, log and timing report; no screen shows it
             self.say(&format!("no boot report: {reason}"));
         }
     }
@@ -781,6 +788,7 @@ impl Stick {
                 if !self.off_device {
                     let put = machine::put_marker(Path::new(machine::CLEAN_MARKER), on, b"clean\n");
                     if let Err(e) = put {
+                        // not shown: the stick shell's console, log and timing report; no screen shows it
                         self.say(&format!("the clean marker: {e}"));
                     }
                 }

@@ -8,30 +8,14 @@ macro_rules! words_gpg {
     // ----- gpg (faraday-core/src/gpg.rs) -----
     /// Error in `clock`.
     gpg_this_computer_s: "This computer's clock is not known",
-    /// Error in `gpg_make`.
-    gpg_a_key_needs_a_name: "A key needs a name or an email",
     /// Text in `gpg_code`. `{}`: `faraday_pgp::fingerprint_text(&key.fi…`.
     gpg_fingerprint: "Fingerprint {}",
-    /// Error in `gpg_code`.
-    gpg_no_gpg_key_is_selected: "No GPG key is selected",
-    /// Text in `gpg_code`.
-    gpg_gpg_public_key: "GPG public key",
-    /// Text in `gpg_code`.
-    gpg_public_checks_signatures: "Public: checks signatures, signs nothing",
     /// Text in `gpg_code`.
     gpg_gpg_revocation: "GPG revocation certificate",
     /// Text in `gpg_code`.
     gpg_revocation_warning: "Whoever has it can revoke the key",
     /// Error in `gpg_code`.
     gpg_file_gone: "That file is no longer in Files",
-    /// Text in `gpg_code`. `{}`: `item.name`.
-    gpg_gpg_signature: "GPG signature · {}",
-    /// Text in `gpg_code`. `{}`: `item.name`.
-    gpg_signs: "Signs {}",
-    /// Text in `gpg_code`. `{}`: `who`.
-    gpg_signer_line: "By {}",
-    /// Error in `gpg_code`.
-    gpg_not_a_gpg_file: "Not a GPG file",
     /// Toast in `gpg_renew`. `{}`: `name`, `self.medium.for_the()`.
     gpg_renewed_waits: "Renewed · {} waits {}",
     /// Text in `gpg_sign_ticked`. `{}`: `self.medium.for_the()`.
@@ -62,8 +46,6 @@ macro_rules! words_gpg {
     gpg_choose_the_term: "Choose the new term first",
     /// Error in `gpg_renew`, after GnuPG's.
     gpg_time_conflict: "Time conflict: the clock is before the key's last signature",
-    /// Error in `gpg_export_revocation`.
-    gpg_no_revocation_kept: "No revocation certificate is kept with this key yet. Set the time and open the key again",
     /// Toast in `gpg_mark_revoked`.
     gpg_marked_revoked: "The key is marked revoked",
     // ----- A GPG key restored from its paperkey (docs/GPG-PAPERKEY.md §7.3), faraday-core -----
@@ -75,8 +57,6 @@ macro_rules! words_gpg {
     gpg_restore_title: "Restore a GPG key",
     /// The sheet with no public key in Files.
     gpg_restore_none: "Copy its public key in on a stick visit first.",
-    /// The sheet's button and the title of the scanner it opens.
-    gpg_restore_scan: "Scan the public key",
     /// Step 4's button, while no line is checked, and the title of the
     /// scanner it opens.
     gpg_restore_scan_paperkey: "Scan the paperkey",
@@ -88,20 +68,14 @@ macro_rules! words_gpg {
     /// The paperkey scanner, on a code with a line after the whole data's
     /// CRC.
     gpg_restore_after: "Line {} comes after the CRC of secret",
-    /// The code box of line 1 at the top of the plan card.
-    gpg_restore_line_one: "Line 1 of its paperkey",
     /// Step 4's card title.
     gpg_restore_card: "Type the paperkey",
     /// A line while the count is not known.
     gpg_restore_line: "Line {}",
     /// A line once the count is known.
     gpg_restore_line_of: "Line {} of {}",
-    /// A line checked.
-    gpg_restore_checked: "Line {} · checked",
     /// The button that ends a line.
     gpg_restore_next: "Next line",
-    /// A checked line's ⋮.
-    gpg_restore_again: "Type line {} again",
     /// Step 4's button once every line is checked.
     gpg_restore_button: "Restore the key",
     /// The Result, a row per vault.
@@ -164,8 +138,6 @@ macro_rules! words_gpg {
     vault_make_the_revocation: "Make the revocation",
     /// Label of the revocation form's field.
     vaults_description: "Description (optional)",
-    /// Label on a GPG key's page.
-    vault_status: "Status",
     /// Row on a GPG key's page. `{}`: the date.
     vault_revoked_date: "Revoked on {}",
     /// Row on a GPG key's page. `{}`: the date.
@@ -178,8 +150,6 @@ macro_rules! words_gpg {
     vault_term_until: "Term now: expires {}",
     /// Hold button on a GPG key's page.
     vault_hold_to_mark_revoked: "Hold to mark the key revoked",
-    /// Line on the signing page. `{}`: the IDs, the date.
-    vault_signing_key_ids: "Signing subkey ID {} · main key ID {} · created {}",
     /// Hold button on Sign with {key}.
     vault_hold_to_sign_1_file: "Hold to sign 1 file",
     /// Hold button on Sign with {key}. `{}`: the count.

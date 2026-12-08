@@ -12,8 +12,6 @@ macro_rules! words_screens_settings {
     settings_now: "Now",
     /// Button in `settings_compact`.
     settings_set_the_time: "Set the time",
-    /// Title in `settings`.
-    settings_settings: "Settings",
     /// Line in `settings`.
     settings_lock_and_power: "Lock and power",
     /// Text in `settings`. `{}`: `n`, `if n == 1 { EN.settings_key } else { …`.
@@ -47,8 +45,6 @@ macro_rules! words_screens_settings {
     settings_never: "Never",
     /// Text in `settings`. `{}`: `m`.
     settings_min: "{} min",
-    /// Text in `settings`. `{}`: `names` joined by ", ".
-    settings_ignored_until: "Ignored until unplugged: {}",
     /// Row in `settings`, and the mode sheet's title row there.
     settings_mode: "Mode",
     /// Line in `settings`.
@@ -118,8 +114,6 @@ macro_rules! words_screens_settings {
     settings_preview_desktop: "Desktop window",
     /// Preview size's choice: a full monitor, 1920 × 1080 dp.
     settings_preview_monitor: "Full monitor",
-    /// Preview size's value under the choices. `{}`: width, height in dp.
-    settings_preview_dp: "{} × {} dp",
     /// Faraday Demo's host strip (docs/DESKTOP-HOST.md): the preview
     /// size's button. `{}`: the size shown.
     host_size: "Size · {}",
@@ -129,32 +123,18 @@ macro_rules! words_screens_settings {
     /// Faraday Demo's host strip: the sticks' menu where the strip is
     /// narrowest.
     host_sticks_short: "Sticks",
-    /// Faraday Demo's host strip: the computer's die's Rolls per click,
-    /// opening its choices. `{}`: the one chosen, or the number typed.
-    host_rolls_per_click: "Rolls per click · {}",
-    /// Faraday Demo's host strip: the practice aids that do not fit, in a
-    /// menu.
-    host_more: "More",
     /// Line in `settings`.
     settings_what_remembered: "What is remembered",
     /// Line in `settings`.
     settings_amounts_signed: "Amounts signed",
     /// Line in `settings`.
     settings_signatures_made: "Signatures made, for the nonce check",
-    /// Text in `settings`. `{}`: `n`, `if n == 1 { EN.settings_transaction }…`.
-    settings_remembered: "{} {} remembered",
-    /// Text in `settings`.
-    settings_transaction: "transaction",
     /// Text in `settings`.
     settings_transactions: "transactions",
     /// Text in `settings`.
     settings_in_open_vault: "In an open vault",
     /// Text in `settings`.
     settings_until_power_off: "Until power-off",
-    /// Text in `settings`. `{}`: `n`, `if n == 1 { EN.settings_signature }…`.
-    settings_signatures_remembered: "{} {} remembered",
-    /// Text in `settings`.
-    settings_signature: "signature",
     /// Text in `settings`.
     settings_signatures: "signatures",
     /// Text in `settings`.
@@ -167,12 +147,6 @@ macro_rules! words_screens_settings {
     settings_own_risk: "Pre-release, not reviewed by anyone outside the project. Keep a backup that does not depend on Faraday. No warranty of any kind.",
     /// Text in `settings`.
     settings_keys_are_typed: "Keys are typed, scanned as SeedQR or loaded from a vault, and kept for the session only",
-    /// Text in `settings`. `{}`: `app.medium.noun()`, `app.medium.a()`.
-    settings_vaults_files: "Vaults · files move by {} · QR by camera and from PNG files on {}",
-    /// Text in `settings`. `{}`: `app.medium.caps()`.
-    settings_are_folders: "{} are folders in ~/faraday-sticks",
-    /// Text in `settings`. `{}`: `app.medium.caps()`.
-    settings_medium_reader_note: "{} are read by an unprivileged disk process; the kernel mounts none",
     /// Text in `settings`.
     settings_not_run: "not run",
     // ----- institute_note (faraday-core/src/screens/settings.rs) -----

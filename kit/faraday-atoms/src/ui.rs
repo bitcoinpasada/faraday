@@ -1558,6 +1558,7 @@ pub mod testing {
                 family,
                 color,
                 ..
+            // not shown: a Debug impl, for developers
             } if t.as_str() == text => Some((format!("{family:?}"), format!("{color:?}"))),
             _ => None,
         })

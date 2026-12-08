@@ -5,33 +5,6 @@ macro_rules! words_screens_sheets {
         $next! {
             [$($rest)*]
             $($acc)*
-    // ----- potential (faraday-core/src/screens/sheets.rs) -----
-    /// Text in `potential_sheet`. `{}`: `fp_text(fp)`.
-    potential_a_watch_only_wallet: "A watch-only wallet from {}",
-    /// Text in `potential_sheet`.
-    potential_a_watch_only: "A watch-only wallet from an xpub",
-    /// Text in `potential_sheet`. `{}`: `fp_text(fp)`.
-    potential_a_wallet: "A wallet from {}",
-    /// Text in `potential_sheet`. `{}`: `from` joined by " · ".
-    potential_sources: "From {}",
-    /// Text in `potential_sheet`.
-    potential_slip_39_passphrase: "SLIP-39 passphrase · none if left empty",
-    /// Text in `potential_sheet`.
-    potential_bip_39_passphrase: "BIP-39 passphrase · none if left empty",
-    /// Text in `potential_sheet`. `{}`: `crate::spend_backup::kind_name(p.kind)`.
-    potential_as_its_path: "{} · as its path says",
-    /// Line in `potential_sheet`.
-    potential_fingerprint: "Fingerprint",
-    /// Text in `potential_sheet`. `{}`: `name`.
-    potential_key_of_wallet: "A key of {}: it loads with that wallet",
-    /// Line in `potential_sheet`.
-    potential_single_key: "Single-key wallet",
-    /// Button in `potential_sheet`.
-    potential_cancel: "Cancel",
-    /// Text in `potential_sheet`. `{}`: `name`.
-    potential_load: "Load {}",
-    /// Text in `potential_sheet`.
-    potential_make_wallet: "Make the wallet",
     // ----- pull (faraday-core/src/screens/sheets.rs) -----
     /// Text in `pull_sheet`.
     pull_default_reason: "go on",
@@ -48,25 +21,6 @@ macro_rules! words_screens_sheets {
     kept_sections_kept: "Kept",
     /// Text in `kept_sections`.
     kept_sections_wiped: "Wiped from memory",
-    /// Text in `kept_sections`.
-    kept_sections_then: "Then",
-    // ----- lock (faraday-core/src/screens/sheets.rs) -----
-    /// Text in `lock_sheet`. `{}`: `app.medium.noun()`.
-    lock_a_fresh_start: "A fresh start, and the {} visit",
-    /// Text in `lock_sheet`. `{}`: `app.medium.a_cap()`.
-    lock_is_attached: "{} is attached",
-    /// Text in `lock_sheet`. `{}`: `app.medium.noun()`.
-    lock_lock_and_use: "Lock and use {}",
-    /// Button in `lock_sheet` with one key loaded. `{}`: `app.medium.noun()`.
-    lock_lock_and_use_one_key: "Lock and use {} · 1 key leaves memory",
-    /// Button in `lock_sheet`. `{}`: `app.medium.noun()`, the number of keys.
-    lock_lock_and_use_keys: "Lock and use {} · {} keys leave memory",
-    /// Button in `lock_sheet` where a camera is present.
-    lock_scan_instead: "Scan it as a QR code instead",
-    /// Text in `lock_sheet`. `{}`: `label`.
-    lock_nothing_has_been: "{} · nothing has been read from it",
-    /// Text in `lock_sheet`.
-    lock_not_now: "Not now",
     // ----- write_out (faraday-core/src/screens/sheets.rs) -----
     /// Text in `write_out_sheet`. `{}`: `app.medium.a()`.
     write_out_lock_plug: "Lock, plug in {}, and the visit writes them",
@@ -81,22 +35,13 @@ macro_rules! words_screens_sheets {
     write_out_not_now: "Not now",
     /// Text in `write_out_sheet`.
     write_out_lock: "Lock",
-    /// Heading in `write_out_sheet`: the files from the stick a lock drops.
-    write_out_drops: "Dropped from Files",
-    /// Text in `in_own_words`: why the disk process refused a request (a
-    /// read, a write, a delete), the process being no longer clean.
-    storage_event_not_open: "not open to Faraday until it locks",
     // ----- scan (faraday-core/src/screens/sheets.rs) -----
-    /// Text in `scan_sheet`. `{}`: `wl.name`.
-    scan_key_for_wallet: "Scan a key for {}",
     /// Text in `scan_sheet`.
     scan_scan_what_you: "Scan what you have",
     /// Text in `scan_sheet`.
     scan_scan_a_seedqr: "Scan a SeedQR",
     /// Text in `scan_sheet`.
     scan_scan_your_copy: "Scan your copy",
-    /// Text in `scan_sheet`.
-    scan_receive_into_downloads: "Receive into Downloads",
     /// Text in `scan_sheet`.
     scan_scan_a_qr_code: "Scan a QR code",
     /// Text in `scan_sheet`.
@@ -111,16 +56,6 @@ macro_rules! words_screens_sheets {
     scan_cancel: "Cancel",
     /// Button in `scan_sheet`: the clipboard's text, read as a QR.
     scan_paste: "Paste",
-    /// Line in `scan_sheet`: no frame came in the time allowed.
-    scan_no_picture: "The camera sends no picture",
-    /// Line in `scan_sheet`: `CameraFailure::Refused`.
-    scan_camera_refused: "The camera was refused",
-    /// Line in `scan_sheet`: `CameraFailure::InUse`.
-    scan_camera_in_use: "The camera is in use by another app",
-    /// Line in `scan_sheet`: `CameraFailure::NotFound`.
-    scan_no_camera_found: "No camera found",
-    /// Note in `storage_event`: a QR seen large enough has not read.
-    scan_hold_square_hint: "Hold it square-on, in focus, with its white margin in the frame",
     // ----- qr (faraday-core/src/screens/sheets.rs) -----
     /// Text in `qr_sheet`. `{}`: `q.subtitle`, `q.frame + 1`, `q.frames.len()`.
     qr_frame_count: "{} · frame {} of {}",
@@ -144,27 +79,6 @@ macro_rules! words_screens_sheets {
     qr_large: "Large",
     /// Button in `qr_sheet`.
     qr_done: "Done",
-    // ----- qr_sheet (faraday-core/src/screens/sheets.rs) -----
-    /// Text in `qr_sheet_compact`.
-    qr_sheet_ur: "UR",
-    /// Text in `qr_sheet_compact`.
-    qr_sheet_bbqr: "BBQr",
-    /// Text in `qr_sheet_compact`.
-    qr_sheet_parts: "Parts",
-    /// Text in `qr_sheet_compact`.
-    qr_sheet_small: "Small",
-    /// Text in `qr_sheet_compact`.
-    qr_sheet_medium: "Medium",
-    /// Text in `qr_sheet_compact`.
-    qr_sheet_large: "Large",
-    /// Text in `qr_sheet_compact`. `{}`: `q.title`, `q.frame + 1`, `q.frames.len()`.
-    qr_sheet_frame_count: "{} · {} of {}",
-    /// Text in `qr_sheet_compact`.
-    qr_sheet_secret_whoever: "Secret · whoever scans this can use it",
-    /// Text in `qr_sheet_compact`.
-    qr_sheet_public_safe: "Public · safe to scan",
-    /// Text in `qr_sheet_compact`.
-    qr_sheet_done: "Done",
     // ----- new_input (faraday-core/src/screens/sheets.rs) -----
     /// Text in `new_input_sheet`.
     new_input_title: "A new keyboard and pointer",
@@ -290,8 +204,6 @@ macro_rules! words_screens_sheets {
     power_hold_quit: "Hold to quit",
     /// Text in `power_sheet` where it offers Restart.
     power_the_computer_restarts: "The computer powers off, or restarts",
-    /// Label of the row in `power_sheet` that gives this computer's BIOS key.
-    power_bios_key: "Usual BIOS key",
     /// Dell's BIOS key.
     bios_key_dell: "F2",
     /// HP's BIOS key.
@@ -391,10 +303,6 @@ macro_rules! words_screens_sheets {
     guide_close: "Close",
     /// The first tab of the guide sheet and of the supporting pane (§8.2).
     guide_tab_how: "Cryptography",
-    /// The head of the Starter's sheet of blocks (§8.4).
-    starter_how_title: "Cryptography",
-    /// The foot of the Starter's sheet of blocks.
-    starter_how_close: "Close",
     /// Guide title in the Starter's guide list.
     /// A block's field (`docs/CRYPTO-LEARN.md` §1).
     how_field_action: "Action",
@@ -459,10 +367,6 @@ macro_rules! words_screens_sheets {
     secret_out_stays: "Until it is sent or removed, or until power-off",
     /// Line in `secret_out_sheet`.
     secret_out_sealed: "Sealed in a vault",
-    /// Text in `secret_out_sheet`. `{}`: `name`.
-    secret_out_in_vault: "In {}",
-    /// Text in `secret_out_sheet`. `{}`: `name`.
-    secret_out_save_into: "Save into {}",
     /// Button in `secret_out_sheet`.
     secret_out_cancel: "Cancel",
     // ----- plain (faraday-core/src/screens/sheets.rs, `plain_sheet`; F129) -----
@@ -471,19 +375,11 @@ macro_rules! words_screens_sheets {
     /// Line in `plain_sheet`. `{}`: the file's name, where it goes, the
     /// medium's noun.
     plain_goes_on: "{} goes on the {} as a plain file, outside any vault. Anyone who has the {} can read it.",
-    /// Line in `plain_sheet`, Transfer's Receive. `{}`: the file's name,
-    /// the folder.
-    plain_goes_into: "{} goes into {} as a plain file, outside any vault. Anyone who has this computer can read it.",
     /// Line in `plain_sheet`. `{}`: the medium's noun, or
     /// `plain_computer`.
     plain_as_safe: "That is as safe as writing it on paper: it is as safe as the place you keep the {}.",
     /// Line in `plain_sheet`, a stick. `{}`: the medium's noun, twice.
     plain_stick_exposed: "Any computer this {} is plugged into can read it. Keep this {} away from an online computer.",
-    /// What Transfer's Receive saves into, in `plain_as_safe`.
-    plain_computer: "computer",
-    /// Where a plan's file goes, in `plain_goes_on`. `{}`: the medium's
-    /// noun, the place.
-    plain_stick_at: "{} at {}",
     /// The hold in `plain_sheet`.
     plain_hold: "Hold to save without encryption",
     /// Button in `plain_sheet`, with a vault open: the secret into it.

@@ -216,9 +216,6 @@ macro_rules! words_psbt_refusal {
     psbt_warn_coin_output: "output {} key path {} is for coin type {}; {} uses {}",
     /// A warning on Review. A sighash no algorithm accepts. `{}`: its value in hex.
     psbt_sighash_nonstandard: "non-standard {}",
-    /// An output's script that has no address form, where Review names
-    /// its address. `{}`: the script in hex.
-    psbt_nonstandard_script: "non-standard script {}",
     /// A warning on Review. `{}`: the input, the sighash.
     psbt_warn_sighash_none: "input {} signs with {}: outputs are not committed to, anyone can redirect the funds",
     /// A warning on Review. `{}`: the input, the sighash.
@@ -278,140 +275,31 @@ macro_rules! words_psbt_refusal {
     step_fee_hold_cases: "A fee this high is paid on purpose for a child paying for its parent, a large batch or a consolidation.",
     /// Review's hold past a high fee or an absurd fee rate (F136).
     step_fee_hold: "Hold to pay this fee",
-    /// Text in `step_body`. `{}`: `thousands(i.fee.to_sat())`, `i.fee_rate_sat_vb .map(|r| text!("{…`.
-    step_sat_sat_vb: "{} sat · {} sat/vB",
-    /// Text in `step_body`.
-    step_spends: "Spends",
-    /// Text in `step_body`.
-    step_amount_unchecked: "Amount unchecked",
-    /// Text in `step_body`.
-    step_unchanged_by_signing: "Unchanged by signing",
-    /// Text in `step_body`.
-    step_changes_when_signed: "Changes when signed",
-    /// Text in `step_body`.
-    step_txid: "Txid",
-    /// Text in `step_body`.
-    step_not_known_until: "Not known until signed",
     /// Chip in `step_body`.
     step_no_warnings: "No warnings",
     /// Line in `step_body`.
     step_input: "Input",
-    /// Line in `step_body`.
-    step_output: "Output",
-    /// Text in `step_body`.
-    step_hide_the_table: "Hide the table",
-    /// Text in `step_body`.
-    step_show_the_table: "Show the table",
-    /// Text in `step_body`.
-    step_load_from_vault: "Load from vault",
     /// Text in `step_body`.
     step_signs_here: "Signs here",
-    /// A key's row in Your choices (drawn by `SpendState::key_rows`).
-    step_choice_key: "Key",
     /// A key's mark in Your choices once its signature is in the file (`SpendState::key_rows`).
     step_choice_signed: "Signed",
-    /// Text in `step_body`.
-    step_not_here: "Not here",
     /// Text in `step_body`. `{}`: `f.name`.
     step_unlock: "Unlock {}",
-    /// Text in `step_body`.
-    step_scan_a_key: "Scan a key",
     /// Button in `step_body`: the Sign card of a single-key spend whose key is not loaded.
     step_scan_a_seedqr: "Scan a SeedQR",
-    /// Button in `step_body`: a vault file in Files, opened to load the key. `{}`: its name.
-    step_open_vault: "Open {}",
-    /// Button in `step_body`: no vault file in Files.
-    step_open_a_vault: "Open a vault",
-    /// The foot's button on a single-key spend whose key is not loaded.
-    step_load_the_key: "Load the key",
-    /// Text in `step_body`.
-    step_collect_a_signature: "Collect a signature",
-    /// Text in `step_body`. `{}`: `app.medium.noun()`.
-    step_remove_the_first: "Remove the {} first",
     /// Text in `step_body`. `{}`: `fps` joined by ", ".
     step_signed_keys: "Signed with {}",
     /// Line in `step_body`.
     step_no_signing_key: "No key in this session signs this transaction",
     /// Text in `step_body`. `{}`: `mine` joined by ", ".
     step_sign_with_keys: "Sign with {}",
-    /// The Sign button in `step_body` where `step_sign_with_keys` is too
-    /// wide for it and stands as a line above it.
-    step_sign: "Sign",
-    /// Text in `step_body`.
-    step_input_inline: "input",
-    /// Text in `step_body`.
-    step_inputs: "inputs",
-    /// Text in `step_body`. `{}`: `src`.
-    step_from_inline: "from {}",
-    /// Text in `step_body`.
-    step_signed_here: "Signed here",
     /// Text in `step_body`.
     step_verified: "Verified",
-    /// Text in `step_body`.
-    step_not_needed: "Not needed",
     /// Text in `step_body`: a partial signature that verifies and that
     /// this device did not write, so cannot confirm.
     step_in_file_unconfirmed: "In file, unconfirmed",
-    /// Text in `step_body`: a partial signature that does not verify.
-    step_does_not_verify: "Does not verify",
-    /// Line in `step_body`.
-    step_no_cosigner_s: "No cosigner's copy in Files",
-    /// Text in `step_body`.
-    step_scan_a_copy: "Scan a copy",
-    /// Text in `step_body`. `{}`: `missing`, `if s.signers.is_empty() { "" } else {…`, `if missing == 1 { EN.step_signature }…`.
-    step_needs: "Needs {}{} {}",
-    /// Text in `step_body`, after a space.
-    step_more: "more",
-    /// Text in `step_body`.
-    step_signature: "signature",
     /// Text in `step_body`.
     step_signatures: "signatures",
-    /// Text in `step_body`.
-    step_signed_psbt: "Signed PSBT",
-    /// Text in `step_body`.
-    step_for_the_wallet: "For the wallet that wrote it · not finalised",
-    /// Text in `step_body`.
-    step_finished_transaction: "Finished transaction",
-    /// Text in `step_body`.
-    step_ready_to_broadcast: "Ready to broadcast",
-    /// Text in `step_body`.
-    step_remove: "Remove",
-    /// Text in `step_body`.
-    step_make_again: "Make again",
-    /// Text in `step_body`. `{}`: `short(&text!("{}", tx.compute_txid()))`, `tx.vsize()`.
-    step_vb: "{} · {} vB",
-    /// Text in `step_body`.
-    step_decode_button: "Decode it",
-    /// Text in `step_body`.
-    step_hide_the_raw_hex: "Hide the raw hex",
-    /// Text in `step_body`.
-    step_show_the_raw_hex: "Show the raw hex",
-    /// Line in `step_body`.
-    step_this_device: "This device",
-    /// Text in `step_body`.
-    step_nonce_here: "Nonce here",
-    /// Text in `step_body`.
-    step_waiting: "Waiting",
-    /// Text in `step_body`. `{}`: `name`.
-    step_add_source: "Add from {}",
-    /// Button in `step_body`.
-    step_go_first_share: "Go first: share this device's nonce",
-    /// Text in `step_body`. `{}`: `k + 1`.
-    step_path: "Path {}",
-    /// Text in `step_body`. `{}`: `slot`, `fp`.
-    step_key: "key {} {}",
-    /// Line in `step_body`.
-    step_no_wait: "No wait",
-    /// Text in `step_body`. `{}`: `l`.
-    step_waits: "Waits {}",
-    /// Text in `step_body`.
-    step_this_transaction_s: "This transaction's sequence allows this path",
-    /// Text in `step_body`.
-    step_this_transaction: "This transaction's sequence does not allow this path",
-    /// Text in `step_body`.
-    step_continue: "Continue",
-    /// Button in `step_body`: the foot's button on the Review until the end of the card is in view.
-    step_scroll_to_end: "Scroll to the end",
         }
     };
 }
