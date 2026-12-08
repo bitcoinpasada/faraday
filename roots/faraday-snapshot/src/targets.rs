@@ -1,5 +1,5 @@
 //! The touch-target walk (07 §5.2): every press target a frame offers is at least the Material 3
-//! floor square (48 dp, 44 dp on the compact and short layout, scaled by the display's density),
+//! floor square (48 dp, 44 dp on the compact and short layout, at the density the display is laid out at, F342),
 //! unless its control is cut by its own clip or its message kind is an exception named here; the
 //! counts under the floor are held to `tools/touch-targets.counts`, which only falls.
 
@@ -29,11 +29,12 @@ pub struct Short {
     pub floor: i32,
 }
 
-/// The floor in pixels for a window of `width` by `height` px at `dpi`, standard text.
+/// The floor in pixels for a window of `width` by `height` px at `dpi`, standard text, at the
+/// density the display is laid out at (F342), the one the runtime grows its targets by.
 #[must_use]
 pub fn floor_px(width: u16, height: u16, dpi: u16) -> i32 {
     let window = Window::of_px(width, height, dpi, 1.0);
-    let density = (f32::from(dpi.max(1)) / 160.0).max(0.5);
+    let density = (f32::from(dims::laid_dpi(width, height, dpi).max(1)) / 160.0).max(0.5);
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a floor of a few hundred pixels"
@@ -72,6 +73,10 @@ pub fn excepted(message: &str, small: bool) -> bool {
 pub fn shorts(look: &Look, floor: i32, small: bool) -> Vec<Short> {
     let mut found = Vec::new();
     for hit in &look.hits {
+        // The screen beside a sheet is its way out, not a control with a floor.
+        if hit.beside {
+            continue;
+        }
         let t = hit.target;
         // The control grown to the floor before a neighbour trimmed it.
         let grown_w = hit.rect.w.max(floor);
@@ -171,6 +176,7 @@ mod tests {
                 rect,
                 target,
                 message: String::from(message),
+                beside: false,
             }],
             ..Look::default()
         }

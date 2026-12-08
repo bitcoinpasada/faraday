@@ -5874,6 +5874,7 @@ functions = [
   "core/faraday-psbt/src/sign.rs::sign_musig",
   "core/faraday-bip/src/musig.rs::nonce_gen",
   "core/faraday-bip/src/musig.rs::sign",
+  "core/faraday-bip/src/musig.rs::SecretScalar::from_bytes",
   "core/faraday-bip/src/musig.rs::partial_sig_verify",
   "core/faraday-bip/src/musig.rs::partial_sig_agg",
   "core/faraday-bip/src/musig.rs::deterministic_sign",

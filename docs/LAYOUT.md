@@ -511,7 +511,7 @@ each at the text size the person's system asks for.
   On a low window that is not compact (the 7-inch panel, 1024 × 600),
   a note, `BODY_S` regular or monospaced, is set one step up, as
   `BODY_M` in the same face: `Ui::stepped`, which every `_as` method
-  applies (`Ui::note_up`, from `Faraday::note_up`). The compact panels
+  applies (`Ui::note_up`, set by `Ui::size_class`). The compact panels
   and every taller window keep `BODY_S`.
 
 ## 9. Tokens

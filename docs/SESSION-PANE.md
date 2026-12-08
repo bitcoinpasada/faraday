@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, Vaults' mode (Vaults declares no pane), the vault marks, the scan in the pane, the small panel's box (the organism's compact mode, §3), a row's details reaching the container with the session pane rather than through the page's model (§2), the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
+**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets and Settings), Files declares a pane of its own and Vaults declares none, a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, Vaults' mode (Vaults declares no pane), the vault marks, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -235,18 +235,22 @@ reports no place and does not glide; the page turn itself is open (04 §8.3).
 ## 3. The phone and the Pi
 
 On the small panel and the phone-size window the pane is one tinted box of rows, `docs/HOME.md`
-§4 on `main` (`main`'s `compact_rows`): the organism's compact mode, not a template's and not
-Home's. The organism draws it: the lead, what needs the person, the keys no wallet uses with their
-Make a wallet button, and All keys where keys are cut (up to `HOME_BOX_KEYS` and as many as the
-room holds), scrolling within itself on the rail's windows. The session owner fills it from the
-same fill as the card's, the size class choosing which rows (04 V10); each row keeps one press.
-The menu-page template places it above the search row; Home declares nothing about it but its
-`Left::Session(Mode::Home)`.
+§4 on `main` (`main`'s `compact_rows`): the organism's compact mode (`SessionPaneModel::compact`,
+`draw_compact`), not a template's and not Home's. The organism draws it: what needs the person
+(the files line while the Outbox holds files, each wallet that needs something with its need as
+its line, Backups with "{n} not backed up" while a key waits for its backup), the keys no wallet
+uses each with a Make a wallet button that opens Make a new wallet with that key, and All keys
+with the count at its end (up to `HOME_BOX_KEYS` key rows and as many as the room holds),
+scrolling within itself where it takes the room. Rows are one line and one press each. The box
+holds no lead: the lead is Home's, one row the menu-page template places under the box (04 §12.6).
+The session owner fills it, on a compact window, from the same state as the card; All keys opens
+Wallets, where the keys are listed (no Explore page is a destination on this build). The
+menu-page template places it where the page's panes say `Left::Session(Mode::Home)`: under the
+head on the Pi and above the search row on the phone; Home declares nothing else about it.
 
-**Open:** the organism has no compact mode; the box is still the menu-page template's own body
-(`menu_page::Body::Box`, `RowsBox`, `kit/faraday-templates/src/menu_page.rs:70`, `:75`), which a
-page would fill with session rows, and nothing fills it; the small panel's Home draws place tiles
-(Wallets, Keys, Files and the rest) instead of the box.
+**Open:** the box's first rows are not built: the flows in progress with Resume (from the flows'
+`begun()`), and the jobs the lead and the Waiting rows read (§1 item 3) whose owners hold nothing
+on next yet.
 
 ## 4. The pick
 
