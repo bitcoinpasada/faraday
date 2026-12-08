@@ -35,6 +35,29 @@ fn hex_typed_on_the_card(mut run: Run) -> Run {
     run
 }
 
+/// As [`hex_typed_on_the_card`], the entropy pressed on the hex pad instead: no hardware key
+/// is typed, so the on-screen keyboard serves the fields after it.
+fn hex_pressed_on_the_card(mut run: Run) -> Run {
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Make,
+    ))));
+    for press in [
+        C::Kind(NewKind::NativeSegwit.index()),
+        C::Backup(faraday_forms::Form::Words.code()),
+        C::KeyOnCard(0),
+        C::Making(M::Way(Way::Hex.index())),
+    ] {
+        run.rest();
+        run.touch(&create_press(press));
+    }
+    for _ in 0..32 {
+        run.rest();
+        run.touch(&create_press(C::Making(M::Hex('0'))));
+    }
+    run.rest();
+    run
+}
+
 /// The text the last frame drew, as one line.
 fn drawn(run: &Run) -> String {
     run.texts().join(" ")
@@ -86,7 +109,7 @@ fn a_passphrase_typed_on_the_screen_keyboard_locks_in() {
     use faraday_pass_field::{Press as P, Which};
     use faraday_port::event::{Key, KeyBy, Typed};
     let s = &faraday_strings::EN;
-    let mut run = hex_typed_on_the_card(Run::start_at(480, 640, 286));
+    let mut run = hex_pressed_on_the_card(Run::start_at(480, 640, 286));
     run.watch_text();
     run.touch(&create_press(C::Making(M::Finish)));
     run.rest();
