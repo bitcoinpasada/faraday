@@ -34,6 +34,7 @@ mod decode_ways;
 #[cfg(test)]
 mod device_own;
 mod electrum_offer;
+mod empty_states;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
 mod electrum_words;
