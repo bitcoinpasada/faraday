@@ -148,6 +148,10 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   on the compact layouts Cancel is the ⋮'s first row only where the product draws a ⋮; otherwise it
   stays on the bar. Over Cancel's asking dialog, Back and Escape are its **Keep going**
   (`FlowPress::CancelNot`): the dialog goes and the step stays (04 §12.6.5, V29).
+  A question the flow itself waits on (`ShowFlow::question`: Child keys' "Record it as a child
+  seed?") is placed by the template in the same place, as a basic dialog over the step: its answers
+  stand alike as text buttons, a press beside it sends the flow's own close, and Back and Escape
+  reach the flow's `back`, which puts the question away and keeps the step.
 - **F103** (a choice that decides a step moves on by itself) stands: the flow's own
   message moves `at()`; the move is the fade.
 
