@@ -74,7 +74,11 @@ fn each_line_of_a_vault_file_opens_the_owner_on_that_vault() {
     assert!(!run.draws_where(offer(|o| matches!(o, Offer::ViewContents(_)))));
     run.touch_where(offer(|o| matches!(o, Offer::Unlock(_))));
     run.rest();
-    assert_eq!(run.page(), page(faraday_vaults::ANCHORS[1]), "Unlock is open");
+    assert_eq!(
+        run.page(),
+        page(faraday_vaults::ANCHORS[1]),
+        "Unlock is open"
+    );
     run.typed("test vault");
     run.touch_where(|p| {
         matches!(

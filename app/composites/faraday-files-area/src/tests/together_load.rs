@@ -43,7 +43,10 @@ fn read_as(mut fx: Fx, text: &str) -> (FileId, Msg) {
         panic!("a file is read");
     };
     let bytes = Bytes::new(text.as_bytes().to_vec());
-    (read.0, reply(Done::Session(session::Done::ReadFile(Ok(bytes)))).0)
+    (
+        read.0,
+        reply(Done::Session(session::Done::ReadFile(Ok(bytes)))).0,
+    )
 }
 
 /// Invariant: The Found panel's row of a words file with the passphrase file kept beside it draws Load; its press goes up as the offer, and the load the device routes back reads the words file, then the passphrase file, and asks the session for one key of the words (notes and places dropped) with the passphrase (its one line end dropped), then says the seed's name as loaded.

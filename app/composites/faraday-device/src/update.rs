@@ -1015,7 +1015,11 @@ pub(crate) fn vault_ask(
 fn vault_top(offer: faraday_files_area::Offer, view: &faraday_kernel::View<'_>) -> Option<Top> {
     let (file, ask) = vault_ask(offer)?;
     let session = view.session;
-    let held = session.inbox().iter().chain(session.outbox()).find(|f| f.id == file)?;
+    let held = session
+        .inbox()
+        .iter()
+        .chain(session.outbox())
+        .find(|f| f.id == file)?;
     Some(Top::VaultFile(file, held.name.clone(), ask))
 }
 
