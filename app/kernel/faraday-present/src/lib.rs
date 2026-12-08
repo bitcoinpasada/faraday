@@ -11,6 +11,7 @@ pub mod file_sheet;
 pub mod flow;
 pub mod help;
 pub mod kef_code;
+pub mod key_block;
 pub mod lock_read;
 pub mod making;
 pub mod nonce_card;
