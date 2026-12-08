@@ -5,6 +5,7 @@
 //! the menu opened or closed and works out nothing else.
 
 use faraday_atoms::region::{Extent, Region};
+use faraday_atoms::button::ButtonModel;
 use faraday_atoms::{Anchor, Icon, Offered, Pressed, Shape, Ui};
 use faraday_draw::ease::ease;
 use faraday_tokens::dims::{
@@ -33,9 +34,14 @@ const SCROLL: Anchor = Anchor {
 };
 
 /// How much of the menu shows (0 to 1), or none: it fades in while open and out after, and a
-/// menu that has faded out or never opened is not drawn. Asks frames while it moves.
-fn shown<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) -> Option<f32> {
-    if m.menu.is_empty() {
+/// menu with no `rows`, or that has faded out or never opened, is not drawn. Asks frames while it
+/// moves.
+fn shown<A: Pressed>(
+    m: &StripModel<'_, A>,
+    rows: &[ButtonModel<'_, A>],
+    ui: &mut Ui<'_, A>,
+) -> Option<f32> {
+    if rows.is_empty() {
         return None;
     }
     if m.menu_open {
@@ -51,16 +57,17 @@ fn shown<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) -> Option<f32> {
     Some(1.0 - ease(EASE_STANDARD_ACCELERATE, t))
 }
 
-/// Draws the menu standing up from `y` (the top of the strip's controls) in the window `w` wide,
-/// at the fold pill's `over` where it opens there, else at the strip's end. In the host scheme.
-/// Returns the room it takes, where it is drawn.
+/// Draws the menu of `rows` standing up from `y` (the top of the strip's controls) in the window
+/// `w` wide, at `over` (the fold pill's or More's place) where it opens there, else at the strip's
+/// end. In the host scheme. Returns the room it takes, where it is drawn.
 pub(super) fn draw<A: Pressed>(
     m: &StripModel<'_, A>,
+    rows: &[ButtonModel<'_, A>],
     ui: &mut Ui<'_, A>,
     (w, y): (f32, f32),
     over: Option<f32>,
 ) -> Option<(f32, f32, f32, f32)> {
-    let shown = shown(m, ui)?;
+    let shown = shown(m, rows, ui)?;
     let alpha = |role: Role| role.at(shown);
     let menu_w = HOST_MENU_W.min(w - 2.0 * PAD).max(0.0);
     let x = match over {
@@ -68,7 +75,7 @@ pub(super) fn draw<A: Pressed>(
         None => (w - menu_w - PAD).max(PAD),
     };
     // The room above the strip, less the margin: a taller menu stands as tall as that.
-    let content = m.menu.len() as f32 * HOST_MENU_ROW + 2.0 * GAP_SMALL;
+    let content = rows.len() as f32 * HOST_MENU_ROW + 2.0 * GAP_SMALL;
     let bottom = y - GAP_SMALL;
     let room = (bottom - PAD).max(0.0);
     let h = content.min(room);
@@ -85,9 +92,9 @@ pub(super) fn draw<A: Pressed>(
     ui.fill(x, top, menu_w, h, RADIUS, alpha(Role::SurfaceContainer));
     ui.stroke(x, top, menu_w, h, RADIUS, alpha(Role::OutlineVariant));
     let view = ui.rect(x, top + GAP_SMALL, menu_w, h - 2.0 * GAP_SMALL);
-    let rows = |ui: &mut Ui<'_, A>| {
+    let drawn = |ui: &mut Ui<'_, A>| {
         let mut ry = top + GAP_SMALL;
-        for r in &m.menu {
+        for r in rows {
             ui.showing(&r.label, |ui| {
                 let ink = match &r.offered {
                     Offered::Yes(_) => Role::OnSurface.at(shown),
@@ -116,7 +123,7 @@ pub(super) fn draw<A: Pressed>(
     };
     ui.region(Region::new(SCROLL, view).on(Role::SurfaceContainer), |ui| {
         Extent {
-            down: rows(ui),
+            down: drawn(ui),
             across: 0.0,
         }
     });

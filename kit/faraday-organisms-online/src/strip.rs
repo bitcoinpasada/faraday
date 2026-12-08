@@ -1,7 +1,7 @@
 //! Faraday Demo's host strip (09 §3.3): the bar along the window's foot with the mode's name,
-//! the stick pills, Samples and Size, and the menu one of them has open above it. A narrow window
-//! sheds in the order of [`fit`], and a row still wider than the window scrolls sideways by the
-//! two arrows at its ends.
+//! the stick pills, Samples and Size, then the practice aids of the screen on show in a section of
+//! their own, and the menu one of them has open above it. A narrow window sheds in the order of
+//! [`fit`], and a row still wider than the window scrolls sideways by the two arrows at its ends.
 
 mod edge;
 mod fit;
@@ -10,10 +10,10 @@ mod menu;
 
 use faraday_atoms::button::{self, ButtonModel};
 use faraday_atoms::region::{Extent, Region};
-use faraday_atoms::{Anchor, Icon, Look, Offered, Pressed, Shape, Shown, Ui};
+use faraday_atoms::{Anchor, Icon, Look, Offered, Pressed, Shape, Shown, Style, Ui};
 use faraday_tokens::dims::{
     BODY_S, BUTTON_PAD, DISABLED_CONTENT, GAP, GAP_SMALL, HOST_CONTROL_H, HOST_MARK_EDGE,
-    HOST_STICK_DOT, HOST_STRIP_H, ICON_GLYPH, PAD,
+    HOST_STICK_DOT, HOST_STRIP_H, ICON_GLYPH, PAD, RADIUS,
 };
 use faraday_tokens::palette::Role;
 
@@ -31,6 +31,46 @@ pub struct Fold<'s, A> {
     pub labels: Vec<Shown<'s>>,
     /// "Sticks", where the strip is narrowest.
     pub short: Shown<'s>,
+}
+
+/// One of the screen's practice aids (`docs/MODES.md` §6.3): its button, and its words where the
+/// strip is narrow.
+pub struct AidButton<'s, A> {
+    /// Its words, its press and its look.
+    pub button: ButtonModel<'s, A>,
+    /// Its words where the strip is narrow ("Sample").
+    pub short: Shown<'s>,
+    /// The step's main press (codex32's Next, Roll): the last aid to give up its place.
+    pub main: bool,
+}
+
+/// The practice aids of the screen on show, in a section of their own after Size (DESKTOP-HOST
+/// §3), under the mode's name.
+pub struct AidsModel<'s, A> {
+    /// The aids, in the order the screen handed them; none where it hands none, and then the
+    /// section is not drawn.
+    pub buttons: Vec<AidButton<'s, A>>,
+    /// The lines saying what Practice puts in place of the person's own, in the room left, each
+    /// drawn whole where it fits.
+    pub lines: Vec<Shown<'s>>,
+    /// More, which opens the menu of the aids with no room (and Samples, narrowest); `chosen`
+    /// while its menu is open. None: every aid keeps its place.
+    pub more: Option<ButtonModel<'s, A>>,
+    /// More's menu is the one drawn, open or fading out.
+    pub more_drawn: bool,
+}
+
+impl<A> AidsModel<'_, A> {
+    /// No aids and no More.
+    #[must_use]
+    pub fn none() -> Self {
+        AidsModel {
+            buttons: Vec::new(),
+            lines: Vec::new(),
+            more: None,
+            more_drawn: false,
+        }
+    }
 }
 
 /// What the strip holds.
@@ -59,7 +99,7 @@ pub struct StripModel<'s, A> {
     /// How far the row is scrolled sideways, dp, as last asked for.
     pub scroll: u16,
     /// The press that scrolls the row to an offset, dp.
-    pub pan: fn(u16) -> A,
+    pub pan: Box<dyn Fn(u16) -> A + 's>,
     /// The row's sideways offset the arrows last asked for, and which ask it was (0: none): a
     /// new ask moves the row there, a finger's drag moves it from where it stands.
     pub scroll_key: u32,
@@ -71,6 +111,101 @@ pub struct StripModel<'s, A> {
     pub focus: bool,
     /// A file is dragged over the window.
     pub drop: bool,
+    /// The practice aids of the screen on show.
+    pub aids: AidsModel<'s, A>,
+}
+
+/// An offer with its press lifted into a parent's.
+fn lift_offered<A, B>(offered: Offered<A>, lift: fn(A) -> B) -> Offered<B> {
+    match offered {
+        Offered::Yes(a) => Offered::Yes(lift(a)),
+        Offered::Refused(a, drawn) => Offered::Refused(lift(a), drawn),
+        Offered::No => Offered::No,
+    }
+}
+
+/// A button with its press lifted into a parent's.
+fn lift_button<'s, A, B>(b: ButtonModel<'s, A>, lift: fn(A) -> B) -> ButtonModel<'s, B> {
+    ButtonModel {
+        label: b.label,
+        style: b.style,
+        offered: lift_offered(b.offered, lift),
+        chosen: b.chosen,
+        icon: b.icon,
+    }
+}
+
+/// Buttons with their presses lifted into a parent's.
+fn lift_all<'s, A, B>(v: Vec<ButtonModel<'s, A>>, lift: fn(A) -> B) -> Vec<ButtonModel<'s, B>> {
+    v.into_iter().map(|b| lift_button(b, lift)).collect()
+}
+
+impl<'s, A: Pressed> StripModel<'s, A> {
+    /// The strip with every press lifted into a parent's: the frame that stands the strip beside
+    /// the page's aids, whose presses are the frame's, draws them as one row.
+    #[must_use]
+    pub fn lifted<B: Pressed>(self, lift: fn(A) -> B) -> StripModel<'s, B> {
+        let pan = self.pan;
+        StripModel {
+            head: self.head,
+            sticks: lift_all(self.sticks, lift),
+            marks: self.marks,
+            fold: self.fold.map(|f| Fold {
+                button: lift_button(f.button, lift),
+                labels: f.labels,
+                short: f.short,
+            }),
+            controls: lift_all(self.controls, lift),
+            size: lift_button(self.size, lift),
+            size_short: lift_button(self.size_short, lift),
+            menu: lift_all(self.menu, lift),
+            menu_at_fold: self.menu_at_fold,
+            scroll: self.scroll,
+            pan: Box::new(move |at| lift(pan(at))),
+            scroll_key: self.scroll_key,
+            menu_open: self.menu_open,
+            menu_away: self.menu_away.map(lift),
+            focus: self.focus,
+            drop: self.drop,
+            aids: AidsModel {
+                buttons: self
+                    .aids
+                    .buttons
+                    .into_iter()
+                    .map(|a| AidButton {
+                        button: lift_button(a.button, lift),
+                        short: a.short,
+                        main: a.main,
+                    })
+                    .collect(),
+                lines: self.aids.lines,
+                more: self.aids.more.map(|b| lift_button(b, lift)),
+                more_drawn: self.aids.more_drawn,
+            },
+        }
+    }
+}
+
+/// The same press and look under other words: an aid's short words, More reading the mode's name.
+fn worded<'s, A: Clone>(b: &ButtonModel<'s, A>, label: Shown<'s>) -> ButtonModel<'s, A> {
+    ButtonModel {
+        label,
+        style: b.style,
+        offered: b.offered.clone(),
+        chosen: b.chosen,
+        icon: b.icon,
+    }
+}
+
+/// A control as a row of More's menu.
+fn row<'s, A: Clone>(b: &ButtonModel<'s, A>) -> ButtonModel<'s, A> {
+    ButtonModel {
+        label: b.label.clone(),
+        style: Style::Text,
+        offered: b.offered.clone(),
+        chosen: false,
+        icon: None,
+    }
 }
 
 /// A control whose menu is open is filled in the host's primary, which is the app's inverse
@@ -274,8 +409,13 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     let width = |ui: &Ui<'_, A>, b: &ButtonModel<'_, A>| {
         ui.button_width(b.label.as_str(), look(b)) + GAP_SMALL
     };
+    // The screen's aids stand in a section of their own after Size, the mode's name at its head
+    // (DESKTOP-HOST §3); with none, the name stands at the strip's start.
+    let section = !m.aids.buttons.is_empty();
     let head_w = if m.head.as_str().is_empty() {
         0.0
+    } else if section {
+        ui.measure_as(BODY_S, m.head.as_str()) + 2.0 * GAP
     } else {
         ui.measure_as(BODY_S, m.head.as_str()) + GAP
     };
@@ -284,6 +424,19 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
         Some(f) => width(ui, &folded(f, rest, short)),
         None => 0.0,
     };
+    let aid_w: Vec<(f32, f32)> = m
+        .aids
+        .buttons
+        .iter()
+        .map(|a| {
+            let full = width(ui, &a.button);
+            (full, ui.button_width(a.short.as_str(), look(&a.button)) + GAP_SMALL)
+        })
+        .collect();
+    let more_w = m.aids.more.as_ref().filter(|_| section).map(|b| {
+        let named = ui.button_width(m.head.as_str(), look(b)) + GAP_SMALL;
+        (width(ui, b), named)
+    });
     let widths = Widths {
         head: head_w,
         sticks: &stick_w,
@@ -291,9 +444,25 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
         fixed: m.controls.iter().map(|b| width(ui, b)).sum(),
         size: width(ui, &m.size),
         size_short: width(ui, &m.size_short),
+        aids: &aid_w,
+        main: m.aids.buttons.iter().position(|a| a.main),
+        more: more_w,
     };
     let fit = fit(&widths, room);
-    let content = widths.of(fit);
+    let mut content = widths.of(fit);
+    // The lines saying what Practice puts in place of the person's own, in the room left, each
+    // whole where it fits.
+    let mut lines = Vec::new();
+    if section {
+        for line in &m.aids.lines {
+            let line_w = ui.measure_as(BODY_S, line.as_str()) + GAP;
+            if content + line_w > room {
+                break;
+            }
+            content += line_w;
+            lines.push((line, line_w));
+        }
+    }
     let (fold_pill, kept, at_fold) = pieces(m, fit);
     // A row wider than the window scrolls between two arrows.
     let reach = bar + GAP_SMALL;
@@ -323,7 +492,7 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     let clip = ui.rect(view_x, y - GAP_SMALL, view_w, bar + 2.0 * GAP_SMALL);
     let mark = ui.presses_mark();
     let open = scrolls.then(|| ui.region_open(Region::new(ROW, clip).on(Role::InverseSurface)));
-    if fit.head && head_w > 0.0 {
+    if fit.head && head_w > 0.0 && !section {
         ui.showing(&m.head, |ui| {
             let cy = y + (bar - ui.line_as(BODY_S)) / 2.0;
             // The name reads in the app's inverse on-surface, on the strip's own fill.
@@ -356,7 +525,13 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
         }
         x += w + GAP_SMALL;
     }
+    // Samples, narrowest, is in More.
+    let mut samples = Vec::new();
     for b in &m.controls {
+        if fit.samples_in_more {
+            samples.push(row(b));
+            continue;
+        }
         x += ui.showing(&b.label, |ui| {
             button::draw_as(b, ui, (x, y, None, bar), look(b))
         }) + GAP_SMALL;
@@ -366,9 +541,17 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
     } else {
         &m.size
     };
-    ui.showing(&size.label, |ui| {
+    x += ui.showing(&size.label, |ui| {
         button::draw_as(size, ui, (x, y, None, bar), look(size))
-    });
+    }) + GAP_SMALL;
+    let (in_more, more_x) = if section {
+        let lines_w: f32 = lines.iter().map(|(_, line_w)| line_w).sum();
+        let head = if fit.head { head_w } else { 0.0 };
+        let section_w = head + widths.section(fit) + lines_w;
+        aids(m, ui, (x, y, section_w), (fit, head, &lines), samples)
+    } else {
+        (Vec::new(), None)
+    };
     if let Some(open) = open {
         ui.clip_presses_since(mark, clip);
         ui.region_close(
@@ -399,13 +582,92 @@ fn draw_foot<A: Pressed>(m: &StripModel<'_, A>, ui: &mut Ui<'_, A>) {
             app,
         );
     }
-    // The menu stands up from the bar, at the strip's end or over the fold pill.
-    let over = fold_x.filter(|_| m.menu_at_fold && at_fold);
-    let menu = menu::draw(m, ui, (w, y), over);
+    // The menu stands up from the bar: More's over More, the sticks' over the fold pill, any
+    // other at the strip's end.
+    let (rows, over) = if m.aids.more_drawn {
+        (in_more.as_slice(), more_x)
+    } else {
+        (m.menu.as_slice(), fold_x.filter(|_| m.menu_at_fold && at_fold))
+    };
+    let menu = menu::draw(m, rows, ui, (w, y), over);
     // The app's frame's edges are the app's own scheme, over what the page drew.
     ui.theme = app;
     edge::draw(ui, (w, h), (m.focus, m.drop), menu);
     ui.theme = app;
+}
+
+/// Draws the aids' section from `x`, `w` wide, at `fit`: its own colour behind it (the host
+/// scheme's tertiary container), the mode's name, the aids that keep their place (in their short
+/// words where the strip is narrow), More where any is in it, and the lines that fit. Returns
+/// More's rows (the aids with no room, then `samples`) and More's place.
+fn aids<'s, A: Pressed>(
+    m: &StripModel<'s, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+    (fit, head_w, lines): (Fit, f32, &[(&Shown<'s>, f32)]),
+    samples: Vec<ButtonModel<'s, A>>,
+) -> (Vec<ButtonModel<'s, A>>, Option<f32>) {
+    let bar = HOST_CONTROL_H;
+    ui.fill(
+        x,
+        y,
+        (w - GAP_SMALL).max(0.0),
+        bar,
+        RADIUS,
+        Role::TertiaryContainer,
+    );
+    let mut x = x;
+    let mut more_x = None;
+    let line_y = y + (bar - ui.line_as(BODY_S)) / 2.0;
+    if head_w > 0.0 {
+        ui.showing(&m.head, |ui| {
+            ui.text_as(
+                x + GAP,
+                line_y,
+                BODY_S,
+                Role::OnTertiaryContainer,
+                m.head.as_str(),
+            );
+        });
+        x += head_w;
+    }
+    let main = m.aids.buttons.iter().position(|a| a.main);
+    let mut in_more = Vec::new();
+    let mut kept = Vec::new();
+    for (at, a) in m.aids.buttons.iter().enumerate() {
+        if m.aids.more.is_some() && !fit.keeps(at, main) {
+            in_more.push(row(&a.button));
+        } else if fit.aids_short {
+            kept.push(worded(&a.button, a.short.clone()));
+        } else {
+            kept.push(worded(&a.button, a.button.label.clone()));
+        }
+    }
+    // Samples goes into More after the aids.
+    in_more.extend(samples);
+    for b in &kept {
+        x += ui.showing(&b.label, |ui| {
+            button::draw_as(b, ui, (x, y, None, bar), look(b))
+        }) + GAP_SMALL;
+    }
+    if let Some(more) = m.aids.more.as_ref().filter(|_| !in_more.is_empty()) {
+        let b = if fit.head {
+            worded(more, more.label.clone())
+        } else {
+            worded(more, m.head.clone())
+        };
+        more_x = Some(x);
+        x += ui.showing(&b.label, |ui| {
+            button::draw_as(&b, ui, (x, y, None, bar), look(&b))
+        }) + GAP_SMALL;
+    }
+    for (line, line_w) in lines {
+        ui.showing(line, |ui| {
+            ui.text_as(x, line_y, BODY_S, Role::OnTertiaryContainer, line.as_str());
+        });
+        x += line_w;
+    }
+    (in_more, more_x)
 }
 
 #[cfg(test)]

@@ -4,7 +4,7 @@
 use faraday_app_test::{TestView, changed, seen, work};
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::{Feature, PracticeSamples, route, session};
-use faraday_organisms::Offered;
+use faraday_organisms::{Offered, Shown};
 use faraday_port::storage::{StickId, StickInfo, StickMake};
 use faraday_port::{Order, Text};
 use faraday_present::Present;
@@ -197,6 +197,49 @@ fn a_detached_stick_shows_as_a_pill_and_pressing_it_asks_to_attach() {
         .map(|(l, _)| l)
         .collect();
     assert_eq!(names, ["Boot stick · in", "Stick 2 · out", "Stick 3 · in"]);
+}
+
+/// What the bar holds once the frame hosts the aids a page on show hands it (one sample aid, or
+/// none): how many aids stand, the first one's short words, and what More sends.
+fn hosted(view: &TestView, state: &State, handed: bool) -> (usize, String, Option<Press>) {
+    view.showing(|v, show| {
+        let mut aids = faraday_present::aids::Aids::new(v);
+        if handed {
+            aids.offer(
+                Shown::plain("Use a sample"),
+                Shown::plain("Sample"),
+                Offered::Yes(Press::All),
+            );
+        }
+        let h = Strip::present(state, v, show).host(aids, |p| p);
+        let short = h
+            .bar
+            .aids
+            .buttons
+            .first()
+            .map(|a| a.short.as_str().to_string())
+            .unwrap_or_default();
+        let more = match h.bar.aids.more.as_ref().map(|b| &b.offered) {
+            Some(Offered::Yes(p)) => Some(p.clone()),
+            _ => None,
+        };
+        (h.aids(), short, more)
+    })
+}
+
+/// Invariant: An aid a page hands the frame stands in the strip's bar, after Size beside More, only in the frame it is handed in: with another page on show, handing none, the bar holds none; off Practice the channel hands none.
+/// Regression: An aid stays in the strip after its page has gone, so its press reaches a page no longer on show, or an aid shows outside Practice.
+/// Owner: app
+#[test]
+fn a_pages_aid_stands_in_the_strip_only_while_that_page_is_on_show() {
+    let state = State::new();
+    let (aids, short, more) = hosted(&practice(), &state, true);
+    assert_eq!((aids, short.as_str()), (1, "Sample"));
+    assert!(more == Some(Press::Menu(Menu::More)), "More opens its menu");
+    let (aids, _, _) = hosted(&practice(), &state, false);
+    assert_eq!(aids, 0, "another page on show hands none");
+    let (aids, _, _) = hosted(&TestView::device(), &state, true);
+    assert_eq!(aids, 0, "off Practice the aids are gone");
 }
 
 /// Invariant: A press on a scroll arrow moves the row to the offset it carries, and the strip is drawn at that offset.
