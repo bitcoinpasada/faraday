@@ -37,5 +37,6 @@ The tests are `core/faraday-pgp/tests/verify.rs`,
 `core/faraday-pgp/tests/verify_refusals.rs`,
 `core/faraday-sb/tests/release.rs` and
 `app/features/faraday-secure-boot/src/tests.rs`; the fuzz targets
-`pgp_verify` and `release_sums` (on `main` until the fuzz crates are
-brought) take them as their fixed key and seeds.
+`fuzz/fuzz_targets/pgp_verify.rs` and
+`fuzz/faraday/fuzz_targets/release_sums.rs` take them as their fixed
+key and seeds.

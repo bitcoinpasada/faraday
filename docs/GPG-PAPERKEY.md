@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Built (F169, F215): reading a paperkey and a certificate, the restore and its tests against paperkey and GnuPG in `faraday-pgp`; the restore set in `faraday-keys`; the flow and its page in `app/owners/faraday-gpg`; on `main`, the public key and the paperkey scanned as codes, and the paperkey shown as a code
-**Open:** on `next`, `faraday-gpg` is ported but the paperkey's Scan opens no camera, Make a revocation, Make a key and the signatures' codes are not built, and a restored key is kept nowhere (section 09 in `docs/spec/`, the GPG row); the code it cites is at `next`'s paths, and the tests and files it cites under `faraday/` and `fuzz/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
+**Open:** on `next`, `faraday-gpg` is ported but the paperkey's Scan opens no camera, Make a revocation, Make a key and the signatures' codes are not built, and a restored key is kept nowhere (section 09 in `docs/spec/`, the GPG row); the code it cites is at `next`'s paths, and the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
 
 A person whose GPG key's vault is lost, but who wrote down its paperkey,
 brings the key back into a vault and signs with it again (F169). The
@@ -592,15 +592,16 @@ tools themselves fail where they are missing, as
     (`core/faraday-keys/tests/vault.rs`, and the flow in
     `faraday/faraday-core/tests/all/gpg_restore.rs`).
 
-**Fuzzing:** two new targets in `fuzz/fuzz_targets/`, beside
-`pgp_armor`: the paperkey text and raw readers, and the certificate
-reader with the restore over arbitrary entries (`fuzz/README.md`).
+**Fuzzing:** two targets in `fuzz/fuzz_targets/`, beside
+`pgp_armor`: `pgp_paperkey.rs`, the paperkey text and raw readers, and
+`pgp_restore.rs`, the certificate reader with the restore over arbitrary
+entries (`fuzz/README.md`).
 
 **Snapshots:** a tour, gpg-restore, of the sheet and its scanner, the
 plan card with the public key and line 1, step 4 before a line with **Scan the paperkey**,
 with a line checked, one typed and one in error, and a refusal, at the
 sizes `docs/LAYOUT.md` names. The scanners' routing is fuzzed by
-`fuzz/faraday`'s `app_scanned`, which opens each scan purpose.
+`fuzz/faraday/fuzz_targets/app_scanned.rs`, which opens each scan purpose.
 
 F79's cross-check has no OpenPGP reference; GPG is judged by GnuPG and
 paperkey themselves (F32), and these tests are that.
