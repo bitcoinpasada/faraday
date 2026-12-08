@@ -32,7 +32,7 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
                 let begun = state.begun.clone();
                 let form = state.form();
                 state.reset(begun);
-                state.ways.choose_form(form);
+                state.choose_form(form);
             }
             Effects::none()
         }
@@ -86,13 +86,13 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
             key_in(state, typed.key, cx)
         }
         Press::Candidate(n) => {
-            if state.form() == Form::Words {
+            if matches!(state.form(), Form::Words | Form::Electrum) {
                 let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Pick(n)), cx);
             }
             Effects::none()
         }
         Press::WordsAt(to) => {
-            if state.form() == Form::Words {
+            if matches!(state.form(), Form::Words | Form::Electrum) {
                 state.on_passphrase = false;
                 state.grid_pressed = true;
                 let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Place(to)), cx);
@@ -155,7 +155,7 @@ pub(crate) fn key_in(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
         return pass_key(state, key, cx);
     }
     match state.form() {
-        Form::Words => words_key(state, key, cx),
+        Form::Words | Form::Electrum => words_key(state, key, cx),
         Form::Xprv | Form::HexSeed => line_key(state, key, cx),
         Form::Slip39 | Form::Codex32 | Form::Xor => part_key(state, key, cx),
         Form::Krux => Effects::none(),
@@ -233,7 +233,9 @@ fn tab_word(state: &State) -> Option<faraday_text::Text> {
     match state.form() {
         Form::Xor => grid::completion(Language::English, &state.line),
         Form::Slip39 => grid::slip39_completion(&state.line),
-        Form::Words | Form::Codex32 | Form::Krux | Form::Xprv | Form::HexSeed => None,
+        Form::Words | Form::Codex32 | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => {
+            None
+        }
     }
 }
 
@@ -313,7 +315,7 @@ fn add_part(state: &mut State, cx: &Ctx<'_>) -> bool {
                 Err(e) => Err(e),
             }
         }
-        Form::Words | Form::Krux | Form::Xprv | Form::HexSeed => Ok(false),
+        Form::Words | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => Ok(false),
     };
     match result {
         Ok(done) => {
@@ -329,7 +331,7 @@ fn add_part(state: &mut State, cx: &Ctx<'_>) -> bool {
 }
 
 /// The words of `idx`, as the list's own words, separated by spaces.
-fn joined(lang: Language, idx: &[u16]) -> SecretText {
+pub(crate) fn joined(lang: Language, idx: &[u16]) -> SecretText {
     let mut words = SecretText::new();
     for (k, i) in idx.iter().enumerate() {
         if k > 0 {
@@ -341,7 +343,7 @@ fn joined(lang: Language, idx: &[u16]) -> SecretText {
 }
 
 /// Sends the key to the session: one change, whose answer is `Msg::Added`.
-fn send(
+pub(crate) fn send(
     state: &mut State,
     key: KeyInput,
     passphrase: Option<SecretText>,
@@ -356,6 +358,9 @@ fn send(
 /// Add key on the words form: the words typed must be on the list and make a mnemonic, then the
 /// session takes them with the passphrase.
 fn add_words(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if state.form() == Form::Electrum {
+        return crate::electrum::add(state, cx);
+    }
     if state.adding {
         return Effects::none();
     }
@@ -395,7 +400,7 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none();
     }
     let form = state.form();
-    if form == Form::Words {
+    if matches!(form, Form::Words | Form::Electrum) {
         return add_words(state, cx);
     }
     if let Some(refusal) = blocked(state, &cx.view, true) {
@@ -406,8 +411,7 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none();
     }
     match form {
-        Form::Words => Effects::none(),
-        Form::Krux => Effects::none(),
+        Form::Words | Form::Electrum | Form::Krux => Effects::none(),
         Form::Slip39 => {
             // SLIP-39's words are its own list's: the session parses each as a share.
             let shares: Vec<SecretText> = state

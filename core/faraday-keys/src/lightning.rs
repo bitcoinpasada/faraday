@@ -384,6 +384,7 @@ mod leak {
                 child_of: None,
                 xor: None,
                 slip39: None,
+                electrum: None,
             };
             HeldAezeed {
                 entropy: Zeroizing::new(entropy),

@@ -18,7 +18,7 @@ use faraday_text::Text;
 
 /// The word counts Faraday takes an Electrum seed at: Electrum 2.0 and
 /// later make 12 or 13 words.
-pub const WORD_COUNTS: [usize; 2] = [12, 13];
+pub const WORD_COUNTS: [u8; 2] = [12, 13];
 
 /// PBKDF2 rounds of Electrum's stretch.
 pub const ROUNDS: u32 = 2048;
@@ -237,14 +237,16 @@ pub fn seed(c: &Compute, words: &str, extension: &str) -> Secret<[u8; 64]> {
     out
 }
 
-/// The sentence of words picked on the English list by their indices, one
-/// space between each: what [`seed_type`] and [`seed`] take from the word
-/// grid. `None` when an index is past the list: a word left out would be
-/// another sentence and another key.
-pub fn sentence(indices: &[u16]) -> Option<Text> {
-    let mut out = Text::with_room(indices.len() * 9);
-    for (i, &w) in indices.iter().enumerate() {
-        let word = english::WORDS.get(usize::from(w))?;
+/// The sentence of `words`, each a word of the English list as the list
+/// spells it, one space between each: what [`seed_type`] and [`seed`] take
+/// from the word grid. `None` when a word is not on the list: Electrum's
+/// words are typed on its English list alone (`docs/KEY-FORMS.md` §8.1).
+pub fn sentence(words: &str) -> Option<Text> {
+    let mut out = Text::with_room(words.len());
+    for (i, word) in words.split_whitespace().enumerate() {
+        if !english::WORDS.contains(&word) {
+            return None;
+        }
         if i > 0 {
             out.push(' ');
         }

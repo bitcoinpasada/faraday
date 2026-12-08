@@ -107,6 +107,9 @@ pub(crate) enum Problem {
     Keys(KeysRefusal),
     /// The passphrase field refused the key just typed.
     Pass(pass::Refused),
+    /// Words on the Electrum form that are no Electrum seed Faraday reads: a pre-2.0 seed, a 2FA
+    /// seed, or none (`docs/KEY-FORMS.md` §8.1).
+    Electrum(faraday_bip::electrum::Error),
 }
 
 /// A string at an index already in, which differs from the one held (`docs/CODEX32.md` §8.5):
@@ -241,7 +244,7 @@ impl State {
     #[must_use]
     pub fn typed(&self) -> bool {
         match self.form() {
-            Form::Words => !self.ways.grid().is_empty(),
+            Form::Words | Form::Electrum => !self.ways.grid().is_empty(),
             _ => !self.line.is_empty(),
         }
     }
@@ -271,6 +274,27 @@ impl State {
     /// Forgets everything typed and chosen, and begins again as `begun` says.
     pub(crate) fn reset(&mut self, begun: Begin) {
         *self = State::begin(begun);
+    }
+
+    /// Shows `form`, held empty: the ways in's grid for it, and a passphrase field of the kind its
+    /// passphrase is (Electrum's extension takes what BIP-39's does not, `docs/KEY-FORMS.md`
+    /// §8.2), begun empty so nothing typed for one kind is kept for another.
+    pub(crate) fn choose_form(&mut self, form: Form) {
+        self.ways.choose_form(form);
+        let kind = match form.passphrase() {
+            faraday_forms::Passphrase::Electrum => pass::Kind::Electrum,
+            faraday_forms::Passphrase::Bip39
+            | faraday_forms::Passphrase::Slip39
+            | faraday_forms::Passphrase::None => pass::Kind::Bip39,
+        };
+        if self.pass.kind() != kind {
+            let field = if self.pair() {
+                pass::State::pair(kind)
+            } else {
+                pass::State::new(kind)
+            };
+            self.pass = field.waiting_for_eye();
+        }
     }
 
     /// Clears the problem, but the passphrase field's refusal of the key just typed, which stays

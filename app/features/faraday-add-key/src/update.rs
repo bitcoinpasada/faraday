@@ -49,7 +49,7 @@ impl Feature for Feat {
                 // The Krux form is not drawn on this page (its codes are read, not typed).
                 if let Some(form) = Form::from_code(code).filter(|f| *f != Form::Krux) {
                     state.reset(Begin::add_a_key());
-                    state.ways.choose_form(form);
+                    state.choose_form(form);
                 }
                 Effects::none()
             }

@@ -1998,7 +1998,8 @@ impl Have {
                 }
             }
             What::Written(c) => match c.form {
-                KeyForm::Words => {
+                // Electrum's words on paper are the whole seed, as a seed's words are.
+                KeyForm::Words | KeyForm::Electrum => {
                     if let Some(s) = self.seeds.get_mut(c.seed) {
                         *s = true;
                     }

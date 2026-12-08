@@ -10,7 +10,6 @@
 use faraday_bip::bitcoin::base58;
 use faraday_bip::electrum::{Error, SeedType};
 use faraday_bip::keys::{Fingerprint, Network};
-use faraday_bip::wordlists::english;
 use faraday_crypto::work::Compute;
 use faraday_keys::electrum::ElectrumError;
 use faraday_keys::{Keys, Reveal};
@@ -28,16 +27,6 @@ fn compute() -> Compute {
         stop: || false,
         progress: |_, _| {},
     })
-}
-
-fn indices(words: &str) -> Vec<u16> {
-    words
-        .split_whitespace()
-        .map(|w| {
-            let i = english::WORDS.iter().position(|x| *x == w).unwrap();
-            u16::try_from(i).unwrap()
-        })
-        .collect()
 }
 
 /// The master fingerprint an Electrum wallet's keystore key names: its own
@@ -71,7 +60,7 @@ fn an_electrum_seed_loads_as_electrums_wallet_key() {
         };
         let mut keys = Keys::on(Network::Mainnet);
         let fp = keys
-            .add_electrum(&c, &indices(words), extension, "")
+            .add_electrum(&c, words, extension, "")
             .unwrap();
         assert_eq!(
             fp,
@@ -105,13 +94,18 @@ fn a_2fa_seed_and_words_that_are_no_electrum_seed_are_refused() {
         (&segwit[..segwit.rfind(' ').unwrap()], Error::NotElectrum),
     ] {
         assert_eq!(
-            keys.add_electrum(&c, &indices(words), "", ""),
+            keys.add_electrum(&c, words, "", ""),
             Err(ElectrumError::Seed(why)),
             "{words}"
         );
     }
     assert_eq!(
-        keys.add_electrum(&c, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 2048], "", ""),
+        keys.add_electrum(
+            &c,
+            "abandon ability able about above absent absorb abstract absurd abuse access zzzz",
+            "",
+            ""
+        ),
         Err(ElectrumError::Seed(Error::NotElectrum))
     );
     assert_eq!(keys.len(), 0);
@@ -125,7 +119,7 @@ fn a_copy_in_capitals_matches_and_another_extension_does_not() {
     let c = compute();
     let words = "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
     let mut keys = Keys::on(Network::Mainnet);
-    keys.add_electrum(&c, &indices(words), "Électrum Pass", "")
+    keys.add_electrum(&c, words, "Électrum Pass", "")
         .unwrap();
     let upper = words.to_uppercase();
     assert_eq!(

@@ -34,8 +34,8 @@ pub(crate) struct Kept {
 impl Keys {
     /// Costs an HMAC-SHA512 (the seed version), a PBKDF2-HMAC-SHA512 of
     /// [`electrum::ROUNDS`] rounds (the stretch) and what `add_seed` costs.
-    /// Loads the key of the Electrum seed whose words are `indices` on the
-    /// English list, with `extension` as typed (it may be empty). Refused
+    /// Loads the key of the Electrum seed whose `words` are on the English
+    /// list, with `extension` as typed (it may be empty). Refused
     /// as an Electrum seed when the words are not 12 or 13, or their seed
     /// version is not standard's or segwit's; refused as `add_seed`
     /// refuses otherwise. The key keeps the words, the extension and the
@@ -43,15 +43,16 @@ impl Keys {
     pub fn add_electrum(
         &mut self,
         c: &Compute,
-        indices: &[u16],
+        words: &str,
         extension: &str,
         label: &str,
     ) -> Result<Fingerprint, ElectrumError> {
-        if !electrum::WORD_COUNTS.contains(&indices.len()) {
+        let count = u8::try_from(words.split_whitespace().count()).unwrap_or(u8::MAX);
+        if !electrum::WORD_COUNTS.contains(&count) {
             return Err(ElectrumError::Seed(electrum::Error::NotElectrum));
         }
-        let words = electrum::sentence(indices)
-            .ok_or(ElectrumError::Seed(electrum::Error::NotElectrum))?;
+        let words =
+            electrum::sentence(words).ok_or(ElectrumError::Seed(electrum::Error::NotElectrum))?;
         let seed_type = electrum::seed_type(words.as_str()).map_err(ElectrumError::Seed)?;
         let seed = electrum::seed(c, words.as_str(), extension);
         let fp = self

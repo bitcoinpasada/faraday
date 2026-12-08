@@ -47,6 +47,8 @@ const KRUX: [Row; 2] = [
     row(W::KruxCode, Paper, "kefp", EN.plan_kef_code_paper),
     row(W::KruxCode, File, "kef", EN.plan_kef_code),
 ];
+/// Electrum's words on paper, labelled as a seed's words are (`docs/KEY-FORMS.md` §5).
+const ELECTRUM: [Row; 1] = [row(W::Words, Paper, "ew", EN.plan_seed_words)];
 
 /// A form's rows: one for each of its registry outputs.
 fn rows(form: KeyForm) -> &'static [Row] {
@@ -56,6 +58,7 @@ fn rows(form: KeyForm) -> &'static [Row] {
         KeyForm::Codex32 => &CODEX32,
         KeyForm::Xor => &PARTS,
         KeyForm::Krux => &KRUX,
+        KeyForm::Electrum => &ELECTRUM,
         KeyForm::Xprv | KeyForm::HexSeed => &[],
     }
 }
@@ -70,7 +73,11 @@ enum Shape {
 
 fn shape(form: KeyForm) -> Shape {
     match form {
-        KeyForm::Words | KeyForm::Krux | KeyForm::Xprv | KeyForm::HexSeed => Shape::Whole,
+        KeyForm::Words
+        | KeyForm::Krux
+        | KeyForm::Xprv
+        | KeyForm::HexSeed
+        | KeyForm::Electrum => Shape::Whole,
         KeyForm::Codex32 | KeyForm::Xor => Shape::Part,
         KeyForm::Slip39 => Shape::Member,
     }
@@ -124,7 +131,8 @@ impl Written {
                 | KeyForm::Xor
                 | KeyForm::Krux
                 | KeyForm::Xprv
-                | KeyForm::HexSeed => Text::fill(l, &[seed, &Text::num(j as u64 + 1)]),
+                | KeyForm::HexSeed
+                | KeyForm::Electrum => Text::fill(l, &[seed, &Text::num(j as u64 + 1)]),
             },
             Piece::Member(g, m) => Text::fill(
                 l,

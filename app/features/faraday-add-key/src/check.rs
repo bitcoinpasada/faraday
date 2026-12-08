@@ -57,6 +57,16 @@ pub(crate) fn words(state: &State, cx: &Ctx<'_>, m: &Mnemonic) -> Option<Problem
     )
 }
 
+/// Electrum's words typed, with the extension typed beside them.
+pub(crate) fn electrum(state: &State, cx: &Ctx<'_>, words: &str) -> Option<Problem> {
+    refusal(
+        state,
+        cx,
+        || Material::Electrum(words),
+        state.pass.secret().as_str(),
+    )
+}
+
 /// The parts or the line typed on a form other than words, put together as the key they make.
 pub(crate) fn form(state: &State, cx: &Ctx<'_>) -> Option<Problem> {
     // The seed a share set makes costs work: none is done where no slot is checked.
@@ -89,6 +99,7 @@ pub(crate) fn form(state: &State, cx: &Ctx<'_>) -> Option<Problem> {
             let seed = faraday_keys::xprv::parse_hex_seed(state.line.trim()).ok()?;
             refusal(state, cx, || Material::Seed(&seed), "")
         }
-        Form::Words | Form::Krux => None,
+        // Words and Electrum's words are checked against the slot as they are added.
+        Form::Words | Form::Krux | Form::Electrum => None,
     }
 }

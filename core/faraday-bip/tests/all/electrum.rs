@@ -138,14 +138,14 @@ fn an_electrum_seeds_wallet_is_electrums() {
     }
 }
 
-/// Invariant: The words picked on the grid by their indices are the sentence of those English words, and an index past the list gives no sentence.
-/// Regression: An index past the list is dropped, so the sentence stretched is another seed's and another key loads without a word.
+/// Invariant: Words of the English list are one sentence, one space between each, and a word not on the list gives no sentence.
+/// Regression: A word not on the list is dropped, so the sentence stretched is another seed's and another key loads without a word.
 /// Owner: domain
 #[test]
-fn an_index_past_the_list_gives_no_sentence() {
+fn a_word_not_on_the_list_gives_no_sentence() {
     assert_eq!(
-        electrum::sentence(&[0, 2047, 1]).unwrap().as_str(),
+        electrum::sentence("abandon  zoo\tability").unwrap().as_str(),
         "abandon zoo ability"
     );
-    assert!(electrum::sentence(&[0, 2048]).is_none());
+    assert!(electrum::sentence("abandon zooo").is_none());
 }

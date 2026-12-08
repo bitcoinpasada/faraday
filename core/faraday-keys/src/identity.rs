@@ -21,6 +21,9 @@ pub enum Material<'a> {
     /// an origin before it or none), read by [`crate::xprv`]'s rules: a
     /// master key and no seed, and no passphrase.
     Xprv(&'a str),
+    /// Electrum's seed words, with its extension given as the passphrase
+    /// (`docs/KEY-FORMS.md` §8): a master seed, stretched by Electrum's rule.
+    Electrum(&'a str),
 }
 
 /// What a form gives the key boundary: the kind of material it holds. The
@@ -45,13 +48,13 @@ impl Material<'_> {
         match self {
             Material::Words(_) => Makes::Words,
             Material::Slip39(_) => Makes::Slip39Shares,
-            Material::Seed(_) => Makes::MasterSeed,
+            Material::Seed(_) | Material::Electrum(_) => Makes::MasterSeed,
             Material::Xprv(_) => Makes::MasterKey,
         }
     }
 }
 
-/// Costs a PBKDF2 (words) or a share recovery (SLIP-39) and a master
+/// Costs a PBKDF2 (words, Electrum's words) or a share recovery (SLIP-39) and a master
 /// key. The master key `material` makes with `passphrase` on `network`;
 /// `None` for a seed of no valid length, shares that do not recover, an xprv
 /// that is refused (its network is not `network`, it is not a master key or
@@ -90,6 +93,12 @@ pub(crate) fn master_of(
             crate::xprv::read_master(c, text, network).ok()
         }
         Material::Xprv(_) => None,
+        // Words that are no Electrum seed Faraday reads make no key.
+        Material::Electrum(words) => {
+            faraday_bip::electrum::seed_type(words).ok()?;
+            let seed = faraday_bip::electrum::seed(c, words, passphrase);
+            Some(MasterKey::from_seed(c, &seed, network))
+        }
     }
 }
 
