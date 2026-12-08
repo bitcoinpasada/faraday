@@ -1596,3 +1596,38 @@ impl Make {
             .collect()
     }
 }
+
+#[cfg(test)]
+mod leak {
+    use super::Made;
+    use crate::types::DieRow;
+    use faraday_crypto::Zeroizing;
+    use faraday_leak_scan::Leak;
+
+    /// Invariant: how a rolled character was made wipes its faces and its dice pairs when it drops.
+    /// Regression: `Made`'s faces or pairs stopped being a wiping buffer, so a share's dice rolls stayed in their blocks.
+    /// Owner: app
+    #[test]
+    fn a_dropped_made_character_wipes_its_rolls() {
+        let seq = vec![6, 2, 5, 1, 4, 3, 6, 6, 2, 1, 5, 3];
+        // Each pair's die and values alike, so the form does not hang on the fields' order.
+        let rows: Vec<DieRow> = [5, 3, 6, 2]
+            .iter()
+            .map(|&v| DieRow {
+                die: v,
+                first: v,
+                second: v,
+            })
+            .collect();
+        let row_form = [5, 5, 5, 3, 3, 3, 6, 6, 6, 2, 2, 2];
+        let make = || Made {
+            seq: Zeroizing::new(seq.clone()),
+            rows: Zeroizing::new(rows.clone()),
+            value: 17,
+            typed: false,
+            faces: 6,
+        };
+        assert!(Leak::wiped(&seq, make));
+        assert!(Leak::wiped(&row_form, make));
+    }
+}

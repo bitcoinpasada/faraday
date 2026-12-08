@@ -56,6 +56,11 @@ pub(crate) const SCROLL: Anchor = Anchor {
     scope: "vaults.Vaults",
     n: 1,
 };
+/// Where the tile's scroll stands beside the session pane on the wide layout.
+pub(crate) const TILE_SCROLL: Anchor = Anchor {
+    scope: "vaults.Vaults",
+    n: 3,
+};
 /// The hold that makes a vault with a key file drawn for it.
 pub const CREATE_HOLD: Anchor = Anchor {
     scope: "vaults.CreateHold",

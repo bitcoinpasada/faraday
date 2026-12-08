@@ -266,6 +266,12 @@ pub enum Out {
     /// A key's row of the session pane was pressed: the frame opens its details on the page shown,
     /// or closes them where they stand open.
     Row(faraday_kernel::KeyId),
+    /// A stick's visit shows the Files page: the parent keeps the flow page it leaves
+    /// (`Page::returns_after_visit`) and opens Files.
+    Visit,
+    /// The last stick went: the parent goes back to the flow page kept at the visit, if Files is
+    /// still shown (FLOWS, "Pulling the stick").
+    Pulled,
     /// A lock, an end, a broadcast.
     Top(Top),
 }

@@ -1,12 +1,14 @@
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, StepFlow, Steps, View,
-    session,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Notice, Onward, Public, StepFlow,
+    Steps, View, WalletId, session,
 };
+use faraday_text::Text;
 use faraday_ways_in::Opening;
 
 use crate::kind::MAX_KEYS;
-use crate::msg::Count;
+use crate::msg::{Count, Then};
+use crate::state::MOST_ACCOUNT;
 use crate::{Kind, Out, Own, Restore, Slot};
 
 /// The flow's steps, in order.
@@ -26,22 +28,34 @@ pub enum Step {
     Done,
 }
 
-/// Why a step or a message is refused: nothing of Restore's own is, yet (Make the wallet, which
-/// refuses while slots are open, is not built).
-#[derive(Public, Copy, PartialEq, Eq)]
-pub enum Refusal {}
+/// Why a step or a message is refused.
+#[derive(Public, PartialEq, Eq)]
+pub enum Refusal {
+    /// Make the wallet with slots still empty: how many.
+    SlotsOpen(u8),
+    /// A seed's key at the kind's path, or the wallet over the keys, could not be worked out.
+    Derive,
+    /// The session refused the wallet.
+    Session,
+    /// The session refused the wallet confirmed, or the mark of it checked.
+    Keys(faraday_keys::Refusal),
+    /// A press the card does not draw now: a replayed message.
+    NotOffered,
+}
 
 /// The value an answered step shows in Your choices.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Answer {
     /// The kind chosen.
     Kind(Kind),
-    /// The signatures needed, of the keys.
+    /// The signatures needed, of the keys, and the account where it is not 0.
     Quorum {
         /// The signatures needed.
         m: u8,
         /// The number of keys.
         n: u8,
+        /// The account, where it is not 0.
+        account: u32,
     },
     /// No description: the wallet comes from the seeds alone.
     NoDescription,
@@ -52,6 +66,18 @@ pub enum Answer {
         /// The slots in all.
         all: u8,
     },
+    /// Slots filled, of all, on a kind with no Quorum: the account where it is not 0.
+    FilledAt {
+        /// The slots filled.
+        here: u8,
+        /// The slots in all.
+        all: u8,
+        /// The account.
+        account: u32,
+    },
+    /// Check was answered: true where the wallet matches, false where there was nothing to
+    /// compare.
+    Checked(bool),
 }
 
 impl Restore {
@@ -144,6 +170,10 @@ impl Restore {
     /// Add a key's answer: the seed taken for a slot, unless the slots refuse it (`main`'s
     /// `restore_took`, with the fingerprint alone: the whole key was matched before it loaded).
     fn took(&mut self, fp: faraday_bip::keys::Fingerprint) {
+        // The wallet is made of the seeds it took: a key that comes in after is none of them.
+        if self.made.is_some() {
+            return;
+        }
         if let Some(why) = self.wants().refusal(fp, None) {
             self.problem = Some(why);
             return;
@@ -154,6 +184,245 @@ impl Restore {
         self.problem = None;
         self.slot_forms = false;
     }
+
+    /// A way in over the open slot pressed: a form opens Add a key on it (the words on their own
+    /// form), Other forms shows or hides the rest. The ways the card does not draw do nothing.
+    fn way(&mut self, p: faraday_ways_in::Press) -> FlowFx<Restore> {
+        use faraday_ways_in::Press as W;
+        match p {
+            W::Form(code) => {
+                self.problem = None;
+                self.slot_forms = false;
+                let form = (code != faraday_forms::Form::Words.code()).then_some(code);
+                return self.open_slot(form);
+            }
+            W::OtherForms => self.slot_forms = !self.slot_forms,
+            W::Scan | W::SeedQr | W::AddAKey | W::Aezeed | W::Grid(_) => {}
+        }
+        FlowFx::<Restore>::none()
+    }
+
+    /// The Account row: Change opens its stepper, a step moves the account by one, from 0.
+    fn step_account(&mut self, by: Option<Count>) {
+        match by {
+            None => self.account_open = true,
+            Some(Count::Fewer) => self.account = self.account.saturating_sub(1),
+            Some(Count::More) => {
+                self.account = self.account.saturating_add(1).min(MOST_ACCOUNT);
+            }
+        }
+    }
+
+    /// Whether every slot holds its seed; the slots still empty otherwise.
+    pub(crate) fn slots_open(&self) -> Option<Refusal> {
+        let (here, all) = self.filled();
+        (here < all).then(|| Refusal::SlotsOpen(u8::try_from(all - here).unwrap_or(u8::MAX)))
+    }
+
+    /// Costs a key derivation for each seed. The key texts of the seeds at the kind's standard
+    /// path and the account chosen, in the order the slots were filled.
+    fn key_texts(&self, cx: &Ctx<'_>) -> Result<Vec<Text>, Refusal> {
+        let keys = cx.view.session.keys();
+        let spec = self
+            .kind
+            .spec(keys.network(), self.account)
+            .map_err(|_| Refusal::Derive)?;
+        self.taken
+            .iter()
+            .map(|fp| {
+                let place = keys.position(*fp).ok_or(Refusal::SlotsOpen(1))?;
+                keys.key_text(cx.compute, place, &spec)
+                    .ok_or(Refusal::SlotsOpen(1))?
+                    .map_err(|_| Refusal::Derive)
+            })
+            .collect()
+    }
+
+    /// Make the wallet: the descriptor Make a new wallet writes over the seeds' keys, added to the
+    /// session; with the wallet waiting for the person's confirmation, the confirmation. The step
+    /// runs until the session answers.
+    fn make(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Restore>, Refusal> {
+        if let Some(why) = self.slots_open() {
+            return Err(why);
+        }
+        if self.confirm.is_some() {
+            return Ok(self.confirm_wallet());
+        }
+        let keys = self.key_texts(cx)?;
+        let descriptor = self.kind.descriptor(self.m, &keys);
+        let policy = faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &descriptor)
+            .map_err(|_| Refusal::Derive)?;
+        self.asking = true;
+        self.failed = None;
+        // The session names the wallet and checks it against its keys and network.
+        let add = session::AddWallet {
+            policy,
+            name: None,
+            source: session::WalletSource::TypedSeeds,
+        };
+        Ok(FlowFx::<Restore>::none().change(add, false, |_, done| {
+            FlowMsg::Own(Own::WalletAdded(done.map_err(Box::new)))
+        }))
+    }
+
+    /// The person confirmed the wallet: the session checks it again.
+    fn confirm_wallet(&mut self) -> FlowFx<Restore> {
+        let Some(confirm) = self.confirm.take() else {
+            return FlowFx::<Restore>::none();
+        };
+        self.asking = true;
+        FlowFx::<Restore>::none().change(session::ConfirmWallet(confirm), false, |_, done| {
+            FlowMsg::Own(Own::Confirmed(done))
+        })
+    }
+
+    /// The session answered the wallet added: Check opens on it, or the wallet waits for the
+    /// person's confirmation, or the refusal is shown.
+    fn wallet_added(&mut self, done: Result<WalletId, Box<session::AddRefusal>>, cx: &Ctx<'_>) {
+        self.asking = false;
+        match done.map_err(|boxed| *boxed) {
+            Ok(id) => self.made_now(id, cx),
+            // No reason is shown while the wallet waits for the person's confirmation.
+            Err(session::AddRefusal::Unconfirmed(confirm)) => {
+                self.failed = None;
+                self.confirm = Some(confirm);
+            }
+            Err(_) => self.failed = Some(Refusal::Session),
+        }
+    }
+
+    /// The session answered the wallet confirmed.
+    fn confirmed(&mut self, done: Result<WalletId, faraday_keys::Refusal>, cx: &Ctx<'_>) {
+        self.asking = false;
+        match done {
+            Ok(id) => self.made_now(id, cx),
+            Err(why) => self.failed = Some(Refusal::Keys(why)),
+        }
+    }
+
+    /// Costs the first addresses' derivations. The wallet is in the session: Seeds is done and
+    /// Check opens with what it shows, worked out once.
+    fn made_now(&mut self, id: WalletId, cx: &Ctx<'_>) {
+        let network = cx.view.session.keys().network();
+        let addresses = cx
+            .view
+            .session
+            .wallet(id)
+            .map(|w| first_addresses(cx.compute, &w.policy, w.network))
+            .unwrap_or_default();
+        self.made = Some(crate::state::Made {
+            wallet: id,
+            path: self.kind.path(network, self.account),
+            addresses,
+            checked: None,
+        });
+        self.failed = None;
+        self.confirm = None;
+        self.account_open = false;
+        self.slot_forms = false;
+        self.next(Step::Seeds);
+    }
+
+    /// Check answered: It matches marks the wallet checked this power-on, then Done opens; I have
+    /// nothing to compare opens Done and marks nothing.
+    fn check(&mut self, matches: bool) -> Result<FlowFx<Restore>, Refusal> {
+        let Some(made) = self.made.as_mut() else {
+            return Err(Refusal::NotOffered);
+        };
+        if !matches || made.checked == Some(true) {
+            made.checked = Some(made.checked == Some(true) || matches);
+            self.next(Step::Check);
+            return Ok(FlowFx::<Restore>::none());
+        }
+        let wallet = made.wallet;
+        self.asking = true;
+        self.failed = None;
+        Ok(
+            FlowFx::<Restore>::none().change(session::MarkChecked(wallet), false, |_, done| {
+                FlowMsg::Own(Own::Marked(done))
+            }),
+        )
+    }
+
+    /// The session answered the mark: Done opens, or the refusal is shown.
+    fn marked(&mut self, done: Result<(), faraday_keys::Refusal>) {
+        self.asking = false;
+        match (done, self.made.as_mut()) {
+            (Ok(()), Some(made)) => {
+                made.checked = Some(true);
+                self.next(Step::Check);
+            }
+            (Err(why), _) => self.failed = Some(Refusal::Keys(why)),
+            (Ok(()), None) => {}
+        }
+    }
+
+    /// A way on from Done: the restore is over and what was chosen opens on the wallet.
+    fn then(&mut self, t: Then) -> FlowFx<Restore> {
+        let Some(wallet) = self.made.as_ref().map(|m| m.wallet) else {
+            return FlowFx::<Restore>::none();
+        };
+        *self = Restore::new();
+        FlowFx::<Restore>::none().out(match t {
+            Then::BackUp => Out::BackUp(wallet),
+            Then::Another => Out::Another(wallet),
+            Then::Wallets => Out::Wallet(wallet),
+        })
+    }
+
+    /// The descriptor row: the wallet's descriptor as a code.
+    fn descriptor(&self, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        let Some(w) = self
+            .made
+            .as_ref()
+            .and_then(|m| cx.view.session.wallet(m.wallet))
+        else {
+            return FlowFx::<Restore>::none();
+        };
+        let text = w.policy.to_descriptor_checksummed();
+        FlowFx::<Restore>::none().out(Out::Code(faraday_kernel::CodeOf::Descriptor(w.id), text))
+    }
+
+    /// Whether the open card draws this press: a replayed message for a card not open is
+    /// refused.
+    fn not_drawn(&self, m: &Own) -> bool {
+        match m {
+            Own::Kind(_) | Own::MoreKinds => self.at != Step::Kind,
+            Own::Signatures(_) | Own::Keys(_) => self.at != Step::Quorum,
+            Own::Seeds => self.at != Step::Description,
+            Own::Ways(_) => self.at != Step::Seeds || self.slots_open().is_none(),
+            Own::Account(_) => {
+                !self.kind.has_account() || self.at != self.account_step() || self.made.is_some()
+            }
+            Own::NothingToCompare | Own::Descriptor => self.at != Step::Check,
+            Own::Then(_) => self.at != Step::Done,
+            Own::Took(_) | Own::WalletAdded(_) | Own::Confirmed(_) | Own::Marked(_) => false,
+        }
+    }
+
+    /// The card that carries the Account row: Quorum for a multisig, Seeds for a single key.
+    pub(crate) fn account_step(&self) -> Step {
+        if self.kind.multi() {
+            Step::Quorum
+        } else {
+            Step::Seeds
+        }
+    }
+}
+
+/// How many first receive addresses Check shows.
+const FIRST_ADDRESSES: u32 = 3;
+
+/// Costs a derivation for each address. A wallet's first receive addresses on `network`.
+fn first_addresses(
+    c: &faraday_crypto::work::Compute,
+    policy: &faraday_bip::policy::WalletPolicy,
+    network: faraday_bip::keys::Network,
+) -> Vec<Text> {
+    (0..FIRST_ADDRESSES)
+        .filter_map(|i| policy.address_at(c, network, false, i).ok())
+        .map(|a| faraday_text::text!("{a}"))
+        .collect()
 }
 
 impl StepFlow for Restore {
@@ -177,30 +446,44 @@ impl StepFlow for Restore {
 
     fn answer(&self, s: Step) -> Option<Answer> {
         let reached = self.done[s.index()] || self.at == s;
+        let (here, all) = self.filled();
+        let (here, all) = (
+            u8::try_from(here).unwrap_or(u8::MAX),
+            u8::try_from(all).unwrap_or(u8::MAX),
+        );
         match s {
             Step::Kind => self.done[s.index()].then_some(Answer::Kind(self.kind)),
             Step::Quorum => reached.then_some(Answer::Quorum {
                 m: self.m,
                 n: self.n,
+                account: self.account,
             }),
             Step::Description => self.done[s.index()].then_some(Answer::NoDescription),
-            Step::Seeds => reached.then(|| {
-                let (here, all) = self.filled();
-                Answer::Filled {
-                    here: u8::try_from(here).unwrap_or(u8::MAX),
-                    all: u8::try_from(all).unwrap_or(u8::MAX),
-                }
-            }),
-            Step::Check | Step::Done => None,
+            // A single key's Account row is on Seeds: its row of Your choices says the account.
+            Step::Seeds if !self.kind.multi() && self.kind.has_account() => {
+                reached.then_some(Answer::FilledAt {
+                    here,
+                    all,
+                    account: self.account,
+                })
+            }
+            Step::Seeds => reached.then_some(Answer::Filled { here, all }),
+            Step::Check => self.done[s.index()]
+                .then(|| self.made.as_ref().and_then(|m| m.checked))
+                .flatten()
+                .map(Answer::Checked),
+            Step::Done => None,
         }
     }
 
+    /// Once the wallet is made the steps that made it are closed: Back from Check leaves, with the
+    /// wallet in the session.
     fn back_stop(&self) -> Option<Step> {
-        None
+        self.made.is_some().then_some(Step::Seeds)
     }
 
     fn running(&self) -> bool {
-        false
+        self.asking
     }
 
     fn begun(&self) -> bool {
@@ -216,21 +499,33 @@ impl StepFlow for Restore {
     }
 
     fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
-        // The quorum holds several values; Kind is one choice and moves on by itself.
+        // The quorum holds several values; Kind is one choice and moves on by itself. Make the
+        // wallet stands on Seeds once a slot is open to fill, refused while one is empty; Check's
+        // It matches once the wallet is made. Done goes on by its own ways.
         match self.at {
             Step::Quorum => Onward::Ready,
-            Step::Kind | Step::Seeds | Step::Description | Step::Check | Step::Done => {
-                Onward::Hidden
-            }
+            Step::Seeds if self.made.is_some() => Onward::Hidden,
+            Step::Seeds => match self.slots_open() {
+                None => Onward::Ready,
+                Some(why) => Onward::Refused(why),
+            },
+            Step::Check if self.made.is_some() => Onward::Ready,
+            Step::Kind | Step::Description | Step::Check | Step::Done => Onward::Hidden,
         }
     }
 
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Restore>, Refusal> {
+    fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Restore>, Refusal> {
+        if self.asking {
+            return Err(Refusal::NotOffered);
+        }
         match self.at {
-            Step::Kind | Step::Quorum => self.next(self.at),
-            // Make the wallet from the seeds is not built: with every slot filled there is
-            // nothing yet to go on to, and the card draws no way to ask.
-            Step::Seeds | Step::Description | Step::Check | Step::Done => {}
+            Step::Kind | Step::Quorum => {
+                self.account_open = false;
+                self.next(self.at);
+            }
+            Step::Seeds if self.made.is_none() => return self.make(cx),
+            Step::Check => return self.check(true),
+            Step::Seeds | Step::Description | Step::Done => {}
         }
         Ok(FlowFx::<Restore>::none())
     }
@@ -238,45 +533,61 @@ impl StepFlow for Restore {
     fn back(&mut self) -> Back {
         let list = self.steps_list();
         match list.iter().position(|s| *s == self.at) {
-            Some(i) if i > 0 => {
+            // The made wallet's steps are not opened again: Back from Check leaves.
+            Some(i) if i > 0 && !(self.made.is_some() && list[i - 1] == Step::Seeds) => {
                 self.at = list[i - 1];
                 self.problem = None;
+                self.account_open = false;
+                // A wallet waiting for its confirmation is the slots' as they stood: it goes.
+                self.confirm = None;
                 Back::Stepped
             }
             _ => Back::Leave,
         }
     }
 
-    /// A row of Your choices opens where its step is done or open.
+    /// A row of Your choices opens where its step is done or open, and not one that made the
+    /// wallet once it is made.
     fn open(&mut self, s: Step) -> bool {
-        if !self.steps_list().contains(&s) || !(self.done[s.index()] || self.at == s) {
+        if self.asking || !self.steps_list().contains(&s) || !(self.done[s.index()] || self.at == s)
+        {
+            return false;
+        }
+        if self.made.is_some() && s.index() <= Step::Seeds.index() {
             return false;
         }
         if self.at != s {
             self.at = s;
             self.problem = None;
+            self.account_open = false;
+            self.confirm = None;
         }
         true
     }
 
-    fn own(&mut self, m: Own, _cx: &Ctx<'_>) -> FlowFx<Restore> {
+    fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        if self.not_drawn(&m) {
+            return FlowFx::<Restore>::none();
+        }
         match m {
             Own::Kind(i) => self.choose_kind(i),
             Own::MoreKinds => self.more_kinds = true,
             Own::Signatures(by) => self.step_signatures(by),
             Own::Keys(by) => self.step_keys(by),
             Own::Seeds => self.seeds_alone(),
-            Own::SlotWords => {
-                self.problem = None;
-                return self.open_slot(None);
-            }
-            Own::SlotForm(code) => {
-                self.problem = None;
-                self.slot_forms = false;
-                return self.open_slot(Some(code));
-            }
-            Own::SlotForms => self.slot_forms = !self.slot_forms,
+            Own::Ways(p) => return self.way(p),
             Own::Took(fp) => self.took(fp),
+            Own::Account(by) => self.step_account(by),
+            Own::NothingToCompare => {
+                if let Ok(fx) = self.check(false) {
+                    return fx;
+                }
+            }
+            Own::Descriptor => return self.descriptor(cx),
+            Own::Then(t) => return self.then(t),
+            Own::WalletAdded(done) => self.wallet_added(done, cx),
+            Own::Confirmed(done) => self.confirmed(done, cx),
+            Own::Marked(done) => self.marked(done),
         }
         FlowFx::<Restore>::none()
     }
@@ -293,8 +604,10 @@ impl StepFlow for Restore {
     /// The page is left: the flow holds nothing secret (the words go to the keys area at once).
     fn left(&mut self) {}
 
-    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
-        None
+    fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Refusal> {
+        (self.asking && !matches!(m, Own::WalletAdded(_) | Own::Confirmed(_) | Own::Marked(_))
+            || self.not_drawn(m))
+        .then_some(Refusal::NotOffered)
     }
 
     fn cancelled(&mut self) -> Ending {
