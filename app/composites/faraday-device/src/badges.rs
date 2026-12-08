@@ -1,0 +1,112 @@
+//! The destination badges (`docs/DESIGN.md` section 4.8, 04 §12.6): what waits on each
+//! destination, filled from the session, the vaults, the sticks and the flows in progress. The
+//! two products' frames call this one fill, and nothing else builds a badge or a count.
+
+use faraday_kernel::View;
+use faraday_organisms::nav::Badge;
+use faraday_port::storage::StickInfo;
+
+use crate::State;
+
+/// A destination that carries a badge or a count of flows in progress.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    /// Wallets.
+    Wallets,
+    /// Files.
+    Files,
+    /// Vaults.
+    Vaults,
+    /// Tools.
+    Tools,
+}
+
+/// What the navigation shows of what waits, by destination.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NavBadges {
+    wallets: Badge,
+    files: Badge,
+    vaults: Badge,
+    wallets_flows: usize,
+    tools_flows: usize,
+}
+
+impl NavBadges {
+    /// The badge on a destination's icon, and the number of flows in progress there (the
+    /// expanded rail's second badge).
+    #[must_use]
+    pub fn of(&self, tab: Tab) -> (Badge, usize) {
+        match tab {
+            Tab::Wallets => (self.wallets, self.wallets_flows),
+            Tab::Files => (self.files, 0),
+            Tab::Vaults => (self.vaults, 0),
+            Tab::Tools => (Badge::None, self.tools_flows),
+        }
+    }
+}
+
+/// A large badge for `n`, none at nothing.
+fn count(n: usize) -> Badge {
+    if n == 0 { Badge::None } else { Badge::Count(n) }
+}
+
+impl State {
+    /// The badges the navigation shows now. Vaults carries no flows: Create a vault is listed
+    /// among the flows in progress only by the vault owner, which does not tell it.
+    #[must_use]
+    pub fn badges(&self, view: &View<'_>) -> NavBadges {
+        let inbox = view.session.inbox().len();
+        let files = if inbox > 0 {
+            Badge::Count(inbox)
+        } else if self.stick_unvisited(&view.facts.sticks.listed) {
+            Badge::Dot
+        } else {
+            Badge::None
+        };
+        let here = self.wallets.in_progress();
+        // Spend and Spend from a backup are one flow under Wallets, as Sign a message is another.
+        let spend = self.signing.spend_begun() || here.spend_backup;
+        NavBadges {
+            wallets: count(faraday_kernel::session::wallets_needing(view.session)),
+            files,
+            vaults: count(view.vaults.open().ids().count()),
+            wallets_flows: here.wallets
+                + usize::from(spend)
+                + usize::from(self.signing.sign_begun()),
+            tools_flows: here.tools,
+        }
+    }
+
+    /// A stick is attached that the person has not looked at since it arrived.
+    fn stick_unvisited(&self, listed: &[StickInfo]) -> bool {
+        listed.iter().any(|s| !self.sticks_seen.contains(&s.id))
+    }
+
+    /// Notes which sticks the person has visited: those listed while Files is shown, and the boot
+    /// stick at its first look when it holds no file but the settings file (it gives nothing to
+    /// visit). A stick pulled is forgotten, so one put in again waits for its visit.
+    pub(crate) fn follow_sticks(&mut self, files_shown: bool, view: &View<'_>) {
+        let listed = &view.facts.sticks.listed;
+        self.sticks_seen
+            .retain(|id| listed.iter().any(|s| s.id == *id));
+        if !self.sticks_looked && !listed.is_empty() {
+            self.sticks_looked = true;
+            for boot in listed.iter().filter(|s| s.boot) {
+                if boot
+                    .files
+                    .iter()
+                    .all(|(name, _)| faraday_stick_visit::is_settings(name))
+                {
+                    self.sticks_seen.push(boot.id.clone());
+                }
+            }
+        }
+        if files_shown {
+            for s in listed {
+                if !self.sticks_seen.contains(&s.id) {
+                    self.sticks_seen.push(s.id.clone());
+                }
+            }
+        }
+    }
+}

@@ -257,6 +257,13 @@ impl<F: StepFlow> Flow<F> {
         self.inner.guide_part(self.inner.at())
     }
 
+    /// Whether the flow is in progress: listed among the flows begun (`StepFlow::begun`), which a
+    /// destination's count of flows in progress is made of.
+    #[must_use]
+    pub fn begun(&self) -> bool {
+        self.inner.begun()
+    }
+
     /// The flow the runner holds.
     pub fn inner(&self) -> &F {
         &self.inner

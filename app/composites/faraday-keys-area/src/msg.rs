@@ -77,6 +77,12 @@ impl Msg {
     pub fn sheet_back() -> Msg {
         Msg::CodexShares(faraday_codex_shares::Msg::Back)
     }
+
+    /// The codex32 sample the worksheet asked for (`SampleAsk::Codex32`), answered.
+    #[must_use]
+    pub fn codex32_sample(set: Vec<faraday_bip::codex32::Codex32>) -> Msg {
+        Msg::CodexShares(faraday_codex_shares::Msg::Sample(set))
+    }
 }
 
 impl From<Press> for Msg {
@@ -132,6 +138,9 @@ pub enum Out {
     /// fields. Withheld: it may be a passphrase.
     #[withheld]
     Carry(SecretText),
+    /// A take-away's Write: the files of a Krux code that wait in the Outbox, by name, for the
+    /// stick's visit to write.
+    Write(Vec<faraday_text::Text>),
 }
 
 /// What a press on a child's page sends.

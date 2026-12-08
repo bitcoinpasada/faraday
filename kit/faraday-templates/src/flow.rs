@@ -12,7 +12,7 @@ use faraday_atoms::button::{ButtonModel, Style};
 use faraday_atoms::hits::Shape;
 use faraday_atoms::hold::HoldModel;
 use faraday_atoms::region::Region;
-use faraday_atoms::{Anchor, FlowWay, Offered, Pressed, Shown, Ui};
+use faraday_atoms::{Anchor, FlowWay, Icon, Offered, Pressed, Shown, Ui};
 use faraday_molecules::address;
 use faraday_molecules::buttons::{ButtonsModel, draw_items};
 use faraday_molecules::row::RowModel;
@@ -85,6 +85,20 @@ pub struct SubRow<'s, A> {
     pub mark: Option<Shown<'s>>,
     /// A press opens the step the row is under, and none while that step is the open one.
     pub offered: Offered<A>,
+}
+
+/// One of Practice's aids a step hands the frame (`docs/MODES.md` §6.3): the template carries it
+/// and never draws it; the frame stands it in Faraday Demo's host strip.
+#[derive(Clone)]
+pub struct Aid<'s, A> {
+    /// What it says ("Use a sample", "Use faraday").
+    pub label: Shown<'s>,
+    /// What it says where the strip is narrow ("Sample").
+    pub short: Shown<'s>,
+    /// Its press, and whether it is offered now.
+    pub offered: Offered<A>,
+    /// The step's main press (codex32's Next, Roll): the last aid to give up its place.
+    pub main: bool,
 }
 
 /// The chip at the head of the card: where the flow goes next.
@@ -173,6 +187,17 @@ pub struct TakeCode<'s, A> {
     pub offered: Offered<A>,
 }
 
+/// One next step of the take-away: a tool Faraday has, opened on the result (the same flow
+/// again). The flow declares it; the template draws its row.
+pub struct TakeNext<'s, A> {
+    /// What the step is called.
+    pub label: Shown<'s>,
+    /// The icon before the label.
+    pub icon: Icon,
+    /// The press that takes the step.
+    pub press: A,
+}
+
 /// Where the Write to stick button stands.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum WriteState {
@@ -208,6 +233,9 @@ pub struct Take<'s, A> {
     pub codes: Vec<TakeCode<'s, A>>,
     /// The button that writes the files; none for a take-away of codes alone.
     pub write: Option<TakeWrite<'s, A>>,
+    /// The next steps that follow from the result, a row each under the button; none where the
+    /// flow has none.
+    pub next: Vec<TakeNext<'s, A>>,
 }
 
 impl<'s, A> Take<'s, A> {
@@ -257,6 +285,15 @@ impl<'s, A> Take<'s, A> {
                 offered,
                 chosen: false,
                 icon: None,
+            }]));
+        }
+        for n in self.next {
+            blocks.push(Block::Buttons(vec![ButtonModel {
+                label: n.label,
+                style: Style::Tonal,
+                offered: Offered::Yes(n.press),
+                chosen: false,
+                icon: Some(n.icon),
             }]));
         }
         (head, Content(blocks))
@@ -349,6 +386,8 @@ pub struct FlowModel<'s, A> {
     instead: Option<Instead<'s, A>>,
     foot: Option<Content<'s, A>>,
     sheet: Option<ChoicesSheet<A>>,
+    /// Practice's aids the step hands the frame, and its lines: carried, never drawn here.
+    aids: (Vec<Aid<'s, A>>, Vec<Shown<'s>>),
 }
 
 impl<'s, A> FlowModel<'s, A> {
@@ -394,7 +433,20 @@ impl<'s, A> FlowModel<'s, A> {
             instead: None,
             foot: None,
             sheet: None,
+            aids: (Vec::new(), Vec::new()),
         }
+    }
+
+    /// Practice's aids of the step on show and its lines, for the frame to stand in the host
+    /// strip; the template draws none of them.
+    pub fn with_aids(mut self, buttons: Vec<Aid<'s, A>>, lines: Vec<Shown<'s>>) -> Self {
+        self.aids = (buttons, lines);
+        self
+    }
+
+    /// The aids handed with [`FlowModel::with_aids`], for the frame.
+    pub fn aids(&self) -> (&[Aid<'s, A>], &[Shown<'s>]) {
+        (&self.aids.0, &self.aids.1)
     }
 
     /// Your choices: one row for each step answered or still to answer.
@@ -1494,7 +1546,6 @@ mod tests {
 
     /// A step whose card holds one button (press 6) and whose pick lists one key (press 9).
     fn picking() -> FlowModel<'static, P> {
-        use faraday_atoms::Icon;
         use faraday_organisms::session_pane::{PickKind, PickRow};
         let row = PickRow::new(
             Icon::Keys,
@@ -1562,10 +1613,15 @@ mod tests {
                 state,
                 press: P(7),
             }),
+            next: vec![TakeNext {
+                label: Shown::plain("Make another"),
+                icon: Icon::Add,
+                press: P(9),
+            }],
         }
     }
 
-    /// Invariant: The take-away's Write takes a press only where a stick is in and a file waits (Ready); dimmed (Off, Writing) or spent (Written) it takes none, while the code row's press is taken in every state; on the small panel, where no pane stands, the take-away is placed under the card.
+    /// Invariant: The take-away's Write takes a press only where a stick is in and a file waits (Ready); dimmed (Off, Writing) or spent (Written) it takes none, while the code row's and a next step's presses are taken in every state; on the small panel, where no pane stands, the take-away is placed under the card.
     /// Regression: Write pressable with no stick or after it wrote, or the take-away dropped where no pane stands.
     /// Owner: kit
     #[test]
@@ -1575,6 +1631,8 @@ mod tests {
             let (_, hits) = wide_frame(&flow(2).with_take(take_away(state)), false);
             assert!(hits.iter().all(|h| h.0 != P(7)));
             assert!(hits.iter().any(|h| h.0 == P(8)));
+            // A next step takes its press in every state of Write.
+            assert!(hits.iter().any(|h| h.0 == P(9)));
         }
         let mut c = canvas(160);
         let m = flow(2).with_take(take_away(WriteState::Ready));
@@ -1584,6 +1642,7 @@ mod tests {
         });
         assert!(out.hits.iter().any(|h| h.press == P(7)));
         assert!(out.hits.iter().any(|h| h.press == P(8)));
+        assert!(out.hits.iter().any(|h| h.press == P(9)));
     }
 
     /// Invariant: The chip at the head of the card takes its press and stands above the title's card; the note draws without taking one.

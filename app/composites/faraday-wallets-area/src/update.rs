@@ -1,4 +1,3 @@
-use faraday_kernel::vaults::PlanRefusal;
 use faraday_kernel::{
     Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, Tool, View,
     route,
@@ -117,11 +116,10 @@ impl Feature for Wallets {
                     .lift(Msg::SpendBackup, spend_backup_out)
             }),
             Msg::Notes(wallet, change) => notes(state, wallet, change, cx),
-            // No vault open holds no note, and says nothing (`main`); a vault that refused says so.
-            Msg::Noted(Err(why)) if why != PlanRefusal::NoVault => {
-                Effects::none().note(Refusal::PlanNotSaved(why))
-            }
-            Msg::Noted(_) => Effects::none(),
+            // A note no vault kept is said, a vault that refused it as well: the chart offers a
+            // holder's name only with a vault open, so it is not dropped quietly.
+            Msg::Noted(Err(why)) => Effects::none().note(Refusal::PlanNotSaved(why)),
+            Msg::Noted(Ok(())) => Effects::none(),
             Msg::CreateFrom(id) if built::CREATE => Effects::none()
                 .then(Msg::Create(faraday_kernel::FlowMsg::Own(
                     faraday_create::Own::From(id),
@@ -631,6 +629,21 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         ))),
         // quiet: a stale press of a way not built, which is not drawn.
         W::Silent(_) => Route::Drop,
+        // The card's What you can do: a tool the parent opens, Back up or Make a new wallet
+        // begun on the wallet, or its descriptor on the QR sheet.
+        W::Go(tool) if tool.wired() => Route::Up(Out::Go(tool)),
+        // quiet: a stale press of a row whose tool is not wired, which is not drawn.
+        W::Go(_) => Route::Drop,
+        W::BackUp(wallet) if built::BACKUP => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
+            faraday_backup::Own::Begin {
+                wallet,
+                from: faraday_backup::From::Wallet,
+            },
+        ))),
+        // quiet: a stale press of Back up where it is not built, which is not drawn.
+        W::BackUp(_) => Route::Drop,
+        W::NewFrom(wallet) => Route::To(Msg::CreateFrom(wallet)),
+        W::Code(of, text) => Route::Up(Out::Code(of, text)),
     }
 }
 
@@ -755,6 +768,7 @@ fn silent_out(out: faraday_silent::Out) -> Route<Msg, Out> {
         S::Open => Route::Up(Out::Open(Page::Silent)),
         S::Secret(secret) => Route::Up(Out::Secret(secret)),
         S::Code(of, text) => Route::Up(Out::Code(of, text)),
+        S::Write(names) => Route::Up(Out::Write(names)),
     }
 }
 

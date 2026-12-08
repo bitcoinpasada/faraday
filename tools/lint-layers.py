@@ -1019,10 +1019,13 @@ K8_RULES = {
     "d": "a flow's `present` iterates the session's keys, wallets or held files (`keys()`, `key_ids()`, `wallets()`, `inbox()`): the session pane draws what the session holds, and the fill lists a step's pick",
     "e": "a `FlowPress::Forward` button built outside the flow container",
     "f": "a page calls a `ui` drawing method itself (only `ui.within`): it draws something itself instead of with a component",
+    "g": "a destination badge or the navigation's model built outside the product frame (`Badge::Count`, `Badge::Dot`, a `NavModel {` or `Dest {` literal): the frame fills what waits from the session and the flows' `begun()`",
 }  # fmt: skip
 # The two kinds the owner counts apart (2026-12-02), each its own ratchet to zero: "missing component"
 # (a screen draws something itself) and "not template-owned" (a screen places or fills a shared part).
-K8_KIND = {k: "not template-owned" for k in "abcde"} | {"f": "missing component"}
+K8_KIND = {k: "not template-owned" for k in "abcdeg"} | {"f": "missing component"}
+# The product frames: the two products' own frames and the device composite's badges, which both call.
+K8_FRAME = {"faraday-device-product", "faraday-demo-product", "faraday-online"}
 
 
 def _seq(toks, i, texts):
@@ -1035,6 +1038,7 @@ def _k8_hits(c, sfs, flow_crate):
     owner = c.name == "faraday-session"
     for sf in sfs:
         toks = sf.rest
+        frame = c.name in K8_FRAME or (c.name == "faraday-device" and module_of(c, sf.f) == "badges")
         for p, line in sf.named:
             if any(lex.has_seq(p, ("panes", n)) and p[-1] == n for n in K8_PANES):
                 out.append(("a", f"{sf.where}:{line}"))
@@ -1055,6 +1059,13 @@ def _k8_hits(c, sfs, flow_crate):
                     out.append(("f", f"{sf.where}:{t.line}"))
             if _seq(toks, i, ("press", ":", "FlowPress", "::", "Forward")):
                 out.append(("e", f"{sf.where}:{t.line}"))
+            if not frame and t.kind == "id":
+                after = toks[i + 1].text if i + 1 < len(toks) else ""
+                before = toks[i - 1].text if i else ""
+                if _seq(toks, i, ("Badge", "::", "Count")) or _seq(toks, i, ("Badge", "::", "Dot")):
+                    out.append(("g", f"{sf.where}:{t.line}"))
+                if t.text in ("NavModel", "Dest") and after == "{" and before not in ("enum", "struct", "impl", "for", "trait"):
+                    out.append(("g", f"{sf.where}:{t.line}"))
     if flow_crate:
         for sf in sfs:
             if module_of(c, sf.f) == "present":
@@ -1180,6 +1191,103 @@ def check_v30(crates, root, r):
             r.add("V30", where, f"missing route: a field whose keys are not on the route (`KeyFn::root()` or `pass_model(`: {n} hits, the ceiling in {V30_FILE} is {cap}; counts only fall)")
     elif n < cap:
         r.notes.append(f"V30: {n} hits, below the ceiling {cap}: lower it in {V30_FILE}")
+
+
+# AIDS (`docs/MODES.md` §6.3, `docs/DESKTOP-HOST.md` §3): nothing practice-only is drawn in a
+# page. A page hands its Practice aids to the frame through `faraday_present::aids` from its
+# `Present::aids` or its flow's `ShowFlow::aids` (a function `aids` in an `impl … Present` or
+# `impl … ShowFlow` block); an aid's words used anywhere else in the app layer is a page drawing its
+# own sample button. And a composite hands the aids of every page it holds (`Hands`): an arm that
+# holds a page calls its `Present::aids`, one that holds none hands `Aids::of_no_page` of what it
+# holds, so `Aids::none()` written in an `impl … Hands` block, which would drop a page's aids, is a
+# hit too. Each such use is a hit, and there are none.
+AID_WORDS = ("use_a_sample", "demo_use_faraday", "samples_aid_short", "scan_sample_psbt",
+             "scan_sample_signed_elsewhere")
+
+
+def _fn_of(toks, o):
+    """The name of the `fn` whose body's brace opens at `o`, or ''."""
+    if toks[o].text != "{":
+        return ""
+    for k in range(o - 1, max(-1, o - 120), -1):
+        if toks[k].text in (";", "}", "{"):
+            return ""
+        if toks[k].kind == "id" and toks[k].text == "fn" and k + 1 < len(toks):
+            return toks[k + 1].text
+    return ""
+
+
+def _impl_head(toks, o):
+    """The identifiers of the `impl` header whose body's brace opens at `o`, or None."""
+    if toks[o].text != "{":
+        return None
+    for k in range(o - 1, max(-1, o - 200), -1):
+        if toks[k].text in (";", "}", "{"):
+            return None
+        if toks[k].kind == "id" and toks[k].text == "impl":
+            return {t.text for t in toks[k + 1:o] if t.kind == "id"}
+    return None
+
+
+def _in_impl_of(toks, encl, i, traits):
+    """Whether token `i` is inside an `impl` block of one of `traits`."""
+    return any((_impl_head(toks, o) or set()) & traits for o in _ancestors(encl, i))
+
+
+def _in_aids_impl(toks, encl, i):
+    """Whether token `i` is inside a function `aids` of an `impl … Present` or `impl … ShowFlow`."""
+    return any(_fn_of(toks, o) == "aids" and _in_impl_of(toks, encl, o, {"Present", "ShowFlow"})
+               for o in _ancestors(encl, i))
+
+
+def _stmt_mentions(toks, i, word):
+    """Whether the statement ending at token `i` names `word` in the 40 tokens before it."""
+    for k in range(i - 1, max(-1, i - 40), -1):
+        if toks[k].text in (";", "{", "}"):
+            return False
+        if toks[k].kind == "id" and toks[k].text == word:
+            return True
+    return False
+
+
+def check_aids(crates, root, r):
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer != "app":
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            if sf.where.endswith("faraday-present/src/aids.rs"):
+                continue
+            toks = sf.rest
+            encl = _enclosing(toks)
+            for i, t in enumerate(toks):
+                if (t.kind == "id" and t.text == "Aids" and i + 2 < len(toks) and toks[i + 1].text == "::"
+                        and toks[i + 2].text in ("none", "new", "default") and _in_impl_of(toks, encl, i, {"Hands"})):
+                    r.add("AIDS", f"{sf.where}:{t.line}", f"`Aids::{toks[i + 2].text}` in a composite's `Hands`: an arm that holds a page hands that page's `Present::aids`, one that holds none `Aids::of_no_page`")
+                    continue
+                # The strip is built in one place, faraday-online's `strip`, from the aids of what the
+                # product's root shows; a product calls that, and nothing else builds one.
+                if (c.name not in ("faraday-online", "faraday-strip") and t.kind == "id" and t.text == "Strip"
+                        and i + 2 < len(toks) and toks[i + 1].text == "::" and toks[i + 2].text == "present"):
+                    r.add("AIDS", f"{sf.where}:{t.line}", "`Strip::present(` outside faraday-online: the strip is built by `faraday_online::strip` from the aids of what the root shows")
+                    continue
+                if (c.name not in ("faraday-online", "faraday-strip") and t.text == "host" and i > 0
+                        and toks[i - 1].text == "." and i + 1 < len(toks) and toks[i + 1].text == "("
+                        and _stmt_mentions(toks, i, "Strip")):
+                    r.add("AIDS", f"{sf.where}:{t.line}", "the strip's `.host(` outside faraday-online: the strip is built by `faraday_online::strip`")
+                    continue
+                if (c.role != "product" and t.kind == "id" and t.text == "faraday_online" and i + 3 < len(toks)
+                        and toks[i + 1].text == "::" and toks[i + 2].text == "strip" and toks[i + 3].text == "("):
+                    r.add("AIDS", f"{sf.where}:{t.line}", "`faraday_online::strip(` outside a product: only a product's root builds the strip")
+                    continue
+                if t.kind != "id" or t.text not in AID_WORDS or i == 0 or toks[i - 1].text != ".":
+                    continue
+                if _in_aids_impl(toks, encl, i):
+                    continue
+                r.add("AIDS", f"{sf.where}:{t.line}", f"a Practice aid's words (`{t.text}`) outside a `Present::aids` or `ShowFlow::aids`: a page hands its aids to the frame (`faraday_present::aids`) and draws none itself")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1794,6 +1902,7 @@ def run(meta, root):
     check_sources(crates, root, r)
     check_k8(crates, root, r)
     check_v30(crates, root, r)
+    check_aids(crates, root, r)
     check_v28(crates, root, r)
     check_k9(crates, root, r)
     run.notes = r.notes

@@ -26,8 +26,8 @@ impl Feature for Online {
     }
 
     fn update(state: &mut OnlineApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        tell_shown(state);
-        match msg {
+        tell_shown(state, &cx.view);
+        let fx = match msg {
             Msg::Device(m) => {
                 let (device, _, _) = state.parts();
                 route::<faraday_device::Device>(device, m, cx).lift(Msg::Device, device_out)
@@ -110,18 +110,30 @@ impl Feature for Online {
                 cover(state.parts().2, Some(FrameSheet::Menu));
                 hide_under(Some(FrameSheet::Menu))
             }
-            // Any other press puts the menu away first, then does what it says (06 §4.5).
+            // Any other press puts the menu away first, then does what it says (06 §4.5). One
+            // chosen from the strip's More (an aid of the sheet on show) closes More after it.
             Msg::Press(press) => {
                 take_out(state.parts().2, FrameSheet::Menu);
-                Self::update(state, Msg::of_press(press), cx)
+                let more = faraday_strip::Menu::More;
+                let chosen =
+                    state.strip().menu() == Some(more) && !matches!(press, Press::Strip(_));
+                let fx = Self::update(state, Msg::of_press(press), cx);
+                if chosen {
+                    fx.then(Msg::Strip(faraday_strip::Press::Menu(more).into()))
+                } else {
+                    fx
+                }
             }
-        }
+        };
+        // The page the message opened is the one shown now: Files shown is a stick's visit.
+        tell_shown(state, &cx.view);
+        fx
     }
 
     /// Every notice goes to the device composite, which tells its children, to the strip and
     /// to Transfer.
     fn notice(state: &mut OnlineApp, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        tell_shown(state);
+        tell_shown(state, &cx.view);
         let (device, strip, _) = state.parts();
         let fx = <faraday_device::Device as Feature>::notice(device, notice, cx)
             .lift(Msg::Device, device_out)
@@ -166,12 +178,12 @@ fn hide_under(sheet: Option<FrameSheet>) -> Effects<Msg, Out> {
 
 /// The device composite is told the page shown, so a stick that arrives over the backup flow does
 /// not take the person away from it.
-fn tell_shown(state: &mut OnlineApp) {
+fn tell_shown(state: &mut OnlineApp, view: &faraday_kernel::View<'_>) {
     let page = match state.frame().nav().shown() {
         Page::Device(page) => page,
         _ => faraday_device::Page::Home,
     };
-    state.parts().0.set_shown(&page);
+    state.parts().0.set_shown(&page, view);
 }
 
 /// A sheet comes up in its place of the stack. The Lock sheet and the Power sheet replace the
@@ -344,10 +356,14 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What the strip tells the app: the first wallet a load added is shown.
+/// What the strip tells the app: the first wallet a load added is shown, and a sample asked for
+/// goes to the page that asked.
 pub(crate) fn strip_out(out: faraday_strip::Out) -> Route<Msg, Out> {
     match out {
         faraday_strip::Out::Show(id) => Route::To(Msg::ShowWallet(id)),
+        faraday_strip::Out::Codex32(set) => {
+            Route::To(Msg::Device(faraday_device::Msg::codex32_sample(set)))
+        }
     }
 }
 

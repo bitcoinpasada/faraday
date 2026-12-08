@@ -435,6 +435,27 @@ impl Krux {
                 }
                 none
             }
+            Press::Write => {
+                let Some(took) = self.took.as_mut().filter(|_| self.at == Step::Code) else {
+                    return none;
+                };
+                let names = faraday_present::take_away::waiting(
+                    took.png.iter().chain(core::iter::once(&took.file)),
+                    &cx.view,
+                );
+                if names.is_empty() {
+                    return none;
+                }
+                took.wrote = true;
+                none.out(Out::Write(names))
+            }
+            // The tool starts again; the files it made stay in the Outbox.
+            Press::Another => {
+                if self.at == Step::Code && self.took.is_some() {
+                    self.reset();
+                }
+                none
+            }
             Press::CopyByHand => {
                 if self.at == Step::Code
                     && self.made.as_ref().is_some_and(|m| m.picture().is_some())
@@ -782,6 +803,11 @@ impl Krux {
         if !self.save.take(ticket) {
             return none;
         }
+        self.took = got.as_ref().ok().map(|placed| crate::state::Took {
+            png: placed.png.as_ref().map(|p| p.name.clone()),
+            file: placed.file.name.clone(),
+            wrote: false,
+        });
         none.note(Toast::of(got))
     }
 

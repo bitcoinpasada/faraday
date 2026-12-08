@@ -8,6 +8,7 @@ use faraday_vault::Record;
 
 use crate::{Msg, State, Vaults};
 
+mod add_file;
 mod file_asked;
 
 pub(crate) fn start(view: &TestView) -> State {

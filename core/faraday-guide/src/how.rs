@@ -505,7 +505,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("A word is found by comparing it with every entry of its list in constant time (subtle), and the entropy's bits are written without a branch; the sentence is gathered by a masked scan, and its length follows the words, as BIP-39 requires; the code states no other timing."), p("The word buffer and the indices are Secret values, zeroized when dropped; the Mnemonic wipes its indices when dropped.")],
         limits: &[p("Word counts of 12, 15, 18, 21 and 24 only."), p("A word not in the chosen list is refused and its position reported."), p("A checksum that fails is refused.")],
         own_calls: &[p("Word entry by readings and kana: typed readings find the listed words. Neutral."), w("no decision")],
-        screens: &["faraday-add-key", "faraday-restore", "faraday-files-area", "faraday-spend-backup", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-bip85", "faraday-boot-import", "faraday-calculators", "faraday-checks-area", "faraday-convert", "faraday-create", "faraday-device", "faraday-keygen", "faraday-krux", "faraday-scan", "faraday-seed-checks", "faraday-session", "faraday-vault-contents", "faraday-ots-check"],
+        screens: &["faraday-add-key", "faraday-restore", "faraday-files-area", "faraday-spend-backup", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-bip85", "faraday-boot-import", "faraday-calculators", "faraday-checks-area", "faraday-convert", "faraday-create", "faraday-device", "faraday-keygen", "faraday-krux", "faraday-scan", "faraday-seed-checks", "faraday-session", "faraday-vault-contents", "faraday-vaults", "faraday-ots-check"],
         from_step: &[],
     },
     Block {
@@ -1721,7 +1721,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[m("Reveal::BackupStick"), p("GF(32) multiplication, the checksum's residue and the alphabet's lookup are written without a branch or a table index on a symbol's value, as the code documents; the code states no other timing."), p("The string, its payload and the seed are fixed arrays wiped on drop; a codex32 share record's string is a secret. A fresh set's share list is reserved at its full count before the first share is pushed, so no share is left in a block freed by a reallocation.")],
         limits: &[p("Seeds of 128, 160, 192, 224, 256 or 512 bits."), p("A threshold of 2 to 9, or 0 for the secret alone, and at most 31 strings."), p("A string that does not hold together, or whose checksum fails, is refused with the reason named."), p("A key of words is never split into codex32 strings.")],
         own_calls: &[p("Recovery is from exactly k shares only. Conservative, F90."), p("The set's identifier is the first 20 bits of the master fingerprint, which puts 20 bits of it on every share. Neutral."), w("no decision")],
-        screens: &["faraday-add-key", "faraday-backups-list", "faraday-backup", "faraday-vault-contents", "faraday-spend-backup", "faraday-keygen", "faraday-addresses", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-ots-check", "faraday-seed-checks", "faraday-transfer"],
+        screens: &["faraday-add-key", "faraday-backups-list", "faraday-backup", "faraday-vault-contents", "faraday-spend-backup", "faraday-keygen", "faraday-addresses", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-ots-check", "faraday-seed-checks", "faraday-strip", "faraday-transfer"],
         from_step: &[],
     },
     Block {
@@ -1817,7 +1817,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[m("Reveal::BackupStick"), p("Not applicable: the secret is copied into a file's bytes, not compared or computed on here."), p("The file's bytes are a zeroizing buffer, and the pixels drawn for a picture are wiped once it is made.")],
         limits: &[p("A SeedQR file is made for English words only."), p("A key with no words gets no words file, and a key with no passphrase no passphrase file."), p("A codex32 string this session does not hold gets no file.")],
         own_calls: &[p("A secret goes to a stick only for the backup-stick reason, and only the part that reason names. Conservative."), w("no decision")],
-        screens: &["faraday-backup-flow", "faraday-backup", "faraday-backups-list", "faraday-vault-contents", "faraday-vault-seal"],
+        screens: &["faraday-backup-flow", "faraday-backup", "faraday-backups-list", "faraday-vault-contents", "faraday-vault-seal", "faraday-wallets"],
         from_step: &[],
     },
     Block {

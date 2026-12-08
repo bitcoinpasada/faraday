@@ -1,0 +1,36 @@
+//! The flows in progress the area holds, for the destinations' counts (`docs/FLOWS.md`, "Flows
+//! in progress"): which tab each stands under, and which are one flow.
+
+use crate::State;
+
+/// How many flows in progress the wallets area holds, by the tab each stands under.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InProgress {
+    /// Under Wallets: Make a new wallet (with the vaults it sets up and the Back up it ends in,
+    /// one flow), Restore, a wallet's Back up on its own.
+    pub wallets: usize,
+    /// Under Tools: a GPG key's or Secure Boot keys' backup flow.
+    pub tools: usize,
+    /// Spend from a backup is begun: one flow with the Spend tab's, counted where Spend is.
+    pub spend_backup: bool,
+}
+
+impl State {
+    /// The flows in progress here, by tab.
+    #[must_use]
+    pub fn in_progress(&self) -> InProgress {
+        let (wallet_flows, tools) = self.backup_flow.inner().begun_by_tab();
+        let backed = self.backup.begun();
+        let after_create = backed && self.backup.inner().after_create();
+        // Make a new wallet, the Back up it ends in and the backup flow of its keys are one
+        // flow: a wallet made and not yet backed up is still the one being made.
+        let make = self.create.begun() || after_create || wallet_flows > 0;
+        InProgress {
+            wallets: usize::from(make)
+                + usize::from(self.restore.begun())
+                + usize::from(backed && !after_create),
+            tools,
+            spend_backup: self.spend_backup.begun(),
+        }
+    }
+}

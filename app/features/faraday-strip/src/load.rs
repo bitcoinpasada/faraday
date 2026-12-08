@@ -3,6 +3,7 @@
 //! by `AddKey`, through the paths a typed or scanned key takes; one note counts what loaded
 //! (`main`'s `samples_load` and `samples_loaded`).
 
+use faraday_bip::codex32::Codex32;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{AddKept, AddKey, PutInbox, WalletSource};
 use faraday_kernel::{Ctx, Effects, Job, Line, Public, SampleAsk, Show, Worded};
@@ -186,9 +187,9 @@ fn finish(state: &mut State) -> Effects<Msg, Out> {
 /// A published sample a page asked for (03 §4.4), answered as `main` answered Load sample PSBT on
 /// a step that is not What do you have?: the sample spend comes in as a file, so it stands in
 /// Files and in the step's own list of what Files holds (`main`'s `sample_psbt_use`). The
-/// codex32 worksheet's sample and a tool's sample text are answered by a message to the feature
-/// that asked, which no path from the strip reaches: nothing is loaded for them, and no page
-/// draws a button that asks for them.
+/// codex32 worksheet's sample set goes back to the worksheet (`Out::Codex32`), which puts it in.
+/// A tool's sample text is answered by a message to the feature that asked, which no path from
+/// the strip reaches: nothing is loaded for it, and no page draws a button that asks for it.
 pub(crate) fn asked(ask: SampleAsk, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match ask {
         SampleAsk::Spend => match sample_spend(cx) {
@@ -202,7 +203,26 @@ pub(crate) fn asked(ask: SampleAsk, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             ),
             None => Effects::none(),
         },
-        SampleAsk::Codex32 | SampleAsk::ToolText(_) => Effects::none(),
+        // BIP 93's second vector's shares, which the worksheet puts in.
+        SampleAsk::Codex32 => {
+            let set: Vec<Codex32> = SAMPLES
+                .keys
+                .iter()
+                .find(|k| k.name == "sample_codex32_shares")
+                .map(|k| {
+                    k.parts
+                        .iter()
+                        .filter_map(|p| Codex32::parse(p).ok())
+                        .collect()
+                })
+                .unwrap_or_default();
+            if set.is_empty() {
+                Effects::none()
+            } else {
+                Effects::none().out(Out::Codex32(set))
+            }
+        }
+        SampleAsk::ToolText(_) => Effects::none(),
     }
 }
 

@@ -1598,7 +1598,7 @@ feature = ["flow-container"]
 [[module]]
 main = "faraday/faraday-core/src/demo.rs"
 fate = "port"
-next = ["app/features/faraday-strip/src/state.rs", "app/features/faraday-strip/src/update.rs", "kit/faraday-organisms/src/demo_only.rs"]
+next = ["app/features/faraday-strip/src/state.rs", "app/features/faraday-strip/src/update.rs", "app/kernel/faraday-present/src/aids.rs"]
 feature = ["practice-demo"]
 
 [[module]]
@@ -3083,7 +3083,7 @@ changed = ["the How block's list"]
 [[module]]
 main = "faraday/faraday-ui/src/demo.rs"
 fate = "port"
-next = ["kit/faraday-organisms/src/demo_only.rs"]
+next = ["app/kernel/faraday-present/src/aids.rs", "kit/faraday-organisms-online/src/strip.rs"]
 feature = ["practice-demo"]
 changed = ["what a page offers only in Practice"]
 

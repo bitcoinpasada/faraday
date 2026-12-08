@@ -24,7 +24,7 @@ pub use rules::{
     BY_HAND_MAX_SIDE, COUNT_ASKED, Code, DEPTH_MAX, IdChoice, Options, Problem, is_note_text, side,
     sizes, unhex,
 };
-pub use state::{Check, Field, Krux, Made, Said, Slot, Source, State};
+pub use state::{Check, Field, Krux, Made, Said, Slot, Source, State, Took};
 pub use update::{Answer, Refusal, Step, Toast};
 
 /// The feature runs no job.

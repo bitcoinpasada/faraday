@@ -138,6 +138,19 @@ where
         Vec::new()
     }
 
+    /// Practice's aids of the step on show (`crate::aids`), which the frame stands in the host
+    /// strip: a flow hands them here and never draws them in its card.
+    fn aids<'s>(
+        &'s self,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> crate::aids::Aids<'s, PressOf<Self>>
+    where
+        Self: Sized,
+    {
+        crate::aids::Aids::none()
+    }
+
     /// What stands pinned at the foot of Your choices' pane.
     fn foot<'s>(
         &'s self,
@@ -383,6 +396,29 @@ where
     fn present<'s>(s: &'s Flow<F>, view: &View<'s>, show: &Show<'s>) -> Self::Model<'s> {
         fill(s, view, show)
     }
+
+    /// The aids its [`ShowFlow::aids`] handed, carried in its model.
+    fn aids<'s>(
+        model: &Self::Model<'s>,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> crate::aids::Aids<'s, <Self as Page>::Press>
+    where
+        Self: Page,
+    {
+        flow_aids::<F>(model)
+    }
+}
+
+/// A step flow's aids in its page's press: outside the method above, whose `Self: Page` bound
+/// keeps the compiler from seeing that its model and press are the flow's own.
+fn flow_aids<'s, F: ShowFlow + 's>(
+    model: &<F as Present>::Model<'s>,
+) -> crate::aids::Aids<'s, <F as Page>::Press>
+where
+    <F as StepFlow>::Own: From<<F as ShowFlow>::Press>,
+{
+    crate::aids::Aids::flow(model)
 }
 
 impl<F: ShowFlow> Page for F
@@ -748,7 +784,9 @@ where
             model = model.with_busy(busy);
         }
     }
-    model
+    // Practice's aids of the step, carried for the frame's host strip and never drawn here.
+    let (buttons, lines) = inner.aids(view, show).into_parts();
+    model.with_aids(buttons, lines)
 }
 
 /// A worded line as the kit's text, owned where the line is made.

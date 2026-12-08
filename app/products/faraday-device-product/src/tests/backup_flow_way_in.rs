@@ -37,7 +37,7 @@ fn is_own(is: impl Fn(&B) -> bool) -> impl Fn(&Press) -> bool {
     }
 }
 
-fn backup_flow_page() -> (&'static str, u32) {
+pub(super) fn backup_flow_page() -> (&'static str, u32) {
     let a = faraday_device::anchor(faraday_device::Page::Wallets(
         faraday_wallets_area::Page::BackupFlow,
     ));
@@ -45,7 +45,7 @@ fn backup_flow_page() -> (&'static str, u32) {
 }
 
 /// Tools' Secure Boot keys tile, pressed from wherever the run is, as a person reaches it.
-fn press_the_tile(run: &mut Run) {
+pub(super) fn press_the_tile(run: &mut Run) {
     let home = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home)));
     if has(run, &home) {
         run.touch(&home);

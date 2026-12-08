@@ -57,6 +57,18 @@ impl Zero {
     }
 }
 
+/// A file asked to be deleted and not answered, with what its stick is known by once it is gone.
+#[derive(Public)]
+pub(crate) struct Wiping {
+    /// What asked for it; its answer carries it.
+    pub(crate) ticket: u32,
+    pub(crate) stick: StickId,
+    pub(crate) name: Text,
+    /// The stick's label and volume serial when the delete was asked.
+    pub(crate) label: Text,
+    pub(crate) serial: Option<u32>,
+}
+
 /// What is held: the Delete sheet, the zeroing under way, the files to delete asked for and not
 /// yet answered, and what other areas told this one. No secret: names, sizes and counts, so the
 /// derive marks every field public.
@@ -69,9 +81,9 @@ pub struct State {
     ask: Option<Delete>,
     #[lock(public)]
     zeroing: Option<Zero>,
-    /// Each file asked to be deleted and not answered: its ticket, stick and name.
+    /// Each file asked to be deleted and not answered.
     #[lock(public)]
-    wiping: Vec<(u32, StickId, Text)>,
+    wiping: Vec<Wiping>,
     /// The files the boot import still reads: its stick and the file.
     #[lock(public)]
     reading: Vec<(StickId, Text)>,
@@ -121,7 +133,7 @@ impl State {
         self.zeroing = zeroing;
     }
 
-    pub(crate) fn wiping_mut(&mut self) -> &mut Vec<(u32, StickId, Text)> {
+    pub(crate) fn wiping_mut(&mut self) -> &mut Vec<Wiping> {
         &mut self.wiping
     }
 

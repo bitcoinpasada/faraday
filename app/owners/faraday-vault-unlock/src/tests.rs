@@ -887,3 +887,74 @@ fn a_lock_that_stops_with_a_job_and_no_press_ends_the_wait() {
     ));
     assert!(!state.busy());
 }
+
+/// A Practice view with the self-test passed, as Faraday Demo's Unlock shows.
+fn practice_view() -> TestView {
+    TestView::demo().with_selftest_passed()
+}
+
+/// The aids Unlock hands in `view` while it is in `state`: `(label, offered)` of each.
+fn aids_of(state: &State, view: &TestView) -> Vec<faraday_organisms::Offered<Press>> {
+    use faraday_present::Present;
+    view.showing(|v, show| {
+        let model = VaultUnlock::present(state, v, show);
+        let aids = VaultUnlock::aids(&model, v, show);
+        aids.buttons().iter().map(|a| a.offered.clone()).collect()
+    })
+}
+
+/// Invariant: Practice's Use faraday is Unlock's own press: live while the field is empty, and while an unlock is under way drawn refused (never live), as every press but Back is.
+/// Regression: The aid was offered as a plain yes, so a live control stood in the strip that did nothing while the unlock ran.
+/// Owner: app
+#[test]
+fn use_faraday_is_refused_while_an_unlock_is_under_way() {
+    let view = practice_view();
+    let state = picked(false);
+    assert!(
+        matches!(
+            aids_of(&state, &view).as_slice(),
+            [faraday_organisms::Offered::Yes(Press::UseFaraday)]
+        ),
+        "the aid stands live on an empty field"
+    );
+    let mut busy = State::new();
+    let cx = view.ctx();
+    let _ = seen(VaultUnlock::update(
+        &mut busy,
+        brought_in("abc", &view),
+        &cx,
+    ));
+    assert!(busy.busy());
+    assert!(
+        matches!(
+            aids_of(&busy, &view).as_slice(),
+            [faraday_organisms::Offered::Refused(Press::UseFaraday, _)]
+        ),
+        "the aid is drawn refused while busy, never live"
+    );
+}
+
+/// Invariant: A Use faraday press fills the sample passphrase only in Practice and only with a vault picked; anywhere else the field stays empty.
+/// Regression: A stale press filled a field outside Practice, or on a page with no vault, leaving a passphrase where none was asked.
+/// Owner: app
+#[test]
+fn use_faraday_fills_only_in_practice_with_a_vault_picked() {
+    let press = |state: &mut State, view: &TestView| {
+        let cx = view.ctx();
+        let _ = seen(VaultUnlock::update(
+            state,
+            Msg::Press(Press::UseFaraday),
+            &cx,
+        ));
+    };
+    let practice = practice_view();
+    let mut state = picked(false);
+    press(&mut state, &practice);
+    assert_eq!(state.pass.secret().as_str(), pass::SAMPLE);
+    let mut state = picked(false);
+    press(&mut state, &ready_view());
+    assert_eq!(state.pass.secret().as_str(), "", "not Practice");
+    let mut state = State::new();
+    press(&mut state, &practice);
+    assert_eq!(state.pass.secret().as_str(), "", "no vault picked");
+}

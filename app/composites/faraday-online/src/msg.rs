@@ -98,3 +98,14 @@ pub enum Press {
     /// Steps forward in the page history.
     Forward,
 }
+
+impl Press {
+    /// A press of the strip's own controls (the sticks, Size, Samples), which a sheet up
+    /// shields; More and the aids of what is on show are not the strip's own and take presses
+    /// over a sheet (`docs/DESKTOP-HOST.md` §3).
+    #[must_use]
+    pub fn strip_own(&self) -> bool {
+        let more = faraday_strip::Press::Menu(faraday_strip::Menu::More);
+        matches!(self, Press::Strip(p) if *p != more)
+    }
+}

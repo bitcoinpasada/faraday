@@ -16,8 +16,6 @@ pub enum Body<'s> {
 pub enum Over<'s> {
     /// The device sheet's model.
     Device(faraday_device::Over<'s>),
-    /// The strip sheet's model.
-    Strip(Box<faraday_strip::Model<'s>>),
     /// The frame sheet's model.
     Frame(faraday_device::frame::FrameSheetModel<'s>),
 }

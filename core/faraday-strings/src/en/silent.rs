@@ -100,6 +100,8 @@ macro_rules! words_silent {
     silent_record: "Record {}",
     /// Text in `card`.
     silent_record_as_qr: "Record as QR",
+    /// The take-away's next step after a record: the flow again at its key.
+    silent_make_another_record: "Make another record",
     /// Heading in `dns_card`.
     silent_dns_record: "DNS record",
     /// Field label in `dns_card`.

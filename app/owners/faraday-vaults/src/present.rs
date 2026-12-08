@@ -2,6 +2,7 @@ use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::Shown;
 use faraday_organisms::nav::BackLink;
 use faraday_port::values::Anchor;
+use faraday_present::aids::{Aids, Hands};
 use faraday_present::{Present, way_back as way_back_to};
 
 use crate::{Model, Press, Refusal, SheetModel, State, Vaults};
@@ -15,8 +16,47 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
+impl<'s> Hands<'s, Press> for Model<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Model::List(model) => {
+                <faraday_vault_list::VaultList as Present>::aids(model, view, show)
+                    .lifted(Press::List)
+            }
+            Model::Unlock(model) => {
+                <faraday_vault_unlock::VaultUnlock as Present>::aids(model, view, show)
+                    .lifted(Press::Unlock)
+            }
+            Model::Contents(model) => {
+                <faraday_vault_contents::VaultContents as Present>::aids(model, view, show)
+                    .lifted(Press::Contents)
+            }
+            Model::Codes(model) => {
+                <faraday_totp::Totp as Present>::aids(model, view, show).lifted(Press::Totp)
+            }
+            Model::Gpg(model) => {
+                <faraday_gpg::Gpg as Present>::aids(model, view, show).lifted(Press::Gpg)
+            }
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for SheetModel<'s> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            // The contents' and the GPG page's sheets are dialogs, which offer no aid.
+            SheetModel::Contents(dialog) => Aids::of_no_page(dialog),
+            SheetModel::Gpg(dialog) => Aids::of_no_page(dialog),
+        }
+    }
+}
+
 impl Present for Vaults {
     type Model<'s> = Model<'s>;
+
+    fn aids<'s>(model: &Model<'s>, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        model.aids(view, show)
+    }
 
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         // Unlock's page shows while a vault is picked: it ends when the person leaves it.

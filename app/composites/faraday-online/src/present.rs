@@ -7,6 +7,7 @@ use faraday_organisms::nav::{
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Pressed, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_power::Power;
+use faraday_present::aids::{Aids, Hands};
 use faraday_present::{Present, SearchPress, offer};
 use faraday_strip::Strip;
 use faraday_templates::menu_page::FindModel;
@@ -51,6 +52,20 @@ enum Dest_ {
     Vaults,
     Tools,
     Settings,
+}
+
+impl Dest_ {
+    /// The destination's place in the badges the device composite fills, if it has one.
+    fn tab(self) -> Option<faraday_device::Tab> {
+        use faraday_device::Tab;
+        match self {
+            Dest_::Wallets => Some(Tab::Wallets),
+            Dest_::Files => Some(Tab::Files),
+            Dest_::Vaults => Some(Tab::Vaults),
+            Dest_::Tools => Some(Tab::Tools),
+            Dest_::Home | Dest_::Check | Dest_::Settings => None,
+        }
+    }
 }
 
 /// The page a destination opens.
@@ -227,15 +242,20 @@ pub fn frame_model<'s, R: Pressed>(
     let nav = nav_of(d.width, d.height, d.dpi, faraday_present::window_by(view));
     // The small panel (compact and short) is the one the Pi's menu serves.
     let small = nav == Nav::Menu;
+    // What waits on each destination, filled by the device composite for both products. The
+    // flows in progress are the expanded rail's second badge alone.
+    let badges = app.device().badges(view);
+    let wide = nav == Nav::Sidebar;
     let dest_of = |(dest, icon, label): (Dest_, Icon, &'static str)| {
         let press = Press::Open(dest_page(dest));
+        let (badge, flows) = dest.tab().map_or((Badge::None, 0), |tab| badges.of(tab));
         Dest {
             icon: icon.into(),
             label: Shown::plain(label),
             offered: offer::<R, Online>(app, &Msg::from(press.clone()), lift(press), view),
             current: here == Some(dest),
-            badge: Badge::None,
-            flows: 0,
+            badge,
+            flows: if wide { flows } else { 0 },
             // The bar keeps five destinations; Check and Settings are the rail's.
             bar: !matches!(dest, Dest_::Check | Dest_::Settings),
         }
@@ -412,9 +432,9 @@ pub fn body<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Option<
     }
 }
 
-/// The sheets over the page, each with its anchor, the lowest first. The strip is the last: its
-/// model is always there, and the product draws it along the foot and over it the Samples sheet
-/// where one is open.
+/// The sheets over the page, each with its anchor, the lowest first. The strip is not among
+/// them: the product that roots the app builds it with `strip` from the aids of what its root
+/// shows.
 pub fn over<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
     // A failed self-test draws its page alone: no sheet, the strip's included.
     if self_test_failed(view) {
@@ -429,9 +449,58 @@ pub fn over<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Vec<(An
             .into_iter()
             .map(|(anchor, sheet)| (anchor, Over::Frame(sheet))),
     );
-    over.push((
-        faraday_strip::ANCHORS[0],
-        Over::Strip(Box::new(Strip::present(app.strip(), view, show))),
-    ));
     over
+}
+
+/// The strip along the window's foot, the one place it is built: it holds `aids`, those of what
+/// the product's root shows (its top sheet, else its page, an owner's included), and the
+/// strip's own presses are lifted into the root's by `lift`. `None` when the self-test failed,
+/// which draws its page alone.
+pub fn strip<'s, R: Pressed>(
+    app: &'s OnlineApp,
+    aids: Aids<'s, R>,
+    lift: fn(faraday_strip::Press) -> R,
+    view: &View<'s>,
+    show: &Show<'s>,
+) -> Option<faraday_strip::Hosted<'s, R>> {
+    if self_test_failed(view) {
+        return None;
+    }
+    Some(Strip::present(app.strip(), view, show).host(aids, lift))
+}
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Body::Device(body) => body.aids(view, show).lifted(Press::Device),
+            Body::Transfer(model) => {
+                <faraday_transfer::Transfer as faraday_present::Present>::aids(model, view, show)
+                    .lifted(Press::Transfer)
+            }
+            // The failed self-test stands in place of every page and offers no aid.
+            Body::SelfTestFailed(model) => Aids::of_no_page(model),
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Over::Device(sheet) => sheet.aids(view, show).lifted(Press::Device),
+            Over::Frame(faraday_device::frame::FrameSheetModel::Power(model)) => {
+                <faraday_power::Power as faraday_present::Present>::aids(model, view, show)
+                    .lifted(|p| Press::Device(faraday_device::Press::Power(p)))
+            }
+            Over::Frame(faraday_device::frame::FrameSheetModel::Devices(model)) => {
+                <faraday_devices::Devices as faraday_present::Present>::aids(model, view, show)
+                    .lifted(|p| Press::Device(faraday_device::Press::Devices(p)))
+            }
+            Over::Frame(faraday_device::frame::FrameSheetModel::Guide(model)) => {
+                <faraday_guide_sheet::GuideSheet as faraday_present::Present>::aids(
+                    model, view, show,
+                )
+                .lifted(|p| Press::Device(faraday_device::Press::Guide(p)))
+            }
+        }
+    }
 }

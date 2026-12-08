@@ -21,6 +21,8 @@ pub enum Msg {
     DecodeAsked(ScanFor),
     /// Sign a message or Check a signed message asked for a scan: the answer comes back to it.
     Asked(ScanFor),
+    /// Spend's Collect asked for a scan of another device's copy: the answer comes back to it.
+    SpendAsked(ScanFor),
     /// The camera's answer to the scan in flight.
     #[withheld]
     Scanned(SecretText),
@@ -41,6 +43,15 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// Another device's copy, scanned for Spend's Collect: merged into the spend under the
+    /// scan's name, by the spend that asked for it.
+    #[must_use]
+    pub fn spend_scanned(bytes: faraday_port::bytes::Bytes) -> Msg {
+        Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::Scanned(
+            bytes,
+        )))
+    }
+
     /// A held PSBT is given to Spend: the file is read and the flow opens on it.
     #[must_use]
     pub fn spend_file(id: faraday_kernel::FileId) -> Msg {
@@ -52,6 +63,18 @@ impl Msg {
     #[must_use]
     pub fn decode_file(id: faraday_kernel::FileId) -> Msg {
         Msg::Decode(faraday_decode::Msg::file(id))
+    }
+
+    /// Files' **Check** on a signed message's file: Check a signed message reads it.
+    #[must_use]
+    pub fn check_message_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Messages(faraday_messages::Msg::check_file(id))
+    }
+
+    /// Files' **Sign this message** on a text file: Sign a message begins afresh on its words.
+    #[must_use]
+    pub fn sign_message_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Messages(faraday_messages::Msg::sign_file(id))
     }
 
     /// Files' ⋮ **Check a signer**: Check a signer opens afresh with the file as Returned.

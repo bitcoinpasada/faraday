@@ -816,6 +816,29 @@ fn a_take_aways_write_through_a_lock_keeps_its_own_ticked_files_and_hashes() {
     assert!(WriteWait::decode(kept.encode().expose()).is_some());
 }
 
+/// Invariant: A take-away's Write writes the files it offers that wait in the Outbox though nothing ticked them (a process that is not clean takes no stick at its arrival, so no default tick stands), and nothing it does not offer or the Outbox does not hold.
+/// Regression: The take-away's Write from a process not clean sent no file at all, because the visit read its own tick set, which no flow can set.
+/// Owner: app
+#[test]
+fn a_take_aways_write_ticks_the_files_it_offers() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("s", false, &[])])
+        .with_outbox_named("a.txt")
+        .with_outbox_named("b.txt")
+        .with_unclean();
+    let mut state = State::new(None);
+    assert!(state.out.is_empty());
+    let offered = vec![Text::of("a.txt"), Text::of("gone.txt")];
+    let sent = run(&mut state, &view, Msg::TakeWrite(offered));
+    assert_eq!(
+        sent.changes.len(),
+        1,
+        "only the held file is read to be sent"
+    );
+    assert_eq!(state.plan_names, vec![Text::of("a.txt")]);
+    assert!(state.out.contains(&Text::of("a.txt")) && !state.out.contains(&Text::of("b.txt")));
+}
+
 /// Invariant: A hash that comes after the Write out sheet was cancelled keeps nothing for the lock, and no file waits through a lock with no stick shown.
 /// Regression: A late answer to a cancelled "Lock and write" set the write the next lock carried.
 /// Owner: app
@@ -1843,4 +1866,36 @@ fn a_rename_answer_moves_ticks_only_on_its_own_stick() {
     let _ = run(&mut state, &view, renamed("a"));
     assert_eq!(state.inn, vec![Text::of("note.txt")], "B's tick stays");
     assert_eq!(state.inn_own, vec![Text::of("note.txt")]);
+}
+
+/// Invariant: A signed message's file is held back from the ticks and the write while its key waits for its backup (Messages names it in the held files), and only a signed message is: another held file keeps the take-away's own rule.
+/// Regression: A signed message's file went to the stick before its key's backup was written, so the signature left the computer while the key could still be lost (`main`'s `message_file_waits_now`).
+/// Owner: app
+#[test]
+fn a_held_signed_message_waits_and_another_held_file_does_not() {
+    let view = TestView::device()
+        .with_sticks(vec![stick("s", false, &[])])
+        .with_outbox_named("signed.txt")
+        .with_held_files(&["signed.txt"]);
+    let ctx = view.ctx();
+    let message = faraday_kernel::session::FileView {
+        id: faraday_kernel::FileId::minted(0),
+        name: Text::of("signed.txt"),
+        kind: faraday_kernel::session::FileKind::Message,
+        secret: false,
+    };
+    assert!(crate::ticks::message_held(&ctx.view, &message));
+    let free = TestView::device().with_outbox_named("signed.txt");
+    assert!(!crate::ticks::message_held(&free.ctx().view, &message));
+    // The test Outbox's file reads as a PSBT: held, it still goes with a take-away's write.
+    let psbt = &ctx.view.session.outbox()[0];
+    assert!(!crate::ticks::message_held(&ctx.view, psbt));
+    let mut state = State::new(None);
+    state.out = vec![Text::of("signed.txt")];
+    let sent = run(
+        &mut state,
+        &view,
+        Msg::TakeWrite(vec![Text::of("signed.txt")]),
+    );
+    assert!(sent.notes.is_empty());
 }

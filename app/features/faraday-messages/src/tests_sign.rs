@@ -16,12 +16,12 @@ use crate::sign::Signature;
 use crate::tests::{NESTED, OF_SPENDING, SPENDING, session, wallet, with_cx};
 use crate::{Format, SignFlow, SignOwn, SignRefusal};
 
-type Made = Result<Signed, MessageRefusal>;
+pub(crate) type Made = Result<Signed, MessageRefusal>;
 
 /// What the session owner's job signs (`faraday-session`'s `signed_message`) for the test key's
 /// wallets, kept as made: a feature's test does not hold a key (A35, the key boundary).
 /// Spending (native SegWit, BIP-322) at receive 0 and 1, and the nested wallet (BIP-137) at 0.
-const SPENDING_0: (&str, &str) = (
+pub(crate) const SPENDING_0: (&str, &str) = (
     "tb1qv0a20kkj63gek9mldffmgvqxjpjz6m72s2e3h5",
     "AkcwRAIgUIKdT47NLKUQk+J8JvDw93oHYvxT7Wukl/lioLEws3ECIGtFd/029cz/eydICk8BN4B0xXYWeUBmIJQsm6ndJICLASEDnZT+//fW1nFOdloLFinYvXJdMhTVMFh1KaIGyifNSJg=",
 );
@@ -36,7 +36,7 @@ const NESTED_0: (&str, &str) = (
     "IxzGxdzy+nlsJ7W5JBtuLsKZrJnvbcAFJknLZj4xcrhhXNAhjydoWSdp6xnQ4L/qUpnPU0JPl/ufLfktfYOD9Kg=",
 );
 
-fn signed_as(of: (&str, &str), format: Standard) -> Made {
+pub(crate) fn signed_as(of: (&str, &str), format: Standard) -> Made {
     Ok(Signed {
         address: Text::of(of.0),
         signature: Text::of(of.1),
@@ -44,7 +44,7 @@ fn signed_as(of: (&str, &str), format: Standard) -> Made {
     })
 }
 
-fn own_of(msg: FlowMsg<crate::SignStep, SignOwn>) -> SignOwn {
+pub(crate) fn own_of(msg: FlowMsg<crate::SignStep, SignOwn>) -> SignOwn {
     match msg {
         FlowMsg::Own(own) => own,
         _ => panic!("an answer is the flow's own message"),
@@ -58,7 +58,7 @@ fn signed_with(cx: &Ctx<'_>, n: u32, message: &str, answer: Made) -> SignFlow {
     flow
 }
 
-fn ready(cx: &Ctx<'_>, n: u32, message: &str) -> SignFlow {
+pub(crate) fn ready(cx: &Ctx<'_>, n: u32, message: &str) -> SignFlow {
     let mut flow = SignFlow::new();
     let _ = flow.own(SignOwn::Wallet(wallet(n)), cx);
     let _ = flow.own(SignOwn::Message(Text::of(message)), cx);
@@ -527,10 +527,10 @@ fn a_key_on_a_card_other_than_text_does_not_change_the_message() {
     });
 }
 
-type Fx = faraday_app_test::Seen<FlowMsg<crate::SignStep, SignOwn>, crate::Out>;
+pub(crate) type Fx = faraday_app_test::Seen<FlowMsg<crate::SignStep, SignOwn>, crate::Out>;
 
 /// A flow on the Signature card whose signature came back, with the effects that answer gave.
-fn at_the_signature(cx: &Ctx<'_>) -> (SignFlow, Fx) {
+pub(crate) fn at_the_signature(cx: &Ctx<'_>) -> (SignFlow, Fx) {
     let mut flow = ready(cx, SPENDING, "Hello World");
     let _ = flow.forward(cx);
     let _ = flow.own(SignOwn::Format(Format::Bip322), cx);
@@ -545,7 +545,7 @@ fn at_the_signature(cx: &Ctx<'_>) -> (SignFlow, Fx) {
 }
 
 /// Gives the session's answer to the put: the file stands in the Outbox as `name`.
-fn placed(flow: &mut SignFlow, cx: &Ctx<'_>, put: &mut Fx, name: &str) {
+pub(crate) fn placed(flow: &mut SignFlow, cx: &Ctx<'_>, put: &mut Fx, name: &str) {
     let (_, reply) = changed(put.changes.remove(0));
     let done = session::Done::PutOutboxBeside(Ok(session::Placed {
         file: faraday_kernel::FileId::minted(0),

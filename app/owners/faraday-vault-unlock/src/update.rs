@@ -172,6 +172,13 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             state.key_file = (!same).then_some(KeyFile { file, name });
             state.problem = None;
         }
+        // Practice's aid, only with a vault picked, as Add a key's is only in Practice.
+        Press::UseFaraday => {
+            if cx.view.mode.practice && state.pick.is_some() {
+                let fill = pass::Msg::Fill(faraday_text::secret::SecretText::of(pass::SAMPLE));
+                let _ = pass::update(&mut state.pass, fill, cx);
+            }
+        }
         Press::Unlock => return go(state),
         Press::Back => {}
     }

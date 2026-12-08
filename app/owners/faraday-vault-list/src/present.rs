@@ -6,6 +6,7 @@ use faraday_organisms::{
 };
 use faraday_pass_field::Which;
 use faraday_port::values::Medium;
+use faraday_present::aids::Aids;
 use faraday_present::{
     ChipLine, ChoiceLine, FlowPress, Present, SessionPress, ShowFlow, offer, pass_model,
 };
@@ -122,6 +123,15 @@ impl Present for VaultList {
             return Model::Create(Box::new(<NewVault as Present>::present(state, view, show)));
         }
         Model::List(Box::new(list(state, view, show.strings())), Vec::new())
+    }
+
+    /// Make a new vault's aids, as its flow handed them (`ShowFlow::aids`); the list hands none.
+    fn aids<'s>(model: &Model<'s>, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match model {
+            // The list is a menu page, which offers no aid.
+            Model::List(..) => Aids::none(),
+            Model::Create(m) => Aids::flow(m).lifted(Press::Flow),
+        }
     }
 }
 

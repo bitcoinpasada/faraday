@@ -446,6 +446,7 @@ class K8(Base):
             "d": ("present", "impl StepFlow for X {}\nfn f(view: V) { for k in view.session.keys().iter() {} }\n"),
             "e": ("present", "fn f() { let _ = B { press: FlowPress::Forward }; }\n"),
             "f": ("page", "fn f(ui: &mut Ui) { ui.clear_hits(); }\n"),
+            "g": ("present", "fn f() { let _ = Dest { badge: Badge::Count(3), flows: 0 }; }\n"),
         }
         for k, (module, src) in cases.items():
             items, _ = self.k8({f"src/{module}.rs": src})
@@ -469,6 +470,34 @@ class K8(Base):
         self.addCleanup(ws.close)
         _, items = ll.run(ws.meta, ws.root)
         self.assertEqual([i for i in items if i[0] == "K8"], [])
+
+    def test_a_destination_badge_is_the_frames_alone(self):
+        """Invariant: A destination badge, a `NavModel` or a `Dest` literal built in a feature is refused as rule g; the product frames and the device composite's badges module build them, and an enum named `Dest` is no literal.
+        Regression: A page fills its own destination badge or navigation model beside the frame's, so a count differs from page to page.
+        Owner: tool"""
+        for src in (
+            "fn f() { let _ = Badge::Dot; }\n",
+            "fn f() { let _ = NavModel { dests: d, many: m }; }\n",
+        ):
+            items, _ = self.k8({"src/present.rs": src})
+            self.assertTrue(any("rule g:" in i[2] for i in items), f"{src}: {items}")
+        items, _ = self.k8({"src/copy.rs": "pub(crate) enum Dest { Open }\nfn f() { let _ = Dest::Open; }\n"})
+        self.assertEqual(items, [])
+        for name, file in (
+            ("faraday-device-product", "src/present.rs"),
+            ("faraday-online", "src/present.rs"),
+            ("faraday-device", "src/badges.rs"),
+        ):
+            crates = [self.KERNEL, app(name, "feature", deps=["faraday-kernel"], files={file: "fn f() { let _ = Badge::Count(1); }\n"})]
+            ws = Workspace(crates)
+            self.addCleanup(ws.close)
+            _, items = ll.run(ws.meta, ws.root)
+            self.assertEqual([i for i in items if i[0] == "K8"], [], name)
+        crates = [self.KERNEL, app("faraday-device", "feature", deps=["faraday-kernel"], files={"src/frame.rs": "fn f() { let _ = Badge::Dot; }\n"})]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        _, items = ll.run(ws.meta, ws.root)
+        self.assertTrue([i for i in items if i[0] == "K8"], "the device composite outside its badges module is refused")
 
     def test_clean_page_passes(self):
         """Invariant: A page that draws only through `ui.within` and a template passes.
@@ -768,6 +797,48 @@ class ModuleRule(Base):
         Regression: The module rule refuses the update tests that check a rule through `present`.
         Owner: tool"""
         self.clean(self.feat("update", "#[cfg(test)]\nmod tests { use crate::present::go; }\n"))
+
+
+
+class Aids(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+
+    def ws(self, path, src, role="feature"):
+        return [self.KERNEL, app("f", role, deps=["faraday-kernel"], files={path: src})]
+
+    def test_an_aids_words_only_in_present_or_show_flow_aids(self):
+        """Invariant: A Practice aid's words are used only in a `Present::aids` or a `ShowFlow::aids`, never in a page's other code nor a function of its own merely named `aids`.
+        Regression: A page draws its own sample button from a private helper named `aids`, so the aid stands in the page as well as in the strip.
+        Owner: tool"""
+        aid = "fn aids(s: &S) -> u8 { s.use_a_sample }\n"
+        self.refused("AIDS", self.ws("src/page.rs", "fn draw(s: &S) { b(s.use_a_sample) }\n"))
+        self.refused("AIDS", self.ws("src/present.rs", aid))
+        self.refused("AIDS", self.ws("src/present.rs", "impl Shown for P {\n" + aid + "}\n"))
+        self.clean(self.ws("src/present.rs", "impl Present for P {\n" + aid + "}\n"))
+        self.clean(self.ws("src/present.rs", "impl ShowFlow for P {\n" + aid + "}\n"))
+
+    def test_a_composite_hands_no_none_in_its_hands(self):
+        """Invariant: `Aids::none()` written inside an `impl … Hands` block is refused; elsewhere, as a `Present::aids` of a page with nothing to offer, it passes.
+        Regression: A composite answers `Aids::none()` for a page that declares aids, so the aid never reaches the strip and nothing fails.
+        Owner: tool"""
+        hands = "impl<'s> Hands<'s, Press> for Body<'s> {{\n    fn aids(&self) -> Aids {{ match self {{ {arm} }} }}\n}}\n"
+        self.refused("AIDS", self.ws("src/present.rs", hands.format(arm="Body::A(_) => Aids::none(),"), role="composite"))
+        self.clean(self.ws("src/present.rs", hands.format(arm="Body::A(m) => A::aids(m).lifted(Press::A),"), role="composite"))
+        self.clean(self.ws("src/present.rs", "impl Present for P {\n    fn aids() -> Aids { Aids::none() }\n}\n"))
+
+    def test_the_strip_is_built_in_one_place(self):
+        """Invariant: The strip is built only by faraday-online's `strip`, which a product's root calls; nothing else calls `Strip::present` or the strip's `.host(`, a composite does not call `faraday_online::strip`, and an arm of a `Hands` never hands a bare `Aids::new` or `Aids::none`.
+        Regression: A product or composite builds its own strip from the aids of one level, so the pages of another level never reach it and nothing fails.
+        Owner: tool"""
+        build = "fn f() { let s = Strip::present(a, v, w).host(aids, lift); }\n"
+        self.refused("AIDS", self.ws("src/present.rs", build, role="product"))
+        self.clean([self.KERNEL, app("faraday-online", "composite", deps=["faraday-kernel"], files={"src/present.rs": build})])
+        call = "fn f() { faraday_online::strip(a, b, c, v, w); }\n"
+        self.refused("AIDS", self.ws("src/present.rs", call, role="composite"))
+        self.clean(self.ws("src/present.rs", call, role="product"))
+        hands = "impl<'s> Hands<'s, Press> for Body<'s> {{\n    fn aids(&self) -> Aids {{ {arm} }}\n}}\n"
+        self.refused("AIDS", self.ws("src/present.rs", hands.format(arm="Aids::new(view)"), role="product"))
+        self.refused("AIDS", self.ws("src/present.rs", hands.format(arm="Aids::none()"), role="product"))
 
 
 if __name__ == "__main__":

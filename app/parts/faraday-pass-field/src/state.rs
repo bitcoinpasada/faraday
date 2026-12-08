@@ -56,6 +56,9 @@ pub struct State {
     /// the seed check).
     pub(crate) waits_for_eye: bool,
     pub(crate) last: Last,
+    /// The person pressed in the field this visit (placed the caret, selected, focused it):
+    /// Practice's chip is gone until the field is cleared as its step is left (MODES §6.1).
+    pub(crate) pressed: bool,
     /// The caret and the selection in the field typing goes to, in characters: positions only,
     /// never text. Back at the end, nothing selected, whenever typing moves to the other field or
     /// the text is cleared, taken or filled.
@@ -74,6 +77,7 @@ impl State {
             eye: Eye::default(),
             waits_for_eye: false,
             last: Last::Nothing,
+            pressed: false,
             edit: Edit::default(),
         }
     }
@@ -214,6 +218,7 @@ impl State {
         self.eye.close();
         self.eye.reset();
         self.last = Last::Nothing;
+        self.pressed = false;
     }
 }
 

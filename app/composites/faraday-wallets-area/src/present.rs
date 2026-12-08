@@ -2,10 +2,11 @@ use faraday_kernel::vaults::PlanRefusal;
 use faraday_kernel::{Line, Refused, Show, Tool, View, Worded};
 use faraday_port::values::Anchor;
 use faraday_present::Present;
+use faraday_present::aids::{Aids, Hands};
 use faraday_strings::EN;
 
 use crate::state::built;
-use crate::{Body, Over, Page, Refusal, State};
+use crate::{Body, Over, Page, Press, Refusal, State};
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -24,7 +25,8 @@ impl Worded for Refusal {
             Refusal::BackupsList(r) => r.words(show),
             Refusal::SpendBackup(r) => r.words(show),
             Refusal::PlanNotSaved(why) => Line::Fixed(match why {
-                PlanRefusal::NoVault | PlanRefusal::Unwritable => EN.vaults_cannot_write,
+                PlanRefusal::NoVault => EN.wallets_chart_no_plan,
+                PlanRefusal::Unwritable => EN.vaults_cannot_write,
                 PlanRefusal::OtherOrder => EN.plan_store_other_key_order,
                 PlanRefusal::NoRoom => EN.vaults_slot_too_small,
             }),
@@ -42,6 +44,11 @@ fn ways() -> faraday_wallets::Ways {
         spend_backup: built::SPEND_BACKUP,
         add_key: Tool::AddKey.wired(),
         new_key: Tool::NewKey.wired(),
+        backup: built::BACKUP,
+        check_address: built::CHECK_ADDRESS,
+        sign_message: Tool::SignMessage.wired(),
+        explore: built::EXPLORE,
+        spend: Tool::Sign.wired(),
     }
 }
 
@@ -129,7 +136,8 @@ pub fn anchor(page: Page) -> Anchor {
 }
 
 /// The sheets over the page, each with its anchor, the lowest first: the seed passphrase sheet
-/// or the Sweep sheet, whichever the seeds feature holds.
+/// or the Sweep sheet, whichever the seeds feature holds, then the Public files sheet, then the
+/// chart's sheet of a name typed.
 pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
     let mut sheets = Vec::new();
     let model = faraday_seeds::Seeds::present(&state.seeds, view, show);
@@ -145,5 +153,77 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     if model.sheet.is_some() {
         sheets.push((faraday_public_files::ANCHORS[0], Over::PublicFiles(model)));
     }
+    if let Some(chart) = faraday_wallets::chart_sheet(&state.wallets, view, show) {
+        sheets.push((faraday_wallets::ANCHORS[2], Over::Chart(chart)));
+    }
     sheets
+}
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Body::WalletsStart(m) => {
+                <faraday_wallets::Wallets as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Wallets)
+            }
+            Body::Wallets(m) => {
+                <faraday_wallets::Wallets as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Wallets)
+            }
+            Body::Create(m) => {
+                <faraday_create::MakeWallet as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Create)
+            }
+            Body::Restore(m) => {
+                <faraday_restore::Restore as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Restore)
+            }
+            Body::CoreWallet(m) => {
+                <faraday_core_import::CoreImport as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::CoreImport)
+            }
+            // Explore is drawn by its own function, not as a page, and declares no aid.
+            Body::Explore(m) => Aids::of_no_page(m),
+            Body::CheckAddress(m) => {
+                <faraday_addresses::Check as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Check)
+            }
+            Body::Silent(m) => {
+                <faraday_silent::Silent as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Silent)
+            }
+            Body::Backup(m) => {
+                <faraday_backup::BackUp as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Backup)
+            }
+            Body::BackupFlow(m) => {
+                <faraday_backup_flow::BackupFlow as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::BackupFlow)
+            }
+            Body::Backups(m) => {
+                <faraday_backups_list::BackupsList as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::BackupsList)
+            }
+            Body::SpendBackup(m) => {
+                <faraday_spend_backup::SpendBackup as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::SpendBackup)
+            }
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Over::Seeds(m) => {
+                <faraday_seeds::Seeds as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::Seeds)
+            }
+            Over::PublicFiles(m) => {
+                <faraday_public_files::PublicFiles as faraday_present::Present>::aids(m, view, show)
+                    .lifted(Press::PublicFiles)
+            }
+            Over::Chart(sheet) => Aids::of_no_page(sheet),
+        }
+    }
 }

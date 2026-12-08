@@ -405,6 +405,21 @@ fn foot_presses(s: &State, view: &TestView) -> Vec<Press> {
     })
 }
 
+/// The presses of the aids the scanner hands the host strip.
+fn aid_presses(s: &State, view: &TestView) -> Vec<Press> {
+    view.showing(|v, show| {
+        let model = <Scan as Present>::present(s, v, show);
+        <Scan as faraday_present::Present>::aids(&model, v, show)
+            .buttons()
+            .iter()
+            .filter_map(|a| match &a.offered {
+                faraday_organisms::Offered::Yes(p) => Some(p.clone()),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
 /// Invariant: Paste is drawn on a scan only where the shell has a clipboard and the scan is not a copy check (Check my copy compares what the camera reads); every other ask draws it.
 /// Regression: Paste is drawn on the copy check's scan, or on a shell with no clipboard, where `main` drew none. The vault entry's, Krux code's and GPG paperkey's scans, where `main` drew none, draw it until the asker says which scan it is (the manifest's Open line).
 /// Owner: app
@@ -466,7 +481,7 @@ fn a_scan_of_a_seed_offers_typing_the_words_instead() {
     assert!(foot_presses(&s, &view).is_empty(), "the scan is over");
 }
 
-/// Invariant: Check a signer's scanners offer Load sample PSBT and Load sample PSBT, signed elsewhere only where the product gives Practice's sample pairs, and the press ends the scan with that side's sample as what it read (a base64 PSBT as text, a binary one as a PSBT's code); no other scan offers them (`docs/MODES.md` §5.3).
+/// Invariant: Check a signer's scanners hand the host strip Load sample PSBT and Load sample PSBT, signed elsewhere (never in their foot) only where the product gives Practice's sample pairs, and the press ends the scan with that side's sample as what it read (a base64 PSBT as text, a binary one as a PSBT's code); no other scan offers them (`docs/MODES.md` §5.3).
 /// Regression: The device, which carries no samples, offered a sample button that did nothing, the Returned scanner handed over the Sent sample, or a binary sample (Practice's own pair) went nowhere.
 /// Owner: app
 #[test]
@@ -493,12 +508,17 @@ fn check_a_signers_scanners_offer_practices_sample_pairs() {
     ] {
         let mut s = started(view);
         let _ = send(&mut s, view, Msg::Ask(ask));
+        let aids = aid_presses(&s, view);
         let foot = foot_presses(&s, view);
         for elsewhere in [false, true] {
             assert_eq!(
-                foot.contains(&Press::Sample(elsewhere)),
+                aids.contains(&Press::Sample(elsewhere)),
                 drawn,
                 "{ask:?} {elsewhere}"
+            );
+            assert!(
+                !foot.contains(&Press::Sample(elsewhere)),
+                "never drawn in the foot"
             );
         }
     }
