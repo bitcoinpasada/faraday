@@ -91,6 +91,7 @@ fn the_strip_stands_on_the_apps_inverse_surface() {
         let m = StripModel {
             head: Shown::plain("Practice"),
             sticks: Vec::new(),
+            marks: Vec::new(),
             fold: None,
             controls: vec![one("Samples")],
             size: one("Size"),

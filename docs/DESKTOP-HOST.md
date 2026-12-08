@@ -1,7 +1,7 @@
 # Faraday Demo as a simulator: the host
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: Faraday Demo is built on next but has no build recipe yet, the Starter is not built, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the marks on a stick pill are built (`Mark` in the strip's component; the boot stick's flash from `Facts::asks_stick_out`), but no feature yet says which stick the Pull sheet or the backup flow asks for, so a pill is never marked to pulse, and the Demo section's Use a sample flash is not built. Main's text, not yet checked against next's features: Faraday Demo is built on next but has no build recipe yet, the Starter is not built, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The owner asked (2026-10-25) that Faraday Demo read as a simulator of
 the device, so it is always clear what is the app and what is Faraday
@@ -101,10 +101,10 @@ The strip holds two kinds of control. Those always there come first:
    `HOST_FLASH_MS` (1.6 s) for as long as the step waits, starting
    marked, and holds steady under Reduce motion and with fades off; the
    host asks for a frame only while it flashes. The core says when
-   (`Faraday::asks_stick_out`, folded into the boot pill's `asked`): a
-   stick is in the way and the step on screen shows its "Remove the
-   stick" line (Unlock, Create a vault, Bring in a vault from Home, a
-   spend's vault route, the backup flow's Vaults and Make steps); the
+   (`Facts::asks_stick_out`, which the strip reads into the boot pill's flash): a
+   stick is in the way while the session holds what a lock would lose, which is
+   when the frame shows its "Remove the stick to keep working" warning (a
+   step's own "Remove the stick" line is not told apart from it); the
    flash ends as the stick is out, and the pill's press pulls it. The
    same flash marks the **Use a sample** button of the strip's Demo
    section on the empty Vaults page (`Faraday::vaults_offer_pulses`:
