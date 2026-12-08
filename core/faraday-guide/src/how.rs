@@ -2213,7 +2213,7 @@ pub static BLOCKS: &[Block] = &[
         checked: &[w("not checked against vectors"), w("no fuzz target: Takes one drive and one key text from the elevated copy; the shape is checked by tests")],
         cross_check: CrossCheck::Not("not cross-checked: The key is read and printed as text; nothing is computed from it, and there is no second implementation"),
         independence: &[],
-        code: &[c("on main: faraday/faraday-starter/src/api.rs", "RecoveryKey::parse"), c("on main: faraday/faraday-starter/src/notes.rs", "Notes::pdf_with_key")],
+        code: &[c("on main: faraday/faraday-starter/src/api.rs", "RecoveryKey::parse")],
         secret: &[p("none: no secret leaves faraday-keys"), p("Not applicable: the key is read and printed, not used in a computation."), p("The key is a zeroizing string wiped when dropped, once the sheet is made; the rows' copies of its text are zeroized after the PDF is written, and the PDF is the caller's to wipe.")],
         limits: &[p("A key that is not eight groups of six digits, or a drive that is not a letter and a colon, is not taken."), p("The key is on the sheet only when the person ticked Include the BitLocker recovery key."), p("The sheet carries nothing else of BitLocker and no QR code of the key.")],
         own_calls: &[p("The sheet carries the key only when it is ticked, and holds it only until the sheet is made. Conservative, F49.")],
