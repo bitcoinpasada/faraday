@@ -30,15 +30,6 @@ fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
     }
 }
 
-/// Another device's copy, scanned for Spend's Collect: merged into the spend under the scan's
-/// name.
-fn spend_collect(bytes: faraday_port::bytes::Bytes) -> Msg {
-    Msg::Spend(FlowMsg::Own(faraday_spend::Own::Collect {
-        name: Text::of(faraday_strings::EN.decode_scanned_source),
-        bytes,
-    }))
-}
-
 /// What Decode asks of the composite.
 fn decode_out(out: faraday_decode::Out) -> Route<Msg, Out> {
     use faraday_decode::Out as D;
@@ -95,7 +86,9 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
         ),
         Asker::Spend => Signing::update(
             state,
-            spend_collect(faraday_port::bytes::Bytes::new(text.as_str().as_bytes().to_vec())),
+            Msg::spend_scanned(faraday_port::bytes::Bytes::new(
+                text.as_str().as_bytes().to_vec(),
+            )),
             cx,
         ),
     }
@@ -184,7 +177,7 @@ impl Feature for Signing {
                     Msg::Decode(faraday_decode::Msg::signer_scanned_code(code)),
                     cx,
                 ),
-                Some(Asker::Spend) => Self::update(state, spend_collect(code), cx),
+                Some(Asker::Spend) => Self::update(state, Msg::spend_scanned(code), cx),
                 Some(Asker::Message | Asker::CheckMessage) | None => Effects::none(),
             },
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),

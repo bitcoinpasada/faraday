@@ -112,7 +112,11 @@ fn signers_says_can_spend_when_the_keys_here_are_enough() {
     let mut s = at_review(&tv, unsigned);
     assert!(StepFlow::open(&mut s, Step::Signers));
     let lines = drawn_lines(&s, &tv);
-    assert!(lines.iter().any(|(k, t)| *k == "good" && t == EN.signers_count_can_spend));
+    assert!(
+        lines
+            .iter()
+            .any(|(k, t)| *k == "good" && t == EN.signers_count_can_spend)
+    );
     let buttons = button_labels(&s, &tv);
     assert!(!buttons.iter().any(|b| b == EN.step_collect_a_signature));
 }
@@ -162,7 +166,10 @@ fn collect_picks_a_held_copy_and_merges_it() {
     let mut flow = at_signers(&alone);
     let _ = touch(&mut flow, &alone, size, &FlowPress::Open(Step::Collect));
     let (hits, texts) = frame(&flow, &alone, size);
-    assert!(texts.iter().any(|t| t == EN.step_no_cosigner_s), "{texts:?}");
+    assert!(
+        texts.iter().any(|t| t == EN.step_no_cosigner_s),
+        "{texts:?}"
+    );
     assert!(
         !hits
             .iter()
@@ -254,14 +261,24 @@ fn finish_states_the_id_and_offers_remove_and_decode_while_the_results_wait() {
         .with_outbox_named("pay-signed.psbt")
         .with_outbox_named("pay-final.txn");
     let mut s = finished(&tv);
-    let tx = s.open().expect("open").work.spend.finished.clone().expect("finished");
+    let tx = s
+        .open()
+        .expect("open")
+        .work
+        .spend
+        .finished
+        .clone()
+        .expect("finished");
     let id = Text::fill(
         EN.step_vb,
         &[&tx.compute_txid().to_string(), &tx.vsize().to_string()],
     );
     let lines = drawn_lines(&s, &tv);
     let fact = format!("{}: {}", EN.spend_panel_txid, id.as_str());
-    assert!(lines.iter().any(|(k, t)| *k == "fact" && *t == fact), "{lines:?}");
+    assert!(
+        lines.iter().any(|(k, t)| *k == "fact" && *t == fact),
+        "{lines:?}"
+    );
     let labels = button_labels(&s, &tv);
     assert_eq!(labels.iter().filter(|l| *l == EN.step_remove).count(), 2);
     let fx = faraday_app_test::seen(press(&mut s, &tv, EN.step_decode_button, 0));
@@ -283,7 +300,10 @@ fn finish_states_the_id_and_offers_remove_and_decode_while_the_results_wait() {
     let gone = TestView::device().with_wallet(kits()[0].clone());
     let s = finished(&gone);
     let labels = button_labels(&s, &gone);
-    assert_eq!(labels.iter().filter(|l| *l == EN.step_make_again).count(), 2);
+    assert_eq!(
+        labels.iter().filter(|l| *l == EN.step_make_again).count(),
+        2
+    );
     assert!(!labels.iter().any(|l| l == EN.step_decode_button));
 }
 

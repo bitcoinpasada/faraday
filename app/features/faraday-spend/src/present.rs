@@ -340,7 +340,12 @@ impl Spend {
     /// The Collect card: a row per key with whether its signature is in, the count, and while
     /// more are needed the copies' ways in: the held files are the step's pick, a copy by camera
     /// is Scan a copy.
-    fn collect_blocks<'s>(&self, s: &'static Strings, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
+    fn collect_blocks<'s>(
+        &self,
+        s: &'static Strings,
+        view: &View<'_>,
+        w: &Work,
+    ) -> Vec<Block<'s, P>> {
         let mut blocks = vec![
             Self::key_list(s, w, Step::Collect),
             Self::fact(
@@ -372,7 +377,12 @@ impl Spend {
     /// Finished: the transaction's id and size, each result with Remove while it waits in the
     /// Outbox (Make again once removed), and Decode it while the transaction waits there. The
     /// files themselves stand in the take-away, with its Write.
-    fn finish_blocks<'s>(&self, s: &'static Strings, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
+    fn finish_blocks<'s>(
+        &self,
+        s: &'static Strings,
+        view: &View<'_>,
+        w: &Work,
+    ) -> Vec<Block<'s, P>> {
         let mut blocks = Vec::new();
         // The nonce check of what was signed, as the Nonce check page says it.
         if let Some(k) = &w.nonce {
@@ -704,7 +714,8 @@ impl ShowFlow for Spend {
         }
         // The step's title asks the question.
         Some(PickDecl::new("").files(move |f| {
-            crate::update::copy_of(f, w).then(|| PickTake::of(false, Press::CollectFile(f.id)))
+            w.copy_of(f)
+                .then(|| PickTake::of(false, Press::CollectFile(f.id)))
         }))
     }
 

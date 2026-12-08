@@ -71,7 +71,7 @@ pub use table::{InRow, OutRow, Table, Whose};
 pub use txid::TxidSays;
 pub use update::{Answer, Refusal};
 pub use warnings::warning_words;
-pub use words::shape_line;
+pub use words::{scanned_name, shape_line};
 pub use work::Work;
 
 /// The kernel jobs this feature starts.

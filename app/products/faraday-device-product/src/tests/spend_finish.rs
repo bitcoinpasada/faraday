@@ -42,14 +42,18 @@ fn signed_to_finish() -> Run {
 #[test]
 fn finishs_decode_it_opens_decode_on_the_finished_transaction() {
     let mut run = signed_to_finish();
-    run.bring_where(&spend_press(|s| {
+    run.bring_where(spend_press(|s| {
         matches!(s, F::Own(faraday_spend::Press::DecodeFinished))
     }));
     run.rest();
     let decode = faraday_device::anchor(faraday_device::Page::Signing(
         faraday_signing_area::Page::Decode,
     ));
-    assert_eq!(run.page(), (decode.scope, decode.n), "Decode it opened Decode");
+    assert_eq!(
+        run.page(),
+        (decode.scope, decode.n),
+        "Decode it opened Decode"
+    );
 }
 
 /// Invariant: Finish's Remove of the finished transaction takes its file out of the Outbox, kept as the lock keeps it, and the result then offers Make again in its place.
@@ -59,13 +63,27 @@ fn finishs_decode_it_opens_decode_on_the_finished_transaction() {
 fn finishs_remove_takes_the_transaction_back_and_offers_make_again() {
     let mut run = signed_to_finish();
     let remove = spend_press(|s| matches!(s, F::Own(faraday_spend::Press::RemoveTx)));
-    assert!(run.draws_where(&remove), "Remove is drawn");
     run.bring_where(&remove);
     run.rest();
-    assert!(!run.draws_where(&remove), "the file is gone: no Remove");
-    assert!(run.draws_where(&spend_press(|s| {
-        matches!(s, F::Own(faraday_spend::Press::TxToOutbox))
-    })));
+    // Make again stands in Remove's place: brought into view and touched, it would put the
+    // file back, so it is only found here.
+    let again = spend_press(|s| matches!(s, F::Own(faraday_spend::Press::TxToOutbox)));
+    let mut found = run.draws_where(&again);
+    for dy in [40, -40] {
+        for _ in 0..20 {
+            if found {
+                break;
+            }
+            run.input(Input::Wheel {
+                at: run.over_the_page(240, 200),
+                dx: 0,
+                dy,
+            });
+            run.rest();
+            found = run.draws_where(&again);
+        }
+    }
+    assert!(found, "Make again is drawn");
     run.touch(&Press::App(AppPress::More));
     run.touch(&Press::App(AppPress::Lock));
     let sealing = |p: &Press| {

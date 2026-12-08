@@ -240,8 +240,7 @@ impl StepFlow for Spend {
             // a stick or to Decode.
             Own::Press(
                 Press::TxToOutbox | Press::SignedToOutbox | Press::Write | Press::DecodeFinished,
-            ) if self.open.as_ref().is_some_and(|o| o.work.spend.nonce_hold) =>
-            {
+            ) if self.open.as_ref().is_some_and(|o| o.work.spend.nonce_hold) => {
                 use faraday_present::nonce_card::{NotFinished, why_not_finished};
                 // A lookup per row of the kept check: the hold's reason, as the check says it.
                 let why = self
@@ -273,13 +272,6 @@ impl StepFlow for Spend {
     }
 }
 
-/// Whether held file `f` may be another device's copy of the spend: a PSBT other than the file
-/// the spend was opened from. Its transaction is not known before it is read: Collect's own
-/// refusal says where it is another one.
-pub(crate) fn copy_of(f: &faraday_kernel::session::FileView, w: &Work) -> bool {
-    f.kind == faraday_kernel::session::FileKind::Psbt && f.name != w.spend.source
-}
-
 impl Spend {
     fn held_kind(h: &Held<'_>, w: &Work) -> Option<(Kind, usize)> {
         let policy = h.policy(w.wallet?)?;
@@ -296,10 +288,11 @@ impl Spend {
             }
             Own::Press(Press::SignHere) => self.sign_here(cx),
             Own::Press(Press::SignedToOutbox) => self.signed_out(cx),
-            Own::Press(Press::CollectFile(id)) => FlowFx::<Spend>::none()
-                .change(TakeFile(id), id, |id, done| {
+            Own::Press(Press::CollectFile(id)) => {
+                FlowFx::<Spend>::none().change(TakeFile(id), id, |id, done| {
                     FlowMsg::Own(Own::CollectTaken(id, done))
-                }),
+                })
+            }
             Own::CollectTaken(id, Ok(bytes)) => match file_name(cx, id) {
                 Some(name) => self.own_message(Own::Collect { name, bytes }, cx),
                 None => FlowFx::<Spend>::none().note(Said::NoSuchFile),
@@ -315,7 +308,11 @@ impl Spend {
                 None => FlowFx::<Spend>::none(),
             },
             Own::Press(Press::DecodeFinished) => {
-                match self.waiting_results(cx).into_iter().find(|(p, _)| *p == crate::outbox::Piece::Tx) {
+                match self
+                    .waiting_results(cx)
+                    .into_iter()
+                    .find(|(p, _)| *p == crate::outbox::Piece::Tx)
+                {
                     Some((_, name)) => match cx
                         .view
                         .session
@@ -511,7 +508,7 @@ impl Spend {
             .filter(|k| o.work.held_keys.contains(&k.fingerprint))
             .map(|k| (k.fingerprint, k.name.clone()))
             .collect();
-        o.work.copies = session.inbox().iter().any(|f| copy_of(f, &o.work));
+        o.work.copies = session.inbox().iter().any(|f| o.work.copy_of(f));
     }
 
     /// Opens `bytes` as a spend: none for a file that is no PSBT, or a silent payment's (the

@@ -397,6 +397,13 @@ impl Work {
         self.spend.psbt == *input
     }
 
+    /// Whether held file `f` may be another device's copy of the spend: a PSBT other than the
+    /// file the spend was opened from. Its transaction is not known before it is read: Collect's
+    /// own refusal says where it is another one.
+    pub(crate) fn copy_of(&self, f: &faraday_kernel::session::FileView) -> bool {
+        f.kind == faraday_kernel::session::FileKind::Psbt && f.name != self.spend.source
+    }
+
     /// The keys this device has signed with that are not still to sign: the ones the Sign card
     /// and the Sign step's summary name as signed.
     pub(crate) fn signed_keys(&self) -> Vec<Fingerprint> {
