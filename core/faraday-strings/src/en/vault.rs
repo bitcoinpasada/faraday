@@ -32,7 +32,7 @@ macro_rules! words_vault {
     vault_new_vault: "New vault",
     /// Text in `list_compact`.
     vault_locked_not_written: "Locked · not written yet",
-    /// Text in `list_compact`.
+    /// Text in `list_compact`, and the state line of a locked vault's card on Vaults.
     vault_locked: "Locked",
     /// Text in `list_compact`.
     vault_view_contents: "View contents",
@@ -341,7 +341,7 @@ macro_rules! words_vault {
     vault_memory_next_seal: "Takes effect at the next seal. Copies sealed before keep their step.",
     /// Line in `detail`.
     vault_sealing: "Sealing",
-    /// Text in `detail`.
+    /// Text in `detail`, and the state line of an open vault's card on Vaults.
     vault_open_button: "Open",
     /// Text in `detail`.
     vault_seal_and_export: "Seal and export",

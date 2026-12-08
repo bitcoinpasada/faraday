@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), Files declares a pane of its own, a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the vault marks and Save under a row in Vaults' mode, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
+**Open:** The window's compact layout draws no pane (Home, Tools and Check show the session in it on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), Files declares a pane of its own, a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, Save under a wallet row in Vaults' mode (nothing builds a vault wallet record from a session wallet yet), the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2), the glide and Home's card in the Full height and Fill the window looks (F341, §2) are not built; no flow declares a pick (04 §12.6.10), and ten flows still list the session's keys, wallets or files as their own card's rows (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -89,8 +89,7 @@ yet refuse a key of another slot, so the one-slot Add a key is not built. Not bu
 Unlock (no out of the app composite reaches the vault owner's unlock from a pane press), a vault
 changed since it was written, a stick waiting and the flows in progress with Resume (no owner
 holds them for the frame to add), and a file waiting for the stick has no button (its first share
-entry, Show as QR, is not routed); the vault marks and Save are not filled (Vaults' list declares the pane; the marks and Save wait
-for the vaults owner and for a way to save a session key into an open vault).
+entry, Show as QR, is not routed); Vaults' list fills the vault marks and a key's Save (§2), not yet a wallet's Save.
 
 ## 2. Home's card
 
@@ -133,13 +132,17 @@ within (`SessionPaneModel::scroll`) where the page's height cuts it. `page_conte
 height the pane needs, so the pair's level is the longer of it and the tile's.
 
 Vaults' mode is Keys, then Wallets, with Waiting at the foot (a waiting PSBT with Sign, flows in
-progress); its rows keep the pane's presses (a key's opens its details, a wallet's its page, as on Home) and, when built, carry the vault's
+progress); its rows keep the pane's presses (a key's opens its details, a wallet's its page, as on Home) and carry the vault's
 marks while exactly one vault is open: "In a vault", "Words in a vault" (a key whose words the
 vault holds without its passphrase, or with one it does not have) or "Not saved" at the row's end
-(`trailing`), and Save under a row not saved when that vault can be written (the row's own press
-moves to the row's chevron, `open`). The marks and Save are worked out by the vaults owner's
-`present` from what the vault holds (`faraday-keys`' reveals stay its own), and the press is the
-vault's own SaveKey or SaveWallet, whose checks stay. Open vaults, files to write and Backups are
+(`trailing`), and Save under a row not saved when that vault can be written and can hold the key
+(one with words or seed bytes; a key of a master xprv alone has no Save) (the row's own press
+moves to the row's chevron, `open`). What the vault holds is read in the vaults owner's update
+whenever the vault or the session changed (`faraday_vault_list::Marks`, through `faraday-keys`'
+`key_record_holds`) and never while drawing; the list gives the marks by each row's press and the
+pane sets them (`SessionPaneModel::marking`). Save is the list's `SaveKey`, which the vaults owner
+answers with the session key's record put through every check of a put (`put_staged`); a wallet's
+Save is not built. Open vaults, files to write and Backups are
 not in it, and no row of it is also in the tile.
 
 A file row of the page's own mode carries the row button of `docs/WORKSPACE.md` §2's table on
@@ -176,7 +179,7 @@ pane's: `MenuPageModel::with_details` and `fill_details`
 through a `fill_details` on Home's (wide), Tools', Check's, Wallets' and Vaults' list's models.
 
 **Open:** `stacks` is false on Tools and Check; no
-Files or In progress group, no file row buttons, no vault marks or Save (not built, §1), so no held file opens details; a key's details offer Child seeds and passwords,
+Files or In progress group, no file row buttons, no Save under a wallet row (not built, §1), so no held file opens details; a key's details offer Child seeds and passwords,
 Convert a seed and Vanity address, not yet the rest of `docs/WORKSPACE.md` §7 point 1 on `main`
 (Explore, Krux code, Silent payments, Lightning node key, Sign a message, the wallet makers, Add to
 vault, Scan my copy, the xpub's QR and file), a flow begun from them does not return to them, and
