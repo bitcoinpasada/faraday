@@ -235,12 +235,11 @@ fn places<'s>(state: &State, view: &View<'s>, show: &Show<'s>, phone: bool) -> S
             Press::Place(Place::Backups),
         )
     });
-    let files = Text::of(&format!(
-        // public text: counts and names
+    let files = faraday_text::text!(
         "{} \u{b7} {}",
         session.inbox().len(),
         session.outbox().len()
-    ));
+    );
     let files = tile(
         Icon::File,
         s.compact_files,

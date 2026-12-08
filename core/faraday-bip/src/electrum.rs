@@ -128,8 +128,8 @@ fn lowercase(s: &str) -> Text {
             });
             continue;
         }
-        for l in ch.to_lowercase() {
-            // public text: a character's case
+        let lowered = ch.to_lowercase(); // not text: a char's case
+        for l in lowered {
             out.push(l);
         }
     }

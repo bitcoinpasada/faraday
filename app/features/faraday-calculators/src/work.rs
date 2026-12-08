@@ -11,6 +11,9 @@ use faraday_text::secret::SecretText;
 
 use crate::state::{Head, Note, Outcome, Read, Row, Script, Tool, Word};
 
+/// A key's fingerprint and its account key's descriptor text.
+type NamedKey = (String, String); // public text: a fingerprint and its key's descriptor text
+
 fn hex(bytes: &[u8]) -> SecretText {
     SecretText::of(&faraday_crypto::hex::encode_string(bytes))
 }
@@ -49,8 +52,7 @@ fn read_as(r: Read) -> ReadAs {
 
 /// The loaded keys a policy may name by fingerprint: each one's multisig account key with both
 /// chains, as `main`'s `ToolsArea::keys`. Costs a key derivation for each key not kept yet.
-fn named_keys(cx: &Ctx<'_>) -> Vec<(String, String)> {
-    // public text: an xpub and a fingerprint
+fn named_keys(cx: &Ctx<'_>) -> Vec<NamedKey> {
     let keys = cx.view.session.keys();
     keys.all()
         .enumerate()

@@ -114,8 +114,8 @@ fn write_replacing(dir: &Path, name: &str, bytes: &Secret<Vec<u8>>) -> std::io::
 }
 
 fn load(dir: &Path, sub: &str) -> Files {
-    let Ok(entries) = fs::read_dir(dir.join(sub)) else {
-        // public text: a file path
+    let at = dir.join(sub); // public text: a file path
+    let Ok(entries) = fs::read_dir(at) else {
         return Vec::new();
     };
     let mut files: Files = Vec::new();
@@ -137,8 +137,8 @@ fn load(dir: &Path, sub: &str) -> Files {
 /// Every file of the three folders: zeros over it, then removed.
 fn remove_all(dir: &Path) {
     for sub in FOLDERS {
-        let Ok(entries) = fs::read_dir(dir.join(sub)) else {
-            // public text: a file path
+        let at = dir.join(sub); // public text: a file path
+        let Ok(entries) = fs::read_dir(at) else {
             continue;
         };
         for entry in entries.flatten() {

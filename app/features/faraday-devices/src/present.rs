@@ -233,11 +233,10 @@ impl Devices {
                     value: Shown::secret(code),
                     mono: true,
                 });
-                blocks.push(Block::Heading(Shown::made(Text::of(&format!(
-                    // public text: counts and names
+                blocks.push(Block::Heading(Shown::made(faraday_text::text!(
                     "{}/{CODE_LEN}",
                     d.marked()
-                )))));
+                ))));
             }
         }
         Model {
