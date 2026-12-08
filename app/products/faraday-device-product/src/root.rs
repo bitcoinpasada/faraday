@@ -243,7 +243,7 @@ impl Root for Device {
         let Some(app) = tops.app() else {
             return Vec::new();
         };
-        let (key, free) = crate::present::guide_spot(app, app.frame().nav().shown());
+        let (key, free) = crate::guide_key::guide_spot(app, app.frame().nav().shown(), view);
         faraday_device::frame::guide_follow(app.device(), app.frame().sheets(), view, key, free)
             .map(|m| Addr::App(Msg::Device(m)))
             .into_iter()
