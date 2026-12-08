@@ -239,17 +239,16 @@ pub fn seed(c: &Compute, words: &str, extension: &str) -> Secret<[u8; 64]> {
 
 /// The sentence of words picked on the English list by their indices, one
 /// space between each: what [`seed_type`] and [`seed`] take from the word
-/// grid. An index past the list is left out.
-pub fn sentence(indices: &[u16]) -> Text {
+/// grid. `None` when an index is past the list: a word left out would be
+/// another sentence and another key.
+pub fn sentence(indices: &[u16]) -> Option<Text> {
     let mut out = Text::with_room(indices.len() * 9);
     for (i, &w) in indices.iter().enumerate() {
-        let Some(word) = english::WORDS.get(usize::from(w)) else {
-            continue;
-        };
+        let word = english::WORDS.get(usize::from(w))?;
         if i > 0 {
             out.push(' ');
         }
         out.push_str(word);
     }
-    out
+    Some(out)
 }

@@ -20,6 +20,14 @@ macro_rules! words_forms {
     forms_extended_private_key: "Extended private key (xprv)",
     /// Text in `name`.
     forms_master_seed_in_hex: "Master seed in hex",
+    /// Text in `name`.
+    forms_electrum_seed_words: "Electrum seed words",
+    /// Electrum's words have a seed version that is not standard's or segwit's.
+    forms_electrum_not_a_seed: "These words are not an Electrum seed",
+    /// Electrum's words are a pre-2.0 seed.
+    forms_electrum_old: "These words are an Electrum seed from before Electrum 2.0: Faraday does not read it",
+    /// Electrum's words are a two-factor seed.
+    forms_electrum_two_factor: "These words are an Electrum two-factor (2FA) seed: Faraday does not read it",
     /// The empty field of an extended private key.
     forms_xprv_hint: "xprv… or tprv…",
     /// The empty field of a master seed in hex.

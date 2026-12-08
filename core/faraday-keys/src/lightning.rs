@@ -204,6 +204,7 @@ fn seed_from_aezeed(
         child_of: None,
         xor: None,
         slip39: None,
+        electrum: None,
     };
     Ok((
         HeldAezeed {
