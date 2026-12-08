@@ -6,6 +6,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+pub mod aids;
 pub mod confirm;
 pub mod file_sheet;
 pub mod flow;
@@ -20,6 +21,7 @@ pub mod reveal;
 pub mod screen;
 pub mod session_press;
 pub mod stages;
+pub mod take_away;
 pub mod vault_keys;
 pub mod vault_words;
 mod words;

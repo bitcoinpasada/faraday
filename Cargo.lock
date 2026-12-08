@@ -1214,7 +1214,9 @@ version = "0.0.0"
 dependencies = [
  "faraday-add-key",
  "faraday-app-test",
+ "faraday-backup-flow",
  "faraday-bip",
+ "faraday-codex-shares",
  "faraday-device",
  "faraday-devices",
  "faraday-fixture-adapters",
@@ -1223,6 +1225,7 @@ dependencies = [
  "faraday-guide-sheet",
  "faraday-home",
  "faraday-kernel",
+ "faraday-keygen",
  "faraday-keys-area",
  "faraday-lightning",
  "faraday-online",
@@ -1272,6 +1275,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-add-key",
  "faraday-app-test",
+ "faraday-backup-flow",
  "faraday-bip",
  "faraday-checks-area",
  "faraday-codec",
@@ -1374,6 +1378,7 @@ dependencies = [
  "faraday-wallets",
  "faraday-wallets-area",
  "faraday-ways-in",
+ "faraday-zeroing",
 ]
 
 [[package]]
@@ -1889,6 +1894,7 @@ dependencies = [
  "faraday-port",
  "faraday-present",
  "faraday-psbt",
+ "faraday-samples",
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",
@@ -2496,6 +2502,7 @@ dependencies = [
  "faraday-spend",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
  "faraday-text-field",
 ]
@@ -3060,6 +3067,7 @@ dependencies = [
  "faraday-bip",
  "faraday-crypto",
  "faraday-gpg",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",

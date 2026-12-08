@@ -215,6 +215,7 @@ impl Present for AddKey {
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
         let mut blocks = Vec::new();
+        let mut pass = None;
         // Check a signer's seed step names the key it asks for (`docs/SIGNER-CHECK.md` §12).
         blocks.push(Block::Heading(
             match state
@@ -328,6 +329,7 @@ impl Present for AddKey {
             // passphrase is pressable all the while but drawn focused only where it has them.
             let grid_has_keys =
                 matches!(form, Form::Words | Form::Electrum) && !state.on_passphrase;
+            pass = Some(state.pass.read(which, typing, view));
             let mut first = pass_model(state.pass.read(which, typing, view), Press::Pass);
             first.focused &= !grid_has_keys;
             blocks.push(Block::Pass(first));
@@ -374,6 +376,21 @@ impl Present for AddKey {
         }
         // Scan a SeedQR is not built: its answer has no message yet.
         blocks.push(Block::Buttons(row));
-        Model(Content(blocks))
+        Model(Content(blocks), pass)
+    }
+
+    /// Practice's **Use faraday** while the passphrase field offers it (empty and untouched this
+    /// visit, MODES §6.1): handed to the host strip, never drawn in the field. A pair hands one,
+    /// which fills both.
+    fn aids<'s>(
+        model: &Model<'s>,
+        view: &View<'s>,
+        show: &Show<'s>,
+    ) -> faraday_present::aids::Aids<'s, Press> {
+        let mut aids = faraday_present::aids::Aids::new(view);
+        if let Some(field) = &model.1 {
+            aids.pass_chip(field, Offered::Yes(Press::UseFaraday), show);
+        }
+        aids
     }
 }

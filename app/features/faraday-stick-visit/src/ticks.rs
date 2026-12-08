@@ -97,6 +97,15 @@ pub(crate) fn default_out(state: &State, cx: &Ctx<'_>) -> Vec<Text> {
     out
 }
 
+/// A signed message's file held back while its key waits for its backup (`main`'s
+/// `message_file_waits_now`): Messages names it in the held files until the backup is written.
+pub(crate) fn message_held(
+    view: &faraday_kernel::View<'_>,
+    f: &faraday_kernel::session::FileView,
+) -> bool {
+    f.kind == FileKind::Message && view.facts.held_files.holds(&f.name)
+}
+
 /// The Inbox's files the stick shown holds already, by name: their rows cannot be ticked.
 pub(crate) fn held_on_stick(
     state: &State,

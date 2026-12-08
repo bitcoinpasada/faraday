@@ -24,9 +24,10 @@ faraday-samples = { path = "../../../core/faraday-samples" }
 faraday-home = { path = "../../features/faraday-home" }
 faraday-devices = { path = "../../features/faraday-devices" }
 faraday-keys-area = { path = "../../composites/faraday-keys-area" }
+faraday-strip = { path = "../../features/faraday-strip" }
 
 [dev-dependencies]
-faraday-strip = { path = "../../features/faraday-strip" }
+faraday-backup-flow = { path = "../../features/faraday-backup-flow", features = ["test-support"] }
 faraday-guide-sheet = { path = "../../features/faraday-guide-sheet" }
 faraday-restore = { path = "../../features/faraday-restore" }
 faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
@@ -43,6 +44,8 @@ faraday-vault-contents = { path = "../../owners/faraday-vault-contents" }
 faraday-vault-list = { path = "../../owners/faraday-vault-list" }
 faraday-vault-unlock = { path = "../../owners/faraday-vault-unlock" }
 faraday-add-key = { path = "../../features/faraday-add-key" }
+faraday-codex-shares = { path = "../../features/faraday-codex-shares" }
+faraday-keygen = { path = "../../features/faraday-keygen" }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }
 faraday-ways-in = { path = "../../parts/faraday-ways-in" }

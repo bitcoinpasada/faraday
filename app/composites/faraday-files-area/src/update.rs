@@ -106,17 +106,35 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
 }
 
 /// What delete and zeroing tell the composite. A file deleted leaves the boot import's list at
-/// once, and the visit's chosen files; its log takes zeroing's lines. The whole partition's
-/// emptying has no taker here: the parent has no backup flow to forget copies.
+/// once, and the visit's chosen files, and goes up for the backup flow; its log takes zeroing's
+/// lines. The whole partition's emptying goes up for the backup flow alone.
 fn zeroing_out(out: faraday_zeroing::Out) -> Route<Msg, Out> {
     use faraday_zeroing::Out as Z;
     match out {
-        Z::Deleted { stick, name, .. } => Route::To(Msg::ZeroingDeleted(stick, name)),
+        Z::Deleted {
+            stick,
+            label,
+            serial,
+            name,
+            ..
+        } => Route::To(Msg::ZeroingDeleted {
+            stick,
+            label,
+            serial,
+            name,
+        }),
         Z::Log(said, _) => Route::To(Msg::StickVisit(faraday_stick_visit::Msg::Said(logged(
             said,
         )))),
-        // quiet: no press: the whole partition's emptying is a report.
-        Z::Emptied { .. } => Route::Drop,
+        Z::Emptied {
+            stick,
+            label,
+            serial,
+        } => Route::Up(Out::Emptied {
+            stick,
+            label,
+            serial,
+        }),
     }
 }
 
@@ -222,15 +240,26 @@ impl Feature for Files {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::ZeroingDeleted(stick, name) => Effects::none()
+            Msg::ZeroingDeleted {
+                stick,
+                label,
+                serial,
+                name,
+            } => Effects::none()
                 .then(Msg::BootImport(faraday_boot_import::Msg::Dropped(
                     stick.clone(),
                     name.clone(),
                 )))
                 .then(Msg::StickVisit(faraday_stick_visit::Msg::Deleted {
+                    stick: stick.clone(),
+                    name: name.clone(),
+                }))
+                .out(Out::Deleted {
                     stick,
+                    label,
+                    serial,
                     name,
-                })),
+                }),
             Msg::Zeroing(m) => {
                 route::<Zeroing>(&mut state.zeroing, m, cx).lift(Msg::Zeroing, zeroing_out)
             }
@@ -386,6 +415,11 @@ impl Feature for Files {
                         .then_some(Refusal::KeyPending),
                     _ => Some(Refusal::Gone),
                 },
+                // Add to vault's sheet is up for a file the menu still offers it for.
+                FilesPress::AddGo => match state.menus.adding {
+                    Some(id) if offered(view, id).contains(&crate::Offer::AddToVault(id)) => None,
+                    _ => Some(Refusal::Gone),
+                },
                 FilesPress::Close
                 | FilesPress::Field
                 | FilesPress::RenameGo
@@ -423,7 +457,7 @@ impl Feature for Files {
                     .map(Refusal::Zeroing)
             }
             Msg::Zeroing(m) => Zeroing::refuses(&state.zeroing, m, view).map(Refusal::Zeroing),
-            Msg::ZeroingDeleted(..)
+            Msg::ZeroingDeleted { .. }
             | Msg::Key(_)
             | Msg::Renamed(..)
             | Msg::Read(..)
@@ -516,6 +550,17 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
                 return Effects::none();
             };
             return remove(id);
+        }
+        // Add to vault asks first, on its own sheet (owner, 2026-12-02).
+        FilesPress::Offer(crate::Offer::AddToVault(id)) => {
+            menus.close();
+            menus.adding = Some(id);
+        }
+        FilesPress::AddGo => {
+            let Some(id) = menus.adding.take() else {
+                return Effects::none();
+            };
+            return Effects::none().out(Out::Open(crate::Offer::AddToVault(id)));
         }
         FilesPress::Offer(offer) | FilesPress::Found(offer) => {
             menus.close();

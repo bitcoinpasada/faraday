@@ -1,7 +1,7 @@
 # Faraday Demo as a simulator: the host
 
 **Kind:** Spec
-**Open:** built: the host scheme (`Theme::host`, the strip's and menus' colours), the strip's menus (280 dp, 48 dp rows, in over medium 1 and out over short 3, at once under Reduce motion, scrolling inside the room above the strip under the wheel and a finger, Escape and a press outside closing them), the strip's row panning under the wheel and a finger beside its two arrows, the focus border round the app's frame in This window (2 dp, over short 4, from the window's `Input::Focus` and the pointer on the strip or a menu) and the accent edge of a file dragged over the window (over the whole app frame above the strip). Not built: Samples' sheet in the host's look, place and fade (it is still the app's own sheet, standing as every sheet does), the border's primary again after a key with the pointer elsewhere and its dimming when the pointer leaves the window (the runtime tells the host neither), a preview's frame, the host's space round it and the border and sheet place that go with it, the drop edge beside the navigation only (it edges the whole frame above the strip) and a drop that Transfer takes (Transfer is not opened by anything in this build); the marks on a stick pill are built (`Mark` in the strip's component; the boot stick's flash from `Facts::asks_stick_out`), but no feature yet says which stick the Pull sheet or the backup flow asks for, so a pill is never marked to pulse, and the Demo section's Use a sample flash is not built. Main's text, not yet checked against next's features: Faraday Demo is built on next but has no build recipe yet, the Starter is not built, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** built: the host scheme (`Theme::host`, the strip's and menus' colours), the strip's menus (280 dp, 48 dp rows, in over medium 1 and out over short 3, at once under Reduce motion, scrolling inside the room above the strip under the wheel and a finger, Escape and a press outside closing them), the strip's row panning under the wheel and a finger beside its two arrows, the focus border round the app's frame in This window (2 dp, over short 4, from the window's `Input::Focus` and the pointer on the strip or a menu) and the accent edge of a file dragged over the window (over the whole app frame above the strip). Not built: Samples' sheet in the host's look, place and fade (it is still the app's own sheet, standing as every sheet does), the border's primary again after a key with the pointer elsewhere and its dimming when the pointer leaves the window (the runtime tells the host neither), a preview's frame, the host's space round it and the border and sheet place that go with it, the drop edge beside the navigation only (it edges the whole frame above the strip) and a drop that Transfer takes (Transfer is not opened by anything in this build); the marks on a stick pill are built (`Mark` in the strip's component; the boot stick's flash from `Facts::asks_stick_out`), but no feature yet says which stick the Pull sheet or the backup flow asks for, so a pill is never marked to pulse, and the Demo section's Use a sample flash is not built. The aids' section is built (`faraday_present::aids`, the section after Size with More and the shedding above): a page or sheet declares its aids (`Present::aids`, none by default; a step flow `ShowFlow::aids`), each composite hands those of every page it holds (`Hands`, an arm with no page handing `Aids::of_no_page`; lint AIDS refuses `Aids::none()` there), and the frame reads the top sheet's, else the page's, each frame; the aids and More take presses over a sheet, the strip's own controls none. Four screens hand aids: Add a key's passphrase (**Use faraday**, `Aids::pass_chip`), Make codex32 shares' entry sheet (**Use a sample**, whose sample set the strip answers), Check a signer's scanners (the two Load sample PSBT) and Spend from a backup's Bring step (Load sample PSBT, whose sample spend the strip puts in Files). Not built: every other screen's aids (§3.1), among them **Use faraday** on every other passphrase field, the roller (§3.2), the lines cut to one line (a line stands whole where it fits, else not), and the aids' own tertiary buttons (they are tonal, the main press filled, on the section's tertiary container). Main's text, not yet checked against next's features: Faraday Demo is built on next but has no build recipe yet, the Starter is not built, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The owner asked (2026-10-25) that Faraday Demo read as a simulator of
 the device, so it is always clear what is the app and what is Faraday
@@ -129,7 +129,9 @@ Where the window is too narrow for all of it, the strip gives way in
 this order (Material's overflow: the actions that fit, the rest in a
 menu): the sticks fold into **Sticks · N** after the boot stick and as
 many as fit; **Size** loses its size's name, which its menu shows
-checked; the aids that do not fit go into **More**, the step's main
+checked; the aids read their short words ("Sample" for Use a sample
+and Use faraday, as Material shortens a label before it moves an action
+to the overflow); the aids that do not fit go into **More**, the step's main
 press (Next, Roll) keeping its place; the sticks stand as **Sticks · N**
 alone; Samples joins More; narrowest (the Pi panel's 359 dp as a
 window), the section's head (the mode's name: "Practice", or
@@ -178,12 +180,17 @@ stay in the app, as the device has them; the dimmed actions, the line
 "Never type a seed that holds real bitcoin here." and the toast after
 Lock in stay where they are, being the app's own.
 
-How the strip learns them: a page hands each button and line to the
-frame where it would have drawn it (`Ui::demo_offer`, `Ui::demo_line`),
-as for the card; while held, the frame notes them after drawing
-(`SamplesArea::note_aids`) and the strip reads the note. The sample
-and the rollers are read from the flow's state
-(`Faraday::demo_hosted_now`).
+How the strip learns them: one channel, `faraday_present::aids`. A
+page's or sheet's `present` module works out its aids from the model it
+made (`Present::aids`, by default none), each button with its words, its short words and
+its press, and each line, into `Aids`, which hands nothing off Practice
+and each press once; a passphrase field's **Use faraday** is
+`Aids::pass_chip`, offered while the field's `Read::chip` holds. The
+composite lifts the presses into its own, as it lifts the page's, and
+the frame hosts the aids of the page or sheet on show into the strip
+each frame (`faraday_strip::Model::host`), so they go with what handed
+them. Nothing practice-only is drawn in the page. A choice from
+**More** that is not the strip's own acts and closes More.
 
 ### 3.2 The roller in the strip
 

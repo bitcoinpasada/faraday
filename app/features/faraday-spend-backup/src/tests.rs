@@ -1687,3 +1687,30 @@ fn the_ways_tried_draw_a_bar_filled_by_the_count_the_line_gives() {
     assert!(of == 5.0 && n >= 2.0, "{line}");
     assert!((done - n / of).abs() < 1e-6, "{line}: {done}");
 }
+
+/// Invariant: In Practice, Spend from a backup at Bring hands Load sample PSBT to the frame as its page's aids, the same that its flow declares; out of Practice it hands none.
+/// Regression: A step flow's declared aid stopped at its model, because its page answered no aids, so a composite that reads every page's found nothing to put in the strip.
+/// Owner: app
+#[test]
+fn a_flows_declared_aid_is_its_pages_aid_in_practice_alone() {
+    use faraday_present::Present;
+    let handed = |practice: bool| {
+        let tv = TestView::device();
+        let (held, _) = held_session();
+        let mut cx = tv.ctx();
+        cx.view.session = &held;
+        let mut flow = at_check(&cx);
+        let _ = send_in(&mut flow, &cx, FlowMsg::Open(Step::Bring));
+        cx.view.mode.practice = practice;
+        with_show(|show| {
+            let model = <SpendBackup as Present>::present(&flow, &cx.view, show);
+            let aids = <SpendBackup as Present>::aids(&model, &cx.view, show);
+            aids.buttons()
+                .iter()
+                .map(|b| b.label.as_str().to_owned())
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(handed(true), vec![EN.scan_sample_psbt.to_owned()]);
+    assert!(handed(false).is_empty());
+}

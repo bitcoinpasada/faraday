@@ -2,6 +2,7 @@ use faraday_home::Home;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_port::values::Anchor;
 use faraday_present::Present;
+use faraday_present::aids::{Aids, Hands};
 
 use faraday_devices::Devices;
 
@@ -213,5 +214,40 @@ fn signing_anchor(page: faraday_signing_area::Page) -> Anchor {
     Anchor {
         scope: "device.Signing",
         n,
+    }
+}
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Body::Home(m) => <faraday_home::Home as faraday_present::Present>::aids(m, view, show)
+                .lifted(Press::Home),
+            Body::Keys(body) => body.aids(view, show).lifted(Press::Keys),
+            Body::Wallets(body) => body.aids(view, show).lifted(Press::Wallets),
+            Body::Signing(body) => body.aids(view, show).lifted(Press::Signing),
+            Body::Checks(body) => body.aids(view, show).lifted(Press::Checks),
+            Body::Tools(body) => body.aids(view, show).lifted(Press::Tools),
+            Body::Files(body) => body.aids(view, show).lifted(Press::Files),
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Over::Keys(over) => over.aids(view, show).lifted(Press::Keys),
+            Over::Wallets(over) => over.aids(view, show).lifted(Press::Wallets),
+            Over::Signing(over) => over.aids(view, show).lifted(Press::Signing),
+            Over::Checks(over) => over.aids(view, show).lifted(Press::Checks),
+            Over::Tools(over) => over.aids(view, show).lifted(Press::Tools),
+            Over::Files(over) => over.aids(view, show).lifted(Press::Files),
+            // Published and Secrets are the frame's own dialogs, no feature's page.
+            Over::Published(dialog) => Aids::of_no_page(dialog),
+            Over::Secrets(dialog) => Aids::of_no_page(&**dialog),
+            Over::Scan(model) => {
+                <faraday_scan::Scan as faraday_present::Present>::aids(model, view, show)
+                    .lifted(Press::Scan)
+            }
+        }
     }
 }

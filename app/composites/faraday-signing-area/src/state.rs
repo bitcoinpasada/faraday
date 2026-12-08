@@ -14,6 +14,8 @@ pub(crate) enum Asker {
     Signer,
     Message,
     CheckMessage,
+    /// Spend's Collect: another device's copy of the PSBT.
+    Spend,
 }
 
 /// The area's state.

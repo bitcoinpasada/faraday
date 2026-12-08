@@ -51,7 +51,7 @@ impl Present for VaultUnlock {
                 line: Shown::plain(s.vault_no_locked_vault),
                 ways: Vec::new(),
             }));
-            return Model(Content(blocks));
+            return Model(Content(blocks), None);
         };
         blocks.push(Block::Heading(Shown::plain(s.vault_unlock)));
         blocks.push(Block::Heading(Shown::made(pick.name.clone())));
@@ -64,6 +64,10 @@ impl Present for VaultUnlock {
             state.pass.read(Which::First, typing, view),
             Press::Pass,
         )));
+        let field = (
+            state.pass.read(Which::First, typing, view),
+            gate(state, view, Press::UseFaraday),
+        );
         // The files a key file can be chosen from: those that are not vaults, one chosen.
         let chosen = state.key_file.as_ref().map(|k| k.file);
         let rows: Vec<RowModel<'_, Press>> = view
@@ -111,6 +115,21 @@ impl Present for VaultUnlock {
                 Press::Unlock,
             )]));
         }
-        Model(Content(blocks))
+        Model(Content(blocks), Some(field))
+    }
+
+    /// Practice's **Use faraday** while the passphrase field offers it (empty and untouched this
+    /// visit, MODES §6.1): handed to the host strip, never drawn in the field. Unlock's own gate
+    /// decides whether it is live, so it is drawn refused while an unlock is under way.
+    fn aids<'s>(
+        model: &Model<'s>,
+        view: &View<'s>,
+        show: &Show<'s>,
+    ) -> faraday_present::aids::Aids<'s, Press> {
+        let mut aids = faraday_present::aids::Aids::new(view);
+        if let Some((field, offered)) = &model.1 {
+            aids.pass_chip(field, offered.clone(), show);
+        }
+        aids
     }
 }

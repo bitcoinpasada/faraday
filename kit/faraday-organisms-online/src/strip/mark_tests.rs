@@ -1,7 +1,7 @@
 //! The marks on a stick pill the app asks for: pulses that hold, a flash while a step waits, and
 //! the frames they ask for (DESKTOP-HOST §3, §8).
 
-use super::{Mark, StripModel, draw};
+use super::{AidsModel, Mark, StripModel, draw};
 use faraday_atoms::motion::MotionStore;
 use faraday_atoms::ui::testing::{P, at_rest, canvas_sized};
 use faraday_atoms::{Offered, Shown, Style, Theme, Ui, button::ButtonModel};
@@ -28,12 +28,13 @@ fn strip(marks: Vec<Mark>) -> StripModel<'static, P> {
         menu: Vec::new(),
         menu_at_fold: false,
         scroll: 0,
-        pan: |_| P(2),
+        pan: Box::new(|_| P(2)),
         scroll_key: 0,
         menu_open: false,
         menu_away: None,
         focus: true,
         drop: false,
+        aids: AidsModel::none(),
     }
 }
 

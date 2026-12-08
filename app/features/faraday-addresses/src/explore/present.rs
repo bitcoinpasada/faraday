@@ -101,6 +101,10 @@ pub struct ExploreModel<'s> {
     pub items: Vec<Item<'s>>,
 }
 
+/// Explore is drawn by [`crate::Addresses::draw_explore`], not as a page, and offers no aid of
+/// Practice: one that would is a [`faraday_present::Page`] first.
+impl faraday_present::aids::NoPage for ExploreModel<'_> {}
+
 fn window(f: &Field) -> (&str, FieldEdit) {
     let r = f.read(0);
     let e = r.window_edit();

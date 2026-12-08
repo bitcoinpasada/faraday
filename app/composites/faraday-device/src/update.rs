@@ -925,7 +925,36 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
             unlock.vault,
             unlock.passphrase,
         ))),
+        // A file deleted from a stick, or a stick emptied, is told to the backup flow: a slot
+        // that wrote it is no longer written, and a backup at Done goes back to its Write.
+        F::Deleted {
+            stick,
+            label,
+            serial,
+            name,
+        } => Route::To(backup_flow(faraday_backup_flow::Own::Deleted {
+            stick,
+            label,
+            serial,
+            name,
+        })),
+        F::Emptied {
+            stick,
+            label,
+            serial,
+        } => Route::To(backup_flow(faraday_backup_flow::Own::Emptied {
+            stick,
+            label,
+            serial,
+        })),
     }
+}
+
+/// The backup flow's own message, through the wallets area that holds it.
+fn backup_flow(own: faraday_backup_flow::Own) -> Msg {
+    Msg::Wallets(faraday_wallets_area::Msg::BackupFlow(
+        faraday_kernel::FlowMsg::Own(own),
+    ))
 }
 
 /// The page and the message that give a file's offer to its feature, for the offers a feature
@@ -946,6 +975,15 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         O::CheckSigner(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::SignerCheck)),
             Msg::Signing(faraday_signing_area::Msg::signer_file(id)),
+        )),
+        // A signed message's file is checked, a text file's words signed: each opens its page.
+        O::CheckMessage(id) => Some((
+            Some(Page::Signing(faraday_signing_area::Page::CheckMessage)),
+            Msg::Signing(faraday_signing_area::Msg::check_message_file(id)),
+        )),
+        O::SignMessage(id) => Some((
+            Some(Page::Signing(faraday_signing_area::Page::Message)),
+            Msg::Signing(faraday_signing_area::Msg::sign_message_file(id)),
         )),
         O::CheckAddress(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::CheckAddress)),
@@ -981,8 +1019,6 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         | O::SpendFromWords(_)
         | O::CheckBackup(_)
         | O::RestoreShares
-        | O::CheckMessage(_)
-        | O::SignMessage(_)
         | O::OpenCode(_)
         | O::AddToVault(_)
         | O::ShowQr(_)
@@ -1007,6 +1043,7 @@ pub(crate) fn vault_ask(
         O::Unlock(id) => Some((id, VaultAsk::Unlock)),
         O::ViewContents(id) => Some((id, VaultAsk::ViewContents)),
         O::LoadWithKeys(id, _) => Some((id, VaultAsk::LoadWithKeys)),
+        O::AddToVault(id) => Some((id, VaultAsk::Add)),
         _ => None,
     }
 }

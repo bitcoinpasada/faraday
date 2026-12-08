@@ -13,13 +13,19 @@ use faraday_runtime::{Runtime, Workers};
 
 use crate::{Demo, DemoOptions, Press};
 
+mod backup_copy_gone;
 mod backup_flow_tile;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
+mod aids;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
 mod electrum_words;
 mod host;
 mod invoice_paste;
 mod wallet_card;
+#[cfg(test)]
+mod vault_aids;
 
 struct NoWake;
 

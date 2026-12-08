@@ -15,15 +15,18 @@ pub enum Refusal {
     Decode(<faraday_decode::Decode as Feature>::Refusal),
 }
 
-/// What Spend asks of the composite. It asks for a scan through `Out::Scan`, but its page sends
-/// none and no message of the flow takes a scan's text, so no answer comes back to it.
+/// What Spend asks of the composite: Collect's scan is remembered as Spend's, the take-away's
+/// Write goes up as Sign a message's does, and Decode it opens Decode on the finished
+/// transaction's file.
 fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
     use faraday_spend::Out as S;
     match out {
         // A build after a move shows the spend that carried its PSBT (03 §7.4).
         S::Open => Route::Up(Out::Open(Page::Spend)),
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
-        S::Scan(scan) => Route::Up(Out::Scan(scan)),
+        S::Scan(scan) => Route::To(Msg::SpendAsked(scan)),
+        S::Write(name) => Route::Up(Out::Write(name)),
+        S::Decode(id) => Route::To(Msg::DecodeOpen(id)),
     }
 }
 
@@ -82,6 +85,13 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             ))),
             cx,
         ),
+        Asker::Spend => Signing::update(
+            state,
+            Msg::spend_scanned(faraday_port::bytes::Bytes::new(
+                text.as_str().as_bytes().to_vec(),
+            )),
+            cx,
+        ),
     }
 }
 
@@ -138,6 +148,10 @@ impl Feature for Signing {
                 });
                 Effects::none().out(Out::Scan(scan))
             }
+            Msg::SpendAsked(scan) => {
+                state.scan = Some(Asker::Spend);
+                Effects::none().out(Out::Scan(scan))
+            }
             // A message's scan is remembered by the page that asked: Sign's or Check's.
             Msg::Asked(scan) => {
                 state.scan = Some(match scan {
@@ -164,6 +178,7 @@ impl Feature for Signing {
                     Msg::Decode(faraday_decode::Msg::signer_scanned_code(code)),
                     cx,
                 ),
+                Some(Asker::Spend) => Self::update(state, Msg::spend_scanned(code), cx),
                 Some(Asker::Message | Asker::CheckMessage) | None => Effects::none(),
             },
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
@@ -244,6 +259,7 @@ impl Feature for Signing {
             | Msg::DecodeAsked(_)
             | Msg::DecodeOpen(_)
             | Msg::Asked(_)
+            | Msg::SpendAsked(_)
             | Msg::Scanned(_)
             | Msg::ScannedCode(_)
             | Msg::Show(_)

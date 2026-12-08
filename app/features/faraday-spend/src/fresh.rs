@@ -56,7 +56,7 @@ pub(crate) fn worked_out(
     let wallet = held.wallet_for(cx, &spend.psbt);
     let wallet_id = wallet.and_then(|w| held.id(w));
     let complete = spend.finished.is_some() || spend.finish().is_ok();
-    let txid = crate::txid::says(&spend.psbt, spend.finished.as_ref());
+    let txid = crate::txid::says(&spend.psbt, spend.finished.as_ref().map(|f| &f.tx));
     // Every key of a wallet of several keys, as Review shows them: only a key's own tick makes it
     // checked, never the wallet's Check step (F286; `main`'s `KeyChecks::apply`), as
     // `Rows::of_descriptor` does.
