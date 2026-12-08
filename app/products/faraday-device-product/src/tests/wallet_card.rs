@@ -87,7 +87,10 @@ fn rename_on_the_card_keeps_the_name_typed() {
     // The Wallets list, with the card left, names the wallet so too.
     open_wallets(&mut run);
     run.rest();
-    assert!(drawn(&mut run, "Pocket money"), "the session keeps the name");
+    assert!(
+        drawn(&mut run, "Pocket money"),
+        "the session keeps the name"
+    );
 }
 
 /// Invariant: What you can do on a wallet's card draws Remove from session, and its press takes the wallet out of the session at once: its card and its row on Wallets are gone.

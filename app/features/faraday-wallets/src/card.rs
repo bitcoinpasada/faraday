@@ -95,11 +95,7 @@ fn offers<'s>(
         opens: act != Act::Remove,
         danger: act == Act::Remove,
     };
-    let remove = row(
-        Act::Remove,
-        s.wallets_remove_from_session,
-        Icon::Remove,
-    );
+    let remove = row(Act::Remove, s.wallets_remove_from_session, Icon::Remove);
     if w.policy.silent().is_some() {
         let mut list = Vec::new();
         // No code of a held address is made: no row for it.
@@ -300,7 +296,10 @@ fn chart<'s>(
                 let mut name = if keep {
                     LineModel::label(Shown::plain(s.glance_sheet_name_holder), Role::Primary)
                 } else {
-                    LineModel::label(Shown::plain(s.glance_sheet_open_vault_to_keep), Role::Primary)
+                    LineModel::label(
+                        Shown::plain(s.glance_sheet_open_vault_to_keep),
+                        Role::Primary,
+                    )
                 };
                 // The chart's sheet opens on the holder's name; with no vault open, nothing
                 // keeps it, and the way to a vault is not built: the line is dimmed.

@@ -1149,8 +1149,12 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
                 "key {i} can be ticked"
             );
             // No vault is open to keep a holder's name: the line says so, dimmed.
-            assert!(node.lines.iter().any(|l| matches!(l.press, Some(Offered::No))
-                && l.text.as_str() == show.strings().glance_sheet_open_vault_to_keep));
+            assert!(
+                node.lines
+                    .iter()
+                    .any(|l| matches!(l.press, Some(Offered::No))
+                        && l.text.as_str() == show.strings().glance_sheet_open_vault_to_keep)
+            );
         }
         let hits = faraday_app_test::hits_of((640, 480), |ui| {
             faraday_organisms::chart::draw(chart, ui, (0.0, 0.0, 480.0));
@@ -2073,7 +2077,10 @@ fn sign_a_message_is_on_the_card_of_a_single_key_alone() {
     let view = TestView::demo();
     let (held, state, _) = held_with(savings_policy());
     let acts = card_acts(&state, &held, &view);
-    assert!(acts.iter().any(|(a, _)| *a == Act::Explore), "a key is loaded");
+    assert!(
+        acts.iter().any(|(a, _)| *a == Act::Explore),
+        "a key is loaded"
+    );
     assert!(!acts.iter().any(|(a, _)| *a == Act::SignMessage));
     let spending = &faraday_testkit::kits()[1];
     let (held, state, _) = held_with(policy(&spending.descriptor));

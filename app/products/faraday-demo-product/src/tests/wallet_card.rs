@@ -82,16 +82,20 @@ fn act_of(p: &Press) -> Option<(faraday_kernel::WalletId, faraday_wallets::Act)>
 #[test]
 fn a_sample_wallets_card_removes_it_in_the_demo() {
     let mut run = Run::start();
-    run.touch(&strip(faraday_strip::Press::Menu(faraday_strip::Menu::Samples)));
+    run.touch(&strip(faraday_strip::Press::Menu(
+        faraday_strip::Menu::Samples,
+    )));
     run.touch(&strip(faraday_strip::Press::Load));
     let on_card = |run: &Run| run.runtime.hits().iter().find_map(|h| act_of(&h.press));
     if on_card(&run).is_none() {
         run.touch_where(&|p: &Press| {
             matches!(
                 p,
-                Press::App(faraday_online::Press::Device(faraday_device::Press::Wallets(
-                    faraday_wallets_area::Press::Wallets(faraday_wallets::Press::Open(_))
-                )))
+                Press::App(faraday_online::Press::Device(
+                    faraday_device::Press::Wallets(faraday_wallets_area::Press::Wallets(
+                        faraday_wallets::Press::Open(_)
+                    ))
+                ))
             )
         });
     }
@@ -99,12 +103,12 @@ fn a_sample_wallets_card_removes_it_in_the_demo() {
     to_the_foot(&mut run);
     let texts = run.texts_now();
     assert!(
-        texts.iter().any(|t| t == faraday_strings::EN.wallets_remove_from_session),
+        texts
+            .iter()
+            .any(|t| t == faraday_strings::EN.wallets_remove_from_session),
         "Remove from session is drawn above the strip: {texts:?}"
     );
-    run.touch_where(&|p: &Press| {
-        act_of(p) == Some((wallet, faraday_wallets::Act::Remove))
-    });
+    run.touch_where(&|p: &Press| act_of(p) == Some((wallet, faraday_wallets::Act::Remove)));
     run.rest();
     let for_it = |p: &Press| {
         matches!(
@@ -221,7 +225,10 @@ fn name_its_holder_on_a_cosigners_key_is_kept_by_the_vault() {
     }
     run.touch_where(&holder);
     run.rest();
-    assert!(!run.texts_now().iter().any(|t| t == "Bob"), "nothing was kept");
+    assert!(
+        !run.texts_now().iter().any(|t| t == "Bob"),
+        "nothing was kept"
+    );
     run.keys("Ada");
     run.touch_where(&save);
     run.rest();
@@ -229,5 +236,8 @@ fn name_its_holder_on_a_cosigners_key_is_kept_by_the_vault() {
     run.touch_where(&holder);
     run.rest();
     let texts = run.texts_now();
-    assert!(texts.iter().any(|t| t == "Ada"), "the vault kept the name: {texts:?}");
+    assert!(
+        texts.iter().any(|t| t == "Ada"),
+        "the vault kept the name: {texts:?}"
+    );
 }
