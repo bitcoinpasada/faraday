@@ -47,7 +47,7 @@ are decoded by rust-bitcoin's `bip39`, which checks their checksum, and
 must be the file's hex; the parts XORed by a plain byte fold must be the
 seed; and `SeedXor` must give the same seed.
 `seed_xor_parts_combine_into_the_seeds_words`
-(`faraday/faraday-core/tests/all/forms.rs`) also uses the 12-word
+(`main`'s `faraday-core` test `forms.rs`, not brought to `next` yet) also uses the 12-word
 example's words.
 
 ## Coldcard's own examples

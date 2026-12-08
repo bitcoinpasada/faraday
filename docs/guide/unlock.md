@@ -1,7 +1,6 @@
 # Unlock
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Unlock`
 **Key:** unlock
 **Words:** vault, vault-passphrase, unlock-cost, seal

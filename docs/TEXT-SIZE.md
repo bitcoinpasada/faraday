@@ -20,7 +20,7 @@ choices are F85 (2026-10-23).
 - **Text size.** `Ui` carries the person's factor (`Ui::set_text_size`,
   once a frame, from `Settings`); `Ui::font` multiplies every size by
   it and `Ui::line_as` every role's line, so the type roles
-  (`faraday/faraday-ui/src/roles.rs`) and the sizes written in place both
+  (`kit/faraday-atoms`) and the sizes written in place both
   scale. `Ui::fixed_text` draws at factor 1; `Ui::text_fit_as` fits a
   one-line slot down to Standard; `Ui::row_height`, `button_height`,
   `field_h` and `row_icon` give a component's height and its row's icon
@@ -30,12 +30,12 @@ choices are F85 (2026-10-23).
   narrow cut on Small (`tokens::narrow_text`). The class is
   `SizeClass::of` the canvas's display, by its diagonal in inches.
 - **faraday-ui cancels the class's scale.** `Ui::font`
-  (`faraday/faraday-ui/src/lib.rs`) divides a size by `tr`, the canvas's
+  (`kit/faraday-atoms`) divides a size by `tr`, the canvas's
   type factor over its length factor, so a size a Faraday or Starter
   screen asks for is that many dp at every class. The class's type scale
   reaches only what `faraday-draw` draws with `Font` directly. The narrow
   cut on Small stays.
-- **The ramp.** `core/faraday-draw/src/tokens.rs` names TITLE 20, BODY
+- **The ramp.** `kit/faraday-tokens` names TITLE 20, BODY
   16, LABEL 14, CAPTION 12 and a few sizes of their own
   (`FIELD_ACTION_TEXT`, `SCAN_TILE_TEXT`, `PASS_CODE_TEXT`). Many screens still write a size in place
   (`ui.text(x, y, 13.0, …)`) and a line's advance in place (`y += 24.0`);

@@ -1,7 +1,6 @@
 # Decode a transaction
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Decode`
 **Key:** decode
 **Words:** psbt

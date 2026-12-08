@@ -10,7 +10,7 @@ are Faraday's own known answers. A reproduction by
 an outside party is asked for in `docs/AUDIT-SUBMISSIONS.md` §10.
 
 Faraday's tests read `vectors.json`
-(`faraday/faraday-core/src/fresh/roller/five_tests.rs`): the roller is
+(`app/parts/faraday-dice/src/tests.rs`): the roller is
 given answers whose bytes, in the order it uses them, are `bytes`, and
 the faces it lands and the character the worksheet makes of them must
 be these.

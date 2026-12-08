@@ -206,5 +206,5 @@ Used by `faraday/faraday-core/tests/all/silent.rs`, `faraday/faraday-core/tests/
 
 ## Doubts
 
-- 3035d5ec5 names `core/osk-bip/src/silent.rs` and `osk_codec`, earlier names of `core/faraday-bip` and `core/faraday-codec`.
+- 3035d5ec5 names core/osk-bip/src/silent.rs and `osk_codec`, earlier names of `core/faraday-bip` and `core/faraday-codec`.
 - Line numbers in `faraday/faraday-core/src/silent/mod.rs`, other than those written plainly, are unconfirmed.

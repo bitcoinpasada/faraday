@@ -2,7 +2,7 @@
 
 **Where it is used:**
 
-- `faraday/shells/mediafoundation` (`faraday-mediafoundation`), as a
+- `adapters/faraday-mediafoundation`, as a
   plain build dependency: its build script runs on the build host (Linux,
   for the Windows build too, which cross-compiles) and compiles
   `src/camera.c` only when `CARGO_CFG_TARGET_OS` is `windows`, read at

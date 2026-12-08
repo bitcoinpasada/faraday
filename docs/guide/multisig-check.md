@@ -1,7 +1,6 @@
 # Check a multisig setup
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `MultisigCheck`
 **Key:** multisig-check
 **Words:** multisig, quorum, descriptor, fingerprint

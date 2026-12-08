@@ -1,7 +1,6 @@
 # Check an address
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `CheckAddress`
 **Key:** check-address
 **Words:** descriptor
