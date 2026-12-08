@@ -285,6 +285,7 @@ impl MakeWallet {
             Press::Kind(i) => {
                 if let Some(kind) = NewKind::at(i) {
                     self.draft.choose_kind(kind);
+                    self.close_card_past_slots();
                     // A kind moves on by itself, and so does the kind already ticked, pressed
                     // again: that is how the default is taken.
                     self.at = self.after(Step::Kind);
@@ -298,7 +299,10 @@ impl MakeWallet {
                 }
             }
             Press::M(d) => self.draft.step_m(d),
-            Press::N(d) => self.draft.step_n(d),
+            Press::N(d) => {
+                self.draft.step_n(d);
+                self.close_card_past_slots();
+            }
             Press::Account(d) => self.draft.step_account(d),
             Press::PathChange => self.draft.open_path(),
             Press::Path(bip87) => self.draft.choose_path(bip87),
@@ -406,6 +410,18 @@ impl MakeWallet {
     /// Another slot opened puts away the card that was making a key for a different slot.
     fn close_card_of_other(&mut self, slot: u8) {
         if self.card.as_ref().is_some_and(|c| c.slot != slot) {
+            self.close_card();
+        }
+    }
+
+    /// A card whose slot the key count no longer reaches (fewer keys, or another kind) is put
+    /// away as leaving it puts it away, so its making is held under no drawn slot.
+    fn close_card_past_slots(&mut self) {
+        if self
+            .card
+            .as_ref()
+            .is_some_and(|c| usize::from(c.slot) >= self.draft.slots.len())
+        {
             self.close_card();
         }
     }
@@ -583,6 +599,8 @@ impl StepFlow for MakeWallet {
     }
 
     fn back(&mut self) -> Back {
+        // A step change takes the card's words, and the words so far, off the screen.
+        self.reveal.hide();
         let list = self.list();
         match list.iter().position(|s| *s == self.at) {
             Some(n) if n > 0 => {
@@ -605,6 +623,7 @@ impl StepFlow for MakeWallet {
         if !list[..at].iter().all(|e| self.answered(*e)) {
             return false;
         }
+        self.reveal.hide();
         self.at = s;
         true
     }

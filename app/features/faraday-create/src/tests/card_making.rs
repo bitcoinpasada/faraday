@@ -90,7 +90,7 @@ fn progress(f: &MakeWallet) -> (usize, usize) {
     f.card.as_ref().map_or((0, 0), |k| k.making.progress())
 }
 
-/// Invariant: The card opens on 12 words · 24 words with neither chosen, no pad, no Make the words and no Other ways; a roll, a hex digit or a digit typed on a keyboard is refused until a count is pressed; a count pressed is chosen and draws the dice pad, with the rolls the dice that name the words need for it, Make the words and Other ways.
+/// Invariant: The card opens on 12 words · 24 words with neither chosen, no pad, no Make the words and no Other ways; a roll, a hex digit or a digit typed on a keyboard is refused until a count is pressed; a count pressed is chosen and draws the dice pad, with the rolls the dice that name the words need for it (70 at 12 words, 140 at 24), Make the words and Other ways.
 /// Regression: The card opens on a pad with 12 words already chosen, so the person never chooses the count, or a digit typed before a count is taken as a roll.
 /// Owner: app
 #[test]
@@ -124,8 +124,9 @@ fn the_card_asks_the_count_before_its_pad() {
     );
     tap(&mut f, &tv, &s, Press::Making(P::Words(24)));
     assert_eq!(count_row(&f, &tv, &s).map(|r| r.1), Some(Some(1)));
-    let (have, at_24) = progress(&f);
-    assert_eq!(have, 0);
+    // The dice that name the words: five four-faced rolls and a coin roll per word, and for the
+    // last word only the faces that cover its kept bits (two at 24 words, four at 12).
+    assert_eq!(progress(&f), (0, 140), "24 words take 140 rolls");
     let drawn = drawn_presses(&f, &tv, &s);
     for (i, p) in [
         Press::Making(P::Roll(1)),
@@ -141,21 +142,11 @@ fn the_card_asks_the_count_before_its_pad() {
         );
     }
     tap(&mut f, &tv, &s, Press::Making(P::Words(12)));
-    // The rolls still needed are the dice-words procedure's for the count chosen.
-    let at_12 = progress(&f).1;
-    assert!(
-        0 < at_12 && at_12 < at_24,
-        "more rolls at 24 words than at 12"
-    );
-    assert_eq!(
-        at_12,
-        f.card.as_ref().map_or(0, |k| k.making.dice_needed()),
-        "the dice that name the words count the rolls"
-    );
+    assert_eq!(progress(&f), (0, 70), "12 words take 70 rolls");
     let _ = StepFlow::own(&mut f, Own::Key(Key::Char('3')), &c);
     assert_eq!(
         progress(&f),
-        (1, at_12),
+        (1, 70),
         "typed after a count, a digit is a roll"
     );
 }
@@ -370,4 +361,141 @@ fn enter_makes_the_words_once_the_entries_are_in() {
     }
     let _ = StepFlow::own(&mut f, Own::Key(Key::Enter), &c);
     assert!(f.card.as_ref().is_some_and(|k| k.making.made()));
+}
+
+type Run = faraday_kernel::Flow<MakeWallet>;
+
+/// The flow as the runner holds it, on Kind.
+fn run(tv: &TestView, s: &Session) -> Run {
+    use faraday_kernel::{Carried, Feature};
+    <MakeWallet as Feature>::start(&mut Carried::empty(), &cx(tv, s)).0
+}
+
+/// A message routed through the flow as the runner routes it.
+fn send(flow: &mut Run, tv: &TestView, s: &Session, m: FlowMsg<Step, Own>) {
+    let _ = faraday_kernel::route::<MakeWallet>(flow, m, &cx(tv, s));
+}
+
+/// A press the screen draws, routed through the flow.
+#[track_caller]
+fn run_tap(flow: &mut Run, tv: &TestView, s: &Session, p: Press) {
+    assert!(
+        drawn_presses(flow.inner(), tv, s).contains(&p),
+        "the screen draws the press"
+    );
+    send(flow, tv, s, FlowMsg::Own(Own::from(p)));
+}
+
+/// The drawn live Continue, pressed.
+fn run_on(flow: &mut Run, tv: &TestView, s: &Session) {
+    let p = live_continue(flow.inner(), tv, s).expect("a live Continue is drawn");
+    send(flow, tv, s, p.into());
+}
+
+/// The container's Back, pressed.
+fn run_back(flow: &mut Run, tv: &TestView, s: &Session) {
+    send(flow, tv, s, FlowPress::<Step, Press>::Back.into());
+}
+
+/// A 2-of-3 multisig on Keys, Keys 1 and 2 left for later, the card open on Key 3 with a count
+/// chosen.
+fn card_on_key_3(tv: &TestView, s: &Session) -> Run {
+    let mut flow = run(tv, s);
+    run_tap(&mut flow, tv, s, Press::MoreKinds);
+    run_tap(&mut flow, tv, s, Press::Kind(NewKind::Multi.index()));
+    assert_eq!(flow.inner().draft.slots.len(), 3, "a 2-of-3");
+    run_on(&mut flow, tv, s);
+    assert_eq!(flow.inner().at, Step::Keys);
+    run_tap(&mut flow, tv, s, Press::SlotLater(0));
+    run_tap(&mut flow, tv, s, Press::SlotLater(1));
+    run_tap(&mut flow, tv, s, Press::KeyOnCard(2));
+    run_tap(&mut flow, tv, s, Press::Making(P::Words(12)));
+    flow
+}
+
+/// Invariant: A card whose slot the key count no longer reaches is put away with its making: after Keys −1 under a card on Key 3, nothing of its words or passphrase is held, digits and Enter typed at Keys change nothing, and Keys +1 draws Key 3 empty.
+/// Regression: The card's words and passphrase stay held under no drawn slot, take keys typed at Keys and come back under Key 3 when the count is raised again.
+/// Owner: app
+#[test]
+fn fewer_keys_put_away_the_card_on_a_slot_that_goes() {
+    use faraday_key_making::Msg as M;
+    use faraday_pass_field::{Press as Pp, Which};
+    let (tv, s) = (view(), Session::of(&[0]));
+    let mut flow = card_on_key_3(&tv, &s);
+    run_tap(&mut flow, &tv, &s, Press::OtherWays);
+    run_tap(
+        &mut flow,
+        &tv,
+        &s,
+        Press::Making(P::Way(Way::Device.index())),
+    );
+    run_tap(&mut flow, &tv, &s, Press::Making(P::Draw));
+    let drawn = M::Drawn(Ok(faraday_port::bytes::Bytes::new(vec![7; 32])));
+    send(&mut flow, &tv, &s, FlowMsg::Own(Own::Making(drawn)));
+    run_tap(&mut flow, &tv, &s, Press::Making(P::Finish));
+    run_tap(&mut flow, &tv, &s, Press::AddPassphrase);
+    let into_pair = Press::Pass(Pp::Box(Which::First));
+    send(&mut flow, &tv, &s, FlowMsg::Own(Own::from(into_pair)));
+    let typed = Press::PassKey(faraday_port::event::Typed {
+        key: Key::Char('p'),
+        by: faraday_port::event::KeyBy::Screen,
+    });
+    send(&mut flow, &tv, &s, FlowMsg::Own(Own::from(typed)));
+    assert!(
+        flow.inner()
+            .card
+            .as_ref()
+            .is_some_and(|k| k.making.made() && k.making.pass().holds_any()),
+        "words made and a passphrase typed on Key 3"
+    );
+    run_back(&mut flow, &tv, &s);
+    assert_eq!(flow.inner().at, Step::Quorum);
+    run_tap(&mut flow, &tv, &s, Press::N(-1));
+    assert!(flow.inner().card.is_none(), "no card past the last slot");
+    run_on(&mut flow, &tv, &s);
+    assert_eq!(flow.inner().at, Step::Keys);
+    for key in [Key::Char('3'), Key::Char('1'), Key::Enter] {
+        send(&mut flow, &tv, &s, FlowMsg::Own(Own::Key(key)));
+    }
+    assert!(
+        flow.inner().card.is_none(),
+        "keys typed at Keys feed no card"
+    );
+    run_back(&mut flow, &tv, &s);
+    run_tap(&mut flow, &tv, &s, Press::N(1));
+    run_on(&mut flow, &tv, &s);
+    assert!(
+        flow.inner().card.is_none(),
+        "Key 3 comes back with no making"
+    );
+    assert!(drawn_presses(flow.inner(), &tv, &s).contains(&Press::KeyOnCard(2)));
+}
+
+/// Invariant: A single key's kind chosen under a card on a multisig's Key 3 puts the card away with its making.
+/// Regression: The card's rolls stay held under a slot the single key's wallet does not have.
+/// Owner: app
+#[test]
+fn a_single_kind_puts_away_the_card_on_a_slot_that_goes() {
+    let (tv, s) = (view(), Session::of(&[0]));
+    let mut flow = card_on_key_3(&tv, &s);
+    run_tap(&mut flow, &tv, &s, Press::Making(P::Roll(1)));
+    assert!(
+        flow.inner()
+            .card
+            .as_ref()
+            .is_some_and(|k| k.making.entered_any())
+    );
+    run_back(&mut flow, &tv, &s);
+    run_back(&mut flow, &tv, &s);
+    assert_eq!(flow.inner().at, Step::Kind);
+    run_tap(
+        &mut flow,
+        &tv,
+        &s,
+        Press::Kind(NewKind::NativeSegwit.index()),
+    );
+    assert!(
+        flow.inner().card.is_none(),
+        "no card past the single key's slot"
+    );
 }

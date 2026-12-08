@@ -1015,6 +1015,9 @@ fn drawn_presses(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<Press> {
                             out.push(p);
                         }
                     }
+                    if let Some((_, FlowPress::Own(p))) = choice.more {
+                        out.push(p);
+                    }
                 }
                 Block::Buttons(list) => {
                     for b in list {
@@ -1030,6 +1033,15 @@ fn drawn_presses(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<Press> {
                     | faraday_organisms::Offered::Refused(FlowPress::Own(p), _) = hold.offered
                     {
                         out.push(p);
+                    }
+                }
+                Block::Stepper(stepper) => {
+                    for offered in [stepper.minus, stepper.plus] {
+                        if let faraday_organisms::Offered::Yes(FlowPress::Own(p))
+                        | faraday_organisms::Offered::Refused(FlowPress::Own(p), _) = offered
+                        {
+                            out.push(p);
+                        }
                     }
                 }
                 Block::Segmented(row) => {
