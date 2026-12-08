@@ -7315,6 +7315,7 @@ screens = [
   "faraday-session",
   "faraday-ots-check",
   "faraday-seed-checks",
+  "faraday-strip",
 ]
 functions = [
   "core/faraday-bip/src/codex32/mod.rs::note",

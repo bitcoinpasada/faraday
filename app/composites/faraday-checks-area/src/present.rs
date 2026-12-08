@@ -3,6 +3,7 @@ use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Look, Offered, Shown, Style};
 use faraday_port::values::Anchor;
+use faraday_present::aids::{Aids, Hands};
 use faraday_present::{Present, SessionPress, offer};
 use faraday_templates::menu_page::{Body as Sections, Face, Mark, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
@@ -140,5 +141,21 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
             BACKUPS,
             Over::Backups(Box::new(backups(state, view, show, menu))),
         )],
+    }
+}
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Body::Check(_) | Body::SeedCheck(_) | Body::MultisigCheck(_) => Aids::none(),
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Over::Backups(_) => Aids::none(),
+        }
     }
 }

@@ -7,11 +7,12 @@ use faraday_keygen::KeyGen;
 use faraday_krux::Krux;
 use faraday_port::values::Anchor;
 use faraday_present::Present;
+use faraday_present::aids::{Aided as _, Aids, Hands};
 use faraday_randomness::Randomness;
 use faraday_vanity::Vanity;
 
 use crate::state::built;
-use crate::{Body, Over, Page, Refusal, State};
+use crate::{Body, Over, Page, Press, Refusal, State};
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -70,4 +71,29 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
         ));
     }
     sheets
+}
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Body::Entry(m) => faraday_add_key::AddKey::aids(m, view, show).lifted(Press::AddKey),
+            Body::KeyGen(_)
+            | Body::Randomness(_)
+            | Body::KefTool(_)
+            | Body::Bip85(_)
+            | Body::Convert(_)
+            | Body::Vanity(_) => Aids::none(),
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Over::CodexShares(m) => {
+                faraday_codex_shares::CodexShares::aids(m, view, show).lifted(Press::CodexShares)
+            }
+            Over::SecureBoot(_) => Aids::none(),
+        }
+    }
 }

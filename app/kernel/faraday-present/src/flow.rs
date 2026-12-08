@@ -131,7 +131,11 @@ where
 
     /// Practice's aids of the step on show (`crate::aids`), which the frame stands in the host
     /// strip: a flow hands them here and never draws them in its card.
-    fn aids<'s>(&'s self, _view: &View<'s>, _show: &Show<'s>) -> crate::aids::Aids<'s, PressOf<Self>>
+    fn aids<'s>(
+        &'s self,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> crate::aids::Aids<'s, PressOf<Self>>
     where
         Self: Sized,
     {

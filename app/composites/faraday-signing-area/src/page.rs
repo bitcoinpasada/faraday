@@ -1,5 +1,3 @@
-use faraday_kernel::{Show, View};
-use faraday_present::aids::{Aids, Hands};
 use faraday_organisms::Ui;
 use faraday_present::{Drawn, Page};
 
@@ -25,27 +23,6 @@ impl Drawn<Press> for Body<'_> {
 
 impl Drawn<Press> for Over<'_> {
     fn draw(&self, _ui: &mut Ui<'_, Press>) {
-        match self {
-            Over::None(never, _) => match *never {},
-        }
-    }
-}
-
-impl<'s> Hands<'s, Press> for Body<'s> {
-    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
-        match self {
-            Body::Decode(_)
-            | Body::NonceCheck(_)
-            | Body::SignerCheck(_)
-            | Body::Spend(_)
-            | Body::Message(_)
-            | Body::CheckMessage(_) => Aids::none(),
-        }
-    }
-}
-
-impl<'s> Hands<'s, Press> for Over<'s> {
-    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
         match self {
             Over::None(never, _) => match *never {},
         }

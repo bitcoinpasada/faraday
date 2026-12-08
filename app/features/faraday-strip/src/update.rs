@@ -1,8 +1,8 @@
 use faraday_bip::codex32::Codex32;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, SampleAsk, SelfTest, View};
-use faraday_samples::SAMPLES;
 use faraday_port::Order;
 use faraday_port::values::Medium;
+use faraday_samples::SAMPLES;
 
 use crate::rows::{on, sheet_rows};
 use crate::state::Menu;
@@ -152,7 +152,12 @@ fn asked(ask: SampleAsk) -> Effects<Msg, Out> {
                 .keys
                 .iter()
                 .find(|k| k.name == "sample_codex32_shares")
-                .map(|k| k.parts.iter().filter_map(|p| Codex32::parse(p).ok()).collect())
+                .map(|k| {
+                    k.parts
+                        .iter()
+                        .filter_map(|p| Codex32::parse(p).ok())
+                        .collect()
+                })
                 .unwrap_or_default();
             if set.is_empty() {
                 Effects::none()

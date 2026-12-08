@@ -166,7 +166,13 @@ impl ShowFlow for SpendBackup {
         let s = show.strings();
         let mut aids = Aids::new(view);
         if self.at() == Step::Bring || (self.at() == Step::Write && self.from_card()) {
-            let b = button(self, view, s.scan_sample_psbt, Style::Outlined, Press::Sample);
+            let b = button(
+                self,
+                view,
+                s.scan_sample_psbt,
+                Style::Outlined,
+                Press::Sample,
+            );
             aids.offer(b.label, Shown::plain(s.samples_aid_short), b.offered);
         }
         aids

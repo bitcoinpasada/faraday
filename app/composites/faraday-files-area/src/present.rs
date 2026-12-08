@@ -2,6 +2,7 @@ use faraday_kernel::session::{FileKind, FileView};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::{Icon, Offered, Shown};
 use faraday_port::values::Anchor;
+use faraday_present::aids::{Aids, Hands};
 use faraday_present::{Present, offer};
 use faraday_strings::EN;
 use faraday_templates::menu_page::{
@@ -345,4 +346,20 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
         ));
     }
     sheets
+}
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Body::Files(_) => Aids::none(),
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Over::File(_) | Over::Visit(_) | Over::Zeroing(_) | Over::Import(_) => Aids::none(),
+        }
+    }
 }

@@ -3,8 +3,6 @@ use faraday_devices::Devices;
 use faraday_guide_sheet::GuideSheet;
 use faraday_organisms::Ui;
 use faraday_power::Power;
-use faraday_kernel::{Show, View};
-use faraday_present::aids::{Aids, Hands};
 use faraday_present::{Drawn, Page as Drawable};
 use faraday_transfer::Transfer;
 
@@ -45,25 +43,6 @@ impl Drawn<Press> for Over<'_> {
                 |p| device_press(faraday_device::Press::Guide(p)),
                 |ui| GuideSheet::draw(model, ui),
             ),
-        }
-    }
-}
-
-impl<'s> Hands<'s, Press> for Body<'s> {
-    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
-        match self {
-            Body::Device(body) => body.aids(view, show).lifted(device_press),
-            Body::Transfer(_) | Body::SelfTestFailed(_) => Aids::none(),
-        }
-    }
-}
-
-impl<'s> Hands<'s, Press> for Over<'s> {
-    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
-        match self {
-            Over::Device(sheet) => sheet.aids(view, show).lifted(device_press),
-            // The strip hands nothing of its own; the frame's sheets (Power, Devices, Guide) none.
-            Over::Strip(_) | Over::Frame(_) => Aids::none(),
         }
     }
 }

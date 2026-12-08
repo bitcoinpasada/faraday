@@ -131,7 +131,10 @@ fn on_the_codex32_entry(run: &mut Run) {
 #[test]
 fn a_pages_aid_stands_in_the_strip_only_while_its_page_is_on_show() {
     let mut run = wide_on_a_passphrase();
-    assert!(drawn(&run, &use_faraday), "the page's aid stands in the strip");
+    assert!(
+        drawn(&run, &use_faraday),
+        "the page's aid stands in the strip"
+    );
     run.touch_where(&use_faraday);
     settle(&mut run);
     assert!(!drawn(&run, &use_faraday), "Use faraday filled the field");

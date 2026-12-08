@@ -2,10 +2,11 @@ use faraday_kernel::vaults::PlanRefusal;
 use faraday_kernel::{Line, Refused, Show, Tool, View, Worded};
 use faraday_port::values::Anchor;
 use faraday_present::Present;
+use faraday_present::aids::{Aided as _, Aids, Hands};
 use faraday_strings::EN;
 
 use crate::state::built;
-use crate::{Body, Over, Page, Refusal, State};
+use crate::{Body, Over, Page, Press, Refusal, State};
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -146,4 +147,33 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
         sheets.push((faraday_public_files::ANCHORS[0], Over::PublicFiles(model)));
     }
     sheets
+}
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Body::SpendBackup(m) => {
+                faraday_spend_backup::SpendBackup::aids(m, view, show).lifted(Press::SpendBackup)
+            }
+            Body::WalletsStart(_)
+            | Body::Wallets(_)
+            | Body::Create(_)
+            | Body::Restore(_)
+            | Body::CoreWallet(_)
+            | Body::Explore(_)
+            | Body::CheckAddress(_)
+            | Body::Silent(_)
+            | Body::Backup(_)
+            | Body::BackupFlow(_)
+            | Body::Backups(_) => Aids::none(),
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, _view: &View<'s>, _show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Over::Seeds(_) | Over::PublicFiles(_) => Aids::none(),
+        }
+    }
 }

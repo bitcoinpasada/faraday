@@ -1,5 +1,5 @@
-use faraday_bip::policy::WalletPolicy;
 use faraday_bip::codex32::Codex32;
+use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::{KeyId, Message, SampleAsk, WalletId};
 use faraday_port::storage::StickId;
 use faraday_present::Pressed;

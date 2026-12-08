@@ -447,3 +447,22 @@ pub fn over<'s>(
     over.push((faraday_strip::ANCHORS[0], Over::Strip(Box::new(strip))));
     over
 }
+
+impl<'s> Hands<'s, Press> for Body<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Body::Device(body) => body.aids(view, show).lifted(Press::Device),
+            Body::Transfer(_) | Body::SelfTestFailed(_) => Aids::none(),
+        }
+    }
+}
+
+impl<'s> Hands<'s, Press> for Over<'s> {
+    fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
+        match self {
+            Over::Device(sheet) => sheet.aids(view, show).lifted(Press::Device),
+            // The strip hands nothing of its own; the frame's sheets (Power, Devices, Guide) none.
+            Over::Strip(_) | Over::Frame(_) => Aids::none(),
+        }
+    }
+}

@@ -348,8 +348,8 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
 pub(crate) fn strip_out(out: faraday_strip::Out) -> Route<Msg, Out> {
     match out {
         faraday_strip::Out::Show(id) => Route::To(Msg::ShowWallet(id)),
-        faraday_strip::Out::Codex32(set) => Route::To(Msg::Device(
-            faraday_device::Msg::codex32_sample(set),
-        )),
+        faraday_strip::Out::Codex32(set) => {
+            Route::To(Msg::Device(faraday_device::Msg::codex32_sample(set)))
+        }
     }
 }
