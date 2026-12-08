@@ -14,10 +14,12 @@ use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, FlowWay, Offered, Pressed, Shown, Ui};
 use faraday_molecules::address;
 use faraday_molecules::buttons::{ButtonsModel, draw_items};
-use faraday_molecules::row::{self, RowModel};
+use faraday_molecules::row::RowModel;
 use faraday_molecules::status::{self, BusyModel};
 use faraday_organisms::content::{self, Block, Content};
+use faraday_organisms::session_pane::{self, PickGroup};
 use faraday_organisms::sheet::{self, DialogModel};
+use faraday_organisms::ways_in::{self, WaysInModel};
 use faraday_tokens::dims::{
     BODY_S, CHOICES_FOOT_ROWS, CHOICES_HAIRLINE, CHOICES_INSET, CHOICES_ROW, COLUMN_MAX,
     FLOW_END_PAD, GAP, GAP_SMALL, GRID, LABEL_L, MARGIN_WIDE, PAD, PAGE_TOP_BAR, SHAPE_L, SHAPE_S,
@@ -92,13 +94,50 @@ pub struct Chip<'s, A> {
     pub offered: Option<Offered<A>>,
 }
 
-/// A step's pick as the pane holds it in place of Your choices: the question, then groups of
-/// rows each under a heading.
+/// A step's pick, filled by the presentation kernel's fill alone (`disallowed-methods`, 04 V32):
+/// the question, the session pane organism's groups of pick rows, and the ways in under their
+/// heading, drawn by the ways-in organism. The template draws it in the pane in place of Your
+/// choices where the pair stands, and in the step's card, before its blocks, where it does not.
 pub struct Pick<'s, A> {
-    /// The question the step asks, shown above the groups.
-    pub question: Shown<'s>,
-    /// The choices, each group of rows under its heading.
-    pub groups: Vec<(Shown<'s>, Vec<RowModel<'s, A>>)>,
+    question: Shown<'s>,
+    groups: Vec<PickGroup<'s, A>>,
+    ways: Option<(Shown<'s>, WaysInModel<'s, A>)>,
+}
+
+impl<'s, A> Pick<'s, A> {
+    /// The pick: its question, its groups in the pane's order and its ways in.
+    #[must_use]
+    pub fn new(
+        question: Shown<'s>,
+        groups: Vec<PickGroup<'s, A>>,
+        ways: Option<(Shown<'s>, WaysInModel<'s, A>)>,
+    ) -> Self {
+        Pick {
+            question,
+            groups,
+            ways,
+        }
+    }
+}
+
+/// Draws a pick from `y`: its question, its groups and its ways in. Returns the height.
+fn pick<A: Pressed>(p: &Pick<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32)) -> f32 {
+    let mut cy = y;
+    let label = |ui: &mut Ui<'_, A>, cy: &mut f32, s: &Shown<'_>| {
+        ui.showing(s, |ui| {
+            ui.text_as(x, *cy, LABEL_L, Role::OnSurfaceVariant, s.as_str());
+        });
+        *cy += ui.line_as(LABEL_L) + GRID;
+    };
+    if !p.question.as_str().is_empty() {
+        label(ui, &mut cy, &p.question);
+    }
+    cy += session_pane::draw_pick(ui, (x, cy, w), &p.groups);
+    if let Some((head, ways)) = &p.ways {
+        label(ui, &mut cy, head);
+        cy += ways_in::draw(ways, ui, (x, cy, w));
+    }
+    cy - y
 }
 
 /// How a file of the take-away stands: the tag its row carries.
@@ -630,6 +669,10 @@ pub(crate) fn column<A: Pressed>(
     let mut cy = y;
     cy += chip_and_note(m, ui, (x, cy, w), under);
     cy += heading(m, ui, (x, cy, w));
+    // Where no pane stands, the step's pick stands in its card, before the card's own blocks.
+    if let (true, Some(Instead::Pick(p))) = (under, &m.instead) {
+        cy += pick(p, ui, (x, cy, w)) + GAP;
+    }
     cy += content::draw(&m.card, ui, (x, cy, w)) + GAP;
     if let (false, Some(forward)) = (pinned, &m.forward) {
         cy += draw_items(&forward.items, &forward.rule, !ui.compact, ui, (x, cy, w)) + GAP;
@@ -809,14 +852,8 @@ fn choices<A: Pressed>(
         ui.line_as(LABEL_L) + GRID
     };
     match (&m.instead, instead) {
-        (Some(Instead::Pick(pick)), true) => {
-            cy += label(ui, cy, &pick.question);
-            for (head, rows) in &pick.groups {
-                cy += label(ui, cy, head);
-                for r in rows {
-                    cy += row::draw(r, ui, (x, cy, w));
-                }
-            }
+        (Some(Instead::Pick(p)), true) => {
+            cy += pick(p, ui, (x, cy, w));
         }
         (Some(Instead::Take(head, body)), true) => {
             cy += label(ui, cy, head);
@@ -1369,6 +1406,57 @@ mod tests {
         );
         assert!(y(&taken, 7).is_some());
         assert!(y(&taken, 2).is_none() && y(&taken, 5).is_none());
+    }
+
+    /// A step whose card holds one button (press 6) and whose pick lists one key (press 9).
+    fn picking() -> FlowModel<'static, P> {
+        use faraday_atoms::Icon;
+        use faraday_organisms::session_pane::{PickKind, PickRow};
+        let row = PickRow::new(
+            Icon::Keys,
+            Shown::plain("1a2b3c4d"),
+            Shown::plain("No wallet uses it"),
+            PickKind::Pick { chosen: false },
+            Offered::Yes(P(9)),
+        );
+        let card = Content(vec![Block::Buttons(vec![button(
+            "Another way",
+            Style::Tonal,
+            6,
+        )])]);
+        let m = flow(0);
+        FlowModel::new(m.heading, m.title, card, m.back, m.reach, m.step, m.words)
+            .with_choices(m.choices)
+            .with_pick(Pick::new(
+                Shown::plain("Which key?"),
+                vec![PickGroup::new(Shown::plain("Keys"), vec![row])],
+                None,
+            ))
+    }
+
+    /// Invariant: A step's pick stands in the pane in place of Your choices where the pair stands, and in the step's card, before the card's own blocks, where no pane stands (the small panel); its rows take their press in both.
+    /// Regression: A pick lost where no pane stands, drawn after the card's own controls, or Your choices drawn over it.
+    /// Owner: kit
+    #[test]
+    fn a_pick_stands_in_the_pane_or_before_the_cards_blocks() {
+        let (_, wide) = wide_frame(&picking(), false);
+        let at = |hits: &[(P, i32, i32, i32, i32)], n: u8| {
+            hits.iter().find(|h| h.0 == P(n)).map(|h| (h.1, h.2))
+        };
+        let (row, card) = (at(&wide, 9), at(&wide, 6));
+        assert!(row.is_some() && card.is_some());
+        assert!(at(&wide, 2).is_none());
+        // Beside the card: the row's left edge is not the card's.
+        assert_ne!(row.map(|r| r.0), card.map(|c| c.0));
+        let mut c = canvas(160);
+        let m = picking();
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            ui.compact = true;
+            draw(&m, ui);
+        });
+        let y = |n: u8| out.hits.iter().find(|h| h.press == P(n)).map(|h| h.rect.y);
+        assert!(y(9).is_some() && y(6).is_some());
+        assert!(y(9) < y(6));
     }
 
     fn take_away(state: WriteState) -> Take<'static, P> {
