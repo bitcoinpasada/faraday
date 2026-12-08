@@ -12,6 +12,7 @@
 //! everything stands in one column, the list behind **Add**.
 
 use faraday_atoms::button::Look;
+use faraday_atoms::field::FieldModel;
 use faraday_atoms::hits::Shape;
 use faraday_atoms::{Glyph, Icon, Pressed, Shown, Ui};
 use faraday_tokens::dims::{
@@ -137,6 +138,11 @@ pub enum Fact {
 pub struct PlaceModel<'s, A> {
     /// The place's name.
     pub name: Shown<'s>,
+    /// What a press on the name sends, where the name can be typed (while a vault is open).
+    pub rename: Option<A>,
+    /// The name's field, under the header, while the name is being typed: the text field's box
+    /// as its owner holds it.
+    pub field: Option<FieldModel<'s, A>>,
     /// What a press to remove sends.
     pub remove: Option<A>,
     /// The box for what is kept on paper.
@@ -1072,7 +1078,7 @@ fn band<A: Pressed>(
     (x, y, w): (f32, f32, f32),
     glyph: Icon,
     name: &Shown<'_>,
-    remove: Option<&A>,
+    (rename, remove): (Option<&A>, Option<&A>),
 ) -> (f32, f32) {
     let gx = x + BOARD_PLACE_STRIPE + BOARD_PAD;
     ui.icon(gx, y, BOARD_HEAD, glyph, BOARD_MARK, PLACE.text);
@@ -1080,6 +1086,15 @@ fn band<A: Pressed>(
     let end = ui.showing(name, |ui| {
         ui.text_mid_as((nx, y, BOARD_HEAD), LABEL_L, PLACE.text, name.as_str())
     }) + nx;
+    if let Some(p) = rename {
+        // The name is a target of its own, a touch target tall: a press types it.
+        ui.press_to(
+            Shape::new(nx, y, end - nx, BOARD_HEAD, SHAPE_S),
+            (nx, y + (BOARD_HEAD - TOUCH) / 2.0, end - nx, TOUCH),
+            PLACE.text.into(),
+            p.clone(),
+        );
+    }
     let mut limit = x + w - BOARD_PAD;
     if let Some(p) = remove {
         limit = x + w - BOARD_HEAD;
@@ -1133,9 +1148,20 @@ fn place<A: Pressed>(
         ui.wrap_height_as(BODY_S, ask.as_str(), iw) + GAP_SMALL + TOUCH
     });
     let (cells, ch) = place_cells(m, ui, iw, wide);
-    let h = BOARD_HEAD + BOARD_PAD + asks_h + ch + BOARD_PAD + facts_h;
+    let field_h = if m.field.is_some() {
+        ui.field_h() + GAP_SMALL
+    } else {
+        0.0
+    };
+    let h = BOARD_HEAD + BOARD_PAD + field_h + asks_h + ch + BOARD_PAD + facts_h;
     frame(ui, (x, y, w, h));
-    let (end, limit) = band(ui, (x, y, w), Icon::House, &m.name, m.remove.as_ref());
+    let (end, limit) = band(
+        ui,
+        (x, y, w),
+        Icon::House,
+        &m.name,
+        (m.rename.as_ref(), m.remove.as_ref()),
+    );
     if in_band {
         let mut tx = end + GAP;
         for ((t, k), tw) in m.facts.iter().zip(&tags) {
@@ -1152,6 +1178,9 @@ fn place<A: Pressed>(
         }
     }
     let mut cy = y + BOARD_HEAD + BOARD_PAD;
+    if let Some(f) = &m.field {
+        cy += faraday_atoms::field::draw(f, ui, (bx, cy, iw)) + GAP_SMALL;
+    }
     if let Some((ask, label, press)) = &m.asks {
         cy += line(ui, (bx, cy, iw), Role::Warning, ask) + GAP_SMALL;
         cy += text_button(ui, (bx, cy), label, press);
@@ -1209,7 +1238,13 @@ fn software<A: Pressed>(
     };
     let h = BOARD_HEAD + BOARD_PAD + body + BOARD_PAD;
     frame(ui, (x, y, w, h));
-    band(ui, (x, y, w), Icon::Download, &m.title, m.remove.as_ref());
+    band(
+        ui,
+        (x, y, w),
+        Icon::Download,
+        &m.title,
+        (None, m.remove.as_ref()),
+    );
     let top = y + BOARD_HEAD + BOARD_PAD;
     let first = if beside { body } else { scanned_h };
     zone_box(&m.scanned, ui, (bx, top, ph, first), PAPER, Icon::File);

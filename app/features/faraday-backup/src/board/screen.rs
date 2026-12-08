@@ -6,7 +6,7 @@ use faraday_organisms::board::{
     BoardModel, ButtonRow, ChipModel, ChipTone, Fact, FormModel, GroupModel, KeepsModel, Narrow,
     PlaceModel, SheetModel, SheetRow, SoftwareModel, StickModel, VaultModel, ZoneModel,
 };
-use faraday_organisms::{Icon, Look, Shown};
+use faraday_organisms::{FieldEdit, FieldModel, Icon, KeyFn, Look, Offered, Shown};
 use faraday_plan::{AloneKind, Found, Lost};
 use faraday_present::FlowPress;
 use faraday_strings::EN;
@@ -17,6 +17,36 @@ use super::plans::read_only_buttons;
 use super::view::{BoardView, CardView, ChipView, Entry, StickView, VaultView, ZoneView};
 use super::{BoardPress, BoardState, Chip, Thing, Zone};
 use crate::{Press, Step};
+
+/// Where the places' names can be typed: with a vault of the flow open (before the lock), and the
+/// field of the one being typed, as its owner holds it.
+pub struct Naming<'s> {
+    /// A name is typed by a press on it.
+    pub open: bool,
+    /// The place being typed, with its field.
+    pub field: Option<(usize, &'s faraday_text_field::State)>,
+}
+
+/// The name's field: its text with the caret and the selection in it, as the part reads them.
+fn name_field<'s>(f: &'s faraday_text_field::State) -> FieldModel<'s, Act> {
+    let r = f.read(0);
+    let e = r.edit();
+    FieldModel {
+        label: None,
+        text: Shown::secret(r.text()),
+        focused: true,
+        error: None,
+        offered: Offered::Yes(FlowPress::Own(Press::NameBox(
+            faraday_text_field::Press::Field,
+        ))),
+        edit: Some(FieldEdit {
+            first: 0,
+            caret: e.caret,
+            anchor: e.anchor,
+        }),
+        keys: KeyFn::new(|t| FlowPress::Own(Press::NameKey(t))),
+    }
+}
 
 /// What a press on the board is to the page: the flow's own press.
 pub type Act = FlowPress<Step, Press>;
@@ -168,7 +198,12 @@ fn stick<'s>(s: &'s StickView, v: &BoardView, state: &BoardState) -> StickModel<
     }
 }
 
-fn place<'s>(c: &'s CardView, v: &BoardView, state: &BoardState) -> PlaceModel<'s, Act> {
+fn place<'s>(
+    c: &'s CardView,
+    v: &BoardView,
+    state: &BoardState,
+    naming: &Naming<'s>,
+) -> PlaceModel<'s, Act> {
     let asks = (state.removing_place == Some(c.p))
         .then_some(c.holds.as_ref())
         .flatten()
@@ -181,6 +216,12 @@ fn place<'s>(c: &'s CardView, v: &BoardView, state: &BoardState) -> PlaceModel<'
         });
     PlaceModel {
         name: Shown::plain(&c.name),
+        rename: (naming.open && !v.locked && naming.field.is_none_or(|(p, _)| p != c.p))
+            .then(|| FlowPress::Own(Press::Rename(c.p))),
+        field: naming
+            .field
+            .filter(|(p, _)| *p == c.p)
+            .map(|(_, f)| name_field(f)),
         remove: (v.custom && v.places.len() > 1 && (!v.locked || c.p + 1 == v.places.len()))
             .then(|| act(BoardPress::RemovePlace(c.p))),
         paper: zone(&c.paper, v, state),
@@ -325,7 +366,11 @@ fn checks(v: &BoardView) -> Vec<(Shown<'static>, Fact)> {
 
 /// The board's model: the read-only board's buttons, or, once opened for changes, the places,
 /// the software and the list of what can be placed.
-pub fn model<'s>(v: &'s BoardView, state: &'s BoardState) -> BoardModel<'s, Act> {
+pub fn model<'s>(
+    v: &'s BoardView,
+    state: &'s BoardState,
+    naming: &Naming<'s>,
+) -> BoardModel<'s, Act> {
     let mut buttons: Vec<ButtonRow<'s, Act>> = Vec::new();
     if !v.custom {
         buttons.extend(read_only_buttons(v).into_iter().map(|b| ButtonRow {
@@ -390,7 +435,11 @@ pub fn model<'s>(v: &'s BoardView, state: &'s BoardState) -> BoardModel<'s, Act>
     BoardModel {
         buttons,
         sheet: sheet(state),
-        places: v.places.iter().map(|c| place(c, v, state)).collect(),
+        places: v
+            .places
+            .iter()
+            .map(|c| place(c, v, state, naming))
+            .collect(),
         add_place: (v.custom && v.room)
             .then(|| (Shown::plain(EN.board_add_place), act(BoardPress::AddPlace))),
         software: v.software.as_ref().map(|s| SoftwareModel {
