@@ -751,9 +751,11 @@ impl Convert {
                 self.close_entry();
                 return self.load_vault_key(fp);
             }
-            // The row of the aezeed or the set held, drawn once From is answered: it opens To.
+            // The row of the aezeed or the set held, drawn once From is answered: it closes the card
+            // typed into and opens To.
             Press::Held => {
                 if self.done[Step::From.index()] {
+                    self.close_entry();
                     self.at = Step::To;
                 }
             }
@@ -1060,7 +1062,9 @@ impl StepFlow for Convert {
             return Err(why);
         }
         match self.at {
+            // Leaving From closes the card typed into, as every other choice of source does.
             Step::From => {
+                self.close_entry();
                 self.at = Step::To;
                 Ok(FlowFx::<Convert>::none())
             }

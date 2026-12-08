@@ -449,9 +449,12 @@ impl Convert {
     fn share_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let r = self.share.read(0);
         let e = r.window_edit();
+        // Tab is the box's own while the last word typed can become one word only.
+        let tab = faraday_word_grid::slip39_completion(self.share.secret().as_str()).is_some();
         vec![
             Block::Field(FieldModel {
                 keys: faraday_organisms::KeyFn::new(|t| FlowPress::Own(Press::ShareKey(t)))
+                    .tab(tab)
                     .placed(share_placed),
                 label: Some(Shown::plain(s.convert_set_field)),
                 text: Shown::made(Text::of(r.window())),

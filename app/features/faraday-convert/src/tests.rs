@@ -2292,6 +2292,66 @@ mod entry_cards {
         assert!(c.words.is_empty() && c.pass.is_empty());
     }
 
+    /// Invariant: Leaving From for To closes the entry card open and forgets what was typed in it, by the held aezeed's row as by Continue, from the aezeed's card and from the set's: From shown again holds both boxes empty.
+    /// Regression: The held row or Continue moved to To with typed aezeed words or a typed share still in the flow, after the From card that needed them was done.
+    /// Owner: app
+    #[test]
+    fn leaving_from_forgets_what_the_entry_cards_hold() {
+        // The session holds the aezeed (LND's sample is held on the test network), so its row is
+        // drawn once From is answered.
+        let v = TestView::device_on(Network::Testnet)
+            .with_selftest_passed()
+            .with_key(seed(TWELVE))
+            .with_aezeed(LND);
+        let fp = v
+            .ctx()
+            .view
+            .session
+            .keys()
+            .source_info(faraday_keys::Keys::AEZEED_SOURCE)
+            .map(|k| k.fingerprint)
+            .expect("the aezeed is held");
+        type Card = (Press, fn(Typed) -> Press, &'static str);
+        let cards: [Card; 2] = [
+            (
+                Press::Ways(faraday_ways_in::Press::Aezeed),
+                Press::WordsKey,
+                "above judge",
+            ),
+            (
+                Press::Ways(faraday_ways_in::Press::Form(
+                    faraday_forms::Form::Slip39.code(),
+                )),
+                Press::ShareKey,
+                "shadow pistol",
+            ),
+        ];
+        for by_row in [true, false] {
+            for (way, to, text) in &cards {
+                // A flow that holds the aezeed, back on From.
+                let mut c = Convert::new(None);
+                let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::Aezeed));
+                let _ = type_in(&mut c, &v, Press::WordsKey, LND);
+                let ask = asked(press(&mut c, &v, Press::Read));
+                aezeed_answered(&mut c, &v, ask, Ok(fp));
+                assert!(matches!(StepFlow::back(&mut c), Back::Stepped));
+                assert_eq!(c.at, Step::From);
+                let _ = press(&mut c, &v, way.clone());
+                let _ = type_in(&mut c, &v, *to, text);
+                assert!(!(c.words.is_empty() && c.share.is_empty()), "typed");
+                if by_row {
+                    assert!(drawn(&c, &v).contains(&(Press::Held, true)));
+                    let _ = press(&mut c, &v, Press::Held);
+                } else {
+                    let _ = forward(&mut c, &v);
+                }
+                assert_eq!(c.at, Step::To);
+                assert!(matches!(StepFlow::back(&mut c), Back::Stepped));
+                assert!(c.entry.is_none() && c.words.is_empty() && c.share.is_empty());
+            }
+        }
+    }
+
     /// Invariant: Check my copy on a SeedQR or CompactSeedQR asks the camera, and the code scanned back is said to match only when it holds the key's own words; a scan answered off Result says nothing.
     /// Regression: Check my copy was refused on a code, so a printed SeedQR could not be checked; or any code scanned was said to match.
     /// Owner: app

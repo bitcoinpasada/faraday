@@ -1,6 +1,6 @@
 //! Convert a seed's SLIP-39 set on the device as a person types one in: Other forms on the From
-//! card, the set's way, one share typed in its box, and Enter giving it to the session. (Tab is
-//! the frame's focus ring on the device, so its completion is the flow's own test.)
+//! card, the set's way, one share typed in its box, Tab completing its last word, and Enter giving
+//! it to the session.
 
 use faraday_convert::Press as C;
 use faraday_port::event::{Input, Key};
@@ -27,8 +27,8 @@ fn press(run: &mut Run, p: C) {
     run.rest();
 }
 
-/// Invariant: On the device, Convert's From card offers a SLIP-39 set under Other forms; its card takes a share typed key by key and Enter gives it to the session; a share the session refuses (a published sample, on Mainnet) is said under the card and stays in its box to be put right.
-/// Regression: Convert's From drew Add a key alone, so a SLIP-39 set could not be the source of a new share or a rotation; or a refused share was wiped with nothing said.
+/// Invariant: On the device, Convert's From card offers a SLIP-39 set under Other forms; its card takes a share typed key by key, Tab completes a last word that can become one word only, and Enter gives it to the session; a share the session refuses (a published sample, on Mainnet) is said under the card and stays in its box to be put right.
+/// Regression: Convert's From drew Add a key alone, so a SLIP-39 set could not be the source of a new share or a rotation; or Tab moved the focus off the share box instead of completing the word; or a refused share was wiped with nothing said.
 /// Owner: app
 #[test]
 fn a_share_typed_on_from_goes_to_the_session() {
@@ -42,14 +42,22 @@ fn a_share_typed_on_from_goes_to_the_session() {
             faraday_forms::Form::Slip39.code(),
         )),
     );
-    for c in SHARE.chars() {
+    // The last word part typed: "arme" can become "armed" only, and Tab completes it.
+    for c in SHARE[..SHARE.len() - 1].chars() {
         run.input(Input::Key(Key::Char(c)));
     }
     run.rest();
     let drawn = run.texts().join(" ");
     assert!(
-        drawn.contains("coding armed"),
+        drawn.contains("coding arme") && !drawn.contains("coding armed"),
         "the box takes the keys: {drawn}"
+    );
+    run.input(Input::Key(Key::Tab));
+    run.rest();
+    let drawn = run.texts().join(" ");
+    assert!(
+        drawn.contains("coding armed"),
+        "Tab in the box completes the word: {drawn}"
     );
     run.input(Input::Key(Key::Enter));
     run.rest();
