@@ -220,8 +220,8 @@ impl Kind {
 /// every kind that is no secret; a PSBT scan
 /// takes a PSBT; a wallet scan takes a wallet description, split sheets and an account key; a
 /// key slot's scan an account key or a wallet, a cosigner's an account key; a key scan takes
-/// what a seed form routes (`Kind::route`), Add a key's Electrum's seed words too; a sweep scan a WIF and a PSBT; a message scan takes
-/// text.
+/// what a seed form routes (`Kind::route`), and Add a key's own Scan Electrum's seed words too;
+/// a sweep scan a WIF and a PSBT; a message scan takes text.
 pub fn asked(ask: ScanFor, kind: Kind) -> bool {
     match ask {
         ScanFor::Any | ScanFor::Text => true,

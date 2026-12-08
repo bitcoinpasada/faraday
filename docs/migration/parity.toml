@@ -187,3 +187,48 @@ held = "lint: the clippy recipe's -D warnings run over faraday-stick alone, with
 [[fix]]
 commit = "abe702257"
 held = "gone: next keeps no hash cached by a file's name and size: Sign a file's page hashes each Inbox file by its FileId as it is read, a file that comes is read and listed anew, and the hold reads each ticked file again and signs only bytes that hash as ticked (app/owners/faraday-gpg/src/update.rs)"
+
+# What comes in: the scanner, the stick's storage and the stick shell
+[[fix]]
+commit = "41f645d48"
+held = "compiler: faraday_codec::decode hands up a code's bytes as Zeroizing<Vec<u8>> (core/faraday-codec/src/decode.rs, the read code's bytes field), so the bytes of a code read from a frame, a SeedQR's among them, are wiped when dropped wherever they go"
+
+[[fix]]
+commit = "c26bc59e4"
+held = "lint: clippy::arithmetic_side_effects is warned at the crate roots of faraday-files, faraday-sb and faraday-disk, and just clippy runs over the workspace with -D warnings, so a size added or multiplied unchecked in a disk read, a part file or a signature fails the run (the camera's half waits for faraday-v4l2, a stub on next)"
+
+[[fix]]
+commit = "87b48f203"
+held = "lint: build/image/check-kernel-config.sh (the kernel tree's drivers/tty/vt/defkeymap.c_shipped is checked with build/image/common/empty-keymap.py, so an image whose terminal keymap maps a key fails its build)"
+
+[[fix]]
+commit = "754ef4646"
+held = "lint: build/image/check-kernel-config.sh (build/image/boards/x86_64-uefi/kernel.cmdline requires random.trust_cpu=off and random.trust_bootloader=off in CONFIG_CMDLINE, so a PC kernel that credits RDRAND or the firmware's seed fails its build)"
+
+[[fix]]
+commit = "e6703030d"
+held = "lint: build/image/check-kernel-config.sh (build/image/boards/x86_64-uefi/kernel.required requires CPU_FREQ_DEFAULT_GOV_SCHEDUTIL, so a PC kernel left on the userspace governor fails its build)"
+
+[[fix]]
+commit = "d8c93f824"
+held = "device: the stick on the 2.8-inch Waveshare panel, whose overlay line (build/image/panels/any/screens/waveshare-28dpi/display.line) sets clock-frequency=22000000 for 59.93 Hz at 532 x 690; any other clock shows as motion off the 60 Hz frame grid"
+
+[[fix]]
+commit = "319a0cbeb"
+held = "device: a Pi booted on a monitor of three or more EDID blocks (F205) gives a picture; build/image/boards/pi3/linux-patches/0002 keeps the blocks read before a failed one, and vc4's own half came with the 6.18 kernel (docs/KERNEL-PATCHES.md)"
+
+[[fix]]
+commit = "f24b7a9b5"
+held = "gone: next's storage adapter asks the disk process one request at a time on its own thread (adapters/faraday-storage/src/worker.rs), and a vault's pieces are all sent inside one write (disk.rs), so no request is made while a vault is in pieces to fail or to wait"
+
+[[fix]]
+commit = "37ca3de30"
+held = "gone: next's storage adapter asks the disk process one request at a time on its own thread (adapters/faraday-storage/src/worker.rs), so a request asked while a vault is in pieces waits in that thread's queue until the transfer ends"
+
+[[fix]]
+commit = "b037c01b6"
+held = "gone: next's frame loop takes no disk lock: the sticks' work runs on the storage adapter's own thread (adapters/faraday-storage/src/worker.rs), so a busy disk never holds a frame"
+
+[[fix]]
+commit = "919b82756"
+held = "gone: next keeps the Inbox and Outbox across a lock as one carry (adapters/faraday-storage/src/keep.rs): each file through a temporary file and a rename, and a keep that fails is undone whole with the carry handed back to the app, which still holds every file, so no save that loses part of the Inbox exists"

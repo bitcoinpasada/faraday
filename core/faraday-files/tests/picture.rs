@@ -48,6 +48,9 @@ fn claims(w: u32, h: u32) -> Vec<u8> {
     png
 }
 
+/// Invariant: A picture said to be wider or taller than 4096 pixels is refused from its header, before its pixels are decoded.
+/// Regression: The PNG reader decodes a picture's pixels before it checks the size its header claims, so one picture can take hundreds of megabytes (main 5d453340c).
+/// Owner: domain
 #[test]
 fn a_picture_larger_than_the_limit_is_refused_from_its_header() {
     let c = compute();
@@ -60,6 +63,9 @@ fn a_picture_larger_than_the_limit_is_refused_from_its_header() {
     }
 }
 
+/// Invariant: A picture of exactly 4096 by 4096 pixels is not refused as too large.
+/// Regression: The size check counts the limit itself as too large, refusing the largest picture allowed.
+/// Owner: domain
 #[test]
 fn a_picture_at_the_limit_is_decoded() {
     let c = compute();
@@ -85,6 +91,9 @@ fn code_png(payload: &[u8], light: bool) -> Vec<u8> {
     faraday_codec::png::grey_png(w, h, &px)
 }
 
+/// Invariant: A code in a picture is read whether it is printed dark on light or light on dark.
+/// Regression: The picture reader looks for codes in one polarity only, so a dark-mode screenshot gives nothing.
+/// Owner: domain
 #[test]
 fn a_code_is_read_dark_on_light_and_light_on_dark() {
     let c = compute();
@@ -98,6 +107,9 @@ fn a_code_is_read_dark_on_light_and_light_on_dark() {
     }
 }
 
+/// Invariant: A picture whose codes would not fit one answer of the disk process is refused at once with a reason, and one with a few codes is answered with them.
+/// Regression: The disk process sends an answer larger than its pipe's frame, so the app waits out its time in silence (main 3bd534888).
+/// Owner: domain
 /// A picture of the largest size with so many codes that the answer would
 /// not fit the pipe's frame is answered at once with a reason, not with a
 /// frame the pipe refuses; the same picture with a few codes is answered

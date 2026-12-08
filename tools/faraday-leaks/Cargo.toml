@@ -44,6 +44,8 @@ faraday-lightning = { path = "../../app/features/faraday-lightning" }
 faraday-gpg = { path = "../../app/owners/faraday-gpg" }
 faraday-krux = { path = "../../app/features/faraday-krux" }
 faraday-seeds = { path = "../../app/features/faraday-seeds" }
+faraday-bip = { path = "../../core/faraday-bip" }
+faraday-codec = { path = "../../core/faraday-codec" }
 
 [lints]
 workspace = true

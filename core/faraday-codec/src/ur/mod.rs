@@ -537,6 +537,9 @@ mod tests {
         (Text::of(ur_type), Zeroizing::new(bytes.to_vec()))
     }
 
+    /// Invariant: A UR message that fails its checksum is refused and the next good message is read by the same decoder.
+    /// Regression: A refused message leaves the decoder holding its parts, so the scan is stuck until it starts over (main 40ded47d4).
+    /// Owner: domain
     #[test]
     fn a_message_that_fails_its_checksum_does_not_stop_the_next_one() {
         let bad = fountain::Part {
@@ -554,6 +557,9 @@ mod tests {
         assert!(decoder.is_complete());
     }
 
+    /// Invariant: A UR message whose checked bytes are not a CBOR byte string is refused and the next good message is read.
+    /// Regression: The decoder keeps a message it refused for its body, so the next one is mixed with it.
+    /// Owner: domain
     #[test]
     fn a_message_that_is_not_a_byte_string_does_not_stop_the_next_one() {
         // 0x62 0x61 0x64 is the CBOR text "ad", not the byte string a
@@ -574,6 +580,9 @@ mod tests {
         assert!(decoder.is_complete());
     }
 
+    /// Invariant: The single-part and animated URs of BCR-2020-005 and its reference implementations encode and decode as published.
+    /// Regression: A change to the fountain's part choice or the bytewords table makes codes other wallets cannot read.
+    /// Owner: domain
     /// The single-part and multi-part URs BCR-2020-005 and the reference
     /// implementations produce for a seeded message. These are what
     /// Sparrow, Nunchuk and BlueWallet read and what they send.
@@ -649,6 +658,9 @@ mod tests {
         }
     }
 
+    /// Invariant: The animated parts recorded from the reference UR crate are made the same, at the shortest, middle and longest fragment lengths.
+    /// Regression: The encoder's fragment split or mixing seed drifts from the reference crate once it is gone.
+    /// Owner: domain
     /// Streams the `ur` 0.5.2 crate produced for a payload that is not
     /// one of the specification's, recorded here so that the match is
     /// asserted for good once that crate is gone. Fragment lengths 20,
@@ -709,6 +721,9 @@ mod tests {
         );
     }
 
+    /// Invariant: A UR's bytes are wrapped as a CBOR byte string of the right length form.
+    /// Regression: The byte-string header is written in one length form only, so a long message's header is wrong.
+    /// Owner: domain
     #[test]
     fn cbor_byte_strings() {
         assert_eq!(crate::cbor::bytes(b""), alloc::vec![0x40]);
@@ -729,6 +744,9 @@ mod tests {
         );
     }
 
+    /// Invariant: A PSBT sent as a single-part crypto-psbt UR comes back as the same bytes.
+    /// Regression: The PSBT type's CBOR wrapping differs between the encoder and the decoder.
+    /// Owner: domain
     #[test]
     fn psbt_single_part_round_trip() {
         let psbt = b"psbt\xff\x01\x00\x02\x03";
@@ -749,6 +767,9 @@ mod tests {
         assert_eq!(decode_single("bytes/x").unwrap_err(), Error::NotUr);
     }
 
+    /// Invariant: An animated UR decodes from parts out of order and with losses, and a part of another message is a mismatch, not a crash.
+    /// Regression: The decoder expects parts in order, or panics on a part whose message differs.
+    /// Owner: domain
     #[test]
     fn multi_part_out_of_order_and_with_losses() {
         let psbt: Vec<u8> = (0..1000u32).map(|i| (i * 7 % 251) as u8).collect();
@@ -798,6 +819,9 @@ mod tests {
         assert!(matches!(Encoder::psbt(b"", 10), Err(Error::Empty)));
     }
 
+    /// Invariant: An animated UR decodes whether a scan hands its parts back in upper or lower case.
+    /// Regression: The decoder compares the type and bytewords in lower case only, so an alphanumeric QR's parts are refused.
+    /// Owner: domain
     /// Every part a coordinator sends is upper case inside a QR code,
     /// and a scan may hand back either case.
     #[test]
@@ -814,6 +838,9 @@ mod tests {
         );
     }
 
+    /// Invariant: Strings that are not a usable UR, a part whose header disagrees with its CBOR among them, are refused.
+    /// Regression: A part's header is trusted over its own CBOR, or a single-part UR is mixed into a started stream.
+    /// Owner: domain
     /// The strings a scanner sees that are not a UR it can use.
     #[test]
     fn strings_that_are_not_a_usable_ur() {
@@ -845,6 +872,9 @@ mod tests {
         );
     }
 
+    /// Invariant: A UR part claiming more fragments than the transport can carry is refused before memory is set aside for them.
+    /// Regression: The decoder commits memory for every fragment a hostile part claims before any part is checked.
+    /// Owner: domain
     /// A hostile code can claim any number of fragments it likes, and a
     /// receiver that believes it commits memory for every one of them
     /// before a single part has been checked.
