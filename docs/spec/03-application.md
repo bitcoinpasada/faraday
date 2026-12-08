@@ -1038,7 +1038,7 @@ file, as `main`'s `put_outbox_pair_beside_files`): the first suffix (none, `-2`,
 which each name is free in the Outbox and in the Inbox, or held by a file of the same bytes,
 is used for both; a refused secret refuses both, and the answer is `PlacedPair`.
 **Built:** `PutOutboxBeside` and `PutOutboxPairBeside` in `faraday-session`
-(`Files::put_outbox_beside`, `Files::put_outbox_pair_beside`). **Open:** nothing
+(`Files::put_outbox_beside`, `Files::put_outbox_pair_beside`). **Open:** none.
 sends either yet; Spend's part files and signed copies are the first users of the first, and the
 code export's picture and `.kef` file of the second.
 
