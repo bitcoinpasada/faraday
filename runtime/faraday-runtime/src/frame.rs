@@ -8,7 +8,8 @@ use faraday_atoms::{
     Theme, Ui,
     motion::{
         FADE_OUT_SHARE, FIRST_STEP_MS, MAX_STEP_MS, PageMotion, PageTurn, SHEET_FADE_MS,
-        STEP_FADE_MS, STEP_FADE_OUT_MS, Speed, kept_at, page_turn, turn_ease, turn_surface,
+        STEP_FADE_MS, STEP_FADE_OUT_MS, Speed, kept_at, lerp_rect, page_turn, pane_glide,
+        turn_ease, turn_surface,
     },
 };
 use faraday_crypto::Secret;
@@ -195,6 +196,10 @@ pub(crate) struct Turning {
     eased: bool,
     /// Where the kept frame shows: the page's area, or the whole frame.
     rect: Target,
+    /// The session pane's place in the frame before and in the new one, while the change is a
+    /// page's into or out of a flow (or between pages not both menu pages): the pane is drawn
+    /// moved between them (`motion::pane_glide`).
+    pane: Option<(Target, Target)>,
     pub(crate) pixels: Secret<Vec<u8>>,
 }
 
@@ -705,7 +710,17 @@ impl<R: Root> Painted<R> {
                 && out.sheets.is_empty()
                 && place(last).is_some()
                 && place(last) == place(out);
-            (page || sheets).then(|| (page, !last.secret, same_place.then(|| place(out)).flatten()))
+            let pane = (page && !last.secret && !out.secret)
+                .then(|| pane_glide(&last.anchors, &out.anchors))
+                .flatten();
+            (page || sheets).then(|| {
+                (
+                    page,
+                    !last.secret,
+                    same_place.then(|| place(out)).flatten(),
+                    pane,
+                )
+            })
         });
         let goes_on = self
             .turn
@@ -714,7 +729,7 @@ impl<R: Root> Painted<R> {
         if began.is_some() || !goes_on || !keeping || motion == PageMotion::Off {
             self.end_turn();
         }
-        if let Some((page, may_copy, place)) = began {
+        if let Some((page, may_copy, place, pane)) = began {
             let how = if page {
                 page_turn(motion, speed).map(|(turn, ms)| (turn, ms, true))
             } else if motion == PageMotion::Off {
@@ -733,6 +748,7 @@ impl<R: Root> Painted<R> {
                     ms,
                     eased,
                     rect: place.map_or(whole, |r| r.intersect(&whole)),
+                    pane,
                     pixels: Secret::new(self.buffer.expose().clone()),
                 });
             }
@@ -745,12 +761,32 @@ impl<R: Root> Painted<R> {
         }
         let t = elapsed as f32 / turning.ms as f32;
         let e = if turning.eased { turn_ease(t) } else { t };
+        // The new frame's pane, copied before the old page is laid over it: the pane glide
+        // blends the two frames' pane pixels, moved by the eased lerp of their places.
+        let new_pane = turning
+            .pane
+            .filter(|_| !out.secret)
+            .map(|places| (places, canvas.snapshot()));
         canvas.show_kept(
             turning.rect,
             turning.pixels.expose(),
             turn_surface(theme),
             kept_at(turning.turn, e),
         );
+        if let Some(((from, to), mut now)) = new_pane {
+            let surface = turn_surface(theme);
+            // Both places are the pane's alone while it moves; the page fades through around.
+            canvas.fill_rect(from, surface);
+            canvas.fill_rect(to, surface);
+            canvas.blend_shifted(
+                (turning.pixels.expose(), &now),
+                (from, to),
+                lerp_rect(from, to, turn_ease(t)),
+                turn_ease(t),
+                [surface.r, surface.g, surface.b, surface.a],
+            );
+            now.fill(0);
+        }
         out.pace = Pace::Moving;
     }
 

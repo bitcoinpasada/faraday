@@ -3102,6 +3102,92 @@ fn a_change_of_page_turns_from_a_kept_frame_unless_motion_is_off() {
     assert_eq!(kept_secret(&runtime), (0, 0));
 }
 
+thread_local! {
+    /// How the pane test's two pages report the session pane: whether the page turned to is a
+    /// flow's (its pane is Your choices) and whether the page turned from is one.
+    static PANE_FLOW: core::cell::Cell<(bool, bool)> = const { core::cell::Cell::new((false, false)) };
+}
+
+/// Two pages each with a coloured box standing for the session pane, at its place left on the
+/// first and right on the second, reported as a menu page's pane or a flow's by `PANE_FLOW`.
+fn draw_pane_turn(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    let turned = TURNED.get();
+    ui.set_page(if turned { REGION } else { PAGE });
+    let (x, flow) = if turned {
+        (200.0, PANE_FLOW.get().1)
+    } else {
+        (20.0, PANE_FLOW.get().0)
+    };
+    ui.fill(
+        x,
+        40.0,
+        100.0,
+        100.0,
+        0.0,
+        faraday_tokens::palette::Role::Primary.paint(),
+    );
+    ui.session_pane_at((x, 40.0, 100.0, 100.0), flow);
+}
+
+/// The pixel of the frame at unit `(x, y)` (360 pixels wide, one to the unit).
+fn pixel_at(frame: &[u8], x: usize, y: usize) -> [u8; 4] {
+    let i = (y * 360 + x) * 4;
+    [frame[i], frame[i + 1], frame[i + 2], frame[i + 3]]
+}
+
+/// Invariant: A change of page into or out of a flow shows the session pane part way between its two places, its own pixels moved and the page fading through around it; a change between two menu pages never moves it, and with motion Off the pane is at its new place at once.
+/// Regression: The pane stays at its old place and fades, or jumps, on a change into a flow; or it glides between two menu pages, where it stands still.
+/// Owner: runtime
+#[test]
+fn the_session_pane_glides_into_a_flow_and_not_between_menu_pages() {
+    let mid = |flows: (bool, bool), motion| {
+        TURNED.set(false);
+        PANE_FLOW.set(flows);
+        let mut runtime = drawing(draw_pane_turn);
+        runtime
+            .tops
+            .settings
+            .as_mut()
+            .expect("settings")
+            .settings
+            .appearance
+            .motion = motion;
+        at(&mut runtime, 1_000);
+        let first = pixels(&mut runtime);
+        let ink = pixel_at(&first, 70, 90);
+        TURNED.set(true);
+        at(&mut runtime, 2_000);
+        at(&mut runtime, 2_300);
+        let part = pixels(&mut runtime);
+        (ink, part)
+    };
+    // The pane is between its places, by the eased turn, at 300 of 600 ms.
+    let e = faraday_atoms::motion::turn_ease(0.5);
+    let between = (20.0 + 180.0 * e) as usize + 50;
+    let (ink, part) = mid((false, true), None);
+    assert_eq!(
+        pixel_at(&part, between, 90),
+        ink,
+        "the pane between its places"
+    );
+    assert_ne!(pixel_at(&part, 25, 90), ink, "not at its old place");
+    assert_ne!(pixel_at(&part, 295, 90), ink, "nor at its new one");
+    // Out of a flow it glides as well.
+    let (ink, part) = mid((true, false), None);
+    assert_eq!(pixel_at(&part, between, 90), ink, "out of a flow");
+    // Between two menu pages it stands still: nothing is drawn between the places.
+    let (ink, part) = mid((false, false), None);
+    assert_ne!(
+        pixel_at(&part, between, 90),
+        ink,
+        "no glide between menu pages"
+    );
+    // Motion Off: the new page at once, the pane at its new place.
+    let (ink, part) = mid((false, true), Some(settings::MotionStyle::Off));
+    assert_eq!(pixel_at(&part, 250, 90), ink, "at once under Off");
+    assert_ne!(pixel_at(&part, 25, 90), ink);
+}
+
 /// Dark mode set on the runtime's settings.
 fn go_dark(runtime: &mut Runtime<Device>) {
     runtime

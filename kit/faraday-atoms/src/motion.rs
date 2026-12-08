@@ -710,7 +710,8 @@ pub fn turn_surface(theme: faraday_tokens::Theme) -> faraday_tokens::palette::Co
     theme.role(faraday_tokens::palette::Role::Surface)
 }
 
-fn lerp_rect(a: Rect, b: Rect, e: f32) -> Rect {
+/// The rectangle `e` of the way (0 to 1) from `a` to `b`, each edge rounded.
+pub fn lerp_rect(a: Rect, b: Rect, e: f32) -> Rect {
     let l = |a: i32, b: i32| (a as f32 + (b - a) as f32 * e).round() as i32;
     Rect {
         x: l(a.x, b.x),
@@ -718,6 +719,33 @@ fn lerp_rect(a: Rect, b: Rect, e: f32) -> Rect {
         w: l(a.w, b.w),
         h: l(a.h, b.h),
     }
+}
+
+/// The anchor a menu page's session pane reports its place under (`Ui::session_pane_at`).
+pub const PANE_MENU: Anchor = Anchor {
+    scope: "session pane",
+    n: 0,
+};
+
+/// The anchor a flow's pair reports the session pane's place under: Your choices.
+pub const PANE_FLOW: Anchor = Anchor {
+    scope: "session pane",
+    n: 1,
+};
+
+/// Where the session pane glides on a change of page (`docs/HUB-LAYOUT.md` §3): the places it
+/// stood at in the frame before and stands at in this one, when both frames have the pane, the
+/// two places differ, and the pages are not both menu pages (a menu page's pane stands still
+/// while the page fades through). Read from the frames' anchors, so the place is the pane's and
+/// no page's: the key is the same on every page.
+pub fn pane_glide(before: &[(Anchor, Rect)], now: &[(Anchor, Rect)]) -> Option<(Rect, Rect)> {
+    let at = |list: &[(Anchor, Rect)]| {
+        list.iter()
+            .find(|(a, _)| *a == PANE_MENU || *a == PANE_FLOW)
+            .copied()
+    };
+    let ((from_id, from), (to_id, to)) = (at(before)?, at(now)?);
+    (from != to && !(from_id == PANE_MENU && to_id == PANE_MENU)).then_some((from, to))
 }
 
 /// How far through an animation of `span_ms` begun at `began_ms` the time `now_ms` is, 0 to 1.
