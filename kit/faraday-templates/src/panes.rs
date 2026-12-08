@@ -48,7 +48,9 @@ pub enum Left {
     /// The session pane, drawn by the container from what the frame fills in ([`Parts::session`]):
     /// a page declares it, in the mode it shows beside the page, and holds no model of it.
     Session(Mode),
-    /// A pane the page draws itself at the place it is given ([`Parts::own`]).
+    /// A pane of the page's own, declared as data (the menu page's
+    /// [`OwnPane`](crate::menu_page::OwnPane), sections) and drawn by the template at the place
+    /// the container gives it ([`Parts::own`]); never a page's own drawing.
     Own,
 }
 
@@ -77,7 +79,7 @@ pub struct Panes {
     pub tile_scroll: Anchor,
 }
 
-/// A pane the page draws itself, at `(x, y, w)`; returns its height.
+/// The template's drawing of a page's declared own pane, at `(x, y, w)`; returns its height.
 pub type OwnPane<'a, A> = &'a mut dyn FnMut(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 /// A tile's foot, drawn at the place it is given, `(x, y, w)`; returns its height.
 pub type FootPane<'a, A> = &'a dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
@@ -87,7 +89,8 @@ pub type OnPlaced<A> = (Anchor, fn(Laid) -> A);
 /// What a page gives the container besides its [`Panes`]: all of it optional, none by default
 /// ([`Parts::none`]).
 pub struct Parts<'a, 's, A: Pressed> {
-    /// The page's own left pane, drawn at the place it is given, `(x, y, w)`; returns its height.
+    /// The template's drawing of the page's declared own pane, at the place it is given,
+    /// `(x, y, w)`; returns its height.
     pub own: Option<OwnPane<'a, A>>,
     /// The open row's details, which stand in the tile's place: under the card where they fit,
     /// else beside it.
@@ -715,7 +718,8 @@ fn one_column<A: Pressed>(
         Left::Session(_) => {
             session.map_or(0.0, |left| session_pane::draw(left, ui, (x0 + ox, y, w)))
         }
-        // A page with a pane of its own draws it in the column itself.
+        // A page's own pane stands under its tab on one column: the menu page template draws
+        // that column itself and never comes here with one.
         Left::Own => 0.0,
     };
     above + tile(ui, (x0 + ox, y + above, w))

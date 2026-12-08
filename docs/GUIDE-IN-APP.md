@@ -26,7 +26,7 @@ the place.
   Settings, Home. The Starter's places are its pages inside a task
   (`docs/STARTER.md` §3.2 to §3.4) and its destinations.
 - A **part** is what the person is on inside the place: a flow's step
-  (a card: Kind, Backup, Quorum, Use vaults, Sticks and vaults, Bring
+  (a card: Kind, Backup, Quorum, Sticks and vaults, Bring
   in the sticks, Vaults, Keys, Check), a tab (Settings' sections, a
   wallet's tabs), a vault's category, or the place as a whole.
 - A page begins with a **lead section**, the place as a whole: what

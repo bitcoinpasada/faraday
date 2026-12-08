@@ -1,5 +1,5 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::{AddRefusal, Followed};
+use faraday_kernel::session::{AddRefusal, Followed, VaultKeyRefusal};
 use faraday_kernel::{Ending, FlowMsg, Gate, KeyId, Message, ScanFor, WalletId};
 use faraday_present::Pressed;
 use faraday_text::Text;
@@ -39,6 +39,12 @@ pub enum Own {
     Followed(u8, Text, Result<Followed, faraday_keys::Refusal>),
     /// The session's answer to the key added for a slot: its handle, or why it was refused.
     Added(u8, Result<KeyId, faraday_keys::Refusal>),
+    /// The session's answer to an open vault's key loaded for a slot: which load it answers, and
+    /// the key's fingerprint or why it was not loaded.
+    VaultLoaded(
+        crate::vault_keys::VaultAsk,
+        Result<Fingerprint, VaultKeyRefusal>,
+    ),
     /// The session's answer to the hold put on the key added (made here, so held until backed up).
     Held,
     /// The session's answer to the wallet added.
@@ -52,8 +58,12 @@ pub enum Own {
     /// Back up finished: the creation it was handed is over and its keys are kept. The wallets
     /// area sends it when a backup flow ends finished; Create forwards the end up.
     BackedUp,
-    /// The device check's answer to a press that would show the words.
-    Cleared(Gate),
+    /// The device check's answer to the words' Show (the reveal part's own ask).
+    Reveal(faraday_kernel::reveal::Answer),
+    /// A key typed while the flow's page shows: into the open xpub field, the passphrase pair of
+    /// a key made on the card, or that key's entry pad. Withheld: it carries typed characters.
+    #[withheld]
+    Key(faraday_port::event::Key),
 }
 
 /// What the flow tells its parent.
@@ -113,6 +123,8 @@ pub enum Press {
     Path(bool),
     /// A key the session holds, in slot `n`.
     SlotHere(u8, Fingerprint),
+    /// An open vault's key, by fingerprint, loaded from its record into slot `n`.
+    SlotVault(u8, Fingerprint),
     /// A filled slot opened again to pick its key anew.
     SlotPick(u8),
     /// Slot `n` left for a cosigner.
@@ -134,6 +146,11 @@ pub enum Press {
     /// A press on the making: an entry, an option, the words. A press that carries an entry
     /// prints its name only.
     Making(faraday_key_making::Press),
+    /// A press on the passphrase pair of the key made on the card.
+    Pass(faraday_pass_field::Press),
+    /// A key typed in the passphrase pair, from the route the runtime sends keys through (04
+    /// §12.6.7), with where it came from: a key typed on hardware waits for the eye.
+    PassKey(faraday_port::event::Typed),
     /// Keys' row, a vault already on a stick.
     ExistingVault(bool),
     /// Check's Path Change: the made wallet taken back.
@@ -142,14 +159,25 @@ pub enum Press {
     MoveMoney,
     /// Check's descriptor row: the wallet's code, its descriptor whole under it.
     Descriptor,
+    /// Check's address row `n` of the wallet's first addresses: its code.
+    Address(u8),
+    /// The confirm sheet's hold, Hold to add this wallet (F254): the session checks the wallet
+    /// again and adds it.
+    Confirm,
     /// The confirm sheet's Cancel.
     Decline,
+    /// The BIP-85 child seed notice's OK (F166).
+    NoticeOk,
 }
 
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
         match press {
             Press::Making(p) => Own::Making(faraday_key_making::Msg::Press(p)),
+            // A typed key can be a secret: it becomes the making's withheld message.
+            Press::PassKey(t) => Own::Making(faraday_key_making::Msg::Pass(
+                faraday_pass_field::Msg::Key(t.key, t.by.into()),
+            )),
             other => Own::Press(other),
         }
     }
