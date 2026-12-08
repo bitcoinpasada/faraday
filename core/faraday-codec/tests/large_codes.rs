@@ -7,6 +7,9 @@ use faraday_codec::decode_luma;
 use faraday_codec::qr::{self, Ecc, Payload, QUIET_ZONE};
 use faraday_crypto::work::Compute;
 
+/// Invariant: A version 30 code whose data holds a pattern like a corner square is read.
+/// Regression: Corner squares are grouped without checking that they are as far apart as their timing says, so a lookalike in the data is taken for a corner (main 81fe89071).
+/// Owner: domain
 #[test]
 fn a_version_30_code_with_a_corner_lookalike_in_its_data_is_read() {
     let c = Compute::unchecked();

@@ -2,12 +2,9 @@
 # test and carry no header. A list that only falls: a file is never added after its crate is copied.
 
 adapters/faraday-grant/tests/grant.rs
-adapters/faraday-scanner/src/lib.rs
 adapters/faraday-scanner/src/scan.rs
-adapters/faraday-stick-adapter/src/attached.rs
 adapters/faraday-stick-adapter/src/cursor.rs
 adapters/faraday-stick-adapter/src/devnodes.rs
-adapters/faraday-stick-adapter/src/evdev.rs
 adapters/faraday-stick-adapter/src/fb.rs
 adapters/faraday-stick-adapter/src/hid.rs
 adapters/faraday-stick-adapter/src/keyboard.rs
@@ -56,22 +53,16 @@ core/faraday-bip/tests/all/wif.rs
 core/faraday-bip/tests/all/wordlists.rs
 core/faraday-codec/src/address_text.rs
 core/faraday-codec/src/bip21.rs
-core/faraday-codec/src/classify.rs
 core/faraday-codec/src/decode.rs
 core/faraday-codec/src/encodings.rs
 core/faraday-codec/src/qr.rs
 core/faraday-codec/src/seedqr.rs
 core/faraday-codec/src/ur/bytewords.rs
-core/faraday-codec/src/ur/fountain.rs
-core/faraday-codec/src/ur/mod.rs
 core/faraday-codec/src/ur/xoshiro.rs
 core/faraday-codec/tests/bolt11.rs
 core/faraday-codec/tests/bolt12.rs
-core/faraday-codec/tests/crafted_frames.rs
-core/faraday-codec/tests/dense_codes.rs
 core/faraday-codec/tests/encodings.rs
 core/faraday-codec/tests/kef.rs
-core/faraday-codec/tests/large_codes.rs
 core/faraday-codec/tests/png.rs
 core/faraday-codec/tests/ur_fountain.rs
 core/faraday-codec/tests/ur_single.rs
@@ -113,24 +104,16 @@ core/faraday-selftest/src/lib.rs
 core/faraday-text/tests/text.rs
 tools/vectors/codex32-volvelle/volvelle/checksum_worksheet.rs
 tools/vectors/codex32-volvelle/volvelle/fe.rs
-core/faraday-boot/src/medium.rs
 core/faraday-boot/tests/layout.rs
 core/faraday-boot/tests/release.rs
-core/faraday-fat/src/lib.rs
-core/faraday-fat/tests/crafted.rs
 core/faraday-fat/tests/formatted.rs
 core/faraday-fat/tests/judged.rs
 core/faraday-files/src/proto.rs
-core/faraday-files/tests/crafted_save_cost.rs
-core/faraday-files/tests/foreign.rs
 core/faraday-files/tests/head.rs
-core/faraday-files/tests/names.rs
 core/faraday-files/tests/oversized.rs
-core/faraday-files/tests/picture.rs
 core/faraday-files/tests/pieces.rs
 core/faraday-files/tests/replace.rs
 core/faraday-files/tests/torn_vault_write.rs
-core/faraday-files/tests/vault_by_contents.rs
 core/faraday-guide/src/guide.rs
 core/faraday-guide/tests/constructions.rs
 core/faraday-handwriting/src/mathf.rs
@@ -164,7 +147,6 @@ core/faraday-pgp/tests/secret.rs
 core/faraday-pgp/tests/sequoia.rs
 core/faraday-pgp/tests/verify_refusals.rs
 core/faraday-pgp/tests/verify.rs
-core/faraday-qr/tests/cbor_declared_counts.rs
 core/faraday-qr/tests/formats.rs
 core/faraday-qr/tests/interop.rs
 core/faraday-sb/tests/certificates.rs
@@ -194,8 +176,6 @@ core/faraday-vault/tests/vectors.rs
 core/faraday-core-wallet/src/normal.rs
 core/faraday-intake/tests/all/arrival.rs
 core/faraday-intake/tests/all/secret_buf.rs
-core/faraday-intake/tests/all/secret_text.rs
-core/faraday-intake/tests/all/seed_codes.rs
 core/faraday-intake/tests/all/split_seed.rs
 core/faraday-intake/tests/all/wallet_bare_xpub.rs
 core/faraday-intake/tests/all/wallet_files.rs
