@@ -3,10 +3,11 @@ use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, StepFlow, Steps, View,
     session,
 };
+use faraday_text::Text;
 use faraday_ways_in::Opening;
 
 use crate::kind::MAX_KEYS;
-use crate::msg::Count;
+use crate::msg::{Count, Then};
 use crate::{Kind, Out, Own, Restore, Slot};
 
 /// The flow's steps, in order.
@@ -26,22 +27,34 @@ pub enum Step {
     Done,
 }
 
-/// Why a step or a message is refused: nothing of Restore's own is, yet (Make the wallet, which
-/// refuses while slots are open, is not built).
-#[derive(Public, Copy, PartialEq, Eq)]
-pub enum Refusal {}
+/// Why a step or a message is refused.
+#[derive(Public, PartialEq, Eq)]
+pub enum Refusal {
+    /// Make the wallet with slots still empty: how many.
+    SlotsOpen(u8),
+    /// A seed's key at the kind's path, or the wallet over the keys, could not be worked out: why.
+    Derive(Text),
+    /// The session refused the wallet.
+    Session,
+    /// The session refused the mark of the wallet checked.
+    Mark,
+    /// A press the card does not draw now: a replayed message.
+    NotOffered,
+}
 
 /// The value an answered step shows in Your choices.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Answer {
     /// The kind chosen.
     Kind(Kind),
-    /// The signatures needed, of the keys.
+    /// The signatures needed, of the keys, and the account where it is not 0.
     Quorum {
         /// The signatures needed.
         m: u8,
         /// The number of keys.
         n: u8,
+        /// The account, where it is not 0.
+        account: u32,
     },
     /// No description: the wallet comes from the seeds alone.
     NoDescription,
@@ -52,6 +65,8 @@ pub enum Answer {
         /// The slots in all.
         all: u8,
     },
+    /// Check was answered: the wallet matches, or there was nothing to compare.
+    Checked,
 }
 
 impl Restore {
@@ -154,6 +169,201 @@ impl Restore {
         self.problem = None;
         self.slot_forms = false;
     }
+
+    /// A way in over the open slot pressed: a form opens Add a key on it (the words on their own
+    /// form), Other forms shows or hides the rest. The ways the card does not draw do nothing.
+    fn way(&mut self, p: faraday_ways_in::Press) -> FlowFx<Restore> {
+        use faraday_ways_in::Press as W;
+        match p {
+            W::Form(code) => {
+                self.problem = None;
+                self.slot_forms = false;
+                let form = (code != faraday_forms::Form::Words.code()).then_some(code);
+                return self.open_slot(form);
+            }
+            W::OtherForms => self.slot_forms = !self.slot_forms,
+            W::Scan | W::SeedQr | W::AddAKey | W::Aezeed | W::Grid(_) => {}
+        }
+        FlowFx::<Restore>::none()
+    }
+
+    /// The Account row: Change opens its stepper, a step moves the account by one, from 0.
+    fn step_account(&mut self, by: Option<Count>) {
+        match by {
+            None => self.account_open = true,
+            Some(Count::Fewer) => self.account = self.account.saturating_sub(1),
+            Some(Count::More) => {
+                self.account = self.account.saturating_add(1).min(MOST_ACCOUNT);
+            }
+        }
+    }
+
+    /// Whether every slot holds its seed; the slots still empty otherwise.
+    pub(crate) fn slots_open(&self) -> Option<Refusal> {
+        let (here, all) = self.filled();
+        (here < all).then(|| Refusal::SlotsOpen(u8::try_from(all - here).unwrap_or(u8::MAX)))
+    }
+
+    /// Costs a key derivation for each seed. The key texts of the seeds at the kind's standard
+    /// path and the account chosen, in the order the slots were filled.
+    fn key_texts(&self, cx: &Ctx<'_>) -> Result<Vec<Text>, Refusal> {
+        let keys = cx.view.session.keys();
+        let spec = self.kind.spec(keys.network(), self.account).map_err(Refusal::Derive)?;
+        self.taken
+            .iter()
+            .map(|fp| {
+                let place = keys.position(*fp).ok_or(Refusal::SlotsOpen(1))?;
+                keys.key_text(cx.compute, place, &spec)
+                    .ok_or(Refusal::SlotsOpen(1))?
+                    .map_err(Refusal::Derive)
+            })
+            .collect()
+    }
+
+    /// Make the wallet: the descriptor Make a new wallet writes over the seeds' keys, added to the
+    /// session. The step runs until the session answers.
+    fn make(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Restore>, Refusal> {
+        if let Some(why) = self.slots_open() {
+            return Err(why);
+        }
+        if self.confirm.is_some() {
+            return Ok(self.confirm_wallet());
+        }
+        let keys = self.key_texts(cx)?;
+        let descriptor = self.kind.descriptor(self.m, &keys);
+        let policy = faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &descriptor)
+            .map_err(|e| Refusal::Derive(faraday_text::text!("{e}")))?;
+        self.asking = true;
+        self.failed = None;
+        let add = session::AddWallet {
+            policy,
+            name: None,
+            source: session::WalletSource::TypedSeeds,
+        };
+        Ok(FlowFx::<Restore>::none().change(add, false, |_, done| {
+            faraday_kernel::FlowMsg::Own(Own::WalletAdded(done.map_err(Box::new)))
+        }))
+    }
+
+    /// The person confirmed the wallet: the session checks it again.
+    fn confirm_wallet(&mut self) -> FlowFx<Restore> {
+        let Some(confirm) = self.confirm.take() else {
+            return FlowFx::<Restore>::none();
+        };
+        self.asking = true;
+        FlowFx::<Restore>::none().change(session::ConfirmWallet(confirm), false, |_, done| {
+            faraday_kernel::FlowMsg::Own(Own::Confirmed(done))
+        })
+    }
+
+    /// The session answered the wallet added: Check opens on it, or the wallet waits for the
+    /// person's confirmation, or the refusal is shown.
+    fn wallet_added(&mut self, done: Result<faraday_kernel::WalletId, session::AddRefusal>, cx: &Ctx<'_>) {
+        self.asking = false;
+        match done {
+            Ok(id) => self.made_now(id, cx),
+            Err(session::AddRefusal::Unconfirmed(confirm)) => {
+                self.failed = None;
+                self.confirm = Some(confirm);
+            }
+            Err(session::AddRefusal::Refused(_)) => self.failed = Some(Refusal::Session),
+        }
+    }
+
+    /// Costs the first addresses' derivations. The wallet is in the session: Seeds is done and
+    /// Check opens with what it shows, worked out once.
+    fn made_now(&mut self, id: faraday_kernel::WalletId, cx: &Ctx<'_>) {
+        let network = cx.view.session.keys().network();
+        let addresses = cx
+            .view
+            .session
+            .wallet(id)
+            .map(|w| first_addresses(cx.compute, &w.policy, w.network))
+            .unwrap_or_default();
+        self.made = Some(crate::state::Made {
+            wallet: id,
+            path: self.kind.path(network, self.account),
+            addresses,
+            checked: false,
+        });
+        self.failed = None;
+        self.confirm = None;
+        self.account_open = false;
+        self.next(crate::Step::Seeds);
+    }
+
+    /// Check answered: the wallet is marked checked this power-on, then Done opens.
+    fn check(&mut self) -> Result<FlowFx<Restore>, Refusal> {
+        let Some(made) = self.made.as_ref() else {
+            return Err(Refusal::NotOffered);
+        };
+        if made.checked {
+            self.next(crate::Step::Check);
+            return Ok(FlowFx::<Restore>::none());
+        }
+        self.asking = true;
+        Ok(FlowFx::<Restore>::none().change(
+            session::MarkChecked(made.wallet),
+            false,
+            |_, done| faraday_kernel::FlowMsg::Own(Own::Marked(done)),
+        ))
+    }
+
+    fn marked(&mut self, done: Result<(), faraday_keys::Refusal>) {
+        self.asking = false;
+        match (done, self.made.as_mut()) {
+            (Ok(()), Some(made)) => {
+                made.checked = true;
+                self.next(crate::Step::Check);
+            }
+            (Err(_), _) => self.failed = Some(Refusal::Mark),
+            (Ok(()), None) => {}
+        }
+    }
+
+    /// A way on from Done: the restore is over and what was chosen opens on the wallet.
+    fn then(&mut self, t: Then) -> FlowFx<Restore> {
+        let Some(wallet) = self.made.as_ref().map(|m| m.wallet) else {
+            return FlowFx::<Restore>::none();
+        };
+        *self = Restore::new();
+        FlowFx::<Restore>::none().out(match t {
+            Then::BackUp => Out::BackUp(wallet),
+            Then::Another => Out::Another(wallet),
+            Then::Wallets => Out::Wallet(wallet),
+        })
+    }
+
+    /// The descriptor row: the wallet's descriptor as a code.
+    fn descriptor(&self, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        let Some(w) = self
+            .made
+            .as_ref()
+            .and_then(|m| cx.view.session.wallet(m.wallet))
+        else {
+            return FlowFx::<Restore>::none();
+        };
+        let text = w.policy.to_descriptor_checksummed();
+        FlowFx::<Restore>::none().out(Out::Code(faraday_kernel::CodeOf::Descriptor(w.id), text))
+    }
+}
+
+/// How many first receive addresses Check shows.
+const FIRST_ADDRESSES: u32 = 3;
+
+/// The highest account a seed's keys are taken at: a hardened step's index.
+const MOST_ACCOUNT: u32 = u32::MAX >> 1;
+
+/// Costs a derivation for each address. A wallet's first receive addresses on `network`.
+fn first_addresses(
+    c: &faraday_crypto::work::Compute,
+    policy: &faraday_bip::policy::WalletPolicy,
+    network: faraday_bip::keys::Network,
+) -> Vec<Text> {
+    (0..FIRST_ADDRESSES)
+        .filter_map(|i| policy.address_at(c, network, false, i).ok())
+        .map(|a| Text::of(a.as_str()))
+        .collect()
 }
 
 impl StepFlow for Restore {

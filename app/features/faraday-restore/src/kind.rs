@@ -1,9 +1,11 @@
 //! The kinds of wallet Restore offers, and the quorum a multisig starts at (`main`'s
 //! `create::NewKind`, the rows Restore's Kind card shares with Make a new wallet).
 
+use faraday_bip::keys::{MultisigScriptType, Network, ScriptType};
 use faraday_kernel::Public;
+use faraday_keys::Spec;
 use faraday_strings::Strings;
-use faraday_text::Text;
+use faraday_text::{Text, text};
 
 /// What the wallet is: a single key or several, and the script it pays to.
 #[derive(Public, Copy, PartialEq, Eq, Default)]
@@ -130,5 +132,87 @@ impl Kind {
     /// A majority of `n` keys: where a multisig starts, and where a new count puts the quorum.
     pub(crate) fn majority(n: u8) -> u8 {
         n / 2 + 1
+    }
+
+    /// Whether the kind's path has an account to choose: every kind but `m/45'`.
+    #[must_use]
+    pub fn has_account(self) -> bool {
+        self != Kind::MultiLegacy
+    }
+
+    /// The kind's standard path at `account` on `network`, the path Make a new wallet takes a key
+    /// at (`main`'s `NewKind::path_with`, without BIP-87): BIP-44's third step is the account, and
+    /// BIP-48's too; `m/45'` has none.
+    #[must_use]
+    pub fn path(self, network: Network, account: u32) -> Text {
+        let c = network.coin_type();
+        let a = account;
+        match self {
+            Kind::NativeSegwit => text!("m/84'/{c}'/{a}'"),
+            Kind::Taproot | Kind::MuSig => text!("m/86'/{c}'/{a}'"),
+            Kind::NestedSegwit => text!("m/49'/{c}'/{a}'"),
+            Kind::Legacy => text!("m/44'/{c}'/{a}'"),
+            Kind::Multi => text!("m/48'/{c}'/{a}'/2'"),
+            Kind::MultiNested => text!("m/48'/{c}'/{a}'/1'"),
+            Kind::MultiLegacy => Text::of("m/45'"),
+            Kind::TapMulti => text!("m/48'/{c}'/{a}'/3'"),
+        }
+    }
+
+    /// Which key text a seed gives for this kind at `account` on `network`: its script's account
+    /// key, or the key at its path.
+    ///
+    /// # Errors
+    /// The path does not parse; none of the kinds' own paths fails.
+    pub fn spec(self, network: Network, account: u32) -> Result<Spec, Text> {
+        Ok(match self {
+            Kind::NativeSegwit => Spec::Single(ScriptType::NativeSegwit, account),
+            // A MuSig2 participant's key is its Taproot account.
+            Kind::Taproot | Kind::MuSig => Spec::Single(ScriptType::Taproot, account),
+            Kind::NestedSegwit => Spec::Single(ScriptType::NestedSegwit, account),
+            Kind::Legacy => Spec::Single(ScriptType::Legacy, account),
+            Kind::Multi => Spec::Multisig(MultisigScriptType::NativeSegwit, account),
+            Kind::MultiNested => Spec::Multisig(MultisigScriptType::NestedSegwit, account),
+            Kind::MultiLegacy | Kind::TapMulti => Spec::Path(
+                self.path(network, account)
+                    .parse()
+                    .map_err(|e| text!("{e}"))?,
+            ),
+        })
+    }
+
+    /// The descriptor Make a new wallet writes over these key texts, `m` of them signing (`main`'s
+    /// `NewKind::descriptor`).
+    #[must_use]
+    pub fn descriptor(self, m: u8, keys: &[Text]) -> Text {
+        let mut list = Text::new();
+        let mut plain = Text::new();
+        for (i, k) in keys.iter().enumerate() {
+            if i > 0 {
+                list.push(',');
+                plain.push(',');
+            }
+            list.push_str(&text!("{}/<0;1>/*", k.as_str()));
+            plain.push_str(k.as_str());
+        }
+        let list = list.as_str();
+        match self {
+            Kind::NativeSegwit => text!("wpkh({list})"),
+            Kind::Taproot => text!("tr({list})"),
+            Kind::NestedSegwit => text!("sh(wpkh({list}))"),
+            Kind::Legacy => text!("pkh({list})"),
+            Kind::Multi => text!("wsh(sortedmulti({m},{list}))"),
+            Kind::MultiNested => text!("sh(wsh(sortedmulti({m},{list})))"),
+            Kind::MultiLegacy => text!("sh(sortedmulti({m},{list}))"),
+            Kind::TapMulti => {
+                let mut nums = Text::new();
+                for b in faraday_bip::tapmulti::NUMS {
+                    nums.push_str(&text!("{b:02x}"));
+                }
+                text!("tr({nums},sortedmulti_a({m},{list}))")
+            }
+            // BIP-390: the wallet's derivation is on the aggregate, not on each participant.
+            Kind::MuSig => text!("tr(musig({})/<0;1>/*)", plain.as_str()),
+        }
     }
 }
