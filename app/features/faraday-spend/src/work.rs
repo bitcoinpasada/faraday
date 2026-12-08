@@ -48,7 +48,8 @@ pub struct Work {
     /// choices says them: kept in step by `refresh`, so that drawing only reads.
     pub(crate) wallet_name: Option<Text>,
     /// The loaded wallet's first addresses as Check lists them (receive 0/0 and 0/1, change
-    /// 1/0), and the wallet they are of: worked out when the wallet changes, read while drawing.
+    /// 1/0), and the wallet they are of (none with no wallet): worked out when the wallet
+    /// changes, read while drawing. Fewer than three where the wallet's could not all be derived.
     pub(crate) addresses: Vec<Text>,
     pub(crate) addresses_of: Option<faraday_kernel::WalletId>,
     pub(crate) held_here: usize,

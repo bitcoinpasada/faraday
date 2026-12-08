@@ -73,12 +73,17 @@ pub fn entries<'s, A: Clone>(s: &'static Strings, keys: Vec<KeyEntry<A>>) -> Vec
                 ],
             ),
         };
-        let tickable = matches!(k.state, KeyState::Unchecked | KeyState::Checked);
+        // A press anywhere on the entry ticks it: on its row and on its extended key alike.
+        let tick = if matches!(k.state, KeyState::Unchecked | KeyState::Checked) {
+            k.tick
+        } else {
+            Offered::No
+        };
         blocks.push(Block::Rows(vec![RowModel {
             headline: Shown::made(head),
             supporting: Shown::made(state),
             trailing: None,
-            offered: if tickable { k.tick } else { Offered::No },
+            offered: tick.clone(),
             chosen: matches!(k.state, KeyState::Checked | KeyState::Yours),
             whole: false,
             chevron: false,
@@ -88,7 +93,7 @@ pub fn entries<'s, A: Clone>(s: &'static Strings, keys: Vec<KeyEntry<A>>) -> Vec
                 label: Shown::plain(""),
                 address: Shown::made(k.xpub),
             },
-            Offered::No,
+            tick,
         ));
     }
     match not_checked {

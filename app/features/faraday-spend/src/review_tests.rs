@@ -473,7 +473,7 @@ fn review_says_whether_the_transaction_is_replaceable() {
     assert_eq!(row(v3), at(EN.step_replaceable));
 }
 
-/// Invariant: Before signing, Review states the transaction's id only where signing cannot change it (every input spends a native SegWit or Taproot output) and says so; where an input's spent output is not stated, it says the id is not known until signed and shows none.
+/// Invariant: Before signing, Review states the transaction's id only where signing cannot change it (every input spends a stated native SegWit or Taproot output) and says so; where any input spends a legacy or wrapped output, or one not stated, alone or beside native inputs, it says the id is not known until signed and shows none.
 /// Regression: Review shows the unsigned transaction's id for a spend whose signatures change it, so the person follows an id the network never sees.
 /// Owner: app
 #[test]
@@ -494,22 +494,81 @@ fn review_states_the_txid_only_where_signing_leaves_it() {
         has(&lines, "plain", EN.step_unchanged_by_signing),
         "{lines:?}"
     );
+    // Review of `bytes` says the id is not known until signed, says nothing of it being
+    // unchanged, and shows the unsigned id nowhere.
+    let not_known = |bytes: Vec<u8>, case: &str| {
+        let unsigned_id = faraday_psbt::Psbt::parse_bytes(faraday_app_test::test_compute(), &bytes)
+            .expect("a PSBT")
+            .unsigned_tx()
+            .compute_txid()
+            .to_string();
+        let lines = drawn_lines(&at_review(&tv, bytes), &tv);
+        assert!(
+            has(
+                &lines,
+                "fact",
+                &format!("{}: {}", EN.spend_panel_txid, EN.step_not_known_until)
+            ),
+            "{case}: {lines:?}"
+        );
+        assert!(
+            !has(&lines, "plain", EN.step_unchanged_by_signing),
+            "{case}: {lines:?}"
+        );
+        assert!(
+            !lines.iter().any(|(_, t)| t.contains(&unsigned_id)),
+            "{case}: {lines:?}"
+        );
+    };
     let unstated = tweaked(&base, |p| {
         for i in &mut p.inputs {
             i.witness_utxo = None;
             i.non_witness_utxo = None;
         }
     });
-    let lines = drawn_lines(&at_review(&tv, unstated), &tv);
-    assert!(
-        has(
-            &lines,
-            "fact",
-            &format!("{}: {}", EN.spend_panel_txid, EN.step_not_known_until)
-        ),
-        "{lines:?}"
-    );
-    assert!(!lines.iter().any(|(_, t)| t.contains(&txid)), "{lines:?}");
+    not_known(unstated, "every spent output unstated");
+    // A stated legacy (P2PKH) and a stated wrapped (P2SH-P2WPKH) output: the scriptSig that
+    // signing fills is in what the id is taken over (BIP 141).
+    let legacy =
+        bitcoin::ScriptBuf::from_bytes([&[0x76, 0xa9, 0x14][..], &[7; 20], &[0x88, 0xac]].concat());
+    let wrapped = bitcoin::ScriptBuf::from_bytes([&[0xa9, 0x14][..], &[7; 20], &[0x87]].concat());
+    assert!(legacy.is_p2pkh() && wrapped.is_p2sh());
+    let stated = |p: &mut bitcoin::Psbt, i: usize, script: Option<&bitcoin::ScriptBuf>| {
+        let value = p.inputs[i]
+            .witness_utxo
+            .as_ref()
+            .map_or(bitcoin::Amount::from_sat(10_000), |o| o.value);
+        p.inputs[i].non_witness_utxo = None;
+        p.inputs[i].witness_utxo = script.map(|s| bitcoin::TxOut {
+            value,
+            script_pubkey: s.clone(),
+        });
+    };
+    // A second input beside the PSBT's own native SegWit ones, spending `script` (or an output
+    // it does not state).
+    let beside_native = |script: Option<&bitcoin::ScriptBuf>| {
+        tweaked(&base, |p| {
+            let mut txin = p.unsigned_tx.input[0].clone();
+            txin.previous_output.vout += 1000;
+            p.unsigned_tx.input.push(txin);
+            p.inputs.push(p.inputs[0].clone());
+            let last = p.inputs.len() - 1;
+            stated(p, last, script);
+        })
+    };
+    for (script, name) in [(&legacy, "legacy"), (&wrapped, "wrapped")] {
+        let alone = tweaked(&base, |p| {
+            for i in 0..p.inputs.len() {
+                stated(p, i, Some(script));
+            }
+        });
+        not_known(alone, &format!("{name} alone"));
+        not_known(
+            beside_native(Some(script)),
+            &format!("{name} beside a native input"),
+        );
+    }
+    not_known(beside_native(None), "an unstated input beside a native one");
 }
 
 /// Invariant: Check lists the spend's wallet's first addresses, receive 0/0 and 0/1 and change 1/0 on the mode's network, under their labels in that order, and the wallet fact names the wallet with its shape.
@@ -521,11 +580,10 @@ fn check_lists_the_wallets_first_addresses() {
     let tv = TestView::demo()
         .with_key(test_seeds()[0])
         .with_loaded_wallet(kit.clone());
-    let mut s = at_review(&tv, unsigned(&kit).expect("a spend"));
-    assert!(StepFlow::open(&mut s, Step::Check));
+    let flow = continued_to_check(&tv, unsigned(&kit).expect("a spend"));
     let (labels, addresses, facts) = tv.showing(|view, show| {
         let (mut labels, mut addresses, mut facts) = (Vec::new(), Vec::new(), Vec::new());
-        for block in ShowFlow::card(&s, view, show).0 {
+        for block in ShowFlow::card(flow.inner(), view, show).0 {
             match block {
                 Block::Address(a, _) => {
                     labels.push(a.label.as_str().to_string());
@@ -563,4 +621,89 @@ fn check_lists_the_wallets_first_addresses() {
         facts.iter().any(|f| f.ends_with(shape.as_str())),
         "{facts:?}"
     );
+}
+
+/// The flow of `bytes` offered and taken to Check by the drawn Continue of each step before it.
+fn continued_to_check(tv: &TestView, bytes: Vec<u8>) -> crate::State {
+    let mut flow = crate::sign_tests::offered_flow(tv, bytes);
+    for _ in 0..8 {
+        if flow.inner().at() == Step::Check {
+            return flow;
+        }
+        crate::sign_tests::tap_continue(&mut flow, tv);
+    }
+    panic!("Continue never reached Check");
+}
+
+/// The addresses the card draws, without the spaces that group them.
+fn addresses_drawn(s: &Spend, tv: &TestView) -> Vec<String> {
+    tv.showing(|view, show| {
+        ShowFlow::card(s, view, show)
+            .0
+            .into_iter()
+            .filter_map(|block| match block {
+                Block::Address(a, _) => Some(a.address.as_str().replace(' ', "")),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// Invariant: Check's first addresses are the spend's wallet's as the session holds it now: reached by its drawn Continue with no wallet loaded it says there is no wallet and lists none; once the wallet comes it lists that wallet's receive 0/0 and 0/1 and change 1/0; once the wallet goes it lists none of them again.
+/// Regression: Check works its addresses out once and keeps them, so it shows a wallet's addresses after that wallet left the session, or says there is no wallet with one loaded, while the person compares them with the online wallet before signing.
+/// Owner: app
+#[test]
+fn checks_addresses_follow_the_spends_wallet() {
+    use faraday_kernel::session::Changed;
+    use faraday_kernel::shared::Changed as Shared;
+    let kit = kits()[1].clone();
+    let mut key_only = TestView::demo().with_key(test_seeds()[0]);
+    let mut flow = continued_to_check(&key_only, unsigned(&kit).expect("a spend"));
+    let lines = drawn_lines(flow.inner(), &key_only);
+    assert!(has(&lines, "plain", EN.step_no_wallet_to_show), "{lines:?}");
+    assert!(addresses_drawn(flow.inner(), &key_only).is_empty());
+    // The wallet comes: Check lists its first addresses.
+    let mut loaded = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kit.clone());
+    loaded.edit_session();
+    let came = Shared::Session(Changed::WalletCame(faraday_kernel::WalletId::minted(0)));
+    let _ = <Spend as faraday_kernel::Feature>::notice(
+        &mut flow,
+        &faraday_kernel::Notice::Shared(&came),
+        &loaded.ctx(),
+    );
+    assert_eq!(flow.inner().at(), Step::Check);
+    let c = faraday_app_test::test_compute();
+    let policy =
+        faraday_bip::policy::WalletPolicy::from_descriptor(c, &kit.descriptor).expect("a wallet");
+    let network = loaded.ctx().view.mode.network;
+    let want: Vec<String> = [(false, 0), (false, 1), (true, 0)]
+        .into_iter()
+        .map(|(change, i)| {
+            policy
+                .address_at(c, network, change, i)
+                .expect("an address")
+                .to_string()
+        })
+        .collect();
+    assert_eq!(addresses_drawn(flow.inner(), &loaded), want);
+    let lines = drawn_lines(flow.inner(), &loaded);
+    assert!(
+        !has(&lines, "plain", EN.step_no_wallet_to_show),
+        "{lines:?}"
+    );
+    // The wallet goes: none of its addresses stays.
+    key_only.edit_session();
+    key_only.edit_session();
+    let gone = Shared::Session(Changed::WalletGone(faraday_kernel::WalletId::minted(0)));
+    let _ = <Spend as faraday_kernel::Feature>::notice(
+        &mut flow,
+        &faraday_kernel::Notice::Shared(&gone),
+        &key_only.ctx(),
+    );
+    assert_eq!(flow.inner().at(), Step::Check);
+    assert!(addresses_drawn(flow.inner(), &key_only).is_empty());
+    let lines = drawn_lines(flow.inner(), &key_only);
+    assert!(has(&lines, "plain", EN.step_no_wallet_to_show), "{lines:?}");
 }

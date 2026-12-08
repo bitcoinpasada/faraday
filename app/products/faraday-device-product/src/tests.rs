@@ -52,8 +52,8 @@ mod restore_slot;
 mod rotation_turns;
 mod signer_check;
 mod silent;
-// Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 mod spend_review;
+// Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 mod stick_file_menu;
 #[cfg(test)]
 mod stick_over_backup;

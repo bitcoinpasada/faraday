@@ -653,9 +653,14 @@ impl ShowFlow for Spend {
             Step::Check => {
                 blocks.push(Self::fact(s.spend_panel_wallet, wallet_line(s, view, w)));
                 // The wallet's first addresses, to compare with the online wallet's: whole, in
-                // groups of four, under their own labels; none where no wallet is loaded.
-                if w.addresses.is_empty() {
+                // groups of four, under their own labels; none where no wallet is loaded, and a
+                // line saying so where the wallet's could not all be derived.
+                if w.addresses_of.is_none() {
                     blocks.push(Block::Heading(Shown::plain(s.step_no_wallet_to_show)));
+                } else if w.addresses.len() < 3 {
+                    blocks.push(Block::Heading(Shown::plain(
+                        s.step_addresses_not_worked_out,
+                    )));
                 }
                 let labels = [s.step_receive_0_0, s.step_receive_0_1, s.step_change_1_0];
                 for (label, address) in labels.into_iter().zip(&w.addresses) {

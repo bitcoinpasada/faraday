@@ -236,3 +236,39 @@ fn the_register_sheet_draws_each_key_whole_and_its_tick() {
     let (rows, _) = keys_drawn(&s, &tv);
     assert_eq!(state(&rows, 0), faraday_strings::EN.keycheck_unchecked);
 }
+
+/// Invariant: A press on the extended key of a key nothing vouches for ticks it, as a press on its row does (the whole entry is the press, DESIGN §4 Key block); the loaded key's extended key takes no press.
+/// Regression: Only the row above the key takes the tick, so the person who compares the key on the cosigner's device and presses it sees nothing happen.
+/// Owner: app
+#[test]
+fn a_press_on_the_extended_key_ticks_it() {
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let mut s = offered(&tv, "savings-unsigned.psbt");
+    let _ = press(&mut s, &tv, Press::RegisterOpen);
+    // Each extended key's live press, in the order the sheet draws them.
+    let key_presses = |s: &Spend| -> Vec<Option<Press>> {
+        tv.showing(|view, show| {
+            ShowFlow::card(s, view, show)
+                .0
+                .into_iter()
+                .filter_map(|block| match block {
+                    Block::Address(_, Offered::Yes(FlowPress::Own(p))) => Some(Some(p)),
+                    Block::Address(..) => Some(None),
+                    _ => None,
+                })
+                .collect()
+        })
+    };
+    let drawn = key_presses(&s);
+    assert_eq!(drawn.len(), 3, "one extended key a cosigner");
+    assert!(drawn[2].is_none(), "the loaded key's own takes no press");
+    let Some(p) = drawn[0].clone() else {
+        panic!("the first key's extended key takes no press");
+    };
+    let _ = s.own(Own::Press(p), &tv.ctx());
+    let (rows, _) = keys_drawn(&s, &tv);
+    assert!(
+        rows[0].ends_with(faraday_strings::EN.keycheck_checked),
+        "{rows:?}"
+    );
+}
