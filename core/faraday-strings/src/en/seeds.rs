@@ -41,7 +41,7 @@ macro_rules! words_seeds {
     // ----- seeds (faraday-core/src/seeds/mod.rs) -----
     /// Error in `seeds_take_file`.
     seeds_no_account_key: "No account key in that file",
-    /// Error in `seeds_descriptor`.
+    /// Error in `seeds_descriptor`, and Restore's refusal line for a custom path that is none.
     seeds_type_a_derivation: "Type a derivation path, like m/48'/0'/0'/2'",
     /// Error in `seeds_descriptor`.
     seeds_seed_unloaded: "A seed is no longer loaded",
@@ -105,7 +105,7 @@ macro_rules! words_seeds {
     seeds_standard: "Standard",
     /// Text in `shape`.
     seeds_account: "Account",
-    /// Line in `shape`.
+    /// Line in `shape`, and Restore's Custom path row on Keys.
     seeds_custom_path: "Custom path",
     /// Line in `shape`.
     seeds_first_receive: "First receive address · 0/0",

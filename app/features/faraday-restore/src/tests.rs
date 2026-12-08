@@ -97,12 +97,12 @@ fn a_config_with_a_slip132_key_of_another_script_is_not_readable() {
 
 // ---- the flow ----
 
-fn started(tv: &TestView) -> State {
+pub(crate) fn started(tv: &TestView) -> State {
     <Restore as Feature>::start(&mut Carried::empty(), &tv.ctx()).0
 }
 
 /// Every control the card offers, by its label: the press it sends.
-fn drawn(flow: &State, tv: &TestView) -> Vec<(String, FlowPress<Step, Press>)> {
+pub(crate) fn drawn(flow: &State, tv: &TestView) -> Vec<(String, FlowPress<Step, Press>)> {
     tv.showing(|view, show| {
         let mut out = Vec::new();
         for block in ShowFlow::card(flow.inner(), view, show).0 {
@@ -137,7 +137,7 @@ fn drawn(flow: &State, tv: &TestView) -> Vec<(String, FlowPress<Step, Press>)> {
 }
 
 /// The refusal lines the card shows, in order.
-fn refusals(flow: &State, tv: &TestView) -> Vec<String> {
+pub(crate) fn refusals(flow: &State, tv: &TestView) -> Vec<String> {
     tv.showing(|view, show| {
         ShowFlow::card(flow.inner(), view, show)
             .0
@@ -151,7 +151,7 @@ fn refusals(flow: &State, tv: &TestView) -> Vec<String> {
 }
 
 /// Presses the `nth` control the card draws under `label`: nothing the card does not offer.
-fn press(flow: &mut State, tv: &TestView, label: &str, nth: usize) -> Seen<Msg, Out> {
+pub(crate) fn press(flow: &mut State, tv: &TestView, label: &str, nth: usize) -> Seen<Msg, Out> {
     let found = drawn(flow, tv)
         .into_iter()
         .filter(|(l, _)| l == label)
@@ -160,12 +160,12 @@ fn press(flow: &mut State, tv: &TestView, label: &str, nth: usize) -> Seen<Msg, 
     seen(route::<Restore>(flow, found.1.into(), &tv.ctx()))
 }
 
-fn say(flow: &mut State, tv: &TestView, own: Own) -> Seen<Msg, Out> {
+pub(crate) fn say(flow: &mut State, tv: &TestView, own: Own) -> Seen<Msg, Out> {
     seen(route::<Restore>(flow, FlowMsg::Own(own), &tv.ctx()))
 }
 
-const SINGLE: &str = "Single key";
-const MULTI: &str = "Multisig";
+pub(crate) const SINGLE: &str = "Single key";
+pub(crate) const MULTI: &str = "Multisig";
 
 /// Invariant: A Kind row moves the flow on, to Quorum for a multisig, which starts at two of three, and to Description for a single key; More steps the keys and the majority follows them, and a count at its least offers no Fewer.
 /// Regression: A multisig starts at one key, so its quorum is 1 of 1, or a count changed leaves the quorum at a number the keys no longer allow.
@@ -197,7 +197,7 @@ fn a_kind_moves_on_and_a_multisig_starts_at_two_of_three() {
 }
 
 /// A single key's flow at its Seeds step: its one slot open.
-fn at_seeds(tv: &TestView) -> State {
+pub(crate) fn at_seeds(tv: &TestView) -> State {
     let mut flow = started(tv);
     let _ = press(&mut flow, tv, SINGLE, 0);
     let _ = press(&mut flow, tv, "I have the seed", 0);
@@ -382,7 +382,7 @@ fn the_keys_never_fall_below_the_seeds_taken() {
 }
 
 /// The BIP-39 test mnemonic every BIP-44, 49, 84 and 86 vector is worked from.
-const ABANDON: &str =
+pub(crate) const ABANDON: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
 /// Invariant: Make the wallet asks the session for the wallet the kind's standard path gives at account 0: from the BIP-39 test mnemonic, the first receive address of each single-key kind is the one its BIP publishes (BIP-84, BIP-86, BIP-49, BIP-44).
@@ -446,16 +446,16 @@ fn make_the_wallet_gives_each_kinds_published_first_address() {
 /// seeds' BIP-39 words (embit 0.8's, as the device product's restore tests take them), and the
 /// keys from the BIP-39 and BIP-32 of Python's standard library, held by Bitcoin Core 31.1:
 /// `deriveaddresses` of this descriptor over [0,2] gives `DESCRIBED_FIRST`.
-const ORDINARY: &str =
+pub(crate) const ORDINARY: &str =
     "leader kingdom glass bitter cart office mammal goose muscle enlist again crucial";
-const DESCRIPTION: &str = "wsh(sortedmulti(2,[bf459b98/48h/0h/1h/2h]xpub6FQezqvpgNUXX9wRvk37K6g5dwYsmZPxFg5uYGtpz35WdL86WkZCjnm8kmZLAe1vLBPdKMFChtToM8dMJyN6wMJHCBYHbwTnTuL547nv6Me/<0;1>/*,[c0344c97/48h/0h/1h/2h]xpub6E9RC8Vah1XEE7R9rLQMDaVpa2sLeSTKHbbyo1W9Tgy6GMKCJhkkDDX5VQ6ZUyidihv6Ky63PCXxpYbnMidLxfnyCLaFKunMXZrD3hz9Vbu/<0;1>/*,[3596be95/48h/0h/1h/2h]xpub6DoQGQA3oRyQNKXDFQ8PEKta8oQaAb2sx9Pt7m5nQHt5ceT1eFJbX9fRwcgLZqWCih4Yu81pgRnFvc8vmhhZgGZWmt86qGFKQTjYYqk7zUw/<0;1>/*))";
-const DESCRIBED_FIRST: [&str; 3] = [
+pub(crate) const DESCRIPTION: &str = "wsh(sortedmulti(2,[bf459b98/48h/0h/1h/2h]xpub6FQezqvpgNUXX9wRvk37K6g5dwYsmZPxFg5uYGtpz35WdL86WkZCjnm8kmZLAe1vLBPdKMFChtToM8dMJyN6wMJHCBYHbwTnTuL547nv6Me/<0;1>/*,[c0344c97/48h/0h/1h/2h]xpub6E9RC8Vah1XEE7R9rLQMDaVpa2sLeSTKHbbyo1W9Tgy6GMKCJhkkDDX5VQ6ZUyidihv6Ky63PCXxpYbnMidLxfnyCLaFKunMXZrD3hz9Vbu/<0;1>/*,[3596be95/48h/0h/1h/2h]xpub6DoQGQA3oRyQNKXDFQ8PEKta8oQaAb2sx9Pt7m5nQHt5ceT1eFJbX9fRwcgLZqWCih4Yu81pgRnFvc8vmhhZgGZWmt86qGFKQTjYYqk7zUw/<0;1>/*))";
+pub(crate) const DESCRIBED_FIRST: [&str; 3] = [
     "bc1qrlgcpdvvkk0x9arrm7vf2tf807wmpvxtvmg56cse8ddxc54qvzgq5kt84t",
     "bc1qwv6twgm2s6djp7t7v0xt8a989dkatr8wfesu7lgl97q2m2u3s5qss7jftg",
     "bc1q0p8ycvj93asx3we9a57zlprkeqjjm8fujd8uvh5kak4jy6lfmjjszfeyeg",
 ];
 
-fn scanned(flow: &mut State, tv: &TestView, text: &str) -> Seen<Msg, Out> {
+pub(crate) fn scanned(flow: &mut State, tv: &TestView, text: &str) -> Seen<Msg, Out> {
     say(
         flow,
         tv,
@@ -492,8 +492,8 @@ fn row_heads(flow: &State, tv: &TestView) -> Vec<String> {
     })
 }
 
-/// Invariant: Scan it on Kind asks the scanner for a wallet; the description it reads fills the kind, the quorum and a slot for each of its keys ("Key k of the wallet") and opens Seeds; pieces that do not yet say the whole wallet wait on Description, which counts the keys in hand, until the last one arrives; a text that is no description, a key with no origin and a wallet of another network are refused with their words, and leave the flow where it was.
-/// Regression: A scanned description is dropped or read as the seeds' kind at its own quorum, a piece is taken for the whole wallet, or a bare xpub fills a slot with a guessed origin.
+/// Invariant: Scan it on Kind asks the scanner for a wallet; the description it reads fills the kind, the quorum and a slot for each of its keys ("Key k of the wallet") and opens Seeds; pieces that do not yet say the whole wallet wait on Description, which counts the keys in hand, until the last one arrives; a text that is no description, a key with no origin, one key used twice (BIP-388's keys are distinct) and a wallet of another network are refused with their words, and leave the flow where it was.
+/// Regression: A scanned description is dropped or read as the seeds' kind at its own quorum, a piece is taken for the whole wallet, a bare xpub fills a slot with a guessed origin, or a description using one key twice loads.
 /// Owner: app
 #[test]
 fn a_scanned_description_fills_the_kind_quorum_and_its_slots() {
@@ -557,6 +557,20 @@ fn a_scanned_description_fills_the_kind_quorum_and_its_slots() {
         assert_eq!(flow.inner().at, Step::Kind, "{text}");
         assert!(flow.inner().described.is_none());
     }
+    // One key twice, under another origin: BIP-388's keys are distinct, so the policy refuses it.
+    let first = DESCRIPTION
+        .split([',', ')'])
+        .find(|p| p.starts_with('['))
+        .expect("a key");
+    let again = first.replacen("[bf459b98/48h/0h/1h/2h]", "[00000001/48h/0h/7h/2h]", 1);
+    let twice = DESCRIPTION.replacen("(2,", &format!("(2,{again},"), 1);
+    let mut flow = started(&tv);
+    let seen = scanned(&mut flow, &tv, &twice);
+    let said = noted(&tv, &seen);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains(en.bip_policy_repeated_key), "{said:?}");
+    assert_eq!(flow.inner().at, Step::Kind);
+    assert!(flow.inner().described.is_none());
 }
 
 /// Invariant: A described wallet's slots take only the description's keys: a seed of the description fills its slot, another seed is refused with the slots' words, Not here fills the next empty slot so Make the wallet stands, a slot Not here pressed is empty again, and Make the wallet asks the session for the description's own wallet: with one seed typed and two Not here, its first receive addresses are the ones Bitcoin Core gives for the description.

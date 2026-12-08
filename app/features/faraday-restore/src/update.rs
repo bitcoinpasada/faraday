@@ -9,7 +9,7 @@ use faraday_ways_in::Opening;
 use crate::config::Unread;
 use crate::kind::MAX_KEYS;
 use crate::msg::{Count, Then};
-use crate::state::{Cosigner, Described, MOST_ACCOUNT, Mark};
+use crate::state::{Cosigner, Described, MOST_ACCOUNT, Mark, Typing};
 use crate::{Kind, NotRead, Out, Own, Restore, Slot};
 
 /// The flow's steps, in order.
@@ -36,6 +36,8 @@ pub enum Refusal {
     SlotsOpen(u8),
     /// A seed's key at the kind's path, or the wallet over the keys, could not be worked out.
     Derive,
+    /// The custom path typed is not a derivation path Restore takes.
+    Path,
     /// The session refused the wallet.
     Session,
     /// The session refused the wallet confirmed, or the mark of it checked.
@@ -55,8 +57,8 @@ pub enum Answer {
         m: u8,
         /// The number of keys.
         n: u8,
-        /// The account, where it is not 0.
-        account: u32,
+        /// The account, where the path has one; it is shown where it is not 0.
+        account: Option<u32>,
     },
     /// No description: the wallet comes from the seeds alone.
     NoDescription,
@@ -75,8 +77,8 @@ pub enum Answer {
         here: u8,
         /// The slots in all.
         all: u8,
-        /// The account.
-        account: u32,
+        /// The account, where the path has one.
+        account: Option<u32>,
     },
     /// Check was answered: true where the wallet matches, false where there was nothing to
     /// compare.
@@ -98,6 +100,9 @@ impl Restore {
         self.forget_description();
         self.xpubs.clear();
         let was = self.kind;
+        if was != kind {
+            self.custom = None;
+        }
         self.kind = kind;
         if was.multi() != kind.multi() || was.all_sign() != kind.all_sign() {
             self.n = (if kind.multi() { 3 } else { 1 }).max(self.least());
@@ -217,11 +222,7 @@ impl Restore {
     /// origin.
     fn seed_in_hand(&self, fp: faraday_bip::keys::Fingerprint, cx: &Ctx<'_>) -> Option<u8> {
         let keys = cx.view.session.keys();
-        let path = self
-            .kind
-            .path(keys.network(), self.account)
-            .parse::<faraday_bip::bitcoin::bip32::DerivationPath>()
-            .ok()?;
+        let path = self.derivation(keys.network())?;
         match keys
             .position(fp)
             .and_then(|i| keys.xpub_at(cx.compute, i, &path))
@@ -323,6 +324,9 @@ impl Restore {
         self.n = u8::try_from(n).unwrap_or(MAX_KEYS);
         self.account = Kind::account_of(&described.policy);
         self.described = Some(described);
+        // The description says its paths: no custom path stands for them.
+        self.custom = None;
+        self.close_field();
         self.pieces = faraday_codec::pieces::Pieces::new();
         self.taken.clear();
         self.problem = None;
@@ -353,8 +357,7 @@ impl Restore {
         }
     }
 
-    fn cosigner(&self, text: &str, cx: &Ctx<'_>) -> Result<Cosigner, NotRead> {
-        use faraday_bip::bitcoin::bip32::DerivationPath;
+    pub(crate) fn cosigner(&self, text: &str, cx: &Ctx<'_>) -> Result<Cosigner, NotRead> {
         let network = cx.view.session.keys().network();
         let t = text.trim();
         let t = t
@@ -381,9 +384,12 @@ impl Restore {
         if faraday_intake::wallet::network_of_key(&k, network) != network {
             return Err(NotRead::KeyNetwork);
         }
-        let want = self.kind.path(network, self.account);
-        if want.parse::<DerivationPath>().ok().as_ref() != Some(path) {
-            return Err(NotRead::OtherPath(faraday_text::text!("m/{path}"), want));
+        // The custom path where one is set: every slot's key is at the one path.
+        if self.derivation(network).as_ref() != Some(path) {
+            return Err(NotRead::OtherPath(
+                faraday_text::text!("m/{path}"),
+                self.path(network),
+            ));
         }
         // A version that names another script than the kind's says the key is not this slot's:
         // which of the two is meant is a guess (`faraday-create`'s `OtherScript`).
@@ -414,11 +420,7 @@ impl Restore {
             x.public_key == xpub.public_key && x.chain_code == xpub.chain_code
         };
         let keys = cx.view.session.keys();
-        let path = self
-            .kind
-            .path(keys.network(), self.account)
-            .parse::<faraday_bip::bitcoin::bip32::DerivationPath>()
-            .ok();
+        let path = self.derivation(keys.network());
         let seed = self.taken.iter().position(|t| {
             fp == Some(*t)
                 || path.as_ref().is_some_and(|path| {
@@ -461,10 +463,7 @@ impl Restore {
     /// path and the account chosen, in the order the slots were filled.
     fn key_texts(&self, cx: &Ctx<'_>) -> Result<Vec<Text>, Refusal> {
         let keys = cx.view.session.keys();
-        let spec = self
-            .kind
-            .spec(keys.network(), self.account)
-            .map_err(|_| Refusal::Derive)?;
+        let spec = self.spec(keys.network())?;
         let mut texts = self
             .taken
             .iter()
@@ -486,6 +485,9 @@ impl Restore {
     fn make(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Restore>, Refusal> {
         if let Some(why) = self.slots_open() {
             return Err(why);
+        }
+        if self.custom.as_ref().is_some_and(|c| c.path.is_none()) {
+            return Err(Refusal::Path);
         }
         if self.confirm.is_some() {
             return Ok(self.confirm_wallet());
@@ -561,7 +563,7 @@ impl Restore {
             .unwrap_or_default();
         self.made = Some(crate::state::Made {
             wallet: id,
-            path: self.kind.path(network, self.account),
+            path: self.path(network),
             addresses,
             checked: None,
         });
@@ -569,6 +571,7 @@ impl Restore {
         self.confirm = None;
         self.account_open = false;
         self.slot_forms = false;
+        self.close_field();
         self.next(Step::Seeds);
     }
 
@@ -643,11 +646,24 @@ impl Restore {
             }
             Own::Seeds => self.at != Step::Description,
             Own::Ways(_) => self.at != Step::Seeds || self.slots_open().is_none(),
+            // A custom path says the account: no stepper stands for it.
             Own::Account(_) => {
                 !self.kind.has_account()
                     || self.at != self.account_step()
                     || self.made.is_some()
                     || self.described.is_some()
+                    || self.custom.is_some()
+            }
+            // The Custom path row stands on Keys for a wallet made from the seeds alone.
+            Own::CustomPath => {
+                self.at != Step::Seeds || self.made.is_some() || self.described.is_some()
+            }
+            Own::ClearPath => {
+                self.at != Step::Seeds || self.made.is_some() || self.custom.is_none()
+            }
+            Own::TypeXpub => self.at != Step::Seeds || self.made.is_some() || !self.takes_xpub(),
+            Own::UseTyped | Own::Field(_) => {
+                self.at != Step::Seeds || self.made.is_some() || self.typing.is_none()
             }
             Own::Scan => !matches!(self.at, Step::Kind | Step::Description) || self.made.is_some(),
             // A scan's text: a description on Kind or Description, a cosigner's key on Seeds.
@@ -741,7 +757,7 @@ impl StepFlow for Restore {
             Step::Quorum => reached.then_some(Answer::Quorum {
                 m: self.m,
                 n: self.n,
-                account: self.account,
+                account: self.account_shown(),
             }),
             Step::Description => self.done[s.index()].then_some(if self.described.is_some() {
                 Answer::Described
@@ -755,7 +771,7 @@ impl StepFlow for Restore {
                 reached.then_some(Answer::FilledAt {
                     here,
                     all,
-                    account: self.account,
+                    account: self.account_shown(),
                 })
             }
             Step::Seeds => reached.then_some(Answer::Filled { here, all }),
@@ -799,7 +815,10 @@ impl StepFlow for Restore {
         match self.at {
             Step::Quorum => Onward::Ready,
             Step::Seeds if self.made.is_some() => Onward::Hidden,
+            // A custom path that is not one says why in Restore's refusal line in place of Make
+            // the wallet, which is not offered.
             Step::Seeds => match self.slots_open() {
+                _ if self.custom.as_ref().is_some_and(|c| c.path.is_none()) => Onward::Hidden,
                 None => Onward::Ready,
                 Some(why) => Onward::Refused(why),
             },
@@ -825,6 +844,11 @@ impl StepFlow for Restore {
     }
 
     fn back(&mut self) -> Back {
+        // Back over Keys' open field closes it, wiping what was typed, and stays.
+        if self.typing.is_some() {
+            self.close_field();
+            return Back::Stepped;
+        }
         let list = self.steps_list();
         match list.iter().position(|s| *s == self.at) {
             // The made wallet's steps are not opened again: Back from Check leaves.
@@ -855,6 +879,7 @@ impl StepFlow for Restore {
             self.problem = None;
             self.account_open = false;
             self.confirm = None;
+            self.close_field();
         }
         true
     }
@@ -897,6 +922,14 @@ impl StepFlow for Restore {
             }
             Own::NotHere => self.not_here(),
             Own::Reopen(k) => self.reopen(k),
+            Own::CustomPath => self.open_field(Typing::Path, cx.view.session.keys().network()),
+            Own::ClearPath => {
+                self.close_field();
+                self.set_custom(None);
+            }
+            Own::TypeXpub => self.open_field(Typing::Xpub, cx.view.session.keys().network()),
+            Own::UseTyped => return self.take_typed(cx),
+            Own::Field(m) => return self.field_msg(m, cx),
         }
         FlowFx::<Restore>::none()
     }
@@ -917,8 +950,11 @@ impl StepFlow for Restore {
         FlowFx::<Restore>::none()
     }
 
-    /// The page is left: the flow holds nothing secret (the words go to the keys area at once).
-    fn left(&mut self) {}
+    /// The page is left: the flow holds nothing secret (the words go to the keys area at once),
+    /// and Keys' field is closed and wiped.
+    fn left(&mut self) {
+        self.close_field();
+    }
 
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Refusal> {
         (self.asking && !matches!(m, Own::WalletAdded(_) | Own::Confirmed(_) | Own::Marked(_))

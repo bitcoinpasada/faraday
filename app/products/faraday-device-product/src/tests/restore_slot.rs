@@ -360,3 +360,129 @@ fn a_2_of_3_multisig_of_each_kind_gives_cores_addresses() {
         "the Quorum card is up"
     );
 }
+
+/// Keys' typed field: what is in it erased, `text` typed, and Enter or its button pressed.
+fn path_typed(run: &mut Run, text: &str, enter: bool) {
+    let change = restore(faraday_restore::Press::CustomPath);
+    run.scroll_to(&change);
+    run.touch(&change);
+    run.rest();
+    for _ in 0..24 {
+        run.input(Input::Key(Key::Backspace));
+    }
+    for c in text.chars() {
+        run.input(Input::Key(Key::Char(c)));
+    }
+    run.rest();
+    if enter {
+        run.input(Input::Key(Key::Enter));
+    } else {
+        let take = restore(faraday_restore::Press::UseTyped);
+        run.scroll_to(&take);
+        run.touch(&take);
+    }
+    run.rest();
+}
+
+/// Invariant: A wallet restored at a custom path typed on Keys (Change, then the path, by Use this path or by Enter) is the wallet over the seeds' keys at that path: a single native SegWit key at m/0'/7 and a 2-of-3 native SegWit multisig at m/45'/0'/3' each show on Check the first three receive addresses Bitcoin Core gives, and Check's line names the path, with the account where the path has a third step.
+/// Regression: The path typed is shown and the wallet made at the kind's standard path, so its addresses are not the person's, or Check names a path the wallet was not made at.
+/// Owner: app
+#[test]
+fn a_custom_path_gives_cores_addresses() {
+    // Bitcoin Core 31.1 `deriveaddresses` over [0,2], each seed's master key from its BIP-39
+    // words by Python's standard library (PBKDF2, HMAC-SHA512), on regtest with the HRP written
+    // `bc`: `wpkh(<ORDINARY>/0h/7/0/*)` and `wsh(sortedmulti(2,<k>/45h/0h/3h/0/*, …))` over
+    // ORDINARY, SECOND and THIRD.
+    let single = [
+        "bc1qs0pncdjv6mlxgy80kz0lnle9zf852r0nglfmve",
+        "bc1qhdr5nmxctv7a249m9af5mxzmtqaf9l3e75asvy",
+        "bc1qsys6u94llam00w9nc5szgfnqpv9q6gru0ldtqu",
+    ];
+    let multi = [
+        "bc1qaknkz9m7sgff3t6thgdn8hcqyg5dw05ksxp30hfjc7ntgh0wpjqq0msl7k",
+        "bc1qyw5z2vefjd2a38rxf6q6zvluzjmt4tj9y7c8sw72rx7ydcgtx07quwgj9u",
+        "bc1qfr3kc4e70v8q45zzn5fmz0sj4flpmcydfhl4j6h3v8spdp2qa7zqzd8cgz",
+    ];
+    let mut run = Run::start_at(1600, 700, 160);
+    run.watch_text();
+    open_restore(&mut run);
+    run.touch(&restore(faraday_restore::Press::Kind(0)));
+    run.touch(&restore(faraday_restore::Press::Seeds));
+    run.rest();
+    path_typed(&mut run, "m/0'/7", false);
+    run.touch(&words_way());
+    run.rest();
+    add_words(&mut run, ORDINARY);
+    onward(&mut run);
+    shows_addresses(&run, single);
+    let line = faraday_text::Text::fill(
+        EN.restore_made_from_seed_path,
+        &[EN.create_single_key_native, "m/0'/7"],
+    );
+    assert!(run.texts().iter().any(|t| t == line.as_str()), "{line:?}");
+    let mut run = Run::start_at(1600, 700, 160);
+    run.watch_text();
+    open_restore(&mut run);
+    run.touch(&restore(faraday_restore::Press::Kind(4)));
+    onward(&mut run);
+    run.touch(&restore(faraday_restore::Press::Seeds));
+    run.rest();
+    path_typed(&mut run, "45h/0h/3h", true);
+    for seed in [ORDINARY, SECOND, THIRD] {
+        run.touch(&words_way());
+        run.rest();
+        add_words(&mut run, seed);
+    }
+    onward(&mut run);
+    shows_addresses(&run, multi);
+    let line = faraday_text::Text::fill(
+        EN.restore_made_from_seed,
+        &[EN.create_multisig_native, "3", "m/45'/0'/3'"],
+    );
+    assert!(run.texts().iter().any(|t| t == line.as_str()), "{line:?}");
+}
+
+/// Invariant: On the small panel, Keys' typed field is left by Back or by Escape with Restore still on Keys and nothing taken; a path that is none, taken by Enter, stands in the row with "Type a derivation path" on Restore's refusal line in place of Make the wallet, which is not offered, and Clear goes back to the standard path with Make offered again.
+/// Regression: Back over the open field leaves Restore and loses the slots, Escape keeps a half-typed path, or a path that is none is taken as a guessed one or leaves Make pressable.
+/// Owner: app
+#[test]
+fn the_typed_path_is_left_by_back_or_escape_and_a_bad_one_refuses_make() {
+    let mut run = at_the_slot((480, 640, 286));
+    let take = restore(faraday_restore::Press::UseTyped);
+    let clear = restore(faraday_restore::Press::ClearPath);
+    for out in [Input::Back, Input::Key(Key::Escape)] {
+        let change = restore(faraday_restore::Press::CustomPath);
+        run.scroll_to(&change);
+        run.touch(&change);
+        run.rest();
+        for c in "m/1'".chars() {
+            run.input(Input::Key(Key::Char(c)));
+        }
+        run.rest();
+        assert!(has(&run, &take), "the field is open");
+        run.input(out);
+        run.rest();
+        assert_eq!(run.page(), RESTORE, "{out:?} stays on Restore");
+        assert!(!has(&run, &take), "{out:?} closes the field");
+        assert!(!has(&run, &clear), "{out:?} takes nothing");
+        assert!(has(&run, &words_way()), "the slot is still open");
+    }
+    // With the slot filled Make the wallet would be offered; the path that is none stands for it.
+    run.touch(&words_way());
+    run.rest();
+    add_words(&mut run, ORDINARY);
+    path_typed(&mut run, "m", true);
+    assert!(has(&run, &clear), "the path typed stands in the row");
+    // Restore's refusal line says why in place of Make the wallet, which is not offered.
+    assert!(
+        run.texts().iter().any(|t| t == EN.seeds_type_a_derivation),
+        "{:?}",
+        run.texts()
+    );
+    assert!(!run.draws_where(|p| p.kind() == "faraday-present.Forward"));
+    run.scroll_to(&clear);
+    run.touch(&clear);
+    run.rest();
+    assert!(!has(&run, &clear));
+    assert!(run.draws_where(|p| p.kind() == "faraday-present.Forward"));
+}
