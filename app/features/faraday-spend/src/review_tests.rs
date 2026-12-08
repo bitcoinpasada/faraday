@@ -79,6 +79,31 @@ pub(crate) fn drawn_lines(s: &Spend, tv: &TestView) -> Vec<(&'static str, String
     })
 }
 
+/// Presses the card's drawn button labelled `label`, as a touch on it would.
+pub(crate) fn press_drawn(s: &mut Spend, tv: &TestView, label: &str) {
+    let press =
+        tv.showing(|view, show| {
+            ShowFlow::card(s, view, show)
+                .0
+                .into_iter()
+                .find_map(|block| match block {
+                    Block::Buttons(buttons) => buttons.into_iter().find_map(|b| {
+                        match (b.label.as_str() == label, b.offered) {
+                            (true, faraday_organisms::Offered::Yes(p)) => Some(p),
+                            _ => None,
+                        }
+                    }),
+                    _ => None,
+                })
+        });
+    match press {
+        Some(faraday_present::FlowPress::Own(p)) => {
+            let _ = s.own(Own::Press(p), &tv.ctx());
+        }
+        _ => panic!("no button {label} is drawn and offered"),
+    }
+}
+
 fn has(lines: &[(&'static str, String)], kind: &str, text: &str) -> bool {
     lines.iter().any(|(k, t)| *k == kind && t == text)
 }
@@ -161,7 +186,8 @@ fn a_notice_is_drawn_as_a_plain_line() {
 #[test]
 fn the_table_marks_change_and_not_a_recipient() {
     let tv = TestView::demo().with_key(test_seeds()[0]);
-    let s = at_review(&tv, unsigned(&kits()[1]).expect("a spend"));
+    let mut s = at_review(&tv, unsigned(&kits()[1]).expect("a spend"));
+    press_drawn(&mut s, &tv, EN.step_show_the_table);
     let rows: Vec<String> = drawn_lines(&s, &tv)
         .into_iter()
         .filter(|(k, _)| *k == "row")
@@ -197,7 +223,8 @@ fn a_taproot_recipient_is_drawn_whole_on_the_smallest_panel() {
         program.extend_from_slice(&[7; 32]);
         p.unsigned_tx.output[0].script_pubkey = bitcoin::ScriptBuf::from_bytes(program);
     });
-    let s = at_review(&tv, bytes);
+    let mut s = at_review(&tv, bytes);
+    press_drawn(&mut s, &tv, EN.step_show_the_table);
     let (texts, wanted) = tv.showing(|view, show| {
         let blocks = ShowFlow::card(&s, view, show).0;
         let wanted: Vec<String> = blocks
@@ -258,8 +285,11 @@ fn a_key_path_that_is_another_keys_is_stated_first() {
         .collect::<Vec<_>>()
         .join(" ");
     let danger = Text::fill(EN.wallet_key_path_other, &[grouped.as_str()]).to_string();
+    // The first line of the warnings: the id's note above them is no warning.
     assert_eq!(
-        lines.iter().find(|(k, _)| *k == "caution" || *k == "plain"),
+        lines
+            .iter()
+            .find(|(k, t)| (*k == "caution" || *k == "plain") && t != EN.step_unchanged_by_signing),
         Some(&("caution", danger)),
         "{lines:?}"
     );
@@ -373,7 +403,8 @@ fn a_transfer_names_the_wallet_it_pays() {
         p.unsigned_tx.output[1].script_pubkey = donor.unsigned_tx.output[1].script_pubkey.clone();
         p.outputs[1] = donor.outputs[1].clone();
     });
-    let s = at_review(&tv, bytes);
+    let mut s = at_review(&tv, bytes);
+    press_drawn(&mut s, &tv, EN.step_show_the_table);
     let lines = drawn_lines(&s, &tv);
     let to = format!(
         "{} · {}",
@@ -385,5 +416,151 @@ fn a_transfer_names_the_wallet_it_pays() {
             .iter()
             .any(|(k, t)| *k == "row" && t.starts_with(&format!("{to} | "))),
         "{lines:?}"
+    );
+}
+
+/// Invariant: Review's table of inputs and outputs is drawn only after its Show the table is pressed, and Hide the table takes it away again.
+/// Regression: The table's toggle is gone and every input and output always stands on Review, so the facts and warnings the person must read are pushed below a wall of rows.
+/// Owner: app
+#[test]
+fn the_table_shows_on_show_and_goes_on_hide() {
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let mut s = at_review(&tv, unsigned(&kits()[1]).expect("a spend"));
+    let inputs = |s: &Spend| {
+        drawn_lines(s, &tv)
+            .iter()
+            .filter(|(k, t)| *k == "row" && t.starts_with(EN.step_input))
+            .count()
+    };
+    assert_eq!(inputs(&s), 0, "the table waits for Show");
+    press_drawn(&mut s, &tv, EN.step_show_the_table);
+    assert!(inputs(&s) > 0, "{:?}", drawn_lines(&s, &tv));
+    press_drawn(&mut s, &tv, EN.step_hide_the_table);
+    assert_eq!(inputs(&s), 0, "Hide takes the table away");
+}
+
+/// Invariant: Review states whether the transaction can be replaced: Replaceable where an input's sequence signals it (BIP 125) or the version is 3 (BIP 431), Not signalled otherwise.
+/// Regression: Review says nothing of replacement, so a person cannot tell a payment the coordinator may later replace from a final one.
+/// Owner: app
+#[test]
+fn review_says_whether_the_transaction_is_replaceable() {
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let base = unsigned(&kits()[1]).expect("a spend");
+    let row = |bytes: Vec<u8>| {
+        let s = at_review(&tv, bytes);
+        let lines = drawn_lines(&s, &tv);
+        lines
+            .iter()
+            .find(|(k, t)| *k == "fact" && t.starts_with(EN.step_replacement))
+            .map(|(_, t)| t.clone())
+            .unwrap_or_else(|| panic!("no replacement row: {lines:?}"))
+    };
+    let at = |value: &str| format!("{}: {value}", EN.step_replacement);
+    let final_ = tweaked(&base, |p| {
+        p.unsigned_tx.version = bitcoin::transaction::Version::TWO;
+        for i in &mut p.unsigned_tx.input {
+            i.sequence = bitcoin::Sequence::MAX;
+        }
+    });
+    assert_eq!(row(final_.clone()), at(EN.step_not_signalled));
+    let signalled = tweaked(&final_, |p| {
+        p.unsigned_tx.input[0].sequence = bitcoin::Sequence::ENABLE_RBF_NO_LOCKTIME;
+    });
+    assert_eq!(row(signalled), at(EN.step_replaceable));
+    let v3 = tweaked(&final_, |p| {
+        p.unsigned_tx.version = bitcoin::transaction::Version(3);
+    });
+    assert_eq!(row(v3), at(EN.step_replaceable));
+}
+
+/// Invariant: Before signing, Review states the transaction's id only where signing cannot change it (every input spends a native SegWit or Taproot output) and says so; where an input's spent output is not stated, it says the id is not known until signed and shows none.
+/// Regression: Review shows the unsigned transaction's id for a spend whose signatures change it, so the person follows an id the network never sees.
+/// Owner: app
+#[test]
+fn review_states_the_txid_only_where_signing_leaves_it() {
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let base = unsigned(&kits()[1]).expect("a spend");
+    let txid = faraday_psbt::Psbt::parse_bytes(faraday_app_test::test_compute(), &base)
+        .expect("a PSBT")
+        .unsigned_tx()
+        .compute_txid()
+        .to_string();
+    let lines = drawn_lines(&at_review(&tv, base.clone()), &tv);
+    assert!(
+        has(&lines, "fact", &format!("{}: {txid}", EN.spend_panel_txid)),
+        "{lines:?}"
+    );
+    assert!(
+        has(&lines, "plain", EN.step_unchanged_by_signing),
+        "{lines:?}"
+    );
+    let unstated = tweaked(&base, |p| {
+        for i in &mut p.inputs {
+            i.witness_utxo = None;
+            i.non_witness_utxo = None;
+        }
+    });
+    let lines = drawn_lines(&at_review(&tv, unstated), &tv);
+    assert!(
+        has(
+            &lines,
+            "fact",
+            &format!("{}: {}", EN.spend_panel_txid, EN.step_not_known_until)
+        ),
+        "{lines:?}"
+    );
+    assert!(!lines.iter().any(|(_, t)| t.contains(&txid)), "{lines:?}");
+}
+
+/// Invariant: Check lists the spend's wallet's first addresses, receive 0/0 and 0/1 and change 1/0 on the mode's network, under their labels in that order, and the wallet fact names the wallet with its shape.
+/// Regression: Check shows only a line about addresses and none of them, so the person has nothing to compare with the online wallet before signing.
+/// Owner: app
+#[test]
+fn check_lists_the_wallets_first_addresses() {
+    let kit = kits()[1].clone();
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kit.clone());
+    let mut s = at_review(&tv, unsigned(&kit).expect("a spend"));
+    assert!(StepFlow::open(&mut s, Step::Check));
+    let (labels, addresses, facts) = tv.showing(|view, show| {
+        let (mut labels, mut addresses, mut facts) = (Vec::new(), Vec::new(), Vec::new());
+        for block in ShowFlow::card(&s, view, show).0 {
+            match block {
+                Block::Address(a, _) => {
+                    labels.push(a.label.as_str().to_string());
+                    addresses.push(a.address.as_str().replace(' ', ""));
+                }
+                Block::Fact { label, value, .. } => {
+                    facts.push(format!("{}: {}", label.as_str(), value.as_str()));
+                }
+                _ => {}
+            }
+        }
+        (labels, addresses, facts)
+    });
+    assert_eq!(
+        labels,
+        [EN.step_receive_0_0, EN.step_receive_0_1, EN.step_change_1_0]
+    );
+    // The wallet's own addresses on the mode's network, at receive 0/0 and 0/1 and change 1/0.
+    let c = faraday_app_test::test_compute();
+    let policy =
+        faraday_bip::policy::WalletPolicy::from_descriptor(c, &kit.descriptor).expect("a wallet");
+    let network = tv.ctx().view.mode.network;
+    let want: Vec<String> = [(false, 0), (false, 1), (true, 0)]
+        .into_iter()
+        .map(|(change, i)| {
+            policy
+                .address_at(c, network, change, i)
+                .expect("an address")
+                .to_string()
+        })
+        .collect();
+    assert_eq!(addresses, want);
+    let shape = Text::fill(EN.wallet_single_key, &[EN.wallet_native_segwit]);
+    assert!(
+        facts.iter().any(|f| f.ends_with(shape.as_str())),
+        "{facts:?}"
     );
 }

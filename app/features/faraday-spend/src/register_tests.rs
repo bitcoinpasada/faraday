@@ -182,3 +182,57 @@ fn a_registered_wallet_says_how_many_keys_are_not_checked() {
     assert_eq!(words(&said(1)), "Savings registered · 1 key not checked");
     assert_eq!(words(&said(2)), "Savings registered · 2 keys not checked");
 }
+
+/// What the card draws of the keys: each row's headline and state, and each whole extended key.
+fn keys_drawn(s: &Spend, tv: &TestView) -> (Vec<String>, Vec<String>) {
+    tv.showing(|view, show| {
+        let (mut rows, mut keys) = (Vec::new(), Vec::new());
+        for block in ShowFlow::card(s, view, show).0 {
+            match block {
+                Block::Rows(list) => rows.extend(
+                    list.iter()
+                        .map(|r| format!("{} | {}", r.headline.as_str(), r.supporting.as_str())),
+                ),
+                Block::Address(a, _) => keys.push(a.address.as_str().replace(' ', "")),
+                _ => {}
+            }
+        }
+        (rows, keys)
+    })
+}
+
+/// Invariant: The register sheet draws every cosigner's extended key whole under its row, and a press on a key nothing vouches for ticks it Checked by you and a second press unticks it; the loaded key's own row stays Yours.
+/// Regression: The sheet names the keys by fingerprint alone, or a tick does not show, so the person registers a wallet without comparing the keys themselves.
+/// Owner: app
+#[test]
+fn the_register_sheet_draws_each_key_whole_and_its_tick() {
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let mut s = offered(&tv, "savings-unsigned.psbt");
+    let _ = press(&mut s, &tv, Press::RegisterOpen);
+    let xpubs: Vec<String> = s
+        .open()
+        .expect("opened")
+        .work
+        .inspection
+        .register
+        .as_ref()
+        .expect("an offer")
+        .cosigners
+        .iter()
+        .map(|k| k.xpub.to_string())
+        .collect();
+    let (rows, keys) = keys_drawn(&s, &tv);
+    assert_eq!(keys.len(), 3, "{keys:?}");
+    for x in &xpubs {
+        assert!(keys.contains(x), "{x} not drawn whole: {keys:?}");
+    }
+    let state = |rows: &[String], i: usize| rows[i].rsplit(" | ").next().unwrap_or("").to_string();
+    assert_eq!(state(&rows, 0), faraday_strings::EN.keycheck_unchecked);
+    assert_eq!(state(&rows, 2), faraday_strings::EN.mscheck_yours);
+    let _ = press(&mut s, &tv, Press::RegisterTick(0));
+    let (rows, _) = keys_drawn(&s, &tv);
+    assert_eq!(state(&rows, 0), faraday_strings::EN.keycheck_checked);
+    let _ = press(&mut s, &tv, Press::RegisterTick(0));
+    let (rows, _) = keys_drawn(&s, &tv);
+    assert_eq!(state(&rows, 0), faraday_strings::EN.keycheck_unchecked);
+}

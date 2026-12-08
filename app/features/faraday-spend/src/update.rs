@@ -277,6 +277,12 @@ impl Spend {
             Own::Press(Press::SignHere) => self.sign_here(cx),
             Own::Press(Press::SignedToOutbox) => self.signed_out(cx),
             Own::Press(Press::TxToOutbox) => self.tx_out(cx),
+            Own::Press(Press::ToggleTable) => {
+                if let Some(o) = self.open.as_mut() {
+                    o.work.table_shown = !o.work.table_shown;
+                }
+                FlowFx::<Spend>::none()
+            }
             Own::Press(Press::RegisterOpen) => {
                 self.register_open(cx);
                 FlowFx::<Spend>::none()
@@ -381,7 +387,8 @@ impl Spend {
             .unwrap_or_default()
     }
 
-    /// Costs an inspection when the PSBT or the session changed: keeps the open spend in step.
+    /// Costs an inspection when the PSBT or the session changed, and three address derivations
+    /// when the spend's wallet changed: keeps the open spend in step.
     pub(crate) fn refresh(&mut self, cx: &Ctx<'_>) {
         let Some(o) = self.open.as_mut() else {
             return;
@@ -407,6 +414,16 @@ impl Spend {
             .wallet
             .and_then(|w| held.wallets().get(w))
             .map(|w| w.name.clone());
+        // Check's first addresses, worked out again only when the spend's wallet changes.
+        if o.work.addresses_of != o.work.spend.wallet_id {
+            o.work.addresses_of = o.work.spend.wallet_id;
+            o.work.addresses = o
+                .work
+                .wallet
+                .and_then(|w| held.policy(w))
+                .map(|policy| first_addresses(cx, policy))
+                .unwrap_or_default();
+        }
         o.work.held_keys = o
             .work
             .inspection
@@ -714,4 +731,19 @@ fn file_name(cx: &Ctx<'_>, id: faraday_kernel::FileId) -> Option<Text> {
         .chain(s.outbox())
         .find(|f| f.id == id)
         .map(|f| f.name.clone())
+}
+
+/// Costs three address derivations. A wallet's first addresses as Check lists them: receive 0/0
+/// and 0/1, then change 1/0 (`main`'s `step_addresses`). One that cannot be worked out ends the
+/// list.
+fn first_addresses(cx: &Ctx<'_>, policy: &faraday_bip::policy::WalletPolicy) -> Vec<Text> {
+    [(false, 0), (false, 1), (true, 0)]
+        .into_iter()
+        .map_while(|(change, index)| {
+            policy
+                .address_at(cx.compute, cx.view.mode.network, change, index)
+                .ok()
+                .map(|a| Text::of(&a.to_string()))
+        })
+        .collect()
 }
