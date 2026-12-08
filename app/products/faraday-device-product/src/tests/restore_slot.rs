@@ -130,6 +130,16 @@ fn a_seed_typed_for_the_slot_fills_it_and_the_wallet_is_made() {
             at(faraday_wallets::ANCHORS[1]),
             "Wallets opens its page"
         );
+        // The chart stands under the card's What you can do: it is scrolled into view.
+        run.scroll_where(|p| {
+            matches!(
+                p,
+                Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                    faraday_wallets_area::Press::Wallets(faraday_wallets::Press::PublicFiles(_))
+                )))
+            )
+        });
+        run.rest();
         assert_eq!(
             checksum(&run),
             made,

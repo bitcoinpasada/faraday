@@ -60,6 +60,12 @@ macro_rules! words_screens_wallets {
     wallets_rename: "Rename",
     /// Heading in `wallets`: the group of a wallet's own actions.
     wallets_what_you_can_do: "What you can do",
+    /// Headline of the chart's sheet that names a plan's vault.
+    wallets_chart_name_vault: "Name the vault",
+    /// Button of the chart's sheet: keeps the name typed.
+    wallets_chart_save: "Save",
+    /// Button of the chart's sheet: closes it, keeping nothing.
+    wallets_chart_cancel: "Cancel",
     /// Heading in a row's details: what the row says of the item.
     row_details_facts: "Facts",
     /// Text in `wallets`.

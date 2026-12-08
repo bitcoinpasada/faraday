@@ -610,6 +610,21 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         ))),
         // quiet: a stale press of a way not built, which is not drawn.
         W::Silent(_) => Route::Drop,
+        // The card's What you can do: a tool the parent opens, Back up or Make a new wallet
+        // begun on the wallet, or its descriptor on the QR sheet.
+        W::Go(tool) if tool.wired() => Route::Up(Out::Go(tool)),
+        // quiet: a stale press of a row whose tool is not wired, which is not drawn.
+        W::Go(_) => Route::Drop,
+        W::BackUp(wallet) if built::BACKUP => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
+            faraday_backup::Own::Begin {
+                wallet,
+                from: faraday_backup::From::Wallet,
+            },
+        ))),
+        // quiet: a stale press of Back up where it is not built, which is not drawn.
+        W::BackUp(_) => Route::Drop,
+        W::NewFrom(wallet) => Route::To(Msg::CreateFrom(wallet)),
+        W::Code(of, text) => Route::Up(Out::Code(of, text)),
     }
 }
 

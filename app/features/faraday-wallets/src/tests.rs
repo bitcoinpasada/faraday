@@ -820,10 +820,21 @@ fn enter_in_the_new_name_renames_the_wallet_and_ends_the_typing() {
     rename_key(&held, &mut state, Key::Char(' '));
     let fx = rename_key(&held, &mut state, Key::Enter);
     assert!(renamed_to(fx).is_empty() && state.renaming().is_none());
-    // The session's answer to a kept name needs nothing more of the feature.
+    // The session's answer to a kept name needs nothing more of the feature; a refusal, for a
+    // wallet that left before Enter, is told.
     let view = TestView::demo();
-    let fx = seen(Wallets::update(&mut state, Msg::Renamed, &view.ctx()));
+    let fx = seen(Wallets::update(
+        &mut state,
+        Msg::Renamed(Ok(())),
+        &view.ctx(),
+    ));
     assert!(fx.notes.is_empty() && fx.outs.is_empty());
+    let fx = seen(Wallets::update(
+        &mut state,
+        Msg::Renamed(Err(faraday_keys::Refusal::NoSuchFile)),
+        &view.ctx(),
+    ));
+    assert_eq!(fx.notes.len(), 1);
 }
 
 /// Invariant: Pressing the name again keeps what is typed; pressing another wallet's name starts that one.
@@ -864,6 +875,7 @@ fn the_page_offers_the_ways_in_and_each_asks_for_its_flow() {
         spend_backup: false,
         add_key: false,
         new_key: false,
+        ..crate::Ways::default()
     };
     faraday_app_test::with_show(|show| {
         let model = crate::page(
@@ -996,6 +1008,7 @@ fn wallets_start_offers_five_ways_and_its_tile_keeps_four_at_its_foot() {
         spend_backup: true,
         add_key: true,
         new_key: true,
+        ..crate::Ways::default()
     };
     let presses = |body: &Body<'_, Press>| -> Vec<Press> {
         let Body::Tiles(faces) = body else {
@@ -1048,7 +1061,7 @@ fn wallets_start_offers_five_ways_and_its_tile_keeps_four_at_its_foot() {
     });
 }
 
-/// Invariant: A wallet's row on Wallets start is offered and opens its card: the press shows that wallet on the Wallets page, which draws its card (its name and, for each key not checked, a node a person can tick; a press that does nothing yet (Rename, Scan a key, Name its holder) is drawn dimmed.
+/// Invariant: A wallet's row on Wallets start is offered and opens its card: the press shows that wallet on the Wallets page, which draws its card (its name and, for each key not checked, a node a person can tick, and Name its holder, which opens the chart's sheet on that key), Rename offered; a press that does nothing yet (Scan a key) is drawn dimmed.
 /// Regression: A wallet row that opens nothing, a key with nothing to press to tick it, or a press drawn live that does nothing.
 /// Owner: app
 #[test]
@@ -1113,9 +1126,9 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
         assert!(matches!(
             &card.name,
             faraday_organisms::chart::CardName::Shown {
-                rename: Offered::No,
+                rename: Offered::Yes(Press::Rename(w)),
                 ..
-            }
+            } if *w == id
         ));
         // Keys of savings not loaded here: each unchecked key draws a tick box, not a chevron, and
         // a press anywhere on the drawn node is the key's tick, the box its sign.
@@ -1128,16 +1141,20 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
                 ),
                 "key {i} can be ticked"
             );
-            // Naming a holder is drawn dimmed.
-            assert!(
-                node.lines
-                    .iter()
-                    .any(|l| matches!(l.press, Some(Offered::No)))
-            );
+            // Name its holder opens the chart's sheet on this key's holder.
+            assert!(node.lines.iter().any(|l| matches!(
+                &l.press,
+                Some(Offered::Yes(Press::Chart { wallet, field: Field::Holder(_) })) if *wallet == id
+            )));
         }
         let hits = faraday_app_test::hits_of((640, 480), |ui| {
             faraday_organisms::chart::draw(chart, ui, (0.0, 0.0, 480.0));
         });
+        // Each key's Name its holder is a press of its own, beside the node's tick.
+        let (holders, hits): (Vec<_>, Vec<_>) = hits
+            .into_iter()
+            .partition(|h| matches!(h.press, Press::Chart { .. }));
+        assert_eq!(holders.len(), 3);
         // The wallet's own node holds its Public files button; the keys' nodes follow it.
         assert_eq!(hits.len(), 4);
         assert!(matches!(&hits[0].press, Press::PublicFiles(w) if *w == id));
@@ -1882,4 +1899,103 @@ fn an_electrum_keys_wallet_is_the_one_electrum_makes() {
         Wallets::refuses(&State::new(), &press, &cx.view),
         Some(Refusal::KeyGone)
     ));
+}
+
+/// Invariant: A wallet's card offers What you can do in `main`'s order, each only where it applies: a wallet none of whose keys is loaded offers Add a key first and no Spend, Sign a message or Explore its keys, and Remove from session stands last, alone in the error tone (F332 point 6).
+/// Regression: Sign a message or Spend offered for a wallet with no key here, or Remove from session drawn among the others in the neutral tone.
+/// Owner: app
+#[test]
+fn the_cards_actions_are_those_that_apply_and_remove_is_last_in_the_error_tone() {
+    use crate::Act;
+    use faraday_organisms::content::{Block, Organism};
+    use faraday_templates::menu_page::Body;
+    let view = demo_with(&[]);
+    let (held, state, id, _) = pass_check();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let all = crate::Ways {
+        create: true,
+        add_key: true,
+        backup: true,
+        check_address: true,
+        sign_message: true,
+        explore: true,
+        spend: true,
+        ..crate::Ways::default()
+    };
+    faraday_app_test::with_show(|show| {
+        let page = crate::page(&state, crate::Page::Wallets, all, &cx.view, show);
+        let Body::Block(content) = &page.page.sections()[0].body else {
+            panic!("the card is a block");
+        };
+        let Some(Block::Part(Organism::WalletCard(card))) = content.0.first() else {
+            panic!("the card first");
+        };
+        let (_, offers) = card.offers.as_ref().expect("What you can do");
+        let acts: Vec<(Act, bool)> = offers
+            .iter()
+            .map(|o| match o.press {
+                Press::Act { wallet, act } if wallet == id => (act, o.danger),
+                _ => panic!("an act of this wallet"),
+            })
+            .collect();
+        assert_eq!(
+            acts,
+            [
+                (Act::AddKey, false),
+                (Act::BackUp, false),
+                (Act::CheckAddress, false),
+                (Act::ShowWallet, false),
+                (Act::NewFrom, false),
+                (Act::Remove, true),
+            ]
+        );
+    });
+    // A press drawn before its wallet left is refused.
+    let gone = Msg::Press(Press::Act {
+        wallet: WalletId::minted(9),
+        act: Act::Remove,
+    });
+    assert!(matches!(
+        Wallets::refuses(&state, &gone, &cx.view),
+        Some(Refusal::Gone)
+    ));
+}
+
+/// Invariant: The chart's sheet's Save hands the holder's name typed up as a note, as Enter does, and Cancel closes it handing nothing up, as Escape does.
+/// Regression: the sheet's buttons did nothing, or Save lost the name typed.
+/// Owner: app
+#[test]
+fn the_charts_sheet_save_hands_the_name_up_and_cancel_nothing() {
+    let (held, mut state, id, fp) = pass_check();
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    for save in [true, false] {
+        let _ = Wallets::update(
+            &mut state,
+            Msg::Press(Press::Chart {
+                wallet: id,
+                field: Field::Holder(fp),
+            }),
+            &cx,
+        );
+        for c in "Ada".chars() {
+            let _ = Wallets::update(&mut state, Msg::Key(Key::Char(c)), &cx);
+        }
+        let press = if save {
+            Press::ChartSave
+        } else {
+            Press::ChartCancel
+        };
+        let outs = seen(Wallets::update(&mut state, Msg::Press(press), &cx)).outs;
+        assert!(state.chart().is_none(), "the sheet is put away");
+        match outs.as_slice() {
+            [Out::Notes(w, NoteChange::Holder(f, name))] => {
+                assert!(save && *w == id && *f == fp && name.as_str() == "Ada");
+            }
+            [] => assert!(!save, "Save hands the name up"),
+            _ => panic!("one note at most"),
+        }
+    }
 }

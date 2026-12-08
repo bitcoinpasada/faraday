@@ -42,6 +42,11 @@ fn ways() -> faraday_wallets::Ways {
         spend_backup: built::SPEND_BACKUP,
         add_key: Tool::AddKey.wired(),
         new_key: Tool::NewKey.wired(),
+        backup: built::BACKUP,
+        check_address: built::CHECK_ADDRESS,
+        sign_message: Tool::SignMessage.wired(),
+        explore: built::EXPLORE,
+        spend: Tool::Sign.wired(),
     }
 }
 
@@ -129,7 +134,8 @@ pub fn anchor(page: Page) -> Anchor {
 }
 
 /// The sheets over the page, each with its anchor, the lowest first: the seed passphrase sheet
-/// or the Sweep sheet, whichever the seeds feature holds.
+/// or the Sweep sheet, whichever the seeds feature holds, then the Public files sheet, then the
+/// chart's sheet of a name typed.
 pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
     let mut sheets = Vec::new();
     let model = faraday_seeds::Seeds::present(&state.seeds, view, show);
@@ -144,6 +150,9 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     let model = faraday_public_files::PublicFiles::present(&state.public_files, view, show);
     if model.sheet.is_some() {
         sheets.push((faraday_public_files::ANCHORS[0], Over::PublicFiles(model)));
+    }
+    if let Some(chart) = faraday_wallets::chart_sheet(&state.wallets, view, show) {
+        sheets.push((faraday_wallets::ANCHORS[2], Over::Chart(chart)));
     }
     sheets
 }
