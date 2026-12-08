@@ -2371,6 +2371,8 @@ screens = [
   "faraday-vault-seal",
   "faraday-vaults",
   "faraday-ots-check",
+  "faraday-transfer",
+  "faraday-strip",
 ]
 functions = [
   "core/faraday-bip/src/policy.rs::WalletPolicy::parse",
@@ -2664,6 +2666,7 @@ screens = [
   "faraday-strip",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-bip/src/coldcard.rs::looks_like_export",
@@ -2813,6 +2816,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-bip/src/bsms.rs::SignerRecord::parse",
@@ -3080,6 +3084,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-bip/src/slip132.rs::version_bytes",
@@ -3171,6 +3176,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -4564,6 +4570,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-bip/src/aezeed.rs::decode",
@@ -4745,6 +4752,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-wallets",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-bip/src/electrum.rs::seed_type",
@@ -5315,6 +5323,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -5410,6 +5419,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -6480,6 +6490,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-psbt/src/transaction.rs::read_raw",
@@ -6684,6 +6695,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -7307,6 +7319,7 @@ screens = [
   "faraday-scan",
   "faraday-session",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-bip/src/codex32/mod.rs::note",
@@ -7589,6 +7602,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-bip/src/slip39.rs::split",
@@ -7879,6 +7893,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-vault-list",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "app/owners/faraday-vault-contents/src/stick.rs::write",
@@ -7962,6 +7977,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-seed-checks",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "app/owners/faraday-session/src/compare.rs::refusal",
@@ -9097,6 +9113,7 @@ screens = [
   "faraday-krux",
   "faraday-session",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-keys/src/gpg.rs::create",
