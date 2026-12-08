@@ -22,6 +22,7 @@ mod core_wallet;
 mod device_own;
 mod held;
 mod lock_truth;
+mod public_files;
 mod remove_keys;
 mod sweep_left;
 
