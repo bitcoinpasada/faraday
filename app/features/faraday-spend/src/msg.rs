@@ -90,6 +90,10 @@ pub enum Own {
     /// The session answered the confirmation of that wallet.
     #[withheld]
     Confirmed(Result<WalletId, KeyRefusal>),
+    /// A held file's bytes, asked on Collect's pick to merge into the spend (or why there are
+    /// none).
+    #[withheld]
+    CollectTaken(FileId, Result<Bytes, KeyRefusal>),
 }
 
 /// What the flow tells its parent.
@@ -99,8 +103,12 @@ pub enum Out {
     Open,
     /// The flow ended.
     Leave(Ending),
-    /// Ask for a scan.
+    /// Ask for a scan: Collect's Scan a copy, whose answer comes back as `Own::Collect`.
     Scan(ScanFor),
+    /// The take-away's Write: this file of the Outbox goes to the stick.
+    Write(Text),
+    /// Finish's Decode it: Decode opens on this file of the Outbox, the finished transaction.
+    Decode(FileId),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -134,6 +142,19 @@ pub enum Press {
     RegisterHold,
     /// Close the register sheet.
     RegisterCancel,
+    /// Collect's pick: merge this held file, another device's copy, into the spend.
+    CollectFile(FileId),
+    /// Collect's Scan a copy: another device's copy by camera.
+    ScanCopy,
+    /// Finish's Remove of the signed PSBT: it is taken back out of the Outbox.
+    RemoveSigned,
+    /// Finish's Remove of the finished transaction: it is taken back out of the Outbox.
+    RemoveTx,
+    /// The take-away's Write: the next of the spend's files waiting in the Outbox goes to the
+    /// stick.
+    Write,
+    /// Finish's Decode it: the finished transaction taken apart on Decode.
+    DecodeFinished,
 }
 
 impl core::convert::From<Press> for Own {

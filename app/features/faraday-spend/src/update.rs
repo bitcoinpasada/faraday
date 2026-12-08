@@ -38,6 +38,9 @@ pub enum Refusal {
     /// The nonce check holds the spend: nothing is finished, put out or shown as a code (F227);
     /// why, as the check says it.
     NonceHeld(faraday_present::nonce_card::NotFinished),
+    /// Review (or Check) is owed for the PSBT as it stands: no result of it leaves, as a file or
+    /// a stick's write, before it is gone through; the place of the step owed.
+    ReviewFirst(usize),
 }
 
 /// The value an answered step shows in Your choices.
@@ -233,9 +236,11 @@ impl StepFlow for Spend {
             Own::Press(_) | Own::Collect { .. } | Own::Previous { .. } if self.open.is_none() => {
                 Some(Refusal::NoSpend)
             }
-            // A spend the nonce check holds offers neither of its files (F227).
-            Own::Press(Press::TxToOutbox | Press::SignedToOutbox)
-                if self.open.as_ref().is_some_and(|o| o.work.spend.nonce_hold) =>
+            // A spend the nonce check holds offers neither of its files (F227), to the Outbox, to
+            // a stick or to Decode.
+            Own::Press(
+                Press::TxToOutbox | Press::SignedToOutbox | Press::Write | Press::DecodeFinished,
+            ) if self.open.as_ref().is_some_and(|o| o.work.spend.nonce_hold) =>
             {
                 use faraday_present::nonce_card::{NotFinished, why_not_finished};
                 // A lookup per row of the kept check: the hold's reason, as the check says it.
@@ -248,6 +253,14 @@ impl StepFlow for Spend {
                     .unwrap_or(NotFinished::Wrong);
                 Some(Refusal::NonceHeld(why))
             }
+            // Nothing of a spend leaves before Review for that exact PSBT (WALLETS §4).
+            Own::Press(
+                Press::TxToOutbox | Press::SignedToOutbox | Press::Write | Press::DecodeFinished,
+            ) => self
+                .open
+                .as_ref()
+                .and_then(|o| o.work.review_owed())
+                .map(|(_, place)| Refusal::ReviewFirst(place)),
             _ => None,
         }
     }
@@ -258,6 +271,13 @@ impl StepFlow for Spend {
         self.outs.clear();
         Ending::Cancelled
     }
+}
+
+/// Whether held file `f` may be another device's copy of the spend: a PSBT other than the file
+/// the spend was opened from. Its transaction is not known before it is read: Collect's own
+/// refusal says where it is another one.
+pub(crate) fn copy_of(f: &faraday_kernel::session::FileView, w: &Work) -> bool {
+    f.kind == faraday_kernel::session::FileKind::Psbt && f.name != w.spend.source
 }
 
 impl Spend {
@@ -276,6 +296,39 @@ impl Spend {
             }
             Own::Press(Press::SignHere) => self.sign_here(cx),
             Own::Press(Press::SignedToOutbox) => self.signed_out(cx),
+            Own::Press(Press::CollectFile(id)) => FlowFx::<Spend>::none()
+                .change(TakeFile(id), id, |id, done| {
+                    FlowMsg::Own(Own::CollectTaken(id, done))
+                }),
+            Own::CollectTaken(id, Ok(bytes)) => match file_name(cx, id) {
+                Some(name) => self.own_message(Own::Collect { name, bytes }, cx),
+                None => FlowFx::<Spend>::none().note(Said::NoSuchFile),
+            },
+            Own::CollectTaken(_, Err(_)) => FlowFx::<Spend>::none().note(Said::NoSuchFile),
+            Own::Press(Press::ScanCopy) => {
+                FlowFx::<Spend>::none().out(Out::Scan(faraday_kernel::ScanFor::Psbt))
+            }
+            Own::Press(Press::RemoveSigned) => self.remove(cx, crate::outbox::Piece::Signed),
+            Own::Press(Press::RemoveTx) => self.remove(cx, crate::outbox::Piece::Tx),
+            Own::Press(Press::Write) => match self.waiting_results(cx).into_iter().next() {
+                Some((_, name)) => FlowFx::<Spend>::none().out(Out::Write(name)),
+                None => FlowFx::<Spend>::none(),
+            },
+            Own::Press(Press::DecodeFinished) => {
+                match self.waiting_results(cx).into_iter().find(|(p, _)| *p == crate::outbox::Piece::Tx) {
+                    Some((_, name)) => match cx
+                        .view
+                        .session
+                        .outbox()
+                        .iter()
+                        .find(|f| f.name.as_str().eq_ignore_ascii_case(name.as_str()))
+                    {
+                        Some(f) => FlowFx::<Spend>::none().out(Out::Decode(f.id)),
+                        None => FlowFx::<Spend>::none(),
+                    },
+                    None => FlowFx::<Spend>::none(),
+                }
+            }
             Own::Press(Press::TxToOutbox) => self.tx_out(cx),
             Own::Press(Press::ToggleTable) => {
                 if let Some(o) = self.open.as_mut() {
@@ -433,6 +486,32 @@ impl Spend {
             .filter(|fp| held.holds(*fp))
             .collect();
         o.work.held_here = o.work.held_keys.len();
+        let mut listed: Vec<Fingerprint> = Vec::new();
+        let policy_keys = o.work.wallet.and_then(|w| held.policy(w)).map(|p| {
+            p.keys()
+                .iter()
+                .filter_map(faraday_bip::policy::PolicyKey::fingerprint)
+                .collect::<Vec<_>>()
+        });
+        for fp in policy_keys
+            .unwrap_or_default()
+            .into_iter()
+            .chain(o.work.inspection.participating_keys.iter().copied())
+        {
+            if !listed.contains(&fp) {
+                listed.push(fp);
+            }
+        }
+        o.work.listed_keys = listed;
+        let session = cx.view.session;
+        o.work.key_names = session
+            .key_ids()
+            .into_iter()
+            .filter_map(|id| session.key(id))
+            .filter(|k| o.work.held_keys.contains(&k.fingerprint))
+            .map(|k| (k.fingerprint, k.name.clone()))
+            .collect();
+        o.work.copies = session.inbox().iter().any(|f| copy_of(f, &o.work));
     }
 
     /// Opens `bytes` as a spend: none for a file that is no PSBT, or a silent payment's (the

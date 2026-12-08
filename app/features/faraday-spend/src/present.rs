@@ -3,13 +3,16 @@ use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     AddressModel, ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered,
-    Shown, Style, TableColumn, TableModel, TableRow,
+    Role, RowModel, Shown, Style, TableColumn, TableModel, TableRow,
 };
 use faraday_organisms::{fp_text, thousands};
 use faraday_port::Text;
 use faraday_port::values::Anchor;
 use faraday_present::key_block::{KeyEntry, KeyState};
-use faraday_present::{ChoiceLine, FlowPress, KeyLine, ShowFlow};
+use faraday_present::{
+    ChoiceLine, FlowPress, KeyLine, PickDecl, PickTake, ShowFlow, Take, TakeFile, TakeState,
+    TakeWrite, WriteState,
+};
 use faraday_strings::Strings;
 
 use crate::register::{KeyRow, Mark};
@@ -41,6 +44,10 @@ impl Worded for Refusal {
             Refusal::NonceHeld(why) => {
                 Line::Filled(faraday_present::nonce_card::not_finished_words(show.strings(), why).0)
             }
+            Refusal::ReviewFirst(place) => Line::Filled(Text::fill(
+                show.strings().primary_finish_step,
+                &[Text::num(*place as u64).as_str()],
+            )),
         }
     }
 }
@@ -201,6 +208,244 @@ impl Spend {
             chosen: false,
             icon: None,
         }
+    }
+
+    /// A row for each key taking part: its fingerprint, its name here or where its signature came
+    /// from, and where it stands. On Signers whether it signs here or is not here; on Collect
+    /// whether its signature is in (`main`'s `step_keys` and `step_collect`).
+    fn key_list<'s>(s: &'static Strings, w: &Work, at: Step) -> Block<'s, P> {
+        let rows = w
+            .listed_keys
+            .iter()
+            .map(|fp| {
+                let held = w.held_keys.contains(fp);
+                let name = w
+                    .key_names
+                    .iter()
+                    .find(|(f, _)| f == fp)
+                    .map(|(_, n)| n.clone())
+                    .filter(|n| !n.as_str().trim().is_empty())
+                    .or_else(|| {
+                        w.spend
+                            .collected
+                            .iter()
+                            .find(|(f, _)| f == fp)
+                            .map(|(_, from)| Text::fill(s.step_from_inline, &[from.as_str()]))
+                    })
+                    .unwrap_or_default();
+                let here = w.spend.signed_here.contains(fp);
+                let verified = w.signers.contains(fp);
+                let (tag, role) = if at == Step::Collect {
+                    if verified && here {
+                        (s.step_signed_here, Role::Ok)
+                    } else if verified {
+                        (s.step_verified, Role::Ok)
+                    } else if w.complete {
+                        (s.step_not_needed, Role::OnSurfaceVariant)
+                    } else if w.failed.contains(fp) {
+                        (s.step_does_not_verify, Role::Warning)
+                    } else if w.in_file.contains(fp) {
+                        (s.step_in_file_unconfirmed, Role::OnSurfaceVariant)
+                    } else {
+                        (s.step_waiting, Role::OnSurfaceVariant)
+                    }
+                } else if here && !w.to_sign.contains(fp) {
+                    (s.step_signed_here, Role::Ok)
+                } else if held && w.to_sign.contains(fp) {
+                    (s.step_signs_here, Role::Ok)
+                } else if held {
+                    ("", Role::OnSurfaceVariant)
+                } else {
+                    (s.step_not_here, Role::OnSurfaceVariant)
+                };
+                RowModel {
+                    headline: Shown::made(fp_text(fp.0)),
+                    supporting: Shown::made(name),
+                    trailing: (!tag.is_empty()).then(|| (Shown::plain(tag), role.paint())),
+                    offered: Offered::No,
+                    chosen: false,
+                    whole: false,
+                    chevron: false,
+                }
+            })
+            .collect();
+        Block::Rows(rows)
+    }
+
+    /// The count of signatures under Signers' keys, as `main`'s `signers_count`: in the warning
+    /// tone while short, with what the file holds where this device cannot confirm it; once
+    /// enough sign here, the count and Can spend.
+    fn signers_count<'s>(s: &'static Strings, w: &Work) -> Vec<Block<'s, P>> {
+        let (here, needed) = (w.held_here, w.needed);
+        let n = |k: usize| Text::num(k as u64);
+        if here >= needed {
+            return vec![
+                Block::Heading(Shown::made(Text::fill(
+                    s.signers_count_of_signatures_here,
+                    &[n(here).as_str(), n(needed).as_str()],
+                ))),
+                Block::Good(CautionModel {
+                    text: Shown::plain(s.signers_count_can_spend),
+                    size: CautionSize::Body,
+                }),
+            ];
+        }
+        let in_file = if w.in_file.is_empty() {
+            0
+        } else {
+            w.signers.len() + w.in_file.len()
+        };
+        let line = if in_file > 0 {
+            Text::fill(
+                s.signers_count_in_the_file,
+                &[
+                    n(in_file).as_str(),
+                    n(needed).as_str(),
+                    n(needed.saturating_sub(in_file)).as_str(),
+                ],
+            )
+        } else {
+            Text::fill(
+                s.signers_count_of_signatures,
+                &[
+                    n(here).as_str(),
+                    n(needed).as_str(),
+                    n(needed - here).as_str(),
+                ],
+            )
+        };
+        vec![Block::Caution(CautionModel {
+            text: Shown::made(line),
+            size: CautionSize::Body,
+        })]
+    }
+
+    /// The Signers card: a row per key, and while short of signers the way to the other
+    /// signatures (Collect a signature, which opens Collect), then the count.
+    fn signers_blocks<'s>(&self, s: &'static Strings, w: &Work) -> Vec<Block<'s, P>> {
+        let mut blocks = vec![Self::key_list(s, w, Step::Signers)];
+        if w.held_here < w.needed && !w.complete && w.steps.contains(&Step::Collect) {
+            blocks.push(Block::Buttons(vec![ButtonModel {
+                label: Shown::plain(s.step_collect_a_signature),
+                style: Style::Tonal,
+                offered: Offered::Yes(FlowPress::Open(Step::Collect)),
+                chosen: false,
+                icon: None,
+            }]));
+        }
+        blocks.extend(Self::signers_count(s, w));
+        blocks
+    }
+
+    /// The Collect card: a row per key with whether its signature is in, the count, and while
+    /// more are needed the copies' ways in: the held files are the step's pick, a copy by camera
+    /// is Scan a copy.
+    fn collect_blocks<'s>(&self, s: &'static Strings, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
+        let mut blocks = vec![
+            Self::key_list(s, w, Step::Collect),
+            Self::fact(
+                s.spend_panel_signatures,
+                Text::fill(
+                    s.spend_panel_count,
+                    &[
+                        Text::num(w.signers.len() as u64).as_str(),
+                        Text::num(w.needed as u64).as_str(),
+                    ],
+                ),
+            ),
+        ];
+        if !w.complete {
+            if !w.copies {
+                blocks.push(Block::Heading(Shown::plain(s.step_no_cosigner_s)));
+            }
+            blocks.push(Block::Buttons(vec![self.button(
+                view,
+                Shown::plain(s.step_scan_a_copy),
+                Style::Tonal,
+                Press::ScanCopy,
+            )]));
+        }
+        blocks
+    }
+
+    /// The Finish card. Not finished: how many signatures it still needs, or why it is not.
+    /// Finished: the transaction's id and size, each result with Remove while it waits in the
+    /// Outbox (Make again once removed), and Decode it while the transaction waits there. The
+    /// files themselves stand in the take-away, with its Write.
+    fn finish_blocks<'s>(&self, s: &'static Strings, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
+        let mut blocks = Vec::new();
+        // The nonce check of what was signed, as the Nonce check page says it.
+        if let Some(k) = &w.nonce {
+            blocks.extend(faraday_present::nonce_card::card(s, &k.check, None));
+        }
+        let Some(tx) = w.spend.finished.as_ref() else {
+            let missing = w.needed.saturating_sub(w.signers.len()).max(1);
+            let more = if w.signers.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", s.step_more)
+            };
+            let noun = if missing == 1 {
+                s.step_signature
+            } else {
+                s.step_signatures
+            };
+            if !w.spend.nonce_hold {
+                blocks.push(Block::Caution(CautionModel {
+                    text: Shown::made(Text::fill(
+                        s.step_needs,
+                        &[Text::num(missing as u64).as_str(), &more, noun],
+                    )),
+                    size: CautionSize::Body,
+                }));
+            }
+            return blocks;
+        };
+        blocks.push(Block::Fact {
+            label: Shown::plain(s.spend_panel_txid),
+            value: Shown::made(Text::fill(
+                s.step_vb,
+                &[&tx.compute_txid().to_string(), &tx.vsize().to_string()],
+            )),
+            mono: true,
+        });
+        let outbox = view.session.outbox();
+        let results = [
+            (
+                crate::outbox::Piece::Signed,
+                s.step_signed_psbt,
+                s.step_for_the_wallet,
+                Press::RemoveSigned,
+                Press::SignedToOutbox,
+            ),
+            (
+                crate::outbox::Piece::Tx,
+                s.step_finished_transaction,
+                s.step_ready_to_broadcast,
+                Press::RemoveTx,
+                Press::TxToOutbox,
+            ),
+        ];
+        for (piece, head, sub, remove, again) in results {
+            blocks.push(Self::fact(head, Text::of(sub)));
+            let waits = w.waiting(outbox, piece).is_some();
+            let (label, press) = if waits {
+                (s.step_remove, remove)
+            } else {
+                (s.step_make_again, again)
+            };
+            let mut buttons = vec![self.button(view, Shown::plain(label), Style::Tonal, press)];
+            if piece == crate::outbox::Piece::Tx && waits {
+                buttons.push(self.button(
+                    view,
+                    Shown::plain(s.step_decode_button),
+                    Style::Tonal,
+                    Press::DecodeFinished,
+                ));
+            }
+            blocks.push(Block::Buttons(buttons));
+        }
+        blocks
     }
 
     /// How many of the signatures the spend needs are in.
@@ -443,6 +688,83 @@ impl ShowFlow for Spend {
 
     fn onward_label(&self, _at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         show.strings().signers_count_continue
+    }
+
+    /// Collect's pick: each held PSBT other than the spend's own file, pressed to merge it in
+    /// while more signatures are needed. Another transaction's file is refused by Collect itself.
+    fn pick<'s>(
+        &'s self,
+        at: Step,
+        _view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Option<PickDecl<'s, Press>> {
+        let w = &self.open.as_ref()?.work;
+        if at != Step::Collect || w.complete || !w.copies {
+            return None;
+        }
+        // The step's title asks the question.
+        Some(PickDecl::new("").files(move |f| {
+            crate::update::copy_of(f, w).then(|| PickTake::of(false, Press::CollectFile(f.id)))
+        }))
+    }
+
+    /// Finish's take-away: the spend's results waiting in the Outbox, a row each, and the one
+    /// Write, dimmed with no stick in ("Waiting for a stick" on each row) and while the press is
+    /// refused (a nonce hold, Review owed). Each press writes the first that waits, the finished
+    /// transaction first.
+    fn take<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Option<Take<'s, P>> {
+        let w = &self.open.as_ref()?.work;
+        if self.at() != Step::Finish || w.spend.finished.is_none() {
+            return None;
+        }
+        let s = show.strings();
+        let card = view.facts.medium == faraday_port::values::Medium::SdCard;
+        let (noun, a) = if card {
+            (
+                s.medium_card_or_stick_inline,
+                s.medium_a_card_or_stick_inline,
+            )
+        } else {
+            (s.medium_stick_inline, s.medium_a_stick_inline)
+        };
+        let stick = !view.facts.sticks.listed.is_empty();
+        let outbox = view.session.outbox();
+        let files: Vec<TakeFile<'s>> = [
+            (crate::outbox::Piece::Tx, s.step_finished_transaction),
+            (crate::outbox::Piece::Signed, s.step_signed_psbt),
+        ]
+        .into_iter()
+        .filter_map(|(piece, line)| {
+            let name = w.waiting(outbox, piece)?;
+            let tag = if stick {
+                Shown::plain("")
+            } else {
+                Shown::made(Text::fill(s.files_waiting_medium, &[a]))
+            };
+            Some(TakeFile {
+                name: Shown::made(name),
+                line: Shown::plain(line),
+                state: TakeState::Waiting(tag),
+            })
+        })
+        .collect();
+        if files.is_empty() {
+            return None;
+        }
+        let state = match (stick, self.offered(view, Press::Write)) {
+            (true, Offered::Yes(_)) => WriteState::Ready,
+            _ => WriteState::Off,
+        };
+        Some(Take {
+            head: Shown::plain(s.take_away_head),
+            files,
+            codes: Vec::new(),
+            write: Some(TakeWrite {
+                label: Shown::made(Text::fill(s.take_away_write, &[noun])),
+                state,
+                press: FlowPress::Own(Press::Write),
+            }),
+        })
     }
 
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
@@ -789,43 +1111,10 @@ impl ShowFlow for Spend {
                 }
             }
             Step::Txid => blocks.extend(Self::txid_blocks(s, w)),
-            Step::Signers => {
-                blocks.push(Self::fact(s.app_signers, summary(s, w, Step::Signers)));
-            }
+            Step::Signers => blocks.extend(self.signers_blocks(s, w)),
             Step::Sign => blocks.extend(self.sign_blocks(s, view, w)),
-            Step::Collect => {
-                blocks.push(Self::fact(
-                    s.spend_panel_signatures,
-                    Text::fill(
-                        s.spend_panel_count,
-                        &[
-                            Text::num(w.signers.len() as u64).as_str(),
-                            Text::num(w.needed as u64).as_str(),
-                        ],
-                    ),
-                ));
-            }
-            Step::Finish => {
-                // The nonce check of what was signed, as the Nonce check page says it.
-                if let Some(k) = &w.nonce {
-                    blocks.extend(faraday_present::nonce_card::card(s, &k.check, None));
-                }
-                blocks.push(Self::fact(s.app_finish, summary(s, w, Step::Finish)));
-                blocks.push(Block::Buttons(vec![
-                    self.button(
-                        view,
-                        Shown::plain(s.act_finished_tx),
-                        Style::Filled,
-                        Press::TxToOutbox,
-                    ),
-                    self.button(
-                        view,
-                        Shown::plain(s.app_step_signatures),
-                        Style::Tonal,
-                        Press::SignedToOutbox,
-                    ),
-                ]));
-            }
+            Step::Collect => blocks.extend(self.collect_blocks(s, view, w)),
+            Step::Finish => blocks.extend(self.finish_blocks(s, view, w)),
             Step::Path | Step::Nonces => {
                 blocks.push(Self::fact(name(s, self.at()), summary(s, w, self.at())));
             }

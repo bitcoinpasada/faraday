@@ -21,6 +21,8 @@ pub enum Msg {
     DecodeAsked(ScanFor),
     /// Sign a message or Check a signed message asked for a scan: the answer comes back to it.
     Asked(ScanFor),
+    /// Spend's Collect asked for a scan of another device's copy: the answer comes back to it.
+    SpendAsked(ScanFor),
     /// The camera's answer to the scan in flight.
     #[withheld]
     Scanned(SecretText),

@@ -56,6 +56,15 @@ pub struct Work {
     /// The keys taking part that this session holds, in the inspection's order: the Sign card
     /// names those still to sign (`main`'s `mine`).
     pub(crate) held_keys: Vec<Fingerprint>,
+    /// The names of the keys taking part that this session holds, worked out with `held_keys`
+    /// and read while drawing the rows of Signers and Collect.
+    pub(crate) key_names: Vec<(Fingerprint, Text)>,
+    /// The keys Signers and Collect list, a row each: the loaded wallet's keys in its order,
+    /// else the keys taking part. Worked out with `held_keys`.
+    pub(crate) listed_keys: Vec<Fingerprint>,
+    /// Whether the Inbox holds a PSBT besides the spend's own file: Collect's pick lists them,
+    /// and with none the card says no cosigner's copy is in Files.
+    pub(crate) copies: bool,
     pub(crate) steps: Vec<Step>,
     pub(crate) needed: usize,
     pub(crate) complete: bool,
@@ -102,6 +111,9 @@ impl Work {
             addresses_of: None,
             held_here: 0,
             held_keys: Vec::new(),
+            key_names: Vec::new(),
+            listed_keys: Vec::new(),
+            copies: false,
             steps: Vec::new(),
             needed: 1,
             complete: false,

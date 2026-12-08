@@ -203,6 +203,16 @@ impl Work {
         }
     }
 
+    /// The name result `piece` went out under, where it still waits in `outbox`.
+    pub(crate) fn waiting(&self, outbox: &[FileView], piece: Piece) -> Option<Text> {
+        let name = match piece {
+            Piece::Signed => self.out_names.signed.as_ref(),
+            Piece::Tx => self.out_names.tx.as_ref(),
+            Piece::Part => self.out_names.part.as_ref(),
+        }?;
+        named(outbox, name.as_str()).map(|f| f.name.clone())
+    }
+
     fn record(&mut self, piece: Piece, name: Text) {
         let slot = match piece {
             Piece::Signed => &mut self.out_names.signed,
@@ -518,6 +528,31 @@ impl Spend {
         }
         let free = free_name(cx.view.session.outbox(), name.as_str());
         self.put_out(Piece::Part, Text::of(&free), bytes, recorded)
+    }
+
+    /// The finished spend's results still waiting in the Outbox, the finished transaction first:
+    /// the take-away's Write sends the first, and Decode it reads the transaction's.
+    pub(crate) fn waiting_results(&self, cx: &Ctx<'_>) -> Vec<(Piece, Text)> {
+        let Some(o) = self.open.as_ref() else {
+            return Vec::new();
+        };
+        let outbox = cx.view.session.outbox();
+        [Piece::Tx, Piece::Signed]
+            .into_iter()
+            .filter_map(|p| o.work.waiting(outbox, p).map(|n| (p, n)))
+            .collect()
+    }
+
+    /// Finish's Remove: the result is taken back out of the Outbox, and is not made again unless
+    /// Make again is pressed.
+    pub(crate) fn remove(&self, cx: &Ctx<'_>, piece: Piece) -> FlowFx<Spend> {
+        let Some(o) = self.open.as_ref() else {
+            return FlowFx::<Spend>::none();
+        };
+        match o.work.waiting(cx.view.session.outbox(), piece) {
+            Some(name) => self.take_back(cx, &[name]),
+            None => FlowFx::<Spend>::none(),
+        }
     }
 
     /// Takes back the files named from the Outbox.
