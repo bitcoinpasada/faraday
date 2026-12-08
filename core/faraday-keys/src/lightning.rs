@@ -146,6 +146,10 @@ pub struct AezeedRead {
     found: Found,
 }
 
+#[allow(
+    clippy::large_enum_variant,
+    reason = "one job's answer, taken at once: a box would copy the held seed once more"
+)]
 enum Found {
     Node(Result<Node, Text>),
     Seed(Result<(HeldAezeed, [u8; 33]), Text>),

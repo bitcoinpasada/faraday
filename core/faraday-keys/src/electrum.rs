@@ -14,6 +14,10 @@ use faraday_text::Text;
 
 /// Why an Electrum seed's key was not loaded.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a derived Clone: no secret type derives it"
+)]
 pub enum ElectrumError {
     /// The words are no Electrum seed Faraday reads: a pre-2.0 seed, a
     /// 2FA seed, or no Electrum seed (or not 12 or 13 words of the list).
