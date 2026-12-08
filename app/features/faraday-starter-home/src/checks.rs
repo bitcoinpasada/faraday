@@ -4,7 +4,7 @@
 //! Mac (`faraday_port::system::Os` is Linux or Windows), so `main`'s Mac rows are not here.
 
 use faraday_port::Text;
-use faraday_port::system::{Bus, Camera, Computer, Concern, ConcernKind, Disk, Os};
+use faraday_port::system::{Bus, Camera, Computer, Concern, ConcernKind, Disk, FaradayStick, Os};
 use faraday_strings::EN;
 
 /// How a check on This computer reads.
@@ -282,4 +282,41 @@ impl Facts<'_> {
     pub fn use_a_device(&self) -> bool {
         self.computer.os != Os::Windows || self.computer.secure_boot == Some(false)
     }
+}
+
+/// The line a Faraday stick's boot partition check shows (`docs/STARTER.md` §10.4), on Home's
+/// Make a Faraday stick row and on Make's stick card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BootLine {
+    /// The boot partition is the release's.
+    Matches,
+    /// It is not: the rewrite that mends it is named.
+    Differs,
+}
+
+impl BootLine {
+    /// The line's words.
+    pub fn words(self) -> &'static str {
+        match self {
+            BootLine::Matches => EN.starter_stick_boot_matches,
+            BootLine::Differs => EN.starter_stick_boot_differs,
+        }
+    }
+}
+
+/// The boot partition check: the sum the adapter read of the stick's boot partition against the
+/// listed image's boot sum. No line with no image listed, or when the partition was not read
+/// (on Windows, before Check this stick). A partition that differs only by a boot file signed
+/// for this release is judged by a second read, the adapter's; until it answers, it differs.
+pub fn boot_line(stick: &FaradayStick, listed_boot_sum: Option<&str>) -> Option<BootLine> {
+    let want = listed_boot_sum?;
+    if !stick.read {
+        return None;
+    }
+    let read = stick.boot_sha256.as_ref()?;
+    Some(if read.as_str().eq_ignore_ascii_case(want) {
+        BootLine::Matches
+    } else {
+        BootLine::Differs
+    })
 }
