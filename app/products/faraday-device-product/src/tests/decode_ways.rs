@@ -7,7 +7,7 @@ use std::sync::Arc;
 use faraday_decode::DecodePress;
 use faraday_fixture_adapters::Fixtures;
 use faraday_port::event::Input;
-use faraday_present::{FlowPress, Pressed as _};
+use faraday_present::FlowPress;
 use faraday_runtime::{Runtime, Workers};
 use faraday_strings::EN;
 
