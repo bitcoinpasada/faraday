@@ -1,6 +1,6 @@
 //! Backing up a key: what each card draws, and that every control drawn does what it says.
 
-use faraday_app_test::{TestView, with_show};
+use faraday_app_test::{TestView, seen, with_show};
 use faraday_kernel::{StepFlow, View};
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
@@ -9,7 +9,7 @@ use faraday_text::Text;
 
 use crate::kind::{Kind, Step};
 use crate::sticks::{Bound, Confirm};
-use crate::{BackupFlow, Own, Press, Refusal};
+use crate::{BackupFlow, Out, Own, Press, Refusal};
 
 type P = FlowPress<Step, Press>;
 
@@ -89,6 +89,10 @@ fn every_live_press_on_the_where_card_changes_the_plan() {
                 Press::PublicAt(a) => format!("public{a}"),
                 Press::Want(a) => format!("want{a}"),
                 Press::VaultExisting(a) => format!("existing{a}"),
+                // Not drawn on Where: the sticks' and the other cards' presses.
+                Press::AskLater(_) | Press::PutOff | Press::LaterCancel | Press::ChangePlan => {
+                    "not of Where".to_string()
+                }
             };
             assert!(
                 f.plan != before,
@@ -148,7 +152,10 @@ fn a_waiting_figure_is_pressed_and_a_checked_one_is_not() {
     let o = offers(&f, &cx.view);
     assert!(matches!(o[0], Offered::No));
     assert!(matches!(o[1], Offered::Yes(FlowPress::Own(Press::Want(1)))));
-    assert!(matches!(o[2], Offered::Refused(FlowPress::Forward(_), _)));
+    assert!(matches!(
+        o.last(),
+        Some(Offered::Refused(FlowPress::Forward(_), _))
+    ));
     let _ = f.own(Own::from(Press::Want(1)), &cx);
     assert_eq!(f.live.want, Some(1));
     f.slots[1].bound = Some(bound());
@@ -158,23 +165,40 @@ fn a_waiting_figure_is_pressed_and_a_checked_one_is_not() {
     ));
 }
 
-/// Invariant: The Lock card's one press is drawn refused, as the flow refuses it, until the session's lock and write take it.
-/// Regression: The press drawn live while the area drops what it sends, so a tap did nothing.
+/// Invariant: The Lock card of the flow's own step draws **Lock and write** live and its press asks the lock, the step left for the carry to move on; the Lock card looked at again from the Write step draws no such press and its Continue asks nothing.
+/// Regression: The press drawn refused while nothing could lock, or a Lock card looked at again locked a second time.
 /// Owner: app
 #[test]
-fn the_lock_card_draws_its_press_refused() {
+fn lock_and_write_asks_the_lock_only_on_the_steps_own_card() {
     let v = TestView::device();
     let cx = v.ctx();
     let mut f = flow(Step::Lock, 2);
-    let o = offers(&f, &cx.view);
     assert!(matches!(
-        o.as_slice(),
-        [Offered::Refused(FlowPress::Forward(_), _)]
+        offers(&f, &cx.view).last(),
+        Some(Offered::Yes(FlowPress::Forward(_)))
     ));
+    let fx = f
+        .forward(&cx)
+        .unwrap_or_else(|_| panic!("Lock and write is taken"));
+    assert!(matches!(seen(fx).outs.as_slice(), [Out::LockAndWrite]));
+    assert_eq!(
+        f.step,
+        Step::Lock,
+        "the carry moves the step on, not the press"
+    );
+
+    let mut f = flow(Step::Write, 2);
+    assert!(f.open(Step::Lock));
+    assert!(
+        !offers(&f, &cx.view)
+            .iter()
+            .any(|o| matches!(o, Offered::Yes(FlowPress::Forward(_)))),
+        "a Lock card looked at again draws no Lock and write"
+    );
     assert!(matches!(f.forward(&cx), Err(Refusal::Waiting)));
 }
 
-/// Invariant: An earlier Bring in the sticks card, looked at again from a later step, draws no Continue and its figures take no press, and Continue there moves nothing.
+/// Invariant: An earlier Bring in the sticks card, looked at again from a later step, draws no Continue and its figures take no press (only Change the plan, under every card, is live), and Continue there moves nothing.
 /// Regression: Continue on that card was drawn live and set the step back to the one after the sticks, so a made key could no longer reach its Write card.
 /// Owner: app
 #[test]
@@ -184,20 +208,20 @@ fn an_earlier_sticks_card_does_not_move_the_flow_back() {
     let mut f = flow(Step::Write, 2);
     f.slots[0].bound = Some(bound());
     f.live.open = Some(Step::Sticks);
-    let o = offers(&f, &cx.view);
-    assert!(o.iter().all(|o| matches!(o, Offered::No)));
+    let but_the_plan = |f: &BackupFlow| {
+        offers(f, &cx.view)
+            .into_iter()
+            .filter(|o| !matches!(o, Offered::Yes(FlowPress::Own(Press::ChangePlan))))
+            .all(|o| matches!(o, Offered::No))
+    };
+    assert!(but_the_plan(&f));
     f.slots[1].bound = Some(bound());
-    assert!(
-        offers(&f, &cx.view).is_empty()
-            || offers(&f, &cx.view)
-                .iter()
-                .all(|o| matches!(o, Offered::No))
-    );
+    assert!(but_the_plan(&f));
     assert!(f.forward(&cx).is_err());
     assert_eq!(f.step, Step::Write);
 }
 
-/// Invariant: While the session holds what was made or typed, Bring in the sticks draws only its Lock press, refused, and no figure or Continue.
+/// Invariant: While the session holds what was made or typed, Bring in the sticks draws only Change the plan and its Lock press, refused, and no figure or Continue.
 /// Regression: The card drew its figures and Continue live in a session that was not clean, so a stick was brought in beside a held key.
 /// Owner: app
 #[test]
@@ -210,7 +234,10 @@ fn the_sticks_card_in_a_session_not_clean_offers_only_the_lock() {
     let o = offers(&f, &cx.view);
     assert!(matches!(
         o.as_slice(),
-        [Offered::Refused(FlowPress::Forward(_), _)]
+        [
+            Offered::Yes(FlowPress::Own(Press::ChangePlan)),
+            Offered::Refused(FlowPress::Forward(_), _)
+        ]
     ));
     assert!(f.forward(&cx).is_err());
     assert_eq!(f.step, Step::Sticks);

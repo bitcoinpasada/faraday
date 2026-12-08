@@ -161,10 +161,10 @@ where
 /// A question a flow asks over its card: what the fill places as a basic dialog. Its answers
 /// stand alike, so none is the default; a press beside it sends `close`.
 pub struct Question<P> {
-    /// The question.
-    pub head: &'static str,
-    /// What each answer does.
-    pub line: Text,
+    /// The question, filled with what it is about where it names it.
+    pub head: Line,
+    /// What each answer does, one paragraph each.
+    pub lines: Vec<Text>,
     /// Each answer's label and press, in order.
     pub answers: Vec<(&'static str, P)>,
     /// What a press beside the dialog sends: the question put away unanswered.
@@ -621,13 +621,16 @@ where
         model = model.with_asking(Box::new(DialogModel {
             sheet: SheetModel {
                 head: None,
-                body: Content(vec![
-                    Block::Headline(Shown::plain(q.head)),
-                    Block::Para(FlowText {
-                        runs: vec![(Shown::made(q.line), false)],
-                        role: BODY_M,
-                    }),
-                ]),
+                body: Content(
+                    core::iter::once(Block::Headline(shown(q.head)))
+                        .chain(q.lines.into_iter().map(|line| {
+                            Block::Para(FlowText {
+                                runs: vec![(Shown::made(line), false)],
+                                role: BODY_M,
+                            })
+                        }))
+                        .collect(),
+                ),
                 foot: ButtonsModel::row(
                     q.answers
                         .into_iter()

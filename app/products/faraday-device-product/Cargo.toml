@@ -28,6 +28,7 @@ faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
 
 [dev-dependencies]
 faraday-present = { path = "../../kernel/faraday-present", features = ["test-support"] }
+faraday-backup-flow = { path = "../../features/faraday-backup-flow", features = ["test-support"] }
 faraday-checks-area = { path = "../../composites/faraday-checks-area" }
 faraday-tools-area = { path = "../../composites/faraday-tools-area" }
 faraday-public-files = { path = "../../features/faraday-public-files" }

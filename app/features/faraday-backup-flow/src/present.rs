@@ -2,7 +2,7 @@ use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
 use faraday_port::values::Medium;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow, refused};
+use faraday_present::{ChoiceLine, FlowPress, Question, ShowFlow, refused};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -23,6 +23,7 @@ impl Worded for Refusal {
             }
             Refusal::Waiting => Line::Fixed(s.backup_flow_figure_waiting),
             Refusal::KeyLost => Line::Fixed(s.backup_flow_key_would_be_lost),
+            Refusal::Practice => Line::Fixed(s.practice_refused),
         }
     }
 }
@@ -331,11 +332,41 @@ impl BackupFlow {
                 }
             })
             .collect();
-        // An earlier card of the flow, looked at again, has no Continue: the step's own moves on.
-        if self.step != Step::Sticks {
-            return vec![Block::Rows(rows)];
+        let mut blocks = vec![Block::Rows(rows)];
+        // Check it later, for the figure pressed last, else the first that may be put off: drawn
+        // only where it acts, so never refused. An earlier card looked at again has none.
+        let later = self
+            .live
+            .want
+            .filter(|&k| self.can_put_off(k))
+            .or_else(|| (0..self.slots.len()).find(|&k| self.can_put_off(k)));
+        if let Some(k) = later {
+            blocks.push(Block::Buttons(vec![button(
+                Shown::plain(s.backup_flow_later_button),
+                Style::Outlined,
+                Offered::Yes(own(Press::AskLater(k))),
+                false,
+            )]));
         }
-        vec![Block::Rows(rows)]
+        blocks
+    }
+
+    /// **Change the plan**, under every card but Where, which is the plan; none while a write is
+    /// under way, where pulling the stick is the way to stop.
+    fn with_change_plan<'s>(
+        &self,
+        mut blocks: Vec<Block<'s, P>>,
+        s: &Strings,
+    ) -> Vec<Block<'s, P>> {
+        if self.shown() != Step::Where && self.live.writing.is_none() {
+            blocks.push(Block::Buttons(vec![button(
+                Shown::plain(s.backup_flow_change_plan),
+                Style::Outlined,
+                Offered::Yes(own(Press::ChangePlan)),
+                false,
+            )]));
+        }
+        blocks
     }
 
     /// The vaults the key goes in, with Continue refused until the vault feature moves the flow.
@@ -536,7 +567,7 @@ impl ShowFlow for BackupFlow {
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {
         let s = show.strings();
-        Content(match self.shown() {
+        let blocks = match self.shown() {
             Step::Where => self.where_card(view, s),
             Step::Sticks => self.sticks_card(view, s),
             Step::Vaults => self.vaults_card(s),
@@ -544,6 +575,33 @@ impl ShowFlow for BackupFlow {
             Step::Lock => self.lock_card(view, s),
             Step::Write => self.write_card(view, s),
             Step::Done => self.done_card(view, s),
+        };
+        Content(self.with_change_plan(blocks, s))
+    }
+
+    /// Check it later's dialog (BACKUP-FLOW §4.2), over the card while a figure's ask stands.
+    fn question(&self, view: &View<'_>, show: &Show<'_>) -> Option<Question<Press>> {
+        let s = show.strings();
+        let slot = self.slots.get(self.live.later_ask?)?;
+        let m = noun(s, view.facts.medium);
+        let name = self.target_name(s, view.facts.medium, &slot.target);
+        Some(Question {
+            head: Line::Filled(Text::fill(s.backup_flow_later_title, &[&name])),
+            lines: vec![
+                Text::fill(s.backup_flow_later_when, &[m, m]),
+                Text::fill(s.backup_flow_later_sealed, &[m]),
+                Text::fill(s.backup_flow_later_fails, &[m]),
+            ],
+            answers: vec![
+                (s.backup_flow_later_cancel, Press::LaterCancel),
+                (s.backup_flow_later_button, Press::PutOff),
+            ],
+            close: Press::LaterCancel,
         })
+    }
+
+    /// The kind of key the flow backs up, before the step count.
+    fn page_title(&self, show: &Show<'_>) -> Option<&'static str> {
+        Some(kind_name(show.strings(), self.kind))
     }
 }

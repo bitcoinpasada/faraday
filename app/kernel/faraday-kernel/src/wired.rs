@@ -9,7 +9,7 @@ use crate::Tool;
 
 /// The Spend from a backup page's flow: its ways in are not wired, so nothing opens it.
 pub const SPEND_BACKUP: bool = false;
-/// The Secure boot sheet.
+/// The Secure boot sheet (the keys area's); the Secure Boot keys tile is not it.
 pub const SECURE_BOOT: bool = false;
 
 impl Tool {
@@ -20,7 +20,9 @@ impl Tool {
     pub const fn wired(self) -> bool {
         match self {
             Tool::SpendBackup => SPEND_BACKUP,
-            Tool::SecureBoot => SECURE_BOOT,
+            // The tile opens the backup flow, which asks for no vault first (FLOWS "Secure
+            // Boot"); the sheet is `SECURE_BOOT`'s.
+            Tool::SecureBoot => true,
             // Steps of a flow on a page, and the scan, have no page of their own yet.
             Tool::SeedQr
             | Tool::NewShares
