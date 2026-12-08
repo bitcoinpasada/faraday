@@ -1,6 +1,6 @@
 //! A GPG key restored from its paperkey, by drawn presses alone: Restore from a paperkey under the
 //! vault's GPG keys, the public key picked on the sheet, the paperkey typed back and the key kept
-//! in the vault.
+//! in the vault. The sheet is the sheet organism's, over the contents.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -110,19 +110,77 @@ fn a_paperkey_typed_back_keeps_its_key_in_the_vault() {
     );
 }
 
-/// Invariant: Back while a restore is under way ends it, with every line typed, and shows the vault's GPG keys again; nothing is kept.
-/// Regression: The restore page, shown with no key's page under it, took Back to the item's way back and left the vault, or kept the lines typed after it was put away.
+/// The lines the restore page draws that name the paperkey's line being typed ("Line 1 of 24").
+fn line_shown(run: &Run, n: u32) -> bool {
+    let at = format!("Line {n} ");
+    let alone = format!("Line {n}");
+    run.texts()
+        .iter()
+        .any(|t| t.starts_with(&at) || *t == alone)
+}
+
+/// Invariant: Back while a restore is under way ends it and forgets every line typed: the vault's GPG keys and Restore from a paperkey are drawn again, nothing is kept, and the restore begun again asks for line 1.
+/// Regression: Back left the restore page up over the contents, or the lines checked before it were kept and a restore begun again went on from them.
 /// Owner: app
 #[test]
 fn back_ends_a_restore_under_way() {
     let (cert, paperkey) = faraday_testkit::gpg_to_restore().expect("the key to restore");
     let mut run = at_the_gpg_keys(cert);
+    run.watch_text();
     let before = key_rows(&run);
     restore_begun(&mut run);
+    // Line 1 typed whole ends by itself at its last digit.
     run.typed(paperkey.lines().next().unwrap_or_default());
     assert!(run.draws_where(|p| *p == gpg(faraday_gpg::Press::Next)));
+    assert!(line_shown(&run, 2), "line 1 is checked: {:?}", run.texts());
     run.input(Input::Back);
     assert!(!run.draws_where(|p| *p == gpg(faraday_gpg::Press::Next)));
     assert!(run.draws_where(contents(|c| matches!(c, Contents::RestoreGpg))));
     assert!(!another_key(&mut run, &before));
+    restore_begun(&mut run);
+    assert!(
+        line_shown(&run, 1) && !line_shown(&run, 2),
+        "the restore begun again asks for line 1: {:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: Restore from a paperkey opens Restore a GPG key as a sheet over the vault's contents, which stay drawn under it; Cancel, Escape and Back each close it with the contents shown as they were, and a public key's row on it begins the restore of its key.
+/// Regression: The sheet was drawn as a page in place of the contents, with a Cancel of its own and no way out by Escape, or a row of it began nothing.
+/// Owner: app
+#[test]
+fn restore_a_gpg_key_is_a_sheet_over_the_contents() {
+    let (cert, _) = faraday_testkit::gpg_to_restore().expect("the key to restore");
+    let mut run = at_the_gpg_keys(cert);
+    run.watch_text();
+    let page = run.page();
+    let restore = contents(|c| matches!(c, Contents::RestoreGpg));
+    // The template takes the presses under a sheet away; what the contents draw stays.
+    let under = |run: &Run| {
+        run.texts()
+            .iter()
+            .any(|t| t == faraday_strings::EN.gpg_restore_action)
+    };
+    let ways_out: [&dyn Fn(&mut Run); 3] = [
+        &|run| run.touch(&gpg(faraday_gpg::Press::PickCancel)),
+        &|run| run.input(Input::Key(Key::Escape)),
+        &|run| run.input(Input::Back),
+    ];
+    for way_out in ways_out {
+        run.touch_where(&restore);
+        assert_eq!(run.sheets(), 1, "Restore a GPG key is a sheet");
+        assert_eq!(run.page(), page, "the contents stay the page");
+        assert!(
+            under(&run),
+            "the vault's GPG keys are drawn under the sheet"
+        );
+        assert!(run.draws_where(|p| *p == gpg(faraday_gpg::Press::Pick(0))));
+        way_out(&mut run);
+        assert_eq!(run.sheets(), 0, "the sheet is closed");
+        assert_eq!(run.page(), page);
+        assert!(run.draws_where(&restore));
+    }
+    restore_begun(&mut run);
+    assert_eq!(run.sheets(), 0);
+    assert!(line_shown(&run, 1), "the restore asks for line 1");
 }

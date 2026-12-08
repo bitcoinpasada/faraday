@@ -164,11 +164,11 @@ impl State {
         self.restore.is_some()
     }
 
-    /// The page is up without a key shown: the sheet of public keys, a restore under way, why
-    /// a public key was not taken, or the key restored and kept.
+    /// The page is up: a key shown, a restore under way, why a public key was not taken, or the
+    /// key restored and kept. The sheet of public keys is a sheet over the contents (`sheet`),
+    /// never the page.
     pub fn is_up(&self) -> bool {
         self.shown.is_some()
-            || self.sheet.is_some()
             || self.restore.is_some()
             || self.begin_fault.is_some()
             || self.kept.is_some()

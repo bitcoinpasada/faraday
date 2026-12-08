@@ -2,11 +2,14 @@ use faraday_kernel::vaults::PutRefusal;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_keys::vault::gpg_facts;
 use faraday_organisms::content::{Block, Content};
+use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
-    ButtonModel, CautionModel, FieldModel, HoldModel, HoldTone, Offered, RowModel, Shown, Style,
+    ButtonModel, ButtonsModel, CautionModel, Close, FieldModel, HoldModel, HoldTone, Icon, Offered,
+    RowModel, Shown, Style,
 };
 use faraday_pgp::{fingerprint_text, utc_date};
 use faraday_port::Text;
+use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_strings::Strings;
 
@@ -439,21 +442,33 @@ fn restore_blocks<'s>(
     }
 }
 
-/// **Restore a GPG key**: Files' public keys, a row each with its user ID and fingerprint, or
-/// where there is none the line that says how one comes in; and Cancel.
-fn sheet_blocks<'s>(
+/// The sheet of Files' public keys a restore begins from.
+pub const RESTORE_SHEET: Anchor = Anchor {
+    scope: "gpg.Restore",
+    n: 0,
+};
+/// Where that sheet's scroll stands.
+const RESTORE_SCROLL: Anchor = Anchor {
+    scope: "gpg.Restore",
+    n: 1,
+};
+
+/// **Restore a GPG key** (`docs/GPG-PAPERKEY.md` §4.1), declared to the sheet organism: Files'
+/// public keys, a row each with its user ID and fingerprint, or where there is none the line that
+/// says how one comes in; Cancel at its foot and as its way out (Back and Escape). None while no
+/// restore was asked.
+pub fn sheet<'s>(
     state: &'s State,
     view: &View<'s>,
-    s: &'static Strings,
-    blocks: &mut Vec<Block<'s, Press>>,
-) {
-    let Some(sheet) = state.sheet.as_ref() else {
-        return;
-    };
-    blocks.push(Block::Heading(Shown::plain(s.gpg_restore_title)));
+    show: &Show<'s>,
+) -> Option<(Anchor, DialogModel<'s, Press>)> {
+    let sheet = state.sheet.as_ref()?;
+    let s = show.strings();
+    let mut body = Vec::new();
     if sheet.rows.is_empty() {
+        // The kit has no empty state yet: the line stands as a fact with no value.
         if sheet.pending.is_empty() {
-            blocks.push(Block::Fact {
+            body.push(Block::Fact {
                 label: Shown::plain(s.gpg_restore_none),
                 value: Shown::plain(""),
                 mono: false,
@@ -477,15 +492,33 @@ fn sheet_blocks<'s>(
                 }
             })
             .collect();
-        blocks.push(Block::Rows(rows));
+        body.push(Block::Rows(rows));
     }
-    blocks.push(Block::Buttons(vec![button(
+    let cancel = button(
         state,
         view,
         s.vault_cancel,
-        Style::Tonal,
+        Style::Outlined,
         Press::PickCancel,
-    )]));
+    );
+    Some((
+        RESTORE_SHEET,
+        DialogModel {
+            sheet: SheetModel {
+                head: Some(Head {
+                    icon: Icon::Keys.into(),
+                    tone: HeadTone::Plain.paint(),
+                    title: Shown::plain(s.gpg_restore_title),
+                }),
+                body: Content(body),
+                foot: ButtonsModel::row(vec![cancel]),
+                beside: Some(Press::PickCancel),
+                close: Close::Press(Press::PickCancel),
+                scroll: RESTORE_SCROLL,
+            },
+            want: 0.0,
+        },
+    ))
 }
 
 /// The signing page of the key shown: the Inbox's files with their ticks, and **Sign with {key}**
@@ -621,7 +654,6 @@ impl Present for Gpg {
         let mut blocks = Vec::new();
         key_blocks(state, view, s, &mut blocks);
         sign_blocks(state, view, s, &mut blocks);
-        sheet_blocks(state, view, s, &mut blocks);
         restore_blocks(state, view, s, &mut blocks);
         Model(Content(blocks))
     }

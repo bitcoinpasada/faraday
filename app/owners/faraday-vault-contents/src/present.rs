@@ -30,6 +30,7 @@ impl Worded for Refusal {
                 }],
             )),
             Refusal::NoSelfTest => Line::Fixed(s.vault_load_after_selftest),
+            Refusal::Practice => Line::Fixed(s.gpg_practice_restores_nothing),
             Refusal::Fields(card) => Line::Filled(Text::fill(
                 s.vaults_fields_with_stick,
                 &[if *card {
