@@ -44,6 +44,8 @@ fn files<'a>(state: &State, cx: &'a Ctx<'_>) -> Vec<(&'a FileView, bool)> {
         .iter()
         .filter(|f| state.out.contains(&f.name))
         .filter(|f| scope.is_none_or(|s| s.contains(&f.name)))
+        // Nor is a signed message written while its key waits for its backup.
+        .filter(|f| !crate::ticks::message_held(&cx.view, f))
         .map(|f| (f, false));
     let inbox = cx
         .view
@@ -525,14 +527,22 @@ pub(crate) fn write_waiting(state: &mut State, cx: &Ctx<'_>) -> Fx {
 /// only these. A process that is not clean locks first, and the lock keeps exactly these names
 /// (each with its hash) for the write that follows; with no stick shown nothing waits.
 pub(crate) fn take_write(state: &mut State, offered: &[Text], cx: &Ctx<'_>) -> Fx {
-    let names: Vec<Text> = offered
+    let chosen: Vec<&Text> = offered.iter().filter(|n| state.out.contains(*n)).collect();
+    // A held signed message does not wait through a lock either, and the take-away says why.
+    let waits = chosen
         .iter()
-        .filter(|n| state.out.contains(*n))
-        .filter(|n| file(cx, n, false).is_some())
+        .any(|n| file(cx, n, false).is_some_and(|f| crate::ticks::message_held(&cx.view, f)));
+    let names: Vec<Text> = chosen
+        .into_iter()
+        .filter(|n| file(cx, n, false).is_some_and(|f| !crate::ticks::message_held(&cx.view, f)))
         .cloned()
         .collect();
     if names.is_empty() {
-        return Effects::none();
+        return if waits {
+            Effects::none().note(crate::Refusal::MessageHeld)
+        } else {
+            Effects::none()
+        };
     }
     if cx.view.facts.clean {
         return ask(state, cx, Some(names));
