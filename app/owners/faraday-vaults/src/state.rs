@@ -637,13 +637,13 @@ impl Open {
     /// The vault open now that was unlocked from the file `file`, if one was. A copy of it under
     /// another handle is not matched: a file of Files carries no hash to match it by, and a
     /// file of the same name may be another vault.
-    pub(crate) fn from_file(&self, file: faraday_kernel::FileId) -> Option<&OpenVault> {
+    pub(crate) fn opened_from(&self, file: faraday_kernel::FileId) -> Option<&OpenVault> {
         self.each.iter().find(|o| o.source == file)
     }
 
     /// What the vault file `file` of Files is now, from what was read: compares only.
     pub(crate) fn file_is(&self, file: faraday_kernel::FileId) -> vaults::FileIs {
-        match self.from_file(file) {
+        match self.opened_from(file) {
             None => vaults::FileIs::Locked,
             Some(o) => vaults::FileIs::Open {
                 unloaded: self

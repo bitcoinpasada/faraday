@@ -1341,7 +1341,7 @@ fn file_asked(
     match ask {
         VaultAsk::Unlock | VaultAsk::ViewContents => open_file(state, file, name, cx),
         VaultAsk::LoadWithKeys => {
-            let Some(id) = state.open.from_file(file).map(|o| o.id) else {
+            let Some(id) = state.open.opened_from(file).map(|o| o.id) else {
                 return Effects::none();
             };
             let shown = Vaults::update(
