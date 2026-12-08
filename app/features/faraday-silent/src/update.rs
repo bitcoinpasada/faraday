@@ -492,6 +492,24 @@ impl Silent {
                     |name, done| FlowMsg::Own(Own::Written(name, done.is_ok())),
                 )
             }
+            Press::Write => {
+                let Some(file) = self.record.as_mut().filter(|_| self.at == Step::Check) else {
+                    return FlowFx::<Silent>::none();
+                };
+                let names = faraday_present::take::waiting([&file.name], &cx.view);
+                if names.is_empty() {
+                    return FlowFx::<Silent>::none();
+                }
+                file.wrote = true;
+                FlowFx::<Silent>::none().out(Out::Write(names))
+            }
+            // The flow begins again at its key; the record file stays in the Outbox.
+            Press::Another => {
+                if self.at == Step::Check && self.record.is_some() {
+                    self.another();
+                }
+                FlowFx::<Silent>::none()
+            }
             Press::ScanVault => {
                 let (_, r) = self.work(cx);
                 let (Some(r), Some(fp)) = (r, self.key) else {
@@ -768,8 +786,14 @@ impl StepFlow for Silent {
             }
             Own::Taken(id, got) => self.taken(id, got, cx),
             Own::Raised(sent, done) => self.raised(*sent, done, &cx.view),
-            Own::Written(name, true) => FlowFx::<Silent>::none()
-                .note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard)),
+            Own::Written(name, true) => {
+                self.record = Some(crate::state::RecordFile {
+                    name: name.clone(),
+                    wrote: false,
+                });
+                FlowFx::<Silent>::none()
+                    .note(Toast::Waits(name, cx.view.facts.medium == Medium::SdCard))
+            }
             Own::Written(_, false) => FlowFx::<Silent>::none(),
             Own::Put(fp, Ok(())) => FlowFx::<Silent>::none().note(Toast::InVault(fp)),
             // Short of memory, the toast waits for what this computer has free.
@@ -840,7 +864,12 @@ impl StepFlow for Silent {
             Press::LabelUp => (!usable || self.label >= MAX_LABELS).then_some(Refusal::NoAddress),
             Press::LabelDown => (!usable || self.label == 0).then_some(Refusal::NoAddress),
             Press::Record | Press::Code => (!usable).then_some(Refusal::NoAddress),
-            Press::Check(_) | Press::Name(_) | Press::Domain(_) | Press::Typing(..) => None,
+            Press::Check(_)
+            | Press::Name(_)
+            | Press::Domain(_)
+            | Press::Typing(..)
+            | Press::Write
+            | Press::Another => None,
             Press::ScanOut => {
                 if view.mode.practice {
                     Some(Refusal::Practice)

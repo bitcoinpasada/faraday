@@ -2,11 +2,12 @@ use faraday_kernel::vaults::{PutRefusal, Unraised};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
-    AddressModel, ButtonModel, ChoiceModel, FieldEdit, FieldModel, Offered, OptionRow,
+    AddressModel, ButtonModel, ChoiceModel, FieldEdit, FieldModel, Icon, Offered, OptionRow,
     Shown as Said, Style,
 };
 use faraday_port::Text;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_present::take::{self, Item};
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow, Take, TakeCode, TakeNext};
 use faraday_strings::Strings;
 
 use crate::check::RecordCheck;
@@ -502,6 +503,45 @@ impl ShowFlow for Silent {
                 s.silent_silent_payment,
                 &[&faraday_organisms::fp_text(fp.0)],
             )),
+        })
+    }
+
+    /// The record file the Outbox took, ticked, with the address as a code, Write to stick and
+    /// Make another record, at the last step (`docs/WORKSPACE.md` §15).
+    fn take<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Option<Take<'s, Pressing>> {
+        let file = self.record.as_ref().filter(|_| self.at == Step::Check)?;
+        let s = show.strings();
+        let (files, write) = take::files(
+            vec![Item {
+                name: file.name.clone(),
+                line: s.stick_kind_text,
+            }],
+            file.wrote,
+            FlowPress::Own(Press::Write),
+            view,
+            show,
+        );
+        let codes = self
+            .shown(view)
+            .filter(|shown| shown.address.is_some())
+            .map(|_| TakeCode {
+                name: Said::plain(s.silent_address),
+                line: Said::plain(s.take_away_code),
+                tag: Said::plain(s.show_as_qr),
+                offered: self.offered(view, Press::Code),
+            })
+            .into_iter()
+            .collect();
+        Some(Take {
+            head: Said::plain(s.take_away_head),
+            files,
+            codes,
+            write,
+            next: vec![TakeNext {
+                label: Said::plain(s.silent_make_another_record),
+                icon: Icon::Add,
+                press: FlowPress::Own(Press::Another),
+            }],
         })
     }
 

@@ -76,6 +76,7 @@ mod stick_name;
 mod stick_over_backup;
 mod stick_pull;
 mod stick_return;
+mod take_away;
 mod sweep_left;
 mod vault_file_offers;
 mod vault_seedqr;

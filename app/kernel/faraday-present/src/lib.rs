@@ -20,6 +20,7 @@ pub mod reveal;
 pub mod screen;
 pub mod session_press;
 pub mod stages;
+pub mod take;
 pub mod vault_keys;
 pub mod vault_words;
 mod words;
@@ -29,7 +30,9 @@ mod words;
 pub use faraday_organisms::Pressed;
 
 /// What a flow's last step declares to take away (the template places and draws it).
-pub use faraday_templates::flow::{Take, TakeCode, TakeFile, TakeState, TakeWrite, WriteState};
+pub use faraday_templates::flow::{
+    Take, TakeCode, TakeFile, TakeNext, TakeState, TakeWrite, WriteState,
+};
 pub use flow::{
     ChipLine, ChoiceLine, ConfirmLine, FlowPress, KeyLine, LeadLine, NoticeLine, PressOf, Question,
     ShowFlow, fill,

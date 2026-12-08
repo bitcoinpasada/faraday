@@ -59,6 +59,18 @@ pub enum Field {
 /// What Check my code has come to, and a code made: as every maker of a code keeps them.
 pub use faraday_present::kef_code::{Check, Made};
 
+/// The files the Outbox took for the code made, which the take-away offers to write: their names
+/// are public, and they outlast the picture, which a stick's arrival drops.
+#[derive(Public, PartialEq, Eq)]
+pub struct Took {
+    /// The picture's name in the Outbox, where the code has one.
+    pub(crate) png: Option<faraday_text::Text>,
+    /// The `.kef` file's name in the Outbox.
+    pub(crate) file: faraday_text::Text,
+    /// The take-away's Write was pressed: a file that leaves the Outbox is then written.
+    pub(crate) wrote: bool,
+}
+
 /// What the code is made of.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Source {
@@ -150,6 +162,9 @@ pub struct Krux {
     /// The put of the code's files in the Outbox, awaited.
     #[lock(session)]
     pub(crate) save: Waiting,
+    /// The files the Outbox took for the code, once it answered.
+    #[lock(public)]
+    pub(crate) took: Option<Took>,
     /// The copy grid stands in place of the picture.
     #[lock(public)]
     pub(crate) copying: bool,
@@ -237,6 +252,7 @@ impl Krux {
             check: Check::Idle,
             compare: Waiting::default(),
             save: Waiting::default(),
+            took: None,
             copying: false,
             pin: 0,
             by_rows: false,

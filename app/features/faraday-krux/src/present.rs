@@ -1,11 +1,12 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, KeyFn, Offered, RevealForm,
-    RowModel, Shown, Style, SwitchModel,
+    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Icon, KeyFn, Offered,
+    RevealForm, RowModel, Shown, Style, SwitchModel,
 };
 use faraday_pass_field::Which;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
+use faraday_present::take::{self, Item};
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow, Take, TakeNext, pass_model_keyed};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -713,6 +714,38 @@ impl ShowFlow for Krux {
                 s.kef_tool_key_sum,
                 &[name, &Text::of(&faraday_crypto::hex::encode_string(fp))],
             )),
+        })
+    }
+
+    /// The code's files as the Outbox took them, ticked rows with Write to stick, and the tool
+    /// again as its one next step (`docs/WORKSPACE.md` §15).
+    fn take<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Option<Take<'s, Pressed>> {
+        let took = self.took.as_ref().filter(|_| self.at == Step::Code)?;
+        let s = show.strings();
+        let items = took
+            .png
+            .iter()
+            .map(|name| Item {
+                name: name.clone(),
+                line: s.take_away_kind_picture,
+            })
+            .chain(core::iter::once(Item {
+                name: took.file.clone(),
+                line: s.kind_name_krux_code,
+            }))
+            .collect();
+        let (files, write) =
+            take::files(items, took.wrote, FlowPress::Own(Press::Write), view, show);
+        Some(Take {
+            head: Shown::plain(s.take_away_head),
+            files,
+            codes: Vec::new(),
+            write,
+            next: vec![TakeNext {
+                label: Shown::plain(s.kef_tool_make_another_code),
+                icon: Icon::Add,
+                press: FlowPress::Own(Press::Another),
+            }],
         })
     }
 

@@ -59,6 +59,9 @@ pub enum Out {
     Secret(Box<SecretOut>),
     /// The address as a code on the QR sheet: what it holds and its text.
     Code(faraday_kernel::CodeOf, Text),
+    /// The take-away's Write: the record file that waits in the Outbox, by name, for the stick's
+    /// visit to write.
+    Write(Vec<Text>),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -80,6 +83,10 @@ pub enum Press {
     Code,
     /// The record as a file in the Outbox.
     Record,
+    /// The take-away's Write to stick: the record file, where it waits in the Outbox.
+    Write,
+    /// The take-away's Make another record: the flow begins again at its key.
+    Another,
     /// The scan key into the open vault.
     ScanVault,
     /// The scan key through the Secret out sheet.
