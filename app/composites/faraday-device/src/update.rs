@@ -867,6 +867,7 @@ fn files_outs(held: bool) -> fn(faraday_files_area::Out) -> Route<Msg, Out> {
 fn files_out_held(out: faraday_files_area::Out) -> Route<Msg, Out> {
     use faraday_files_area::Out as F;
     match out {
+        // quiet: the backup flow on screen takes the stick that arrived, so the visit is not shown.
         F::Show | F::LockFirst => Route::Drop,
         other => files_out(other),
     }
