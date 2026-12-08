@@ -53,6 +53,15 @@ pub struct InfoTip<'s, A> {
     pub press: A,
 }
 
+/// A list item with a ⋮ at its end: [`Block::MoreRows`].
+pub struct MoreRow<'s, A> {
+    /// The item itself, drawn short of the ⋮.
+    pub row: RowModel<'s, A>,
+    /// The ⋮'s press and its tooltip; none: the item has no menu, and its room stays empty so
+    /// the tags of the list stand in one line.
+    pub more: Option<(A, Shown<'s>)>,
+}
+
 /// One block of a column.
 pub enum Block<'s, A> {
     /// A heading line.
@@ -95,6 +104,9 @@ pub enum Block<'s, A> {
     Lead(LeadModel<'s, A>),
     /// List items: icon, headline, line, tags, chevron, press.
     Rows(Vec<RowModel<'s, A>>),
+    /// List items each with a ⋮ at its end where it has a menu (F54): the item's own press (a
+    /// tick), and the ⋮'s, which opens the item's menu, named by its tooltip.
+    MoreRows(Vec<MoreRow<'s, A>>),
     /// List items each with, where it has a count, Material's determinate linear indicator under
     /// it, inset as the item's text is, its track filled by the share (0 to 1): a TOTP code's
     /// time left (`docs/DESIGN.md` §4.14, Progress).
@@ -235,6 +247,17 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
             let mut cy = y;
             for r in rows {
                 cy += row::draw(r, ui, (x, cy, w));
+            }
+            cy - y
+        }
+        Block::MoreRows(rows) => {
+            let mut cy = y;
+            for r in rows {
+                let h = row::draw(&r.row, ui, (x, cy, w - TOUCH));
+                if let Some((press, tip)) = &r.more {
+                    crate::nav::more_at(ui, (x + w, cy + h / 2.0), press.clone(), tip.clone());
+                }
+                cy += h;
             }
             cy - y
         }

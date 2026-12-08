@@ -3,9 +3,12 @@
 //! or a tool from. A page declares its sections; this draws the rest. The page's name and, on
 //! the wide layout, its search are the screen template's (`FrameModel`).
 //!
-//! Built: tiles as section cards, a block across the page, cards of different heights, the grid
+//! Built: tiles as section cards, a block across the page, a child's card in its own press
+//! lifted into the page's (`Child`), cards of different heights, the grid
 //! and its column split, the page's panes through the pane container (the tile raised and
-//! padded), a typed search's results in place of the sections, the session pane's compact box
+//! padded), a page's own left pane declared as sections (`OwnPane`): beside the tile in the pair,
+//! and on one column under Material's primary tabs with the tile's sections, the shown one's
+//! drawn, a typed search's results in place of the sections, the session pane's compact box
 //! above the search row on a compact window (the organism draws it, this places it), Home's lead
 //! under them, the search row's scroll with the page on a short window, the scroll, and a page of
 //! cards as a list with one card opened alone on a compact window.
@@ -14,6 +17,7 @@ use faraday_atoms::hits::Shape;
 use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, Glyph, HeightsKey, Offered, Pressed, Shown, Ui};
 use faraday_molecules::row::RowModel;
+use faraday_molecules::tabs::{self, Tab, TabKind, TabsModel};
 use faraday_organisms::content::{self, Block, Content};
 use faraday_organisms::lead::LeadModel;
 use faraday_organisms::nav;
@@ -24,7 +28,7 @@ use faraday_tokens::dims::{
     HOME_RESULTS_ROWS, HOME_TILE_GLYPH, LABEL_S, LEAD_MAX, LIST_1, LIST_2, LIST_PAD, LIST_PAD_V,
     MARGIN_COMPACT, MARGIN_WIDE, MENU_CARD_COLUMNS, MENU_GAP, MENU_PAGE_W, MENU_ROW_DIVIDERS,
     MENU_ROW_ICON, MENU_TAG_GAP, MENU_TAG_H, MENU_TAG_PAD, PAD, PAGE_INSET, PANE_TOP_BAR,
-    SEARCH_BAR_H, SHAPE_M, TILE_H, TITLE_S, shape_full,
+    SEARCH_BAR_H, SHAPE_M, TAB_H, TILE_H, TITLE_S, shape_full,
 };
 use faraday_tokens::palette::Role;
 
@@ -67,6 +71,41 @@ pub enum Body<'s, A> {
     /// Cards of different heights (Settings): in one column, or two where two fit, each card
     /// under the one before it, divided where the columns come out closest in height.
     Cards(Vec<Content<'s, A>>),
+    /// A child's card, its content in the child's own press: drawn across the page as a block
+    /// is, its presses lifted into the page's (Files' On the stick, the stick visit's).
+    Child(Child<'s, A>),
+}
+
+/// A child's content typed to the child's own press and the map of that press into the page's:
+/// the composite declares the two and the template draws the content and lifts its presses.
+pub struct Child<'s, A>(Box<dyn Lifts<A> + 's>);
+
+impl<'s, A: 's> Child<'s, A> {
+    /// The child's `content`, its presses sent as `lift` makes them.
+    pub fn new<B: Pressed>(content: Content<'s, B>, lift: fn(B) -> A) -> Self {
+        Child(Box::new(Lifted { content, lift }))
+    }
+}
+
+/// What draws a child's content in the page's press.
+trait Lifts<A> {
+    fn draw(&self, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32
+    where
+        A: Pressed;
+}
+
+struct Lifted<'s, B, A> {
+    content: Content<'s, B>,
+    lift: fn(B) -> A,
+}
+
+impl<B: Pressed, A> Lifts<A> for Lifted<'_, B, A> {
+    fn draw(&self, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32
+    where
+        A: Pressed,
+    {
+        ui.within(self.lift, |ui| content::draw(&self.content, ui, at))
+    }
 }
 
 /// An optional label over one body.
@@ -75,6 +114,22 @@ pub struct Section<'s, A> {
     pub label: Option<Shown<'s>>,
     /// The body text.
     pub body: Body<'s, A>,
+}
+
+/// The page's own left pane where its [`Panes`] say `Left::Own`, declared as data: its sections,
+/// which the template draws at the pair's left as it draws the tile's (Files' In Faraday beside
+/// On the stick). On one column (a compact window, or a room that does not hold the pair) the
+/// template draws Material's primary tabs, the pane's and the tile's, over the shown one's
+/// sections, and a tab's press goes to the page, which keeps which is shown.
+pub struct OwnPane<'s, A> {
+    /// The pane's sections.
+    pub sections: Vec<Section<'s, A>>,
+    /// The pane's tab on one column: its label and its press.
+    pub tab: (Shown<'s>, A),
+    /// The tile's tab on one column: its label and its press.
+    pub tile_tab: (Shown<'s>, A),
+    /// On one column the tile's sections are shown, else the pane's.
+    pub tile_shown: bool,
 }
 
 /// What the tile of a pair lists where it differs from the one-column page: its own sections
@@ -136,9 +191,8 @@ pub struct MenuPageModel<'s, A: Pressed> {
     details: Option<RowDetailsModel<'s, A>>,
     /// Where the page stood, reported as `Laid::Placed`.
     on_placed: Option<OnPlaced<A>>,
-    /// The page's own left pane where its [`Panes`] say `Left::Own`: drawn at `(x, y, w)`,
-    /// returns its height.
-    own: Option<OwnFn<'s, A>>,
+    /// The page's own left pane where its [`Panes`] say `Left::Own`.
+    own: Option<OwnPane<'s, A>>,
     /// What the pair's tile lists in place of the sections, with its foot.
     tile: Option<PairTile<'s, A>>,
     /// A page of cards' list and open card on a compact window.
@@ -285,8 +339,8 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
         self
     }
 
-    /// The page's own left pane where its [`Panes`] say `Left::Own`.
-    pub fn with_own(mut self, own: OwnFn<'s, A>) -> Self {
+    /// The page's own left pane where its [`Panes`] say `Left::Own`, and its tabs on one column.
+    pub fn with_own(mut self, own: OwnPane<'s, A>) -> Self {
         self.own = Some(own);
         self
     }
@@ -345,9 +399,6 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
 /// ```
 #[cfg(doctest)]
 struct MenuPageModelIsBuiltThroughItsCalls;
-
-/// A page's own pane as the model holds it: drawn through a shared reference, once a frame.
-pub type OwnFn<'s, A> = &'s dyn Fn(&mut Ui<'_, A>, (f32, f32, f32)) -> f32;
 
 /// A typed search's results: sections in the place of the page's own, placed as the page is, or
 /// as `panes` where the page has none of its own.
@@ -897,6 +948,7 @@ fn sections<A: Pressed>(
         match &all[i].body {
             Body::Tiles(_) => {}
             Body::Block(content) => used += content::draw(content, ui, (x, y + used, width)),
+            Body::Child(child) => used += child.0.draw(ui, (x, y + used, width)),
             Body::Cards(cards) => match m.listed(ui.compact) {
                 Some(list) => {
                     used += match list.open.filter(|&i| i < cards.len()) {
@@ -925,6 +977,27 @@ fn sections<A: Pressed>(
         i += 1;
     }
     used
+}
+
+/// A page's own pane and its tile on one column: Material's primary tabs at `(x, y)`, `w` wide,
+/// the pane's and the tile's, each press the page's. Returns the height it takes, the gap under
+/// it counted.
+fn pane_tabs<'s, A: Pressed>(
+    o: &OwnPane<'s, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+) -> f32 {
+    let tab = |(label, press): &(Shown<'s>, A), on: bool| Tab {
+        label: label.clone(),
+        on,
+        done: false,
+        offered: Offered::Yes(press.clone()),
+    };
+    let row = TabsModel {
+        kind: TabKind::Primary,
+        items: vec![tab(&o.tab, !o.tile_shown), tab(&o.tile_tab, o.tile_shown)],
+    };
+    tabs::draw(&row, ui, (x, y, w, TAB_H)) + GAP
 }
 
 /// The small panel's search row at `y`: the field, with Home's first actions beside it where
@@ -988,7 +1061,11 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
         .as_ref()
         .and_then(|r| r.panes.as_ref())
         .unwrap_or(&m.panes);
-    let panes = (!compact).then_some(panes);
+    // A page's own pane and its tile stand under their tabs where the page has one column: on a
+    // compact window, and where the room does not hold the pair (DESIGN §5, Files).
+    let own = m.own.as_ref().filter(|_| m.results.is_none());
+    let stacked = own.filter(|_| compact || m.panes.place(cw).is_none());
+    let panes = (!compact && stacked.is_none()).then_some(panes);
     let all: &[Section<'_, A>] = m.results.as_ref().map_or(&m.sections, |r| &r.sections);
     // The pair's tile lists its own sections and foot where the page gives them, a search's
     // results aside.
@@ -1071,10 +1148,19 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
                     sections(m, one, ui, (fx + PAD, fy + PAD), fw - 2.0 * PAD) + 2.0 * PAD
                 })
             };
-            let mut own =
-                |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| m.own.map_or(0.0, |f| f(ui, at));
+            // The page's own pane at the pair's left, raised and padded as the tile is.
+            let mut own_pane = |ui: &mut Ui<'_, A>, (ox, oy, ow): (f32, f32, f32)| {
+                own.map_or(0.0, |o| {
+                    let inner = |ui: &mut Ui<'_, A>, x: f32, y: f32| {
+                        sections(m, &o.sections, ui, (x + PAD, y + PAD), ow - 2.0 * PAD) + 2.0 * PAD
+                    };
+                    let oh = ui.measured(|ui| inner(ui, 0.0, 0.0));
+                    tile_surface(ui, (ox, oy, ow, oh));
+                    inner(ui, ox, oy)
+                })
+            };
             let parts = Parts {
-                own: Some(&mut own),
+                own: Some(&mut own_pane),
                 details: m.details.as_ref(),
                 on_placed: m.on_placed,
                 scroll: Some(panes.tile_scroll),
@@ -1083,7 +1169,15 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
             };
             crate::panes::draw_with(panes, ui, (0.0, cw), y, parts, tile)
         }
-        None => sections(m, all, ui, (x, y), width),
+        None => match stacked {
+            // The two under their tabs, the shown one's sections alone.
+            Some(o) => {
+                let above = pane_tabs(o, ui, (x, y, width));
+                let shown: &[Section<'_, A>] = if o.tile_shown { all } else { &o.sections };
+                above + sections(m, shown, ui, (x, y + above), width)
+            }
+            None => sections(m, all, ui, (x, y), width),
+        },
     };
     let content = y - top + MARGIN_WIDE;
     ui.region_close(open, content - (h - top));
@@ -1501,28 +1595,34 @@ mod tests {
         assert!(region_top(1600) > region_top(300));
     }
 
-    /// Invariant: A page whose panes say its left pane is its own has it drawn at the place the pair gives, beside the tile.
-    /// Regression: The page's own pane never drawn on a menu page.
+    /// Invariant: A page whose panes say its left pane is its own has the pane's declared sections drawn beside the tile where the pair stands, with no tabs; on one column Material's tabs, the pane's and the tile's, stand over the shown one's sections alone, each tab's press the page's.
+    /// Regression: The page's own pane never drawn on a menu page, or drawn on the small panel under the tile with no tabs, so its second card was a scroll away.
     /// Owner: kit
     #[test]
-    fn a_pages_own_left_pane_is_drawn_beside_its_tile() {
-        let drawn = std::cell::Cell::new(false);
-        let own = |ui: &mut Ui<'_, P>, (x, y, w): (f32, f32, f32)| {
-            drawn.set(true);
-            ui.press(
-                Shape::new(x, y, w, 20.0, 4.0),
-                faraday_atoms::ui::testing::page(),
-                P(77),
-            );
-            20.0
+    fn a_pages_own_left_pane_stands_beside_its_tile_or_under_its_tab() {
+        let page_of = |tile_shown: bool| {
+            page(vec![Section {
+                label: None,
+                body: Body::Tiles(vec![face("Section", 1)]),
+            }])
+            .with_own(OwnPane {
+                sections: vec![Section {
+                    label: None,
+                    body: Body::Tiles(vec![face("Own", 77)]),
+                }],
+                tab: (Shown::plain("Own"), P(90)),
+                tile_tab: (Shown::plain("Tile"), P(91)),
+                tile_shown,
+            })
         };
-        let mut m = page(vec![Section {
-            label: None,
-            body: Body::Tiles(vec![face("Section", 1)]),
-        }]);
-        m.own = Some(&own);
-        let presses = presses_at(&m, false);
-        assert!(drawn.get());
-        assert!(presses.contains(&77) && presses.contains(&1));
+        let wide = presses_at(&page_of(false), false);
+        assert!(wide.contains(&77) && wide.contains(&1));
+        assert!(!wide.contains(&90) && !wide.contains(&91));
+        let pane = presses_at(&page_of(false), true);
+        assert!(pane.contains(&90) && pane.contains(&91));
+        assert!(pane.contains(&77) && !pane.contains(&1));
+        let tile = presses_at(&page_of(true), true);
+        assert!(tile.contains(&90) && tile.contains(&91));
+        assert!(tile.contains(&1) && !tile.contains(&77));
     }
 }

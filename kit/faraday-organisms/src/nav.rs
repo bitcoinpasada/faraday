@@ -716,7 +716,18 @@ fn more_button<A: Pressed>(ui: &mut Ui<'_, A>, right: f32, action: A, tip: &Show
 /// The ⋮ that opens the page's menu, its right edge at `right`, named `label` by its tooltip.
 /// Returns where the next action ends.
 pub fn more<A: Pressed>(ui: &mut Ui<'_, A>, right: f32, action: A, label: Shown<'_>) -> f32 {
-    let (x, y) = (right - TOUCH, (APP_BAR_H - TOUCH) / 2.0);
+    more_at(ui, (right, APP_BAR_H / 2.0), action, label)
+}
+
+/// The ⋮ that opens a menu, its right edge at `right` and centred on `middle`: the bar's, and a
+/// listed file's at its row's end (F54). Returns where the next action ends.
+pub fn more_at<A: Pressed>(
+    ui: &mut Ui<'_, A>,
+    (right, middle): (f32, f32),
+    action: A,
+    label: Shown<'_>,
+) -> f32 {
+    let (x, y) = (right - TOUCH, middle - TOUCH / 2.0);
     let round = Shape::new(x, y, TOUCH, TOUCH, TOUCH / 2.0);
     ui.press_to(
         round,
