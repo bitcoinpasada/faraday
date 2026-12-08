@@ -58,7 +58,7 @@ class RecipesTests(unittest.TestCase):
 
     def test_the_default_runs_every_part_of_the_check(self):
         text = (HERE.parent.parent / "justfile").read_text()
-        line = next(l for l in text.splitlines() if "tools/lint-all.py --recipes" in l)
+        line = next(l for l in text.splitlines() if "tools/lint-all.py --recipes" in l and not l.lstrip().startswith("#"))
         named = line.split("--recipes", 1)[1].split()
         for part in ["check", "clippy", "fmt", "deny", "vet", "test", "test-doc", "test-i686", "lint-all"]:
             self.assertIn(part, named)
