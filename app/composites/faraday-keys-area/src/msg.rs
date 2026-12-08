@@ -101,6 +101,13 @@ pub enum Out {
     Secret(Box<faraday_kernel::SecretOut>),
     /// A public value to show as a code on the QR sheet: what it is, and its text.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// A seed a Krux code held, for the seed sheet. Withheld: it is the seed.
+    #[withheld]
+    Seed(Box<faraday_seeds::Opening>),
+    /// A note a Krux code held, used as a passphrase: carried to the next seed's passphrase
+    /// fields. Withheld: it may be a passphrase.
+    #[withheld]
+    Carry(SecretText),
 }
 
 /// What a press on a child's page sends.

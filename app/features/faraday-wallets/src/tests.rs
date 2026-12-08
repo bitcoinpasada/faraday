@@ -1137,15 +1137,17 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
         let hits = faraday_app_test::hits_of((640, 480), |ui| {
             faraday_organisms::chart::draw(chart, ui, (0.0, 0.0, 480.0));
         });
-        assert_eq!(hits.len(), 3);
-        for (i, h) in hits.iter().enumerate() {
+        // The wallet's own node holds its Public files button; the keys' nodes follow it.
+        assert_eq!(hits.len(), 4);
+        assert!(matches!(&hits[0].press, Press::PublicFiles(w) if *w == id));
+        for (i, h) in hits[1..].iter().enumerate() {
             assert!(
                 matches!(&h.press, Press::Tick { wallet, key } if *wallet == id && usize::from(*key) == i),
                 "the node {i} ticks key {i}"
             );
             assert!(h.rect.w > h.rect.h, "the whole node is the target");
         }
-        pressed = Some(hits[1].press.clone());
+        pressed = Some(hits[2].press.clone());
         assert_eq!(chart.rows[1].len(), 3);
     });
     // Pressing the drawn node ticks the key, and the box is drawn checked after.

@@ -524,7 +524,7 @@ mod tests {
     }
 
     /// Invariant: the thumb buttons are back and forward on the press.
-    /// Regression: a change that breaks it, so that the thumb buttons are back and forward on the press no longer holds.
+    /// Regression: a change that breaks it, so that the thumb buttons are back and forward on the press no longer holds (main a6c59705c)
     /// Owner: adapter
     #[test]
     fn the_thumb_buttons_are_back_and_forward_on_the_press() {
@@ -555,7 +555,7 @@ mod tests {
     }
 
     /// Invariant: the thumb buttons reach the core as back and forward.
-    /// Regression: a change that breaks it, so that the thumb buttons reach the core as back and forward no longer holds.
+    /// Regression: a change that breaks it, so that the thumb buttons reach the core as back and forward no longer holds (main a6c59705c)
     /// Owner: adapter
     #[test]
     fn the_thumb_buttons_reach_the_core_as_back_and_forward() {

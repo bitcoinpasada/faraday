@@ -55,31 +55,39 @@ impl Addresses {
                     mono: true,
                 }),
                 Item::Field {
+                    grouped,
                     label,
                     typed,
                     edit,
                     error,
                     press,
-                } => blocks.push(Block::Field(FieldModel {
-                    keys: faraday_organisms::KeyFn::root().placed(match press {
-                        ExplorePress::QueryBox(_) => |p: faraday_organisms::Place| {
-                            Press::Explore(ExplorePress::QueryBox(
-                                faraday_text_field::Press::placed(p.to, p.double, p.drag),
-                            ))
-                        },
-                        _ => |p: faraday_organisms::Place| {
-                            Press::Explore(ExplorePress::PathBox(
-                                faraday_text_field::Press::placed(p.to, p.double, p.drag),
-                            ))
-                        },
-                    }),
-                    edit: Some(*edit),
-                    label: Some(Shown::plain(*label)),
-                    text: Shown::secret(typed),
-                    focused: true,
-                    error: error.as_ref().map(Shown::plain),
-                    offered: Offered::Yes(Press::Explore(press.clone())),
-                })),
+                } => {
+                    let model = FieldModel {
+                        keys: faraday_organisms::KeyFn::root().placed(match press {
+                            ExplorePress::QueryBox(_) => |p: faraday_organisms::Place| {
+                                Press::Explore(ExplorePress::QueryBox(
+                                    faraday_text_field::Press::placed(p.to, p.double, p.drag),
+                                ))
+                            },
+                            _ => |p: faraday_organisms::Place| {
+                                Press::Explore(ExplorePress::PathBox(
+                                    faraday_text_field::Press::placed(p.to, p.double, p.drag),
+                                ))
+                            },
+                        }),
+                        edit: Some(*edit),
+                        label: Some(Shown::plain(*label)),
+                        text: Shown::secret(typed),
+                        focused: true,
+                        error: error.as_ref().map(Shown::plain),
+                        offered: Offered::Yes(Press::Explore(press.clone())),
+                    };
+                    blocks.push(if *grouped {
+                        Block::AddressField(model)
+                    } else {
+                        Block::Field(model)
+                    });
+                }
                 Item::Address { label, value, of } => blocks.push(Block::Address(
                     AddressModel {
                         label: Shown::plain(*label),

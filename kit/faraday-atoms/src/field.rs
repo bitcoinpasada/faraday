@@ -444,7 +444,7 @@ impl<A: Pressed> Ui<'_, A> {
     /// The band behind selected text `tw` wide from x, in a field `h`
     /// tall at y ([`Ui::selection_band`]). Returns where it is, in
     /// pixels.
-    fn selected_band(&mut self, x: f32, y: f32, h: f32, tw: f32) -> Rect {
+    pub(crate) fn selected_band(&mut self, x: f32, y: f32, h: f32, tw: f32) -> Rect {
         use faraday_tokens::dims::{SELECTION_BAND, SELECTION_PAD};
         let bh = h * SELECTION_BAND;
         let at = (x - SELECTION_PAD, y + (h - bh) / 2.0);

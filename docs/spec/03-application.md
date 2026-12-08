@@ -671,7 +671,8 @@ composite is the one place the hand-over is written, and its test is one routing
   DESIGN §4.17 has it: three nested boxes in the roles of their kinds (the place with its header
   band, stripe and outlined tags, the stick box, the vault box under its solid band), the places
   in as many columns as a wide window holds with a place's boxes side by side, **+ stick** and
-  **+ place** dashed, the plan's three checks and warnings under the board, and in the narrow
+  **+ place** dashed, a chip's glyph (fingerprint, passphrase, lock) and its warning, link
+  (a vault kept at more than one place) and lock (a chip placed in a vault) marks, the plan's three checks and warnings under the board, and in the narrow
   column the list behind **Add**. Its rules and
   refusals are `main`'s: the zones' `takes`, the last form of a chip staying on, the places' limit of
   one a key, the empty sticks, the vault (its x, its Take off, its keeps-a-copy-of-the-plan checkbox)
@@ -734,8 +735,11 @@ composite is the one place the hand-over is written, and its test is one routing
   `board_up` and `board_key`), taking a picked-up chip off the plan by pressing the list (a placed
   chip comes off with its × or the menu's Take off), the list as the right-hand column of a wide
   window (the board draws it under its places: a side pane is the flow template's to place, not
-  the board's), the Add sheet over the board (the narrow column draws the list in place of the
-  boxes), the chips' lock and link marks and the vault's name typed in the box, the sheet-waiting
+  the board's), the Add sheet, the chip's ⋮ sheet and the question sheets over the board (the
+  narrow column draws the list in place of the boxes and the menu and questions as cards in the
+  board: the flow template has no step-sheet slot, and the wallets area, which carries a page's
+  sheets, is not changed here), the vault's name typed in its box, the place's name as a field,
+  the keyboard's Tab ring over the chips' dots, the sheet-waiting
   save without encryption, and a tour that reaches the board;
   the plan's questions; the
   item cards (the shown seed and SeedQR, the typed-back check of the words, the

@@ -17,6 +17,8 @@ faraday-text = { path = "../faraday-text" }
 zeroize = { workspace = true, features = ["alloc"] }
 
 [dev-dependencies]
+# The leak allocator for the in-crate wipe tests of its private secret types (07 §6.2).
+faraday-leak-scan = { path = "../../tools/faraday-leak-scan" }
 # The vectors' hashes.
 sha2 = { workspace = true }
 

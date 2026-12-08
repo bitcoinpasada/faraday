@@ -118,7 +118,7 @@ impl Check {
     /// The Address card: the field, Scan and Paste, then the held text files.
     fn address_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Of>> {
         let (typed, edit) = crate::drawn::drawn(self);
-        let mut blocks = vec![Block::Field(FieldModel {
+        let mut blocks = vec![Block::AddressField(FieldModel {
             keys: faraday_organisms::KeyFn::root().placed(|p| {
                 FlowPress::Own(CheckPress::Field(faraday_text_field::Press::placed(
                     p.to, p.double, p.drag,

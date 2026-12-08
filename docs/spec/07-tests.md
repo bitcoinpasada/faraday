@@ -1,7 +1,7 @@
 # The test architecture and the test-header lint
 
 **Kind:** Spec
-**Open:** the product tests of §8's table, the tours' windows and `main`'s tours not yet carried (§5.1). The test support, the kinds and the header lint are built.
+**Open:** the product tests of §8's table and the tours not yet written (§5.1). The test support, the kinds and the header lint are built.
 
 This section makes `docs/plan/ARCHITECTURE-PLAN.md` §3 exact. It names the kinds of test `next`
 has, the layer that owns each kind of rule, and where each kind of test lives and what it may
@@ -335,7 +335,9 @@ section 03 §3.1, such as `"create.Forward"`), never by a screen position.
 
 Built: the tour table names a window for a tour that needs one (`tours::WINDOWS`), the `settings` tour (Home, ⋮, More menu, Settings) at a 540 by 1200 window at 210 dpi (411 by 914 dp), and the ratchet runs it there alone.
 
-**Open:** the tour table names no window for any tour but `settings`, and `main`'s tours not yet carried to `roots/faraday-snapshot/src/tours/` are not written.
+Built: the tours of Home (`default`, `home-search`), Power, Settings, Tools (`open-tools`), Check (`check`, `check-address`), a step flow (`flow`, Make a new wallet), Restore, Add a key, Make a new key and the Vaults page (`vaultway`), each by the navigation the window has (`tours/nav.rs`: the rail or sidebar's seven destinations, the small panel's five with Check as Home's second place); `just tour SIZE [TOUR]` and `just tours` render them (09 §9) and `just lint-touch-targets`, in `lint`, walks every tour at the four sizes against the counts file. A tour whose feature is not ported answers "not built" (`runner::NOT_BUILT`) and the walk and the test name it and go on; any other stop is a failure.
+
+**Open:** the other tours of the table, each written with the feature it walks and a body that answers "not built" until then; the table names no window for any tour but `settings`; the tours of Faraday Demo and the Starter cannot run, since neither product's model can be built over the fixtures yet (the runner says so).
 
 ### 5.2 The touch-target ratchet carries
 
@@ -353,8 +355,7 @@ Reason: Material's minimum target is an accessibility rule a reviewer cannot mea
 picture, and the hit targets are already the runtime's ordinary output, so the check needs no
 hook. It is a lint because it compares with Material's floor, not a layer's rule, and TS13 keeps
 geometry out of tests. Turned down: dropping it for review of the pictures, which cannot see a
-target 4 dp short; and a test, which TS13 forbids. `next`'s counts file starts empty: every
-target is at the floor unless a commit says why it cannot be.
+target 4 dp short; and a test, which TS13 forbids. `next`'s counts file started empty; it holds, since the tours of the pages that exist were written, the targets of those pages found under the floor, each a count to fall as its page is fixed, and a tour written later names no new line without a commit that says why.
 
 ### 5.3 The screens check carries
 
@@ -428,7 +429,9 @@ only, as on `main`, SECRET-LEAKS §2) needs a global allocator, and so does read
 drop frees. So `faraday-leak-scan` keeps its allocator; it reads a freed block only inside
 `Leak::drop_checked`, which drops one value and reports a form in a block that drop freed, and
 otherwise scans live blocks on request (`Leak::live`). Held by `drop_checked`'s shape: it takes
-the one value it drops, so it checks that value's blocks and no other. Reason:
+the one value it drops, so it checks that value's blocks and no other. A secret type's test calls
+`Leak::wiped`, which builds the value on an armed thread, boxes it, fails unless a live block holds
+the planted form, and drops it through `drop_checked`. Reason:
 with the freed check reachable only around one drop, no flow can scan freed memory by mistake,
 and the live scan, the in-scope rule, keeps `main`'s mechanism. Turned down: a live scan without an
 allocator of its own, which has no list of a thread's blocks to read: the system allocator
@@ -437,11 +440,15 @@ gives none, and tests running side by side in one process would read each other'
 ### 6.2 Where they sit
 
 The leak allocator is a global allocator, and a test binary has one. So every leak test is in a
-test binary of its own, never in a binary of update tests.
+test binary of its own, never in a binary of update tests, with one exception: a secret type
+private to its crate, which no test outside the crate can build, is tested in a `#[cfg(test)]`
+`leak` module beside it, and the crate's unit-test binary then has the allocator. That costs the
+crate's other unit tests nothing they can see: the allocator lists only the blocks of a thread a
+test armed, and reads freed memory only inside `drop_checked`.
 
 | What | Owner | Where |
 |---|---|---|
-| A Faraday secret type wipes on drop | `domain` | the type's crate: `tests/leak.rs`, one binary, the allocator as a dev-dependency |
+| A Faraday secret type wipes on drop | the type's crate's layer | the type's crate: `tests/leak.rs`, one binary, the allocator as a dev-dependency; a private type, a `leak` module beside it |
 | The stick adapter's frame copies wipe at `Exit` (P13) | `adapter` | the stick adapter's `tests/leak.rs` |
 | A flow's secret is not live after its screen is left, nor after a lock | `app` | the leak crate (below) |
 | A reveal of `faraday_keys::Reveal` has a flow that ends clean | `app` | the leak crate's `tests/leaks/reveals.rs` |

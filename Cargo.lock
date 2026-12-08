@@ -905,6 +905,7 @@ dependencies = [
  "bip39",
  "bitcoin",
  "faraday-crypto",
+ "faraday-leak-scan",
  "faraday-text",
  "miniscript",
  "serde",
@@ -982,6 +983,7 @@ dependencies = [
 name = "faraday-camera"
 version = "0.0.0"
 dependencies = [
+ "faraday-leak-scan",
  "zeroize",
 ]
 
@@ -1010,6 +1012,7 @@ dependencies = [
  "bitcoin",
  "faraday-bip",
  "faraday-crypto",
+ "faraday-leak-scan",
  "faraday-text",
  "png",
  "rqrr",
@@ -1029,6 +1032,7 @@ dependencies = [
  "faraday-entropy",
  "faraday-kernel",
  "faraday-keys",
+ "faraday-leak-scan",
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
@@ -1088,6 +1092,7 @@ dependencies = [
  "faraday-bip",
  "faraday-crypto",
  "faraday-keys",
+ "faraday-leak-scan",
  "faraday-sqlite",
  "faraday-strings",
  "faraday-text",
@@ -1152,6 +1157,7 @@ dependencies = [
  "base16ct",
  "blake2",
  "faraday-crypto",
+ "faraday-leak-scan",
  "faraday-text",
  "hmac",
  "libc",
@@ -1245,6 +1251,7 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-checks-area",
+ "faraday-codec",
  "faraday-decode",
  "faraday-devices",
  "faraday-files-area",
@@ -1260,9 +1267,11 @@ dependencies = [
  "faraday-port",
  "faraday-power",
  "faraday-present",
+ "faraday-qr",
  "faraday-scan",
  "faraday-secrets",
  "faraday-seed-checks",
+ "faraday-seeds",
  "faraday-signing-area",
  "faraday-spend",
  "faraday-strings",
@@ -1299,6 +1308,7 @@ dependencies = [
  "faraday-key-making",
  "faraday-keygen",
  "faraday-keys-area",
+ "faraday-krux",
  "faraday-lightning",
  "faraday-messages",
  "faraday-organisms",
@@ -1307,9 +1317,11 @@ dependencies = [
  "faraday-power",
  "faraday-present",
  "faraday-psbt",
+ "faraday-public-files",
  "faraday-runtime",
  "faraday-scan",
  "faraday-seed-checks",
+ "faraday-seeds",
  "faraday-session",
  "faraday-settings",
  "faraday-signing-area",
@@ -1363,6 +1375,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-fat",
  "faraday-files",
+ "faraday-leak-scan",
  "faraday-strings",
  "faraday-text",
  "libc",
@@ -1388,6 +1401,7 @@ dependencies = [
  "bip39",
  "faraday-bip",
  "faraday-crypto",
+ "faraday-leak-scan",
  "serde_json",
 ]
 
@@ -1458,7 +1472,8 @@ version = "0.0.0"
 dependencies = [
  "faraday-bip",
  "faraday-crypto",
- "faraday-draw",
+ "faraday-organisms",
+ "ttf-parser",
 ]
 
 [[package]]
@@ -1522,6 +1537,7 @@ name = "faraday-handwriting"
 version = "0.2.0"
 dependencies = [
  "faraday-bip",
+ "faraday-leak-scan",
  "faraday-text",
  "sha2",
  "zeroize",
@@ -1619,6 +1635,7 @@ dependencies = [
  "faraday-entropy",
  "faraday-kernel",
  "faraday-keys",
+ "faraday-leak-scan",
  "faraday-pass-field",
  "faraday-port",
  "faraday-text",
@@ -1660,6 +1677,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-entropy",
  "faraday-kef",
+ "faraday-leak-scan",
  "faraday-pgp",
  "faraday-psbt",
  "faraday-sb",
@@ -1694,6 +1712,7 @@ dependencies = [
  "faraday-present",
  "faraday-randomness",
  "faraday-secure-boot",
+ "faraday-seeds",
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",
@@ -1746,6 +1765,7 @@ dependencies = [
  "faraday-kernel",
  "faraday-keys",
  "faraday-keys-area",
+ "faraday-krux",
  "faraday-leak-scan",
  "faraday-lightning",
  "faraday-pass-field",
@@ -1753,6 +1773,7 @@ dependencies = [
  "faraday-power",
  "faraday-present",
  "faraday-runtime",
+ "faraday-seeds",
  "faraday-session",
  "faraday-settings",
  "faraday-starter-product",
@@ -1957,6 +1978,7 @@ version = "0.2.0"
 dependencies = [
  "faraday-codec",
  "faraday-crypto",
+ "faraday-leak-scan",
  "faraday-strings",
  "faraday-tokens",
  "zeroize",
@@ -1992,6 +2014,7 @@ dependencies = [
  "base64ct",
  "ed25519-dalek",
  "faraday-crypto",
+ "faraday-leak-scan",
  "faraday-text",
  "sha1",
  "sha2",
@@ -2076,6 +2099,7 @@ dependencies = [
  "bitcoin",
  "faraday-bip",
  "faraday-crypto",
+ "faraday-leak-scan",
  "faraday-text",
  "miniscript",
  "serde_json",
@@ -2110,6 +2134,7 @@ dependencies = [
  "faraday-codec",
  "faraday-crypto",
  "faraday-files",
+ "faraday-leak-scan",
  "faraday-text",
  "miniz_oxide 0.8.9",
  "zeroize",
@@ -2731,6 +2756,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-fat",
  "faraday-files",
+ "faraday-kef",
  "faraday-keys",
  "faraday-psbt",
  "faraday-qr",
@@ -2744,6 +2770,7 @@ name = "faraday-testkit-sticks"
 version = "0.0.0"
 dependencies = [
  "faraday-backup",
+ "faraday-bip",
  "faraday-testkit",
 ]
 
@@ -2751,6 +2778,7 @@ dependencies = [
 name = "faraday-text"
 version = "0.1.0"
 dependencies = [
+ "faraday-leak-scan",
  "subtle",
  "zeroize",
 ]
@@ -3084,8 +3112,10 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-kernel",
+ "faraday-leak-scan",
  "faraday-port",
  "faraday-text",
+ "zeroize",
 ]
 
 [[package]]
@@ -4675,6 +4705,12 @@ name = "tracing-core"
 version = "0.1.36"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
+
+[[package]]
+name = "ttf-parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
 name = "typenum"

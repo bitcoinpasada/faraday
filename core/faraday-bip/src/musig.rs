@@ -1472,6 +1472,21 @@ pub fn deterministic_sign<C: Verification + bitcoin::secp256k1::Signing>(
 }
 
 #[cfg(test)]
+mod leak {
+    use super::SecretScalar;
+    use faraday_leak_scan::Leak;
+
+    /// Invariant: a MuSig2 `SecretScalar` erases its key when it drops.
+    /// Regression: `SecretScalar`'s `Drop` stopped calling `non_secure_erase`, so a signing key's scalar stayed in its block.
+    /// Owner: domain
+    #[test]
+    fn a_dropped_secret_scalar_erases_its_key() {
+        let k: [u8; 32] = core::array::from_fn(|i| (i as u8).wrapping_mul(13).wrapping_add(0x21));
+        assert!(Leak::wiped(&k, || SecretScalar::from_bytes(&k).expect("a key")));
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use alloc::vec;

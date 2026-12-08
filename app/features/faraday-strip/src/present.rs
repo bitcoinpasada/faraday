@@ -101,6 +101,7 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
             )
         })
         .collect();
+    let marks = pills.iter().map(|p| p.mark).collect();
     let fold = (!pills.is_empty()).then(|| Fold {
         button: button(
             state,
@@ -183,6 +184,7 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
     StripModel {
         head: Shown::plain(if view.mode.practice { s.mode_demo } else { "" }),
         sticks,
+        marks,
         fold,
         controls,
         size: size(Shown::made(Text::fill(s.host_size, &[current]))),

@@ -715,3 +715,30 @@ fn proposal(d: &Damaged, changes: &Changes, fixed: usize, run: bool) -> Result<P
         run,
     })
 }
+
+#[cfg(test)]
+mod leak {
+    use super::{Changes, Damaged, MAX_DATA_LEN};
+    use faraday_leak_scan::Leak;
+
+    const SHARE: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
+
+    /// Invariant: a string read for correction wipes its symbols when it drops.
+    /// Regression: `Damaged`'s `Drop` stopped zeroizing its data, so a damaged share's symbols stayed in their block.
+    /// Owner: domain
+    #[test]
+    fn a_dropped_damaged_string_wipes_its_symbols() {
+        let form = Damaged::read(SHARE).expect("a string").data[8..24].to_vec();
+        assert!(Leak::wiped(&form, || Damaged::read(SHARE).expect("a string")));
+    }
+
+    /// Invariant: the changes a correction finds wipe what they add to each box when they drop.
+    /// Regression: `Changes`' `Drop` stopped zeroizing, so the difference to a share's true symbols stayed in its block.
+    /// Owner: domain
+    #[test]
+    fn dropped_changes_wipe_their_values() {
+        let values: [u8; MAX_DATA_LEN] =
+            core::array::from_fn(|i| (i as u8).wrapping_mul(7).wrapping_add(3));
+        assert!(Leak::wiped(&values[..24], || Changes(values)));
+    }
+}
