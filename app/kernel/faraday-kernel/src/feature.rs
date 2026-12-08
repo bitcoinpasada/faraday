@@ -148,6 +148,20 @@ pub enum UnlockWhy {
     Stopped(faraday_vault::file::Error, Option<u32>),
 }
 
+/// What a vault file's line in Files asks of the vault owner (`Top::VaultFile`). Each ask is one
+/// arm of the vault owner's answer, so a new line of Files that reaches the vault on a file is a
+/// new value here and its arm there.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum VaultAsk {
+    /// **Unlock** on a vault file no vault open now came from: the vault owner's Unlock on it.
+    Unlock,
+    /// **View contents** on the file an open vault came from: that vault's contents.
+    ViewContents,
+    /// **Load wallet with keys** on the file an open vault came from: that vault's contents with
+    /// its Load sheet offered again.
+    LoadWithKeys,
+}
+
 /// In the kernel's `feature` module: what the top states tell the runtime.
 #[derive(Message)]
 pub enum Top {
@@ -239,6 +253,11 @@ pub enum Top {
     /// `Root::unlock_answered`'s message to the Files area, which takes it only for the ask it
     /// has out.
     UnlockAnswered(crate::Ticket, UnlockAnswer),
+    /// A vault file's line in Files (Unlock, View contents, Load wallet with keys) asks the vault
+    /// owner for the vault on that file: the file the Inbox holds, the name Files shows it under,
+    /// and what is asked. The runtime gives each message of `Root::vault_file` in turn, the app's
+    /// page and the vault owner's ask; with none, the ask is dropped.
+    VaultFile(crate::FileId, UnlockName, VaultAsk),
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok`.
     Open,
 }

@@ -10,5 +10,6 @@
   "notes": {"h": "faraday-codex-shares, faraday-convert and faraday-seeds draw input masks (the person's own worksheet, Convert's Check my copy typed back as a count of dots, a count of typed words), not reveals: their ceilings stay."},
   "i": {"faraday-core-import": 1},
   "j": {"faraday-convert": 1},
-  "k": {"faraday-addresses": 2, "faraday-codex-shares": 3, "faraday-decode": 1, "faraday-ots-check": 1, "faraday-present": 4, "faraday-randomness": 1, "faraday-scan": 1, "faraday-vault-list": 1}
+  "k": {"faraday-addresses": 2, "faraday-codex-shares": 3, "faraday-decode": 1, "faraday-ots-check": 1, "faraday-present": 4, "faraday-randomness": 1, "faraday-scan": 1, "faraday-vault-list": 1},
+  "l": {"faraday-files-area": 1, "faraday-settings": 1, "faraday-spend": 2}
 }

@@ -134,6 +134,22 @@ impl Root for Starter {
         )))
     }
 
+    /// A vault file's line in Files: the online app shows Vaults, whose owner then opens the
+    /// vault on that file as asked.
+    fn vault_file(
+        &self,
+        file: faraday_kernel::FileId,
+        name: UnlockName,
+        ask: faraday_kernel::feature::VaultAsk,
+    ) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(faraday_online::Msg::Open(faraday_online::Page::Vaults(
+                faraday_vaults::Page::Vaults,
+            ))),
+            Addr::Vaults(faraday_vaults::Msg::FileAsked(file, name, ask)),
+        ]
+    }
+
     fn frame(
         &self,
         _tops: &Tops<'_, Self>,

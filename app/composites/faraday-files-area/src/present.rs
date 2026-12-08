@@ -1,5 +1,6 @@
 use faraday_kernel::session::{FileKind, FileView};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{Icon, Offered, Shown};
 use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
@@ -52,6 +53,15 @@ impl Worded for Refusal {
             Refusal::BeingImported => Line::Fixed(EN.boot_import_being_imported),
             Refusal::BootImport(r) => r.words(show),
             Refusal::Zeroing(r) => r.words(show),
+            Refusal::Keys(r) => r.words(show),
+            Refusal::TogetherLoaded(label) => {
+                Line::Filled(Text::fill(EN.inbox_together_loaded, &[label.as_str()]))
+            }
+            Refusal::TogetherNotLoaded(None) => Line::Fixed(EN.inbox_together_not_loaded),
+            Refusal::TogetherNotLoaded(Some(why)) => Line::Filled(Text::fill(
+                EN.inbox_together_not_loaded_why,
+                &[why.as_str()],
+            )),
         }
     }
 }
@@ -131,13 +141,28 @@ pub(crate) fn kind_name(kind: FileKind) -> &'static str {
     }
 }
 
+/// What a file's row says it is: a vault file that an open vault came from reads open, as the
+/// vault owner's read says (`file_is`, which compares only).
+fn kind_line(view: &View<'_>, file: &FileView) -> &'static str {
+    let open = file.kind == FileKind::Vault
+        && matches!(
+            view.vaults.file_is(file.id),
+            faraday_kernel::vaults::FileIs::Open { .. }
+        );
+    if open {
+        EN.kind_name_vault_open
+    } else {
+        kind_name(file.kind)
+    }
+}
+
 /// A file's row: its name, what it is, and a tag where it is held as a secret; a press opens its
 /// menu.
 fn face<'s>(state: &State, view: &View<'s>, file: &FileView) -> Face<'s, Press> {
     Face {
         mark: Mark::Beside(Icon::File.into()),
         name: Shown::made(Text::of(file.name.as_str())),
-        line: Shown::plain(kind_name(file.kind)),
+        line: Shown::plain(kind_line(view, file)),
         warn: file.secret,
         tags: if file.secret {
             vec![Shown::plain(EN.visit_inbox_tag_secret)]
@@ -246,14 +271,10 @@ fn in_faraday_lists<'s>(state: &State, view: &View<'s>, faraday: &mut Vec<Sectio
     if faraday.len() == before {
         faraday.push(Section {
             label: None,
-            body: Section_::Tiles(vec![Face {
-                mark: Mark::None,
-                name: Shown::plain(EN.files_area_nothing),
-                line: Shown::plain(""),
-                warn: false,
-                tags: Vec::new(),
-                offered: Offered::No,
-            }]),
+            body: Section_::Block(Content(vec![Block::Empty(EmptyModel {
+                line: Shown::plain(EN.files_area_nothing),
+                ways: Vec::new(),
+            })])),
         });
     }
 }

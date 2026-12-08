@@ -63,6 +63,8 @@ pub enum Out {
     Reveal(Gate),
     /// Lightning's node key out as a file: the secrets sheet asks first.
     Secret(Box<faraday_kernel::SecretOut>),
+    /// A public value as a code on the QR sheet: what it holds and its text.
+    Code(faraday_kernel::CodeOf, faraday_text::Text),
 }
 
 /// What a press on a child's page sends.

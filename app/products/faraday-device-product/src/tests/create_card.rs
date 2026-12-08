@@ -4,8 +4,9 @@
 
 use faraday_create::{NewKind, Press as C};
 use faraday_key_making::{Press as M, Way};
+use faraday_present::Pressed as _;
 
-use super::{Run, create_press, understood};
+use super::{Run, create_press, has, understood};
 use crate::{AppPress, Press};
 
 /// BIP-39's first English vector: sixteen zero bytes of entropy make these twelve words.
@@ -14,8 +15,8 @@ const ZERO_WORDS: [&str; 12] = [
     "abandon", "abandon", "abandon", "about",
 ];
 
-/// Make a new wallet opened by Home's tile, a single key backed up as words, and the card opened
-/// for its slot.
+/// Make a new wallet opened by Home's tile and a single key backed up as words: the making stands
+/// on its slot.
 fn card_opened(run: &mut Run) {
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Make,
@@ -23,7 +24,6 @@ fn card_opened(run: &mut Run) {
     for press in [
         C::Kind(NewKind::NativeSegwit.index()),
         C::Backup(faraday_forms::Form::Words.code()),
-        C::KeyOnCard(0),
     ] {
         run.rest();
         run.touch(&create_press(press));
@@ -367,4 +367,54 @@ fn a_single_keys_words_are_rolled_on_the_cards_dice_pad() {
         text.contains(s.wallet_done_back_up_now),
         "Check opens on Back up now: {text}"
     );
+}
+
+/// Invariant: On the small panel a single key backed up as words opens Keys on its making with no press: no New key is drawn, and the count, scrolled to and touched, draws the dice pad.
+/// Regression: Keys opens on New key, so the person presses once more to reach the making the decision puts in place.
+/// Owner: app
+#[test]
+fn a_single_keys_making_stands_on_keys_with_no_press() {
+    let mut run = Run::start_at(480, 640, 286);
+    card_opened(&mut run);
+    run.rest();
+    let open = create_press(C::KeyOnCard(0));
+    assert!(!has(&run, &open), "no New key on the slot");
+    run.scroll_to(&open);
+    assert!(!has(&run, &open), "no New key anywhere on the page");
+    let twelve = create_press(C::Making(M::Words(12)));
+    run.wheel_until(&|p| *p == twelve, -40);
+    run.wheel_until(&|p| *p == twelve, 40);
+    run.touch(&twelve);
+    run.rest();
+    let roll = create_press(C::Making(M::Roll(1)));
+    run.scroll_to(&roll);
+    assert!(has(&run, &roll), "the dice pad's roll keys are drawn");
+}
+
+/// Invariant: On the small panel a multisig's Key 1 stands its making on Keys with no press; once Key 1 is left for someone else, Key 2's New words opens its making with its count and Change.
+/// Regression: Key 2 can only take a scanned or typed key once Key 1 is set, or its card opened by New words has no Change to put it away.
+/// Owner: app
+#[test]
+fn a_multisigs_key_2_makes_its_key_through_new_words() {
+    let mut run = Run::start_at(480, 640, 286);
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Make,
+    ))));
+    run.rest();
+    run.touch(&create_press(C::Kind(NewKind::Multi.index())));
+    run.rest();
+    run.touch_where(|p| p.kind() == "faraday-present.Forward");
+    run.rest();
+    let twelve = create_press(C::Making(M::Words(12)));
+    run.scroll_to(&twelve);
+    assert!(has(&run, &twelve), "Key 1's making stands");
+    run.touch(&create_press(C::SlotLater(0)));
+    run.rest();
+    run.touch(&create_press(C::KeyOnCard(1)));
+    run.rest();
+    run.scroll_to(&twelve);
+    assert!(has(&run, &twelve), "Key 2's making");
+    let change = create_press(C::CardAway);
+    run.scroll_to(&change);
+    assert!(has(&run, &change), "with Change");
 }

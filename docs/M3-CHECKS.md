@@ -249,6 +249,9 @@ impl<A: Copy + PartialEq> Ui<'_, A> {
     pub fn press_unpressed(&mut self, shape: Shape, ink: Paint, why: Unpressed, action: A);
     /// No layer, for one of Plain's cases.
     pub fn press_plain(&mut self, at: (f32, f32, f32, f32), why: Plain, action: A);
+    /// As `press`, a pointer's or a touch's press alone: no place in the Tab
+    /// order and no ring, so no key reaches it (a held device's target, F202).
+    pub fn press_pointer_only(&mut self, shape: Shape, ink: Paint, action: A);
     /// Today's default, unchanged: on-surface over the box, SHAPE_S corners.
     pub fn press_box(&mut self, x: f32, y: f32, w: f32, h: f32, action: A);
 }

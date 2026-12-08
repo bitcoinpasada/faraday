@@ -16,7 +16,8 @@ use crate::{AppPress, Device, Press};
 
 /// The payment of Bitcoin Core's fee bump tests as its wallet signed it (hex), and the PSBT it
 /// was made from, which states the amount its input spends (`tools/vectors/psbt/`).
-const FINISHED: &str = include_str!("../../../../../tools/vectors/psbt/bump-core-original.tx");
+pub(super) const FINISHED: &str =
+    include_str!("../../../../../tools/vectors/psbt/bump-core-original.tx");
 const PSBT: &str = include_str!("../../../../../tools/vectors/psbt/bump-core-original.psbt");
 /// A PSBT of another unsigned transaction.
 const OTHER: &str = include_str!("../../../../../tools/vectors/psbt/signer-core-sent.psbt");
@@ -25,10 +26,10 @@ const OTHER: &str = include_str!("../../../../../tools/vectors/psbt/signer-core-
 const SMALL: (u16, u16, u16) = (480, 640, 286);
 
 /// The small panel's width, tall enough that a transaction taken apart is drawn whole.
-const TALL: (u16, u16, u16) = (480, 3200, 286);
+pub(super) const TALL: (u16, u16, u16) = (480, 3200, 286);
 
 /// The product on `size` with `inbox` From the stick, as a lock leaves it.
-fn with_inbox(size: (u16, u16, u16), inbox: &[(&str, &str)]) -> Run {
+pub(super) fn with_inbox(size: (u16, u16, u16), inbox: &[(&str, &str)]) -> Run {
     let (width, height, dpi) = size;
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(width, height, dpi);
@@ -61,14 +62,14 @@ fn device(p: faraday_device::Press) -> Press {
 }
 
 /// Decode's own control `p`.
-fn decode(p: DecodePress) -> Press {
+pub(super) fn decode(p: DecodePress) -> Press {
     device(faraday_device::Press::Signing(
         faraday_signing_area::Press::Decode(FlowPress::Own(p)),
     ))
 }
 
 /// Whether the press is Decode's control for a held file.
-fn is_file(p: &Press) -> bool {
+pub(super) fn is_file(p: &Press) -> bool {
     matches!(
         p,
         Press::App(AppPress::Device(faraday_device::Press::Signing(
@@ -78,7 +79,7 @@ fn is_file(p: &Press) -> bool {
 }
 
 /// Home's Check place, then the Check page's Decode row.
-fn open_decode(run: &mut Run) {
+pub(super) fn open_decode(run: &mut Run) {
     run.touch(&device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Check),
     )));

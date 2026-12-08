@@ -46,11 +46,11 @@ impl Begun for State {
     }
 }
 
-fn send(state: &mut State, msg: Msg, v: &TestView) {
+pub(crate) fn send(state: &mut State, msg: Msg, v: &TestView) {
     let _ = seen(<SeedChecks as Feature>::update(state, msg, &v.ctx()));
 }
 
-fn press(state: &mut State, p: Press, v: &TestView) {
+pub(crate) fn press(state: &mut State, p: Press, v: &TestView) {
     send(state, Msg::Own(Own::Press(p)), v);
 }
 
@@ -71,7 +71,7 @@ fn type_in(state: &mut State, text: &str, v: &TestView) {
 }
 
 /// A flow opened on the words of a file (the Passphrase card is open).
-fn opened(v: &TestView) -> State {
+pub(crate) fn opened(v: &TestView) -> State {
     let mut s = blank(v);
     send(
         &mut s,
@@ -85,14 +85,14 @@ fn opened(v: &TestView) -> State {
 }
 
 /// A flow read with no passphrase (the Account card is open).
-fn read_plain(v: &TestView) -> State {
+pub(crate) fn read_plain(v: &TestView) -> State {
     let mut s = opened(v);
     assert!(tap(&mut s, v, EN.seed_check_no_passphrase));
     s
 }
 
 /// A flow at the Result of `account`.
-fn resulted(v: &TestView, account: Account) -> State {
+pub(crate) fn resulted(v: &TestView, account: Account) -> State {
     let mut s = read_plain(v);
     assert!(tap(&mut s, v, account.name()));
     s

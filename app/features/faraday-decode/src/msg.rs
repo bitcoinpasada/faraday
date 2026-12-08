@@ -102,6 +102,8 @@ pub enum Out {
     Files,
     /// Load a wallet, from a transaction taken apart while none is loaded: Restore opens.
     LoadWallet,
+    /// The transaction as a code on the QR sheet: what it holds and its text.
+    Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// The flow ended.
     Leave(Ending),
     /// Check a signer's Result asks for a key by its fingerprint: **Load the seed** on a key that
@@ -157,6 +159,8 @@ pub enum DecodePress {
     Clear,
     /// The transaction's hex is shown or hidden.
     Hex,
+    /// The transaction as a code.
+    Code,
     /// A held transaction is chosen.
     File(FileId),
     /// Scan a transaction.
@@ -175,6 +179,7 @@ impl From<DecodePress> for DecodeOwn {
             DecodePress::Field(p) => DecodeOwn::Field(faraday_text_field::Msg::Press(p)),
             DecodePress::Clear => DecodeOwn::Clear,
             DecodePress::Hex => DecodeOwn::Hex,
+            DecodePress::Code => DecodeOwn::Code,
             DecodePress::File(id) => DecodeOwn::File(id),
             DecodePress::Scan => DecodeOwn::Scan,
             DecodePress::Files => DecodeOwn::Files,

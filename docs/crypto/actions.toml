@@ -2372,6 +2372,8 @@ screens = [
   "faraday-vault-seal",
   "faraday-vaults",
   "faraday-ots-check",
+  "faraday-transfer",
+  "faraday-strip",
 ]
 functions = [
   "core/faraday-bip/src/policy.rs::WalletPolicy::parse",
@@ -2665,6 +2667,7 @@ screens = [
   "faraday-strip",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-bip/src/coldcard.rs::looks_like_export",
@@ -2814,6 +2817,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-bip/src/bsms.rs::SignerRecord::parse",
@@ -3081,6 +3085,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-bip/src/slip132.rs::version_bytes",
@@ -3172,6 +3177,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -4569,6 +4575,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-bip/src/aezeed.rs::decode",
@@ -4750,6 +4757,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-wallets",
   "faraday-ots-check",
+  "faraday-transfer",
   "faraday-seed-checks",
 ]
 functions = [
@@ -5321,6 +5329,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -5416,6 +5425,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -6487,8 +6497,10 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
+  "app/features/faraday-decode/src/flow.rs::DecodeFlow::transaction_hex",
   "core/faraday-psbt/src/transaction.rs::read_raw",
   "core/faraday-psbt/src/transaction.rs::decode",
   "core/faraday-psbt/src/transaction.rs::wrap_raw",
@@ -6583,6 +6595,7 @@ screens = [
   "faraday-seed-checks",
   "faraday-seeds",
   "faraday-print-templates",
+  "faraday-transfer",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -6606,11 +6619,6 @@ functions = [
   "core/faraday-paper/src/pdf.rs::wallet_sheet",
 ]
 code = ["core/faraday-codec/src/qr.rs::encode", "core/faraday-codec/src/decode.rs::decode_luma"]
-
-[action.on_main]
-screens = [
-  "Transfer",
-]
 
 [action.implementation]
 crate = "core/faraday-codec"
@@ -6692,6 +6700,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -6723,11 +6732,6 @@ code = [
   "core/faraday-codec/src/ur/mod.rs::encode_single",
   "core/faraday-codec/src/ur/mod.rs::decode_single",
   "core/faraday-qr/src/send.rs::ur_psbt_frames",
-]
-
-[action.on_main]
-screens = [
-  "Transfer",
 ]
 
 [action.implementation]
@@ -6821,6 +6825,7 @@ screens = [
   "faraday-create",
   "faraday-calculators",
   "faraday-scan",
+  "faraday-transfer",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -6832,11 +6837,6 @@ functions = [
   "core/faraday-qr/src/lib.rs::Assembler::feed",
 ]
 code = ["core/faraday-qr/src/send.rs::bbqr_frames", "core/faraday-qr/src/send.rs::parts_frames"]
-
-[action.on_main]
-screens = [
-  "Transfer",
-]
 
 [action.implementation]
 crate = "core/faraday-qr"
@@ -7043,18 +7043,13 @@ name = "Wrap a file in an envelope"
 action = "Puts a file in the faraday-file-v1 envelope with its SHA-256 and checks one received, saving a file received once."
 row = "file-envelope"
 standards = []
-screens = ["faraday-files-area"]
+screens = ["faraday-files-area", "faraday-transfer"]
 functions = [
   "core/faraday-qr/src/envelope.rs::pack",
   "core/faraday-qr/src/envelope.rs::unpack",
   "core/faraday-qr/src/lib.rs::classify_text",
 ]
 code = ["core/faraday-qr/src/envelope.rs::pack"]
-
-[action.on_main]
-screens = [
-  "Transfer",
-]
 
 [action.implementation]
 crate = "core/faraday-qr"
@@ -7316,6 +7311,7 @@ screens = [
   "faraday-session",
   "faraday-ots-check",
   "faraday-seed-checks",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-bip/src/codex32/mod.rs::note",
@@ -7599,6 +7595,7 @@ screens = [
   "faraday-session",
   "faraday-vault-contents",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-bip/src/slip39.rs::split",
@@ -7889,6 +7886,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-vault-list",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "app/owners/faraday-vault-contents/src/stick.rs::write",
@@ -7972,6 +7970,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-seed-checks",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "app/owners/faraday-session/src/compare.rs::refusal",
@@ -9108,6 +9107,7 @@ screens = [
   "faraday-krux",
   "faraday-session",
   "faraday-ots-check",
+  "faraday-transfer",
 ]
 functions = [
   "core/faraday-keys/src/gpg.rs::create",
@@ -10067,15 +10067,11 @@ functions = [
 ]
 code = [
   "faraday/faraday-starter/src/api.rs::RecoveryKey::parse",
-  "faraday/faraday-starter/src/notes.rs::Notes::pdf_with_key",
 ]
 
 [action.on_main]
 functions = [
   "faraday/faraday-starter/src/api.rs::RecoveryKey::parse",
-  "faraday/faraday-starter/src/notes.rs::Notes::pdf_with_key",
-  "faraday/faraday-starter/src/notes.rs::Notes::sheet",
-  "faraday/faraday-starter/src/lib.rs::Starter::print_notes",
 ]
 tests = [
   "faraday/faraday-starter/tests/all/bitlocker.rs::a_recovery_key_is_eight_groups_of_six_digits_and_debug_shows_none_of_it",

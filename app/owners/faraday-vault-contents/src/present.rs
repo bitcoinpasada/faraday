@@ -1,7 +1,7 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_keys::session::{Part, Reveal};
 use faraday_keys::vault::{OpenVaults, RecordView, VaultId};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::nav::BackLink;
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldModel, HoldModel, HoldTone, Offered, QrModel,
@@ -127,7 +127,10 @@ impl Present for VaultContents {
         let s = show.strings();
         let mut blocks = Vec::new();
         let Some(id) = state.shown() else {
-            blocks.push(Block::Heading(Shown::plain(s.vault_no_vault_is_open)));
+            blocks.push(Block::Empty(EmptyModel {
+                line: Shown::plain(s.vault_no_vault_is_open),
+                ways: Vec::new(),
+            }));
             return Model(Content(blocks), None);
         };
         let p = &state.place;
@@ -306,12 +309,6 @@ fn list<'s>(
         }
     }
     let found = kinds::items(store, id, p.category, p.query.as_str());
-    if found.is_empty() {
-        if !p.query.is_empty() {
-            blocks.push(Block::Heading(Shown::plain(s.vault_search_none)));
-        }
-        return;
-    }
     let rows = found
         .into_iter()
         .filter_map(|i| {
@@ -320,7 +317,17 @@ fn list<'s>(
             Some(row(state, view, title, line, Press::Item(i), false))
         })
         .collect();
-    blocks.push(Block::Rows(rows));
+    blocks.push(Block::List {
+        rows,
+        empty: EmptyModel {
+            line: Shown::plain(if p.query.is_empty() {
+                s.vault_empty_line
+            } else {
+                s.vault_search_none
+            }),
+            ways: Vec::new(),
+        },
+    });
 }
 
 /// What adds to the vault, where it may be changed: a button for each kind that holds nothing

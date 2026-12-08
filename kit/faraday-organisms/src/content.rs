@@ -62,6 +62,16 @@ pub struct MoreRow<'s, A> {
     pub more: Option<(A, Shown<'s>)>,
 }
 
+/// A list's empty state (`docs/DESIGN.md` §4.14): the line that says what is not there and the
+/// buttons that start the list. A list block holds one and cannot be built without (04 K21).
+pub struct EmptyModel<'s, A> {
+    /// What is not there, in one line of the page's own words.
+    pub line: Shown<'s>,
+    /// The ways that start the list, each as the page offers it; none where the page's own
+    /// controls beside the list are the ways.
+    pub ways: Vec<ButtonModel<'s, A>>,
+}
+
 /// One block of a column.
 pub enum Block<'s, A> {
     /// A heading line.
@@ -104,6 +114,17 @@ pub enum Block<'s, A> {
     Lead(LeadModel<'s, A>),
     /// List items: icon, headline, line, tags, chevron, press.
     Rows(Vec<RowModel<'s, A>>),
+    /// A list of items that draws its [`EmptyModel`] while it has none: no list is built without
+    /// its empty state (04 K21). A fixed set of rows stays [`Block::Rows`].
+    List {
+        /// The items.
+        rows: Vec<RowModel<'s, A>>,
+        /// What shows while `rows` is empty.
+        empty: EmptyModel<'s, A>,
+    },
+    /// The empty state of a list that is not a column of rows (tiles, a table, a card, files in
+    /// a group): drawn alone, where the list has nothing.
+    Empty(EmptyModel<'s, A>),
     /// List items each with a ⋮ at its end where it has a menu (F54): the item's own press (a
     /// tick), and the ⋮'s, which opens the item's menu, named by its tooltip.
     MoreRows(Vec<MoreRow<'s, A>>),
@@ -190,7 +211,7 @@ pub enum Organism<'s, A> {
     /// The camera's picture, the full width and [`VIEWFINDER_RATIO`] of it tall.
     Viewfinder(ViewfinderModel<'s, A>),
     /// A held device's target, at its place in the room its count assumed (F202).
-    Target(TargetModel<A>),
+    Target(TargetModel<'s, A>),
 }
 
 /// A summary row (`Block::Summary`): the fact's label and mono value, the value's lines leaving
@@ -222,6 +243,21 @@ fn summary<A: Pressed>(
     })
 }
 
+/// A list's empty state: its line in the muted body tone, the ways under it as buttons.
+fn empty_state<A: Pressed>(
+    m: &EmptyModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+) -> f32 {
+    let line = ui.showing(&m.line, |ui| {
+        ui.wrap_as((x, y, w), BODY_M, Role::OnSurfaceVariant, m.line.as_str())
+    });
+    if m.ways.is_empty() {
+        return line;
+    }
+    line + GAP + draw_items(&m.ways, &[], false, ui, (x, y + line + GAP, w))
+}
+
 /// Draws one block from (x, y), `w` wide. Returns the height it took.
 fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32 {
     let (x, y, w) = at;
@@ -250,6 +286,15 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
             }
             cy - y
         }
+        Block::List { rows, empty } if rows.is_empty() => empty_state(empty, ui, at),
+        Block::List { rows, .. } => {
+            let mut cy = y;
+            for r in rows {
+                cy += row::draw(r, ui, (x, cy, w));
+            }
+            cy - y
+        }
+        Block::Empty(empty) => empty_state(empty, ui, at),
         Block::MoreRows(rows) => {
             let mut cy = y;
             for r in rows {
@@ -399,6 +444,73 @@ mod tests {
             let one = draw(&Content(vec![]), ui, (0.0, 0.0, 300.0));
             assert!(both > 40.0 && one == 0.0, "{both}");
         });
+    }
+
+    /// Invariant: A list block with no rows draws its empty state, the line and its ways as pressable buttons; with rows it draws the rows and neither the line nor the ways.
+    /// Regression: A list with nothing in it drew nothing, leaving a blank page and no way to start the list.
+    /// Owner: kit
+    #[test]
+    fn a_list_with_no_rows_draws_its_line_and_pressable_ways() {
+        let list = |rows: Vec<RowModel<'static, P>>| {
+            Content(vec![Block::List {
+                rows,
+                empty: EmptyModel {
+                    line: Shown::plain("Nothing in yet"),
+                    ways: vec![ButtonModel {
+                        label: Shown::plain("Add one"),
+                        style: faraday_atoms::button::Style::Filled,
+                        offered: Offered::Yes(P(7)),
+                        chosen: false,
+                        icon: None,
+                    }],
+                },
+            }])
+        };
+        let row = RowModel {
+            headline: Shown::plain("First"),
+            supporting: Shown::plain(""),
+            trailing: None,
+            offered: Offered::Yes(P(1)),
+            chosen: false,
+            whole: false,
+            chevron: false,
+        };
+        let drawn = |c: Content<'static, P>| {
+            let mut cv = canvas(160);
+            let mut store = faraday_atoms::MotionStore::new();
+            let pointer = at_rest(None);
+            let mut ui: Ui<'_, P> = Ui::new(
+                &mut cv,
+                faraday_atoms::Theme::default(),
+                1.0,
+                &mut store,
+                &pointer,
+                true,
+            );
+            draw(&c, &mut ui, (16.0, 16.0, 300.0));
+            let hits = ui.finish().hits;
+            let texts: Vec<String> = cv
+                .ink()
+                .iter()
+                .filter_map(|i| match &i.kind {
+                    InkKind::Text { text, .. } => Some(text.as_str().to_owned()),
+                    _ => None,
+                })
+                .collect();
+            (hits.len(), texts)
+        };
+        let (hits, texts) = drawn(list(Vec::new()));
+        assert_eq!(hits, 1, "the way is pressable");
+        assert!(texts.iter().any(|t| t == "Nothing in yet"), "{texts:?}");
+        assert!(texts.iter().any(|t| t == "Add one"), "{texts:?}");
+        let (hits, texts) = drawn(list(vec![row]));
+        assert_eq!(hits, 1, "only the row is pressable");
+        assert!(
+            texts
+                .iter()
+                .all(|t| t != "Nothing in yet" && t != "Add one"),
+            "{texts:?}"
+        );
     }
 
     /// Invariant: A summary row that opens takes one press over its whole row, a touch target tall at least, and draws its value whole over as many lines as the width needs; one that opens nothing takes no press.

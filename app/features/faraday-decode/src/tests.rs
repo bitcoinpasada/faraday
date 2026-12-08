@@ -849,12 +849,14 @@ fn with_nothing_held_the_card_offers_its_ways_in() {
         let mut line = None;
         let mut ways = Vec::new();
         for b in &card.0 {
-            match b {
-                Block::Heading(h) => line = Some(h.as_str().to_owned()),
-                Block::Buttons(bs) => {
-                    ways.extend(bs.iter().map(|b| (b.label.as_str().to_owned(), b.style)));
-                }
-                _ => {}
+            if let Block::List { empty, .. } = b {
+                line = Some(empty.line.as_str().to_owned());
+                ways.extend(
+                    empty
+                        .ways
+                        .iter()
+                        .map(|b| (b.label.as_str().to_owned(), b.style)),
+                );
             }
         }
         (line, ways)

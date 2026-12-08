@@ -50,6 +50,8 @@ macro_rules! words_screens_wallets {
     wallets_add_a_key: "Add a key",
     /// Text in `wallets`.
     wallets_no_wallet_loaded: "No wallet loaded",
+    /// The line of Wallets' list with no wallet in it.
+    wallets_none_loaded: "No wallet is loaded",
     /// Line in `wallets`.
     wallets_checking_passphrase: "Checking the passphrase",
     /// Line in `wallets`.
