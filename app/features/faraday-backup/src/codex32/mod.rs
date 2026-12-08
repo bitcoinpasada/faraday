@@ -363,6 +363,9 @@ fn index_of_string(s: &str) -> Option<usize> {
 }
 
 impl AtLock for Strings {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             typed: !self.made.is_empty()

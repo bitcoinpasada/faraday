@@ -795,7 +795,10 @@ impl Krux {
 
     /// Check my code ends: the field is wiped and the card is as before it was opened.
     fn check_off(&mut self) {
-        self.check_pass = faraday_pass_field::State::new(faraday_pass_field::Kind::KefMake);
+        self.check_pass = faraday_pass_field::State::new(
+            faraday_pass_field::Kind::KefMake,
+            faraday_pass_field::Where::KefCheck,
+        );
         self.compare.forget();
         self.check = Check::Idle;
     }
@@ -898,8 +901,10 @@ impl Krux {
             Ok(same) => {
                 self.check = if same { Check::Checked } else { Check::Other };
                 if same {
-                    self.check_pass =
-                        faraday_pass_field::State::new(faraday_pass_field::Kind::KefMake);
+                    self.check_pass = faraday_pass_field::State::new(
+                        faraday_pass_field::Kind::KefMake,
+                        faraday_pass_field::Where::KefCheck,
+                    );
                 }
             }
             Err(_) => self.check = Check::Failed,
@@ -1096,13 +1101,6 @@ impl StepFlow for Krux {
                 self.read = None;
                 self.reveal.forget();
                 self.made = None;
-                for slot in [Slot::Read, Slot::Text, Slot::Make, Slot::Check] {
-                    let _ = faraday_pass_field::update(
-                        self.pass_mut(slot),
-                        faraday_pass_field::Msg::Clear,
-                        cx,
-                    );
-                }
             }
             Notice::Left => {
                 let out = self.read.as_ref().is_some_and(Read::working);

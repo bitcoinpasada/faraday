@@ -1212,11 +1212,13 @@ dependencies = [
 name = "faraday-demo-product"
 version = "0.0.0"
 dependencies = [
+ "faraday-add-key",
  "faraday-app-test",
  "faraday-bip",
  "faraday-device",
  "faraday-devices",
  "faraday-fixture-adapters",
+ "faraday-forms",
  "faraday-gpg",
  "faraday-guide-sheet",
  "faraday-home",
@@ -1225,6 +1227,7 @@ dependencies = [
  "faraday-lightning",
  "faraday-online",
  "faraday-organisms",
+ "faraday-pass-field",
  "faraday-port",
  "faraday-power",
  "faraday-present",
@@ -1244,6 +1247,7 @@ dependencies = [
  "faraday-vault-list",
  "faraday-vault-unlock",
  "faraday-vaults",
+ "faraday-ways-in",
  "faraday-wallets-area",
 ]
 

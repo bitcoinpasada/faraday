@@ -1114,6 +1114,7 @@ screens = [
   "faraday-seeds",
   "faraday-session",
   "faraday-vaults",
+  "faraday-seed-checks",
 ]
 functions = [
   "core/faraday-bip/src/bip39.rs::Mnemonic::to_seed",
@@ -4749,6 +4750,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-wallets",
   "faraday-ots-check",
+  "faraday-seed-checks",
 ]
 functions = [
   "core/faraday-bip/src/electrum.rs::seed_type",

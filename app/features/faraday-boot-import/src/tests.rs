@@ -910,6 +910,7 @@ fn a_stick_arriving_empties_the_passphrase() {
     }
     assert_eq!(state.pass.bytes(), 7);
     let other = with(stick("sdc1", false, &[("x.txt", 1)], &[]));
+    faraday_kernel::AtLock::stick_arrived(&mut state);
     let _ = seen(BootImport::notice(
         &mut state,
         &Notice::Facts(FactsChanged::Sticks),

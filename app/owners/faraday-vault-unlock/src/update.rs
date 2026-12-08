@@ -110,7 +110,6 @@ fn stick_arrived(state: &mut State, cx: &Ctx<'_>) -> bool {
     if !cx.view.facts.stick_in() {
         return false;
     }
-    let _ = pass::update(&mut state.pass, pass::Msg::Clear, cx);
     state.pending.phrase = None;
     if matches!(
         state.stage,
