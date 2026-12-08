@@ -34,6 +34,7 @@ impl Worded for Refusal {
                 LockRefusal::EyeWaits => s.keygen_show_the_passphrase_first,
             }),
             Refusal::QuizOpen => Line::Fixed(s.keygen_quiz_skip_warning),
+            Refusal::Mix(note) => Line::Filled(faraday_present::making::note_line(s, *note)),
         }
     }
 }
@@ -146,14 +147,18 @@ impl KeyGen {
 
     /// The ways, as the key-making part draws them (Make a new wallet's card draws the same).
     fn source_card<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        vec![faraday_present::making::ways(&self.making, s, |p| {
-            FlowPress::Own(Press::Making(p))
-        })]
+        faraday_present::making::ways(&self.making, s, |p| FlowPress::Own(Press::Making(p)))
     }
 
-    /// The pad of the way chosen, as the key-making part draws it.
+    /// The pad of the way chosen, as the key-making part draws it, with Words so far behind the
+    /// words' reveal.
     fn enter_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        faraday_present::making::pad(&self.making, s, &|p| self.offered(view, Press::Making(p)))
+        faraday_present::making::pad_with(
+            &self.making,
+            s,
+            &|p| self.offered(view, Press::Making(p)),
+            Some((&self.reveal, crate::state::Shows::SoFar)),
+        )
     }
 
     /// The words through the reveal part: one row per word, masked until the device check
@@ -164,7 +169,7 @@ impl KeyGen {
             .collect();
         faraday_present::reveal::block(
             &self.reveal,
-            (),
+            crate::state::Shows::Words,
             rows,
             true,
             RevealForm::Button {

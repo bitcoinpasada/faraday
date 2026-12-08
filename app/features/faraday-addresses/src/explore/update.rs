@@ -95,11 +95,12 @@ fn code_text(state: &State, view: &View<'_>, coin: u32, of: CodeOf) -> Option<Te
             CodeOf::Address => &r.address,
             CodeOf::PublicKey => &r.public_key,
             CodeOf::ExtendedKey => &r.xpub,
-            // Explore offers no wallet's descriptor and no node id.
+            // Explore offers no wallet's descriptor, no node id and no signed message.
             CodeOf::Descriptor(_)
             | CodeOf::NodeId(_)
             | CodeOf::SilentAddress(_)
-            | CodeOf::Transaction => return None,
+            | CodeOf::Transaction
+            | CodeOf::Message => return None,
         }
         .clone(),
     )

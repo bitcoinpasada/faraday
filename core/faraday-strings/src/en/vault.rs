@@ -6,8 +6,10 @@ macro_rules! words_vault {
             [$($rest)*]
             $($acc)*
     // ----- A vault's key and wallet, shown and saved (docs/BACKUP-FLOW.md §17.7), faraday-core -----
-    /// A key record's SeedQR, shown by its eye.
+    /// A key record's button that shows its SeedQR, behind the device check as its words are.
     vault_show_seedqr: "Show SeedQR",
+    /// The same button while the SeedQR is on show.
+    vault_hide_seedqr: "Hide SeedQR",
     /// A vault record's button and the popup's title: its files to the
     /// Files, For the stick.
     vault_save_to_a_stick: "Save to a stick",

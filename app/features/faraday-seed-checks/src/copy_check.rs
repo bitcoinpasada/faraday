@@ -5,7 +5,9 @@
 //! text of its own; each is held in a wiping type and gone when the check is dropped or locked.
 //! The presses that open, type into and compare the check are the wallet backup's.
 
+use faraday_bip::bip39::Language;
 use faraday_kernel::{AtLock, Ctx, Holds};
+use faraday_keys::Keys;
 use faraday_keys::words::from_compact_seedqr;
 use faraday_organisms::qr_grid::copy_blocks;
 use faraday_pass_field as pass;
@@ -102,6 +104,38 @@ pub fn copy_indices(bytes: &[u8]) -> Option<Numbers> {
     Some(Numbers(zeroize::Zeroizing::new(m.indices().to_vec())))
 }
 
+/// Whether the words typed in `words` and the extension typed in `extension` are key `i`'s
+/// Electrum words and extension, by `Keys::electrum_copy_matches` (which puts both through
+/// Electrum's normalisation, so capitals match). `None` where key `i` is not an Electrum key. The
+/// extension is read only where the key has one: a key with none is compared against an empty
+/// extension whatever `extension` holds. A word not on the list is a copy that differs.
+#[must_use]
+pub fn electrum_copy_matches(
+    keys: &Keys,
+    i: usize,
+    words: &mut WordCheck,
+    extension: Option<&WordCheck>,
+) -> Option<bool> {
+    let Some(grid) = words.grid_mut() else {
+        return keys.electrum_copy_matches(i, "", "").map(|_| false);
+    };
+    let Ok(idx) = grid.take_indices() else {
+        return keys.electrum_copy_matches(i, "", "").map(|_| false);
+    };
+    let mut typed = SecretText::new();
+    for (k, w) in idx.as_slice().iter().enumerate() {
+        if k > 0 {
+            typed.push(' ');
+        }
+        typed.push_str(Language::English.word(*w));
+    }
+    let ext = match extension {
+        Some(e) if keys.has_extension(i) => e.whole(),
+        _ => SecretText::new(),
+    };
+    keys.electrum_copy_matches(i, typed.as_str(), ext.as_str())
+}
+
 /// What a check types into.
 enum Into {
     /// The words, through the word grid.
@@ -143,11 +177,42 @@ impl WordCheck {
         }
     }
 
+    /// A check of an Electrum key's words, 12 or 13 of the English list, with nothing typed
+    /// (`docs/KEY-FORMS.md` §8.4); on an on-screen keyboard when `on_keys`. It has no count to
+    /// match: the key's words are compared whole by [`electrum_copy_matches`].
+    #[must_use]
+    pub fn electrum_words(on_keys: bool) -> WordCheck {
+        WordCheck {
+            into: Into::Words(grid::State::english_only(
+                on_keys,
+                &faraday_bip::electrum::WORD_COUNTS,
+            )),
+            error: None,
+            count: 0,
+            part: None,
+        }
+    }
+
+    /// A check of an Electrum key's extension on paper, typed back whole in the pass field's
+    /// Electrum kind, with nothing typed. Offered only where the key has an extension.
+    #[must_use]
+    pub fn electrum_extension() -> WordCheck {
+        WordCheck {
+            into: Into::Passphrase(pass::State::new(
+                pass::Kind::Electrum,
+                pass::Where::CopyCheck,
+            )),
+            error: None,
+            count: 0,
+            part: None,
+        }
+    }
+
     /// A check of a passphrase on paper, typed back whole, with nothing typed.
     #[must_use]
     pub fn passphrase() -> WordCheck {
         WordCheck {
-            into: Into::Passphrase(pass::State::new(pass::Kind::Bip39)),
+            into: Into::Passphrase(pass::State::new(pass::Kind::Bip39, pass::Where::CopyCheck)),
             error: None,
             count: 0,
             part: None,
@@ -341,6 +406,14 @@ impl AtLock for Into {
         match self {
             Into::Words(g) => AtLock::hide(g),
             Into::Passphrase(p) => AtLock::hide(p),
+            Into::Value(_) => {}
+        }
+    }
+
+    fn stick_arrived(&mut self) {
+        match self {
+            Into::Words(g) => AtLock::stick_arrived(g),
+            Into::Passphrase(p) => AtLock::stick_arrived(p),
             Into::Value(_) => {}
         }
     }

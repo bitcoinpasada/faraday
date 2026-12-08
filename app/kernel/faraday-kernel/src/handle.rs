@@ -79,6 +79,9 @@ impl Waiting {
 }
 
 impl crate::lock::AtLock for Waiting {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> crate::lock::Holds {
         crate::lock::Holds::NONE
     }
@@ -156,6 +159,9 @@ pub enum CodeOf {
     SilentAddress([u8; 4]),
     /// A finished transaction, as hex: the sheet offers the formats a wallet reads text in.
     Transaction,
+    /// A signed message as its file holds it (the address, the signature and the message): the
+    /// sheet is titled "Signed message" and shows no text under the code.
+    Message,
 }
 
 /// Where a Lightning node's key was read from, which its picture names (`docs/QR.md` §7.1).

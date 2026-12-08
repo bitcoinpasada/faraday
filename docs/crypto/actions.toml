@@ -1114,6 +1114,7 @@ screens = [
   "faraday-seeds",
   "faraday-session",
   "faraday-vaults",
+  "faraday-seed-checks",
 ]
 functions = [
   "core/faraday-bip/src/bip39.rs::Mnemonic::to_seed",
@@ -3391,6 +3392,7 @@ standards = []
 screens = [
   "faraday-keygen",
   "faraday-randomness",
+  "faraday-create",
 ]
 functions = [
   "core/faraday-entropy/src/coins.rs::CoinFlips::commitment",
@@ -3462,6 +3464,7 @@ standards = []
 screens = [
   "faraday-keygen",
   "faraday-randomness",
+  "faraday-create",
 ]
 functions = [
   "core/faraday-entropy/src/cards.rs::CardDraws::commitment",
@@ -3663,6 +3666,7 @@ label = "own specification, not yet reviewed outside Faraday"
 standards = []
 screens = [
   "faraday-keygen",
+  "faraday-create",
 ]
 functions = [
   "core/faraday-entropy/src/mix.rs::Mixed::push",
@@ -3727,6 +3731,7 @@ row = "device-random"
 standards = []
 screens = [
   "faraday-keygen",
+  "faraday-create",
 ]
 functions = [
   "core/faraday-entropy/src/device.rs::DeviceRandom::commitment",
@@ -4745,6 +4750,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-wallets",
   "faraday-ots-check",
+  "faraday-seed-checks",
 ]
 functions = [
   "core/faraday-bip/src/electrum.rs::seed_type",
@@ -6116,6 +6122,7 @@ functions = [
   "core/faraday-psbt/src/finalize.rs::input_finishes",
   "core/faraday-psbt/src/verify.rs::spent_output_of",
   "core/faraday-psbt/src/verify.rs::spent_outputs",
+  "app/features/faraday-spend/src/txid.rs::says",
   "core/faraday-psbt/src/verify.rs::stated_place",
   "core/faraday-psbt/src/verify.rs::states_false",
   "core/faraday-psbt/src/verify.rs::unread_counts",

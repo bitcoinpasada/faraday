@@ -1255,6 +1255,7 @@ fn a_stick_arriving_empties_the_load_passphrase() {
         id,
         second,
     };
+    faraday_kernel::AtLock::stick_arrived(&mut state);
     let _ = seen(VaultContents::notice(
         &mut state,
         &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
@@ -3466,5 +3467,127 @@ mod export_tests {
         let fx = sent(&h, &mut state, made);
         assert!(fx.changes.is_empty() && fx.jobs.is_empty() && fx.notes.is_empty());
         assert!(state.export.prompt.is_none() && !state.export.busy());
+    }
+}
+
+mod seedqr {
+    use faraday_bip::bip39::Mnemonic;
+    use faraday_codec::qr::QrMatrix;
+    use faraday_kernel::reveal::Answer;
+    use faraday_organisms::RevealForm;
+    use faraday_organisms::content::Block;
+
+    use super::*;
+
+    /// Whether the page draws Show SeedQR, offered to a press.
+    fn seedqr_offered(h: &Held, state: &State) -> bool {
+        h.view.showing(|view, show| {
+            let model = <VaultContents as faraday_present::Present>::present(state, view, show);
+            model.0.0.iter().any(|b| {
+                matches!(b, Block::Reveal(m) if matches!(
+                    m.form(),
+                    RevealForm::Button { offered: faraday_organisms::Offered::Yes(Press::SeedQr), .. }
+                ))
+            })
+        })
+    }
+
+    /// Presses Show SeedQR and answers its ask as the vault composite does once the device check
+    /// clears. Whether an ask went out.
+    fn show_seedqr(h: &Held, state: &mut State) -> bool {
+        let cx = h.view.ctx();
+        let fx = seen(VaultContents::update(state, Msg::Press(Press::SeedQr), &cx));
+        let mut asked = false;
+        for out in fx.outs {
+            if let Out::RevealPart(gate) = out {
+                asked = true;
+                let _ = seen(VaultContents::update(
+                    state,
+                    Msg::Answered(Answer::cleared(gate)),
+                    &cx,
+                ));
+            }
+        }
+        asked
+    }
+
+    fn same(a: &QrMatrix, b: &QrMatrix) -> bool {
+        a.size() == b.size()
+            && (0..a.size()).all(|y| (0..a.size()).all(|x| a.module(x, y) == b.module(x, y)))
+    }
+
+    /// Invariant: Show SeedQR on a key record, once the device check clears, holds that record's own standard SeedQR (its words' indices as digits, numeric mode), not a CompactSeedQR or another record's code.
+    /// Regression: the code was made as a CompactSeedQR, from another record, or not at all, while the reveal opened over an empty row.
+    /// Owner: app
+    #[test]
+    fn show_seedqr_holds_the_records_own_standard_seedqr() {
+        let h = held();
+        let mut state = open(&h);
+        press(&h, &mut state, Press::Kind(0));
+        let key = at(&h, kind::KEY, 0);
+        press(&h, &mut state, Press::Item(key));
+        assert!(
+            seedqr_offered(&h, &state),
+            "a 12-word English key offers Show SeedQR"
+        );
+        assert!(
+            state.secrets.seedqr(h.id, key).is_none(),
+            "nothing before the press"
+        );
+        assert!(
+            show_seedqr(&h, &mut state),
+            "Show SeedQR asks the device check"
+        );
+        let Ok(words) = faraday_keys::words::parse(test_compute(), Language::English, WORDS) else {
+            panic!("the fixture's words parse")
+        };
+        let Ok(standard) = faraday_codec::seedqr::encode_seedqr(test_compute(), &words) else {
+            panic!("the fixture's SeedQR")
+        };
+        let Ok(compact) = faraday_codec::seedqr::encode_compact(test_compute(), &words) else {
+            panic!("the fixture's CompactSeedQR")
+        };
+        let Some(held_code) = state.secrets.seedqr(h.id, key) else {
+            panic!("the answer made no code")
+        };
+        assert!(same(held_code, &standard), "the record's standard SeedQR");
+        assert!(!same(held_code, &compact), "not its CompactSeedQR");
+    }
+
+    /// A key record of `m`'s words.
+    fn key_of(m: &Mnemonic) -> Record {
+        Record::new(kind::KEY).with(field::KEY, &words_payload(m))
+    }
+
+    /// Invariant: a key record whose words have no standard SeedQR (18 words, or a word list other than English) draws no Show SeedQR, and a press for it makes no code and asks nothing.
+    /// Regression: an 18-word or a Spanish key was offered Show SeedQR and drew a code no SeedQR reader takes.
+    /// Owner: app
+    #[test]
+    fn a_key_without_a_standard_seedqr_offers_none() {
+        let Ok(eighteen) = faraday_keys::words::from_entropy(Language::English, &[3; 24]) else {
+            panic!("18 English words")
+        };
+        let Ok(spanish) = faraday_keys::words::from_entropy(Language::Spanish, &[3; 16]) else {
+            panic!("12 Spanish words")
+        };
+        for (m, what) in [(eighteen, "18 words"), (spanish, "Spanish words")] {
+            let h = held_with(Some(key_of(&m)), None);
+            let mut state = open(&h);
+            press(&h, &mut state, Press::Kind(0));
+            // The fixture's own key comes first; the record added is the second key.
+            let key = at(&h, kind::KEY, 1);
+            press(&h, &mut state, Press::Item(key));
+            assert_eq!(state.place.item, Some(key), "{what}: its page is up");
+            assert!(!seedqr_offered(&h, &state), "{what}: no Show SeedQR drawn");
+            assert!(!show_seedqr(&h, &mut state), "{what}: a press asks nothing");
+            assert!(state.secrets.code.is_none(), "{what}: no code made");
+            // The fixture's 12 English words still offer it.
+            let first = at(&h, kind::KEY, 0);
+            press(&h, &mut state, Press::Item(first));
+            assert!(
+                seedqr_offered(&h, &state),
+                "{what}: the English key offers it"
+            );
+        }
     }
 }

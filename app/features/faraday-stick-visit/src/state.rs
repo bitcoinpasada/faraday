@@ -36,6 +36,21 @@ pub enum Sheet {
     Rename,
     /// The Details sheet of a file on the stick: its name, kind, size and SHA-256.
     Details,
+    /// The Rename popup of the stick's own name, its FAT label.
+    StickName,
+}
+
+/// The Rename popup of a stick's own name: the stick it was opened on and the label typed. The
+/// stick's name is no secret; a lock loses what was typed.
+#[derive(AtLock)]
+pub(crate) struct Naming {
+    #[lock(public)]
+    pub(crate) stick: StickId,
+    #[lock(session)]
+    pub(crate) typed: Text,
+    /// A name being typed is something a lock loses for as long as the popup is up.
+    #[lock(session)]
+    pub(crate) underway: Underway,
 }
 
 /// The Rename popup of a file on a stick: the stick it was opened on, the file's name, and the
@@ -292,6 +307,14 @@ pub enum Logged {
     RenameSameVault(Text),
     /// A file not renamed, and why.
     NotRenamed(Text, Failure),
+    /// The stick was named (its label as FAT keeps it).
+    StickNamed(Text),
+    /// The stick's name was taken away.
+    StickUnnamed,
+    /// The disk process refused the name as one FAT cannot hold.
+    StickNameInvalid,
+    /// The stick was not named, and why.
+    StickNotNamed(Failure),
 }
 
 /// One file of the last write: what became of it.
@@ -354,6 +377,9 @@ pub struct State {
     /// The Rename popup of a stick's file, while it is up.
     #[lock(session)]
     pub(crate) rename: Option<Renaming>,
+    /// The Rename popup of the stick's own name, while it is up.
+    #[lock(session)]
+    pub(crate) naming: Option<Naming>,
     /// The Details sheet of a stick's file, while it is up.
     #[lock(session)]
     pub(crate) details: Option<Detailing>,
@@ -376,6 +402,13 @@ pub struct State {
     /// The stick files the person ticked themselves, as opposed to the visit's defaults.
     #[lock(public)]
     pub(crate) inn_own: Vec<Text>,
+    /// The stick files the last Import and load copies, by name: those the Inbox keeps load at
+    /// the pull.
+    #[lock(public)]
+    pub(crate) load_names: Vec<Text>,
+    /// The Inbox files Import and load brought, loaded when the last stick goes.
+    #[lock(public)]
+    pub(crate) load_after: Vec<FileId>,
     /// Stick files asked for and not yet answered, by name.
     #[lock(public)]
     pub(crate) reading: Vec<Text>,
@@ -454,6 +487,19 @@ impl State {
         rename.or(self.menu.as_ref().map(|(s, n)| (s, n)))
     }
 
+    /// Whether the Rename popup of a stick's file is up: the keys typed are its name's, and
+    /// Enter renames.
+    #[must_use]
+    pub fn renaming(&self) -> bool {
+        self.sheet == Some(Sheet::Rename) && self.rename.is_some()
+    }
+
+    /// Whether the stick's own Rename popup is up: the keys typed are its label's.
+    #[must_use]
+    pub fn naming(&self) -> bool {
+        self.sheet == Some(Sheet::StickName) && self.naming.is_some()
+    }
+
     pub(crate) fn new(write_waiting: Option<WriteWait>) -> State {
         let lock_to_write = None;
         State {
@@ -466,6 +512,7 @@ impl State {
             shown: 0,
             menu: None,
             rename: None,
+            naming: None,
             details: None,
             hashing: Waiting::default(),
             origin: None,
@@ -473,6 +520,8 @@ impl State {
             out: Vec::new(),
             inn: Vec::new(),
             inn_own: Vec::new(),
+            load_names: Vec::new(),
+            load_after: Vec::new(),
             reading: Vec::new(),
             from_inbox: Vec::new(),
             log: Vec::new(),

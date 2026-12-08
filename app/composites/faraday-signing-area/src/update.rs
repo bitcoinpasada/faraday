@@ -52,6 +52,8 @@ fn messages_out(out: faraday_messages::Out) -> Route<Msg, Out> {
         M::Scan(scan) => Route::To(Msg::Asked(scan)),
         M::Leave(ending) => Route::Up(Out::Leave(ending)),
         M::Wallet(id) => Route::Up(Out::Wallet(id)),
+        M::Write(name) => Route::Up(Out::Write(name)),
+        M::Code(of, text) => Route::Up(Out::Code(of, text)),
     }
 }
 

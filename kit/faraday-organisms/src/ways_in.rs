@@ -37,6 +37,27 @@ pub struct WaysInModel<'s, A> {
     pub open_others: A,
 }
 
+impl<'s, A> WaysInModel<'s, A> {
+    /// The same ways, each press carried by `lift` (a flow's pick carries the part's presses in
+    /// its own).
+    #[must_use]
+    pub fn map<B>(self, lift: impl Fn(A) -> B) -> WaysInModel<'s, B> {
+        let way = |w: WayModel<'s, A>| WayModel {
+            label: w.label,
+            look: w.look,
+            press: lift(w.press),
+        };
+        WaysInModel {
+            first: self.first.into_iter().map(way).collect(),
+            others: self.others.into_iter().map(way).collect(),
+            other_label: self.other_label,
+            other_open: self.other_open,
+            sheet_only: self.sheet_only,
+            open_others: lift(self.open_others),
+        }
+    }
+}
+
 /// Buttons [`BUTTON_H`] tall laid left to right, wrapping to a new row at the width. Returns the
 /// height they took, a row being a button and the gap under it.
 fn rows<A: Pressed>(

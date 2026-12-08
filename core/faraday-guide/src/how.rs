@@ -537,7 +537,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("A word is found by comparing it with every entry of its list in constant time (subtle), and the entropy's bits are written without a branch; the sentence is gathered by a masked scan, and its length follows the words, as BIP-39 requires; the code states no other timing."), p("The sentence, the salt and the seed are Secret values, zeroized when dropped; the key holds its words and passphrase in zeroizing buffers until it is removed.")],
         limits: &[p("A passphrase longer than 256 bytes, or with a byte outside 0x20 to 0x7E, is refused."), p("Nothing is added while a stick is attached.")],
         own_calls: &[p("A passphrase is printable ASCII, at most 256 bytes. BIP 39 allows any NFKD text, so a wallet made elsewhere with another passphrase cannot be restored here; a letter outside the range typed into a passphrase field is refused. Conservative, F155.")],
-        screens: &["faraday-add-key", "faraday-keygen", "faraday-restore", "faraday-vault-contents", "faraday-spend-backup", "faraday-bip85", "faraday-vanity", "faraday-backup", "faraday-seeds", "faraday-session", "faraday-vaults"],
+        screens: &["faraday-add-key", "faraday-keygen", "faraday-restore", "faraday-vault-contents", "faraday-spend-backup", "faraday-bip85", "faraday-vanity", "faraday-backup", "faraday-seeds", "faraday-session", "faraday-vaults", "faraday-seed-checks"],
         from_step: &[],
     },
     Block {
@@ -953,7 +953,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("The accumulator is a fixed buffer erased when it is dropped; the entropy it makes is a RawEntropy that is wiped when dropped.")],
         limits: &[p("Coins: 128, 160, 192, 224 or 256 flips; hex: 32, 40, 48, 56 or 64 digits."), p("A character that is not a hex digit is refused.")],
         own_calls: &[p("Coins and hex are packed or taken as typed, with no hashing. Neutral."), w("no decision")],
-        screens: &["faraday-keygen", "faraday-randomness"],
+        screens: &["faraday-keygen", "faraday-randomness", "faraday-create"],
         from_step: &[],
     },
     Block {
@@ -969,7 +969,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("The accumulator is a fixed buffer erased when it is dropped; the entropy it makes is a RawEntropy that is wiped when dropped.")],
         limits: &[p("A card already out of its deck is refused."), p("At most two decks (104 cards) are held."), p("Five cards in a row in the deck's own order, up or down, are cautioned, not refused.")],
         own_calls: &[p("The procedure is Faraday's own: a card is the index suit × 13 + rank, and the entropy is SHA-256 of those one-byte indices; no other wallet's card mode is claimed to match, and the bits counted assume a well-shuffled deck. Novel, F158.")],
-        screens: &["faraday-keygen", "faraday-randomness"],
+        screens: &["faraday-keygen", "faraday-randomness", "faraday-create"],
         from_step: &[],
     },
     Block {
@@ -1017,7 +1017,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("The accumulator is a fixed buffer erased when it is dropped; the entropy it makes is a RawEntropy that is wiped when dropped.")],
         limits: &[p("Fewer than two sources make no entropy; at most five are held."), p("A mix without dice or this device among its sources makes no key.")],
         own_calls: &[p("The specification is Faraday's own: SHA-256 over the concatenated commitments. With dice or this device among the sources, each at its full count, it only adds to that member's strength. Novel, F158.")],
-        screens: &["faraday-keygen"],
+        screens: &["faraday-keygen", "faraday-create"],
         from_step: &[],
     },
     Block {
@@ -1033,7 +1033,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("The accumulator is a fixed buffer erased when it is dropped; the entropy it makes is a RawEntropy that is wiped when dropped.")],
         limits: &[p("Nothing is made before the shell has answered.")],
         own_calls: &[p("The source trusts the device's generator. Neutral."), w("no decision")],
-        screens: &["faraday-keygen"],
+        screens: &["faraday-keygen", "faraday-create"],
         from_step: &[],
     },
     Block {
@@ -1257,7 +1257,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[m("Reveal::PaperForm"), w("Not stated."), p("The words, the extension and the 64-byte seed are held in zeroizing buffers.")],
         limits: &[p("Only 12 or 13 English words are read; Electrum reads other counts and lists."), p("Load its Electrum wallet is not built.")],
         own_calls: &[p("none")],
-        screens: &["faraday-add-key", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-wallets", "faraday-ots-check"],
+        screens: &["faraday-add-key", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-wallets", "faraday-ots-check", "faraday-seed-checks"],
         from_step: &[],
     },
     Block {

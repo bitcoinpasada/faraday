@@ -63,6 +63,7 @@ impl QrShow {
             CodeOf::Transaction => (None, false),
             CodeOf::SilentAddress(_) => (Some(faraday_organisms::grouped(text.as_str())), true),
             CodeOf::PublicKey | CodeOf::ExtendedKey | CodeOf::NodeId(_) => (None, true),
+            CodeOf::Message => (None, false),
         };
         QrShow {
             title: Title::Of(of),
@@ -264,7 +265,8 @@ impl QrView {
                 | CodeOf::ExtendedKey
                 | CodeOf::NodeId(_)
                 | CodeOf::SilentAddress(_)
-                | CodeOf::Transaction,
+                | CodeOf::Transaction
+                | CodeOf::Message,
             )
             | Title::Made(_) => None,
         }

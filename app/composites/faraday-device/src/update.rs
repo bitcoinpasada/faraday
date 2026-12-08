@@ -686,6 +686,11 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::LoadWallet => Route::Up(Out::Open(Page::Wallets(
             faraday_wallets_area::Page::Restore,
         ))),
+        // A take-away's Write: the visit writes that file, which it holds ticked.
+        S::Write(name) => Route::To(Msg::Files(faraday_files_area::Msg::StickVisit(
+            faraday_stick_visit::Msg::TakeWrite(vec![name]),
+        ))),
+        S::Code(of, text) => code(of, text),
         // The wallet's page opens as one the Core wallet import took.
         S::Wallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
         // Check a signer's Load the seed or Load {fp}: Add a key opens for that key.

@@ -132,6 +132,13 @@ impl State {
         self.stick_tab
     }
 
+    /// Whether the boot import's passphrase sheet is up: drawn over whatever page is shown, it
+    /// takes the keys typed (`Msg::Key`) wherever the parent sends them.
+    #[must_use]
+    pub fn takes_keys(&self) -> bool {
+        self.boot_import.passphrase_up()
+    }
+
     /// A look at the sticks: one more than before brings On the stick forward, the last one going
     /// brings In Faraday; with none in before and none now, the tab the person chose stays.
     pub(crate) fn follow_sticks(&mut self, view: &faraday_kernel::View<'_>) {

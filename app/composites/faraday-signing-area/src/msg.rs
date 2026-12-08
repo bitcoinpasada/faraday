@@ -1,4 +1,4 @@
-use faraday_kernel::{Ending, Message, ScanFor, WalletId};
+use faraday_kernel::{CodeOf, Ending, Message, ScanFor, WalletId};
 use faraday_port::event::Key;
 use faraday_present::{FlowPress, Pressed};
 use faraday_text::secret::SecretText;
@@ -92,6 +92,10 @@ pub enum Out {
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// Open this wallet (Check a signed message found its address in it).
     Wallet(WalletId),
+    /// A take-away's Write: this file of the Outbox goes to the stick.
+    Write(faraday_text::Text),
+    /// Show this text as a code on the public code sheet.
+    Code(CodeOf, faraday_text::Text),
     /// Check a signer asks for a key by its fingerprint: its seed, checked against the
     /// fingerprint (`seed`), or any form of it (`docs/SIGNER-CHECK.md` §12).
     LoadKey {

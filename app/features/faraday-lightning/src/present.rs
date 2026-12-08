@@ -1,3 +1,4 @@
+use faraday_bip::bip39::Language;
 use faraday_codec::bolt11::{self, Fallback};
 use faraday_codec::bolt12;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
@@ -6,7 +7,9 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Offered, RevealForm, Shown,
     Style,
 };
-use faraday_present::{ChoiceLine, FlowPress, Present, ShowFlow, pass_model_keyed};
+use faraday_present::{
+    ChoiceLine, FlowPress, PickDecl, PickTake, Present, ShowFlow, pass_model_keyed,
+};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -587,29 +590,10 @@ fn refused_line<'s>(line: Text) -> Block<'s, LightningOf> {
 }
 
 impl LightningFlow {
+    /// The node types read from words or a file of their own; the loaded keys are the step's
+    /// pick (`ShowFlow::pick`).
     fn source_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, LightningOf>> {
-        let keys = view.session.keys();
-        let mut blocks = Vec::new();
-        for i in 0..keys.len() {
-            let Some(info) = keys.info(i) else { continue };
-            blocks.push(Block::Buttons(vec![
-                node_button(
-                    self,
-                    view,
-                    Shown::made(Text::fill(s.lightning_ldk_node, &[info.label.as_str()])),
-                    Style::Tonal,
-                    LightningPress::Pick(NodeSource::Key(info.fingerprint.0)),
-                ),
-                node_button(
-                    self,
-                    view,
-                    Shown::made(Text::fill(s.lightning_cln_node, &[info.label.as_str()])),
-                    Style::Tonal,
-                    LightningPress::Pick(NodeSource::KeyCln(info.fingerprint.0)),
-                ),
-            ]));
-        }
-        blocks.push(Block::Buttons(vec![
+        vec![Block::Buttons(vec![
             node_button(
                 self,
                 view,
@@ -624,8 +608,7 @@ impl LightningFlow {
                 Style::Tonal,
                 LightningPress::Pick(NodeSource::CoreLightning),
             ),
-        ]));
-        blocks
+        ])]
     }
 
     fn words_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, LightningOf>> {
@@ -773,6 +756,48 @@ impl LightningFlow {
 
 impl ShowFlow for LightningFlow {
     type Press = LightningPress;
+
+    /// The source step's pick: two rows for each loaded key, its ldk-node and its Core
+    /// Lightning node, the one chosen ticked. Both nodes are made from BIP-39 words, Core
+    /// Lightning's from English ones: a key without them stays, with why.
+    fn pick<'s>(
+        &'s self,
+        at: LightningStep,
+        view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Option<PickDecl<'s, LightningPress>> {
+        if at != LightningStep::Source {
+            return None;
+        }
+        let s = show.strings();
+        let keys = view.session.keys();
+        let source = self.source();
+        // The step's title asks the question.
+        Some(PickDecl::new("").keys(move |_, k| {
+            let fp = k.fingerprint;
+            let info = keys.position_of(fp.0).and_then(|i| keys.info(i));
+            let words = info.is_some_and(faraday_keys::KeyInfo::has_words);
+            let english = info.is_some_and(|i| i.language == Language::English);
+            let name = faraday_organisms::fp_text(fp.0);
+            let mut ldk = PickTake::of(
+                source == Some(NodeSource::Key(fp.0)),
+                LightningPress::Pick(NodeSource::Key(fp.0)),
+            )
+            .head(Text::fill(s.lightning_ldk_node, &[name.as_str()]));
+            let mut cln = PickTake::of(
+                source == Some(NodeSource::KeyCln(fp.0)),
+                LightningPress::Pick(NodeSource::KeyCln(fp.0)),
+            )
+            .head(Text::fill(s.lightning_cln_node, &[name.as_str()]));
+            if !words {
+                ldk = ldk.refused(Text::of(s.lightning_this_key));
+                cln = cln.refused(Text::of(s.lightning_this_key));
+            } else if !english {
+                cln = cln.refused(Text::of(s.lightning_hsm_not_english));
+            }
+            [ldk, cln]
+        }))
+    }
 
     fn onward_label(&self, at: LightningStep, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         match at {

@@ -526,3 +526,138 @@ fn a_key_on_a_card_other_than_text_does_not_change_the_message() {
         assert_eq!(flow.shown(), "hello");
     });
 }
+
+type Fx = faraday_app_test::Seen<FlowMsg<crate::SignStep, SignOwn>, crate::Out>;
+
+/// A flow on the Signature card whose signature came back, with the effects that answer gave.
+fn at_the_signature(cx: &Ctx<'_>) -> (SignFlow, Fx) {
+    let mut flow = ready(cx, SPENDING, "Hello World");
+    let _ = flow.forward(cx);
+    let _ = flow.own(SignOwn::Format(Format::Bip322), cx);
+    let mut asked = seen(flow.own(SignOwn::Sign, cx));
+    let (_, reply) = changed(asked.changes.remove(0));
+    let (msg, _) = reply(Reply::Session(session::Done::SignMessage(signed_as(
+        SPENDING_0,
+        Standard::Bip322,
+    ))));
+    let put = seen(flow.own(own_of(msg), cx));
+    (flow, put)
+}
+
+/// Gives the session's answer to the put: the file stands in the Outbox as `name`.
+fn placed(flow: &mut SignFlow, cx: &Ctx<'_>, put: &mut Fx, name: &str) {
+    let (_, reply) = changed(put.changes.remove(0));
+    let done = session::Done::PutOutboxBeside(Ok(session::Placed {
+        file: faraday_kernel::FileId::minted(0),
+        name: Text::of(name),
+    }));
+    let (msg, _) = reply(Reply::Session(done));
+    let _ = flow.own(own_of(msg), cx);
+}
+
+/// Invariant: A signature that verifies is put in the Outbox as the signed message's file (`message-` and the address's last six characters, the address, the signature and the message as the file holds them), beside any file of that name; the take-away's Show as QR hands that same text to the public code sheet, and its Write asks for that file under the name the Outbox gave it.
+/// Regression: The signature is shown with no file to write and no code, the file holds something else than the signed message, or Write asks for a name the Outbox did not give.
+/// Owner: app
+#[test]
+fn the_signed_message_goes_to_the_outbox_and_its_code_and_write_follow_it() {
+    let s = session(&[OF_SPENDING], false);
+    with_cx(&s, |cx| {
+        let (mut flow, mut put) = at_the_signature(cx);
+        let (change, reply) = changed(put.changes.remove(0));
+        let faraday_kernel::AnyChange::Session(faraday_kernel::session::Change::PutOutboxBeside(
+            file,
+        )) = change
+        else {
+            panic!("the signed message is put beside the Outbox's files")
+        };
+        let text = faraday_psbt::message::signed_text(SPENDING_0.0, SPENDING_0.1, "Hello World");
+        assert_eq!(file.name.as_str(), "message-s2e3h5.txt");
+        assert_eq!(file.bytes.expose().as_slice(), text.as_str().as_bytes());
+        assert!(file.secret.is_none());
+        // Answered: the name the Outbox gave it is the file's.
+        let done = session::Done::PutOutboxBeside(Ok(session::Placed {
+            file: faraday_kernel::FileId::minted(0),
+            name: Text::of("message-s2e3h5-2.txt"),
+        }));
+        let (msg, _) = reply(Reply::Session(done));
+        let _ = flow.own(own_of(msg), cx);
+        assert_eq!(flow.file().map(Text::as_str), Some("message-s2e3h5-2.txt"));
+        let qr = seen(flow.own(SignOwn::Qr, cx));
+        assert!(matches!(
+            qr.outs.as_slice(),
+            [crate::Out::Code(faraday_kernel::CodeOf::Message, t)] if t.as_str() == text.as_str()
+        ));
+        let write = seen(flow.own(SignOwn::Write, cx));
+        assert!(matches!(
+            write.outs.as_slice(),
+            [crate::Out::Write(n)] if n.as_str() == "message-s2e3h5-2.txt"
+        ));
+    });
+}
+
+/// Invariant: Where the session refuses the signed message's file (the message reads as a secret) the take-away is not declared at all: no file row, no code, no Write.
+/// Regression: A secret message is offered as a code on the public sheet or as a file to write.
+/// Owner: app
+#[test]
+fn a_message_the_session_refuses_as_a_file_has_no_take_away_and_no_code() {
+    let s = session(&[OF_SPENDING], false);
+    with_cx(&s, |cx| {
+        let (mut flow, mut put) = at_the_signature(cx);
+        let (_, reply) = changed(put.changes.remove(0));
+        let (msg, _) = reply(Reply::Session(session::Done::PutOutboxBeside(Err(
+            faraday_keys::Refusal::NoSuchFile,
+        ))));
+        let _ = flow.own(own_of(msg), cx);
+        assert!(flow.file_refused());
+        assert!(with_show(|show| flow.take(&cx.view, show).is_none()));
+        assert!(seen(flow.own(SignOwn::Qr, cx)).outs.is_empty());
+    });
+}
+
+/// Invariant: The take-away's Write stands in three states by what the Outbox and the sticks say: Ready where a stick is in and the file waits, dimmed "Waiting for a stick" on the file's row with none in, Writing once pressed while the file still waits, and Written, with the file's row marked written, after the file has left the Outbox.
+/// Regression: Write is offered with no stick, never says it is under way, or the file's row never shows it was written.
+/// Owner: app
+#[test]
+fn the_take_aways_write_has_its_three_states() {
+    use faraday_present::{TakeState, WriteState};
+    let s = session(&[OF_SPENDING], false);
+    let stick = faraday_port::storage::StickInfo {
+        id: faraday_port::storage::StickId(Text::of("one")),
+        label: Text::of("FIRST"),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: Default::default(),
+    };
+    with_cx(&s, |cx| {
+        let (mut flow, mut put) = at_the_signature(cx);
+        placed(&mut flow, cx, &mut put, "message-s2e3h5.txt");
+        let states = |view: &faraday_app_test::TestView, flow: &SignFlow| {
+            let cx = view.ctx();
+            with_show(|show| {
+                let take = flow.take(&cx.view, show).expect("a take-away");
+                (
+                    take.write.map(|w| w.state),
+                    take.files.into_iter().next().map(|f| match f.state {
+                        TakeState::Waiting(t) => ("waiting", t.as_str().to_string()),
+                        TakeState::Written(t) => ("written", t.as_str().to_string()),
+                        TakeState::Refused(t) => ("refused", t.as_str().to_string()),
+                    }),
+                )
+            })
+        };
+        let waits = faraday_app_test::TestView::demo().with_outbox_named("message-s2e3h5.txt");
+        let (write, file) = states(&waits, &flow);
+        assert!(write == Some(WriteState::Off));
+        assert_eq!(file, Some(("waiting", "Waiting for a stick".to_string())));
+        let waits = waits.with_sticks(vec![stick]);
+        assert!(states(&waits, &flow).0 == Some(WriteState::Ready));
+        let _ = flow.own(SignOwn::Write, cx);
+        assert!(states(&waits, &flow).0 == Some(WriteState::Writing));
+        let gone = faraday_app_test::TestView::demo();
+        let (write, file) = states(&gone, &flow);
+        assert!(write == Some(WriteState::Written));
+        assert_eq!(file.map(|f| f.0), Some("written"));
+    });
+}

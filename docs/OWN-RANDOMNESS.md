@@ -180,7 +180,7 @@ bytes in a `Zeroizing`, and the counts for the status line.
 - **New key's mix** (`Mixed`, not `acc`): SHA-256 over its sources'
   32-byte commitments, in the order taken. It makes a key only with
   dice or This device among its two to five sources, each entered to
-  its own full count (`KeyGen::mix_enough`, F158; otherwise "A mix
+  its own full count (`State::mix_refusal` of `faraday-key-making`, F158; otherwise "A mix
   takes dice or this device among its sources"), so it holds the whole
   strength of the published dice procedure or of the system's
   generator, and the other members (coins, cards, camera noise) only

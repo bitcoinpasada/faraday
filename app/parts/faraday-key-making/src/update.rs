@@ -17,6 +17,8 @@ pub enum Press {
     Words(u8),
     /// An option of the Randomness card, by its place in `WAYS`.
     Way(u8),
+    /// A source of the mix taken in or left out, by its place in `MEMBERS`.
+    Member(u8),
     /// A die's face.
     Roll(u8),
     /// A coin: heads is true.
@@ -57,6 +59,7 @@ impl fmt::Debug for Press {
         let name = match self {
             Press::Words(_) => "Words",
             Press::Way(_) => "Way",
+            Press::Member(_) => "Member",
             Press::Roll(_) => "Roll",
             Press::Flip(_) => "Flip",
             Press::DieFlip(_) => "DieFlip",
@@ -169,6 +172,7 @@ fn press_on(state: &mut State, press: Press) {
                 state.choose(way);
             }
         }
+        Press::Member(i) => state.toggle_member(usize::from(i)),
         Press::Roll(face) => state.roll(face),
         Press::Flip(heads) => state.flip(heads),
         Press::DieFlip(face) => state.die_flip(face),
@@ -178,7 +182,7 @@ fn press_on(state: &mut State, press: Press) {
         Press::Undo => state.undo(),
         Press::Clear => state.clear_active(),
         Press::Finish => {
-            let _ = state.finish();
+            let _ = state.finish_entry();
         }
         // Asked above, where the effect is.
         Press::Draw => {}
