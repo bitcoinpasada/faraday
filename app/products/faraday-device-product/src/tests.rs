@@ -2207,6 +2207,7 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
             offset_secs: now.clock.offset_secs,
             set: now.clock.set,
             last_input_ms: now.clock.last_input_ms,
+            prev_key_ms: now.clock.prev_key_ms,
         },
         running: now.running,
         started: now.started,

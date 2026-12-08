@@ -483,7 +483,7 @@ pub struct Facts {
     pub system: SystemFacts,                // the Starter's system facts, latest of each (port::SystemFact but WriteProgress)
 }
 
-pub struct Clock { pub now_ms: u64, pub unix_secs: u64, pub offset_secs: i64, pub set: bool, pub last_input_ms: u64 }
+pub struct Clock { pub now_ms: u64, pub unix_secs: u64, pub offset_secs: i64, pub set: bool, pub last_input_ms: u64, pub prev_key_ms: u64 }
 pub struct Running { pub kind: JobKind, pub began_ms: u64, pub done: u32, pub of: u32 }
 pub struct Sticks { pub attached: bool, pub listed: Vec<port::StickInfo>, pub boot_medium: Option<port::BootMedium>,
                     pub problems: Vec<(port::StickId, bool)> }   // a stick the backup flow cannot use; read-only
@@ -501,7 +501,8 @@ facts included; the runtime replaces a field as its port fact arrives and sends 
 Facts that are a stream (input devices and the device check's `DevicesFact`, camera frames and
 codes, a write's progress) are not in `Facts`: the root maps each to a message for the feature
 that handles it (section 06). `Clock::last_input_ms` is the adapter's time of the person's last
-input, kept by the runtime.
+input, kept by the runtime; `Clock::prev_key_ms` is the time of the key before the one being
+handled, every key the runtime received counted whoever took it (06 §7's quiet Enter).
 
 - **Rule A17.** `Abilities` reach a feature as `view.facts.abilities`. A feature offers a control
   only where its effect is carried (a Paste only with `clipboard`), through `refuses` (A10), and
