@@ -14,8 +14,9 @@ use faraday_ways_in as ways;
 use faraday_word_grid as grid;
 
 use crate::account::{Account, coin};
-use crate::flow::{Answer, Facts, Flow, Problem, Step, step};
+use crate::flow::{Answer, Facts, Flow, Problem, Setup, Step, step};
 use crate::made::{self, Refused};
+use crate::multisig_check;
 use crate::path;
 use crate::{Field, Out, Own, Page, Press, Said};
 
@@ -36,6 +37,8 @@ impl Flow {
             return None;
         }
         match self.at() {
+            // A setup is taken by the press on its way: the card has no Continue.
+            Step::Setup => None,
             Step::Seed => self.typing.then_some(Press::Words),
             Step::Passphrase if self.facts.is_some() => Some(Press::Done),
             Step::Passphrase => self.adding.then_some(Press::UsePass),
@@ -64,13 +67,13 @@ impl StepFlow for Flow {
     fn steps(&self) -> Steps<Step> {
         let last = self.last();
         Steps {
-            list: (step::SEED..=last).map(Step::of).collect(),
+            list: (self.first()..=last).map(Step::of).collect(),
             known: true,
         }
     }
 
     fn at(&self) -> Step {
-        Step::of(self.open.min(self.last()))
+        Step::of(self.open_card())
     }
 
     fn answer(&self, s: Step) -> Option<Answer> {
@@ -79,6 +82,7 @@ impl StepFlow for Flow {
             return None;
         }
         Some(match s {
+            Step::Setup => Answer::Setup,
             Step::Seed => Answer::Words,
             Step::Passphrase => Answer::Key,
             Step::Account => Answer::Account,
@@ -125,22 +129,21 @@ impl StepFlow for Flow {
     }
 
     /// The card before: the later cards are dropped, as a press on its row always did. Back from
-    /// the Seed card leaves.
+    /// the flow's first card (the Seed card, or Check a multisig setup's Setup card) leaves.
     fn back(&mut self) -> Back {
-        match self.open.min(self.last()).checked_sub(1) {
-            Some(k) => {
-                step_to(self, k);
-                Back::Stepped
-            }
-            None => Back::Leave,
+        let at = self.open_card();
+        if at <= self.first() {
+            return Back::Leave;
         }
+        step_to(self, at - 1);
+        Back::Stepped
     }
 
     /// A row of Your choices: an earlier card goes back to it, dropping the later cards; a later
     /// answered card is shown. A card not reached is left as it was.
     fn open(&mut self, s: Step) -> bool {
         let k = s.number();
-        if k > self.last() {
+        if k > self.last() || k < self.first() {
             return true;
         }
         if k < self.open {
@@ -284,7 +287,8 @@ fn renew(f: &mut Flow, for_check: bool, on_keys: bool, cx: &Ctx<'_>) {
     f.keeping = keeping;
 }
 
-/// The flow opens on its Seed card, nothing held.
+/// The flow opens on its first card (Check a multisig setup's Setup card, else the Seed card),
+/// nothing held.
 fn begin(f: &mut Flow, for_check: bool, on_keys: bool, cx: &Ctx<'_>) -> FlowFx<Flow> {
     renew(f, for_check, on_keys, cx);
     let page = if for_check {
@@ -312,7 +316,11 @@ fn reset_cards(f: &mut Flow, from: u8, forget: bool) {
     if from <= step::PASSPHRASE && forget {
         f.keys.check_forget();
     }
-    if from == step::SEED {
+    if from == step::SETUP {
+        f.setup = None;
+        f.setup_scan = false;
+    }
+    if from <= step::SEED {
         f.scanning = false;
         let on_keys = f.ways.grid().on_keys();
         *f.ways.grid_mut() = grid::State::new(on_keys);
@@ -426,15 +434,23 @@ fn scanned(
     passphrase: &SecretText,
     cx: &Ctx<'_>,
 ) -> FlowFx<Flow> {
+    // The Setup card's scan: the text read is the setup.
+    if f.begun && f.open == step::SETUP && core::mem::take(&mut f.setup_scan) {
+        setup_text(f, words.as_str(), cx);
+        return FlowFx::<Flow>::none();
+    }
     // An answer nothing waits for (after a Back, a stop or a lock) is dropped.
     if !f.begun || !core::mem::take(&mut f.scanning) {
         return FlowFx::<Flow>::none();
     }
     f.keys.set_stick_attached(stick_noun(&cx.view));
-    match f
-        .keys
-        .check_read(cx.compute, words.as_str(), passphrase.as_str())
-    {
+    let got = if is_codex32(words.as_str()) {
+        f.keys.check_read_codex32(cx.compute, words.as_str())
+    } else {
+        f.keys
+            .check_read(cx.compute, words.as_str(), passphrase.as_str())
+    };
+    match got {
         Ok(facts) => {
             reset_cards(f, step::ACCOUNT, false);
             f.facts = Some(Facts {
@@ -456,6 +472,14 @@ fn scanned(
         }
     }
     FlowFx::<Flow>::none()
+}
+
+/// Whether a scanned text is a codex32 string (BIP 93's `ms1` prefix, in either case) rather than
+/// seed words.
+fn is_codex32(text: &str) -> bool {
+    text.trim()
+        .get(..3)
+        .is_some_and(|p| p.eq_ignore_ascii_case("ms1"))
 }
 
 /// The Result at `path`: costs a derivation, an xpub and two addresses.
@@ -557,9 +581,12 @@ fn open_card(f: &mut Flow, k: u8) {
     };
 }
 
-/// The words typed on the Seed card: the word grid opens, as the words way opens it.
+/// The words typed on the Seed card: the word grid opens, as the words way opens it. The Setup
+/// card types no words: a scan of it that ends so ends with nothing taken.
 fn type_words(f: &mut Flow) -> FlowFx<Flow> {
-    if f.begun {
+    if f.begun && f.open == step::SETUP {
+        f.setup_scan = false;
+    } else if f.begun {
         f.typing = true;
         f.scanning = false;
         f.problem = None;
@@ -580,6 +607,12 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
             // The words: the word grid opens.
             ways::Press::Form(code) if code == Form::Words.code() => {
                 let _ = type_words(f);
+            }
+            // The Setup card's Scan reads a wallet's setup: its answer is taken once.
+            ways::Press::Scan if f.open == step::SETUP => {
+                f.setup_scan = true;
+                f.problem = None;
+                return FlowFx::<Flow>::none().out(Out::Scan(ScanFor::Wallet));
             }
             // A SeedQR is read by the scanner: its answer is taken once.
             ways::Press::Scan => {
@@ -742,4 +775,21 @@ fn typed(f: &mut Flow, field: Field, typed: Typed, cx: &Ctx<'_>) -> FlowFx<Flow>
         _ => {}
     }
     FlowFx::<Flow>::none()
+}
+
+/// Costs what [`multisig_check::check_text`] costs. The setup `text` read on the Setup card: a
+/// setup of several keys goes on to the Seed card; any other is refused with its line, and nothing
+/// of it is kept.
+fn setup_text(f: &mut Flow, text: &str, cx: &Ctx<'_>) {
+    match multisig_check::check_text(cx.compute, text, network(&cx.view)) {
+        Ok(policy) => {
+            reset_cards(f, step::SETUP, true);
+            f.setup = Some(Setup { policy });
+            f.open = step::SEED;
+        }
+        Err(line) => {
+            reset_cards(f, step::SETUP, true);
+            f.problem = Some(Problem::Setup(line));
+        }
+    }
 }

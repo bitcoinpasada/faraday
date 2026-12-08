@@ -27,8 +27,8 @@ fn flips() -> String {
     "HTT".repeat(43)[..128].to_string()
 }
 
-/// Make a new wallet's key card opened for slot 0 of a single key backed up as words, the mix
-/// chosen and `members` (places in `MEMBERS`) taken in.
+/// Make a new wallet's key card opened for slot 0 of a single key backed up as words, 12 words
+/// chosen, the mix chosen under Other ways and `members` (places in `MEMBERS`) taken in.
 fn mix_chosen(run: Run, members: &[u8]) -> Run {
     way_chosen(run, Way::Mix, members)
 }
@@ -42,6 +42,8 @@ fn way_chosen(mut run: Run, way: Way, members: &[u8]) -> Run {
         C::Kind(NewKind::NativeSegwit.index()),
         C::Backup(faraday_forms::Form::Words.code()),
         C::KeyOnCard(0),
+        C::Making(M::Words(12)),
+        C::OtherWays,
         C::Making(M::Way(way.index())),
     ];
     presses.extend(members.iter().map(|&m| C::Making(M::Member(m))));

@@ -527,3 +527,43 @@ fn a_joined_vault_rides_the_place_stick() {
     f.plan.together = vec![0];
     assert_eq!(f.vaults_of(0), vec![0]);
 }
+
+/// Invariant: A way in to a kind resumes the flow of that kind where it is: the one shown, else one beside swapped in with the shown one kept beside it; a shown flow not begun gives way to a new flow of the kind; each flow is begun once and kept once.
+/// Regression: The Secure Boot keys tile started a fresh flow over one in progress, or lost the GPG flow it put aside.
+/// Owner: app
+#[test]
+fn a_way_in_resumes_the_flow_of_its_kind() {
+    let mut f = places(2);
+    f.step = Step::Sticks;
+    f.begin(Kind::SecureBoot);
+    assert_eq!(
+        (f.kind, f.step, f.beside.len()),
+        (Kind::SecureBoot, Step::Where, 1)
+    );
+    assert_eq!(
+        (f.beside[0].kind, f.beside[0].step),
+        (Kind::Gpg, Step::Sticks)
+    );
+    f.step = Step::Sticks;
+    f.begin(Kind::Gpg);
+    assert_eq!(
+        (f.kind, f.step),
+        (Kind::Gpg, Step::Sticks),
+        "the GPG flow resumes"
+    );
+    assert_eq!(
+        (f.beside[0].kind, f.beside[0].step),
+        (Kind::SecureBoot, Step::Sticks)
+    );
+    f.begin(Kind::Gpg);
+    assert_eq!(
+        (f.kind, f.beside.len()),
+        (Kind::Gpg, 1),
+        "the shown flow is kept"
+    );
+    assert!(f.on_screen);
+    // A shown flow not begun is put away, not kept beside.
+    let mut f = key();
+    f.begin(Kind::SecureBoot);
+    assert_eq!((f.kind, f.beside.len()), (Kind::SecureBoot, 0));
+}

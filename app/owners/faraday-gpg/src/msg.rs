@@ -57,6 +57,9 @@ pub enum Msg {
     Read(Ticket, Text, [u8; 32], Result<Bytes, ()>),
     /// A signature was offered to the Outbox, for the ticket that asked; whether it went in.
     Put(Ticket, bool),
+    /// Set the time is done and the page that asked for it is shown again (F63): the files
+    /// whose read the trip dropped are asked for again.
+    TimeBack,
 }
 
 impl From<Press> for Msg {
@@ -73,6 +76,9 @@ pub enum Out {
     Reveal(Gate),
     /// "Set the time": the settings owner's page.
     SetTime,
+    /// **Sign with {key}**'s "Set the time": the settings owner's page, and back to the sheet
+    /// with its files still ticked when it is done (F63).
+    SetTimeAndBack,
     /// The camera is asked for a paperkey's code; the answer is `Msg::Code`, taken only while
     /// this ask is out.
     Scan(ScanFor),
@@ -119,6 +125,8 @@ pub enum Press {
     SignCancel,
     /// The hold on **Sign with {key}**: signs the ticked files.
     SignHold,
+    /// **Set the time** on **Sign with {key}**: the settings owner's page, as the clock reads.
+    SetTime,
     /// The paperkey line typed so far ends here.
     Next,
     /// Line `n` of the paperkey and those after it are typed again.

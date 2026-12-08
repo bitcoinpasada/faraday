@@ -68,6 +68,9 @@ fn packet(tag: u8, body: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Invariant: Faraday's own armoured certificate and detached signature read as public OpenPGP blocks, the certificate with its packets in order and its user ID as text.
+/// Regression: Faraday's own GPG public keys, revocation certificates and signatures, copied between sticks, were read as text and asked "This may be a secret" (main 08d4ec447)
+/// Owner: domain
 #[test]
 fn the_certificate_and_the_signature_read_as_public() {
     assert_eq!(read(&certificate()), Some(Armor::PublicKey));
@@ -77,6 +80,9 @@ fn the_certificate_and_the_signature_read_as_public() {
     assert_eq!(block.texts, vec!["Test Person <test@example.com>"]);
 }
 
+/// Invariant: A revocation certificate is not a public block, whether armoured bare or laid out as GnuPG's file with its colon, and a key block behind a colon reads only once the colon is gone.
+/// Regression: A revocation certificate, which revokes the key for whoever holds it, is copied as a public file.
+/// Owner: domain
 #[test]
 fn a_revocation_certificate_is_not_public() {
     // Whoever has it can revoke the key (F32): in a key block it holds no
@@ -91,6 +97,9 @@ fn a_revocation_certificate_is_not_public() {
     assert_eq!(read(&guarded.replacen(':', "", 1)), Some(Armor::PublicKey));
 }
 
+/// Invariant: A public key or signature block reads the same with CRLF line ends and with blank lines around it.
+/// Regression: Line ends or blank lines a mail program adds make a public block read as text.
+/// Owner: domain
 #[test]
 fn crlf_line_ends_and_blank_lines_around_the_block_read() {
     for text in [certificate(), signature()] {
@@ -105,6 +114,9 @@ fn crlf_line_ends_and_blank_lines_around_the_block_read() {
     }
 }
 
+/// Invariant: An armour header GnuPG writes, Version, Comment, Hash, Charset or MessageID, reads, while another name or a header without its space does not.
+/// Regression: An unknown armour header is taken, so text hidden in it passes as a public block.
+/// Owner: domain
 #[test]
 fn the_headers_gnupg_knows_read_and_others_do_not() {
     for header in [
@@ -123,6 +135,9 @@ fn the_headers_gnupg_knows_read_and_others_do_not() {
     assert_eq!(read(&text), None);
 }
 
+/// Invariant: An armour header's value is handed back with the block's texts, so seed words written in a Comment are checked as a secret would be.
+/// Regression: A Comment holding seed words passes unchecked inside a public block.
+/// Owner: domain
 #[test]
 fn header_values_are_handed_back_to_be_checked_for_secrets() {
     let words = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -131,6 +146,9 @@ fn header_values_are_handed_back_to_be_checked_for_secrets() {
     assert!(block.texts.iter().any(|t| t == words));
 }
 
+/// Invariant: An armoured block with its CRC-24 missing or wrong reads with the checksum marked bad, and is not taken for a public file.
+/// Regression: A block with a missing or wrong checksum is called public though its bytes may not be what was written.
+/// Owner: domain
 #[test]
 fn a_missing_or_wrong_checksum_is_read_but_not_taken_for_public() {
     let data = key().certificate(MADE);
@@ -156,18 +174,27 @@ fn a_missing_or_wrong_checksum_is_read_but_not_taken_for_public() {
     assert_eq!(read(&bad), None);
 }
 
+/// Invariant: A block armoured as a private key does not read as public.
+/// Regression: The armour line's kind is not checked, so a private key block is called public.
+/// Owner: domain
 #[test]
 fn a_private_key_block_does_not_read() {
     let text = certificate().replace("PUBLIC KEY BLOCK", "PRIVATE KEY BLOCK");
     assert_eq!(read(&text), None);
 }
 
+/// Invariant: A secret key packet armoured inside a public key block does not read as public.
+/// Regression: The armour line is trusted over the packets, so a secret key in a public block is copied as public.
+/// Owner: domain
 #[test]
 fn a_secret_key_packet_inside_a_public_block_does_not_read() {
     let secret = key().secret_key(MADE);
     assert_eq!(read(&armor(Armor::PublicKey, &secret)), None);
 }
 
+/// Invariant: A secret key or subkey packet whose tag is changed to a public one does not read, since its body does not end where a public key's does.
+/// Regression: A packet is judged by its tag alone, so a secret key relabelled as public is copied as public.
+/// Owner: domain
 #[test]
 fn a_secret_packet_relabelled_as_public_does_not_read() {
     // Tag 5 changed to 6 and tag 7 to 14: the body still holds the secret
@@ -195,6 +222,9 @@ fn a_secret_packet_relabelled_as_public_does_not_read() {
     assert_eq!(read(&armor(Armor::PublicKey, &data)), None);
 }
 
+/// Invariant: A public key packet with a byte more or less, or another version, does not read.
+/// Regression: A public key packet is not read to its exact end, so bytes can hide in it.
+/// Owner: domain
 #[test]
 fn a_public_key_with_a_byte_more_or_less_does_not_read() {
     let data = key().certificate(MADE);
@@ -212,6 +242,9 @@ fn a_public_key_with_a_byte_more_or_less_does_not_read() {
     }
 }
 
+/// Invariant: A key block holding a user attribute, a trust packet or another tag that is not a key, user ID or signature does not read as public.
+/// Regression: A packet of another tag rides inside a public block unchecked.
+/// Owner: domain
 #[test]
 fn a_user_attribute_a_trust_packet_and_other_tags_do_not_read() {
     let data = key().certificate(MADE);
@@ -222,6 +255,9 @@ fn a_user_attribute_a_trust_packet_and_other_tags_do_not_read() {
     }
 }
 
+/// Invariant: A user ID packet whose bytes are not text does not read.
+/// Regression: A user ID is taken as bytes, so binary data hides in a public block.
+/// Owner: domain
 #[test]
 fn a_user_id_is_text() {
     let data = key().certificate(MADE);
@@ -231,6 +267,9 @@ fn a_user_id_is_text() {
     assert_eq!(read(&armor(Armor::PublicKey, &out)), None);
 }
 
+/// Invariant: A key block that does not start with a public key packet does not read, while a key followed by a signature it made does.
+/// Regression: A block of user IDs and signatures without its key reads as a public key.
+/// Owner: domain
 #[test]
 fn a_key_block_starts_with_a_public_key() {
     let data = key().certificate(MADE);
@@ -243,6 +282,9 @@ fn a_key_block_starts_with_a_public_key() {
     assert_eq!(read(&armor(Armor::PublicKey, &out)), Some(Armor::PublicKey));
 }
 
+/// Invariant: A signature packet with a byte more or a byte less does not read.
+/// Regression: A signature packet is not read to its exact end, so bytes can hide after it.
+/// Owner: domain
 #[test]
 fn a_signature_with_a_byte_more_does_not_read() {
     let sig = key().sign(b"x", MADE + 60, Hash::Sha256);
@@ -254,6 +296,9 @@ fn a_signature_with_a_byte_more_does_not_read() {
     assert_eq!(read(&armor(Armor::Signature, &packet(2, short))), None);
 }
 
+/// Invariant: A public block with text before or after it, or two blocks in one file, does not read as one public block.
+/// Regression: A file with a note or a second block around a key is called public whatever the note says.
+/// Owner: domain
 #[test]
 fn text_around_the_block_does_not_read() {
     assert_eq!(read(&format!("My key:\n{}", &*certificate())), None);
@@ -261,6 +306,9 @@ fn text_around_the_block_does_not_read() {
     assert_eq!(read(&format!("{}{}", &*certificate(), &*signature())), None);
 }
 
+/// Invariant: A public key block cut short, down to one byte or none, does not read.
+/// Regression: A truncated packet is read past its end or called public.
+/// Owner: domain
 #[test]
 fn a_truncated_packet_does_not_read() {
     let data = key().certificate(MADE);
@@ -272,12 +320,18 @@ fn a_truncated_packet_does_not_read() {
     assert_eq!(read(&armor(Armor::PublicKey, &[])), None);
 }
 
+/// Invariant: A block armoured as a signature that holds a public key does not read.
+/// Regression: The armour kind is not matched with the packets inside it.
+/// Owner: domain
 #[test]
 fn a_signature_block_holding_a_public_key_does_not_read() {
     let data = key().certificate(MADE);
     assert_eq!(read(&armor(Armor::Signature, &data)), None);
 }
 
+/// Invariant: A packet with a partial body length or an indeterminate length does not read.
+/// Regression: A packet whose length is not given is read to the end of the data, so another packet hides inside it.
+/// Owner: domain
 #[test]
 fn lengths_that_are_not_given_do_not_read() {
     // A partial body length (new format) and an indeterminate length
@@ -286,6 +340,9 @@ fn lengths_that_are_not_given_do_not_read() {
     assert_eq!(read(&armor(Armor::PublicKey, &[0x9B, 1, 2])), None);
 }
 
+/// Invariant: A public key written with an old-format packet header that gives its length reads as public.
+/// Regression: Old-format headers, which other tools write, are refused.
+/// Owner: domain
 #[test]
 fn old_format_headers_with_a_length_given_read() {
     let data = key().certificate(MADE);
@@ -298,6 +355,9 @@ fn old_format_headers_with_a_length_given_read() {
     assert_eq!(read(&armor(Armor::PublicKey, &out)), Some(Armor::PublicKey));
 }
 
+/// Invariant: Bytes that are empty, are not text, or hold a byte that is not UTF-8 do not read as an armoured block.
+/// Regression: Binary bytes are read as armour and called public.
+/// Owner: domain
 #[test]
 fn bytes_that_are_not_text_do_not_read() {
     assert_eq!(read_public_armor(&[]), None);

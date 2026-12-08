@@ -19,6 +19,8 @@ pub enum Msg {
     Scan(faraday_scan::Msg),
     /// A message for the guide sheet.
     Guide(faraday_guide_sheet::Msg),
+    /// Home's Guide row: opens the guide at Home's page, or First start with nothing loaded.
+    GuideHome,
     /// A message for the keys area.
     Keys(faraday_keys_area::Msg),
     /// A message for the wallets area.

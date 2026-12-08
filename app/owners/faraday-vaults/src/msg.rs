@@ -81,6 +81,9 @@ pub enum Msg {
     /// **Restore from a paperkey** on the contents: the GPG page's sheet of Files' public keys,
     /// with the name each open vault shows.
     RestoreGpg,
+    /// A GPG key's record was opened on the contents: the key's own page is shown.
+    #[withheld]
+    OpenGpg(faraday_keys::vault::VaultId, usize),
     /// A row of the codes screen opened: the entry, in its vault, on its own page.
     #[withheld]
     OpenEntry(faraday_keys::vault::VaultId, usize),
@@ -113,6 +116,15 @@ pub enum Msg {
         u64,
         Vec<faraday_kernel::vaults::VaultKey>,
     ),
+}
+
+impl Msg {
+    /// Set the time is done and the vault page that asked for it shown again (F63): GPG asks
+    /// again for the files whose read the trip dropped.
+    #[must_use]
+    pub fn set_time_done() -> Msg {
+        Msg::Gpg(faraday_gpg::Msg::TimeBack)
+    }
 }
 
 impl From<Press> for Msg {

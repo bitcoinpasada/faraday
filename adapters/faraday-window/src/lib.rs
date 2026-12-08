@@ -13,6 +13,7 @@ mod input;
 mod lens;
 mod pace;
 mod panel;
+pub mod shared;
 pub mod start;
 pub mod system32;
 mod view;

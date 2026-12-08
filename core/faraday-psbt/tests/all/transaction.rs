@@ -78,7 +78,7 @@ const NO_INPUTS_FLAGGED: &str = "bb8f21310001000101b4043e00276b9646fac6f65ead1e9
 const FLAG_TAKEN_OUT: &str = "bb8f2131000101b4043e00276b9646fac6f65ead1e9684d1734ec6a7fe146d9fa543c59e76ecadbaa4916d005d40f4250002212cbc15484cbea4da2f6fdc00744d42f96a43f4ce52d2e16421dcdb15d9ffa18f980033797ee2";
 
 /// Invariant: A raw transaction with no inputs written with the segwit flag is refused however it arrives, as Bitcoin Core refuses it, and bytes Core reads read to what Core reads.
-/// Regression: The transaction reader falls back to reading flagged bytes without the witness, so a transaction Core refuses is taken as another one.
+/// Regression: The transaction reader falls back to reading flagged bytes without the witness, so a transaction Core refuses is taken as another one (main 4def5599c)
 /// Owner: domain
 /// A raw transaction with no inputs written with the segwit flag is
 /// refused, as Bitcoin Core refuses it, however it arrives: as a raw
