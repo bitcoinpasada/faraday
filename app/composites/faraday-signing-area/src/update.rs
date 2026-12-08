@@ -37,6 +37,7 @@ fn decode_out(out: faraday_decode::Out) -> Route<Msg, Out> {
         D::Code(of, text) => Route::Up(Out::Code(of, text)),
         D::Leave(ending) => Route::Up(Out::Leave(ending)),
         D::LoadKey { fingerprint, seed } => Route::Up(Out::LoadKey { fingerprint, seed }),
+        D::DecodeFile(id) => Route::To(Msg::DecodeOpen(id)),
     }
 }
 
@@ -164,6 +165,10 @@ impl Feature for Signing {
                 Some(Asker::Message | Asker::CheckMessage) | None => Effects::none(),
             },
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
+            // The Nonce check's Decode it: Decode opens on the file.
+            Msg::DecodeOpen(id) => {
+                Self::update(state, Msg::decode_file(id), cx).out(Out::Open(Page::Decode))
+            }
             // Sign a message begins afresh where it is opened; the others stand as left.
             Msg::Show(page) => match page {
                 Page::Message => Self::update(
@@ -193,7 +198,12 @@ impl Feature for Signing {
                     Self::update(state, Msg::Decode(faraday_decode::Msg::signer_open()), cx)
                         .out(Out::Open(Page::SignerCheck))
                 }
-                Page::Spend | Page::Decode | Page::NonceCheck => Effects::none(),
+                // The Nonce check shows a file kept as it was, else the files to check.
+                Page::NonceCheck => {
+                    Self::update(state, Msg::Decode(faraday_decode::Msg::nonce_open()), cx)
+                        .out(Out::Open(Page::NonceCheck))
+                }
+                Page::Spend | Page::Decode => Effects::none(),
             },
             Msg::Key(page, key) => typed(state, page, key, cx),
             Msg::Left => Self::notice(state, &Notice::Left, cx),
@@ -230,6 +240,7 @@ impl Feature for Signing {
             }
             Msg::Press(_)
             | Msg::DecodeAsked(_)
+            | Msg::DecodeOpen(_)
             | Msg::Asked(_)
             | Msg::Scanned(_)
             | Msg::ScannedCode(_)

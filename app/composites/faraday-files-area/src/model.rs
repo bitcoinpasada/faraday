@@ -18,7 +18,8 @@ pub enum Body<'s> {
 
 /// The sheets over a page: the file menu, the Rename popup or the Details sheet of a file, which
 /// are never up together; the stick visit's sheet; and the Delete files or Zeroing sheet of
-/// zeroing. The boot import's sheets are added by the ticket that draws the import.
+/// zeroing. The boot import's list is the page's, in On the stick's place; its passphrase and
+/// picture steps are drawn nowhere yet (the manifest's Open line).
 pub enum Over<'s> {
     /// The file sheet's model.
     File(DialogModel<'s, Press>),

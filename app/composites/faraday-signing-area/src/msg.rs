@@ -36,6 +36,8 @@ pub enum Msg {
     Key(Page, Key),
     /// A page of the area was left (A13): its flows drop what they held.
     Left,
+    /// Decode opens on this file (the Nonce check's **Decode it**).
+    DecodeOpen(faraday_kernel::FileId),
 }
 
 impl Msg {
@@ -66,6 +68,7 @@ impl From<Press> for Msg {
             Press::Spend(p) => Msg::Spend(p.into()),
             Press::Decode(p) => Msg::Decode(p.into()),
             Press::Signer(p) => Msg::Decode(p.into()),
+            Press::Nonce(p) => Msg::Decode(p.into()),
             Press::Messages(p) => Msg::Messages(p.into()),
         }
     }
@@ -108,6 +111,8 @@ pub enum Press {
     Decode(faraday_decode::Press),
     /// A press on the signer check page.
     Signer(faraday_decode::SignerOf),
+    /// A press on the Nonce check page.
+    Nonce(faraday_decode::NonceOf),
     /// A press on the messages page.
     Messages(faraday_messages::Press),
 }

@@ -292,8 +292,21 @@ impl Present for Decode {
 }
 
 impl Decode {
-    /// The step-flow template's model of Check a signer's flow.
+    /// The step-flow template's model of the Nonce check's flow.
     #[must_use]
+    pub fn present_nonce<'s>(
+        state: &'s State,
+        view: &View<'s>,
+        show: &Show<'s>,
+    ) -> crate::NonceModel<'s> {
+        Box::new(<crate::NonceFlow as Present>::present(
+            &state.nonce,
+            view,
+            show,
+        ))
+    }
+
+    /// What `present` works out for Check a signer's page.
     pub fn present_signer<'s>(
         state: &'s State,
         view: &View<'s>,
