@@ -35,6 +35,9 @@ pub enum Refusal {
     NoSpend,
     /// Review's Continue stops: the reason Review gives.
     Stopped(crate::review::Stop),
+    /// The nonce check holds the spend: nothing is finished, put out or shown as a code (F227);
+    /// why, as the check says it.
+    NonceHeld(faraday_present::nonce_card::NotFinished),
 }
 
 /// The value an answered step shows in Your choices.
@@ -193,6 +196,8 @@ impl StepFlow for Spend {
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Spend> {
         let fx = self.own_message(m, cx);
+        // The nonce check is kept in step first: a spend it holds puts no file out.
+        let fx = fx.and(self.nonce_sync(cx));
         // A spend finished and reviewed puts its files in the Outbox at once.
         fx.and(self.files_out(cx))
     }
@@ -210,9 +215,10 @@ impl StepFlow for Spend {
                 self.drop_signing();
             }
             // A wallet or key came or went: the spend is read again against the session.
+            // So did the nonce history: the check is compared again.
             Notice::Shared(_) => {
                 self.refresh(cx);
-                return self.files_out(cx);
+                return self.nonce_sync(cx).and(self.files_out(cx));
             }
         }
         FlowFx::<Spend>::none()
@@ -224,7 +230,24 @@ impl StepFlow for Spend {
 
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Refusal> {
         match m {
-            Own::Press(_) | Own::Collect { .. } if self.open.is_none() => Some(Refusal::NoSpend),
+            Own::Press(_) | Own::Collect { .. } | Own::Previous { .. } if self.open.is_none() => {
+                Some(Refusal::NoSpend)
+            }
+            // A spend the nonce check holds offers neither of its files (F227).
+            Own::Press(Press::TxToOutbox | Press::SignedToOutbox)
+                if self.open.as_ref().is_some_and(|o| o.work.spend.nonce_hold) =>
+            {
+                use faraday_present::nonce_card::{NotFinished, why_not_finished};
+                // A lookup per row of the kept check: the hold's reason, as the check says it.
+                let why = self
+                    .open
+                    .as_ref()
+                    .and_then(|o| o.work.nonce.as_ref())
+                    .and_then(|k| why_not_finished(&k.check, false))
+                    .filter(|why| *why != NotFinished::MoreWanted)
+                    .unwrap_or(NotFinished::Wrong);
+                Some(Refusal::NonceHeld(why))
+            }
             _ => None,
         }
     }
@@ -271,6 +294,11 @@ impl Spend {
                 FlowFx::<Spend>::none()
             }
             Own::Press(Press::RegisterHold) => self.register_hold(cx),
+            // Only a transaction that proves an input's output is kept; nothing of a part file.
+            Own::Previous { name, bytes } => {
+                self.merge(&name, &bytes, cx, true);
+                FlowFx::<Spend>::none()
+            }
             Own::Press(Press::RegisterCancel) => {
                 self.register_cancel();
                 FlowFx::<Spend>::none()
@@ -334,7 +362,7 @@ impl Spend {
             }
             Own::Put { ticket, ok } => self.put_answered(ticket, ok, cx),
             Own::Waiting { ticket, got } => self.waiting_answered(ticket, got, cx),
-            Own::TakenBack | Own::AmountsNoted => FlowFx::<Spend>::none(),
+            Own::TakenBack | Own::AmountsNoted | Own::NoncesNoted => FlowFx::<Spend>::none(),
         }
     }
 
@@ -456,17 +484,28 @@ impl Spend {
 
     /// Whether the PSBT changed.
     fn collect(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>) -> bool {
+        self.merge(name, bytes, cx, false)
+    }
+
+    /// A file merged into the spend: another device's PSBT, or (`previous`) a finished
+    /// transaction taken as the previous transaction of the inputs that spend it.
+    fn merge(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>, previous: bool) -> bool {
         let Some(o) = self.open.as_mut() else {
             return false;
         };
         let held = Held::of(cx);
         let before = o.work.spend.clone();
         let mut changed = false;
-        match o
-            .work
-            .spend
-            .collect(cx, &held, bytes.expose(), name.as_str())
-        {
+        let merged = if previous {
+            o.work
+                .spend
+                .previous(cx, &held, bytes.expose(), name.as_str())
+        } else {
+            o.work
+                .spend
+                .collect(cx, &held, bytes.expose(), name.as_str())
+        };
+        match merged {
             Err(why) => {
                 o.work.spend = before;
                 o.work.error = Some(Problem::Refused(why));

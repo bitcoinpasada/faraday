@@ -1,7 +1,8 @@
-use faraday_kernel::{FileId, Message, Public, ScanFor};
+use faraday_kernel::{FileId, Message, Public, ScanFor, Ticket};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
-use faraday_port::storage::{Codes, Sha256, StickId};
+use faraday_port::event::Key;
+use faraday_port::storage::{Codes, Sha256, StickId, Unrenamed};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
@@ -32,6 +33,27 @@ pub enum Msg {
         ask: Ask,
         /// The codes read in the picture, or why they could not be read.
         codes: Result<Codes, Failure>,
+    },
+    /// A key of the computer's keyboard while a stick file's new name is typed.
+    #[withheld]
+    Key(Key),
+    /// The disk process answered a rename of a file on a stick.
+    Renamed {
+        /// The stick the file is on.
+        stick: StickId,
+        /// The file's name before.
+        from: Text,
+        /// The name asked.
+        to: Text,
+        /// Done, or why not.
+        done: Result<(), Unrenamed>,
+    },
+    /// The disk process answered the hash the Details sheet asked under this ticket.
+    Detailed {
+        /// The ticket the hash was asked under.
+        ticket: Ticket,
+        /// The file's SHA-256, or why it was not read.
+        sha: Result<Sha256, Failure>,
     },
     /// The hash of a stick file, or `None` when it could not be read.
     Hashed {
@@ -197,4 +219,12 @@ pub enum Press {
     Menu(u16, Text),
     /// The menu's **Delete from the stick**: the Delete sheet with that file alone ticked.
     DeleteOne,
+    /// The menu's **Rename**: the popup opens on the file's name before its extension.
+    Rename,
+    /// The Rename popup's field, pressed.
+    RenameField,
+    /// The Rename popup's **Rename**: the disk process is asked to rename the file.
+    RenameGo,
+    /// The menu's **Details**: the file's size and SHA-256, hashed by the disk process.
+    Details,
 }

@@ -1,6 +1,6 @@
 # The KDBX 4 format, as KeePass publishes it
 
-The two pages the vault's KDBX container (`faraday/faraday-vault/src/kdbx/`)
+The two pages the vault's KDBX container (`core/faraday-vault/src/kdbx/`)
 is written against, copied here verbatim
 so that the code can be read against the description it was built
 from, and so that a later change to the pages is visible as a change to

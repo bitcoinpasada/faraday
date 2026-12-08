@@ -869,8 +869,13 @@ P13).
   whatever the Speed. No copy is taken of a frame that showed a secret, so a change from one is
   shown at once; the copy is wiped at the turn's end, at another change, a lock, a hide, and
   under Off. The tour root runs a fade or a turn to its end before it takes a picture.
+  A change of theme, mode or contrast (`Painted::theme_fade`) cross-fades the whole frame from a
+  copy of the one before over `MOTION_MEDIUM3` (350 ms) on the standard curve, and a second change
+  mid-fade starts from the frame on screen; it is shown at once under Off, from a frame that showed
+  a secret, and where a change of page begins in the same frame (the turn's kept frame carries it).
+  The copy is wiped at the fade's end, at a lock and a hide.
   **Open:** the frame outside the card during a step's fade is drawn live, not cross-faded with
-  the card's; a change of theme is shown at once.
+  the card's.
 
 ## 9. Drawn text after the frame is painted
 
@@ -1156,7 +1161,7 @@ template says where (K8).
   dividers; a change of page is the runtime's (§8.3). It reports
   `Laid::Placed` where the model asks (§7.3).
   Built (`screen.rs`, `panes.rs`, `faraday-guide-sheet`): Guide beside the page. `ScreenModel::guide` (`faraday-present`) holds the Guide feature's model through `GuideDrawn`; the screen template stands it as the pane at `panes::guide_place` where the page area holds a flow's pair at its narrowest and the pane (`guide_fit`, 1536 dp of window beside the sidebar), else as the strip `GUIDE_STRIP_H` tall at the window's foot (`GuideKind`), and tells the page through `Ui::stand_guide`, which the pane container (`draw_with`) and the step-flow template read, so the pair stands left of the pane's room: the left pane stays and the card ends left of the pane where that leaves `FLOW_CARD_MIN`, else the pair moves left only as far as the pane needs (a card at the navigation's edge narrows). The ? on the bar (`guide_tool`) carries the window's room (`Opens`), and a page that keeps the supporting pane's place for its own (the backup flow's board) sends `place_free: false`, so Guide is the sheet there. The strip opens the sheet over the page (`Press::Expand`), Done returns to it, and its close puts Guide away. The small panel has the sheet.
-  **Open:** Guide beside the page follows no change of page, step or window yet: nothing sends `Msg::Follow` from the root, so the pane shows the page it was opened at and a window resized across 1536 dp keeps the form it opened in; the ? names a destination's page of the guide, not the page's or the step's own section; Make codex32 shares' dice column does not yet send `place_free: false`; the pair does not slide as the pane comes or goes.
+  **Open:** the ? and the follows give a step's own section only where its feature gives `guide_part`; the features held by other work (spend, gpg, keygen, seed checks, the checks area, the session's present, the code sheet) open at their destination's page until they do. The scroll to a step's section (`ViewOrder::Reveal`) is sent but no test of the product observes it: the drawn page is the same at every step.
   Built (`panes.rs`): every tile rule (card, fill, detail, equal), the pane at the right of the card, Guide's pane's place and room, the stack under This session's card, the level ends, `pair_card` (drawn to the foot measured this frame, so no kept foot), the dividers and `Laid::Placed`; what fills the panes comes in `Parts`, not in `Panes`.
   **Open:** `Parts` (`kit/faraday-templates/src/panes.rs:91`) is public and takes the page's own pane and the tile's foot as closures (`OwnPane`, `FootPane`), and a menu page declares its own pane as data (`MenuPageModel::with_own`, `menu_page::OwnPane`: its sections), from which the template makes the closure; Files is the one page that declares one (`Left::Own`, `app/composites/faraday-files-area/src/present.rs`). Guide's pane is not in `Parts`: the screen template draws it (below).
   **Open:** the open row's details reach the template through the page's model, not the session pane's: `Parts::details` (`panes.rs:96`) and `MenuPageModel::with_details` and `fill_details` (`menu_page.rs:249`, `:295`), which the product frame calls (`app/products/faraday-device-product/src/root.rs:328`) through a `fill_details` on the models of Home (wide; `app/features/faraday-home/src/model.rs:23`), Tools (`app/composites/faraday-tools-area/src/model.rs:46`), Check (`app/composites/faraday-checks-area/src/model.rs:41`), Wallets (`app/composites/faraday-wallets-area/src/model.rs:48`, `app/features/faraday-wallets/src/model.rs:23`) and Vaults' list (`app/owners/faraday-vault-list/src/model.rs`, `app/owners/faraday-vaults/src/model.rs`). The details go with the session pane's model the frame fills, and those calls go.
@@ -1478,8 +1483,7 @@ which the composite routes by and every feature draws by.
   pill, the Check a backup menu's forms and Wallets start's Spend from a backup read
   `kernel::wired` (a tool not wired is not drawn, found or routed; the composite's `go` drops it,
   and a stale press of it does nothing). Home's Spend from a backup opens the Wallets page of that
-  name, not Spend. Nonce check opens Decode's landing, so `wired` says false for it; Check a
-  signer opens its own page. **Open:** `Route::Drop` of an out a press makes is not yet refused by a lint: the backup flow's
+  name, not Spend. Nonce check and Check a signer each open their own page. **Open:** `Route::Drop` of an out a press makes is not yet refused by a lint: the backup flow's
   Lock and write card is the flow container's Continue.
 
 #### 12.6.5 Back over a sheet

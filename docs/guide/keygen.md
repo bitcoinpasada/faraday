@@ -1,7 +1,6 @@
 # Make a new key
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `KeyGen`
 **Key:** keygen
 **Words:** words, codex32, share, seed-xor, part, seedqr, bip39-passphrase, fingerprint

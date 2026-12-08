@@ -9,8 +9,8 @@ and the crypto inventory, against the lists in `tools/lint-standards.toml`.
    primitive crate (the inventory's `PRIMITIVE_CRATES`), or that has a
    function the inventory finds cryptographic, is in
    `tools/crosscheck/stamp.py`'s `CRATES` or under `[[uncovered]]` with its
-   reason. In faraday-core, too large to hash whole, the same holds per
-   file against `FILES`. An entry that no longer needs to be there fails.
+   reason. In faraday-core (`main`'s, split into crates on `next`), too
+   large to hash whole, the same held per file against `FILES`. An entry that no longer needs to be there fails.
 2. **Out of the app.** The functions §0 keeps out of the app (`[[out_of_app]]`:
    an action of `docs/crypto/actions.toml`, whose roots are its
    `functions`, or the ids listed) are reached by no shipped function of a
@@ -23,9 +23,11 @@ and the crypto inventory, against the lists in `tools/lint-standards.toml`.
    `crate` and its `held` (files or function ids compiled only with the
    feature) are not roots, and no shipped function may reach them.
 3. **Holds listed** (F136). Every hold the code defines, read from the
-   functions that say which actions are holds (`[[hold_source]]`), is a
-   `[[hold]]` naming its decision and its case; a listed hold the code no
-   longer has fails.
+   functions that say which actions are holds (`[[hold_source]]`) or, for
+   the app, from the hold blocks it draws (a source with `blocks`: each
+   `Block::Hold(HoldModel { … })` and the press its `offered` names, or the
+   presses its `helpers` are called with), is a `[[hold]]` naming its
+   decision and its case; a listed hold the code no longer has fails.
 3a. **Cautions that still sign and notes** (F136's table). Every warning
    kind `core/faraday-psbt/src/inspect.rs` and its `inspect/` files make at `Level::Caution`
    (read from each `warn(` call) and every kind `signer.rs`'s `Kind::level`
@@ -325,6 +327,59 @@ def fn_body(text, name):
     return text[m.end():i - 1]
 
 
+# A hold the app draws: the kit's hold block, and the press its `offered` names.
+HOLD_BLOCK = "Block::Hold(HoldModel {"
+PRESS = re.compile(r"\b(\w*Press)::(\w+)\b(?!\s*\()(?!::)")
+
+
+def is_test_file(rel):
+    name = rel.rsplit("/", 1)[-1]
+    return ("/tests/" in rel or name == "tests.rs" or name.endswith("_tests.rs")
+            or name.startswith("tests_"))
+
+
+def crate_dir(rel):
+    parts = rel.split("/")
+    return parts[parts.index("src") - 1]
+
+
+def drawn_holds(root, src):
+    """The holds the crates under `src["blocks"]` draw, as `{crate} {Enum}::{Variant}`.
+
+    A hold is a `Block::Hold(HoldModel { … })` whose `offered` names its press. Where the
+    press is passed in, the function or closure that makes the block is one of `helpers`
+    (`file` and `name`): its calls give the presses, in its own file or, with `anywhere`,
+    in every crate under `blocks`. A hold block that names no press, in a file no helper
+    is in, is an error the caller reports. Test files are not read."""
+    files = []
+    for f in sorted((root / src["blocks"]).rglob("*.rs")):
+        rel = f.relative_to(root).as_posix()
+        if "/src/" in rel and not is_test_file(rel):
+            files.append((rel, f.read_text()))
+    helpers = src.get("helpers", [])
+    helper_files = {h["file"] for h in helpers}
+    found, unnamed = {}, []
+    for rel, text in files:
+        for m in re.finditer(re.escape(HOLD_BLOCK), text):
+            end = _close(text, m.start() + len("Block::Hold"))
+            lit = text[m.start():end or len(text)]
+            at = lit.find("offered:")
+            p = PRESS.search(lit, at) if at >= 0 else None
+            if p:
+                found[f"{crate_dir(rel)} {p.group(1)}::{p.group(2)}"] = rel
+            elif rel not in helper_files:
+                unnamed.append(f"{rel}:{text.count(chr(10), 0, m.start()) + 1}")
+        for h in helpers:
+            if not (h.get("anywhere") or rel == h["file"]):
+                continue
+            for m in re.finditer(r"(?<![\w.])(?<!fn )" + re.escape(h["name"]) + r"\(", text):
+                end = _close(text, m.end() - 1)
+                p = PRESS.search(text[m.end():end or m.end()])
+                if p:
+                    found[f"{crate_dir(rel)} {p.group(1)}::{p.group(2)}"] = rel
+    return found, unnamed
+
+
 def holds_in(root, src):
     body = fn_body((root / src["file"]).read_text(), src["function"])
     if body is None:
@@ -339,6 +394,14 @@ def check_holds(root, data):
     errs = []
     found = {}
     for src in data.get("hold_source", []):
+        if "blocks" in src:
+            drawn, unnamed = drawn_holds(root, src)
+            for where in unnamed:
+                errs.append(f"{where}: a hold block whose `offered` names no press, made by no helper "
+                            f"of [[hold_source]] {src['where']}: name its press, or list its maker")
+            for h, rel in drawn.items():
+                found[(src["where"], h)] = {"file": rel}
+            continue
         hs = holds_in(root, src)
         if hs is None:
             errs.append(f"[[hold_source]] {src['file']}: no fn {src['function']}")

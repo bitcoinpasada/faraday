@@ -3,7 +3,7 @@ use faraday_psbt::Psbt;
 use faraday_text::Text;
 
 use crate::tx::{Decoded, Source};
-use crate::{DecodeFlow, SignerFlow};
+use crate::{DecodeFlow, NonceFlow, SignerFlow};
 
 /// A transaction on show.
 pub(crate) struct Shown {
@@ -60,6 +60,9 @@ pub struct State {
     /// Check a signer's flow: kept until a lock, as Decode's is.
     #[lock(session)]
     pub(crate) signer: Flow<SignerFlow>,
+    /// The Nonce check's flow: kept until a lock, as Check a signer's is.
+    #[lock(session)]
+    pub(crate) nonce: Flow<NonceFlow>,
 }
 
 impl State {

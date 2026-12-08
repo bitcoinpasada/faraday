@@ -153,13 +153,15 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
         ))));
     }
     let line = if read.keys().is_none() && !candidates.is_empty() {
-        candidates
-            .iter()
-            .map(|&w| language.word(w))
-            .collect::<Vec<_>>()
-            .join(" ")
+        Text::joined(
+            &candidates
+                .iter()
+                .map(|&w| language.word(w))
+                .collect::<Vec<_>>(),
+            " ",
+        )
     } else {
-        String::new()
+        Text::new()
     };
     // The keys of the list's keyboard that lead to a word; the screen template dims the rest.
     let place = g.place;
@@ -176,7 +178,7 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
         current,
         offered: g.field.clone(),
         never: Shown::plain(""),
-        candidates: Shown::made(Text::formatted(format_args!("{line}"))),
+        candidates: Shown::made(line),
         none_match,
         keys: KeyFn::new(g.key)
             .of(kind)

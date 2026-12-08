@@ -1,7 +1,7 @@
 # KDBX vectors
 
 KDBX 4 databases written by programs Faraday's authors did not write, for
-`faraday/faraday-vault/tests/kdbx.rs` and the fuzz target `kdbx_file` to
+`core/faraday-vault/tests/kdbx.rs` and the fuzz target `kdbx_file` to
 read (`docs/VAULT.md` §7.1). Every `pykeepass-*` file holds one entry,
 titled `Example`, with the user name `alice`, the password `hunter2` and
 the URL `https://example.org/`, under the passphrase `kdbx vector
@@ -46,7 +46,7 @@ again byte for byte by the same tests.
 `reread.py FILE PASSPHRASE` opens a file with pykeepass and prints its entries, for the test that reads back what `faraday-vault` wrote.
 
 `keyed.py` makes and reads, with pykeepass, a file that needs a key file
-(`docs/VAULT.md` §3.2); `faraday/faraday-vault/tests/keyed.rs`
+(`docs/VAULT.md` §3.2); `core/faraday-vault/tests/keyed.rs`
 runs it in both directions. It writes nothing into this folder.
 
 `keyfile_write.py OUT_DIR` makes `faraday-key-file.keyx` (a KeePass XML key
@@ -55,7 +55,7 @@ file version 2.0 of fixed bytes, laid out as KeePassXC 2.7.10 writes it) and
 passphrase `key file writer passphrase` and that key file, one entry
 `entry-a`); `keepassxc-cli` 2.7.10 opens it with that key file. Faraday's own
 key file writer is held to the first byte for byte by
-`faraday/faraday-vault/tests/keyfile_write.rs`. `keepassxc-key-file.keyx` is
+`core/faraday-vault/tests/keyfile_write.rs`. `keepassxc-key-file.keyx` is
 a key file `keepassxc-cli db-create --set-key-file` wrote, which the writer
 gives back unchanged. Same licence as the other made vectors.
 

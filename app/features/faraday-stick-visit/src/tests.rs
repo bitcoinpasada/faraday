@@ -1735,3 +1735,112 @@ fn a_stale_files_menu_press_opens_nothing() {
     );
     assert!(state.sheet == Some(Sheet::File));
 }
+
+/// The rename the disk process was asked, if one: the stick, the name before and the name asked.
+fn rename_asked(s: Seen<Msg, Out>) -> Option<(StickId, Text, Text)> {
+    s.asks.into_iter().find_map(|a| match asked(a).0 {
+        PortAsk::Storage(StorageAsk::Rename {
+            stick, from, to, ..
+        }) => Some((stick, from, to)),
+        _ => None,
+    })
+}
+
+/// Invariant: A stick file's Rename sends the disk process one rename, of the file under the name typed with its extension kept, on the stick the menu was opened on; once that stick no longer lists the file, Rename asks nothing and the popup goes.
+/// Regression: A rename was asked of whichever stick was shown, or of a file the listing no longer held.
+/// Owner: app
+#[test]
+fn a_stick_files_rename_asks_only_while_its_stick_lists_it() {
+    let view = TestView::device().with_sticks(vec![stick("a", false, &[("note.txt", 4)])]);
+    let open = |state: &mut State| {
+        let _ = facts(state, &view);
+        let _ = run(
+            state,
+            &view,
+            Msg::Press(Press::Menu(0, Text::of("note.txt"))),
+        );
+        let _ = run(state, &view, Msg::Press(Press::Rename));
+        for k in [faraday_port::event::Key::Backspace; 4] {
+            let _ = run(state, &view, Msg::Key(k));
+        }
+        for c in "memo".chars() {
+            let _ = run(state, &view, Msg::Key(faraday_port::event::Key::Char(c)));
+        }
+    };
+    let mut state = State::new(None);
+    open(&mut state);
+    let s = run(&mut state, &view, Msg::Key(faraday_port::event::Key::Enter));
+    assert_eq!(
+        rename_asked(s),
+        Some((id("a"), Text::of("note.txt"), Text::of("memo.txt")))
+    );
+    assert!(state.sheet.is_none());
+    let mut state = State::new(None);
+    open(&mut state);
+    let gone = TestView::device().with_sticks(vec![stick("a", false, &[("other.txt", 4)])]);
+    let _ = facts(&mut state, &gone);
+    assert!(state.sheet.is_none(), "the popup goes with its file");
+    let s = run(&mut state, &gone, Msg::Press(Press::RenameGo));
+    assert_eq!(rename_asked(s), None);
+}
+
+/// Invariant: A stick file's Details shows only the hash it asked last: a hash asked for a sheet since closed, coming in while another file's Details is up, is dropped and that sheet still reads as reading.
+/// Regression: Each Details sheet counted its tickets from one again, so a late hash of the file whose sheet was closed was shown under the next file's name.
+/// Owner: app
+#[test]
+fn a_late_hash_of_a_closed_details_is_dropped() {
+    let view =
+        TestView::device().with_sticks(vec![stick("a", false, &[("one.txt", 3), ("two.txt", 3)])]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    let details = |state: &mut State, place: u16, name: &str| {
+        let _ = run(state, &view, Msg::Press(Press::Menu(place, Text::of(name))));
+        run(state, &view, Msg::Press(Press::Details))
+    };
+    let mut first = details(&mut state, 0, "one.txt");
+    let hash = first.asks.pop().expect("the hash of one.txt");
+    let _ = run(&mut state, &view, Msg::Press(Press::Cancel));
+    let _ = details(&mut state, 1, "two.txt");
+    let late = faraday_app_test::answer(
+        hash,
+        faraday_port::Answer::Storage(faraday_port::storage::StorageAnswer::Hashed(Ok(sha(
+            b"one",
+        )))),
+    );
+    let _ = run(&mut state, &view, late);
+    let d = state.details.as_ref().expect("two.txt's Details");
+    assert!(d.name.as_str() == "two.txt" && d.sha.is_none() && d.why.is_none());
+}
+
+/// Invariant: A stick file's rename moves the ticks of the file to its new name only when the stick it was asked of is the one shown; with another stick shown, the answer ticks nothing there.
+/// Regression: The answer carried no stick in use, so a rename of one stick's file moved the tick of the same name on whichever stick was shown.
+/// Owner: app
+#[test]
+fn a_rename_answer_moves_ticks_only_on_its_own_stick() {
+    let view = TestView::device().with_sticks(vec![
+        stick("a", false, &[("note.txt", 1), ("memo.txt", 1)]),
+        stick("b", false, &[("note.txt", 1), ("memo.txt", 1)]),
+    ]);
+    let renamed = |stick: &str| Msg::Renamed {
+        stick: id(stick),
+        from: Text::of("note.txt"),
+        to: Text::of("memo.txt"),
+        done: Ok(()),
+    };
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    state.inn = vec![Text::of("note.txt")];
+    state.inn_own = vec![Text::of("note.txt")];
+    let _ = run(&mut state, &view, renamed("a"));
+    assert_eq!(state.inn, vec![Text::of("memo.txt")], "the tick follows");
+    assert_eq!(state.inn_own, vec![Text::of("memo.txt")]);
+
+    state.inn = vec![Text::of("note.txt")];
+    state.inn_own = vec![Text::of("note.txt")];
+    let _ = run(&mut state, &view, Msg::Press(Press::Stick(1)));
+    state.inn = vec![Text::of("note.txt")];
+    state.inn_own = vec![Text::of("note.txt")];
+    let _ = run(&mut state, &view, renamed("a"));
+    assert_eq!(state.inn, vec![Text::of("note.txt")], "B's tick stays");
+    assert_eq!(state.inn_own, vec![Text::of("note.txt")]);
+}

@@ -459,7 +459,7 @@ impl SignFlow {
         }
         let network = cx.view.session.keys().network();
         if let Ok(address) = w.policy.address_at(cx.compute, network, false, self.index) {
-            self.address = Text::of(&address.to_string());
+            self.address = faraday_text::text!("{}", address);
         }
     }
 

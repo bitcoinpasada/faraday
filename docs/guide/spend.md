@@ -1,7 +1,6 @@
 # Sign a transaction
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Spend`
 **Key:** spend
 **Words:** psbt, fingerprint, multisig

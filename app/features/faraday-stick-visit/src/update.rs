@@ -6,7 +6,7 @@ use faraday_text::Text;
 use crate::arrive::{self, Fx};
 use crate::state::{Origin, Sheet, Unprotected};
 use crate::wait::{WRITE_WAITING, WriteWait};
-use crate::{Msg, Out, Press, State, StickVisit, copy, pills, same_ask, ticks, write};
+use crate::{Msg, Out, Press, State, StickVisit, copy, file_menu, pills, same_ask, ticks, write};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -53,6 +53,14 @@ impl Feature for StickVisit {
             Msg::Read { ask, bytes } => copy::read(state, &ask, bytes, cx),
             Msg::Codes { ask, codes } => copy::codes(state, &ask, codes, cx),
             Msg::Hashed { ask, sha } => same_ask::hashed(state, &ask, sha, cx),
+            Msg::Key(key) => file_menu::typed(state, key, cx),
+            Msg::Renamed {
+                stick,
+                from,
+                to,
+                done,
+            } => file_menu::renamed(state, cx, &stick, from, to, done),
+            Msg::Detailed { ticket, sha } => file_menu::detailed(state, ticket, sha),
             Msg::Took { send, bytes } => write::took(state, send, bytes, cx),
             Msg::Wrote { sent, how } => write::wrote(state, &sent, how, cx),
             Msg::TakeWrite(names) => write::take_write(state, &names, cx),
@@ -105,6 +113,7 @@ impl Feature for StickVisit {
                     state.sheet = None;
                 }
                 state.menu = None;
+                file_menu::close(state);
                 // A page left with the Write out sheet up gives its kept write up.
                 write::drop_wait(state);
                 state.taken.clear();
@@ -161,6 +170,9 @@ impl Feature for StickVisit {
             | Msg::Read { .. }
             | Msg::Codes { .. }
             | Msg::Hashed { .. }
+            | Msg::Key(_)
+            | Msg::Renamed { .. }
+            | Msg::Detailed { .. }
             | Msg::Took { .. }
             | Msg::Wrote { .. }
             | Msg::TakeWrite(_)
@@ -174,6 +186,8 @@ impl Feature for StickVisit {
     }
 
     fn carry(state: &mut State, into: &mut Carried) {
+        // The popup and the sheet of a stick's file go with the lock, as their state does.
+        file_menu::close(state);
         // The idle lock gives the write up: no one is there to see it written.
         let wait = state.lock_to_write.take();
         if let Some(wait) = wait.filter(|_| !into.idle()) {
@@ -309,6 +323,10 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
                 None => Effects::none(),
             }
         }
+        Press::Rename => file_menu::open_rename(state, cx),
+        Press::RenameField => Effects::none(),
+        Press::RenameGo => file_menu::go(state, cx),
+        Press::Details => file_menu::open_details(state, cx),
         Press::Copy => copy::copy(state, cx),
         Press::Write => write::ask(state, cx, None),
         Press::Replace => write::answer_taken(state, cx, true),
@@ -332,6 +350,7 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
                     state.menu = None;
                     state.sheet = None;
                 }
+                Some(Sheet::Rename | Sheet::Details) => file_menu::close(state),
                 None => {}
             }
             Effects::none()

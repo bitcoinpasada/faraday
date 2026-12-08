@@ -22,6 +22,15 @@ pub enum Own {
     /// The held file's bytes (or why there are none).
     #[withheld]
     Taken(FileId, Result<Bytes, KeyRefusal>),
+    /// A finished transaction to take as the previous transaction of the inputs that spend it:
+    /// its name and bytes (WALLETS 3.3).
+    #[withheld]
+    Previous {
+        /// The name of the file.
+        name: Text,
+        /// The raw transaction, as bytes.
+        bytes: Bytes,
+    },
     /// A PSBT offered to open as a spend: the name of the file or scan it came from, and its
     /// bytes.
     #[withheld]
@@ -71,6 +80,8 @@ pub enum Own {
     TakenBack,
     /// The vaults answered the note of what a signing stated.
     AmountsNoted,
+    /// The vaults answered the note of the nonce check's entries.
+    NoncesNoted,
     /// A key of the computer's keyboard while the register sheet's name is typed.
     #[withheld]
     Key(Key),

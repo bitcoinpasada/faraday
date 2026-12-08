@@ -9,6 +9,7 @@ use faraday_organisms::content::{self, Block, Content};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, Paint, Role, RowModel, Shown, Style, Ui,
 };
+use faraday_plan::Tag;
 use faraday_templates::menu_page::draw_content;
 use faraday_templates::panes::list_detail;
 use faraday_templates::screen::page_room;
@@ -53,6 +54,12 @@ fn button<'s>(label: Shown<'s>, style: Style, press: Press) -> ButtonModel<'s, P
 /// One place of a map: where, what it holds and its tag, and what was seen of it.
 fn place_row(l: &Line) -> RowModel<'_, Press> {
     let holds = match l.tag {
+        Some(t) if !l.holds.is_empty() && l.public_too => text!(
+            "{} · {}, {}",
+            l.holds.as_str(),
+            t.name(),
+            Tag::Public.name()
+        ),
         Some(t) if !l.holds.is_empty() => text!("{} · {}", l.holds.as_str(), t.name()),
         _ => l.holds.clone(),
     };

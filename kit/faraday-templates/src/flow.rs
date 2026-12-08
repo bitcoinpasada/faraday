@@ -793,6 +793,9 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
     } else {
         Some(panes::pair_by(cw, guide).unwrap_or_else(|| panes::pane_at_right(cw, guide)))
     };
+    // The pair glides as Guide's pane comes or goes, or the window changes (the container keys
+    // and times it).
+    let pair = pair.map(|p| panes::glided_pair(ui, p));
     let (x, w) = match (&pair, m.reach) {
         (Some(p), Reach::Wide(Width::Column)) => (p.card_x, p.card_w.min(COLUMN_MAX)),
         (Some(p), _) => (p.card_x, p.card_w),

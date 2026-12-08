@@ -87,8 +87,8 @@ vault holds no seed. Going back anywhere on the way, or leaving for
 another page, ends it: a secret held for it is dropped, wiped, as Cancel
 on the sheet does.
 
-The one exception (F30, `docs/DEMO.md` §7.1): while `Session::demo()` is
-true, an action listed in DEMO §4 is drawn dimmed, with no reason, and
+The one exception (F30, `docs/DEMO.md` §7.1): in Practice, an action
+listed in DEMO §4 is drawn dimmed, with no reason, and
 does nothing. It is the only action in Faraday dimmed for a condition the
 person cannot change on the device. A Tools tile that leads to one of
 these screens is not dimmed: "Make a vault first" and "Unlock a vault
@@ -300,8 +300,7 @@ Every file row, in Files, keeps the one action it
 is for as a visible button and puts the rest behind a ⋮ at its right
 end, as the backup board's chips do (`docs/BACKUP-FLOW.md` §17.20: a
 popup under the ⋮, the sheet on the small panel, keyboard reachable, a
-press outside closes it). One module, `menu.rs`, draws and keys every ⋮
-menu.
+press outside closes it).
 
 1. **Files, both columns.** The visible button is the row's main
    action: Sign, Unlock or Contents, Load the wallet, Load this key,
@@ -1973,8 +1972,10 @@ A repair is all or nothing across inputs: a file repairing one input
 while another stays false is refused, blaming no file, and a single file
 repairing every false input is the way out.
 
-The check is made once, when it opens, against the keys and wallets
-loaded then; Decode's way back makes it again when they have changed.
+The check is made when the file opens and again whenever the keys,
+wallets or network loaded change, a key already found to have used its
+nonce before staying found; a change of the history alone compares it
+again.
 
 ### Nonce history
 

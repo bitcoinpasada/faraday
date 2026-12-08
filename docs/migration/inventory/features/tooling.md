@@ -44,7 +44,7 @@ Rules the fixes below restored, with the file that holds each today. No line num
 - Accepts a cross-check record that names the tree of HEAD (the manifest left out); refuses another tree and refuses a record whose result line is not `result: every answer agreed` (`faraday/tools/stage-release.sh:253-259`).
 - Windows programs: the delay-loaded imports are exactly dwmapi and uxtheme; propsys is loaded by name from System32 (`faraday/shells/window/src/system32.rs`, `faraday/build/windows/`); every delay-import slot is checked writable.
 - Parsers of device input (faraday-bip, faraday-codec, faraday-fat, faraday-psbt) build with overflow checks in release, so an overflow stops the app rather than reading at a wrong bound.
-- Locked builds: the lockfiles name the published, unyanked versions; the fuzz workspaces' lockfiles match the main workspace's dependencies, so they build with `--locked` (`Cargo.lock`, `faraday/fuzz/Cargo.lock`, `fuzz/Cargo.lock`, `supply-chain/imports.lock`).
+- Locked builds: the lockfiles name the published, unyanked versions; the fuzz workspaces' lockfiles match the main workspace's dependencies, so they build with `--locked` (`Cargo.lock`, `fuzz/Cargo.lock`, `fuzz/faraday/Cargo.lock` on `next`, `main`'s `faraday/fuzz/Cargo.lock`, `supply-chain/imports.lock`).
 - Fuzzing: the seed-parts target copies a SLIP-39 share through `Share::duplicate` (`fuzz/fuzz_targets/seed_parts.rs`). The corpus export writes crashes only under `fuzz/artifacts/<target>/` (`tools/fuzz-corpus-export.sh`).
 - CI (`.github/workflows/check.yml`, `.github/workflows/targeted.yml`, `.github/workflows/fuzz.yml` (by hand: every fuzz target compiled once, run in parts from a corpus, joined by `tools/fuzz-join.py`, coverage map for a full run), `.github/actions/setup/action.yml`, `.github/actions/setup/apt-install.sh`, `.github/actions/save-deps/action.yml`):
   - Each package step has a time limit and three tries; the package install falls back to a second public mirror.
@@ -119,6 +119,6 @@ None.
 
 - The exact files of cdc30232c (the four parsers' `Cargo.toml`s) and of ef4ee7148 (the fuzz lockfiles) were not confirmed.
 - Two `stage-release.sh` paths appear in the history; only `faraday/tools/stage-release.sh` exists today.
-- 1717ea831 named `faraday/fuzz/fuzz_targets/seed_parts.rs`; the target is at `fuzz/fuzz_targets/seed_parts.rs` today.
+- 1717ea831 named faraday/fuzz/fuzz_targets/seed_parts.rs; the target is at `fuzz/fuzz_targets/seed_parts.rs` today.
 - Row left out as not about tooling: 3b230db80 (the SQLite parser accepting a key/value table whose CREATE was not Bitcoin Core's; it belongs to the Core wallet import, `core-wallet`).
 - Several rows are tooling breakage, not app behaviour; they are kept because each was a real failure of a build or check.

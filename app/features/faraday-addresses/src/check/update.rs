@@ -307,7 +307,7 @@ fn checked(state: &mut Check, cx: &Ctx<'_>, text: &str, source: Source) -> Fx {
     }
     match address_read(t, cx.view.mode.network) {
         Some(Ok(addr)) => {
-            fill(state, cx, &addr.to_string());
+            fill(state, cx, &faraday_text::text!("{}", addr));
             search(state, cx, &addr);
         }
         Some(Err(why)) => state.refuse(Why::Unread(why)),
@@ -335,7 +335,7 @@ fn search(state: &mut Check, cx: &Ctx<'_>, addr: &faraday_bip::bitcoin::Address)
         return;
     }
     let mut look = Look::new(
-        Text::of(&addr.to_string()),
+        faraday_text::text!("{}", addr),
         addr.script_pubkey().into_bytes(),
         wallets,
         &accounts,
@@ -547,7 +547,7 @@ fn way_over(state: &mut Check, cx: &Ctx<'_>, way: Way) -> Fx {
                 let of = policy.keys().first().and_then(|k| {
                     Some(AccountOf {
                         key: Some(k.fingerprint()?),
-                        account: Text::of(&k.path()?.to_string()),
+                        account: faraday_text::text!("{}", k.path()?),
                         script: look::Script::of(policy.script_type()),
                         network: keys.network(),
                         loaded: keys.position(k.fingerprint()?).is_some(),

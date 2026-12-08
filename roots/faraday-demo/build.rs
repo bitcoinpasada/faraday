@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 /// The `.exe` resources.
-#[path = "winres/resources.rs"]
+#[path = "../../build/windows/resources.rs"]
 mod resources;
 
 /// The executable's file name.
