@@ -108,8 +108,11 @@ fn nothing_in_the_way(state: &mut State, had: bool) -> Fx {
     }
     if had {
         // The parent closes the Lock sheet the stick raised, goes back to the flow the visit
-        // began on, and says "Stick removed" with the keys the pull loaded (`Msg::Removed`).
-        Effects::none().out(Out::Pulled)
+        // began on, loads what Import and load brought, and says "Stick removed" with the keys
+        // the pull loaded (`Msg::Removed`).
+        let load = std::mem::take(&mut state.load_after);
+        state.load_names.clear();
+        Effects::none().out(Out::Pulled(load))
     } else {
         Effects::none()
     }

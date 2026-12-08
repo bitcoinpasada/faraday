@@ -517,15 +517,33 @@ fn a_vault_waits_for_its_passphrase_until_the_stick_is_pulled() {
     ));
 }
 
+/// What a step shows: its blocks, the sheet's body for a step drawn as a sheet.
+fn blocks<'m, 's>(
+    model: &'m crate::Model<'s>,
+) -> impl Iterator<Item = &'m faraday_organisms::content::Block<'s, Press>> {
+    let sheet = model.sheet.iter().flat_map(|d| d.sheet.body.0.iter());
+    model.content.0.iter().chain(sheet)
+}
+
+/// A step's buttons: those of its blocks, then those at its sheet's foot.
+fn buttons<'m, 's>(
+    model: &'m crate::Model<'s>,
+) -> impl Iterator<Item = &'m faraday_organisms::ButtonModel<'s, Press>> {
+    use faraday_organisms::content::Block;
+    let rows = blocks(model).flat_map(|b| match b {
+        Block::Buttons(items) => items.as_slice(),
+        _ => &[],
+    });
+    rows.chain(model.sheet.iter().flat_map(|d| d.sheet.foot.items.iter()))
+}
+
 /// What the vault's page says under its passphrase field: the lines of its caution blocks.
 fn cautions(state: &State, view: &TestView) -> Vec<String> {
     use faraday_organisms::content::Block;
     use faraday_present::Present;
     view.showing(|v, show| {
-        BootImport::present(state, v, show)
-            .content
-            .0
-            .iter()
+        let model = BootImport::present(state, v, show);
+        blocks(&model)
             .filter_map(|b| match b {
                 Block::Lost(c) => Some(c.text.as_str().to_owned()),
                 _ => None,
@@ -728,7 +746,7 @@ fn drawn(state: &State, view: &TestView) -> (Vec<(String, bool, bool)>, Vec<Stri
         let model = BootImport::present(state, v, show);
         let mut rows = Vec::new();
         let mut buttons = Vec::new();
-        for block in &model.content.0 {
+        for block in blocks(&model) {
             match block {
                 Block::Rows(list) => rows.extend(list.iter().map(|r| {
                     (
@@ -743,6 +761,8 @@ fn drawn(state: &State, view: &TestView) -> (Vec<(String, bool, bool)>, Vec<Stri
                 _ => {}
             }
         }
+        let foot = model.sheet.iter().flat_map(|d| d.sheet.foot.items.iter());
+        buttons.extend(foot.map(|b| b.label.as_str().to_owned()));
         (rows, buttons)
     })
 }
@@ -750,17 +770,13 @@ fn drawn(state: &State, view: &TestView) -> (Vec<(String, bool, bool)>, Vec<Stri
 /// The press of the button the list draws under `label`.
 fn drawn_press(state: &State, view: &TestView, label: &str) -> Option<Press> {
     use faraday_organisms::Offered;
-    use faraday_organisms::content::Block;
     use faraday_present::Present;
     view.showing(|v, show| {
         let model = BootImport::present(state, v, show);
-        model.content.0.iter().find_map(|block| match block {
-            Block::Buttons(items) => items.iter().find_map(|b| match &b.offered {
-                Offered::Yes(p) | Offered::Refused(p, _) if b.label.as_str() == label => {
-                    Some(p.clone())
-                }
-                _ => None,
-            }),
+        buttons(&model).find_map(|b| match &b.offered {
+            Offered::Yes(p) | Offered::Refused(p, _) if b.label.as_str() == label => {
+                Some(p.clone())
+            }
             _ => None,
         })
     })
@@ -772,10 +788,7 @@ fn headings(state: &State, view: &TestView) -> Vec<String> {
     use faraday_present::Present;
     view.showing(|v, show| {
         let model = BootImport::present(state, v, show);
-        model
-            .content
-            .0
-            .iter()
+        blocks(&model)
             .filter_map(|b| match b {
                 Block::Heading(h) => Some(h.as_str().to_owned()),
                 _ => None,
@@ -791,7 +804,7 @@ fn row_lines(state: &State, view: &TestView) -> Vec<(String, String)> {
     view.showing(|v, show| {
         let model = BootImport::present(state, v, show);
         let mut lines = Vec::new();
-        for block in &model.content.0 {
+        for block in blocks(&model) {
             if let Block::Rows(list) = block {
                 lines.extend(list.iter().map(|r| {
                     (
@@ -1422,4 +1435,33 @@ fn a_key_line_is_not_held_for_the_pull_and_a_misnamed_seed_is() {
         &[],
     );
     assert_eq!(state.load_after, [Text::of("w.psbt")]);
+}
+
+/// Invariant: Names kept for the pull while the self-test had not passed go out with the next fact after it has (the clock's tick), with no change of sticks, and once only.
+/// Regression: They waited for the next change of sticks, so a seed brought before the self-test passed stayed unloaded until some stick came or went.
+/// Owner: app
+#[test]
+fn names_kept_for_the_self_test_go_out_once_it_has_passed() {
+    let view = with(boot(&[("words.txt", 20)]));
+    let mut state = started(&view).0;
+    let s = press(&mut state, &view, Press::Go);
+    let early = TestView::device();
+    let mut outcomes = Vec::new();
+    for (_, _, reply) in requests(s.asks) {
+        let (msg, _) = reply(read_ok(b"x"));
+        outcomes.push(deliver(&mut state, &early, msg));
+    }
+    assert!(brought(&mut outcomes).is_some());
+    let notice = |state: &mut State, v: &TestView, changed: FactsChanged| {
+        seen(BootImport::notice(state, &Notice::Facts(changed), &v.ctx()))
+    };
+    let s = notice(&mut state, &early, FactsChanged::Sticks);
+    assert!(loaded(s.outs).is_empty(), "the self-test has not passed");
+    let s = notice(&mut state, &early, FactsChanged::Time);
+    assert!(loaded(s.outs).is_empty(), "still not passed");
+    let ready = TestView::device().with_selftest_passed();
+    let s = notice(&mut state, &ready, FactsChanged::Time);
+    assert_eq!(loaded(s.outs), [vec![Text::of("words.txt")]]);
+    let s = notice(&mut state, &ready, FactsChanged::Time);
+    assert!(loaded(s.outs).is_empty(), "once only");
 }

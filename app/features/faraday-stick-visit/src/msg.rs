@@ -166,8 +166,9 @@ pub enum Out {
     /// A stick arrived while the process holds something a lock loses: the Lock card is what
     /// Files draws, and Import is not offered.
     LockFirst,
-    /// The last stick went: what was pressed with it in carries on.
-    Pulled,
+    /// The last stick went: what was pressed with it in carries on, and the Inbox files Import
+    /// and load brought from it load now.
+    Pulled(Vec<FileId>),
     /// Lock: the Lock card's and the Write out sheet's button. The parent asks the lock.
     Lock,
     /// Delete files: the Delete sheet opens on this stick with these files ticked (none from
@@ -188,6 +189,9 @@ pub enum Press {
     Out(u16),
     /// Copy the ticked stick files into the Inbox.
     Copy,
+    /// Import and load: copy the ticked stick files into the Inbox, and load the keys and wallets
+    /// among them once the stick is pulled (`main`'s `VisitCopyAndLoad`).
+    CopyLoad,
     /// Write the ticked files to the stick.
     Write,
     /// Already on the stick: Replace.
