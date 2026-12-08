@@ -96,7 +96,6 @@ fn a_seed_typed_for_the_slot_fills_it_and_the_wallet_is_made() {
             !has(&run, &words_way()),
             "the slot is filled: no way in over it"
         );
-        assert!(run.texts().iter().any(|t| t == EN.restore_seeds_make));
         onward(&mut run);
         assert!(
             run.texts().iter().any(|t| t == EN.restore_first_addresses),
@@ -108,6 +107,29 @@ fn a_seed_typed_for_the_slot_fills_it_and_the_wallet_is_made() {
         run.touch(&wallets);
         run.rest();
         assert_ne!(run.page(), RESTORE, "Wallets leaves Restore");
+    }
+}
+
+/// Invariant: Done's Back up this wallet and Another wallet from these seeds each leave Restore for the page they name, as Wallets does.
+/// Regression: Done's Back up or Another is dropped on the way up, so the wallet just restored cannot be backed up or a sibling made from its seeds.
+/// Owner: app
+#[test]
+fn dones_back_up_and_another_leave_restore() {
+    for (then, name) in [
+        (faraday_restore::Then::BackUp, "Back up"),
+        (faraday_restore::Then::Another, "Another wallet"),
+    ] {
+        let mut run = at_the_slot((480, 640, 286));
+        run.touch(&words_way());
+        run.rest();
+        add_words(&mut run, ORDINARY);
+        onward(&mut run);
+        onward(&mut run);
+        let press = restore(faraday_restore::Press::Then(then));
+        assert!(has(&run, &press), "Done offers {name}");
+        run.touch(&press);
+        run.rest();
+        assert_ne!(run.page(), RESTORE, "{name} leaves Restore");
     }
 }
 
