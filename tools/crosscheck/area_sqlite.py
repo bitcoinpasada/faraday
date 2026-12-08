@@ -116,7 +116,7 @@ class Sqlite(Area):
     )
     vectors = (
         "none; the reader's tests read databases SQLite made "
-        "(`faraday/faraday-sqlite/tests/`)"
+        "(`core/faraday-sqlite/tests/`)"
     )
     corpus = (
         "random one-table databases at each page size from 512 to 65,536, with blobs "

@@ -406,7 +406,9 @@ impl Silent {
         self.refresh(cx);
         let receiver = self.work(cx).1;
         let checked = answer(&spending, receiver.as_ref(), self.handed(&cx.view));
-        let needs = spending.waiting_for().map(|t| Text::of(&t.to_string()));
+        let needs = spending
+            .waiting_for()
+            .map(|t| Text::formatted(format_args!("{}", t)));
         self.answered = Some(Verdict {
             name: gather.name.clone(),
             checked,
@@ -725,8 +727,15 @@ impl StepFlow for Silent {
         true
     }
 
+    /// A worker's answer sends a waiting count again too (03 §7.6): memory may have come or a seal
+    /// ended with no change the vault shows. The answer to a raise is not one, or a refusal that
+    /// holds would send itself again at once.
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Silent> {
-        match m {
+        let answer = matches!(
+            m,
+            Own::Put(..) | Own::Memory(..) | Own::Written(..) | Own::Taken(..) | Own::Added(..)
+        );
+        let fx = match m {
             Own::Press(p) => {
                 if self.refuses(&Own::Press(p.clone()), &cx.view).is_some() {
                     return FlowFx::<Silent>::none();
@@ -778,7 +787,8 @@ impl StepFlow for Silent {
                     Err(e) => not_added(*e),
                 })
             }
-        }
+        };
+        if answer { self.again(fx) } else { fx }
     }
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Silent> {

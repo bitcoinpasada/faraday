@@ -1,7 +1,6 @@
 # Silent payments
 
 **Kind:** Reference
-**Status:** Checked against the app
 **Screen:** `Silent`
 **Key:** silent
 **Words:** fingerprint

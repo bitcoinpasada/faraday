@@ -1,7 +1,6 @@
 # The Faraday boot entry on Linux
 
 **Kind:** Reference
-**Status:** Checked against the app
 
 ## What a boot entry is
 

@@ -3,7 +3,7 @@
 //! over it, the record changes and at a lock. `main`'s `entry_code_held`
 //! (`vault/screen/codes.rs`, `entry_code_row`).
 
-use faraday_crypto::work::Work;
+use faraday_crypto::work::{Compute, Work};
 use faraday_kernel::{AtLock, Ctx, Effects, Holds};
 use faraday_keys::session::{Part, Reveal};
 use faraday_keys::totp::NotTotp;
@@ -100,7 +100,7 @@ impl AtLock for Codes {
 /// a TOTP secret and nothing is put over it; moved on to the seconds left each wall second; made
 /// again, one HMAC, when its period turned, a clock became checked or the record changed. Called
 /// at the end of every update and notice, cheap while nothing changed.
-pub(crate) fn refresh(state: &mut State, cx: &Ctx<'_>) {
+pub(crate) fn refresh(state: &mut State, cx: &Ctx<'_>, c: &Compute) {
     let want = state
         .current()
         .zip(state.place.item)
@@ -150,7 +150,7 @@ pub(crate) fn refresh(state: &mut State, cx: &Ctx<'_>) {
     let what = match t.code {
         Ok(Some(s)) => {
             // A code is one HMAC, made here and never at drawing.
-            cx.compute.count(Work::TotpCode);
+            c.count(Work::TotpCode);
             What::Code {
                 counter: now.map_or(0, |n| n / s.period.max(1)),
                 grouped: s.grouped,

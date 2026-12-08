@@ -4,7 +4,7 @@ Google's implementation of Material 3's colour system (HCT, tonal
 palettes, dynamic colour, contrast curves), the TypeScript port as
 published to npm, copied unchanged. It makes Faraday's colour tables:
 `tools/themes/gen.mjs` builds every theme's schemes with it and writes
-`faraday/faraday-ui/src/pal/schemes.rs` (`docs/THEMES.md` §10). Faraday
+`kit/faraday-tokens/src/palette.rs` (`docs/THEMES.md` §10). Faraday
 ships the tables, not this code.
 
 Source: the npm package `@material/material-color-utilities` 0.4.0,

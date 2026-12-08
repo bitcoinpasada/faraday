@@ -35,12 +35,18 @@ pub fn progress(p: &Progress, s: &'static Strings) -> Text {
         if k > 0 {
             list.push_str(", ");
         }
-        list.push_str(&m.to_string());
+        list.push_str(&faraday_text::text!("{}", m));
     }
     let more = if p.missing.len() > 8 { ", …" } else { "" };
     Text::fill(
         s.part_note_of_missing,
-        &[what, &p.have.to_string(), &p.total.to_string(), &list, more],
+        &[
+            what,
+            &faraday_text::text!("{}", p.have),
+            &faraday_text::text!("{}", p.total),
+            &list,
+            more,
+        ],
     )
 }
 
@@ -97,7 +103,9 @@ fn refusal(r: Refusal, s: &'static Strings) -> Text {
         Refusal::Bbqr(Bbqr::Malformed(m)) => {
             Text::fill(s.scan_refused_bbqr_malformed, &[malformed(m)])
         }
-        Refusal::Bbqr(Bbqr::Type(t)) => Text::fill(s.scan_refused_bbqr_type, &[&t.to_string()]),
+        Refusal::Bbqr(Bbqr::Type(t)) => {
+            Text::fill(s.scan_refused_bbqr_type, &[&faraday_text::text!("{}", t)])
+        }
         Refusal::Bbqr(Bbqr::OtherTransfer) => Text::of(s.scan_refused_bbqr_other),
         Refusal::Bbqr(Bbqr::Conflict) => Text::of(s.scan_refused_bbqr_conflict),
         Refusal::Bbqr(Bbqr::TooLarge) => Text::of(s.scan_refused_bbqr_large),
@@ -141,7 +149,7 @@ fn registry_text(e: &registry::Error, s: &'static Strings) -> Text {
         Error::NotExtended => Text::of(s.ur_registry_not_extended),
         Error::NoThreshold => Text::of(s.ur_registry_no_threshold),
         Error::NoMultisigKeys => Text::of(s.ur_registry_no_multisig_keys),
-        Error::Script(t) => Text::fill(s.ur_registry_script, &[&t.to_string()]),
+        Error::Script(t) => Text::fill(s.ur_registry_script, &[&faraday_text::text!("{}", t)]),
         Error::NoFingerprint => Text::of(s.ur_registry_no_fingerprint),
         Error::NoAccountKeys => Text::of(s.ur_registry_no_account_keys),
         Error::NoKeyRead => Text::of(s.ur_registry_no_key_read),

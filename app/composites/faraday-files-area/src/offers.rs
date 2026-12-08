@@ -183,7 +183,10 @@ pub(crate) fn inbox_with(view: &View<'_>, file: &FileView, found: &Found) -> Vec
         FileKind::Psbt => vec![Offer::Sign(id), Offer::CheckSigner(id), Offer::Decode(id)],
         FileKind::Transaction => vec![Offer::Decode(id), Offer::CheckSigner(id)],
         FileKind::Wallet | FileKind::SecretWallet => {
-            wallet(file.kind == FileKind::Wallet, found, id, into_vault())
+            // A wallet file with private keys, and a part of a split seed below, are not added
+            // to a vault: the press would do nothing.
+            let plain = file.kind == FileKind::Wallet;
+            wallet(plain, found, id, if plain { into_vault() } else { None })
         }
         FileKind::Key | FileKind::KeyWithSecret => vec![Offer::UseKey(id)],
         FileKind::KeyLine => vec![Offer::LoadKey(id)],
@@ -196,14 +199,11 @@ pub(crate) fn inbox_with(view: &View<'_>, file: &FileView, found: &Found) -> Vec
         .into_iter()
         .chain(into_vault())
         .collect(),
-        FileKind::SeedPart => [
+        FileKind::SeedPart => vec![
             Offer::Restore(id),
             Offer::CheckBackup(id),
             Offer::LoadKey(id),
-        ]
-        .into_iter()
-        .chain(into_vault())
-        .collect(),
+        ],
         FileKind::Share => vec![Offer::RestoreShares],
         FileKind::Message => vec![Offer::CheckMessage(id)],
         FileKind::Text => signs_messages(view)

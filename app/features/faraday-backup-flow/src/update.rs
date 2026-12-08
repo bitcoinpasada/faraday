@@ -109,6 +109,18 @@ impl StepFlow for BackupFlow {
         self.shown()
     }
 
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::Where => "backup-flow.where",
+            Step::Sticks => "backup-flow.sticks",
+            Step::Vaults => "backup-flow.vaults",
+            Step::Make => "backup-flow.make",
+            Step::Lock => "backup-flow.lock",
+            Step::Write => "backup-flow.write",
+            Step::Done => "backup-flow.done",
+        })
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         if s >= self.step || !self.steps_list().contains(&s) {
             return None;

@@ -224,8 +224,8 @@ grouped into features, and each fix was placed under the feature it is about.
   [Randomness and dice](features/randomness.md),
   [Test kit](features/test-kit.md), [Tours](features/tours.md).
 - **Fix rows read from the message alone.** Some fix rows rest on their commit
-  message, and some name crate paths that no longer exist (`core/osk-bip`,
-  `faraday/faraday-hub`, `faraday/shells/hub`). The Doubts sections name them:
+  message, and some name crate paths that no longer exist (core/osk-bip,
+  faraday/faraday-hub, faraday/shells/hub). The Doubts sections name them:
   for example [Signing a transaction](features/spend-signing.md),
   [Wallets in the session](features/wallets.md),
   [Starting from the stick](features/starter-start.md).

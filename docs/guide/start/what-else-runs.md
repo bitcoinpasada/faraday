@@ -1,7 +1,6 @@
 # What else runs on this computer
 
 **Kind:** Reference
-**Status:** Checked against the app
 
 ## A computer inside the computer
 

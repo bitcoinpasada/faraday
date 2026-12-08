@@ -206,6 +206,9 @@ mod tests {
         attached(&root.join("class/block"), &root.join("usb"), boot)
     }
 
+    /// Invariant: A USB disk with no partitions counts as an attached stick.
+    /// Regression: Attachment is read from a stick's partitions, so a disk without one is missed and a passphrase can be typed beside it (main 0849ae18d).
+    /// Owner: adapter
     #[test]
     fn a_usb_disk_with_no_partitions_is_attached() {
         let root = tree("bare");
@@ -213,6 +216,9 @@ mod tests {
         assert_eq!(look(&root, None), ["sda"]);
     }
 
+    /// Invariant: An empty card reader slot and an internal SATA disk are not attached sticks.
+    /// Regression: Every block device is counted, so an empty slot or the machine's own disk blocks passphrase entry.
+    /// Owner: adapter
     #[test]
     fn an_empty_reader_slot_and_a_sata_disk_are_not() {
         let root = tree("empty");
@@ -221,6 +227,9 @@ mod tests {
         assert!(look(&root, None).is_empty());
     }
 
+    /// Invariant: The boot stick and its partitions are left out of what is attached, and a card beside it is not.
+    /// Regression: The boot stick is matched by name alone, so a card or another partition of it is left out too.
+    /// Owner: adapter
     #[test]
     fn the_boot_disk_and_its_partitions_are_left_out_and_a_card_is_not() {
         let root = tree("boot");
@@ -232,6 +241,9 @@ mod tests {
         assert_eq!(look(&root, Some(("sdb2", Some("7")))), ["mmcblk0"]);
     }
 
+    /// Invariant: A stick that takes the name of a pulled boot stick, with another disk sequence number, is attached.
+    /// Regression: The boot stick is recorded by its name only, so a new stick given that name is taken for it.
+    /// Owner: adapter
     #[test]
     fn a_stick_that_takes_the_pulled_boot_sticks_name_is_attached() {
         let root = tree("renamed");
@@ -241,6 +253,9 @@ mod tests {
         assert_eq!(look(&root, Some(("sdb2", Some("7")))), ["sdb", "sdb2"]);
     }
 
+    /// Invariant: The Pi's own boot card is left out, and a stick beside it is attached.
+    /// Regression: The card in the Pi's slot counts as attached, so nothing can ever be typed on a Pi.
+    /// Owner: adapter
     #[test]
     fn the_pis_own_card_is_left_out_and_a_stick_beside_it_is_attached() {
         let root = tree("pi");
@@ -252,6 +267,9 @@ mod tests {
         assert_eq!(look(&root, Some(("mmcblk0p2", Some("3")))), ["sda"]);
     }
 
+    /// Invariant: A different card put into the Pi's slot after boot is an attached stick.
+    /// Regression: The card in the Pi's slot is taken for the boot card by its slot, so a new card does not block passphrases and key loads (main 0ec857cce).
+    /// Owner: adapter
     #[test]
     fn a_different_card_in_the_pis_slot_is_attached() {
         let root = tree("pi-other");
@@ -264,6 +282,9 @@ mod tests {
         );
     }
 
+    /// Invariant: A card in the boot slot whose disk sequence number cannot be read is attached.
+    /// Regression: An unreadable sequence number is taken as a match, so an unknown card is taken for the boot card.
+    /// Owner: adapter
     #[test]
     fn a_card_whose_number_cannot_be_read_is_attached() {
         let root = tree("pi-unreadable");
@@ -275,6 +296,9 @@ mod tests {
         );
     }
 
+    /// Invariant: A boot record that names no disk sequence number leaves the card attached.
+    /// Regression: A missing recorded number is treated as matching any card.
+    /// Owner: adapter
     #[test]
     fn a_record_with_no_card_number_leaves_the_card_attached() {
         let root = tree("pi-old");
@@ -287,6 +311,9 @@ mod tests {
         );
     }
 
+    /// Invariant: A USB card reader with nothing in it is not attached, and one holding a card is.
+    /// Regression: A mass storage interface counts whatever its disks hold, so an empty reader blocks entry.
+    /// Owner: adapter
     #[test]
     fn an_empty_reader_interface_is_not_attached_and_a_card_in_it_is() {
         let root = tree("reader");
@@ -298,6 +325,9 @@ mod tests {
         assert_eq!(look(&root, None), ["1-1:1.0"]);
     }
 
+    /// Invariant: Only an authorised mass storage interface is attached, not another class or one the kernel holds back.
+    /// Regression: Attachment is read from the disks the disk process lists, so a slow or silent one lets a passphrase be typed beside a stick (main 0849ae18d).
+    /// Owner: adapter
     #[test]
     fn an_authorised_mass_storage_interface_alone_is_attached() {
         let root = tree("iface");

@@ -97,6 +97,17 @@ impl State {
         (state, flow_fx, create_fx)
     }
 
+    /// The guide's section of the step the page on show stands at: a flow's step, none where the
+    /// page is no flow or the flow's guide page has no section for the step.
+    #[must_use]
+    pub fn guide_part(&self, page: crate::Page) -> Option<&'static str> {
+        match page {
+            crate::Page::Create => self.create.guide_part(),
+            crate::Page::BackupFlow => self.backup_flow.guide_part(),
+            _ => None,
+        }
+    }
+
     /// Whether the Sweep sheet is up, over whatever page is shown.
     #[must_use]
     pub fn sweep_open(&self) -> bool {

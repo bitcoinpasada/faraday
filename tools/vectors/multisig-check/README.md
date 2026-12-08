@@ -2,9 +2,10 @@
 
 `vectors.json` holds, for each kind of multisig wallet the Check a multisig
 setup flow reads (`Tools`, "Check a multisig setup",
-`faraday/faraday-core/src/multisig_check/`), a descriptor with its checksum
+`app/features/faraday-seed-checks/src/multisig_check/`), a descriptor with its checksum
 and the first receive address Bitcoin Core derives from it. The flow is
-tested against it (`faraday/faraday-core/tests/all/multisig_check.rs`): the
+tested against it on `main` (its `faraday-core` test `multisig_check.rs`, not
+yet brought to `next`): the
 descriptor, read there, shows Core's address.
 
 The kinds: `wsh`, `sh(wsh)` and `sh`, each with `multi` and `sortedmulti`

@@ -44,7 +44,7 @@ pub(crate) fn account_of(e: &Explore, view: &View<'_>) -> Option<AccountOf> {
     let key = e.key_of(keys);
     Some(AccountOf {
         key,
-        account: Text::of(&account.to_string()),
+        account: faraday_text::text!("{}", account),
         script: Script::of(script_of(&path, e.script())),
         network: keys.network(),
         loaded: key.is_some_and(|fp| keys.position(fp).is_some()),
@@ -207,7 +207,11 @@ fn index(e: &mut Explore, d: i32, cx: &Ctx<'_>) {
     } else {
         ChildNumber::from_normal_idx(n).unwrap_or(*last)
     };
-    let text = DerivationPath::from(levels).to_string().replace('\'', "h");
+    let text = faraday_text::Text::replaced(
+        &faraday_text::text!("{}", DerivationPath::from(levels)),
+        "'",
+        "h",
+    );
     put_path(e, &text, cx);
 }
 
@@ -278,7 +282,7 @@ fn search(state: &mut State, cx: &Ctx<'_>) -> Fx {
         e.find_ask().forget();
         return Effects::none().stop(FIND);
     }
-    let query = e.query_field().secret().as_str().to_string();
+    let query = faraday_text::Text::of(e.query_field().secret().as_str());
     let Some(of) = account_of(e, &cx.view).filter(|o| o.loaded) else {
         return Effects::none();
     };
@@ -526,9 +530,9 @@ fn reading(cx: &Ctx<'_>, fp: Fingerprint, path: &DerivationPath, asked: Script) 
     let script = script_of(path, asked);
     let address = address_of(&pk, script, net(cx).into());
     Some(Reading {
-        xpub: Text::of(&xpub.to_string()),
-        public_key: Text::of(&pk.to_string()),
+        xpub: faraday_text::text!("{}", xpub),
+        public_key: faraday_text::text!("{}", pk),
         script: Script::of(script),
-        address: Text::of(&address.to_string()),
+        address: faraday_text::text!("{}", address),
     })
 }

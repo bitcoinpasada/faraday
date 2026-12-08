@@ -91,6 +91,7 @@ pub fn entries(
                     place: Text::of(EN.backups_plan),
                     holds: Text::default(),
                     tag: None,
+                    public_too: false,
                     state: Text::fill(EN.backups_in_locked, &[&s.name]),
                     tone: Tone::Dim,
                     at: None,

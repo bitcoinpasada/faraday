@@ -37,6 +37,10 @@ fn placed(state: &mut State, place: &Place) -> Fx {
     }
     let room = place.room;
     if state.pane_open() {
+        if room.strip() {
+            state.move_to_strip(key);
+            return fx.and(top());
+        }
         if !room.wide() {
             state.move_to_sheet();
             return fx.and(top()).out(Out::Front(Some(FrameSheet::Guide)));
@@ -91,6 +95,7 @@ fn open(state: &mut State, place: &Place, at: Option<&str>) -> Fx {
         fx
     } else if place.room.strip() {
         state.open_strip(at.unwrap_or(place.key.as_str()));
+        state.follow_from(place.key.as_str());
         fx
     } else {
         fx.out(Out::Front(Some(FrameSheet::Guide)))

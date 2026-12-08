@@ -117,7 +117,7 @@ pub struct Silent {
     #[lock(public)]
     pub(crate) told: Vec<(VaultId, u64, bool, WalletPolicy)>,
     /// The raises a vault could not take for want of memory or a seal that could not write, one
-    /// for each record at its highest count: each sent again at the next press and storage event.
+    /// for each record at its highest count: each sent again at the next press, storage event and worker answer.
     #[lock(public)]
     pub(crate) pending: Vec<WalletPolicy>,
     /// The session wallet this is the page of, once there is one.

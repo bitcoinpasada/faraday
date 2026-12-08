@@ -228,7 +228,7 @@ fn reading_facts(
 }
 
 fn account_line(s: &Strings, of: &AccountOf) -> Text {
-    let path = of.account.as_str().replace('\'', "h");
+    let path = faraday_text::Text::replaced(of.account.as_str(), "'", "h");
     Text::fill(s.explore_account_path, &[&path, script_name(s, of.script)])
 }
 
@@ -243,14 +243,16 @@ fn path_page<'s>(
 ) {
     let e = state.explore();
     let keys = view.session.keys();
-    items.push(Item::Para(Text::of(s.explore_the_public)));
     if keys.len() > 1 {
         let chosen = e.key_of(keys);
         items.push(Item::Buttons(
             keys.all()
                 .enumerate()
                 .map(|(i, k)| Btn {
-                    label: Text::fill("{} {}", &[k.label.trim(), &k.fingerprint.to_string()]),
+                    label: Text::fill(
+                        "{} {}",
+                        &[k.label.trim(), &faraday_text::text!("{}", k.fingerprint)],
+                    ),
                     press: ExplorePress::Key(i as u8),
                     chosen: Some(k.fingerprint) == chosen,
                 })
@@ -421,7 +423,10 @@ fn eyes<'s>(
             label: Text::of(s.explore_xprv_root),
             value: Lent::Held(root),
         });
-        let at = Text::fill(s.explore_path_m, &[&at.to_string().replace('\'', "h")]);
+        let at = Text::fill(
+            s.explore_path_m,
+            &[&Text::replaced(&faraday_text::text!("{}", at), "'", "h")],
+        );
         items.push(Item::Secret {
             label: at,
             value: Lent::Held(account),
@@ -434,7 +439,6 @@ fn eyes<'s>(
             label: Text::of(s.explore_wif),
             value: Lent::Held(w),
         });
-        items.push(Item::Para(Text::of(s.explore_wif_gives_account)));
     }
 }
 
@@ -514,7 +518,7 @@ fn addresses_page<'s>(
             && let Some(w) = e.shown().wif(p)
         {
             items.push(Item::Secret {
-                label: Text::of(&format!("{} · {}", index, s.explore_wif)),
+                label: faraday_text::text!("{} · {}", index, s.explore_wif),
                 value: Lent::Held(w),
             });
         }

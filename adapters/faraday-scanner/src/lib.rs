@@ -447,6 +447,9 @@ mod tests {
     use super::*;
     use faraday_codec::qr::{self, Ecc, Payload, QUIET_ZONE};
 
+    /// Invariant: Grid points far outside the frame give a side length and a corner clamped to the frame, with no integer wrapping.
+    /// Regression: A side is measured and a corner placed in unchecked 32-bit arithmetic, which wraps for points at the edge of the range.
+    /// Owner: adapter
     #[test]
     fn far_off_grid_points_give_a_length_and_a_clamped_corner_without_a_wrap() {
         let far = rqrr::Point {
@@ -491,6 +494,9 @@ mod tests {
         m.to_luma(scale, QUIET_ZONE)
     }
 
+    /// Invariant: Closing the scan during a crafted frame whose search takes all its budget waits for no more than that budget.
+    /// Regression: The search does not count its work against the frame's budget, so closing the sheet waits on a crafted frame for seconds.
+    /// Owner: adapter
     /// A frame whose search takes all of its budget (`rqrr`'s `PATCHES.md`):
     /// closing the sheet on it waits for that much and no longer.
     #[test]
@@ -508,7 +514,7 @@ mod tests {
             ));
         }
         row.truncate(W);
-        let frame = row.repeat(1080); // not text: pixel bytes
+        let frame = row.repeat(1080); // public text: pixel bytes
         for mode in [ReadMode::Full, ReadMode::Reduced] {
             // A loaded machine can starve the stopping thread for seconds
             // through no fault of the search: the fastest of three stops
@@ -528,6 +534,9 @@ mod tests {
         }
     }
 
+    /// Invariant: A stop set during a crafted frame's search ends it at its next budget check, with no read.
+    /// Regression: The timing-pattern scan runs to its end whatever the budget or the stop, so a crafted picture stalls the scan (main c934529ce).
+    /// Owner: adapter
     /// A stop set during a crafted frame's search ends it at its next
     /// budget check: counted in the search's own work, a frame that costs
     /// the search work costs less once stopped.
@@ -546,7 +555,7 @@ mod tests {
             ));
         }
         row.truncate(W);
-        let luma = row.repeat(480); // not text: pixel bytes
+        let luma = row.repeat(480); // public text: pixel bytes
         let spent = |stopped: bool| {
             let mut image =
                 rqrr::PreparedImage::prepare_from_greyscale(W, 480, |x, y| luma[y * W + x]);
@@ -560,6 +569,9 @@ mod tests {
         assert!(halted < free, "{halted} against {free}");
     }
 
+    /// Invariant: A read code is outlined where it is in the frame, at its module size.
+    /// Regression: The outline is given in the reduced copy's coordinates, so it is drawn away from the code.
+    /// Owner: adapter
     #[test]
     fn a_read_code_is_outlined_where_it_is() {
         let (w, h, px) = frame(6);
@@ -603,6 +615,9 @@ mod tests {
         None
     }
 
+    /// Invariant: A dense code of version 25 or more reads at three pixels a module in the whole frame.
+    /// Regression: The scanner reads only a reduced copy, so a dense code at a small module size is never read.
+    /// Owner: adapter
     #[test]
     fn a_dense_code_reads_at_full_frame() {
         let (payload, px, version) = dense_frame(1500, 3);
@@ -613,6 +628,9 @@ mod tests {
         );
     }
 
+    /// Invariant: A code printed light on dark reads in both read modes.
+    /// Regression: The scanner looks for codes in one polarity only.
+    /// Owner: adapter
     #[test]
     fn a_light_on_dark_code_reads() {
         let (payload, px, _) = dense_frame(300, 6);
@@ -626,6 +644,9 @@ mod tests {
         }
     }
 
+    /// Invariant: The scanner's worker reads an offered frame, reports what it saw and times the pass once.
+    /// Regression: The worker reads a frame and drops what it saw, so the sheet shows no outline.
+    /// Owner: adapter
     #[test]
     fn the_worker_reads_and_reports() {
         let (w, h, px) = frame(4);
@@ -694,6 +715,9 @@ mod tests {
         (payload, luma)
     }
 
+    /// Invariant: A dense code reads in a blurred 1920 by 1080 frame, dark on light and light on dark.
+    /// Regression: The camera is asked for 640 by 480, and the whole frame is read in one polarity, so a dense code is too coarse to read (main 1c44ba701).
+    /// Owner: adapter
     #[test]
     fn a_dense_code_reads_in_a_blurred_1080p_frame() {
         for inverted in [false, true] {
@@ -708,6 +732,9 @@ mod tests {
         }
     }
 
+    /// Invariant: A code the reduced copy sees and cannot read is read from the whole frame on the next pass, and only the whole frame's pass says it is too fine.
+    /// Regression: The reduced copy's failure is taken as the verdict, so a code is called too fine that the whole frame would read (main 20a594797).
+    /// Owner: adapter
     #[test]
     fn a_code_seen_in_the_copy_and_not_read_is_read_whole_on_the_next_pass() {
         // Four pixels a module in a 1080p frame: the copy, a third of

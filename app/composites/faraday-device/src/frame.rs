@@ -142,6 +142,82 @@ pub fn guide_beside<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> O
     })
 }
 
+/// Where the guide stands for the page on show, in the window as it is now: the one place the ?
+/// and the root's follows both read, so they never disagree. `key` is the page's or the step's
+/// section (`StepFlow::guide_part`, else the destination's page), `place_free` is false on a
+/// page that keeps the supporting pane's place for its own (`State::keeps_pane`).
+#[must_use]
+pub fn guide_place(
+    view: &View<'_>,
+    key: &'static str,
+    place_free: bool,
+) -> faraday_guide_sheet::Place {
+    use faraday_templates::screen::GuideFit;
+    let fit = faraday_present::help::guide_fit(view);
+    faraday_guide_sheet::Place {
+        key: faraday_text::Text::of(key),
+        how_screen: None,
+        release: faraday_text::Text::default(),
+        room: faraday_guide_sheet::Room {
+            extra_large: fit == GuideFit::Pane,
+            compact: fit == GuideFit::Sheet,
+            held: false,
+            place_free,
+            narrow: fit == GuideFit::Strip,
+        },
+    }
+}
+
+/// The message that moves an open guide to the page and window as they are now, or none while
+/// it holds that place already, is closed or another sheet than its own is over the page. The
+/// root sends it after a change of page, of a flow's step or of the window.
+#[must_use]
+pub fn guide_follow(
+    state: &State,
+    sheets: &[FrameSheet],
+    view: &View<'_>,
+    key: &'static str,
+    place_free: bool,
+) -> Option<crate::Msg> {
+    if sheets.iter().any(|sheet| *sheet != FrameSheet::Guide) {
+        return None;
+    }
+    let place = guide_place(view, key, place_free);
+    state
+        .guide
+        .follows(&place)
+        .then(|| crate::Msg::Guide(faraday_guide_sheet::Msg::Follow(place)))
+}
+
+/// What the guide does with a key or the back button where it holds them (06 section 4.4): the
+/// sheet over the page takes keys first; the pane beside it takes Find's typing only once Find
+/// was pressed, so that a field of the page that holds the focus keeps its own typing, and
+/// Escape and the back key put it away.
+#[must_use]
+pub fn guide_keys(
+    state: &State,
+    sheets: &[FrameSheet],
+    input: &faraday_port::event::Input,
+) -> Option<crate::Msg> {
+    use faraday_guide_sheet::Msg as G;
+    use faraday_port::event::{Input, Key};
+    let guide = &state.guide;
+    let sheet = sheets.first() == Some(&FrameSheet::Guide);
+    let pane = sheets.is_empty() && guide.pane_shown();
+    if !sheet && !pane {
+        return None;
+    }
+    let typing = guide.on_contents() && (sheet || guide.find_focused());
+    let msg = match input {
+        Input::Key(Key::Char(c)) if typing => G::Typed(*c),
+        Input::Key(Key::Backspace) if typing => G::Erase,
+        Input::Key(Key::Escape) if pane || guide.find_typed() => G::Escape,
+        Input::Key(Key::Escape) | Input::Back => G::Cancel,
+        _ => return None,
+    };
+    Some(crate::Msg::Guide(msg))
+}
+
 /// The ? on the top app bar: opens the guide at `key`, or puts it away where it stands beside
 /// the page. The press names the window as it stands now, so the guide opens as the pane, the
 /// strip or the sheet that fits it; `place_free` is false on a page that keeps the supporting
@@ -154,8 +230,6 @@ pub fn guide_tool<'s, R: faraday_organisms::Pressed>(
     place_free: bool,
     lift: impl Fn(crate::Press) -> R,
 ) -> Option<faraday_organisms::nav::BarTool<'s, R>> {
-    use faraday_templates::screen::GuideFit;
-    let fit = faraday_present::help::guide_fit(view);
     let s = show.strings();
     Some(faraday_organisms::nav::BarTool {
         icon: faraday_organisms::Icon::Help.into(),
@@ -164,13 +238,7 @@ pub fn guide_tool<'s, R: faraday_organisms::Pressed>(
         press: lift(crate::Press::Guide(faraday_guide_sheet::Press::Open(
             faraday_guide_sheet::Opens {
                 key,
-                room: faraday_guide_sheet::Room {
-                    extra_large: fit == GuideFit::Pane,
-                    compact: fit == GuideFit::Sheet,
-                    held: false,
-                    place_free,
-                    narrow: fit == GuideFit::Strip,
-                },
+                room: guide_place(view, key, place_free).room,
             },
         ))),
         lit: false,

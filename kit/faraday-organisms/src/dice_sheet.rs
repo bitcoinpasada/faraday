@@ -286,9 +286,9 @@ fn tracks<A: Pressed>(
         track(m, ui, (tx, cy, u), die);
         if let Some(b) = die.bit {
             let text = if m.masked {
-                m.words.mask.to_string()
+                Text::of(m.words.mask)
             } else {
-                b.to_string()
+                Text::formatted(format_args!("{b}"))
             };
             let bx = tx + span * u + GAP;
             ui.text_mid_as((bx, cy, th), BODY_M.mono(), Role::Primary, &text);
@@ -327,7 +327,7 @@ fn track<A: Pressed>(
             Some(Role::SurfaceContainerHighest.paint()),
             Role::OutlineVariant.paint(),
         );
-        centred(ui, at(c), &pad.to_string(), Role::OnSurfaceVariant.paint());
+        centred(ui, at(c), &pad.to_string(), Role::OnSurfaceVariant.paint()); // public text: the pad's printed number
     }
     let body = fixed(die.body);
     // The marker: on the first value's pad, on the free space before; a masked sheet shows
@@ -346,7 +346,12 @@ fn track<A: Pressed>(
         let (dx, dy) = (cx - side / 2.0, cy - side / 2.0);
         ui.fill(dx, dy, side, side, CODEX32_RADIUS, body);
         ui.stroke(dx, dy, side, side, CODEX32_RADIUS, Role::OutlineVariant);
-        centred(ui, (cx, cy), &v.to_string(), fixed(die.ink));
+        centred(
+            ui,
+            (cx, cy),
+            &Text::formatted(format_args!("{v}")),
+            fixed(die.ink),
+        );
     }
 }
 
@@ -360,7 +365,7 @@ fn leaves<A: Pressed>(
 ) {
     let lh = ui.line_as(BODY_S.mono());
     for (i, &leaf) in m.leaves.iter().enumerate() {
-        let s = char::from(leaf.to_ascii_uppercase()).to_string();
+        let s = Text::from_char_uppercase(char::from(leaf));
         let on = reached == Some(i);
         let cw = ui.measure_as(BODY_S.mono(), &s);
         let lx = x + i as f32 * lw + (lw - cw) / 2.0;

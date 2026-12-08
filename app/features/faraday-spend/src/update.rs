@@ -230,7 +230,9 @@ impl StepFlow for Spend {
 
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Refusal> {
         match m {
-            Own::Press(_) | Own::Collect { .. } if self.open.is_none() => Some(Refusal::NoSpend),
+            Own::Press(_) | Own::Collect { .. } | Own::Previous { .. } if self.open.is_none() => {
+                Some(Refusal::NoSpend)
+            }
             // A spend the nonce check holds offers neither of its files (F227).
             Own::Press(Press::TxToOutbox | Press::SignedToOutbox)
                 if self.open.as_ref().is_some_and(|o| o.work.spend.nonce_hold) =>
@@ -292,6 +294,11 @@ impl Spend {
                 FlowFx::<Spend>::none()
             }
             Own::Press(Press::RegisterHold) => self.register_hold(cx),
+            // Only a transaction that proves an input's output is kept; nothing of a part file.
+            Own::Previous { name, bytes } => {
+                self.merge(&name, &bytes, cx, true);
+                FlowFx::<Spend>::none()
+            }
             Own::Press(Press::RegisterCancel) => {
                 self.register_cancel();
                 FlowFx::<Spend>::none()
@@ -477,17 +484,28 @@ impl Spend {
 
     /// Whether the PSBT changed.
     fn collect(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>) -> bool {
+        self.merge(name, bytes, cx, false)
+    }
+
+    /// A file merged into the spend: another device's PSBT, or (`previous`) a finished
+    /// transaction taken as the previous transaction of the inputs that spend it.
+    fn merge(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>, previous: bool) -> bool {
         let Some(o) = self.open.as_mut() else {
             return false;
         };
         let held = Held::of(cx);
         let before = o.work.spend.clone();
         let mut changed = false;
-        match o
-            .work
-            .spend
-            .collect(cx, &held, bytes.expose(), name.as_str())
-        {
+        let merged = if previous {
+            o.work
+                .spend
+                .previous(cx, &held, bytes.expose(), name.as_str())
+        } else {
+            o.work
+                .spend
+                .collect(cx, &held, bytes.expose(), name.as_str())
+        };
+        match merged {
             Err(why) => {
                 o.work.spend = before;
                 o.work.error = Some(Problem::Refused(why));

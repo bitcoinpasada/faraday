@@ -298,7 +298,10 @@ impl Feature for Device {
                 }
                 route::<Tools>(&mut state.tools, m, cx).lift(Msg::Tools, tools_out)
             }
-            Msg::Files(m) => route::<Files>(&mut state.files, m, cx).lift(Msg::Files, files_out),
+            Msg::Files(m) => {
+                let outs = files_outs(state.backup_flow_shown);
+                route::<Files>(&mut state.files, m, cx).lift(Msg::Files, outs)
+            }
             Msg::Offered(offer) => match offer_route(offer) {
                 Some((page, msg)) => {
                     let fx = Effects::none().then(msg);
@@ -339,6 +342,7 @@ impl Feature for Device {
     /// not built and take none. The keys and wallets areas take it on to the children of theirs
     /// that are built.
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        let held = state.backup_flow_shown;
         if matches!(notice, Notice::Left) {
             state.waiting.left();
             // The sheet belongs to the page that offered the secret: that page left, it closes,
@@ -379,7 +383,7 @@ impl Feature for Device {
             )
             .and(
                 <Files as Feature>::notice(&mut state.files, notice, cx)
-                    .lift(Msg::Files, files_out),
+                    .lift(Msg::Files, files_outs(held)),
             )
     }
 
@@ -845,6 +849,22 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         | T::Scan => return Route::Drop,
     };
     Route::Up(Out::Open(page))
+}
+
+/// What the files area's outs are taken as while the backup flow is (`held`) or is not shown: a
+/// stick arriving while the backup flow is on screen is taken by the flow, so the visit's Show
+/// and LockFirst are dropped and the person stays on it (`main`'s `flow_stick_arrived`); every
+/// other out is `files_out`'s.
+fn files_outs(held: bool) -> fn(faraday_files_area::Out) -> Route<Msg, Out> {
+    if held { files_out_held } else { files_out }
+}
+
+fn files_out_held(out: faraday_files_area::Out) -> Route<Msg, Out> {
+    use faraday_files_area::Out as F;
+    match out {
+        F::Show | F::LockFirst => Route::Drop,
+        other => files_out(other),
+    }
 }
 
 /// What the files area asks of the composite: a scan goes to the scan feature and a reveal to the
