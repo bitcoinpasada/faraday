@@ -196,6 +196,9 @@ impl Held {
 }
 
 impl AtLock for Held {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
@@ -218,6 +221,9 @@ impl AtLock for Held {
 pub struct MadeParts(pub(crate) Option<UnlockParts>);
 
 impl AtLock for MadeParts {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,

@@ -113,6 +113,9 @@ impl Two {
 }
 
 impl AtLock for Two {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds::NONE
     }

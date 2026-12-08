@@ -44,27 +44,3 @@ pub enum Where {
     /// The vault contents' KeePass export's passphrase and its check.
     Export,
 }
-
-impl Where {
-    /// Every place, in the order of the enum.
-    pub const ALL: [Where; 18] = [
-        Where::AddKey,
-        Where::SeedRead,
-        Where::KefRead,
-        Where::KefMake,
-        Where::KefText,
-        Where::MakeSlot,
-        Where::NewKey,
-        Where::SeedCheck,
-        Where::CopyCheck,
-        Where::WalletChart,
-        Where::Lightning,
-        Where::CoreWallet,
-        Where::BootImport,
-        Where::Unlock,
-        Where::VaultCreate,
-        Where::VaultItem,
-        Where::VaultPrompt,
-        Where::Export,
-    ];
-}

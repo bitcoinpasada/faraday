@@ -771,6 +771,9 @@ impl Nonces {
 }
 
 impl AtLock for Nonces {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             session: !self.is_empty(),

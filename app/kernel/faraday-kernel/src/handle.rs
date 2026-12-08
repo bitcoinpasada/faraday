@@ -76,6 +76,9 @@ impl Waiting {
 }
 
 impl crate::lock::AtLock for Waiting {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> crate::lock::Holds {
         crate::lock::Holds::NONE
     }

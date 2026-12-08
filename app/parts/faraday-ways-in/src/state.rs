@@ -57,6 +57,9 @@ impl State {
 }
 
 impl AtLock for State {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         self.grid.holds()
     }

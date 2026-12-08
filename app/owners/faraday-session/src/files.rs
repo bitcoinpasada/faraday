@@ -593,6 +593,9 @@ impl Files {
 }
 
 impl AtLock for Files {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     /// A file of the Inbox that a lock drops is something the lock loses.
     fn holds(&self) -> Holds {
         Holds {

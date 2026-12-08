@@ -181,6 +181,10 @@ struct ProbeState<P> {
 }
 
 impl<P: Place> AtLock for ProbeState<P> {
+    fn stick_arrived(&mut self) {
+        log(format!("{}:stick_arrived", P::NAME));
+    }
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
@@ -819,6 +823,53 @@ fn a_changed_fact_is_told_to_every_top_state_in_order() {
         take_log(),
         ["app:Look session seeded=true, display width=480"]
     );
+}
+
+/// Invariant: A stick's arrival, told to every top state once before the notice, is a stick attached, a stick of another id (a swap between two scans) or a second stick; a stick leaving, a problem and the same list again are not arrivals.
+/// Regression: A runtime that told only a rise of `attached`, or every change of the sticks, left a swapped stick's passphrase fields typed, or emptied them at a stick pulled out.
+/// Owner: runtime
+#[test]
+fn a_stick_arrives_when_one_attaches_swaps_or_joins_and_not_when_one_leaves() {
+    use port::event::SticksFact;
+    use port::storage::{StickId, StickInfo, StickMake};
+    let stick = |name: &str| StickInfo {
+        id: StickId(port::Text::of(name)),
+        label: port::Text::of(name),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: StickMake::default(),
+    };
+    let mut runtime = started(Device::new());
+    let mut told = |fact: SticksFact| {
+        runtime.event(Event::Sticks(fact));
+        take_log()
+            .iter()
+            .filter(|line| line.ends_with(":stick_arrived"))
+            .count()
+    };
+    let tops = 4;
+    assert_eq!(told(SticksFact::Attached(true)), tops, "attached");
+    assert_eq!(told(SticksFact::Attached(false)), 0, "detached");
+    assert_eq!(told(SticksFact::Listed(vec![stick("a")])), tops, "listed");
+    assert_eq!(
+        told(SticksFact::Listed(vec![stick("a")])),
+        0,
+        "the same list"
+    );
+    assert_eq!(told(SticksFact::Listed(vec![stick("b")])), tops, "a swap");
+    assert_eq!(
+        told(SticksFact::Listed(vec![stick("b"), stick("c")])),
+        tops,
+        "a second stick"
+    );
+    assert_eq!(told(SticksFact::Listed(vec![stick("c")])), 0, "one leaves");
+    let problem = SticksFact::Problem {
+        stick: StickId(port::Text::of("c")),
+        read_only: true,
+    };
+    assert_eq!(told(problem), 0, "a problem");
 }
 
 /// Invariant: What an owner says changed reaches every top state built, in the same fixed order.

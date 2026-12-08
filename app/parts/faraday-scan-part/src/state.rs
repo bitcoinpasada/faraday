@@ -566,6 +566,9 @@ fn trimmed(bytes: &[u8]) -> Vec<u8> {
 /// What a lock does: the scan whole goes (its parts, the code, the card), and `hide` shuts the
 /// card's eye.
 impl AtLock for State {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,

@@ -77,6 +77,9 @@ impl State {
 
 /// A lock puts the camera's stream off: the host's answer of it is not kept.
 impl AtLock for Stream {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds::NONE
     }

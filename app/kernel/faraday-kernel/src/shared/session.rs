@@ -781,6 +781,9 @@ pub enum OwnSource {
 
 /// A lock puts the source back on the first one listed.
 impl crate::AtLock for OwnSource {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> crate::Holds {
         crate::Holds::NONE
     }

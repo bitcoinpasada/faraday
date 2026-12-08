@@ -60,6 +60,9 @@ pub(crate) enum Child {
 }
 
 impl AtLock for Child {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds::secret(matches!(self, Child::Shown(_)))
     }

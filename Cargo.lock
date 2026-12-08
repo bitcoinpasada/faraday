@@ -1285,6 +1285,7 @@ dependencies = [
  "faraday-lightning",
  "faraday-messages",
  "faraday-organisms",
+ "faraday-pass-field",
  "faraday-port",
  "faraday-power",
  "faraday-present",

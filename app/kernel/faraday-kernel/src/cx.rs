@@ -492,6 +492,9 @@ impl<K: Public + Eq, V: Public> Derived<K, V> {
 }
 
 impl<K: Public + Eq, V: Public> crate::lock::AtLock for Derived<K, V> {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> crate::lock::Holds {
         crate::lock::Holds::NONE
     }

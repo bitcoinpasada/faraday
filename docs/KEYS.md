@@ -80,19 +80,25 @@ boundary is.
   - a scanned SeedQR when it is read;
   - a vault passphrase at Open;
   - an Inbox secret file when it is loaded.
-- **A typed passphrase** is held in one place, `pass_field::PassField`
-  (`faraday/faraday-core/src/pass_field/`), where the field has moved onto
-  it: Add a key's passphrase and its repeat, the seed read sheet's, the
-  Krux read's, Make a new wallet's key slot, New key's Key card, the seed
-  check's, the Inbox's possible wallet, Lightning's, the Krux code form's
-  (and its check's), a Bitcoin Core wallet file's and a passphrase on paper
-  typed back for Check my copy. It wraps
+- **A typed passphrase** is held in one place, the pass field
+  (`faraday-pass-field`, `State`), for every place the code names in
+  `Where`: Add a key's passphrase and its repeat (`AddKey`), the seed read
+  sheet's (`SeedRead`), the Krux read's (`KefRead`), the Krux code form's
+  passphrase and its text to seal (`KefMake`, `KefText`), Make a new
+  wallet's key slot (`MakeSlot`), New key's Key card (`NewKey`), the seed
+  check's (`SeedCheck`), a passphrase on paper typed back for Check my copy
+  (`CopyCheck`), the Inbox's possible wallet (`WalletChart`), Lightning's
+  (`Lightning`), a Bitcoin Core wallet file's (`CoreWallet`), the boot
+  import's (`BootImport`), a vault's Unlock (`Unlock`), Create a vault's
+  (`VaultCreate`), a vault entry's or note's secret field (`VaultItem`), the
+  prompt for a key's passphrase (`VaultPrompt`) and the KeePass export's
+  (`Export`). It wraps
   `SecretText`, which wipes what it drops; it takes what its standard
   allows (a BIP-39 passphrase is printable ASCII and at most 256 bytes,
   F155; a Krux code's passphrase being read takes any character that is not a
   control character, as the code may be made elsewhere; Lightning's aezeed and `hsm_secret` passphrases have no most, their
   standards set none) and says why it refused a key. While a stick is attached it takes
-  no key, and a stick's arrival empties every one. A field whose screen or
+  no key, and a stick's arrival empties every one: the runtime calls `AtLock::stick_arrived` on each top state once, and no owner sends its own clear. A field whose screen or
   sheet is left is emptied after that event, however it was left (a
   field of a flow in progress, Make a new wallet's slot and New key's Key
   card, keeps what is typed until the flow is finished, let go or locked),

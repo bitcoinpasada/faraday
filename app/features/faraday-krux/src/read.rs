@@ -128,6 +128,9 @@ impl Eye {
 }
 
 impl AtLock for Eye {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds::secret(self.is_open())
     }

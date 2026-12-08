@@ -23,8 +23,9 @@ pub trait AtLock {
     /// A stick arrived: every passphrase field this state holds empties (`docs/KEYS.md` §2). The
     /// runtime calls it on every top state before the notice; `#[derive(AtLock)]` reaches every
     /// marked child, and a hand-written impl that holds a child forwards it. Only the pass
-    /// field's own state acts on it. Nothing by default.
-    fn stick_arrived(&mut self) {}
+    /// field's own state acts on it. Required, as `hide` is: an impl with no pass field says so
+    /// in one line, and one that forgets it does not build.
+    fn stick_arrived(&mut self);
     /// Add the names of the files this state holds for something under way (a file in a backup).
     /// Only reads and keeps no copy of a name past the call; apart from `at_lock`, which it
     /// leaves as it is. Holds no file by default.
@@ -426,6 +427,9 @@ macro_rules! resets {
     ($($t:ty),* $(,)?) => {
         $(
             impl AtLock for $t {
+                // No passphrase field.
+                fn stick_arrived(&mut self) {}
+
                 fn holds(&self) -> Holds {
                     Holds::NONE
                 }
@@ -458,6 +462,9 @@ macro_rules! plain_at_lock {
 
                 fn hide(&mut self) {}
 
+                // No passphrase field.
+                fn stick_arrived(&mut self) {}
+
                 fn at_lock(&mut self) {}
             }
         )*
@@ -468,6 +475,9 @@ plain_at_lock!(faraday_port::storage::StickMake);
 
 /// Held bytes are a secret on their way while any are in; a lock wipes and empties them.
 impl AtLock for Bytes {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             typed: !self.expose().is_empty(),
@@ -484,6 +494,9 @@ impl AtLock for Bytes {
 
 /// A typed line is a secret on its way while it is not empty; a lock wipes it.
 impl AtLock for faraday_text::secret::SecretText {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             typed: !self.is_empty(),
@@ -617,6 +630,9 @@ at_lock_tuples! {
 pub struct Underway;
 
 impl AtLock for Underway {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             session: true,
@@ -693,6 +709,9 @@ impl<T> core::ops::DerefMut for Wiped<T> {
 }
 
 impl<T> AtLock for Wiped<T> {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         if self.by_drop && self.spent {
             return Holds::NONE;

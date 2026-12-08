@@ -253,6 +253,9 @@ impl Wallets {
 }
 
 impl AtLock for Wallets {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,

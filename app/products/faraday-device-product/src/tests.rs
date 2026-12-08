@@ -473,26 +473,20 @@ fn a_typed_passphrase_on_unlock_opens_the_vault() {
     assert_eq!(run.page(), (contents.scope, contents.n));
 }
 
-/// Invariant: A stick's arrival empties the passphrase typed on Unlock; a stick pulled out leaves what was typed, so pressing Unlock after the pull opens the vault.
-/// Regression: Each owner of a passphrase field sent its own clear at a stick's arrival, so a field whose owner forgot kept what was typed (the kernel's stick_arrived).
+/// Invariant: A stick's arrival empties the passphrase typed on Create a vault, whether or not the stick is pulled out again.
+/// Regression: Each owner of a passphrase field sent its own clear at a stick's arrival, and Create a vault's owner sent none, so its passphrase survived a stick put in (the kernel's stick_arrived, told once by the runtime).
 /// Owner: app
 #[test]
-fn a_stick_arriving_empties_the_passphrase_typed_on_unlock() {
+fn a_stick_arriving_empties_the_passphrase_typed_on_create_a_vault() {
+    use faraday_vault_list::Press as List;
     let kit = Kit::with_a_psbt();
     let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
-    let unlock_press = |p: &Press| {
-        matches!(
-            p,
-            Press::Vaults(faraday_vaults::Press::Unlock(
-                faraday_vault_unlock::Press::Unlock
-            ))
-        )
-    };
-    let unlock = faraday_vaults::ANCHORS[1];
-    let contents = faraday_vaults::ANCHORS[2];
+    let list = |is: fn(&List) -> bool| move |p: &Press| matches!(p, Press::Vaults(faraday_vaults::Press::List(l)) if is(l));
+    let eye = list(|l| matches!(l, List::Pass(0, faraday_pass_field::Press::Eye)));
     let start = |kit: &Kit| {
         let mut run = with_the_vault_and_kit((480, 640, 286), &kit.0);
-        // The stick of the kit is pulled out, so the passphrase is typed.
+        run.watch_text();
+        // The stick of the kit is pulled out, so the passphrase can be typed.
         run.fixtures.input(&[Scripted::Stick(stick.clone(), false)]);
         run.settle();
         run.touch(&Press::App(AppPress::Open(Page::Device(
@@ -501,24 +495,27 @@ fn a_stick_arriving_empties_the_passphrase_typed_on_unlock() {
         run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
             faraday_home::Press::Place(faraday_home::Place::Vaults),
         ))));
-        open_the_vault(&mut run);
-        run.typed("test vault");
+        run.touch_where(list(|l| matches!(l, List::Create)));
+        run.touch_where(eye);
+        run.typed("zebrapass");
+        assert!(run.shows("zebrapass"), "the passphrase typed is drawn");
         run
     };
-    // A stick pulled out leaves it: Unlock opens the vault.
-    let mut run = start(&kit);
-    run.touch_where(unlock_press);
-    assert_eq!(run.page(), (contents.scope, contents.n));
-    // A stick put in empties it, whether or not it is pulled out again.
     let mut run = start(&kit);
     run.fixtures.input(&[Scripted::Stick(stick.clone(), true)]);
     run.settle();
     run.fixtures.input(&[Scripted::Stick(stick, false)]);
     run.settle();
-    // The arrival raised the Lock sheet for the file waiting for the stick: Cancel keeps working.
-    run.touch_where(|p| p.kind() == "faraday-power.Away");
-    run.touch_where(unlock_press);
-    assert_eq!(run.page(), (unlock.scope, unlock.n));
+    // The arrival may raise the Lock sheet for the file waiting for the stick: Cancel it.
+    if run.draws_where(|p| p.kind() == "faraday-power.Away") {
+        run.touch_where(|p| p.kind() == "faraday-power.Away");
+    }
+    panic!("DBG {:?} {}", run.texts(), run.draws_where(eye));
+    assert!(
+        !run.shows("zebrapass"),
+        "the passphrase is gone: {:?}",
+        run.texts()
+    );
 }
 
 type Contents = faraday_vault_contents::Press;
@@ -1029,6 +1026,11 @@ impl Run {
     fn watch_text(&mut self) {
         self.runtime.record_ink(true);
         self.rest();
+    }
+
+    /// Whether the last frame drew `text` in a line.
+    fn shows(&self, text: &str) -> bool {
+        self.texts().iter().any(|t| t.contains(text))
     }
 
     /// The lines of text the last frame drew.

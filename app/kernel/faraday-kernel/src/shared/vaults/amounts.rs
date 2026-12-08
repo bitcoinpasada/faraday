@@ -245,6 +245,9 @@ impl Default for Amounts {
 }
 
 impl AtLock for Amounts {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     /// What waits is carried across a lock, so it holds nothing a lock would lose; an open vault's
     /// records are the vault's.
     fn holds(&self) -> Holds {

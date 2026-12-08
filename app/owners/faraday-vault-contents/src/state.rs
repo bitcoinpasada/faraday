@@ -90,6 +90,9 @@ impl Found {
 }
 
 impl AtLock for Place {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
@@ -162,6 +165,9 @@ impl Secrets {
 }
 
 impl AtLock for Secrets {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,

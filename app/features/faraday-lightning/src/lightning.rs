@@ -104,6 +104,9 @@ enum Shown {
 }
 
 impl AtLock for Shown {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds::secret(matches!(self, Shown::On))
     }
@@ -445,9 +448,13 @@ impl StepFlow for LightningFlow {
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<LightningFlow> {
         match n {
             Notice::Hide => self.shown = Shown::Hidden,
-            // A stick arriving: no keys load, and the words, the passphrase and the node go.
+            // A stick arriving: no keys load, and the words and the node go. The passphrase field
+            // empties through `AtLock::stick_arrived`, told once by the runtime.
             Notice::Facts(FactsChanged::Sticks) if stick(&cx.view) => {
-                self.forget(cx);
+                let _ =
+                    faraday_text_field::update(&mut self.words, faraday_text_field::Msg::Clear, cx);
+                self.set_node(None);
+                self.error = None;
                 self.at = if self.source == Some(NodeSource::CoreLightning) {
                     LightningStep::Words
                 } else {

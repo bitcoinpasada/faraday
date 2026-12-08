@@ -60,6 +60,9 @@ impl<T> core::ops::DerefMut for Lost<T> {
 }
 
 impl<T> AtLock for Lost<T> {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             session: self.up,

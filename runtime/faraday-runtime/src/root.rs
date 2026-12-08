@@ -217,6 +217,9 @@ pub struct Empty;
 pub enum NoRefusal {}
 
 impl AtLock for Empty {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,

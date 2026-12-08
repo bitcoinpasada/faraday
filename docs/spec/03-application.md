@@ -119,6 +119,11 @@ pub trait AtLock {
     /// at Lock pressed (even while a seal waits), at the idle warning, and
     /// at every step change of a flow (§9).
     fn hide(&mut self);
+    /// A stick arrived: every passphrase field this state holds empties
+    /// (`docs/KEYS.md` §2). The runtime calls it on every top state before
+    /// the notice; required, so a hand-written impl that holds a field
+    /// forwards it and one that holds none says so.
+    fn stick_arrived(&mut self);
     /// Wipe what a lock wipes. Called after the seal and the carry, before
     /// the scope's states are dropped (section 05, §7.2).
     fn at_lock(&mut self);

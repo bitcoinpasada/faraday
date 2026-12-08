@@ -140,6 +140,9 @@ impl fmt::Debug for State {
 }
 
 impl AtLock for State {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
