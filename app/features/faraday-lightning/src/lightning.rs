@@ -119,6 +119,9 @@ enum PrivateHex {
 }
 
 impl AtLock for PrivateHex {
+    // No passphrase field.
+    fn stick_arrived(&mut self) {}
+
     fn holds(&self) -> Holds {
         Holds::secret(matches!(self, PrivateHex::On(_)))
     }
@@ -757,9 +760,17 @@ impl StepFlow for LightningFlow {
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<LightningFlow> {
         match n {
             Notice::Hide => self.hide_private(),
-            // A stick arriving: no keys load, and the words, the passphrase and the node go.
+            // A stick arriving: no keys load, and the words, the file and the node go. The
+            // passphrase field empties through `AtLock::stick_arrived`, told once by the runtime.
             Notice::Facts(FactsChanged::Sticks) if cx.view.facts.stick_in() => {
-                self.forget(cx);
+                let _ =
+                    faraday_text_field::update(&mut self.words, faraday_text_field::Msg::Clear, cx);
+                self.file = None;
+                self.file_name = None;
+                self.file_asks = false;
+                self.reading.forget();
+                self.set_node(None);
+                self.error = None;
                 self.at = if self.typed_here() {
                     LightningStep::Words
                 } else {

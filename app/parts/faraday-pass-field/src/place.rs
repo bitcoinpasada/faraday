@@ -15,7 +15,7 @@ pub enum Where {
     KefRead,
     /// The Krux code form's passphrase being made and the one again.
     KefMake,
-    /// The Krux code form's check of a made code: the passphrase typed again.
+    /// The Krux code form's and the backup's Krux code item's check of a made code: the passphrase typed again.
     KefCheck,
     /// The Krux code form's text to seal.
     KefText,
@@ -31,6 +31,8 @@ pub enum Where {
     WalletChart,
     /// Lightning: the aezeed's, or the `hsm_secret`'s, passphrase.
     Lightning,
+    /// The converter's aezeed passphrase.
+    Convert,
     /// The Bitcoin Core wallet tool's passphrase.
     CoreWallet,
     /// The boot import's sheet: the vault's Unlock passphrase.

@@ -320,9 +320,9 @@ impl State {
         };
         if self.pass.kind() != kind {
             let field = if self.pair() {
-                pass::State::pair(kind)
+                pass::State::pair(kind, pass::Where::AddKey)
             } else {
-                pass::State::new(kind)
+                pass::State::new(kind, pass::Where::AddKey)
             };
             self.pass = field.waiting_for_eye();
         }

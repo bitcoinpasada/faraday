@@ -231,7 +231,10 @@ impl BackUp {
             made: Made::new(qr, version, count, bytes),
             scanned: false,
         });
-        kef.pass = faraday_pass_field::State::pair(faraday_pass_field::Kind::KefMake);
+        kef.pass = faraday_pass_field::State::pair(
+            faraday_pass_field::Kind::KefMake,
+            faraday_pass_field::Where::KefMake,
+        );
         kef.check = Check::Idle;
         kef.copying = false;
         let ticket = kef.save.begin();
@@ -309,7 +312,10 @@ impl BackUp {
             Err(_) => Check::Failed,
         };
         if kef.check == Check::Checked {
-            kef.check_pass = faraday_pass_field::State::new(faraday_pass_field::Kind::KefMake);
+            kef.check_pass = faraday_pass_field::State::new(
+                faraday_pass_field::Kind::KefMake,
+                faraday_pass_field::Where::KefCheck,
+            );
         }
         self.kef_mark(i);
     }
@@ -402,7 +408,10 @@ impl BackUp {
             }
             KefMsg::Skip => {
                 let kef = self.kef_mut();
-                kef.check_pass = faraday_pass_field::State::new(faraday_pass_field::Kind::KefMake);
+                kef.check_pass = faraday_pass_field::State::new(
+                faraday_pass_field::Kind::KefMake,
+                faraday_pass_field::Where::KefCheck,
+            );
                 kef.compare.forget();
                 if kef.check != Check::Checked {
                     kef.check = Check::Idle;
