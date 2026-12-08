@@ -237,10 +237,10 @@ samples compiled in (F126, §5.3).
   same audited-unsafe rules as the Unix pair; the window is a GUI
   program (no console) whose `.exe` carries the icon, the version and an
   `asInvoker` manifest, from the same code as the Starter's
-  (`faraday/build/windows/resources.rs`); and `just faraday-windows-bin
-  build out/windows out/build/run faraday-demo faraday` builds it
-  into `out/windows/faraday.exe` through the same checks as the Starter
-  (the default arguments build the Starter). Both programs map no library from their own folder at start:
+  (`build/windows/resources.rs`); and `just faraday-windows-bin` builds it
+  into `out/windows/faraday-demo.exe` through the same checks as the Starter
+  (on `main` the default arguments built the Starter; on `next` they build
+  Faraday Demo until the Starter's root is built). Both programs map no library from their own folder at start:
   their static imports are KnownDLLs and API sets only. `uxtheme.dll` and
   `dwmapi.dll` (winit's) are delay-loaded (`adapters/faraday-window/build.rs`
   makes their import libraries, F297), loaded at first use under `main`'s
