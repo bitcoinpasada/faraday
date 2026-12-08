@@ -682,7 +682,11 @@ composite is the one place the hand-over is written, and its test is one routing
   off) and the Krux row for a 12- or 24-word English seed held here before the lock, a codex32 set's
   warnings (a threshold of 1 stays refused); the board's state is held until the lock and a lock
   leaves nothing of it. A press on a drawn chip, its x, its dots and its forms, and on a box, are the
-  board's presses (`Press::Board`).
+  board's presses (`Press::Board`). A place's name is typed while a vault is open (before the lock):
+  a press on the name opens the text field under the place's header (`Press::Rename`, the field
+  `faraday-text-field`'s, its keys the page's own route `Press::NameKey`), Enter keeps the name into
+  the card and the plan's names (saved with the plan), Escape drops it, any other board press keeps
+  it; with no vault open the name is no control and reads "Place n".
 - **Open:** the codex32 item's: **Add a share**, **Replace** and **Rotate the set** stay refused
   (drawn so, A10) until the typed strings have a sender (a keyboard that draws the typed field,
   the field stays `Offered::No`, and nothing turns a key event into `Own::StringKey`) and the
@@ -726,7 +730,7 @@ composite is the one place the hand-over is written, and its test is one routing
   quick paper backup, Keep the words only and the note fixes after a destroyed old part, new SLIP-39
   shares or a destroyed share are not saved with the plan; a key's `held` line is never taken out once written (it stays after the key's
   backup is done, so the record says a key still waits: the safe side), until the held keys are
-  sent; the places' names are kept but not yet typed; no refusal is tested with a vault
+  sent; a place's name is typed (below), but its select-all on the first press is not built; no refusal is tested with a vault
   holding the most a vault can (it needs 128 MiB).
 - **Open:** the lock's limits on the board (paper and files stay as made, only the last place and a
   stick of a vault alone go) are in the board's model but in force nowhere: nothing sends
@@ -739,9 +743,12 @@ composite is the one place the hand-over is written, and its test is one routing
   the board's), the Add sheet, the chip's ⋮ sheet and the question sheets over the board (the
   narrow column draws the list in place of the boxes and the menu and questions as cards in the
   board: the flow template has no step-sheet slot, and the wallets area, which carries a page's
-  sheets, is not changed here), the vault's name typed in its box, the place's name as a field,
-  the keyboard's Tab ring over the chips' dots, the sheet-waiting
-  save without encryption, and a tour that reaches the board;
+  sheets, is not changed here), the vault's name typed in its box (the plan record keeps no vault name),
+  the Tab walk limited to the chips' dots (Tab walks every control; the ring on the dots is the atoms' own), the sheet-waiting
+  save without encryption, a tour that reaches the board, and the structure chart's backup row (the
+  chart organism draws a node's last-check line, To check, Older copy, Set the time and a node that
+  opens ending in a chevron, but the wallets area builds the chart and feeds it no backup row, no
+  node's sheet and no open vault's chart: the clock's check and a place's last check are not fed to it);
   the plan's questions; the
   item cards (the shown seed and SeedQR, the typed-back check of the words, the
   passphrase and the Seed XOR parts, the scan, Krux codes, the vault, seed files, sheets, public
