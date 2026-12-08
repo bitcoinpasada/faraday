@@ -6296,6 +6296,7 @@ from_step = [{ screen = "faraday-spend", step = 7 }]
 functions = [
   "core/faraday-psbt/src/finalize.rs::finalize",
   "app/features/faraday-spend/src/collect.rs::Spending::finished_hex",
+  "app/features/faraday-spend/src/spend.rs::Finished::of",
   "app/features/faraday-spend/src/outbox.rs::tx_of",
 ]
 code = ["core/faraday-psbt/src/finalize.rs::finalize"]

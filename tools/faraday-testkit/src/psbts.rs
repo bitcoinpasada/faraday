@@ -273,6 +273,18 @@ pub(crate) fn cosigned_edited(
     network: Network,
     edit: impl FnOnce(&mut faraday_bip::bitcoin::Psbt),
 ) -> Result<Psbt, Text> {
+    let mut signed = unsigned_psbt(kit)?;
+    edit(signed.inner_mut());
+    sign_by(kit, n, network, signed)
+}
+
+/// `psbt`, a spend of `kit`, with test seed `n`'s signatures added.
+pub(crate) fn sign_by(
+    kit: &TestWallet,
+    n: usize,
+    network: Network,
+    mut signed: Psbt,
+) -> Result<Psbt, Text> {
     let c = compute();
     let policy =
         WalletPolicy::parse_any(&c, &kit.descriptor).map_err(|e| text!("{}: {e:?}", kit.id))?;
@@ -303,8 +315,6 @@ pub(crate) fn cosigned_edited(
         wallets: &policies,
         musig_session: None,
     };
-    let mut signed = unsigned_psbt(kit)?;
-    edit(signed.inner_mut());
     let done = faraday_keys::psbt::sign(
         &c,
         &mut signed,

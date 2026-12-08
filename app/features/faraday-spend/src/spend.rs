@@ -35,8 +35,8 @@ pub struct Spending {
     /// Fingerprints whose signatures arrived from other devices, with the
     /// file each came in.
     pub collected: Vec<(Fingerprint, Text)>,
-    /// The finished transaction, once there are enough signatures.
-    pub finished: Option<Transaction>,
+    /// The finished transaction, once there are enough signatures, with its id and size.
+    pub finished: Option<Finished>,
     /// The nonce check refuses the transaction: a nonce used twice in it, or
     /// before on another message in an open vault. Nothing is finished,
     /// saved or shown as a code while it holds ([`Faraday::nonce_spend_sync`]).
@@ -49,6 +49,31 @@ pub struct Spending {
     /// spending from, so that Check is owed again when another wallet
     /// takes its place (`SpendState::keep_fresh`).
     pub wallet_id: Option<WalletId>,
+}
+
+/// A finished transaction with its id and virtual size, worked out once where it is finished
+/// and only read while drawing (SPEED §1).
+#[derive(Clone)]
+pub struct Finished {
+    /// The transaction.
+    pub tx: Transaction,
+    /// Its id.
+    pub txid: Txid,
+    /// Its virtual size, in vbytes.
+    pub vsize: usize,
+}
+
+impl Finished {
+    /// Costs a serialization and a double SHA-256 of `tx`, and its weight. The transaction with
+    /// its id and size.
+    #[must_use]
+    pub fn of(tx: Transaction) -> Finished {
+        Finished {
+            txid: tx.compute_txid(),
+            vsize: tx.vsize(),
+            tx,
+        }
+    }
 }
 
 /// A MuSig2 partial signature this device wrote: the input, the
