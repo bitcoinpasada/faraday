@@ -480,13 +480,13 @@ impl crate::BackUp {
         }
         let place = self.copy_place(of, &cx.view);
         if self.copy_mut().compare(of, place, cx) {
-            self.copy_matched(of);
+            self.copy_matched(of, &cx.view);
         }
     }
 
     /// The typed check of `of` matched. A passphrase's item is done; a seed's words are marked
     /// typed, and its item is done once every form the plan copies it in has matched.
-    pub(crate) fn copy_matched(&mut self, of: Of) {
+    pub(crate) fn copy_matched(&mut self, of: Of, view: &faraday_kernel::View<'_>) {
         match of {
             Of::Passphrase(i) => {
                 let marks = self.marks_mut();
@@ -500,7 +500,7 @@ impl crate::BackUp {
                 if !marks.typed.contains(&i) {
                     marks.typed.push(i);
                 }
-                self.copy_settle(of, faraday_plan::What::words(i));
+                self.copy_settle(of, view, faraday_plan::What::words(i));
             }
         }
     }
@@ -508,7 +508,8 @@ impl crate::BackUp {
     /// Seed `of`'s copies after a match of the form `what`: the checklist reads its done mark
     /// against what the plan now asks ([`crate::checklist::done`]); and where the plan keeps
     /// `what` at more than one place, **Which copy was this?** is asked.
-    fn copy_settle(&mut self, of: Of, what: faraday_plan::What) {
+    fn copy_settle(&mut self, of: Of, view: &faraday_kernel::View<'_>, what: faraday_plan::What) {
+        self.recheck_copies(view);
         self.remark();
         let places = self.copy_places(what);
         self.copy_mut().ask_which(of.seed(), places);
@@ -594,7 +595,7 @@ impl crate::BackUp {
                 if !self.marks().scanned.contains(&i) {
                     self.marks_mut().scanned.push(i);
                 }
-                self.copy_settle(of, faraday_plan::What::seed_qr(i));
+                self.copy_settle(of, &cx.view, faraday_plan::What::seed_qr(i));
             }
             Found::Differs(_) => {
                 let marks = self.marks_mut();
@@ -653,7 +654,7 @@ impl crate::BackUp {
         };
         let place = self.copy_place(of, &cx.view);
         if self.copy_mut().key(of, key, place, cx) {
-            self.copy_matched(of);
+            self.copy_matched(of, &cx.view);
         }
     }
 
@@ -668,7 +669,7 @@ impl crate::BackUp {
         // A candidate picked can take the last word.
         let place = self.copy_place(of, &cx.view);
         if matches!(of, Of::Words(_)) && self.copy_mut().compare(of, place, cx) {
-            self.copy_matched(of);
+            self.copy_matched(of, &cx.view);
         }
     }
 }

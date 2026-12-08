@@ -183,6 +183,26 @@ fn the_seed_shows_after_the_device_check_and_goes_when_the_item_is_left_or_locke
     assert!(!AtLock::holds(&state).typed, "a lock drops the seed");
 }
 
+/// Invariant: A lock while Show the seed waits for the device check drops the ask: its answer, coming after the lock, shows nothing and leaves nothing held.
+/// Regression: The device check's answer to an ask made before a lock opened the seed after it.
+/// Owner: app
+#[test]
+fn an_answer_after_a_lock_shows_nothing() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let mut state = on_the_copy(&cx);
+    let fx = press_drawn(&mut state, &cx, false, own(Press::CopyShow));
+    let [Out::Reveal(gate)] = fx.outs.as_slice() else {
+        panic!("Show the seed asks the device check");
+    };
+    let gate = *gate;
+    AtLock::at_lock(&mut state);
+    answer(&mut state, &cx, gate);
+    assert!(!AtLock::holds(&state).typed, "nothing is held after the lock");
+    assert!(!seed_drawn(&state, &cx), "the late answer shows nothing");
+}
+
 /// Invariant: Check my copy hides the seed and takes the words typed back; a copy that differs names the first word that differs and leaves the item to do, and the matching copy, its last word taken by Enter, marks the item done.
 /// Regression: The copy item had no check, so Continue could not pass it, or a copy was marked done without its words being compared with the seed.
 /// Owner: app

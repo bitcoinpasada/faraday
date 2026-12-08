@@ -418,22 +418,13 @@ impl crate::BackUp {
         }
         blocks.extend(self.copy_after(of, view));
         if self.copy().check(of).is_some() {
-            blocks.push(Block::Buttons(vec![
-                ButtonModel {
-                    label: Shown::plain(show),
-                    style: Style::Outlined,
-                    offered: Offered::Yes(FlowPress::Own(Press::CopyShow)),
-                    chosen: false,
-                    icon: None,
-                },
-                ButtonModel {
-                    label: Shown::plain(EN.copy_check_clear),
-                    style: Style::Text,
-                    offered: Offered::Yes(FlowPress::Own(Press::CopyClear)),
-                    chosen: false,
-                    icon: None,
-                },
-            ]));
+            blocks.push(Block::Buttons(vec![ButtonModel {
+                label: Shown::plain(EN.copy_check_clear),
+                style: Style::Text,
+                offered: Offered::Yes(FlowPress::Own(Press::CopyClear)),
+                chosen: false,
+                icon: None,
+            }]));
         }
         blocks
     }

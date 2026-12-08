@@ -679,17 +679,7 @@ impl BackUp {
         let paper: Vec<Vec<usize>> = (0..self.shape.seeds.len())
             .map(|i| faraday_plan::codex32::paper_strings(&self.answers, &mapped, i))
             .collect();
-        let camera = !cx.view.facts.cameras.is_empty();
-        let copies: Vec<faraday_plan::CopyChecks> = (0..self.shape.seeds.len())
-            .map(|i| {
-                let english = self
-                    .fps
-                    .get(i)
-                    .and_then(|fp| cx.view.session.keys().find(*fp))
-                    .is_some_and(|k| k.language == faraday_bip::bip39::Language::English);
-                faraday_plan::copy_forms_on(&mapped, i).checks(camera, english)
-            })
-            .collect();
+        let copies = self.copy_asks(&mapped, &cx.view);
         let cards = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
         let asks = checklist::Asks {
             parts: &self.parts,
@@ -710,6 +700,31 @@ impl BackUp {
         self.mapped.set(Some(mapped));
         self.keep_open();
         self.board_refresh(cx);
+    }
+
+    /// What checking each seed's copies by hand asks for under the plan's map `mapped`: by the
+    /// forms the map copies it in, whether a camera is listed and whether its words are English.
+    fn copy_asks(&self, mapped: &Mapped, view: &View<'_>) -> Vec<faraday_plan::CopyChecks> {
+        let camera = !view.facts.cameras.is_empty();
+        (0..self.shape.seeds.len())
+            .map(|i| {
+                let english = self
+                    .fps
+                    .get(i)
+                    .and_then(|fp| view.session.keys().find(*fp))
+                    .is_some_and(|k| k.language == faraday_bip::bip39::Language::English);
+                faraday_plan::copy_forms_on(mapped, i).checks(camera, english)
+            })
+            .collect()
+    }
+
+    /// What the copies ask for, read again from the view as it is (a camera listed since): at a
+    /// match, so the done mark reads what Scan my copy was offered against.
+    pub(crate) fn recheck_copies(&mut self, view: &View<'_>) {
+        if let Some(mapped) = (*self.mapped).as_ref() {
+            let copies = self.copy_asks(mapped, view);
+            self.copies.set(copies);
+        }
     }
 
     /// The open item closes once it is no longer listed or no longer the next to do.
