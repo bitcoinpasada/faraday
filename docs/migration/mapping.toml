@@ -609,10 +609,34 @@ next = ["build/linux/build.sh"]
 changed = ["`faraday/build/` and `faraday/image/` are `build/` and `build/image/`; the default binary is `faraday-demo`, the Demo root's binary; the FEATURES argument goes with the dev build, which waits for the root's handwriting feature (F326)"]
 
 [[module]]
+main = "faraday/build/README.md"
+fate = "copy"
+next = ["build/README.md"]
+changed = ["it describes `build/` as a whole: `device/`, `image/`, `linux/` and `windows/`, `build.just` and `builds.toml`; the Linux and Windows builds default to Faraday Demo until the Starter's root is built"]
+
+[[module]]
+main = "faraday/build/windows/Containerfile"
+fate = "copy"
+next = ["build/windows/Containerfile"]
+changed = ["the header names Faraday Demo and the Starter once its root is built, and `faraday.just` is `build/build.just`"]
+
+[[module]]
+main = "faraday/build/windows/build.sh"
+fate = "copy"
+next = ["build/windows/build.sh"]
+changed = ["`faraday/image/` and `faraday/shells/window/` are `build/image/` and `adapters/faraday-window/`; the default package and binary are `faraday-demo`, since the Starter's root has no body yet"]
+
+[[module]]
+main = "faraday/build/windows/resources.rs"
+fate = "copy"
+next = ["build/windows/resources.rs"]
+changed = ["its doc names the Windows roots' build scripts (`roots/faraday-demo/build.rs` includes it) instead of main's two shells"]
+
+[[module]]
 main = "faraday/builds.toml"
 fate = "copy"
 next = ["build/builds.toml"]
-changed = ["the comments' `faraday/image/` and `faraday/tools/stage-release.sh` become `build/image/` and `tools/stage-release.sh`", "the Windows Demo, the Pi image and the two Starters are `planned` (with their spec) until their recipes and crates are on next; a planned image may name its board, panel and `starts`"]
+changed = ["the comments' `faraday/image/` and `faraday/tools/stage-release.sh` become `build/image/` and `tools/stage-release.sh`", "the Windows Demo, the Pi image and the two Starters are `planned` (with their spec) until their recipes and crates are on next; a planned image may name its board, panel and `starts`", "the Windows Demo is `untried`, built by `faraday-windows-bin` into `out/windows/faraday-demo.exe`; the Starter rows name their package in `args`, since the recipes' defaults are Faraday Demo's"]
 
 [[module]]
 main = "faraday/release-key.asc"
@@ -624,7 +648,7 @@ changed = []
 main = "faraday/faraday.just"
 fate = "copy"
 next = ["build/build.just"]
-changed = ["`faraday-linux-bin` builds `faraday-demo` into `out/linux/faraday-demo` from `build/linux/`, refuses `dev=1` until the Demo root has the handwriting feature (F326), and mounts no Starter image list until the Starter's build reads one"]
+changed = ["`faraday-linux-bin` builds `faraday-demo` into `out/linux/faraday-demo` from `build/linux/`, refuses `dev=1` until the Demo root has the handwriting feature (F326), and mounts no Starter image list until the Starter's build reads one", "`faraday-windows-bin` builds `faraday-demo` into `out/windows/faraday-demo.exe` from `build/windows/` by default, since the Starter's root has no body yet, and mounts no Starter image list until the Starter's build reads one"]
 
 
 # ----------------------------------------------------------------------

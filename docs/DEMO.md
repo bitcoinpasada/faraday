@@ -1,7 +1,7 @@
 # Practice, and Faraday Demo for developers
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: Faraday Demo is built on next by `just faraday-linux-bin` but has no Windows build and no dev build yet, the Starter is not built, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features: Faraday Demo is built on next by `just faraday-linux-bin`, its Windows recipe `just faraday-windows-bin` has not been run yet, it has no dev build yet, the Starter is not built, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 ## 1. The decision
 
@@ -12,8 +12,8 @@
    do not publish it on its own.
 2. The code and its builds stay: `faraday/shells/demo`, `cargo build
    -p faraday-demo`, `just faraday-linux-bin` (whose default package
-   is still `faraday-demo`) and `just faraday-windows-bin build
-   out/windows out/build/run faraday-demo faraday`. `just` keeps
+   is still `faraday-demo`) and `just faraday-windows-bin` (whose
+   default package is `faraday-demo` too). `just` keeps
    building and testing the desktop shell; the Linux and Windows
    container recipes stay working, and the Starter's release builds go
    through the same recipes, so every release exercises them. The README

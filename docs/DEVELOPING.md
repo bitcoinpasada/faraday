@@ -1,11 +1,11 @@
 # Developing Faraday
 
 **Kind:** Spec
-**Open:** the recipes of the Pi's image, the Starter, Faraday Demo's dev build, the Windows builds and the tours, which are added to `build/build.just` as they are ported.
+**Open:** the recipes of the Pi's image, the Starter, Faraday Demo's dev build and the tours, which are added to `build/build.just` as they are ported.
 
 How anyone builds, checks and tries Faraday. This file holds the stick image,
-Faraday Demo for Linux and the check so far; the other images and builds are
-added as their recipes come to `build/build.just`.
+Faraday Demo for Linux and Windows and the check so far; the other images and
+builds are added as their recipes come to `build/build.just`.
 
 ## The stick image
 
@@ -59,6 +59,30 @@ Linux root (`just faraday-linux-bin out/linux out/build/run PACKAGE BINARY`).
 `release=1` and `version=X.Y.Z` work as for the stick image; `dev=1` is
 refused, since Faraday Demo's dev build carries the handwriting feature (F326),
 which the root does not have yet.
+
+## Faraday Demo for Windows
+
+```
+just faraday-windows-bin                  out/windows/faraday-demo.exe
+just faraday-windows-bin clippy           clippy for the Windows target
+```
+
+`faraday-windows-bin` cross-compiles Faraday Demo for `x86_64-pc-windows-gnu`
+with mingw-w64 in the pinned container of `build/windows/`, linked by LLD
+(F297). The `.exe` carries its icon, its version and an `asInvoker` manifest,
+set by `build/windows/resources.rs`, which the root's `build.rs` includes. The
+container then checks it: it imports only Windows' own libraries from a fixed
+list (nothing of mingw-w64's), it delay-loads exactly `uxtheme.dll` and
+`dwmapi.dll` with their slots in a writable section, its load configuration
+searches System32 only, and no path of the container or a home folder is left
+in its strings. The recipe then runs `tools/binary-crate.py absent` over it,
+as for the Linux build. `clippy` as the first argument runs clippy for the
+Windows target on the package instead of building it. The arguments, in
+order, are the action (`build` or `clippy`), the output folder, the cargo
+target cache, the package and its binary, so the same recipe builds another
+Windows root once one has a body. This is the Demo's test build and a
+developer's build, as on Linux. `release=1` and `version=X.Y.Z` work as for
+the stick image; `dev=1` is refused, since the dev build is Linux's (F326).
 
 ## The check
 
