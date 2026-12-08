@@ -1,11 +1,12 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, KeyFn, Offered, RevealForm,
-    RowModel, Shown, Style, SwitchModel,
+    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Icon, KeyFn, Offered,
+    RevealForm, RowModel, Shown, Style, SwitchModel,
 };
 use faraday_pass_field::Which;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
+use faraday_present::take_away;
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow, Take, TakeNext, pass_model_keyed};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -714,6 +715,33 @@ impl ShowFlow for Krux {
                 &[name, &Text::of(&faraday_crypto::hex::encode_string(fp))],
             )),
         })
+    }
+
+    /// The code's files as the Outbox took them, ticked rows with Write to stick, and the tool
+    /// again as its one next step (`docs/WORKSPACE.md` §15).
+    fn take<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Option<Take<'s, Pressed>> {
+        let took = self.took.as_ref().filter(|_| self.at == Step::Code)?;
+        let s = show.strings();
+        let mut items = vec![];
+        if let Some(png) = &took.png {
+            items.push((png.clone(), s.take_away_kind_picture));
+        }
+        items.push((took.file.clone(), s.kind_name_krux_code));
+        let files = take_away::placed(view, items, took.wrote);
+        let mut take = take_away::files(view, show, files, true, FlowPress::Own(Press::Write))
+            .unwrap_or_else(|| Take {
+                head: Shown::plain(s.take_away_head),
+                files: Vec::new(),
+                codes: Vec::new(),
+                write: None,
+                next: Vec::new(),
+            });
+        take.next = vec![TakeNext {
+            label: Shown::plain(s.kef_tool_make_another_code),
+            icon: Icon::Add,
+            press: FlowPress::Own(Press::Another),
+        }];
+        Some(take)
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {

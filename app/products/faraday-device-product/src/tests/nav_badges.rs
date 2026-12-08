@@ -1,0 +1,287 @@
+//! What waits, on the navigation (DESIGN §4.8): the Files badge with the Inbox's count, or its dot
+//! for a stick not visited; the Wallets badge with the wallets that need something; the Vaults
+//! badge with the vaults open; and, on the expanded rail alone, the number of flows in progress on
+//! their tab. Each is read off the ink the frame drew inside the destination's own box, after a
+//! person's presses.
+//! ("999+" past 999 is the badge molecule's own: `a_badge_writes_its_count_and_past_999_the_wording_for_many`.)
+
+#![cfg(test)]
+
+use faraday_create::NewKind;
+use faraday_present::FlowPress;
+use faraday_templates::screen::{Nav, nav_of};
+use faraday_vault_contents::Press as Contents;
+
+use super::{
+    AppPress, Kit, ORDINARY, Page, Press, Run, contents, create_flow, create_press,
+    files_press_visit, has, in_make_a_wallet, open_the_vault, vanity_finds_on_passphrase,
+    vanity_press, with_the_vault, with_typed_at,
+};
+
+/// A phone-size window: the navigation bar at its foot (the small panel's 480 by 640 has the Pi's
+/// menu instead, which carries no badge).
+const BAR: (u16, u16, u16) = (400, 800, 160);
+const SIDEBAR: (u16, u16, u16) = (1366, 768, 96);
+
+fn destination(page: Page) -> Press {
+    Press::App(AppPress::Open(page))
+}
+
+fn files() -> Press {
+    destination(Page::Device(faraday_device::Page::FILES))
+}
+
+fn wallets() -> Press {
+    destination(Page::Device(faraday_device::Page::WALLETS))
+}
+
+fn vaults() -> Press {
+    destination(Page::Vaults(faraday_vaults::Page::Vaults))
+}
+
+fn home() -> Press {
+    destination(Page::Device(faraday_device::Page::Home))
+}
+
+/// The box of the destination's control, a few pixels wider: a badge sits on its icon's corner.
+fn box_of(run: &Run, press: &Press) -> (i32, i32, i32, i32) {
+    let hit = run
+        .runtime
+        .hits()
+        .iter()
+        .filter(|h| h.press == *press)
+        .max_by_key(|h| h.layer)
+        .unwrap_or_else(|| panic!("the destination is not drawn"));
+    let m = 6;
+    (
+        hit.rect.x - m,
+        hit.rect.y - m,
+        hit.rect.w + 2 * m,
+        hit.rect.h + 2 * m,
+    )
+}
+
+/// The counts drawn on the destination: its badge and, on the expanded rail, its flows' badge.
+fn counts(run: &Run, press: &Press) -> Vec<String> {
+    faraday_app_test::ink_in(run.runtime.seen().ink, box_of(run, press))
+        .0
+        .into_iter()
+        .filter(|t| t.chars().all(|c| c.is_ascii_digit()) || t.as_str() == "999+")
+        .collect()
+}
+
+/// Whether the destination wears the dot.
+fn dotted(run: &Run, press: &Press) -> bool {
+    faraday_app_test::dots_in(run.runtime.seen().ink, box_of(run, press)) > 0
+}
+
+fn started(kit: &Kit, size: (u16, u16, u16)) -> Run {
+    assert_eq!(nav_of(size.0, size.1, size.2, 1.0), Nav::Bar);
+    let mut run = Run::start_kit(&kit.0, size.0, size.1, size.2);
+    run.watch_text();
+    run
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the fixture stick is a folder the test makes and takes away"
+)]
+fn kit(tag: &str, stick: &str, files: &[(&str, &[u8])]) -> Kit {
+    let dir = std::env::temp_dir().join(format!(
+        "device-product-badges-{tag}-{}",
+        std::process::id()
+    ));
+    let folder = dir.join(stick);
+    std::fs::create_dir_all(&folder).expect("the kit folder");
+    for (name, body) in files {
+        std::fs::write(folder.join(name), body).expect("the file");
+    }
+    Kit(dir)
+}
+
+/// Invariant: A file copied from a stick into the Inbox puts its count on the Files destination, and the badge is not there while the Inbox holds nothing.
+/// Regression: Every destination was built with no badge, so what the Inbox held was nowhere on the navigation.
+/// Owner: app
+#[test]
+fn files_carries_the_count_of_the_files_the_inbox_holds() {
+    let kit = kit("inbox", "stick", &[("a.txt", b"one")]);
+    let mut run = started(&kit, BAR);
+    run.touch(&files());
+    run.rest();
+    assert!(
+        counts(&run, &files()).is_empty() && !dotted(&run, &files()),
+        "nothing in the Inbox: no badge"
+    );
+    run.touch_where(files_press_visit(|p| {
+        matches!(p, faraday_stick_visit::Press::Copy)
+    }));
+    run.rest();
+    run.touch(&home());
+    run.rest();
+    assert_eq!(
+        counts(&run, &files()),
+        vec!["1".to_string()],
+        "the file brought in is the Inbox's one"
+    );
+}
+
+/// Invariant: A boot stick holding files, put in at the start, leaves the person on Home and the Files destination wears a dot; opening Files, which is the visit, takes the dot away, and it stays away while the stick stays in.
+/// Regression: No badge was drawn, so a stick attached and not visited showed nowhere on the navigation.
+/// Owner: app
+#[test]
+fn files_wears_a_dot_for_a_stick_not_visited_until_files_is_opened() {
+    let kit = kit("dot", "boot", &[("notes.txt", b"words")]);
+    let mut run = started(&kit, BAR);
+    assert!(
+        dotted(&run, &files()),
+        "the stick waits for its visit: a dot on Files"
+    );
+    assert!(counts(&run, &files()).is_empty(), "a dot carries no count");
+    run.touch(&files());
+    run.rest();
+    run.touch(&home());
+    run.rest();
+    assert!(
+        !dotted(&run, &files()),
+        "Files was opened with the stick in: no dot"
+    );
+}
+
+/// Invariant: A boot stick holding nothing but the settings file has nothing to visit, so Files wears no dot for it.
+/// Regression: The dot would stand for a stick whose first look is its whole visit.
+/// Owner: app
+#[test]
+fn a_boot_stick_holding_only_the_settings_file_gives_no_dot() {
+    let kit = kit("settings", "boot", &[("faraday-settings.txt", b"")]);
+    let run = started(&kit, BAR);
+    assert!(!dotted(&run, &files()));
+}
+
+/// Invariant: Wallets wears the number of wallets that need something, here a wallet whose key is held for its backup, and none before one does.
+/// Regression: The count of wallets that need something was never drawn on Wallets.
+/// Owner: app
+#[test]
+fn wallets_carries_the_count_of_wallets_that_need_something() {
+    use faraday_vanity::Press as P;
+    let mut run = with_typed_at(BAR, ORDINARY);
+    run.watch_text();
+    assert!(counts(&run, &wallets()).is_empty());
+    // A find over a key with a passphrase of its own is added as a key held for its backup, with
+    // its wallet: one wallet needs its backup, then two.
+    vanity_finds_on_passphrase(&mut run, 0);
+    run.touch(&vanity_press(P::Use));
+    run.touch(&home());
+    run.rest();
+    assert_eq!(counts(&run, &wallets()), vec!["1".to_string()]);
+    vanity_finds_on_passphrase(&mut run, 1);
+    run.touch(&vanity_press(P::Use));
+    run.touch(&home());
+    run.rest();
+    assert_eq!(
+        counts(&run, &wallets()),
+        vec!["2".to_string()],
+        "each wallet of a key held for its backup is counted"
+    );
+}
+
+/// Invariant: Vaults carries how many vaults are open: none before one is unlocked, one after.
+/// Regression: The count of open vaults had no place on the navigation.
+/// Owner: app
+#[test]
+fn vaults_carries_the_count_of_vaults_open() {
+    let mut run = with_the_vault(BAR);
+    run.watch_text();
+    assert!(counts(&run, &vaults()).is_empty(), "no vault is open yet");
+    run.touch(&vaults());
+    open_the_vault(&mut run);
+    run.typed("test vault");
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    run.rest();
+    // The Load sheet over the page offered what the vault holds: Not now puts it away.
+    if run.draws_where(contents(|c| matches!(c, Contents::LoadNotNow))) {
+        run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
+        run.rest();
+    }
+    assert_eq!(counts(&run, &vaults()), vec!["1".to_string()]);
+}
+
+/// Begins Make a new wallet by Home's tile and chooses its kind: the flow is in progress.
+fn begin_a_wallet(run: &mut Run) {
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Make,
+    ))));
+    run.rest();
+    let kind = create_press(faraday_create::Press::Kind(NewKind::NativeSegwit.index()));
+    run.scroll_to(&kind);
+    run.touch(&kind);
+    run.rest();
+}
+
+/// Invariant: On the expanded rail a flow in progress is a number on its tab, which goes when the flow is cancelled; the rail and the phone's bar carry none.
+/// Regression: The number of flows in progress was never drawn, so a flow left by another page showed nowhere.
+/// Owner: app
+#[test]
+fn a_flow_in_progress_is_a_number_on_its_tab_on_the_expanded_rail_only() {
+    let mut run = Run::start_at(SIDEBAR.0, SIDEBAR.1, SIDEBAR.2);
+    run.watch_text();
+    assert!(counts(&run, &wallets()).is_empty());
+    begin_a_wallet(&mut run);
+    assert!(in_make_a_wallet(&mut run), "Make a new wallet is open");
+    run.touch(&home());
+    run.rest();
+    assert_eq!(
+        counts(&run, &wallets()),
+        vec!["1".to_string()],
+        "the wallet being made is the tab's one flow"
+    );
+    // Make a new wallet again resumes it: Cancel ends it.
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Make,
+    ))));
+    run.rest();
+    run.touch(&create_flow(FlowPress::Cancel));
+    run.rest();
+    if has(&run, &create_flow(FlowPress::CancelSure)) {
+        run.touch(&create_flow(FlowPress::CancelSure));
+        run.rest();
+    }
+    assert!(
+        counts(&run, &wallets()).is_empty(),
+        "the flow was cancelled: its number is gone"
+    );
+}
+
+/// Invariant: A flow in progress is no number on the navigation rail or the phone's bar, where it keeps its chips.
+/// Regression: The rail drew the flows' badge in the primary colour, which the spec gives to the expanded rail alone in the badge orange.
+/// Owner: app
+#[test]
+fn the_rail_and_the_bar_carry_no_flows_number() {
+    let rail = [
+        (1024, 600, 170),
+        (800, 600, 160),
+        (1280, 800, 160),
+        (1024, 768, 160),
+        (900, 600, 160),
+    ]
+    .into_iter()
+    .find(|&(w, h, d)| nav_of(w, h, d, 1.0) == Nav::Rail)
+    .expect("a display with the rail");
+    for size in [rail, BAR] {
+        let mut run = Run::start_at(size.0, size.1, size.2);
+        run.watch_text();
+        begin_a_wallet(&mut run);
+        run.touch(&home());
+        run.rest();
+        assert!(
+            counts(&run, &wallets()).is_empty(),
+            "no flows number at {size:?}"
+        );
+    }
+}

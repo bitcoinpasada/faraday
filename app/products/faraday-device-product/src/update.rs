@@ -34,13 +34,13 @@ impl Feature for App {
                 effects = effects.out(Top::VaultsLeft);
             }
         }
-        tell_shown(state);
+        tell_shown(state, &cx.view);
         effects.and(tell_on_top(state, cx))
     }
 
     /// Every notice goes to the device composite, which tells its children.
     fn notice(state: &mut DeviceApp, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Top> {
-        tell_shown(state);
+        tell_shown(state, &cx.view);
         let (device, _) = state.parts();
         <faraday_device::Device as Feature>::notice(device, notice, cx).lift(Msg::Device, out)
     }
@@ -66,12 +66,12 @@ impl Feature for App {
 
 /// The device composite is told the page shown, so a stick that arrives over the backup flow
 /// does not take the person away from it.
-fn tell_shown(state: &mut DeviceApp) {
+fn tell_shown(state: &mut DeviceApp, view: &View<'_>) {
     let shown = state.frame().nav().shown();
     if let Page::Device(page) = shown {
-        state.parts().0.set_shown(&page);
+        state.parts().0.set_shown(&page, view);
     } else {
-        state.parts().0.set_shown(&faraday_device::Page::Home);
+        state.parts().0.set_shown(&faraday_device::Page::Home, view);
     }
 }
 
